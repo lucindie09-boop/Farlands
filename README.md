@@ -541,3 +541,9 @@ The Settings menu (Escape key) includes several customization pages:
 - Grayscale noise slider
 - Block gallery (load/delete)
 - 3D orbitable preview
+
+## Licence
+
+Farlands is licensed under the GNU General Public License v3.0 (see `LICENSE`).
+Third-party material — the Munro font under the SIL Open Font License and the asset
+provenance — is listed in `THIRD_PARTY_NOTICES.md`.

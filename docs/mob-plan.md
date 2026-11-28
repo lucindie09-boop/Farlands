@@ -124,12 +124,152 @@ platform, a ledge, a pit and a valley would pin the platform, leash and close-in
 regressions. `probes/probe_path.gd` is red on its own precondition at spawn today, so the nav
 suite is dead weight until that is fixed too.
 
-### 7. Persistence, despawn and a cap
+### 7. Persistence, despawn and a cap — now measured
 If a spawned goblin is only a scene node, a save/load wipes it and the egg is a toy. A
 spam-clicked egg is also an unbounded per-tick cost — each chaser raycasts for sight every tick
 and plans every few. Persist a spawned mob (position, health, no target) and despawn it past
 about
 128 blocks, as the game does.
+
+**What a crowd costs, measured** (`probes/probe_goblin_swarm.gd`: five counts × five scenarios ×
+20 s windows, `render` with `_physics_process` switched off). At n=100, against the same run's
+n=0 row:
+
+- `render` 11.8 ms against 7.7 — about 41 µs a body a frame for the model, the batch writes and
+  the light, with NO behaviour running at all. **The `AnimationTree` is the biggest single piece of
+  it** — but the first attempt to show that failed, and how it failed is worth keeping: forcing
+  `_tree.active = false` on every body did not move the crowd's delta, because `_animate_body`
+  re-activates an inactive tree on its next frame, so the "arm" was a no-op. Detaching the tree
+  (`_tree = null`, which `_animate_body` answers by returning) is the arm that works, and it prices
+  the tree's own evaluation at **13.5 µs a body**. The batch write is a separate matter and is
+  priced on its own now (`probes/probe_crowd_draw_cost.gd`).
+- `sim` adds ~2 ms (the tick layer, the collision probes, the crowd's push); the chases ~1.3 ms
+  more on a moving target. At n=189 `sim` is +1.6 ms and `paths` +4.8 ms of process time.
+- `draws` does not track the crowd (270 with no goblins, 325 at 100, 329 at 189, and 251 in
+  another run of the same scene), so the six-draw claim holds: `probe_goblin_drawcalls.gd` still
+  reads 6 at 1, 10, 32 and 100.
+- The planner shows as `path_ms`/`cores`, not as frame time at rest: 38 s of planner work over a
+  20 s window at n=100 (1.9 cores), 37 s at n=189.
+
+**Landed from that** (no behaviour change): a body's six batch writes became one call
+(`body_batch.write_parts`, the part order resolved once at register) instead of six named
+lookups — and that one call has since moved out of the bodies altogether (the last paragraph
+here); a hand's id is read as the body's own field instead of `has_method` + `call` per hand
+per frame; `scripts/mob_lights.gd` keeps the group list and rebuilds it on `node_added`/
+`node_removed` instead of walking the group, allocating a Dictionary per light and sorting every
+frame; and a standing body no longer rewrites the tree's two parameters every frame. The
+instance uniform on a batched body's hidden nodes **stays**: `probe_goblin_drawcalls.gd` reads a
+body's light from it, so removing it removes the only window onto the crowd's lighting.
+
+**The first goblin also cost the frame on its own.** `scripts/nav_trace.gd` is installed by the
+first body to wake and then lives for the session, and its player track asked for a 3×3 column
+map — 135 block reads through a Variant `call` — **every frame**, before the cheap gates, so a
+player standing still paid for it. `probes/probe_nav_trace_cost.gd` prices it at **0.19 ms a
+frame** (5% of a 4 ms frame, a fifth of an 800 fps one), measured by toggling `set_process` on the
+same recorder A/B/A/B. The map is now read at most four times a second, and only when the player
+is still; the same probe reads **0.012 ms**. In a session whose baseline is 800 fps that is most
+of the step between "no goblins" and "ten goblins".
+
+**A walking crowd is dearer, and the probe was not measuring one.** `sim` and both chases pin
+`_idle_ticks`, which is what makes them a clean read of the tick layer — and what made every body
+in them stand still. The probe now has a **`wander`** scenario (nothing pinned: strolls, glances,
+its own plans) and that is the row a player's "100 goblins" is measured against: **7.18 ms per 100
+bodies = 72 µs each**, which is the ~75 µs per body a live session shows at ten. Two cuts landed
+against it take that to **6.10 ms (61 µs)**: a batched body re-reads its cell light on a cell
+crossing or every 0.25 s rather than every frame (`get_light_at` takes the chunk map's locks), and
+re-feeds its hand materials ten times a second rather than every frame (fifteen
+`set_shader_parameter` calls, per body, for the quarter of a crowd carrying a torch). Neither is
+close to enough — 100 bodies at 61 µs is 6.1 ms, and a 500 fps frame is 2.0 ms, so the crowd has
+to cost ~8 µs a body. That is the next two stages and not more GDScript: one native call writing
+the crowd's MultiMesh buffers, and pose composition off the per-body `_process` entirely.
+
+**The crowd's buffers are one call now, and it was worth 79% of that path — not of the frame.**
+A `MultiMesh` buffer is per PART, so the crowd is six uploads however many bodies there are, and
+the per-body writes were ~1,200 GDScript-to-native dispatches a frame for what arrives as six.
+`Bodies.draw_crowd` (`src/godot_bindings/bodies.cpp`) reads each live body's part transforms and
+its eased `_body_light` and writes every part's buffer once. `probes/probe_crowd_draw_cost.gd`
+holds the two ways against the same hundred bodies inside one frame — no streaming, no settle, no
+frame clock in the difference, best of twelve samples: **425 µs a frame (4.25 µs a body) against
+91 µs (0.91 µs a body)**, so the path is **79% cheaper and 334 µs of a 13.4 ms frame is gone**.
+The whole-frame table agrees to the size of its own noise (6.10 → 5.91 ms, 59 µs a body), which
+is the honest reading: the draw path was under 6% of what a crowd costs, and the remaining ~55 µs
+a body is the pose and behaviour scripts. Only stage 3 changes that.
+
+The instance float order is not taken from the docs — `render/multimesh_instance_layout.hpp`
+records that getting it wrong is silent — so `draw_crowd` LEARNS it on its first frame by packing
+a non-symmetric transform through the engine's own setter and reading back which of the two
+orders it wrote; with no renderer to ask it falls back to the setters, which are always right.
+`probe_goblin_drawcalls.gd` caught a real bug on the way: the body mapped its parts onto the
+batch's order with `find_child`, which does not see an arm (not a direct child), so the slot held
+`[leg, leg2, head]` and the head's transform was drawn where the torso's belongs — 0.56 blocks
+high. The named fallback had hidden it for months, because that path looked parts up by name. The
+slot is now mapped from the body's own drawn part nodes.
+
+**A body's frame, split.** `probes/probe_body_frame_cost.gd` arms the same hundred bodies three
+ways (``skip_head_look``, `_tree = null`, `set_process(false)`) and alternates them:
+**31.5 µs a body**, of which the **`AnimationTree`'s own evaluation is 13.5**, the **GDScript
+driving it 2.5**, and **the rest of the chain 15.5** (the eased light, the two hands' materials and
+seats, the hand stand-ins, the batch feed). Two cuts came out of that split and are in: the look
+controller a body's head mirrors was resolved by an ancestor walk plus a `get_node_or_null("Player")`
+on the scene, twice a frame (`_track_head_look`, and `_aim_pitch` inside it), and a goblin's answer
+is permanently "none" — it is cached now; and the eased light lands on its target within half a
+byte (`LIGHT_SNAP`) so the six instance uniforms it feeds are written when the value MOVES, not
+every frame forever (an exponential approach never arrives). Together: 36.4 → **31.5 µs a body**.
+
+**What that means for pose composition in C++.** The tree is 13.5 µs of it, and no amount of
+GDScript shaving reaches it — a native pass that samples baked clips and writes the six part
+transforms is the only thing that does. It is not a drop-in replacement either: the body's pose is
+`Blend2(rest, run)` with `Add2(idle)` over it, and the idle is a 4.2 s loop while the run is a
+0.47 s cycle, so the pose is a function of the walk weight AND two independent clocks. Baking it
+means either a table over both clocks or moving the additive layer into each end of the blend, and
+both are second-order different from what `probes/probe_goblin_anim.gd` and
+`probes/probe_player_anim.gd` measure today. That is the work, and those two probes plus
+`probe_goblin_drawcalls.gd` are its acceptance.
+
+**Stage 3, the native pose pass, is in.** A batched body no longer steps an `AnimationTree`: its rig's
+three clips are sampled once into tables (`pose_tables`, baked in `player_model.gd` at the batch's
+own part order) and `Bodies.pose_crowd` composes each part as `slerp(rest, run, swing) * idle_delta`
+and writes the NODE's quaternion -- so everything that reads a body's bones (the anim probes, the
+hand stand-ins, the grip maths) still reads what the clips would have made. The body's own
+`_process` keeps only the walk amount and the two clock integrations (`_run_time` at the walk's
+rate, `_idle_time` at one second a second), which is the work the tree used to do internally.
+
+The arithmetic was not guessed. `probes/probe_pose_semantics.gd` drives a real body's tree with
+the blend at 0 and compares its output against three candidate readings of
+`AnimationNodeAdd2` (absolute multiply, delta multiply, component sum) over the idle's whole
+cycle. All three tie, because on this rig the **rest pose is the IDENTITY** -- the mesh carries
+the pose, not the node rotations -- and the idle clip is itself a delta of a degree or two. That
+is the case where the readings cannot disagree, which is worth knowing before a rig whose rest is
+not identity arrives: the bake stores the idle as `rest^-1 * key` for exactly that reason.
+
+What it is worth, measured: a body's own frame went from **31.5 µs to 25.5 µs** (`full −
+no_process`, best of the two rounds in one run), and the crowd's drawing gate is unchanged
+(`probe_goblin_drawcalls` still passes, six draws at any count). A second run of the same probe
+read 39.5 µs for the same code, which is this machine's ±30% -- the honest claim is the shape,
+not the digit: the 13.5 µs tree is gone from the frame and what replaced it is the script that
+drives the clocks. The obvious next cut is `_walk_speed`, whose ancestor walk now is the biggest
+thing left in that script (it is cached as of this pass, and the number above already includes
+that). The `no_clips` and `tree detached` arms of `probe_body_frame_cost` no longer measure what
+they were built for once bodies are posed natively -- `tree = null` changes nothing then -- so a
+future reader should take `full − no_process` and nothing else from it.
+
+Three traps this cost, all silent: the tables are stored under `rig|<part order>` and a *cached*
+bake handed the batch the bare rig key, so the pass returned -1 and the crowd froze (found by
+`probes/probe_pose_pass.gd` on a REUSED slot -- the first body posed fine); `Animation` has
+`track_get_type`, not `get_track_type`, and the wrong name failed per call rather than at load,
+leaving every part marked unanimated; and a pass that writes every part straightens the HEAD,
+which no clip turns and `_track_head_look` owns -- the tables now carry an `animated` mask and the
+head is skipped.
+
+**Still open, in order of size**: the per-body `_process` chain itself — the light read and the
+hand-material feeds are gated now, so what is left is the pose and behaviour scripts
+(`player_model._animate_body`, the head look, the hand mirrors, `goblin.gd`'s frame); the ~1.9 cores the planner spends on a hundred strolls
+that all go somewhere different; `_loot_look`'s `nearest_item` walk over every pile every five
+ticks; and a per-body update LOD (full rate near and on screen, reduced out to a second radius,
+frozen past it) — which this probe cannot measure, because its crowd stands 12 blocks in front of
+the player, so it needs its own instrument. A run-to-run spread of ±30% was measured on the
+development machine with the Godot editor open, so anything under about 1 ms needs the editor
+closed before it is claimed.
 
 ### 8. Reach against the player's own
 The goblin hits at 1.45 blocks three-dimensionally; if the player's own reach is nearer four,
@@ -238,7 +378,7 @@ expensive, throttle the sight check and share one plan per pack with offsets.
 
 ### 16. Looting — done
 A goblin with an empty main hand that notices a dropped pile — eight blocks flat, two of height,
-scanned twice a second while it stands with nothing to do — turns its head to it, asks for a
+scanned four times a second even while it is walking a stroll — turns its head to it, asks for a
 route with the pace table's own `loot` state (1.1x the walk, and `walk_to` copies the state into
 `_plan_role`, so `nav_trace` labels the errand `loot`), walks there, takes ONE item into its main
 hand and raises that arm until the item is in front of its face for three seconds. A tool stays
@@ -270,20 +410,35 @@ three seconds, because it takes its item at the end of a walk. The head still tr
 release hands the arm back to the clips where they got to. No second shoulder pivot, because that changes the
 arm's node path and `_clip_for_rig`'s part map, while freezing the tree cannot break a clip
 path. **The reject is remembered by POSITION, not by a node** — `spawn_at` builds a new body and
-a merge can replace it, so the ten-second ignore window is a point and a deadline. **...and it is
-two memories, not one**: a reject is remembered WIDE (`LOOT_IGNORE_REACH`), because the item is
-thrown back with a scatter and the pile it makes is not exactly at the hand it left, while a take
-that came back EMPTY — the pile merged into a neighbour, or the player got there first — is
-remembered at `LOOT_FORGOTTEN_REACH`, the pile's own point. A wide hole around a pile that is
-GONE hides the survivor of its merge, and that is a goblin standing beside a live pile it can
-see for ten seconds (`nav_trace` 2026-11-27 21:26).
+a merge can replace it, so the ten-second ignore window is a point and a deadline. **...and a
+pile the errand is following is remembered by ID, not by a point.** Every pile in
+`scripts/dropped_items.gd` gets a stable id that survives a merge; `nearest_item` returns it and
+`item_position` answers where it is now, which is what stops a goblin walking to the snapshot
+while the body rolls or falls away from it. `_loot_repath` replaces the route once the live
+position has moved `LOOT_REPATH_MOVE` (0.1) from where that route was asked for, at most once
+every `LOOT_REPATH_TICKS` (10); the take names the same id, so a nearer pile that appeared
+during the walk is not taken instead. If the id disappears, the errand ends WITHOUT remembering
+the point — the survivor of a merge may be a step away, and the old point memory was hiding it
+for ten seconds (`nav_trace` 2026-11-27 21:26).
+
+**...and there are two POSITION memories left, neither of them for a moving pile**: a reject is
+remembered WIDE (`LOOT_IGNORE_REACH`), because the item is thrown back with a scatter and the
+pile it makes is not exactly at the hand it left, while a pile the body walked to and could not
+take is remembered at `LOOT_FORGOTTEN_REACH`, its own point, so a reachable neighbour is not
+hidden with it. An empty take no longer writes either memory: it ends the errand and asks again
+on the next scan.
+
+**...and a pile outranks a stroll.** The scan used to return while a route was in hand, so a
+goblin walking a stroll noticed nothing until the stroll ended. It now scans every
+`LOOT_SCAN_TICKS` (5, a quarter second) while walking too; `_start_loot` abandons the stroll's
+route or plan before asking for the errand, because `walk_to` refuses a second job.
 
 **...and the reach gate and the take are ONE window.** `_loot_travel` decides a pile is in reach
 with `LOOT_REACH` and `LOOT_TAKE_HEIGHT` measured from the feet, so `take_one` is asked from the
 feet with those same two numbers. It was asked from `feet + 0.5` with `LOOT_TAKE_HEIGHT + 0.2`,
 which puts its floor at feet - 0.9 against the gate's feet - 1.2: a pile in that 0.3 band passed
-the gate and was invisible to the take, so it answered nothing and the empty-take forget above
-fired on a pile that was still lying there. A dropped item rests on the floor, so a goblin on the
+the gate and was invisible to the take, so it answered nothing while the pile was still lying
+there. A dropped item rests on the floor, so a goblin on the
 ledge above one is in exactly that band (`nav_trace` 2026-11-27 22:32: pile y 248.03, feet 249.00,
 1.0 flat away, and the body stood there for nine seconds with `route=0/0`, `wish=(0.00, 0.00)`).
 One origin and one pair of numbers is the fix, and `probes/probe_goblin_loot_run.gd` pins a pile
@@ -303,9 +458,9 @@ already targets the pile's own column, so the walk does that whenever the terrai
 clock only covers the case where it does not.
 
 The one C++ change is the tool query (`BlockTextures.is_item_tool`, the registry's own
-`is_tool`, since nothing on the script side could answer it), and the two methods on
-`scripts/dropped_items.gd` are the only new search: `nearest_item` and `take_one`, which share
-one loop and one `_set_count`. That `_set_count` is the trap the task was worth writing down:
+`is_tool`, since nothing on the script side could answer it), and the methods on
+`scripts/dropped_items.gd` are the only new search: `nearest_item`, `take_one` and
+`item_position`, which share one loop and one `_set_count`. That `_set_count` is the trap the task was worth writing down:
 `_join` already rebuilt a pile's size, boxes, shape row, mesh scale and pop for a new count, and
 a decremented pile that keeps the old body is drawn and solved as the size it no longer is.
 `probes/probe_goblin_loot_run.gd` pins the state machine and `probes/probe_entity_light.gd` the

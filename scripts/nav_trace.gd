@@ -55,6 +55,15 @@ const PLAYER_SCAN_DOWN := 8
 const MAX_PLAYER_LINES := 800
 ## How far the player has to move, in blocks, before another step line is worth writing.
 const PLAYER_STEP := 0.2
+## How often a STILL player's 3x3 is re-read, in seconds.
+##
+## That map is nine columns of fifteen cells -- 135 block reads through a Variant `call`, about
+## 1.8 us each -- and it used to be asked EVERY FRAME, before any cheap gate, so a player who had
+## not moved a tenth of a block still paid for it. `probes/probe_nav_trace_cost.gd` measures the
+## bill: 0.25 ms a frame on the development machine, 5.9% of the frame it sat in, and a fifth of
+## the frame at 800 fps. The map is only needed to notice a block changing UNDER a still player,
+## and a quarter of a second late is all that needs.
+const STILL_SAMPLE_SECONDS := 0.25
 ## Cells of a route spelled out in full before the rest is a count. Six is enough to see what the
 ## head of the plan is doing, which is where a route that climbs something it cannot climb shows.
 const PATH_CELLS_SHOWN := 6
@@ -75,6 +84,12 @@ var _samples: Array[String] = []
 var _player_lines: Array[String] = []
 var _last_player_at := Vector3.INF
 var _last_player_map := ""
+## Seconds until a still player's map may be re-read (see STILL_SAMPLE_SECONDS).
+var _still_timer := 0.0
+## The player's node, resolved once: `get_node_or_null(NodePath("Player"))` builds a NodePath and
+## walks the scene's children by name for it, and this runs EVERY FRAME of every session with a
+## goblin in it. A scene rebuild replaces the node, so a dead reference is re-resolved.
+var _player_cache: Node3D = null
 ## The world, found once: `/root/Main/ChunkManager`, the node every goblin reads as well.
 var _world_cache: Node = null
 ## Why routes were dropped, counted by the goblin's own reason word. Kept beside the plan counts so
@@ -152,7 +167,7 @@ func note_drop(reason: String) -> void:
 
 
 func _process(delta: float) -> void:
-	_track_player()
+	_track_player(delta)
 	_next_sample -= delta
 	if _next_sample > 0.0:
 		return
@@ -267,6 +282,20 @@ func _exit_tree() -> void:
 		print(line)
 
 
+## The player's body, resolved once (see `_player_cache`).
+func _player() -> Node3D:
+	if _player_cache != null and is_instance_valid(_player_cache):
+		return _player_cache
+	var tree := get_tree()
+	if tree == null:
+		return null
+	var scene := tree.current_scene
+	if scene == null:
+		return null
+	_player_cache = scene.get_node_or_null(NodePath("Player")) as Node3D
+	return _player_cache
+
+
 ## The world's own cell queries, found once. A probe or a stub world has none, and the map is then
 ## written as `?` rather than as a guess.
 func _world() -> Node:
@@ -285,18 +314,13 @@ func _world() -> Node:
 ## around him have changed under him -- a gap he stood beside, a block he placed. That is fine
 ## enough to see a jump (the feet rise and come down between two lines) and coarse enough that a
 ## whole crossing costs a dozen lines.
-func _track_player() -> void:
-	var tree := get_tree()
-	if tree == null:
-		return
-	var scene := tree.current_scene
-	if scene == null:
-		return
-	var body := scene.get_node_or_null(NodePath("Player")) as Node3D
+## `delta` is optional because `probes/probe_trace_player.gd` drives this by hand, one call at a
+## time, to check what a line is written for; a hand-driven call is not a frame and has no clock.
+func _track_player(delta: float = 0.0) -> void:
+	var body := _player()
 	if body == null:
 		return
 	var at := body.global_position
-	var map := column_map(at)
 	var step := Vector3.INF
 	if _last_player_at != Vector3.INF:
 		step = at - _last_player_at
@@ -305,8 +329,21 @@ func _track_player() -> void:
 		or floori(at.x) != floori(_last_player_at.x) \
 		or floori(at.y) != floori(_last_player_at.y) \
 		or floori(at.z) != floori(_last_player_at.z)
-	if not moved and not cell_changed and map == _last_player_map:
-		return
+	# The MAP is the expensive question and it is asked LAST. A player who has moved writes a line
+	# and needs it; one who has not may only be missing a block placed under his own feet, and that
+	# is asked STILL_SAMPLE_SECONDS at a time rather than on all 135 cells every frame.
+	var map := ""
+	if not moved and not cell_changed:
+		_still_timer -= delta
+		if _still_timer > 0.0:
+			return
+		_still_timer = STILL_SAMPLE_SECONDS
+		map = column_map(at)
+		if map == _last_player_map:
+			return
+	else:
+		_still_timer = STILL_SAMPLE_SECONDS
+		map = column_map(at)
 	_last_player_at = at
 	_last_player_map = map
 	var step_text := "first" if step == Vector3.INF \

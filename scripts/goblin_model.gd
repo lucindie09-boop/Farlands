@@ -61,6 +61,13 @@ static var _batch_material_cache: ShaderMaterial = null
 ## or a build with no world to light against).
 var _batch_slot := -1
 
+## This body's part nodes, in the batch's own part order (`body_batch.part_order`), built once at
+## register: the frame's write is `write_parts` over this array and nothing else. A body used to
+## walk `_body_meshes` every frame and hand the batch each part's NAME, which the batch then
+## looked up in a dictionary -- six Strings, six name dispatches and six lookups a body a frame,
+## for an order that cannot change after the rig is built.
+var _batch_nodes: Array[Node3D] = []
+
 ## The mesh to split: Goblin.obj, handed over by the spawn tool before the body is
 ## added to the tree (the rig is built from it at `_ready`).
 var source_mesh: Mesh = null
@@ -160,10 +167,7 @@ func _process(delta: float) -> void:
 ## lazily is also what lets a probe force a roll by writing the field. A body with no such
 ## field -- a stub, or this model under a host that is not a goblin -- holds nothing.
 func _sync_offhand() -> void:
-	var body := get_parent()
-	var id := 0
-	if body != null and body.has_method("get_offhand_item"):
-		id = int(body.call("get_offhand_item"))
+	var id := _hand_id(HAND_FIELD_OFF, GETTER_OFF, _reader_off)
 	if id == _offhand_drawn:
 		return
 	_offhand_drawn = id
@@ -176,14 +180,60 @@ func _sync_offhand() -> void:
 ## Two things fill it: an item taken off the ground mid-loot, and a tool the goblin decided to
 ## keep. Clearing it is the same one comparison, and the hand empties.
 func _sync_main_hand() -> void:
-	var body := get_parent()
-	var id := 0
-	if body != null and body.has_method("get_main_hand_item"):
-		id = int(body.call("get_main_hand_item"))
+	var id := _hand_id(HAND_FIELD_MAIN, GETTER_MAIN, _reader_main)
 	if id == _main_drawn:
 		return
 	_main_drawn = id
 	hold_main(MAIN_ARM, id, MAIN_FACING)
+
+
+## What a hand is read off the body, resolved ONCE per host.
+##
+## `has_method` + `call` per hand per frame is four name lookups and four dispatches a frame for
+## two ints that are FIELDS of the body's own script (`goblin.gd`'s `offhand_item` /
+## `main_hand_item`) -- six hundred of them a frame at a hundred bodies, every frame, whether the
+## hand changed or not. The field is read directly; a host that publishes only the getter (a
+## probe's stub) is still answered, which is what the getters are for.
+const HAND_FIELD_OFF := "offhand_item"
+const HAND_FIELD_MAIN := "main_hand_item"
+const GETTER_OFF := "get_offhand_item"
+const GETTER_MAIN := "get_main_hand_item"
+## The body the readers below were resolved against, so a re-parented model resolves again.
+var _hand_body: Node = null
+## How that body answers, per hand: `_READ_FIELD`, `_READ_GETTER` or `_READ_NONE`.
+const _READ_NONE := 0
+const _READ_FIELD := 1
+const _READ_GETTER := 2
+var _reader_off := _READ_NONE
+var _reader_main := _READ_NONE
+
+
+## The id in one hand, by whichever route this body's host was measured to answer on.
+func _hand_id(field: String, getter: String, reader: int) -> int:
+	var body := get_parent()
+	if body == null:
+		return 0
+	if body != _hand_body:
+		_hand_body = body
+		_reader_off = _reader_for(body, HAND_FIELD_OFF, GETTER_OFF)
+		_reader_main = _reader_for(body, HAND_FIELD_MAIN, GETTER_MAIN)
+		reader = _reader_off if field == HAND_FIELD_OFF else _reader_main
+	if reader == _READ_FIELD:
+		var value: Variant = body.get(field)
+		return 0 if value == null else int(value)
+	if reader == _READ_GETTER:
+		return int(body.call(getter))
+	return 0
+
+
+func _reader_for(body: Node, field: String, getter: String) -> int:
+	# A field that answers anything but null exists (`var offhand_item := 0` answers 0, which is
+	# not null), so this costs one read per host for the whole session.
+	if body.get(field) != null:
+		return _READ_FIELD
+	if body.has_method(getter):
+		return _READ_GETTER
+	return _READ_NONE
 
 
 ## The arm an inspection raises is the main hand's (player_model.gd's `inspect_pose`), and it
@@ -339,9 +389,35 @@ func _init_batch() -> void:
 	var node := _shared_batch()
 	if node == null:
 		return
-	_batch_slot = int(node.call("register", _part_meshes(), _batch_material()))
+	var meshes := _part_meshes()
+	_batch_slot = int(node.call("register", meshes, _batch_material()))
 	if _batch_slot < 0:
 		return
+	# The batch's own part order, resolved ONCE: this body's nodes in the order the six
+	# MultiMeshes were built in, so a frame writes an array rather than a name per part.
+	_batch_nodes.clear()
+	# By NAME, off `_body_meshes` -- the nodes the batch is replacing, and the ones the named
+	# fallback writes. `find_child` was wrong here: an arm is not a direct child of the model, so
+	# it resolved nothing, appended only the parts it found and left every later part shifted by
+	# one (the head's transform drawn where the torso's belongs, 0.56 blocks high --
+	# probes/probe_goblin_drawcalls.gd caught it).
+	var by_name := {}
+	for mi in _body_meshes:
+		by_name[String(mi.name)] = mi
+	for part in node.call("part_order"):
+		var node_part := by_name.get(String(part)) as Node3D
+		if node_part != null:
+			_batch_nodes.append(node_part)
+	# The batch reads this body's parts and its light off these once a frame, in one call for the
+	# whole crowd; it cannot be handed them at `register`, because the part order it is written in
+	# exists only from that first registration on.
+	node.call("set_slot_body", _batch_slot, self, _batch_nodes)
+	# The crowd's pose, baked once per rig and composed natively every frame after that
+	# (`Bodies.pose_crowd`): the tables are in the BATCH's part order, because the pass writes node
+	# `p` from table part `p`, and the batch is what calls it.
+	_bake_pose_tables(node.call("part_order"))
+	if _pose_native:
+		node.call("set_pose_rig", _pose_rig)
 	for mi in _body_meshes:
 		mi.visible = false
 
@@ -390,6 +466,16 @@ func _push_batch() -> void:
 		return
 	# Once a frame for the whole crowd, not once per body (_feed_material dedupes by frame).
 	_feed_material(_batch_material())
+	# The batch draws the whole crowd in one pass of its own (body_batch._process): a body has
+	# nothing left to push, which is the point of it.
+	if _batch.call("draws_natively"):
+		return
+	# An extension older than this script: one call, no part names, no lookups (see
+	# body_batch.write_parts). A body whose rig did not resolve a node per part falls back to the
+	# named form rather than drawing nothing.
+	if _batch_nodes.size() == _body_meshes.size():
+		_batch.call("write_parts", _batch_slot, _batch_nodes, _body_light)
+		return
 	for mi in _body_meshes:
 		_batch.call("write", _batch_slot, String(mi.name), mi.global_transform, _body_light)
 

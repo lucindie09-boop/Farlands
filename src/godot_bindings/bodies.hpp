@@ -2,7 +2,12 @@
 #define FARLANDS_GODOT_BINDINGS_BODIES_HPP
 
 #include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
+#include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
+#include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
@@ -33,6 +38,67 @@ public:
     // Empty when the two arrays cannot be paired up.
     static godot::PackedVector3Array push_pairs(const godot::PackedVector3Array& positions,
                                                 const godot::PackedVector3Array& sizes);
+
+    // The whole crowd's every part, drawn from ONE write per part per frame.
+    //
+    // A body used to write its own six parts (`body_batch.write_parts`): six GDScript-to-native
+    // calls plus the script loop around them, a hundred bodies every frame -- ~1,200 calls a frame
+    // for what is, in the buffers, six uploads. A MultiMesh buffer is per PART, not per body, so
+    // this walks the slots once per part, packs every instance into one `PackedFloat32Array` and
+    // hands it over in a single `set_buffer`, which is the upload the renderer wanted anyway.
+    //
+    // `parts` is the batch's `MultiMeshInstance3D`s in its own part order, `models` one Node3D per
+    // slot (null for a free slot), and `nodes` flat: slot `i`'s part `p` is at `i * parts.size() +
+    // p`, null where that body has no such part or the slot is free -- a null draws nothing, which
+    // is what the slot has to say. Each body's light is read from its model's `_body_light`, once
+    // per body rather than once per part, because it is a script property read.
+    //
+    // Answers the number of instances written, which is `instance_count` per part -- what the
+    // slots beyond the crowd cost to blank, not what the crowd costs -- or -1 when the arrays do
+    // not agree on a shape.
+    //
+    // The FLOAT ORDER is not written from the docs: render/multimesh_instance_layout.hpp records
+    // that getting it wrong is silent, so the order is LEARNED here, on the first frame, by
+    // packing a non-symmetric transform through the engine and reading back which of the two
+    // orders it wrote (see `detect_packing` in bodies.cpp). With no renderer to ask -- a headless
+    // run keeps no instance data -- it falls back to the per-instance setters, which are always
+    // right and only slower.
+    static int64_t draw_crowd(const godot::Array& parts, const godot::Array& nodes,
+                              const godot::Array& models);
+
+    // The pose tables one rig's bodies share: a clip sampled at `samples` points of its cycle, as
+    // four floats a part a sample.
+    //
+    // Baking is a GDScript job (it is where the clips and the retarget live) and happens once per
+    // rig; this only holds the numbers. `rest` is one constant pose, `run` the walk clip and `idle`
+    // the idle EXPERIMENTED as a DELTA from rest (`rest^-1 * key`), because that is how the tree's
+    // additive layer is applied -- a multiplication on the right of the blended pose. `rig` is the
+    // key the caller bakes under; a body whose held arm halves its swing asks for `rig|half`, so a
+    // caller bakes both.
+    //
+    // Answers the number of floats stored, or -1 when the arrays do not agree on a shape.
+    static int64_t set_pose_tables(const godot::String& rig, const godot::PackedStringArray& parts,
+                                   const godot::PackedFloat32Array& rest,
+                                   const godot::PackedFloat32Array& run,
+                                   const godot::PackedFloat32Array& idle,
+                                   const godot::PackedByteArray& animated, int64_t samples,
+                                   double run_length, double idle_length);
+
+    // The crowd's pose, composed natively: for each body, `slerp(rest, run, swing) * idle_delta`
+    // per part, written onto that part's NODE -- so anything that reads a body's bones (every anim
+    // probe, the hand stand-ins, the grip maths) reads exactly what the clips would have made.
+    //
+    // The inputs are the body's own: `_swing`, `_run_time`, `_idle_time` and `_held_swing_half`,
+    // read off the model once each. The sub-pixel truth that made this possible is in
+    // `probes/probe_pose_semantics.gd`: this rig's rest pose is the IDENTITY (the mesh carries the
+    // pose, not the node rotations) and the idle clip is a delta of a degree or two, which is the
+    // case where every reading of `AnimationNodeAdd2`'s multiplication agrees.
+    //
+    // `nodes` is flat in the batch's part order, slot `i`'s part `p` at `i * parts.size() + p`;
+    // `models` holds one model per slot. Answers the number of part transforms written, or -1 when
+    // there are no tables for `rig` (the caller then leaves the tree doing the work).
+    static int64_t pose_crowd(const godot::String& rig, const godot::Array& nodes,
+                              const godot::Array& models);
 
 protected:
     static void _bind_methods();

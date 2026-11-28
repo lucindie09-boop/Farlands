@@ -1001,7 +1001,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   like. Anything that makes this arm climb higher has to scale the whole rise, not add a second,
   later bell to it. That
   third clock is why the arm keeps moving after the hand has stopped climbing. Its clock counts up,
-  0 to 1 (`attackAnim = swingTime / duration`), so the twist is `sin(sqrt(t)·2π)` and is already a
+  0 to 1 (the elapsed fraction of the swing), so the twist is `sin(sqrt(t)·2π)` and is already a
   quarter turn in by a sixteenth of the stroke — the body is most turned round almost at once and
   home by the end. It was written on `sqrt(1 - t)` here for several revisions on the reading that
   the reference counted down, which put the whole lateral lobe at the MIRRORED end of the stroke.

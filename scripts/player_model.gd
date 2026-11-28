@@ -1056,11 +1056,11 @@ func _init_held_arm() -> void:
 
 ## The FREE arm's shoulder, which the reference gives a motion of its own during a blow.
 ##
-## `setupAttackAnimation` turns BOTH arms with the body (`arm.z/x = -+cos/sin(body.yRot) * 5` and
-## `arm.yRot += body.yRot`), which the chest pivot already does by carrying both shoulders -- and
-## then it gives the arm that is NOT throwing one more line, `this.leftArm.xRot += this.body.yRot`:
-## as the body turns into the blow the free arm pitches the other way, 11.5 degrees at the peak and
-## on the chest's own clock. Nothing in the animation clips knows about a swing, so that pitch has
+## Its attack setup turns BOTH arms with the body -- each shoulder is carried round the spine and
+## the arm's own yaw takes the same turn, which the chest pivot already does by carrying both
+## shoulders -- and then the arm that is NOT throwing gets one motion the other one does not: a
+## pitch against the body's turn, 11.5 degrees at the peak and on the chest's own clock. Nothing
+## in the animation clips knows about a swing, so that pitch has
 ## to be composed over them like the stroke is: a pivot at the free arm's own seat, inside the
 ## chest's, turning nothing but that arm.
 ##
@@ -1187,7 +1187,7 @@ func _apply_hand_swing(delta: float) -> void:
 	# reads it, so a swing that turns mid-arc turns with it.
 	var rise: float = clampf(HAND_SWING_PITCH * snap + (AIM_LEVEL - _aim_pitch())
 		* HAND_SWING_AIM * carry, -0.3, HAND_SWING_RISE_MAX) * strength
-	# The reference's clock counts UP, 0 -> 1 (`attackAnim = swingTime / duration`), so `sqrt(t)`
+	# The reference's clock counts UP, 0 -> 1 (the elapsed fraction of the swing), so `sqrt(t)`
 	# is its own. It was written on `sqrt(1 - t)` here for several revisions on the reading that
 	# the clock counted down, which put the whole lateral sweep at the MIRRORED end of the stroke
 	# -- the arm opened on the way back instead of where the reference has it.
@@ -1205,11 +1205,11 @@ func _apply_hand_swing(delta: float) -> void:
 	if _chest_pivot != null:
 		var chest := Quaternion(Vector3.UP, chest_angle)
 		_chest_pivot.quaternion = _restart_chest.slerp(chest, blend) if blend < 1.0 else chest
-	# ...and the FREE arm's own line, `this.leftArm.xRot += this.body.yRot`: the arm that is not
-	# throwing pitches against the torso's turn, on the same clock, 11.5 degrees at the peak and
-	# nothing at either end. `-chest_angle` is that body.yRot (the chest above is written with the
-	# strike's facing and mirror folded in); `* towards` is how this rig converts its xRot to a
-	# turn about RIGHT, the same conversion the stroke's own pitch uses.
+	# ...and the FREE arm's own motion in the reference: the arm that is not throwing pitches
+	# against the torso's turn, on the same clock, 11.5 degrees at the peak and nothing at either
+	# end. `-chest_angle` is the body's own turn (the chest above is written with the strike's
+	# facing and mirror folded in); `* towards` is how this rig converts a pitch into a turn about
+	# RIGHT, the same conversion the stroke's own pitch uses.
 	if _other_pivot != null:
 		var other := Quaternion(Vector3.RIGHT, -chest_angle * towards)
 		_other_pivot.quaternion = _restart_other.slerp(other, blend) if blend < 1.0 else other

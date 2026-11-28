@@ -110,8 +110,8 @@ func _hand_dir(body: Node3D, arm: Node3D) -> Vector3:
 
 
 ## The FREE arm, swept by the clock: how far its hand swings away from where it hangs and which
-## way. The reference gives that arm one extra line during a blow (`this.leftArm.xRot +=
-## this.body.yRot`), on the chest's clock -- the chest pivot alone carries the arm along without
+## way. The reference gives that arm a pitch against the body's turn during a blow, on the chest's
+## clock -- the chest pivot alone carries the arm along without
 ## pitching it. A downward arm's direction is unchanged by a yaw, so what this measures is the
 ## pitch and nothing else.
 func _free_arm_sweep(body: Node3D) -> Dictionary:
@@ -813,9 +813,9 @@ func _run() -> void:
 		float(level_aim["chest_early"]) > 6.0 and float(level_aim["chest_last"]) < 0.5,
 		"chest %.1f deg at 1/16 of the stroke, %.1f at the end"
 			% [float(level_aim["chest_early"]), float(level_aim["chest_last"])])
-	# ...and the arm that is NOT throwing has a line of its own in the reference that no clip knows
-	# about -- `this.leftArm.xRot += this.body.yRot` -- so it pitches against the torso's turn, on
-	# the chest's own clock, and is hanging where it started at both ends.
+	# ...and the arm that is NOT throwing has a motion of its own in the reference that no clip
+	# knows about -- a pitch against the torso's turn -- on the chest's own clock, and it is hanging
+	# where it started at both ends.
 	host.aim = Vector3(0.0, 0.0, 1.0)
 	var free: Dictionary = _free_arm_sweep(body)
 	_ok("the free arm pitches against the throw, and settles",

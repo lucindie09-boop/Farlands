@@ -20,6 +20,8 @@ extends SceneTree
 ##           4-to-11-tick clocks.
 ##   moving  the same chase, with the player moved four blocks every two seconds round a small
 ##           square: every answer is invalidated before it is walked, so chases re-plan.
+##   wander  the crowd as a SESSION has it: nothing pinned, so every body strolls, looks and asks
+##           for its own plans. This is the row a player's "100 goblins" is measured against.
 ##
 ## Per scenario it records the mean process/physics time, the FPS, the worst single frame (the
 ## largest process+physics of the window, which is the main thread's own cost), the draw calls
@@ -58,7 +60,12 @@ const CROWD_DISTANCE := 12.0
 ## The scenarios, in order: `render` is the crowd's draw cost with the sim off, `sim` the body's
 ## own tick cost, `paths` the planner's with a hundred bodies asking at once, and the two chases
 ## the decision layer on top of that.
-const SCENARIOS := ["render", "sim", "paths", "chase", "moving chase"]
+## `wander` is the crowd as a SESSION has it, and it was missing for a while: `sim` and the two
+## chases pin `_idle_ticks`, which is what makes them a clean measurement of the tick layer -- and
+## what makes every body in them STAND STILL. A player's spawn button produces bodies that walk,
+## look about and ask for strolls, and that is measurably dearer than the standing crowd this probe
+## used to report (`docs/mob-plan.md` item 7).
+const SCENARIOS := ["render", "sim", "paths", "chase", "moving chase", "wander"]
 ## The largest height difference from the crowd's own centre a stand may have: a body on the far
 ## side of a slope is a different experiment.
 const STAND_SLACK := 2
@@ -287,6 +294,13 @@ func _prepare(bodies: Array[Node3D], player: Node3D, scenario: String) -> void:
 			continue
 		if scenario == "render":
 			node.set_physics_process(false)
+			continue
+		if scenario == "wander":
+			# Nothing is pinned: the wake clock rolls, so the crowd strolls, looks about and
+			# re-plans on its own terms -- the state a hundred spawned goblins are actually in.
+			node.set_physics_process(true)
+			if node.has_method("_give_up"):
+				node.call("_give_up")
 			continue
 		node.set_physics_process(true)
 		# No wander for the three scenarios that measure something other than the wander.

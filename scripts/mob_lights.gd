@@ -35,17 +35,66 @@ const SPHERE_AXES := [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN,
 ## Before every goblin's (Node's own is 0).
 const GATHER_PRIORITY := -10
 
+## Where a hand's item id and its drawn position are read: the FIELD `goblin.gd` publishes, the
+## getter for a host that publishes only that, and the position method (the DRAWN item, which
+## moves with the arm's swing).
+const HAND_FIELD_MAIN := "main_hand_item"
+const HAND_FIELD_OFF := "offhand_item"
+const GETTER_MAIN := "get_main_hand_item"
+const GETTER_OFF := "get_offhand_item"
+const AT_MAIN := "get_main_hand_position"
+const AT_OFF := "get_offhand_position"
+
 var _chunk_manager: Node = null
 ## What was pushed last, so the empty set is pushed ONCE and then left alone. The lights
 ## themselves move every frame, so this only ever saves the no-torch case.
 var _last_positions := PackedVector3Array()
 var _last_ids := PackedInt32Array()
 var _pushed := false
+## The crowd as the last rebuild found it (see _rebuild_bodies).
+var _bodies: Array[Node3D] = []
+var _bodies_valid := false
 
 
 func _ready() -> void:
 	process_priority = GATHER_PRIORITY
 	_chunk_manager = get_node_or_null("/root/Main/ChunkManager")
+	# What makes the cached list safe: a body that arrives or leaves says so. Both are connected
+	# rather than polled, because the alternative is a group walk a frame (below), which is the
+	# cost this cache exists to remove.
+	var tree := get_tree()
+	if tree != null:
+		tree.node_added.connect(_on_node_added)
+		tree.node_removed.connect(_on_node_removed)
+
+
+func _on_node_added(node: Node) -> void:
+	# `goblin_spawn.gd` (and the probes) put a body in the group BEFORE it enters the tree, so
+	# this is the signal that sees a new one.
+	if node.is_in_group("goblin"):
+		_bodies_valid = false
+
+
+func _on_node_removed(node: Node) -> void:
+	# A group is the Object's and outlives leaving the tree, so a body that died is still in it
+	# here. A node removed for any other reason just costs one rebuild.
+	if node.is_in_group("goblin"):
+		_bodies_valid = false
+
+
+## Every goblin in the tree, once per change rather than once per frame.
+##
+## The walk itself is the cheap half: it is `get_nodes_in_group`, which BUILDS a fresh Array of
+## every body -- a hundred and ninety of them a frame, and the array is thrown away after a
+## second has_method test per body. The list only changes when a goblin arrives or dies, and
+## both of those now invalidate it (see _ready).
+func _rebuild_bodies() -> void:
+	_bodies.clear()
+	for node in get_tree().get_nodes_in_group("goblin"):
+		var body := node as Node3D
+		if body != null and not body.is_queued_for_deletion():
+			_bodies.append(body)
+	_bodies_valid = true
 
 
 func _process(_delta: float) -> void:
@@ -54,22 +103,23 @@ func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return
-	var found := []
-	for node in get_tree().get_nodes_in_group("goblin"):
-		if not (node is Node3D) or node.is_queued_for_deletion():
-			continue
-		# BOTH hands, and the main one first only because it is the rarer light: one goblin
-		# contributing two is legal, and the cap trims the whole list nearest-first.
-		_gather_hand(node, "get_main_hand_item", "get_main_hand_position", camera, found)
-		_gather_hand(node, "get_offhand_item", "get_offhand_position", camera, found)
-	if found.size() > 1:
-		found.sort_custom(func(a, b): return float(a["away"]) < float(b["away"]))
+	if not _bodies_valid:
+		_rebuild_bodies()
+	# Nearest first, at most MAX_ENTITY_LIGHTS, held in three parallel arrays: the list used to be
+	# a Dictionary per lit hand plus `sort_custom` over the lot, which is an allocation and a
+	# GDScript call per comparison for a handful of torches.
 	var positions := PackedVector3Array()
 	var ids := PackedInt32Array()
-	for i in mini(found.size(), MAX_ENTITY_LIGHTS):
-		var at: Vector3 = found[i]["at"]
-		positions.append(at)
-		ids.append(int(found[i]["id"]))
+	var away := PackedFloat32Array()
+	for node in _bodies:
+		if not is_instance_valid(node):
+			# Freed without a signal we saw (a queue_free during a teardown): rebuild next frame.
+			_bodies_valid = false
+			break
+		# BOTH hands, and the main one first only because it is the rarer light: one goblin
+		# contributing two is legal, and the cap trims the whole list nearest-first.
+		_gather_hand(node, HAND_FIELD_MAIN, AT_MAIN, camera, positions, ids, away)
+		_gather_hand(node, HAND_FIELD_OFF, AT_OFF, camera, positions, ids, away)
 	if _pushed and positions == _last_positions and ids == _last_ids:
 		return
 	_pushed = true
@@ -78,14 +128,25 @@ func _process(_delta: float) -> void:
 	_chunk_manager.call("set_entity_lights", positions, ids)
 
 
-## One hand's light, if that hand holds a lit thing and the thing can be seen. A body that
-## does not answer the pair (a stub, or a model under another host) holds nothing.
-func _gather_hand(node: Node, item_method: String, at_method: String, camera: Camera3D,
-		found: Array) -> void:
-	if not node.has_method(item_method) or not node.has_method(at_method):
-		return
-	var id := int(node.call(item_method))
+## One hand's light, if that hand holds a lit thing and the thing can be seen.
+##
+## The item is read as a FIELD when the body publishes one (`goblin.gd`'s `main_hand_item` /
+## `offhand_item`) and through the getter otherwise: `has_method` answers the same question for
+## every body every frame, which at a crowd is a few hundred name lookups a frame for two ints.
+## The position stays a method -- it is the DRAWN item, which only a lit hand needs.
+func _gather_hand(node: Node3D, field: String, at_method: String, camera: Camera3D,
+		positions: PackedVector3Array, ids: PackedInt32Array, away: PackedFloat32Array) -> void:
+	var value: Variant = node.get(field)
+	if value == null:
+		# A host with no such field (a stub, or a model under another body): the getter, if any.
+		var getter := GETTER_MAIN if field == HAND_FIELD_MAIN else GETTER_OFF
+		if not node.has_method(getter):
+			return
+		value = node.call(getter)
+	var id := int(value)
 	if id <= 0:
+		return
+	if not node.has_method(at_method):
 		return
 	# The DRAWN item, not the goblin's feet: the arm's swing carries the light with it, and an
 	# inspected item's light is in the raised hand rather than at its side.
@@ -98,7 +159,19 @@ func _gather_hand(node: Node, item_method: String, at_method: String, camera: Ca
 	# the test is the disc against the frustum.
 	if not _light_on_screen(camera, at):
 		return
-	found.append({"away": at.distance_to(camera.global_position), "at": at, "id": id})
+	var gap := at.distance_to(camera.global_position)
+	if away.size() >= MAX_ENTITY_LIGHTS and gap >= away[away.size() - 1]:
+		return
+	var at_index := away.size()
+	while at_index > 0 and away[at_index - 1] > gap:
+		at_index -= 1
+	away.insert(at_index, gap)
+	positions.insert(at_index, at)
+	ids.insert(at_index, id)
+	if away.size() > MAX_ENTITY_LIGHTS:
+		away.resize(MAX_ENTITY_LIGHTS)
+		positions.resize(MAX_ENTITY_LIGHTS)
+		ids.resize(MAX_ENTITY_LIGHTS)
 
 
 ## True when any part of the light's sphere is inside the camera's frustum: the centre, or

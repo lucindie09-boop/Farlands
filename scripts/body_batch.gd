@@ -17,11 +17,20 @@ extends Node3D
 ##     assets/shaders/body_batch.gdshader (docs/rendering-notes.md). `item_light` is still per
 ##     body -- a body is lit by the cell it stands in -- it just arrives a different way.
 ##
-## A body registers once and then writes its own six transforms and its own light every frame
-## (scripts/goblin_model.gd), so nothing here walks a crowd: this node owns the buffers and the
-## slots, not the bodies. It is parented to the root, at identity, because the instance
-## transforms are WORLD transforms -- a batch under any node with a transform would draw the
-## crowd somewhere else.
+## A body registers once and takes a slot: this node owns the buffers and the slots, not the
+## bodies. It is parented to the root, at identity, because the instance transforms are WORLD
+## transforms -- a batch under any node with a transform would draw the crowd somewhere else.
+##
+## WHO WRITES THE BUFFERS. A MultiMesh's buffer is per PART, not per body, so the whole crowd is
+## one write per part: `_process` hands the slots to `Bodies.draw_crowd` (src/godot_bindings/
+## bodies.cpp), which reads each live body's part transforms and its eased light and uploads six
+## buffers -- six native calls a frame for any crowd. Before it, every body wrote its own six
+## parts (six GDScript-to-native calls each, a hundred bodies a frame, ~1,200 dispatches for what
+## arrives as six uploads) and a probe's frame showed the crowd costing 61 us a body.
+##
+## `write_parts` is still here for two callers: a build without that binding (an extension older
+## than this script, which is what `draws_natively` reports) falls back to it, and a probe reads
+## a slot back by part NAME through `write`/`read_*`.
 ##
 ## Only a MOB's body is batched: the player's own body is one instance, and the crowd is the
 ## problem.
@@ -34,11 +43,32 @@ const SLOT_CHUNK := 32
 ## Part name -> the MultiMeshInstance3D drawing it. Empty until the first body registers, and
 ## then the rig is FIXED: a batch belongs to one rig and one material.
 var _parts: Dictionary = {}
+## The same parts in the order they were built, for the one call a body makes per frame
+## (`write_parts`): a body's nodes are handed over in THIS order, so a frame costs no part name,
+## no String and no dictionary lookup.
+var _order: Array[String] = []
+var _draw: Array[MultiMeshInstance3D] = []
 var _material: Material = null
 ## Slots handed out: `_used` is one past the highest, and `_free` is the holes below it.
 var _used := 0
 var _free: Array[int] = []
 var _capacity := 0
+## One model per slot, null where the slot is free: `Bodies.draw_crowd` reads each body's own
+## `_body_light` off it rather than being handed the light once per body per frame.
+var _slot_model: Array = []
+## The slots' part nodes, FLAT: slot `i`'s part `p` is at `i * _draw.size() + p`, null for a free
+## slot or a part the body does not have (a null draws nothing, which is what those mean).
+var _slot_nodes: Array = []
+## Whether `Bodies.draw_crowd` exists in this build: an extension older than this script answers
+## no, and the body's own per-part writes stay the path.
+var _native := false
+
+
+func _ready() -> void:
+	# After every body's own `_process`: the draw reads the transforms and the light this frame
+	# put there, not last frame's.
+	process_priority = 1000
+	_native = ClassDB.class_has_method("Bodies", "draw_crowd")
 
 
 ## A slot for one body, drawing the rig `meshes` (part name -> ArrayMesh) with `material`.
@@ -64,6 +94,8 @@ func register(meshes: Dictionary, material: Material) -> int:
 			drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(drawn)
 			_parts[part] = drawn
+			_order.append(String(part))
+			_draw.append(drawn)
 	var slot := _used
 	if not _free.is_empty():
 		slot = _free.pop_back()
@@ -74,10 +106,51 @@ func register(meshes: Dictionary, material: Material) -> int:
 	return slot
 
 
+## The body in a slot, registered after its part nodes are known (`register` cannot be handed
+## them: the batch's part order exists only from its first registration on).
+func set_slot_body(slot: int, model: Node3D, nodes: Array) -> void:
+	var parts := _draw.size()
+	if slot < 0 or slot >= _slot_model.size():
+		return
+	_slot_model[slot] = model
+	for p in parts:
+		_slot_nodes[slot * parts + p] = nodes[p] if p < nodes.size() else null
+
+
+## Whether this batch draws the crowd itself, once a frame (`draws_natively`): a body that hears
+## yes must not write its own parts, and one that hears no must.
+func draws_natively() -> bool:
+	return _native
+
+
+## The crowd, drawn: one call, one buffer upload per part, whatever the count.
+## The rig whose pose tables the crowd is composed from, or empty when the bodies pose themselves
+## with their own trees (`player_model._animate_body`).
+var _pose_rig := ""
+
+
+func set_pose_rig(rig: String) -> void:
+	_pose_rig = rig
+
+
+func _process(_delta: float) -> void:
+	if not _native or _used <= 0 or _draw.is_empty():
+		return
+	# Pose first: the draw reads each part's world transform, and the pose is what puts it there.
+	if not _pose_rig.is_empty():
+		Bodies.pose_crowd(_pose_rig, _slot_nodes, _slot_model)
+	Bodies.draw_crowd(_draw, _slot_nodes, _slot_model)
+
+
 ## A body leaving: its slot goes back, and nothing is drawn where it was.
 func unregister(slot: int) -> void:
 	if slot < 0:
 		return
+	if slot < _slot_model.size():
+		_slot_model[slot] = null
+		var parts := _draw.size()
+		for p in parts:
+			_slot_nodes[slot * parts + p] = null
 	_blank(slot)
 	_free.append(slot)
 	while _used > 0 and _free.has(_used - 1):
@@ -97,6 +170,34 @@ func write(slot: int, part: String, where: Transform3D, light: Vector4) -> void:
 		return
 	multi.set_instance_transform(slot, where)
 	multi.set_instance_custom_data(slot, Color(light.x, light.y, light.z, light.w))
+
+
+## The parts in the order this batch built them. A body maps its own part nodes onto this once,
+## at register, and then writes them with `write_parts`.
+func part_order() -> Array:
+	return _order.duplicate()
+
+
+## One whole body in one call: every part, at its node's world transform, in the batch's own
+## part order.
+##
+## `write` below is the per-part form and stays -- probes read a slot back by part NAME
+## (probe_goblin_drawcalls.gd), and that is what a name is for. This is the frame's hot path:
+## what `write` costs per part is a String built from the node's name, a `call` by name and a
+## dictionary lookup for the part, and a body writes six parts every frame.
+func write_parts(slot: int, nodes: Array, light: Vector4) -> void:
+	if slot < 0:
+		return
+	var custom := Color(light.x, light.y, light.z, light.w)
+	for i in mini(_draw.size(), nodes.size()):
+		var multi: MultiMesh = _draw[i].multimesh
+		if multi == null or slot >= multi.instance_count:
+			continue
+		var node := nodes[i] as Node3D
+		if node == null:
+			continue
+		multi.set_instance_transform(slot, node.global_transform)
+		multi.set_instance_custom_data(slot, custom)
 
 
 ## How many slots this batch has drawn, for a probe that wants to know the crowd's size.
@@ -128,6 +229,8 @@ func _ensure_capacity(count: int) -> void:
 		_show()
 		return
 	var grown := ceili(float(count) / float(SLOT_CHUNK)) * SLOT_CHUNK
+	_slot_model.resize(grown)
+	_slot_nodes.resize(grown * _draw.size())
 	for part in _parts:
 		var drawn := _parts[part] as MultiMeshInstance3D
 		drawn.multimesh.instance_count = grown

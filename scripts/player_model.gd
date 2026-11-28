@@ -25,6 +25,28 @@ const BODY_SHADER: Shader = preload("res://assets/shaders/body_shader.gdshader")
 # rule, and the same number, as the other two consumers;
 # probes/probe_item_light_smooth.gd holds all of them to it.
 const LIGHT_EASE_TIME := 0.15
+# How often a BATCHED body re-reads the light of its own cell, in seconds.
+#
+# `get_light_at` is a native read that takes the chunk map's locks, and a crowd asks it once per
+# body per FRAME -- a hundred of them a frame, sixty thousand a second at 600 fps, for a value that
+# only changes when the body walks into another cell or the world relights the one it is in. A
+# quarter of a second is the relight's worst case, and it is invisible. The player's own body is
+# one body and keeps the exact per-frame read (probes/probe_item_light_smooth.gd pins it).
+const LIGHT_REFRESH_SECONDS := 0.25
+## How close the eased light has to be to its cell's own value to land on it, per channel: half of
+## one 8-bit step, which is the last thing the shaders can tell apart.
+const LIGHT_SNAP := 1.0 / 512.0
+## How many points of a clip's cycle a batched body's pose is baked at (`Bodies.set_pose_tables`):
+## the walk is a smooth cosine over one second, so 32 is 31 ms a step and the pass slerps between
+## them -- the table never shows its own rate.
+const POSE_SAMPLES := 32
+# How often a BATCHED body re-feeds its hand materials, in seconds.
+#
+# `apply_item_lighting` is fifteen `set_shader_parameter` calls (render/environment_controller.cpp)
+# and every body carrying a torch or a kept tool paid all fifteen every frame. The uniforms it
+# writes are the hour and the moving lights, so a tenth of a second is the number that keeps a
+# torch's own glow tracking the crowd without a tenth of a second of it, ten times a second.
+const HAND_FEED_SECONDS := 0.1
 
 # The body's two clips, and the only two it plays: `Idle.anim` while it stands and
 # `Run.anim` while it walks. They are resources of their own (assets/Animations)
@@ -354,6 +376,10 @@ var _clip := ""
 # the distance the body is covering -- so it fades in and out in about 0.2 s and the legs
 # SHRINK to rest instead of morphing from one pose into another.
 var _swing := 0.0
+## The pair `_animate_body` last handed the tree, so a frame that did not move them writes
+## nothing (see its body). -1 is a value neither can hold, so the first frame always writes.
+var _swing_set := -1.0
+var _rate_set := -1.0
 # The run clip this body owns (the retargeted copy, not the preloaded file). Its keys
 # are vanilla's FULL swing, always: how far the body is actually swinging is the tree's
 # blend weight, not the clip's angles (see _animate_body).
@@ -372,6 +398,14 @@ var _body_meshes: Array[MeshInstance3D] = []
 var _chunk_manager: Node = null
 var _body_height := 0.0
 var _body_light := Vector4.ZERO
+## The cell's own value `_body_light` is easing toward, and the cell it was read from.
+var _body_light_target := Vector4.ZERO
+## The value last written into the body meshes' instance uniforms (see `_push_world_lighting`).
+var _light_pushed := Vector4(INF, INF, INF, INF)
+var _light_cell := Vector3i(-2147483648, -2147483648, -2147483648)
+var _light_refresh := 0.0
+## Seconds until this body's hand materials may be re-fed (see HAND_FEED_SECONDS).
+var _hand_feed_timer := 0.0
 var _body_light_ready := false
 
 # The held item (see HELD_ARM): the arm it hangs from and the box that arm's own mesh
@@ -742,6 +776,8 @@ func _process(delta: float) -> void:
 	# standing in the world like any other body, so it is lit like one.
 	_push_world_lighting(delta)
 	# Beside the body's own light, because the item is drawn with the same value.
+	# Nothing has posed this body natively yet this frame; `_animate_body` sets it if it does.
+	_native_posed = false
 	_update_held_item()
 	# ...and the offhand's, which has no hotbar to read but the same material rule.
 	_update_offhand_light()
@@ -789,7 +825,34 @@ func _process(delta: float) -> void:
 ## scale too), which is the difference between a walk and a shuffle -- and the same pair
 ## Minecraft gets from its one number. A sprinting body reaches the full 80 degrees of
 ## leg at 0.4716 s a cycle.
+## Whether a batched body's pose is composed NATIVELY this frame (`Bodies.pose_crowd`,
+## src/godot_bindings/bodies.cpp) rather than by its own `AnimationTree`.
+##
+## Only a body in the crowd takes this path: the player's own body is one body, its tree is
+## affordable, and `probes/probe_player_anim.gd` is written against it. A body inspecting something
+## stays on the tree, because the inspection writes the arm AFTER the clips and the crowd's pass
+## would write over it.
+var _native_posed := false
+## The rig key this body's pose tables were baked under, and whether they were.
+var _pose_rig := ""
+var _pose_native := false
+## The walk's two clocks: the run cycle's own time (`_run_time`, advanced at the walk's rate, which
+## is why it is not the tree's mixer time) and the idle's (`_idle_time`, one second of wall clock
+## each). The tree had both for free because it integrated them internally; this is that integrate,
+## which is all the GDScript left in the animation.
+var _run_time := 0.0
+var _idle_time := 0.0
+## Which rigs have had their tables baked, so a crowd pays the bake once.
+static var _pose_tables_baked := {}
+
+
 func _animate_body(delta: float) -> void:
+	# The native path first, and before the tree is looked for: a body posed by the crowd does not
+	# need a tree at all, and a null one used to return out of here without ever advancing the
+	# clocks -- a leg frozen mid-stride with nothing in the log.
+	if _pose_native:
+		_advance_native_pose(delta)
+		return
 	if _tree == null:
 		return
 	if not _tree.active:
@@ -805,8 +868,132 @@ func _animate_body(delta: float) -> void:
 	if _swing < 0.002:
 		_swing = 0.0
 	_clip = "run" if _swing > 0.0 else "idle"
-	_tree.set(TREE_BLEND, _swing)
-	_tree.set(TREE_RUN_SCALE, _swing * _full_swing_rate())
+	# ...and the tree is only told when the number MOVED. A standing body's walk amount is 0 and
+	# its cadence 0, and both are written every frame today: three native property writes a body
+	# a frame for values that did not change, and a tree keeps its parameters until it is told
+	# otherwise -- it reads them when it steps, so there is nothing to refresh. (A change of the
+	# held arm's clip moves `_full_swing_rate`, and that is compared too.)
+	var rate := _swing * _full_swing_rate()
+	if _swing != _swing_set or rate != _rate_set:
+		_swing_set = _swing
+		_rate_set = rate
+		_tree.set(TREE_BLEND, _swing)
+		_tree.set(TREE_RUN_SCALE, rate)
+
+
+## The same frame's work as the tree's, without the tree: the walk amount, and the two clocks the
+## pose is a function of.
+func _advance_native_pose(delta: float) -> void:
+	# The tree stops stepping for this body -- once, and it stays stopped (an inactive tree is not
+	# advanced, which is the cost this exists to remove).
+	if _tree != null and _tree.active:
+		_tree.active = false
+	var speed := _walk_speed()
+	var target := clampf(speed / MC_FULL_SWING_SPEED, 0.0, 1.0)
+	_swing += (target - _swing) * (1.0 - pow(1.0 - SWING_EASE, delta * TICK_RATE))
+	if _swing < 0.002:
+		_swing = 0.0
+	_clip = "run" if _swing > 0.0 else "idle"
+	_idle_time += delta
+	_run_time += delta * _swing * _full_swing_rate()
+	_native_posed = true
+
+
+## Bake this rig's pose tables for the native pass, once per rig.
+##
+## `parts` is the BATCH's part order, because the pass writes node `p` from table part `p`. The run
+## clip has two variants (the held arm's swing halved, `_run_clip_halved`), so both are baked: the
+## pass picks one per body from `_held_swing_half`.
+func _bake_pose_tables(parts: Array) -> void:
+	var key := _rig_clip_key()
+	if key.is_empty() or not ClassDB.class_has_method("Bodies", "set_pose_tables"):
+		return
+	if _pose_tables_baked.has(key):
+		# The key the tables were STORED under, not just the rig's: `Bodies.pose_crowd` looks them
+		# up by the string it is handed, so handing back a different one is a silent -1 and a
+		# crowd that stops being posed (probes/probe_pose_pass.gd's reused-slot arm found that).
+		_pose_rig = String(_pose_tables_baked[key])
+		_pose_native = true
+		return
+	var library := _clip_library()
+	if library == null:
+		return
+	var idle := library.get_animation("idle")
+	var full := _run_clip_full()
+	var halved := _run_clip_halved()
+	if idle == null or full == null or halved == null:
+		return
+	var names := PackedStringArray()
+	var rest := PackedFloat32Array()
+	rest.resize(parts.size() * 4)
+	for p in parts.size():
+		var part := String(parts[p])
+		names.append(part)
+		var q: Quaternion = _clip_rest.get(part, Quaternion.IDENTITY)
+		var base := p * 4
+		rest[base] = q.x
+		rest[base + 1] = q.y
+		rest[base + 2] = q.z
+		rest[base + 3] = q.w
+	var idle_delta := _pose_table(parts, idle, true)
+	var run_full := _pose_table(parts, full, false)
+	var run_half := _pose_table(parts, halved, false)
+	# Which parts the CLIPS turn at all. The head is not one of them -- it is turned by
+	# `_track_head_look` every frame, and a pass that wrote the rest pose onto it would straighten
+	# it (probe_goblin_anim's head-look checks are what said so).
+	var animated := PackedByteArray()
+	animated.resize(parts.size())
+	for p in parts.size():
+		var part := String(parts[p])
+		animated[p] = 1 if _has_rotation_track(full, part) or _has_rotation_track(idle, part) else 0
+	# The rig key carries the part order with it: a table baked for one batch's arrangement is not
+	# readable by another's.
+	_pose_rig = "%s|%s" % [key, ",".join(names)]
+	var stored := Bodies.set_pose_tables(_pose_rig, names, rest, run_full, idle_delta, animated,
+		POSE_SAMPLES, full.length, idle.length)
+	Bodies.set_pose_tables(_pose_rig + "|half", names, rest, run_half, idle_delta, animated,
+		POSE_SAMPLES, halved.length, idle.length)
+	_pose_tables_baked[key] = _pose_rig
+	_pose_native = stored > 0
+
+
+## One clip sampled over its cycle, four floats a part a sample. `as_delta` bakes the idle's part
+## poses as deltas from rest (`rest^-1 * key`), which is how the tree's additive layer is applied.
+## Whether a clip turns this part at all.
+func _has_rotation_track(clip: Animation, part: String) -> bool:
+	for i in clip.get_track_count():
+		if clip.track_get_type(i) != Animation.TYPE_ROTATION_3D:
+			continue
+		if String(clip.track_get_path(i)).get_file() == part:
+			return true
+	return false
+
+
+func _pose_table(parts: Array, clip: Animation, as_delta: bool) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var count := parts.size() * POSE_SAMPLES * 4
+	out.resize(count)
+	for p in parts.size():
+		var part := String(parts[p])
+		var track := -1
+		for i in clip.get_track_count():
+			if clip.track_get_type(i) != Animation.TYPE_ROTATION_3D:
+				continue
+			if String(clip.track_get_path(i)).get_file() == part:
+				track = i
+				break
+		var rest: Quaternion = _clip_rest.get(part, Quaternion.IDENTITY)
+		for s in POSE_SAMPLES:
+			var at := clip.length * float(s) / float(POSE_SAMPLES)
+			var q: Quaternion = clip.rotation_track_interpolate(track, at) if track >= 0 else rest
+			if as_delta:
+				q = rest.inverse() * q
+			var base := (p * POSE_SAMPLES + s) * 4
+			out[base] = q.x
+			out[base + 1] = q.y
+			out[base + 2] = q.z
+			out[base + 3] = q.w
+	return out
 
 
 ## The body's horizontal speed in blocks/s, read from whatever moves it: the
@@ -814,14 +1001,37 @@ func _animate_body(delta: float) -> void:
 ## answers `get_velocity` too). The nearest ancestor that answers owns the body, so a
 ## body with nothing moving it stands at 0 instead of borrowing the player's speed.
 func _walk_speed() -> float:
+	# What moves this body, resolved once: the ancestor walk below asks `has_method` at every level
+	# (two or three a frame for a goblin), and the answer cannot change while the body hangs where
+	# it was added -- a reparent frees the node it found, which is what the validity check covers.
+	if _speed_owner_resolved and (_speed_owner == null or is_instance_valid(_speed_owner)):
+		if _speed_owner == null:
+			return 0.0
+		var known: Vector3 = _speed_owner.get_velocity() * TICK_RATE
+		return Vector2(known.x, known.z).length()
+	_speed_owner = _resolve_speed_owner()
+	_speed_owner_resolved = true
+	if _speed_owner == null:
+		return 0.0
+	var v: Vector3 = _speed_owner.get_velocity() * TICK_RATE
+	return Vector2(v.x, v.z).length()
+
+
+var _speed_owner: Node = null
+
+var _speed_owner_resolved := false
+
+
+func _resolve_speed_owner() -> Node:
 	var n: Node = self
 	while n != null:
 		if n.has_method("get_velocity"):
-			# The sim's velocity is blocks per TICK; the clips are timed in seconds.
-			var v: Vector3 = n.get_velocity() * TICK_RATE
-			return Vector2(v.x, v.z).length()
+			return n
 		n = n.get_parent()
-	return 0.0
+	return null
+
+
+
 
 
 ## Clip lengths per second the run has to play at for its phase to advance the way
@@ -928,16 +1138,43 @@ func _push_world_lighting(delta: float) -> void:
 	# The body is fed the same neutral sky-light curve as the world and every
 	# other item; probes/probe_body_light.gd reads both materials.
 	var at := to_global(Vector3(0.0, _body_height, 0.0))
-	var cell: Vector4 = _chunk_manager.get_light_at(floori(at.x), floori(at.y), floori(at.z))
+	if _arms_are_batched():
+		# A cell CROSSING or the refresh clock, not every frame: see LIGHT_REFRESH_SECONDS.
+		var here := Vector3i(floori(at.x), floori(at.y), floori(at.z))
+		_light_refresh -= delta
+		if here != _light_cell or _light_refresh <= 0.0:
+			_light_cell = here
+			_light_refresh = LIGHT_REFRESH_SECONDS
+			_body_light_target = _chunk_manager.get_light_at(here.x, here.y, here.z)
+	else:
+		_body_light_target = _chunk_manager.get_light_at(
+			floori(at.x), floori(at.y), floori(at.z))
+	_hand_feed_timer = maxf(_hand_feed_timer - delta, 0.0)
 	if not _body_light_ready:
 		# The first frame has nothing to ease FROM: land on the cell's own value
 		# instead of fading in from a black that was never on screen.
-		_body_light = cell
+		_body_light = _body_light_target
 		_body_light_ready = true
 	else:
-		_body_light = _ease_light(_body_light, cell, delta)
-	for mi in _body_meshes:
-		mi.set_instance_shader_parameter("item_light", _body_light)
+		_body_light = _ease_light(_body_light, _body_light_target, delta)
+	# ...and it is written even where the node is not DRAWN, which is deliberate. A batched mob's
+	# body (scripts/goblin_model.gd) hides these nodes at `_init_batch` and carries the crowd's
+	# light in the MultiMesh's per-instance CUSTOM DATA instead, so this loop looks like six
+	# engine calls a body a frame spent on nothing -- and it was removed for exactly that, until
+	# `probes/probe_goblin_drawcalls.gd` failed: it reads a body's light from THIS uniform to ask
+	# whether the batch is drawing each body in its own cell's light, so the write is the only
+	# window onto "which light is this body lit by". Reading the model's own field instead would
+	# make the check compare the batch against the variable it was fed from. The cost is six
+	# instance uniforms against a per-body frame that is several dozen engine calls; the check is
+	# what a crowd looks like in the light. The write stays.
+	# Only when it MOVED (`_light_pushed`): the ease lands on its target now (`LIGHT_SNAP`), so a
+	# body standing in one cell stops writing here entirely -- and one write is six instance
+	# uniforms, on six nodes a crowd hides behind one MultiMesh each, which was 600 native calls a
+	# frame at a hundred bodies for a value that had not changed.
+	if _body_light != _light_pushed:
+		_light_pushed = _body_light
+		for mi in _body_meshes:
+			mi.set_instance_shader_parameter("item_light", _body_light)
 
 
 ## Framerate-independent exponential ease toward `target`: LIGHT_EASE_TIME is the
@@ -947,7 +1184,15 @@ func _push_world_lighting(delta: float) -> void:
 func _ease_light(current: Vector4, target: Vector4, delta: float) -> Vector4:
 	if LIGHT_EASE_TIME <= 0.0:
 		return target
-	return current.lerp(target, 1.0 - exp(-delta / LIGHT_EASE_TIME))
+	var eased := current.lerp(target, 1.0 - exp(-delta / LIGHT_EASE_TIME))
+	# Within half a byte of the target: land on it. An exponential approach never arrives, and the
+	# cell light is a colour the shaders quantise to 8 bits, so the last half a byte is not a
+	# difference anything can see -- but it was a body writing six instance uniforms every frame of
+	# its life, because `_push_world_lighting` skips the write when the value did not move.
+	if absf(eased.x - target.x) < LIGHT_SNAP and absf(eased.y - target.y) < LIGHT_SNAP \
+			and absf(eased.z - target.z) < LIGHT_SNAP and absf(eased.w - target.w) < LIGHT_SNAP:
+		return target
+	return eased
 
 
 ## The frame each body material was last fed the world's light uniforms on.
@@ -1528,8 +1773,23 @@ func _update_offhand_light() -> void:
 	var material := _offhand["material"] as ShaderMaterial
 	if item == null or material == null or not item.visible:
 		return
-	_chunk_manager.apply_item_lighting(material)
+	_feed_hand_material(material)
 	item.set_instance_shader_parameter("item_light", _body_light)
+
+
+## The fifteen uniforms of the world light model, shared by both hands' materials.
+##
+## A crowd paid them per body per FRAME, and only a quarter of a crowd carries anything; the
+## timer is the body's, and one is enough because both hands' materials are re-fed on the same
+## frame (see HAND_FEED_SECONDS).
+func _feed_hand_material(material: ShaderMaterial) -> void:
+	if material == null:
+		return
+	if _arms_are_batched():
+		if _hand_feed_timer > 0.0:
+			return
+		_hand_feed_timer = HAND_FEED_SECONDS
+	_chunk_manager.apply_item_lighting(material)
 
 
 ## Put one block id in the body's MAIN hand, on the arm the caller names.
@@ -1615,7 +1875,7 @@ func _update_main_hand_light() -> void:
 	var material := _main_hand_item["material"] as ShaderMaterial
 	if item == null or material == null or not item.visible:
 		return
-	_chunk_manager.apply_item_lighting(material)
+	_feed_hand_material(material)
 	item.set_instance_shader_parameter("item_light", _body_light)
 
 
@@ -1790,7 +2050,32 @@ func _skin_albedo() -> Texture2D:
 # real (third-person) model and the pose clone alike. Nothing fights it: the
 # body's clip turns its two arms and never the head, so this quaternion has one
 # writer.
+## The controller whose look this body's head mirrors, resolved ONCE per body.
+##
+## Un-cached it was the most expensive thing a goblin did a frame, twice over: this walk climbs the
+## ancestor chain asking `has_method("get_aim_direction")`, and for a goblin — whose chain has no
+## controller at all — it then falls back to `get_node_or_null("Player")` on the current scene
+## before reaching that answer. `_track_head_look` asked for it, and `_aim_pitch` inside it asked
+## again, so a body paid two failed ancestor walks and two scene lookups a frame for a node that
+## was never going to appear (probes/probe_body_frame_cost.gd prices the whole head look).
+##
+## Cached for the body's life, re-resolved only when the node it found has gone (a world reload
+## frees the player). A body with no controller anywhere caches that too — the answer for a goblin
+## is permanently "none", which is what the fallback exists to decide once.
+var _look_controller_cache: Node = null
+var _look_controller_resolved := false
+
+
 func _look_controller() -> Node:
+	if _look_controller_resolved and (_look_controller_cache == null
+			or is_instance_valid(_look_controller_cache)):
+		return _look_controller_cache
+	_look_controller_cache = _resolve_look_controller()
+	_look_controller_resolved = true
+	return _look_controller_cache
+
+
+func _resolve_look_controller() -> Node:
 	# The live model lives under PlayerController's ModelPivot, so its ancestor
 	# chain has the controller. The pose clone is a detached copy under a plain
 	# Node3D — it has no controller of its own, so fall back to the scene's

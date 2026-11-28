@@ -1107,7 +1107,10 @@ first-person viewmodel - what each one owns and the decisions behind it.
   angle written as that share of the inspection's and the shoulder's held turn as the
   complement — so the item comes down from the face to the side in one continuous movement
   instead of the arm teleporting and the clips picking it up at 80 degrees. Taking an item UP
-  is still the one frame the hand fills. The sign
+  is a movement too (`INSPECT_RAISE_SECONDS`, 0.2 s): the arm travels from the held pose to
+  the face rather than being written at 80 degrees in one frame. A hand that is EMPTY by the
+  time it comes down — the item was thrown back — also lets the shoulder's 18-degree held turn
+  go to zero as it lowers, instead of rising to 18 and snapping off on the last frame. The sign
   belongs to the MESH: the player's rig faces +Z and comes forward on -18 degrees
   (`_inspect_sign` = -1), a goblin's faces -Z and comes forward on the same "forward" with the
   opposite turn (`goblin_model.gd`'s `INSPECT_SIGN` = 1), and the pitch is the caller's number

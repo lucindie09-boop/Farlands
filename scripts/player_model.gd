@@ -318,6 +318,11 @@ var _inspect_share := 0.0
 ## hands the arm to the clips at 80 degrees, and handing it over in one frame is a teleport.
 ## The clips keep playing under it, and only the arm is on the way down.
 const INSPECT_LOWER_SECONDS := 0.28
+## ...and how long it takes to come UP. A goblin lifts an item it just picked up, and writing
+## 80 degrees over the held pose on the next frame is the same teleport as the release was.
+## The share travels through every angle between the two poses, so the pickup hands into the
+## look instead of snapping into it.
+const INSPECT_RAISE_SECONDS := 0.2
 
 ## Where the AnimationTree sits in the frame's process order: BEFORE this body, since a lower
 ## priority is processed first. That is what makes an arm pose written in `_process` land on
@@ -730,13 +735,9 @@ func _add_rest_tracks(clip: Animation) -> void:
 
 
 func _process(delta: float) -> void:
-	# First, because it is a parent of the arm: a stand-in that mirrors a batched arm (below)
-	# has to be told where the arm ended up this frame.
+	# First, because it is a parent of the arm: the swing's pivot composes with the pose the
+	# clips produced before this frame runs.
 	_apply_hand_swing(delta)
-	# Before anything is drawn: the clips have already turned the arms (TREE_PRIORITY), and a
-	# hand whose arm is drawn by a batch hangs from a stand-in that has to be told where it is
-	# (`_hand_parent`).
-	_sync_hand_mirrors()
 	# Before the head-look guard: the pose clone sets skip_head_look, and it is
 	# standing in the world like any other body, so it is lit like one.
 	_push_world_lighting(delta)
@@ -754,6 +755,8 @@ func _process(delta: float) -> void:
 		if _tree != null and _tree.active:
 			_tree.active = false
 		_clip = ""
+		# The frozen pose is final, so the stand-ins can take it.
+		_sync_hand_mirrors()
 		return
 	# A body inspecting something holds the main hand up (see `inspect_pose`) while its clips
 	# keep playing: the walk settles out of the stride it arrived in and the body breathes, and
@@ -763,9 +766,15 @@ func _process(delta: float) -> void:
 		_animate_body(delta)
 		_hold_inspect_pose(delta)
 		_track_head_look()
+		# The inspection writes the arm AFTER the clips have had their turn, so a hand whose
+		# arm is drawn by a batch has to copy the pose here, not before it. Synced earlier, the
+		# stand-in kept the clip pose: the item stayed at the side while the drawn arm went up.
+		_sync_hand_mirrors()
 		return
 	_animate_body(delta)
 	_track_head_look()
+	# The tree has already run (TREE_PRIORITY), so the arm's pose is final by here.
+	_sync_hand_mirrors()
 
 
 ## The body's one number: the walk amount, from the speed it is moving at.
@@ -1640,19 +1649,26 @@ func _inspect_sign() -> float:
 ## legs and the other arm keep moving under this -- a body frozen mid-stride is what this used
 ## to look like, and a goblin takes its item at the end of a walk.
 func _hold_inspect_pose(delta: float) -> void:
-	# 1 while it is being looked at, then down to 0 over INSPECT_LOWER_SECONDS. The pose is
-	# written every frame either way, which is what makes the way down a movement rather than
-	# one frame of 80 degrees followed by the clips' own pose.
-	_inspect_share = 1.0 if inspect_pose \
-		else maxf(_inspect_share - delta / INSPECT_LOWER_SECONDS, 0.0)
+	# Up over INSPECT_RAISE_SECONDS and down over INSPECT_LOWER_SECONDS. The pose is written
+	# every frame either way, which is what makes both legs a movement rather than one frame of
+	# 80 degrees: a goblin arrives at this from the item it just picked up, and the arm has to
+	# travel out of its held pose rather than jump to the face.
+	var target := 1.0 if inspect_pose else 0.0
+	var seconds := INSPECT_RAISE_SECONDS if inspect_pose else INSPECT_LOWER_SECONDS
+	_inspect_share = move_toward(_inspect_share, target, delta / seconds)
 	var arm_name := _inspect_arm()
 	# The shoulder's held-item turn belongs to the HOLDING pose, not to this one, and the two
 	# are poses of the same arm: composed they would add and the hand would end up above the
 	# face. So the inspection takes the pivot's share as its own angle shrinks -- the total is
 	# continuous from the item in front of the face down to the item at the side.
+	#
+	# Only while the hand is FULL. When the inspection ends by throwing the item back, the hand
+	# empties and this turn has to go to zero with it: rising to 18 degrees through the lowering
+	# and then snapping to 0 in the last frame is the teleport at the end of the drop.
 	if _held_pivot != null and arm_name == _held_arm_name():
-		_held_pivot.rotation_degrees = Vector3(
-			HELD_ARM_PITCH * _inspect_sign() * (1.0 - _inspect_share), 0.0, 0.0)
+		var shoulder := HELD_ARM_PITCH * _inspect_sign() * (1.0 - _inspect_share) \
+			if _main_hand_filled() else 0.0
+		_held_pivot.rotation_degrees = Vector3(shoulder, 0.0, 0.0)
 	if not _clip_rest.has(arm_name):
 		return
 	var arm := find_child(arm_name, true, false) as Node3D

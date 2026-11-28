@@ -291,6 +291,15 @@ func _run() -> void:
 		var rest := _hand_local(model, arm2)
 		body.call("_set_inspect_pose", true)
 		await process_frame
+		var raising := float(model.get("_inspect_share"))
+		if raising <= 0.0:
+			_fail("the inspection did not start raising the arm")
+		if raising >= 1.0:
+			_fail("the inspection snapped the arm up in one frame")
+		var raise_started := Time.get_ticks_msec()
+		while float(model.get("_inspect_share")) < 0.999 \
+				and Time.get_ticks_msec() - raise_started < 2000:
+			await process_frame
 		await process_frame
 		var raised := _hand_local(model, arm2)
 		if raised.y <= rest.y:
@@ -374,14 +383,22 @@ func _run() -> void:
 	# the parent class puts its pivot on `_held_arm_name`, which is arm2 here, so a kept tool is
 	# held with the player's own 18-degree forward turn and halved walk swing. On the left arm
 	# the pose would tilt the torch hand and leave the thing it picked up hanging dead straight.
+	# The swing's own pivot sits BETWEEN that shoulder and the arm (`HeldArmPivot/SwingPivot/arm2`),
+	# so the compose order is the shoulder's held pose, then the stroke, then the arm.
 	var pivot := model.find_child("HeldArmPivot", true, false)
+	var swing := model.find_child("SwingPivot", true, false)
 	var holding_arm := model.find_child("arm2", true, false)
 	if pivot == null:
 		_fail("the goblin's rig has no HeldArmPivot for the held-item pose")
 	elif holding_arm == null:
 		_fail("the rig has no arm2 to hang the shoulder pivot from")
-	elif holding_arm.get_parent() != pivot:
-		_fail("the shoulder pivot is on %s, not on the main hand's arm2"
+	elif swing == null:
+		_fail("the rig has no SwingPivot for the main-hand stroke")
+	elif swing.get_parent() != pivot:
+		_fail("SwingPivot is on %s, not inside the main hand's HeldArmPivot"
+			% String(swing.get_parent().name))
+	elif holding_arm.get_parent() != swing:
+		_fail("the main hand's arm2 is on %s, not the SwingPivot"
 			% String(holding_arm.get_parent().name))
 
 	# --- nothing to loot is nothing to do ----------------------------------------

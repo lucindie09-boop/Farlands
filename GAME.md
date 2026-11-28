@@ -61,8 +61,8 @@ single-player only, no sound yet, and one save.
 
 ### Mine, build and craft
 
-- Break and place blocks with hardness, tool tiers, a ten-stage break animation and a
-  first-person swing.
+- Break and place blocks with hardness, tool tiers, a ten-stage break animation, a first-person
+  swing, and a third-person body that punches and places with the hand.
 - Pickaxes, axes and hammers in wood, stone, copper and iron; hammers crush some blocks into
   others, and blocks have their own drops.
 - Non-cube shapes: slabs, stairs, walls, poles and fences, with collision that matches what
@@ -126,10 +126,11 @@ a route planner, a combat state, a pair of hands and a loot table.
   away, until you are sixteen blocks off.
 - **Loot:** with an empty main hand and nothing better to do it scans for a dropped pile twice
   a second — eight blocks away at most, two blocks above or below — walks over and takes ONE
-  item. It turns that item over in front of its face for three seconds, then keeps it if it is
-  a tool (pickaxe, axe, hammer or sword) and throws it back down if it is not. A torch goes
-  into a free offhand instead. What it carries changes nothing about it: no extra damage, no
-  mining, no inventory. Piles in water are left for you.
+  item. The arm lifts it in front of its face over a fifth of a second, with the item following
+  the raised hand, and turns it over for three seconds. It then keeps it if it is a tool
+  (pickaxe, axe, hammer or sword) and throws it back down if it is not; a torch goes into a
+  free offhand instead. What it carries changes nothing about it: no extra damage, no mining,
+  no inventory. Piles in water are left for you.
 - **Offhand:** a quarter of goblins carry a torch in the left hand — rolled once at spawn.
   There is no offhand slot to use it from; it just hangs there, lights the ground, the water
   and the things around the goblin, and is always dropped on death. It can be filled later,
@@ -148,7 +149,7 @@ a route planner, a combat state, a pair of hands and a loot table.
 4. Let it close. It stops about a body away and hits for a heart.
 5. Hit it down to two hearts. It runs; let it get sixteen blocks away and it calms down.
 6. Throw a sword or a torch down with `Q` near an idle goblin and step back: it walks over,
-   picks it up and turns it over for a few seconds.
+   lifts it to its face and turns it over for a few seconds.
 7. Kill it and pick up the pebbles, coins or ear it leaves — and whatever it was carrying.
 
 Under the hood the goblin is the proof that entities work: it uses the same fixed-tick body as
@@ -178,7 +179,9 @@ Godot 4 handles the window, input and UI; a C++ GDExtension does the voxel work.
 by distance LOD. Lighting has a sky channel and a coloured block channel. Saves are
 snapshotted under their shard lock and written asynchronously with an atomic replace. Terrain,
 biomes, recipes, loot and mob stats are data-driven JSON. The goblin's routes come from a
-Godot-free A* planner, and its body uses the same fixed 20-tick simulation as the player. A
+Godot-free A* planner, and its body uses the same fixed 20-tick simulation as the player. The
+player's third-person body plays the same punch and place stroke as the first-person hand, so
+the action reads from outside the camera as well. A
 crowd shares work rather than repeating it: goblins chasing one target read a single flow field
 instead of planning per body, plans are admitted under a per-tick budget, and crowd separation
 is one batched native call. A goblin body is drawn as one instanced rig, so a hundred of them

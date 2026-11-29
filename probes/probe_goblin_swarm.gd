@@ -224,6 +224,11 @@ var support_only := false
 ## `-- --no-support`: the same removal with each parked body's support probe pushed out of reach,
 ## which is what the crowd did before the probe existed -- the negative control for `--support`.
 var no_support := false
+## `-- --tiers`: the sleep policy's own readings at two player distances, on the game's script.
+## `--at=50,95` picks them; the ranges in `tier_distances` are blocks from the crowd's centre.
+var tiers_only := false
+var tier_distances: Array[float] = [50.0, 95.0]
+var tier_wait := 24.0
 
 
 func _initialize() -> void:
@@ -258,8 +263,19 @@ func _initialize() -> void:
 		elif arg == "--no-support":
 			support_only = true
 			no_support = true
+		elif arg == "--tiers":
+			tiers_only = true
+		elif arg.begins_with("--at="):
+			tier_distances = []
+			for part in arg.trim_prefix("--at=").split(","):
+				tier_distances.append(float(part))
+		elif arg.begins_with("--tier-wait="):
+			tier_wait = float(arg.trim_prefix("--tier-wait="))
 	if support_only:
 		_run_support()
+		return
+	if tiers_only:
+		_run_tiers()
 		return
 	_run()
 
@@ -964,6 +980,133 @@ func _run_support() -> void:
 		% [bodies.size(), parked, removed, woke.size(), first_wake, last_wake, landed, settled,
 			fell, fell_all, reparked, "PASS" if pass_ok else "FAIL"])
 	quit(0)
+
+## `-- --tiers`: the policy's own readings at two ranges, on the GAME's script. The player is moved
+## to a set distance from a spawned crowd, the crowd is left idle long enough to park, and the
+## physics and the asleep count are sampled over a window -- so the near reading is the glimpse tier
+## and the far one the frozen tier (`goblin.gd`'s `SLEEP_FREEZE_RADIUS`).
+func _run_tiers() -> void:
+	DisplayServer.window_set_size(Vector2i(1280, 720))
+	var scene: PackedScene = load("res://Main.tscn")
+	var mesh: Mesh = load(MODEL_PATH)
+	var body_script: Script = load(GOBLIN_SCRIPT)
+	var model_script: Script = load(MODEL_SCRIPT)
+	if scene == null or mesh == null or body_script == null or model_script == null:
+		print("PROBE FAIL: Main.tscn or a goblin asset did not load")
+		quit(1)
+		return
+	var main: Node = scene.instantiate()
+	root.add_child(main)
+	current_scene = main
+	var player := main.get_node_or_null("Player") as Node3D
+	var cm := main.get_node_or_null("ChunkManager")
+	if player == null or cm == null:
+		print("PROBE FAIL: Main.tscn has no Player / ChunkManager")
+		quit(1)
+		return
+	for child in main.get_children():
+		if child is CanvasLayer:
+			child.visible = false
+	var waited := 0
+	while waited < 4000:
+		await process_frame
+		waited += 1
+		if waited > 60 and player.is_on_floor():
+			break
+	await _settle_world(cm, 90.0)
+	await _seconds(1.0)
+	var feet := _surface(cm, player.global_position + Vector3(0.0, 0.0, -crowd_distance))
+	if feet == Vector3.INF:
+		print("PROBE FAIL: no ground for the crowd's area")
+		quit(1)
+		return
+	var count: int = counts[0] if not counts.is_empty() else 100
+	var bodies := _spawn_grid(cm, main, feet, count, mesh, body_script, model_script)
+	await _seconds(1.5)
+	await _settle_world(cm, 30.0)
+	var centre := Vector3.ZERO
+	for body in bodies:
+		centre += body.global_position
+	centre /= maxf(float(bodies.size()), 1.0)
+	for at in tier_distances:
+		var place := centre + Vector3(at, 0.0, 0.0)
+		var ground := _surface(cm, place)
+		if ground != Vector3.INF:
+			place = ground + Vector3(0.0, 0.5, 0.0)
+		if player.has_method("teleport_to"):
+			player.call("teleport_to", place)
+		await _seconds(1.0)
+		# A deterministic crowd: every body back where it was laid out, with nothing to walk and
+		# nobody to fight. Goblins stroll -- one of a hundred can walk eighty blocks toward the player
+		# -- and a body that happens to be near him is not in either tier, so the layout is restored
+		# before anything is timed.
+		await _seconds(3.0)
+		# The teleport woke the streamer, so the world settles before anything is timed: a chunk
+		# install on the main thread is tens of milliseconds of physics and has nothing to do with a
+		# crowd. Then the crowd itself has to be parked -- `SLEEP_IDLE_BEFORE_PARK` is 5 s, and a body
+		# caught mid-fall after being moved does not park at all until it lands.
+		await _settle_world(cm, 60.0)
+		var park_wait := 0.0
+		while park_wait < 45.0:
+			var napping := 0
+			for body in bodies:
+				# A crowd left to itself strolls, and a stroller has a route, which means it never
+				# parks -- and one of a hundred will spend the wait walking towards the player, which
+				# is the one thing this reading cannot have. Clearing the errands every frame leaves
+				# the crowd where it was laid out: five seconds of standing about and it parks.
+				if not bool(body.get("_asleep")):
+					body.set("_route", [])
+					body.set("_job", 0)
+					body.set("_enemy", null)
+				if bool(body.get("_asleep")):
+					napping += 1
+			if napping >= bodies.size() - 2:
+				break
+			await process_frame
+			park_wait += 0.016
+		# Sampled over `tier_wait` rather than at one instant: a parked body is awake for its glimpse,
+		# and the number that matters is what the crowd costs across a whole period, glimpses included.
+		var physics_sum := 0.0
+		var asleep_sum := 0
+		var frames := 0
+		var nearest := 9999.0
+		var t0 := Time.get_ticks_usec()
+		while float(Time.get_ticks_usec() - t0) / 1_000_000.0 < tier_wait:
+			await process_frame
+			frames += 1
+			physics_sum += float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0
+			var napping := 0
+			for body in bodies:
+				if bool(body.get("_asleep")):
+					napping += 1
+				nearest = minf(nearest, body.global_position.distance_to(player.global_position))
+			asleep_sum += napping
+			# Held idle for the whole sample too: an awake body that rolls a stroll walks at the
+			# player, and a crowd that closes the distance mid-window is measuring a different range.
+			for body in bodies:
+				if not bool(body.get("_asleep")):
+					body.set("_route", [])
+					body.set("_job", 0)
+					body.set("_enemy", null)
+			centre = Vector3.ZERO
+			for body in bodies:
+				centre += body.global_position
+			centre /= maxf(float(bodies.size()), 1.0)
+		var safe := maxf(float(frames), 1.0)
+		var apart := centre.distance_to(player.global_position)
+		var line := "PROBE tier n=%d dist=%.1f nearest=%.1f parked=%.0f asleep_avg=%.0f/%d"
+		line += " crowd_asleep=%s physics_ms=%.2f fps=%d tier=%s"
+		var parked_at := 0
+		for body in bodies:
+			if bool(body.get("_asleep")):
+				parked_at += 1
+		line = line % [bodies.size(), apart, nearest, float(parked_at),
+			float(asleep_sum) / safe, bodies.size(), _crowd_asleep(), physics_sum / safe,
+			int(Engine.get_frames_per_second()),
+			"frozen" if apart > 72.0 else "window"]
+		print(line)
+	quit(0)
+
 
 func _run() -> void:
 	DisplayServer.window_set_size(Vector2i(1280, 720))

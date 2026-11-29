@@ -31,6 +31,22 @@ out to 3600 s, which is the crowd as it was before the check existed. It reads
 `PROBE support-off n=12 parked=12 removed=69 still_parked=12 PASS`, i.e. every body hangs over the
 hole, so the positive run is measuring the check and nothing else.
 
+## `probe_goblin_swarm.gd -- --tiers`
+
+A hundred bodies laid out, the player moved to a set distance, the crowd held idle (a strolling
+body has a route and never parks, and one of a hundred will walk to the player during a 24 s
+sample), then the whole physics frame sampled across the sleep policy's window:
+
+```
+PROBE tier n=99 dist=51.0 nearest=14.8 parked=87 asleep_avg=81/99 crowd_asleep=87 physics_ms=1.48 fps=137 tier=window
+PROBE tier n=99 dist=96.9 nearest=88.9 parked=95 asleep_avg=95/99 crowd_asleep=95 physics_ms=1.10 fps=141 tier=frozen
+```
+
+`--at=50,95` picks the distances and `--tier-wait=` the sample; one distance per run reads cleanest.
+The frozen tier's own value is checked by setting `SLEEP_FREEZE_RADIUS` to `INF` for a second run
+at the same distance (1.57 ms against 1.10 ms at 97 blocks), which is the one-line revert the
+constant exists for.
+
 ## The three runners
 
 | Runner | Use it for |

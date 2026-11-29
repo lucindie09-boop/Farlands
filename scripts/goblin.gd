@@ -516,14 +516,24 @@ const PLAYER_EYE_HEIGHT := 1.62
 ## body's own follow range is 35 -- sleep has to begin outside the range it can notice a player in,
 ## or a sleeper only stands awake under another name.
 const SLEEP_RADIUS := 40.0
-## A parked body is woken for a full-rate window every SLEEP_WAKE_EVERY seconds and kept awake for
-## SLEEP_WAKE_FOR, at most `MobCrowd.WAKE_SLOTS_PER_FRAME` bodies on any one frame: the reference's
-## `wake-up-inactive` window (100 ticks every 400 for monsters, 8 a tick), which is what keeps a
-## distant crowd alive in glimpses instead of standing frozen, and what keeps its own wakeups from
-## arriving together. Measured against parking them outright at a hundred bodies: 0.43 against
-## 0.35 ms of physics, ~4 us a body for the motion.
+## Tier two: beyond this a parked body is frozen OUTRIGHT -- no glimpse at all, because at this range
+## a glimpse is a handful of pixels and no one can see it. One constant, so the far half is a
+## one-line revert: `INF` restores the glimpsing behaviour everywhere, and `SLEEP_RADIUS` would
+## freeze every parked body.
+const SLEEP_FREEZE_RADIUS := 72.0
+## How long a body with nothing to do stands about before it parks at all. Five seconds rather than
+## the reference's twenty: a body that just lost interest in something has nothing to show by
+## staying awake, and parking sooner is what makes the saving arrive after a fight instead of half a
+## minute later.
+const SLEEP_IDLE_BEFORE_PARK := 5.0
+## Inside the freeze radius a parked body is woken for a full-rate window every SLEEP_WAKE_EVERY
+## seconds and kept awake for SLEEP_WAKE_FOR, at most `MobCrowd.WAKE_SLOTS_PER_FRAME` bodies on any
+## one frame: the reference's `wake-up-inactive` window (100 ticks every 400 for monsters, 8 a tick),
+## which keeps a distant crowd alive in glimpses instead of standing frozen. Halved from 5 s in 20 to
+## 2 s in 20 because a glimpse nobody can see costs what one they can does: measured at a hundred
+## bodies, glimpsing cost 0.43 ms of physics against 0.35 frozen, ~4 us a body.
 const SLEEP_WAKE_EVERY := 20.0
-const SLEEP_WAKE_FOR := 5.0
+const SLEEP_WAKE_FOR := 2.0
 ## How often a PARKED body re-reads the block under its feet. A body that is not stepped is not
 ## collided, so nothing would otherwise tell it the ground left: this is the one world query it
 ## makes, two a second, staggered across the crowd. It turns a hang until the next window (up to
@@ -605,6 +615,9 @@ var _sleep_seconds := 0.0
 var _sleep_window := 0.0
 ## Seconds until a parked body next looks for the ground under it; staggered when it parks.
 var _sleep_support := 0.0
+## Parked at least once since it last had something to do: after the first park a body re-parks as
+## soon as its glimpse ends, instead of standing around for `SLEEP_IDLE_BEFORE_PARK` again.
+var _sleep_slept := false
 ## Parked now, reported to the crowd so the debug screen can count it (`MobCrowd.note_asleep`).
 var _asleep := false
 ## The player, resolved once and again only when it goes away: the sleep test runs every frame for
@@ -837,42 +850,64 @@ func _exit_tree() -> void:
 ## body that asked for a route and then parked would wait for it for ever. Damage is drained while
 ## parked for the reason the queue exists at all: a hit is how a sleeping body wakes.
 func _sleep_frame(delta: float) -> bool:
-	if not _sleep_parked():
+	var distance := _sleep_distance()
+	if not _sleep_parked(distance):
 		_set_asleep(false)
 		_sleep_seconds = 0.0
 		_sleep_window = 0.0
+		_sleep_slept = false
 		return false
 	_sleep_seconds += delta
 	if _sleep_window > 0.0:
 		_sleep_window -= delta
 		return false
+	# Tier two: there is no glimpse to wait for at this range, so it parks on every frame it has
+	# nothing to do.
+	if distance > SLEEP_FREEZE_RADIUS:
+		return _sleep_hold(delta)
+	if not _sleep_slept and _sleep_seconds < SLEEP_IDLE_BEFORE_PARK:
+		return _sleep_hold(delta)
 	if _sleep_seconds < SLEEP_WAKE_EVERY or not _sleep_wake_slot():
-		_drain_parked_damage()
-		_set_asleep(true)
-		if _sleep_support_pass(delta):
-			# The ground went out from under it: open this body's window NOW rather than waiting for
-			# the next one, so its sim resolves the fall on the very next frame.
-			_sleep_window = SLEEP_WAKE_FOR
-		# The pose is still drawn every frame; holding its two ends together is what keeps a parked
-		# body from interpolating towards a position it never reaches.
-		_drawn_prev = _drawn_cur
-		return true
+		return _sleep_hold(delta)
 	_sleep_seconds = 0.0
 	_sleep_window = SLEEP_WAKE_FOR
 	_set_asleep(false)
 	return false
 
 
+## Parks the body for this frame. The damage drain still runs (a hit is a reason to wake), the pose's
+## two ends are held together so it cannot interpolate towards a position it never reaches, and the
+## support probe runs in both tiers -- the ground can leave under a frozen body as easily as under a
+## glimpsing one.
+func _sleep_hold(delta: float) -> bool:
+	_sleep_slept = true
+	_drain_parked_damage()
+	_set_asleep(true)
+	_drawn_prev = _drawn_cur
+	if _sleep_support_pass(delta):
+		# The ground went out from under it: wake now rather than at the next glimpse, which a frozen
+		# body does not have at all. The window is the mechanism; the fall is the sim's.
+		_sleep_window = SLEEP_WAKE_FOR
+	return true
+
+
+## How far the player is: the distance both tiers are measured on. INF when there is no player at
+## all, and then nothing parks, because that distance is the only thing that could ever wake it.
+func _sleep_distance() -> float:
+	var who := _sleep_player()
+	if who == null:
+		return INF
+	return global_position.distance_to(who.global_position)
+
+
 ## Whether the body may be parked at all: nothing to do, on the ground (a body parked in the air
-## would hang there until its next window), and nobody near. No player at all means nothing sleeps,
-## because the distance is the only thing that could ever wake it again.
-func _sleep_parked() -> bool:
+## would hang there), and nobody inside `SLEEP_RADIUS`.
+func _sleep_parked(distance: float) -> bool:
 	if not _route.is_empty() or int(_job) != 0 or _enemy != null:
 		return false
-	var who := _sleep_player()
-	if who == null or not bool(_sim.is_on_ground()):
+	if distance <= SLEEP_RADIUS:
 		return false
-	return global_position.distance_squared_to(who.global_position) > SLEEP_RADIUS * SLEEP_RADIUS
+	return bool(_sim.is_on_ground())
 
 
 func _sleep_player() -> Node3D:

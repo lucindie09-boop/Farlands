@@ -590,8 +590,9 @@ A goblin with no route, no plan in flight, nobody to fight, standing on the grou
 player within `SLEEP_RADIUS` (40) runs neither its 20 Hz decision layer nor its sim step. The
 radius is 40 and not the reference's 32 because a goblin's own follow range is 35: sleep has to
 begin outside the range it can notice a player in, or a sleeper would only stand awake under
-another name. A parked body is woken for a full-rate window every `SLEEP_WAKE_EVERY` (20 s) for
-`SLEEP_WAKE_FOR` (5 s), capped at `MobCrowd.WAKE_SLOTS_PER_FRAME` (8) bodies on any one frame:
+another name. A body stands about for `SLEEP_IDLE_BEFORE_PARK` (5 s) before it parks at all, and
+then is woken for a full-rate window every `SLEEP_WAKE_EVERY` (20 s) for `SLEEP_WAKE_FOR` (2 s),
+capped at `MobCrowd.WAKE_SLOTS_PER_FRAME` (8) bodies on any one frame:
 Paper's `wake-up-inactive` (100 ticks every 400 for monsters, 8 a tick), which is what keeps a
 distant crowd moving in glimpses instead of standing frozen. The wake conditions are a route, a
 plan in flight (`_job`), an enemy, a player inside the radius, and damage -- the last drained
@@ -658,3 +659,41 @@ mode waits for the whole crowd instead of for a fixed time).
 The negative control is the same run with each body's probe pushed to 3600 s:
 `-- --support --no-support` reads `still_parked=12`, so what wakes them in the positive run is the
 support check and not some other side effect of the removal.
+
+### 20. The sleep tiers - done
+
+Three numbers were turned after watching it in game, and each is one constant:
+
+- `SLEEP_IDLE_BEFORE_PARK` (5 s, was the same counter as the 20 s period): a body parks five
+  seconds after it runs out of things to do instead of twenty, so the saving arrives after a fight
+  rather than half a minute later. A body that has parked once re-parks as soon as its glimpse ends
+  (`_sleep_slept`), so the duty cycle stays 2-in-20 rather than becoming 2-awaited-5.
+- `SLEEP_WAKE_FOR` (2 s, was 5): the glimpse is halved. A glimpse nobody can see at 40+ blocks costs
+  what one they can does, so this is the cheap half of the window: measured at 100 bodies, glimpsing
+  was 0.43 ms of physics against 0.35 for freezing outright, ~4 us a body.
+- `SLEEP_FREEZE_RADIUS` (72): tier two. Beyond it a body is frozen outright -- no window, no wake
+  slot -- because at that range a glimpse is a handful of pixels. One constant on purpose: `INF`
+  restores the glimpsing behaviour everywhere in the file, and `SLEEP_RADIUS` freezes every parked
+  body, which makes the far half a one-line revert either way.
+
+The support probe and the damage drain run in both tiers (`_sleep_hold`), so a frozen body still
+wakes when its floor is mined out or when something hits it; the wake window is the mechanism in
+both cases, and a frozen body has no glimpse to wait for, which is why losing support sets one.
+
+Measured with `probes/probe_goblin_swarm.gd -- --tiers --n=100`, which lays out a hundred bodies,
+moves the player to a set distance, holds the crowd idle (a strolling body has a route and never
+parks) and samples the whole physics frame over 24 s:
+
+| player at | tier | parked avg | asleep avg | physics |
+|---|---|---|---|---|
+| 31 blocks | none (inside the awake line) | 5/99 | 4/99 | 2.43 ms |
+| 51 blocks | window, 2 s in 20 | 87/99 | 81/99 | 1.48 ms |
+| 97 blocks, `SLEEP_FREEZE_RADIUS = INF` | window | 82/99 | 79/99 | 1.57 ms |
+| 97 blocks, shipped | frozen | 95/99 | 95/99 | 1.10 ms |
+
+So the two tiers are worth their own numbers: the window is most of the saving at 51 blocks (2.43 ->
+1.48 ms), and the freeze tier is a further 0.47 ms out at 97, which is why it is one constant to
+revert. Two things this measurement had to be taught: the asleep average under the window is ~82%
+and not 90%, because the 8-a-frame slot cap against a 2 s window keeps about a fifth of a far crowd
+awake at any moment; and a live crowd cannot be measured without holding it idle, because goblins
+stroll and one of a hundred will walk the whole way to the player during a 24 s window.

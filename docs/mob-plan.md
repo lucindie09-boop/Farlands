@@ -261,7 +261,40 @@ leaving every part marked unanimated; and a pass that writes every part straight
 which no clip turns and `_track_head_look` owns -- the tables now carry an `animated` mask and the
 head is skipped.
 
-**Still open, in order of size**: the per-body `_process` chain itself — the light read and the
+**Stage 3b, the whole body's frame, is in too.** The clocks, the walk-speed read and the eased cell
+light were still GDScript, and they were the next thing `probe_body_frame_cost` pointed at. They are
+`Bodies.crowd_frame` now: per body it reads the velocity off the node that answers `get_velocity`
+(resolved once at register and handed over, so the pass never walks the scene), eases the walk
+amount, integrates the two clocks per slot, reads the cell light on a crossing or every quarter
+second, eases and snaps it, writes the six part nodes' `item_light`, writes `_body_light` back for
+the hand materials, and poses the five animated parts. The body's `_process` returns before all of
+it (`_native_frame`). Hand SEATS did not need moving: `_sync_offhand`/`_sync_main_hand` return on the
+first line unless the hand's id CHANGED, so a seat costs nothing per frame and only the two id
+reads stayed in the script.
+
+Measured the same way, on the same probe: **25.5 -> 23.4 us a body** (2.338 ms for a hundred). That
+is a smaller number than the work sounds like, and the probe says why -- what it now attributes to
+the body is 10.5 us of head look and 12.9 us of hands, light feeds and stand-ins. The clocks and the
+light were never the biggest item; they were the easiest to misattribute, because they lived inside
+the same `_process` as everything else. Near a few microseconds needs the head look and the hand
+feeds native as well, which is a different job (the aim maths, not arithmetic on state the pass
+already holds).
+
+Two traps, both of which the drawcalls gate caught rather than any timing number:
+
+- A body hands its rig to the batch during ITS `_ready`, and the batch's own `_ready` (which sets
+  `_native`) may not have run yet, so `set_pose_rig` read `_native` as false and quietly took the
+  SCRIPT path -- the pose still worked (that is the other call), and only the light gave it away:
+  "0 of 6 parts handed item_light". Ask `ClassDB`, not the batch's own flag.
+- The uniform has to be stored as the type the script side reads it as. C++ wrote `Color` where
+  `player_model` writes `Vector4`; the shader cannot tell, but `probe_goblin_drawcalls` reads the
+  uniform EXPECTING a Vector4 and died on the type, halfway through its own run.
+
+`bodies.cpp` went past the 500-line cap with this, so the pose and frame machinery moved to
+`src/godot_bindings/body_pose.cpp` (same convention as `chunk_manager_*`): `draw_crowd`, which owns
+the MultiMesh buffers, stayed in `bodies.cpp`.
+
+**Still open, in order of size**: the HEAD LOOK (10.5 us a body) — the light read and the
 hand-material feeds are gated now, so what is left is the pose and behaviour scripts
 (`player_model._animate_body`, the head look, the hand mirrors, `goblin.gd`'s frame); the ~1.9 cores the planner spends on a hundred strolls
 that all go somewhere different; `_loot_look`'s `nearest_item` walk over every pile every five

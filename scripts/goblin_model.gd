@@ -417,7 +417,18 @@ func _init_batch() -> void:
 	# `p` from table part `p`, and the batch is what calls it.
 	_bake_pose_tables(node.call("part_order"))
 	if _pose_native:
-		node.call("set_pose_rig", _pose_rig)
+		# What moves this body, resolved HERE and handed over: the pass reads its velocity every
+		# frame and must not walk the scene asking `has_method` a hundred times a frame.
+		_speed_owner = _resolve_speed_owner()
+		_speed_owner_resolved = true
+		node.call("set_slot_owner", _batch_slot, _speed_owner)
+		# The body script's own tuning, handed over rather than copied into C++: the walk is
+		# four numbers and this body owns all four.
+		node.call("set_pose_rig", _pose_rig,
+			[TICK_RATE, MC_FULL_SWING_SPEED, SWING_EASE, MC_CYCLE_SECONDS], _chunk_manager)
+		# And with that, the frame is the batch's -- unless this build's extension predates the
+		# call, in which case the body keeps easing its light and advancing its clocks itself.
+		_native_frame = bool(node.call("frames_natively"))
 	for mi in _body_meshes:
 		mi.visible = false
 

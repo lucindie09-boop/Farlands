@@ -113,6 +113,8 @@ func set_slot_body(slot: int, model: Node3D, nodes: Array) -> void:
 	if slot < 0 or slot >= _slot_model.size():
 		return
 	_slot_model[slot] = model
+	if slot < _slot_owner.size():
+		_slot_owner[slot] = null
 	for p in parts:
 		_slot_nodes[slot * parts + p] = nodes[p] if p < nodes.size() else null
 
@@ -127,18 +129,64 @@ func draws_natively() -> bool:
 ## The rig whose pose tables the crowd is composed from, or empty when the bodies pose themselves
 ## with their own trees (`player_model._animate_body`).
 var _pose_rig := ""
+## Whatever answers `get_velocity` for a slot's body, resolved by the body once at register: the
+## whole of a body's frame is native now (`Bodies.crowd_frame`), and this is the one thing in it
+## the pass cannot find for itself.
+var _slot_owner: Array = []
+## The body script's own tuning, handed over rather than copied: TICK_RATE, MC_FULL_SWING_SPEED,
+## SWING_EASE and MC_CYCLE_SECONDS.
+var _pose_tuning: Array = []
+## The world's cells, for the light a body is seen in. Null where there is none (a preview).
+var _chunks: Node = null
+## Whether `Bodies.crowd_frame` exists in this build: without it a body keeps driving its own
+## light and clocks in GDScript and this only composes the pose.
+var _frame_native := false
+## This frame's delta, for the one call `_process` makes.
+var _delta := 0.0
 
 
-func set_pose_rig(rig: String) -> void:
+func set_pose_rig(rig: String, tuning: Array = [], chunks: Node = null) -> void:
 	_pose_rig = rig
+	_pose_tuning = tuning
+	_chunks = chunks
+	# ASKED of the class, not of `_native`: a body hands its rig over during ITS `_ready`, and this
+	# batch's own `_ready` -- the one that sets `_native` -- may not have run yet (it is added to the
+	# root while the crowd is being built). Reading `_native` here made the whole frame fall back to
+	# the script path silently, which `probe_goblin_drawcalls` caught as "0 of 6 parts handed
+	# item_light": the pose still worked, because `pose_crowd` is the other call, so only the light
+	# gave it away.
+	_frame_native = (ClassDB.class_has_method("Bodies", "draw_crowd")
+		and ClassDB.class_has_method("Bodies", "crowd_frame"))
 
 
-func _process(_delta: float) -> void:
+## Whether a body's whole frame -- clocks, light, pose -- is this batch's (`crowd_frame`): a body
+## that hears yes must not ease its own light or advance its own clocks.
+func frames_natively() -> bool:
+	return _frame_native
+
+
+func set_slot_owner(slot: int, owner: Node) -> void:
+	if slot < 0 or slot >= _slot_owner.size():
+		return
+	_slot_owner[slot] = owner
+
+
+func _process(delta: float) -> void:
+	_delta = delta
 	if not _native or _used <= 0 or _draw.is_empty():
 		return
 	# Pose first: the draw reads each part's world transform, and the pose is what puts it there.
 	if not _pose_rig.is_empty():
-		Bodies.pose_crowd(_pose_rig, _slot_nodes, _slot_model)
+		if _frame_native and _pose_tuning.size() >= 4:
+			# A body's whole frame in one call, whatever the count: the walk amount from its
+			# velocity, its two clocks, its cell light eased and pushed, and the pose those
+			# clocks are a function of. What is left in the body's own `_process` is the head
+			# look, the hands' seats (which only run when a hand CHANGES) and the stand-ins.
+			Bodies.crowd_frame(_pose_rig, _slot_nodes, _slot_model, _slot_owner, _chunks,
+				_delta, float(_pose_tuning[0]), float(_pose_tuning[1]), float(_pose_tuning[2]),
+				float(_pose_tuning[3]))
+		else:
+			Bodies.pose_crowd(_pose_rig, _slot_nodes, _slot_model)
 	Bodies.draw_crowd(_draw, _slot_nodes, _slot_model)
 
 
@@ -148,6 +196,8 @@ func unregister(slot: int) -> void:
 		return
 	if slot < _slot_model.size():
 		_slot_model[slot] = null
+		if slot < _slot_owner.size():
+			_slot_owner[slot] = null
 		var parts := _draw.size()
 		for p in parts:
 			_slot_nodes[slot * parts + p] = null
@@ -230,6 +280,7 @@ func _ensure_capacity(count: int) -> void:
 		return
 	var grown := ceili(float(count) / float(SLOT_CHUNK)) * SLOT_CHUNK
 	_slot_model.resize(grown)
+	_slot_owner.resize(grown)
 	_slot_nodes.resize(grown * _draw.size())
 	for part in _parts:
 		var drawn := _parts[part] as MultiMeshInstance3D

@@ -776,8 +776,9 @@ func _process(delta: float) -> void:
 	# standing in the world like any other body, so it is lit like one.
 	_push_world_lighting(delta)
 	# Beside the body's own light, because the item is drawn with the same value.
-	# Nothing has posed this body natively yet this frame; `_animate_body` sets it if it does.
-	_native_posed = false
+	# Nothing has posed this body natively yet this frame; `_animate_body` sets it if it does. A
+	# frame-native body is posed by its batch AFTER this `_process`, so it says otherwise here.
+	_native_posed = _native_frame
 	_update_held_item()
 	# ...and the offhand's, which has no hotbar to read but the same material rule.
 	_update_offhand_light()
@@ -833,6 +834,12 @@ func _process(delta: float) -> void:
 ## stays on the tree, because the inspection writes the arm AFTER the clips and the crowd's pass
 ## would write over it.
 var _native_posed := false
+
+## Whether a batch composes this body's WHOLE frame -- clocks, light, pose -- natively
+## (`Bodies.crowd_frame`). Set at `_install_batch`, when the batch says it can. A body whose frame
+## is native must not ease its own light or advance its own clocks: doing it in both places would
+## double the walk rate (the clock would be integrated twice) and halve the light's time constant.
+var _native_frame := false
 ## The rig key this body's pose tables were baked under, and whether they were.
 var _pose_rig := ""
 var _pose_native := false
@@ -847,6 +854,11 @@ static var _pose_tables_baked := {}
 
 
 func _animate_body(delta: float) -> void:
+	# A body whose WHOLE frame its batch composes has nothing to do here -- not even the clocks,
+	# which `Bodies.crowd_frame` integrates for it (this is the difference from `_pose_native`
+	# below, which still advanced them in GDScript before this pass existed).
+	if _native_frame:
+		return
 	# The native path first, and before the tree is looked for: a body posed by the crowd does not
 	# need a tree at all, and a null one used to return out of here without ever advancing the
 	# clocks -- a leg frozen mid-stride with nothing in the log.
@@ -1150,6 +1162,11 @@ func _push_world_lighting(delta: float) -> void:
 		_body_light_target = _chunk_manager.get_light_at(
 			floori(at.x), floori(at.y), floori(at.z))
 	_hand_feed_timer = maxf(_hand_feed_timer - delta, 0.0)
+	if _native_frame:
+		# The cell read, the ease and the six uniform writes are `Bodies.crowd_frame`'s for this body
+		# now, in the crowd's one call. The timer above stays: it gates the HAND materials, which are
+		# still the body's own (they read `_body_light`, which the pass writes back).
+		return
 	if not _body_light_ready:
 		# The first frame has nothing to ease FROM: land on the cell's own value
 		# instead of fading in from a black that was never on screen.

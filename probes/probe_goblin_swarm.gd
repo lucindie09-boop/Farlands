@@ -241,6 +241,15 @@ var _head_last := {}
 ## `-- --wake`: park a crowd past the line, walk the player in, and time each body's wake. See
 ## `_run_wake`.
 var wake_only := false
+## `-- --slip`: print the frame a PARKED body's speed goes past `SLEEP_STILL_SPEED`, with whether the
+## crowd has it in its `_parked` set. That separates "the push is reaching a body it thinks is
+## parked" from "the body is not in the set at all".
+var slip_trace := false
+## `-- --shove`: does a hit survive the frame a body parks, now that parking zeroes its velocity?
+## See `_run_shove`.
+var shove_only := false
+var _slip_prev: Dictionary = {}
+var _slip_was_asleep: Dictionary = {}
 
 
 func _initialize() -> void:
@@ -283,6 +292,10 @@ func _initialize() -> void:
 			head_trace = true
 		elif arg == "--wake":
 			wake_only = true
+		elif arg == "--slip":
+			slip_trace = true
+		elif arg == "--shove":
+			shove_only = true
 		elif arg.begins_with("--at="):
 			tier_distances = []
 			for part in arg.trim_prefix("--at=").split(","):
@@ -293,6 +306,9 @@ func _initialize() -> void:
 			no_push = true
 	if support_only:
 		_run_support()
+		return
+	if shove_only:
+		_run_shove()
 		return
 	if wake_only:
 		_run_wake()
@@ -1054,6 +1070,43 @@ func _tick_clock() -> Array:
 	return [clock, finish]
 
 
+## The frame a parked body first shows speed above the parking guard's own threshold, and what the
+## crowd thinks of it: a body in `_parked` that gains speed is a push reaching it anyway, and one
+## that is not in `_parked` is a body the crowd was never told about.
+func _trace_slip(bodies: Array, crowd: Node, player: Node3D, body_script: Script) -> void:
+	var limit := float(body_script.get_script_constant_map().get("SLEEP_STILL_SPEED", 0.1))
+	for i in bodies.size():
+		var body = bodies[i]
+		if not is_instance_valid(body):
+			continue
+		if not bool(body.get("_asleep")):
+			_slip_was_asleep.erase(i)
+			_slip_prev.erase(i)
+			continue
+		var sim = body.get("_sim")
+		if sim == null:
+			continue
+		var speed := float(sim.call("get_velocity").length())
+		var prev := float(_slip_prev.get(i, 0.0))
+		var was := bool(_slip_was_asleep.get(i, false))
+		_slip_prev[i] = speed
+		_slip_was_asleep[i] = true
+		# Parked WITH speed is a different bug from gaining it while parked: the first is the guard
+		# or the ordering around it, the second is something still writing a parked body's velocity.
+		if not was and speed > limit + 0.01:
+			print("PROBE slip body=%d PARKED_WITH speed=%.2f in_parked=%s asleep_count=%d" % [
+				i, speed, str((crowd.get("_parked") as Dictionary).has(sim)) if crowd != null else "?",
+				int(crowd.get("asleep_count")) if crowd != null else -1])
+			continue
+		if speed <= limit + 0.01 or prev > limit + 0.01:
+			continue
+		var parked_set: Dictionary = crowd.get("_parked") if crowd != null else {}
+		print("PROBE slip body=%d speed=%.2f->%.2f in_parked=%s asleep_count=%d dist=%.1f" % [
+			i, prev, speed, str(parked_set.has(sim)),
+			int(crowd.get("asleep_count")) if crowd != null else -1,
+			(body as Node3D).global_position.distance_to(player.global_position)])
+
+
 ## One line per CHANGE in a body's head state: asleep, the look flag and its hold, the body's yaw
 ## and the yaw it is turning to, and the head part's own local pitch and yaw. Printed on change so a
 ## 30 s window is a list of the transitions rather than 1,800 identical rows.
@@ -1085,6 +1138,167 @@ func _trace_head(body: Node) -> void:
 		float(state["yaw_target"]),
 		float(state.get("head_yaw", 0.0)), float(state.get("head_pitch", 0.0)),
 		str(look) if look is Vector3 else "-"])
+
+
+## One shove, fired from the far end of the physics order -- before every body's own
+## `_physics_process` -- so a hit lands on the frame the body is due to park itself.
+class ShoveOnce extends Node:
+	var target: Node = null
+	var attacker := Vector3.ZERO
+	var fired := false
+
+	func _ready() -> void:
+		process_physics_priority = -1500
+
+	func _physics_process(_delta: float) -> void:
+		if fired or target == null or not is_instance_valid(target):
+			return
+		fired = true
+		target.call("apply_knockback", attacker)
+
+
+## `-- --shove`: whether a hit survives parking now that `_set_asleep` clears the body's velocity.
+##
+## Two cases, because they are different bugs. A: a parked body is hit from within the aggro range,
+## which is what a punch is. B: a body is hit on the very frame it is due to park, which is the frame
+## the clearing runs on -- the shove is fired from a node at the far negative end of the physics
+## order so it is in place before the body decides. Both check that the body ends up awake and that
+## its velocity is the shove's rather than zero.
+func _run_shove() -> void:
+	var boot := await _boot_main()
+	if boot.is_empty():
+		quit(1)
+		return
+	var main: Node = boot["main"]
+	var player: Node3D = boot["player"]
+	var cm: Node = boot["cm"]
+	var mesh: Mesh = load(MODEL_PATH)
+	var body_script: Script = load(GOBLIN_SCRIPT)
+	var model_script: Script = load(MODEL_SCRIPT)
+	var spot := _surface(cm, player.global_position + Vector3(0.0, 0.0, -crowd_distance))
+	if spot == Vector3.INF:
+		print("PROBE FAIL: no ground for the crowd")
+		quit(1)
+		return
+	var bodies := _spawn_grid(cm, main, spot, 6, mesh, body_script, model_script)
+	if bodies.size() < 4:
+		print("PROBE FAIL: fewer than four bodies")
+		quit(1)
+		return
+	await _seconds(1.0)
+	# The crowd parks itself out of range of the player, which is what lets it: `_sleep_parked` needs
+	# the distance past the awake line. The punch then comes from beside them, so it is a punch an
+	# enemy is made of -- the arrangement a hit at close quarters is actually thrown in.
+	var far := _surface(cm, spot + Vector3(60.0, 0.0, 0.0))
+	if far != Vector3.INF and player.has_method("teleport_to"):
+		player.call("teleport_to", far + Vector3(0.0, 0.5, 0.0))
+	await _seconds(0.5)
+	# On the ground first: the support probe wakes anything that is still falling, so a park forced
+	# on a body that is dropping lasts one frame and the punches below would have nothing to land on.
+	var settled := 0.0
+	while settled < 6.0:
+		var all_down := true
+		for body in bodies:
+			var sim: Object = body.get("_sim")
+			if sim != null and not bool(sim.call("is_on_ground")):
+				all_down = false
+				break
+		if all_down:
+			break
+		await process_frame
+		settled += 0.016
+	for body in bodies:
+		body.set("_route", [])
+		body.set("_job", 0)
+		body.set("_enemy", null)
+		body.set("_sleep_window", 0.0)
+		body.call("_set_asleep", true)
+	await _seconds(0.2)
+	var near := _surface(cm, spot + Vector3(4.0, 0.0, 0.0))
+	var parked := 0
+	for body in bodies:
+		if is_instance_valid(body) and bool(body.get("_asleep")):
+			parked += 1
+	if near != Vector3.INF and player.has_method("teleport_to"):
+		player.call("teleport_to", near + Vector3(0.0, 0.5, 0.0))
+	if parked == 0:
+		for body in bodies:
+			print("PROBE shove A why body asleep=%s support=%s grounded=%s" % [
+				str(bool(body.get("_asleep"))), str(float(body.get("_sleep_support"))),
+				str(bool((body.get("_sim") as Object).call("is_on_ground")))])
+	# --- A: parked bodies, punched, over and over ------------------------------
+	# Each hit is recorded with the state one frame after it, so a shove that parking cleared shows
+	# up as `stalled` (asleep, no movement) rather than as a body that simply woke for its own
+	# reasons.
+	var hits := 0
+	var woke := 0
+	var stalled := 0
+	var moved_min := 999.0
+	for round in bodies.size():
+		# Parked on the spot, then punched on the same frame: the player standing close wakes the rest
+		# of the crowd, so a body left to park itself is gone by the next round. This is the state the
+		# clearing runs in, and the hit is the frame it must survive.
+		var pick: Node = bodies[round]
+		if not is_instance_valid(pick):
+			continue
+		pick.set("_route", [])
+		pick.set("_job", 0)
+		pick.set("_enemy", null)
+		pick.set("_sleep_window", 0.0)
+		pick.call("_set_asleep", true)
+		if not bool(pick.get("_asleep")):
+			parked = maxi(parked - 1, 0)
+			continue
+		var start: Vector3 = (pick as Node3D).global_position
+		pick.call("apply_knockback", player.global_position)
+		hits += 1
+		var speed_after := float((pick.get("_sim") as Object).call("get_velocity").length())
+		var woke_here := false
+		for i in 4:
+			await process_frame
+			if not bool(pick.get("_asleep")):
+				woke_here = true
+				break
+		await _seconds(0.5)
+		var moved := (pick as Node3D).global_position.distance_to(start)
+		if woke_here:
+			woke += 1
+		if not woke_here and moved < 0.3:
+			stalled += 1
+		if speed_after > 0.1:
+			moved_min = minf(moved_min, moved)
+		await _seconds(0.4)
+	print("PROBE shove A parked=%d hits=%d woke=%d stalled=%d moved_at_least=%.2f %s" % [
+		parked, hits, woke, stalled, 0.0 if moved_min == 999.0 else moved_min,
+		"PASS" if (hits >= 4 and woke == hits and stalled == 0) else "FAIL"])
+	# --- B: the worst ordering, on purpose --------------------------------------
+	# A shove and then, in the SAME frame, the park that would clear it: this is the composition the
+	# guard is supposed to make impossible, done directly. If the shove survives here the ordering
+	# cannot swallow it wherever the policy would have ordered the two.
+	var worst: Node = null
+	for body in bodies:
+		if is_instance_valid(body) and not bool(body.get("_asleep")):
+			worst = body
+			break
+	if worst == null:
+		worst = bodies[0]
+	var worst_start: Vector3 = (worst as Node3D).global_position
+	worst.call("apply_knockback", player.global_position)
+	var worst_speed := float((worst.get("_sim") as Object).call("get_velocity").length())
+	worst.call("_set_asleep", true)
+	var parked_with := float((worst.get("_sim") as Object).call("get_velocity").length())
+	var woke_b := false
+	for i in 8:
+		await process_frame
+		if not bool(worst.get("_asleep")):
+			woke_b = true
+			break
+	await _seconds(0.6)
+	var worst_moved := (worst as Node3D).global_position.distance_to(worst_start)
+	print("PROBE shove B shove=%.2f parked_with=%.2f woke=%s moved=%.2f %s" % [
+		worst_speed, parked_with, str(woke_b), worst_moved,
+		"PASS" if (worst_speed > 0.1 and woke_b and worst_moved >= 0.3) else "FAIL"])
+	quit(0)
 
 
 ## `-- --wake`: how long a PARKED body takes to notice the player has come inside its line. A parked
@@ -1414,6 +1628,8 @@ func _run_tiers() -> void:
 			asleep_sum += napping
 			if head_trace and not bodies.is_empty():
 				_trace_head(bodies[0])
+			if slip_trace:
+				_trace_slip(bodies, crowd_node, player, body_script)
 			# Held idle for the whole sample too: an awake body that rolls a stroll walks at the
 			# player, and a crowd that closes the distance mid-window is measuring a different range.
 			for body in bodies:

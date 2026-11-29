@@ -918,13 +918,31 @@ func _sleep_hold(delta: float) -> bool:
 		# grow any further, and the check would be a bound call every frame for nothing.
 		return false
 	_sleep_slept = true
+	var parking := not _asleep
 	_drain_parked_damage()
 	_set_asleep(true)
 	_drawn_prev = _drawn_cur
 	if _sleep_support_pass(delta):
-		# The ground went out from under it: wake now rather than at the next glimpse, which a frozen
-		# body does not have at all. The window is the mechanism; the fall is the sim's.
+		# The ground went out from under it: WAKE it, don't just open the window. The window alone
+		# left `_asleep` set, so for the two seconds it ran the body was stepping -- falling -- while
+		# still flagged parked: the crowd kept it in `_parked` and would not push it, and every
+		# reading of a parked body's speed had that fall in it (the 0.23 one `--tiers` run reported
+		# against 0.09 everywhere else). The fall is the sim's; being awake is the flag's.
 		_sleep_window = SLEEP_WAKE_FOR
+		_set_asleep(false)
+		return true
+	# Last, and only once the body is parked for certain: nothing integrates a parked body, so a
+	# velocity it parks with is one it can never spend -- it holds it for the whole sleep (which is
+	# why every other reading of a parked body's speed was 0.09, the threshold, rather than 0) and
+	# the pose reads motion that never happens. But cleared HERE and not in `_set_asleep`: the
+	# clearing has to come after the frame's shove has had its chance. A hit on the frame a body
+	# parks sets `_enemy`, and the wake above is what that hit is owed -- doing it at the moment the
+	# flag flipped threw the shove away instead (measured: 0.54 in, 0.00 out, awake and standing
+	# still). `push` ADDS, so the negative is the exact inverse and a body woken later starts at rest.
+	if parking and _asleep and _enemy == null and _sim != null:
+		var resting: Vector3 = _sim.get_velocity()
+		if resting != Vector3.ZERO:
+			_sim.push(-resting)
 	return true
 
 

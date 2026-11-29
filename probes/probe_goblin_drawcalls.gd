@@ -219,6 +219,13 @@ func _parts(model: Node) -> Dictionary:
 
 
 func _run() -> void:
+	# This probe inspects the per-body RIG: each part's own mesh, its surface count, its AABB, and how
+	# many render objects one body contributes. A batched body in the game's DEFAULT mode no longer
+	# keeps those meshes (`goblin_model._free_part_meshes`: the batch draws instead, and the mesh is
+	# what the engine hangs a render instance off), so the rig is read in the control mode, where the
+	# meshes are kept. The default mode's drawn crowd is measured by `probe_goblin_swarm -- --session`
+	# (`body_us`, and the draw count against an empty world's 310).
+	OS.set_environment("FARLANDS_BATCH_MESH", "0")
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	var scene: PackedScene = load("res://Main.tscn")
 	if scene == null:

@@ -462,12 +462,33 @@ func _init_batch() -> void:
 			_native_posed = true
 			set_process(false)
 			_push_batch_hands()
+			_free_part_meshes()
 	for mi in _body_meshes:
 		# NOT `visible = false`: a hand item now hangs under its ARM (player_model._hand_parent), and
 		# visibility is inherited, so hiding the arm would hide the torch with it. `layers` is not
 		# inherited, so a part on no layer draws nothing -- the crowd's MultiMeshes are what draw the
 		# body -- while anything parented under it still does.
 		mi.layers = 0
+
+
+## Free a batched body's part MESHES, keeping the part NODES.
+##
+## The nodes are what the pose writes and what `Bodies.draw_crowd` reads the world transform from,
+## and the arm is what a torch hangs under, so they stay. The MESH is only what this body would draw
+## itself, and the batch draws instead -- and `mesh = null` is what removes the engine's render
+## instance for it. Taking the node out of the tree does NOT: a detach left all 588 of them allocated
+## (`docs/mob-plan.md` item 30). `FARLANDS_BATCH_MESH=0` keeps them, which is the control arm.
+##
+## ON by default: 1.2-1.3 ms of a 98-body crowd's frame, in both orders (7.66/7.61 intact against
+## 6.36/6.40 freed), with the draw calls falling 340 -> 316 and nothing about the pose, the light or
+## the hands touched -- those read the NODES, which stay.
+func _free_part_meshes() -> void:
+	if OS.get_environment("FARLANDS_BATCH_MESH") == "0":
+		return
+	if _batch == null or not is_instance_valid(_batch) or not _batch.call("draws_natively"):
+		return  # nothing draws these parts otherwise: a fallback build keeps its meshes
+	for mi in _body_meshes:
+		mi.mesh = null
 
 
 ## Hand this body's stand-ins and its two hands' nodes to its batch (`_native_frame`'s pass needs

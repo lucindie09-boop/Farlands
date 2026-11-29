@@ -229,6 +229,9 @@ var no_support := false
 var tiers_only := false
 var tier_distances: Array[float] = [50.0, 95.0]
 var tier_wait := 24.0
+## `-- --no-push`: turn `MobCrowd.push_tick` off, so the O(n^2) pair solve can be priced
+## against the same crowd with it on.
+var no_push := false
 
 
 func _initialize() -> void:
@@ -271,6 +274,8 @@ func _initialize() -> void:
 				tier_distances.append(float(part))
 		elif arg.begins_with("--tier-wait="):
 			tier_wait = float(arg.trim_prefix("--tier-wait="))
+		elif arg == "--no-push":
+			no_push = true
 	if support_only:
 		_run_support()
 		return
@@ -1004,6 +1009,10 @@ func _run_tiers() -> void:
 		print("PROBE FAIL: Main.tscn has no Player / ChunkManager")
 		quit(1)
 		return
+	if no_push:
+		var crowd_node: Node = main.get_node_or_null("MobCrowd")
+		if crowd_node != null:
+			crowd_node.set("push_disabled", true)
 	for child in main.get_children():
 		if child is CanvasLayer:
 			child.visible = false
@@ -1046,7 +1055,11 @@ func _run_tiers() -> void:
 		# crowd. Then the crowd itself has to be parked -- `SLEEP_IDLE_BEFORE_PARK` is 5 s, and a body
 		# caught mid-fall after being moved does not park at all until it lands.
 		await _settle_world(cm, 60.0)
+		# Waited for a SETTLED count rather than for `n-2`: with a budget the policy parks only the
+		# bodies ranked outside it, so "all but two" is a number a big crowd never reaches.
 		var park_wait := 0.0
+		var last_napping := -1
+		var steady := 0.0
 		while park_wait < 45.0:
 			var napping := 0
 			for body in bodies:
@@ -1060,14 +1073,22 @@ func _run_tiers() -> void:
 					body.set("_enemy", null)
 				if bool(body.get("_asleep")):
 					napping += 1
-			if napping >= bodies.size() - 2:
-				break
+			if napping == last_napping:
+				steady += 0.016
+				if steady > 2.0:
+					break
+			else:
+				last_napping = napping
+				steady = 0.0
 			await process_frame
 			park_wait += 0.016
 		# Sampled over `tier_wait` rather than at one instant: a parked body is awake for its glimpse,
 		# and the number that matters is what the crowd costs across a whole period, glimpses included.
 		var physics_sum := 0.0
 		var asleep_sum := 0
+		# A parked body carries no speed: the crowd does not push it and nothing steps it. Anything
+		# above `SLEEP_STILL_SPEED` here is a goblin "running in place" (the pose reads velocity).
+		var parked_speed := 0.0
 		var frames := 0
 		var nearest := 9999.0
 		var t0 := Time.get_ticks_usec()
@@ -1079,6 +1100,9 @@ func _run_tiers() -> void:
 			for body in bodies:
 				if bool(body.get("_asleep")):
 					napping += 1
+					var sim = body.get("_sim")
+					if sim != null:
+						parked_speed = maxf(parked_speed, float(sim.call("get_velocity").length()))
 				nearest = minf(nearest, body.global_position.distance_to(player.global_position))
 			asleep_sum += napping
 			# Held idle for the whole sample too: an awake body that rolls a stroll walks at the
@@ -1104,6 +1128,7 @@ func _run_tiers() -> void:
 			float(asleep_sum) / safe, bodies.size(), _crowd_asleep(), physics_sum / safe,
 			int(Engine.get_frames_per_second()),
 			"frozen" if apart > 72.0 else "window"]
+		line += " parked_speed=%.2f" % parked_speed
 		print(line)
 	quit(0)
 

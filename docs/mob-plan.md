@@ -697,3 +697,54 @@ revert. Two things this measurement had to be taught: the asleep average under t
 and not 90%, because the 8-a-frame slot cap against a 2 s window keeps about a fifth of a far crowd
 awake at any moment; and a live crowd cannot be measured without holding it idle, because goblins
 stroll and one of a hundred will walk the whole way to the player during a 24 s window.
+
+### 21. The crowd's awake budget - done
+
+`SLEEP_RADIUS` (40) was a hard gate: seventy goblins inside it were all awake no matter how idle,
+because the radius was doing a budget's job. The crowd now decides instead.
+`MobCrowd.SLEEP_BUDGET` (24) is how many bodies may stay awake at once; `MobCrowd._refresh_cutoff`
+ranks the registered sims by distance to the player every 0.2 s and publishes
+`sleep_cutoff`, the distance of the twenty-fourth nearest. A body's awake line is then
+`min(SLEEP_RADIUS, sleep_cutoff)` -- the far line still parks anything beyond forty whenever it is
+idle, and the budget only ever moves the line CLOSER -- so one goblin at forty blocks keeps
+strolling (a crowd that fits the budget reads `INF` and behaves exactly as before) while the
+seventieth does not get to stand awake at the player's shoulder because he is inside the radius.
+
+Three things that are load-bearing:
+
+- **The hysteresis is on the way out only** (`SLEEP_HYSTERESIS`, 2 blocks): a body parks past
+  `line + 2` and, being parked, wakes as soon as it is back inside `line`. The ranking moves as the
+  player walks, and without the gap a body standing on the line flaps every refresh.
+- **Parked bodies refresh the poll too**, which they deliberately did not before. The ranking is
+  what tells a parked body that the player has come close enough for it to be one of the budget's
+  nearest, and once the whole crowd is parked there is no awake body left to refresh it -- so the
+  order in `_physics_process` is poll, then sleep, not the other way round.
+- **A packed crowd has a small cutoff.** In the measurement below, sixty-nine bodies in a grid
+  about five blocks across put the twenty-fourth nearest at ~2 blocks, so only the outer ones clear
+  `line + 2` and park.
+
+Measured with `probes/probe_goblin_swarm.gd -- --tiers --n=70 --at=2` (the player standing in the
+middle of the crowd), whole physics frame over 24 s, same run twice:
+
+| `SLEEP_BUDGET` | parked | asleep avg | physics |
+|---|---|---|---|
+| 1000 (what the radius alone did) | 0/69 | 0/69 | 2.22 ms |
+| 24 (shipped) | 22/69 | 23/69 | 1.80 ms |
+
+0.42 ms of a 2.22 ms frame, nineteen percent, and the F3 row moves from `Asleep: 0 / 69` to
+`Asleep: 22 / 69`.
+
+**The trap the budget made visible: a parked body is still in the crowd's push solve.**
+`Bodies.push_pairs` answers a velocity per body and `MobBody.push` ADDS it, and a parked body never
+steps, so every frame's push stacked in a velocity nothing integrated. In game that reads as
+goblins running on the spot -- the pose is the sim's velocity, and the body does not move -- and as
+goblins flung across the scene when they wake, receiving twenty seconds of pushes at once. The
+crowd now keeps the parked sims in a set (`MobCrowd._parked`, reported through
+`note_asleep(on, sim)`), leaves them in the solve as OBSTACLES and skips applying their delta, and a
+body is not parked at all until its own speed is under `SLEEP_STILL_SPEED` (0.1), which is what
+stops a body being frozen mid-knockback. Measured with the same probe, which now reads the fastest
+parked body's speed: `parked_speed=3.60` without the skip against `parked_speed=0.10` with it (0.10
+is the guard's own threshold, i.e. a parked body carries no speed of its own). It is not more because the crowd is packed: the budget's
+line sits two blocks out, so most of a tight crowd is inside it. A spread-out crowd parks more of
+itself for the same budget, which is the right way round -- the bodies near the player are the ones
+worth paying for.

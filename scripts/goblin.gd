@@ -516,6 +516,16 @@ const PLAYER_EYE_HEIGHT := 1.62
 ## body's own follow range is 35 -- sleep has to begin outside the range it can notice a player in,
 ## or a sleeper only stands awake under another name.
 const SLEEP_RADIUS := 40.0
+## The gap between the line a body parks past and the line it wakes inside. The two differ because
+## the awake line MOVES: it is `MobCrowd.sleep_cutoff` when a crowd is bigger than the crowd's
+## budget, and that ranking changes as the player walks. Without the gap a body standing on the line
+## would flap parked/awake every time the ranking refreshed.
+const SLEEP_HYSTERESIS := 2.0
+## How much speed a body may carry and still be parked. A body that is still moving is not idle yet,
+## and parking it would freeze it mid-knockback with the walk animation playing -- the pose reads the
+## sim's velocity, so a frozen body with speed on it is a goblin running on the spot. It parks on the
+## first frame after that speed runs out.
+const SLEEP_STILL_SPEED := 0.1
 ## Tier two: beyond this a parked body is frozen OUTRIGHT -- no glimpse at all, because at this range
 ## a glimpse is a handful of pixels and no one can see it. One constant, so the far half is a
 ## one-line revert: `INF` restores the glimpsing behaviour everywhere, and `SLEEP_RADIUS` would
@@ -880,6 +890,10 @@ func _sleep_frame(delta: float) -> bool:
 ## support probe runs in both tiers -- the ground can leave under a frozen body as easily as under a
 ## glimpsing one.
 func _sleep_hold(delta: float) -> bool:
+	if not _asleep and _sim.get_velocity().length() > SLEEP_STILL_SPEED:
+		# Checked on the way IN only: once parked the crowd stops pushing it, so its velocity cannot
+		# grow any further, and the check would be a bound call every frame for nothing.
+		return false
 	_sleep_slept = true
 	_drain_parked_damage()
 	_set_asleep(true)
@@ -901,13 +915,31 @@ func _sleep_distance() -> float:
 
 
 ## Whether the body may be parked at all: nothing to do, on the ground (a body parked in the air
-## would hang there), and nobody inside `SLEEP_RADIUS`.
+## would hang there), and outside the awake line.
 func _sleep_parked(distance: float) -> bool:
 	if not _route.is_empty() or int(_job) != 0 or _enemy != null:
 		return false
-	if distance <= SLEEP_RADIUS:
+	var line := _sleep_awake_distance()
+	# The hysteresis is on the way OUT only: a body parks past `line + SLEEP_HYSTERESIS` and, being
+	# parked, wakes as soon as it is back inside `line`.
+	if not _asleep:
+		line += SLEEP_HYSTERESIS
+	if distance <= line:
 		return false
 	return bool(_sim.is_on_ground())
+
+
+## The distance inside which this body must stay awake. `SLEEP_RADIUS` is the far line; a crowd
+## bigger than `MobCrowd.SLEEP_BUDGET` pulls it CLOSER through `MobCrowd.sleep_cutoff`, the distance
+## of its own twenty-fourth-nearest body, so seventy goblins do not all stay awake just because the
+## player is standing among them. INF from the crowd means the budget is not binding.
+func _sleep_awake_distance() -> float:
+	if _crowd == null or not is_instance_valid(_crowd):
+		return SLEEP_RADIUS
+	var cutoff = _crowd.get("sleep_cutoff")
+	if cutoff is float:
+		return minf(SLEEP_RADIUS, cutoff)
+	return SLEEP_RADIUS
 
 
 func _sleep_player() -> Node3D:
@@ -976,19 +1008,21 @@ func _set_asleep(on: bool) -> void:
 		# Staggered: a parked crowd must not all probe the ground on the same frame.
 		_sleep_support = randf() * SLEEP_SUPPORT_EVERY
 	if _crowd != null and is_instance_valid(_crowd) and _crowd.has_method("note_asleep"):
-		_crowd.call("note_asleep", on)
+		_crowd.call("note_asleep", on, _sim)
 
 
 func _physics_process(delta: float) -> void:
 	if _sim == null:
 		return
-	if _sleep_frame(delta):
-		return
 	# The crowd resolves the player, its eye point and the dropped-items node ONCE for every body
-	# this frame (`MobCrowd.poll_tick`); this body only asks it to. A parked body never gets here and
-	# does not need to: its only shared input is where the player is, which it holds.
+	# this frame (`MobCrowd.poll_tick`), and re-ranks its sleep budget; this body only asks it to.
+	# Parked bodies ask too, and must: the ranking is what tells them the player has come close enough
+	# for them to be one of the budget's nearest, and no awake body is left to refresh it once the
+	# whole crowd is parked.
 	if _crowd != null and is_instance_valid(_crowd) and _crowd.has_method("poll_tick"):
 		_crowd.call("poll_tick")
+	if _sleep_frame(delta):
+		return
 	# Timers move in the sim's own 20 Hz ticks, not in frames: a frame is whatever the
 	# machine renders at, and 50 ticks of "stuck" has to mean the same second wherever.
 	var now := int(_sim.get_tick_count())

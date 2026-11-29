@@ -748,3 +748,139 @@ is the guard's own threshold, i.e. a parked body carries no speed of its own). I
 line sits two blocks out, so most of a tight crowd is inside it. A spread-out crowd parks more of
 itself for the same budget, which is the right way round -- the bodies near the player are the ones
 worth paying for.
+
+### 22. Reading the crowd's cost in the game - done
+
+Every probe state measured 15-20 us a body, and a real game was costing ~43 us, which no synthetic
+crowd could reproduce. The F3 screen now reads the number itself: `MobCrowd.profiling` (switched on
+by `debug_screen.gd` while it is open and off again when it closes) makes each body add the wall
+clock its `_physics_process` took, the first body of a new physics frame rolls the finished total
+into `profile_usec`, and the screen draws `Goblins: N us (X us x M awake)` under the `Asleep` row.
+The reading is high by the two clock reads it costs itself, ~0.2 us a body, and nothing pays for it
+with the screen closed.
+
+The probe reads the same counter (`--tiers` prints `goblin_us` and `per_awake_us`), and that is what
+made the earlier head-scratching worth it: at 69 bodies with about 50 awake it reads
+`goblin_us=612 per_awake_us=12.2`, against a physics step of 1.53 ms. So the bodies were never
+43 us each -- **the step was**. The `n=0` reading of 0.01 ms that "proved" there was no world floor
+was taken with the crowd's area never visited, so its chunks were not loaded; at the crowd the world
+does its own physics work, and that is the difference between a per-body figure of 12 us and a
+per-body figure of 31.
+
+Which means the question "is it the world or the mobs" is now answerable in one glance rather than by
+argument: a big `Physics time` with a small per-body `Goblins` figure is the world, and the other way
+round is the crowd.
+
+### 23. What the world costs with no goblins - done
+
+The counter made the puzzle worse before it made it better: 69 goblins' bodies read 612 us of a
+1.53 ms `TIME_PHYSICS_PROCESS` step, and an empty area's 0.01 ms could not be subtracted from it
+(the empty area had no chunks loaded). So `probes/probe_goblin_swarm.gd -- --world` boots the same
+world, stands the player where the tiers mode stands its crowd, settles the streamer twice and times
+the step with nothing alive in it but the player: **0.03 ms**, and a wall clock around the tick's
+script callbacks says **3 us**. The world is not the leftover.
+
+What was: `TIME_PHYSICS_PROCESS` over-reports. The probe now brackets a tick with two marker nodes
+(`process_physics_priority` -2000 and +2000, `tick_us` in the output), and on the same window as
+the monitor it reads 689 us where the monitor reads 1.68 ms; with no goblins 3 us against 0.03 ms.
+The bodies' own counter and the wall clock agree with each other (618 of 689 us, 16 us an awake
+body), and the monitor is 2.4x both. So the 43 us a body a real game appeared to pay was the
+monitor's inflation, not the goblins' cost, and `docs/ui.md` says so beside the row. The row's
+shape is still worth having -- a step that is large is a step that is large -- but nothing should
+be priced off its absolute value.
+
+### 24. A look does not survive going to sleep - done
+
+A sleeping crowd stared at one spot, then snapped its heads back and stared again. The trace
+(`probe_goblin_swarm.gd -- --tiers --n=6 --at=45 --head`, one line per change in a body's head
+state) shows why: a parked body runs no ticks, so the glance it was holding when it parked is
+**held for the whole sleep** -- `looking=true look_ticks=15` frozen for twenty seconds -- and then
+released on the first waking tick, when the glance clock finally runs down. The target is also the
+world as it was when the body parked, so it can point at nothing at all by the time it is released.
+
+Three changes. `_set_asleep(true)` clears the look and its clocks (`_look_ticks`, `_gazing`), so a
+body parks looking straight ahead and wakes with nothing to snap back from. `goblin_model.gd`'s
+return to rest gets its own ease, `HEAD_REST_EASE` (0.12 s) against the 0.02 s a tracked look uses:
+a 40 degree return was landing in two frames at the tracking rate, which is the "snap" itself. And
+the trace (`--head`) stays in the probe, because it is the only way to see a head whose owner is
+running no ticks.
+
+What this is not: the head still turns and eases while parked (the model's `_process` runs; only the
+tick layer stops), which is what keeps a parked body from freezing as a statue mid-glance.
+
+### 25. The F3 physics row stopped being the engine's monitor - done
+
+`TIME_PHYSICS_PROCESS` over-reported by 2.4x (1.68 ms against a 689 us wall clock on the same tick
+at 69 goblins, 0.03 ms against 3 us with none), which is why a dozen passes over the crowd never
+moved the number: it was not measuring them. It is retired the way `TIME_PROCESS` was, and the row
+now reads what it always claimed to. `debug_screen.gd` owns two marker nodes -- `TickClock` at
+`process_physics_priority` -2000 and `TickEnd` at +2000 -- so the difference between them is one
+physics tick's script callbacks: every goblin, the player, the crowd node and the engine's dispatch.
+They are added when the screen opens and freed when it closes, so a closed screen costs nothing, and
+the row averages the last half second (`TICK_WINDOW`, ~30 ticks) because one tick at 20 refreshes a
+second is a jitter rather than a reading. Verified end to end on a real `Main.tscn` with the screen
+opened from a probe: `Physics time: 0.003 ms` against `0.095` from the monitor it replaced in that
+first second, with the marker count going 7 -> 9 -> 7 on open and close.
+
+The lesson worth keeping: a row that never moves is evidence about the instrument before it is
+evidence about the game. `TIME_PROCESS` had already been removed for the same failure (8 ms inside a
+3.50 ms frame) and its neighbour was assumed fine because it once matched an independent
+measurement -- it matched a measurement taken through the same monitor.
+
+### 26. A parked body's frame is budgeted - done
+
+The first real readings off the new physics row: 103 bodies, 66 asleep, `Goblins: 900 us`, physics
+1.1 ms. Dividing that up says the parked ones were not free -- 66 x ~4 us is a quarter of the
+goblin row, spent on a `poll_tick` call, a `distance_to` and a `get("sleep_cutoff")` every frame for
+a decision that cannot change more often than the crowd re-ranks it, five times a second.
+
+So `_frame_body` returns early for a parked body whose `_sleep_check` has not come due
+(`SLEEP_CHECK_EVERY`, 0.1 s), and `_sleep_hold` still runs every frame inside that branch -- which is
+the damage drain, the one thing that has to be every-frame or a hit waits for the check. An
+`_enemy` anywhere skips the throttle entirely: a body that has been hit is a body that is awake.
+
+Measured with `probes/probe_goblin_swarm.gd -- --tiers --n=70 --at=45` (player 46 blocks out, 44-46
+of 69 asleep), same window and same crowd either side:
+
+| | bodies' own time | tick |
+|---|---|---|
+| every frame | 571 us | 646 us |
+| budgeted | **425 us** | **496 us** |
+
+-146 us of body time, -150 us of tick, a quarter of both, and the parked bodies went from ~5 us to
+~1.5. The `--at=2` run (player among them, 27 parked) is unchanged at 595 us, which is what it
+should be: there the cost is the awake bodies, and they are already at the probe's 14-19 us.
+
+### 27. A parked body still wakes on the frame the player arrives - done
+
+The 10 Hz check was worth a measurement before it was worth a rollback, so
+`probes/probe_goblin_swarm.gd -- --wake` parks a crowd past the line (46 blocks), walks the player in
+at 0.02 blocks a frame, and times every sleeping body from the frame its own line is crossed to the
+frame it is awake. Twenty bodies, all inside the sleep budget so none stays parked for being
+outranked.
+
+First run, against the plain 10 Hz throttle: **71 ms mean, 131 ms worst**, one body in ten going a
+whole period. A mob that does not react for a tenth of a second is a mob you can walk past, so the
+throttle got a second condition rather than a smaller period: `SLEEP_NEAR_MARGIN`, how far outside
+its line a parked body may be and still skip frames. Inside the margin the throttle is dropped and
+the body is checked every frame; outside it, at a sprint (5.6 m/s) the player needs four tenths of a
+second to close four blocks, which the 10 Hz check finds with plenty to spare. The constant is 4 and
+not 6 because the margin decides how many parked bodies pay full price (a crowd sitting exactly at 6
+read 509 us against 425 for the plain throttle).
+
+Same probe after: **5.6 ms mean, 14.5 ms worst**, 14 of 15 bodies inside the first 25 ms bucket --
+a frame or two, which is the crowd's own wake work and not the check.
+
+The cost side, A/B on one setting (`--tiers --n=70 --at=60`, where a margin past every distance
+turns the throttle off entirely, i.e. the body before this change):
+
+| | bodies' own time | tick | parked |
+|---|---|---|---|
+| throttle off | 624 us | 715 us | 59 |
+| throttle on | **445 us** | **518 us** | 51 |
+
+So the saving is intact where the crowd is further out than the margin, and the wake is one frame
+where it matters. The one thing seen in that run and not explained: `parked_speed=0.23` against the
+0.09-0.10 every other run reports, i.e. one parked body carrying more than `SLEEP_STILL_SPEED`
+after the crowd's push. The guard checks on the way in only, so a body can be given velocity while
+parked; that is the next thing to look at if a goblin is ever seen sliding while asleep.

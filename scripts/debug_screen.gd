@@ -142,13 +142,21 @@ var _mob_crowd: Node = null
 var _crowd_total_us := 0
 var _crowd_count := 0
 var _crowd_seeded := false
-# The engine's own physics clock, which is the half of a crowd's cost the batch's clock cannot
-# see: a goblin's `_physics_process` (its sim step, its position write, the damage drain) runs
-# there and nowhere in the batch. `TIME_PROCESS` is deliberately NOT shown beside it -- it read 8 ms
-# in a 3.50 ms frame at a hundred mobs, so it is not a frame-bounded cost and a row that can exceed
-# the frame it sits under is a readout that lies. The physics monitor matched what
-# `probe_goblin_swarm` measures independently (1.65 against 1.38 ms), which is why it stays.
+# The physics tick's own clock -- ours, not the engine's. `TIME_PHYSICS_PROCESS` was the row here
+# and it over-reports by about 2.4x: the same tick reads 1.68 ms from the monitor and 689 us from a
+# clock around the tick's callbacks at 69 goblins, and 0.03 ms against 3 us with none. It is the same
+# failure `TIME_PROCESS` had (8 ms inside a 3.50 ms frame) and it is retired the same way, by
+# measuring the thing directly. A goblin's `_physics_process` (its sim step, its position write, the
+# damage drain) is the half of a crowd's cost the batch's clock cannot see; this row is that half
+# plus the player's and the engine's dispatch -- what a tick of the main thread actually costs.
 var _physics_line := "Physics time: -"
+## The marker pair the row is read from (see `TickClock`), alive only while the screen is, and the
+## last completed window of them: one tick's time is too noisy to read at 20 refreshes a second, and
+## half a second is ~30 ticks at the engine's 60.
+var _tick_clock: Node = null
+var _tick_end: Node = null
+var _tick_window := 0.0
+var _tick_ms := -1.0
 var _biome_x := 2147483647
 var _biome_z := 2147483647
 
@@ -168,6 +176,36 @@ var _frame_ms_total := 0.0
 var _fps := 0
 var _readout_timer := 0.0
 var _last_scale := -1.0
+
+## One tick's script callbacks, bracketed rather than read off a monitor: this node sits at the far
+## negative end of the physics callback order and marks the start, `TickEnd` sits at the far positive
+## end and marks the end, and everything that runs `_physics_process` in between -- every goblin, the
+## player, the crowd, the engine's own dispatch -- is inside the difference. Priority rather than tree
+## order because order is a property of who entered the tree first, which says nothing about a crowd
+## spawned mid-session.
+class TickClock extends Node:
+	var start_us := 0
+
+	func _ready() -> void:
+		process_physics_priority = -2000
+
+	func _physics_process(_delta: float) -> void:
+		start_us = Time.get_ticks_usec()
+
+
+class TickEnd extends Node:
+	var clock: TickClock
+	var total_us := 0
+	var ticks := 0
+
+	func _ready() -> void:
+		process_physics_priority = 2000
+
+	func _physics_process(_delta: float) -> void:
+		if clock != null and clock.start_us > 0:
+			total_us += Time.get_ticks_usec() - clock.start_us
+			ticks += 1
+
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -213,6 +251,10 @@ func _process(delta: float) -> void:
 	_sample_frame_costs()
 	if _window >= FPS_WINDOW:
 		_close_window()
+	_tick_window += delta
+	if _tick_window >= TICK_WINDOW:
+		_tick_window = 0.0
+		_sample_tick()
 	_readout_timer += delta
 	if _readout_timer >= READOUT_INTERVAL:
 		# Subtract rather than zero, so the refresh keeps the tick rate's phase on
@@ -222,6 +264,49 @@ func _process(delta: float) -> void:
 		_readout_timer = maxf(_readout_timer - READOUT_INTERVAL, 0.0)
 		_refresh()
 
+## How many seconds of ticks the physics row averages over.
+const TICK_WINDOW := 0.5
+
+
+## The last window's ticks as one number, and the markers readied for the next window.
+func _sample_tick() -> void:
+	if _tick_end == null or not is_instance_valid(_tick_end):
+		return
+	var ticks := int(_tick_end.get("ticks"))
+	if ticks <= 0:
+		return
+	_tick_ms = float(_tick_end.get("total_us")) / float(ticks) / 1000.0
+	_tick_end.set("total_us", 0)
+	_tick_end.set("ticks", 0)
+
+
+## Add or remove the two markers. Only while the screen is up: two nodes in the physics tick is
+## nothing, but a clock nobody reads is still two nodes, and this screen is session state.
+func _set_tick_clock(on: bool) -> void:
+	if on:
+		if _tick_clock != null and is_instance_valid(_tick_clock):
+			return
+		var tree := get_tree()
+		if tree == null:
+			return
+		_tick_clock = TickClock.new()
+		_tick_clock.name = "DebugTickClock"
+		_tick_end = TickEnd.new()
+		_tick_end.name = "DebugTickEnd"
+		_tick_end.set("clock", _tick_clock)
+		# Deferred: this runs from input, where the tree cannot take a new child right now.
+		tree.root.add_child.call_deferred(_tick_clock)
+		tree.root.add_child.call_deferred(_tick_end)
+		return
+	for node in [_tick_end, _tick_clock]:
+		if node != null and is_instance_valid(node):
+			node.queue_free()
+	_tick_end = null
+	_tick_clock = null
+	_tick_ms = -1.0
+	_tick_window = 0.0
+
+
 ## Toggle from code as well as from the key (a probe drives this).
 func set_open(on: bool) -> void:
 	if on == _open:
@@ -229,6 +314,12 @@ func set_open(on: bool) -> void:
 	_open = on
 	visible = on
 	set_process(on)
+	_set_tick_clock(on)
+	# The crowd times each body only while this screen is up: two clock reads a body a frame is not
+	# something a running game should pay for a readout nobody is looking at.
+	var crowd := _resolve_mob_crowd()
+	if crowd != null:
+		crowd.set("profiling", on)
 	if _fps_counter != null:
 		# The counter and this screen share the corner, and this screen reports
 		# the frame rate: two readouts over one another is not a reading.
@@ -444,8 +535,7 @@ func _refresh() -> void:
 		speed = _speed_line_for(at)
 		_update_biome(at)
 	_crowd_line = _crowd_reading()
-	_physics_line = "Physics time: %.3f ms" % (
-		Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+	_physics_line = "Physics time: -" if _tick_ms < 0.0 else "Physics time: %.3f ms" % _tick_ms
 	_general_body.text = "\n".join(
 		PackedStringArray([_fps_line, xyz, speed, _clock_line(), _biome_line, _mobs_line(),
 			_render_line()]))
@@ -457,6 +547,7 @@ func _refresh() -> void:
 		_crowd_line,
 		_physics_line,
 		_asleep_line(),
+		_goblin_line(),
 		_gpu_time_line,
 		_usage_line("CPU", "get_cpu_usage"),
 		_usage_line("GPU", "get_gpu_usage"),
@@ -603,6 +694,28 @@ func _mobs_line() -> String:
 ## pair reads `Asleep: 37 / 100`. The count comes from the crowd's own counter (`note_asleep`),
 ## because the bodies report their own transitions and a walk of the group at readout rate would be
 ## the row measuring the screen.
+## What the goblins' own physics costs, against the whole physics step and against the bodies that
+## are actually awake. This is the number a probe cannot take: the probe's crowd stands on flat
+## ground near nothing, and this one is in the world the player is in. `MobCrowd.profile_usec` is the
+## last complete physics frame of `_physics_process` time; the per-body figure is that divided by the
+## awake count, and it includes the two clock reads the measurement itself costs (~0.2 us a body).
+func _goblin_line() -> String:
+	var crowd := _resolve_mob_crowd()
+	if crowd == null:
+		return "Goblins: -"
+	var total := int(crowd.get("profile_usec"))
+	var parked := int(crowd.get("asleep_count"))
+	var drawn := parked
+	if _resolve_batch() != null:
+		drawn = int(_batch.call("used_slots"))
+	var awake := maxi(drawn - parked, 0)
+	if total <= 0:
+		return "Goblins: -"
+	if awake <= 0:
+		return "Goblins: %d us" % total
+	return "Goblins: %d us (%.1f us x %d awake)" % [total, float(total) / float(awake), awake]
+
+
 func _asleep_line() -> String:
 	var crowd := _resolve_mob_crowd()
 	if crowd == null:

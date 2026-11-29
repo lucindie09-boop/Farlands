@@ -76,14 +76,35 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   it reads as `2.130 ms (21.3 us a body)`). `Physics time`
   is the engine's own `TIME_PHYSICS_PROCESS` monitor, which is the half of a crowd's cost the
   batch's clock cannot see (a goblin steps its sim and writes its position in
-  `_physics_process`, not in the batch): at a hundred goblins it reads 1.65 ms against the crowd's
-  0.68, so the physics tick is where a crowd's money goes. `Asleep: N / M` sits under it and is
-  how many of those bodies the sleep policy has parked -- no route, no plan, no enemy,
-  standing, and nobody within 40 blocks -- against the bodies the batch is drawing; a parked
-  goblin runs neither its 20 Hz layer nor its sim until a hit, a route, an enemy or a player
-  inside 40 blocks wakes it, and either way it is woken for a five-second window every twenty
-  so a distant crowd still moves. It is the row that says whether physics is being paid for
-  bodies doing nothing. Godot's `TIME_PROCESS` row was removed
+  `_physics_process`, not in the batch). It is OUR clock, not the engine's. `TIME_PHYSICS_PROCESS`
+  was the source here and it over-reports by about 2.4x -- 1.68 ms from the monitor against 689 us
+  from a clock around the same tick at 69 goblins, 0.03 ms against 3 us with none -- so it was
+  retired the way `TIME_PROCESS` was: by measuring the thing directly. Two marker nodes bracket the
+  tick's `_physics_process` callbacks, one at `process_physics_priority` -2000 and one at +2000, and
+  the row is their average over the last half second (~30 ticks at the engine's 60). What it reports
+  is one physics tick of the main thread: every goblin, the player, the crowd and the engine's own
+  dispatch. The markers are added when the screen opens and freed when it closes.
+  `Asleep: N / M` sits under it and is
+  how many of those bodies the sleep policy has parked -- no route, no plan, no enemy, standing,
+  and outside the awake line -- against the bodies the batch is drawing. That line is not forty
+  blocks on its own: it is whichever comes first of forty blocks and the crowd's own budget
+  (`MobCrowd.SLEEP_BUDGET`, twenty-four bodies ranked by distance), so a big crowd parks its far
+  side too; a body needs five seconds with nothing to do
+  before it may park, is then woken for a two-second glimpse every twenty, and past seventy-two
+  blocks is not woken at all until something happens. A parked goblin runs neither its 20 Hz layer
+  nor its sim until a hit, a route, an enemy or a player inside its line wakes it. It is the row
+  that says whether physics is being paid for bodies doing nothing.
+
+`Goblins: N us (X us x M awake)` sits under it, and is the one number about the crowd that a probe
+cannot take: the bodies' own `_physics_process` time (the crowd's `profile_usec` -- each body adds
+the microseconds its frame took, rolled once a physics frame) over the bodies that are awake.
+Profiling is switched on by the screen and off again when it closes, because the two clock reads a
+body adds are part of the reading (under a percent of it) and nobody should pay for a readout that
+is not being looked at. Read it against `Physics time` above: a big `Physics time` with a small
+per-body figure is the world (streaming, fluids, the player), and the reverse is the crowd. At 69
+goblins with thirty of them parked the bodies average 618 us of a 689 us tick -- 16 us an awake
+body -- and the whole world with no goblins in that same place is 3 us, so a step this row is
+large in is the crowd, not the chunks it stands on. Godot's `TIME_PROCESS` row was removed
   for lying: it read 8 ms under a 3.50 ms frame, so it is not a frame-bounded cost. `CPU time`
   is the controller's own per-frame C++ work — the perf report's `process_total`, read from its
   process clock (`ChunkManager.get_process_clock`, an exact cumulative count the screen diffs).
@@ -253,7 +274,6 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   brought onto; nothing in the menu is sized in raw pixels any more
 
 ### One GUI scale, in units
-
 Every HUD surface is authored in **units** and multiplied by one integer scale. One unit is one
 logical pixel, so at GUI scale k a widget `n` units across is `n * k` screen pixels: the whole
 HUD grows together and nothing lands between two pixels. `scripts/ui_scale.gd` (the `UIScale`

@@ -56,6 +56,21 @@ var _parked: Dictionary = {}
 ## Probe hook, off in game: `probes/probe_goblin_swarm.gd -- --no-push` turns the solve off so the
 ## pair pass can be priced against the same crowd with it on. Nothing in `scripts/` sets it.
 var push_disabled := false
+## The bodies' own physics cost, as the F3 screen reads it. When `profiling` is on, each body adds
+## the microseconds its `_physics_process` took to `profile_sum`; the first body to reach a new
+## physics frame rolls the finished total into `profile_usec` and clears the sum, so the screen has
+## last frame's total and not a half-filled one. It is off unless the screen asks, because the two
+## clock reads a body adds are part of the thing being measured: the reading is that much high
+## (~0.2 us a body, i.e. under a percent of it).
+var profiling := false
+var profile_usec := 0
+var _profile_sum := 0
+var _profile_frame := -1
+
+
+## What one body's frame cost, in microseconds of wall clock (`goblin.gd`'s `_physics_process`).
+func note_profile(usec: int) -> void:
+	_profile_sum += usec
 ## The frame the wake slots were last handed out on, and how many of them it used.
 var _wake_frame := -1
 var _wake_used := 0
@@ -105,6 +120,11 @@ func poll_tick() -> void:
 	if frame == _poll_frame:
 		return
 	_poll_frame = frame
+	if profiling:
+		if _profile_frame >= 0 and frame != _profile_frame:
+			profile_usec = _profile_sum
+			_profile_sum = 0
+		_profile_frame = frame
 	var tree := get_tree()
 	if tree == null:
 		return

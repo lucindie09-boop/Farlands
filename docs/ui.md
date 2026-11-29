@@ -104,7 +104,15 @@ is not being looked at. Read it against `Physics time` above: a big `Physics tim
 per-body figure is the world (streaming, fluids, the player), and the reverse is the crowd. At 69
 goblins with thirty of them parked the bodies average 618 us of a 689 us tick -- 16 us an awake
 body -- and the whole world with no goblins in that same place is 3 us, so a step this row is
-large in is the crowd, not the chunks it stands on. Godot's `TIME_PROCESS` row was removed
+large in is the crowd, not the chunks it stands on. The `Split:` row under it is that same total
+broken into the phases a body's frame is made of: `tick` (itself `push` + `decide`), `steer`,
+`step`, and `rest` (itself `poll` + `hold` + `drain` + `gap`), where `tick + steer + step + rest`
+equals the `Goblins` row and `poll + hold + drain + gap` equals `rest` -- a measured pair reads
+`Goblins: 1036 us` against `tick 200 / steer 129 / step 170 / rest 537` with
+`rest 537 = poll 395 + hold 39 + drain 27 + gap 76`. `rest` is what every body pays every frame
+whether it thinks or not, which is why a crowd with most of itself parked still reports a total;
+`gap` is the part of `rest` the buckets did not claim, so the subtotals cannot disagree with their
+parent silently. Godot's `TIME_PROCESS` row was removed
   for lying: it read 8 ms under a 3.50 ms frame, so it is not a frame-bounded cost. `CPU time`
   is the controller's own per-frame C++ work — the perf report's `process_total`, read from its
   process clock (`ChunkManager.get_process_clock`, an exact cumulative count the screen diffs).

@@ -1083,3 +1083,41 @@ angle without the cancellation and with no out-of-range argument. Before: 7,093 
 one 12-block/60-block run. After: 0, and the ladder table above is that run. Nothing was guarded
 downstream and no gameplay number changed -- the neck is the only caller, and a head that has
 arrived is supposed to sit still.
+
+### 31. The split, and the latch that kept it dark - done
+
+`Goblins: N us` answers how much, not of what. Item 22's counter now also carries six buckets, and
+the F3 screen folds them into ONE `Split:` row under the total (one row each: two rows in one
+`PackedStringArray` render empty while a third beside them draws). Two measured pairs, the same
+session as the readings below:
+
+```
+Split: tick 200 (push 119 / decide 81) / steer 129 / step 170 / rest 537 (poll 395 / hold 39 / drain 27 / gap 76) us
+       Goblins: 1036 us (25.3 us x 41 awake)
+Split: tick 158 (push  90 / decide  68) / steer  95 / step 144 / rest 466 (poll 312 / hold 40 / drain 33 / gap 81) us
+       Goblins:  863 us (20.1 us x 43 awake)
+```
+
+The identity is exact and it is the point of the row: `tick + steer + step + rest` IS the `Goblins`
+total, and `poll + hold + drain + gap` IS `rest` (1036 = 200+129+170+537, and 537 =
+395+39+27+76). `tick` is the 20 Hz decision layer, itself `push` (the crowd's shared per-tick work)
+plus `decide`; `rest` is what every body pays every frame whether it thinks or not -- the crowd
+poll, the sleep test, a parked body's held frame, the damage drain -- with `gap` the part of `rest`
+the buckets did not claim, so a subtotal cannot disagree with its parent silently. A parked body
+pays only `rest`, which is why a crowd with most of itself asleep still reports a total. One live
+session, 100 goblins, 41-47 awake, the crowd's own row at 6.0 us a body: `Frame` 2.56-2.66 ms,
+`Crowd` 0.53-0.64 ms, `Physics` 0.958 ms, `Goblins` 863-1090 us (20-33 us an awake body).
+
+The trap cost a session and looked like a UI fault from every angle. `MobCrowd` publishes a
+window: `poll_tick` rolls the sums into `profile_usec` when `_profile_frame >= 0 and frame !=
+_profile_frame`, and the ONLY line that ever wrote `_profile_frame` sat inside that same branch. It
+starts at -1, so the branch could never be entered -- a latch that cannot open. The sums were never
+published, the row read `Goblins: -` (later `warming up`) for the entire life of every session,
+while the bodies were reporting correctly the whole time. Opening the window explicitly on the
+first frame (`if _profile_frame < 0: _profile_frame = frame`) is the whole fix: a counter whose
+only writer is inside the branch that reads it needs its initial state handled on another path.
+The panel showing a plausible `-` beside rows that were correct is what made it read as the
+screen's fault, so it is recorded here rather than in the UI notes alone. Also fixed on the way:
+`profiling` was only thrown by the F3 key press, so a screen opened before the world (and crowd)
+existed never switched it on; `_ensure_profiling()` is now asserted from both `set_open` and
+`_refresh`.

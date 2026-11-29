@@ -979,18 +979,90 @@ spot  rung   physics_ms  step    process_ms  parked
 60    sleep      2.19   -1.20      13.80      63
 ```
 
-A hundred goblin meshes with their textures are 0.14 ms of physics (they do not step) and 3.2 ms of
-the process frame against the same spot with nobody in it: the draws, the batch and the model's own
-pose. `step` -- gravity, the collision resolver, the position write -- is the dearest rung at both
-ranges (+0.88 and +0.93, ~9 us a body a frame), then the 20 Hz clock (+0.74/+0.62, ~7 us), then the
-wander with its planner asks (+0.50/+0.89), the decision layer's probes (+0.32/+0.57) and the crowd
-(+0.40/+0.25). The whole body is 2.97 ms at 12 blocks and 3.40 at 60, of which the sleep policy
-hands back 0.57 and 1.20 with 44 and 63 of the hundred parked.
+A hundred goblin meshes with their textures do not step, so their own row is 0.14 ms of physics; the
+cost of a drawn crowd is on the process side, and it is priced by the arms and the session below,
+not by subtracting two rows taken minutes apart.
 
-Read the rows, not the level. These move by a quarter between runs on this machine: the `empty` row
-of three consecutive runs read 7.60, 11.43 and 9.02 ms of process, and every rung moved with it --
-`step` included, which no pose change of ours can touch. A rung is the difference from the row above
-it in the SAME run, and the per-body figures above are those differences over a hundred bodies.
+**The rung column above is a record of one run, not a set of shares, and it must not be read as one.**
+The rungs are measured in sequence, so every later rung inherits a machine that has been running
+longer -- the `empty` row of three consecutive runs read 7.60, 11.43 and 9.02 ms of process, and
+every rung moved with it, `step` included, which no change of ours can touch. The arithmetic says so
+out loud: that run puts `step` at +0.88, while the alternating arms price the whole simulator,
+deleted, at **0.35-0.40**. Roughly half of every `+n` in the table is drift between the row it was
+measured on and the row above it, so the ladder answers WHAT a subsystem costs in sequence and the
+arms answer HOW MUCH. Its deltas are inside the run's own spread; the shares below are not.
+
+**The arms** (`--switch-arms`: one crowd, one standing `sim` state, every arm twice in alternation so
+drift lands on both sides, 98 bodies, 6 s windows), in `physics_ms`, round 1 / round 2:
+
+```
+baseline          1.77 / 1.82     the body exactly as the game runs it
+steer off         1.59 / 1.34     the decision layer: collision probes, hops, route bookkeeping
+ticks off         0.92 / 0.74     the 20 Hz layer AND the crowd's push (see below)
+pos off           1.62 / 1.25     the frame's position write, in both places it happens
+step on tick      2.31 / 1.71     the sim CALLED once per tick instead of once per frame
+step off          1.50 / 1.39     the sim deleted: gravity, the resolver, the reset
+idle 10 hz        2.29 / 1.91     an idle body handed its owed time every 100 ms
+sleep             0.36 / 0.43     the game's own sleep policy, disabled for every other arm
+gaze off          1.31 / 1.64     the look at the player
+loot off          1.48 / 1.23     the loot scan
+plan off          1.81 / 1.43     the wander and its planner asks
+shared poll       1.26 / 1.65     the crowd's shared player/eyes/items poll
+```
+
+What survives that spread: **the simulator is 0.35-0.40** (`step off`), **the frame's position write
+about 0.3** (`pos off`), **the sleep policy is the only thing that clears it by a factor** (0.36-0.43
+against 1.77-1.82, i.e. a quarter of the crowd for the 74 it parks), and **`ticks off`'s 0.83 is not
+the tick layer**: timed directly (`-- --tick-prof`, wall clock in the probe's own subclass) a body's
+`_advance_ticks` is **10.2 us a call**, which is ~0.12 ms a frame at this crowd -- gaze 2.3 us of it,
+the loot scan 1.3, the enemy check 0.6, plan expiry 0.6. The rest of what that arm removes is the
+crowd's mutual push, which hangs off the same call. The decision layer lands between 0.2 and 0.4 and
+is not separable from the spread; `plan off`, `gaze off`, `loot off` and `shared poll` do not move
+it at all. `idle 10 hz` -- the same ticks handed over in half the calls -- reads *worse* than
+baseline, twice, which is the useful answer: this layer's cost is per TICK, not per call, so
+half the calls saves nothing.
+
+A body's whole `_physics_process` is **~10 us per physics frame**, and that is the number that
+matters: about 4.5 us of it is the 20 Hz GDScript layer (10.2 us a call, roughly one call every three
+physics frames) and the rest is the sim, the position write and the frame itself. Everything the
+arms can see is a slice of that ~10 us, which is why the instrument, not the code, is the limit here.
+
+**Out of the rungs entirely, the session** (`-- --session`: the real `Main.tscn`, 98 goblins in view,
+the player walking 40 blocks at a time so the world streams, 40 s a run) puts the crowd in a frame
+that is also doing the world's work. With the crowd: 7.5-7.8 ms. With nobody in it: 4.2. The batch's
+own clock (the counter F3 reads) splits the difference: **0.94 ms** is the whole body pass, pose AND
+draw, 9.6 us a body. The bare-host run -- the same 98 bodies with no per-body model tree -- reads
+**5.1 ms**, so **~0.9 ms** is the bodies' own simulation plus frame and **~2.4 ms is the model tree**
+the native batch has made redundant. Two controls keep that from being another drift story: the bare
+run draws exactly the empty world's 310 calls (nothing was drawn) and reports the same `goblin_us`
+(1251 against 1266, so the bodies were still stepping). The pose RATE is not the lever -- every
+frame, 30 Hz and never read 7.7, 7.4 and 7.0 ms -- and neither is visibility: 76 bodies behind the
+camera cost 34 us each against 36 in front. What is left to win in a crowd is the node tree.
+
+The obvious way to take it does not work, and the attempt is recorded so it is not repeated: take
+the model OUT of the scene tree for a batched body, and let the pass place it from its owner. Two
+things stop it. 1) `goblin_model._exit_tree` gives the body's slot back, so `remove_child` empties
+the batch: the frame reads 5.56 ms with `body_us=0` and the empty world's 310 draws -- 98 goblins
+that are simply not drawn, which is not a win. Guarding that unregister gets a frame that spends ONE
+SECOND inside the batch's own call (`body_us=1009963` over 39 frames) and then segfaults. And the
+leak report at exit from the unguarded run is the number to keep: `588 RID allocations of type
+Instance`, 98 x 6, still allocated with the models out of the tree -- so the rig's render instances
+are NOT freed by leaving the tree, and the 2.4 ms is not a matter of parenting.
+
+What does recover part of it is the MESH, not the node: `goblin_model._free_part_meshes` sets
+`mesh = null` on a batched body's six part MeshInstance3Ds, which is what the engine's render
+instance actually hangs off, and leaves every node, its transform and the arm a torch hangs under
+untouched. Measured in both orders on the same crowd, three windows a run (`-- --session --n=100`):
+meshes intact 7.66 and 7.61 ms against meshes freed 6.36 and 6.40 -- **1.2-1.3 ms of the 2.4**, with
+the draws falling 340 -> 316, `body_us` unchanged (820-931) and `goblin_us` unchanged (1150-1230),
+so the saving is outside the pass and outside the bodies. Half, not most: the rest of the rig's cost
+survives with no mesh at all, so it is the nodes -- and that half needs the pose to write a per-slot
+transform array the draw reads back, with the hands and the torch on a slot-owned anchor, before the
+nodes can go. The freed meshes are the DEFAULT (`FARLANDS_BATCH_MESH=0` is the control arm, the
+rig with its meshes). `probe_goblin_drawcalls` pins itself to that control mode because what it
+inspects -- each part's mesh, its surfaces, its AABB, one body's render-object count -- is the rig
+that only exists with the meshes kept; the default mode's drawn crowd is the session probe's
+`body_us` and its draw count against an empty world's 310.
 
 The ladder's `nan(...)` column is what turned up the bug, and it is why the column exists: from the
 `tick` rung up the run printed thousands of `The end quaternion (nan, nan, nan, nan) must be
@@ -1005,6 +1077,6 @@ NaN gap, wrote NaN into its own step, and every frame after printed the batch's 
 
 The fix is `quaternion_gap` in `body_pose_internal.hpp`: `2 acos(|d|)` on a clamped dot, the same
 angle without the cancellation and with no out-of-range argument. Before: 7,093 of those errors in
-one 12-block/60-block run. After: 0, and the table above is that run. Nothing was guarded
+one 12-block/60-block run. After: 0, and the ladder table above is that run. Nothing was guarded
 downstream and no gameplay number changed -- the neck is the only caller, and a head that has
 arrived is supposed to sit still.

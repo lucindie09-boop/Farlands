@@ -22,7 +22,8 @@ extends SceneTree
 ##           square: every answer is invalidated before it is walked, so chases re-plan.
 ##   wander  the crowd as a SESSION has it: nothing pinned, so every body strolls, looks and asks
 ##           for its own plans. This is the row a player's "100 goblins" is measured against.
-##   baseline / steer off / ticks off / pos off / step on tick  the body's own physics frame taken
+##   baseline / steer off / ticks off / pos off / step on tick / idle 10 hz  the body's own physics
+##           frame taken
 ##           apart on ONE crowd in ONE state. Every window is the `sim` state (standing, idle
 ##           pinned, no route), so the sim, the collision and the crowd's push are identical in all
 ##           of them and the only difference is what changes: the decision layer (`_steer` --
@@ -180,6 +181,7 @@ const SWITCHES := [
 	[POSITION_OFF, {"skip_position": true}],
 	[STEP_ON_TICK, {"pump_on_tick": true}],
 	[STEP_OFF, {"skip_step": true}],
+	[IDLE_10HZ, {"idle_10hz": true}],
 	[SLEEP, {"sleep_when_idle": true}],
 	[GAZE_OFF, {"skip_gaze": true}],
 	[LOOT_OFF, {"skip_loot": true}],
@@ -261,6 +263,26 @@ var tier_wait := 24.0
 var no_push := false
 ## `-- --world`: the same world, no goblins. See `_run_world`.
 var world_only := false
+## `-- --tick-prof`: time INSIDE `_advance_ticks` on the arm crowd -- one number per sub-call
+## (`_update_gaze`, `_update_enemy`, the loot look, the loot walk, plan expiry) against the whole
+## call -- so an arm that says the 20 Hz layer is dear can be followed to the line that is. The
+## timers are in the probe's own subclass, so `goblin.gd` carries nothing for them.
+var tick_prof_arg := false
+## `-- --session`: a whole SESSION, not a rung. The real main scene, streamed, with `--n=` goblins in
+## view and the player walking a small square, so chunk loading, meshing, lighting and the renderer
+## are all doing their own work while the frame is read. The crowd's part is the crowd's OWN
+## `profile_usec` (its bodies' `_physics_process`, summed, per physics frame) rather than a
+## subtraction, and the world's part is the engine's per-frame phase table, which prints at exit.
+var session_only := false
+## `-- --walk=`: how far the session's player steps each time. It has to clear a CHUNK (32 blocks)
+## to make the world stream at all -- a step inside one chunk is a walk with nothing to load, which
+## is what the first cut measured (chunk_load_unload 0.001 ms, i.e. a settled world).
+var walk_step := 40.0
+## `-- --bare`: the same crowd with NO per-body model tree -- a host node and its `MobBody`, no
+## `Model`, no parts, no batch slot -- so a frame can be split into "the bodies exist" and "the
+## bodies are drawn and posed". The body script guards every use of its `Model`, so the sim, the
+## tick layer and the crowd are all that is left.
+var bare_hosts := false
 ## `-- --head`: print one body's head state whenever it changes, through the tiers window. A parked
 ## goblin's head runs no ticks, so this is how the look cycle is watched rather than inferred.
 var head_trace := false
@@ -324,6 +346,15 @@ func _initialize() -> void:
 			tiers_only = true
 		elif arg == "--world":
 			world_only = true
+		elif arg == "--tick-prof":
+			tick_prof_arg = true
+		elif arg == "--session":
+			session_only = true
+			seen_window = true
+		elif arg.begins_with("--walk="):
+			walk_step = float(arg.trim_prefix("--walk="))
+		elif arg == "--bare":
+			bare_hosts = true
 		elif arg == "--head":
 			head_trace = true
 		elif arg == "--wake":
@@ -364,6 +395,9 @@ func _initialize() -> void:
 	if wake_only:
 		_run_wake()
 		return
+	if session_only:
+		_run_session()
+		return
 	if world_only:
 		_run_world()
 		return
@@ -403,11 +437,12 @@ func _spawn_goblin(parent: Node, at: Vector3, mesh: Mesh, body_script: Script,
 	body.add_to_group("goblin")
 	body.position = at
 	parent.add_child(body)
-	var model := Node3D.new()
-	model.name = "Model"
-	model.set_script(model_script)
-	model.set("source_mesh", mesh)
-	body.add_child(model)
+	if model_script != null and mesh != null:
+		var model := Node3D.new()
+		model.name = "Model"
+		model.set_script(model_script)
+		model.set("source_mesh", mesh)
+		body.add_child(model)
 	# IMMORTAL, and only because this is a benchmark: a body that falls four blocks takes a
 	# half-heart, and one that dies is freed and stops being part of the crowd — which turns a
 	# measurement of a hundred goblins into a measurement of ninety. `_take_hurt` still runs, so
@@ -472,6 +507,35 @@ func _num(stats: Dictionary, key: String) -> float:
 
 
 ## One scenario's twenty-second window.
+## The 20 Hz layer's own interior, from the timers the probe's subclass puts around each sub-call.
+## Reported per call, because a window changes how many calls a body makes, not what one costs.
+func _print_tick_profile(bodies: Array) -> void:
+	var sums := {}
+	var calls := 0
+	for body in bodies:
+		if not is_instance_valid(body):
+			continue
+		var prof: Dictionary = body.get("tprof")
+		calls += int(prof.get("calls", 0))
+		for key in prof:
+			if key == "calls":
+				continue
+			sums[key] = int(sums.get(key, 0)) + int(prof[key])
+	for body in bodies:
+		if is_instance_valid(body):
+			body.set("tprof", {})
+	if calls == 0:
+		return
+	var line := "PROBE tickprof calls=%d per_call_us=%.1f" \
+		% [calls, float(sums.get("total_us", 0)) / float(calls)]
+	var frames := float(sums.get("frames", 0))
+	if frames > 0.0:
+		line += " frame_us=%.1f" % [float(sums.get("frame_us", 0)) / frames]
+	for key in ["gaze", "enemy", "loot_look", "loot_travel", "expire"]:
+		line += " %s=%.1f" % [key, float(sums.get(key, 0)) / float(calls)]
+	print(line)
+
+
 func _measure(cm: Node, bodies: Array[Node3D], player: Node3D, scenario: String,
 		moving: bool) -> void:
 	await _seconds(SETTLE_SECONDS)
@@ -626,9 +690,29 @@ func _switchable_script(base: Script) -> Script:
 		+ "var probe_player: Node3D = null\n"
 		+ "var fed_total := 0.0\n"
 		+ "var pumps := 0\n"
-		+ "var layer_ticks := 0\n\n"
+		+ "var layer_ticks := 0\n"
+		+ "var tick_prof := false\n"
+		+ "var tprof: Dictionary = {}\n\n"
+		+ "func _tprof(name: String, t0: int) -> void:\n"
+		+ "\ttprof[name] = int(tprof.get(name, 0)) + (Time.get_ticks_usec() - t0)\n\n"
+		+ "func _advance_ticks(ticks: int) -> void:\n"
+		+ "\tif not tick_prof:\n\t\tsuper(ticks)\n\t\treturn\n"
+		+ "\tvar t0 := Time.get_ticks_usec()\n"
+		+ "\tsuper(ticks)\n"
+		+ "\ttprof[\"total_us\"] = int(tprof.get(\"total_us\", 0)) + (Time.get_ticks_usec() - t0)\n"
+		+ "\ttprof[\"calls\"] = int(tprof.get(\"calls\", 0)) + 1\n\n"
+		+ "func _update_enemy(ticks: int) -> void:\n"
+		+ "\tif not tick_prof:\n\t\tsuper(ticks)\n\t\treturn\n"
+		+ "\tvar t0 := Time.get_ticks_usec()\n\tsuper(ticks)\n\t_tprof(\"enemy\", t0)\n\n"
+		+ "func _loot_travel() -> void:\n"
+		+ "\tif not tick_prof:\n\t\tsuper()\n\t\treturn\n"
+		+ "\tvar t0 := Time.get_ticks_usec()\n\tsuper()\n\t_tprof(\"loot_travel\", t0)\n\n"
 		+ "func _physics_process(delta: float) -> void:\n"
 		+ "\tif _sim == null:\n\t\treturn\n"
+		# A body's WHOLE frame, in microseconds, so a change inside the sim can be priced the way
+		# the arms cannot: wall clock around the caller, not the engine's physics monitor, whose
+		# reading moves 40% between runs of the SAME build.
+		+ "\tvar tf := Time.get_ticks_usec() if tick_prof else 0\n"
 		+ "\tif not no_game_sleep and _sleep_frame(delta):\n\t\treturn\n"
 		+ "\tif use_poll:\n\t\t_poll_refresh()\n"
 		# Sleep, in the three shapes the policy can take (see MC_FREEZE/1HZ/WINDOW). `_job` is part of
@@ -636,13 +720,14 @@ func _switchable_script(base: Script) -> Script:
 		# sleeping body does not run, so a body that asked for a route and then slept would wait for
 		# it forever.
 		+ "\tif _sleep_pass(delta):\n\t\treturn\n"
-		# The demoted cadence: a body with no route and nobody to fight decides and steps at 10 Hz,
-		# handed exactly the time it is owed, so the sim runs the same ticks from half the calls.
-		# A body that is close or busy falls through to the body's own frame unchanged. The deficit
+		# The demoted cadence: a body with no route, no plan in flight and nobody to fight decides
+		# and steps at 10 Hz, handed exactly the time it is owed, so the sim runs the same ticks
+		# from half the calls. A body that is close or busy falls through to the body's own frame
+		# unchanged. The deficit
 		# is `fed_total - pumps * 0.05` -- the time the sim's own accumulator is holding -- because
 		# feeding the raw accumulated delta would run an extra tick per pump (see the notes on the
 		# `step on tick` arm).
-		+ "\tif idle_10hz and _route.is_empty() and _enemy == null:\n"
+		+ "\tif idle_10hz and _route.is_empty() and _job == 0 and _enemy == null:\n"
 		+ "\t\tfed_total += delta\n"
 		+ "\t\tvar owed := fed_total - float(pumps) * 0.05\n"
 		+ "\t\tif owed < 0.1 - 0.0001:\n"
@@ -715,7 +800,10 @@ func _switchable_script(base: Script) -> Script:
 		+ "\t_drawn_cur = _sim.get_position()\n"
 		+ "\tif not skip_position:\n\t\tglobal_position = _drawn_cur\n"
 		+ "\tvar hurt: float = float(_sim.consume_damage())\n"
-		+ "\tif hurt > 0.0:\n\t\t_take_hurt(hurt)\n\n"
+		+ "\tif hurt > 0.0:\n\t\t_take_hurt(hurt)\n"
+		+ "\tif tick_prof:\n"
+		+ "\t\ttprof[\"frame_us\"] = int(tprof.get(\"frame_us\", 0)) + (Time.get_ticks_usec() - tf)\n"
+		+ "\t\ttprof[\"frames\"] = int(tprof.get(\"frames\", 0)) + 1\n\n"
 		# The shared pass, in `push_tick`'s own shape: whoever gets to a tick first resolves it and
 		# the rest read it. Nothing here is per-body state -- the distance test still is.
 		+ "func _poll_refresh() -> void:\n"
@@ -737,7 +825,12 @@ func _switchable_script(base: Script) -> Script:
 		# The gaze, from the poll's own numbers: no lookup, no eye rebuild, squared distance.
 		+ "func _update_gaze(ticks: int) -> void:\n"
 		+ "\tif skip_gaze:\n\t\treturn\n"
-		+ "\tif not use_poll:\n\t\tsuper(ticks)\n\t\treturn\n"
+		+ "\tif not use_poll:\n"
+		+ "\t\tif not tick_prof:\n\t\t\tsuper(ticks)\n\t\t\treturn\n"
+		+ "\t\tvar t0 := Time.get_ticks_usec()\n"
+		+ "\t\tsuper(ticks)\n"
+		+ "\t\t_tprof(\"gaze\", t0)\n"
+		+ "\t\treturn\n"
 		+ "\tvar who = probe_poll.get(\"player\")\n"
 		+ "\tif who == null or not is_instance_valid(who):\n"
 		+ "\t\t_gazing = false\n\t\treturn\n"
@@ -754,7 +847,8 @@ func _switchable_script(base: Script) -> Script:
 		+ "\t\t_set_look(eyes)\n\n"
 		+ "func _loot_look(ticks: int) -> void:\n"
 		+ "\tif skip_loot:\n\t\treturn\n"
-		+ "\tsuper(ticks)\n\n"
+		+ "\tif not tick_prof:\n\t\tsuper(ticks)\n\t\treturn\n"
+		+ "\tvar t0 := Time.get_ticks_usec()\n\tsuper(ticks)\n\t_tprof(\"loot_look\", t0)\n\n"
 		+ "func _player() -> Node3D:\n"
 		# The shared pass answers it outright.
 		+ "\tif not use_poll:\n\t\treturn super()\n"
@@ -763,7 +857,8 @@ func _switchable_script(base: Script) -> Script:
 		+ "\treturn who as Node3D\n\n"
 		+ "func _expire_plan(now: int) -> void:\n"
 		+ "\tif skip_plan:\n\t\treturn\n"
-		+ "\tsuper(now)\n\n"
+		+ "\tif not tick_prof:\n\t\tsuper(now)\n\t\treturn\n"
+		+ "\tvar t0 := Time.get_ticks_usec()\n\tsuper(now)\n\t_tprof(\"expire\", t0)\n\n"
 		+ "func _player_far() -> bool:\n"
 		+ "\tif probe_player == null or not is_instance_valid(probe_player):\n"
 		+ "\t\treturn false\n"
@@ -1942,6 +2037,128 @@ func _ladder_row(spot: String, name: String, row: Dictionary, step: float) -> vo
 			int(row["bad"]["yaw"]), int(row["bad"]["step"])])
 
 
+## `-- --session`: the crowd priced inside a real frame.
+##
+## The ladder and the arms both measure a crowd on a world that has already settled, which is the
+## wrong denominator: nobody plays standing still, and the answer a player cares about is what
+## share of a MOVING session the goblins are. So this boots `Main.tscn`, spawns `--n=` goblins in
+## view, and walks the player a square (a few blocks every few seconds) while it reads the probe's
+## own monitors -- `TIME_PROCESS`, `TIME_PHYSICS_PROCESS`, fps, worst frame, draw calls -- plus the
+## crowd's `profile_usec`, which is its bodies' whole `_physics_process` summed per physics frame.
+##
+## The world's own split is not inferred: the engine's per-frame phase table prints at exit
+## (`perf_report`), so chunk loading, the dirty mesh queue, the fluid advance and the light stages
+## are read from the same run the crowd's number came from, at the same moment. `--n=0` is the
+## same walk with nobody in it, for the denominator.
+func _run_session() -> void:
+	var mesh: Mesh = load(MODEL_PATH)
+	var body_script: Script = load(GOBLIN_SCRIPT)
+	var model_script: Script = null if bare_hosts else load(MODEL_SCRIPT)
+	if mesh == null or body_script == null or (model_script == null and not bare_hosts):
+		print("PROBE FAIL: a goblin asset did not load")
+		quit(1)
+		return
+	var boot := await _boot_main()
+	if boot.is_empty():
+		quit(1)
+		return
+	var main: Node = boot["main"]
+	var player: Node3D = boot["player"]
+	var cm: Node = boot["cm"]
+	var crowd_node: Node = boot["crowd"]
+	for body in _goblins(main):
+		if is_instance_valid(body):
+			body.queue_free()
+	if crowd_node != null:
+		crowd_node.set("profiling", true)
+	await _seconds(1.0)
+	await _settle_world(cm, 90.0)
+	var anchor := _surface(cm, player.global_position + Vector3(0.0, 0.0, -crowd_distance))
+	if anchor == Vector3.INF:
+		print("PROBE FAIL: no ground for the crowd")
+		quit(1)
+		return
+	var bodies := _spawn_grid(cm, main, anchor, counts[0], mesh, body_script, model_script)
+	await _seconds(2.0)
+	await _settle_world(cm, 90.0)
+	# The batch's OWN clock: pose and draw together, one pass over the crowd, the same counter the
+	# F3 screen reads. It is the only way to separate the body pass from the rest of a frame --
+	# subtracting a no-crowd run cannot, because the two runs are not the same frame.
+	var batch: Node = root.get_node_or_null("BodyBatch")
+	var clock0: Dictionary = {}
+	if batch != null and batch.has_method("get_crowd_clock"):
+		clock0 = batch.call("get_crowd_clock")
+	var process_sum := 0.0
+	var physics_sum := 0.0
+	var crowd_sum := 0.0
+	var phys_frames := 0
+	var frames := 0
+	var worst := 0.0
+	var draws := 0
+	var last_phys := -1
+	var next_move := 0.0
+	var corner := 0
+	var square := [Vector3(walk_step, 0.0, 0.0), Vector3(0.0, 0.0, walk_step),
+		Vector3(-walk_step, 0.0, 0.0), Vector3(0.0, 0.0, -walk_step)]
+	var t0 := Time.get_ticks_usec()
+	while float(Time.get_ticks_usec() - t0) / 1_000_000.0 < window:
+		await process_frame
+		frames += 1
+		var p := float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0
+		var q := float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0
+		process_sum += p
+		physics_sum += q
+		worst = maxf(worst, p + q)
+		draws = maxi(draws, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+		# `profile_usec` is a PHYSICS frame's total, so it is summed once per physics frame and not
+		# once per rendered one -- a render frame that ran no physics step would otherwise count the
+		# previous step's crowd again.
+		var phys := Engine.get_physics_frames()
+		if phys != last_phys:
+			last_phys = phys
+			phys_frames += 1
+			if crowd_node != null:
+				crowd_sum += float(crowd_node.get("profile_usec"))
+		var elapsed := float(Time.get_ticks_usec() - t0) / 1_000_000.0
+		if elapsed >= next_move:
+			next_move += 4.0
+			# The crowd walks WITH the player: the question is what goblins cost in a frame that is
+			# also streaming, so they cannot be left behind by the first step and quietly stop costing
+			# anything. `reset` is the sim's own "put the body here, at rest".
+			var step: Vector3 = square[corner % square.size()]
+			corner += 1
+			if player.has_method("teleport_to"):
+				player.call("teleport_to", player.global_position + step)
+			for body in bodies:
+				if not is_instance_valid(body):
+					continue
+				var moved: Vector3 = body.global_position + step
+				var sim = body.get("_sim")
+				if sim != null:
+					sim.call("reset", moved)
+				body.global_position = moved
+	var body_us := 0.0
+	if batch != null and batch.has_method("get_crowd_clock"):
+		var clock1: Dictionary = batch.call("get_crowd_clock")
+		var drawn := int(clock1.get("count", 0)) - int(clock0.get("count", 0))
+		if drawn > 0:
+			body_us = float(int(clock1.get("total_us", 0)) - int(clock0.get("total_us", 0))) \
+				/ float(drawn)
+	var crowd_us := crowd_sum / maxf(float(phys_frames), 1.0)
+	var mean_physics_us := physics_sum / maxf(float(frames), 1.0) * 1000.0
+	print("PROBE session n=%d window=%.0fs process_ms=%.2f physics_ms=%.2f goblin_us=%.0f "
+		% [bodies.size(), window, process_sum / maxf(float(frames), 1.0),
+			physics_sum / maxf(float(frames), 1.0), crowd_us]
+		+ "share_of_physics=%.0f%% body_us=%.0f fps=%d worst_ms=%.2f draws=%d frames=%d phys_frames=%d"
+		% [100.0 * crowd_us / maxf(mean_physics_us, 1.0), body_us,
+			Engine.get_frames_per_second(), worst, draws, frames, phys_frames])
+	for body in bodies:
+		if is_instance_valid(body):
+			body.queue_free()
+	await _seconds(0.5)
+	quit(0 if ok else 1)
+
+
 ## `-- --ladder`: the cost table. One crowd, reset between rungs, read at each of `ladder_spots`;
 ## see `LADDER` for what each rung switches on and why the crowd joins at rung four.
 func _run_ladder() -> void:
@@ -2117,6 +2334,10 @@ func _run() -> void:
 				await _seconds(1.5)
 				await _settle_world(cm, 30.0)
 				_prepare(still, player, "sim")
+				if tick_prof_arg:
+					for body in still:
+						if is_instance_valid(body):
+							body.set("tick_prof", true)
 				var arms: Array = SWITCHES
 				if poll_only:
 					arms = POLL_ARMS
@@ -2158,6 +2379,8 @@ func _run() -> void:
 								if is_instance_valid(body):
 									body.set(flag_name, flags[flag_name])
 						await _measure(cm, still, player, arm[0], false)
+						if tick_prof_arg:
+							_print_tick_profile(still)
 						if poll_only and arm[0] == SHARED_POLL and not still.is_empty():
 							# Proof the pass is live DURING the window it is priced over: a poll left behind would
 							# read as `gaze off` and flatter the arm. The tick has to be the body's own.

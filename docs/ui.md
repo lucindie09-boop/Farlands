@@ -77,7 +77,13 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   is the engine's own `TIME_PHYSICS_PROCESS` monitor, which is the half of a crowd's cost the
   batch's clock cannot see (a goblin steps its sim and writes its position in
   `_physics_process`, not in the batch): at a hundred goblins it reads 1.65 ms against the crowd's
-  0.68, so the physics tick is where a crowd's money goes. Godot's `TIME_PROCESS` row was removed
+  0.68, so the physics tick is where a crowd's money goes. `Asleep: N / M` sits under it and is
+  how many of those bodies the sleep policy has parked -- no route, no plan, no enemy,
+  standing, and nobody within 40 blocks -- against the bodies the batch is drawing; a parked
+  goblin runs neither its 20 Hz layer nor its sim until a hit, a route, an enemy or a player
+  inside 40 blocks wakes it, and either way it is woken for a five-second window every twenty
+  so a distant crowd still moves. It is the row that says whether physics is being paid for
+  bodies doing nothing. Godot's `TIME_PROCESS` row was removed
   for lying: it read 8 ms under a 3.50 ms frame, so it is not a frame-bounded cost. `CPU time`
   is the controller's own per-frame C++ work — the perf report's `process_total`, read from its
   process clock (`ChunkManager.get_process_clock`, an exact cumulative count the screen diffs).

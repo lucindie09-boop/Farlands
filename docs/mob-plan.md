@@ -1058,11 +1058,14 @@ the draws falling 340 -> 316, `body_us` unchanged (820-931) and `goblin_us` unch
 so the saving is outside the pass and outside the bodies. Half, not most: the rest of the rig's cost
 survives with no mesh at all, so it is the nodes -- and that half needs the pose to write a per-slot
 transform array the draw reads back, with the hands and the torch on a slot-owned anchor, before the
-nodes can go. The freed meshes are the DEFAULT (`FARLANDS_BATCH_MESH=0` is the control arm, the
-rig with its meshes). `probe_goblin_drawcalls` pins itself to that control mode because what it
-inspects -- each part's mesh, its surfaces, its AABB, one body's render-object count -- is the rig
-that only exists with the meshes kept; the default mode's drawn crowd is the session probe's
-`body_us` and its draw count against an empty world's 310.
+nodes can go. The freed meshes are the DEFAULT (`FARLANDS_BATCH_MESH=0` is the meshes-kept arm).
+A live F3 A/B agrees in direction -- 2.85 ms against 3.60 with the switch on, GPU time flat at
+1.03/1.08 -- but that pair had 25 and 46 bodies awake, so most of its 0.75 ms is the sleep state
+rather than the meshes; the 1.2-1.3 ms above is the one measured on the same crowd in both orders,
+and `docs/probes.md`'s session probe is how to repeat it. `probe_goblin_drawcalls` pins itself to
+the meshes-kept arm because what it inspects -- each part's mesh, its surfaces, its AABB, one body's
+render-object count -- is the rig that only exists with the meshes kept; the freed mode's drawn
+crowd is the session probe's `body_us` and its draw count against an empty world's 310.
 
 The ladder's `nan(...)` column is what turned up the bug, and it is why the column exists: from the
 `tick` rung up the run printed thousands of `The end quaternion (nan, nan, nan, nan) must be

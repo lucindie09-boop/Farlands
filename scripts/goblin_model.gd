@@ -463,12 +463,52 @@ func _init_batch() -> void:
 			set_process(false)
 			_push_batch_hands()
 			_free_part_meshes()
+			_free_part_nodes()
 	for mi in _body_meshes:
 		# NOT `visible = false`: a hand item now hangs under its ARM (player_model._hand_parent), and
 		# visibility is inherited, so hiding the arm would hide the torch with it. `layers` is not
 		# inherited, so a part on no layer draws nothing -- the crowd's MultiMeshes are what draw the
 		# body -- while anything parented under it still does.
 		mi.layers = 0
+
+
+## Take a batched body's part NODES out of the scene graph: the rig stops existing as scene objects
+## and becomes six transforms the native pass writes and the native draw reads.
+##
+## The pose pass writes a part's ROTATION and nothing else -- the offset is the rig's own and never
+## changes -- so a part outside the tree keeps a MODEL-SPACE transform, and `Bodies.draw_crowd`
+## composes the body's with it, one multiply where a child would have walked a parent chain.
+## `body_pose_frame` does the same for the head's look. That is the whole trick: the node was only
+## ever a place to keep a quaternion and a rig offset, and both survive without it.
+##
+## Only a body carrying NOTHING: a hand item hangs under its arm (`player_model._hand_parent`) and a
+## part out of the tree draws nothing. Those bodies keep the rig and pay for it.
+## `FARLANDS_BATCH_PARTS=0` keeps every part in the tree, which is the control arm.
+var _node_free := false
+
+
+func _free_part_nodes() -> void:
+	if OS.get_environment("FARLANDS_BATCH_PARTS") == "0":
+		return
+	if _node_free or not _native_frame:
+		return
+	if _batch == null or not is_instance_valid(_batch) or not _batch.call("draws_natively"):
+		return
+	if not _offhand.is_empty() or not _main_hand_item.is_empty():
+		return
+	_node_free = true
+	# Rebased FIRST, all of them: a part can be nested under another (an arm under a shoulder), so
+	# its own transform is not in the model's frame until it is moved into it. Then each leaves its
+	# holder, which is what makes that frame its local transform.
+	var into_model: Transform3D = (self as Node3D).global_transform.affine_inverse()
+	var rebased := {}
+	for mi in _body_meshes:
+		rebased[mi] = into_model * mi.global_transform
+	for mi in _body_meshes:
+		mi.transform = rebased[mi]
+		var holder := mi.get_parent()
+		if holder != null:
+			holder.remove_child(mi)
 
 
 ## Free a batched body's part MESHES, keeping the part NODES.
@@ -479,9 +519,10 @@ func _init_batch() -> void:
 ## instance for it. Taking the node out of the tree does NOT: a detach left all 588 of them allocated
 ## (`docs/mob-plan.md` item 30). `FARLANDS_BATCH_MESH=0` keeps them, which is the control arm.
 ##
-## ON by default: 1.2-1.3 ms of a 98-body crowd's frame, in both orders (7.66/7.61 intact against
-## 6.36/6.40 freed), with the draw calls falling 340 -> 316 and nothing about the pose, the light or
-## the hands touched -- those read the NODES, which stay.
+## ON by default: 1.2-1.3 ms of a 98-body crowd's frame, measured in both orders (7.66/7.61 intact
+## against 6.36/6.40 freed), with the draw calls falling 340 -> 316 and the GPU time UNMOVED -- this
+## is CPU-side instance bookkeeping, not drawn pixels. Nothing about the pose, the light or the hands
+## is touched: those read the NODES, which stay. `FARLANDS_BATCH_MESH=0` is the meshes-kept arm.
 func _free_part_meshes() -> void:
 	if OS.get_environment("FARLANDS_BATCH_MESH") == "0":
 		return

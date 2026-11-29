@@ -302,7 +302,10 @@ first-person viewmodel - what each one owns and the decisions behind it.
   effect (0.25-0.4 alpha), tab cycling through completions, up/down arrow navigation,
   hold-to-cycle (0.1875s intervals), parameter hints for commands (`/give <block> [count]`,
   `/tp <x> <y> <z>`, `/time set <dawn|day|noon|dusk|night|midnight|HH:MM>`,
-  `/time speed [multiplier]`), commands: `/help`, `/give` (unlimited count), `/tp`, `/fly`,
+  `/time speed [multiplier]`, `/summon <mob> [amount]`, `/tp <x> <y> <z> [yaw] [pitch]`), commands: `/help`, `/give` (unlimited count), `/tp` (an optional yaw and pitch in degrees after the position: the yaw is the node's own `rotation.y`, the pitch is `get_look_pitch`/`set_look_pitch`, clamped to the same ±90 the mouse is), `/coords` (your position AND look as one `/tp` line; clicking the message copies it, so a spot can be handed to someone else and pasted as a command), `/fly`,
+  `/summon` (spawn a crowd around you — `goblin` today; one block apart in rings outward from the
+  player, each on its own column's ground, columns with a body already on them skipped, 500 at most;
+  the mobs are `chat.gd`'s `MOBS`, each naming a ToolLoader tool with a `spawn_many`),
   `/time set <dawn|day|noon|dusk|night|midnight|HH:MM>` (jump to a time of day — a named part, or a clock time like `07:30`, which is the HH:MM the F3 clock then shows; `day_time` 0 is
   midnight, 0.25 sunrise, 0.5 noon, 0.75 sunset, and `day`/`night` are the morning a world
   opens on and its mirror) and `/time speed [multiplier]` (a multiplier on the 1,200 s default

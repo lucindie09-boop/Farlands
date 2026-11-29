@@ -92,6 +92,10 @@ void PlayerController::bind_ui_state() {
     ClassDB::bind_method(D_METHOD("is_wand_menu_open"), &PlayerController::is_wand_menu_open);
     ClassDB::bind_method(D_METHOD("is_settings_open"), &PlayerController::is_settings_open);
     ClassDB::bind_method(D_METHOD("teleport_to", "pos"), &PlayerController::teleport_to);
+    // The look's pitch, for `/coords` (read) and `/tp ... <yaw> <pitch>` (set): the yaw is the node's
+    // own `rotation.y` and needs no binding.
+    ClassDB::bind_method(D_METHOD("get_look_pitch"), &PlayerController::get_look_pitch);
+    ClassDB::bind_method(D_METHOD("set_look_pitch", "radians"), &PlayerController::set_look_pitch);
     ClassDB::bind_method(D_METHOD("set_fly_mode", "on"), &PlayerController::set_fly_mode);
     ClassDB::bind_method(D_METHOD("get_fly_mode"), &PlayerController::get_fly_mode);
 }

@@ -722,5 +722,55 @@ frontier it cannot get past — and three seconds of it must drop the target rat
 under
 the player for the whole anger window.
 
+## `probe_coords.gd`
+
+`/coords` and `/tp`'s optional angle, in a real world. It sets a known look, reads the printed line
+back, checks the five numbers against the player, runs the line again and requires the position AND
+the look to come back, checks that a bare `/tp` leaves the look alone, and that a pitch past 90 is
+refused without moving the player. The click's action is `_copy_line` — a click cannot be aimed at
+from a probe, the method under it can — and the clipboard is read back unless the environment has
+none, which is printed as a SKIP rather than a pass:
+
+```
+PROBE set_look_pitch reads back                      ok   -15.00 degrees
+PROBE /coords prints a /tp line                      ok   You are at /tp 0.50 337.50 0.50 30.00 -15.00 - click to copy
+PROBE the line carries the angle                     ok   /tp 0.50 337.50 0.50 30.00 -15.00
+PROBE its position is the player's                   ok   (0.50, 337.50, 0.50) against (0.50, 337.50, 0.50)
+PROBE clicking the line copies it                    ok   /tp 0.50 337.50 0.50 30.00 -15.00
+PROBE a bare /tp moves                               ok   (5.5, 337.4711, 5.5)
+PROBE and leaves the look alone                      ok   yaw 30.00 pitch -15.00
+PROBE the copied line puts you back                  ok   (0.5, 337.5, 0.5) against (0.5, 337.5, 0.5)
+PROBE and turns you the way you were                 ok   yaw 30.00 pitch -15.00
+PROBE a pitch past 90 is refused                     ok   Pitch is degrees, -90 straight down to 90 straight up.
+PROBE and the player did not move                    ok   (0.5, 337.5, 0.5)
+PROBE PASS
+```
+
+## `probe_summon.gd`
+
+`/summon <mob> [amount]`, end to end: the real command, called on `HUD/Chat` in a real world, so it
+covers the three things a unit test cannot reach — that the tool loader can make the goblin tool
+from the chat, that the ring grid finds ground in GENERATED terrain, and that the names are
+case-insensitive. `-- --count=100` makes the crowd a `/summon goblin 100` makes (the default is 20):
+
+```
+PROBE a goblin crowd arrives                       ok   20 bodies
+PROBE it made the whole crowd                      ok   20 of 20
+PROBE the chat says how many                       ok   Summoned 20 goblin
+PROBE every one is a goblin body, not scenery      ok   20 in the group
+PROBE they stand apart                             ok   6.0 blocks across
+PROBE /summon GOBLIN 5 works                       ok   5 bodies
+PROBE /summon GoBlIn 1 works                       ok   1 bodies
+PROBE an unknown mob makes nothing                 ok   Unknown mob: dragon (try: goblin)
+PROBE an amount of 0 makes nothing                 ok   Amount must be at least 1.
+PROBE no arguments shows the usage                 ok   Usage: /summon <mob> [amount]
+PROBE PASS
+```
+
+The 500 cap is not tested: the clamp is one `mini()`, and proving it would spawn five hundred
+goblins. What the second summon checks is the ring walk — the same columns are skipped when a body
+is already standing there — which is also why a `/summon` on a ledge still fills: the first square
+found 11 of 20 columns over the void, the rings found all 20.
+
 The rest of the directory is historical or subject-specific; the header comment
 in each one says which.

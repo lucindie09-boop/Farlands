@@ -165,15 +165,29 @@ int64_t Bodies::draw_crowd(const Array& parts, const Array& nodes, const Array& 
     if (part_count <= 0 || slot_count <= 0) return 0;
     if (nodes.size() < slot_count * part_count) return -1;
 
-    // The light once per BODY, not once per part: it is a script property read, and the same body
-    // is written into all six parts.
+    // The light and the body's own transform, once per BODY rather than once per part.
+    //
+    // The transform is here because a batched body's parts can stand OUT of the tree (see
+    // `goblin_model._free_part_nodes`): such a part keeps its MODEL-SPACE transform -- the rig's
+    // own offset with the pose's rotation in it, which is exactly what `body_pose` writes -- and its
+    // world transform is the model's applied to it, which is what a child of the model would have
+    // computed for itself. Same numbers either way; one multiply, and no node for the engine to
+    // visit, propagate or instance.
     std::vector<Vector4> lights(static_cast<size_t>(slot_count));
+    std::vector<Transform3D> body_where(static_cast<size_t>(slot_count));
     for (int64_t i = 0; i < slot_count; ++i) {
         Object* model = Object::cast_to<Object>(models[i]);
         if (model == nullptr) continue;
         const Variant light = model->get(StringName("_body_light"));
         if (light.get_type() == Variant::VECTOR4) lights[static_cast<size_t>(i)] = light;
+        Node3D* model_3d = Object::cast_to<Node3D>(model);
+        if (model_3d != nullptr) body_where[static_cast<size_t>(i)] = model_3d->get_global_transform();
     }
+    auto part_where = [&](Node3D* node, int64_t slot) -> Transform3D {
+        if (node == nullptr) return Transform3D();
+        if (node->get_parent() != nullptr) return node->get_global_transform();
+        return body_where[static_cast<size_t>(slot)] * node->get_transform();
+    };
 
     if (g_packing == Packing::Unknown) {
         MultiMeshInstance3D* first = Object::cast_to<MultiMeshInstance3D>(parts[0]);
@@ -202,7 +216,7 @@ int64_t Bodies::draw_crowd(const Array& parts, const Array& nodes, const Array& 
                 Node3D* node = Object::cast_to<Node3D>(nodes[i * part_count + p]);
                 if (node == nullptr) continue;
                 float* cell = out + static_cast<std::ptrdiff_t>(i) * 16;
-                const Transform3D where = node->get_global_transform();
+                const Transform3D where = part_where(node, i);
                 if (columns) {
                     pack_columns(cell, where);
                 } else {
@@ -224,7 +238,7 @@ int64_t Bodies::draw_crowd(const Array& parts, const Array& nodes, const Array& 
             Node3D* node = Object::cast_to<Node3D>(nodes[i * part_count + p]);
             if (node == nullptr) continue;
             const Vector4& light = lights[static_cast<size_t>(i)];
-            multi->set_instance_transform(i, node->get_global_transform());
+            multi->set_instance_transform(i, part_where(node, i));
             multi->set_instance_custom_data(i, Color(light.x, light.y, light.z, light.w));
             ++written;
         }

@@ -25,6 +25,9 @@ var messages: Array = []  # Array of {text: String, color: Color, spot: Vector3}
 # only place that knows the wrap; a click reads both from the same entry, so a line
 # added or scrolled since the last draw cannot be confused with another.
 var _click_spots: Array = []
+# Lines that COPY their payload instead of sending the player somewhere: Array of {rect, text}.
+# A message carries one when `_add_message` was given a `copy`, which is only `/coords` today.
+var _copy_spots: Array = []
 var _scroll_offset: float = 0.0  # Pixels scrolled back into chat history (0 = newest)
 var _history: Array[String] = []
 var _history_index = -1
@@ -43,7 +46,15 @@ var _tab_cycle_delay: float = 0.1875
 var _up_held: bool = false
 var _up_hold_time: float = 0.0
 
-const COMMANDS := ["/help", "/give", "/tp", "/fly", "/time", "/locatebiome", "/paste", "/clearchat", "/clearinv", "/version", "/genstats", "/squish", "/texturepack", "/testicons"]
+const COMMANDS := ["/help", "/give", "/tp", "/coords", "/fly", "/time", "/locatebiome", "/summon", "/paste", "/clearchat", "/clearinv", "/version", "/genstats", "/squish", "/texturepack", "/testicons"]
+## `/summon`'s mobs, by the name the command takes (lower-cased), to the ToolLoader tool that makes
+## one. A goblin is a TOOL (`scripts/goblin_spawn.gd`, registered as "goblin"), not a scene, so a
+## second mob is a second entry here and the tool behind it -- nothing in this file knows what a
+## goblin is.
+const MOBS := {"goblin": "goblin"}
+## The most one `/summon` will make. A few hundred is already a stress test; a typo asking for ten
+## thousand is a frozen window, because every body is built and posed on the frame the command runs.
+const SUMMON_MAX := 500
 const BIOME_NAMES := ["ocean", "hills", "plains"]
 # A build bigger than this is refused rather than written. This is a guard
 # against a file that is not a building at all (a corrupted size field turns into
@@ -516,8 +527,11 @@ func _get_command_param_hint(cmd: String, parts: Array) -> String:
 				return "<x>"
 			elif arg_count == 2:
 				return "<y>"
-			elif arg_count >= 3:
+			elif arg_count == 3:
 				return "<z>"
+			elif arg_count == 4:
+				return "[yaw]"
+			return "[pitch]"
 		"/fly":
 			if arg_count == 1:
 				return "[speed]"
@@ -533,6 +547,10 @@ func _get_command_param_hint(cmd: String, parts: Array) -> String:
 		"/locatebiome":
 			if arg_count == 1:
 				return "<biome>"
+		"/summon":
+			if arg_count == 1:
+				return "<mob>"
+			return "[amount]"
 		"/paste":
 			if arg_count == 1:
 				return "<file> [fluids] [gaps] [air] [strict] | undo | list"
@@ -651,6 +669,10 @@ func _tab_candidates(prefix: String, word: String) -> Array[String]:
 			for b in BIOME_NAMES:
 				if b.begins_with(word):
 					out.append(b)
+		elif parts.size() == 1 and parts[0].to_lower() == "/summon":
+			for m in MOBS.keys():
+				if String(m).begins_with(word):
+					out.append(String(m))
 		elif parts.size() == 1 and parts[0].to_lower() == "/time":
 			for v in TIME_VERBS:
 				if v.begins_with(word):
@@ -718,11 +740,13 @@ func _run_command(raw: String):
 	match cmd:
 		"/help":
 			_add_message("/give <block> [count] - add blocks to your inventory", COLOR_SYSTEM)
-			_add_message("/tp <x> <y> <z> - teleport to a position", COLOR_SYSTEM)
+			_add_message("/tp <x> <y> <z> [yaw] [pitch] - teleport to a position, optionally facing an angle in degrees", COLOR_SYSTEM)
+			_add_message("/coords - your position and look as a /tp line; click it to copy", COLOR_SYSTEM)
 			_add_message("/fly [speed] - toggle flying (optional speed multiplier)", COLOR_SYSTEM)
 			_add_message("/time set %s - jump to a time of day" % _time_forms(), COLOR_SYSTEM)
 			_add_message("/time speed [multiplier] - read or set how fast the day passes (1 = a 20 min day)", COLOR_SYSTEM)
 			_add_message("/locatebiome <biome> - find the nearest biome (ocean/hills/plains); click the answer to teleport there", COLOR_SYSTEM)
+			_add_message("/summon <mob> [amount] - spawn mobs around you (mob: goblin; amount 1-%d)" % SUMMON_MAX, COLOR_SYSTEM)
 			_add_message("/paste <file> [fluids] [gaps] [air] [strict] - place a build file", COLOR_SYSTEM)
 			_add_message("/paste undo - put the last paste back, /paste list - show the build files", COLOR_SYSTEM)
 			_add_message("/clearchat - clear the chat", COLOR_SYSTEM)
@@ -730,6 +754,36 @@ func _run_command(raw: String):
 			_add_message("/version - show the engine version", COLOR_SYSTEM)
 			_add_message("/texturepack [name] - list packs, activate one, or clear with 'off'", COLOR_SYSTEM)
 			_add_message("/testicons - test block icon rendering (saves to user://)", COLOR_SYSTEM)
+		"/summon":
+			if parts.size() < 2:
+				_add_message("Usage: /summon <mob> [amount]", COLOR_ERROR)
+				return
+			var mob := parts[1].to_lower()
+			if not MOBS.has(mob):
+				_add_message("Unknown mob: %s (try: %s)" % [parts[1], ", ".join(MOBS.keys())], COLOR_ERROR)
+				return
+			var amount := 1
+			if parts.size() >= 3:
+				amount = int(parts[2].to_float())
+				if amount <= 0:
+					_add_message("Amount must be at least 1.", COLOR_ERROR)
+					return
+			amount = mini(amount, SUMMON_MAX)
+			var loader := get_node_or_null("/root/ToolLoader")
+			if loader == null:
+				_add_message("Nothing to summon with: the tool loader is not up.", COLOR_ERROR)
+				return
+			var tool: Node = loader.open_tool(MOBS[mob])
+			if tool == null or not tool.has_method("spawn_many"):
+				_add_message("This build cannot summon a %s." % mob, COLOR_ERROR)
+				return
+			var made := int(tool.call("spawn_many", amount))
+			if made <= 0:
+				_add_message("No room around you for a %s." % mob, COLOR_ERROR)
+			elif made < amount:
+				_add_message("Summoned %d %s (%d had nowhere to stand)" % [made, mob, amount - made], COLOR_SUCCESS)
+			else:
+				_add_message("Summoned %d %s" % [made, mob], COLOR_SUCCESS)
 		"/give":
 			if parts.size() < 2:
 				_add_message("Usage: /give <block> [count]", COLOR_ERROR)
@@ -753,7 +807,7 @@ func _run_command(raw: String):
 				_add_message("Inventory is full.", COLOR_ERROR)
 		"/tp":
 			if parts.size() < 4:
-				_add_message("Usage: /tp <x> <y> <z>", COLOR_ERROR)
+				_add_message("Usage: /tp <x> <y> <z> [yaw] [pitch]", COLOR_ERROR)
 				return
 			var x := parts[1].to_float()
 			var y := parts[2].to_float()
@@ -761,8 +815,37 @@ func _run_command(raw: String):
 			if not (is_finite(x) and is_finite(y) and is_finite(z)):
 				_add_message("Invalid coordinates.", COLOR_ERROR)
 				return
+			# The angle is read BEFORE the move, so a typo in it leaves the player where he was
+			# instead of half-teleporting him.
+			var facing := ""
+			var yaw := 0.0
+			var pitch := 0.0
+			var turn := parts.size() >= 5
+			if turn:
+				yaw = parts[4].to_float()
+				pitch = parts[5].to_float() if parts.size() >= 6 else 0.0
+				if not (is_finite(yaw) and is_finite(pitch)):
+					_add_message("Invalid yaw or pitch (degrees).", COLOR_ERROR)
+					return
+				if absf(pitch) > 90.0:
+					_add_message("Pitch is degrees, -90 straight down to 90 straight up.", COLOR_ERROR)
+					return
 			player_controller.teleport_to(Vector3(x, y, z))
-			_add_message("Teleported to (%d, %d, %d)" % [int(x), int(y), int(z)], COLOR_SUCCESS)
+			if turn:
+				# The yaw IS the node's rotation (the mouse turns it with `rotate_y`); the pitch is
+				# the controller's own, clamped to the same +/-90 the mouse is.
+				player_controller.rotation.y = deg_to_rad(yaw)
+				player_controller.set_look_pitch(deg_to_rad(pitch))
+				facing = " facing yaw %d pitch %d" % [int(wrapf(yaw, -180.0, 180.0)), int(pitch)]
+			_add_message("Teleported to (%d, %d, %d)%s" % [int(x), int(y), int(z), facing], COLOR_SUCCESS)
+		"/coords":
+			# The line is the whole command, angle included, so clicking it and pasting gives you
+			# back exactly where you stood and which way you looked.
+			var at: Vector3 = player_controller.global_position
+			var look_yaw := wrapf(rad_to_deg(player_controller.rotation.y), -180.0, 180.0)
+			var look_pitch := rad_to_deg(player_controller.get_look_pitch())
+			var line := "/tp %.2f %.2f %.2f %.2f %.2f" % [at.x, at.y, at.z, look_yaw, look_pitch]
+			_add_message("You are at %s - click to copy" % line, COLOR_SYSTEM, Vector3.INF, line)
 		"/fly":
 			const BASE_FLY_SPEED := 10.0
 			if parts.size() >= 2:
@@ -1138,8 +1221,11 @@ func _refresh_icon_ui():
 
 # `spot` is where a click on the line sends the player; Vector3.INF (the default)
 # means the line is just text. A message with one says so in its own words.
-func _add_message(text: String, color: Color, spot := Vector3.INF):
-	messages.append({"text": text, "color": color, "spot": spot})
+## `copy` makes the line clickable-to-copy: the click puts `copy` on the clipboard instead of
+## teleporting (which is what a `spot` does). `/coords` is the one command that uses it, and the
+## payload it copies is a whole `/tp` line, so the paste is the command.
+func _add_message(text: String, color: Color, spot := Vector3.INF, copy := ""):
+	messages.append({"text": text, "color": color, "spot": spot, "copy": copy})
 	if messages.size() > MAX_MESSAGES:
 		messages.remove_at(0)
 	_scroll_offset = 0.0
@@ -1154,12 +1240,24 @@ func _gui_input(event: InputEvent) -> void:
 	var click := event as InputEventMouseButton
 	if not click.pressed or click.button_index != MOUSE_BUTTON_LEFT:
 		return
+	for spot in _copy_spots:
+		if (spot.rect as Rect2).has_point(click.position):
+			accept_event()
+			_copy_line(String(spot.text))
+			return
 	for spot in _click_spots:
 		if (spot.rect as Rect2).has_point(click.position):
 			accept_event()
 			player_controller.teleport_to(spot.spot)
 			_close_chat()
 			return
+
+
+## Put a line on the clipboard and say so. One place the click and the probe both call: a click
+## handler cannot be aimed at from a probe, the action under it can.
+func _copy_line(text: String) -> void:
+	DisplayServer.clipboard_set(text)
+	_add_message("Copied: %s" % text, COLOR_SUCCESS)
 
 func _chat_total_height() -> float:
 	var wrap_width := maxf(size.x - (H_MARGIN * _chat_scale()) * 2.0, 1.0)
@@ -1183,6 +1281,7 @@ func _draw():
 	if messages.is_empty():
 		return
 	_click_spots.clear()
+	_copy_spots.clear()
 	var wrap_width := maxf(size.x - (H_MARGIN * _chat_scale()) * 2.0, 1.0)
 	var shadow := Color(0.09, 0.09, 0.09)
 	# Newest message at the bottom (closest to the input box), older ones
@@ -1219,5 +1318,10 @@ func _draw():
 				_click_spots.append({
 					"rect": Rect2(H_MARGIN * _chat_scale(), block_top, wrap_width, block_bottom - block_top),
 					"spot": m.spot,
+				})
+			elif String(m.get("copy", "")) != "":
+				_copy_spots.append({
+					"rect": Rect2(H_MARGIN * _chat_scale(), block_top, wrap_width, block_bottom - block_top),
+					"text": m.get("copy", ""),
 				})
 		cursor -= h

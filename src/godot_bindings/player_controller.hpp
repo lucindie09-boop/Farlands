@@ -101,6 +101,13 @@ public:
     void set_fly_mode(bool on);
     bool get_fly_mode() const;
 
+    // The look's PITCH, in radians, clamped to the same +/-90 degrees the mouse is: the yaw is the
+    // node's own `rotation.y` (the input handler turns the node with `rotate_y`), so this is the
+    // half of the look that is not a node property. `/coords` reads it back and `/tp` sets it, both
+    // through `chat.gd`.
+    float get_look_pitch() const;
+    void set_look_pitch(float radians);
+
     // Health API (half-hearts, vanilla scale: 20 max)
     int get_health() const;
     void set_health(int value);

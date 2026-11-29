@@ -22,6 +22,18 @@ extends SceneTree
 ##           square: every answer is invalidated before it is walked, so chases re-plan.
 ##   wander  the crowd as a SESSION has it: nothing pinned, so every body strolls, looks and asks
 ##           for its own plans. This is the row a player's "100 goblins" is measured against.
+##   baseline / steer off / ticks off / pos off  the body's own physics frame taken apart on ONE
+##           crowd in ONE state. Every window is the `sim` state (standing, idle pinned, no route),
+##           so the sim, the collision and the crowd's push are identical in all four and the only
+##           difference is which piece is removed: the decision layer (`_steer` -- collision probes,
+##           route bookkeeping, hops), the 20 Hz tick layer (`_advance_ticks` -- crowd push, gaze,
+##           enemy, loot) or the frame's position write. The set repeats twice on the same bodies,
+##           so age and position cannot drift onto one side; `baseline` reads the body exactly as
+##           the game runs it and is the row the others are subtracted from. The switches are a
+##           subclass of `goblin.gd` built here rather than flags inside it, so no gameplay file
+##           carries a benchmark's flag. (A first cut compared a no-steer crowd against `wander`:
+##           the bodies stood, the pile's mutual push made physics time RISE to 3.29 ms against
+##           1.50, and it measured the pile rather than the steering.)
 ##
 ## Per scenario it records the mean process/physics time, the FPS, the worst single frame (the
 ## largest process+physics of the window, which is the main thread's own cost), the draw calls
@@ -66,6 +78,24 @@ const CROWD_DISTANCE := 12.0
 ## look about and ask for strolls, and that is measurably dearer than the standing crowd this probe
 ## used to report (`docs/mob-plan.md` item 7).
 const SCENARIOS := ["render", "sim", "paths", "chase", "moving chase", "wander"]
+## The arms run on their own crowd (see the header), each with one flag set and the rest clear, so
+## the first is the body as the game runs it and every other is one thing removed from it. The
+## pairs alternate, so one noisy window cannot decide it.
+const BASELINE := "baseline"
+const STEER_OFF := "steer off"
+const TICKS_OFF := "ticks off"
+const POSITION_OFF := "pos off"
+## How many rounds of the whole set. Two, so every arm is read against the baseline twice.
+const SWITCH_ROUNDS := 2
+## One removal per arm, in the order they are run: nothing, the decision layer, the tick layer, the
+## position write. `baseline` is the body as the game runs it -- if the copy of `_physics_process`
+## this instrument carries has drifted from `goblin.gd`, this row disagrees with `sim` and says so.
+const SWITCHES := [
+	[BASELINE, {}],
+	[STEER_OFF, {"skip_steer": true}],
+	[TICKS_OFF, {"skip_ticks": true}],
+	[POSITION_OFF, {"skip_position": true}],
+]
 ## The largest height difference from the crowd's own centre a stand may have: a body on the far
 ## side of a slope is a different experiment.
 const STAND_SLACK := 2
@@ -287,6 +317,58 @@ func _measure(cm: Node, bodies: Array[Node3D], player: Node3D, scenario: String,
 			+ "ticks=%d paths=%s" % [int(sample.get("_last_ticks")), str(paths)])
 
 
+## A goblin whose three expensive halves can each be switched off from the probe: the decision
+## layer (`skip_steer`), the 20 Hz tick layer (`skip_ticks`) and the per-frame position write
+## (`skip_position`). Everything else -- the sim step, the collision inside it, the crowd
+## registration, the damage drain -- stays the body's own, so a window with every flag clear is the
+## body as the game runs it and a window with one set prices that one thing.
+##
+## `_physics_process` is REPEATED here, not wrapped: the position write is a line inside it, so
+## there is nothing to call around. That copy is the one cost of this instrument -- if `goblin.gd`'s
+## `_physics_process` grows a line, this arm measures an older body until the copy is updated. It is
+## checked against the game by the baseline window (`baseline`), which must read the same as `sim`.
+##
+## `skip_position` clears the write in BOTH places it is done -- `_physics_process` at 60 Hz and
+## `_process` at the render rate -- because clearing only the physics one would measure nothing: the
+## body's `_process` rewrites the same transform on almost every frame anyway.
+##
+## Built as a subclass HERE rather than as switches inside `goblin.gd`: the arms cannot reach the
+## game, because nothing the player runs loads this script, and no gameplay file carries a
+## benchmark's flag.
+func _switchable_script(base: Script) -> Script:
+	var derived := GDScript.new()
+	derived.source_code = ("extends \"%s\"\n\n" % base.resource_path
+		+ "var skip_steer := false\n"
+		+ "var skip_ticks := false\n"
+		+ "var skip_position := false\n\n"
+		+ "func _physics_process(delta: float) -> void:\n"
+		+ "\tif _sim == null:\n\t\treturn\n"
+		+ "\tvar now := int(_sim.get_tick_count())\n"
+		+ "\tvar ticks := now - _last_ticks\n"
+		+ "\t_last_ticks = now\n"
+		+ "\tif ticks > 0:\n"
+		+ "\t\tif not skip_ticks:\n\t\t\t_advance_ticks(ticks)\n"
+		+ "\t\t_steer()\n"
+		+ "\t_sim.step(delta, _wish, _jump, false, false, _yaw, get_speed_multiplier())\n"
+		+ "\t_jump = false\n"
+		+ "\t_drawn_prev = _drawn_cur\n"
+		+ "\t_drawn_cur = _sim.get_position()\n"
+		+ "\tif not skip_position:\n\t\tglobal_position = _drawn_cur\n"
+		+ "\tvar hurt: float = float(_sim.consume_damage())\n"
+		+ "\tif hurt > 0.0:\n\t\t_take_hurt(hurt)\n\n"
+		+ "func _steer() -> void:\n"
+		+ "\tif skip_steer:\n\t\t_wish = Vector3.ZERO\n\t\treturn\n"
+		+ "\tsuper()\n\n"
+		+ "func _process(delta: float) -> void:\n"
+		+ "\tif skip_position:\n\t\treturn\n"
+		+ "\tsuper(delta)\n")
+	if derived.reload() != OK:
+		print("PROBE FAIL: could not derive a switched goblin from %s" % base.resource_path)
+		ok = false
+		return null
+	return derived
+
+
 func _prepare(bodies: Array[Node3D], player: Node3D, scenario: String) -> void:
 	for body in bodies:
 		var node := body as Node3D
@@ -381,12 +463,42 @@ func _run() -> void:
 			_prepare(bodies, player, scenario)
 			await _measure(cm, bodies, player, scenario,
 				scenario == "moving chase" or scenario == "paths")
+		# The decision layer priced on one crowd in one state: the override is a script, so it cannot
+		# be the bodies above, but the two windows below run on the SAME bodies, standing, in the
+		# `sim` state -- so the sim, the collision and the crowd's push are the same in both and only
+		# `_steer` differs. Alternated, because two windows of one build disagree by tens of percent.
+		if count > 0:
+			var switched := _switchable_script(body_script)
+			if switched != null:
+				for body in bodies:
+					if is_instance_valid(body):
+						body.queue_free()
+				await _seconds(0.5)
+				var still := _spawn_grid(cm, main, origin, count, mesh, switched, model_script)
+				await _seconds(1.5)
+				await _settle_world(cm, 30.0)
+				_prepare(still, player, "sim")
+				for _round in SWITCH_ROUNDS:
+					for arm in SWITCHES:
+						# Every flag cleared first, so an arm carries exactly one removal.
+						for body in still:
+							if is_instance_valid(body):
+								body.set("skip_steer", false)
+								body.set("skip_ticks", false)
+								body.set("skip_position", false)
+						var flags: Dictionary = arm[1]
+						for flag_name in flags:
+							for body in still:
+								if is_instance_valid(body):
+									body.set(flag_name, flags[flag_name])
+						await _measure(cm, still, player, arm[0], false)
+				bodies = still
 		for body in bodies:
 			if is_instance_valid(body):
 				body.queue_free()
 	await _seconds(0.5)
 
-	print("PROBE swarm done: %d count(s) x %d scenario(s); the table is above. A draw call that "
-		% [counts.size(), SCENARIOS.size()]
+	print("PROBE swarm done: %d count(s) x %d scenario(s) + %d switch arm(s); the table is above. "
+		% [counts.size(), SCENARIOS.size(), SWITCHES.size()]
 		+ "moves with n is not the crowd's six (probes/probe_goblin_drawcalls.gd pins that flat).")
 	quit(0 if ok else 1)

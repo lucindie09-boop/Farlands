@@ -134,6 +134,19 @@ var _biome_line := "Biome: -"
 # not a mob the crowd is drawing and is not counted. Resolved lazily: the batch node is made on
 # the first body's registration and lives under the root, so it may not exist at `_ready`.
 var _batch: Node = null
+# The crowd's frame cost, diffed off the batch's own clock the way the CPU row is diffed off the
+# controller's: two readings and the frames between them.
+var _crowd_line := "Crowd time: -"
+var _crowd_total_us := 0
+var _crowd_count := 0
+var _crowd_seeded := false
+# The engine's own physics clock, which is the half of a crowd's cost the batch's clock cannot
+# see: a goblin's `_physics_process` (its sim step, its position write, the damage drain) runs
+# there and nowhere in the batch. `TIME_PROCESS` is deliberately NOT shown beside it -- it read 8 ms
+# in a 3.50 ms frame at a hundred mobs, so it is not a frame-bounded cost and a row that can exceed
+# the frame it sits under is a readout that lies. The physics monitor matched what
+# `probe_goblin_swarm` measures independently (1.65 against 1.38 ms), which is why it stays.
+var _physics_line := "Physics time: -"
 var _biome_x := 2147483647
 var _biome_z := 2147483647
 
@@ -238,6 +251,8 @@ func set_open(on: bool) -> void:
 	# The CPU clock's baseline belongs to the screen: opening it again must not
 	# count the hidden frames' work.
 	_cpu_clock_seeded = false
+	_crowd_seeded = false
+	_crowd_line = "Crowd time: -"
 	# And the speed's: a baseline from before the screen closed would average the
 	# time it was down into the next reading.
 	_speed_measured = false
@@ -426,6 +441,9 @@ func _refresh() -> void:
 		xyz = "XYZ: %.3f / %.3f / %.3f" % [at.x, at.y, at.z]
 		speed = _speed_line_for(at)
 		_update_biome(at)
+	_crowd_line = _crowd_reading()
+	_physics_line = "Physics time: %.3f ms" % (
+		Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
 	_general_body.text = "\n".join(
 		PackedStringArray([_fps_line, xyz, speed, _clock_line(), _biome_line, _mobs_line(),
 			_render_line()]))
@@ -434,6 +452,8 @@ func _refresh() -> void:
 	_performance_body.text = "\n".join(PackedStringArray([
 		_frame_line,
 		_cpu_time_line,
+		_crowd_line,
+		_physics_line,
 		_gpu_time_line,
 		_usage_line("CPU", "get_cpu_usage"),
 		_usage_line("GPU", "get_gpu_usage"),
@@ -570,12 +590,45 @@ func _format_memory() -> String:
 ## `used_slots`): one instance a body in each of the rig's MultiMeshes. "-" when there is no batch,
 ## which is the truth for a world with nothing spawned in it rather than a zero to misread.
 func _mobs_line() -> String:
-	if _batch == null or not is_instance_valid(_batch):
-		var tree := get_tree()
-		_batch = tree.root.get_node_or_null("BodyBatch") if tree != null else null
-	if _batch == null:
+	if _resolve_batch() == null:
 		return "Mobs: -"
 	return "Mobs: %d" % int(_batch.call("used_slots"))
+
+
+## The batch node, made on the first body's registration and living under the root, so it may not
+## exist at `_ready` and a world reload replaces it: resolved again whenever the reference goes
+## stale, and null for a world with nothing spawned in it.
+func _resolve_batch() -> Node:
+	if _batch != null and is_instance_valid(_batch):
+		return _batch
+	var tree := get_tree()
+	_batch = tree.root.get_node_or_null("BodyBatch") if tree != null else null
+	return _batch
+
+
+## The crowd's own body pass this frame -- the batch's pose call and its draw -- averaged over the
+## frames since the previous reading, and divided by the bodies it drew. This is the row that says
+## whether a crowd's per-mob cost is the body or the goblins' own AI: measured from outside, the
+## two are one number.
+func _crowd_reading() -> String:
+	if _resolve_batch() == null or not _batch.has_method("get_crowd_clock"):
+		return "Crowd time: -"
+	var clock: Dictionary = _batch.call("get_crowd_clock")
+	var total_us := int(clock.get("total_us", 0))
+	var count := int(clock.get("count", 0))
+	var frames := count - _crowd_count
+	var elapsed_us := total_us - _crowd_total_us
+	_crowd_total_us = total_us
+	_crowd_count = count
+	var seeded := _crowd_seeded
+	_crowd_seeded = true
+	if not seeded or frames <= 0 or elapsed_us < 0:
+		return "Crowd time: -"
+	var frame_ms := (float(elapsed_us) / 1000.0) / float(frames)
+	var bodies := int(_batch.call("used_slots"))
+	if bodies <= 0:
+		return "Crowd time: %.3f ms" % frame_ms
+	return "Crowd time: %.3f ms (%.1f us a body)" % [frame_ms, frame_ms * 1000.0 / float(bodies)]
 
 
 ## The streaming radius in the units it is set in (`ChunkManager.render_distance`,

@@ -147,6 +147,10 @@ func _run() -> void:
 	var pass_off := 0.0
 	var nothing := 0.0
 	var coarse := 0.0
+	# The BODY's own rate is the 30 Hz one while it is being tried (`goblin_model.POSE_SECONDS`),
+	# and these arms price the every-frame write it replaced: pin it here, or `full` and `coarse`
+	# measure the same thing and the difference reads as zero.
+	(batch.get("_pose_options") as Dictionary)["pose_seconds"] = 0.0
 	for round_index in ROUNDS:
 		batch.set("_frame_native", true)
 		_show(batch, true)

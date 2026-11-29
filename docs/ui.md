@@ -69,7 +69,16 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   share of the machine, so another application cannot move the rows), the
   engine's VRAM in use against the card's total and as a share of it (`512 / 8192 MB (6%)`; the
   used figure alone when the capacity is unknown), and the engine's static memory against the
-  machine's RAM. `CPU time`
+  machine's RAM. `Crowd time`
+  sits beside `CPU time` and is the crowd's own body pass — the batch's pose call and its draw,
+  timed in `body_batch.gd` and diffed here the same way (it is the one number that separates a
+  crowd's per-mob cost into its body and the mobs' own AI; the row carries the bodies it drew, so
+  it reads as `2.130 ms (21.3 us a body)`). `Physics time`
+  is the engine's own `TIME_PHYSICS_PROCESS` monitor, which is the half of a crowd's cost the
+  batch's clock cannot see (a goblin steps its sim and writes its position in
+  `_physics_process`, not in the batch): at a hundred goblins it reads 1.65 ms against the crowd's
+  0.68, so the physics tick is where a crowd's money goes. Godot's `TIME_PROCESS` row was removed
+  for lying: it read 8 ms under a 3.50 ms frame, so it is not a frame-bounded cost. `CPU time`
   is the controller's own per-frame C++ work — the perf report's `process_total`, read from its
   process clock (`ChunkManager.get_process_clock`, an exact cumulative count the screen diffs).
   `GPU time` prefers the engine's measured render time for the window viewport

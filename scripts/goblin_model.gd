@@ -480,14 +480,18 @@ func _push_batch_hands() -> void:
 
 
 ## How often a batched body's PART quaternions are written, in seconds: 0 is every frame, which is
-## what a body has always done. `FARLANDS_POSE_SECONDS` overrides it for an experiment (a step rate
-## is visible in a crowd -- the limbs hold their pose between writes -- so this is a lever to
-## measure, not a default to pick).
-const POSE_SECONDS := 0.0
+## what a body did before the rate existed. It is 30 Hz because that is the rate being tried on the
+## real game -- it is half a body's frame -- and the limbs hold their pose between writes, which is
+## visible in a close-up and not at crowd distance. `FARLANDS_POSE_SECONDS` measures another rate
+## without a rebuild, and `FARLANDS_POSE_SECONDS=0` puts the every-frame writes back.
+const POSE_SECONDS := 1.0 / 30.0
 
 
 func _pose_seconds() -> float:
-	return maxf(float(OS.get_environment("FARLANDS_POSE_SECONDS")), POSE_SECONDS)
+	var override := OS.get_environment("FARLANDS_POSE_SECONDS")
+	if not override.is_empty():
+		return maxf(float(override), 0.0)
+	return POSE_SECONDS
 
 
 ## The one batch node every goblin writes into, made on first use under the ROOT at identity:

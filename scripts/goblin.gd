@@ -549,6 +549,20 @@ const SLEEP_WAKE_FOR := 2.0
 ## makes, two a second, staggered across the crowd. It turns a hang until the next window (up to
 ## 20 s) into a half-second one, for far less than keeping the sim step (~5.5 us a body).
 const SLEEP_SUPPORT_EVERY := 0.5
+## How often a PARKED body re-runs the distance test and the crowd's cutoff behind it. Ten times a
+## second against a ranking five times a second: the only thing this can delay is the 0.1 s between
+## a player stepping inside the line and the body noticing, and the damage drain is not behind it.
+## The delay was measured at 71 us mean and 131 ms worst by `probe_goblin_swarm.gd -- --wake`, which
+## is a mob that does not react for a tenth of a second, so the interval is not the whole answer:
+## see `SLEEP_NEAR_MARGIN`.
+const SLEEP_CHECK_EVERY := 0.1
+## How far OUTSIDE its line a parked body may be and still be checked every frame. Inside this the
+## throttle is dropped, so a player walking up is noticed on the next frame rather than at the next
+## tenth of a second; outside it the body is far enough that at a sprint (5.6 m/s) the player needs
+## four tenths of a second to close the gap, and the 10 Hz check finds the crossing with plenty to
+## spare. Four rather than six because the margin decides how many parked bodies pay full price: at
+## six, a crowd standing exactly at the margin read 509 us against 425 for the plain throttle.
+const SLEEP_NEAR_MARGIN := 4.0
 ## While it WALKS the head is tilted down by this much: 22.5 degrees. It is stated as the
 ## angle and turned into a point (WALK_LOOK_DISTANCE blocks ahead, that far below the
 ## horizontal), so the tilt is what is being set and the distance cannot change it.
@@ -622,6 +636,11 @@ var _chunk_manager: Node = null
 var _crowd: Node = null
 ## How long this body has been parked and what is left of its wake window, in seconds of physics.
 var _sleep_seconds := 0.0
+## Counts down the frames a parked body skips its world queries (see `_frame_body`).
+var _sleep_check := 0.0
+## Whether this body's last check found it further outside its line than `SLEEP_NEAR_MARGIN`; only
+## then may it skip frames. Starts true so a body that has never been checked is throttled.
+var _sleep_far := true
 var _sleep_window := 0.0
 ## Seconds until a parked body next looks for the ground under it; staggered when it parks.
 var _sleep_support := 0.0
@@ -860,7 +879,11 @@ func _exit_tree() -> void:
 ## body that asked for a route and then parked would wait for it for ever. Damage is drained while
 ## parked for the reason the queue exists at all: a hit is how a sleeping body wakes.
 func _sleep_frame(delta: float) -> bool:
+	_sleep_check = SLEEP_CHECK_EVERY
 	var distance := _sleep_distance()
+	# How far outside its line this body is, which is what decides whether it may skip frames at all:
+	# near the line it is checked every frame, so the wake is one frame late and not one period.
+	_sleep_far = distance - _sleep_awake_distance() > SLEEP_NEAR_MARGIN
 	if not _sleep_parked(distance):
 		_set_asleep(false)
 		_sleep_seconds = 0.0
@@ -1005,6 +1028,14 @@ func _set_asleep(on: bool) -> void:
 		return
 	_asleep = on
 	if on:
+		# A stare does not survive going to sleep. A parked body runs no ticks, so a look it was
+		# holding when it parked is held for the whole sleep -- twenty seconds frozen on one spot --
+		# and then released the moment the next glimpse ticks it out: a head that snaps back, stares
+		# again, snaps back, which is what a sleeping crowd looked like. The target is also the world
+		# as it was when the body parked, which need not be where anything is now.
+		_clear_look()
+		_look_ticks = 0
+		_gazing = false
 		# Staggered: a parked crowd must not all probe the ground on the same frame.
 		_sleep_support = randf() * SLEEP_SUPPORT_EVERY
 	if _crowd != null and is_instance_valid(_crowd) and _crowd.has_method("note_asleep"):
@@ -1013,6 +1044,31 @@ func _set_asleep(on: bool) -> void:
 
 func _physics_process(delta: float) -> void:
 	if _sim == null:
+		return
+	# The F3 screen's goblin row, when it is open: this body's own frame, measured around the whole
+	# of `_frame_body`. `-1` is "not being timed", so the two clock reads are not paid for at all
+	# while nobody is looking.
+	var stamp := -1
+	if _crowd != null and is_instance_valid(_crowd) and bool(_crowd.get("profiling")):
+		stamp = Time.get_ticks_usec()
+	_frame_body(delta)
+	if stamp >= 0:
+		_crowd.call("note_profile", Time.get_ticks_usec() - stamp)
+
+
+## One body's physics frame: the crowd poll, the sleep test, then the decision layer and the sim.
+## Split from `_physics_process` so the F3 screen can time it.
+func _frame_body(delta: float) -> void:
+	# A parked body's frame is budgeted, because it was not cheap: 44 of 69 asleep was ~230 us of a
+	# 571 us body pass, ~5 us each, spent on a poll call, a distance and a cutoff read for a decision
+	# that cannot change more often than the crowd re-ranks (five times a second). So the damage
+	# drain -- the one thing that has to run every frame, or a hit waits for the check -- runs each
+	# frame, and the rest waits for `SLEEP_CHECK_EVERY`, which is faster than the ranking and far
+	# faster than the glimpse. An enemy anywhere skips the throttle: a body that has been hit is a
+	# body that is awake.
+	if _asleep and _sleep_check > 0.0 and _enemy == null and _sleep_far:
+		_sleep_check -= delta
+		_sleep_hold(delta)
 		return
 	# The crowd resolves the player, its eye point and the dropped-items node ONCE for every body
 	# this frame (`MobCrowd.poll_tick`), and re-ranks its sleep budget; this body only asks it to.

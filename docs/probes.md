@@ -42,7 +42,31 @@ PROBE tier n=99 dist=51.0 nearest=14.8 parked=87 asleep_avg=81/99 crowd_asleep=8
 PROBE tier n=99 dist=96.9 nearest=88.9 parked=95 asleep_avg=95/99 crowd_asleep=95 physics_ms=1.10 fps=141 tier=frozen
 ```
 
-`--at=50,95` picks the distances and `--tier-wait=` the sample; one distance per run reads cleanest.
+`--at=50,95` picks the distances and `--tier-wait=` the sample; one distance per run reads
+cleanest. It also prints the game's own crowd counter -- `goblin_us` (the bodies' physics time
+for one frame, averaged over the same window as the step) and `per_awake_us` (that over the awake
+bodies) -- which is the number F3 draws, plus `tick_us`: one physics tick's script callbacks
+bracketed by two marker nodes (`process_physics_priority` -2000 and +2000) rather than read off
+`TIME_PHYSICS_PROCESS`, which over-reports by about 2.4x on the same window.
+
+`-- --world` is the same world with no goblins: it stands the player where the tiers mode stands
+its crowd, settles the streamer twice, and times the step with only the player alive (`--at=` moves
+it from there, `--tier-wait=` is the window). It is what proves a step is the crowd and not the
+chunks: 0.03 ms physics / 3 us of script with nothing in it, against 1.68 ms / 689 us with 69
+goblins in the same place.
+
+`-- --wake` is the sleep policy's own response time: it parks a crowd 46 blocks out, walks the
+player in at 0.02 blocks a frame, and times each sleeping body from the frame its own line is
+crossed (the body's `_sleep_awake_distance`, budget included) to the frame it is awake, printing
+min/mean/max and 25 ms buckets. `--n=` should stay under the sleep budget so no body is parked for
+being outranked. It is what turned the 10 Hz parked check from "probably fine" into 71 ms mean /
+131 ms worst, and then into 5.6 / 14.5 once bodies inside `SLEEP_NEAR_MARGIN` of their line stopped
+skipping frames (docs/mob-plan.md item 27).
+
+`-- --head` prints one body's head state (asleep, the look flag and its hold, the body's yaw and the
+yaw it is turning to, and the head part's own pitch and yaw) on every change through the tiers
+window. A parked goblin runs no ticks, so a stale glance or a snapping neck cannot be seen from the
+outside: this is the trace that found the stare held across a sleep (docs/mob-plan.md item 24).
 The frozen tier's own value is checked by setting `SLEEP_FREEZE_RADIUS` to `INF` for a second run
 at the same distance (1.57 ms against 1.10 ms at 97 blocks), which is the one-line revert the
 constant exists for.

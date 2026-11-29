@@ -232,6 +232,15 @@ var tier_wait := 24.0
 ## `-- --no-push`: turn `MobCrowd.push_tick` off, so the O(n^2) pair solve can be priced
 ## against the same crowd with it on.
 var no_push := false
+## `-- --world`: the same world, no goblins. See `_run_world`.
+var world_only := false
+## `-- --head`: print one body's head state whenever it changes, through the tiers window. A parked
+## goblin's head runs no ticks, so this is how the look cycle is watched rather than inferred.
+var head_trace := false
+var _head_last := {}
+## `-- --wake`: park a crowd past the line, walk the player in, and time each body's wake. See
+## `_run_wake`.
+var wake_only := false
 
 
 func _initialize() -> void:
@@ -268,6 +277,12 @@ func _initialize() -> void:
 			no_support = true
 		elif arg == "--tiers":
 			tiers_only = true
+		elif arg == "--world":
+			world_only = true
+		elif arg == "--head":
+			head_trace = true
+		elif arg == "--wake":
+			wake_only = true
 		elif arg.begins_with("--at="):
 			tier_distances = []
 			for part in arg.trim_prefix("--at=").split(","):
@@ -278,6 +293,12 @@ func _initialize() -> void:
 			no_push = true
 	if support_only:
 		_run_support()
+		return
+	if wake_only:
+		_run_wake()
+		return
+	if world_only:
+		_run_world()
 		return
 	if tiers_only:
 		_run_tiers()
@@ -990,16 +1011,206 @@ func _run_support() -> void:
 ## to a set distance from a spawned crowd, the crowd is left idle long enough to park, and the
 ## physics and the asleep count are sampled over a window -- so the near reading is the glimpse tier
 ## and the far one the frozen tier (`goblin.gd`'s `SLEEP_FREEZE_RADIUS`).
-func _run_tiers() -> void:
-	DisplayServer.window_set_size(Vector2i(1280, 720))
-	var scene: PackedScene = load("res://Main.tscn")
+## A wall clock around one physics tick's script callbacks. `TIME_PHYSICS_PROCESS` -- the F3 row --
+## read 2090 us on a tick whose bodies' own clocks totalled 690 and whose world, with no goblins,
+## reads 20; this times the same tick with a clock rather than a monitor. A node at the far negative
+## priority marks the tick's start and one at the far positive the end, so everything in between --
+## the bodies, the player, the crowd's own nodes, the engine's dispatch -- is inside the difference.
+## Priority rather than tree order, because order is a property of who was added first and this
+## probe spawns its crowd after the scene is up.
+class TickClock extends Node:
+	var start_us := 0
+
+	func _ready() -> void:
+		process_physics_priority = -2000
+
+	func _physics_process(_delta: float) -> void:
+		start_us = Time.get_ticks_usec()
+
+
+class TickEnd extends Node:
+	var clock: TickClock
+	var total_us := 0
+	var ticks := 0
+
+	func _ready() -> void:
+		process_physics_priority = 2000
+
+	func _physics_process(_delta: float) -> void:
+		if clock != null and clock.start_us > 0:
+			total_us += Time.get_ticks_usec() - clock.start_us
+			ticks += 1
+
+
+## The two marker nodes, returned as `[clock, end]`; reset `end` before a window.
+func _tick_clock() -> Array:
+	var clock := TickClock.new()
+	clock.name = "TickClock"
+	var finish := TickEnd.new()
+	finish.name = "TickEnd"
+	finish.clock = clock
+	root.add_child(clock)
+	root.add_child(finish)
+	return [clock, finish]
+
+
+## One line per CHANGE in a body's head state: asleep, the look flag and its hold, the body's yaw
+## and the yaw it is turning to, and the head part's own local pitch and yaw. Printed on change so a
+## 30 s window is a list of the transitions rather than 1,800 identical rows.
+func _trace_head(body: Node) -> void:
+	if not is_instance_valid(body):
+		return
+	var state := {
+		"asleep": bool(body.get("_asleep")),
+		"looking": bool(body.get("_looking")),
+		"look_ticks": int(body.get("_look_ticks")),
+		"gazing": bool(body.get("_gazing")),
+		"yaw": snappedf(float(body.get("_yaw")), 0.001),
+		"yaw_target": snappedf(float(body.get("_yaw_target")), 0.001),
+	}
+	var model := body.get_node_or_null("Model")
+	# The model keeps its own head part (`_head`), set up at load; a probe cannot know the rig's
+	# node name, so it asks the model rather than the tree.
+	var head: Node = model.get("_head") if model != null else null
+	if head is Node3D:
+		state["head_yaw"] = snappedf((head as Node3D).rotation.y, 0.001)
+		state["head_pitch"] = snappedf((head as Node3D).rotation.x, 0.001)
+	if state == _head_last:
+		return
+	_head_last = state
+	var look: Variant = body.get("_look_point")
+	print("PROBE head t=%.2f asleep=%s looking=%s ticks=%d gazing=%s yaw=%.2f->%.2f head=%.2f/%.2f look=%s" % [
+		Time.get_ticks_msec() / 1000.0, str(state["asleep"]), str(state["looking"]),
+		int(state["look_ticks"]), str(state["gazing"]), float(state["yaw"]),
+		float(state["yaw_target"]),
+		float(state.get("head_yaw", 0.0)), float(state.get("head_pitch", 0.0)),
+		str(look) if look is Vector3 else "-"])
+
+
+## `-- --wake`: how long a PARKED body takes to notice the player has come inside its line. A parked
+## body runs its world queries at `SLEEP_CHECK_EVERY` (0.1 s), so the delay is bounded by that and
+## this is the measurement that says whether the bound is felt. The crowd is parked past the line,
+## the player is teleported to `--at=` blocks from the crowd's centre, and every body that was asleep
+## at that instant is timed to the frame it is awake. `--n=` is under the sleep budget on purpose:
+## with twenty bodies all twenty are the budget's nearest, so nothing stays parked for being
+## outranked.
+func _run_wake() -> void:
+	var boot := await _boot_main()
+	if boot.is_empty():
+		quit(1)
+		return
+	var main: Node = boot["main"]
+	var player: Node3D = boot["player"]
+	var cm: Node = boot["cm"]
 	var mesh: Mesh = load(MODEL_PATH)
 	var body_script: Script = load(GOBLIN_SCRIPT)
 	var model_script: Script = load(MODEL_SCRIPT)
-	if scene == null or mesh == null or body_script == null or model_script == null:
-		print("PROBE FAIL: Main.tscn or a goblin asset did not load")
+	var near_at: float = tier_distances[0] if not tier_distances.is_empty() else 4.0
+	var count: int = counts[0] if not counts.is_empty() else 20
+	var spot := _surface(cm, player.global_position + Vector3(0.0, 0.0, -crowd_distance))
+	if spot == Vector3.INF:
+		print("PROBE FAIL: no ground for the crowd")
 		quit(1)
 		return
+	var bodies := _spawn_grid(cm, main, spot, count, mesh, body_script, model_script)
+	await _seconds(1.5)
+	await _settle_world(cm, 30.0)
+	# Out past the line and inside the freeze radius, so they park and stay parked until the player
+	# moves: 46 blocks is past SLEEP_RADIUS and short of SLEEP_FREEZE_RADIUS's 72.
+	var far := _surface(cm, spot + Vector3(46.0, 0.0, 0.0))
+	if far != Vector3.INF and player.has_method("teleport_to"):
+		player.call("teleport_to", far + Vector3(0.0, 0.5, 0.0))
+	var parked := 0
+	var waited := 0.0
+	while waited < 60.0:
+		parked = 0
+		for body in bodies:
+			if is_instance_valid(body):
+				# A body with a route never parks; a crowd left alone strolls.
+				if not bool(body.get("_asleep")):
+					body.set("_route", [])
+					body.set("_job", 0)
+					body.set("_enemy", null)
+				if bool(body.get("_asleep")):
+					parked += 1
+		if parked == bodies.size():
+			break
+		await process_frame
+		waited += 0.016
+	if parked == 0:
+		print("PROBE FAIL: nothing parked, so there is no wake to time")
+		quit(1)
+		return
+	var asleep_at: Array[Node] = []
+	for body in bodies:
+		if is_instance_valid(body) and bool(body.get("_asleep")):
+			asleep_at.append(body)
+	var near := _surface(cm, spot + Vector3(near_at, 0.0, 0.0))
+	if near == Vector3.INF:
+		print("PROBE FAIL: no ground at the near spot")
+		quit(1)
+		return
+	# Walked in rather than teleported: 0.02 blocks a frame is a sprint, and the point of walking is
+	# that a body inside `SLEEP_NEAR_MARGIN` gets the frames it takes to notice before the player is
+	# through the line. A teleport would measure the check period and nothing else.
+	var to := near + Vector3(0.0, 0.5, 0.0)
+	var from: Vector3 = player.global_position
+	var crossed: Dictionary = {}
+	var woke: Dictionary = {}
+	var step := 0.02
+	var t0 := Time.get_ticks_usec()
+	var limit := t0 + 20_000_000
+	while Time.get_ticks_usec() < limit:
+		if from.distance_to(to) > step:
+			from = from.move_toward(to, step)
+			if player.has_method("teleport_to"):
+				player.call("teleport_to", from)
+		await process_frame
+		var now := float(Time.get_ticks_usec() - t0) / 1000.0
+		for body in asleep_at:
+			if not is_instance_valid(body) or woke.has(body.get_instance_id()):
+				continue
+			# The body's OWN line, budget included: that is the distance the check compares against.
+			var line: float = float(body.call("_sleep_awake_distance"))
+			var d: float = (body as Node3D).global_position.distance_to(player.global_position)
+			if not crossed.has(body.get_instance_id()) and d <= line:
+				crossed[body.get_instance_id()] = now
+			if not bool(body.get("_asleep")):
+				woke[body.get_instance_id()] = now
+		if woke.size() == asleep_at.size() and from.distance_to(to) <= step:
+			break
+	var total := 0.0
+	var lo := 1e9
+	var hi := 0.0
+	var timed := 0
+	var buckets := [0, 0, 0, 0, 0, 0, 0, 0]
+	for id in woke:
+		if not crossed.has(id):
+			continue
+		var ms := float(woke[id]) - float(crossed[id])
+		timed += 1
+		total += ms
+		lo = minf(lo, ms)
+		hi = maxf(hi, ms)
+		buckets[mini(int(ms / 25.0), buckets.size() - 1)] += 1
+	print("PROBE wake n=%d parked=%d woke=%d crossed=%d late=%d min_ms=%.1f mean_ms=%.1f max_ms=%.1f check_every=%.2f margin=%.1f buckets25ms=%s" % [
+		bodies.size(), asleep_at.size(), woke.size(), crossed.size(),
+		woke.size() - timed, lo, total / maxf(float(timed), 1.0), hi,
+		float(body_script.get_script_constant_map().get("SLEEP_CHECK_EVERY", -1.0)),
+		float(body_script.get_script_constant_map().get("SLEEP_NEAR_MARGIN", -1.0)), str(buckets)])
+	quit(0)
+
+
+
+## The world both clock modes run in: `Main.tscn` up, its player standing, its streamer finished.
+## Returns `{main, player, cm, crowd}` (the crowd is null in a world that has none), or an empty
+## dictionary for a scene that is not there -- the caller quits.
+func _boot_main() -> Dictionary:
+	DisplayServer.window_set_size(Vector2i(1280, 720))
+	var scene: PackedScene = load("res://Main.tscn")
+	if scene == null:
+		print("PROBE FAIL: Main.tscn did not load")
+		return {}
 	var main: Node = scene.instantiate()
 	root.add_child(main)
 	current_scene = main
@@ -1007,12 +1218,7 @@ func _run_tiers() -> void:
 	var cm := main.get_node_or_null("ChunkManager")
 	if player == null or cm == null:
 		print("PROBE FAIL: Main.tscn has no Player / ChunkManager")
-		quit(1)
-		return
-	if no_push:
-		var crowd_node: Node = main.get_node_or_null("MobCrowd")
-		if crowd_node != null:
-			crowd_node.set("push_disabled", true)
+		return {}
 	for child in main.get_children():
 		if child is CanvasLayer:
 			child.visible = false
@@ -1024,6 +1230,99 @@ func _run_tiers() -> void:
 			break
 	await _settle_world(cm, 90.0)
 	await _seconds(1.0)
+	return {"main": main, "player": player, "cm": cm,
+		"crowd": main.get_node_or_null("MobCrowd")}
+
+
+## `-- --world`: what the physics step costs with NOBODY in it, in the area the tiers mode puts its
+## crowd. The tiers reading left a little under a millisecond of a 1.5 ms step unexplained, and an
+## empty area's 0.01 ms was no answer to it -- an area nobody has visited has no chunks loaded, so
+## it has no chunk or fluid physics either, and the two readings were never comparable. This boots
+## the same world, stands the player where the crowd's centre was (`--at=` moves it from there),
+## lets the streamer finish twice, and times the step with only the player alive.
+func _run_world() -> void:
+	var boot := await _boot_main()
+	if boot.is_empty():
+		quit(1)
+		return
+	var player: Node3D = boot["player"]
+	var cm: Node = boot["cm"]
+	var crowd_node: Node = boot["crowd"]
+	if crowd_node != null:
+		crowd_node.set("profiling", true)
+	var clock_pair := _tick_clock()
+	var finish: TickEnd = clock_pair[1]
+	var spot := _surface(cm, player.global_position + Vector3(0.0, 0.0, -crowd_distance))
+	if spot == Vector3.INF:
+		print("PROBE FAIL: no ground where the crowd would stand")
+		quit(1)
+		return
+	var offset: float = tier_distances[0] if not tier_distances.is_empty() else 0.0
+	if player.has_method("teleport_to"):
+		player.call("teleport_to", spot + Vector3(offset, 0.5, 0.0))
+	await _seconds(1.0)
+	# Twice: the teleport wakes the streamer, and the first settle can come back before the queue
+	# refills. An install on the main thread is tens of milliseconds and is not the steady state.
+	await _settle_world(cm, 90.0)
+	await _seconds(3.0)
+	await _settle_world(cm, 90.0)
+	var physics_sum := 0.0
+	var worst := 0.0
+	var first_sum := 0.0
+	var second_sum := 0.0
+	var first_n := 0
+	var second_n := 0
+	var frames := 0
+	finish.total_us = 0
+	finish.ticks = 0
+	var t0 := Time.get_ticks_usec()
+	while float(Time.get_ticks_usec() - t0) / 1_000_000.0 < tier_wait:
+		await process_frame
+		var ms := float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0
+		var elapsed := float(Time.get_ticks_usec() - t0) / 1_000_000.0
+		physics_sum += ms
+		worst = maxf(worst, ms)
+		# Halves, so a step that is still settling cannot be read as a steady one: a world still
+		# streaming or draining fluids reads a dearer first half than second.
+		if elapsed < tier_wait * 0.5:
+			first_sum += ms
+			first_n += 1
+		else:
+			second_sum += ms
+			second_n += 1
+		frames += 1
+	var mean_ms := physics_sum / maxf(float(frames), 1.0)
+	var goblin_us := int(crowd_node.get("profile_usec")) if crowd_node != null else 0
+	print("PROBE world n=0 physics_ms=%.2f worst_ms=%.2f half=%.2f/%.2f tick_us=%.0f fps=%d frames=%d ticks=%d goblin_us=%d" % [
+		mean_ms, worst, first_sum / maxf(float(first_n), 1.0), second_sum / maxf(float(second_n), 1.0),
+		float(finish.total_us) / maxf(float(finish.ticks), 1.0), Engine.get_frames_per_second(),
+		frames, finish.ticks, goblin_us])
+	quit(0)
+
+
+func _run_tiers() -> void:
+	var mesh: Mesh = load(MODEL_PATH)
+	var body_script: Script = load(GOBLIN_SCRIPT)
+	var model_script: Script = load(MODEL_SCRIPT)
+	if mesh == null or body_script == null or model_script == null:
+		print("PROBE FAIL: a goblin asset did not load")
+		quit(1)
+		return
+	var boot := await _boot_main()
+	if boot.is_empty():
+		quit(1)
+		return
+	var main: Node = boot["main"]
+	var player: Node3D = boot["player"]
+	var cm: Node = boot["cm"]
+	var crowd_node: Node = boot["crowd"]
+	var clock_pair := _tick_clock()
+	var finish: TickEnd = clock_pair[1]
+	if crowd_node != null:
+		# The F3 screen's own counter, switched on so this mode reads exactly what the game reads.
+		crowd_node.set("profiling", true)
+		if no_push:
+			crowd_node.set("push_disabled", true)
 	var feet := _surface(cm, player.global_position + Vector3(0.0, 0.0, -crowd_distance))
 	if feet == Vector3.INF:
 		print("PROBE FAIL: no ground for the crowd's area")
@@ -1085,17 +1384,25 @@ func _run_tiers() -> void:
 		# Sampled over `tier_wait` rather than at one instant: a parked body is awake for its glimpse,
 		# and the number that matters is what the crowd costs across a whole period, glimpses included.
 		var physics_sum := 0.0
+		# The bodies' own counter averaged over the same window as the step. It used to be read once
+		# at the end, and one frame's total next to a window's mean is not a comparison: it read 612 us
+		# against a 1530 us step and left 918 us of "world" that a no-goblin run then showed was 20 us.
+		var goblin_sum := 0.0
 		var asleep_sum := 0
 		# A parked body carries no speed: the crowd does not push it and nothing steps it. Anything
 		# above `SLEEP_STILL_SPEED` here is a goblin "running in place" (the pose reads velocity).
 		var parked_speed := 0.0
 		var frames := 0
 		var nearest := 9999.0
+		finish.total_us = 0
+		finish.ticks = 0
 		var t0 := Time.get_ticks_usec()
 		while float(Time.get_ticks_usec() - t0) / 1_000_000.0 < tier_wait:
 			await process_frame
 			frames += 1
 			physics_sum += float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0
+			if crowd_node != null:
+				goblin_sum += float(crowd_node.get("profile_usec"))
 			var napping := 0
 			for body in bodies:
 				if bool(body.get("_asleep")):
@@ -1105,6 +1412,8 @@ func _run_tiers() -> void:
 						parked_speed = maxf(parked_speed, float(sim.call("get_velocity").length()))
 				nearest = minf(nearest, body.global_position.distance_to(player.global_position))
 			asleep_sum += napping
+			if head_trace and not bodies.is_empty():
+				_trace_head(bodies[0])
 			# Held idle for the whole sample too: an awake body that rolls a stroll walks at the
 			# player, and a crowd that closes the distance mid-window is measuring a different range.
 			for body in bodies:
@@ -1129,6 +1438,11 @@ func _run_tiers() -> void:
 			int(Engine.get_frames_per_second()),
 			"frozen" if apart > 72.0 else "window"]
 		line += " parked_speed=%.2f" % parked_speed
+		var goblin_us := int(goblin_sum / maxf(float(frames), 1.0))
+		var awake := maxi(bodies.size() - parked_at, 0)
+		line += " goblin_us=%d per_awake_us=%.1f tick_us=%.0f" % [goblin_us,
+			float(goblin_us) / maxf(float(awake), 1.0),
+			float(finish.total_us) / maxf(float(finish.ticks), 1.0)]
 		print(line)
 	quit(0)
 

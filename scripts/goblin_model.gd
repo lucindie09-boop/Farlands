@@ -123,6 +123,10 @@ const HEAD_TURN_PER_TICK := 0.1745
 ## instead gave a head that crawled frame by frame beside a body that glided.
 const HEAD_STEP_SECONDS := 0.05
 const HEAD_DRAW_EASE := 0.02
+## How long the drawn head takes to get back to straight ahead when nothing is picked. Slower than a
+## tracked look on purpose: a glance ending is the head turning back, and at the tracking ease a 40
+## degree return landed in two frames, which reads as a snap rather than as a head moving.
+const HEAD_REST_EASE := 0.12
 
 ## Where the head is looking (a world point), and this frame's length, kept here so the
 ## parent's `_process(delta)` can drive an ease that is stated in seconds.
@@ -298,14 +302,14 @@ func _track_head_look() -> void:
 			var pitch := clampf(atan2(local.y, Vector2(local.x, local.z).length()),
 				-HEAD_PITCH_LIMIT, HEAD_PITCH_LIMIT)
 			want = Quaternion(Vector3.UP, yaw) * Quaternion(Vector3.RIGHT, pitch)
-	_turn_head(want)
+	_turn_head(want, HEAD_DRAW_EASE if _has_look else HEAD_REST_EASE)
 
 
 ## One frame's worth of neck. The STEP is the tick's: at most HEAD_TURN_PER_TICK per 20 Hz
 ## tick, about the shortest arc to `want`, which is the game's own limit for a mob's head.
 ## The drawn quaternion then eases onto that step every frame, so the turn is a turn at 20
 ## steps a second drawn smoothly rather than a flat crawl at the display's rate.
-func _turn_head(want: Quaternion) -> void:
+func _turn_head(want: Quaternion, ease: float) -> void:
 	_head_accum += _head_delta
 	var steps := 0
 	while _head_accum >= HEAD_STEP_SECONDS:

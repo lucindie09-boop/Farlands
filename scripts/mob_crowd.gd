@@ -31,6 +31,14 @@ const BODY := Vector3(0.6, 1.8, 0.6)
 ## spike; the reference caps it for the same reason (Paper's `wake-up-inactive.max-per-tick: 8`).
 const WAKE_SLOTS_PER_FRAME := 8
 
+## How many bodies of a crowd may stay AWAKE at once. Beyond it the policy parks the idle ones ranked
+## furthest from the player, so a big crowd costs by BUDGET rather than by radius: one goblin forty
+## blocks away keeps strolling, and the seventieth does not get to stand awake at the player's
+## shoulder just because he is inside the line. `goblin.gd`'s `SLEEP_RADIUS` is still the far line --
+## a body beyond it parks whenever it is idle, budget or no budget -- so this only ever moves the
+## line CLOSER, and a crowd smaller than the budget behaves exactly as it did before.
+const SLEEP_BUDGET := 24
+
 ## Every registered body sim, in registration order (the player is not in here: they are appended
 ## per solve, so a player who is respawned is simply found again).
 var _bodies: Array = []
@@ -39,6 +47,15 @@ var _last_frame := -1
 ## How many bodies the sleep policy has parked right now. A counter, because the bodies report
 ## their own transitions (`note_asleep`) instead of the debug screen walking the group to ask.
 var asleep_count := 0
+## The parked sims themselves, as a set: a parked body stays in the solve as an OBSTACLE but must
+## not be MOVED by it. `Bodies.push_pairs` answers a velocity per body and `MobBody.push` adds it,
+## and a parked body never steps -- so every frame's push would stack in a velocity nothing
+## integrates. That is what a goblin "running in place" is (the pose reads velocity) and what one
+## flung across the scene when it woke is (the sum of twenty seconds of pushes arriving at once).
+var _parked: Dictionary = {}
+## Probe hook, off in game: `probes/probe_goblin_swarm.gd -- --no-push` turns the solve off so the
+## pair pass can be priced against the same crowd with it on. Nothing in `scripts/` sets it.
+var push_disabled := false
 ## The frame the wake slots were last handed out on, and how many of them it used.
 var _wake_frame := -1
 var _wake_used := 0
@@ -57,6 +74,12 @@ var poll_eyes := Vector3.ZERO
 var poll_items: Node = null
 ## The physics frame the poll was last resolved on (-1 is "never").
 var _poll_frame := -1
+## The distance inside which a body must stay awake because it is one of the budget's nearest, or
+## INF while the crowd is no bigger than the budget (and then `SLEEP_RADIUS` is the only line).
+var sleep_cutoff := INF
+## The physics frame the ranking was last recomputed on, and a reusable buffer for it.
+var _cutoff_frame := -1000000
+var _distances := PackedFloat32Array()
 
 
 func _ready() -> void:
@@ -98,6 +121,34 @@ func poll_tick() -> void:
 		else:
 			poll_eyes = poll_player.global_position
 	poll_items = tree.root.get_node_or_null("DroppedItems")
+	_refresh_cutoff(frame)
+
+
+## The budget's own line: the distance of the SLEEP_BUDGET-th nearest body, so the nearest that many
+## stay awake and the rest may park. Recomputed five times a second, because a cutoff is a ranking
+## and a body does not move far enough in 0.2 s for the twenty-fourth place to change hands; sorting
+## a hundred floats every frame would be cheap but pointless. INF while the crowd fits the budget.
+func _refresh_cutoff(frame: int) -> void:
+	if frame - _cutoff_frame < 12:
+		return
+	_cutoff_frame = frame
+	if poll_player == null or _bodies.size() <= SLEEP_BUDGET:
+		sleep_cutoff = INF
+		return
+	var here := poll_player.global_position
+	_distances.resize(_bodies.size())
+	var n := 0
+	for sim in _bodies:
+		if sim == null or not is_instance_valid(sim):
+			continue
+		_distances[n] = sim.get_tick_position().distance_to(here)
+		n += 1
+	if n <= SLEEP_BUDGET:
+		sleep_cutoff = INF
+		return
+	var sorted := _distances.slice(0, n)
+	sorted.sort()
+	sleep_cutoff = float(sorted[SLEEP_BUDGET - 1])
 
 
 ## True for at most `WAKE_SLOTS_PER_FRAME` bodies on one physics frame: the sleep policy's own
@@ -116,13 +167,19 @@ func take_wake_slot() -> bool:
 ## A parked body's own report, so `asleep_count` is a counter and the debug screen can read it
 ## without a walk of the group four times a second. Clamped at zero: a body freed without its
 ## `_exit_tree` running must not take the count with it.
-func note_asleep(on: bool) -> void:
+func note_asleep(on: bool, sim: RefCounted = null) -> void:
 	asleep_count = maxi(asleep_count + (1 if on else -1), 0)
+	if sim == null:
+		return
+	if on:
+		_parked[sim] = true
+	else:
+		_parked.erase(sim)
 
 
 ## Solves every registered body against every other, plus the player, once per tick.
 func push_tick(_tick: int) -> void:
-	if _bodies.is_empty():
+	if _bodies.is_empty() or push_disabled:
 		return
 	if not ClassDB.class_exists("Bodies") or not ClassDB.class_has_method("Bodies", "push_pairs"):
 		return
@@ -142,6 +199,10 @@ func push_tick(_tick: int) -> void:
 	# list cannot grow across a session of spawns and kills.
 	if sims.size() != _bodies.size():
 		_bodies = sims.duplicate()
+		# A sim that went away is also gone from the parked set, or the dict grows for the session.
+		for sim in _parked.keys():
+			if not is_instance_valid(sim):
+				_parked.erase(sim)
 	if sims.is_empty():
 		return
 
@@ -158,6 +219,9 @@ func push_tick(_tick: int) -> void:
 	if deltas.size() != positions.size():
 		return
 	for i in sims.size():
+		# Parked bodies are obstacles here, not movers: see `_parked`.
+		if _parked.has(sims[i]):
+			continue
 		sims[i].push(deltas[i])
 	if has_player:
 		player.call("push", deltas[deltas.size() - 1])

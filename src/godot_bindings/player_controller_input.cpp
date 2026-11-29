@@ -250,6 +250,16 @@ void PlayerController::_input(const Ref<InputEvent>& p_event) {
     }
 }
 
+float PlayerController::get_look_pitch() const {
+    return pitch_;
+}
+
+// The mouse's own rule: the look is clamped to straight up / straight down, and the camera reads
+// `pitch_` in `_process`, so a set lands on the next frame with no camera code here.
+void PlayerController::set_look_pitch(float radians) {
+    pitch_ = CLAMP(radians, -kMaxLookPitch, kMaxLookPitch);
+}
+
 void PlayerController::update_mouse_mode() {
     Input* input = Input::get_singleton();
     if (!input) return;

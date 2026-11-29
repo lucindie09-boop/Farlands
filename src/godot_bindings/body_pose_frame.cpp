@@ -278,13 +278,25 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
                 const Variant has_look = model->get(StringName("_has_look"));
                 if (has_look.get_type() == Variant::BOOL && static_cast<bool>(has_look)) {
                     const Vector3 point = model->get(StringName("_look_point"));
-                    const Vector3 to = point - head->get_global_position();
+                    // A part standing OUT of the tree (`goblin_model._free_part_nodes`) keeps its
+                    // MODEL-SPACE transform: its world position is the body's applied to it, and the
+                    // frame its yaw is measured in is the body's own. Same numbers as the parent
+                    // chain would have given it, without the node existing.
+                    const bool loose = head->get_parent() == nullptr && model_3d != nullptr;
+                    const Vector3 head_world = loose
+                                                   ? model_3d->get_global_transform().xform(
+                                                         head->get_position())
+                                                   : head->get_global_position();
+                    const Vector3 to = point - head_world;
                     Node3D* parent = Object::cast_to<Node3D>(head->get_parent());
-                    if (parent != nullptr && to.length_squared() >= 0.01) {
+                    if ((loose || parent != nullptr) && to.length_squared() >= 0.01) {
                         // `xform`, not `basis * vector`: the free operator is not declared in
                         // every godot-cpp header set, and this is the same multiply.
                         const Vector3 local =
-                            parent->get_global_transform().basis.inverse().xform(to);
+                            (loose ? model_3d->get_global_transform().basis
+                                   : parent->get_global_transform().basis)
+                                .inverse()
+                                .xform(to);
                         const double yaw = std::clamp(
                             static_cast<double>(std::atan2(-local.x, -local.z)), -head_yaw,
                             head_yaw);

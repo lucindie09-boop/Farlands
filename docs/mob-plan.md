@@ -950,3 +950,61 @@ nothing: the wake sits after `_sim.shove` answers true, so a hit inside the hurt
 knockback, damage, nor a wake, as it was already neither of the first two. Cases A and B are
 unchanged -- six parked bodies punched one after another all woke and moved 0.94+, and the forced
 shove-then-park keeps `parked_with=0.57` and moves 2.45.
+
+### 30. A cost ladder for a crowd, and the NaN neck it found - done
+
+Every number this plan has quoted for a crowd is a difference between two whole states (`wander`
+against `--world`, an arm against `baseline`). What was missing is the bottom-up one: a hundred
+meshes, and then one subsystem at a time. `probe_goblin_swarm.gd -- --ladder` is that: one crowd,
+reset onto the same grid between rungs, each rung a prefix of `goblin.gd`'s `_frame_body` (the last
+rung CALLS it, so the top row cannot drift from the game), read at 12 blocks and at 60. 100 bodies,
+9 s a rung:
+
+```
+spot  rung   physics_ms  step    process_ms  parked
+-     empty      0.02    --         9.02       0
+12    mesh       0.14    --        12.25       0
+12    step       1.02   +0.88      11.84       0
+12    tick       1.75   +0.74      12.70       0
+12    steer      2.07   +0.32      12.10       0
+12    crowd      2.47   +0.40      12.44       0
+12    plan       2.97   +0.50      12.30       0
+12    sleep      2.40   -0.57      12.34      44
+60    mesh       0.13    --        11.73       0
+60    step       1.06   +0.93      11.54       0
+60    tick       1.68   +0.62      11.90       0
+60    steer      2.25   +0.57      12.58       0
+60    crowd      2.50   +0.25      13.33       0
+60    plan       3.40   +0.89      12.64       0
+60    sleep      2.19   -1.20      13.80      63
+```
+
+A hundred goblin meshes with their textures are 0.14 ms of physics (they do not step) and 3.2 ms of
+the process frame against the same spot with nobody in it: the draws, the batch and the model's own
+pose. `step` -- gravity, the collision resolver, the position write -- is the dearest rung at both
+ranges (+0.88 and +0.93, ~9 us a body a frame), then the 20 Hz clock (+0.74/+0.62, ~7 us), then the
+wander with its planner asks (+0.50/+0.89), the decision layer's probes (+0.32/+0.57) and the crowd
+(+0.40/+0.25). The whole body is 2.97 ms at 12 blocks and 3.40 at 60, of which the sleep policy
+hands back 0.57 and 1.20 with 44 and 63 of the hundred parked.
+
+Read the rows, not the level. These move by a quarter between runs on this machine: the `empty` row
+of three consecutive runs read 7.60, 11.43 and 9.02 ms of process, and every rung moved with it --
+`step` included, which no pose change of ours can touch. A rung is the difference from the row above
+it in the SAME run, and the per-body figures above are those differences over a hundred bodies.
+
+The ladder's `nan(...)` column is what turned up the bug, and it is why the column exists: from the
+`tick` rung up the run printed thousands of `The end quaternion (nan, nan, nan, nan) must be
+normalized` from `Bodies.crowd_frame`, which put the console write inside every `process_ms` above
+the mesh row. Instrumenting the frame showed the neck's own `step_q` already NaN, its `want` a valid
+unit quaternion a hair away from it, and the gap between them `-nan(ind)`. The cause is godot-cpp's
+`Quaternion::angle_to`: `acos(d * d * 2 - 1)` with NO clamp on the argument (its comment says acos
+does the clamping, and acos answers NaN for an argument past 1 rather than clamping it). Two unit
+quaternions a hair apart -- a head that has ARRIVED at its target, which is the steady state of
+every glancing body -- round that argument to just above 1. The neck then took `step / gap` with a
+NaN gap, wrote NaN into its own step, and every frame after printed the batch's NaN part quaternion.
+
+The fix is `quaternion_gap` in `body_pose_internal.hpp`: `2 acos(|d|)` on a clamped dot, the same
+angle without the cancellation and with no out-of-range argument. Before: 7,093 of those errors in
+one 12-block/60-block run. After: 0, and the table above is that run. Nothing was guarded
+downstream and no gameplay number changed -- the neck is the only caller, and a head that has
+arrived is supposed to sit still.

@@ -47,6 +47,7 @@ using namespace godot;
 using body_pose::BodyState;
 using body_pose::PoseTables;
 using body_pose::find;
+using body_pose::quaternion_gap;
 using body_pose::sample_part;
 using body_pose::table_quaternion;
 using body_pose::tables;
@@ -296,7 +297,7 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
                     }
                 }
                 if (steps > 0) {
-                    const double gap = state.step_q.angle_to(want);
+                    const double gap = quaternion_gap(state.step_q, want);
                     const double step = head_turn * static_cast<double>(steps);
                     state.step_q = (gap <= step || gap < 0.0001) ? want
                                                                : state.step_q.slerp(want, step / gap);

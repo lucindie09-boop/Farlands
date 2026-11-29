@@ -4,6 +4,7 @@
 #include <godot_cpp/variant/quaternion.hpp>
 #include <godot_cpp/variant/string.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -73,6 +74,21 @@ struct PoseTables {
 inline std::unordered_map<std::string, PoseTables>& tables() {
     static std::unordered_map<std::string, PoseTables> map;
     return map;
+}
+
+// The angle between two unit quaternions, in radians.
+//
+// NOT `Quaternion::angle_to`. That one is `acos(d * d * 2 - 1)` with no clamp on the argument (its
+// comment says acos does the clamping, and acos answers NaN -- rather than clamping -- for a value
+// past 1). Two unit quaternions a hair apart round that argument to just above 1, so `angle_to`
+// reads NaN for a neck that has ARRIVED at its target, which is the steady state of every head
+// that has been looking at something for two frames. The neck then took `step / gap` with a NaN
+// gap, went NaN itself, and every frame after printed a NaN part quaternion (`docs/mob-plan.md`
+// item 30: the ladder's 7,093 "end quaternion (nan, nan, nan, nan)" errors). `2 acos(|d|)` is the
+// same angle without the cancellation, and it is in range by construction once the dot is clamped.
+inline double quaternion_gap(const godot::Quaternion& a, const godot::Quaternion& b) {
+    const double dot = std::clamp(static_cast<double>(a.dot(b)), -1.0, 1.0);
+    return 2.0 * std::acos(std::abs(dot));
 }
 
 inline godot::Quaternion table_quaternion(const std::vector<float>& table, std::size_t index) {

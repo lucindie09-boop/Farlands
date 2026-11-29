@@ -198,6 +198,33 @@ const MOVE_EVERY := 2.0
 const MOVE_STEP := 4.0
 const TARGET_FRAME_MS := 33.0
 
+## `-- --ladder`: the crowd built up from the floor, one subsystem per window, so the table reads as
+## what each part of a goblin costs instead of one total for the whole body.
+##
+## Every rung is a PREFIX of the body's own `_frame_body`, and the last one CALLS it, so the bottom
+## row is a mesh and the top row is provably the body the game runs. The crowd is left until the
+## `crowd` rung (`_crowd` null, unregistered), because `_advance_ticks` calls `push_tick` itself when
+## a body has one -- registered earlier, the `tick` rung would already carry the mutual push and the
+## `crowd` rung would price only the poll. `plan` is the one rung that unpins `_idle_ticks`, which is
+## what lets a body roll a stroll and ask the planner.
+##
+## The bodies are reset between rungs rather than re-spawned: `_ready` is where the model, the sim
+## and the registration happen, so a spawn per rung would put model builds in the window. Instead
+## every rung starts from the same laid-out grid with routes, anger, idle clock and sleep state
+## cleared, and a row is the row above it plus one subsystem.
+##
+## `empty` is the same world at the same spot with no goblins, measured first: a row's goblin share
+## is the row minus that, and without it a chunk install or a fluid tick reads as a goblin cost.
+const LADDER := [
+	["mesh", "no body frame: draws, textures, the model's own pose"],
+	["step", "+gravity, the collision resolver, the position write"],
+	["tick", "+the 20 Hz clock (idle timer, gaze, item scan, plan expiry) and the damage drain"],
+	["steer", "+the decision layer: collision probes, hops, route bookkeeping"],
+	["crowd", "+the shared poll and the mutual push (and the budget's ranking)"],
+	["plan", "+the wander, so a body that rolls a stroll asks the planner"],
+	["sleep", "the game's own `_frame_body`: the sleep policy on top of all of it"],
+]
+
 var ok := true
 ## The sweep as run. `-- --quick` (after the script path) runs two counts over a five-second
 ## window, which proves the probe and its four scenarios before paying for the whole table.
@@ -251,6 +278,14 @@ var shove_only := false
 var _slip_prev: Dictionary = {}
 var _slip_was_asleep: Dictionary = {}
 
+## `-- --ladder`: the cost table, one subsystem per window (see `LADDER`).
+var ladder_only := false
+## The ranges the ladder is read at: one where the player stands among the crowd, one outside the
+## sleep radius where the policy parks them. `--at=` overrides it.
+var ladder_spots: Array[float] = [12.0, 60.0]
+## Whether `--window=` was given, so the ladder can pick its own shorter window otherwise.
+var seen_window := false
+
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -267,6 +302,7 @@ func _initialize() -> void:
 			counts.append(int(arg.trim_prefix("--n=")))
 		elif arg.begins_with("--window="):
 			window = float(arg.trim_prefix("--window="))
+			seen_window = true
 		elif arg.begins_with("--dist="):
 			crowd_distance = float(arg.trim_prefix("--dist="))
 		elif arg == "--arms":
@@ -296,14 +332,29 @@ func _initialize() -> void:
 			slip_trace = true
 		elif arg == "--shove":
 			shove_only = true
+		elif arg == "--ladder":
+			ladder_only = true
 		elif arg.begins_with("--at="):
 			tier_distances = []
+			ladder_spots = []
 			for part in arg.trim_prefix("--at=").split(","):
 				tier_distances.append(float(part))
+				ladder_spots.append(float(part))
 		elif arg.begins_with("--tier-wait="):
 			tier_wait = float(arg.trim_prefix("--tier-wait="))
 		elif arg == "--no-push":
 			no_push = true
+	if ladder_only and not seen_n:
+		# A hundred unless told otherwise: a cost table is only a table if every row has the same
+		# crowd in it, and the default sweep's five counts are five tables.
+		counts = [100]
+	if ladder_only and not seen_window:
+		# Nine seconds a rung, not twenty: a rung is a difference between two rows of the same
+		# crowd, and at a hundred bodies nine seconds is five hundred physics frames of it.
+		window = 9.0
+	if ladder_only:
+		_run_ladder()
+		return
 	if support_only:
 		_run_support()
 		return
@@ -1717,6 +1768,261 @@ func _run_tiers() -> void:
 			float(finish.total_us) / maxf(float(finish.ticks), 1.0)]
 		print(line)
 	quit(0)
+
+
+## The ladder's own body: a subclass of `goblin.gd` whose frame is the shipped one cut back to a
+## rung. Built here for the reason the switch arms are -- nothing the player runs loads this script,
+## so no gameplay file carries a benchmark's flag -- and the top rung calls `_frame_body` rather than
+## copying it, so the last row cannot drift from the game without the table saying so.
+func _ladder_script(base: Script) -> Script:
+	var derived := GDScript.new()
+	derived.source_code = ("extends \"%s\"\n\n" % base.resource_path
+		+ "## Which rung of the ladder this body runs (see LADDER in the probe).\n"
+		+ "var rung := 0\n\n"
+		+ "func _process(delta: float) -> void:\n"
+		+ "\tif rung < 1 or _sim == null:\n\t\treturn\n"
+		+ "\tsuper(delta)\n\n"
+		+ "func _physics_process(delta: float) -> void:\n"
+		+ "\tif rung < 1 or _sim == null:\n\t\treturn\n"
+		# The shipped frame, whole and by name: this is the rung that has to agree with the game.
+		+ "\tif rung >= 6:\n\t\t_frame_body(delta)\n\t\treturn\n"
+		+ "\tif rung >= 4 and _crowd != null and is_instance_valid(_crowd) and _crowd.has_method(\"poll_tick\"):\n"
+		+ "\t\t_crowd.call(\"poll_tick\")\n"
+		+ "\tvar now := int(_sim.get_tick_count())\n"
+		+ "\tvar ticks := now - _last_ticks\n"
+		+ "\t_last_ticks = now\n"
+		+ "\tif rung >= 2 and ticks > 0:\n\t\t_advance_ticks(ticks)\n"
+		+ "\tif rung >= 3 and ticks > 0:\n\t\t_steer()\n"
+		+ "\t_sim.step(delta, _wish, _jump, false, false, _yaw, get_speed_multiplier())\n"
+		+ "\t_jump = false\n"
+		+ "\t_drawn_prev = _drawn_cur\n"
+		+ "\t_drawn_cur = _sim.get_position()\n"
+		+ "\tglobal_position = _drawn_cur\n"
+		+ "\tif rung >= 2:\n"
+		+ "\t\tvar hurt: float = float(_sim.consume_damage())\n"
+		+ "\t\tif hurt > 0.0:\n\t\t\t_take_hurt(hurt)\n")
+	if derived.reload() != OK:
+		print("PROBE FAIL: could not derive the ladder goblin from %s" % base.resource_path)
+		ok = false
+		return null
+	return derived
+
+
+## Move every body to a rung. The crowd membership follows the rung: `_advance_ticks` calls
+## `push_tick` itself when a body has a crowd, so a body registered at `tick` would price the mutual
+## push there and the `crowd` rung would then add only the poll.
+func _set_rung(bodies: Array, crowd: Node, rung: int) -> void:
+	for body in bodies:
+		if not is_instance_valid(body):
+			continue
+		var sim = body.get("_sim")
+		var joined: bool = body.get("_crowd") != null
+		if rung >= 4:
+			if not joined and crowd != null and sim != null:
+				body.set("_crowd", crowd)
+				crowd.call("register", sim)
+		elif joined:
+			# Un-park BEFORE leaving: `note_asleep` is what empties the crowd's `_parked` set, and a
+			# sim left in it is an obstacle no push may move when it is registered again.
+			body.call("_set_asleep", false)
+			if crowd != null and sim != null:
+				crowd.call("unregister", sim)
+			body.set("_crowd", null)
+		body.set("rung", rung)
+
+
+## A body back where the grid laid it out, with nothing in hand: the same starting state for every
+## rung, so a difference between two rows is the subsystem and not a walk that happened in between.
+func _place_body(body: Node3D, at: Vector3, rung: int) -> void:
+	body.call("_set_asleep", false)
+	body.set("_route", [])
+	body.set("_job", 0)
+	body.set("_enemy", null)
+	body.set("_idle_ticks", 0 if rung >= 5 else SILENCED_IDLE)
+	body.set("_sleep_seconds", 0.0)
+	body.set("_sleep_check", 0.0)
+	body.set("_sleep_window", 0.0)
+	body.set("_sleep_slept", false)
+	body.set("_wish", Vector3.ZERO)
+	body.set("_jump", false)
+	var sim = body.get("_sim")
+	if sim != null:
+		sim.call("reset", at)
+		body.set("_last_ticks", int(sim.call("get_tick_count")))
+	body.set("_drawn_prev", at)
+	body.set("_drawn_cur", at)
+	body.global_position = at
+
+
+## One rung's window. The two monitors the rest of the probe reads, which are the main thread's own
+## cost: for a rung that runs no body frame, what is left is the draws, the textures and the model's
+## own `_process` pose.
+func _ladder_sample(bodies: Array, player: Node3D) -> Dictionary:
+	await _seconds(SETTLE_SECONDS)
+	var process_sum := 0.0
+	var physics_sum := 0.0
+	var worst := 0.0
+	var frames := 0
+	var draws := 0
+	var t0 := Time.get_ticks_usec()
+	while float(Time.get_ticks_usec() - t0) / 1_000_000.0 < window:
+		await process_frame
+		frames += 1
+		var p := float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0
+		var q := float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0
+		process_sum += p
+		physics_sum += q
+		worst = maxf(worst, p + q)
+		draws = maxi(draws, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+	var parked := 0
+	var moving := 0
+	var held := 0
+	var far := 0.0
+	# Bodies whose own state has gone non-finite, by field: a rung that does this is not a
+	# measurement, and the batch reports it as a NaN part quaternion several frames later.
+	var bad := {"pos": 0, "vel": 0, "swing": 0, "look": 0, "yaw": 0, "step": 0}
+	for body in bodies:
+		if not is_instance_valid(body):
+			continue
+		if bool(body.get("_asleep")):
+			parked += 1
+		if int(body.get("main_hand_item")) > 0:
+			held += 1
+		var sim = body.get("_sim")
+		if sim != null:
+			if not (sim.call("get_tick_position") as Vector3).is_finite():
+				bad["pos"] += 1
+			var speed: Vector3 = sim.call("get_velocity")
+			if not speed.is_finite():
+				bad["vel"] += 1
+			if speed.length() > 0.1:
+				moving += 1
+		var point = body.get("_look_point")
+		if point is Vector3 and not (point as Vector3).is_finite():
+			bad["look"] += 1
+		if not is_finite(float(body.get("_yaw"))) or not is_finite(float(body.get("_yaw_target"))):
+			bad["yaw"] += 1
+		var model: Node = body.get_node_or_null(NodePath("Model"))
+		if model != null:
+			if not is_finite(float(model.get("_swing"))):
+				bad["swing"] += 1
+			var step_q = model.get("_step_q")
+			if step_q is Quaternion and not (step_q as Quaternion).is_finite():
+				bad["step"] += 1
+		far = maxf(far, body.global_position.distance_to(player.global_position))
+	return {
+		"physics": physics_sum / maxf(float(frames), 1.0),
+		"process": process_sum / maxf(float(frames), 1.0),
+		"worst": worst,
+		"fps": Engine.get_frames_per_second(),
+		"draws": draws,
+		"parked": parked,
+		"moving": moving,
+		"held": held,
+		"far": far,
+		"bad": bad,
+	}
+
+
+## One table row. `step` is the rise from the row above it AT THE SAME SPOT -- that subsystem's own
+## cost -- and is left at zero for `empty` and for the first rung.
+func _ladder_row(spot: String, name: String, row: Dictionary, step: float) -> void:
+	var shown := "--"
+	if step > 0.0:
+		shown = "+%.2f" % step
+	elif step < 0.0:
+		shown = "%.2f" % step
+	print("PROBE ladder at=%-5s %-6s physics_ms=%.2f step=%s process_ms=%.2f worst_ms=%.2f"
+		% [spot, name, float(row["physics"]), shown, float(row["process"]), float(row["worst"])]
+		+ " fps=%d draws=%d moving=%d parked=%d held=%d far=%.1f" % [int(row["fps"]),
+			int(row["draws"]), int(row["moving"]), int(row["parked"]), int(row["held"]),
+			float(row["far"])]
+		+ " nan(pos/vel/swing/look/yaw/step)=%d/%d/%d/%d/%d/%d" % [int(row["bad"]["pos"]),
+			int(row["bad"]["vel"]), int(row["bad"]["swing"]), int(row["bad"]["look"]),
+			int(row["bad"]["yaw"]), int(row["bad"]["step"])])
+
+
+## `-- --ladder`: the cost table. One crowd, reset between rungs, read at each of `ladder_spots`;
+## see `LADDER` for what each rung switches on and why the crowd joins at rung four.
+func _run_ladder() -> void:
+	var mesh: Mesh = load(MODEL_PATH)
+	var body_script: Script = load(GOBLIN_SCRIPT)
+	var model_script: Script = load(MODEL_SCRIPT)
+	if mesh == null or body_script == null or model_script == null:
+		print("PROBE FAIL: a goblin asset did not load")
+		quit(1)
+		return
+	var ladder_script := _ladder_script(body_script)
+	if ladder_script == null:
+		quit(1)
+		return
+	var boot := await _boot_main()
+	if boot.is_empty():
+		quit(1)
+		return
+	var main: Node = boot["main"]
+	var player: Node3D = boot["player"]
+	var cm: Node = boot["cm"]
+	# A saved world may already hold a crowd; the table is the hundred this mode spawns.
+	for body in _goblins(main):
+		if is_instance_valid(body):
+			body.queue_free()
+	await _seconds(0.5)
+	# The session's trace, claimed and muted: a hundred bodies writing a line a second each would be
+	# the recorder's cost rather than the crowd's.
+	var nav: GDScript = load(NAV_TRACE)
+	if nav != null:
+		nav.set("muted", true)
+		nav.call("claim")
+	var count: int = counts[0] if not counts.is_empty() else 100
+	var anchor := _surface(cm, player.global_position + Vector3(0.0, 0.0, -crowd_distance))
+	if anchor == Vector3.INF:
+		print("PROBE FAIL: no ground for the crowd's area")
+		quit(1)
+		return
+	print("PROBE ladder n=%d window=%.1fs rungs=%d spots=%s" % [count, window, LADDER.size(),
+		str(ladder_spots)])
+	# The same world at the same spot with nobody in it: every row below is read against this.
+	var none: Array[Node3D] = []
+	var empty := await _ladder_sample(none, player)
+	_ladder_row("-", "empty", empty, 0.0)
+	var bodies := _spawn_grid(cm, main, anchor, count, mesh, ladder_script, model_script)
+	var spawn_points: Array[Vector3] = []
+	var centre := Vector3.ZERO
+	for body in bodies:
+		spawn_points.append(body.global_position)
+		centre += body.global_position
+	centre /= maxf(float(bodies.size()), 1.0)
+	await _seconds(1.0)
+	await _settle_world(cm, 60.0)
+	for at in ladder_spots:
+		# The player moves and the crowd does not -- `--tiers`' own arrangement -- so the range a rung
+		# is read at is exactly `at`, and the same hundred boxes are read at every spot.
+		var place := _surface(cm, centre + Vector3(at, 0.0, 0.0))
+		if place != Vector3.INF and player.has_method("teleport_to"):
+			player.call("teleport_to", place + Vector3(0.0, 0.5, 0.0))
+		await _seconds(1.0)
+		await _settle_world(cm, 60.0)
+		var previous := -1.0
+		for i in LADDER.size():
+			_set_rung(bodies, boot["crowd"], i)
+			for j in bodies.size():
+				if is_instance_valid(bodies[j]):
+					_place_body(bodies[j], spawn_points[j], i)
+			await _settle_world(cm, 30.0)
+			var row := await _ladder_sample(bodies, player)
+			var step := 0.0
+			if previous >= 0.0:
+				step = float(row["physics"]) - previous
+			previous = float(row["physics"])
+			_ladder_row("%.0f" % at, LADDER[i][0], row, step)
+			if i == LADDER.size() - 1 and at > 40.0 and int(row["parked"]) == 0:
+				print("PROBE NOTE: the sleep rung parked nothing at %.0f blocks" % at)
+	for body in bodies:
+		if is_instance_valid(body):
+			body.queue_free()
+	await _seconds(0.5)
+	quit(0 if ok else 1)
 
 
 func _run() -> void:

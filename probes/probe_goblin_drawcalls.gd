@@ -347,7 +347,13 @@ func _run() -> void:
 	# drawn instance is its node's world transform.
 	_ok("both bodies are in one batch", int(batch.call("used_slots")) == 2,
 		"%d slot(s)" % int(batch.call("used_slots")))
-	_ok("the parts themselves are not drawn", not (parts["torso"] as MeshInstance3D).visible)
+	# A part is a pose carrier: it must draw NOTHING, and the crowd's MultiMesh is what draws the
+	# body. Two ways to say that, and the rig uses both -- a part with no render layer (so anything
+	# parented under it, a hand item, still draws) and a part switched off outright. Testing only
+	# `visible` would pass a body whose arms are still submitted, and fail one that is honest.
+	var torso := parts["torso"] as MeshInstance3D
+	_ok("the parts themselves are not drawn", not torso.visible or torso.layers == 0,
+		"visible=%s layers=%d" % [str(torso.visible), torso.layers])
 	var batch_shader_ok := false
 	for child in batch.get_children():
 		var mmi := child as MultiMeshInstance3D

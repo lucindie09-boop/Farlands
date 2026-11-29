@@ -38,8 +38,12 @@ struct BodyState {
     float pushed[4] = {-1.0F, -1.0F, -1.0F, -1.0F};
     float body_height = 0.9F;
     // The neck: the tick's own step and the clock that spends it (`goblin_model._turn_head`).
+    //
+    // IDENTITY, spelled out: `godot::Quaternion()` is the ZERO quaternion in this binding, not the
+    // identity, and a slerp toward it is a NaN that then lands on every head in the crowd (the
+    // engine reports "the end quaternion (nan, nan, nan, nan) must be normalized").
     double head_accum = 0.0;
-    godot::Quaternion step_q;
+    godot::Quaternion step_q{0.0F, 0.0F, 0.0F, 1.0F};
     // The two hand ids as last seen, so a hand that did not change costs a comparison.
     int64_t off_id = 0;
     int64_t main_id = 0;

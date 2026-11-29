@@ -310,10 +310,24 @@ includes the goblins' own AI and path planning, not only the body.
 That is a 4 us win, not the 15 the arm decomposition suggested, and the reason is worth recording:
 what was left was ~10 ENGINE calls a body a frame -- five part quaternions, the head's own, two
 stand-in transform copies, a hand item's uniform, a global transform read for the cell, the
-velocity call -- and C++ removes the DISPATCH around a call, not the call. The next real win is
-structural, not another port: hand items could hang off the arm nodes directly (which deletes the
-stand-ins and their two copies a body), and the head's write could be skipped once the eased
-quaternion has settled on its step. Both are changes to the rig, not to this pass.
+velocity call -- and C++ removes the DISPATCH around a call, not the call.
+
+**Stage 3d: the stand-ins are gone and it bought nothing, measured.** The next suspect was the
+structural one: a hand item used to hang from a `Node3D` under the body that copied its arm's
+global transform every frame (and hid the arm, because a hidden arm hides its children). It now
+hangs under the ARM, and the arm stays `visible` with `layers = 0` -- `layers` is not inherited, so
+the part draws nothing while the torch under it draws. That deletes the stand-in nodes, the pair
+list, the copy and its plumbing, and `probe_goblin` holds the torch where it belongs.
+
+What it did NOT do is make the frame cheaper: three runs of `probe_body_frame_cost` on this build
+read **16.0, 24.8 and 40.1 us a body** against **19.4** for the build with the copies, and the
+swarm reads 158 fps in the wander arm (169 render) against 163 (179) before -- overlapping, and the
+run-to-run spread is several times any difference between the two. The reason is worth keeping: a
+child of an animated arm does the SAME transform composition the copy did, one level down inside
+the engine, so the work moved rather than went. Nothing about the engine call budget changed, and
+that is what a body's frame is: ~10 calls of 1-2 us each. The change stays because the code is
+smaller (no stand-ins, no pair list, no sync), not because it is faster -- and the recorded lesson
+is that a 'structural' idea still has to be measured before it is described as a win.
 
 One trap, and it is the same shape as the last one: `_native_posed` -- the flag the pass reads to
 know the frame is its own to write -- was set by the `_process` that is now off, so every body was
@@ -323,7 +337,10 @@ a light stuck at zero). It is set once, at install, beside `set_process(false)`.
 `body_pose.cpp` split again for the cap: the frame pass is `body_pose_frame.cpp` and what the two
 share is `body_pose_internal.hpp`.
 
-**Still open, in order of size**: the engine calls themselves (the stand-ins and the neck's write) — the light read and the
+**Still open**: the engine calls themselves. They are ~10 a body a frame and each is 1-2 us; going
+below ~15 us means not making them (fewer posed parts, a coarser pose rate, or a skinned crowd drawn
+from one buffer with no per-body nodes at all), which is a different renderer rather than a cheaper
+frame. — the light read and the
 hand-material feeds are gated now, so what is left is the pose and behaviour scripts
 (`player_model._animate_body`, the head look, the hand mirrors, `goblin.gd`'s frame); the ~1.9 cores the planner spends on a hundred strolls
 that all go somewhere different; `_loot_look`'s `nearest_item` walk over every pile every five

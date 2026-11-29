@@ -140,9 +140,7 @@ var _pose_options: Dictionary = {}
 ## One slot's hands, FLAT, 4 entries a slot: the offhand item and its material, then the main
 ## hand's. The frame pass writes `item_light` to the items and the body feeds the materials.
 var _slot_hands: Array = []
-## One slot's hand stand-ins, as a flat from/to node array each: `mirror.global_transform = arm`,
-## which is the two transform copies a body used to make itself every frame.
-var _slot_mirrors: Array = []
+
 ## The world's cells, for the light a body is seen in. Null where there is none (a preview).
 var _chunks: Node = null
 ## Whether `Bodies.crowd_frame` exists in this build: without it a body keeps driving its own
@@ -172,10 +170,10 @@ func frames_natively() -> bool:
 	return _frame_native
 
 
-func set_slot_owner(slot: int, owner: Node) -> void:
+func set_slot_owner(slot: int, who: Node) -> void:
 	if slot < 0 or slot >= _slot_owner.size():
 		return
-	_slot_owner[slot] = owner
+	_slot_owner[slot] = who
 
 
 ## A slot's hand items and their materials (which only change when a hand or the rig does), and
@@ -191,11 +189,6 @@ func set_slot_hands(slot: int, off_item: Node, off_material: Material, main_item
 	_slot_hands[slot * 4 + 3] = main_material
 
 
-func set_slot_mirrors(slot: int, pairs: Array) -> void:
-	if slot < 0 or slot >= _slot_mirrors.size():
-		return
-	_slot_mirrors[slot] = pairs
-
 
 func _process(delta: float) -> void:
 	_delta = delta
@@ -210,7 +203,7 @@ func _process(delta: float) -> void:
 			# look, the hands' seats (which only run when a hand CHANGES) and the stand-ins.
 			_pose_options["delta"] = _delta
 			Bodies.crowd_frame(_pose_rig, _slot_nodes, _slot_model, _slot_owner, _slot_hands,
-				_slot_mirrors, _chunks, _pose_options)
+				_chunks, _pose_options)
 		else:
 			Bodies.pose_crowd(_pose_rig, _slot_nodes, _slot_model)
 	Bodies.draw_crowd(_draw, _slot_nodes, _slot_model)
@@ -308,7 +301,6 @@ func _ensure_capacity(count: int) -> void:
 	_slot_model.resize(grown)
 	_slot_owner.resize(grown)
 	_slot_hands.resize(grown * 4)
-	_slot_mirrors.resize(grown)
 	_slot_nodes.resize(grown * _draw.size())
 	for part in _parts:
 		var drawn := _parts[part] as MultiMeshInstance3D

@@ -795,8 +795,6 @@ func _process(delta: float) -> void:
 		if _tree != null and _tree.active:
 			_tree.active = false
 		_clip = ""
-		# The frozen pose is final, so the stand-ins can take it.
-		_sync_hand_mirrors()
 		return
 	# A body inspecting something holds the main hand up (see `inspect_pose`) while its clips
 	# keep playing: the walk settles out of the stride it arrived in and the body breathes, and
@@ -806,15 +804,11 @@ func _process(delta: float) -> void:
 		_animate_body(delta)
 		_hold_inspect_pose(delta)
 		_track_head_look()
-		# The inspection writes the arm AFTER the clips have had their turn, so a hand whose
-		# arm is drawn by a batch has to copy the pose here, not before it. Synced earlier, the
-		# stand-in kept the clip pose: the item stayed at the side while the drawn arm went up.
-		_sync_hand_mirrors()
 		return
 	_animate_body(delta)
 	_track_head_look()
-	# The tree has already run (TREE_PRIORITY), so the arm's pose is final by here.
-	_sync_hand_mirrors()
+	# The tree has already run (TREE_PRIORITY), so the arm's pose is final by here -- and a hand
+	# item hangs under the arm, so it needs nothing of its own to follow it.
 
 
 ## The body's one number: the walk amount, from the speed it is moving at.
@@ -1743,37 +1737,25 @@ func _init_offhand(arm: MeshInstance3D) -> void:
 	}
 
 
-## The arms that are not DRAWN by their own MeshInstance3D (a batched mob's: the crowd's
-## MultiMeshes draw every pose of every body -- scripts/body_batch.gd), and the stand-in node
-## each one's hand items hang from.
-var _hand_mirrors := {}
-
-
 ## Whether this body's arms are drawn by something other than their own nodes. False for the
 ## player's own body and for a preview; a goblin answers true (scripts/goblin_model.gd).
 func _arms_are_batched() -> bool:
 	return false
 
 
-## The node a hand item hangs from: the arm itself, or -- when that arm is not drawn -- a
-## stand-in under the body that copies the arm's transform every frame
-## (`_sync_hand_mirrors`). The grip maths is written in the ARM's space and does not change:
-## a stand-in whose global transform IS the arm's has the arm's space.
+## The node a hand item hangs from: the ARM, always -- including on a batched body, whose arm is
+## not drawn (scripts/goblin_model.gd takes a batched body's parts out of the render list).
 ##
-## Without this a hand item vanishes with the node it was parented to, which is how a batching
-## pass loses every goblin's torch.
+## This used to be a stand-in under the body, copying the arm's global transform every frame,
+## because a hidden arm hides its children and a torch parented to one vanished. The item now hangs
+## under the arm it is gripped by, which is the whole point of a scene graph: the engine carries it
+## with the pose, and a body's frame saves two transform copies (`Bodies.crowd_frame` no longer
+## copies anything), on the strength of the arm staying `visible` and being taken out of the render
+## list with `layers` instead -- which a child does not inherit.
 func _hand_parent(arm: MeshInstance3D) -> Node3D:
-	if not _arms_are_batched():
-		return arm
-	var mirror := Node3D.new()
-	mirror.name = "%sHand" % String(arm.name)
-	add_child(mirror)
-	mirror.global_transform = arm.global_transform
-	_hand_mirrors[arm] = mirror
-	return mirror
+	return arm
 
 
-## Every stand-in on the arm it stands in for, before this frame is drawn.
 ## Feed the world light model to the body's own material and to whichever hands are full.
 ##
 ## Called by `Bodies.crowd_frame` every `HAND_FEED_SECONDS` per body, for a body whose `_process` is
@@ -1803,14 +1785,6 @@ func _feed_hands() -> void:
 ## `_inspect_arm`.
 func _push_batch_hands() -> void:
 	pass
-
-
-func _sync_hand_mirrors() -> void:
-	for arm in _hand_mirrors:
-		var node := arm as Node3D
-		var mirror := _hand_mirrors[arm] as Node3D
-		if is_instance_valid(node) and is_instance_valid(mirror):
-			mirror.global_transform = node.global_transform
 
 
 ## Where the DRAWN offhand item is, in world space -- a torch's light is at the torch, not

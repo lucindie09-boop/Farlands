@@ -441,6 +441,7 @@ func _init_batch() -> void:
 			"off_field": HAND_FIELD_OFF,
 			"main_field": HAND_FIELD_MAIN,
 			"feed_seconds": HAND_FEED_SECONDS,
+			"pose_seconds": _pose_seconds(),
 		}, _chunk_manager)
 		# And with that, the frame is the batch's -- unless this build's extension predates the
 		# call, in which case the body keeps easing its light and advancing its clocks itself.
@@ -476,6 +477,17 @@ func _push_batch_hands() -> void:
 	var main_item: Node = _main_hand_item.get("item") if not _main_hand_item.is_empty() else null
 	var main_material: Material = _main_hand_item.get("material") if not _main_hand_item.is_empty() else null
 	_batch.call("set_slot_hands", _batch_slot, off_item, off_material, main_item, main_material)
+
+
+## How often a batched body's PART quaternions are written, in seconds: 0 is every frame, which is
+## what a body has always done. `FARLANDS_POSE_SECONDS` overrides it for an experiment (a step rate
+## is visible in a crowd -- the limbs hold their pose between writes -- so this is a lever to
+## measure, not a default to pick).
+const POSE_SECONDS := 0.0
+
+
+func _pose_seconds() -> float:
+	return maxf(float(OS.get_environment("FARLANDS_POSE_SECONDS")), POSE_SECONDS)
 
 
 ## The one batch node every goblin writes into, made on first use under the ROOT at identity:

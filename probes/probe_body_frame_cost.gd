@@ -146,18 +146,27 @@ func _run() -> void:
 	var full := 0.0
 	var pass_off := 0.0
 	var nothing := 0.0
+	var coarse := 0.0
 	for round_index in ROUNDS:
 		batch.set("_frame_native", true)
 		_show(batch, true)
 		full += await _measure("full-%d" % round_index)
 		batch.set("_frame_native", false)
 		pass_off += await _measure("passoff-%d" % round_index)
+		# The lever: pose the crowd at 30 Hz instead of every frame. The light, the neck and the
+		# hands keep their own rates, so the difference is the PART WRITES' price and nothing else.
+		batch.set("_frame_native", true)
+		(batch.get("_pose_options") as Dictionary)["pose_seconds"] = 1.0 / 30.0
+		coarse += await _measure("coarse-%d" % round_index)
+		(batch.get("_pose_options") as Dictionary)["pose_seconds"] = 0.0
+		batch.set("_frame_native", false)
 		_show(batch, false)
 		nothing += await _measure("nothing-%d" % round_index)
 	batch.set("_frame_native", true)
 	_show(batch, true)
 	var full_ms := full / float(ROUNDS)
 	var pass_ms := pass_off / float(ROUNDS)
+	var coarse_ms := coarse / float(ROUNDS)
 	var none_ms := nothing / float(ROUNDS)
 	var per := float(BODY_COUNT)
 	print("PROBE body: full %.3f ms, frame pass off %.3f ms, nothing drawn %.3f ms"
@@ -168,4 +177,9 @@ func _run() -> void:
 		% [pass_ms - none_ms, (pass_ms - none_ms) * 1000.0 / per])
 	print("PROBE body: a body's frame %.3f ms (%.1f us a body) over %d bodies"
 		% [full_ms - none_ms, (full_ms - none_ms) * 1000.0 / per, BODY_COUNT])
+	# Both per-body figures are against the SAME floor (`nothing`), or the coarse arm's number would
+	# be the whole scene divided by a hundred and read as three times the every-frame one.
+	print("PROBE body: posing at 30 Hz %.3f ms (%.1f us a body) against every frame %.3f ms (%.1f us) "
+		% [coarse_ms, (coarse_ms - none_ms) * 1000.0 / per, full_ms, (full_ms - none_ms) * 1000.0 / per]
+		+ "-- the part writes cost %.1f us a body" % [(coarse_ms - full_ms) * -1000.0 / per])
 	quit(0)

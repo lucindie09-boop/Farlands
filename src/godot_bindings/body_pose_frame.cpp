@@ -69,8 +69,8 @@ Node3D* hand_node(const Array& hands, int64_t slot, int64_t which) {
 }  // namespace
 
 int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& models,
-                            const Array& owners, const Array& hands, const Array& mirrors,
-                            Object* chunks, const Dictionary& options) {
+                            const Array& owners, const Array& hands, Object* chunks,
+                            const Dictionary& options) {
     const int64_t slot_count = models.size();
     if (slot_count <= 0) return 0;
     PoseTables* found = nullptr;
@@ -250,7 +250,7 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
         }
 
         // --- the neck -------------------------------------------------------------------------
-        if (chosen->head_part >= 0) {
+        if (chosen->head_part >= 0 && head_step > 0.0) {
             Node3D* head = Object::cast_to<Node3D>(
                 nodes[i * static_cast<int64_t>(part_count) + chosen->head_part]);
             if (head != nullptr) {
@@ -260,7 +260,9 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
                     state.head_accum -= head_step;
                     ++steps;
                 }
-                Quaternion want;
+                // Identity, not `Quaternion()`: the default is the ZERO quaternion in godot-cpp,
+                // and slerping toward it poisons the neck with NaN.
+                Quaternion want(0.0F, 0.0F, 0.0F, 1.0F);
                 const Variant has_look = model->get(StringName("_has_look"));
                 if (has_look.get_type() == Variant::BOOL && static_cast<bool>(has_look)) {
                     const Vector3 point = model->get(StringName("_look_point"));
@@ -301,16 +303,6 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
                 GeometryInstance3D* geometry = Object::cast_to<GeometryInstance3D>(item);
                 if (geometry != nullptr) {
                     geometry->set_instance_shader_parameter(StringName("item_light"), light_value);
-                }
-            }
-        }
-        if (i < mirrors.size()) {
-            const Array pairs = mirrors[i];
-            for (int64_t p = 0; p + 1 < pairs.size(); p += 2) {
-                Node3D* from = Object::cast_to<Node3D>(pairs[p]);
-                Node3D* to = Object::cast_to<Node3D>(pairs[p + 1]);
-                if (from != nullptr && to != nullptr) {
-                    to->set_global_transform(from->get_global_transform());
                 }
             }
         }

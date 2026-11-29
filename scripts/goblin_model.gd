@@ -458,7 +458,11 @@ func _init_batch() -> void:
 			set_process(false)
 			_push_batch_hands()
 	for mi in _body_meshes:
-		mi.visible = false
+		# NOT `visible = false`: a hand item now hangs under its ARM (player_model._hand_parent), and
+		# visibility is inherited, so hiding the arm would hide the torch with it. `layers` is not
+		# inherited, so a part on no layer draws nothing -- the crowd's MultiMeshes are what draw the
+		# body -- while anything parented under it still does.
+		mi.layers = 0
 
 
 ## Hand this body's stand-ins and its two hands' nodes to its batch (`_native_frame`'s pass needs
@@ -467,14 +471,6 @@ func _init_batch() -> void:
 func _push_batch_hands() -> void:
 	if _batch_slot < 0 or _batch == null or not is_instance_valid(_batch):
 		return
-	var pairs: Array = []
-	for arm in _hand_mirrors:
-		var node := arm as Node3D
-		var mirror := _hand_mirrors[arm] as Node3D
-		if is_instance_valid(node) and is_instance_valid(mirror):
-			pairs.append(node)
-			pairs.append(mirror)
-	_batch.call("set_slot_mirrors", _batch_slot, pairs)
 	var off_item: Node = _offhand.get("item") if not _offhand.is_empty() else null
 	var off_material: Material = _offhand.get("material") if not _offhand.is_empty() else null
 	var main_item: Node = _main_hand_item.get("item") if not _main_hand_item.is_empty() else null

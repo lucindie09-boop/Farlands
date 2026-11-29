@@ -246,7 +246,6 @@ void Bodies::_bind_methods() {
     ClassDB::bind_static_method("Bodies", D_METHOD("pose_crowd", "rig", "nodes", "models"),
                                 &Bodies::pose_crowd);
     ClassDB::bind_static_method("Bodies", D_METHOD("crowd_frame", "rig", "nodes", "models",
-                                                   "owners", "hands", "mirrors", "chunks",
-                                                   "options"),
+                                                   "owners", "hands", "chunks", "options"),
                                 &Bodies::crowd_frame);
 }

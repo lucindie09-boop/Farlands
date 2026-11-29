@@ -54,7 +54,11 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   them, at the 20 Hz readout rate; the sim's velocity cannot answer it, because flying moves the
   node straight to its new position and hands the sim a reset, so `get_velocity` reads 0 for the
   whole flight), the world's clock as `HH:MM` (from `day_time`, where 0 is midnight and 0.25
-  is 06:00), the biome under the body and the
+  is 06:00), the biome under the body, how many mob bodies the crowd is DRAWING (`Mobs: N`,
+  from the body batch's own `used_slots` -- the instances its MultiMeshes carry; a body drawn as
+  its own nodes, a preview, is not in a batch and not counted, and a world with no batch reads
+  `-` rather than a zero that would look like "nothing spawned" and "nothing drawn" being the
+  same thing) and the
   render distance in both the chunks it is set in (`ChunkManager.render_distance`, read live
   because the settings menu can change it) and the blocks it streams. The biome comes from
   `ChunkManager.get_biome_at`, which asks the same height-estimator generator generation uses,

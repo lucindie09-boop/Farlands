@@ -129,6 +129,11 @@ var _speed_from_usec := 0
 var _speed_measured := false
 # The biome row, resampled only when the body crosses into another column.
 var _biome_line := "Biome: -"
+# Mobs DRAWN: the crowd's batch answers how many bodies it has in it, which is what its
+# MultiMeshes render -- a body that is not in a batch (a preview, one drawn as its own nodes) is
+# not a mob the crowd is drawing and is not counted. Resolved lazily: the batch node is made on
+# the first body's registration and lives under the root, so it may not exist at `_ready`.
+var _batch: Node = null
 var _biome_x := 2147483647
 var _biome_z := 2147483647
 
@@ -422,7 +427,8 @@ func _refresh() -> void:
 		speed = _speed_line_for(at)
 		_update_biome(at)
 	_general_body.text = "\n".join(
-		PackedStringArray([_fps_line, xyz, speed, _clock_line(), _biome_line, _render_line()]))
+		PackedStringArray([_fps_line, xyz, speed, _clock_line(), _biome_line, _mobs_line(),
+			_render_line()]))
 	_memory_line = _format_memory()
 	_vram_line = _format_vram()
 	_performance_body.text = "\n".join(PackedStringArray([
@@ -559,6 +565,18 @@ func _format_memory() -> String:
 		int(round(total_mb)),
 		int(round(100.0 * used_mb / total_mb)),
 	]
+
+## How many mob bodies the crowd is drawing, from the batch that draws them (`body_batch.gd`'s
+## `used_slots`): one instance a body in each of the rig's MultiMeshes. "-" when there is no batch,
+## which is the truth for a world with nothing spawned in it rather than a zero to misread.
+func _mobs_line() -> String:
+	if _batch == null or not is_instance_valid(_batch):
+		var tree := get_tree()
+		_batch = tree.root.get_node_or_null("BodyBatch") if tree != null else null
+	if _batch == null:
+		return "Mobs: -"
+	return "Mobs: %d" % int(_batch.call("used_slots"))
+
 
 ## The streaming radius in the units it is set in (`ChunkManager.render_distance`,
 ## chunks) and in the blocks it covers, which is the scale the coordinates beside

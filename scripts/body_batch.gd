@@ -51,6 +51,9 @@ var _draw: Array[MultiMeshInstance3D] = []
 var _material: Material = null
 ## Slots handed out: `_used` is one past the highest, and `_free` is the holes below it.
 var _used := 0
+# The crowd's own frame cost, accumulated for the debug screen (see get_crowd_clock).
+var _crowd_us := 0
+var _crowd_frames := 0
 var _free: Array[int] = []
 var _capacity := 0
 ## One model per slot, null where the slot is free: `Bodies.draw_crowd` reads each body's own
@@ -194,6 +197,10 @@ func _process(delta: float) -> void:
 	_delta = delta
 	if not _native or _used <= 0 or _draw.is_empty():
 		return
+	# The crowd's own frame, timed from here: the pose call and the draw together are what a body
+	# costs this batch, and nothing outside can measure it -- the F3 screen reads this to price the
+	# body pass against the goblins' own AI, which is the split that decides what to optimise.
+	var started_us := Time.get_ticks_usec()
 	# Pose first: the draw reads each part's world transform, and the pose is what puts it there.
 	if not _pose_rig.is_empty():
 		if _frame_native and not _pose_options.is_empty():
@@ -207,6 +214,16 @@ func _process(delta: float) -> void:
 		else:
 			Bodies.pose_crowd(_pose_rig, _slot_nodes, _slot_model)
 	Bodies.draw_crowd(_draw, _slot_nodes, _slot_model)
+	_crowd_us += Time.get_ticks_usec() - started_us
+	_crowd_frames += 1
+
+
+## The crowd's frame clock, in the shape `ChunkManager.get_process_clock` uses: cumulative, so a
+## reader diffs two readings and divides by the frames between them. `total_us` is the pose call
+## and the draw together -- the body pass -- over `count` frames that had bodies in them, so a
+## frame with an empty crowd is not averaged in as a frame that cost nothing.
+func get_crowd_clock() -> Dictionary:
+	return {"total_us": _crowd_us, "count": _crowd_frames}
 
 
 ## A body leaving: its slot goes back, and nothing is drawn where it was.

@@ -370,8 +370,12 @@ shows ~28 us a goblin total against a 10 us body, so ~18 us is sim and AI) as th
 absolute frame numbers should not be read as the game's -- its test scene is heavy -- only its
 deltas should.
 
-The interval stays 0 by default: a 30 Hz pose in a crowd drawn at 160 fps is a stepped walk, and
-whether that reads is a judgement for whoever is looking at it, not a number this file can settle.
+The interval is **30 Hz as of this change** (`goblin_model.POSE_SECONDS`), on the player's own
+request to try it on the real game: half a body's frame is worth a stepped walk that reads in a
+close-up and not at crowd distance. `FARLANDS_POSE_SECONDS` sets another rate without a rebuild and
+`FARLANDS_POSE_SECONDS=0` puts the every-frame writes back, which is the A/B to run against the
+same mob count. The probe pins its own rate (0 for its every-frame arms, 1/30 for the coarse one),
+so its numbers do not move when the body's default does.
 
 **Still open**: the engine calls themselves, worth the other ~10 us a body at an every-frame rate:
 not making them (fewer posed parts, a skinned crowd drawn from one buffer with no per-body nodes at

@@ -1025,8 +1025,10 @@ func _polled_eyes(player: Node3D) -> Vector3:
 	return player.global_position + Vector3(0.0, PLAYER_EYE_HEIGHT, 0.0)
 
 
-## The one thing a parked body still drains. `_take_hurt` is what makes a hit mean something, and
-## it is also what puts the attacker in `_enemy`, which wakes the body on the next frame.
+## The one thing a parked body still drains. `_take_hurt` is what makes a hit mean something even
+## when the body it landed on never steps, and it runs every frame rather than behind the sleep
+## throttle so a hit does not wait 0.1 s to count. The WAKE is not this function's: damage alone
+## does not name an attacker, so `apply_knockback` takes the body out of sleep itself, at any range.
 func _drain_parked_damage() -> void:
 	if _sim == null:
 		return
@@ -3018,11 +3020,20 @@ func teleport(to: Vector3) -> void:
 ## own walking keeps pushing against it -- so a goblin punched on its way somewhere keeps
 ## going there, staggering for a step. A hit that cancelled the stroll read as a stun the
 ## game does not have.
+##
+## A hit also WAKES the body, at any range -- the anger below is the ranged part, the wake is not.
+## A parked body runs no sim step, so a shove it takes from outside `AGGRO_RANGE` would otherwise
+## be a velocity nothing integrates: it stood there forever with the knockback on it, asleep and
+## still, while the pose played the run it could not do. The window is the one a support break
+## opens, so the shove has two seconds to be spent before the body may park again.
 func apply_knockback(attacker_position: Vector3, extra_velocity := Vector3.ZERO) -> void:
 	if _sim == null:
 		return
 	if not bool(_sim.shove(attacker_position, extra_velocity)):
 		return
+	if _asleep:
+		_sleep_window = SLEEP_WAKE_FOR
+		_set_asleep(false)
 	take_damage(PUNCH_DAMAGE)
 	# And it takes it personally, the way a mob keeps a revenge target: the puncher becomes
 	# the one to walk at -- or, under FLEE_HEALTH, the one to run from.

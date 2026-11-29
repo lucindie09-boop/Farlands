@@ -769,6 +769,9 @@ func _add_rest_tracks(clip: Animation) -> void:
 
 
 func _process(delta: float) -> void:
+	# Hand the frame back to the batch as soon as the state that needed it has passed: the native
+	# pass reads this before it decides, and calls this `_process` for as long as it is true.
+	_scripted_frame = skip_head_look or inspect_pose or _inspect_share > 0.0 or _hand_swing > 0.0
 	# First, because it is a parent of the arm: the swing's pivot composes with the pose the
 	# clips produced before this frame runs.
 	_apply_hand_swing(delta)
@@ -840,6 +843,12 @@ var _native_posed := false
 ## is native must not ease its own light or advance its own clocks: doing it in both places would
 ## double the walk rate (the clock would be integrated twice) and halve the light's time constant.
 var _native_frame := false
+
+## Whether this body's frame needs its own `_process` this instant -- an inspection raising an arm,
+## a swing, a frozen pose: the states whose work is not a per-frame fact. A batched body's `_process`
+## is OFF otherwise (`set_process(false)` at install, because `_native_frame` says the batch does it),
+## and `Bodies.crowd_frame` calls it back for as long as this says so.
+var _scripted_frame := false
 ## The rig key this body's pose tables were baked under, and whether they were.
 var _pose_rig := ""
 var _pose_native := false
@@ -1386,6 +1395,8 @@ func _on_swung(strength: float) -> void:
 		_restart_blend = 0.0
 	_hand_swing = 1.0
 	_hand_swing_strength = clampf(strength, 0.0, 1.0)
+	# A stroke is the script's frame for as long as it runs (`_scripted_frame`).
+	_scripted_frame = true
 
 
 ## One frame of the main-hand swing, written on the pivot between the shoulder and the arm.
@@ -1707,6 +1718,9 @@ func hold_offhand(arm_name: String, id: int, facing := 1.0) -> void:
 		_init_offhand(arm)
 	_offhand["facing"] = facing
 	_seat(_offhand, id)
+	# The frame pass writes this hand's `item_light` and feeds its material, so it has to know the
+	# node: a new seat may be the first frame this hand has had anything in it.
+	_push_batch_hands()
 
 
 ## The offhand holder: one MeshInstance3D under the named arm with its own item material.
@@ -1760,6 +1774,37 @@ func _hand_parent(arm: MeshInstance3D) -> Node3D:
 
 
 ## Every stand-in on the arm it stands in for, before this frame is drawn.
+## Feed the world light model to the body's own material and to whichever hands are full.
+##
+## Called by `Bodies.crowd_frame` every `HAND_FEED_SECONDS` per body, for a body whose `_process` is
+## off: the timer is zeroed per hand here because the PASS owns the clock now (it is the same
+## `HAND_FEED_SECONDS` the script's own timer used, handed over in its options).
+func _feed_hands() -> void:
+	_feed_body_material()
+	for hand in [_offhand, _main_hand_item]:
+		if hand.is_empty():
+			continue
+		var material := hand.get("material") as ShaderMaterial
+		if material == null:
+			continue
+		# One feed a hand: `_feed_hand_material` sets the timer after feeding, and two hands share
+		# it, so it is cleared before each or the second hand would be skipped.
+		_hand_feed_timer = 0.0
+		_feed_hand_material(material)
+
+
+## Hand this body's stand-ins and its two hands' nodes to its batch.
+##
+## The frame pass needs them every frame and none of them moves except when a hand changes, so they
+## are REGISTERED rather than looked up: a body's `_offhand` read out of its Dictionary twice a frame
+## (item and material, twice over) was part of what the pass removes from the crowd's cost. Only a
+## batched body has a batch to hand them to, so the base body answers nothing and
+## `scripts/goblin_model.gd` overrides it -- the same shape as `_arms_are_batched` and
+## `_inspect_arm`.
+func _push_batch_hands() -> void:
+	pass
+
+
 func _sync_hand_mirrors() -> void:
 	for arm in _hand_mirrors:
 		var node := arm as Node3D
@@ -1833,6 +1878,8 @@ func hold_main(arm_name: String, id: int, facing := 1.0) -> void:
 		_init_main_hand(arm)
 	_main_hand_item["facing"] = facing
 	_pose_held_arm(_seat(_main_hand_item, id))
+	# ...and the pass needs the node, for the same reason the offhand's does.
+	_push_batch_hands()
 
 
 ## The main-hand holder: one MeshInstance3D under the named arm with its own item material,
@@ -1903,6 +1950,9 @@ func set_inspect_pose(on: bool, pitch := 0.0) -> void:
 	if on and pitch > 0.0:
 		inspect_pitch = pitch
 	inspect_pose = on
+	# An inspection is the script's frame, not the crowd's: it raises an arm the clips do not.
+	if on:
+		_scripted_frame = true
 	# Switching it OFF is not an instant: `_inspect_share` eases to 0 over
 	# INSPECT_LOWER_SECONDS and `_hold_inspect_pose` writes the arm down that far each frame.
 

@@ -294,7 +294,36 @@ Two traps, both of which the drawcalls gate caught rather than any timing number
 `src/godot_bindings/body_pose.cpp` (same convention as `chunk_manager_*`): `draw_crowd`, which owns
 the MultiMesh buffers, stayed in `bodies.cpp`.
 
-**Still open, in order of size**: the HEAD LOOK (10.5 us a body) — the light read and the
+**Stage 3c: a batched body runs no `_process` at all.** The frame pass took the rest (the neck, the
+stand-ins, the hand items' light, the two hand-id reads, the 10 Hz material feeds) and
+`_install_batch` calls `set_process(false)` on the body. What C++ cannot know -- a hand CHANGING, an
+inspection raising an arm, a swing -- is still the script's: the body sets `_scripted_frame` and the
+pass calls its `_process(delta)` back for as long as that lasts. The two hand-id reads stayed
+native (two property reads and a comparison) so a hand fills in the same frame it changes, and the
+feeds are the pass's own 10 Hz clock calling `_feed_hands`.
+
+Measured: **23.4 -> 19.4 us a body** (1.944 ms for a hundred, `probe_body_frame_cost`; its frame
+pass arm read 19.6 us). At a hundred goblins `probe_goblin_swarm` reads **145-179 fps** (163 in the
+wander arm) against **257-264** with no crowd, so the crowd is 2.3 ms of frame -- and that delta
+includes the goblins' own AI and path planning, not only the body.
+
+That is a 4 us win, not the 15 the arm decomposition suggested, and the reason is worth recording:
+what was left was ~10 ENGINE calls a body a frame -- five part quaternions, the head's own, two
+stand-in transform copies, a hand item's uniform, a global transform read for the cell, the
+velocity call -- and C++ removes the DISPATCH around a call, not the call. The next real win is
+structural, not another port: hand items could hang off the arm nodes directly (which deletes the
+stand-ins and their two copies a body), and the head's write could be skipped once the eased
+quaternion has settled on its step. Both are changes to the rig, not to this pass.
+
+One trap, and it is the same shape as the last one: `_native_posed` -- the flag the pass reads to
+know the frame is its own to write -- was set by the `_process` that is now off, so every body was
+skipped after the first frame and `probe_goblin_drawcalls` said so plainly (a leg that never turned,
+a light stuck at zero). It is set once, at install, beside `set_process(false)`.
+
+`body_pose.cpp` split again for the cap: the frame pass is `body_pose_frame.cpp` and what the two
+share is `body_pose_internal.hpp`.
+
+**Still open, in order of size**: the engine calls themselves (the stand-ins and the neck's write) — the light read and the
 hand-material feeds are gated now, so what is left is the pose and behaviour scripts
 (`player_model._animate_body`, the head look, the hand mirrors, `goblin.gd`'s frame); the ~1.9 cores the planner spends on a hundred strolls
 that all go somewhere different; `_loot_look`'s `nearest_item` walk over every pile every five

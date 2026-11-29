@@ -1,0 +1,107 @@
+#ifndef FARLANDS_GODOT_BINDINGS_BODY_POSE_INTERNAL_HPP
+#define FARLANDS_GODOT_BINDINGS_BODY_POSE_INTERNAL_HPP
+
+#include <godot_cpp/variant/quaternion.hpp>
+#include <godot_cpp/variant/string.hpp>
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+// What the two pose translation units share: one rig's baked clips, one slot's carried state, and
+// the three reads that turn a phase into a quaternion. Split out when `crowd_frame` grew into its
+// own file (AGENTS.md's 500-line cap, docs/file_size_plan.md's recipe: `<name>_internal.hpp`).
+//
+// Nothing here may be a godot-cpp variable at namespace scope: `PoseTables` holds a
+// `std::vector<BodyState>` inside a FUNCTION-LOCAL static map, built on first use, and every member
+// inside it is a std type or a plain float -- no `Variant`, no `String`, no `PackedStringArray`
+// (their constructors call the gdextension interface, which is a null table at DLL load).
+namespace body_pose {
+
+// One slot's carried state: the two clocks, the eased light, its last cell, and the neck.
+//
+// `step_q` is a `godot::Quaternion`, which is a plain four-float math type with no interface call
+// in it -- the same reason `Vector3` is fine in a `std::vector` -- and it is still only ever built
+// inside the function-local map, never at namespace scope.
+struct BodyState {
+    double run_time = 0.0;
+    double idle_time = 0.0;
+    double light_clock = 0.0;
+    float cell[3] = {0.0F, 0.0F, 0.0F};
+    bool height_known = false;
+    bool light_ready = false;
+    float light[4] = {0.0F, 0.0F, 0.0F, 0.0F};
+    float light_target[4] = {0.0F, 0.0F, 0.0F, 0.0F};
+    float pushed[4] = {-1.0F, -1.0F, -1.0F, -1.0F};
+    float body_height = 0.9F;
+    // The neck: the tick's own step and the clock that spends it (`goblin_model._turn_head`).
+    double head_accum = 0.0;
+    godot::Quaternion step_q;
+    // The two hand ids as last seen, so a hand that did not change costs a comparison.
+    int64_t off_id = 0;
+    int64_t main_id = 0;
+    // The hand material feed's own clock (`HAND_FEED_SECONDS`).
+    double feed_clock = 0.0;
+};
+
+struct PoseTables {
+    std::vector<std::string> parts;
+    std::vector<std::uint8_t> animated;  // parts: 1 where the clips turn it at all
+    std::vector<BodyState> state;        // per slot
+    std::vector<float> rest;             // parts * 4
+    std::vector<float> run;              // parts * samples * 4
+    std::vector<float> idle;             // parts * samples * 4
+    int run_samples = 0;
+    int idle_samples = 0;
+    float run_length = 1.0F;
+    float idle_length = 1.0F;
+    // Which part is the head, or -1: the one part no clip turns, and the one the neck owns.
+    int head_part = -1;
+};
+
+// Both tables and every slot's state, keyed by the rig string the caller baked under.
+inline std::unordered_map<std::string, PoseTables>& tables() {
+    static std::unordered_map<std::string, PoseTables> map;
+    return map;
+}
+
+inline godot::Quaternion table_quaternion(const std::vector<float>& table, std::size_t index) {
+    const float* at = table.data() + index * 4;
+    return godot::Quaternion(at[0], at[1], at[2], at[3]);
+}
+
+// The clip's pose for part `p` at `phase` in [0, 1): slerp between the two samples it falls
+// between, wrapping the cycle, so the table never shows its own sampling rate.
+inline godot::Quaternion sample_part(const std::vector<float>& table, int samples, int part,
+                                     double phase) {
+    double cycle = phase - std::floor(phase);
+    const double scaled = cycle * static_cast<double>(samples);
+    const int index = static_cast<int>(scaled) % samples;
+    const int next = (index + 1) % samples;
+    const float frac = static_cast<float>(scaled - std::floor(scaled));
+    const godot::Quaternion a = table_quaternion(
+        table, static_cast<std::size_t>(part) * static_cast<std::size_t>(samples) +
+                   static_cast<std::size_t>(index));
+    const godot::Quaternion b = table_quaternion(
+        table, static_cast<std::size_t>(part) * static_cast<std::size_t>(samples) +
+                   static_cast<std::size_t>(next));
+    return a.slerp(b, frac);
+}
+
+inline const PoseTables* find(const godot::String& rig, bool half) {
+    auto& map = tables();
+    const std::string base(rig.utf8().get_data());
+    if (half) {
+        const auto it = map.find(base + "|half");
+        if (it != map.end()) return &it->second;
+    }
+    const auto it = map.find(base);
+    return it == map.end() ? nullptr : &it->second;
+}
+
+}  // namespace body_pose
+
+#endif  // FARLANDS_GODOT_BINDINGS_BODY_POSE_INTERNAL_HPP

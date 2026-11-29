@@ -105,10 +105,13 @@ public:
     // A body that posed itself this frame (`_native_posed` false: frozen, or holding an item up for
     // an inspection) is skipped entirely. Answers the number of part transforms written, or -1 when
     // there are no tables for `rig`.
+    // `hands` is 4 entries a slot (offhand item, its material, main hand item, its material),
+    // `mirrors` is one flat from/to node array per slot, and `options` carries every tuning number
+    // and the two hand field names -- see src/godot_bindings/body_pose_frame.cpp.
     static int64_t crowd_frame(const godot::String& rig, const godot::Array& nodes,
                                const godot::Array& models, const godot::Array& owners,
-                               godot::Object* chunks, double delta, double tick_rate,
-                               double full_swing_speed, double swing_ease, double cycle_seconds);
+                               const godot::Array& hands, const godot::Array& mirrors,
+                               godot::Object* chunks, const godot::Dictionary& options);
 
     // The crowd's pose, composed natively: for each body, `slerp(rest, run, swing) * idle_delta`
     // per part, written onto that part's NODE -- so anything that reads a body's bones (every anim

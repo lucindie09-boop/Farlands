@@ -66,11 +66,42 @@ var profiling := false
 var profile_usec := 0
 var _profile_sum := 0
 var _profile_frame := -1
+## The same frame's split, in the phases a body's frame is made of: the 20 Hz decision layer
+## (`_advance_ticks`), the steering (`_steer`) and the sim step with its position sample. They add
+## up to LESS than `profile_usec`, and the remainder is the answer to the question the split exists
+## for: the crowd poll, the sleep test, a parked body's held frame and the damage drain.
+var profile_tick_usec := 0
+var profile_steer_usec := 0
+var profile_step_usec := 0
+var _profile_tick_sum := 0
+var _profile_steer_sum := 0
+var _profile_step_sum := 0
+## And the two buckets those were too coarse for: the crowd's push solve inside the tick layer, and
+## the three things a body pays outside its decisions -- the crowd poll and sleep test, a parked
+## body's hold (the support probe), and the tick-count read with the damage drain. `profile_tick_usec`
+## still holds the whole decision layer, so a reader subtracts `push` from it for the decisions.
+var profile_push_usec := 0
+var profile_poll_usec := 0
+var profile_hold_usec := 0
+var profile_drain_usec := 0
+var _profile_push_sum := 0
+var _profile_poll_sum := 0
+var _profile_hold_sum := 0
+var _profile_drain_sum := 0
 
 
-## What one body's frame cost, in microseconds of wall clock (`goblin.gd`'s `_physics_process`).
-func note_profile(usec: int) -> void:
+## What one body's frame cost, in microseconds of wall clock (`goblin.gd`'s `_physics_process`), and
+## how much of it was the tick layer, the steering and the step.
+func note_profile(usec: int, tick_us: int = 0, push_us: int = 0, steer_us: int = 0, step_us: int = 0,
+		poll_us: int = 0, hold_us: int = 0, drain_us: int = 0) -> void:
 	_profile_sum += usec
+	_profile_tick_sum += tick_us
+	_profile_push_sum += push_us
+	_profile_steer_sum += steer_us
+	_profile_step_sum += step_us
+	_profile_poll_sum += poll_us
+	_profile_hold_sum += hold_us
+	_profile_drain_sum += drain_us
 ## The frame the wake slots were last handed out on, and how many of them it used.
 var _wake_frame := -1
 var _wake_used := 0
@@ -121,10 +152,29 @@ func poll_tick() -> void:
 		return
 	_poll_frame = frame
 	if profiling:
-		if _profile_frame >= 0 and frame != _profile_frame:
+		if _profile_frame < 0:
+			# The frame this window opens on. This is the only writer of `_profile_frame`, so leaving
+			# it to the publish branch below is a latch that never opens: it stayed -1 forever, the
+			# publish was skipped every frame, and the row read "warming up" for the whole session.
+			_profile_frame = frame
+		elif frame != _profile_frame:
 			profile_usec = _profile_sum
+			profile_tick_usec = _profile_tick_sum
+			profile_steer_usec = _profile_steer_sum
+			profile_step_usec = _profile_step_sum
+			profile_push_usec = _profile_push_sum
+			profile_poll_usec = _profile_poll_sum
+			profile_hold_usec = _profile_hold_sum
+			profile_drain_usec = _profile_drain_sum
 			_profile_sum = 0
-		_profile_frame = frame
+			_profile_tick_sum = 0
+			_profile_push_sum = 0
+			_profile_steer_sum = 0
+			_profile_step_sum = 0
+			_profile_poll_sum = 0
+			_profile_hold_sum = 0
+			_profile_drain_sum = 0
+			_profile_frame = frame
 	var tree := get_tree()
 	if tree == null:
 		return

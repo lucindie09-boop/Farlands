@@ -313,13 +313,14 @@ func set_open(on: bool) -> void:
 		return
 	_open = on
 	visible = on
+	# The crowd times each body only while this screen is up: fourteen clock reads a body a frame is
+	# not something a running game should pay for a readout nobody is looking at. FIRST, before the
+	# clock nodes below: the screen can be opened on the title screen, where the crowd does not exist
+	# yet, and one-shot wiring at open time then had nothing to wire -- every goblin row read "-" for
+	# the rest of that session. `_refresh` re-asserts it too (`_ensure_profiling`).
+	_ensure_profiling(on)
 	set_process(on)
 	_set_tick_clock(on)
-	# The crowd times each body only while this screen is up: two clock reads a body a frame is not
-	# something a running game should pay for a readout nobody is looking at.
-	var crowd := _resolve_mob_crowd()
-	if crowd != null:
-		crowd.set("profiling", on)
 	if _fps_counter != null:
 		# The counter and this screen share the corner, and this screen reports
 		# the frame rate: two readouts over one another is not a reading.
@@ -524,9 +525,27 @@ func _build_specs_lines() -> void:
 ## One refresh of every value the machine feeds: the body's position and speed,
 ## the OS counters, the memory and VRAM gauges. Label.set_text is a no-op on equal
 ## text, so a tick that changed nothing costs the composition alone.
+## The crowd's counters, switched on while this screen is up and off when it closes. Idempotent,
+## and asserted from `_refresh` as well as from `set_open`, because the screen can be opened before
+## the crowd exists (the title screen sits over the live world, and the crowd is made with the
+## world): the readout then has nothing to show for itself until the next open. A crowd whose script
+## has no `profiling` (an older one) is left alone rather than written to.
+func _ensure_profiling(on: bool) -> void:
+	var crowd := _resolve_mob_crowd()
+	if crowd == null:
+		return
+	var value: Variant = crowd.get("profiling")
+	if value == null:
+		return
+	if bool(value) != on:
+		crowd.set("profiling", on)
+
+
 func _refresh() -> void:
 	if _general_body == null or _performance_body == null:
 		return
+	if _open:
+		_ensure_profiling(true)
 	var xyz := "XYZ: -"
 	var speed := "Speed: -"
 	if _player != null:
@@ -548,6 +567,7 @@ func _refresh() -> void:
 		_physics_line,
 		_asleep_line(),
 		_goblin_line(),
+		_goblin_split_line(),
 		_gpu_time_line,
 		_usage_line("CPU", "get_cpu_usage"),
 		_usage_line("GPU", "get_gpu_usage"),
@@ -698,12 +718,18 @@ func _mobs_line() -> String:
 ## are actually awake. This is the number a probe cannot take: the probe's crowd stands on flat
 ## ground near nothing, and this one is in the world the player is in. `MobCrowd.profile_usec` is the
 ## last complete physics frame of `_physics_process` time; the per-body figure is that divided by the
-## awake count, and it includes the two clock reads the measurement itself costs (~0.2 us a body).
+## awake count. It includes the clock reads the measurement itself costs -- up to eight a body on a
+## body that ticks and steers, so ~0.5-1 us a body, which is a couple of percent of the row and the
+## price of being able to split it at all.
 func _goblin_line() -> String:
 	var crowd := _resolve_mob_crowd()
 	if crowd == null:
 		return "Goblins: -"
 	var total := int(crowd.get("profile_usec"))
+	# Not a fault: the counters publish a WINDOW of frames, so the first refresh after the screen opens
+	# (or after the crowd appears, which is the same moment on a title screen) has nothing in it yet.
+	if total <= 0 and bool(crowd.get("profiling")):
+		return "Goblins: warming up"
 	var parked := int(crowd.get("asleep_count"))
 	var drawn := parked
 	if _resolve_batch() != null:
@@ -714,6 +740,35 @@ func _goblin_line() -> String:
 	if awake <= 0:
 		return "Goblins: %d us" % total
 	return "Goblins: %d us (%.1f us x %d awake)" % [total, float(total) / float(awake), awake]
+
+
+## The goblin row, split into the phases a body's frame is made of: the 20 Hz decision layer, the
+## steering, the sim step with its position sample, and `rest` -- the crowd poll, the sleep test, a
+## parked body's held frame and the damage drain. Absolute microseconds, so `tick + steer + step +
+## rest` is the `Goblins` row above it; a parked body pays only `rest`, which is why a crowd with
+## most of its bodies asleep still shows a total.
+func _goblin_split_line() -> String:
+	var crowd := _resolve_mob_crowd()
+	if crowd == null:
+		return "Split: -"
+	var total := int(crowd.get("profile_usec"))
+	if total <= 0:
+		return "Split: -" if not bool(crowd.get("profiling")) else "Split: warming up"
+	var tick := int(crowd.get("profile_tick_usec"))
+	var steer := int(crowd.get("profile_steer_usec"))
+	var step := int(crowd.get("profile_step_usec"))
+	var push := int(crowd.get("profile_push_usec"))
+	var poll := int(crowd.get("profile_poll_usec"))
+	var hold := int(crowd.get("profile_hold_usec"))
+	var drain := int(crowd.get("profile_drain_usec"))
+	var rest := maxi(total - tick - steer - step, 0)
+	# One row, not four: the sub-boxes are parenthesised next to the phase they come out of, so the
+	# whole split is one string that adds up in front of you -- tick = push + decide, and rest = poll
+	# + hold + drain + gap, where `gap` is what the boundary clock reads themselves cost.
+	return "Split: tick %d (push %d / decide %d) / steer %d / step %d / rest %d (poll %d / hold %d / drain %d / gap %d) us" % [
+		tick, push, maxi(tick - push, 0), steer, step, rest,
+		poll, hold, drain, maxi(rest - poll - hold - drain, 0),
+	]
 
 
 func _asleep_line() -> String:

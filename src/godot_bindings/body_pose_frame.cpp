@@ -101,6 +101,12 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
     const double head_step = number(options, "head_step", 0.05);
     const double head_ease = number(options, "head_ease", 0.02);
     const double feed_seconds = number(options, "feed_seconds", 0.1);
+    // How often a body's PART quaternions are written, in seconds. 0 (the default) is every frame,
+    // which is what every body did until this existed; anything longer is a step rate, and the
+    // limbs hold their last written pose in between. Everything else in the frame -- the clocks,
+    // the light, the neck, the hands -- keeps its own cadence either way, because those are not
+    // what the lever is testing.
+    const double pose_seconds = number(options, "pose_seconds", 0.0);
     const String off_field = options.get(StringName("off_field"), String());
     const String main_field = options.get(StringName("main_field"), String());
     if (delta <= 0.0) return 0;
@@ -208,6 +214,11 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
         run_phase -= std::floor(run_phase);
         idle_phase -= std::floor(idle_phase);
         const float weight = static_cast<float>(swing);
+        // `pose_seconds` 0 writes every frame; a longer interval holds the limbs at their last
+        // written pose between writes, which is the lever this exists to measure.
+        state.pose_clock -= delta;
+        const bool pose_now = pose_seconds <= 0.0 || state.pose_clock <= 0.0;
+        if (pose_now) state.pose_clock = pose_seconds;
         for (std::size_t p = 0; p < part_count; ++p) {
             Node3D* node = Object::cast_to<Node3D>(
                 nodes[i * static_cast<int64_t>(part_count) + static_cast<int64_t>(p)]);
@@ -222,7 +233,7 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
                     geometry->set_instance_shader_parameter(StringName("item_light"), light_value);
                 }
             }
-            if (chosen->animated[p] == 0) continue;
+            if (chosen->animated[p] == 0 || !pose_now) continue;
             const Quaternion rest = table_quaternion(chosen->rest, p);
             const Quaternion run =
                 sample_part(chosen->run, chosen->run_samples, static_cast<int>(p), run_phase);

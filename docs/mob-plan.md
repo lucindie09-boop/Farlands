@@ -337,10 +337,45 @@ a light stuck at zero). It is set once, at install, beside `set_process(false)`.
 `body_pose.cpp` split again for the cap: the frame pass is `body_pose_frame.cpp` and what the two
 share is `body_pose_internal.hpp`.
 
-**Still open**: the engine calls themselves. They are ~10 a body a frame and each is 1-2 us; going
-below ~15 us means not making them (fewer posed parts, a coarser pose rate, or a skinned crowd drawn
-from one buffer with no per-body nodes at all), which is a different renderer rather than a cheaper
-frame. — the light read and the
+**Stage 3e: the pose RATE is the lever, and it is not enough.** The pass now takes a `pose_seconds`
+interval: 0 (default) writes the part quaternions every frame as before, a longer value holds the
+limbs at their last written pose between writes while the light, the neck and the hands keep their
+own cadences. Measured at 30 Hz (`probe_body_frame_cost`'s coarse arm, and `FARLANDS_POSE_SECONDS`
+for the swarm):
+
+| | a body's frame |
+|---|---|
+| pose every frame | 20.9 us |
+| pose at 30 Hz | ~10.1 us |
+
+so the five part writes are **10.8 us a body** -- half the frame, and the single biggest item anyone
+has found in it. That is the best lever on this list, and in the whole-scene swarm it is worth about
+7%: 170 fps in the wander arm at a hundred goblins (165 render, 139-170 across the six) against
+158-169 before, with the same scene at 260-288 with no crowd.
+
+**And the 500 fps question, with the right floor under it.** The first version of this paragraph
+answered it from `probe_goblin_swarm`'s own scene -- 3.6-3.9 ms empty, 260-288 fps -- and concluded
+that no crowd lever could reach 500 because the floor alone was over 2 ms. That floor is the PROBE's,
+not the game's: the player's own empty frame is **900 fps (1.11 ms)** outside chunk generation. The
+arithmetic that matters is:
+
+  500 fps = 2.00 ms  ->  0.89 ms for a hundred goblins  ->  **8.9 us a goblin, all in** -- body,
+  AI, pathing and the lot.
+
+At 30 Hz posing the body alone is 10.1 us, which is already the whole budget; every-frame it is
+20.9. So this lever does not reach 500 by itself either, but it is the first one that makes the
+target arithmetically reachable at all: it more than halves the body, leaving the neck, the light,
+the hand reads and the velocity call as the next ~10, and the goblins' own behaviour (the probe
+shows ~28 us a goblin total against a 10 us body, so ~18 us is sim and AI) as the rest. The probe's
+absolute frame numbers should not be read as the game's -- its test scene is heavy -- only its
+deltas should.
+
+The interval stays 0 by default: a 30 Hz pose in a crowd drawn at 160 fps is a stepped walk, and
+whether that reads is a judgement for whoever is looking at it, not a number this file can settle.
+
+**Still open**: the engine calls themselves, worth the other ~10 us a body at an every-frame rate:
+not making them (fewer posed parts, a skinned crowd drawn from one buffer with no per-body nodes at
+all) is a different renderer rather than a cheaper frame. — the light read and the
 hand-material feeds are gated now, so what is left is the pose and behaviour scripts
 (`player_model._animate_body`, the head look, the hand mirrors, `goblin.gd`'s frame); the ~1.9 cores the planner spends on a hundred strolls
 that all go somewhere different; `_loot_look`'s `nearest_item` walk over every pile every five

@@ -43,6 +43,9 @@ struct BodyState {
     // identity, and a slerp toward it is a NaN that then lands on every head in the crowd (the
     // engine reports "the end quaternion (nan, nan, nan, nan) must be normalized").
     double head_accum = 0.0;
+    // How long until this body's part quaternions are written again (`pose_seconds`): 0 means every
+    // frame, which is what a body has always done.
+    double pose_clock = 0.0;
     godot::Quaternion step_q{0.0F, 0.0F, 0.0F, 1.0F};
     // The two hand ids as last seen, so a hand that did not change costs a comparison.
     int64_t off_id = 0;

@@ -63,6 +63,20 @@ being outranked. It is what turned the 10 Hz parked check from "probably fine" i
 131 ms worst, and then into 5.6 / 14.5 once bodies inside `SLEEP_NEAR_MARGIN` of their line stopped
 skipping frames (docs/mob-plan.md item 27).
 
+`-- --slip` prints the frame a parked body's speed first crosses `SLEEP_STILL_SPEED`, with whether
+the crowd's `_parked` set contains that sim, and separately the frame a body PARKS with speed above
+it. The split is the point: in the set is a push reaching a body the crowd thinks is parked, not in
+the set is a body it was never told about, and parked-with is the guard or the state machine rather
+than the push. It is what cleared the crowd of the 0.23 reading and pointed at the support window
+that was leaving `_asleep` set (docs/mob-plan.md item 28).
+
+`-- --shove` is the two cases a hit has to survive now that parking clears a body's velocity: a
+parked body punched at four blocks (six of them, one after another, all expected to wake and move),
+and a shove followed on the SAME frame by the park that would clear it, with the park forced so the
+ordering is certain rather than hoped for. `parked_with` in the second row is the number that
+matters -- at 0.00 the clearing ate the shove (docs/mob-plan.md item 28), at the shove's own speed
+the hit is safe.
+
 `-- --head` prints one body's head state (asleep, the look flag and its hold, the body's yaw and the
 yaw it is turning to, and the head part's own pitch and yaw) on every change through the tiers
 window. A parked goblin runs no ticks, so a stale glance or a snapping neck cannot be seen from the

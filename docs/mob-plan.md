@@ -880,7 +880,50 @@ turns the throttle off entirely, i.e. the body before this change):
 | throttle on | **445 us** | **518 us** | 51 |
 
 So the saving is intact where the crowd is further out than the margin, and the wake is one frame
-where it matters. The one thing seen in that run and not explained: `parked_speed=0.23` against the
-0.09-0.10 every other run reports, i.e. one parked body carrying more than `SLEEP_STILL_SPEED`
-after the crowd's push. The guard checks on the way in only, so a body can be given velocity while
-parked; that is the next thing to look at if a goblin is ever seen sliding while asleep.
+where it matters. The `parked_speed=0.23` that run reported against 0.09 everywhere else is item 28:
+it was not the crowd's push at all.
+
+### 28. A parked body cannot be moved, and does not keep a velocity - done
+
+`parked_speed` read 0.09-0.10 in every run and 0.23 once, and the crowd's solve already skips the
+sims in its `_parked` set, so the push was not the source. `probe_goblin_swarm.gd -- --slip` prints
+the frame a PARKED body's speed crosses `SLEEP_STILL_SPEED`, and whether the crowd has that sim in
+`_parked` -- a body in the set that gains speed is a push reaching it anyway, one that is not is a
+body the crowd was never told about. Neither printed, which is what sent the search to the state
+machine instead:
+
+- **The support probe's window left `_asleep` set.** `_sleep_hold` opened `_sleep_window` when the
+  ground went out from under a parked body, and the window branch of `_sleep_frame` returns false
+  (run the frame) without clearing the flag -- so for those two seconds the body was STEPPING,
+  falling, while every reader still saw it as parked. It is also why the crowd would not push it
+  while it fell. It now calls `_set_asleep(false)` with the window: the fall is the sim's, being
+  awake is the flag's. That 0.23 was a body in that window.
+- **A body kept the velocity it parked with.** Nothing integrates a parked body, so the 0.09 it had
+  when it parked stayed for the whole sleep -- forever, in the 0.09 readings -- and the pose reads
+  velocity, which is the "running in place" look at a speed too small to see moving. `_set_asleep`
+  clears it where the body parks (`push(-v)`, which is exact since `push` adds), so a body woken
+  later starts from rest instead of from whatever it had twenty seconds ago.
+
+Both are the state being made true rather than a check being added: what is parked has no velocity,
+and what is moving is not parked.
+
+Where the clearing sits is not a detail. `probe_goblin_swarm.gd -- --shove` shoves a body and then,
+on the same frame, parks it -- the composition the clearing has to survive -- and with the clearing
+in `_set_asleep` that read `shove=0.49 parked_with=0.00 woke=true moved=0.00`: the hit was thrown
+away by the very call that ended the sleep, and the body stood there awake and still. The clearing
+now runs at the END of `_sleep_hold`, after the support pass and only for a body that is still
+parked and has no enemy: a hit that lands on the parking frame sets `_enemy`, that wake is what the
+hit is owed, and nothing is left to clear. An ordinary policy park never reaches that frame anyway,
+because `_sleep_parked` refuses a body with an enemy and the guard refuses one moving faster than
+`SLEEP_STILL_SPEED` -- but the setter no longer has the power to discard a shove, which is what the
+probe pins down. Both cases read PASS now: six parked bodies punched one after another, all six woke
+and moved 0.86-4 blocks; and the forced shove-then-park keeps `parked_with=0.54` and moves 1.28.
+The cleanup is unchanged: `--tiers --n=70 --at=60` is still `parked_speed=0.00`, bodies 386 us and
+the tick 463 us.
+
+Measured after, same configs: `--tiers --n=70 --at=60` reads `parked_speed=0.00` (was 0.09-0.10)
+with bodies 419 us and the tick 494 us, so the throttle's saving is untouched; `-- --wake` reads
+5.5 ms mean and 8.1 ms worst, so waking is untouched. `-- --support` is FAIL on this run and it is
+the probe's own preconditions, not these changes: only 6 of 8 bodies parked, and only 1 of the 6
+dropped the 0.5 blocks its `fell_all == parked` clause wants. What the mode does show is the
+behaviour under test -- all 6 parked bodies woke within 0.30 s of their ground being removed.

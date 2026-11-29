@@ -133,9 +133,16 @@ var _pose_rig := ""
 ## whole of a body's frame is native now (`Bodies.crowd_frame`), and this is the one thing in it
 ## the pass cannot find for itself.
 var _slot_owner: Array = []
-## The body script's own tuning, handed over rather than copied: TICK_RATE, MC_FULL_SWING_SPEED,
-## SWING_EASE and MC_CYCLE_SECONDS.
-var _pose_tuning: Array = []
+## The body script's own tuning and state names, handed over rather than copied -- every number
+## `crowd_frame` uses comes from here (see its header): delta (updated each frame), the walk's four,
+## the light's three, the neck's five, the two hand field names and the feed's interval.
+var _pose_options: Dictionary = {}
+## One slot's hands, FLAT, 4 entries a slot: the offhand item and its material, then the main
+## hand's. The frame pass writes `item_light` to the items and the body feeds the materials.
+var _slot_hands: Array = []
+## One slot's hand stand-ins, as a flat from/to node array each: `mirror.global_transform = arm`,
+## which is the two transform copies a body used to make itself every frame.
+var _slot_mirrors: Array = []
 ## The world's cells, for the light a body is seen in. Null where there is none (a preview).
 var _chunks: Node = null
 ## Whether `Bodies.crowd_frame` exists in this build: without it a body keeps driving its own
@@ -145,9 +152,9 @@ var _frame_native := false
 var _delta := 0.0
 
 
-func set_pose_rig(rig: String, tuning: Array = [], chunks: Node = null) -> void:
+func set_pose_rig(rig: String, options: Dictionary = {}, chunks: Node = null) -> void:
 	_pose_rig = rig
-	_pose_tuning = tuning
+	_pose_options = options
 	_chunks = chunks
 	# ASKED of the class, not of `_native`: a body hands its rig over during ITS `_ready`, and this
 	# batch's own `_ready` -- the one that sets `_native` -- may not have run yet (it is added to the
@@ -171,20 +178,39 @@ func set_slot_owner(slot: int, owner: Node) -> void:
 	_slot_owner[slot] = owner
 
 
+## A slot's hand items and their materials (which only change when a hand or the rig does), and
+## its stand-ins. Registered by the body, not read per frame: a Dictionary lookup per hand per body
+## per frame was a large part of what the frame pass exists to remove.
+func set_slot_hands(slot: int, off_item: Node, off_material: Material, main_item: Node,
+		main_material: Material) -> void:
+	if slot < 0 or slot * 4 + 3 >= _slot_hands.size():
+		return
+	_slot_hands[slot * 4] = off_item
+	_slot_hands[slot * 4 + 1] = off_material
+	_slot_hands[slot * 4 + 2] = main_item
+	_slot_hands[slot * 4 + 3] = main_material
+
+
+func set_slot_mirrors(slot: int, pairs: Array) -> void:
+	if slot < 0 or slot >= _slot_mirrors.size():
+		return
+	_slot_mirrors[slot] = pairs
+
+
 func _process(delta: float) -> void:
 	_delta = delta
 	if not _native or _used <= 0 or _draw.is_empty():
 		return
 	# Pose first: the draw reads each part's world transform, and the pose is what puts it there.
 	if not _pose_rig.is_empty():
-		if _frame_native and _pose_tuning.size() >= 4:
+		if _frame_native and not _pose_options.is_empty():
 			# A body's whole frame in one call, whatever the count: the walk amount from its
 			# velocity, its two clocks, its cell light eased and pushed, and the pose those
 			# clocks are a function of. What is left in the body's own `_process` is the head
 			# look, the hands' seats (which only run when a hand CHANGES) and the stand-ins.
-			Bodies.crowd_frame(_pose_rig, _slot_nodes, _slot_model, _slot_owner, _chunks,
-				_delta, float(_pose_tuning[0]), float(_pose_tuning[1]), float(_pose_tuning[2]),
-				float(_pose_tuning[3]))
+			_pose_options["delta"] = _delta
+			Bodies.crowd_frame(_pose_rig, _slot_nodes, _slot_model, _slot_owner, _slot_hands,
+				_slot_mirrors, _chunks, _pose_options)
 		else:
 			Bodies.pose_crowd(_pose_rig, _slot_nodes, _slot_model)
 	Bodies.draw_crowd(_draw, _slot_nodes, _slot_model)
@@ -281,6 +307,8 @@ func _ensure_capacity(count: int) -> void:
 	var grown := ceili(float(count) / float(SLOT_CHUNK)) * SLOT_CHUNK
 	_slot_model.resize(grown)
 	_slot_owner.resize(grown)
+	_slot_hands.resize(grown * 4)
+	_slot_mirrors.resize(grown)
 	_slot_nodes.resize(grown * _draw.size())
 	for part in _parts:
 		var drawn := _parts[part] as MultiMeshInstance3D

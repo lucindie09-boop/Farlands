@@ -65,6 +65,15 @@ func _spawn(main: Node, at: Vector3, mesh: Mesh, body_script: Script,
 
 
 ## One window of frames, timed by this probe: the mean frame in ms.
+## Draw the crowd or not: the MultiMeshInstance3Ds on or off. The pass still runs either way, which
+## is what makes the three arms separate the two halves.
+func _show(batch: Node, on: bool) -> void:
+	for child in batch.get_children():
+		var drawn := child as MultiMeshInstance3D
+		if drawn != null:
+			drawn.visible = on
+
+
 func _measure(label: String) -> float:
 	var start := Time.get_ticks_usec()
 	var last := start
@@ -125,51 +134,38 @@ func _run() -> void:
 	# Landed, and the chunks they woke are done installing: streaming is bigger than every arm.
 	await _seconds(SETTLE_SECONDS)
 
-	# The tree detached, so the clips cannot run at all while the script around them still does:
-	# `_animate_body` returns on a null tree, and the head look, the lighting and the hands keep
-	# going. This is the arm that says whether the 20 us is the `AnimationTree`'s own evaluation or
-	# the GDScript that drives it -- the two want opposite fixes.
-	var trees := []
-	for model in models:
-		trees.append(model.get("_tree"))
-
+	# A batched body runs no `_process` at all (`_native_frame` calls `set_process(false)` at
+	# install), so the crowd's cost is exactly two things: the batch's frame pass
+	# (`Bodies.crowd_frame` -- pose, walk amount, clocks, cell light, neck, stand-ins, hand lights)
+	# and the draw (`Bodies.draw_crowd` -- one MultiMesh buffer per part). The arms switch those off
+	# one at a time, so each half pays for itself; the total is what the crowd costs a frame.
+	#
+	# The old arms are gone with the script they measured: `skip_head_look` and `_tree = null` are
+	# read by `_process`, which no longer runs, and `set_process(false)` is what install already did
+	# -- all three read as "the same frame as full", which is a lie a probe should not tell.
 	var full := 0.0
-	var no_clips := 0.0
-	var tree_off := 0.0
-	var no_process := 0.0
+	var pass_off := 0.0
+	var nothing := 0.0
 	for round_index in ROUNDS:
-		for model in models:
-			model.set("skip_head_look", false)
-			model.set_process(true)
+		batch.set("_frame_native", true)
+		_show(batch, true)
 		full += await _measure("full-%d" % round_index)
-		for model in models:
-			model.set("skip_head_look", true)
-		no_clips += await _measure("no_clips-%d" % round_index)
-		for model in models:
-			model.set("skip_head_look", false)
-			model.set("_tree", null)
-		tree_off += await _measure("tree_off-%d" % round_index)
-		for i in models.size():
-			models[i].set("_tree", trees[i])
-		for model in models:
-			model.set("skip_head_look", false)
-			model.set_process(false)
-		no_process += await _measure("no_proc-%d" % round_index)
-		for model in models:
-			model.set_process(true)
+		batch.set("_frame_native", false)
+		pass_off += await _measure("passoff-%d" % round_index)
+		_show(batch, false)
+		nothing += await _measure("nothing-%d" % round_index)
+	batch.set("_frame_native", true)
+	_show(batch, true)
 	var full_ms := full / float(ROUNDS)
-	var clips_ms := no_clips / float(ROUNDS)
-	var tree_ms := tree_off / float(ROUNDS)
-	var none_ms := no_process / float(ROUNDS)
+	var pass_ms := pass_off / float(ROUNDS)
+	var none_ms := nothing / float(ROUNDS)
 	var per := float(BODY_COUNT)
-	print("PROBE body chain: full %.3f ms, no clips+head look %.3f ms, tree detached %.3f ms, "
-		% [full_ms, clips_ms, tree_ms]
-		+ "no body process %.3f ms" % none_ms)
-	print("PROBE body chain: clips and head look %.3f ms (%.1f us a body); of that the tree's own "
-		% [full_ms - clips_ms, (full_ms - clips_ms) * 1000.0 / per]
-		+ "evaluation %.3f ms (%.1f us a body), the script driving it %.3f ms (%.1f us a body)"
-		% [full_ms - tree_ms, (full_ms - tree_ms) * 1000.0 / per,
-			tree_ms - clips_ms, (tree_ms - clips_ms) * 1000.0 / per])
-	print("PROBE body chain: the rest of the body's frame %.3f ms (%.1f us a body)"
-		% [clips_ms - none_ms, (clips_ms - none_ms) * 1000.0 / per])
+	print("PROBE body: full %.3f ms, frame pass off %.3f ms, nothing drawn %.3f ms"
+		% [full_ms, pass_ms, none_ms])
+	print("PROBE body: the frame pass %.3f ms (%.1f us a body)"
+		% [full_ms - pass_ms, (full_ms - pass_ms) * 1000.0 / per])
+	print("PROBE body: the crowd's draw %.3f ms (%.1f us a body)"
+		% [pass_ms - none_ms, (pass_ms - none_ms) * 1000.0 / per])
+	print("PROBE body: a body's frame %.3f ms (%.1f us a body) over %d bodies"
+		% [full_ms - none_ms, (full_ms - none_ms) * 1000.0 / per, BODY_COUNT])
 	quit(0)

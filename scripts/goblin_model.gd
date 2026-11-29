@@ -422,15 +422,64 @@ func _init_batch() -> void:
 		_speed_owner = _resolve_speed_owner()
 		_speed_owner_resolved = true
 		node.call("set_slot_owner", _batch_slot, _speed_owner)
-		# The body script's own tuning, handed over rather than copied into C++: the walk is
-		# four numbers and this body owns all four.
-		node.call("set_pose_rig", _pose_rig,
-			[TICK_RATE, MC_FULL_SWING_SPEED, SWING_EASE, MC_CYCLE_SECONDS], _chunk_manager)
+		# Every number the frame pass uses, handed over rather than copied into C++: the walk's
+		# four, the light's three, the neck's five, the two hand field names it reads the ids from
+		# and the feed's interval. The body script owns all of them.
+		node.call("set_pose_rig", _pose_rig, {
+			"tick_rate": TICK_RATE,
+			"full_swing_speed": MC_FULL_SWING_SPEED,
+			"swing_ease": SWING_EASE,
+			"cycle_seconds": MC_CYCLE_SECONDS,
+			"light_ease": LIGHT_EASE_TIME,
+			"light_refresh": LIGHT_REFRESH_SECONDS,
+			"light_snap": LIGHT_SNAP,
+			"head_yaw": HEAD_YAW_LIMIT,
+			"head_pitch": HEAD_PITCH_LIMIT,
+			"head_turn": HEAD_TURN_PER_TICK,
+			"head_step": HEAD_STEP_SECONDS,
+			"head_ease": HEAD_DRAW_EASE,
+			"off_field": HAND_FIELD_OFF,
+			"main_field": HAND_FIELD_MAIN,
+			"feed_seconds": HAND_FEED_SECONDS,
+		}, _chunk_manager)
 		# And with that, the frame is the batch's -- unless this build's extension predates the
 		# call, in which case the body keeps easing its light and advancing its clocks itself.
 		_native_frame = bool(node.call("frames_natively"))
+		if _native_frame:
+			# Nothing per frame is this body's any more: the pass has the clocks, the light, the
+			# neck, the stand-ins and the hand lights, and it calls `_process` back for the states
+			# that are not a per-frame fact (`_scripted_frame`).
+			#
+			# `_native_posed` is what the pass reads to know the frame is ITS to write, and it used
+			# to be set by `_process` every frame -- which is now off, so it is set here, once, or
+			# every body after the first frame is skipped silently (probe_goblin_drawcalls caught it:
+			# a leg that never turned and a light stuck at zero).
+			_native_posed = true
+			set_process(false)
+			_push_batch_hands()
 	for mi in _body_meshes:
 		mi.visible = false
+
+
+## Hand this body's stand-ins and its two hands' nodes to its batch (`_native_frame`'s pass needs
+## them every frame and none of them moves except when a hand changes): the pairs the frame copies
+## and the four nodes whose `item_light` and materials it owns.
+func _push_batch_hands() -> void:
+	if _batch_slot < 0 or _batch == null or not is_instance_valid(_batch):
+		return
+	var pairs: Array = []
+	for arm in _hand_mirrors:
+		var node := arm as Node3D
+		var mirror := _hand_mirrors[arm] as Node3D
+		if is_instance_valid(node) and is_instance_valid(mirror):
+			pairs.append(node)
+			pairs.append(mirror)
+	_batch.call("set_slot_mirrors", _batch_slot, pairs)
+	var off_item: Node = _offhand.get("item") if not _offhand.is_empty() else null
+	var off_material: Material = _offhand.get("material") if not _offhand.is_empty() else null
+	var main_item: Node = _main_hand_item.get("item") if not _main_hand_item.is_empty() else null
+	var main_material: Material = _main_hand_item.get("material") if not _main_hand_item.is_empty() else null
+	_batch.call("set_slot_hands", _batch_slot, off_item, off_material, main_item, main_material)
 
 
 ## The one batch node every goblin writes into, made on first use under the ROOT at identity:

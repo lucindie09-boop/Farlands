@@ -927,3 +927,26 @@ with bodies 419 us and the tick 494 us, so the throttle's saving is untouched; `
 the probe's own preconditions, not these changes: only 6 of 8 bodies parked, and only 1 of the 6
 dropped the 0.5 blocks its `fell_all == parked` clause wants. What the mode does show is the
 behaviour under test -- all 6 parked bodies woke within 0.30 s of their ground being removed.
+
+### 29. A shove always wakes the body, wherever it came from - done
+
+`apply_knockback` takes the punch's damage and shove at any range, but names the attacker `_enemy`
+only inside `AGGRO_RANGE` (16). `_enemy` is one of the four wake conditions and the parked
+throttle's bypass, so a hit from outside that range woke nothing -- and a parked body runs no sim
+step, so the shove it had just taken was a velocity nothing would ever integrate. It stood there
+with the knockback on it for as long as it stayed parked, which is forever in the frozen tier.
+`probe_goblin_swarm.gd -- --shove`'s third case parks a grounded body, moves the player past both
+`AGGRO_RANGE` and `SLEEP_FREEZE_RADIUS` (95 blocks), and hits it from that far point -- the shape
+the game's own call has, `apply_knockback(player.position)`. Past the freeze radius on purpose:
+inside it a parked body's glimpse window spends the shove on its own, so a run at 57 blocks moved
+2.34 on a window and hid the bug.
+
+Before: `dist=88.7 enemy=false shove=0.57 woke=false moved=0.00` -- the bug exactly, a shove on a
+body that does not move. The fix is at the one place a hit enters: once `_sim.shove` has landed, a
+parked body is woken there, with the same `SLEEP_WAKE_FOR` window a support break opens (so the
+shove has two seconds to be spent before the body may park again), and only the ANGER stays ranged.
+After: `dist=90.5 enemy=false shove=0.50 woke=true moved=1.07`. A resisted shove still wakes
+nothing: the wake sits after `_sim.shove` answers true, so a hit inside the hurt window is neither
+knockback, damage, nor a wake, as it was already neither of the first two. Cases A and B are
+unchanged -- six parked bodies punched one after another all woke and moved 0.94+, and the forced
+shove-then-park keeps `parked_with=0.57` and moves 2.45.

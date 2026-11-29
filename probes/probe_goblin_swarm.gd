@@ -1159,11 +1159,13 @@ class ShoveOnce extends Node:
 
 ## `-- --shove`: whether a hit survives parking now that `_set_asleep` clears the body's velocity.
 ##
-## Two cases, because they are different bugs. A: a parked body is hit from within the aggro range,
+## Three cases, because they are different bugs. A: a parked body is hit from within the aggro range,
 ## which is what a punch is. B: a body is hit on the very frame it is due to park, which is the frame
 ## the clearing runs on -- the shove is fired from a node at the far negative end of the physics
-## order so it is in place before the body decides. Both check that the body ends up awake and that
-## its velocity is the shove's rather than zero.
+## order so it is in place before the body decides. C: a parked body is hit from OUTSIDE
+## `AGGRO_RANGE`, where the anger is not taken -- a shove nobody names an enemy for, which used to
+## land on a parked body and sit there for the whole sleep. All three check that the body ends up
+## awake and that its velocity is the shove's rather than zero.
 func _run_shove() -> void:
 	var boot := await _boot_main()
 	if boot.is_empty():
@@ -1298,6 +1300,60 @@ func _run_shove() -> void:
 	print("PROBE shove B shove=%.2f parked_with=%.2f woke=%s moved=%.2f %s" % [
 		worst_speed, parked_with, str(woke_b), worst_moved,
 		"PASS" if (worst_speed > 0.1 and woke_b and worst_moved >= 0.3) else "FAIL"])
+	# --- C: a hit from beyond AGGRO_RANGE --------------------------------------
+	# The anger is ranged (`apply_knockback` takes the player as `_enemy` only inside `AGGRO_RANGE`);
+	# the WAKE must not be. A parked body runs no sim step, so a shove from out there is a velocity
+	# nothing integrates: it stands still with the knockback on it for as long as it stays parked.
+	# The player is moved out past the range AND past `SLEEP_FREEZE_RADIUS` (95 against 72), because
+	# inside the freeze radius a parked body still gets a glimpse window every 20 s and a window
+	# spends the shove -- out here there is none, so "parked with a shove on it" is for good. The hit
+	# is thrown from the player's own far position, the shape the game's call has.
+	var far_hit := _surface(cm, spot + Vector3(95.0, 0.0, 0.0))
+	var far_body: Node = null
+	for body in bodies:
+		if is_instance_valid(body) and body != worst \
+				and float(body.get("_health")) > 0.0:
+			far_body = body
+			break
+	if far_body == null:
+		far_body = bodies[0]
+	if far_hit != Vector3.INF and player.has_method("teleport_to"):
+		player.call("teleport_to", far_hit + Vector3(0.0, 0.5, 0.0))
+	await _seconds(0.4)
+	# Grounded first: a forced park on a body the support probe is about to find in the air is undone
+	# within half a second, and then the body that moves is one woken by its own fall, not by the hit.
+	var settled_c := 0.0
+	while settled_c < 6.0:
+		var sim_c: Object = far_body.get("_sim")
+		if sim_c != null and bool(sim_c.call("is_on_ground")):
+			break
+		await process_frame
+		settled_c += 0.016
+	far_body.set("_route", [])
+	far_body.set("_job", 0)
+	far_body.set("_enemy", null)
+	far_body.set("_sleep_window", 0.0)
+	far_body.call("_set_asleep", true)
+	var far_start: Vector3 = (far_body as Node3D).global_position
+	var far_gap: float = player.global_position.distance_to(far_start)
+	far_body.call("apply_knockback", player.global_position)
+	var far_shove := float((far_body.get("_sim") as Object).call("get_velocity").length())
+	var far_enemy: bool = far_body.get("_enemy") != null
+	# Twelve frames: the parked check is throttled to `SLEEP_CHECK_EVERY` (0.1 s), so a wake that is
+	# not this frame's is the next check's and no later. Sampled for longer and a body woken by its
+	# own business afterwards would read as this hit landing.
+	var woke_c := false
+	for i in 12:
+		await process_frame
+		if not bool(far_body.get("_asleep")):
+			woke_c = true
+			break
+	await _seconds(0.6)
+	var far_moved := (far_body as Node3D).global_position.distance_to(far_start)
+	print("PROBE shove C dist=%.1f enemy=%s shove=%.2f woke=%s moved=%.2f %s" % [
+		far_gap, str(far_enemy), far_shove, str(woke_c), far_moved,
+		"PASS" if (far_gap > 16.0 and far_gap > 72.0 and not far_enemy and far_shove > 0.1
+			and woke_c and far_moved >= 0.3) else "FAIL"])
 	quit(0)
 
 

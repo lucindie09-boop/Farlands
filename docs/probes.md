@@ -70,12 +70,16 @@ the set is a body it was never told about, and parked-with is the guard or the s
 than the push. It is what cleared the crowd of the 0.23 reading and pointed at the support window
 that was leaving `_asleep` set (docs/mob-plan.md item 28).
 
-`-- --shove` is the two cases a hit has to survive now that parking clears a body's velocity: a
-parked body punched at four blocks (six of them, one after another, all expected to wake and move),
-and a shove followed on the SAME frame by the park that would clear it, with the park forced so the
-ordering is certain rather than hoped for. `parked_with` in the second row is the number that
-matters -- at 0.00 the clearing ate the shove (docs/mob-plan.md item 28), at the shove's own speed
-the hit is safe.
+`-- --shove` is the three cases a hit has to survive now that parking clears a body's velocity: a
+parked body punched at four blocks (six of them, one after another, all expected to wake and move);
+a shove followed on the SAME frame by the park that would clear it, with the park forced so the
+ordering is certain rather than hoped for (`parked_with` in that row is the number that matters --
+at 0.00 the clearing ate the shove, at the shove's own speed the hit is safe); and a hit from
+outside `AGGRO_RANGE`, where the anger is not taken, thrown from 95 blocks -- also past
+`SLEEP_FREEZE_RADIUS`, because inside it a parked body's glimpse window would spend the shove on
+its own and hide the bug. That row prints the distance, whether an enemy was named, the shove, the
+wake and the distance moved; before the fix it read `shove=0.57 woke=false moved=0.00` -- a shove
+sitting on a body that stands still for good (docs/mob-plan.md item 29).
 
 `-- --head` prints one body's head state (asleep, the look flag and its hold, the body's yaw and the
 yaw it is turning to, and the head part's own pitch and yaw) on every change through the tiers

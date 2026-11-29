@@ -510,6 +510,25 @@ const LOOK_AT_MIN_TICKS := 20
 const LOOK_AT_MAX_TICKS := 40
 ## Where a player's eyes are above their feet, so a mob looks at the face and not the shoes.
 const PLAYER_EYE_HEIGHT := 1.62
+## A body with no route, no plan in flight, nobody to fight, standing on the ground and with no
+## player within this many blocks runs NOTHING: no 20 Hz decision layer and no sim step, until one
+## of those changes or it is hurt. The radius is 40 rather than the reference's 32 because this
+## body's own follow range is 35 -- sleep has to begin outside the range it can notice a player in,
+## or a sleeper only stands awake under another name.
+const SLEEP_RADIUS := 40.0
+## A parked body is woken for a full-rate window every SLEEP_WAKE_EVERY seconds and kept awake for
+## SLEEP_WAKE_FOR, at most `MobCrowd.WAKE_SLOTS_PER_FRAME` bodies on any one frame: the reference's
+## `wake-up-inactive` window (100 ticks every 400 for monsters, 8 a tick), which is what keeps a
+## distant crowd alive in glimpses instead of standing frozen, and what keeps its own wakeups from
+## arriving together. Measured against parking them outright at a hundred bodies: 0.43 against
+## 0.35 ms of physics, ~4 us a body for the motion.
+const SLEEP_WAKE_EVERY := 20.0
+const SLEEP_WAKE_FOR := 5.0
+## How often a PARKED body re-reads the block under its feet. A body that is not stepped is not
+## collided, so nothing would otherwise tell it the ground left: this is the one world query it
+## makes, two a second, staggered across the crowd. It turns a hang until the next window (up to
+## 20 s) into a half-second one, for far less than keeping the sim step (~5.5 us a body).
+const SLEEP_SUPPORT_EVERY := 0.5
 ## While it WALKS the head is tilted down by this much: 22.5 degrees. It is stated as the
 ## angle and turned into a point (WALK_LOOK_DISTANCE blocks ahead, that far below the
 ## horizontal), so the tilt is what is being set and the distance cannot change it.
@@ -581,6 +600,16 @@ var _chunk_manager: Node = null
 ## The scene's crowd node (`scripts/mob_crowd.gd`): it solves every registered body's mutual push
 ## in one call per tick, instead of each goblin walking the whole group and comparing itself.
 var _crowd: Node = null
+## How long this body has been parked and what is left of its wake window, in seconds of physics.
+var _sleep_seconds := 0.0
+var _sleep_window := 0.0
+## Seconds until a parked body next looks for the ground under it; staggered when it parks.
+var _sleep_support := 0.0
+## Parked now, reported to the crowd so the debug screen can count it (`MobCrowd.note_asleep`).
+var _asleep := false
+## The player, resolved once and again only when it goes away: the sleep test runs every frame for
+## every body, and `_player()` is a node lookup.
+var _sleep_player_node: Node3D = null
 var _last_ticks := 0
 
 # The body's position at the last two PHYSICS frames, so a rendered frame can be
@@ -797,11 +826,134 @@ func _exit_tree() -> void:
 	if _crowd != null and is_instance_valid(_crowd) and _sim != null \
 			and _crowd.has_method("unregister"):
 		_crowd.call("unregister", _sim)
+	_set_asleep(false)
+
+
+## True when this frame belongs to the sleep policy and the body's own frame must not run.
+##
+## The wake conditions are the four events that mean the world changed for a body with nothing to
+## do: a route, a plan in flight, an enemy, or a player inside `SLEEP_RADIUS`. `_job` is not an
+## afterthought -- a plan in flight is claimed in `_steer`, which a parked body does not run, so a
+## body that asked for a route and then parked would wait for it for ever. Damage is drained while
+## parked for the reason the queue exists at all: a hit is how a sleeping body wakes.
+func _sleep_frame(delta: float) -> bool:
+	if not _sleep_parked():
+		_set_asleep(false)
+		_sleep_seconds = 0.0
+		_sleep_window = 0.0
+		return false
+	_sleep_seconds += delta
+	if _sleep_window > 0.0:
+		_sleep_window -= delta
+		return false
+	if _sleep_seconds < SLEEP_WAKE_EVERY or not _sleep_wake_slot():
+		_drain_parked_damage()
+		_set_asleep(true)
+		if _sleep_support_pass(delta):
+			# The ground went out from under it: open this body's window NOW rather than waiting for
+			# the next one, so its sim resolves the fall on the very next frame.
+			_sleep_window = SLEEP_WAKE_FOR
+		# The pose is still drawn every frame; holding its two ends together is what keeps a parked
+		# body from interpolating towards a position it never reaches.
+		_drawn_prev = _drawn_cur
+		return true
+	_sleep_seconds = 0.0
+	_sleep_window = SLEEP_WAKE_FOR
+	_set_asleep(false)
+	return false
+
+
+## Whether the body may be parked at all: nothing to do, on the ground (a body parked in the air
+## would hang there until its next window), and nobody near. No player at all means nothing sleeps,
+## because the distance is the only thing that could ever wake it again.
+func _sleep_parked() -> bool:
+	if not _route.is_empty() or int(_job) != 0 or _enemy != null:
+		return false
+	var who := _sleep_player()
+	if who == null or not bool(_sim.is_on_ground()):
+		return false
+	return global_position.distance_squared_to(who.global_position) > SLEEP_RADIUS * SLEEP_RADIUS
+
+
+func _sleep_player() -> Node3D:
+	if _sleep_player_node != null and is_instance_valid(_sleep_player_node):
+		return _sleep_player_node
+	_sleep_player_node = _polled_player()
+	return _sleep_player_node
+
+
+## A parked body still has to notice the ground leaving. Every `SLEEP_SUPPORT_EVERY` it asks the
+## collision resolver whether the block under its feet is still solid -- `MobBody.is_solid_at`,
+## the predicate the step's own collision uses, so a liquid is not support -- and answers true when
+## it is not, which opens the body's wake window at once. This is the ONLY world query a parked
+## body makes: two a second, staggered when it parks, against the ~5.5 us a frame that keeping the
+## sim step for gravity would cost.
+func _sleep_support_pass(delta: float) -> bool:
+	_sleep_support -= delta
+	if _sleep_support > 0.0:
+		return false
+	_sleep_support = SLEEP_SUPPORT_EVERY
+	var feet: Vector3 = _sim.get_tick_position()
+	return not bool(_sim.is_solid_at(floori(feet.x), floori(feet.y) - 1, floori(feet.z)))
+
+
+## The player, from the crowd's per-frame poll when there is one: the lookup is per TICK for every
+## body otherwise, and it is the same node for all of them (`MobCrowd.poll_tick`).
+func _polled_player() -> Node3D:
+	if _crowd != null and is_instance_valid(_crowd) and _crowd.has_method("poll_tick"):
+		var who = _crowd.get("poll_player")
+		if who is Node3D and is_instance_valid(who):
+			return who
+	return _player()
+
+
+## The player's eyes, from the same poll -- its own aim origin, so a crouching player is looked at
+## where the eyes actually are rather than at a height constant.
+func _polled_eyes(player: Node3D) -> Vector3:
+	if _crowd != null and is_instance_valid(_crowd) and _crowd.has_method("poll_tick"):
+		var eyes = _crowd.get("poll_eyes")
+		if eyes is Vector3 and eyes != Vector3.ZERO:
+			return eyes
+	return player.global_position + Vector3(0.0, PLAYER_EYE_HEIGHT, 0.0)
+
+
+## The one thing a parked body still drains. `_take_hurt` is what makes a hit mean something, and
+## it is also what puts the attacker in `_enemy`, which wakes the body on the next frame.
+func _drain_parked_damage() -> void:
+	if _sim == null:
+		return
+	var hurt: float = float(_sim.consume_damage())
+	if hurt > 0.0:
+		_take_hurt(hurt)
+
+
+func _sleep_wake_slot() -> bool:
+	if _crowd != null and is_instance_valid(_crowd) and _crowd.has_method("take_wake_slot"):
+		return bool(_crowd.call("take_wake_slot"))
+	return true
+
+
+func _set_asleep(on: bool) -> void:
+	if on == _asleep:
+		return
+	_asleep = on
+	if on:
+		# Staggered: a parked crowd must not all probe the ground on the same frame.
+		_sleep_support = randf() * SLEEP_SUPPORT_EVERY
+	if _crowd != null and is_instance_valid(_crowd) and _crowd.has_method("note_asleep"):
+		_crowd.call("note_asleep", on)
 
 
 func _physics_process(delta: float) -> void:
 	if _sim == null:
 		return
+	if _sleep_frame(delta):
+		return
+	# The crowd resolves the player, its eye point and the dropped-items node ONCE for every body
+	# this frame (`MobCrowd.poll_tick`); this body only asks it to. A parked body never gets here and
+	# does not need to: its only shared input is where the player is, which it holds.
+	if _crowd != null and is_instance_valid(_crowd) and _crowd.has_method("poll_tick"):
+		_crowd.call("poll_tick")
 	# Timers move in the sim's own 20 Hz ticks, not in frames: a frame is whatever the
 	# machine renders at, and 50 ticks of "stuck" has to mean the same second wherever.
 	var now := int(_sim.get_tick_count())
@@ -1557,6 +1709,12 @@ func _drop_one(id: int, at: Vector3) -> bool:
 ## goblin asks it for, and a stub world has none -- which is what leaves a body with nothing
 ## to loot standing there.
 func _dropped_items() -> Node:
+	# From the crowd's poll when there is one: this is asked four times a second by every standing
+	# body (`_start_loot`), and the node is the same one for all of them.
+	if _crowd != null and is_instance_valid(_crowd) and _crowd.has_method("poll_tick"):
+		var piles = _crowd.get("poll_items")
+		if piles is Node and is_instance_valid(piles):
+			return piles
 	return get_node_or_null(NodePath("/root/Main/DroppedItems"))
 
 
@@ -1586,11 +1744,11 @@ func _pick_look() -> void:
 ## it. Nothing about it is a check for sight -- the goal's own test is distance, and a goblin
 ## that cannot see through a wall still turns its head to it, which is what the game's mobs do.
 func _update_gaze(ticks: int) -> void:
-	var player := _player()
+	var player := _polled_player()
 	if player == null:
 		_gazing = false
 		return
-	var eyes: Vector3 = player.global_position + Vector3(0.0, PLAYER_EYE_HEIGHT, 0.0)
+	var eyes: Vector3 = _polled_eyes(player)
 	var feet: Vector3 = _sim.get_tick_position()
 	if _gazing:
 		_gaze_ticks -= ticks

@@ -137,6 +137,8 @@ var _batch: Node = null
 # The crowd's frame cost, diffed off the batch's own clock the way the CPU row is diffed off the
 # controller's: two readings and the frames between them.
 var _crowd_line := "Crowd time: -"
+## The crowd node, for the sleep policy's own count (`mob_crowd.gd`'s `asleep_count`).
+var _mob_crowd: Node = null
 var _crowd_total_us := 0
 var _crowd_count := 0
 var _crowd_seeded := false
@@ -454,6 +456,7 @@ func _refresh() -> void:
 		_cpu_time_line,
 		_crowd_line,
 		_physics_line,
+		_asleep_line(),
 		_gpu_time_line,
 		_usage_line("CPU", "get_cpu_usage"),
 		_usage_line("GPU", "get_gpu_usage"),
@@ -593,6 +596,31 @@ func _mobs_line() -> String:
 	if _resolve_batch() == null:
 		return "Mobs: -"
 	return "Mobs: %d" % int(_batch.call("used_slots"))
+
+
+## How many goblins the sleep policy has parked right now, against the crowd the batch is drawing
+## -- a parked goblin is still drawn and still counted by `Mobs`, it just is not thinking, so the
+## pair reads `Asleep: 37 / 100`. The count comes from the crowd's own counter (`note_asleep`),
+## because the bodies report their own transitions and a walk of the group at readout rate would be
+## the row measuring the screen.
+func _asleep_line() -> String:
+	var crowd := _resolve_mob_crowd()
+	if crowd == null:
+		return "Asleep: -"
+	var parked := int(crowd.get("asleep_count"))
+	if _resolve_batch() == null:
+		return "Asleep: %d" % parked
+	return "Asleep: %d / %d" % [parked, int(_batch.call("used_slots"))]
+
+
+## The crowd node, under the root and so not necessarily present at `_ready` (a world reload makes
+## a new one): resolved again when the reference goes stale, and null for a world with no crowd.
+func _resolve_mob_crowd() -> Node:
+	if _mob_crowd != null and is_instance_valid(_mob_crowd):
+		return _mob_crowd
+	var tree := get_tree()
+	_mob_crowd = tree.root.get_node_or_null("Main/MobCrowd") if tree != null else null
+	return _mob_crowd
 
 
 ## The batch node, made on the first body's registration and living under the root, so it may not

@@ -583,3 +583,78 @@ The one C++ change is the tool query (`BlockTextures.is_item_tool`, the registry
 a decremented pile that keeps the old body is drawn and solved as the size it no longer is.
 `probes/probe_goblin_loot_run.gd` pins the state machine and `probes/probe_entity_light.gd` the
 second hand's light; `docs/gui-notes.md` holds the holder and the pose.
+
+### 17. Sleeping a crowd - done
+
+A goblin with no route, no plan in flight, nobody to fight, standing on the ground and with no
+player within `SLEEP_RADIUS` (40) runs neither its 20 Hz decision layer nor its sim step. The
+radius is 40 and not the reference's 32 because a goblin's own follow range is 35: sleep has to
+begin outside the range it can notice a player in, or a sleeper would only stand awake under
+another name. A parked body is woken for a full-rate window every `SLEEP_WAKE_EVERY` (20 s) for
+`SLEEP_WAKE_FOR` (5 s), capped at `MobCrowd.WAKE_SLOTS_PER_FRAME` (8) bodies on any one frame:
+Paper's `wake-up-inactive` (100 ticks every 400 for monsters, 8 a tick), which is what keeps a
+distant crowd moving in glimpses instead of standing frozen. The wake conditions are a route, a
+plan in flight (`_job`), an enemy, a player inside the radius, and damage -- the last drained
+while parked, because `_take_hurt` is both what makes a hit mean something and what puts the
+attacker in `_enemy`.
+
+The numbers are the probe's, and its `mc window 40` arm is the same policy: at 100 bodies parked
+64 blocks off, 0.43 ms of physics for the window against 0.35 for parking them outright and 1.34
+for the awake crowd -- 11-15 us a body, 75-80% of the physics frame. Two of the reference's
+numbers are deliberately not ported: its 128-block despawn distance buys nothing here (measured at
+baseline, because everything that far is already parked) and its one-tick-a-second rate buys
+nothing either (0-12%, unexplained and not claimed).
+
+The traps, each paid for in the probe: `_job` must be part of the awake test, because a plan in
+flight is claimed in `_steer` and a parked body never runs it; a body parks only standing, or one
+caught mid-fall would hang in the air until its next window; the player node is cached and
+re-resolved when it goes away, because the distance test runs every frame for every body; and the
+asleep count is a counter the bodies report (`MobCrowd.note_asleep`) rather than a walk of the
+group. F3's `Asleep: N / M` reads it against the bodies the batch is drawing, so a crowd's
+physics can be seen to be paying for nothing rather than argued about.
+`probes/probe_goblin_swarm.gd` carries `--game-sleep`, which checks this path on the game's own
+code (`asleep_n`, `crowd_asleep`, and the wake row), while its other arms disable the policy
+(`no_game_sleep`) because they price the awake body.
+
+### 18. The shared per-tick poll - done
+
+Every goblin resolved the player (`current_scene.get_node_or_null("Player")`) and the dropped-items
+node (`/root/Main/DroppedItems`, four times a second through `_start_loot`) itself, per tick.
+`MobCrowd.poll_tick()` resolves them once per physics frame for the whole crowd -- the shape
+`push_tick` already had, first caller wins and the rest of the frame is a no-op -- and the bodies
+read `poll_player`, `poll_eyes` (the player's own `get_aim_origin`, so a crouching player is looked
+at where the eyes are) and `poll_items`. Measured with `probes/probe_goblin_swarm.gd`'s
+`shared poll` arm at 100 and 189 bodies: 6-9% of the physics frame, ~1-2 us a body, and nothing
+visible -- the distance a body measures is still from its own feet, which is the part a shared
+pass cannot take.
+
+It is deliberately small, and the arms say why: `gaze off` deletes the watch for 18%, which is not
+a trade, caching the player node alone measured nil, and demoting the layer's cadence (10 Hz
+ticks, 5 Hz decisions, Paper's 1 Hz) measured flat-to-worse. The layer's cost is per-body WORK,
+not per-body lookups, so the hoist can only reach the slice that is shared. The one check that it
+is live rather than silently dead: the probe prints `poll_gap`, the distance from the player's feet
+to the crowd's cached eye point, which reads 1.62 while the crowd is parked and while it wakes.
+A parked body does not even ask -- its only shared input is the player's node, which it holds.
+
+### 19. The parked body's ground check - done
+
+A body nobody steps is not collided either, so when the block under a parked goblin is mined out it
+used to hang in the air until its next wake window -- up to twenty seconds. It now re-reads the
+block under its feet every `SLEEP_SUPPORT_EVERY` (0.5 s), through `MobBody.is_solid_at`, which is
+the same predicate its own collision uses (a liquid is not support), and opens its wake window
+straight away if that answer is no. The read is staggered when the body parks, so a parked crowd
+does not all probe on one frame, and it is the ONLY world query a parked body makes: one call every
+half second, against the ~5.5 us a frame that keeping the sim step alive for gravity would cost.
+
+Checked with `probes/probe_goblin_swarm.gd -- --support`, which parks a crowd of 12 out of range,
+digs the 3x3 at each body's own level out from under it, and then measures: 12 parked, 12 woken,
+first wake 0.04 s, last wake 0.58 s, `landed=12` after 0.94 s, `fell=3.00` -- every body woke,
+fell and landed, and 11 of the 12 were parked again by the time it was measured, which is the
+policy working as intended rather than a body that stayed awake. Two harmless traps this mode had
+to get past: a single removed block leaves a 0.6-wide body standing on its neighbours' blocks (so
+the hole is 3x3), and a body only parks after `SLEEP_WAKE_EVERY` (20 s) of nothing to do (so the
+mode waits for the whole crowd instead of for a fixed time).
+
+The negative control is the same run with each body's probe pushed to 3600 s:
+`-- --support --no-support` reads `still_parked=12`, so what wakes them in the positive run is the
+support check and not some other side effect of the removal.

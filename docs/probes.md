@@ -16,6 +16,21 @@ If a fresh clone reports those paths as missing, they simply have not been added
 git add probes/*.gd probes/*.sh probes/*.tscn probes/*.gdshader
 ```
 
+## `probe_goblin_swarm.gd -- --support`
+
+Parks a crowd out of the player's range (parking needs 20 s of nothing to do, so it waits for the
+whole crowd rather than for a clock), removes the 3x3 of blocks at each body's own level, and then
+times how long each body takes to notice, wake, fall and land:
+
+```
+PROBE support n=12 parked=12 removed=81 woke=12 first_wake=0.04s last_wake=0.58s landed=12 after=0.94s fell=3.00 fell_all=12 reparked=11 PASS
+```
+
+`-- --support --no-support` is its control: the same removal with each body's support probe pushed
+out to 3600 s, which is the crowd as it was before the check existed. It reads
+`PROBE support-off n=12 parked=12 removed=69 still_parked=12 PASS`, i.e. every body hangs over the
+hole, so the positive run is measuring the check and nothing else.
+
 ## The three runners
 
 | Runner | Use it for |

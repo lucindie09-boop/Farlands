@@ -22,12 +22,15 @@ extends SceneTree
 ##           square: every answer is invalidated before it is walked, so chases re-plan.
 ##   wander  the crowd as a SESSION has it: nothing pinned, so every body strolls, looks and asks
 ##           for its own plans. This is the row a player's "100 goblins" is measured against.
-##   baseline / steer off / ticks off / pos off  the body's own physics frame taken apart on ONE
-##           crowd in ONE state. Every window is the `sim` state (standing, idle pinned, no route),
-##           so the sim, the collision and the crowd's push are identical in all four and the only
-##           difference is which piece is removed: the decision layer (`_steer` -- collision probes,
-##           route bookkeeping, hops), the 20 Hz tick layer (`_advance_ticks` -- crowd push, gaze,
-##           enemy, loot) or the frame's position write. The set repeats twice on the same bodies,
+##   baseline / steer off / ticks off / pos off / step on tick  the body's own physics frame taken
+##           apart on ONE crowd in ONE state. Every window is the `sim` state (standing, idle
+##           pinned, no route), so the sim, the collision and the crowd's push are identical in all
+##           of them and the only difference is what changes: the decision layer (`_steer` --
+##           collision probes, route bookkeeping, hops) removed, the 20 Hz tick layer
+##           (`_advance_ticks` -- crowd push, gaze, enemy, loot) removed, the frame's position
+##           write removed, or the sim step CALLED once per tick with the elapsed time instead of
+##           once per physics frame (same ticks, a third of the calls: what that isolates is the
+##           call, not the work). The set repeats twice on the same bodies,
 ##           so age and position cannot drift onto one side; `baseline` reads the body exactly as
 ##           the game runs it and is the row the others are subtracted from. The switches are a
 ##           subclass of `goblin.gd` built here rather than flags inside it, so no gameplay file
@@ -52,6 +55,10 @@ extends SceneTree
 ## or, without touching the saved world (this probe writes none):
 ##
 ##   "$GODOT" --path . --script res://probes/probe_goblin_swarm.gd
+##
+## `-- --arms` skips the six scenarios and runs only the two windows that price the 20 Hz layer
+## (`baseline` and `ticks off`), on every count given: the difference at 25 against the difference
+## at 200 is the curve that says whether that layer is shared work or per-body work.
 
 const GOBLIN_SCRIPT := "res://scripts/goblin.gd"
 const MODEL_SCRIPT := "res://scripts/goblin_model.gd"
@@ -78,6 +85,17 @@ const CROWD_DISTANCE := 12.0
 ## look about and ask for strolls, and that is measurably dearer than the standing crowd this probe
 ## used to report (`docs/mob-plan.md` item 7).
 const SCENARIOS := ["render", "sim", "paths", "chase", "moving chase", "wander"]
+## `-- --arms`: the two windows that price the 20 Hz tick layer, and nothing else. Run them across
+## counts and the layer's cost per N is baseline minus `ticks off`; a cost that is SHARED across the
+## crowd is flat in the bodies it serves, and one that is per-body is proportional to them.
+const LAYER_ARMS := [
+	[BASELINE, {}],
+	[TICKS_OFF, {"skip_ticks": true}],
+	[MC_FREEZE, {"sleep_when_idle": true, "sleep_radius": MC_RANGE}],
+	[MC_1HZ, {"sleep_when_idle": true, "sleep_radius": MC_RANGE, "sleep_policy": 1}],
+	[MC_WINDOW, {"sleep_when_idle": true, "sleep_radius": MC_RANGE, "sleep_policy": 2}],
+	[MC_128, {"sleep_when_idle": true, "sleep_radius": 128.0}],
+]
 ## The arms run on their own crowd (see the header), each with one flag set and the rest clear, so
 ## the first is the body as the game runs it and every other is one thing removed from it. The
 ## pairs alternate, so one noisy window cannot decide it.
@@ -85,16 +103,88 @@ const BASELINE := "baseline"
 const STEER_OFF := "steer off"
 const TICKS_OFF := "ticks off"
 const POSITION_OFF := "pos off"
+const STEP_ON_TICK := "step on tick"
+const STEP_OFF := "step off"
+## A goblin with no route and no enemy ticks its layer and its sim at 10 Hz instead of 20, with the
+## time it was owed: the same ticks, half the calls. Close or busy goblins are untouched.
+const IDLE_10HZ := "idle 10 hz"
+## A goblin with no route, no plan in flight, nobody to fight and the player not near runs NOTHING:
+## no tick layer and no sim step until one of those changes or it is hurt. The only thing that still
+## runs is the damage drain, because a hit from behind is exactly how a sleeping body has to wake.
+const SLEEP := "sleep"
+## Where the decision layer's 5 us a tick goes, one piece at a time: the player poll (a node lookup
+## and a distance PER BODY PER TICK), the item scan (every fifth tick), and the plan expiry. The
+## three rolls the layer does are chances per tick and cost nothing; the polling around them is
+## what the arms price.
+const GAZE_OFF := "gaze off"
+const LOOT_OFF := "loot off"
+const PLAN_OFF := "plan off"
+## The shared per-tick poll, in the shape `MobCrowd::push_tick` already has: the FIRST body to hit a
+## tick resolves what is near ONCE for the set -- the player node, the player's eye point, the
+## dropped-items node -- and every other body reads that. Each body stops asking `_player()`
+## (`current_scene.get_node_or_null("Player")`), recomputing the eye, and `_dropped_items()`
+## (`get_node_or_null("/root/Main/DroppedItems")`, four times a second through `_start_loot`).
+const SHARED_POLL := "shared poll"
+## The focused set for the poll: what it must beat (baseline), what the layer costs whole
+## (`ticks off`), and the piece it replaces (`gaze off`).
+const POLL_ARMS := [
+	[BASELINE, {}],
+	[TICKS_OFF, {"skip_ticks": true}],
+	[SHARED_POLL, {"use_poll": true}],
+	[GAZE_OFF, {"skip_gaze": true}],
+]
+## The Minecraft numbers, as the policies vanilla and Paper actually run them. Vanilla has no sleep
+## state at all: a mob's inactivity counter passes 100 ticks and it stops walking randomly, and its
+## counter resets only on a player within 32 blocks or on damage; the tick is only skipped by the
+## simulation distance, and the body is DELETED at 128 blocks. Paper's activation range is the real
+## sleep: 32 blocks for monsters full rate, `1 tick per second` outside it, plus a wake window of 100
+## ticks every 400 to keep a distant crowd alive, at most 8 bodies woken per tick. The radius is 40
+## and not 32 here because a goblin's follow range is 35: a sleeper inside its own aggro range would
+## simply never notice the player, so sleep has to begin outside it.
+const MC_RANGE := 40.0
+## Sleep and run nothing at all outside the radius.
+const MC_FREEZE := "mc freeze 40"
+## Paper's reduced rate: outside the radius the body is handed one tick a second, so it moves at a
+## twentieth of speed instead of not at all.
+const MC_1HZ := "mc 1hz 40"
+## Paper's `wake-up-inactive`: parked, then a full-rate window of 100 ticks every 400, eight bodies a
+## tick at most, so the crowd is alive in glimpses instead of motionless.
+const MC_WINDOW := "mc window 40"
+## Vanilla's 128-block despawn distance used as the sleep radius: nothing this side of one and a
+## half chunks parks, which is what the despawn rule alone buys a crowd standing 64 blocks off.
+const MC_128 := "mc 128"
+## The crowd's own count, which is what the debug screen's `Asleep` row reads: a disagreement
+## between it and `asleep_n` would be a counter drifting from the bodies.
+func _crowd_asleep() -> String:
+	if root == null:
+		return "-"
+	var crowd: Node = root.get_node_or_null("Main/MobCrowd")
+	if crowd == null:
+		return "-"
+	return str(crowd.get("asleep_count"))
+
+
 ## How many rounds of the whole set. Two, so every arm is read against the baseline twice.
 const SWITCH_ROUNDS := 2
-## One removal per arm, in the order they are run: nothing, the decision layer, the tick layer, the
-## position write. `baseline` is the body as the game runs it -- if the copy of `_physics_process`
-## this instrument carries has drifted from `goblin.gd`, this row disagrees with `sim` and says so.
+## One change per arm, in the order they are run: nothing, the decision layer removed, the tick
+## layer removed, the position write removed, the sim step CALLED ONCE PER TICK instead of once per
+## physics frame (same total time, same ticks, a third of the calls), and the sim step removed
+## altogether (with the 20 Hz layer still driven at its own cadence, so the pair prices
+## `PlayerSim`'s tick work and nothing else). `baseline` is the body as
+## the game runs it -- if the copy of `_physics_process` this instrument carries has drifted from
+## `goblin.gd`, this row disagrees with `sim` and says so.
 const SWITCHES := [
 	[BASELINE, {}],
 	[STEER_OFF, {"skip_steer": true}],
 	[TICKS_OFF, {"skip_ticks": true}],
 	[POSITION_OFF, {"skip_position": true}],
+	[STEP_ON_TICK, {"pump_on_tick": true}],
+	[STEP_OFF, {"skip_step": true}],
+	[SLEEP, {"sleep_when_idle": true}],
+	[GAZE_OFF, {"skip_gaze": true}],
+	[LOOT_OFF, {"skip_loot": true}],
+	[PLAN_OFF, {"skip_plan": true}],
+	[SHARED_POLL, {"use_poll": true}],
 ]
 ## The largest height difference from the crowd's own centre a stand may have: a body on the far
 ## side of a slope is a different experiment.
@@ -113,6 +203,27 @@ var ok := true
 ## window, which proves the probe and its four scenarios before paying for the whole table.
 var counts: Array = COUNTS
 var window := WINDOW_SECONDS
+## `-- --arms`: only the two windows that price the 20 Hz layer (see LAYER_ARMS).
+var arms_only := false
+## How far from the player the crowd is put. Overridden by `-- --dist=64`, which the Minecraft arms
+## need: a 40-block sleep radius cannot park a crowd standing 12 blocks away.
+var crowd_distance := CROWD_DISTANCE
+## `-- --switch-arms`: the full SWITCHES list without the six scenarios, so one diagnostic set can
+## be run on its own. `--arms` is the Minecraft set.
+var switch_only := false
+## `-- --poll-arms`: the shared-poll set on its own (see POLL_ARMS).
+var poll_only := false
+## `-- --game-sleep`: leave `goblin.gd`'s own sleep policy ON for the arm crowd (the arms
+## otherwise disable it, because they price the awake body). Used to check the GAME's wake
+## path with `_wake_check`'s teleport, not to price anything.
+var game_sleep := false
+## `-- --support`: a parked crowd whose floor is taken away, to check that a body nobody is
+## stepping notices on its own support probe (`goblin.gd`'s `SLEEP_SUPPORT_EVERY`) instead of
+## hanging until its next 20 s wake window.
+var support_only := false
+## `-- --no-support`: the same removal with each parked body's support probe pushed out of reach,
+## which is what the crowd did before the probe existed -- the negative control for `--support`.
+var no_support := false
 
 
 func _initialize() -> void:
@@ -130,6 +241,26 @@ func _initialize() -> void:
 			counts.append(int(arg.trim_prefix("--n=")))
 		elif arg.begins_with("--window="):
 			window = float(arg.trim_prefix("--window="))
+		elif arg.begins_with("--dist="):
+			crowd_distance = float(arg.trim_prefix("--dist="))
+		elif arg == "--arms":
+			arms_only = true
+		elif arg == "--switch-arms":
+			switch_only = true
+			arms_only = true
+		elif arg == "--game-sleep":
+			game_sleep = true
+		elif arg == "--poll-arms":
+			poll_only = true
+			arms_only = true
+		elif arg == "--support":
+			support_only = true
+		elif arg == "--no-support":
+			support_only = true
+			no_support = true
+	if support_only:
+		_run_support()
+		return
 	_run()
 
 
@@ -310,11 +441,29 @@ func _measure(cm: Node, bodies: Array[Node3D], player: Node3D, scenario: String,
 		var paths: Dictionary = {}
 		if cm.has_method("get_path_stats"):
 			paths = cm.call("get_path_stats")
+		var poll_gap := -1.0
+		if root != null:
+			var crowd_node: Node = root.get_node_or_null("Main/MobCrowd")
+			if crowd_node != null and player != null:
+				var eyes_now = crowd_node.get("poll_eyes")
+				if eyes_now is Vector3 and eyes_now != Vector3.ZERO:
+					poll_gap = player.global_position.distance_to(eyes_now)
+		var parked_n := 0
+		for parked_body in bodies:
+			if parked_body.get("_asleep") == true:
+				parked_n += 1
 		print("PROBE state n=%-3d %-12s sim=%s enemy=%s angry=%d job=%d route=%d wait=%d "
 			% [bodies.size(), scenario, str(sample.get("_sim") != null),
 				str(sample.get("_enemy") != null), angry, int(sample.get("_job")),
 				sample.get("_route").size(), int(sample.get("_chase_wait_ticks"))]
-			+ "ticks=%d paths=%s" % [int(sample.get("_last_ticks")), str(paths)])
+			+ "ticks=%d paths=%s asleep=%s asleep_n=%d/%d crowd_asleep=%s poll_gap=%.2f dist=%.1f park=%s pump=%s pol=%s pump_us(adv/steer/step)=%s/%s/%s"
+			% [int(sample.get("_last_ticks")), str(paths), str(sample.get("_asleep")),
+				parked_n, bodies.size(), _crowd_asleep(), poll_gap,
+				sample.global_position.distance_to(player.global_position),
+				str(sample.get("sleep_parks")),
+				str(sample.get("sleep_pumps")), str(sample.get("sleep_policy")),
+				str(sample.get("pump_adv_us")), str(sample.get("pump_steer_us")),
+				str(sample.get("pump_step_us"))])
 
 
 ## A goblin whose three expensive halves can each be switched off from the probe: the decision
@@ -340,9 +489,111 @@ func _switchable_script(base: Script) -> Script:
 	derived.source_code = ("extends \"%s\"\n\n" % base.resource_path
 		+ "var skip_steer := false\n"
 		+ "var skip_ticks := false\n"
-		+ "var skip_position := false\n\n"
+		+ "var skip_position := false\n"
+		+ "var pump_on_tick := false\n"
+		+ "var skip_step := false\n"
+		+ "var idle_10hz := false\n"
+		+ "var sleep_when_idle := false\n"
+		+ "var sleep_radius := 6.0\n"
+		+ "var sleep_policy := 0\n"
+		+ "var sleep_total := 0.0\n"
+		+ "var sleep_window := 0.0\n"
+		+ "var skip_gaze := false\n"
+		+ "var skip_loot := false\n"
+		+ "var skip_plan := false\n"
+		# The arms price the AWAKE body's decision layer, so the game's own sleep policy
+		# (40 blocks, `goblin.gd`'s `_sleep_frame`) is off for them: a 40-block policy would
+		# park the crowd at the 64-block distance the Minecraft arms run at and every arm
+		# would then be measuring sleep.
+		+ "var no_game_sleep := true\n"
+		+ "var use_poll := false\n"
+		+ "var probe_poll: Dictionary = {}\n"
+		+ "var sleep_parks := 0\n"
+		+ "var sleep_pumps := 0\n"
+		+ "var pump_adv_us := 0\n"
+		+ "var pump_steer_us := 0\n"
+		+ "var pump_step_us := 0\n"
+		+ "var probe_gate: Dictionary = {}\n"
+		+ "var probe_player: Node3D = null\n"
+		+ "var fed_total := 0.0\n"
+		+ "var pumps := 0\n"
+		+ "var layer_ticks := 0\n\n"
 		+ "func _physics_process(delta: float) -> void:\n"
 		+ "\tif _sim == null:\n\t\treturn\n"
+		+ "\tif not no_game_sleep and _sleep_frame(delta):\n\t\treturn\n"
+		+ "\tif use_poll:\n\t\t_poll_refresh()\n"
+		# Sleep, in the three shapes the policy can take (see MC_FREEZE/1HZ/WINDOW). `_job` is part of
+		# the awake test and not an afterthought -- a plan in flight is claimed in `_steer`, which a
+		# sleeping body does not run, so a body that asked for a route and then slept would wait for
+		# it forever.
+		+ "\tif _sleep_pass(delta):\n\t\treturn\n"
+		# The demoted cadence: a body with no route and nobody to fight decides and steps at 10 Hz,
+		# handed exactly the time it is owed, so the sim runs the same ticks from half the calls.
+		# A body that is close or busy falls through to the body's own frame unchanged. The deficit
+		# is `fed_total - pumps * 0.05` -- the time the sim's own accumulator is holding -- because
+		# feeding the raw accumulated delta would run an extra tick per pump (see the notes on the
+		# `step on tick` arm).
+		+ "\tif idle_10hz and _route.is_empty() and _enemy == null:\n"
+		+ "\t\tfed_total += delta\n"
+		+ "\t\tvar owed := fed_total - float(pumps) * 0.05\n"
+		+ "\t\tif owed < 0.1 - 0.0001:\n"
+		+ "\t\t\t_drawn_prev = _drawn_cur\n"
+		+ "\t\t\treturn\n"
+		+ "\t\tvar ran := int(round(owed / 0.05))\n"
+		+ "\t\tpumps += ran\n"
+		+ "\t\t_advance_ticks(ran)\n"
+		+ "\t\t_steer()\n"
+		+ "\t\t_sim.step(owed, _wish, _jump, false, false, _yaw, get_speed_multiplier())\n"
+		+ "\t\t_jump = false\n"
+		+ "\t\t_last_ticks = int(_sim.get_tick_count())\n"
+		+ "\t\t_drawn_prev = _drawn_cur\n"
+		+ "\t\t_drawn_cur = _sim.get_position()\n"
+		+ "\t\tif not skip_position:\n\t\t\tglobal_position = _drawn_cur\n"
+		+ "\t\tvar quiet_hurt: float = float(_sim.consume_damage())\n"
+		+ "\t\tif quiet_hurt > 0.0:\n\t\t\t_take_hurt(quiet_hurt)\n"
+		+ "\t\treturn\n"
+		# The sim's own work, priced whole: `_sim.step` is never called, and the 20 Hz tick layer is
+		# still driven at its real cadence by the clock this holds, because the sim that would have
+		# advanced `get_tick_count()` is the thing being removed. Everything else in the body -- the
+		# layer, the position write, the frame itself -- is baseline's.
+		+ "\tif skip_step:\n"
+		+ "\t\tfed_total += delta\n"
+		+ "\t\tvar due := int(fed_total / 0.05) - layer_ticks\n"
+		+ "\t\tif due > 0:\n"
+		+ "\t\t\tlayer_ticks += due\n"
+		+ "\t\t\t_advance_ticks(due)\n"
+		+ "\t\t\t_steer()\n"
+		+ "\t\t_drawn_prev = _drawn_cur\n"
+		+ "\t\treturn\n"
+		# The pump: `_sim.step` called only on the frames its own tick falls on, with exactly the time
+		# it has not been given yet. 0.05 s is the sim's tick (20 Hz), not the frame's delta, and
+		# `fed_total - pumps * 0.05` is the deficit the sim's OWN accumulator would be holding, so
+		# each pump hands it just enough for one tick and no more -- the sim runs the same number of
+		# ticks from a third of the calls, which is what pins the CALL and leaves the work alone.
+		# A first cut fed the accumulated delta and ignored that leftover: it ran an extra tick per
+		# pump and read WORSE than baseline (2.10 and 2.14 against 1.75 and 1.60), which is the
+		# double tick, not overhead.
+		+ "\tif pump_on_tick:\n"
+		+ "\t\tfed_total += delta\n"
+		+ "\t\tif fed_total - float(pumps) * 0.05 < 0.05:\n"
+		+ "\t\t\t_drawn_prev = _drawn_cur\n"
+		+ "\t\t\treturn\n"
+		+ "\t\tvar elapsed := fed_total - float(pumps) * 0.05\n"
+		+ "\t\tpumps += 1\n"
+		+ "\t\tvar pumped_now := int(_sim.get_tick_count())\n"
+		+ "\t\tvar pumped_ticks := pumped_now - _last_ticks\n"
+		+ "\t\t_last_ticks = pumped_now\n"
+		+ "\t\tif pumped_ticks > 0:\n"
+		+ "\t\t\t_advance_ticks(pumped_ticks)\n"
+		+ "\t\t\t_steer()\n"
+		+ "\t\t_sim.step(elapsed, _wish, _jump, false, false, _yaw, get_speed_multiplier())\n"
+		+ "\t\t_jump = false\n"
+		+ "\t\t_drawn_prev = _drawn_cur\n"
+		+ "\t\t_drawn_cur = _sim.get_position()\n"
+		+ "\t\tif not skip_position:\n\t\t\tglobal_position = _drawn_cur\n"
+		+ "\t\tvar pumped_hurt: float = float(_sim.consume_damage())\n"
+		+ "\t\tif pumped_hurt > 0.0:\n\t\t\t_take_hurt(pumped_hurt)\n"
+		+ "\t\treturn\n"
 		+ "\tvar now := int(_sim.get_tick_count())\n"
 		+ "\tvar ticks := now - _last_ticks\n"
 		+ "\t_last_ticks = now\n"
@@ -356,6 +607,112 @@ func _switchable_script(base: Script) -> Script:
 		+ "\tif not skip_position:\n\t\tglobal_position = _drawn_cur\n"
 		+ "\tvar hurt: float = float(_sim.consume_damage())\n"
 		+ "\tif hurt > 0.0:\n\t\t_take_hurt(hurt)\n\n"
+		# The shared pass, in `push_tick`'s own shape: whoever gets to a tick first resolves it and
+		# the rest read it. Nothing here is per-body state -- the distance test still is.
+		+ "func _poll_refresh() -> void:\n"
+		+ "\tvar tick_now := int(_sim.get_tick_count())\n"
+		+ "\tif int(probe_poll.get(\"tick\", -1)) == tick_now:\n\t\treturn\n"
+		+ "\tprobe_poll[\"tick\"] = tick_now\n"
+		+ "\tvar scene := get_tree().current_scene\n"
+		+ "\tvar who: Node3D = null\n"
+		+ "\tif scene != null:\n\t\twho = scene.get_node_or_null(\"Player\") as Node3D\n"
+		+ "\tprobe_poll[\"player\"] = who\n"
+		+ "\tprobe_poll[\"eyes\"] = Vector3.ZERO if who == null "
+		+ "else who.global_position + Vector3(0.0, PLAYER_EYE_HEIGHT, 0.0)\n"
+		+ "\tprobe_poll[\"items\"] = get_node_or_null(NodePath(\"/root/Main/DroppedItems\"))\n\n"
+		+ "func _dropped_items() -> Node:\n"
+		+ "\tif not use_poll:\n\t\treturn super()\n"
+		+ "\tvar piles = probe_poll.get(\"items\")\n"
+		+ "\tif piles == null or not is_instance_valid(piles):\n\t\treturn null\n"
+		+ "\treturn piles as Node\n\n"
+		# The gaze, from the poll's own numbers: no lookup, no eye rebuild, squared distance.
+		+ "func _update_gaze(ticks: int) -> void:\n"
+		+ "\tif skip_gaze:\n\t\treturn\n"
+		+ "\tif not use_poll:\n\t\tsuper(ticks)\n\t\treturn\n"
+		+ "\tvar who = probe_poll.get(\"player\")\n"
+		+ "\tif who == null or not is_instance_valid(who):\n"
+		+ "\t\t_gazing = false\n\t\treturn\n"
+		+ "\tvar eyes: Vector3 = probe_poll.get(\"eyes\", Vector3.ZERO)\n"
+		+ "\tvar feet: Vector3 = _sim.get_tick_position()\n"
+		+ "\tvar near := feet.distance_squared_to(eyes) <= LOOK_AT_RANGE * LOOK_AT_RANGE\n"
+		+ "\tif _gazing:\n"
+		+ "\t\t_gaze_ticks -= ticks\n"
+		+ "\t\tif _gaze_ticks > 0 and near:\n\t\t\t_set_look(eyes)\n\t\t\treturn\n"
+		+ "\t\t_gazing = false\n\t\treturn\n"
+		+ "\tif _look_ticks <= 0 and near and randf() < LOOK_AT_CHANCE * ticks:\n"
+		+ "\t\t_gazing = true\n"
+		+ "\t\t_gaze_ticks = randi_range(LOOK_AT_MIN_TICKS, LOOK_AT_MAX_TICKS)\n"
+		+ "\t\t_set_look(eyes)\n\n"
+		+ "func _loot_look(ticks: int) -> void:\n"
+		+ "\tif skip_loot:\n\t\treturn\n"
+		+ "\tsuper(ticks)\n\n"
+		+ "func _player() -> Node3D:\n"
+		# The shared pass answers it outright.
+		+ "\tif not use_poll:\n\t\treturn super()\n"
+		+ "\tvar who = probe_poll.get(\"player\")\n"
+		+ "\tif who == null or not is_instance_valid(who):\n\t\treturn null\n"
+		+ "\treturn who as Node3D\n\n"
+		+ "func _expire_plan(now: int) -> void:\n"
+		+ "\tif skip_plan:\n\t\treturn\n"
+		+ "\tsuper(now)\n\n"
+		+ "func _player_far() -> bool:\n"
+		+ "\tif probe_player == null or not is_instance_valid(probe_player):\n"
+		+ "\t\treturn false\n"
+		+ "\tvar reach := sleep_radius * sleep_radius\n"
+		+ "\treturn global_position.distance_squared_to(probe_player.global_position) > reach\n\n"
+		# True when the frame is the policy's and the body's own frame must not run.
+		+ "func _sleep_pass(delta: float) -> bool:\n"
+		+ "\tif not sleep_when_idle:\n\t\treturn false\n"
+		+ "\tif not _route.is_empty() or int(_job) != 0 or _enemy != null or not _player_far():\n"
+		+ "\t\tsleep_total = 0.0\n\t\tsleep_window = 0.0\n\t\treturn false\n"
+		+ "\tif sleep_policy == 1:\n"
+		+ "\t\tsleep_total += delta\n"
+		+ "\t\tif sleep_total < 1.0:\n\t\t\t_park()\n\t\t\treturn true\n"
+		+ "\t\tsleep_total = 0.0\n\t\tsleep_pumps += 1\n"
+		# One tick a second, not a second of ticks bundled into one call: Paper's entity really is
+		# ticked twenty times less, so it moves at a twentieth of its speed. Handing the sim the
+		# whole second would run the same twenty ticks and save nothing (that is `idle 10 hz`).
+		+ "\t\tvar t0 := Time.get_ticks_usec()\n"
+		+ "\t\t_advance_ticks(1)\n"
+		+ "\t\tvar t1 := Time.get_ticks_usec()\n"
+		+ "\t\t_steer()\n"
+		+ "\t\tvar t2 := Time.get_ticks_usec()\n"
+		+ "\t\t_sim.step(0.05, _wish, _jump, false, false, _yaw, get_speed_multiplier())\n"
+		+ "\t\tvar t3 := Time.get_ticks_usec()\n"
+		+ "\t\tpump_adv_us += t1 - t0\n"
+		+ "\t\tpump_steer_us += t2 - t1\n"
+		+ "\t\tpump_step_us += t3 - t2\n"
+		+ "\t\t_jump = false\n"
+		+ "\t\t_last_ticks = int(_sim.get_tick_count())\n"
+		+ "\t\t_drawn_prev = _drawn_cur\n"
+		+ "\t\t_drawn_cur = _sim.get_position()\n"
+		+ "\t\tglobal_position = _drawn_cur\n"
+		+ "\t\t_drain_hurt()\n\t\treturn true\n"
+		+ "\tif sleep_policy == 2:\n"
+		+ "\t\tsleep_total += delta\n"
+		+ "\t\tif sleep_window <= 0.0:\n"
+		+ "\t\t\tif sleep_total < 20.0 or not _gate_allows():\n"
+		+ "\t\t\t\t_park()\n\t\t\t\treturn true\n"
+		+ "\t\t\tsleep_window = 5.0\n\t\t\tsleep_total = 0.0\n"
+		+ "\t\tsleep_window -= delta\n"
+		+ "\t\t_drain_hurt()\n\t\treturn false\n"
+		+ "\t_park()\n\treturn true\n\n"
+		+ "func _park() -> void:\n"
+		+ "\tsleep_parks += 1\n"
+		+ "\t_drain_hurt()\n\t_drawn_prev = _drawn_cur\n\n"
+		+ "func _drain_hurt() -> void:\n"
+		+ "\tvar slept_hurt: float = float(_sim.consume_damage())\n"
+		+ "\tif slept_hurt > 0.0:\n\t\t_take_hurt(slept_hurt)\n\n"
+		# Paper's `wake-up-inactive.max-per-tick` (8): without it a whole crowd wakes on the same
+		# frame every twenty seconds and spikes, which is the thing the cap exists to stop.
+		+ "func _gate_allows() -> bool:\n"
+		+ "\tif probe_gate.is_empty():\n\t\treturn true\n"
+		+ "\tvar frame_now := Engine.get_physics_frames()\n"
+		+ "\tif int(probe_gate.get(\"frame\", -1)) != frame_now:\n"
+		+ "\t\tprobe_gate[\"frame\"] = frame_now\n\t\tprobe_gate[\"count\"] = 0\n"
+		+ "\tif int(probe_gate[\"count\"]) >= 8:\n\t\treturn false\n"
+		+ "\tprobe_gate[\"count\"] = int(probe_gate[\"count\"]) + 1\n"
+		+ "\treturn true\n\n"
 		+ "func _steer() -> void:\n"
 		+ "\tif skip_steer:\n\t\t_wish = Vector3.ZERO\n\t\treturn\n"
 		+ "\tsuper()\n\n"
@@ -367,6 +724,71 @@ func _switchable_script(base: Script) -> Script:
 		ok = false
 		return null
 	return derived
+
+
+## A sleeping crowd has to come back, and coming back is the whole risk of the arm: give every body
+## a route and prove the ones that were parked move again and that their sims tick. Fails the probe
+## rather than printing quietly, because a goblin that never wakes is a frozen goblin in the game.
+func _wake_check(bodies: Array[Node3D], player: Node3D, origin: Vector3) -> void:
+	# Wake them the way the game does first: the player comes near. That path is one of the arm's
+	# four wake conditions and it needs no planner, so the crowd is awake before anything is asked.
+	var stood := player.global_position
+	if player.has_method("teleport_to"):
+		player.call("teleport_to", origin + Vector3(0.0, 0.0, 5.0))
+	await _seconds(0.5)
+	var before: Array[Vector3] = []
+	var ticks_before := 0
+	for body in bodies:
+		before.append(body.global_position)
+		var sim: Object = body.get("_sim")
+		if sim != null:
+			ticks_before += int(sim.call("get_tick_count"))
+	# The crowd was spawned with its wander silenced (`_prepare`'s `sim` state pins `_idle_ticks`),
+	# so a body that wakes is awake and deciding nothing -- which would read as "the wake is broken"
+	# when it is this check that pinned it. Unpin, and ask each body for a route too: a job and a
+	# stroll are the two ways a goblin starts walking on its own.
+	var asked := 0
+	for body in bodies:
+		body.set("_idle_ticks", 0)
+		if int(body.call("walk_to", player.global_position)) != 0:
+			asked += 1
+	await _seconds(6.0)
+	var pathing := 0
+	for body in bodies:
+		if is_instance_valid(body):
+			if int(body.get("_job")) != 0 or not (body.get("_route") as Array).is_empty():
+				pathing += 1
+	var moved := 0
+	var total := 0.0
+	var ticks_after := 0
+	for i in bodies.size():
+		var body := bodies[i]
+		if not is_instance_valid(body):
+			continue
+		var stepped := body.global_position - before[i]
+		var flat := Vector2(stepped.x, stepped.z).length()
+		total += flat
+		if flat > 0.25:
+			moved += 1
+		var sim: Object = body.get("_sim")
+		if sim != null:
+			ticks_after += int(sim.call("get_tick_count"))
+	var ticks := ticks_after - ticks_before
+	var mean := total / float(maxi(bodies.size(), 1))
+	# What a wake has to prove: the sims run again, at least one body walks, and at least one is
+	# asking for or walking a route. Demanding every body move would be a check on the stroll roll,
+	# not on the wake.
+	var still_parked := 0
+	for body in bodies:
+		if is_instance_valid(body) and body.get("_asleep") == true:
+			still_parked += 1
+	var passed := ticks > 0 and moved >= 1 and pathing >= 1 and still_parked == 0
+	print(("PROBE wake n=%d moved=%d/%d mean_blocks=%.2f ticks=%d pathing=%d asked=%d "
+		+ "still_parked=%d %s")
+		% [bodies.size(), moved, bodies.size(), mean, ticks, pathing, asked, still_parked,
+			"PASS" if passed else "FAIL"])
+	if not passed:
+		ok = false
 
 
 func _prepare(bodies: Array[Node3D], player: Node3D, scenario: String) -> void:
@@ -394,6 +816,154 @@ func _prepare(bodies: Array[Node3D], player: Node3D, scenario: String) -> void:
 		if node.has_method("take_anger"):
 			node.call("take_anger", player)
 
+
+## `--support`: a PARKED crowd whose floor is taken away. Every body has to notice through its own
+## support probe, wake (inside one probe period plus a frame), fall, and land -- the failure mode
+## sleep introduced is precisely that a body nobody is stepping is not collided, so nothing else
+## would ever tell it the ground left.
+func _run_support() -> void:
+	DisplayServer.window_set_size(Vector2i(1280, 720))
+	var scene: PackedScene = load("res://Main.tscn")
+	var mesh: Mesh = load(MODEL_PATH)
+	var body_script: Script = load(GOBLIN_SCRIPT)
+	var model_script: Script = load(MODEL_SCRIPT)
+	if scene == null or mesh == null or body_script == null or model_script == null:
+		print("PROBE FAIL: Main.tscn or a goblin asset did not load")
+		quit(1)
+		return
+	var main: Node = scene.instantiate()
+	root.add_child(main)
+	current_scene = main
+	var player := main.get_node_or_null("Player") as Node3D
+	var cm := main.get_node_or_null("ChunkManager")
+	if player == null or cm == null:
+		print("PROBE FAIL: Main.tscn has no Player / ChunkManager")
+		quit(1)
+		return
+	for child in main.get_children():
+		if child is CanvasLayer:
+			child.visible = false
+	var waited := 0
+	while waited < 4000:
+		await process_frame
+		waited += 1
+		if waited > 60 and player.is_on_floor():
+			break
+	await _settle_world(cm, 90.0)
+	await _seconds(1.0)
+	var feet := _surface(cm, player.global_position + Vector3(0.0, 0.0, -crowd_distance))
+	if feet == Vector3.INF:
+		print("PROBE FAIL: no ground for the crowd's area")
+		quit(1)
+		return
+	var count: int = counts[0] if not counts.is_empty() else 12
+	var bodies := _spawn_grid(cm, main, feet, count, mesh, body_script, model_script)
+	await _seconds(1.5)
+	await _settle_world(cm, 30.0)
+	# Parking needs nothing to do for `SLEEP_WAKE_EVERY` (20 s) and then survives a 5 s wake window of
+	# its own, and a crowd reaches that at slightly different moments, so wait for the whole crowd
+	# instead of for a fixed time -- a body that is not parked is not what this mode is about.
+	var waited_park := 0.0
+	var parked := 0
+	while waited_park < 90.0:
+		parked = 0
+		for body in bodies:
+			if bool(body.get("_asleep")):
+				parked += 1
+		if parked == bodies.size():
+			break
+		await process_frame
+		waited_park += 0.016
+	var start: Dictionary = {}
+	for body in bodies:
+		start[body] = body.global_position.y
+		if no_support:
+			# An hour of probe delay is "the probe does not run": the body has only its 20 s window.
+			body.set("_sleep_support", 3600.0)
+	# The floor under each body, gone. A 3x3 at its own level, not a single cell: a body is 0.6 wide
+	# and the grid is packed, so with one block removed its feet still rest on the neighbours'.
+	var removed := 0
+	var gone: Dictionary = {}
+	for body in bodies:
+		var at := body.global_position
+		var cell := Vector3i(floori(at.x), floori(at.y) - 1, floori(at.z))
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				var here := Vector3i(cell.x + dx, cell.y, cell.z + dz)
+				if gone.has(here):
+					continue
+				if cm.get_block(here.x, here.y, here.z) != 0:
+					cm.set_block(here.x, here.y, here.z, 0)
+					removed += 1
+				gone[here] = true
+	if no_support:
+		# The control: nothing but the 20 s window can wake these, so two seconds later every one of
+		# them is still hanging over the hole.
+		var t_off := Time.get_ticks_usec()
+		while float(Time.get_ticks_usec() - t_off) / 1_000_000.0 < 2.0:
+			await process_frame
+		var still := 0
+		for body in bodies:
+			if bool(body.get("_asleep")):
+				still += 1
+		print("PROBE support-off n=%d parked=%d removed=%d still_parked=%d %s"
+			% [bodies.size(), parked, removed, still, "PASS" if still == parked else "FAIL"])
+		quit(0)
+		return
+	# From the removal, every parked body is on its own clock. The support probe runs every
+	# `SLEEP_SUPPORT_EVERY` (0.5 s), staggered when the body parked, so the last wake has to land
+	# inside that period plus a frame -- nowhere near the 20 s window it used to wait for.
+	var t0 := Time.get_ticks_usec()
+	var woke: Dictionary = {}
+	while float(Time.get_ticks_usec() - t0) / 1_000_000.0 < 4.0:
+		var now := float(Time.get_ticks_usec() - t0) / 1_000_000.0
+		for body in bodies:
+			if not woke.has(body) and not bool(body.get("_asleep")):
+				woke[body] = now
+		if woke.size() == parked:
+			break
+		await process_frame
+	var first_wake := 999.0
+	var last_wake := 0.0
+	for body in woke:
+		first_wake = minf(first_wake, float(woke[body]))
+		last_wake = maxf(last_wake, float(woke[body]))
+	# And then the fall has to happen and finish: the sim's own steps, so the ground contact is the
+	# body's own `is_on_ground` rather than anything this probe inferred.
+	var t1 := Time.get_ticks_usec()
+	var landed := 0
+	while float(Time.get_ticks_usec() - t1) / 1_000_000.0 < 8.0:
+		landed = 0
+		for body in bodies:
+			var sim = body.get("_sim")
+			if sim == null or bool(sim.call("is_on_ground")):
+				landed += 1
+		if landed == bodies.size():
+			break
+		await process_frame
+	var settled := float(Time.get_ticks_usec() - t1) / 1_000_000.0
+	var fell := 0.0
+	var fell_all := 0
+	for body in bodies:
+		var drop := float(start[body]) - body.global_position.y
+		fell = maxf(fell, drop)
+		if drop >= 0.5:
+			fell_all += 1
+	# A body that lands with nobody near is PARKED AGAIN by the same policy that parked it before
+	# (nothing to do, on the ground, player far), so the end state is asleep: what has to hold is
+	# that every parked body woke and fell, not that it stayed awake.
+	var reparked := 0
+	for body in bodies:
+		if bool(body.get("_asleep")):
+			reparked += 1
+	var pass_ok := (parked == bodies.size() and woke.size() == parked
+		and fell_all == parked and landed == bodies.size()
+		and fell >= 0.5 and first_wake < 0.6 and last_wake < 1.2)
+	print(("PROBE support n=%d parked=%d removed=%d woke=%d first_wake=%.2fs last_wake=%.2fs "
+		+ "landed=%d after=%.2fs fell=%.2f fell_all=%d reparked=%d %s")
+		% [bodies.size(), parked, removed, woke.size(), first_wake, last_wake, landed, settled,
+			fell, fell_all, reparked, "PASS" if pass_ok else "FAIL"])
+	quit(0)
 
 func _run() -> void:
 	DisplayServer.window_set_size(Vector2i(1280, 720))
@@ -440,7 +1010,7 @@ func _run() -> void:
 		quit(1)
 		return
 
-	var feet := _surface(cm, player.global_position + Vector3(0.0, 0.0, -CROWD_DISTANCE))
+	var feet := _surface(cm, player.global_position + Vector3(0.0, 0.0, -crowd_distance))
 	if feet == Vector3.INF:
 		print("PROBE FAIL: no ground for the crowd's area")
 		quit(1)
@@ -459,15 +1029,16 @@ func _run() -> void:
 		# is the sim's, not the scenario's, and an install is the world's.
 		await _seconds(1.5)
 		await _settle_world(cm, 30.0)
-		for scenario in SCENARIOS:
-			_prepare(bodies, player, scenario)
-			await _measure(cm, bodies, player, scenario,
-				scenario == "moving chase" or scenario == "paths")
+		if not arms_only:
+			for scenario in SCENARIOS:
+				_prepare(bodies, player, scenario)
+				await _measure(cm, bodies, player, scenario,
+					scenario == "moving chase" or scenario == "paths")
 		# The decision layer priced on one crowd in one state: the override is a script, so it cannot
 		# be the bodies above, but the two windows below run on the SAME bodies, standing, in the
 		# `sim` state -- so the sim, the collision and the crowd's push are the same in both and only
 		# `_steer` differs. Alternated, because two windows of one build disagree by tens of percent.
-		if count > 0:
+		if count > 0 or arms_only:
 			var switched := _switchable_script(body_script)
 			if switched != null:
 				for body in bodies:
@@ -475,23 +1046,75 @@ func _run() -> void:
 						body.queue_free()
 				await _seconds(0.5)
 				var still := _spawn_grid(cm, main, origin, count, mesh, switched, model_script)
+				var gate := {}
+				var poll := {}
+				for body in still:
+					if is_instance_valid(body):
+						body.set("probe_player", player)
+						body.set("probe_gate", gate)
+						body.set("probe_poll", poll)
+						body.set("no_game_sleep", not game_sleep)
 				await _seconds(1.5)
 				await _settle_world(cm, 30.0)
 				_prepare(still, player, "sim")
+				var arms: Array = SWITCHES
+				if poll_only:
+					arms = POLL_ARMS
+				elif arms_only and not switch_only:
+					arms = LAYER_ARMS
 				for _round in SWITCH_ROUNDS:
-					for arm in SWITCHES:
+					for arm in arms:
 						# Every flag cleared first, so an arm carries exactly one removal.
 						for body in still:
 							if is_instance_valid(body):
 								body.set("skip_steer", false)
 								body.set("skip_ticks", false)
 								body.set("skip_position", false)
+								body.set("pump_on_tick", false)
+								body.set("skip_step", false)
+								body.set("idle_10hz", false)
+								body.set("sleep_when_idle", false)
+								body.set("sleep_radius", 6.0)
+								body.set("sleep_policy", 0)
+								body.set("sleep_total", 0.0)
+								body.set("sleep_window", 0.0)
+								body.set("skip_gaze", false)
+								body.set("skip_loot", false)
+								body.set("skip_plan", false)
+								body.set("use_poll", false)
+								body.set("sleep_parks", 0)
+								body.set("sleep_pumps", 0)
+								body.set("pump_adv_us", 0)
+								body.set("pump_steer_us", 0)
+								body.set("pump_step_us", 0)
+								# The two clocks below are the arms' own accumulators: an arm that starts with the
+								# previous arm's would pump or tick on its first frame.
+								body.set("fed_total", 0.0)
+								body.set("pumps", 0)
+								body.set("layer_ticks", 0)
 						var flags: Dictionary = arm[1]
 						for flag_name in flags:
 							for body in still:
 								if is_instance_valid(body):
 									body.set(flag_name, flags[flag_name])
 						await _measure(cm, still, player, arm[0], false)
+						if poll_only and arm[0] == SHARED_POLL and not still.is_empty():
+							# Proof the pass is live DURING the window it is priced over: a poll left behind would
+							# read as `gaze off` and flatter the arm. The tick has to be the body's own.
+							print("PROBE poll live arm=%s poll_tick=%s body_tick=%s player=%s"
+								% [arm[0], str(poll.get("tick")), str(still[0].get("_last_ticks")),
+									str(poll.get("player") != null)])
+				var runs_sleep := false
+				for arm in arms:
+					if (arm[1] as Dictionary).has("sleep_when_idle"):
+						runs_sleep = true
+				if game_sleep:
+					# The game's own policy parks this crowd, so its wake path is worth the same check.
+					runs_sleep = true
+				if runs_sleep and not still.is_empty():
+					await _wake_check(still, player, origin)
+				if player.has_method("teleport_to"):
+					player.call("teleport_to", origin + Vector3(0.0, 0.0, -crowd_distance))
 				bodies = still
 		for body in bodies:
 			if is_instance_valid(body):
@@ -499,6 +1122,7 @@ func _run() -> void:
 	await _seconds(0.5)
 
 	print("PROBE swarm done: %d count(s) x %d scenario(s) + %d switch arm(s); the table is above. "
-		% [counts.size(), SCENARIOS.size(), SWITCHES.size()]
+		% [counts.size(), 0 if arms_only else SCENARIOS.size(),
+			LAYER_ARMS.size() if arms_only else SWITCHES.size()]
 		+ "moves with n is not the crowd's six (probes/probe_goblin_drawcalls.gd pins that flat).")
 	quit(0 if ok else 1)

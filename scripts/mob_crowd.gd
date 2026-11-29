@@ -26,11 +26,37 @@ extends Node
 ## The sim's own body box, the same one `goblin.gd` moves and `Bodies` tests.
 const BODY := Vector3(0.6, 1.8, 0.6)
 
+## Bodies the sleep policy may wake into a wake window on ONE physics frame. A hundred parked
+## bodies whose windows open on the same frame would arrive at that frame together and read as a
+## spike; the reference caps it for the same reason (Paper's `wake-up-inactive.max-per-tick: 8`).
+const WAKE_SLOTS_PER_FRAME := 8
+
 ## Every registered body sim, in registration order (the player is not in here: they are appended
 ## per solve, so a player who is respawned is simply found again).
 var _bodies: Array = []
 ## The physics frame the crowd was last solved on.
 var _last_frame := -1
+## How many bodies the sleep policy has parked right now. A counter, because the bodies report
+## their own transitions (`note_asleep`) instead of the debug screen walking the group to ask.
+var asleep_count := 0
+## The frame the wake slots were last handed out on, and how many of them it used.
+var _wake_frame := -1
+var _wake_used := 0
+
+## The shared per-tick poll, in `push_tick`'s own shape: the first body to reach a physics frame
+## resolves what the whole crowd can share ONCE -- the player, the player's eye point and the
+## dropped-items node -- and every other body that frame reads it. What it replaces is per BODY per
+## tick: `goblin.gd`'s `_player()` (`current_scene.get_node_or_null("Player")`) in its gaze, and
+## `_dropped_items()` (`/root/Main/DroppedItems`, four times a second through `_start_loot`).
+## Measured on `probes/probe_goblin_swarm.gd`'s `shared poll` arm at 100 and 189 bodies: 6-9% of
+## the physics frame, ~1-2 us a body, and nothing a player can see -- each body still measures the
+## distance from its OWN feet, which is the part that was never shared. The parked bodies do not
+## even ask: their only shared input is where the player is, which they hold.
+var poll_player: Node3D = null
+var poll_eyes := Vector3.ZERO
+var poll_items: Node = null
+## The physics frame the poll was last resolved on (-1 is "never").
+var _poll_frame := -1
 
 
 func _ready() -> void:
@@ -48,6 +74,50 @@ func register(sim: RefCounted) -> void:
 ## its node is gone.
 func unregister(sim: RefCounted) -> void:
 	_bodies.erase(sim)
+
+
+## Resolves the shared poll once per physics frame; every later call this frame returns.
+func poll_tick() -> void:
+	var frame := Engine.get_physics_frames()
+	if frame == _poll_frame:
+		return
+	_poll_frame = frame
+	var tree := get_tree()
+	if tree == null:
+		return
+	var scene := tree.current_scene
+	poll_player = null
+	if scene != null:
+		poll_player = scene.get_node_or_null("Player") as Node3D
+	# The eye point is the player's OWN (`PlayerController.get_aim_origin`), not a copy of a height
+	# constant kept here: a goblin looking at a crouching player has to look at where the eyes are.
+	poll_eyes = Vector3.ZERO
+	if poll_player != null:
+		if poll_player.has_method("get_aim_origin"):
+			poll_eyes = poll_player.call("get_aim_origin")
+		else:
+			poll_eyes = poll_player.global_position
+	poll_items = tree.root.get_node_or_null("DroppedItems")
+
+
+## True for at most `WAKE_SLOTS_PER_FRAME` bodies on one physics frame: the sleep policy's own
+## budget, in the crowd because it is the crowd's number and not a body's.
+func take_wake_slot() -> bool:
+	var frame := Engine.get_physics_frames()
+	if frame != _wake_frame:
+		_wake_frame = frame
+		_wake_used = 0
+	if _wake_used >= WAKE_SLOTS_PER_FRAME:
+		return false
+	_wake_used += 1
+	return true
+
+
+## A parked body's own report, so `asleep_count` is a counter and the debug screen can read it
+## without a walk of the group four times a second. Clamped at zero: a body freed without its
+## `_exit_tree` running must not take the count with it.
+func note_asleep(on: bool) -> void:
+	asleep_count = maxi(asleep_count + (1 if on else -1), 0)
 
 
 ## Solves every registered body against every other, plus the player, once per tick.

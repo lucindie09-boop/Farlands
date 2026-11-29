@@ -55,6 +55,22 @@ it from there, `--tier-wait=` is the window). It is what proves a step is the cr
 chunks: 0.03 ms physics / 3 us of script with nothing in it, against 1.68 ms / 689 us with 69
 goblins in the same place.
 
+`-- --ladder` is the cost table: one crowd of `--n=` (100 unless told otherwise) with one subsystem
+switched on per window, read at each of `--at=` (12 and 60 blocks by default). Every rung is a
+PREFIX of `goblin.gd`'s `_frame_body`, and the last one calls it, so the bottom row is a mesh and
+the top row is the body the game runs: `mesh` (no body frame at all -- the draws, the textures and
+the model's own `_process` pose), `step` (+`_sim.step`: gravity, the collision resolver, the
+position write), `tick` (+`_advance_ticks` and the damage drain), `steer` (+`_steer`), `crowd` (+the
+shared poll and the mutual push, which is the rung the bodies join the crowd on), `plan` (+the
+wander, so a body that rolls a stroll asks the planner) and `sleep` (the game's own frame, policy
+and all). The bodies are reset onto the same grid between rungs, so a row is the row above plus one
+thing and `step=` is that difference; an `empty` row is measured first at the same spot, which is
+what a row's goblin share is read against. The `nan(pos/vel/swing/look/yaw/step)=` column is a
+sanity guard -- a row with a body whose own state has gone non-finite is not a measurement -- and it
+is what pointed at the NaN neck: the engine errors the guard was there to catch are gone since
+`body_pose_internal.hpp` started measuring the neck's arc with a clamped dot (docs/mob-plan.md item
+30).
+
 `-- --wake` is the sleep policy's own response time: it parks a crowd 46 blocks out, walks the
 player in at 0.02 blocks a frame, and times each sleeping body from the frame its own line is
 crossed (the body's `_sleep_awake_distance`, budget included) to the frame it is awake, printing

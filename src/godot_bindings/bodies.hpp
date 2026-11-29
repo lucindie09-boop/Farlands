@@ -84,6 +84,32 @@ public:
                                    const godot::PackedByteArray& animated, int64_t samples,
                                    double run_length, double idle_length);
 
+    // The whole of a body's own frame, for the crowd: the walk amount and its two clocks, the cell
+    // light and its ease, and the pose -- in one call, whatever the count.
+    //
+    // This is what is left of `player_model._process` once the AnimationTree has gone: the walk
+    // amount is the distance a tick times four, capped and eased; it is the blend weight AND the
+    // run clip's cadence (`run_time += delta * swing * rate`), while the idle keeps its own clock.
+    // Both clocks live here, per slot, because nothing but this pass reads them. The cell light is
+    // the OTHER half of the same story: `get_light_at` takes the chunk map's locks, so it is read
+    // on a cell crossing or every quarter second (`chunks`, the ChunkManager node), eased over
+    // `LIGHT_EASE_TIME` and snapped within half an 8-bit step, then written into the six part
+    // nodes -- and back onto the model's `_body_light`, because the hand materials read it.
+    //
+    // `owners` is one node per slot -- whatever answers `get_velocity` for that body (the goblin
+    // itself, `player_model._speed_owner` resolved once at register) -- or null for a slot with no
+    // body. The tuning numbers are the body script's own and are handed in rather than copied:
+    // `tick_rate`, `full_swing_speed`, `swing_ease` and `cycle_seconds` are `TICK_RATE`,
+    // `MC_FULL_SWING_SPEED`, `SWING_EASE` and `MC_CYCLE_SECONDS`.
+    //
+    // A body that posed itself this frame (`_native_posed` false: frozen, or holding an item up for
+    // an inspection) is skipped entirely. Answers the number of part transforms written, or -1 when
+    // there are no tables for `rig`.
+    static int64_t crowd_frame(const godot::String& rig, const godot::Array& nodes,
+                               const godot::Array& models, const godot::Array& owners,
+                               godot::Object* chunks, double delta, double tick_rate,
+                               double full_swing_speed, double swing_ease, double cycle_seconds);
+
     // The crowd's pose, composed natively: for each body, `slerp(rest, run, swing) * idle_delta`
     // per part, written onto that part's NODE -- so anything that reads a body's bones (every anim
     // probe, the hand stand-ins, the grip maths) reads exactly what the clips would have made.

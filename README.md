@@ -483,7 +483,7 @@ The `ChunkManager` node exposes these editor properties (see
   (regenerates the arrays live; emissive layers become black when off)
 - **vegetation_enabled** — toggle tree/vegetation generation
 - **move_speed_multiplier** — global player movement speed multiplier
-- **debug_enabled**, **debug_print_interval** — performance report logging
+- **get_performance_report()** — returns the performance report (not printed on a timer)
 - **FrameBudgets** (in `src/core/frame_budgets.hpp`) — per-frame generation/mesh/upload caps
 
 The `PlayerController` node exposes **sensitivity** (mouse look), **fly_speed**, and **health**

@@ -22,13 +22,8 @@ const FONT_UNITS: float = 15.0
 
 var _last_ui_scale: float = -1.0
 
-var chunk_manager: Node3D
-var perf_timer: float = 0.0
-const PERF_UPDATE_INTERVAL: float = 2.0 # Update performance report every 2 seconds
-
 func _ready() -> void:
 	add_theme_font_override("font", load("res://assets/fonts/munro.ttf"))
-	chunk_manager = get_node_or_null("/root/Main/ChunkManager")
 	_apply_font_size()
 
 func _apply_font_size() -> void:
@@ -39,7 +34,6 @@ func _process(delta: float) -> void:
 	if not is_equal_approx(UIScale.value, _last_ui_scale):
 		_apply_font_size()
 	timer += delta
-	perf_timer += delta
 	_frames += 1
 
 	# The floor keeps a hand-edited zero from repainting on every frame; the
@@ -51,8 +45,3 @@ func _process(delta: float) -> void:
 		# Reset the window the next reading will average over
 		timer = 0.0
 		_frames = 0
-
-	# Print performance report to console periodically
-	if perf_timer >= PERF_UPDATE_INTERVAL and chunk_manager:
-		print(chunk_manager.get_performance_report())
-		perf_timer = 0.0

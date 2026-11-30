@@ -36,7 +36,7 @@ procedurally generated liquid textures, and the shader-effect stack end to end.
   path) and opaque geometry on the GPU must also have liquid geometry on the GPU — remeshes the
   chunk once per `mesh_version` if not, and reports `Liquid missing` / `Liquid repairs` /
   `Mesh uploads` / `Dedup skips` / `Water-only skips` / `Unrendered` in the performance report
-  (printed every 2 s with the rest of it). Those counters exist because a water drop is
+  (`ChunkManager.get_performance_report()`; not printed on a timer). Those counters exist because a water drop is
   otherwise invisible from inside the game, and the two that must stay 0 are `Water-only skips`
   and `Unrendered`
 - **A full cube hides a face only if it is also OPAQUE.** "Fills the cell" and "covers what is

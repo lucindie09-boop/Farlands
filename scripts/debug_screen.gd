@@ -664,8 +664,6 @@ func _sample_frame_costs() -> void:
 		return
 	var clock: Dictionary = _chunk_manager.call("get_process_clock")
 	var total_us := int(clock.get("total_us", 0))
-	var pose_total := int(clock.get("pose_us", 0))
-	var draw_total := int(clock.get("draw_us", 0))
 	var count := int(clock.get("count", 0))
 	var frames := count - _cpu_count
 	var elapsed_us := total_us - _cpu_total_us

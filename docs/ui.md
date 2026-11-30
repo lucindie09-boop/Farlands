@@ -53,11 +53,22 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   (`ChunkManager.get_performance_report`): GENERAL, PERFORMANCE and SPECS all step aside,
   because the report is the only thing being read while it is up, and P again or F3 puts them
   back. Nothing calls the engine while it is down. The report is ~80 fixed-width lines, more
-  than a screen holds at the F3 size, so `_layout_report` tries the largest whole pixel size
-  first and takes the fewest columns whose drawn text measures inside the screen — in practice
-  two, at every GUI scale, the first against the left margin and the second against the right,
-  so the page spans the screen rather than stopping in its middle. Its first line is the build
-  time, which is the number the old 2 s print spent. **GENERAL**: FPS (frames counted
+  than a screen holds at the F3 size, so `_layout_report` takes the widest layout that fits and
+  then the largest whole pixel size at it: two columns at every GUI scale, each in a fixed half
+  of the screen (left margin, and the middle), so the page spans the screen rather than
+  stopping in its middle and nothing slides sideways as the numbers change width. One column is
+  only used when two do not fit at any size; preferring the fewest columns took one at font 7
+  over two at font 12 and left the right half empty. The break is each column's even share of
+  the lines (47/47 on the 94-line page), a section marker within two lines of it winning, so a
+  break usually still lands between sections. Each `--- Section ---` marker is drawn as a
+  heading in the same dimmer colour as GENERAL and PERFORMANCE, its dashes stripped, with its
+  rows under it in white. The right column is the left one mirrored: its labels are
+  right-aligned, and each row is turned round (`_mirror_report_line`) so the counter's name ends
+  at the right wall with its numbers running out to the left of it. That search is cached: the
+  pairing that fitted is reused and measured once per refresh (4-8 ms for the ~15 labels), because
+  running the whole search every 2 s was a 57-63 ms hitch of the panel's own. A pairing that no
+  longer fits is stepped down one font pixel at a time (a few ms a step) rather than searched
+  for from the top. Its first line is the build time. **GENERAL**: FPS (frames counted
   over a whole second, not `Performance.TIME_FPS`), XYZ to three decimals, speed in blocks per
   second (measured from how far the body moved between two readings over the wall clock between
   them, at the 20 Hz readout rate; the sim's velocity cannot answer it, because flying moves the

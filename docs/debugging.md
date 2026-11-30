@@ -22,6 +22,11 @@ counters are grouped by the stage they belong to, and four of them are invariant
 | `Liquid missing` | 0 | A chunk whose data holds liquid and whose opaque geometry is on the GPU, with no liquid geometry on the GPU |
 | `Liquid repairs` | — | Remeshes spent fixing `Liquid missing`. Should not climb once the world is settled |
 
+Every row prints on every interval, with a `-` where a timer had no samples. These
+rows used to print only when they had one, so the per-chunk section ran from four rows
+to twenty and back as the world went from streaming to idle — and the panel splits
+its columns by line count, so the whole page moved with it.
+
 Calling the report resets the engine's phase timers, so the numbers in one call
 cover the time since the previous call. With nothing calling it, those timers run
 for the whole session; F3's CPU row is unaffected because it diffs the cumulative
@@ -29,11 +34,25 @@ clock. The report's chunks-per-second figure assumes a 2 s interval, so it is on
 right when the report is read about that often — which is why the panel asks at
 exactly 2 s and not on the 20 Hz readout.
 
-**The build is what costs.** The panel times each call and prints it as its first
-line (`Report build: 6.58 ms (max 6.58)`), and in a session with no crowd it is
-5.9–6.6 ms — the same ~7 ms the old print showed, so that hitch was the report
-being built, not the print. It is a page to open, read and close, not one to leave
-up during `/spikes`: the logger would flag its own refresh.
+**The build was not what costs.** The panel times each call and prints it as its
+first line (`Report build: 0.21 ms (max 6.99)`). On the 500-goblin world at render
+distance 32 (20,230 chunks), paced at 60 Hz, the 2 s refresh used to take 57–63 ms
+and logged a spike at every single refresh — and none of it was the report: the
+call was 0.08–0.25 ms and the cost was `_layout_report`, which re-ran its whole
+font/column search (a dozen fills and text measurements of the page) on every
+refresh. That search is cached now: a refresh costs 2–3 ms, and `/spikes` reports
+0 spikes with the panel up and 0 with it down.
+
+Two measured facts sit behind that. The report's render counters come from a walk
+of every chunk in the map (`MeshManager::gather_render_stats`); while something is
+reading the report, `MeshManager::advance_render_stats_sweep` walks ~1200 chunks a
+frame with the cursor-resumable map walk and `get_performance_report()` returns the
+last completed sweep — so the counters are at most one sweep (~0.3 s at 60 fps)
+old, and a call no longer pays for the whole map (0.95–1.5 ms settled and up to
+6.7 ms while streaming, against 0.08–0.25 ms now). The layout search still costs
+~60 ms when it runs: on the page's first draw, on a screen-size or GUI-scale
+change, and when a counter gaining a digit outgrows the pairing that fitted (which
+now starts from that pairing, one step smaller, ~14 ms).
 
 The report also carries the phase timings (`dirty_mesh_queue` and the band
 timings among them) and the shard-lock contention readings

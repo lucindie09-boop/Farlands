@@ -7,6 +7,7 @@
 #include "lighting/block_light_region.hpp"
 
 #include <godot_cpp/classes/rendering_server.hpp>
+#include <godot_cpp/classes/time.hpp>
 
 namespace VoxelEngine {
 
@@ -16,6 +17,11 @@ void MeshManager::clear() {
     // The world (or its seed) is going away: the memoised "would be solid"
     // answers described the old one.
     solid_probe_cache_.clear();
+    // A new world: the sweep's partial counts describe the old one.
+    render_stats_sweep_running_ = false;
+    render_stats_sweep_ready_ = false;
+    render_stats_sweep_stats_ = WorldRenderStats();
+    render_stats_sweep_far_keys_.clear();
     // Stop, drain and free in-flight region uploads while the RenderingServer
     // is still up. Without this, an upload finishing after the world reset
     // publishes into a region that no longer exists.
@@ -151,118 +157,117 @@ uint32_t MeshManager::pending_mesh_reasons() const {
     return reasons;
 }
 
-WorldRenderStats MeshManager::gather_render_stats() {
-    WorldRenderStats stats;
-    // Independent of the chunk map: these are the drain's own counters.
-    stats.solid_probe_resident = solid_probe_resident_;
-    stats.solid_probe_hits = solid_probe_hits_;
-    stats.solid_probe_misses = solid_probe_misses_;
-    if (!chunk_map) {
-        return stats;
+// One chunk's contribution to the render stats. Shared by the one-shot walk
+// (the report's first call, before a sweep has completed) and the per-frame
+// sweep, so the two cannot disagree about what is counted.
+void MeshManager::accumulate_render_stats(uint64_t key, const ChunkRenderData& render_data,
+                                          WorldRenderStats& stats,
+                                          std::unordered_set<uint64_t>& visible_far_region_keys) const {
+    int32_t cx, cy, cz;
+    ChunkMap::decode_chunk_key(key, cx, cy, cz);
+    if (should_use_far_region_for_chunk(cx, cy, cz)) {
+        ++stats.eligible_far_chunks;
+        if (render_data.far_mesh_cache) {
+            ++stats.cached_far_chunks;
+        }
     }
-    RenderingServer* rs = RenderingServer::get_singleton();
 
-    // Active membership WITHOUT the target-detail check: a full-detail chunk
-    // can still be part of the previous region mesh during the debounced
-    // handoff. This is the predicate that tells whether the frame can be
-    // drawing that chunk twice.
-    std::unordered_set<uint64_t> visible_far_region_keys;
-    auto active_region_contains = [this](int32_t cx, int32_t cy, int32_t cz) -> bool {
-        const auto it = far_regions.find(get_far_region_key(cx, cy, cz));
-        if (it == far_regions.end() || !it->second.active) {
-            return false;
+    // The liquid invariant, checked against the live state rather than at
+    // upload time (see note_liquid_geometry). Non-zero means water is missing
+    // somewhere; liquid_geometry_repairs is how many remeshes that took.
+    if (render_data.data && render_data.data->liquid_count() > 0 &&
+        render_data.uploaded_solid_vertices > 0 &&
+        render_data.uploaded_water_vertices == 0) {
+        ++stats.chunks_with_liquid_but_no_water_mesh;
+    }
+
+    // Geometry on the GPU that nothing draws: within the render distance, not
+    // covered by a far region, and with no instance of its own. The far-region
+    // handoff is the only thing that can hide a chunk legitimately, and it
+    // does so as a member of an active region — so this should be 0 too.
+    if (is_chunk_within_render_distance(cx, cy, cz) &&
+        !is_far_region_active_for_chunk(cx, cy, cz) &&
+        !render_data.instance_rid.is_valid() &&
+        (render_data.uploaded_solid_vertices > 0 || render_data.uploaded_water_vertices > 0)) {
+        ++stats.chunks_with_geometry_but_no_instance;
+    }
+
+    if (render_data.instance_visible) {
+        ++stats.visible_chunk_instances_actual;
+        const float uploaded = render_data.uploaded_detail_level;
+        if (uploaded >= 0.75f) {
+            ++stats.visible_chunk_full;
+        } else if (uploaded >= 0.375f) {
+            ++stats.visible_chunk_mid;
+        } else if (uploaded > 0.0f) {
+            ++stats.visible_chunk_far;
+        } else {
+            ++stats.visible_chunk_detail_unknown;
         }
-        const uint64_t key = chunk_map->get_chunk_key(cx, cy, cz);
-        const auto& members = it->second.active_chunk_keys;
-        return std::find(members.begin(), members.end(), key) != members.end();
-    };
-
-    chunk_map->for_each([&](uint64_t key, const std::unique_ptr<ChunkRenderData>& render_data) {
-        int32_t cx, cy, cz;
-        ChunkMap::decode_chunk_key(key, cx, cy, cz);
-        if (should_use_far_region_for_chunk(cx, cy, cz)) {
-            ++stats.eligible_far_chunks;
-            if (render_data->far_mesh_cache) {
-                ++stats.cached_far_chunks;
-            }
+        const bool region_covered = active_region_contains_chunk(cx, cy, cz);
+        if (region_covered) {
+            ++stats.visible_chunk_region_overlap;
         }
-
-        // The liquid invariant, checked against the live state rather than at
-        // upload time (see note_liquid_geometry). Non-zero means water is missing
-        // somewhere; liquid_geometry_repairs is how many remeshes that took.
-        if (render_data->data && render_data->data->liquid_count() > 0 &&
-            render_data->uploaded_solid_vertices > 0 &&
-            render_data->uploaded_water_vertices == 0) {
-            ++stats.chunks_with_liquid_but_no_water_mesh;
-        }
-
-        // Geometry on the GPU that nothing draws: within the render distance, not
-        // covered by a far region, and with no instance of its own. The far-region
-        // handoff is the only thing that can hide a chunk legitimately, and it
-        // does so as a member of an active region — so this should be 0 too.
-        if (is_chunk_within_render_distance(cx, cy, cz) &&
-            !is_far_region_active_for_chunk(cx, cy, cz) &&
-            !render_data->instance_rid.is_valid() &&
-            (render_data->uploaded_solid_vertices > 0 || render_data->uploaded_water_vertices > 0)) {
-            ++stats.chunks_with_geometry_but_no_instance;
-        }
-
-        if (render_data->instance_visible) {
-            ++stats.visible_chunk_instances_actual;
-            const float uploaded = render_data->uploaded_detail_level;
-            if (uploaded >= 0.75f) {
-                ++stats.visible_chunk_full;
-            } else if (uploaded >= 0.375f) {
-                ++stats.visible_chunk_mid;
-            } else if (uploaded > 0.0f) {
-                ++stats.visible_chunk_far;
-            } else {
-                ++stats.visible_chunk_detail_unknown;
-            }
-            const bool region_covered = active_region_contains(cx, cy, cz);
-            if (region_covered) {
-                ++stats.visible_chunk_region_overlap;
-            }
-            if (uploaded > 0.0f && uploaded < 0.375f) {
-                visible_far_region_keys.insert(get_far_region_key(cx, cy, cz));
-                const auto region_it = far_regions.find(get_far_region_key(cx, cy, cz));
-                if (region_it == far_regions.end()) {
-                    ++stats.visible_far_no_region;
-                } else if (region_it->second.active) {
-                    if (!region_covered) {
-                        ++stats.visible_far_active_uncovered;
-                    }
-                } else if (region_it->second.pending_builds.load(std::memory_order_relaxed) > 0) {
-                    ++stats.visible_far_pending_region;
-                } else if (region_it->second.dirty) {
-                    ++stats.visible_far_debounced_region;
-                } else {
-                    ++stats.visible_far_inactive_region;
+        if (uploaded > 0.0f && uploaded < 0.375f) {
+            const uint64_t region_key = get_far_region_key(cx, cy, cz);
+            visible_far_region_keys.insert(region_key);
+            const auto region_it = far_regions.find(region_key);
+            if (region_it == far_regions.end()) {
+                ++stats.visible_far_no_region;
+            } else if (region_it->second.active) {
+                if (!region_covered) {
+                    ++stats.visible_far_active_uncovered;
                 }
+            } else if (region_it->second.pending_builds.load(std::memory_order_relaxed) > 0) {
+                ++stats.visible_far_pending_region;
+            } else if (region_it->second.dirty) {
+                ++stats.visible_far_debounced_region;
+            } else {
+                ++stats.visible_far_inactive_region;
             }
-            const float target = compute_chunk_detail_level(cx, cy, cz);
-            if (uploaded > 0.0f && std::fabs(uploaded - target) > 0.01f) {
-                ++stats.visible_chunk_detail_mismatch;
-            }
         }
+        const float target = compute_chunk_detail_level(cx, cy, cz);
+        if (uploaded > 0.0f && std::fabs(uploaded - target) > 0.01f) {
+            ++stats.visible_chunk_detail_mismatch;
+        }
+    }
 
-        if (render_data->mesh_rid.is_valid()) {
-            ++stats.mesh_rids;
-            ++stats.chunk_mesh_rids;
-        }
-        if (!render_data->instance_rid.is_valid()) {
-            return;
-        }
-        if (!is_chunk_within_render_distance(cx, cy, cz) ||
-            is_far_region_active_for_chunk(cx, cy, cz)) {
-            return;
-        }
-        if (render_data->mesh_rid.is_valid()) {
-            ++stats.visible_instances;
-            ++stats.chunk_instances;
-        }
-    });
+    if (render_data.mesh_rid.is_valid()) {
+        ++stats.mesh_rids;
+        ++stats.chunk_mesh_rids;
+    }
+    if (!render_data.instance_rid.is_valid()) {
+        return;
+    }
+    if (!is_chunk_within_render_distance(cx, cy, cz) ||
+        is_far_region_active_for_chunk(cx, cy, cz)) {
+        return;
+    }
+    if (render_data.mesh_rid.is_valid()) {
+        ++stats.visible_instances;
+        ++stats.chunk_instances;
+    }
+}
 
+// A chunk's membership in an ACTIVE far region WITHOUT the target-detail check:
+// a full-detail chunk can still be part of the previous region mesh during the
+// debounced handoff, and that is the predicate telling whether the frame can be
+// drawing the chunk twice.
+bool MeshManager::active_region_contains_chunk(int32_t cx, int32_t cy, int32_t cz) const {
+    const auto it = far_regions.find(get_far_region_key(cx, cy, cz));
+    if (it == far_regions.end() || !it->second.active) {
+        return false;
+    }
+    const uint64_t key = chunk_map->get_chunk_key(cx, cy, cz);
+    const auto& members = it->second.active_chunk_keys;
+    return std::find(members.begin(), members.end(), key) != members.end();
+}
+
+// What the walk deliberately leaves to the live ledger: far-region meshes and
+// instances, and the drain's own counters. Read once per completed sweep.
+void MeshManager::apply_render_stats_tail(WorldRenderStats& stats,
+                                          const std::unordered_set<uint64_t>& visible_far_region_keys) const {
+    RenderingServer* rs = RenderingServer::get_singleton();
     for (const auto& entry : far_regions) {
         const FarRegionRenderData& region = entry.second;
         if (region.mesh_rid.is_valid()) {
@@ -301,8 +306,69 @@ WorldRenderStats MeshManager::gather_render_stats() {
     stats.mesh_upload_swallowed_water_changes = mesh_upload_swallowed_water_changes;
     stats.far_region_uploads = far_region_uploads_total;
     stats.far_region_upload_vertices = far_region_upload_vertices_total;
+    stats.solid_probe_resident = solid_probe_resident_;
+    stats.solid_probe_hits = solid_probe_hits_;
+    stats.solid_probe_misses = solid_probe_misses_;
+}
 
+WorldRenderStats MeshManager::gather_render_stats() {
+    WorldRenderStats stats;
+    if (const Time* time = Time::get_singleton()) {
+        render_stats_request_ms_ = time->get_ticks_msec();
+    }
+    if (!chunk_map) {
+        return stats;
+    }
+    if (render_stats_sweep_ready_) {
+        // The sweep is the same walk, taken in slices: one frame never pays for
+        // all 20k chunks, which is what used to make the panel's own refresh the
+        // longest frame in the log. The counters are at most one sweep old.
+        stats = render_stats_sweep_stats_;
+        stats.solid_probe_resident = solid_probe_resident_;
+        stats.solid_probe_hits = solid_probe_hits_;
+        stats.solid_probe_misses = solid_probe_misses_;
+        return stats;
+    }
+    std::unordered_set<uint64_t> visible_far_region_keys;
+    chunk_map->for_each([this, &stats, &visible_far_region_keys](
+                            uint64_t key, const std::unique_ptr<ChunkRenderData>& render_data) {
+        if (render_data) {
+            accumulate_render_stats(key, *render_data, stats, visible_far_region_keys);
+        }
+    });
+    apply_render_stats_tail(stats, visible_far_region_keys);
     return stats;
+}
+
+void MeshManager::advance_render_stats_sweep() {
+    if (!chunk_map || render_stats_request_ms_ == 0) {
+        return;
+    }
+    const Time* time = Time::get_singleton();
+    if (time == nullptr ||
+        time->get_ticks_msec() - render_stats_request_ms_ > kRenderStatsSweepIdleMs) {
+        return;
+    }
+    if (!render_stats_sweep_running_) {
+        render_stats_sweep_stats_ = WorldRenderStats();
+        render_stats_sweep_far_keys_.clear();
+        render_stats_sweep_cursor_ = 0;
+        render_stats_sweep_running_ = true;
+    }
+    chunk_map->for_each_limited_resumable(
+        [this](uint64_t key, const std::unique_ptr<ChunkRenderData>& render_data) {
+            if (render_data) {
+                accumulate_render_stats(key, *render_data, render_stats_sweep_stats_,
+                                        render_stats_sweep_far_keys_);
+            }
+        },
+        kRenderStatsSweepChunks, render_stats_sweep_cursor_);
+    if (render_stats_sweep_cursor_ == 0) {
+        // The cursor wraps to 0 only after the last shard: this sweep is whole.
+        apply_render_stats_tail(render_stats_sweep_stats_, render_stats_sweep_far_keys_);
+        render_stats_sweep_ready_ = true;
+        render_stats_sweep_running_ = false;
+    }
 }
 
 float MeshManager::compute_chunk_detail_level(int32_t cx, int32_t cy, int32_t cz) const {

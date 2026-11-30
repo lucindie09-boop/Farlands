@@ -64,6 +64,11 @@ const REPORT_INTERVAL := 2.0
 ## in its middle. It is ~80 fixed-width lines of the engine's counters and a screen holds
 ## about 40 rows at the F3 size, so two is what `_layout_report` reaches at every GUI scale.
 const REPORT_COLUMNS_MAX := 2
+## Pieces a column can hold: a heading and its rows per section, one section per `--- ... ---`.
+## Made up front rather than on demand, because a Label added this frame reports the minimum
+## size of its empty self until the tree lays it out -- a page measured with those reads as
+## fitting at any font, which is how a 78-line report once chose font 16 and clipped.
+const REPORT_PARTS_MAX := 24
 
 # The text in GUI units: 8 units is the settings menu's label size, small enough
 # for the whole readout in the corner and a whole number of pixels at every GUI
@@ -111,12 +116,22 @@ var _specs_body: Label
 # whole screen -- two columns at the F3 font size -- and the other sections are down while it
 # is up.
 var _report_columns: Array = []
-var _report_labels: Array = []
+# Each column is a stack of pieces rather than one label: a section's title is a heading of
+# its own, drawn the way the F3 screen draws GENERAL and PERFORMANCE, with its rows under it.
+# `_report_parts[i]` is column i's labels, reused by position so a refresh allocates nothing.
+var _report_parts: Array = []
 var _report_text := ""
 var _report_open := false
 var _report_timer := 0.0
 var _report_build_ms := -1.0
 var _report_build_max_ms := 0.0
+# The font/column pairing the last layout search settled on, and the font the labels
+# currently carry. The search is a dozen fills and measurements of the whole page (~93 ms
+# on the 500-goblin world) and the panel runs it every 2 s, which is a hitch of its own.
+var _report_font_size := 0
+var _report_fit_columns := 0
+var _report_fit_size := Vector2.ZERO
+var _report_applied_font := 0
 
 # The native CPU/GPU sampler, or null on a build without the binding.
 var _stats: RefCounted = null
@@ -456,7 +471,7 @@ func set_report_open(on: bool) -> void:
 	for column in _report_columns:
 		(column as CanvasItem).visible = on and column == _report_columns[0]
 	_report_timer = 0.0
-	if not on or _report_labels.is_empty():
+	if not on or _report_columns.is_empty():
 		return
 	_report_build_ms = -1.0
 	_report_build_max_ms = 0.0
@@ -464,8 +479,11 @@ func set_report_open(on: bool) -> void:
 	# time since the previous call, which on a session that never called it is the whole
 	# session -- an average of the loading screen and the game.
 	_call_report()
-	_report_text = "collecting..."
-	_layout_report()
+	# Throw that answer away, but lay the page out on the report that replaces it rather
+	# than on a placeholder: the font/column pairing is cached from this layout, and one
+	# sized to a single word makes the first refresh 2 s later re-run the whole search
+	# (57 ms -- a spike of the panel's own, right after it opens).
+	_refresh_report()
 
 
 ## One report, timed. Whether the hitch the old 2 s print caused was the build or the
@@ -482,7 +500,7 @@ func _call_report() -> String:
 
 
 func _refresh_report() -> void:
-	if _report_labels.is_empty():
+	if _report_columns.is_empty():
 		return
 	var text := _call_report()
 	# The engine's report ends with a newline; an empty trailing line is a row the page would
@@ -494,76 +512,248 @@ func _refresh_report() -> void:
 	_layout_report()
 
 
-## Lay the whole report out on the screen: the largest whole pixel size at which every line
-## fits, split over as many columns as that takes. The report is ~80 fixed-width lines, which
-## is two columns at the default GUI scale and one at scale 1; with the other sections down,
-## this Control's own rect is the room.
+## Lay the whole report out on the screen: the widest split that fits, at the largest whole
+## pixel size it fits at. The report is ~80 fixed-width lines against a screen that holds ~40,
+## so that is two columns at every GUI scale (one only if two do not fit at any size); with the
+## other sections down, this Control's own rect is the room.
 func _layout_report() -> void:
-	if _report_columns.is_empty() or _report_labels.is_empty():
+	if _report_columns.is_empty() or _report_parts.is_empty():
 		return
 	var margin := MARGIN_UNITS * UIScale.value
 	var gap := SECTION_GAP_UNITS * UIScale.value
-	# First column on the left margin, second on the right; each column's own width is its
-	# longest line, so the pair spans the screen instead of hugging its left half.
+	var usable := size - Vector2(2.0 * margin, 2.0 * margin)
+	# Fixed slots: each column starts at its own x and may be one slot wide. A column sized by
+	# its own longest line and anchored to the right edge slid left and right as the numbers
+	# changed width -- the right column's whole block walked on every refresh. With a slot, both
+	# columns read left to right from a fixed x and a line only shortens inside it.
+	var slot := (usable.x - gap * float(REPORT_COLUMNS_MAX - 1)) / float(REPORT_COLUMNS_MAX)
 	for i in _report_columns.size():
 		var column: VBoxContainer = _report_columns[i]
+		column.anchor_left = 0.0
+		column.anchor_right = 0.0
+		column.grow_horizontal = Control.GROW_DIRECTION_END
 		column.visible = false
 		column.offset_top = margin
 		column.offset_bottom = margin
-		column.offset_left = margin if i == 0 else -margin
-		column.offset_right = margin if i == 0 else -margin
-		column.add_theme_constant_override("separation", int(round(gap)))
-	for label in _report_labels:
-		label.text = ""
+		column.offset_left = margin + (slot + gap) * float(i)
+		column.offset_right = column.offset_left + slot
+		# 0, not the section gap: a section's heading sits directly on its first row, exactly where
+		# the title's own line sat before it was drawn as a heading.
+		column.add_theme_constant_override("separation", 0)
+	for i in _report_parts.size():
+		_hide_report_parts(i)
 	if _report_text.is_empty():
-		for label in _report_labels:
-			(label as Label).text = ""
 		return
-	# Largest font first, then the fewest columns at that font: the first pairing whose drawn
-	# text measures inside the screen is the one kept.
-	var usable := size - Vector2(2.0 * margin, 2.0 * margin)
 	var screen_font := int(round(FONT_UNITS * UIScale.value))
+	# Only the numbers in the report change between refreshes, so the pairing that fitted
+	# last time is applied and measured once; the search below runs again only when that
+	# pairing no longer fits (a section appeared, the screen or the GUI scale changed).
+	var known := _report_font_size > 0 and _report_fit_columns > 0 and _report_fit_size == size
+	if known:
+		_fill_report(_report_font_size, _report_fit_columns)
+		if _report_fits(usable, _report_fit_columns, gap):
+			return
+	# A miss means the text grew (a counter gained a digit): start at the pairing that
+	# fitted last time instead of at the screen's largest font, so the search costs one
+	# or two fills rather than a dozen. Anything larger was already too big for this text.
+	# Widest first, THEN the largest font: the page is ~80 lines against a screen that holds
+	# ~40, so one column only ever fits at a size nobody wants to read -- preferring the fewest
+	# columns meant the search took one column at font 7 rather than two at font 8 and left the
+	# right half of the screen empty. Two columns are used whenever they fit at any size, and
+	# one only when even the smallest does not.
 	var fitted := false
-	for candidate in range(screen_font, 5, -1):
-		for count in range(1, REPORT_COLUMNS_MAX + 1):
+	for count in range(REPORT_COLUMNS_MAX, 0, -1):
+		var top := screen_font
+		if known and _report_fit_columns == count:
+			top = _report_font_size
+		# Down to 4: a report with a section open (the shard-lock block only prints while it is
+		# contended) is taller, and a floor at 6 turned that transient into "nothing fits",
+		# which clears the cache and re-runs the whole search on the next refresh.
+		for candidate in range(top, 4, -1):
 			_fill_report(candidate, count)
 			if _report_fits(usable, count, gap):
 				fitted = true
+				_report_font_size = candidate
+				_report_fit_columns = count
+				_report_fit_size = size
 				break
 		if fitted:
 			break
 	if not fitted:
-		# Nothing fits a small screen at a readable size: draw the smallest page and let it clip.
+		# Nothing fits a small screen at a readable size: draw the smallest page and let it
+		# clip. Left uncached: that pairing does not fit, so there is no fast path to take.
+		_report_font_size = 0
+		_report_fit_columns = 0
+		_report_fit_size = Vector2.ZERO
 		_fill_report(maxi(screen_font - 8, 6), REPORT_COLUMNS_MAX)
 
 
-## Draw the report at one font size over `columns` columns, split evenly. Nothing is measured
-## here: `_report_fits` measures what this drew, so the choice is made on the real text.
+## Draw the report at one font size over `columns` columns, each starting on the section
+## marker nearest its even share. A section's title is drawn as a heading (dimmer than its
+## rows, its own dashes stripped) rather than as another row of text, so the page reads in
+## stages the way the F3 screen does. Nothing is measured here: `_report_fits` measures what
+## this drew, so the choice is made on the real text.
 func _fill_report(font_size: int, columns: int) -> void:
 	var lines := _report_text.split("\n")
-	var per_column := int(ceil(float(lines.size()) / float(columns)))
+	var starts := _report_column_starts(lines, columns)
 	var outline := maxi(1, int(round(OUTLINE_UNITS * UIScale.value)))
-	for i in _report_labels.size():
-		var label: Label = _report_labels[i]
-		var from := i * per_column
-		var used := i < columns and from < lines.size()
-		label.text = "\n".join(lines.slice(from, mini(from + per_column, lines.size()))) if used else ""
+	var restyled := font_size != _report_applied_font
+	for i in _report_columns.size():
+		var used := i < columns
+		var from := 0
+		var to := lines.size()
+		if used and i > 0:
+			from = starts[i - 1] if i - 1 < starts.size() else lines.size()
+		if used and i < starts.size():
+			to = starts[i]
+		used = used and from < to
+		if not used:
+			_hide_report_parts(i)
+			(_report_columns[i] as CanvasItem).visible = false
+			continue
+		(_report_columns[i] as CanvasItem).visible = true
+		var part := 0
+		for run in _report_runs(lines, from, to):
+			var title: String = run[0]
+			if not title.is_empty():
+				part = _report_part(i, part, title, true, font_size, outline, restyled)
+			var rows: Array = run[1]
+			if not rows.is_empty():
+				# The right-hand column is the mirror of the left: its rows are turned round so
+				# each counter's name ends at the right wall and its numbers run out to the left
+				# of it (see `_mirror_report_line`).
+				var body := "\n".join(rows) if i == 0 else "\n".join(rows.map(_mirror_report_line))
+				part = _report_part(i, part, body, false, font_size, outline, restyled)
+		_hide_report_parts(i, part)
+	_report_applied_font = font_size
+
+
+## A column's lines in runs: each `--- Title ---` opens one and the rows under it belong to it.
+## A column can open with rows before its first title -- the build line sits above the report's
+## own heading -- and those are a run with no title.
+func _report_runs(lines: PackedStringArray, from: int, to: int) -> Array:
+	var runs: Array = []
+	var title := ""
+	var rows: Array = []
+	for at in range(from, to):
+		if _is_report_section(lines[at]):
+			if not title.is_empty() or not rows.is_empty():
+				runs.append([title, rows])
+			title = _report_section_title(lines[at])
+			rows = []
+		else:
+			rows.append(lines[at])
+	if not title.is_empty() or not rows.is_empty():
+		runs.append([title, rows])
+	return runs
+
+
+## `--- Render ---` as `Render`. The F3 headings carry no decoration; the colour is what says
+## this line is a heading.
+func _report_section_title(line: String) -> String:
+	var title := line.strip_edges()
+	for marker in ["===", "---"]:
+		if title.begins_with(marker):
+			title = title.substr(marker.length()).strip_edges()
+		if title.ends_with(marker):
+			title = title.substr(0, title.length() - marker.length()).strip_edges()
+	return title
+
+
+## `  process_total: avg=0.343ms max=0.343ms count=1` as
+## `avg=0.343ms max=0.343ms count=1  process_total:`. The right-hand column is right-aligned,
+## so turning a row round puts the counter's name against the right wall and its numbers to
+## the left of it. The row keeps its own text; it only changes ends. A line with no name on it
+## (no colon) is left as it is.
+func _mirror_report_line(line: String) -> String:
+	var cut := line.find(":")
+	if cut <= 0:
+		return line
+	var title := line.substr(0, cut + 1).strip_edges()
+	var value := line.substr(cut + 1).strip_edges()
+	if value.is_empty():
+		return title
+	return value + "  " + title
+
+
+## One piece of a column: a title or the rows under it. Pieces are reused by position, so a
+## refresh allocates nothing; a new one is given the current font and outline as it is made.
+func _report_part(column: int, part: int, text: String, heading: bool, font_size: int,
+		outline: int, restyled: bool) -> int:
+	var parts: Array = _report_parts[column]
+	if part >= parts.size():
+		# More pieces than the pool holds: the rest of this column is dropped rather than
+		# measured on a label this frame invented.
+		return parts.size()
+	var label: Label = parts[part]
+	label.visible = true
+	var align := HORIZONTAL_ALIGNMENT_LEFT if column == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+	if label.horizontal_alignment != align:
+		label.horizontal_alignment = align
+	if label.text != text:
+		label.text = text
+	var color := HEADING_COLOR if heading else ROW_COLOR
+	if label.get_theme_color("font_color") != color:
+		label.add_theme_color_override("font_color", color)
+	if restyled:
+		# Re-applying the same override re-shapes the page for nothing, which is the other half
+		# of the layout search's cost (see `_report_applied_font`).
 		label.add_theme_font_size_override("font_size", font_size)
 		label.add_theme_constant_override("outline_size", outline)
-		(_report_columns[i] as CanvasItem).visible = used
+	return part + 1
+
+
+func _hide_report_parts(column: int, from: int = 0) -> void:
+	var parts: Array = _report_parts[column]
+	for at in range(from, parts.size()):
+		(parts[at] as Label).visible = false
+
+
+## The line each column after the first starts on: that column's even share of the lines.
+## The nearest `--- Section ---` marker within a couple of lines takes it, so a break usually
+## lands between sections -- but balance wins over that. Splitting only at markers put the
+## break wherever the nearest one happened to sit, and the sections are far from equal (the
+## per-frame breakdown is a third of the page): one column held 25 rows and the other 53.
+func _report_column_starts(lines: PackedStringArray, columns: int) -> PackedInt32Array:
+	var starts := PackedInt32Array()
+	var previous := 0
+	for column in range(1, columns):
+		var target := int(round(float(lines.size()) * float(column) / float(columns)))
+		var low := maxi(target - 2, previous + 1)
+		var high := mini(target + 2, lines.size() - 1)
+		var best := clampi(target, previous + 1, lines.size() - 1)
+		for at in range(low, high + 1):
+			if _is_report_section(lines[at]):
+				best = at
+				break
+		starts.append(best)
+		previous = best
+	return starts
+
+
+func _is_report_section(line: String) -> bool:
+	return line.begins_with("---") or line.begins_with("===")
 
 
 ## Whether what `_fill_report` drew fits the screen. Measured rather than estimated, because a
 ## Label's real line advance is a little taller than its font's height and 40 lines of that
-## difference is the pixel a page clips by.
+## difference is the pixel a page clips by. A column is its pieces stacked, so its height is
+## their sum and its width the widest of them.
 func _report_fits(usable: Vector2, columns: int, gap: float) -> bool:
-	var width := float(maxi(columns - 1, 0)) * gap
+	var slot := (usable.x - gap * float(columns - 1)) / float(columns)
 	for i in columns:
-		var min_size: Vector2 = (_report_labels[i] as Label).get_minimum_size()
-		if min_size.y > usable.y:
+		var height := 0.0
+		var column_width := 0.0
+		for part in _report_parts[i]:
+			var label: Label = part
+			if not label.visible:
+				continue
+			var min_size: Vector2 = label.get_minimum_size()
+			height += min_size.y
+			column_width = maxf(column_width, min_size.x)
+		if height > usable.y or column_width > slot:
 			return false
-		width += min_size.x
-	return width <= usable.x
+	return true
 
 # ---------------------------------------------------------------------------
 # Sections
@@ -603,10 +793,14 @@ func _build_sections() -> void:
 			column.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		column.visible = false
 		add_child(column)
-		var label := _make_body(false)
-		column.add_child(label)
 		_report_columns.append(column)
-		_report_labels.append(label)
+		var parts: Array = []
+		for slot in REPORT_PARTS_MAX:
+			var label := _make_body(false)
+			label.visible = false
+			column.add_child(label)
+			parts.append(label)
+		_report_parts.append(parts)
 
 func _make_column() -> VBoxContainer:
 	var column := VBoxContainer.new()
@@ -677,8 +871,9 @@ func _apply_scale() -> void:
 		_right_column.offset_bottom = margin
 		_right_column.add_theme_constant_override("separation", int(round(gap)))
 	if not _report_columns.is_empty():
-		for label in _report_labels:
-			label.add_theme_constant_override("outline_size", outline)
+		for parts in _report_parts:
+			for part in parts:
+				(part as Label).add_theme_constant_override("outline_size", outline)
 		_layout_report()
 
 # ---------------------------------------------------------------------------

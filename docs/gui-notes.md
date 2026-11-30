@@ -1166,7 +1166,11 @@ first-person viewmodel - what each one owns and the decisions behind it.
   box): base knockback 0.4 blocks/tick away from the attacker (+0.4 up, capped), an extra 0.5
   along the attacker's facing + 0.1 up when **sprinting** (the vanilla sprint-attack bonus), a
   10-tick hurt-resistance window so spam can't stack, held-LMB re-attacks every 0.5 s, and
-  mining is suppressed while the dummy is under the crosshair closer than the aimed block.
+  mining is suppressed while the dummy is under the crosshair closer than the aimed block. The
+  swing also carries the **held item's damage**: `try_punch_dummy` reads `attack_damage` from the
+  registry (the number the item's tooltip states) and passes it third, so a hammer hits for 5
+  where a stick hits for the bare hand's 1 -- vanilla's rule, where the item's number already
+  includes the player's base, and the receiving body still owns the hurt window and its armor.
   Console prints (`print_pivots`) list each part's origin for verifying the markers against the
   transform hierarchy. The `dummy_egg` item (use kind `dummy` in `data/items.json`) spawns the
   same dummy from the hotbar where the crosshair is aimed, through `spawn()` and ToolLoader

@@ -149,7 +149,8 @@ func _tick() -> void:
 #   motion -= horizontal(attacker - victim) / dist * 0.4
 # i.e. the dummy is pushed directly AWAY from the attacker along the line
 # between the two entities' positions.
-func apply_knockback(attacker_position: Vector3, extra_velocity := Vector3.ZERO) -> void:
+func apply_knockback(attacker_position: Vector3, extra_velocity := Vector3.ZERO,
+		_damage := 0.0) -> void:
 	# Inside the first 10 ticks of the hurt-resistance window a repeat hit of
 	# equal damage is fully resisted — no knockback. This is what stops
 	# spam/hold-clicking from stacking 0.4 every swing.

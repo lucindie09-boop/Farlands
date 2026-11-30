@@ -44,6 +44,10 @@ inline constexpr float kBodyMaxYaw = 35.0f * kPi / 180.0f;
 // Block mining keeps its own (10-block) range, so this only gates punching
 // the pose-clone dummy.
 inline constexpr float kPunchReach = 3.0f;
+// A bare hand's swing, in half-hearts: vanilla's player base attack damage, and the number
+// `scripts/goblin.gd::PUNCH_DAMAGE` has always been. It is the floor `swing_damage` falls back
+// to for an item that states no damage of its own.
+inline constexpr float kBareHandDamage = 1.0f;
 // vanilla player collision box: 0.6 wide, 1.8 tall, origin at the feet. Matches
 // dummy.gd's physics size and the dummy host node (position = feet center).
 inline constexpr float kDummyHalfWidth = 0.3f;

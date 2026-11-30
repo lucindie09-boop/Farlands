@@ -400,6 +400,13 @@ bool PlayerController::try_punch_dummy() {
         if (fwd.length_squared() > 0.001f) fwd = fwd.normalized();
         extra = fwd * 0.5f + Vector3(0.0f, 0.1f, 0.0f);
     }
-    target->call("apply_knockback", get_global_position(), extra);
+    // The swing's damage is the held item's ("attack_damage" in items.json, the number its
+    // tooltip states), or the bare hand's when it states none -- a fist, a stick, a bucket. The
+    // receiving body still owns the hurt window and its armor: this carries the number, it does
+    // not decide what lands.
+    const float item_damage =
+            ItemRegistry::get_instance().get_item_attack_damage(inventory_.get_selected_block());
+    target->call("apply_knockback", get_global_position(), extra,
+                 swing_damage(item_damage, player_detail::kBareHandDamage));
     return true;
 }

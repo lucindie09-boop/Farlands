@@ -146,6 +146,16 @@ DamageResult compute_damage(const DamageSource& source, const DamageInputs& inpu
 godot::Vector3 knockback_direction(const godot::Vector3& victim_position,
                                    const godot::Vector3& attacker_position);
 
+// --- The attacking side ---
+// What a swing lands. Vanilla's melee damage is the attacker's base (1 for a player) plus the
+// held item's own attack-damage modifier, and the item tables quote the SUM -- a wooden sword's
+// 4 is 1 + 3, an iron pickaxe's 4 is 1 + 3. This project stores that same sum in `items.json`
+// ("attack_damage") and draws it in the tooltip, so the swing's damage is the item's number as
+// written. An item that states none -- a stick, a pebble, a bucket -- is the bare hand's, not a
+// zero-damage swing: that is the one thing the lookup cannot decide for itself, so the floor
+// lives here rather than at the call. Pure, so the rule is pinned without a body or a tick.
+float swing_damage(float item_damage, float bare_hand);
+
 } // namespace VoxelEngine
 
 #endif // FARLANDS_PLAYER_DAMAGE_HPP

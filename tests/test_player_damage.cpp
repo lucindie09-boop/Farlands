@@ -9,6 +9,21 @@ using namespace VoxelEngine;
 // The damage chain is pure arithmetic, so these pin each stage on its own and
 // then the composed order. Nothing here needs a world or a tick.
 
+TEST_CASE("Damage: a swing's damage") {
+    // An item's stated damage IS the swing's: vanilla quotes the sum of the player's base and
+    // the item's modifier (a wooden sword's 4, an iron pickaxe's 4), which is the number this
+    // project writes in items.json and draws in the tooltip.
+    CHECK(swing_damage(4.0f, 1.0f) == doctest::Approx(4.0f));
+    CHECK(swing_damage(6.0f, 1.0f) == doctest::Approx(6.0f));
+    CHECK(swing_damage(0.5f, 1.0f) == doctest::Approx(0.5f));
+
+    // An item that states none is the bare hand's, never a swing worth nothing: a stick, a
+    // pebble and a bucket all hit like a fist.
+    CHECK(swing_damage(0.0f, 1.0f) == doctest::Approx(1.0f));
+    CHECK(swing_damage(-3.0f, 1.0f) == doctest::Approx(1.0f));
+    CHECK(swing_damage(std::nanf(""), 1.0f) == doctest::Approx(1.0f));
+}
+
 TEST_CASE("Damage: difficulty scaling") {
     // Peaceful is the only difficulty that can zero a hit outright.
     CHECK(scale_by_difficulty(20.0f, 0) == doctest::Approx(0.0f));

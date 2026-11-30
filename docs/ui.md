@@ -255,8 +255,9 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   ingredients no longer support -- comes apart through `ui_shatter.gd` (see
   [gui-notes.md](gui-notes.md)).
   The whole grid is one control, so the hovered slot's **tooltip** is that control's own
-  `tooltip_text` (`_update_tooltip`): the item's name, title-cased, and nothing while a stack
-  rides the cursor. The box itself is drawn by the `Tooltips` autoload (`tooltips.gd`), which
+  `tooltip_text` (`_update_tooltip`): the item's name, title-cased, then what it states about
+  itself - its attack damage, and for a mining tool its class, tier and break speed, every
+  number read from `items.json` (`_tooltip_for`) - and nothing while a stack rides the cursor. The box itself is drawn by the `Tooltips` autoload (`tooltips.gd`), which
   sits above every canvas layer - an engine tooltip is a popup and lands under the HUD's layer,
   see [gui-notes.md](gui-notes.md)
 - `data/recipes.json` — Crafting recipes (shaped/shapeless), resolved by block name; loaded into

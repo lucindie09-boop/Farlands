@@ -98,7 +98,7 @@ its home.
 
 ## data/items.json
 
-`{"items": [...]}`, 33 entries. Read by `src/core/item_registry.cpp`; the
+`{"items": [...]}`, 34 entries. Read by `src/core/item_registry.cpp`; the
 `texture` name resolves under `res://assets/textures/items/`, because an item is not
 part of the block texture array.
 
@@ -107,7 +107,8 @@ part of the block texture array.
 | `name` | string | The item's name. Entry order is the item id, so append |
 | `texture` | string | Bare name under `assets/textures/items/` |
 | `display` | string | What a player reads instead of the entry's `name` — for an item whose STATE is a second id (the rods' thrown version), so both states read as one item. Read by `item_names.gd`, not the registry |
-| `tool` | object | `class`, `tier`, `speed` — what the item is as a tool. A class of its own (`sword`, `torch`) matches no block's `preferred_tool` and defaults to tier 0 at hand speed, so such an item mines exactly like a bare hand and the only question it answers yes to is "is this a tool" — the goblin's keep/drop rule (`scripts/goblin.gd`) |
+| `attack_damage` | number | What the item adds to a swing, in the same half-heart units mobs.json `damage` is written in (2 is one half-heart, so a bare hand's 1 is `scripts/goblin.gd::PUNCH_DAMAGE`). Voluntary: 0, a missing entry and a negative all read as "states none", so a stick claims no damage and a healing item cannot be written by accident. Read by `BlockTextures.get_item_stats`, which is what the inventory's tooltip draws from |
+| `tool` | object | `class`, `tier`, `speed` — what the item is as a tool, and the tooltip's other half: `tier` and `speed` are what it states above hand speed. A class of its own (`sword`, `torch`) matches no block's `preferred_tool` and defaults to tier 0 at hand speed, so such an item mines exactly like a bare hand and the only question it answers yes to is "is this a tool" — the goblin's keep/drop rule (`scripts/goblin.gd`) |
 | `pose` | string | A resting pose id the viewmodel knows (`item1`, `item2`, ...). Read by `scripts/item_poses.gd`, the one reader `viewmodel.gd` (resting position) and `player_model.gd` (the third-person hand's turns and the `item2` seat) share; not by the registry |
 | `light` | object | `level` and `color` ([r,g,b]). While the item is selected it *owns* the player's dynamic light |
 | `use` | object | `kind` plus its argument: `pour` writes `block` into the aimed cell, `fill` empties the fluid source aimed at and swaps the item for that fluid's bucket, `dummy` puts a combat dummy on the aimed block (`dummy_egg`), `goblin` puts a goblin there instead (`goblin_egg`), `swap` replaces the held item with `item` keeping the count (the rods' cast/retract pair) |

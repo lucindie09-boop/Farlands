@@ -64,6 +64,13 @@ const char* ItemRegistry::get_item_texture(BlockID id) const noexcept {
     return items_[static_cast<size_t>(id - FIRST_ITEM_ID)].texture.c_str();
 }
 
+float ItemRegistry::get_item_attack_damage(BlockID id) const noexcept {
+    if (!is_item(id)) {
+        return 0.0f;
+    }
+    return items_[static_cast<size_t>(id - FIRST_ITEM_ID)].attack_damage;
+}
+
 const ItemToolStats* ItemRegistry::get_item_tool(BlockID id) const noexcept {
     if (!is_item(id)) {
         return nullptr;
@@ -131,6 +138,13 @@ bool ItemRegistry::load_from_json(const godot::String& json_path) noexcept {
                 if (!(speed >= 1.0f)) speed = 1.0f;  // also catches NaN
                 def.tool.speed = speed;
             }
+        }
+        // Optional "attack_damage": the damage the item states as its own, in the half-heart
+        // units mobs.json "damage" uses. Anything not above zero -- missing, a string, a negative
+        // (which would be a heal) -- reads as "states none", and a NaN fails the comparison too.
+        if (entry.has("attack_damage")) {
+            const float damage = static_cast<float>(static_cast<double>(entry["attack_damage"]));
+            def.attack_damage = damage > 0.0f ? damage : 0.0f;
         }
         // Optional "use" action: {"kind": "pour", "block": "water"}. Missing
         // leaves the item inert in the world (it can still be held and given).

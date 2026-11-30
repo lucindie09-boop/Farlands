@@ -24,6 +24,7 @@ constexpr int kSideFaceIndex = 0;
 void BlockTextures::_bind_methods() {
     ClassDB::bind_static_method("BlockTextures", D_METHOD("is_item", "block_id"), &BlockTextures::is_item);
     ClassDB::bind_static_method("BlockTextures", D_METHOD("is_item_tool", "block_id"), &BlockTextures::is_item_tool);
+    ClassDB::bind_static_method("BlockTextures", D_METHOD("get_item_stats", "block_id"), &BlockTextures::get_item_stats);
     ClassDB::bind_static_method("BlockTextures", D_METHOD("get_side_texture_name", "block_id"), &BlockTextures::get_side_texture_name);
     ClassDB::bind_static_method("BlockTextures", D_METHOD("get_block_id_by_name", "block_name"), &BlockTextures::get_block_id_by_name);
     ClassDB::bind_static_method("BlockTextures", D_METHOD("get_block_names"), &BlockTextures::get_block_names);
@@ -75,6 +76,27 @@ bool BlockTextures::is_item_tool(int block_id) {
     // "tool" entry, so the pointer and the tool class are one question.
     const ItemToolStats* tool = ItemRegistry::get_instance().get_item_tool(static_cast<BlockID>(block_id));
     return tool != nullptr && tool->is_tool();
+}
+
+Dictionary BlockTextures::get_item_stats(int block_id) {
+    Dictionary stats;
+    stats["attack_damage"] = 0.0;
+    stats["tool_class"] = String();
+    stats["tool_tier"] = 0;
+    stats["tool_speed"] = 1.0;
+    const ItemRegistry& items = ItemRegistry::get_instance();
+    if (block_id < kItemIdBase || !items.is_item(static_cast<BlockID>(block_id))) {
+        return stats;
+    }
+    const BlockID id = static_cast<BlockID>(block_id);
+    stats["attack_damage"] = items.get_item_attack_damage(id);
+    const ItemToolStats* tool = items.get_item_tool(id);
+    if (tool != nullptr && tool->is_tool()) {
+        stats["tool_class"] = String(tool->tool_class.c_str());
+        stats["tool_tier"] = tool->tier;
+        stats["tool_speed"] = tool->speed;
+    }
+    return stats;
 }
 
 String BlockTextures::get_side_texture_name(int block_id) {

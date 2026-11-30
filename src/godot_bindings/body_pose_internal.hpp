@@ -116,6 +116,15 @@ struct BodyState {
     double speed = 0.0;
     // The hand material feed's own clock (`HAND_FEED_SECONDS`).
     double feed_clock = 0.0;
+    // The body's LANE: real seconds owed to its heavy pass since it last ran, and how many it waits
+    // before the next. `crowd_frame` runs a body's property reads, eases and neck at
+    // `body_seconds` rather than every render frame, with the whole owed time as its delta, so the
+    // clocks and the `exp(-dt/tau)` eases land where per-frame stepping would have put them. The
+    // first wait is shortened by a slot-dependent fraction, which is what spreads a crowd that
+    // spawned on one frame across the lane instead of running it all on the same render frames.
+    double lane_since = 0.0;
+    double lane_due = 0.0;
+    bool lane_seeded = false;
 };
 
 struct PoseTables {

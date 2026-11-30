@@ -980,6 +980,8 @@ func _sleep_parked(distance: float, line: float) -> bool:
 ## The crowd's cutoff property, as a StringName, so the per-frame read is not a String-to-StringName
 ## conversion as well as a property lookup.
 const SLEEP_CUTOFF_KEY := &"sleep_cutoff"
+## The crowd's shared solve, likewise: asked once per awake body per tick, and the name is known.
+const PUSH_TICK := &"push_tick"
 
 
 ## The distance inside which this body must stay awake. `SLEEP_RADIUS` is the far line; a crowd
@@ -1265,8 +1267,8 @@ func _advance_ticks(ticks: int) -> void:
 	# solves the whole set and the rest are no-ops (`scripts/mob_crowd.gd`). It used to be a loop
 	# over the group here, per goblin per tick — 10,000 group visits and 5,000 `Bodies.push_pair`
 	# calls at a hundred of them, each handing back a Dictionary.
-	if _crowd != null and is_instance_valid(_crowd) and _crowd.has_method("push_tick"):
-		_crowd.call("push_tick", int(_sim.get_tick_count()))
+	if _crowd != null and is_instance_valid(_crowd) and _crowd.has_method(PUSH_TICK):
+		_crowd.call(PUSH_TICK, int(_sim.get_tick_count()))
 	# A loot errand: walking to the pile it noticed, or looking around for one. Neither
 	# returns -- the route block below still has to level-check, count stuck ticks and
 	# re-plan -- and neither may interrupt a STROLL, because a goblin already walking

@@ -662,11 +662,12 @@ first-person viewmodel - what each one owns and the decisions behind it.
   `ITEM3_Z_DELTA` (-40), never hand-copied, so re-tuning ITEM cannot leave either stale. The
   delta goes on the PEAK as well as the rest pose, because the peak is what the punch
   interpolates toward: a variant that shifted only the rest pose would finish its swing a delta
-  out from where it began. The buckets, the torch, the iron ingot and the dummy egg use ITEM2
-  because their artwork sits a quarter turn round on the sprite plane; the two rods sit 40
+  out from where it began. The buckets, the torch, the iron ingot, the dummy egg, the pebble, the
+  silver coin and the goblin ear use ITEM2 because their artwork sits a quarter turn round on the
+  sprite plane; the two rods sit 40
   degrees round instead and name ITEM3, which is the position the F12 HUD's B key now cycles to;
   the wand, like the stick and the hammers, is a held tool drawn on the sprite plane and keeps
-  the default ITEM pose (`probes/probe_items.gd` asserts each of those six names resolves to
+  the default ITEM pose (`probes/probe_items.gd` asserts each of those nine names resolves to
   ITEM2 and both rods to ITEM3, so one added without its pose cannot ship silently out of line).
   A right-click that only swaps what is HELD — a rod's cast/retract, `items.json` `use` kind
   `swap` — is announced by its own `item_swapped` signal, WITH the slot it changed, and plays

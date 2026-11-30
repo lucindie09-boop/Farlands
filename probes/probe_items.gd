@@ -101,14 +101,14 @@ func _run() -> void:
 
 		# Sprites whose artwork sits a quarter turn round on the sprite plane all
 		# name ITEM2. The three buckets are one artwork recoloured, and the torch,
-		# the ingot and the spawn egg are drawn the same way; any of them added
+		# the ingot, the spawn egg, the pebble, the coin and the ear are drawn the same way; any of them added
 		# without a pose would silently render a quarter turn out of line with its
 		# siblings. The two rods sit 40 degrees round from the tools instead of a
 		# quarter turn, so they have their own position (ITEM3) rather than sharing
 		# ITEM with the stick -- checked after this loop.
 		var bucket_id := BlockTextures.get_block_id_by_name("water_bucket")
 		for quarter_turn in ["water_bucket", "acid_bucket", "lava_bucket", "torch",
-				"iron_ingot", "dummy_egg"]:
+				"iron_ingot", "dummy_egg", "pebble", "silver_coin", "goblin_ear"]:
 			var id := BlockTextures.get_block_id_by_name(quarter_turn)
 			if not by_id.has(id):
 				_fail("%s (id %d) names no resting position" % [quarter_turn, id])

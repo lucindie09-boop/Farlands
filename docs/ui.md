@@ -48,15 +48,14 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   polled from `PlayerController.get_air()`; a depleted slot is the same `bubble.png` under a
   dark
   modulate
-- `debug_screen.gd` — The F3 debug screen, in three sections. **P**, while it is up, puts the
-  engine's own performance report (`ChunkManager.get_performance_report`) in the right column
-  in place of SPECS, rebuilt every 2 s and paged: the heading names the page (`REPORT 2/3`),
-  each P turns one and the P past the last closes the panel, and closing F3 closes it too, so
-  nothing calls the engine while the page is down. The report is the one thing here that the
-  screen shrinks: it is 92 fixed-width columns, so at a GUI scale where they would run into
-  the left column it is drawn at the largest whole pixel size that clears it (16 instead of
-  24 at scale 3). Its first line is the build time, which is the number the old 2 s print
-  spent. **GENERAL**: FPS (frames counted
+- `debug_screen.gd` — The F3 debug screen, in three sections. **P**, while it is up, replaces
+  the whole readout with the engine's own performance report
+  (`ChunkManager.get_performance_report`): GENERAL, PERFORMANCE and SPECS all step aside,
+  because the report is the only thing being read while it is up, and P again or F3 puts them
+  back. Nothing calls the engine while it is down. The report is ~80 fixed-width lines, more
+  than a screen holds at the F3 size, so it is laid out over as many columns as it takes at
+  the largest whole pixel size that fits — two columns at the default GUI scale, one at scale
+  1. Its first line is the build time, which is the number the old 2 s print spent. **GENERAL**: FPS (frames counted
   over a whole second, not `Performance.TIME_FPS`), XYZ to three decimals, speed in blocks per
   second (measured from how far the body moved between two readings over the wall clock between
   them, at the 20 Hz readout rate; the sim's velocity cannot answer it, because flying moves the

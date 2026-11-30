@@ -7,12 +7,13 @@ already in the build.
 ## 1. The performance report
 
 `ChunkManager.get_performance_report()` returns the report. In the game it is
-**F3, then P**: the panel takes SPECS' place, refreshes every 2 s while it is up,
-and closes with F3 or with a P past its last page. Nothing prints it, and nothing
-calls it at all while that page is down — the FPS label used to print it every
-2 s, which was a periodic stall of its own, and that print is gone. The probes
-under `probes/` call it directly when they need it. Its counters are grouped by
-the stage they belong to, and four of them are invariants — **these must be 0**:
+**F3, then P**: the report takes over the screen — GENERAL, PERFORMANCE and SPECS
+step aside — and refreshes every 2 s while it is up; P again or F3 closes it.
+Nothing prints it, and nothing calls it at all while it is down — the FPS label
+used to print it every 2 s, which was a periodic stall of its own, and that print
+is gone. The probes under `probes/` call it directly when they need it. Its
+counters are grouped by the stage they belong to, and four of them are invariants
+— **these must be 0**:
 
 | Counter | Must be | Means |
 |---|---|---|

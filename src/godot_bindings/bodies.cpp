@@ -69,7 +69,7 @@ namespace {
 // identity basis is symmetric. So this is measured instead: a non-symmetric transform is packed
 // through the engine's own setter on the first frame, the buffer is read back, and whichever
 // order reproduces those sixteen floats is the one every later frame uses.
-enum class Packing : int {
+enum class Packing : std::uint8_t {
     Unknown = 0,  // no buffers allocated yet, or no renderer to ask: try again next frame
     Setters = 1,  // the buffer could not be learned: the per-instance setters, always correct
     Columns = 2,  // basis columns interleaved with the origin's components
@@ -138,7 +138,7 @@ void detect_packing(MultiMesh* multi) {
     const PackedFloat32Array written = multi->get_buffer();
     // Sixteen floats an instance is TRANSFORM_3D plus custom data and no colours. Anything else is
     // a buffer this packing does not describe, and the setters are the answer rather than a guess.
-    if (written.size() != capacity * 16) {
+    if (written.size() != static_cast<int64_t>(capacity) * 16) {
         g_packing = Packing::Setters;
         return;
     }
@@ -245,8 +245,9 @@ int64_t Bodies::draw_crowd(const Array& parts, const Array& nodes, const Array& 
         if (g_packing == Packing::Columns || g_packing == Packing::Rows) {
             PartCache& cache = part_caches()[multi->get_instance_id()];
             const std::size_t slots = static_cast<std::size_t>(capacity);
-            if (cache.buffer.size() != capacity * 16 || cache.last.size() != slots) {
-                cache.buffer.resize(capacity * 16);
+            const std::size_t cells = slots * 16;
+            if (cache.buffer.size() != cells || cache.last.size() != slots) {
+                cache.buffer.resize(cells);
                 cache.last.assign(slots, Transform3D());
                 cache.last_light.assign(slots, Vector4());
                 cache.known.assign(slots, false);

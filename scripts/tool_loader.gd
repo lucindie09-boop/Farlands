@@ -4,7 +4,7 @@ extends Node
 ## They used to be autoloads so their keys worked from anywhere, but compiling
 ## their scripts at boot put ~40 ms in front of the title screen for three tools
 ## (`liquid_texture_lab.gd` alone is 29 ms of the launch). Each is instantiated
-## here on first use: the one with a key is handed the same press, so the press
+## here on first use: a tool with a key is handed the same press, so the press
 ## that creates it also opens it, and the lab and the dummy are asked for by name
 ## from the Tools page and the dummy's spawn egg.
 ##
@@ -21,19 +21,24 @@ extends Node
 ## Both are only ever read by path (`/root/SkinManager`, `/root/BlockManager`),
 ## so a node created later is found by every existing call site.
 
-## Tool name -> script. Three are asked for by name with no key of their own (the
-## Tools page's buttons, and the dummy egg for the pose clone); the last is reached
-## by a key.
+## Tool name -> script. Two are asked for by name with no key of their own (the Tools
+## page's buttons, and the dummy egg for the pose clone); the two overlays are reached
+## by a key with F3 held (F3+B and F3+H), and are made by the press that opens them.
 const TOOLS := {
 	"liquid_lab": "res://scripts/liquid_texture_lab.gd",
 	"pose_clone": "res://scripts/pose_clone_debug.gd",
 	"goblin": "res://scripts/goblin_spawn.gd",
 	"chunk_borders": "res://scripts/chunk_borders.gd",
+	"hitboxes": "res://scripts/hitbox_overlay.gd",
 }
 
-## The one tool that only has a key (F3+B).
-const KEY_TOOL := "chunk_borders"
-const KEY_ACTION := "toggle_chunk_borders"
+## The tools that only have a key (with F3 held), action -> tool name. A press makes the
+## tool and is handed to it; after that the tool reads the key itself, which is why a
+## name already made is skipped here and the key cannot toggle its own overlay twice.
+const KEY_TOOLS := {
+	"toggle_chunk_borders": "chunk_borders",
+	"toggle_hitboxes": "hitboxes",
+}
 
 ## G puts a goblin on the aimed block: the same thing the Tools page's button does,
 ## without the menu in the way. A key rather than the tool's own, because the tool
@@ -96,8 +101,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				goblin.call("spawn")
 				get_viewport().set_input_as_handled()
 		return
-	if not _created.has(KEY_TOOL) and event.is_action_pressed(KEY_ACTION):
-		open_tool(KEY_TOOL, event)
+	for action in KEY_TOOLS:
+		if _created.has(KEY_TOOLS[action]):
+			continue
+		if event.is_action_pressed(action):
+			open_tool(KEY_TOOLS[action], event)
+			return
 
 
 ## Whether a press belongs to the game rather than to a screen over it: the chat

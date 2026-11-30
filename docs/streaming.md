@@ -2281,10 +2281,11 @@ scene, the title's construction and the autoloads it cannot do without.
 Two more things moved off the boot path to get there, both because they are only
 reachable after a key press:
 
-- The three creator/debug tools (`liquid_texture_lab.gd`, `chunk_borders.gd`,
+- The creator/debug tools (`liquid_texture_lab.gd`, `chunk_borders.gd`,
   `pose_clone_debug.gd`) are no longer autoloads. `scripts/tool_loader.gd`
-  creates each on first use: the border overlay has the only key left
-  (`toggle_chunk_borders`, F3+B) and is handed that same press (with input
+  creates each on first use: the two overlays have the keys left
+  (`toggle_chunk_borders` F3+B, and the later `hitbox_overlay.gd` on F3+H) and are
+  handed that same press (with input
   briefly switched off so one event cannot toggle it twice), while the lab and
   the dummy -- opened from the pause menu's Tools page and by the dummy's spawn
   egg -- are made by `open_tool()` with no press to hand over; the lab's 29

@@ -1184,6 +1184,24 @@ first-person viewmodel - what each one owns and the decisions behind it.
   exactly at the chunk's floor and ceiling, the mesh is parented into the loaded scene with an
   unshaded vertex-colour no-depth-test material, and the toggle hides it and redraws the same
   grid
+- **Hitbox overlay (F3+H)**: `hitbox_overlay.gd` (deferred tool, `toggle_hitboxes` on H with F3
+  held, so a stray H does nothing) draws every BODY's collision box as unshaded, depth-test-OFF
+  wireframe in its own colour: the player's, and each mob's. The box is the SIM's, not the
+  model's — `PlayerSim::STANDING_SIZE` 0.6 x 1.8, 0.6 x 1.5 while `is_sneaking()`, mirrored as a
+  constant — because that is the box every reach, step and shove question is asked of. A body's
+  node is the CENTRE of its footprint and its FEET, so its box stands from the node up and
+  reaches half a body each way in x and z: centring it by `size * 0.5` on all three axes instead
+  puts the near corner on the node and runs the body off to the south-east, which reads as "a box
+  half a body off even though it is centred". Rebuilt every frame, unlike the chunk grid, because
+  a body moves; limited to `RADIUS` 48 blocks from the player and `MAX_BODIES` 64, because five
+  hundred boxed goblins are a wall of lines that costs a six-thousand-line rebuild a frame and
+  answers nothing. Dropped piles are deliberately NOT boxed: they have boxes of their own in the
+  physics (their own shape, their own turn), but the question this overlay answers is where a
+  BODY is, and a pile's art already says where a pile is. Pinned by `probes/probe_hitboxes.gd`:
+  the action is bound to H, the player's box is the sim's standing size standing ON the node (not
+  offset sideways), a body in the goblin group is boxed and the box follows it until it leaves
+  the group, a pile on the ground draws no box at all, and the toggle hides the overlay and
+  redraws it
 - **Texture pack system**: Custom texture packs with per-block texture overrides loaded from
   `user://packs/`, converter tool in `tools/pack_converter.py`
 - **Block outline system**: Adjustable block outline with pulse effects, thickness control

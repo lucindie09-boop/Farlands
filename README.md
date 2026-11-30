@@ -400,6 +400,7 @@ Windows).
 | F | Toggle fly mode |
 | F5 | Cycle camera view: first person → behind the player → in front of the player (looking at your face) |
 | P (with F3 open) | Show the engine's performance report on its own F3 screen — GENERAL, PERFORMANCE and SPECS step aside for it. P again or F3 closes it |
+| H (with F3 open) | Show every body's collision box — the player's and each mob's — as X-ray wireframe; H again hides it |
 | F12 | Open the held-pose adjuster (the panel prints its own keys): B cycles ARM → BLOCK → ITEM → ITEM2 → ITEM3, and R/F, A/D, W/S, T/G, I/K/J/L/U/O nudge the rotation, scale and position it shows. The numbers are what `_item_poses` in `scripts/viewmodel.gd` holds |
 | G | Spawn a goblin (`assets/models/Goblin.obj`) on the aimed block — the Tools page's "Spawn Goblin" button does the same, each press adds another, and they are entities: they walk on the player's own movement physics, left click knocks them back, each has six hearts of health (a half-heart per hit, twelve to kill; nothing is drawn over its head) and they idle-roam to nearby ground along a planned route |
 | K | Spawn/remove a rigid physics dummy of the player on the aimed block — no animations, falls with vanilla gravity/drag, punchable with left click (debug: shows a cube at each mesh pivot) |
@@ -416,9 +417,11 @@ Windows).
 Input bindings live in `project.godot` (`move_forward`, `move_back`, `move_left`, `move_right`,
 `jump`, `sprint`, `sneak`, `fly_toggle`, `toggle_inventory`, `drop_item`, `toggle_chat`,
 `toggle_third_person`, `mouse_click_left`, `mouse_click_right`, `goblin_spawn`,
-`toggle_chunk_borders` — the last one, pressed with F3 held, shows the 32-block chunk grid
-around the player as X-ray lines, `chunk_borders.gd`, off by default; `toggle_perf_report` is P
-with F3 open, the F3 screen's report page). The C++
+`toggle_chunk_borders` — pressed with F3 held, shows the 32-block chunk grid around the player as
+X-ray lines, `chunk_borders.gd`, off by default — `toggle_hitboxes`, the same held-key rule, shows
+every body's collision box instead (the player's 0.6 x 1.8 and a goblin's, `hitbox_overlay.gd`;
+dropped piles are left unboxed); `toggle_perf_report` is P with F3 open, the F3 screen's report
+page). The C++
 `PlayerController` node owns all movement,
 look, block interaction, and inventory state — there is no player GDScript. The hotbar/inventory
 screens are GDScript `Control` overlays that read/write that state.

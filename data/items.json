@@ -177,15 +177,18 @@
 		},
 		{
 			"name": "pebble",
-			"texture": "pebble"
+			"texture": "pebble",
+			"pose": "item2"
 		},
 		{
 			"name": "silver_coin",
-			"texture": "silver_coin"
+			"texture": "silver_coin",
+			"pose": "item2"
 		},
 		{
 			"name": "goblin_ear",
-			"texture": "goblin_ear"
+			"texture": "goblin_ear",
+			"pose": "item2"
 		}
 	]
 }

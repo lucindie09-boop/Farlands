@@ -208,7 +208,7 @@ The terrain generation system is data-driven through JSON configuration files:
   an item with no `"use"` entry (and no `"light"`) does nothing when right-clicked, and a
   `use.block` name that does not resolve is reported at load instead of silently doing nothing.
   `pebble`, `silver_coin` and `goblin_ear` are the newest entries and the plainest: a name,
-  a texture and no behaviour at all beyond being dropped — what drops them is
+  a texture, the `pose` their art needs and no behaviour at all beyond being dropped — what drops them is
   `data/loot_tables.json`, not a script
 - **`data/loot_tables.json`** — What a dead body leaves behind, one table per body name
   (`goblin`): a list of independent pools, each rolled `rolls` times, an entry picked by its

@@ -163,8 +163,11 @@ func _run() -> void:
 	if hit.get("success", false):
 		block_dist = (Vector3(hit["hit_point"]) - eye).length()
 	print("PROBE block under the crosshair: %s at %.3f" % [hit.get("position", "none"), block_dist])
-	var box_min := near.global_position - Vector3(0.3, 0.0, 0.3)
-	var box_max := near.global_position + Vector3(0.3, 1.8, 0.3)
+	# The body's OWN box, not the player's: the pick asks `body_size()`, so this print has to
+	# show what the click is really tested against (a goblin is 1.4375, not 1.8).
+	var size: Vector3 = near.call("body_size")
+	var box_min := near.global_position - Vector3(size.x * 0.5, 0.0, size.z * 0.5)
+	var box_max := near.global_position + Vector3(size.x * 0.5, size.y, size.z * 0.5)
 	print("PROBE eye %s dir %s box %s..%s" % [eye, dir, box_min, box_max])
 	var vm := main.get_node_or_null("Player/Camera3D/Viewmodel")
 	print("PROBE swing before %s" % (vm.get("_swing") if vm != null else "no viewmodel"))

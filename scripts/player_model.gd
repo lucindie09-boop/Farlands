@@ -516,6 +516,7 @@ static var _clip_cache := {}
 ## crowd's (see _set_held_swing).
 func _clip_library() -> AnimationLibrary:
 	var key := _rig_clip_key()
+	_clip_key = key
 	if _clip_cache.has(key):
 		var cached: Dictionary = _clip_cache[key]
 		_run_clip = cached["run"]
@@ -541,16 +542,27 @@ func _rig_clip_key() -> String:
 	return key
 
 
+## The key this body's clips were stored under, taken when it asked for them (`_clip_library`).
+## Recomputing it later reads the NODES, and a batched body's parts leave the tree
+## (goblin_model's `_free_part_nodes`), where `_part_path` falls back to the bare name: the key then
+## names no cache entry, `_run_clip_full` reads a missing key and `_install_run_clip` is handed null.
+var _clip_key := ""
+
+
+func _own_clip_key() -> String:
+	return _clip_key if not _clip_key.is_empty() else _rig_clip_key()
+
+
 ## The rig's own run clip -- the walk at vanilla's FULL swing -- which `_run_clip` is not
 ## pointing at while the held arm's halved variant is installed.
 func _run_clip_full() -> Animation:
-	return _clip_cache[_rig_clip_key()]["run"]
+	return _clip_cache[_own_clip_key()]["run"]
 
 
 ## The same clip with the held arm's swing halved (HELD_ARM_SWING), built once per rig and
 ## kept: the halved clip is a variant of the walk, not a body's state.
 func _run_clip_halved() -> Animation:
-	var entry: Dictionary = _clip_cache[_rig_clip_key()]
+	var entry: Dictionary = _clip_cache[_own_clip_key()]
 	if entry.has("run_half"):
 		return entry["run_half"]
 	var arm_name := _held_arm_name()

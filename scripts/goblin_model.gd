@@ -289,12 +289,21 @@ func _track_head_look() -> void:
 	# staying turned until something else asks.
 	var want := Quaternion.IDENTITY
 	if _has_look:
-		var to := _look_point - _head.global_position
+		# A head standing out of the tree (`_free_part_nodes`) has no global transform to ask: its
+		# transform is MODEL-space, so its world position is the model's applied to it and the frame
+		# its yaw is measured in is the model's own -- the same numbers the native neck uses
+		# (body_pose_frame.cpp). Without this a goblin in a scripted frame (an inspection, a swing)
+		# logged `!is_inside_tree()` every frame and aimed at the wrong place.
+		var loose := not _head.is_inside_tree()
+		var model_where := (self as Node3D).global_transform
+		var head_world: Vector3 = model_where * _head.position if loose else _head.global_position
+		var to := _look_point - head_world
 		# In the head's parent's frame, so the model's yaw and the body's stillness are both
 		# already accounted for: this quaternion is the head's own turn relative to the rig.
 		var parent := _head.get_parent() as Node3D
-		if parent != null and to.length_squared() >= 0.01:
-			var local: Vector3 = parent.global_transform.basis.inverse() * to
+		if (loose or parent != null) and to.length_squared() >= 0.01:
+			var frame: Basis = model_where.basis if loose else parent.global_transform.basis
+			var local: Vector3 = frame.inverse() * to
 			# Yaw about the model's own up, then pitch about its own right: two axes, in
 			# that order, so a look cannot tilt the head sideways (a roll would be a third
 			# and nothing here asks for one).
@@ -497,10 +506,20 @@ func _init_batch() -> void:
 ## `body_pose_frame` does the same for the head's look. That is the whole trick: the node was only
 ## ever a place to keep a quaternion and a rig offset, and both survive without it.
 ##
-## Only a body carrying NOTHING: a hand item hangs under its arm (`player_model._hand_parent`) and a
-## part out of the tree draws nothing. Those bodies keep the rig and pay for it.
-## `FARLANDS_BATCH_PARTS=0` keeps every part in the tree, which is the control arm.
+## EVERY batched body does this, because no hand is filled yet when the batch is set up: the hands
+## are read off the body by `_sync_offhand` / `_sync_main_hand`, which first run afterwards. (The
+## guard below on `_offhand` / `_main_hand_item` is therefore always true at that moment; it is kept
+## for a body whose hand somehow is filled.) A hand item hangs under its ARM and a part out of the
+## tree draws nothing, so a body whose hand fills gets just that one arm back (`_restore_part`, from
+## `hold_offhand` / `hold_main`): the nodes of the bodies holding something are the only ones that
+## pay for being nodes. `FARLANDS_BATCH_PARTS=0` keeps every part in the tree, the control arm.
 var _node_free := false
+## Where each freed part came from -- part node -> [its holder, its local transform there] -- so
+## `_restore_part` can put one back exactly where the rig had it.
+var _freed_home := {}
+## The meshes `_free_part_meshes` took off the two arms a hand can fill (part name -> mesh): a held
+## item's seat is measured off its arm's mesh, so the arm has to have one again.
+var _arm_meshes := {}
 
 
 func _free_part_nodes() -> void:
@@ -521,10 +540,55 @@ func _free_part_nodes() -> void:
 	for mi in _body_meshes:
 		rebased[mi] = into_model * mi.global_transform
 	for mi in _body_meshes:
-		mi.transform = rebased[mi]
 		var holder := mi.get_parent()
 		if holder != null:
+			_freed_home[mi] = [holder, mi.transform]
+		mi.transform = rebased[mi]
+		if holder != null:
 			holder.remove_child(mi)
+
+
+## Put one freed part back in the tree, where the rig had it, because a hand is about to be filled
+## and the item hangs under that arm. Rare -- once per item picked up or torch rolled -- and a
+## no-op for a body whose nodes were never freed or whose part is already back.
+##
+## The native pass is written for this: it checks `get_parent()` per PART every frame, writing a
+## part that is in a tree on the node and reading its world transform off the node, so one arm
+## standing back in the tree while its body's other parts stay loose is a state it already handles.
+func _restore_part(part_name: String) -> void:
+	for mi in _body_meshes:
+		if String(mi.name) != part_name:
+			continue
+		if _arm_meshes.has(part_name) and mi.mesh == null:
+			mi.mesh = _arm_meshes[part_name]
+		if not _freed_home.has(mi):
+			return
+		var home: Array = _freed_home[mi]
+		_freed_home.erase(mi)
+		var holder := home[0] as Node
+		if holder == null or not is_instance_valid(holder) or mi.get_parent() != null:
+			return
+		# A holder that is itself a freed part comes back first, or the arm would hang from a node
+		# that is not in the tree.
+		if holder is MeshInstance3D and _freed_home.has(holder):
+			_restore_part(String(holder.name))
+		holder.add_child(mi)
+		mi.transform = home[1]
+		return
+
+
+## A hand is being filled: its arm comes back first (see `_restore_part`), then the base seats the
+## item. An empty hand needs nothing.
+func hold_offhand(arm_name: String, id: int, facing := 1.0) -> void:
+	if id > 0:
+		_restore_part(arm_name)
+	super.hold_offhand(arm_name, id, facing)
+
+
+func hold_main(arm_name: String, id: int, facing := 1.0) -> void:
+	if id > 0:
+		_restore_part(arm_name)
+	super.hold_main(arm_name, id, facing)
 
 
 ## Free a batched body's part MESHES, keeping the part NODES.
@@ -545,6 +609,10 @@ func _free_part_meshes() -> void:
 	if _batch == null or not is_instance_valid(_batch) or not _batch.call("draws_natively"):
 		return  # nothing draws these parts otherwise: a fallback build keeps its meshes
 	for mi in _body_meshes:
+		# The two arms a hand can fill keep a reference, so `_restore_part` can give one back.
+		var part := String(mi.name)
+		if (part == OFFHAND_ARM or part == MAIN_ARM) and mi.mesh != null:
+			_arm_meshes[part] = mi.mesh
 		mi.mesh = null
 
 

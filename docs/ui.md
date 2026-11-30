@@ -256,11 +256,11 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   [gui-notes.md](gui-notes.md)).
   The whole grid is one control, so the hovered slot's **tooltip** is that control's own
   `tooltip_text` (`_update_tooltip`): the item's name, title-cased, then what it states about
-  itself in Minecraft's own shape - a grey "When in main hand:" header, its attack damage in the
-  attribute blue `#447FFF`, and for a mining tool its class and tier in grey and its break speed
-  in the green `#55FF55` mods give a mining speed (vanilla states none), every number read from
-  `items.json` (`_tooltip_for`) - and nothing while a stack rides the cursor. One line is centred; a multi-line tooltip is left-aligned, the way
-  vanilla draws its whole block from one margin. The box itself is drawn by the `Tooltips` autoload (`tooltips.gd`), which
+  itself in Minecraft's own shape - a grey "When in main hand:" header and the attack damage
+  it states in the attribute blue `#447FFF`, every number read from `items.json`
+  (`_tooltip_for`) - and nothing while a stack rides the cursor. One line is centred; a
+  multi-line tooltip is left-aligned, the way vanilla draws its whole block from one margin.
+  The box itself is drawn by the `Tooltips` autoload (`tooltips.gd`), which
   sits above every canvas layer - an engine tooltip is a popup and lands under the HUD's layer,
   see [gui-notes.md](gui-notes.md)
 - `data/recipes.json` — Crafting recipes (shaped/shapeless), resolved by block name; loaded into

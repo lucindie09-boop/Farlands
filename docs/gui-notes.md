@@ -546,13 +546,12 @@ first-person viewmodel - what each one owns and the decisions behind it.
   the text plus `UIArt.TOOLTIP_PAD` (4 units = 8 px a side at the default scale of 2) and there
   is no minimum on either axis, so the box changes from one slot to the next: a short name is
   small, a long one is wide. An ITEM's tooltip is several lines — its name, a "When in main
-  hand:" header, the attack damage it states, and a mining tool's class and tier and break
-  speed, all of it read from `items.json` by `inventory.gd::_tooltip_for` — and the box is the
-  text's own multi-line size, so an iron pickaxe is five lines where a pebble is one. Since the
+  hand:" header and the attack damage it states, all of it read from `items.json` by
+  `inventory.gd::_tooltip_for` — and the box is the text's own multi-line size, so an iron
+  pickaxe is three lines where a pebble is one. Since the
   lines differ in colour, the label is a **RichTextLabel** with BBCode on, in Minecraft's own
   palette ([its tooltip page](https://minecraft.wiki/w/Tooltip)): the name in a common item's
-  `#FFFFFF`, an attribute's value in `#447FFF`, a header or a class in `#AAAAAA`, and a break
-  speed in `#55FF55` — vanilla states no mining speed, and the green is what mods use for it. One line
+  `#FFFFFF`, an attribute's value in `#447FFF` and a header in `#AAAAAA`. One line
   is centred, as every tooltip in the game was; more than one is LEFT-aligned, which is how
   vanilla draws a tooltip's whole block, its name included, from a single margin. **What is
   held across names is the padding**, taken from the

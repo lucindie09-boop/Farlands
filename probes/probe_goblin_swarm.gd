@@ -1813,6 +1813,14 @@ func _run_tiers() -> void:
 		var parked_speed := 0.0
 		var frames := 0
 		var nearest := 9999.0
+		# The bodies' own render-frame clock, read as a pair either side of the window: the F3
+		# `Process time` row is this difference over the frames it covers, so the row and the probe
+		# cannot disagree about what it means.
+		var process_us0 := 0
+		var process_frames0 := 0
+		if crowd_node != null:
+			process_us0 = int(crowd_node.get("process_usec"))
+			process_frames0 = int(crowd_node.get("process_frames"))
 		finish.total_us = 0
 		finish.ticks = 0
 		var t0 := Time.get_ticks_usec()
@@ -1847,6 +1855,11 @@ func _run_tiers() -> void:
 			for body in bodies:
 				centre += body.global_position
 			centre /= maxf(float(bodies.size()), 1.0)
+		var process_us := 0
+		var process_frames := 0
+		if crowd_node != null:
+			process_us = int(crowd_node.get("process_usec")) - process_us0
+			process_frames = int(crowd_node.get("process_frames")) - process_frames0
 		var safe := maxf(float(frames), 1.0)
 		var apart := centre.distance_to(player.global_position)
 		var line := "PROBE tier n=%d dist=%.1f nearest=%.1f parked=%.0f asleep_avg=%.0f/%d"
@@ -1862,10 +1875,11 @@ func _run_tiers() -> void:
 		line += " parked_speed=%.2f" % parked_speed
 		var goblin_us := int(goblin_sum / maxf(float(frames), 1.0))
 		var awake := maxi(bodies.size() - parked_at, 0)
-		line += " goblin_us=%d per_awake_us=%.1f poll_us=%d tick_us=%.0f" % [goblin_us,
+		line += " goblin_us=%d per_awake_us=%.1f poll_us=%d tick_us=%.0f process_us=%d" % [goblin_us,
 			float(goblin_us) / maxf(float(awake), 1.0),
 			int(poll_sum / maxf(float(frames), 1.0)),
-			float(finish.total_us) / maxf(float(finish.ticks), 1.0)]
+			float(finish.total_us) / maxf(float(finish.ticks), 1.0),
+			int(float(process_us) / maxf(float(process_frames), 1.0))]
 		print(line)
 	quit(0)
 

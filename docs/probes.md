@@ -45,7 +45,10 @@ PROBE tier n=99 dist=96.9 nearest=88.9 parked=95 asleep_avg=95/99 crowd_asleep=9
 `--at=50,95` picks the distances and `--tier-wait=` the sample; one distance per run reads
 cleanest. It also prints the game's own crowd counter -- `goblin_us` (the bodies' physics time
 for one frame, averaged over the same window as the step) and `per_awake_us` (that over the awake
-bodies) -- which is the number F3 draws, plus `tick_us`: one physics tick's script callbacks
+bodies) -- which is the number F3 draws, plus `poll_us` (the crowd's `poll` bucket) and `process_us`
+(a RENDER frame: every drawn body's own `_process`, the interpolation and the turn, which physics at
+60 Hz pays six or seven times per payment of `goblin_us`; see docs/mob-plan.md item 33) -- plus
+`tick_us`: one physics tick's script callbacks
 bracketed by two marker nodes (`process_physics_priority` -2000 and +2000) rather than read off
 `TIME_PHYSICS_PROCESS`, which over-reports by about 2.4x on the same window.
 

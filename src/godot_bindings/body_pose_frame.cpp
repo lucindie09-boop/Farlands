@@ -20,6 +20,7 @@
 #include "godot_bindings/bodies.hpp"
 
 #include "godot_bindings/body_pose_internal.hpp"
+#include "godot_bindings/mob_body.hpp"
 
 #include <godot_cpp/classes/geometry_instance3d.hpp>
 #include <godot_cpp/classes/node.hpp>
@@ -45,12 +46,13 @@
 using namespace godot;
 
 using body_pose::BodyState;
+using body_pose::PoseStore;
 using body_pose::PoseTables;
 using body_pose::find;
+using body_pose::pose_store;
 using body_pose::quaternion_gap;
 using body_pose::sample_part;
 using body_pose::table_quaternion;
-using body_pose::tables;
 
 namespace {
 
@@ -71,17 +73,18 @@ Node3D* hand_node(const Array& hands, int64_t slot, int64_t which) {
 
 int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& models,
                             const Array& owners, const Array& hands, Object* chunks,
-                            const Dictionary& options) {
+                            const Dictionary& options, int64_t batch) {
     const int64_t slot_count = models.size();
     if (slot_count <= 0) return 0;
-    PoseTables* found = nullptr;
-    {
-        auto& map = tables();
-        const auto it = map.find(std::string(rig.utf8().get_data()));
-        if (it != map.end()) found = &it->second;
-    }
-    if (found == nullptr) return -1;
-    PoseTables& base_tables = *found;
+    // The rig's tables, resolved ONCE per call. `find` turns the rig's String into a `std::string`
+    // (one `CharString` and one heap string, plus a third for the `|half` key) and does a map lookup,
+    // and the loop below used to do all of that per BODY per frame -- 100 bodies, 100 strings, at
+    // 390 fps. `find` already falls back to the base table when there is no halved one, so the two
+    // pointers are the whole answer and a body only chooses between them.
+    PoseTables* const posed_full = const_cast<PoseTables*>(find(rig, false));
+    if (posed_full == nullptr) return -1;
+    const PoseTables* const posed_half = find(rig, true);
+    PoseTables& base_tables = *posed_full;
     const std::size_t part_count = base_tables.parts.size();
     if (base_tables.state.size() < static_cast<std::size_t>(slot_count)) {
         base_tables.state.resize(static_cast<std::size_t>(slot_count));
@@ -112,28 +115,82 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
     const String main_field = options.get(StringName("main_field"), String());
     if (delta <= 0.0) return 0;
 
+    // A part standing out of the scene graph takes its quaternion HERE instead of on its node: no
+    // transform notification, no RenderingServer instance update, no change signal -- around 590 of
+    // them a frame for a crowd. A part still in a tree is written the way it always was, because its
+    // children (a hand item hanging under an arm) ride that transform.
+    PoseStore& store = pose_store(static_cast<uint64_t>(batch), slot_count,
+                                  static_cast<int64_t>(part_count));
+    auto pose_cell = [&](int64_t slot, int64_t part) -> std::size_t {
+        return static_cast<std::size_t>(slot * static_cast<int64_t>(part_count) + part);
+    };
+    auto read_pose = [&](Node3D* node, int64_t slot, int64_t part) -> Quaternion {
+        if (node->get_parent() != nullptr) return node->get_quaternion();
+        const std::size_t at = pose_cell(slot, part);
+        if (at < store.written.size() && store.written[at] != 0) return store.quat[at];
+        return node->get_quaternion();
+    };
+    auto write_pose = [&](Node3D* node, int64_t slot, int64_t part, const Quaternion& pose) {
+        if (node->get_parent() != nullptr) {
+            node->set_quaternion(pose);
+            return;
+        }
+        const std::size_t at = pose_cell(slot, part);
+        if (at < store.quat.size()) {
+            store.quat[at] = pose;
+            store.written[at] = 1;
+        }
+    };
+
     int64_t posed = 0;
     for (int64_t i = 0; i < slot_count; ++i) {
         Object* model = Object::cast_to<Object>(models[i]);
-        if (model == nullptr) continue;
+        BodyState& state = base_tables.state[static_cast<std::size_t>(i)];
+        if (model == nullptr) {
+            // A freed body's slot is blanked by `BodyBatch.unregister` before the next frame, so
+            // this is where a slot that changed hands starts clean: a stale sim pointer or speed
+            // from the body that used to be here must not be spent on the new one.
+            state.sim = nullptr;
+            state.speed = 0.0;
+            state.speed_tick = -1;
+            continue;
+        }
         const Variant posed_variant = model->get(StringName("_native_posed"));
         if (posed_variant.get_type() != Variant::BOOL || !static_cast<bool>(posed_variant)) continue;
         // The held arm halves the run clip's swing: one more table, chosen per body.
         const Variant half_variant = model->get(StringName("_held_swing_half"));
         const bool half = half_variant.get_type() == Variant::BOOL && static_cast<bool>(half_variant);
-        const PoseTables* chosen = find(rig, half);
+        const PoseTables* chosen = half ? posed_half : posed_full;
         if (chosen == nullptr) return -1;
-        BodyState& state = base_tables.state[static_cast<std::size_t>(i)];
 
         // --- the walk amount: the distance a tick times four, capped, eased -------------------
+        // The speed the walk amount is made of: from the SIM, not the script. `get_velocity` used to
+        // be a `call()` into the body's GDScript -- which called `MobBody::get_velocity` itself -- on
+        // every body every render frame. A slot resolves its sim once, and a sim's velocity only
+        // moves on a tick, so the value is read when the tick count changes and kept in between: no
+        // cross-language call at all on the frames that changed nothing.
         double speed = 0.0;
         if (i < owners.size()) {
             Node* owner = Object::cast_to<Node>(owners[i]);
             if (owner != nullptr) {
-                const Variant velocity = owner->call(StringName("get_velocity"));
-                if (velocity.get_type() == Variant::VECTOR3) {
-                    const Vector3 v = velocity;
-                    speed = Vector2(v.x, v.z).length() * tick_rate;
+                if (state.sim == nullptr) {
+                    const Variant sim_variant = owner->get(StringName("_sim"));
+                    state.sim = Object::cast_to<MobBody>(Object::cast_to<Object>(sim_variant));
+                }
+                if (state.sim != nullptr) {
+                    const int64_t tick = state.sim->get_tick_count();
+                    if (tick != state.speed_tick) {
+                        const Vector3 v = state.sim->get_velocity();
+                        state.speed = Vector2(v.x, v.z).length();
+                        state.speed_tick = tick;
+                    }
+                    speed = state.speed * tick_rate;
+                } else {
+                    const Variant velocity = owner->call(StringName("get_velocity"));
+                    if (velocity.get_type() == Variant::VECTOR3) {
+                        const Vector3 v = velocity;
+                        speed = Vector2(v.x, v.z).length() * tick_rate;
+                    }
                 }
             }
         }
@@ -159,9 +216,17 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
             }
             state.height_known = true;
         }
+        // The body's own world transform, read ONCE. The light's cell needs its origin and the neck
+        // needs the whole thing (twice, for a loose head), and each of those used to be its own
+        // `get_global_transform()` per body per frame; it is the same value `draw_crowd` reads again
+        // a moment later, since `_process` has just written `global_position`.
         const Node3D* model_3d = Object::cast_to<Node3D>(model);
-        const Vector3 origin =
-            model_3d != nullptr ? model_3d->get_global_transform().origin : Vector3();
+        Transform3D model_where;
+        Vector3 origin;
+        if (model_3d != nullptr) {
+            model_where = model_3d->get_global_transform();
+            origin = model_where.origin;
+        }
         const double at[3] = {origin.x, origin.y + static_cast<double>(state.body_height), origin.z};
         float cell[3];
         for (int axis = 0; axis < 3; ++axis) cell[axis] = std::floor(static_cast<float>(at[axis]));
@@ -242,7 +307,7 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
                 sample_part(chosen->idle, chosen->idle_samples, static_cast<int>(p), idle_phase);
             Quaternion pose = rest.slerp(run, weight) * idle;
             pose.normalize();
-            node->set_quaternion(pose);
+            write_pose(node, i, static_cast<int64_t>(p), pose);
             ++posed;
         }
         if (lit) {
@@ -257,6 +322,12 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
         // touches the neck or the hands for that body this frame.
         const Variant scripted = model->get(StringName("_scripted_frame"));
         if (scripted.get_type() == Variant::BOOL && static_cast<bool>(scripted)) {
+            // A body posing itself writes its NODES, so its cells must stop answering for it: the
+            // draw falls back to the node, which is now the script's own pose.
+            for (int64_t part = 0; part < static_cast<int64_t>(part_count); ++part) {
+                const std::size_t at = pose_cell(i, part);
+                if (at < store.written.size()) store.written[at] = 0;
+            }
             model->call(StringName("_process"), delta);
             continue;
         }
@@ -283,18 +354,15 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
                     // frame its yaw is measured in is the body's own. Same numbers as the parent
                     // chain would have given it, without the node existing.
                     const bool loose = head->get_parent() == nullptr && model_3d != nullptr;
-                    const Vector3 head_world = loose
-                                                   ? model_3d->get_global_transform().xform(
-                                                         head->get_position())
-                                                   : head->get_global_position();
+                    const Vector3 head_world =
+                        loose ? model_where.xform(head->get_position()) : head->get_global_position();
                     const Vector3 to = point - head_world;
                     Node3D* parent = Object::cast_to<Node3D>(head->get_parent());
                     if ((loose || parent != nullptr) && to.length_squared() >= 0.01) {
                         // `xform`, not `basis * vector`: the free operator is not declared in
                         // every godot-cpp header set, and this is the same multiply.
                         const Vector3 local =
-                            (loose ? model_3d->get_global_transform().basis
-                                   : parent->get_global_transform().basis)
+                            (loose ? model_where.basis : parent->get_global_transform().basis)
                                 .inverse()
                                 .xform(to);
                         const double yaw = std::clamp(
@@ -314,8 +382,12 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
                     state.step_q = (gap <= step || gap < 0.0001) ? want
                                                                : state.step_q.slerp(want, step / gap);
                 }
-                head->set_quaternion(head->get_quaternion().slerp(
-                    state.step_q, 1.0 - std::exp(-delta / head_ease)));
+                // `read_pose`, not `head->get_quaternion()`: a loose head's node was never written,
+                // so its own quaternion is the rest pose and the ease would start from there every
+                // frame instead of from the pose it held.
+                write_pose(head, i, chosen->head_part,
+                           read_pose(head, i, chosen->head_part)
+                               .slerp(state.step_q, 1.0 - std::exp(-delta / head_ease)));
             }
         }
 

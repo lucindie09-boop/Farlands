@@ -210,10 +210,12 @@ func _process(delta: float) -> void:
 			# look, the hands' seats (which only run when a hand CHANGES) and the stand-ins.
 			_pose_options["delta"] = _delta
 			Bodies.crowd_frame(_pose_rig, _slot_nodes, _slot_model, _slot_owner, _slot_hands,
-				_chunks, _pose_options)
+				_chunks, _pose_options, get_instance_id())
 		else:
 			Bodies.pose_crowd(_pose_rig, _slot_nodes, _slot_model)
-	Bodies.draw_crowd(_draw, _slot_nodes, _slot_model)
+	# The id is the key the pose wrote a loose part's quaternion under: the draw composes from that
+	# array rather than from a node that is no longer in the tree.
+	Bodies.draw_crowd(_draw, _slot_nodes, _slot_model, get_instance_id())
 	_crowd_us += Time.get_ticks_usec() - started_us
 	_crowd_frames += 1
 

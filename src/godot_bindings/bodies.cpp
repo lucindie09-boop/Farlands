@@ -4,7 +4,9 @@
 #include <godot_cpp/classes/multi_mesh_instance3d.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/basis.hpp>
 #include <godot_cpp/variant/color.hpp>
+#include <godot_cpp/variant/quaternion.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 #include <godot_cpp/variant/vector4.hpp>
@@ -20,6 +22,7 @@
 #include <vector>
 
 #include "engine/entity_push.hpp"
+#include "godot_bindings/body_pose_internal.hpp"
 
 using namespace godot;
 using namespace VoxelEngine;
@@ -157,9 +160,29 @@ void detect_packing(MultiMesh* multi) {
     }
 }
 
+// What a part was last drawn with, keyed by its MultiMesh's instance id: the packed buffer is kept
+// between frames so a body that did not move is not repacked and a frame that changed nothing
+// uploads nothing. Half a crowd is asleep at any moment and an asleep goblin does not move, so most
+// of the work this removes is work that recomputed the same numbers.
+//
+// Function-local (AGENTS.md: a godot-cpp static at namespace scope is constructed at DLL load, before
+// the extension exists). One batch in practice, so the map holds six entries.
+struct PartCache {
+    PackedFloat32Array buffer;
+    std::vector<Transform3D> last;
+    std::vector<Vector4> last_light;
+    std::vector<bool> known;
+};
+
+std::unordered_map<uint64_t, PartCache>& part_caches() {
+    static std::unordered_map<uint64_t, PartCache> caches;
+    return caches;
+}
+
 }  // namespace
 
-int64_t Bodies::draw_crowd(const Array& parts, const Array& nodes, const Array& models) {
+int64_t Bodies::draw_crowd(const Array& parts, const Array& nodes, const Array& models,
+                           int64_t batch) {
     const int64_t part_count = parts.size();
     const int64_t slot_count = models.size();
     if (part_count <= 0 || slot_count <= 0) return 0;
@@ -183,16 +206,31 @@ int64_t Bodies::draw_crowd(const Array& parts, const Array& nodes, const Array& 
         Node3D* model_3d = Object::cast_to<Node3D>(model);
         if (model_3d != nullptr) body_where[static_cast<size_t>(i)] = model_3d->get_global_transform();
     }
-    auto part_where = [&](Node3D* node, int64_t slot) -> Transform3D {
+    // A loose part's rotation is the batch's own array, not the node's: the pose writes there
+    // (`body_pose::PoseStore`) so that six hundred writes a frame cost no transform notification.
+    // The origin is still the node's -- the rig's offset never moves -- and a part nobody has
+    // written (one the rig does not animate) keeps the basis it was installed with.
+    body_pose::PoseStore& store =
+        body_pose::pose_store(static_cast<uint64_t>(batch), slot_count, part_count);
+    auto part_where = [&](Node3D* node, int64_t slot, int64_t part) -> Transform3D {
         if (node == nullptr) return Transform3D();
         if (node->get_parent() != nullptr) return node->get_global_transform();
-        return body_where[static_cast<size_t>(slot)] * node->get_transform();
+        const std::size_t at = static_cast<std::size_t>(slot * part_count + part);
+        const Transform3D local =
+            at < store.written.size() && store.written[at] != 0
+                ? Transform3D(Basis(store.quat[at]), node->get_position())
+                : node->get_transform();
+        return body_where[static_cast<size_t>(slot)] * local;
     };
 
     if (g_packing == Packing::Unknown) {
         MultiMeshInstance3D* first = Object::cast_to<MultiMeshInstance3D>(parts[0]);
         detect_packing(first == nullptr ? nullptr : first->get_multimesh().ptr());
     }
+    // A batch lives as long as the world it was made in, so a reload leaves its six caches behind:
+    // drop them rather than grow for the life of the process. One frame of repacking after.
+    if (part_caches().size() > 64) part_caches().clear();
+    if (body_pose::pose_stores().size() > 64) body_pose::pose_stores().clear();
 
     int64_t written = 0;
     for (int64_t p = 0; p < part_count; ++p) {
@@ -205,31 +243,51 @@ int64_t Bodies::draw_crowd(const Array& parts, const Array& nodes, const Array& 
         if (capacity <= 0) continue;
 
         if (g_packing == Packing::Columns || g_packing == Packing::Rows) {
-            PackedFloat32Array buffer;
-            buffer.resize(capacity * 16);
-            float* out = buffer.ptrw();
-            // A slot with no body draws nothing: zeroed is a degenerate transform, the same
-            // blank the batch writes when it grows (body_batch._blank).
-            std::memset(out, 0, static_cast<size_t>(capacity) * 16 * sizeof(float));
+            PartCache& cache = part_caches()[multi->get_instance_id()];
+            const std::size_t slots = static_cast<std::size_t>(capacity);
+            if (cache.buffer.size() != capacity * 16 || cache.last.size() != slots) {
+                cache.buffer.resize(capacity * 16);
+                cache.last.assign(slots, Transform3D());
+                cache.last_light.assign(slots, Vector4());
+                cache.known.assign(slots, false);
+                float* fresh = cache.buffer.ptrw();
+                std::memset(fresh, 0, slots * 16 * sizeof(float));
+            }
+            float* out = cache.buffer.ptrw();
             const bool columns = g_packing == Packing::Columns;
+            bool dirty = false;
             for (int i = 0; i < capacity && i < slot_count; ++i) {
                 Node3D* node = Object::cast_to<Node3D>(nodes[i * part_count + p]);
-                if (node == nullptr) continue;
-                float* cell = out + static_cast<std::ptrdiff_t>(i) * 16;
-                const Transform3D where = part_where(node, i);
-                if (columns) {
+                const std::size_t slot = static_cast<std::size_t>(i);
+                // A slot with no body draws nothing: zeroed is a degenerate transform, the same
+                // blank the batch writes when it grows (body_batch._blank).
+                const Transform3D where =
+                    node == nullptr ? Transform3D() : part_where(node, i, p);
+                const Vector4 light = node == nullptr ? Vector4() : lights[slot];
+                if (cache.known[slot] && cache.last[slot] == where && cache.last_light[slot] == light) {
+                    continue;  // an asleep body: same transform, same light, one comparison
+                }
+                float* cell = out + static_cast<std::ptrdiff_t>(slot) * 16;
+                if (node == nullptr) {
+                    std::memset(cell, 0, 16 * sizeof(float));
+                } else if (columns) {
                     pack_columns(cell, where);
                 } else {
                     pack_rows(cell, where);
                 }
-                const Vector4& light = lights[static_cast<size_t>(i)];
-                cell[12] = light.x;
-                cell[13] = light.y;
-                cell[14] = light.z;
-                cell[15] = light.w;
+                if (node != nullptr) {
+                    cell[12] = light.x;
+                    cell[13] = light.y;
+                    cell[14] = light.z;
+                    cell[15] = light.w;
+                }
+                cache.last[slot] = where;
+                cache.last_light[slot] = light;
+                cache.known[slot] = true;
+                dirty = true;
             }
-            // One upload for the whole part, whatever the crowd.
-            multi->set_buffer(buffer);
+            // One upload for the whole part, and none at all when the crowd stood still.
+            if (dirty) multi->set_buffer(cache.buffer);
             written += capacity;
             continue;
         }
@@ -238,7 +296,7 @@ int64_t Bodies::draw_crowd(const Array& parts, const Array& nodes, const Array& 
             Node3D* node = Object::cast_to<Node3D>(nodes[i * part_count + p]);
             if (node == nullptr) continue;
             const Vector4& light = lights[static_cast<size_t>(i)];
-            multi->set_instance_transform(i, part_where(node, i));
+            multi->set_instance_transform(i, part_where(node, i, p));
             multi->set_instance_custom_data(i, Color(light.x, light.y, light.z, light.w));
             ++written;
         }
@@ -251,7 +309,7 @@ void Bodies::_bind_methods() {
                                 &Bodies::push_pair);
     ClassDB::bind_static_method("Bodies", D_METHOD("push_pairs", "positions", "sizes"),
                                 &Bodies::push_pairs);
-    ClassDB::bind_static_method("Bodies", D_METHOD("draw_crowd", "parts", "nodes", "models"),
+    ClassDB::bind_static_method("Bodies", D_METHOD("draw_crowd", "parts", "nodes", "models", "batch"),
                                 &Bodies::draw_crowd);
     ClassDB::bind_static_method("Bodies", D_METHOD("set_pose_tables", "rig", "parts", "rest", "run",
                                                    "idle", "animated", "samples", "run_length",
@@ -260,6 +318,6 @@ void Bodies::_bind_methods() {
     ClassDB::bind_static_method("Bodies", D_METHOD("pose_crowd", "rig", "nodes", "models"),
                                 &Bodies::pose_crowd);
     ClassDB::bind_static_method("Bodies", D_METHOD("crowd_frame", "rig", "nodes", "models",
-                                                   "owners", "hands", "chunks", "options"),
+                                                   "owners", "hands", "chunks", "options", "batch"),
                                 &Bodies::crowd_frame);
 }

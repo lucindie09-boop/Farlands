@@ -16,11 +16,57 @@
 // the three reads that turn a phase into a quaternion. Split out when `crowd_frame` grew into its
 // own file (AGENTS.md's 500-line cap, docs/file_size_plan.md's recipe: `<name>_internal.hpp`).
 //
+// A slot's sim, cached so a frame reads a typed pointer rather than calling the script for a
+// number the sim already holds. Forward-declared here (the definition lives in
+// godot_bindings/mob_body.hpp) because this header is included by two translation units.
+class MobBody;
+
 // Nothing here may be a godot-cpp variable at namespace scope: `PoseTables` holds a
 // `std::vector<BodyState>` inside a FUNCTION-LOCAL static map, built on first use, and every member
 // inside it is a std type or a plain float -- no `Variant`, no `String`, no `PackedStringArray`
 // (their constructors call the gdextension interface, which is a null table at DLL load).
 namespace body_pose {
+
+// The crowd's part quaternions, one row a slot, held by the batch that owns them.
+//
+// A part standing OUT of the scene graph (`goblin_model._free_part_nodes`) has no child and no
+// subscriber: its node was only ever a mailbox for the quaternion the pose writes. Writing it there
+// costs a transform notification, a RenderingServer instance update and a change signal -- some six
+// hundred a frame for a crowd -- so for a loose part the pose writes HERE instead, and
+// `Bodies.draw_crowd` composes `body x part` from it. `written` marks the cells the pose has
+// actually filled: a part the rig does not animate (or a body a script is posing by hand) must keep
+// the basis its node was installed with, so the draw falls back to the node for it.
+struct PoseStore {
+    int64_t slots = 0;
+    int64_t parts = 0;
+    std::vector<godot::Quaternion> quat;
+    std::vector<uint8_t> written;
+};
+
+inline std::unordered_map<uint64_t, PoseStore>& pose_stores() {
+    static std::unordered_map<uint64_t, PoseStore> stores;
+    return stores;
+}
+
+// The store for one batch, grown to `slots` rows. A grow keeps every row already written -- the
+// layout is slot-major and `parts` did not change, so the old prefix is still where it belongs --
+// while a different part count throws the lot away, because the rows no longer line up.
+inline PoseStore& pose_store(uint64_t batch, int64_t slots, int64_t parts) {
+    PoseStore& store = pose_stores()[batch];
+    if (store.parts != parts) {
+        store.parts = parts;
+        store.slots = 0;
+        store.quat.clear();
+        store.written.clear();
+    }
+    if (store.slots < slots) {
+        store.quat.resize(static_cast<std::size_t>(slots * parts),
+                          godot::Quaternion(0.0F, 0.0F, 0.0F, 1.0F));
+        store.written.resize(static_cast<std::size_t>(slots * parts), 0);
+        store.slots = slots;
+    }
+    return store;
+}
 
 // One slot's carried state: the two clocks, the eased light, its last cell, and the neck.
 //
@@ -51,6 +97,15 @@ struct BodyState {
     // The two hand ids as last seen, so a hand that did not change costs a comparison.
     int64_t off_id = 0;
     int64_t main_id = 0;
+    // The body's sim, resolved from its `_sim` once: `get_velocity` used to be a `call()` into
+    // GDScript (which then called `MobBody::get_velocity`) on every body every render frame. A
+    // pointer is only ever used while the slot still holds the same body -- `BodyBatch.unregister`
+    // blanks the slot, which clears it (see `crowd_frame`).
+    ::MobBody* sim = nullptr;
+    // The walk amount's speed, held between sim ticks: velocity only moves on a 20 Hz tick, so a
+    // render frame reads it when `speed_tick` changed and keeps the value otherwise.
+    int64_t speed_tick = -1;
+    double speed = 0.0;
     // The hand material feed's own clock (`HAND_FEED_SECONDS`).
     double feed_clock = 0.0;
 };

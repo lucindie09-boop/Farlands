@@ -145,7 +145,8 @@ func _run() -> void:
 		var per_body := float(Time.get_ticks_usec() - t0) / float(REPS)
 		t0 = Time.get_ticks_usec()
 		for rep in REPS:
-			Bodies.draw_crowd(parts, slot_nodes, slot_model)
+			# 0: this probe poses its own nodes, so every part's transform comes from the tree.
+			Bodies.draw_crowd(parts, slot_nodes, slot_model, 0)
 		var native := float(Time.get_ticks_usec() - t0) / float(REPS)
 		best_per_body = minf(best_per_body, per_body)
 		best_native = minf(best_native, native)

@@ -17,7 +17,6 @@
 #include <atomic>
 #include <chrono>
 #include <utility>
-#include <bit>
 #include <cmath>
 
 namespace VoxelEngine {

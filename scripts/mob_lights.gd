@@ -43,6 +43,15 @@ const GATHER_PRIORITY := -10
 ## costs latency, not a different result. A spawned torch is exact (a spawn invalidates the list),
 ## and the only late case is a main-hand item taken during an inspection, about 3 s long.
 const RESCAN_SECONDS := 0.1
+## How often the gather and its push run, in Hz. A torch's drawn position moves about 3 cm in 8 ms
+## at a goblin's speed, and the PUSH is the half that costs -- `set_entity_lights` rebuilds two
+## padded arrays and writes eight uniforms across the terrain and the water material -- so the whole
+## pass runs at this rate rather than once a render frame. The row is a per-RENDER-frame average, so
+## a throttled pass shows its true share of a frame.
+const LIGHT_HZ := 120.0
+## The one method this node calls, as a StringName: `has_method` and `call` each convert a String
+## argument at the border, and the name is known.
+const SET_ENTITY_LIGHTS := &"set_entity_lights"
 ## How far a hand can be from its body's origin, in blocks. A carrier is rejected on the BODY's own
 ## position before `call(at_method)` is spent on it, so this has to be an upper bound: the shoulder
 ## sits about 1.0 up (the body's own fallback hand point is `global_position + UP`), the arm reaches
@@ -93,6 +102,11 @@ var _carrier_main := PackedInt32Array()
 var _carrier_off := PackedInt32Array()
 ## Countdown to the next rescan (`RESCAN_SECONDS`).
 var _rescan := 0.0
+## Countdown to the next gather-and-push (`LIGHT_HZ`).
+var _wait := 0.0
+## The push's own share of `process_usec`, accumulated the same way: the gather and the push are
+## different costs and the F3 row shows both.
+var push_usec := 0
 
 
 func _ready() -> void:
@@ -138,14 +152,19 @@ func _rebuild_bodies() -> void:
 
 func _process(delta: float) -> void:
 	var started := Time.get_ticks_usec()
-	_process_lights(delta)
+	_wait -= delta
+	# Throttled, unlike everything else in this file: the push is a material update, not a decision,
+	# and a torch that moved 3 cm does not need it sooner than an eighth of a second.
+	if _wait <= 0.0:
+		_wait = 1.0 / LIGHT_HZ
+		_process_lights(delta)
 	process_usec += Time.get_ticks_usec() - started
 	process_frames += 1
 
 
 ## The gather itself, split out so the row above can time it whole (`mob_lights.process_usec`).
 func _process_lights(delta: float) -> void:
-	if _chunk_manager == null or not _chunk_manager.has_method("set_entity_lights"):
+	if _chunk_manager == null or not _chunk_manager.has_method(SET_ENTITY_LIGHTS):
 		return
 	_rescan -= delta
 	if not _bodies_valid or _rescan <= 0.0:
@@ -164,7 +183,7 @@ func _process_lights(delta: float) -> void:
 		_last_positions = _positions
 		_last_ids = _ids
 		_pushed = true
-		_chunk_manager.call("set_entity_lights", _positions, _ids)
+		_send(_positions, _ids)
 		return
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
@@ -239,7 +258,15 @@ func _process_lights(delta: float) -> void:
 	_pushed = true
 	_last_positions = positions
 	_last_ids = ids
-	_chunk_manager.call("set_entity_lights", positions, ids)
+	_send(positions, ids)
+
+
+## One push to the world, clocked apart from the gather: it is the half that rebuilds two padded
+## arrays and writes eight uniforms, and the row shows it as `push`.
+func _send(positions: PackedVector3Array, ids: PackedInt32Array) -> void:
+	var started := Time.get_ticks_usec()
+	_chunk_manager.call(SET_ENTITY_LIGHTS, positions, ids)
+	push_usec += Time.get_ticks_usec() - started
 
 
 ## True when any part of the light's sphere is inside the camera's frustum.

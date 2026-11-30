@@ -22,8 +22,13 @@ namespace {
 // `from_ring` to `to_ring` around (cx, cz). Every sample is offered to `hit`,
 // which answers true to stop the walk. Each ring starts at a side midpoint, so a
 // match comes back near the ring's nearest point rather than at a corner.
-int64_t cell_key(int32_t x, int32_t z) {
-    return (static_cast<int64_t>(x) << 32) | static_cast<int64_t>(static_cast<uint32_t>(z));
+uint64_t cell_key(int32_t x, int32_t z) {
+    // Both halves go through uint32_t BEFORE the shift. `x` is negative everywhere west of the
+    // origin, and a left shift of a negative value is undefined: UBSan's "left shift of negative
+    // value -22500" was this line. Packed as unsigned the same bit pattern lands in the key, and
+    // nothing is implementation-defined -- which is why every other key in the tree is uint64_t.
+    return (static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32) |
+           static_cast<uint64_t>(static_cast<uint32_t>(z));
 }
 
 template <typename Hit>
@@ -113,8 +118,8 @@ bool ChunkGenerator::find_nearest_biome(BiomeType target, int32_t center_x, int3
     // is a column of the same kind past it - still somewhere to go, a few hundred
     // blocks out rather than the ground under your feet.
     constexpr std::size_t MAX_PATCH_PROBES = 512;
-    std::unordered_set<int64_t> patch;    // the target-biome columns of that patch
-    std::unordered_set<int64_t> visited;  // every column the flood has classified
+    std::unordered_set<uint64_t> patch;    // the target-biome columns of that patch
+    std::unordered_set<uint64_t> visited;  // every column the flood has classified
     if (probe(center_x, center_z) && last_biome == target) {
         std::vector<std::pair<int32_t, int32_t>> frontier;
         frontier.emplace_back(center_x, center_z);
@@ -132,7 +137,7 @@ bool ChunkGenerator::find_nearest_biome(BiomeType target, int32_t center_x, int3
             for (const auto& offset : NEIGHBOURS) {
                 const int32_t nx = x + offset[0];
                 const int32_t nz = z + offset[1];
-                const int64_t key = cell_key(nx, nz);
+                const uint64_t key = cell_key(nx, nz);
                 if (!visited.insert(key).second) continue;
                 if (!probe(nx, nz) || last_biome != target) continue;
                 patch.insert(key);

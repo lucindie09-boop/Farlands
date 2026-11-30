@@ -146,15 +146,19 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
     for (int64_t i = 0; i < slot_count; ++i) {
         Object* model = Object::cast_to<Object>(models[i]);
         BodyState& state = base_tables.state[static_cast<std::size_t>(i)];
-        if (model == nullptr) {
-            // A freed body's slot is blanked by `BodyBatch.unregister` before the next frame, so
-            // this is where a slot that changed hands starts clean: a stale sim pointer or speed
-            // from the body that used to be here must not be spent on the new one.
-            state.sim = nullptr;
-            state.speed = 0.0;
-            state.speed_tick = -1;
-            continue;
+        // A slot that changed hands starts clean, and the SLOT'S MODEL ID is what says so. The null
+        // model is not a reliable signal: `BodyBatch._process` runs at priority 1000, after every
+        // body's `_process`, so a goblin dying and another spawning between two frames frees the
+        // slot and takes it again (`_free.pop_back()`) without this loop ever seeing it empty -- and
+        // the cached `sim` would then be the dead body's. Everything else this struct holds (the
+        // clocks, the eased light, the neck, the hand ids, the speed) is the same body's state and
+        // leaks the same way, so the reset is the whole struct.
+        const uint64_t model_id = model != nullptr ? model->get_instance_id() : 0;
+        if (model_id != state.model_id) {
+            state = BodyState();
+            state.model_id = model_id;
         }
+        if (model == nullptr) continue;
         const Variant posed_variant = model->get(StringName("_native_posed"));
         if (posed_variant.get_type() != Variant::BOOL || !static_cast<bool>(posed_variant)) continue;
         // The held arm halves the run clip's swing: one more table, chosen per body.

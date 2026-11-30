@@ -250,6 +250,7 @@ A pile below the feet is taken; one 1.2-2.0 below is given up on in 1 s. |
 | `probe_drop_swing.gd` | The drop path itself (`hotbar.gd _drop_selected`) throws the item AND kicks the viewmodel's full punch swing -- the swing timer at 1 with no place stroke -- once per unit and once per Ctrl+Q, writing the slot back each time |
 | `probe_drop_icon.gd` | A throw clones the slot's own icon out of its slot whole: it starts on the slot's icon rect, rises, turns as it falls out of the frame, and a slot thrown empty does NOT also shatter in place (a spend still does). Its side is a random pick, not the aim's, and the throw scales with the GUI scale |
 | `probe_chunk_borders.gd` | The 32-block chunk-grid overlay |
+| `probe_hitboxes.gd` | The F3+H hitbox overlay: the action is bound to H, the player's box is the sim's standing 0.6 x 1.8 standing ON the node (centred in x and z, not offset sideways), a body in the goblin group is boxed and the box follows it until it leaves the group, a pile on the ground draws no box, and the toggle hides and redraws it |
 | `probe_preview_cache.gd` | The wand's build preview cache never hands back the WRONG file after re-aiming |
 | `probe_wand_shot.gd` / `probe_wand_menu.gd` | The wand's middle-click menu opens where it should, and its buttons work for real |
 | `probe_slider_travel.gd` | Slider behaviour measured in the rendered frame |

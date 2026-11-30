@@ -44,10 +44,11 @@ const GATHER_PRIORITY := -10
 ## and the only late case is a main-hand item taken during an inspection, about 3 s long.
 const RESCAN_SECONDS := 0.1
 ## How often the gather and its push run, in Hz. A torch's drawn position moves about 3 cm in 8 ms
-## at a goblin's speed, and the PUSH is the half that costs -- `set_entity_lights` rebuilds two
-## padded arrays and writes eight uniforms across the terrain and the water material -- so the whole
-## pass runs at this rate rather than once a render frame. The row is a per-RENDER-frame average, so
-## a throttled pass shows its true share of a frame.
+## at a goblin's speed, so sampling it at this rate is indistinguishable from sampling it per frame --
+## and the row is a per-RENDER-frame average, so a throttled pass shows its true share of a frame.
+## The cost turned out to be in this gather, not in the push the comment here used to blame (the
+## push reads 0.000 ms now that it is clocked apart): the throttle is a blunt tool that works, on a
+## loop that would have been better made cheaper than resampled (docs/mob-plan.md item 34).
 const LIGHT_HZ := 120.0
 ## The one method this node calls, as a StringName: `has_method` and `call` each convert a String
 ## argument at the border, and the name is known.
@@ -107,6 +108,13 @@ var _wait := 0.0
 ## The push's own share of `process_usec`, accumulated the same way: the gather and the push are
 ## different costs and the F3 row shows both.
 var push_usec := 0
+## How many carriers the last pass tested against the frustum, and how many of them passed on their
+## BODY. Published as the row's `in view` column, because the row's own reading depends on where the
+## camera points: glance at the sky and every carrier is rejected, the empty set is pushed once and
+## `Lights time` falls to the gather that rejected them. Without this number two readings taken from
+## different views look comparable when they are not (docs/mob-plan.md item 34).
+var view_pass := 0
+var view_seen := 0
 
 
 func _ready() -> void:
@@ -176,6 +184,8 @@ func _process_lights(delta: float) -> void:
 	# once and then left alone, the same rule the comparison below applies to a crowd that had
 	# lights and lost them.
 	if _carriers.is_empty():
+		view_pass = 0
+		view_seen = 0
 		if _pushed and _positions.is_empty():
 			return
 		_positions.clear()
@@ -201,6 +211,7 @@ func _process_lights(delta: float) -> void:
 	ids.clear()
 	away.clear()
 	var cam_at := camera.global_position
+	var in_view := 0
 	for index in _carriers.size():
 		var node := _carriers[index]
 		if not is_instance_valid(node):
@@ -215,6 +226,7 @@ func _process_lights(delta: float) -> void:
 		var feet := node.global_position
 		if not _light_in_frustum(planes, feet, ENTITY_LIGHT_RADIUS + HAND_REACH):
 			continue
+		in_view += 1
 		if away.size() >= MAX_ENTITY_LIGHTS \
 				and feet.distance_to(cam_at) - HAND_REACH >= away[away.size() - 1]:
 			continue
@@ -253,6 +265,8 @@ func _process_lights(delta: float) -> void:
 				away.resize(MAX_ENTITY_LIGHTS)
 				positions.resize(MAX_ENTITY_LIGHTS)
 				ids.resize(MAX_ENTITY_LIGHTS)
+	view_pass = in_view
+	view_seen = _carriers.size()
 	if _pushed and positions == _last_positions and ids == _last_ids:
 		return
 	_pushed = true

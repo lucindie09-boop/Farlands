@@ -1193,7 +1193,7 @@ pays two `Time.get_ticks_usec` reads, a `get_process_frames` and the `note_proce
 number does not include (~0.2 us a body per read). A profiling-off reading is the only one to quote
 for a total.
 
-### 34. The lights row, and where it actually was - done
+### 34. The lights row, and where it actually was - measured, in-view readings pending
 
 With the render clock in place the next biggest unattributed row was `mob_lights.gd`'s gather, and it
 took four attempts to get it down. Every step below is an F3 `Lights time` reading at a hundred
@@ -1213,8 +1213,10 @@ Three things that were guessed wrong and are worth keeping:
 
 - **The frustum rebuild was not the cost.** Seven `is_position_in_frustum` calls per carrier (each
   rebuilding the projection's planes) were replaced with one `get_frustum()` and a sphere test, and
-  the row moved 0.033 ms. The per-body `node.get` was the cost, and the 10 Hz carrier list -- which
-  replaced a hundred bodies with twenty-five -- took 0.09 ms off on its own.
+  the row moved 0.033 ms. The per-body loop was the cost, and the 10 Hz carrier list took 0.094 ms off
+  on its own -- but that list replaced more than the loop's length: two field reads a body, an
+  `is_instance_valid`, and the loop overhead all went with it. Which of those the 0.094 ms was made
+  of is not separable from this measurement, so the item says "the per-body loop" and stops there.
 - **The push was not the cost either.** `set_entity_lights` rebuilds two padded arrays and writes
   eight uniforms across the terrain and the water material, which looked like the obvious suspect
   once the loop had been optimised. The row was split into gather and push (`Lights time: 0.097 ms
@@ -1228,17 +1230,33 @@ Three things that were guessed wrong and are worth keeping:
   resampled.
 
 **The trap this row has that none of the others do: the F3 view direction changes what it measures.**
-The sessions that crossed 500 fps were all looking at the SKY -- the crowd was below the frame, every
-carrier was rejected by the frustum, `Lights time` read 0.016 because the empty set is pushed once,
-and the GPU draw was culled with it. A player looks at the crowd, so the honest reading of this row (and
-of `Crowd`, and of `GPU time`) is with the camera on the goblins. The row is a measure of what is on
-screen, which is the right thing for a render-frame row to be and the wrong thing to compare across
-sessions without saying where the camera pointed.
+The sessions that crossed 500 fps were all looking at the SKY. The inference from those screenshots --
+the crowd sat below the frame, so every carrier was rejected by the frustum, the empty set was pushed
+once, and the GPU draw was culled with it -- is consistent with all four readings and was NOT measured.
+The row now publishes the count that settles it: `Lights time: 0.016 ms (push 0.000, 3/25 in view)`,
+where the fraction is the carriers that survived the frustum on their BODY out of the carriers the
+rescan found. `push 0.000` is the empty set being pushed once; the 0.016 ms is the throttled gather
+rejecting the 25 carriers it walked.
+
+The caveat is the row's, not every row's:
+
+- **`Lights time` and `GPU time` are measures of what is on screen.** `Lights time` is gated on the
+  frustum by construction, and a MultiMesh's instances are drawn (or culled) as one set.
+- **`Process time` is not.** `_process` runs for every drawn body whatever the camera sees, so its
+  0.038 ms does not depend on where the camera points.
+- **`Crowd time` is expected not to be either.** `crowd_frame` and `draw_crowd` cull nothing: only the
+  GPU half of the draw is culled, so the batch's own clock should read the same looking at the sky as
+  looking at the crowd. That is a prediction to check by reading it both ways, not a measurement.
 
 Same period, same campaign, the other row that moved: a parked body now drops `_process` once its turn
 has settled (`TURN_SETTLED`), because a held pose with equal interpolation ends has nothing to draw.
 `Process time` 0.134 -> 0.038 ms in game, and the probe's own render-frame clock `process_us`
-125/126 -> 29/23 us a frame. Its caveats are the ones above: the row is only as honest as the view.
+125/126 -> 29/23 us a frame. That row does not care where the camera points.
+
+**Every number in this item was taken looking up at the sky, and the in-view readings are PENDING.**
+The frame delta against the 1 ms goal -- three `Frame` windows at a hundred bodies with the camera on
+the crowd, three at none, `Asleep` logged with each -- has not been taken. Until it is, this item
+records how the row came down, not what a player's frame costs.
 
 **The monitors are unusable for any of this.** `--session` now prints wall-clock frame time because
 `TIME_PROCESS` and `TIME_PHYSICS_PROCESS` do not merely over-report: one run printed `process_ms=1805`

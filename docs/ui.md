@@ -76,11 +76,18 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   it reads as `2.130 ms (21.3 us a body)`). `Process time` is the row under it and is the OTHER
   half of a render frame: every drawn body's own `_process` -- the position interpolation and
   `_turn` -- summed over the render frames between two readings, so it reads as
-  `0.141 ms (1.4 us x 100 bodies)`. Parked bodies are in it, because a held pose still runs the lerp
-  and the turn. It is a render-frame row, not a physics one: with vsync off and physics at 60 Hz, a
+  `0.038 ms (0.4 us x 100 bodies)`. A parked body leaves this row once the turn it parked in has
+  settled: a held pose with equal interpolation ends has nothing to draw, so it drops `_process`. And
+  the row does not care where the camera points -- `_process` runs for every drawn body whatever the
+  frustum sees. It is a render-frame row, not a physics one: with vsync off and physics at 60 Hz, a
   frame at 390 fps pays it six or seven times for every payment of `Goblins`. `Lights time` is the
-  torch gather (`mob_lights.gd`), also per render frame: it walks every goblin and asks both hands
-  for an item id to discover that only the torch-carriers changed anything. `Physics time`
+  torch gather (`mob_lights.gd`), also per render frame, and it reads as `0.016 ms (push 0.000,
+  3/25 in view)`: the gather walks the ~25 torch-carriers a 10 Hz rescan found, tests each on its
+  body against the camera's frustum, and the push (`set_entity_lights`, which rebuilds two padded
+  arrays and writes eight uniforms across the terrain and water materials) is clocked separately.
+  The gather and its push run at 120 Hz rather than every frame and the row is their per-render-frame
+  average. The `in view` fraction is the row's own qualifier: it is a measure of what is on screen,
+  and it falls to nearly nothing with the camera pointing away from the crowd. `Physics time`
   is the engine's own `TIME_PHYSICS_PROCESS` monitor, which is the half of a crowd's cost the
   batch's clock cannot see (a goblin steps its sim and writes its position in
   `_physics_process`, not in the batch). It is OUR clock, not the engine's. `TIME_PHYSICS_PROCESS`

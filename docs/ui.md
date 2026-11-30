@@ -52,14 +52,14 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   the whole readout with the engine's own performance report
   (`ChunkManager.get_performance_report`): GENERAL, PERFORMANCE and SPECS all step aside,
   because the report is the only thing being read while it is up, and P again or F3 puts them
-  back. Nothing calls the engine while it is down. The report is ~80 fixed-width lines, more
+  back. Nothing calls the engine while it is down. The report is ~105 fixed-width lines, more
   than a screen holds at the F3 size, so `_layout_report` takes the widest layout that fits and
   then the largest whole pixel size at it: two columns at every GUI scale, each in a fixed half
   of the screen (left margin, and the middle), so the page spans the screen rather than
   stopping in its middle and nothing slides sideways as the numbers change width. One column is
   only used when two do not fit at any size; preferring the fewest columns took one at font 7
   over two at font 12 and left the right half empty. The break is each column's even share of
-  the lines (47/47 on the 94-line page), a section marker within two lines of it winning, so a
+  the lines (52/52 on the page), a section marker within two lines of it winning, so a
   break usually still lands between sections. Each `--- Section ---` marker is drawn as a
   heading in the same dimmer colour as GENERAL and PERFORMANCE, its dashes stripped, with its
   rows under it in white. The right column is the left one mirrored: its labels are
@@ -68,17 +68,53 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   pairing that fitted is reused and measured once per refresh (4-8 ms for the ~15 labels), because
   running the whole search every 2 s was a 57-63 ms hitch of the panel's own. A pairing that no
   longer fits is stepped down one font pixel at a time (a few ms a step) rather than searched
-  for from the top. Its first line is the build time. **GENERAL**: FPS (frames counted
-  over a whole second, not `Performance.TIME_FPS`), XYZ to three decimals, speed in blocks per
+  for from the top. Its first line is the build time.
+  The page's last section is **Mobs** (`_mob_block`), the rows F3 used to carry. `Mob draw` is the
+  crowd's own body pass — the batch's pose call and its draw, timed in `body_batch.gd` and diffed
+  here the same way; it is the one number that separates a crowd's per-mob cost into its body and
+  the mobs' own AI, and it carries the bodies it drew (`2.130 ms (21.3 us a body)`). `Mob update`
+  is the other half of a render frame: every drawn body's own `_process` — the position
+  interpolation and `_turn` — summed over the render frames between two readings
+  (`0.038 ms (0.4 us x 100 bodies)`); a parked body leaves it once the turn it parked in has
+  settled, and it does not care where the camera points. `Mob lights` is the torch gather
+  (`mob_lights.gd`), also per render frame: the gather walks the ~25 torch-carriers a 10 Hz rescan
+  found, tests each on its body against the camera's frustum, and the push
+  (`set_entity_lights`, which rebuilds two padded arrays and writes eight uniforms across the
+  terrain and water materials) is clocked separately. The fraction counts LIGHTS, not goblins —
+  each carrier is a nine-block sphere round its feet, so a crowd under a sky-facing frame reads all
+  of them in frustum. `Sleep policy` is the crowd's native sleep policy (`MobSleep`), one native
+  call a physics frame for every body, read as `MobCrowd.sleep_usec` diffed over the frames since
+  the last reading; with it on, `Mob phases`' `poll` and `hold` buckets are inside it and read
+  zero. `World tick` is one physics tick of the main thread — every goblin, the player, the crowd
+  and the engine's own dispatch — bracketed by two marker nodes at `process_physics_priority`
+  -2000 and +2000 and averaged over the last half second; it says what share of the step it is,
+  because a bare millisecond beside a 60 Hz tick is the number that misled. The engine's own
+  `TIME_PHYSICS_PROCESS` over-reported by about 2.4x (1.68 ms against 689 us at 69 goblins) and is
+  not used. `Asleep: N / M` is how many bodies the sleep policy has parked — no route, no plan, no
+  enemy, standing, outside the awake line — against the bodies the batch draws: whichever comes
+  first of forty blocks and `MobCrowd.SLEEP_BUDGET` (twenty-four bodies ranked by distance), a body
+  needs five seconds idle before it may park, is woken for a two-second glimpse every twenty, and
+  past seventy-two blocks is not woken until something happens. `Mob physics: N us (X us x M
+  awake)` is the bodies' own `_physics_process` time (`MobCrowd.profile_usec`) over the awake
+  bodies — the number a probe cannot take, because a probe's crowd stands on flat ground near
+  nothing — and read against `World tick` it separates the crowd from the world under it.
+  `Mob phases` is that same total broken into a body's frame: `tick` (itself `push` + `decide`),
+  `steer`, `step` and `rest` (itself `poll` + `hold` + `drain` + `gap`), where
+  `tick + steer + step + rest` equals `Mob physics` and `poll + hold + drain + gap` equals `rest`;
+  `rest` is what every body pays every frame whether it thinks or not, and `gap` is the part the
+  buckets did not claim, so the subtotals cannot disagree with their parent silently.
+  **GENERAL**: FPS (frames counted over a whole second, not `Performance.TIME_FPS`), XYZ to three
+  decimals, speed in blocks per
   second (measured from how far the body moved between two readings over the wall clock between
   them, at the 20 Hz readout rate; the sim's velocity cannot answer it, because flying moves the
   node straight to its new position and hands the sim a reset, so `get_velocity` reads 0 for the
   whole flight), the world's clock as `HH:MM` (from `day_time`, where 0 is midnight and 0.25
-  is 06:00), the biome under the body, how many mob bodies the crowd is DRAWING (`Mobs: N`,
-  from the body batch's own `used_slots` -- the instances its MultiMeshes carry; a body drawn as
-  its own nodes, a preview, is not in a batch and not counted, and a world with no batch reads
-  `-` rather than a zero that would look like "nothing spawned" and "nothing drawn" being the
-  same thing) and the
+  is 06:00), the biome under the body, how many entities are ALIVE (`Entities: N`, counted from
+  the tree over `ENTITY_GROUPS` — the `goblin` group today, so another mob is one more entry and
+  its bodies
+  are counted the moment they exist; a dead body is freed and leaves the count on the next
+  readout, which the old `Mobs: N` from the batch's `used_slots` did not do — that was a slot
+  high-water mark and stayed at the spawn's peak) and the
   render distance in both the chunks it is set in (`ChunkManager.render_distance`, read live
   because the settings menu can change it) and the blocks it streams. The biome comes from
   `ChunkManager.get_biome_at`, which asks the same height-estimator generator generation uses,
@@ -89,68 +125,10 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   share of the machine, so another application cannot move the rows), the
   engine's VRAM in use against the card's total and as a share of it (`512 / 8192 MB (6%)`; the
   used figure alone when the capacity is unknown), and the engine's static memory against the
-  machine's RAM. `Crowd time`
-  sits beside `CPU time` and is the crowd's own body pass — the batch's pose call and its draw,
-  timed in `body_batch.gd` and diffed here the same way (it is the one number that separates a
-  crowd's per-mob cost into its body and the mobs' own AI; the row carries the bodies it drew, so
-  it reads as `2.130 ms (21.3 us a body)`). `Process time` is the row under it and is the OTHER
-  half of a render frame: every drawn body's own `_process` -- the position interpolation and
-  `_turn` -- summed over the render frames between two readings, so it reads as
-  `0.038 ms (0.4 us x 100 bodies)`. A parked body leaves this row once the turn it parked in has
-  settled: a held pose with equal interpolation ends has nothing to draw, so it drops `_process`. And
-  the row does not care where the camera points -- `_process` runs for every drawn body whatever the
-  frustum sees. It is a render-frame row, not a physics one: with vsync off and physics at 60 Hz, a
-  frame at 390 fps pays it six or seven times for every payment of `Goblins`. `Lights time` is the
-  torch gather (`mob_lights.gd`), also per render frame, and it reads as `0.018 ms (push 0.000,
-  25/25 light spheres in frustum)`: the gather walks the ~25 torch-carriers a 10 Hz rescan found,
-  tests each on its body against the camera's frustum, and the push (`set_entity_lights`, which
-  rebuilds two padded arrays and writes eight uniforms across the terrain and water materials) is
-  clocked separately. The gather and its push run at 120 Hz rather than every frame and the row is
-  their per-render-frame average. The fraction is the row's own qualifier and it counts LIGHTS, not
-  goblins: each carrier is tested as a nine-block sphere round its feet, so a crowd just below a
-  sky-facing frame still reads all of them in frustum. It answers "could these lights reach the
-  screen", never "is anything visible"; `GPU time` is the row that answers the second question. `Sleep time` is the crowd's native sleep policy (`MobSleep`), one native call a physics frame for
-  every body, read as `MobCrowd.sleep_usec` diffed over the frames since the last reading; with
-  it on, the `Split` row's `poll` and `hold` buckets are inside it and read zero. `Physics time`
-  is the engine's own `TIME_PHYSICS_PROCESS` monitor, which is the half of a crowd's cost the
-  batch's clock cannot see (a goblin steps its sim and writes its position in
-  `_physics_process`, not in the batch). It is OUR clock, not the engine's. `TIME_PHYSICS_PROCESS`
-  was the source here and it over-reports by about 2.4x -- 1.68 ms from the monitor against 689 us
-  from a clock around the same tick at 69 goblins, 0.03 ms against 3 us with none -- so it was
-  retired the way `TIME_PROCESS` was: by measuring the thing directly. Two marker nodes bracket the
-  tick's `_physics_process` callbacks, one at `process_physics_priority` -2000 and one at +2000, and
-  the row is their average over the last half second (~30 ticks at the engine's 60). What it reports
-  is one physics tick of the main thread: every goblin, the player, the crowd and the engine's own
-  dispatch. The markers are added when the screen opens and freed when it closes.
-  `Asleep: N / M` sits under it and is
-  how many of those bodies the sleep policy has parked -- no route, no plan, no enemy, standing,
-  and outside the awake line -- against the bodies the batch is drawing. That line is not forty
-  blocks on its own: it is whichever comes first of forty blocks and the crowd's own budget
-  (`MobCrowd.SLEEP_BUDGET`, twenty-four bodies ranked by distance), so a big crowd parks its far
-  side too; a body needs five seconds with nothing to do
-  before it may park, is then woken for a two-second glimpse every twenty, and past seventy-two
-  blocks is not woken at all until something happens. A parked goblin runs neither its 20 Hz layer
-  nor its sim until a hit, a route, an enemy or a player inside its line wakes it. It is the row
-  that says whether physics is being paid for bodies doing nothing.
-
-`Goblins: N us (X us x M awake)` sits under it, and is the one number about the crowd that a probe
-cannot take: the bodies' own `_physics_process` time (the crowd's `profile_usec` -- each body adds
-the microseconds its frame took, rolled once a physics frame) over the bodies that are awake.
-Profiling is switched on by the screen and off again when it closes, because the two clock reads a
-body adds are part of the reading (under a percent of it) and nobody should pay for a readout that
-is not being looked at. Read it against `Physics time` above: a big `Physics time` with a small
-per-body figure is the world (streaming, fluids, the player), and the reverse is the crowd. At 69
-goblins with thirty of them parked the bodies average 618 us of a 689 us tick -- 16 us an awake
-body -- and the whole world with no goblins in that same place is 3 us, so a step this row is
-large in is the crowd, not the chunks it stands on. The `Split:` row under it is that same total
-broken into the phases a body's frame is made of: `tick` (itself `push` + `decide`), `steer`,
-`step`, and `rest` (itself `poll` + `hold` + `drain` + `gap`), where `tick + steer + step + rest`
-equals the `Goblins` row and `poll + hold + drain + gap` equals `rest` -- a measured pair reads
-`Goblins: 1036 us` against `tick 200 / steer 129 / step 170 / rest 537` with
-`rest 537 = poll 395 + hold 39 + drain 27 + gap 76`. `rest` is what every body pays every frame
-whether it thinks or not, which is why a crowd with most of itself parked still reports a total;
-`gap` is the part of `rest` the buckets did not claim, so the subtotals cannot disagree with their
-parent silently. Godot's `TIME_PROCESS` row was removed
+  machine's RAM. The crowd's own rows are not here: `Mob draw`, `Mob update`, `Mob lights`,
+  `Sleep policy`, `World tick`, `Asleep`, `Mob physics` and `Mob phases` are the report page's
+  **Mobs** section (above), because F3 is the glance and those are the numbers read one at a
+  time. Godot's `TIME_PROCESS` row was removed
   for lying: it read 8 ms under a 3.50 ms frame, so it is not a frame-bounded cost. `CPU time`
   is the controller's own per-frame C++ work — the perf report's `process_total`, read from its
   process clock (`ChunkManager.get_process_clock`, an exact cumulative count the screen diffs).

@@ -43,6 +43,13 @@ const GATHER_PRIORITY := -10
 ## costs latency, not a different result. A spawned torch is exact (a spawn invalidates the list),
 ## and the only late case is a main-hand item taken during an inspection, about 3 s long.
 const RESCAN_SECONDS := 0.1
+## How far a hand can be from its body's origin, in blocks. A carrier is rejected on the BODY's own
+## position before `call(at_method)` is spent on it, so this has to be an upper bound: the shoulder
+## sits about 1.0 up (the body's own fallback hand point is `global_position + UP`), the arm reaches
+## about 0.7 more, and the item's own size adds a little. Two blocks bounds all of that with slack.
+## An error here can only make the cheap test REFUSE a light that would have touched the frame, and
+## the exact test still runs on the hand itself once it is read.
+const HAND_REACH := 2.0
 
 ## Where a hand's item id and its drawn position are read: the FIELD `goblin.gd` publishes, the
 ## getter for a host that publishes only that, and the position method (the DRAWN item, which
@@ -78,8 +85,12 @@ var process_frames := 0
 var _positions := PackedVector3Array()
 var _ids := PackedInt32Array()
 var _away := PackedFloat32Array()
-## The bodies that can emit, as the last rescan found them: a body with an id in either hand.
+## The bodies that can emit, as the last rescan found them: a body with an id in either hand, and
+## the two ids it had. Cached here rather than read per frame: the ids change on a take or a drop,
+## not on a frame, and the per-frame read was two field reads a carrier.
 var _carriers: Array[Node3D] = []
+var _carrier_main := PackedInt32Array()
+var _carrier_off := PackedInt32Array()
 ## Countdown to the next rescan (`RESCAN_SECONDS`).
 var _rescan := 0.0
 
@@ -170,32 +181,31 @@ func _process_lights(delta: float) -> void:
 	positions.clear()
 	ids.clear()
 	away.clear()
-	for node in _carriers:
+	var cam_at := camera.global_position
+	for index in _carriers.size():
+		var node := _carriers[index]
 		if not is_instance_valid(node):
 			# A carrier freed between rescans (a queue_free during a teardown): the crowd list is
 			# stale with it, so both are rebuilt on the next frame.
 			_bodies_valid = false
 			_rescan = 0.0
 			break
+		# Rejected on the BODY before the hand is asked for, because `call(at_method)` computes a
+		# hand's world position and most carriers are off screen or worse than the fourth light.
+		# `HAND_REACH` is the bound for "the hand is inside the body's own reach".
+		var feet := node.global_position
+		if not _light_in_frustum(planes, feet, ENTITY_LIGHT_RADIUS + HAND_REACH):
+			continue
+		if away.size() >= MAX_ENTITY_LIGHTS \
+				and feet.distance_to(cam_at) - HAND_REACH >= away[away.size() - 1]:
+			continue
 		# BOTH hands, and the main one first only because it is the rarer light: one goblin
 		# contributing two is legal, and the cap trims the whole list nearest-first. This was a
 		# `_gather_hand` call per hand per body -- two hundred script calls a frame at a crowd of a
-		# hundred -- so the body of that function is here, run twice per body rather than called.
+		# hundred -- so the body of that function is here, run twice per carrier rather than called.
 		for hand in 2:
-			var field: StringName = HAND_FIELD_MAIN if hand == 0 else HAND_FIELD_OFF
 			var at_method: StringName = AT_MAIN if hand == 0 else AT_OFF
-			# The item is read as a FIELD when the body publishes one (`goblin.gd`'s
-			# `main_hand_item` / `offhand_item`) and through the getter otherwise: `has_method`
-			# answers the same question for every body every frame, which at a crowd is a few
-			# hundred name lookups a frame for two ints.
-			var value: Variant = node.get(field)
-			if value == null:
-				# A host with no such field (a stub, or a model under another body): the getter.
-				var getter: StringName = GETTER_MAIN if hand == 0 else GETTER_OFF
-				if not node.has_method(getter):
-					continue
-				value = node.call(getter)
-			var id := int(value)
+			var id: int = _carrier_main[index] if hand == 0 else _carrier_off[index]
 			if id <= 0:
 				continue
 			if not node.has_method(at_method):
@@ -209,9 +219,9 @@ func _process_lights(delta: float) -> void:
 			# ahead of him was ten from the camera and dropped -- while its 16-block disc was lighting
 			# the ground in the middle of the screen. A light's disc is visible from any distance, so
 			# the test is the disc against the frustum.
-			if not _light_in_frustum(planes, at):
+			if not _light_in_frustum(planes, at, ENTITY_LIGHT_RADIUS):
 				continue
-			var gap := at.distance_to(camera.global_position)
+			var gap := at.distance_to(cam_at)
 			if away.size() >= MAX_ENTITY_LIGHTS and gap >= away[away.size() - 1]:
 				continue
 			var at_index := away.size()
@@ -240,9 +250,9 @@ func _process_lights(delta: float) -> void:
 ## sphere can poke into a corner no axis points at -- and more permissive is the harmless direction
 ## here: a torch just off the frame can still light what is in it, and nothing is occluded anyway
 ## (the glow's own known limit, written down in docs/rendering-notes.md).
-func _light_in_frustum(planes: Array, at: Vector3) -> bool:
+func _light_in_frustum(planes: Array, at: Vector3, radius: float) -> bool:
 	for plane in planes:
-		if (plane as Plane).distance_to(at) > ENTITY_LIGHT_RADIUS:
+		if (plane as Plane).distance_to(at) > radius:
 			return false
 	return true
 
@@ -252,14 +262,19 @@ func _light_in_frustum(planes: Array, at: Vector3) -> bool:
 ## loop used to do for all hundred bodies, so it runs at `RESCAN_SECONDS` instead.
 func _refresh_carriers() -> void:
 	_carriers.clear()
+	_carrier_main.clear()
+	_carrier_off.clear()
 	for node in _bodies:
 		if not is_instance_valid(node):
 			# Freed without a signal we saw: rebuild both lists on the next frame.
 			_bodies_valid = false
 			return
-		if _hand_id(node, HAND_FIELD_MAIN, GETTER_MAIN) > 0 \
-				or _hand_id(node, HAND_FIELD_OFF, GETTER_OFF) > 0:
+		var main_id := _hand_id(node, HAND_FIELD_MAIN, GETTER_MAIN)
+		var off_id := _hand_id(node, HAND_FIELD_OFF, GETTER_OFF)
+		if main_id > 0 or off_id > 0:
 			_carriers.append(node)
+			_carrier_main.append(main_id)
+			_carrier_off.append(off_id)
 
 
 ## One hand's item id, through the body's field or its getter: the field is what `goblin.gd`

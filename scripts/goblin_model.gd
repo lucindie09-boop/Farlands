@@ -309,7 +309,7 @@ func _track_head_look() -> void:
 ## tick, about the shortest arc to `want`, which is the game's own limit for a mob's head.
 ## The drawn quaternion then eases onto that step every frame, so the turn is a turn at 20
 ## steps a second drawn smoothly rather than a flat crawl at the display's rate.
-func _turn_head(want: Quaternion, ease: float) -> void:
+func _turn_head(want: Quaternion, ease_seconds: float) -> void:
 	_head_accum += _head_delta
 	var steps := 0
 	while _head_accum >= HEAD_STEP_SECONDS:
@@ -320,7 +320,7 @@ func _turn_head(want: Quaternion, ease: float) -> void:
 		var step := HEAD_TURN_PER_TICK * float(steps)
 		_step_q = want if gap <= step or gap < 0.0001 else _step_q.slerp(want, step / gap)
 	_head.quaternion = _head.quaternion.slerp(
-		_step_q, 1.0 - exp(-_head_delta / HEAD_DRAW_EASE))
+		_step_q, 1.0 - exp(-_head_delta / ease_seconds))
 
 
 ## Eleven surfaces -> six hung parts, each its own joint.
@@ -462,6 +462,21 @@ func _init_batch() -> void:
 			# a leg that never turned and a light stuck at zero).
 			_native_posed = true
 			set_process(false)
+			# The clips and the tree go with the limbs the batch is about to free. A mixer whose
+			# tracks name a node that is gone does not fail quietly: it logs "couldn't resolve
+			# track" once per track, per clip, per body -- five lines a goblin, three times, so
+			# fifteen a body and fifteen hundred at a hundred -- and then plays nothing anyway,
+			# because there is nothing left for it to turn. `_animate_body` returns at
+			# `_native_frame` BEFORE it looks for a tree, and the native pass poses this body, so
+			# the pair is dead weight the moment the slot is taken.
+			if _tree != null:
+				remove_child(_tree)
+				_tree.free()
+				_tree = null
+			if _clip_player != null:
+				remove_child(_clip_player)
+				_clip_player.free()
+				_clip_player = null
 			_push_batch_hands()
 			_free_part_meshes()
 			_free_part_nodes()

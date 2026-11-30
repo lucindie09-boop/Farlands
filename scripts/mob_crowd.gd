@@ -230,9 +230,9 @@ func configure_sleep(knobs: Dictionary) -> void:
 
 
 ## A goblin's `MobBody`. Registration is idempotent: a body that is already here is not added twice.
-## `owner` is the body node's instance id, which the native policy needs to name the node a park or
-## a wake belongs to; the old path does not use it.
-func register(sim: RefCounted, owner: int = 0) -> void:
+## `owner_id` is the body node's instance id, which the native policy needs to name the node a park
+## or a wake belongs to; the old path does not use it. Not `owner`, which is `Node.owner`.
+func register(sim: RefCounted, owner_id: int = 0) -> void:
 	if sim == null or _bodies.has(sim):
 		return
 	_bodies.append(sim)
@@ -242,8 +242,8 @@ func register(sim: RefCounted, owner: int = 0) -> void:
 		var frames := maxi(roundi(Engine.physics_ticks_per_second * SOLVE_SECONDS), 1)
 		sim.call("set_tick_phase", (float(_next_phase % frames) + 0.5) / float(frames))
 		_next_phase += 1
-	if _sleep_policy != null and owner != 0:
-		var slot := int(_sleep_policy.call("register_body", sim, owner))
+	if _sleep_policy != null and owner_id != 0:
+		var slot := int(_sleep_policy.call("register_body", sim, owner_id))
 		if slot >= 0:
 			_sleep_slot[sim] = slot
 
@@ -297,8 +297,8 @@ func _run_native_sleep(delta: float) -> void:
 	# this frame's pass has already read the body.
 	for i in events.size():
 		var code := events[i]
-		var owner := int(_sleep_policy.call("get_owner", code >> 2))
-		var node := instance_from_id(owner) as Node
+		var owner_id := int(_sleep_policy.call("get_owner", code >> 2))
+		var node := instance_from_id(owner_id) as Node
 		if node == null or not is_instance_valid(node) or not node.is_inside_tree():
 			continue
 		match code & 3:

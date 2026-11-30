@@ -190,8 +190,7 @@ func _process_lights(delta: float) -> void:
 			return
 		_positions.clear()
 		_ids.clear()
-		_last_positions = _positions
-		_last_ids = _ids
+		_remember(_positions, _ids)
 		_pushed = true
 		_send(_positions, _ids)
 		return
@@ -270,9 +269,25 @@ func _process_lights(delta: float) -> void:
 	if _pushed and positions == _last_positions and ids == _last_ids:
 		return
 	_pushed = true
-	_last_positions = positions
-	_last_ids = ids
+	_remember(positions, ids)
 	_send(positions, ids)
+
+
+## Keep a COPY of what was just pushed, for the next frame's "did anything change?" comparison.
+##
+## A copy, not `_last_positions = positions`: packed arrays are passed by REFERENCE in GDScript, and
+## `positions` is `_positions`, the scratch that is cleared and refilled every frame. Assigned, the
+## "last" pushed IS the scratch, so the comparison read an array against itself, was always equal,
+## and the lights were pushed once and then never again -- a torch lit the world where its carrier
+## stood when the pass first ran, and a carrier that appeared later never lit it at all (3d3db95).
+## At most MAX_ENTITY_LIGHTS entries, so the copy is a loop over four and allocates nothing.
+func _remember(positions: PackedVector3Array, ids: PackedInt32Array) -> void:
+	_last_positions.resize(positions.size())
+	_last_ids.resize(ids.size())
+	for index in positions.size():
+		_last_positions[index] = positions[index]
+	for index in ids.size():
+		_last_ids[index] = ids[index]
 
 
 ## One push to the world, clocked apart from the gather: it is the half that rebuilds two padded

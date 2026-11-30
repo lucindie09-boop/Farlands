@@ -66,6 +66,12 @@ public:
     // how a script reaches it; `step_height` stays here because the sim takes it per tick.
     void set_step_height(float blocks) { step_height_ = blocks; }
     [[nodiscard]] float get_step_height() const { return step_height_; }
+    // The body's own box, in blocks: a goblin is shorter than a player and is solved smaller,
+    // from its data (`data/mobs.json` "height"). The footprint stays the reference's 0.6, and so
+    // does the eye's place below the top of the head.
+    void set_body_height(float blocks) { sim_.set_body_height(blocks); }
+    [[nodiscard]] float get_body_height() const { return sim_.get_body_height(); }
+    [[nodiscard]] godot::Vector3 body_size() const { return sim_.body_size(); }
     void set_safe_fall_distance(float blocks) { sim_.set_safe_fall_distance(blocks); }
     [[nodiscard]] float get_safe_fall_distance() const { return sim_.get_safe_fall_distance(); }
     void set_fall_damage_multiplier(float multiplier) {

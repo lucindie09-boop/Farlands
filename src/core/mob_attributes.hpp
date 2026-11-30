@@ -45,6 +45,7 @@ struct MobAttributes {
     float speed = 0.25f;         // vanilla's movement value
     float follow_range = 32.0f;  // blocks: past this a chase forgets its target
     float alert_box = 16.0f;     // blocks, on every axis, that a pack's shout carries
+    float height = 1.8f;         // blocks: the body's own box, its feet to the top of its head
     float step_height = 0.6f;            // blocks: the ledge walked up without jumping
     float safe_fall_distance = 3.0f;     // blocks it may fall before a landing hurts
     float fall_damage_multiplier = 1.0f; // scales what that landing costs

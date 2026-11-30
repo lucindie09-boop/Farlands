@@ -81,7 +81,7 @@ and a wildcard like `src/mesh/mesh_manager*.cpp` means the family a split produc
 | Block icons | `block_icon_renderer.gd` | Isometric 300x300 icons built from each shape's selection boxes, pre-rendered and cached; `/testicons` |
 | Health, death, chat | `healthbar.gd`, `airbar.gd`, `death_screen.gd`, `chat.gd` | 10 hearts, the breath bubbles, the respawn overlay, autocomplete and the command set |
 | Settings, Skin Maker, Block Maker | `settings_menu.gd` | Render/lighting/crosshair/controls pages, the two in-game editors, the liquid lab and the goblin spawner on the Tools page, one share code per category - [notes](docs/gui-notes.md) |
-| Testing & CI | `tests/`, `tools/`, `.github/workflows/build.yml` | 858 cases / 412,779 assertions, four static gates, the soak and fuzz jobs - [notes](docs/testing.md), [contributing](CONTRIBUTING.md) |
+| Testing & CI | `tests/`, `tools/`, `.github/workflows/build.yml` | 858 cases / 412,793 assertions, four static gates, the soak and fuzz jobs - [notes](docs/testing.md), [contributing](CONTRIBUTING.md) |
 | Shader effects | `shader_overlay.gd` + `data/shaders.json` | The effect stack (Hand Drawn, CRT Screen, Phosphor Trail, filters, camera and vertex effects), built from the registry - [rendering](docs/rendering-notes.md) |
 | Liquid texture lab | `liquid_texture_lab.gd`, `liquid_animator.gd` | Generates and animates the water/lava/acid sprites instead of shipping them (Tools → Liquid Texture Lab on the pause menu opens the lab) - [rendering](docs/rendering-notes.md) |
 | Texture packs | `src/render/texture_pack_manager.hpp`, `tools/pack_converter.py` | Per-block texture overrides loaded from `user://packs/` |
@@ -374,7 +374,7 @@ vocabulary, [docs/debugging.md](docs/debugging.md) for the instruments,
 rejected. [AGENTS.md](AGENTS.md) is the engineering record: the constraints and the notes that
 cut across systems.
 
-The project has **858 test cases / 412,779 assertions** across the 126 `.cpp` files in `tests/`
+The project has **859 test cases / 412,793 assertions** across the 126 `.cpp` files in `tests/`
 (115 declaring cases, plus the doctest entry point and a stub TU), including 27 tests in
 `test_concurrency.cpp` (shard locking, deadlock prevention, PaletteStorage, cross-chunk writers,
 thread-pool work stealing).
@@ -419,8 +419,8 @@ Input bindings live in `project.godot` (`move_forward`, `move_back`, `move_left`
 `toggle_third_person`, `mouse_click_left`, `mouse_click_right`, `goblin_spawn`,
 `toggle_chunk_borders` — pressed with F3 held, shows the 32-block chunk grid around the player as
 X-ray lines, `chunk_borders.gd`, off by default — `toggle_hitboxes`, the same held-key rule, shows
-every body's collision box instead (the player's 0.6 x 1.8 and a goblin's, `hitbox_overlay.gd`;
-dropped piles are left unboxed); `toggle_perf_report` is P with F3 open, the F3 screen's report
+every body's collision box instead (the player's 0.6 x 1.8, and each mob's own — a goblin is
+1.3 — `hitbox_overlay.gd`; dropped piles are left unboxed); `toggle_perf_report` is P with F3 open, the F3 screen's report
 page). The C++
 `PlayerController` node owns all movement,
 look, block interaction, and inventory state — there is no player GDScript. The hotbar/inventory

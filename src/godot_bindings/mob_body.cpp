@@ -23,6 +23,9 @@ void MobBody::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_eye_height"), &MobBody::get_eye_height);
     ClassDB::bind_method(D_METHOD("set_step_height", "blocks"), &MobBody::set_step_height);
     ClassDB::bind_method(D_METHOD("get_step_height"), &MobBody::get_step_height);
+    ClassDB::bind_method(D_METHOD("set_body_height", "blocks"), &MobBody::set_body_height);
+    ClassDB::bind_method(D_METHOD("get_body_height"), &MobBody::get_body_height);
+    ClassDB::bind_method(D_METHOD("body_size"), &MobBody::body_size);
     ClassDB::bind_method(D_METHOD("set_safe_fall_distance", "blocks"),
                          &MobBody::set_safe_fall_distance);
     ClassDB::bind_method(D_METHOD("get_safe_fall_distance"), &MobBody::get_safe_fall_distance);

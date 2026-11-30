@@ -97,6 +97,17 @@ public:
     static constexpr float STANDING_EYE = 1.62f;
     static constexpr float SNEAKING_EYE = 1.27f;
 
+    // The box THIS body is solved as, and the eye inside it. A player keeps the reference's
+    // 0.6 x 1.8 with the 1.62 eye; a mob is not a player's height and sets its own from its data
+    // (`data/mobs.json` "height"), the footprint and the eye's place below the top of the head
+    // holding. Every read of the box inside a tick goes through `body_size()`, so there is one
+    // answer and no site that forgot the mob.
+    void set_body_height(float blocks);
+    [[nodiscard]] float get_body_height() const {
+        return body_height_ > 0.0f ? body_height_ : STANDING_SIZE.y;
+    }
+    [[nodiscard]] godot::Vector3 body_size() const;
+
     void reset(const godot::Vector3& initial_pos);
     void accumulate_and_tick(double frame_delta, const PlayerInput& input,
                              CollisionResolver& cr, float step_height = STEP_HEIGHT,
@@ -231,6 +242,9 @@ private:
     float safe_fall_distance_ = SAFE_FALL_DISTANCE;
     float fall_damage_multiplier_ = 1.0f;
     float knockback_resistance_ = 0.0f;
+    // 0 means "the reference's own box": a body that sets no height is solved exactly as a
+    // player is, which is what the player itself keeps and what a stale DLL's mob keeps too.
+    float body_height_ = 0.0f;
     int pending_fall_damage_ = 0;
     int air_ticks_ = MAX_AIR;         // remaining breath, in ticks
 

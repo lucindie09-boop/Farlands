@@ -120,6 +120,7 @@ shared_sources = [
     "src/engine/entity_push.cpp",
     "src/engine/sleep_policy.cpp",
     "src/engine/player_controller.cpp",
+    "src/engine/player_controller_box.cpp",
     "src/render/texture_pack_manager.cpp",
     "src/render/minecraft_pack_converter.cpp",
     "src/render/block_outline_mesh.cpp",

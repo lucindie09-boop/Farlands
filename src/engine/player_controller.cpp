@@ -196,7 +196,7 @@ void PlayerSim::apply_environmental_hazards(CollisionResolver& cr) {
 
     // Contact hazards (cactus): the body's own box, so a mere touch of a side
     // counts while standing on the top face does not.
-    const godot::Vector3 size = (state_ == MoveState::SNEAKING) ? SNEAKING_SIZE : STANDING_SIZE;
+    const godot::Vector3 size = body_size();
     const AABB body(godot::Vector3(position_.x - size.x * 0.5f, position_.y, position_.z - size.z * 0.5f),
                     size);
     const int contact = cr.contact_damage_for_aabb(body);
@@ -227,10 +227,6 @@ Vector3 PlayerSim::get_camera_position(float partial_tick) const {
     Vector3 render_pos = get_render_position(partial_tick);
     render_pos.y += get_eye_height();
     return render_pos;
-}
-
-float PlayerSim::get_eye_height() const {
-    return (state_ == MoveState::SNEAKING) ? SNEAKING_EYE : STANDING_EYE;
 }
 
 void PlayerSim::accumulate_and_tick(double frame_delta, const PlayerInput& input,
@@ -272,7 +268,7 @@ void PlayerSim::tick(const PlayerInput& input, CollisionResolver& cr, float step
     // and what cancels the fall damage on the way in. The body height comes from
     // this tick's *starting* state, which only differs by 0.3 while sneaking.
     {
-        const float body_h = (state_ == MoveState::SNEAKING) ? SNEAKING_SIZE.y : STANDING_SIZE.y;
+        const float body_h = body_size().y;
         const int32_t ix = static_cast<int32_t>(std::floor(position_.x));
         const int32_t iz = static_cast<int32_t>(std::floor(position_.z));
         in_water_ = cr.is_liquid_at(ix, static_cast<int32_t>(std::floor(position_.y + 0.1f)), iz)
@@ -378,7 +374,7 @@ void PlayerSim::tick(const PlayerInput& input, CollisionResolver& cr, float step
     // sliding sideways along a cliff still works.
     if (sneaking && move_multiplier > 0.0f) {
         int32_t floor_y = static_cast<int32_t>(std::floor(position_.y)) - 1;
-        const float half_w = STANDING_SIZE.x * 0.5f;
+        const float half_w = body_size().x * 0.5f;
         const float epsilon = 0.001f;
         const float step = 0.05f;
 
@@ -415,7 +411,7 @@ void PlayerSim::tick(const PlayerInput& input, CollisionResolver& cr, float step
     }
 
     // --- Collision resolution ---
-    Vector3 size = (state_ == MoveState::SNEAKING) ? SNEAKING_SIZE : STANDING_SIZE;
+    Vector3 size = body_size();
     // velocity_ IS the per-tick motion vector — no TICK_DT multiplication
 
     // Step-up must never engage while airborne. Gate on "grounded before this

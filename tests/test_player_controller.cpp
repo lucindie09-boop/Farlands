@@ -14,6 +14,26 @@ using namespace VoxelEngine;
 using namespace godot;
 using namespace player_controller_test;
 
+TEST_CASE("A body's box is the height its data gives it") {
+    PlayerSim pc;
+    // Untouched, a body is the reference's 0.6 x 1.8 with the 1.62 eye.
+    CHECK(pc.body_size().x == doctest::Approx(PlayerSim::STANDING_SIZE.x));
+    CHECK(pc.body_size().y == doctest::Approx(PlayerSim::STANDING_SIZE.y));
+    CHECK(pc.get_eye_height() == doctest::Approx(PlayerSim::STANDING_EYE));
+
+    // A goblin: shorter, the same footprint, and the eye the same distance below the top of the
+    // head the reference's is (1.8 - 1.62 = 0.18).
+    pc.set_body_height(1.3f);
+    CHECK(pc.get_body_height() == doctest::Approx(1.3f));
+    CHECK(pc.body_size().x == doctest::Approx(PlayerSim::STANDING_SIZE.x));
+    CHECK(pc.body_size().y == doctest::Approx(1.3f));
+    CHECK(pc.get_eye_height() == doctest::Approx(1.3f - 0.18f));
+
+    // Zero is "no height of my own", not a body with no box.
+    pc.set_body_height(0.0f);
+    CHECK(pc.get_body_height() == doctest::Approx(PlayerSim::STANDING_SIZE.y));
+}
+
 TEST_CASE("Player walk steady state") {
     ChunkMap cm;
     fill_flat_floor(cm);

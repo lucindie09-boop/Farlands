@@ -5,9 +5,12 @@ extends Node
 ##
 ## Three decisions worth knowing before changing it:
 ##
-##  * The box is the SIM's own, not the model's. A body's collision is a `PlayerSim` AABB:
-##    `STANDING_SIZE` is 0.6 x 1.8 x 0.6 and `SNEAKING_SIZE` 0.6 x 1.5 x 0.6
-##    (`src/engine/player_controller.cpp`), mirrored here as constants. That box is what decides
+##  * The box is the SIM's own, not the model's. The player's collision is a `PlayerSim` AABB:
+##    `STANDING_SIZE` 0.6 x 1.8 x 0.6 and `SNEAKING_SIZE` 0.6 x 1.5 x 0.6
+##    (`src/engine/player_controller.cpp`), mirrored here as constants for the body that has no
+##    size of its own. A mob is not a player's height -- a goblin's box is 1.3, from its
+##    `data/mobs.json` "height" through `goblin.gd::body_size()` -- so a body that reports its box
+##    is drawn with that, and the constants are only the fallback. That box is what decides
 ##    whether a punch reaches, whether a goblin walks up a step and whether two bodies shove each
 ##    other; a box fitted to the drawn model would answer a different question, and one fitted to
 ##    the mesh at runtime would answer it in the wrong place.
@@ -159,8 +162,11 @@ func _body_centre(at: Vector3, size: Vector3) -> Vector3:
 	return at + Vector3(0.0, size.y * 0.5, 0.0)
 
 
-## A body's box: its own if it says it is sneaking, otherwise the standing one.
+## A body's box: what the body itself says its box is when it says anything (every mob does, from
+## its data), otherwise the player's own -- sneaking or standing.
 func _size_of(body: Node, standing: Vector3) -> Vector3:
+	if body.has_method("body_size"):
+		return body.call("body_size")
 	if not body.has_method("is_sneaking"):
 		return standing
 	return SNEAKING_SIZE if bool(body.call("is_sneaking")) else standing

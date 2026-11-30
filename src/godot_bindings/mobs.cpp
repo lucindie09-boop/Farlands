@@ -35,6 +35,7 @@ Dictionary Mobs::attributes(const String& mob) {
     out["damage"] = attributes->damage;
     out["speed"] = attributes->speed;
     out["follow_range"] = attributes->follow_range;
+    out["height"] = attributes->height;
     out["alert_box"] = attributes->alert_box;
     out["step_height"] = attributes->step_height;
     out["safe_fall_distance"] = attributes->safe_fall_distance;

@@ -1818,9 +1818,16 @@ func _run_tiers() -> void:
 		# cannot disagree about what it means.
 		var process_us0 := 0
 		var process_frames0 := 0
+		# The solve's own rate, read as a pair either side of the window: the crowd's solve is meant
+		# to run once per TICK (20 Hz), and every body's accumulator advances on its own `step()`.
+		var solves0 := 0
+		var solve_us0 := 0
+		var phys0 := Engine.get_physics_frames()
 		if crowd_node != null:
 			process_us0 = int(crowd_node.get("process_usec"))
 			process_frames0 = int(crowd_node.get("process_frames"))
+			solves0 = int(crowd_node.get("push_solves"))
+			solve_us0 = int(crowd_node.get("solve_usec"))
 		finish.total_us = 0
 		finish.ticks = 0
 		var t0 := Time.get_ticks_usec()
@@ -1880,6 +1887,17 @@ func _run_tiers() -> void:
 			int(poll_sum / maxf(float(frames), 1.0)),
 			float(finish.total_us) / maxf(float(finish.ticks), 1.0),
 			int(float(process_us) / maxf(float(process_frames), 1.0))]
+		# How often the whole crowd was actually solved: 20 means the solve is per tick as intended,
+		# 40-60 means it is running once a frame and the push is applied three times a tick.
+		var elapsed_s := maxf(float(Time.get_ticks_usec() - t0) / 1_000_000.0, 0.001)
+		var solves := int(crowd_node.get("push_solves")) - solves0 if crowd_node != null else 0
+		line += " push_hz=%.1f phys_hz=%.1f" % [float(solves) / elapsed_s,
+			float(Engine.get_physics_frames() - phys0) / elapsed_s]
+		# The solve's own cost, per second and per RENDER frame, so the rate change can be read as
+		# what it is: the same work done less often.
+		var solve_us := float(int(crowd_node.get("solve_usec")) - solve_us0) if crowd_node != null else 0.0
+		line += " solve_us_ps=%.0f solve_us_frame=%.1f" % [solve_us / elapsed_s,
+			solve_us / maxf(float(frames), 1.0)]
 		print(line)
 	quit(0)
 

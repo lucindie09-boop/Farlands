@@ -907,10 +907,16 @@ func _lights_reading() -> String:
 	if not seeded or elapsed_frames <= 0 or elapsed_us < 0:
 		return "Lights time: -"
 	# The push is shown apart from the gather: it is the half that rebuilds the padded arrays and
-	# writes eight uniforms, and it is the half a throttle would save.
-	return "Lights time: %.3f ms (push %.3f)" % [
+	# writes eight uniforms, and it is the half a throttle would save. `in view` is the row's own
+	# qualifier -- how many carriers survived the frustum on their BODY -- because this row measures
+	# what is on screen and reads near zero with the camera pointing away from the crowd.
+	var pass_value: Variant = lights.get("view_pass")
+	var seen_value: Variant = lights.get("view_seen")
+	return "Lights time: %.3f ms (push %.3f, %d/%d in view)" % [
 		(float(elapsed_us) / 1000.0) / float(elapsed_frames),
-		maxf(float(elapsed_push), 0.0) / 1000.0 / float(elapsed_frames)]
+		maxf(float(elapsed_push), 0.0) / 1000.0 / float(elapsed_frames),
+		int(pass_value) if pass_value != null else 0,
+		int(seen_value) if seen_value != null else 0]
 
 
 ## The node that gathers the crowd's torches, under the root beside the crowd itself.

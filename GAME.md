@@ -53,7 +53,9 @@ single-player only, no sound yet, and one save.
   "weirdness" zones where the 3D shape field is strong.
 - Trees, sand, grass, stone and layered surfaces follow the biome.
 - A day/night cycle moves the sky, stars, fog and god rays. The night is dark enough for block
-  light and held light to matter.
+  light and held light to matter: a torch in hand lights your way, and one placed keeps the
+  ground around it lit.
+- A compass at the top of the screen names the direction you face.
 - Oceans and poured liquids are swimmable; you sink slowly, rise with jump, and take no fall
   damage on entry.
 - `/locatebiome` finds the nearest ocean, hills or plains, and the answer is a clickable
@@ -62,17 +64,18 @@ single-player only, no sound yet, and one save.
 ### Mine, build and craft
 
 - Break and place blocks with hardness, tool tiers, a ten-stage break animation, a first-person
-  swing, and a third-person body that punches and places with the hand.
-- Pickaxes, axes and hammers in wood, stone, copper and iron; hammers crush some blocks into
-  others, and blocks have their own drops.
+  swing, and a third-person body that punches and places with the hand; `F5` cycles first
+  person, behind the body and in front of it.
+- Pickaxes, axes and hammers in wood, stone, copper and iron, plus a cactus pickaxe; hammers
+  crush some blocks into others, and blocks have their own drops.
 - Non-cube shapes: slabs, stairs, walls, poles and fences, with collision that matches what
   you see.
 - A 9-slot hotbar and 27-slot inventory with drag/drop, shift-click transfer, stack splitting
   and a held-item name popup.
 - 2x2 crafting in the inventory and a 3x3 crafting table, with shaped and shapeless recipes.
 - Dropped items are real world objects: throw one with Q, watch it fall, and pick it back up.
-- `/give`, `/tp`, `/time`, `/paste` and the other chat commands make it easy to test or build
-  without grinding.
+- `/give`, `/tp`, `/up`, `/time`, `/paste`, `/summon` and `/clearmobs` are among the chat
+  commands that make it easy to test or build without grinding.
 
 ### Survive the world
 
@@ -99,9 +102,11 @@ single-player only, no sound yet, and one save.
 - A Block Maker that paints a 16x16 block texture and previews it on a cube.
 - Texture packs loaded from `user://packs/`, with per-block overrides.
 - A shader-effect stack: Hand Drawn, CRT Screen, Phosphor Trail, Invert/Sepia, Camera Jitter,
-  World Bend and the Horizon Curve.
+  World Bend, the Horizon Curve, Noisy Blocks and Film Grain.
 - `/paste` reads Minecraft build files (`.schematic`, `.schem`, `.nbt`) and places them into
   the world.
+- A wand (`/give wand`) shows a build before it places it: middle-click opens its menu,
+  right-click anchors a translucent ghost where you aim, and left-click builds it.
 
 ## The goblin, explained
 
@@ -110,7 +115,8 @@ do?" It is not an animated prop: it is a body with the same movement simulation 
 a route planner, a combat state, a pair of hands and a loot table.
 
 - **Spawn it:** press `G` while looking at a block, use **Tools → Spawn Goblin** in the pause
-  menu, or get a `goblin_egg` with `/give` and right-click. Each press adds another goblin.
+  menu, get a `goblin_egg` with `/give` and right-click, or run `/summon goblin [n]`. Each key
+  press or egg adds one; `/summon` takes a count.
 - **Body:** six hearts (12 half-hearts). Your punch takes half a heart, so twelve hits kill it.
   Nothing floats over its head; you read the fight from its hurt reaction and knockback.
 - **Movement:** the same fixed 20-tick simulation as the player — gravity, ground and air
@@ -124,13 +130,14 @@ a route planner, a combat state, a pair of hands and a loot table.
   seconds, it gives up and goes back to wandering.
 - **Flee:** at two hearts it stops fighting and runs, aiming for ground about eight blocks
   away, until you are sixteen blocks off.
-- **Loot:** with an empty main hand and nothing better to do it scans for a dropped pile twice
-  a second — eight blocks away at most, two blocks above or below — walks over and takes ONE
-  item. The arm lifts it in front of its face over a fifth of a second, with the item following
-  the raised hand, and turns it over for three seconds. It then keeps it if it is a tool
-  (pickaxe, axe, hammer or sword) and throws it back down if it is not; a torch goes into a
-  free offhand instead. What it carries changes nothing about it: no extra damage, no mining,
-  no inventory. Piles in water are left for you.
+- **Loot:** with an empty main hand and nothing better to do it scans for a dropped pile four
+  times a second — eight blocks away at most, two blocks above or below — and walks over, even
+  interrupting a stroll. It follows the pile's own id if the item rolls or falls, takes ONE
+  item, and the arm lifts it in front of its face over a fifth of a second, with the item
+  following the raised hand, to turn it over for three seconds. It then keeps it if it is a
+  tool (pickaxe, axe, hammer or sword) and throws it back down if it is not; a torch goes into
+  a free offhand instead. What it carries changes nothing about it: no extra damage, no
+  mining, no inventory. Piles in water are left for you.
 - **Offhand:** a quarter of goblins carry a torch in the left hand — rolled once at spawn.
   There is no offhand slot to use it from; it just hangs there, lights the ground, the water
   and the things around the goblin, and is always dropped on death. It can be filled later,
@@ -166,8 +173,8 @@ Farlands is a development build, not a finished game. The honest list:
 - **Single-player only.** The MULTIPLAYER row says it is not in this build.
 - **No audio.** Nothing plays a sound yet.
 - **One save.** There is a world list and a Continue flow, but no New World button yet.
-- **Goblins are summoned, not a population.** They spawn from the G key, the Tools page or an
-  egg, and they are not saved with the world yet.
+- **Goblins are summoned, not a population.** They spawn from the G key, the Tools page, an egg
+  or `/summon`, and they are not saved with the world yet.
 - **One mob and a dummy.** The goblin is the only creature; the combat dummy is a training
   prop.
 - **No hunger, story, quests or win condition.** The sandbox is the game.
@@ -181,9 +188,9 @@ snapshotted under their shard lock and written asynchronously with an atomic rep
 biomes, recipes, loot and mob stats are data-driven JSON. The goblin's routes come from a
 Godot-free A* planner, and its body uses the same fixed 20-tick simulation as the player. The
 player's third-person body plays the same punch and place stroke as the first-person hand, so
-the action reads from outside the camera as well. A
-crowd shares work rather than repeating it: goblins chasing one target read a single flow field
-instead of planning per body, plans are admitted under a per-tick budget, and crowd separation
+the action reads from outside the camera as well. A crowd shares work rather than repeating
+it: goblins chasing one target read a single flow field instead of planning per body, plans are
+admitted under a per-tick budget, idle bodies park until they are needed, and crowd separation
 is one batched native call. A goblin body is drawn as one instanced rig, so a hundred of them
 cost the same six draw calls as one.
 Tests, benchmarks and in-game probes cover the systems; the engineering record is

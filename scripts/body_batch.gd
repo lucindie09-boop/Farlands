@@ -202,6 +202,16 @@ func _process(delta: float) -> void:
 	# body pass against the goblins' own AI, which is the split that decides what to optimise.
 	var started_us := Time.get_ticks_usec()
 	var pose_started := started_us
+	# The crowd's ONE material gets the world's light model -- the sky's brightness and tint, the
+	# player's glow, the moving torches -- once a frame, here. A body's own `_process` used to feed
+	# it (`goblin_model._push_batch`), and that is off for a frame-native body, which left the
+	# material on the shader's defaults: full-day sky at night, no player glow, and no torch lighting
+	# any goblin, whatever the cell light said. The pass's own 10 Hz `_feed_hands` feeds the body
+	# material and the hands' and never this one. Only when the frame is native: a body that still
+	# runs its own `_process` feeds it (deduped by frame) and would otherwise do it twice. Counted
+	# in the pose half of the crowd's clock, which is where it is timed from.
+	if _frame_native and _chunks != null and _material != null:
+		_chunks.apply_item_lighting(_material)
 	# Pose first: the draw reads each part's world transform, and the pose is what puts it there.
 	if not _pose_rig.is_empty():
 		if _frame_native and not _pose_options.is_empty():

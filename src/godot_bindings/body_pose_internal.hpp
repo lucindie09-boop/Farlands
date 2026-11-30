@@ -74,6 +74,15 @@ inline PoseStore& pose_store(uint64_t batch, int64_t slots, int64_t parts) {
 // in it -- the same reason `Vector3` is fine in a `std::vector` -- and it is still only ever built
 // inside the function-local map, never at namespace scope.
 struct BodyState {
+    // Which body this state belongs to: the MODEL node's instance id, compared every frame.
+    //
+    // This is what makes the rest of the struct safe to carry between frames. A slot can be freed
+    // and taken again without `crowd_frame` ever seeing it null -- `BodyBatch._process` runs at
+    // priority 1000, after every body, so a goblin that dies and a goblin that spawns between two
+    // frames unregister and register the same slot in the gap -- and the bug that leaves is the
+    // cached `sim` pointing at the freed body's sim (at best the new body moves at the old one's
+    // speed, at worst a freed read). Ids, not lifetimes, are what a slot can be asked about.
+    uint64_t model_id = 0;
     double run_time = 0.0;
     double idle_time = 0.0;
     double light_clock = 0.0;
@@ -97,10 +106,9 @@ struct BodyState {
     // The two hand ids as last seen, so a hand that did not change costs a comparison.
     int64_t off_id = 0;
     int64_t main_id = 0;
-    // The body's sim, resolved from its `_sim` once: `get_velocity` used to be a `call()` into
-    // GDScript (which then called `MobBody::get_velocity`) on every body every render frame. A
-    // pointer is only ever used while the slot still holds the same body -- `BodyBatch.unregister`
-    // blanks the slot, which clears it (see `crowd_frame`).
+        // The body's sim, resolved from its `_sim` once: `get_velocity` used to be a `call()` into
+    // GDScript (which then called `MobBody::get_velocity`) on every body every render frame. It is
+    // only ever used while `model_id` still matches the slot's model (see the field above).
     ::MobBody* sim = nullptr;
     // The walk amount's speed, held between sim ticks: velocity only moves on a 20 Hz tick, so a
     // render frame reads it when `speed_tick` changed and keeps the value otherwise.

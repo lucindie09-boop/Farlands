@@ -28,10 +28,9 @@ const MAX_ENTITY_LIGHTS := 4
 ## player's glow takes half of, so a torch lights the same pool in either hand. It is also the
 ## sphere the visibility test below uses, so the two agree by construction.
 const ENTITY_LIGHT_RADIUS := 7.0
-## The six points the sphere is tested at: a torch just off the frame can still light what
-## is in it, which a point test alone would throw away.
-const SPHERE_AXES := [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN,
-	Vector3.FORWARD, Vector3.BACK]
+## The frustum is fetched ONCE a frame and the sphere tested against its planes: the old test
+## asked `Camera3D.is_position_in_frustum` seven times a carrier (the centre and six points on the
+## sphere's axes), and the engine rebuilds the projection's planes behind each of those calls.
 ## Before every goblin's (Node's own is 0).
 const GATHER_PRIORITY := -10
 
@@ -128,6 +127,9 @@ func _process_lights(_delta: float) -> void:
 		return
 	if not _bodies_valid:
 		_rebuild_bodies()
+	# Once a frame, not once per test: `is_position_in_frustum` builds the planes from the
+	# projection on every call, and the sphere test below is the same question answered cheaper.
+	var planes := camera.get_frustum()
 	# Nearest first, at most MAX_ENTITY_LIGHTS, held in three parallel arrays that are reused every
 	# frame: the list used to be a Dictionary per lit hand plus `sort_custom` over the lot, which is
 	# an allocation and a GDScript call per comparison for a handful of torches.
@@ -174,7 +176,7 @@ func _process_lights(_delta: float) -> void:
 			# ahead of him was ten from the camera and dropped -- while its 16-block disc was lighting
 			# the ground in the middle of the screen. A light's disc is visible from any distance, so
 			# the test is the disc against the frustum.
-			if not _light_on_screen(camera, at):
+			if not _light_in_frustum(planes, at):
 				continue
 			var gap := at.distance_to(camera.global_position)
 			if away.size() >= MAX_ENTITY_LIGHTS and gap >= away[away.size() - 1]:
@@ -197,14 +199,16 @@ func _process_lights(_delta: float) -> void:
 	_chunk_manager.call("set_entity_lights", positions, ids)
 
 
-## True when any part of the light's sphere is inside the camera's frustum: the centre, or
-## one of the six points on its own axes. Seven point tests on a handful of torch-bearers is
-## nothing next to a raycast, and nothing here is occluded anyway -- the glow's own known
-## limit, written down in docs/rendering-notes.md.
-func _light_on_screen(camera: Camera3D, at: Vector3) -> bool:
-	if camera.is_position_in_frustum(at):
-		return true
-	for axis in SPHERE_AXES:
-		if camera.is_position_in_frustum(at + (axis as Vector3) * ENTITY_LIGHT_RADIUS):
-			return true
-	return false
+## True when any part of the light's sphere is inside the camera's frustum.
+##
+## Sphere against the six planes, not seven point tests: outside a plane is `distance_to(centre)
+## > radius` (the planes' normals point OUT of the frustum, so an inside point's distance is
+## negative). That is slightly more permissive than testing six points on the sphere's axes -- a
+## sphere can poke into a corner no axis points at -- and more permissive is the harmless direction
+## here: a torch just off the frame can still light what is in it, and nothing is occluded anyway
+## (the glow's own known limit, written down in docs/rendering-notes.md).
+func _light_in_frustum(planes: Array, at: Vector3) -> bool:
+	for plane in planes:
+		if (plane as Plane).distance_to(at) > ENTITY_LIGHT_RADIUS:
+			return false
+	return true

@@ -220,6 +220,11 @@ void VoxelEngineController::update(double delta, bool is_editor, const godot::Ve
     // on this frame rather than the next one.
     tick_pending_paste(delta);
 
+    // The report panel's lifetime walk, spread over frames (see
+    // MeshManager::advance_render_stats_sweep). A no-op once nobody is asking
+    // for the report.
+    mesh_manager.advance_render_stats_sweep();
+
     // The far mode, after the world: it owns only the ring beyond the loaded
     // world, so nothing it does can depend on this frame's chunks, and the fog
     // range it asks for is derived from the radius the world is using.

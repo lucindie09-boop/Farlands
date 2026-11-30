@@ -238,87 +238,44 @@ String PerfReport::build(
     }
 
     report += "--- per-chunk (amortised) ---\n";
-    double gen_avg = ChunkGenerator::get_perf_timer().get_avg(TimerID::GenerateChunk);
-    uint64_t gen_count = ChunkGenerator::get_perf_timer().get_count(TimerID::GenerateChunk);
-    if (gen_count > 0) {
-        double gen_min = ChunkGenerator::get_perf_timer().get_min(TimerID::GenerateChunk);
-        double gen_max = ChunkGenerator::get_perf_timer().get_max(TimerID::GenerateChunk);
-        if (gen_min >= 0.0) {
-            report += "  generate_chunk: avg=" + String::num(gen_avg, 3) +
-                      "ms min=" + String::num(gen_min, 3) + "ms max=" + String::num(gen_max, 3) +
-                      "ms count=" + String::num_int64(gen_count) + "\n";
-        } else {
-            report += "  generate_chunk: avg=" + String::num(gen_avg, 3) +
-                      "ms count=" + String::num_int64(gen_count) + "\n";
+    // Every row prints on every interval, with a dash where a timer had no samples. These used
+    // to print only when they had one, so the section ran from four rows to twenty and back as
+    // the world alternated between streaming and idle -- and the page is split into columns by
+    // line count, so the whole layout moved with it.
+    auto ms_of = [](double value) { return String::num(value, 3) + "ms"; };
+    auto timer_row = [&report, &ms_of](const char* label, const PerformanceTimer& timer, TimerID id,
+                                       bool extremes) {
+        const uint64_t count = timer.get_count(id);
+        report += String("  ") + label;
+        if (count == 0) {
+            report += "-\n";
+            return;
         }
-    }
-
-    double mesh_avg = MeshBuilder::get_perf_timer().get_avg(TimerID::BuildMesh);
-    uint64_t mesh_count = MeshBuilder::get_perf_timer().get_count(TimerID::BuildMesh);
-    if (mesh_count > 0) {
-        double mesh_min = MeshBuilder::get_perf_timer().get_min(TimerID::BuildMesh);
-        double mesh_max = MeshBuilder::get_perf_timer().get_max(TimerID::BuildMesh);
-        if (mesh_min >= 0.0) {
-            report += "  build_mesh:     avg=" + String::num(mesh_avg, 3) +
-                      "ms min=" + String::num(mesh_min, 3) + "ms max=" + String::num(mesh_max, 3) +
-                      "ms count=" + String::num_int64(mesh_count) + "\n";
-        } else {
-            report += "  build_mesh:     avg=" + String::num(mesh_avg, 3) +
-                      "ms count=" + String::num_int64(mesh_count) + "\n";
+        report += "avg=" + ms_of(timer.get_avg(id));
+        if (extremes && timer.get_min(id) >= 0.0) {
+            report += " min=" + ms_of(timer.get_min(id)) + " max=" + ms_of(timer.get_max(id));
         }
-    }
-
-    // The liquid surface pass, a slice of build_mesh rather than a phase of its
-    // own. It is called out because it is the one pass whose cost scales with how
-    // much WATER is in view instead of how much terrain is.
-    if (MeshBuilder::get_perf_timer().get_count(TimerID::FluidMesh) > 0) {
-        report += "    fluid_mesh:   avg=" +
-                  String::num(MeshBuilder::get_perf_timer().get_avg(TimerID::FluidMesh), 3) + "ms\n";
-    }
-
-    double alloc_avg = MeshBuilder::get_perf_timer().get_avg(TimerID::MeshArrayAlloc);
-    if (MeshBuilder::get_perf_timer().get_count(TimerID::MeshArrayAlloc) > 0) {
-        report += "    array_alloc:  avg=" + String::num(alloc_avg, 3) + "ms\n";
-    }
-    double copy_avg = MeshBuilder::get_perf_timer().get_avg(TimerID::MeshDataCopy);
-    if (MeshBuilder::get_perf_timer().get_count(TimerID::MeshDataCopy) > 0) {
-        report += "    data_copy:    avg=" + String::num(copy_avg, 3) + "ms\n";
-    }
-    double gpu_avg = MeshBuilder::get_perf_timer().get_avg(TimerID::MeshGpuUpload);
-    if (MeshBuilder::get_perf_timer().get_count(TimerID::MeshGpuUpload) > 0) {
-        report += "    gpu_upload:   avg=" + String::num(gpu_avg, 3) + "ms\n";
-    }
-
-
-    // Mesh building sub-timers
-    // These carry `count=` so the fill probe can accumulate them like the frame
-    // phases; a sub-timer the probe cannot see is one it cannot cost per build.
-    double solid_cache_avg = MeshBuilder::get_perf_timer().get_avg(TimerID::SolidCachePopulation);
-    uint64_t solid_cache_count = MeshBuilder::get_perf_timer().get_count(TimerID::SolidCachePopulation);
-    if (solid_cache_count > 0) {
-        report += "    solid_cache:  avg=" + String::num(solid_cache_avg, 3) + "ms count=" +
-                  String::num_int64(solid_cache_count) + "\n";
-    }
-    double greedy_h_avg = MeshBuilder::get_perf_timer().get_avg(TimerID::GreedyMeshHorizontal);
-    uint64_t greedy_h_count = MeshBuilder::get_perf_timer().get_count(TimerID::GreedyMeshHorizontal);
-    if (greedy_h_count > 0) {
-        report += "    greedy_h:     avg=" + String::num(greedy_h_avg, 3) + "ms count=" +
-                  String::num_int64(greedy_h_count) + "\n";
-    }
-    double greedy_v_avg = MeshBuilder::get_perf_timer().get_avg(TimerID::GreedyMeshVertical);
-    uint64_t greedy_v_count = MeshBuilder::get_perf_timer().get_count(TimerID::GreedyMeshVertical);
-    if (greedy_v_count > 0) {
-        report += "    greedy_v:     avg=" + String::num(greedy_v_avg, 3) + "ms count=" +
-                  String::num_int64(greedy_v_count) + "\n";
-    }
-    uint64_t worker_task_count = MeshBuilder::get_perf_timer().get_count(TimerID::MeshWorkerTask);
-    if (worker_task_count > 0) {
-        report += "    worker_task:  avg=" +
-                  String::num(MeshBuilder::get_perf_timer().get_avg(TimerID::MeshWorkerTask), 3) +
-                  "ms count=" + String::num_int64(worker_task_count) + "\n";
-    }
+        report += " count=" + String::num_int64(count) + "\n";
+    };
+    timer_row("generate_chunk: ", ChunkGenerator::get_perf_timer(), TimerID::GenerateChunk, true);
+    timer_row("build_mesh:     ", MeshBuilder::get_perf_timer(), TimerID::BuildMesh, true);
+    // The liquid surface pass, a slice of build_mesh rather than a phase of its own. It is
+    // called out because it is the one pass whose cost scales with how much WATER is in view
+    // instead of how much terrain is.
+    timer_row("  fluid_mesh:   ", MeshBuilder::get_perf_timer(), TimerID::FluidMesh, false);
+    timer_row("  array_alloc:  ", MeshBuilder::get_perf_timer(), TimerID::MeshArrayAlloc, false);
+    timer_row("  data_copy:    ", MeshBuilder::get_perf_timer(), TimerID::MeshDataCopy, false);
+    timer_row("  gpu_upload:   ", MeshBuilder::get_perf_timer(), TimerID::MeshGpuUpload, false);
+    // Mesh building sub-timers carry `count=` so the fill probe can accumulate them like the
+    // frame phases; a sub-timer the probe cannot see is one it cannot cost per build.
+    timer_row("  solid_cache:  ", MeshBuilder::get_perf_timer(), TimerID::SolidCachePopulation, false);
+    timer_row("  greedy_h:     ", MeshBuilder::get_perf_timer(), TimerID::GreedyMeshHorizontal, false);
+    timer_row("  greedy_v:     ", MeshBuilder::get_perf_timer(), TimerID::GreedyMeshVertical, false);
+    timer_row("  worker_task:  ", MeshBuilder::get_perf_timer(), TimerID::MeshWorkerTask, false);
     const auto greedy_v_stats = MeshBuilder::get_greedy_vertical_stats();
-    if (greedy_v_stats.merge_attempts > 0) {
+    if (greedy_v_stats.merge_attempts == 0) {
+        report += "    merges:       -\n";
+    } else {
         const double merge_success_pct =
             100.0 * static_cast<double>(greedy_v_stats.merge_successes) /
             static_cast<double>(greedy_v_stats.merge_attempts);
@@ -328,45 +285,43 @@ String PerfReport::build(
     }
     report += "    ao_reject:    mismatch=" + String::num_int64(greedy_v_stats.reject_ao_mismatch) +
               " occlusion=" + String::num_int64(greedy_v_stats.reject_ao_occlusion) + "\n";
-    const uint64_t continuation_rejects =
-        greedy_v_stats.reject_light_mismatch + greedy_v_stats.reject_rotation_mismatch +
-        greedy_v_stats.reject_block_mismatch +
-        greedy_v_stats.reject_distance_limit;
-    if (continuation_rejects > 0) {
-        report += "    split_run:    light=" + String::num_int64(greedy_v_stats.reject_light_mismatch) +
-                  " rotation=" + String::num_int64(greedy_v_stats.reject_rotation_mismatch) +
-                  " block=" + String::num_int64(greedy_v_stats.reject_block_mismatch) +
-                  " distance=" + String::num_int64(greedy_v_stats.reject_distance_limit) + "\n";
+    report += "    split_run:    light=" +
+              String::num_int64(greedy_v_stats.reject_light_mismatch) +
+              " rotation=" + String::num_int64(greedy_v_stats.reject_rotation_mismatch) +
+              " block=" + String::num_int64(greedy_v_stats.reject_block_mismatch) +
+              " distance=" + String::num_int64(greedy_v_stats.reject_distance_limit) + "\n";
+    report += "    lod_v:        visited=" + String::num_int64(greedy_v_stats.lod_cells_visited) +
+              " air_skip=" + String::num_int64(greedy_v_stats.lod_cells_skipped_air) +
+              " culled=" + String::num_int64(greedy_v_stats.lod_faces_culled) +
+              " emitted=" + String::num_int64(greedy_v_stats.lod_faces_emitted) + "\n";
+    timer_row("  voxelization: ", ChunkGenerator::get_perf_timer(), TimerID::Voxelization, false);
+    const double gen_avg = ChunkGenerator::get_perf_timer().get_avg(TimerID::GenerateChunk);
+    const uint64_t gen_count = ChunkGenerator::get_perf_timer().get_count(TimerID::GenerateChunk);
+    const double mesh_avg = MeshBuilder::get_perf_timer().get_avg(TimerID::BuildMesh);
+    const uint64_t mesh_count = MeshBuilder::get_perf_timer().get_count(TimerID::BuildMesh);
+    report += "  TOTAL per chunk: ";
+    if (gen_count == 0 || mesh_count == 0) {
+        report += "-\n";
+    } else {
+        report += "avg=" + ms_of(gen_avg + mesh_avg) + "\n";
     }
-    if (greedy_v_stats.lod_cells_visited > 0) {
-        report += "    lod_v:        visited=" + String::num_int64(greedy_v_stats.lod_cells_visited) +
-                  " air_skip=" + String::num_int64(greedy_v_stats.lod_cells_skipped_air) +
-                  " culled=" + String::num_int64(greedy_v_stats.lod_faces_culled) +
-                  " emitted=" + String::num_int64(greedy_v_stats.lod_faces_emitted) + "\n";
-    }
-    // Chunk generation sub-timers
-    double voxelization_avg = ChunkGenerator::get_perf_timer().get_avg(TimerID::Voxelization);
-    if (ChunkGenerator::get_perf_timer().get_count(TimerID::Voxelization) > 0) {
-        report += "    voxelization: avg=" + String::num(voxelization_avg, 3) + "ms\n";
-    }
+    const double avg_vertices = MeshBuilder::get_avg_vertices_per_chunk();
+    report += "  vertices/chunk avg: " +
+              (avg_vertices > 0.0 ? String::num(avg_vertices, 1) : String("-")) + "\n";
 
-    if (gen_count > 0 && mesh_count > 0) {
-        report += "  TOTAL per chunk: avg=" + String::num(gen_avg + mesh_avg, 3) + "ms\n";
-    }
-
-    double avg_vertices = MeshBuilder::get_avg_vertices_per_chunk();
-    if (avg_vertices > 0) {
-        report += "  vertices/chunk avg: " + String::num(avg_vertices, 1) + "\n";
-    }
-
-    if (proc_count > 0 && frame_count > 0) {
-        double frame_time_ms = avg_frame_time * 1000.0;
-        double godot_overhead = std::max(0.0, frame_time_ms - proc_avg);
-        report += "--- engine/GPU overhead ---\n";
-        report += "  frame - process_total: avg=" + String::num(godot_overhead, 3) + "ms\n";
+    report += "--- engine/GPU overhead ---\n";
+    if (proc_count == 0 || frame_count == 0) {
+        report += "  frame - process_total: -\n";
+    } else {
+        const double frame_time_ms = avg_frame_time * 1000.0;
+        const double godot_overhead = std::max(0.0, frame_time_ms - proc_avg);
+        report += "  frame - process_total: avg=" + ms_of(godot_overhead);
         if (proc_avg > frame_time_ms) {
-            report += "  (process_total > frame_time - timing inconsistency)\n";
+            // On the same row, not a row of its own: this report's line count is what the
+            // panel splits its columns by.
+            report += " (process_total > frame_time: timing inconsistency)";
         }
+        report += "\n";
     }
 
     return report;

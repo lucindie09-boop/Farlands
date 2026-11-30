@@ -200,6 +200,12 @@ public:
     [[nodiscard]] uint64_t solid_probe_misses() const { return solid_probe_misses_; }
     [[nodiscard]] uint64_t solid_probe_resident() const { return solid_probe_resident_; }
     WorldRenderStats gather_render_stats();
+    // Keeps that walk out of the report's 2 s refresh: while something is asking
+    // for the report, each frame walks at most kRenderStatsSweepChunks chunks with
+    // the cursor-resumable map walk and publishes the finished sweep, so no single
+    // frame pays for all 20k chunks. gather_render_stats() then returns the last
+    // completed sweep.
+    void advance_render_stats_sweep();
 
     // Optional predicate: "would the chunk at (cx, cy, cz) be entirely solid
     // if generated?" Used by buried-chunk culling to treat ungenerated
@@ -328,6 +334,25 @@ private:
     void request_far_region_visibility_refresh();
     bool should_use_far_region_for_chunk(int32_t cx, int32_t cy, int32_t cz) const;
     bool is_chunk_within_render_distance(int32_t cx, int32_t cy, int32_t cz) const;
+
+    // gather_render_stats()'s walk, split so the one-shot path and the sweep
+    // share one definition of what a chunk contributes.
+    void accumulate_render_stats(uint64_t key, const ChunkRenderData& render_data,
+                                 WorldRenderStats& stats,
+                                 std::unordered_set<uint64_t>& visible_far_region_keys) const;
+    bool active_region_contains_chunk(int32_t cx, int32_t cy, int32_t cz) const;
+    void apply_render_stats_tail(WorldRenderStats& stats,
+                                 const std::unordered_set<uint64_t>& visible_far_region_keys) const;
+    WorldRenderStats render_stats_sweep_stats_;
+    std::unordered_set<uint64_t> render_stats_sweep_far_keys_;
+    size_t render_stats_sweep_cursor_ = 0;
+    bool render_stats_sweep_running_ = false;
+    bool render_stats_sweep_ready_ = false;
+    // Last time a caller asked for the report; the sweep stops shortly after, so a
+    // closed panel costs nothing.
+    uint64_t render_stats_request_ms_ = 0;
+    static constexpr size_t kRenderStatsSweepChunks = 1200;
+    static constexpr uint64_t kRenderStatsSweepIdleMs = 3000;
     uint64_t get_far_region_key(int32_t cx, int32_t cy, int32_t cz) const;
     bool is_far_region_active_for_chunk(int32_t cx, int32_t cy, int32_t cz) const;
     void sync_far_region_members_visibility(FarRegionRenderData& region);

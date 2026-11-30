@@ -91,6 +91,8 @@ public:
     [[nodiscard]] int32_t get_hurt_resist_ticks() const;
     [[nodiscard]] int32_t get_air_ticks() const;
     [[nodiscard]] int64_t get_tick_count() const;
+    // See `PlayerSim::set_tick_phase`. Call it after `reset`, which zeroes it.
+    void set_tick_phase(float fraction) { sim_.set_tick_phase(fraction); }
 
     // The reference's base knockback plus the hurt window a hit opens, for a victim
     // whose health is its own. False while the window resists the hit, so the caller's

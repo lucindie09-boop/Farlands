@@ -60,6 +60,8 @@ var _bodies: Array = []
 ## that lands exactly on the period defers a frame and the cycle reads 15 Hz where it should be 20.
 var _last_frame := -1
 var _solve_accum := 0.0
+## Counts registrations, to hand each new body the next tick phase (see `register`).
+var _next_phase := 0
 ## How many bodies the sleep policy has parked right now. A counter, because the bodies report
 ## their own transitions (`note_asleep`) instead of the debug screen walking the group to ask.
 var asleep_count := 0
@@ -212,7 +214,10 @@ func _ready() -> void:
 ## called by whichever body ticks first, and which body that is moves from frame to frame. This
 ## counts the seconds down whether or not any body ticks at all.
 func _physics_process(delta: float) -> void:
-	_solve_accum += delta
+	# Capped at one period plus this frame. Uncapped, every second in which no body ticked (none
+	# spawned yet, or all parked) was owed afterwards, and bodies that tick on every physics frame
+	# would pay it off at one solve a FRAME: three pushes a tick until the debt was gone.
+	_solve_accum = minf(_solve_accum + delta, SOLVE_SECONDS + delta)
 	if native_sleep:
 		_run_native_sleep(delta)
 
@@ -231,6 +236,12 @@ func register(sim: RefCounted, owner: int = 0) -> void:
 	if sim == null or _bodies.has(sim):
 		return
 	_bodies.append(sim)
+	# Deals the crowd's thinking out over the physics frames of one tick (three at 60 Hz). A batch
+	# spawned on one frame otherwise decides on the same frame for as long as it stays awake.
+	if sim.has_method("set_tick_phase"):
+		var frames := maxi(roundi(Engine.physics_ticks_per_second * SOLVE_SECONDS), 1)
+		sim.call("set_tick_phase", (float(_next_phase % frames) + 0.5) / float(frames))
+		_next_phase += 1
 	if _sleep_policy != null and owner != 0:
 		var slot := int(_sleep_policy.call("register_body", sim, owner))
 		if slot >= 0:

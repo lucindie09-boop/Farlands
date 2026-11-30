@@ -40,6 +40,7 @@ void MobBody::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_hurt_resist_ticks"), &MobBody::get_hurt_resist_ticks);
     ClassDB::bind_method(D_METHOD("get_air_ticks"), &MobBody::get_air_ticks);
     ClassDB::bind_method(D_METHOD("get_tick_count"), &MobBody::get_tick_count);
+    ClassDB::bind_method(D_METHOD("set_tick_phase", "fraction"), &MobBody::set_tick_phase);
     ClassDB::bind_method(D_METHOD("shove", "attacker_position", "extra_velocity"),
                          &MobBody::shove);
     ClassDB::bind_method(D_METHOD("push", "velocity"), &MobBody::push);

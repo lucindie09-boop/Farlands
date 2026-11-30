@@ -1,6 +1,7 @@
 #ifndef FARLANDS_PLAYER_CONTROLLER_HPP
 #define FARLANDS_PLAYER_CONTROLLER_HPP
 
+#include <algorithm>
 #include <godot_cpp/variant/vector3.hpp>
 #include <cstdint>
 #include <vector>
@@ -102,6 +103,11 @@ public:
                              float speed_multiplier = 1.0f);
 
     float get_accumulator_fraction() const;
+    // Where inside a tick this body starts, as a fraction of TICK_DT in [0, 1). Bodies spawned
+    // on one frame otherwise all tick on the same physics frame. `reset` zeroes it.
+    void set_tick_phase(float fraction) {
+        accumulator_ = std::clamp(fraction, 0.0f, 0.999f) * TICK_DT;
+    }
     godot::Vector3 get_render_position(float partial_tick) const;
     godot::Vector3 get_camera_position(float partial_tick) const;
     // The visible hurt, sampled between sim ticks for the render rate. The clock

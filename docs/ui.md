@@ -89,7 +89,9 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   their per-render-frame average. The fraction is the row's own qualifier and it counts LIGHTS, not
   goblins: each carrier is tested as a nine-block sphere round its feet, so a crowd just below a
   sky-facing frame still reads all of them in frustum. It answers "could these lights reach the
-  screen", never "is anything visible"; `GPU time` is the row that answers the second question. `Physics time`
+  screen", never "is anything visible"; `GPU time` is the row that answers the second question. `Sleep time` is the crowd's native sleep policy (`MobSleep`), one native call a physics frame for
+  every body, read as `MobCrowd.sleep_usec` diffed over the frames since the last reading; with
+  it on, the `Split` row's `poll` and `hold` buckets are inside it and read zero. `Physics time`
   is the engine's own `TIME_PHYSICS_PROCESS` monitor, which is the half of a crowd's cost the
   batch's clock cannot see (a goblin steps its sim and writes its position in
   `_physics_process`, not in the batch). It is OUR clock, not the engine's. `TIME_PHYSICS_PROCESS`

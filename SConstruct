@@ -118,6 +118,7 @@ shared_sources = [
     "src/engine/item_pair_solver.cpp",
     "src/engine/player_damage.cpp",
     "src/engine/entity_push.cpp",
+    "src/engine/sleep_policy.cpp",
     "src/engine/player_controller.cpp",
     "src/render/texture_pack_manager.cpp",
     "src/render/minecraft_pack_converter.cpp",

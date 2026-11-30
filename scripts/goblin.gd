@@ -653,6 +653,10 @@ var _sleep_support := 0.0
 var _sleep_slept := false
 ## Parked now, reported to the crowd so the debug screen can count it (`MobCrowd.note_asleep`).
 var _asleep := false
+## What this body last told the native policy's `busy` flag: it is pushed on CHANGE, because a park
+## can only happen when the flag is false and an alert that sets `_enemy` on a parked body has no
+## frame of its own to notice it on.
+var _busy_pushed := false
 ## The player, resolved once and again only when it goes away: the sleep test runs every frame for
 ## every body, and `_player()` is a node lookup.
 var _sleep_player_node: Node3D = null
@@ -811,7 +815,13 @@ func _ready() -> void:
 	# world has no crowd node, and a body that is not registered is simply not pushed.
 	_crowd = get_node_or_null("/root/Main/MobCrowd")
 	if _crowd != null and _sim != null and _crowd.has_method("register"):
-		_crowd.call("register", _sim)
+		# The numbers first, once per crowd: the policy's copy of them lives in the binding and this
+		# script owns the constants. Then the body, with the node's instance id so the crowd can find
+		# it to park or wake -- a parked body has no `_physics_process` to notice for itself.
+		if _crowd.has_method("configure_sleep"):
+			_crowd.call("configure_sleep", _sleep_knobs())
+		_crowd.call("register", _sim, get_instance_id())
+		_push_busy(true)
 	# Read AFTER the body exists, because five of the file's numbers are the sim's rather than
 	# this script's and have to be handed to it (see `_apply_body_numbers`).
 	_apply_attributes()
@@ -1057,6 +1067,65 @@ func _sleep_wake_slot() -> bool:
 	return true
 
 
+## The sleep policy's numbers, as the binding wants them: it holds its own copy because a script
+## constant read per body per frame is what this pass exists to remove.
+func _sleep_knobs() -> Dictionary:
+	return {
+		"radius": SLEEP_RADIUS,
+		"hysteresis": SLEEP_HYSTERESIS,
+		"still_speed": SLEEP_STILL_SPEED,
+		"freeze_radius": SLEEP_FREEZE_RADIUS,
+		"idle_before_park": SLEEP_IDLE_BEFORE_PARK,
+		"wake_every": SLEEP_WAKE_EVERY,
+		"wake_for": SLEEP_WAKE_FOR,
+		"support_every": SLEEP_SUPPORT_EVERY,
+		"check_every": SLEEP_CHECK_EVERY,
+		"near_margin": SLEEP_NEAR_MARGIN,
+		"wake_slots": 8,
+		"cutoff_budget": 24,
+	}
+
+
+## Whether the crowd owns the sleep policy. False keeps this body's own copy of it (the one this
+## file has always run), which is what makes the two paths comparable in one session.
+func _native_sleep() -> bool:
+	return _crowd != null and is_instance_valid(_crowd) and bool(_crowd.get("native_sleep"))
+
+
+## The three wake events, PUSHED when the value changes and not every frame: a route, a plan in
+## flight, an enemy. A parked body is not stepped, so nothing here could otherwise notice that an
+## alert gave it an enemy while it slept.
+func _push_busy(force := false) -> void:
+	if _sim == null or _crowd == null or not is_instance_valid(_crowd) \
+			or not _crowd.has_method("set_sleep_busy"):
+		return
+	var busy := not _route.is_empty() or int(_job) != 0 or _enemy != null
+	if not force and busy == _busy_pushed:
+		return
+	_busy_pushed = busy
+	_crowd.call("set_sleep_busy", _sim, busy)
+
+
+## The crowd parked this body: its physics stops here, so this is the last script anything runs for
+## it until the policy wakes it. The look is cleared for the reason `_set_asleep` gives -- a parked
+## body holds whatever stare it had for the whole sleep -- and the pose's two ends are brought
+## together so a render frame cannot interpolate toward a position it never reaches.
+func _on_native_park() -> void:
+	if _sim == null:
+		return
+	_set_asleep(true)
+	_drawn_prev = _drawn_cur
+	set_physics_process(false)
+
+
+## ...and the policy woke it: physics back on, and the flag cleared before anything else in this call
+## can need a stepped frame.
+func _on_native_wake() -> void:
+	set_physics_process(true)
+	_set_asleep(false)
+	_push_busy(true)
+
+
 func _set_asleep(on: bool) -> void:
 	if on == _asleep:
 		return
@@ -1124,6 +1193,12 @@ func _frame_body(delta: float) -> void:
 	var start := 0
 	if _profiling:
 		start = Time.get_ticks_usec()
+	# The crowd's own policy (`MobCrowd.native_sleep`) runs the whole crowd before any body, from its
+	# `_physics_process` at priority -1000, and a park turns THIS body's physics off -- so a parked
+	# body never reaches this function at all and there is nothing to throttle, poll or test here.
+	if _native_sleep():
+		_body_step(delta, start)
+		return
 	# A parked body's frame is budgeted, because it was not cheap: 44 of 69 asleep was ~230 us of a
 	# 571 us body pass, ~5 us each, spent on a poll call, a distance and a cutoff read for a decision
 	# that cannot change more often than the crowd re-ranks (five times a second). So the damage
@@ -1155,6 +1230,12 @@ func _frame_body(delta: float) -> void:
 		start = Time.get_ticks_usec()
 	if slept:
 		return
+	_body_step(delta, start)
+
+
+## The rest of a body's physics frame: the 20 Hz decision layer, the steering and the sim step. Split
+## from `_frame_body` because the native sleep path reaches it without the poll and the sleep test.
+func _body_step(delta: float, start: int) -> void:
 	# Timers move in the sim's own 20 Hz ticks, not in frames: a frame is whatever the
 	# machine renders at, and 50 ticks of "stuck" has to mean the same second wherever.
 	var now := int(_sim.get_tick_count())
@@ -1178,6 +1259,9 @@ func _frame_body(delta: float) -> void:
 			_tick_us = Time.get_ticks_usec() - mark
 			mark = Time.get_ticks_usec()
 		_steer()
+		# The decisions may have taken or dropped a route, a plan or an enemy: the policy is told
+		# only when that changed.
+		_push_busy()
 		if _profiling:
 			_steer_us = Time.get_ticks_usec() - mark
 			mark = Time.get_ticks_usec()
@@ -3141,6 +3225,9 @@ func apply_knockback(attacker_position: Vector3, extra_velocity := Vector3.ZERO)
 		# ...and it shouts. One goblin hurt by a player wakes its pack, which is what turns a row of
 		# separate fights into one: see ALERT_RADIUS.
 		_alert_nearby(player)
+	# An enemy is one of the policy's wake events, and this body may be parked: the flag has to go
+	# out now, not on the next frame it does not have.
+	_push_busy(true)
 
 
 ## Every goblin within ALERT_RADIUS of this one turns on the same attacker. The shout is the
@@ -3175,6 +3262,9 @@ func take_anger(attacker: Node3D) -> void:
 	_repath_ticks = 0
 	_chase_wait_ticks = 0
 	_abandon_route()
+	# An alert can land on a PARKED body (the pack's shout does not care whether it is awake), so the
+	# policy is told here rather than waiting for a frame this body does not run.
+	_push_busy(true)
 
 
 func take_damage(amount: float) -> void:

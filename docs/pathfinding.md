@@ -124,7 +124,7 @@ how it is wired into the game and to the tests.
   agent cannot stand on sitting in its body's span
 - **The body is the query's, not a constant**: `NavCosts::body_height` (1.8 by default, the
   player's box) is what clearance is measured against, and `request_path`/`flow_route` take it as
-  their last argument — a goblin passes its own 1.3 from `data/mobs.json` "height". It costs the
+  their last argument — a goblin passes its own 1.4375 from `data/mobs.json` "height". It costs the
   search nothing: `body_fits` already compares the box against each cell's own `lo`/`hi`, so a
   shorter body reads the same cells and refuses fewer of them. The crowd field is built for the
   body that asked; a caller of another height is answered empty and sent to its own search rather
@@ -134,7 +134,7 @@ how it is wired into the game and to the tests.
   which used to mean a ceiling within that band resolved as the column's floor — a slab roof 1.5
   over the ground read as a 1.5 step, so a corridor a body fits through was a wall at every
   height. A surface higher than `hint + max_rise` whose space the body DOES fit in is now skipped
-  and the scan keeps descending, so a 1.3 body walks under a 1.5 gap. A body the roof does not
+  and the scan keeps descending, so a 1.4375 body walks under a 1.5 gap. A body the roof does not
   clear keeps the roof as its arrival surface, which is what makes a pillar something to step up
   onto
 - **Column results are memoised per (x, z, hint)**: the downward scan starts just above the

@@ -162,7 +162,7 @@ struct NavQuery {
     // Heuristic weight. 1.0 is optimal; above 1.0 trades optimality for speed.
     float weight = 1.0f;
     // The body this route is for, in blocks: clearance is asked of ITS height, not of a
-    // player's. A goblin is 1.3 tall and walks under a slabbed roof that leaves 1.5, which a
+    // player's. A goblin is 1.4375 tall and walks under a slabbed roof that leaves 1.5, which a
     // 1.8 body cannot. The default is the player's own box, so a caller that says nothing plans
     // exactly as it did before this field existed.
     float body_height = 1.8f;

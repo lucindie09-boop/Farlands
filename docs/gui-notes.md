@@ -1188,8 +1188,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   held, so a stray H does nothing) draws every BODY's collision box as unshaded, depth-test-OFF
   wireframe in its own colour: the player's, and each mob's. The box is the SIM's, not the
   model's — the player's `PlayerSim::STANDING_SIZE` 0.6 x 1.8, 0.6 x 1.5 while `is_sneaking()`,
-  mirrored as the fallback, and a mob's own through `goblin.gd::body_size()` (1.3 for a goblin,
-  from `data/mobs.json` "height"; its model is 1.44 tall) — because that is the box every reach,
+  mirrored as the fallback, and a mob's own through `goblin.gd::body_size()` (1.4375 for a goblin,
+  from `data/mobs.json` "height": its model's own height) — because that is the box every reach,
   step and shove question is asked of. A body's
   node is the CENTRE of its footprint and its FEET, so its box stands from the node up and
   reaches half a body each way in x and z: centring it by `size * 0.5` on all three axes instead

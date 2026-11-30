@@ -146,9 +146,9 @@ TEST_CASE("a mob entry that cannot be a body is refused, naming the field") {
 
 TEST_CASE("the shipped data/mobs.json describes the goblin the script was tuned with") {
     // The file is the contract: these are the numbers scripts/goblin.gd used as constants
-    // (MAX_HEALTH, MOB_ATTACK_DAMAGE, MOVEMENT_SPEED, CHASE_LEASH, ALERT_RADIUS and the
-    // ANGER_* pair). Tuning one is a diff here, and this test is what makes the diff a
-    // deliberate one rather than a silent behaviour change.
+    // (MAX_HEALTH, MOB_ATTACK_DAMAGE, MOVEMENT_SPEED, CHASE_LEASH, ALERT_RADIUS, the
+    // ANGER_* pair and BODY_HEIGHT). Tuning one is a diff here, and this test is what makes the
+    // diff a deliberate one rather than a silent behaviour change.
     const std::string text = read_data_file("data/mobs.json");
     CHECK_FALSE(text.empty());
     std::string error;
@@ -161,6 +161,7 @@ TEST_CASE("the shipped data/mobs.json describes the goblin the script was tuned 
     if (goblin == nullptr) return;
     CHECK(goblin->health == doctest::Approx(12.0f));         // six hearts
     CHECK(goblin->damage == doctest::Approx(2.0f));          // one half-heart a blow
+    CHECK(goblin->height == doctest::Approx(1.4375f));       // its model's own top: 23 pixels
     CHECK(goblin->speed == doctest::Approx(0.30f));          // a spider's pace
     CHECK(goblin->follow_range == doctest::Approx(35.0f));   // a zombie's follow range
     CHECK(goblin->alert_box == doctest::Approx(32.0f));      // a pigman's shout

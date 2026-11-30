@@ -247,7 +247,7 @@ public:
     // worker and returns its job id (0 when unavailable); poll_paths drains what finished. A hit
     // cap returns a truncated partial route: `max_expansions` is the real bound, `max_ms` (0 off)
     // a contended-machine ceiling.
-    // `body_height` is the body the route is for: a goblin's 1.3 fits under what a 1.8 cannot.
+    // `body_height` is the body the route is for: a goblin's 1.4375 fits under what a 1.8 cannot.
     int64_t request_path(const godot::Vector3& from, const godot::Vector3& to,
                          int32_t max_expansions = 20000, double max_ms = 32.0,
                          float body_height = 1.8f);

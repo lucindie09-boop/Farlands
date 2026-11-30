@@ -8,12 +8,14 @@ using namespace VoxelEngine::nav;
 namespace nt = navtest;
 
 // A body is not a player's height, and the planner has to plan for the body it was asked about:
-// a goblin's box is 1.3 (`data/mobs.json` "height") where the player's is 1.8, and the difference
+// a goblin's box is 1.4375 (`data/mobs.json` "height", its model's own top) where the player's is
+// 1.8, and the difference
 // is a slabbed corridor -- 1.5 of headroom -- that one walks down and the other cannot enter.
 
 TEST_CASE("A goblin walks under a slabbed roof that a player's box does not fit below") {
     // A slab ceiling: the block's own collision is the top half of its cell, so a 10-high floor
-    // leaves 1.5 of headroom. A 1.3 body (a goblin, data/mobs.json "height") walks it; a 1.8 one
+    // leaves 1.5 of headroom. A 1.4375 body (a goblin, data/mobs.json "height") walks it, a block
+    // of a pixel over its head; a 1.8 one
     // (the player's box, NavCosts' default) does not fit and cannot climb onto the slab, which
     // is 1.5 up against a 1.0 max rise.
     nt::World w;
@@ -34,7 +36,7 @@ TEST_CASE("A goblin walks under a slabbed roof that a player's box does not fit 
     CHECK_FALSE(tall_finder.search(q).found);
 
     NavCosts short_body;
-    short_body.body_height = 1.3f;
+    short_body.body_height = 1.4375f;
     NavView short_view = nt::make_view(w, 48, short_body);
     Pathfinder short_finder(short_view, short_body);
     const NavPath path = short_finder.search(q);

@@ -101,14 +101,14 @@ func _run() -> void:
 
 		# Sprites whose artwork sits a quarter turn round on the sprite plane all
 		# name ITEM2. The three buckets are one artwork recoloured, and the torch,
-		# the ingot, the spawn egg, the pebble, the coin and the ear are drawn the same way; any of them added
+		# the ingot, the spawn egg, the pebble and the coin are drawn the same way; any of them added
 		# without a pose would silently render a quarter turn out of line with its
 		# siblings. The two rods sit 40 degrees round from the tools instead of a
 		# quarter turn, so they have their own position (ITEM3) rather than sharing
 		# ITEM with the stick -- checked after this loop.
 		var bucket_id := BlockTextures.get_block_id_by_name("water_bucket")
 		for quarter_turn in ["water_bucket", "acid_bucket", "lava_bucket", "torch",
-				"iron_ingot", "dummy_egg", "pebble", "silver_coin", "goblin_ear"]:
+				"iron_ingot", "dummy_egg", "pebble", "silver_coin"]:
 			var id := BlockTextures.get_block_id_by_name(quarter_turn)
 			if not by_id.has(id):
 				_fail("%s (id %d) names no resting position" % [quarter_turn, id])
@@ -116,6 +116,15 @@ func _run() -> void:
 				_fail("%s resolves to resting position '%s', expected ITEM2" % [quarter_turn, by_id[id]])
 			else:
 				print("probe: %-13s -> resting position %s" % [quarter_turn, by_id[id]])
+
+		# The goblin ear's art is drawn upright, so it names no pose at all and renders with the
+		# default ITEM -- the position the F12 HUD calls ITEM, the one every tool keeps.
+		var ear_id := BlockTextures.get_block_id_by_name("goblin_ear")
+		if by_id.get(ear_id, "ITEM") != "ITEM":
+			_fail("goblin_ear names resting position '%s', expected the default ITEM"
+				% by_id.get(ear_id, "ITEM"))
+		else:
+			print("probe: %-13s -> resting position ITEM (default)" % "goblin_ear")
 
 		# The two rods: their own position, not the tools' ITEM and not ITEM2.
 		for rod in ["fishing_rod", "wooden_rod"]:

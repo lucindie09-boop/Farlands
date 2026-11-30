@@ -114,9 +114,10 @@ part of the block texture array.
 | `place` | object | The one bridge from item space into block space: `block`, plus `wall` → `{n, s, e, w}` for the states that hug a face. Without it an item is never placeable |
 
 The three newest entries are `pebble`, `silver_coin` and `goblin_ear`: a name, a
-`texture` and nothing else. They exist to be **dropped** (`data/loot_tables.json`) rather
-than used, held for a reason or placed, which is why none of them carries a `use`, a
-`tool` or a `place` — an ear in the inventory is just a thing in the inventory.
+`texture`, the `pose` their art needs and nothing else. They exist to be **dropped**
+(`data/loot_tables.json`) rather than used, held for a reason or placed, which is why none of
+them carries a `use`, a `tool` or a `place` — an ear in the inventory is just a thing in
+the inventory.
 
 ## data/loot_tables.json
 

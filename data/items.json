@@ -187,8 +187,7 @@
 		},
 		{
 			"name": "goblin_ear",
-			"texture": "goblin_ear",
-			"pose": "item2"
+			"texture": "goblin_ear"
 		}
 	]
 }

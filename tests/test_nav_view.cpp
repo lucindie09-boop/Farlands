@@ -212,15 +212,20 @@ TEST_CASE("NavView walks over a sub-block detail instead of being blocked by it"
 }
 
 TEST_CASE("NavView asks which column an agent stands in, not which it could arrive on") {
-    // A two-block gap is the least a body fits in, and its roof sits two cells over the feet. As a
-    // surface an agent could ARRIVE on -- the neighbour's question -- that roof is a legal answer,
-    // which is what makes a two-block pillar something a route steps up onto. As the column the
-    // agent is STANDING IN it is not: the floor is. Anchoring a route's ends with the first answer
-    // put a chase's goal on top of the ceiling over a player standing under it, and had a body
-    // under a low roof plan from a cell it was not in.
+    // A roof 1.5 over the feet: a 1.8 body does not fit under it, so as a surface an agent could
+    // ARRIVE on -- the neighbour's question -- the roof is a legal answer, which is what makes a
+    // pillar something a route steps up onto. As the column the agent is STANDING IN it is not:
+    // the floor is. Anchoring a route's ends with the first answer put a chase's goal on top of
+    // the ceiling over a player standing under it, and had a body under a low roof plan from a
+    // cell it was not in.
+    //
+    // A body SHORT enough to fit under the roof (a goblin's 1.3) is answered the floor for both
+    // questions -- that is walking under an overhang, and `test_pathfinder.cpp` pins it for a
+    // slabbed corridor. The difference between the two answers therefore needs a body the roof
+    // does not clear, which is the 1.5 gap here.
     nt::World w;
     w.default_ground = 10;
-    w.fill(5, 12, 0, 1, 1, 1);  // a roof over a two-block gap
+    w.set_cell(5, 11, 0, CellClass::Partial, 0.5f, 1.0f);  // a slab roof, 1.5 over the feet
     NavView view = nt::make_view(w, 8);
 
     const NavView::Column* feet = view.column_at_feet(5, 0, 10);
@@ -233,7 +238,7 @@ TEST_CASE("NavView asks which column an agent stands in, not which it could arri
     const NavView::Column* arrive = view.column(5, 0, 10);
     CHECK(arrive != nullptr);
     if (arrive == nullptr) return;
-    CHECK(arrive->surface_top == doctest::Approx(13.0f));  // the roof, from a neighbour's view
+    CHECK(arrive->surface_top == doctest::Approx(12.0f));  // the roof, from a neighbour's view
 
     // Two scans, two answers, so they must not share a memo entry either: the key is where the
     // scan starts, not the hint it was derived from.

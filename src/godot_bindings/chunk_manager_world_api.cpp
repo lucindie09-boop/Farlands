@@ -307,7 +307,7 @@ Array ChunkManager::get_selection_boxes_at(int block_id, int32_t world_x, int32_
 }
 
 int64_t ChunkManager::request_path(const Vector3& from, const Vector3& to, int32_t max_expansions,
-                                   double max_ms) {
+                                   double max_ms, float body_height) {
     if (!controller) return 0;
     ThreadPool* pool = controller->get_thread_pool();
     if (pool == nullptr) return 0;
@@ -326,7 +326,8 @@ int64_t ChunkManager::request_path(const Vector3& from, const Vector3& to, int32
     // The pool is passed in per call: clear_editor_chunks() tears the engine's
     // pool down and builds a new one, so a service holding a reference would
     // queue into freed memory after a runtime reset.
-    return static_cast<int64_t>(path_service->submit(*pool, start, goal, max_expansions, max_ms));
+    return static_cast<int64_t>(
+        path_service->submit(*pool, start, goal, max_expansions, max_ms, body_height));
 }
 
 Array ChunkManager::poll_paths() {
@@ -386,7 +387,7 @@ Dictionary ChunkManager::get_path_stats() const {
 }
 
 PackedVector3Array ChunkManager::flow_route(const Vector3& goal, const Vector3& from,
-                                            int32_t count) {
+                                            int32_t count, float body_height) {
     PackedVector3Array out;
     if (!controller) return out;
     ThreadPool* pool = controller->get_thread_pool();
@@ -405,7 +406,7 @@ PackedVector3Array ChunkManager::flow_route(const Vector3& goal, const Vector3& 
                                  static_cast<int32_t>(std::floor(from.y)),
                                  static_cast<int32_t>(std::floor(from.z))};
     const std::vector<nav::NavNode> cells =
-        field_service->route(*pool, from_node, goal_node, count);
+        field_service->route(*pool, from_node, goal_node, count, body_height);
     out.resize(static_cast<int64_t>(cells.size()));
     for (size_t i = 0; i < cells.size(); ++i) {
         out.set(static_cast<int64_t>(i),

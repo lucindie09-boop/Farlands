@@ -30,7 +30,8 @@ NavFieldService::NavFieldService(const ChunkMap& map) : map_(map), state_(std::m
 NavFieldService::~NavFieldService() = default;
 
 std::vector<NavNode> NavFieldService::route(ThreadPool& pool, const NavNode& from,
-                                            const NavNode& goal, int32_t count) {
+                                            const NavNode& goal, int32_t count,
+                                            float body_height) {
     std::shared_ptr<const NavField> field;
     bool start = false;
     {
@@ -49,19 +50,25 @@ std::vector<NavNode> NavFieldService::route(ThreadPool& pool, const NavNode& fro
             std::abs(goal.y - state_->goal.y) > kGoalMoveBlocks ||
             std::abs(goal.z - state_->goal.z) > kGoalMoveBlocks;
         const bool stale = (now - state_->built_ms) > kRebuildMs;
+        const bool other_body =
+            state_->has_body_height && std::abs(state_->body_height - body_height) > 1e-4f;
         // No wants, no builds. The threshold is what keeps a lone walker on its own A*: a field
         // costs a few milliseconds and one worker slot, and one chaser is not worth either.
         if (!state_->building && state_->wants >= static_cast<size_t>(kMinWants) &&
-            (state_->field == nullptr || moved || stale)) {
+            (state_->field == nullptr || moved || stale || other_body)) {
             state_->building = true;
             state_->goal = goal;
             state_->has_goal = true;
+            state_->body_height = body_height;
+            state_->has_body_height = true;
             start = true;
         }
-        field = state_->field;
+        // A field built for another body is not this body's answer: its clearance is the wrong
+        // one, so the caller is sent to its own search instead of walking a route it cannot take.
+        field = other_body ? nullptr : state_->field;
     }
 
-    if (start) start_build(pool, goal);
+    if (start) start_build(pool, goal, body_height);
 
     std::vector<NavNode> out;
     if (field != nullptr) {
@@ -70,10 +77,11 @@ std::vector<NavNode> NavFieldService::route(ThreadPool& pool, const NavNode& fro
     return out;
 }
 
-void NavFieldService::start_build(ThreadPool& pool, const NavNode& goal) {
+void NavFieldService::start_build(ThreadPool& pool, const NavNode& goal, float body_height) {
     const NavBox box{goal.x - kHalfColumns, clamp_y(goal.y - kBelow), goal.z - kHalfColumns,
                      goal.x + kHalfColumns, clamp_y(goal.y + kAbove), goal.z + kHalfColumns};
-    const NavCosts costs;
+    NavCosts costs;
+    costs.body_height = body_height;
     auto source = std::make_shared<ChunkMapNavSource>(map_);
     std::shared_ptr<State> state = state_;
 

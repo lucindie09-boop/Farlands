@@ -26,6 +26,7 @@ using VoxelEngine::nav::Cell;
 using VoxelEngine::nav::CellClass;
 using VoxelEngine::nav::MoveGenerator;
 using VoxelEngine::nav::NavBox;
+using VoxelEngine::nav::NavCosts;
 using VoxelEngine::nav::NavMoveList;
 using VoxelEngine::nav::NavNode;
 using VoxelEngine::nav::NavView;
@@ -81,11 +82,14 @@ struct World {
     }
 };
 
-inline NavView make_view(const World& world, int32_t half_xz) {
+// `costs` is the body the view is for: a column's CLEARANCE is this view's own question, so a
+// view built at the default 1.8 refuses a 1.5-high gap before the finder is ever asked. Pass the
+// same table to the Pathfinder, or a shorter body is refused by its own view.
+inline NavView make_view(const World& world, int32_t half_xz, const NavCosts& costs = NavCosts()) {
     NavBox box{-half_xz, world.min_y, -half_xz, half_xz, world.max_y, half_xz};
     return NavView(box, [&world](int32_t x, int32_t y, int32_t z) {
         return world.sample(x, y, z);
-    });
+    }, costs);
 }
 
 // Total cost of a path, re-derived from the move generator — which also proves

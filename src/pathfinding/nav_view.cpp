@@ -31,25 +31,27 @@ const NavView::Column* NavView::column(int32_t x, int32_t z, int32_t hint_y) con
     // just above that and walks down to the ground.
     const int32_t rise = static_cast<int32_t>(std::ceil(costs_.max_rise));
     const int32_t hint = std::clamp(hint_y, box_.min_y, box_.max_y);
-    return column_from_start(x, z, std::min(box_.max_y, hint + rise + 1));
+    return column_from_start(x, z, std::min(box_.max_y, hint + rise + 1), hint);
 }
 
 const NavView::Column* NavView::column_at_feet(int32_t x, int32_t z, int32_t feet_y) const {
-    return column_from_start(x, z, std::clamp(feet_y, box_.min_y, box_.max_y));
+    const int32_t feet = std::clamp(feet_y, box_.min_y, box_.max_y);
+    return column_from_start(x, z, feet, feet);
 }
 
-const NavView::Column* NavView::column_from_start(int32_t x, int32_t z,
-                                                  int32_t start_y) const {
+const NavView::Column* NavView::column_from_start(int32_t x, int32_t z, int32_t start_y,
+                                                 int32_t hint_y) const {
     const uint64_t key = node_key(x, start_y, z);
     const auto it = columns_.find(key);
     if (it != columns_.end()) return &it->second;
-    Column col = compute_column(x, z, start_y);
+    Column col = compute_column(x, z, start_y, hint_y);
     const auto [inserted, _] = columns_.emplace(key, col);
     (void)_;
     return &inserted->second;
 }
 
-NavView::Column NavView::compute_column(int32_t x, int32_t z, int32_t start_y) const {
+NavView::Column NavView::compute_column(int32_t x, int32_t z, int32_t start_y,
+                                        int32_t hint_y) const {
     Column col;
     ++columns_resolved_;
 
@@ -126,9 +128,22 @@ NavView::Column NavView::compute_column(int32_t x, int32_t z, int32_t start_y) c
                     break;
                 }
                 const bool raised = raised_top > block_top;
+                const float top = raised ? raised_top : block_top;
+                // A standable surface the body could not STEP to from where it is is an OVERHANG
+                // over it, not its floor. The scan starts one step-up above the feet, so a slab
+                // roof with 1.5 of headroom resolved to the top of the roof -- every body was put
+                // on top of it, the step up to it was refused, and a corridor a body fits through
+                // read as a wall at every height. Keep descending to the surface it stands on; a
+                // thin detail remembered above the overhang goes with it.
+                if (top > static_cast<float>(hint_y) + costs_.max_rise + costs_.epsilon &&
+                    body_fits(x, z, static_cast<float>(hint_y))) {
+                    raised_top = -1.0f;
+                    raised_cell = 0;
+                    break;
+                }
                 col.found = true;
                 col.surface_cell = raised ? raised_cell : y;
-                col.surface_top = raised ? raised_top : block_top;
+                col.surface_top = top;
                 col.liquid = liquid_passed;
                 col.clearance = body_fits(x, z, col.surface_top);
                 return col;

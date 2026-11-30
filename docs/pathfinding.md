@@ -119,12 +119,29 @@ how it is wired into the game and to the tests.
   read as walkable emptiness
 - **Nodes are feet cells, not positions**: vertical movement is an edge kind (step up / drop /
   hop), which keeps the search 2.5D. `NavView::Column` resolves the topmost standable surface in
-  the window plus whether the body (1.8 blocks) fits on it — a standable block above the ground
-  is simply a *higher surface*, not an obstruction, so what actually blocks a column is a
-  collision the agent cannot stand on sitting in its body's span
+  the window plus whether the body fits on it — a standable block above the ground is simply a
+  *higher surface*, not an obstruction, so what actually blocks a column is a collision the
+  agent cannot stand on sitting in its body's span
+- **The body is the query's, not a constant**: `NavCosts::body_height` (1.8 by default, the
+  player's box) is what clearance is measured against, and `request_path`/`flow_route` take it as
+  their last argument — a goblin passes its own 1.3 from `data/mobs.json` "height". It costs the
+  search nothing: `body_fits` already compares the box against each cell's own `lo`/`hi`, so a
+  shorter body reads the same cells and refuses fewer of them. The crowd field is built for the
+  body that asked; a caller of another height is answered empty and sent to its own search rather
+  than walked at the wrong clearance
+- **A surface above the feet that the body does not fit under is an overhang, and the floor is
+  the answer**: the scan starts one step-up above the feet (so a route may arrive by stepping up),
+  which used to mean a ceiling within that band resolved as the column's floor — a slab roof 1.5
+  over the ground read as a 1.5 step, so a corridor a body fits through was a wall at every
+  height. A surface higher than `hint + max_rise` whose space the body DOES fit in is now skipped
+  and the scan keeps descending, so a 1.3 body walks under a 1.5 gap. A body the roof does not
+  clear keeps the roof as its arrival surface, which is what makes a pillar something to step up
+  onto
 - **Column results are memoised per (x, z, hint)**: the downward scan starts just above the
   querying node's feet, so a column read from a low vantage cannot see a taller surface above it
-  — the hint is part of the cache key on purpose
+  — the hint is part of the cache key on purpose. The answer also depends on the body, so a view
+  is built with the same `NavCosts` its search is given: a view built at the default 1.8 refuses
+  a gap before the finder is ever asked
 - **`NavPath::truncated` means a budget ran out** — the expansion cap, or the optional
   `NavQuery::max_ms` wall clock (`NavStats::time_exhausted` says which). Either way the result
   is a best-effort run to the frontier node nearest the goal that still starts at the agent's

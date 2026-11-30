@@ -128,8 +128,13 @@ public:
 private:
     // `start_y` is the cell the downward scan begins at, already clamped: the memo key is that
     // start, so two questions that scan from different heights never share an answer.
-    [[nodiscard]] Column compute_column(int32_t x, int32_t z, int32_t start_y) const;
-    [[nodiscard]] const Column* column_from_start(int32_t x, int32_t z, int32_t start_y) const;
+    // `hint_y` is the feet level the answer is for. The scan starts at or above it (a body may
+    // arrive by stepping up), so a surface it finds higher than the body could STEP to is an
+    // overhang over that body rather than its floor, and the scan keeps descending.
+    [[nodiscard]] Column compute_column(int32_t x, int32_t z, int32_t start_y,
+                                        int32_t hint_y) const;
+    [[nodiscard]] const Column* column_from_start(int32_t x, int32_t z, int32_t start_y,
+                                                 int32_t hint_y) const;
 
     // Prefetches [lowest, highest] of one column through the reader, and makes it
     // the buffer the sampler answers from until another column overwrites it.

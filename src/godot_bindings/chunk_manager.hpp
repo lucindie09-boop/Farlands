@@ -226,20 +226,15 @@ public:
     // that pushes it out, and how deep it is. These are what a solver turns a
     // body with -- torque comes from WHERE it touched, which a sweep cannot say.
     godot::Array contacts_for_points(const godot::PackedVector3Array& points, float radius);
-    // How deep a TURNED body is inside the world, with the normal that pushes it
-    // out: `offsets` and `halves` are the body's own boxes in its own space, so a
-    // stair is guarded as its two boxes and not as the full block around them. An
-    // exact convex test, so it holds along an edge and not only at a corner -- the
-    // guard that keeps a body out of the world.
+    // How deep a TURNED body is inside the world, with the normal that pushes it out: `offsets`
+    // and `halves` are the body's own boxes in its own space, so a stair is guarded as its two
+    // boxes and not the block around them. An exact convex test -- it holds along an edge too.
     godot::Dictionary turned_boxes_contact(const godot::Vector3& centre,
                                            const godot::PackedVector3Array& offsets,
                                            const godot::PackedVector3Array& halves,
                                            const godot::Basis& basis);
-    // The dropped items' own bodies against EACH OTHER, for one substep: the
-    // state dictionary is gathered by the caller (positions, rotations,
-    // velocities, spins, inertia, reach, shapes, asleep -- plus the shape table
-    // and the output keys touched/woken; see engine/item_pair_solver.hpp) and
-    // the solved arrays are written back into the same keys.
+    // The dropped items' bodies against EACH OTHER for one substep: the state dictionary is
+    // gathered by the caller (see engine/item_pair_solver.hpp) and the solved arrays written back.
     void solve_item_pairs(godot::Dictionary bodies, float delta);
     // The same bodies' WHOLE substep -- gravity, damping, the turn, the move,
     // the world's contacts and guard, the impulses, the push-out, the pair
@@ -248,21 +243,23 @@ public:
     // engine/item_body_solver.hpp.
     void solve_item_bodies(godot::Dictionary bodies, float delta);
 
-    // Pathfinding, described in docs/pathfinding.md. request_path queues a ground route between
-    // two feet positions on a worker and returns its job id (0 when the planner is unavailable);
-    // poll_paths drains what finished since the last call, as support-block coordinates. A hit
-    // cap returns a truncated partial route rather than failing: `max_expansions` bounds the work
-    // and is the real bound, `max_ms` a contended-machine ceiling (0 disables it).
+    // Pathfinding, described in docs/pathfinding.md. request_path queues a ground route on a
+    // worker and returns its job id (0 when unavailable); poll_paths drains what finished. A hit
+    // cap returns a truncated partial route: `max_expansions` is the real bound, `max_ms` (0 off)
+    // a contended-machine ceiling.
+    // `body_height` is the body the route is for: a goblin's 1.3 fits under what a 1.8 cannot.
     int64_t request_path(const godot::Vector3& from, const godot::Vector3& to,
-                         int32_t max_expansions = 20000, double max_ms = 32.0);
+                         int32_t max_expansions = 20000, double max_ms = 32.0,
+                         float body_height = 1.8f);
 
     godot::Array poll_paths();
 
-    // The crowd's shared field (NavFieldService): support cells from `from` toward `goal`, empty
-    // while no field is ready -- ask request_path then. Built only once a dozen callers ask inside
-    // a second, so a lone walker never pays; `count` bounds the cells, not the reach.
+    // The crowd's shared field (NavFieldService): support cells toward `goal`, empty while no field
+    // is ready (ask request_path then). Built once a dozen callers ask inside a second; `count`
+    // bounds the cells, not the reach.
+    // `body_height` as request_path: another body's answer is empty, not a wrong-clearance walk.
     godot::PackedVector3Array flow_route(const godot::Vector3& goal, const godot::Vector3& from,
-                                         int32_t count = 8);
+                                         int32_t count = 8, float body_height = 1.8f);
     godot::Dictionary get_flow_stats() const;
     // The planner's admission control: in flight, the cap, refused asks, delivered plans.
     godot::Dictionary get_path_stats() const;

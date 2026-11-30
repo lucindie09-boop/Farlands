@@ -881,10 +881,14 @@ func _exit_tree() -> void:
 func _sleep_frame(delta: float) -> bool:
 	_sleep_check = SLEEP_CHECK_EVERY
 	var distance := _sleep_distance()
+	# The cutoff once, not twice: it is a crowd property read (a String key into a script object) and
+	# this frame is the hot path a hundred bodies take every frame. Measured in docs/mob-plan.md
+	# item 32.
+	var line := _sleep_awake_distance()
 	# How far outside its line this body is, which is what decides whether it may skip frames at all:
 	# near the line it is checked every frame, so the wake is one frame late and not one period.
-	_sleep_far = distance - _sleep_awake_distance() > SLEEP_NEAR_MARGIN
-	if not _sleep_parked(distance):
+	_sleep_far = distance - line > SLEEP_NEAR_MARGIN
+	if not _sleep_parked(distance, line):
 		_set_asleep(false)
 		_sleep_seconds = 0.0
 		_sleep_window = 0.0
@@ -957,10 +961,9 @@ func _sleep_distance() -> float:
 
 ## Whether the body may be parked at all: nothing to do, on the ground (a body parked in the air
 ## would hang there), and outside the awake line.
-func _sleep_parked(distance: float) -> bool:
+func _sleep_parked(distance: float, line: float) -> bool:
 	if not _route.is_empty() or int(_job) != 0 or _enemy != null:
 		return false
-	var line := _sleep_awake_distance()
 	# The hysteresis is on the way OUT only: a body parks past `line + SLEEP_HYSTERESIS` and, being
 	# parked, wakes as soon as it is back inside `line`.
 	if not _asleep:
@@ -970,6 +973,11 @@ func _sleep_parked(distance: float) -> bool:
 	return bool(_sim.is_on_ground())
 
 
+## The crowd's cutoff property, as a StringName, so the per-frame read is not a String-to-StringName
+## conversion as well as a property lookup.
+const SLEEP_CUTOFF_KEY := &"sleep_cutoff"
+
+
 ## The distance inside which this body must stay awake. `SLEEP_RADIUS` is the far line; a crowd
 ## bigger than `MobCrowd.SLEEP_BUDGET` pulls it CLOSER through `MobCrowd.sleep_cutoff`, the distance
 ## of its own twenty-fourth-nearest body, so seventy goblins do not all stay awake just because the
@@ -977,7 +985,7 @@ func _sleep_parked(distance: float) -> bool:
 func _sleep_awake_distance() -> float:
 	if _crowd == null or not is_instance_valid(_crowd):
 		return SLEEP_RADIUS
-	var cutoff = _crowd.get("sleep_cutoff")
+	var cutoff = _crowd.get(SLEEP_CUTOFF_KEY)
 	if cutoff is float:
 		return minf(SLEEP_RADIUS, cutoff)
 	return SLEEP_RADIUS

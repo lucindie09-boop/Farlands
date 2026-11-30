@@ -6,11 +6,13 @@ already in the build.
 
 ## 1. The performance report
 
-`ChunkManager.get_performance_report()` returns the report. Nothing prints it on
-a timer: the FPS label used to print it every 2 s, which was a periodic stall of
-its own, and it was removed. The probes under `probes/` call it directly when they
-need it. Its counters are grouped by the stage they belong to, and four of them
-are invariants — **these must be 0**:
+`ChunkManager.get_performance_report()` returns the report. In the game it is
+**F3, then P**: the panel takes SPECS' place, refreshes every 2 s while it is up,
+and closes with F3 or with a P past its last page. Nothing prints it, and nothing
+calls it at all while that page is down — the FPS label used to print it every
+2 s, which was a periodic stall of its own, and that print is gone. The probes
+under `probes/` call it directly when they need it. Its counters are grouped by
+the stage they belong to, and four of them are invariants — **these must be 0**:
 
 | Counter | Must be | Means |
 |---|---|---|
@@ -23,7 +25,14 @@ Calling the report resets the engine's phase timers, so the numbers in one call
 cover the time since the previous call. With nothing calling it, those timers run
 for the whole session; F3's CPU row is unaffected because it diffs the cumulative
 clock. The report's chunks-per-second figure assumes a 2 s interval, so it is only
-right when the report is read about that often.
+right when the report is read about that often — which is why the panel asks at
+exactly 2 s and not on the 20 Hz readout.
+
+**The build is what costs.** The panel times each call and prints it as its first
+line (`Report build: 6.58 ms (max 6.58)`), and in a session with no crowd it is
+5.9–6.6 ms — the same ~7 ms the old print showed, so that hitch was the report
+being built, not the print. It is a page to open, read and close, not one to leave
+up during `/spikes`: the logger would flag its own refresh.
 
 The report also carries the phase timings (`dirty_mesh_queue` and the band
 timings among them) and the shard-lock contention readings

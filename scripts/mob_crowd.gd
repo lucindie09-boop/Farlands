@@ -56,6 +56,12 @@ var _parked: Dictionary = {}
 ## Probe hook, off in game: `probes/probe_goblin_swarm.gd -- --no-push` turns the solve off so the
 ## pair pass can be priced against the same crowd with it on. Nothing in `scripts/` sets it.
 var push_disabled := false
+## Whether the native `Bodies.push_pairs` exists, resolved once in `_ready`. It used to be asked as
+## two `ClassDB` string calls at the top of every body's `push_tick` -- before the frame guard, so
+## every registered body paid them every tick even though only the first call of a frame does any
+## work. Measured: 12.92 us a crowd call at a hundred bodies against 1.94 us for the cached bool
+## (probes/zz_temp_classdb.gd, now deleted), so about 11 us a tick here.
+var _push_native := false
 ## The bodies' own physics cost, as the F3 screen reads it. When `profiling` is on, each body adds
 ## the microseconds its `_physics_process` took to `profile_sum`; the first body to reach a new
 ## physics frame rolls the finished total into `profile_usec` and clears the sum, so the screen has
@@ -152,6 +158,7 @@ var _distances := PackedFloat32Array()
 
 func _ready() -> void:
 	_last_frame = -1
+	_push_native = ClassDB.class_exists("Bodies") and ClassDB.class_has_method("Bodies", "push_pairs")
 
 
 ## A goblin's `MobBody`. Registration is idempotent: a body that is already here is not added twice.
@@ -271,9 +278,10 @@ func note_asleep(on: bool, sim: RefCounted = null) -> void:
 
 ## Solves every registered body against every other, plus the player, once per tick.
 func push_tick(_tick: int) -> void:
-	if _bodies.is_empty() or push_disabled:
-		return
-	if not ClassDB.class_exists("Bodies") or not ClassDB.class_has_method("Bodies", "push_pairs"):
+	# Cheapest first, and the capability is a cached field rather than four `ClassDB` string calls: a
+	# crowd of a hundred has a hundred of these calls a tick and ninety-nine of them are the frame
+	# guard's business, not this one's.
+	if _bodies.is_empty() or push_disabled or not _push_native:
 		return
 	var frame := Engine.get_physics_frames()
 	if frame == _last_frame:

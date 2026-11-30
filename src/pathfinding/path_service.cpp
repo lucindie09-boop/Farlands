@@ -53,7 +53,7 @@ size_t PathService::admission_cap(size_t worker_count) noexcept {
 }
 
 uint64_t PathService::submit(ThreadPool& pool, const NavNode& from, const NavNode& to,
-                             int32_t max_expansions, double max_ms) {
+                             int32_t max_expansions, double max_ms, float body_height) {
     // The cap is derived from the pool that actually runs the job, resolved once: the pool is
     // per-call because a runtime reset replaces it, but its size does not change mid-run.
     size_t cap = state_->cap.load(std::memory_order_relaxed);
@@ -74,6 +74,7 @@ uint64_t PathService::submit(ThreadPool& pool, const NavNode& from, const NavNod
     query.max_expansions = std::max(1, max_expansions);
     query.max_ms = std::max(0.0, max_ms);
     query.weight = 1.0f;
+    query.body_height = body_height;
 
     auto source = std::make_shared<ChunkMapNavSource>(map_);
     std::shared_ptr<State> state = state_;
@@ -95,7 +96,11 @@ void PathService::run(const std::shared_ptr<State>& state, uint64_t id,
     const int32_t max_z = std::max(query.start.z, query.goal.z) + pad;
     const NavBox box{min_x, 0, min_z, max_x, WORLD_HEIGHT_Y - 1, max_z};
 
-    const NavCosts costs;
+    NavCosts costs;
+    // The body this route is for. Nothing else about the search changes -- the clearance test
+    // already reads each cell's own lo/hi, so this moves a number rather than adding work, and a
+    // shorter body looks at no more cells than a taller one.
+    costs.body_height = query.body_height;
     // The per-cell sampler is the fallback; the ranged reader is what a column
     // resolution actually uses, so a plan's map locks scale with columns
     // resolved rather than with cells classified.

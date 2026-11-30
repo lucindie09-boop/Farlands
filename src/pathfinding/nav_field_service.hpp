@@ -55,8 +55,12 @@ public:
 
     // The support cells from `from` toward `goal`, or empty. Empty means "ask your own search":
     // either no field is ready yet, or this cell is not in it.
+    // `body_height` is the body asking (NavQuery::body_height). A field is built for one body
+    // size, so a caller of a different height gets nothing back -- "ask your own search" -- and
+    // the next build is made for it. Today every mob is a goblin, so this costs nothing; it is
+    // here so a second mob with another height cannot silently inherit a goblin's clearance.
     std::vector<NavNode> route(ThreadPool& pool, const NavNode& from, const NavNode& goal,
-                               int32_t count);
+                               int32_t count, float body_height = 1.8f);
 
     struct Stats {
         size_t builds = 0;
@@ -77,6 +81,9 @@ private:
         NavNode goal{};
         bool has_goal = false;
         bool building = false;
+        // The body the held field (and any build in flight) was made for.
+        float body_height = 1.8f;
+        bool has_body_height = false;
         double built_ms = 0.0;
         double window_start_ms = 0.0;
         size_t wants = 0;
@@ -84,7 +91,7 @@ private:
         size_t builds = 0;
     };
 
-    void start_build(ThreadPool& pool, const NavNode& goal);
+    void start_build(ThreadPool& pool, const NavNode& goal, float body_height);
 
     // Borrowed, and outlives the service: it is a value member of the controller. The pool is
     // taken per call for the same reason PathService does — a runtime reset destroys it.

@@ -76,8 +76,12 @@ public:
     // hundreds of searches into the same normal-priority pool. A refused ask is
     // better than a stale one — `walk_to` already reads 0 as "nothing was asked"
     // and retries on its own clock — so there is no service-side queue.
+    // `body_height` is the body the route is for (see NavQuery::body_height). It costs the search
+    // nothing: `NavView::body_fits` already compares the box against each cell's own lo/hi, so a
+    // shorter body reads the same few cells and refuses fewer of them.
     uint64_t submit(ThreadPool& pool, const NavNode& from, const NavNode& to,
-                    int32_t max_expansions = 20000, double max_ms = 0.0);
+                    int32_t max_expansions = 20000, double max_ms = 0.0,
+                    float body_height = 1.8f);
 
     // Every plan finished since the previous call.
     std::vector<PathResult> poll();

@@ -2531,7 +2531,9 @@ func walk_to(target: Vector3, expansions := STROLL_EXPANSIONS, max_ms := STROLL_
 	# `vy=-0.52`).
 	var from: Vector3 = _standing_cell(_sim.get_tick_position())
 	_planned_from = from
-	_job = int(_chunk_manager.request_path(from, target, expansions, max_ms))
+	# The route is for THIS body's box (1.3): planned as a player's 1.8 it walked around gaps a
+	# goblin fits through, and a slabbed roof a goblin can stand under read as a wall.
+	_job = int(_chunk_manager.request_path(from, target, expansions, max_ms, _body_height))
 	_job_tick = int(_sim.get_tick_count())
 	_planned_goal = target
 	_goal_expansions = expansions
@@ -2562,7 +2564,7 @@ func _flow_route(target: Vector3) -> bool:
 	if not _chunk_manager.has_method("flow_route"):
 		return false
 	var cells: PackedVector3Array = _chunk_manager.call("flow_route", target,
-		_sim.get_tick_position(), FLOW_SEGMENT_CELLS)
+		_sim.get_tick_position(), FLOW_SEGMENT_CELLS, _body_height)
 	if cells.is_empty():
 		return false
 	_goal = target

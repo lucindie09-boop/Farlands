@@ -446,6 +446,7 @@ func _init_batch() -> void:
 			"main_field": HAND_FIELD_MAIN,
 			"feed_seconds": HAND_FEED_SECONDS,
 			"pose_seconds": _pose_seconds(),
+			"body_seconds": _body_seconds(),
 		}, _chunk_manager)
 		# And with that, the frame is the batch's -- unless this build's extension predates the
 		# call, in which case the body keeps easing its light and advancing its clocks itself.
@@ -551,6 +552,16 @@ func _push_batch_hands() -> void:
 ## visible in a close-up and not at crowd distance. `FARLANDS_POSE_SECONDS` measures another rate
 ## without a rebuild, and `FARLANDS_POSE_SECONDS=0` puts the every-frame writes back.
 const POSE_SECONDS := 1.0 / 30.0
+
+
+## How often the crowd's heavy per-body pass runs (`Bodies.crowd_frame`'s `body_seconds`): the same
+## 30 Hz as the limbs, staggered per slot. `FARLANDS_BODY_SECONDS=0` restores every-frame, so one
+## build can be A/B'd against itself.
+func _body_seconds() -> float:
+	var override := OS.get_environment("FARLANDS_BODY_SECONDS")
+	if not override.is_empty():
+		return maxf(float(override), 0.0)
+	return POSE_SECONDS
 
 
 func _pose_seconds() -> float:

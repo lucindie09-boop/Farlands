@@ -653,6 +653,10 @@ var _sleep_support := 0.0
 var _sleep_slept := false
 ## Parked now, reported to the crowd so the debug screen can count it (`MobCrowd.note_asleep`).
 var _asleep := false
+## Whether this node is taking render frames (`_process`). A body whose two drawn ends are equal and
+## whose facing has settled has nothing to draw, parked or not, so it switches itself off and the
+## physics frame switches it back on the moment either end moves or the target turns.
+var _render_on := true
 ## What this body last told the native policy's `busy` flag: it is pushed on CHANGE, because a park
 ## can only happen when the flag is false and an alert that sets `_enemy` on a parked body has no
 ## frame of its own to notice it on.
@@ -1133,7 +1137,7 @@ func _set_asleep(on: bool) -> void:
 	if not on:
 		# A parked body may have stopped taking render frames (`_process`): waking is where it starts
 		# again, before anything else in this call can need a drawn frame.
-		set_process(true)
+		_render_frames(true)
 	if on:
 		# A stare does not survive going to sleep. A parked body runs no ticks, so a look it was
 		# holding when it parked is held for the whole sleep -- twenty seconds frozen on one spot --
@@ -1272,6 +1276,9 @@ func _body_step(delta: float, start: int) -> void:
 	_drawn_prev = _drawn_cur
 	_drawn_cur = _sim.get_position()
 	global_position = _drawn_cur
+	if not _render_on and (_drawn_cur != _drawn_prev \
+			or absf(wrapf(_yaw - _yaw_target, -PI, PI)) >= TURN_SETTLED):
+		_render_frames(true)
 	# The step's own share, with the sample that belongs to it.
 	if _profiling:
 		_step_us = Time.get_ticks_usec() - mark
@@ -1320,8 +1327,18 @@ func _process(_delta: float) -> void:
 	# Once the turn it parked in has finished, it stops taking a render frame at all -- seventy of a
 	# hundred bodies were paying a lerp, a `pow`, a `lerp_angle` and a rotation write every frame to
 	# show the same thing. `_set_asleep` starts it again on any wake.
-	if _asleep and absf(wrapf(_yaw - _yaw_target, -PI, PI)) < TURN_SETTLED:
-		set_process(false)
+	if (_asleep or _drawn_prev == _drawn_cur) \
+			and absf(wrapf(_yaw - _yaw_target, -PI, PI)) < TURN_SETTLED:
+		_render_frames(false)
+
+
+## Starts or stops this node's render frames, through one flag so the physics frame can ask "is it
+## off?" without an engine call.
+func _render_frames(on: bool) -> void:
+	if on == _render_on:
+		return
+	_render_on = on
+	set_process(on)
 
 
 ## The tick-rate half: the idle clock, the look-around and the stuck clock. Everything

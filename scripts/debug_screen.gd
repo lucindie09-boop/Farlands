@@ -907,12 +907,12 @@ func _lights_reading() -> String:
 	if not seeded or elapsed_frames <= 0 or elapsed_us < 0:
 		return "Lights time: -"
 	# The push is shown apart from the gather: it is the half that rebuilds the padded arrays and
-	# writes eight uniforms, and it is the half a throttle would save. `in view` is the row's own
-	# qualifier -- how many carriers survived the frustum on their BODY -- because this row measures
-	# what is on screen and reads near zero with the camera pointing away from the crowd.
-	var pass_value: Variant = lights.get("view_pass")
-	var seen_value: Variant = lights.get("view_seen")
-	return "Lights time: %.3f ms (push %.3f, %d/%d in view)" % [
+	# writes eight uniforms, and it is the half a throttle would save. `light spheres in frustum` is
+	# the row's own qualifier -- how many carriers survived the sphere test on their BODY -- and it is
+	# NOT a count of goblins on screen: a crowd just below a sky-facing frame passes all of them.
+	var pass_value: Variant = lights.get("frustum_pass")
+	var seen_value: Variant = lights.get("frustum_seen")
+	return "Lights time: %.3f ms (push %.3f, %d/%d light spheres in frustum)" % [
 		(float(elapsed_us) / 1000.0) / float(elapsed_frames),
 		maxf(float(elapsed_push), 0.0) / 1000.0 / float(elapsed_frames),
 		int(pass_value) if pass_value != null else 0,

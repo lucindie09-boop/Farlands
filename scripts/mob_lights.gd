@@ -108,13 +108,13 @@ var _wait := 0.0
 ## The push's own share of `process_usec`, accumulated the same way: the gather and the push are
 ## different costs and the F3 row shows both.
 var push_usec := 0
-## How many carriers the last pass tested against the frustum, and how many of them passed on their
-## BODY. Published as the row's `in view` column, because the row's own reading depends on where the
-## camera points: glance at the sky and every carrier is rejected, the empty set is pushed once and
-## `Lights time` falls to the gather that rejected them. Without this number two readings taken from
-## different views look comparable when they are not (docs/mob-plan.md item 34).
-var view_pass := 0
-var view_seen := 0
+## How many carriers the last pass tested against the frustum, and how many passed on their BODY --
+## the row's `N/M light spheres in frustum` column. The test is a nine-block sphere round the
+## carrier's feet, so passing does NOT mean a goblin is on screen: a crowd sitting just below a
+## sky-facing frame still reads 25/25 (docs/mob-plan.md item 34). The count is published so two
+## readings taken from different views are not compared as one, not as a count of visible bodies.
+var frustum_pass := 0
+var frustum_seen := 0
 
 
 func _ready() -> void:
@@ -184,8 +184,8 @@ func _process_lights(delta: float) -> void:
 	# once and then left alone, the same rule the comparison below applies to a crowd that had
 	# lights and lost them.
 	if _carriers.is_empty():
-		view_pass = 0
-		view_seen = 0
+		frustum_pass = 0
+		frustum_seen = 0
 		if _pushed and _positions.is_empty():
 			return
 		_positions.clear()
@@ -265,8 +265,8 @@ func _process_lights(delta: float) -> void:
 				away.resize(MAX_ENTITY_LIGHTS)
 				positions.resize(MAX_ENTITY_LIGHTS)
 				ids.resize(MAX_ENTITY_LIGHTS)
-	view_pass = in_view
-	view_seen = _carriers.size()
+	frustum_pass = in_view
+	frustum_seen = _carriers.size()
 	if _pushed and positions == _last_positions and ids == _last_ids:
 		return
 	_pushed = true

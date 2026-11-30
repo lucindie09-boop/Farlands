@@ -1192,3 +1192,55 @@ Caveat, and the same one the physics split carries: this is measured with profil
 pays two `Time.get_ticks_usec` reads, a `get_process_frames` and the `note_process` call that the
 number does not include (~0.2 us a body per read). A profiling-off reading is the only one to quote
 for a total.
+
+### 34. The lights row, and where it actually was - done
+
+With the render clock in place the next biggest unattributed row was `mob_lights.gd`'s gather, and it
+took four attempts to get it down. Every step below is an F3 `Lights time` reading at a hundred
+bodies in the live game, in this order:
+
+```
+0.223  as it was: every body, both hands, `node.get` on a String field
+0.190  StringName fields, the gather inlined, the frustum fetched once a frame instead of
+       seven `is_position_in_frustum` calls per carrier
+0.096  a carrier list, rescanned at 10 Hz, so the loop walks the ~25 bodies that can emit
+0.097  ids cached at rescan time, a body-first rejection before `call(at_method)`, the camera
+       position hoisted
+0.016  the gather and its push throttled to 120 Hz
+```
+
+Three things that were guessed wrong and are worth keeping:
+
+- **The frustum rebuild was not the cost.** Seven `is_position_in_frustum` calls per carrier (each
+  rebuilding the projection's planes) were replaced with one `get_frustum()` and a sphere test, and
+  the row moved 0.033 ms. The per-body `node.get` was the cost, and the 10 Hz carrier list -- which
+  replaced a hundred bodies with twenty-five -- took 0.09 ms off on its own.
+- **The push was not the cost either.** `set_entity_lights` rebuilds two padded arrays and writes
+  eight uniforms across the terrain and the water material, which looked like the obvious suspect
+  once the loop had been optimised. The row was split into gather and push (`Lights time: 0.097 ms
+  (push 0.000)`), and the push measured free. Its eight `set_shader_parameter` literals were still
+  converted to function-local `StringName` statics -- a real conversion removed -- but it was not
+  what the row was made of.
+- **The throttle was a blunt tool that worked.** Unlike the sleep test in item 32, nothing downstream
+  depends on how often this runs, only on the set it produces, so 120 Hz costs latency and not a
+  different result: a torch moves about 3 cm in 8 ms. It took the row from 0.097 to 0.016, but it
+  did it to a cost that was in the per-carrier path and would have been better removed than
+  resampled.
+
+**The trap this row has that none of the others do: the F3 view direction changes what it measures.**
+The sessions that crossed 500 fps were all looking at the SKY -- the crowd was below the frame, every
+carrier was rejected by the frustum, `Lights time` read 0.016 because the empty set is pushed once,
+and the GPU draw was culled with it. A player looks at the crowd, so the honest reading of this row (and
+of `Crowd`, and of `GPU time`) is with the camera on the goblins. The row is a measure of what is on
+screen, which is the right thing for a render-frame row to be and the wrong thing to compare across
+sessions without saying where the camera pointed.
+
+Same period, same campaign, the other row that moved: a parked body now drops `_process` once its turn
+has settled (`TURN_SETTLED`), because a held pose with equal interpolation ends has nothing to draw.
+`Process time` 0.134 -> 0.038 ms in game, and the probe's own render-frame clock `process_us`
+125/126 -> 29/23 us a frame. Its caveats are the ones above: the row is only as honest as the view.
+
+**The monitors are unusable for any of this.** `--session` now prints wall-clock frame time because
+`TIME_PROCESS` and `TIME_PHYSICS_PROCESS` do not merely over-report: one run printed `process_ms=1805`
+and `physics_ms=247` against a wall mean of 13.65 ms, and the same mode hit a 23-second frame. A
+delta between two states is taken from wall clock or from a row's own clock, never from a monitor.

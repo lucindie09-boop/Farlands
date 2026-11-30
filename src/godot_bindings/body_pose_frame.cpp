@@ -91,7 +91,12 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
     }
 
     // Read once, for the whole call. The body script owns all of them.
-    const double delta = number(options, "delta", 0.0);
+    const double frame_delta = number(options, "delta", 0.0);
+    // How often a body's heavy pass runs, in seconds; 0 is every frame, which is what it always was.
+    // The limbs were already written at `pose_seconds`, but the property reads, the light, the swing
+    // ease, the neck and the hand-id reads ran every render frame for every body -- awake or parked --
+    // to produce the same numbers 17 frames in 18.
+    const double body_seconds = number(options, "body_seconds", 0.0);
     const double tick_rate = number(options, "tick_rate", 20.0);
     const double full_swing_speed = number(options, "full_swing_speed", 5.0);
     const double swing_ease = number(options, "swing_ease", 0.4);
@@ -113,7 +118,7 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
     const double pose_seconds = number(options, "pose_seconds", 0.0);
     const String off_field = options.get(StringName("off_field"), String());
     const String main_field = options.get(StringName("main_field"), String());
-    if (delta <= 0.0) return 0;
+    if (frame_delta <= 0.0) return 0;
 
     // A part standing out of the scene graph takes its quaternion HERE instead of on its node: no
     // transform notification, no RenderingServer instance update, no change signal -- around 590 of
@@ -159,6 +164,19 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
             state.model_id = model_id;
         }
         if (model == nullptr) continue;
+        // This body's lane: owed time accumulates every frame; the heavy pass below runs when it is
+        // due, with all of it as its delta. A body that has not run once yet (`light_ready`) always
+        // runs, so a new slot is lit and posed on its first frame.
+        state.lane_since += frame_delta;
+        if (body_seconds > 0.0 && state.light_ready && state.lane_since < state.lane_due) continue;
+        const double delta = state.lane_since;
+        state.lane_since = 0.0;
+        if (!state.lane_seeded) {
+            state.lane_seeded = true;
+            state.lane_due = body_seconds * (0.25 + 0.75 * std::fmod(static_cast<double>(i) * 0.6180339887, 1.0));
+        } else {
+            state.lane_due = body_seconds;
+        }
         const Variant posed_variant = model->get(StringName("_native_posed"));
         if (posed_variant.get_type() != Variant::BOOL || !static_cast<bool>(posed_variant)) continue;
         // The held arm halves the run clip's swing: one more table, chosen per body.

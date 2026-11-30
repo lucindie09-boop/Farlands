@@ -3321,7 +3321,8 @@ func teleport(to: Vector3) -> void:
 ## be a velocity nothing integrates: it stood there forever with the knockback on it, asleep and
 ## still, while the pose played the run it could not do. The window is the one a support break
 ## opens, so the shove has two seconds to be spent before the body may park again.
-func apply_knockback(attacker_position: Vector3, extra_velocity := Vector3.ZERO) -> void:
+func apply_knockback(attacker_position: Vector3, extra_velocity := Vector3.ZERO,
+		damage := PUNCH_DAMAGE) -> void:
 	if _sim == null:
 		return
 	if not bool(_sim.shove(attacker_position, extra_velocity)):
@@ -3329,7 +3330,10 @@ func apply_knockback(attacker_position: Vector3, extra_velocity := Vector3.ZERO)
 	if _asleep:
 		_sleep_window = SLEEP_WAKE_FOR
 		_set_asleep(false)
-	take_damage(PUNCH_DAMAGE)
+	# `damage` is the attacker's swing -- the held item's own number, or the bare hand's
+	# PUNCH_DAMAGE (the default, which a caller with no weapon of its own -- a probe, a goblin's
+	# own shove -- still gets).
+	take_damage(damage)
 	# And it takes it personally, the way a mob keeps a revenge target: the puncher becomes
 	# the one to walk at -- or, under FLEE_HEALTH, the one to run from.
 	var player := _player()

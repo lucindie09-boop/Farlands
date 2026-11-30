@@ -138,4 +138,10 @@ godot::Basis hurt_lean_view(const godot::Basis& base, const godot::Vector3& loca
     return base * (to_shove * roll * from_shove);
 }
 
+float swing_damage(float item_damage, float bare_hand) {
+    // `> 0` rather than `!= 0`: a NaN fails the comparison and falls back too, which is what an
+    // item's malformed number should do -- a hit is never worth nothing.
+    return item_damage > 0.0f ? item_damage : bare_hand;
+}
+
 } // namespace VoxelEngine

@@ -1804,6 +1804,9 @@ func _run_tiers() -> void:
 		# at the end, and one frame's total next to a window's mean is not a comparison: it read 612 us
 		# against a 1530 us step and left 918 us of "world" that a no-goblin run then showed was 20 us.
 		var goblin_sum := 0.0
+		# The crowd's own `poll` bucket, averaged the same way: it is the per-frame floor a body
+		# pays whether it thinks or not, and the tier row is where a change to it has to show.
+		var poll_sum := 0.0
 		var asleep_sum := 0
 		# A parked body carries no speed: the crowd does not push it and nothing steps it. Anything
 		# above `SLEEP_STILL_SPEED` here is a goblin "running in place" (the pose reads velocity).
@@ -1819,6 +1822,7 @@ func _run_tiers() -> void:
 			physics_sum += float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0
 			if crowd_node != null:
 				goblin_sum += float(crowd_node.get("profile_usec"))
+				poll_sum += float(crowd_node.get("profile_poll_usec"))
 			var napping := 0
 			for body in bodies:
 				if bool(body.get("_asleep")):
@@ -1858,8 +1862,9 @@ func _run_tiers() -> void:
 		line += " parked_speed=%.2f" % parked_speed
 		var goblin_us := int(goblin_sum / maxf(float(frames), 1.0))
 		var awake := maxi(bodies.size() - parked_at, 0)
-		line += " goblin_us=%d per_awake_us=%.1f tick_us=%.0f" % [goblin_us,
+		line += " goblin_us=%d per_awake_us=%.1f poll_us=%d tick_us=%.0f" % [goblin_us,
 			float(goblin_us) / maxf(float(awake), 1.0),
+			int(poll_sum / maxf(float(frames), 1.0)),
 			float(finish.total_us) / maxf(float(finish.ticks), 1.0)]
 		print(line)
 	quit(0)

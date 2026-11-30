@@ -1121,3 +1121,41 @@ screen's fault, so it is recorded here rather than in the UI notes alone. Also f
 `profiling` was only thrown by the F3 key press, so a screen opened before the world (and crowd)
 existed never switched it on; `_ensure_profiling()` is now asserted from both `set_open` and
 `_refresh`.
+
+### 32. What every body pays per frame, and the read that was paid twice - done
+
+Item 31's row says where the crowd's time goes in a live session: of `Goblins: 1036 us`, `rest` is
+537 and `poll` is 395 of that `rest` -- the per-frame floor, paid whether a body thinks or not. So
+the floor is what to attack, and `poll` is a crowd-poll call plus `_sleep_frame`: a distance, a
+cutoff read and a ground probe. Two of those were avoidable, and one is not what it looks like.
+
+**`_sleep_awake_distance()` was called twice a frame per body.** `_sleep_frame` read the crowd's
+cutoff to decide `_sleep_far` and `_sleep_parked` read it again for the line. It is a script
+property read (`_crowd.get("sleep_cutoff")`), so that is a String key into a GDScript object -- and
+with a String literal it also pays a String-to-StringName conversion on every call. One call a
+frame now, passed into `_sleep_parked(distance, line)`, and the key is a `const SLEEP_CUTOFF_KEY :=
+&"sleep_cutoff"`.
+
+The probe's `--tiers` line now prints `poll_us` (the same `profile_poll_usec` counter the F3 row
+shows, averaged over the window), which is a far steadier instrument than `goblin_us` for this:
+three runs an arm, `--n=100`, 98 bodies spawned, 78-83 parked in both arms:
+
+```
+              poll_us                       goblin_us
+window  before  188 / 196 / 194   after  138 / 148 / 142    -27%
+frozen  before  140 / 152 / 148   after  106 / 109 /  99    -28%
+```
+
+`goblin_us` fell further (656 -> 526 window, 619 -> 466 frozen) but the later arm also ran on a
+faster machine (`physics_ms` 1.46 -> 1.02 in the same runs), so the honest claim is the bucket:
+**27-28% off `poll`**, the read removed by construction, with the total's magnitude unconfirmed.
+An interleaved A/B was attempted to settle that and the probe hung rather than finishing; it is not
+counted here.
+
+**The throttled test was measured and rejected.** Running the sleep test at `SLEEP_CHECK_EVERY`
+(0.1 s) for awake bodies instead of every frame cut `poll` the same ~29% (194 -> 138) and saved
+nothing at all on the frame: parking is granted through `_sleep_wake_slot()` *inside* `_sleep_frame`,
+so a body that asks six times less often parks six times slower -- 83 parked became 71 in the same
+window, and the twelve extra awake bodies spent the saving on their steering and step. The lesson is
+the one this plan keeps relearning: the per-frame test is not the cost, the *test itself* was, and
+throttling moved work into a different column instead of removing it.

@@ -313,7 +313,11 @@ first-person viewmodel - what each one owns and the decisions behind it.
   `/clearinv`, `/version`, `/clearmobs` (every body in the crowd's own `goblin` group, which is the list
   a `/summon` adds to, freed at once), `/up [distance]` (rise that many blocks — one by default — and
   leave a single glass block under the new feet, left alone where that cell already holds a block,
-  so a climb through open air is one command rather than a bridge), `/genstats` (what the generation sweep's per-frame check budget is
+  so a climb through open air is one command rather than a bridge), `/spikes [on|off]` (a frame-spike
+  log: a frame over 1.6x the running median and 1 ms longer writes a line to `user://spikes.log`
+  with the gap since the last spike, physics steps, the crowd's push solve and profile buckets,
+  engine process times and memory/object deltas; `off` prints the spike count and the gap
+  min/median/max), `/genstats` (what the generation sweep's per-frame check budget is
   spent on — including how many columns were found already built and how many the walk skipped —
   see ARCHITECTURE.md's frustum-loading section for the measured split, and `/genstats reset` to
   zero it), `/squish [on|off|slice <n>|span <n>]` (the test toggle that compresses the terrain into

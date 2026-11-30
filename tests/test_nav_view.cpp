@@ -219,7 +219,7 @@ TEST_CASE("NavView asks which column an agent stands in, not which it could arri
     // the ceiling over a player standing under it, and had a body under a low roof plan from a
     // cell it was not in.
     //
-    // A body SHORT enough to fit under the roof (a goblin's 1.3) is answered the floor for both
+    // A body SHORT enough to fit under the roof (a goblin's 1.4375) is answered the floor for both
     // questions -- that is walking under an overhang, and `test_pathfinder.cpp` pins it for a
     // slabbed corridor. The difference between the two answers therefore needs a body the roof
     // does not clear, which is the 1.5 gap here.

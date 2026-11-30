@@ -8,7 +8,7 @@ extends Node
 ##  * The box is the SIM's own, not the model's. The player's collision is a `PlayerSim` AABB:
 ##    `STANDING_SIZE` 0.6 x 1.8 x 0.6 and `SNEAKING_SIZE` 0.6 x 1.5 x 0.6
 ##    (`src/engine/player_controller.cpp`), mirrored here as constants for the body that has no
-##    size of its own. A mob is not a player's height -- a goblin's box is 1.3, from its
+##    size of its own. A mob is not a player's height -- a goblin's box is 1.4375, from its
 ##    `data/mobs.json` "height" through `goblin.gd::body_size()` -- so a body that reports its box
 ##    is drawn with that, and the constants are only the fallback. That box is what decides
 ##    whether a punch reaches, whether a goblin walks up a step and whether two bodies shove each

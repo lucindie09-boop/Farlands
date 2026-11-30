@@ -101,11 +101,13 @@ const OFFHAND_CHANCE := 0.25
 ## climbs the rest by itself -- so a data file that moves one must move the other with it.
 ## The DEFAULT: `data/mobs.json` `step_height` is what the sim actually steps over.
 const STEP_HEIGHT := 0.6
-## The body's own box, in blocks: the model is 1.44 tall, so a goblin is solved shorter than the
-## player's 1.8 -- a 1.8 box on a 1.4 body walks into ceilings it can see under and reads as
-## taller than it looks to anything that asks where its head is. `data/mobs.json` "height" moves
-## it; this is the fallback for a build with no file.
-const BODY_HEIGHT := 1.3
+## The body's own box, in blocks: the model's own top, feet to the crown of its head (23 pixels of
+## a 16-pixel block, so 1.4375), and shorter than the player's 1.8 for the same reason a 1.8 box on
+## a 1.4 body is wrong -- it walks into ceilings the goblin can see under and puts its head where
+## nothing is. A box SHORTER than the art is the other half of that: F3+H then draws a wireframe
+## cutting through the goblin's head, and a punch aimed at the crown reaches nothing.
+## `data/mobs.json` "height" moves it; this is the fallback for a build with no file.
+const BODY_HEIGHT := 1.4375
 ## How far it may drop before a landing hurts, in blocks, and what every block past that costs
 ## as a share of one half-heart. The sim's vanilla pair is 3.0 and 1.0: a goblin whose plane
 ## allows a three-block drop is already at the edge of it, so a mob that is happy off a cliff
@@ -2531,7 +2533,7 @@ func walk_to(target: Vector3, expansions := STROLL_EXPANSIONS, max_ms := STROLL_
 	# `vy=-0.52`).
 	var from: Vector3 = _standing_cell(_sim.get_tick_position())
 	_planned_from = from
-	# The route is for THIS body's box (1.3): planned as a player's 1.8 it walked around gaps a
+	# The route is for THIS body's box (1.4375): planned as a player's 1.8 it walked around gaps a
 	# goblin fits through, and a slabbed roof a goblin can stand under read as a wall.
 	_job = int(_chunk_manager.request_path(from, target, expansions, max_ms, _body_height))
 	_job_tick = int(_sim.get_tick_count())

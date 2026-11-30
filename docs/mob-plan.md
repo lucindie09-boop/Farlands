@@ -1159,3 +1159,36 @@ so a body that asks six times less often parks six times slower -- 83 parked bec
 window, and the twelve extra awake bodies spent the saving on their steering and step. The lesson is
 the one this plan keeps relearning: the per-frame test is not the cost, the *test itself* was, and
 throttling moved work into a different column instead of removing it.
+
+### 33. The render clock, and what a body's `_process` costs - done
+
+Item 31's rows are on two clocks and the plan had been reading them as one. `project.godot` sets no
+`physics_ticks_per_second`, so physics is 60 Hz, and vsync is off: `Goblins` and its `Split` are per
+PHYSICS frame, so at 390 fps that `1036 us` is paid on one frame in six and averages ~0.15 ms.
+`Crowd time` is per RENDER frame (`body_batch._process`, its `Bodies.crowd_frame` and
+`Bodies.draw_crowd`), and so is every body's own `_process` -- the position lerp and `_turn`'s
+`pow`, `lerp_angle` and `rotation.y` write -- for every drawn body, the parked ones included: their
+pose is held and their two ends are equal, but the lerp and the turn still run.
+
+`MobCrowd` carries that second clock now, in `BodyBatch.get_crowd_clock`'s shape: cumulative
+microseconds and the render frames they covered, fed by `note_process` from each body's
+`_process` while `profiling` is on (it is off otherwise, and then nothing is timed). F3 draws it as
+`Process time: %.3f ms (%.1f us x %d bodies)`, one row under `Crowd time`, and the probe's `--tiers`
+line prints the same counter as `process_us` -- the two read one clock so they cannot disagree.
+
+98 bodies, two runs, per RENDER frame:
+
+```
+window  136 / 132 us     frozen  138 / 131 us
+```
+
+That is ~1.4 us a body, and 0.13 ms of a 7.3 ms frame at the probe's ~137 fps. So the answer the
+bucket was added for is no: the bodies' `_process` is not where a frame's missing 0.6 ms is. The
+batch's own pose-and-draw row is four times its size (0.53-0.64 ms), and the turn is ~1 us a body
+rather than the ~6 that a frame's whole remainder would imply. The thing to price next is therefore
+inside `draw_crowd`, not the turn.
+
+Caveat, and the same one the physics split carries: this is measured with profiling ON, so each body
+pays two `Time.get_ticks_usec` reads, a `get_process_frames` and the `note_process` call that the
+number does not include (~0.2 us a body per read). A profiling-off reading is the only one to quote
+for a total.

@@ -1070,23 +1070,50 @@ func _set_asleep(on: bool) -> void:
 		_crowd.call("note_asleep", on, _sim)
 
 
+## The F3 screen's split of this body's physics frame, in microseconds: the 20 Hz decision layer
+## (`_advance_ticks`), the steering (`_steer`), and the sim step with the position sample that
+## belongs to it. Everything else the frame does -- the crowd poll, the sleep test, a parked body's
+## held frame, the damage drain -- is what the total has left over, which is the point of carrying
+## these separately: the four have to add up to `MobCrowd.profile_usec`.
+var _profiling := false
+var _tick_us := 0
+var _push_us := 0
+var _steer_us := 0
+var _step_us := 0
+var _poll_us := 0
+var _hold_us := 0
+var _drain_us := 0
+
+
 func _physics_process(delta: float) -> void:
 	if _sim == null:
 		return
 	# The F3 screen's goblin row, when it is open: this body's own frame, measured around the whole
-	# of `_frame_body`. `-1` is "not being timed", so the two clock reads are not paid for at all
-	# while nobody is looking.
+	# of `_frame_body` and split into the three phases it spends it in. `-1` is "not being timed",
+	# so the clock reads are not paid for at all while nobody is looking.
 	var stamp := -1
-	if _crowd != null and is_instance_valid(_crowd) and bool(_crowd.get("profiling")):
+	_profiling = _crowd != null and is_instance_valid(_crowd) and bool(_crowd.get("profiling"))
+	if _profiling:
 		stamp = Time.get_ticks_usec()
 	_frame_body(delta)
 	if stamp >= 0:
-		_crowd.call("note_profile", Time.get_ticks_usec() - stamp)
+			_crowd.call("note_profile", Time.get_ticks_usec() - stamp, _tick_us, _push_us,
+			_steer_us, _step_us, _poll_us, _hold_us, _drain_us)
 
 
 ## One body's physics frame: the crowd poll, the sleep test, then the decision layer and the sim.
 ## Split from `_physics_process` so the F3 screen can time it.
 func _frame_body(delta: float) -> void:
+	_tick_us = 0
+	_push_us = 0
+	_steer_us = 0
+	_step_us = 0
+	_poll_us = 0
+	_hold_us = 0
+	_drain_us = 0
+	var start := 0
+	if _profiling:
+		start = Time.get_ticks_usec()
 	# A parked body's frame is budgeted, because it was not cheap: 44 of 69 asleep was ~230 us of a
 	# 571 us body pass, ~5 us each, spent on a poll call, a distance and a cutoff read for a decision
 	# that cannot change more often than the crowd re-ranks (five times a second). So the damage
@@ -1097,6 +1124,10 @@ func _frame_body(delta: float) -> void:
 	if _asleep and _sleep_check > 0.0 and _enemy == null and _sleep_far:
 		_sleep_check -= delta
 		_sleep_hold(delta)
+		# The parked hold, which is the support probe and the drain under a body that is not
+		# thinking: the F3 `hold` column.
+		if _profiling:
+			_hold_us = Time.get_ticks_usec() - start
 		return
 	# The crowd resolves the player, its eye point and the dropped-items node ONCE for every body
 	# this frame (`MobCrowd.poll_tick`), and re-ranks its sleep budget; this body only asks it to.
@@ -1105,7 +1136,14 @@ func _frame_body(delta: float) -> void:
 	# whole crowd is parked.
 	if _crowd != null and is_instance_valid(_crowd) and _crowd.has_method("poll_tick"):
 		_crowd.call("poll_tick")
-	if _sleep_frame(delta):
+	var slept := _sleep_frame(delta)
+	# The crowd poll and the sleep test, which every awake body pays every frame whether it ticks or
+	# not: the F3 `poll` column. A body that parks HERE (the tier-two path inside `_sleep_frame`)
+	# has its own `_sleep_hold` inside this span, support probe and all.
+	if _profiling:
+		_poll_us = Time.get_ticks_usec() - start
+		start = Time.get_ticks_usec()
+	if slept:
 		return
 	# Timers move in the sim's own 20 Hz ticks, not in frames: a frame is whatever the
 	# machine renders at, and 50 ticks of "stuck" has to mean the same second wherever.
@@ -1118,9 +1156,21 @@ func _frame_body(delta: float) -> void:
 	# that was written as ticks was three times too fast. `_wish` and `_jump` persist between ticks,
 	# and `MobBody::step` queues a jump to the sim's next tick, because that tick is not the frame
 	# this decision runs on.
+	var mark := 0
+	if _profiling:
+		# The tick-count read opens the drain's own share; the drain at the end of the frame adds to
+		# the same column, because the two are the same kind of cost.
+		_drain_us = Time.get_ticks_usec() - start
+		mark = Time.get_ticks_usec()
 	if ticks > 0:
 		_advance_ticks(ticks)
+		if _profiling:
+			_tick_us = Time.get_ticks_usec() - mark
+			mark = Time.get_ticks_usec()
 		_steer()
+		if _profiling:
+			_steer_us = Time.get_ticks_usec() - mark
+			mark = Time.get_ticks_usec()
 	_sim.step(delta, _wish, _jump, false, false, _yaw, get_speed_multiplier())
 	_jump = false
 	# The sim's own interpolated position, sampled once per physics frame; `_process`
@@ -1128,6 +1178,10 @@ func _frame_body(delta: float) -> void:
 	_drawn_prev = _drawn_cur
 	_drawn_cur = _sim.get_position()
 	global_position = _drawn_cur
+	# The step's own share, with the sample that belongs to it.
+	if _profiling:
+		_step_us = Time.get_ticks_usec() - mark
+		mark = Time.get_ticks_usec()
 	# What the sim queued is a LANDING's now: a fall past `SAFE_FALL_DISTANCE` enters its queue
 	# as a Fall source like any other and is resolved against the same hurt window a blow is, so
 	# dropping a goblin off a ledge costs it half-hearts. Breath and contact damage ride the same
@@ -1135,6 +1189,9 @@ func _frame_body(delta: float) -> void:
 	var hurt: float = float(_sim.consume_damage())
 	if hurt > 0.0:
 		_take_hurt(hurt)
+	# The damage drain, in the same column as the tick-count read that opened it: the F3 `drain` box.
+	if _profiling:
+		_drain_us += Time.get_ticks_usec() - mark
 
 
 ## Drawing, which is not the clock the body moves on. Physics runs 60 times a second
@@ -1147,12 +1204,20 @@ func _frame_body(delta: float) -> void:
 func _process(_delta: float) -> void:
 	if _sim == null:
 		return
+	# The render frame's own cost, timed only while the F3 screen is up (`MobCrowd.process_usec`).
+	# A parked body pays it too: its pose is held and its two ends are equal, but the lerp and the
+	# turn still run, and that is the point of measuring it apart from the physics buckets.
+	var stamp := -1
+	if _profiling:
+		stamp = Time.get_ticks_usec()
 	global_position = _drawn_prev.lerp(_drawn_cur, Engine.get_physics_interpolation_fraction())
 	# The facing turns on the drawn frame too, not once per physics step: a body that
 	# updates its rotation at 60 Hz while its position interpolates at the display's rate
 	# reads as stepping behind its own head. `_turn` takes a delta and is frame-rate
 	# correct, so it means the same turn per second here as it would anywhere.
 	_turn(_delta)
+	if stamp >= 0 and is_instance_valid(_crowd):
+		_crowd.call("note_process", Time.get_ticks_usec() - stamp)
 
 
 ## The tick-rate half: the idle clock, the look-around and the stuck clock. Everything

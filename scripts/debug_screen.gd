@@ -142,6 +142,22 @@ var _mob_crowd: Node = null
 var _crowd_total_us := 0
 var _crowd_count := 0
 var _crowd_seeded := false
+# The bodies' own render-frame cost, diffed the same way off the crowd's clock. A clock of its own
+# and not `Crowd time`: that row is the batch's pose call and its draw, this one is the per-body
+# `_process` (the interpolation and the turn) that runs BEFORE the batch each frame. Physics is
+# 60 Hz, so at 390 fps this is paid six or seven times for every payment of the `Goblins` row.
+var _process_line := "Process time: -"
+var _process_total_us := 0
+var _process_count := 0
+var _process_seeded := false
+# The torch gather, diffed the same way and on the same clock: it walks every body each render frame
+# to discover that only the torch-carriers changed anything, so it is a render-frame row of its own.
+var _lights_line := "Lights time: -"
+var _lights_total_us := 0
+var _lights_frames := 0
+var _lights_seeded := false
+## The node that gathers them (`mob_lights.gd`), resolved lazily for the same reason the crowd is.
+var _mob_lights: Node = null
 # The physics tick's own clock -- ours, not the engine's. `TIME_PHYSICS_PROCESS` was the row here
 # and it over-reports by about 2.4x: the same tick reads 1.68 ms from the monitor and 689 us from a
 # clock around the tick's callbacks at 69 goblins, and 0.03 ms against 3 us with none. It is the same
@@ -554,6 +570,8 @@ func _refresh() -> void:
 		speed = _speed_line_for(at)
 		_update_biome(at)
 	_crowd_line = _crowd_reading()
+	_process_line = _process_reading()
+	_lights_line = _lights_reading()
 	_physics_line = "Physics time: -" if _tick_ms < 0.0 else "Physics time: %.3f ms" % _tick_ms
 	_general_body.text = "\n".join(
 		PackedStringArray([_fps_line, xyz, speed, _clock_line(), _biome_line, _mobs_line(),
@@ -564,6 +582,8 @@ func _refresh() -> void:
 		_frame_line,
 		_cpu_time_line,
 		_crowd_line,
+		_process_line,
+		_lights_line,
 		_physics_line,
 		_asleep_line(),
 		_goblin_line(),
@@ -825,6 +845,72 @@ func _crowd_reading() -> String:
 	if bodies <= 0:
 		return "Crowd time: %.3f ms" % frame_ms
 	return "Crowd time: %.3f ms (%.1f us a body)" % [frame_ms, frame_ms * 1000.0 / float(bodies)]
+
+
+## The bodies' own render-frame cost: every drawn body's `_process` (the position lerp and `_turn`),
+## summed over the render frames between two readings. Per RENDER frame, not per physics frame -- it
+## is the crowd's share of the frame the frame rate is measured on, and it is where a crowd's cost
+## that the `Goblins` row cannot see lives. Parked bodies are in it: their pose is held but their
+## lerp and turn still run.
+func _process_reading() -> String:
+	var crowd := _resolve_mob_crowd()
+	if crowd == null:
+		return "Process time: -"
+	var total_value: Variant = crowd.get("process_usec")
+	var frame_value: Variant = crowd.get("process_frames")
+	if total_value == null or frame_value == null:
+		return "Process time: -"
+	var total := int(total_value)
+	var frames := int(frame_value)
+	var elapsed_us := total - _process_total_us
+	var elapsed_frames := frames - _process_count
+	_process_total_us = total
+	_process_count = frames
+	var seeded := _process_seeded
+	_process_seeded = true
+	if not seeded or elapsed_frames <= 0 or elapsed_us < 0:
+		return "Process time: -"
+	var frame_ms := (float(elapsed_us) / 1000.0) / float(elapsed_frames)
+	var bodies := 0
+	if _resolve_batch() != null:
+		bodies = int(_batch.call("used_slots"))
+	if bodies <= 0:
+		return "Process time: %.3f ms" % frame_ms
+	return "Process time: %.3f ms (%.1f us x %d bodies)" % [
+		frame_ms, frame_ms * 1000.0 / float(bodies), bodies]
+
+
+## The torch gather's own render-frame cost: every goblin visited, both hands asked, the three
+## arrays rebuilt and compared. Per RENDER frame, like the row above it, and read off the node's own
+## cumulative clock so the two cannot disagree about what it means.
+func _lights_reading() -> String:
+	var lights := _resolve_mob_lights()
+	if lights == null:
+		return "Lights time: -"
+	var total_value: Variant = lights.get("process_usec")
+	var frame_value: Variant = lights.get("process_frames")
+	if total_value == null or frame_value == null:
+		return "Lights time: -"
+	var total := int(total_value)
+	var frames := int(frame_value)
+	var elapsed_us := total - _lights_total_us
+	var elapsed_frames := frames - _lights_frames
+	_lights_total_us = total
+	_lights_frames = frames
+	var seeded := _lights_seeded
+	_lights_seeded = true
+	if not seeded or elapsed_frames <= 0 or elapsed_us < 0:
+		return "Lights time: -"
+	return "Lights time: %.3f ms" % ((float(elapsed_us) / 1000.0) / float(elapsed_frames))
+
+
+## The node that gathers the crowd's torches, under the root beside the crowd itself.
+func _resolve_mob_lights() -> Node:
+	if _mob_lights != null and is_instance_valid(_mob_lights):
+		return _mob_lights
+	var tree := get_tree()
+	_mob_lights = tree.root.get_node_or_null("Main/MobLights") if tree != null else null
+	return _mob_lights
 
 
 ## The streaming radius in the units it is set in (`ChunkManager.render_distance`,

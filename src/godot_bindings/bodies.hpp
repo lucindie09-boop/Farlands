@@ -63,8 +63,11 @@ public:
     // orders it wrote (see `detect_packing` in bodies.cpp). With no renderer to ask -- a headless
     // run keeps no instance data -- it falls back to the per-instance setters, which are always
     // right and only slower.
+    // `batch` is the batch node's own `get_instance_id()`: it keys the array the pose writes a LOOSE
+    // part's quaternion into (see `crowd_frame`), so the draw composes from it rather than from a
+    // node that is no longer in the tree. 0 is a caller that poses its nodes itself.
     static int64_t draw_crowd(const godot::Array& parts, const godot::Array& nodes,
-                              const godot::Array& models);
+                              const godot::Array& models, int64_t batch);
 
     // The pose tables one rig's bodies share: a clip sampled at `samples` points of its cycle, as
     // four floats a part a sample.
@@ -112,7 +115,7 @@ public:
     static int64_t crowd_frame(const godot::String& rig, const godot::Array& nodes,
                                const godot::Array& models, const godot::Array& owners,
                                const godot::Array& hands, godot::Object* chunks,
-                               const godot::Dictionary& options);
+                               const godot::Dictionary& options, int64_t batch);
 
     // The crowd's pose, composed natively: for each body, `slerp(rest, run, swing) * idle_delta`
     // per part, written onto that part's NODE -- so anything that reads a body's bones (every anim

@@ -73,7 +73,14 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   sits beside `CPU time` and is the crowd's own body pass — the batch's pose call and its draw,
   timed in `body_batch.gd` and diffed here the same way (it is the one number that separates a
   crowd's per-mob cost into its body and the mobs' own AI; the row carries the bodies it drew, so
-  it reads as `2.130 ms (21.3 us a body)`). `Physics time`
+  it reads as `2.130 ms (21.3 us a body)`). `Process time` is the row under it and is the OTHER
+  half of a render frame: every drawn body's own `_process` -- the position interpolation and
+  `_turn` -- summed over the render frames between two readings, so it reads as
+  `0.141 ms (1.4 us x 100 bodies)`. Parked bodies are in it, because a held pose still runs the lerp
+  and the turn. It is a render-frame row, not a physics one: with vsync off and physics at 60 Hz, a
+  frame at 390 fps pays it six or seven times for every payment of `Goblins`. `Lights time` is the
+  torch gather (`mob_lights.gd`), also per render frame: it walks every goblin and asks both hands
+  for an item id to discover that only the torch-carriers changed anything. `Physics time`
   is the engine's own `TIME_PHYSICS_PROCESS` monitor, which is the half of a crowd's cost the
   batch's clock cannot see (a goblin steps its sim and writes its position in
   `_physics_process`, not in the batch). It is OUR clock, not the engine's. `TIME_PHYSICS_PROCESS`

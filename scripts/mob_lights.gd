@@ -38,12 +38,15 @@ const GATHER_PRIORITY := -10
 ## Where a hand's item id and its drawn position are read: the FIELD `goblin.gd` publishes, the
 ## getter for a host that publishes only that, and the position method (the DRAWN item, which
 ## moves with the arm's swing).
-const HAND_FIELD_MAIN := "main_hand_item"
-const HAND_FIELD_OFF := "offhand_item"
-const GETTER_MAIN := "get_main_hand_item"
-const GETTER_OFF := "get_offhand_item"
-const AT_MAIN := "get_main_hand_position"
-const AT_OFF := "get_offhand_position"
+## StringNames, not Strings: every one of these is passed to `get`, `has_method` or `call` a
+## hundred times a frame (twice a body), and a String argument is converted to a StringName at each
+## of those borders -- the trap `SLEEP_CUTOFF_KEY` was for in `goblin.gd` (docs/mob-plan.md item 32).
+const HAND_FIELD_MAIN := &"main_hand_item"
+const HAND_FIELD_OFF := &"offhand_item"
+const GETTER_MAIN := &"get_main_hand_item"
+const GETTER_OFF := &"get_offhand_item"
+const AT_MAIN := &"get_main_hand_position"
+const AT_OFF := &"get_offhand_position"
 
 var _chunk_manager: Node = null
 ## What was pushed last, so the empty set is pushed ONCE and then left alone. The lights
@@ -54,6 +57,18 @@ var _pushed := false
 ## The crowd as the last rebuild found it (see _rebuild_bodies).
 var _bodies: Array[Node3D] = []
 var _bodies_valid := false
+## The F3 row's clock, in the shape `MobCrowd.process_usec` and `BodyBatch.get_crowd_clock` use:
+## cumulative microseconds and the frames they cover, so a reader diffs two readings and divides.
+## Always on, unlike the crowd's buckets: two clock reads a frame is a tenth of a microsecond, and
+## the row exists to price a pass that visits every body to discover that only a quarter of them can
+## ever carry a torch.
+var process_usec := 0
+var process_frames := 0
+## The gather's own scratch, kept between frames rather than allocated each one: three arrays a
+## frame at 480 fps is 1,440 allocations a second for lists that hold at most four entries.
+var _positions := PackedVector3Array()
+var _ids := PackedInt32Array()
+var _away := PackedFloat32Array()
 
 
 func _ready() -> void:
@@ -97,7 +112,15 @@ func _rebuild_bodies() -> void:
 	_bodies_valid = true
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	var started := Time.get_ticks_usec()
+	_process_lights(delta)
+	process_usec += Time.get_ticks_usec() - started
+	process_frames += 1
+
+
+## The gather itself, split out so the row above can time it whole (`mob_lights.process_usec`).
+func _process_lights(_delta: float) -> void:
 	if _chunk_manager == null or not _chunk_manager.has_method("set_entity_lights"):
 		return
 	var camera := get_viewport().get_camera_3d()
@@ -105,73 +128,73 @@ func _process(_delta: float) -> void:
 		return
 	if not _bodies_valid:
 		_rebuild_bodies()
-	# Nearest first, at most MAX_ENTITY_LIGHTS, held in three parallel arrays: the list used to be
-	# a Dictionary per lit hand plus `sort_custom` over the lot, which is an allocation and a
-	# GDScript call per comparison for a handful of torches.
-	var positions := PackedVector3Array()
-	var ids := PackedInt32Array()
-	var away := PackedFloat32Array()
+	# Nearest first, at most MAX_ENTITY_LIGHTS, held in three parallel arrays that are reused every
+	# frame: the list used to be a Dictionary per lit hand plus `sort_custom` over the lot, which is
+	# an allocation and a GDScript call per comparison for a handful of torches.
+	var positions := _positions
+	var ids := _ids
+	var away := _away
+	positions.clear()
+	ids.clear()
+	away.clear()
 	for node in _bodies:
 		if not is_instance_valid(node):
 			# Freed without a signal we saw (a queue_free during a teardown): rebuild next frame.
 			_bodies_valid = false
 			break
 		# BOTH hands, and the main one first only because it is the rarer light: one goblin
-		# contributing two is legal, and the cap trims the whole list nearest-first.
-		_gather_hand(node, HAND_FIELD_MAIN, AT_MAIN, camera, positions, ids, away)
-		_gather_hand(node, HAND_FIELD_OFF, AT_OFF, camera, positions, ids, away)
+		# contributing two is legal, and the cap trims the whole list nearest-first. This was a
+		# `_gather_hand` call per hand per body -- two hundred script calls a frame at a crowd of a
+		# hundred -- so the body of that function is here, run twice per body rather than called.
+		for hand in 2:
+			var field: StringName = HAND_FIELD_MAIN if hand == 0 else HAND_FIELD_OFF
+			var at_method: StringName = AT_MAIN if hand == 0 else AT_OFF
+			# The item is read as a FIELD when the body publishes one (`goblin.gd`'s
+			# `main_hand_item` / `offhand_item`) and through the getter otherwise: `has_method`
+			# answers the same question for every body every frame, which at a crowd is a few
+			# hundred name lookups a frame for two ints.
+			var value: Variant = node.get(field)
+			if value == null:
+				# A host with no such field (a stub, or a model under another body): the getter.
+				var getter: StringName = GETTER_MAIN if hand == 0 else GETTER_OFF
+				if not node.has_method(getter):
+					continue
+				value = node.call(getter)
+			var id := int(value)
+			if id <= 0:
+				continue
+			if not node.has_method(at_method):
+				continue
+			# The DRAWN item, not the goblin's feet: the arm's swing carries the light with it, and
+			# an inspected item's light is in the raised hand rather than at its side.
+			var at: Vector3 = node.call(at_method)
+			# Whether the light can be SEEN, not how far the camera is from it. The old test was a
+			# distance from the camera, and that is what made a torch go out five blocks away: the
+			# third-person camera sits four or five blocks behind the player, so a goblin five blocks
+			# ahead of him was ten from the camera and dropped -- while its 16-block disc was lighting
+			# the ground in the middle of the screen. A light's disc is visible from any distance, so
+			# the test is the disc against the frustum.
+			if not _light_on_screen(camera, at):
+				continue
+			var gap := at.distance_to(camera.global_position)
+			if away.size() >= MAX_ENTITY_LIGHTS and gap >= away[away.size() - 1]:
+				continue
+			var at_index := away.size()
+			while at_index > 0 and away[at_index - 1] > gap:
+				at_index -= 1
+			away.insert(at_index, gap)
+			positions.insert(at_index, at)
+			ids.insert(at_index, id)
+			if away.size() > MAX_ENTITY_LIGHTS:
+				away.resize(MAX_ENTITY_LIGHTS)
+				positions.resize(MAX_ENTITY_LIGHTS)
+				ids.resize(MAX_ENTITY_LIGHTS)
 	if _pushed and positions == _last_positions and ids == _last_ids:
 		return
 	_pushed = true
 	_last_positions = positions
 	_last_ids = ids
 	_chunk_manager.call("set_entity_lights", positions, ids)
-
-
-## One hand's light, if that hand holds a lit thing and the thing can be seen.
-##
-## The item is read as a FIELD when the body publishes one (`goblin.gd`'s `main_hand_item` /
-## `offhand_item`) and through the getter otherwise: `has_method` answers the same question for
-## every body every frame, which at a crowd is a few hundred name lookups a frame for two ints.
-## The position stays a method -- it is the DRAWN item, which only a lit hand needs.
-func _gather_hand(node: Node3D, field: String, at_method: String, camera: Camera3D,
-		positions: PackedVector3Array, ids: PackedInt32Array, away: PackedFloat32Array) -> void:
-	var value: Variant = node.get(field)
-	if value == null:
-		# A host with no such field (a stub, or a model under another body): the getter, if any.
-		var getter := GETTER_MAIN if field == HAND_FIELD_MAIN else GETTER_OFF
-		if not node.has_method(getter):
-			return
-		value = node.call(getter)
-	var id := int(value)
-	if id <= 0:
-		return
-	if not node.has_method(at_method):
-		return
-	# The DRAWN item, not the goblin's feet: the arm's swing carries the light with it, and an
-	# inspected item's light is in the raised hand rather than at its side.
-	var at: Vector3 = node.call(at_method)
-	# Whether the light can be SEEN, not how far the camera is from it. The old test was a
-	# distance from the camera, and that is what made a torch go out five blocks away: the
-	# third-person camera sits four or five blocks behind the player, so a goblin five blocks
-	# ahead of him was ten from the camera and dropped -- while its 16-block disc was lighting
-	# the ground in the middle of the screen. A light's disc is visible from any distance, so
-	# the test is the disc against the frustum.
-	if not _light_on_screen(camera, at):
-		return
-	var gap := at.distance_to(camera.global_position)
-	if away.size() >= MAX_ENTITY_LIGHTS and gap >= away[away.size() - 1]:
-		return
-	var at_index := away.size()
-	while at_index > 0 and away[at_index - 1] > gap:
-		at_index -= 1
-	away.insert(at_index, gap)
-	positions.insert(at_index, at)
-	ids.insert(at_index, id)
-	if away.size() > MAX_ENTITY_LIGHTS:
-		away.resize(MAX_ENTITY_LIGHTS)
-		positions.resize(MAX_ENTITY_LIGHTS)
-		ids.resize(MAX_ENTITY_LIGHTS)
 
 
 ## True when any part of the light's sphere is inside the camera's frustum: the centre, or

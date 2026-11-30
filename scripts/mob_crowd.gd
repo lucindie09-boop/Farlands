@@ -102,6 +102,28 @@ func note_profile(usec: int, tick_us: int = 0, push_us: int = 0, steer_us: int =
 	_profile_poll_sum += poll_us
 	_profile_hold_sum += hold_us
 	_profile_drain_sum += drain_us
+
+
+## The bodies' own RENDER frame, in the same shape as `BodyBatch.get_crowd_clock`: cumulative and
+## counted, so a reader diffs two readings and divides by the frames between them. `_process` runs
+## once per render frame for every drawn body, parked ones included -- a parked body's pose is held
+## and its interpolation ends are equal, but the lerp and the turn still run -- so this is the half of
+## a crowd's cost the physics buckets cannot see. Physics is 60 Hz with vsync off, so at 390 fps a
+## render frame pays this six or seven times for every one time it pays the `Goblins` row.
+var process_usec := 0
+var process_frames := 0
+var _process_frame := -1
+
+
+## One body's `_process`, in microseconds, and the render frame it was on. The frame is
+## `Engine.get_process_frames()`, not the physics frame: this clock is diffed against the frames the
+## batch's own `_process` (and the frame rate) are counted in.
+func note_process(usec: int) -> void:
+	process_usec += usec
+	var frame := Engine.get_process_frames()
+	if frame != _process_frame:
+		_process_frame = frame
+		process_frames += 1
 ## The frame the wake slots were last handed out on, and how many of them it used.
 var _wake_frame := -1
 var _wake_used := 0

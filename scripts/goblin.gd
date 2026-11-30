@@ -1280,9 +1280,13 @@ func _body_step(delta: float, start: int) -> void:
 	# as a Fall source like any other and is resolved against the same hurt window a blow is, so
 	# dropping a goblin off a ledge costs it half-hearts. Breath and contact damage ride the same
 	# queue, which is why this is the drain rather than a fall-only counter.
-	var hurt: float = float(_sim.consume_damage())
-	if hurt > 0.0:
-		_take_hurt(hurt)
+	# The native policy drains EVERY body's damage before any body runs, so the queue is already
+	# empty here; this drain is the old path's. Draining twice would silently eat a hit that landed
+	# between the two.
+	if not _native_sleep():
+		var hurt: float = float(_sim.consume_damage())
+		if hurt > 0.0:
+			_take_hurt(hurt)
 	# The damage drain, in the same column as the tick-count read that opened it: the F3 `drain` box.
 	if _profiling:
 		_drain_us += Time.get_ticks_usec() - mark

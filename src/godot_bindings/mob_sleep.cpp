@@ -86,6 +86,10 @@ int64_t MobSleep::register_body(const Ref<MobBody>& sim, int64_t owner_id) {
     }
     // A slot reused by a spawn starts clean: nothing of the body that had it before carries over.
     policy_[static_cast<size_t>(slot)] = SleepSlot{};
+    // Staggered, spread by slot: a crowd that parks on one frame would otherwise probe the ground
+    // on one frame every `support_every` and stay in step for the whole session.
+    const float step = knobs_.support_every / 8.0f;
+    policy_[static_cast<size_t>(slot)].support = step * static_cast<float>(slot % 8);
     return slot;
 }
 
@@ -201,6 +205,9 @@ PackedInt32Array MobSleep::run(float delta, const Vector3& player, bool has_play
             events.push_back(i * 4 + 3);
             hurt_.push_back(hurt);
         }
+        // The arrays are PARALLEL: every event gets a hurt entry, zero for the ones that are not
+        // hurts. Pushing only for hurt events made `hurts[i]` read another slot's amount, or run
+        // off the end into a 0.0 that silently dropped the hit.
         if (results[index].change == SleepChange::kPark) {
             if (results[index].cancel_velocity) {
                 // `push` adds, so the negative is the exact inverse: a parked body starts at rest
@@ -209,8 +216,10 @@ PackedInt32Array MobSleep::run(float delta, const Vector3& player, bool has_play
                 if (resting != Vector3(0.0f, 0.0f, 0.0f)) entry.sim->push(-resting);
             }
             events.push_back(i * 4 + 1);
+            hurt_.push_back(0.0f);
         } else if (results[index].change == SleepChange::kWake) {
             events.push_back(i * 4 + 2);
+            hurt_.push_back(0.0f);
         }
         if (policy_[index].asleep) parked += 1;
     }

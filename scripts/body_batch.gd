@@ -201,6 +201,7 @@ func _process(delta: float) -> void:
 	# costs this batch, and nothing outside can measure it -- the F3 screen reads this to price the
 	# body pass against the goblins' own AI, which is the split that decides what to optimise.
 	var started_us := Time.get_ticks_usec()
+	var pose_started := started_us
 	# Pose first: the draw reads each part's world transform, and the pose is what puts it there.
 	if not _pose_rig.is_empty():
 		if _frame_native and not _pose_options.is_empty():
@@ -215,8 +216,12 @@ func _process(delta: float) -> void:
 			Bodies.pose_crowd(_pose_rig, _slot_nodes, _slot_model)
 	# The id is the key the pose wrote a loose part's quaternion under: the draw composes from that
 	# array rather than from a node that is no longer in the tree.
+	var draw_started := Time.get_ticks_usec()
+	_pose_us += draw_started - pose_started
 	Bodies.draw_crowd(_draw, _slot_nodes, _slot_model, get_instance_id())
-	_crowd_us += Time.get_ticks_usec() - started_us
+	var now_us := Time.get_ticks_usec()
+	_draw_us += now_us - draw_started
+	_crowd_us += now_us - started_us
 	_crowd_frames += 1
 
 
@@ -224,8 +229,17 @@ func _process(delta: float) -> void:
 ## reader diffs two readings and divides by the frames between them. `total_us` is the pose call
 ## and the draw together -- the body pass -- over `count` frames that had bodies in them, so a
 ## frame with an empty crowd is not averaged in as a frame that cost nothing.
+var _pose_us := 0
+var _draw_us := 0
+var _parked_slots := 0
+
+
 func get_crowd_clock() -> Dictionary:
-	return {"total_us": _crowd_us, "count": _crowd_frames}
+	# The two halves apart as well as together: the pose call (an ease, a light, two clocks and the
+	# part quaternions) and the draw (the per-part packing and upload) are different costs, and the
+	# row that sums them cannot say which one the crowd is paying for.
+	return {"total_us": _crowd_us, "count": _crowd_frames,
+		"pose_us": _pose_us, "draw_us": _draw_us, "parked": _parked_slots}
 
 
 ## A body leaving: its slot goes back, and nothing is drawn where it was.

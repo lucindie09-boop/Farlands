@@ -231,7 +231,6 @@ func _process(delta: float) -> void:
 ## frame with an empty crowd is not averaged in as a frame that cost nothing.
 var _pose_us := 0
 var _draw_us := 0
-var _parked_slots := 0
 
 
 func get_crowd_clock() -> Dictionary:
@@ -239,7 +238,7 @@ func get_crowd_clock() -> Dictionary:
 	# part quaternions) and the draw (the per-part packing and upload) are different costs, and the
 	# row that sums them cannot say which one the crowd is paying for.
 	return {"total_us": _crowd_us, "count": _crowd_frames,
-		"pose_us": _pose_us, "draw_us": _draw_us, "parked": _parked_slots}
+		"pose_us": _pose_us, "draw_us": _draw_us}
 
 
 ## A body leaving: its slot goes back, and nothing is drawn where it was.

@@ -140,6 +140,10 @@ var _crowd_line := "Crowd time: -"
 ## The crowd node, for the sleep policy's own count (`mob_crowd.gd`'s `asleep_count`).
 var _mob_crowd: Node = null
 var _crowd_total_us := 0
+## The two halves of the crowd's frame, diffed the same way as the total: the pose call and the
+## draw are different costs and a row that only sums them cannot say which one to optimise.
+var _crowd_pose_us := 0
+var _crowd_draw_us := 0
 var _crowd_count := 0
 var _crowd_seeded := false
 # The bodies' own render-frame cost, diffed the same way off the crowd's clock. A clock of its own
@@ -660,6 +664,8 @@ func _sample_frame_costs() -> void:
 		return
 	var clock: Dictionary = _chunk_manager.call("get_process_clock")
 	var total_us := int(clock.get("total_us", 0))
+	var pose_total := int(clock.get("pose_us", 0))
+	var draw_total := int(clock.get("draw_us", 0))
 	var count := int(clock.get("count", 0))
 	var frames := count - _cpu_count
 	var elapsed_us := total_us - _cpu_total_us
@@ -841,10 +847,16 @@ func _crowd_reading() -> String:
 		return "Crowd time: -"
 	var clock: Dictionary = _batch.call("get_crowd_clock")
 	var total_us := int(clock.get("total_us", 0))
+	var pose_total := int(clock.get("pose_us", 0))
+	var draw_total := int(clock.get("draw_us", 0))
 	var count := int(clock.get("count", 0))
 	var frames := count - _crowd_count
 	var elapsed_us := total_us - _crowd_total_us
+	var elapsed_pose := pose_total - _crowd_pose_us
+	var elapsed_draw := draw_total - _crowd_draw_us
 	_crowd_total_us = total_us
+	_crowd_pose_us = pose_total
+	_crowd_draw_us = draw_total
 	_crowd_count = count
 	var seeded := _crowd_seeded
 	_crowd_seeded = true
@@ -852,9 +864,12 @@ func _crowd_reading() -> String:
 		return "Crowd time: -"
 	var frame_ms := (float(elapsed_us) / 1000.0) / float(frames)
 	var bodies := int(_batch.call("used_slots"))
+	var pose_ms := maxf(float(elapsed_pose), 0.0) / 1000.0 / float(frames)
+	var draw_ms := maxf(float(elapsed_draw), 0.0) / 1000.0 / float(frames)
 	if bodies <= 0:
-		return "Crowd time: %.3f ms" % frame_ms
-	return "Crowd time: %.3f ms (%.1f us a body)" % [frame_ms, frame_ms * 1000.0 / float(bodies)]
+		return "Crowd time: %.3f ms (pose %.3f / draw %.3f)" % [frame_ms, pose_ms, draw_ms]
+	return "Crowd time: %.3f ms (pose %.3f / draw %.3f, %.1f us a body)" % [
+		frame_ms, pose_ms, draw_ms, frame_ms * 1000.0 / float(bodies)]
 
 
 ## The bodies' own render-frame cost: every drawn body's `_process` (the position lerp and `_turn`),

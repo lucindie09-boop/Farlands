@@ -547,15 +547,23 @@ func _push_batch_hands() -> void:
 
 
 ## How often a batched body's PART quaternions are written, in seconds: 0 is every frame, which is
-## what a body did before the rate existed. It is 30 Hz because that is the rate being tried on the
-## real game -- it is half a body's frame -- and the limbs hold their pose between writes, which is
-## visible in a close-up and not at crowd distance. `FARLANDS_POSE_SECONDS` measures another rate
-## without a rebuild, and `FARLANDS_POSE_SECONDS=0` puts the every-frame writes back.
-const POSE_SECONDS := 1.0 / 30.0
+## what a body did before the rate existed. It is 150 Hz -- a write every three or four frames at
+## five hundred-odd fps, some 130 a second -- because 30 Hz (what 70f437f shipped, half a body's
+## frame) holds a limb still for eight frames and then moves it a 33 ms step: a crowd makes that
+## easier to notice, it does not cause it.
+##
+## This number also sets the HEAVY PASS's rate, and the pass owns the NECK: the neck is written as
+## it is solved, not on the per-part clock the limbs use, so it used to move every frame and then
+## moved at `body_seconds` once that existed. A head tracking a moving target jumped 3.4 degrees a
+## write at 30 Hz, 1.1 at 150, and 0.3 with every-frame writes -- which is the whole of the head
+## reading worse since the stagger. `FARLANDS_POSE_SECONDS` measures another rate without a
+## rebuild, `FARLANDS_POSE_SECONDS=0` puts the every-frame writes back, and `FARLANDS_BODY_SECONDS`
+## moves the whole pass (head included) the same way; both must be unset to see this constant.
+const POSE_SECONDS := 1.0 / 150.0
 
 
 ## How often the crowd's heavy per-body pass runs (`Bodies.crowd_frame`'s `body_seconds`): the same
-## 30 Hz as the limbs, staggered per slot. `FARLANDS_BODY_SECONDS=0` restores every-frame, so one
+## 150 Hz as the limbs, staggered per slot. `FARLANDS_BODY_SECONDS=0` restores every-frame, so one
 ## build can be A/B'd against itself.
 func _body_seconds() -> float:
 	var override := OS.get_environment("FARLANDS_BODY_SECONDS")

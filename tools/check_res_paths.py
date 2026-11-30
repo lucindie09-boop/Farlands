@@ -125,6 +125,11 @@ def check(root):
             rel = rel.rstrip(".,")
             if not rel or DYNAMIC & set(rel) or rel.startswith(".godot/"):
                 return
+            # A directory no checkout has -- `bin` is the build's, `.freebuff` is the agent's --
+            # is neither a case drift nor a missing source file: SKIP_DIRS already says so for
+            # the scan, and the same list is the answer for a literal that names one.
+            if rel.split("/")[0] in SKIP_DIRS:
+                return
             literals += 1
             status, stored = resolve(base, rel)
             if status == "ok":

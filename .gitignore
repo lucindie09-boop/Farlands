@@ -17,6 +17,10 @@ config.log
 *.exe
 ~*.dll
 
+# `*.obj` above is a compiler object; a MODEL's `.obj` is an asset this project loads (boot_scene,
+# goblin_spawn), so the ones under assets/models stay.
+!assets/models/*.obj
+
 # Build output directories
 bin/
 build/

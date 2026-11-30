@@ -2107,6 +2107,13 @@ func _run_session() -> void:
 	var clock0: Dictionary = {}
 	if batch != null and batch.has_method("get_crowd_clock"):
 		clock0 = batch.call("get_crowd_clock")
+	# WALL CLOCK, per rendered frame: the gap between one `process_frame` and the next. This is the
+	# only frame-time number here that is not an engine monitor, and the docs' own measurements say
+	# `TIME_PROCESS` and `TIME_PHYSICS_PROCESS` over-report (1.68 ms from the monitor against 689 us
+	# from a clock around the same tick), so a delta between two runs is taken from this one.
+	var wall_sum := 0.0
+	var wall_worst := 0.0
+	var prev_us := Time.get_ticks_usec()
 	var process_sum := 0.0
 	var physics_sum := 0.0
 	var crowd_sum := 0.0
@@ -2129,6 +2136,11 @@ func _run_session() -> void:
 		physics_sum += q
 		worst = maxf(worst, p + q)
 		draws = maxi(draws, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+		var now_us := Time.get_ticks_usec()
+		var wall := float(now_us - prev_us) / 1000.0
+		prev_us = now_us
+		wall_sum += wall
+		wall_worst = maxf(wall_worst, wall)
 		# `profile_usec` is a PHYSICS frame's total, so it is summed once per physics frame and not
 		# once per rendered one -- a render frame that ran no physics step would otherwise count the
 		# previous step's crowd again.
@@ -2170,7 +2182,9 @@ func _run_session() -> void:
 			physics_sum / maxf(float(frames), 1.0), crowd_us]
 		+ "share_of_physics=%.0f%% body_us=%.0f fps=%d worst_ms=%.2f draws=%d frames=%d phys_frames=%d"
 		% [100.0 * crowd_us / maxf(mean_physics_us, 1.0), body_us,
-			Engine.get_frames_per_second(), worst, draws, frames, phys_frames])
+			Engine.get_frames_per_second(), worst, draws, frames, phys_frames]
+		+ " wall_ms=%.2f wall_worst_ms=%.2f"
+		% [wall_sum / maxf(float(frames), 1.0), wall_worst])
 	for body in bodies:
 		if is_instance_valid(body):
 			body.queue_free()

@@ -464,6 +464,10 @@ const TICK_RATE := 20.0
 ## `_process` with that frame's delta, so the goblin's body turns at the speed and the
 ## smoothness of the player's: at 0.18 the head was arriving and the body still on its way.
 const TURN_EASE := 0.3
+## How close to its target the body's yaw has to be for a parked body to stop taking render frames
+## (`_process`). The ease is asymptotic and never exactly reaches the target, so this is the
+## "finished the turn" threshold -- a tenth of a degree inside the smallest angle anything reads.
+const TURN_SETTLED := 0.001
 ## What a standing goblin looks at, and how often: a roll, 1 in 120 a tick, which is a
 ## glance about every 6 s, to a point within LOOK_RANGE of it and mostly BELOW its eyes
 ## (LOOK_DOWN_LO..LOOK_UP_HI), which is the tilt that reads as an animal scanning the
@@ -1055,6 +1059,10 @@ func _set_asleep(on: bool) -> void:
 	if on == _asleep:
 		return
 	_asleep = on
+	if not on:
+		# A parked body may have stopped taking render frames (`_process`): waking is where it starts
+		# again, before anything else in this call can need a drawn frame.
+		set_process(true)
 	if on:
 		# A stare does not survive going to sleep. A parked body runs no ticks, so a look it was
 		# holding when it parked is held for the whole sleep -- twenty seconds frozen on one spot --
@@ -1218,6 +1226,12 @@ func _process(_delta: float) -> void:
 	_turn(_delta)
 	if stamp >= 0 and is_instance_valid(_crowd):
 		_crowd.call("note_process", Time.get_ticks_usec() - stamp)
+	# A parked body has nothing to draw: its pose is held and its two interpolation ends are equal.
+	# Once the turn it parked in has finished, it stops taking a render frame at all -- seventy of a
+	# hundred bodies were paying a lerp, a `pow`, a `lerp_angle` and a rotation write every frame to
+	# show the same thing. `_set_asleep` starts it again on any wake.
+	if _asleep and absf(wrapf(_yaw - _yaw_target, -PI, PI)) < TURN_SETTLED:
+		set_process(false)
 
 
 ## The tick-rate half: the idle clock, the look-around and the stuck clock. Everything

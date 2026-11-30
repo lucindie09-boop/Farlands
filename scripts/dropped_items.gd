@@ -191,6 +191,12 @@ const LIGHT_EASE_TIME := 0.15
 
 # One entry per item: the mesh, the body's own geometry, and its state.
 var _items: Array = []
+## Every pile's own id, handed out once at spawn and kept across a merge. A
+## goblin's loot errand holds this rather than a point: the pile is a moving body,
+## and a snapshot of where it was is where it no longer is a moment later. `take_one`
+## can also name the id, so an errand that chose one pile takes that pile rather
+## than whichever one happens to be nearest when it arrives.
+var _next_item_id := 1
 # Items already collected whose nodes are playing the flight to the chest. They are
 # NOT in _items: the solver, the pair pass, the merge pass and the pickup walk only
 # ever see what is still on the ground.
@@ -311,6 +317,7 @@ func _add(block_id: int, count: int, from: Vector3, vel: Vector3, spin: Vector3)
 	var points := _body_points(boxes, centre)
 	var node := Node3D.new()
 	node.name = "Drop"
+	node.add_to_group("dropped_item")
 	var mesh_instance := MeshInstance3D.new()
 	mesh_instance.mesh = _mesh_of(block_id, tex)
 	mesh_instance.material_override = _material_of(block_id, tex)
@@ -327,7 +334,10 @@ func _add(block_id: int, count: int, from: Vector3, vel: Vector3, spin: Vector3)
 	node.add_child(mesh_instance)
 	add_child(node)
 
+	var item_id := _next_item_id
+	_next_item_id += 1
 	_items.append({
+		"id": item_id,
 		"block_id": block_id,
 		"count": count,
 		"node": node,
@@ -1077,6 +1087,7 @@ func get_items() -> Array:
 	var out := []
 	for item in _items:
 		out.append({
+			"id": item["id"],
 			"block_id": item["block_id"],
 			"count": item["count"],
 			"position": item["position"],
@@ -1110,19 +1121,44 @@ func nearest_item(at: Vector3, radius: float, max_dy: float) -> Dictionary:
 		return {}
 	var found: Dictionary = _items[index]
 	return {
+		"id": found["id"],
 		"block_id": found["block_id"],
 		"count": found["count"],
 		"position": found["position"],
 	}
 
 
+## Where one named pile is right now, or `{}` when that pile is gone. This is the
+## live half of a mob's errand: the id was chosen once (`nearest_item`), and the
+## position is asked again every tick because the body rolls, slides and falls
+## after the choice. A merge keeps the survivor's id and retires the joining one,
+## so an errand following the latter sees exactly what happened rather than a point
+## where a pile used to be.
+func item_position(id: int) -> Dictionary:
+	if id <= 0:
+		return {}
+	for item in _items:
+		if int(item["id"]) == id:
+			return {
+				"id": item["id"],
+				"block_id": item["block_id"],
+				"count": item["count"],
+				"position": item["position"],
+			}
+	return {}
+
+
 ## Which pile `nearest_item` would answer, or -1. One loop, two callers: `take_one` has to
 ## find the same pile the search just picked, and a second loop could disagree with it.
-func _nearest_index(at: Vector3, radius: float, max_dy: float) -> int:
+## `only_id` narrows the answer to one named pile, which is how an errand keeps its
+## chosen pile from being swapped for a nearer one during the walk.
+func _nearest_index(at: Vector3, radius: float, max_dy: float, only_id := 0) -> int:
 	var best := -1
 	var best_flat := INF
 	for i in _items.size():
 		var item: Dictionary = _items[i]
+		if only_id > 0 and int(item["id"]) != only_id:
+			continue
 		if float(item["age"]) < PICKUP_DELAY:
 			continue
 		var p: Vector3 = item["position"]
@@ -1153,15 +1189,16 @@ func _in_liquid(at: Vector3) -> bool:
 
 
 ## Take exactly ONE item out of the nearest pile `nearest_item` would answer, and hand back
-## what was taken.
+## what was taken. `only_id` names one pile to take from instead -- the one the errand
+## chose -- so a nearer pile that appeared during the walk is not taken by mistake.
 ##
 ## A pile holding more than one keeps its place at the smaller count, its body rebuilt to
 ## that size (`_set_count`); the last item of a pile takes the pile out of the world through
 ## `_remove`. Nothing is collected: there is no flight to a hand, no inventory and no
 ## `can_add_block`/`give_block` -- the asker is a MOB's hand (scripts/goblin.gd), and the
 ## player's own path through `_try_pickup` and `_begin_collect` is untouched.
-func take_one(at: Vector3, radius: float, max_dy: float) -> Dictionary:
-	var index := _nearest_index(at, radius, max_dy)
+func take_one(at: Vector3, radius: float, max_dy: float, only_id := 0) -> Dictionary:
+	var index := _nearest_index(at, radius, max_dy, only_id)
 	if index < 0:
 		return {}
 	var item: Dictionary = _items[index]

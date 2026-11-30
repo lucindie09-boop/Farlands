@@ -29,7 +29,8 @@ const NAV_TRACE := preload("res://scripts/nav_trace.gd")
 
 ## The probe's own copies of the numbers it drives to, read from the body where it can:
 ## these are the fallbacks for a body that does not answer them.
-const LOOT_SCAN_TICKS := 10
+const LOOT_SCAN_TICKS := 5
+const LOOT_REPATH_TICKS := 10
 const LOOT_INSPECT_TICKS := 60
 const LOOT_ERRAND_TICKS := 200
 const LOOT_NEAR_MISS_TICKS := 20
@@ -95,11 +96,14 @@ const DROPPED_SCRIPT := """extends Node3D
 var piles := []
 var spawned := []
 var takes := 0
-func nearest_item(at: Vector3, radius: float, max_dy: float) -> Dictionary:
+var next_id := 1
+func nearest_item(at: Vector3, radius: float, max_dy: float, only_id := 0) -> Dictionary:
 \tvar best := -1
 \tvar best_flat := INF
 \tfor i in piles.size():
 \t\tvar p: Dictionary = piles[i]
+\t\tif only_id > 0 and int(p.get("id", 0)) != only_id:
+\t\t\tcontinue
 \t\tif bool(p["liquid"]) or float(p["age"]) < 0.6:
 \t\t\tcontinue
 \t\tvar pos: Vector3 = p["position"]
@@ -113,16 +117,22 @@ func nearest_item(at: Vector3, radius: float, max_dy: float) -> Dictionary:
 \tif best < 0:
 \t\treturn {}
 \tvar found: Dictionary = piles[best]
-\treturn {"block_id": int(found["block_id"]), "count": int(found["count"]),
-\t\t"position": found["position"]}
-func take_one(at: Vector3, radius: float, max_dy: float) -> Dictionary:
-\tvar found := nearest_item(at, radius, max_dy)
+\treturn {"id": int(found["id"]), "block_id": int(found["block_id"]),
+\t\t"count": int(found["count"]), "position": found["position"]}
+func item_position(id: int) -> Dictionary:
+\tfor p in piles:
+\t\tif int(p.get("id", 0)) == id:
+\t\t\treturn {"id": id, "block_id": int(p["block_id"]),
+\t\t\t\t"count": int(p["count"]), "position": p["position"]}
+\treturn {}
+func take_one(at: Vector3, radius: float, max_dy: float, only_id := 0) -> Dictionary:
+\tvar found := nearest_item(at, radius, max_dy, only_id)
 \tif found.is_empty():
 \t\treturn {}
 \ttakes += 1
 \tfor i in piles.size():
 \t\tvar p: Dictionary = piles[i]
-\t\tif int(p["block_id"]) == int(found["block_id"]) and p["position"] == found["position"]:
+\t\tif int(p["id"]) == int(found["id"]):
 \t\t\tif int(p["count"]) > 1:
 \t\t\t\tp["count"] = int(p["count"]) - 1
 \t\t\telse:
@@ -211,7 +221,9 @@ func _place(dropped: Node, block_id: int, count: int, at: Vector3) -> Dictionary
 
 ## One pile, in the fake node's own list.
 func _put(id: int, at: Vector3, count := 1, liquid := false) -> void:
-	_fake.set("piles", [{"block_id": id, "count": count, "position": at,
+	var pile_id := int(_fake.get("next_id"))
+	_fake.set("next_id", pile_id + 1)
+	_fake.set("piles", [{"id": pile_id, "block_id": id, "count": count, "position": at,
 		"age": 1.0, "liquid": liquid}])
 
 
@@ -306,14 +318,26 @@ func _run() -> void:
 		_fail("nearest_item answered %s, not the pile of three beside the feet" % str(found))
 	if (found.get("position", Vector3.ZERO) as Vector3).y > _feet.y + LOOT_LEVEL:
 		_fail("nearest_item answered a pile above its own height bound")
+	var found_id := int(found.get("id", 0))
+	if found_id <= 0:
+		_fail("nearest_item answered no pile id")
+	var live: Dictionary = real.call("item_position", found_id)
+	if live.is_empty() or not (live["position"] as Vector3).is_equal_approx(near_at):
+		_fail("item_position(%d) answered %s, not the pile at %s"
+			% [found_id, str(live), str(near_at)])
 	# ...and taking one off a stack RESIZES it rather than collecting it: count 3 -> 2, the same
 	# pile in the same place, its body rebuilt to the smaller size.
 	var before_half: float = (stack["half"] as Vector3).x
-	var taken: Dictionary = real.call("take_one", _feet, LOOT_RANGE, LOOT_LEVEL)
+	# The errand names the id it chose, so the take cannot land on a nearer pile.
+	var taken: Dictionary = real.call("take_one", _feet, LOOT_RANGE, LOOT_LEVEL, found_id)
 	if int(taken.get("block_id", 0)) != pebble or int(taken.get("count", 0)) != 1:
 		_fail("take_one answered %s, not one pebble" % str(taken))
 	if int(stack["count"]) != 2:
 		_fail("take_one left the pile at %d, not 2" % int(stack["count"]))
+	var live_after: Dictionary = real.call("item_position", found_id)
+	if int(live_after.get("count", 0)) != 2:
+		_fail("the named pile answered count %d after one take, not 2"
+			% int(live_after.get("count", 0)))
 	if (stack["half"] as Vector3).x >= before_half:
 		_fail("the decremented pile kept the body of the bigger one (half %.4f -> %.4f)"
 			% [before_half, (stack["half"] as Vector3).x])
@@ -326,6 +350,8 @@ func _run() -> void:
 	var left: Array = real.call("get_items")
 	if left.size() != 1 or not ((left[0] as Dictionary)["position"] as Vector3).is_equal_approx(far_at):
 		_fail("emptying a pile did not remove it (%d piles left)" % left.size())
+	if not (real.call("item_position", found_id) as Dictionary).is_empty():
+		_fail("item_position still answers a pile that was taken out of the world")
 	_clear(real)
 	# A pile in LIQUID is not taken from: the take is from dry ground, and swimming loot is not
 	# part of this. One cell of water is written, asked about in the same frame -- before the
@@ -392,6 +418,25 @@ func _run() -> void:
 	if int(_plan.get("expansions")) != 12000 or absf(float(_plan.get("max_ms")) - 16.0) > 0.01:
 		_fail("the errand was planned with %d expansions / %.1f ms, not the loot budget"
 			% [int(_plan.get("expansions")), float(_plan.get("max_ms"))])
+
+	# --- 1b. a stroll or a plan in hand does not stop the scan -------------------
+	# The old scan returned while `_route` or `_job` was set, so a goblin walking a stroll
+	# noticed nothing until the stroll ended. A pile outranks the stroll: the scan runs, and
+	# choosing the pile cancels that route/plan so `walk_to` can ask for the errand's own.
+	body.call("_cancel_loot")
+	body.set("main_hand_item", 0)
+	body.set("_loot_target", Vector3.INF)
+	body.set("_loot_scan_ticks", 0)
+	body.set("_job", 777)
+	var stroll: Array = body.get("_route")
+	stroll.append(at_three)
+	_put(pebble, at_three)
+	body.call("_loot_look", 1)
+	if body.get("_loot_target") == Vector3.INF:
+		_fail("a stroll in hand stopped the loot scan")
+	if not (body.get("_route") as Array).is_empty():
+		_fail("finding a pile did not cancel the stroll it outranked")
+	body.call("_cancel_loot")
 
 	# --- 2. a pile NINE blocks away is not ---------------------------------------
 	body.call("_cancel_loot")
@@ -599,6 +644,10 @@ func _run() -> void:
 			func(): return int(body.get("main_hand_item")) > 0):
 		_fail("it never took the pile it stood on for the interruption check")
 	_tick(5)
+	# The body must be inside the goblin's AGGRO_RANGE for the hit to become a fight; the
+	# boot position can leave the player further away than that, so put it beside the body
+	# for the interruption test.
+	player.global_position = _feet + Vector3(1.0, 0.0, 0.0)
 	body.call("apply_knockback", _feet + Vector3(1.0, 0.0, 0.0))
 	_tick(1)
 	if int(body.get("main_hand_item")) != 0:
@@ -666,12 +715,38 @@ func _run() -> void:
 	body.set("_loot_ignore_at", Vector3.INF)
 	body.set("_loot_ignore_until", 0)
 
-	# --- 10. a take that comes back EMPTY does not hide the pile beside it --------
-	# The pile it walked to is GONE when it gets there -- taken by the player, or merged into a
-	# neighbour -- so the take answers nothing and the spot is forgotten. That memory is about
-	# the pile and not the place: the survivor of the merge stands a block away, inside the wide
-	# reach a rejected item is remembered at, and `nav_trace` 2026-11-27 21:26 has a goblin stand
-	# the whole ten seconds of LOOT_IGNORE_TICKS beside exactly such a pile, with nothing to do.
+	# --- 9c. a pile that MOVES is followed, not walked to where it was ----------
+	# Dropped items are rigid bodies: a pile can roll or fall after the scan chooses it. The
+	# errand holds its id, asks where it is every tick, and replaces the route once the move is
+	# past LOOT_REPATH_MOVE -- instead of walking to the old snapshot and finding nothing.
+	body.set("main_hand_item", 0)
+	body.call("_cancel_loot")
+	body.set("_loot_ignore_at", Vector3.INF)
+	var moving_at := _feet + Vector3(2.0, 0.3, 0.0)
+	_put(pebble, moving_at)
+	body.set("_loot_scan_ticks", 0)
+	if not _tick_until(LOOT_SCAN_TICKS + 4,
+			func(): return body.get("_loot_target") != Vector3.INF):
+		_fail("it never set off on the pile that was about to move")
+	var moving_id := int(body.get("_loot_target_id"))
+	var moved_to := moving_at + Vector3(2.5, 0.0, 0.0)
+	(_fake.get("piles") as Array)[0]["position"] = moved_to
+	var moving_jobs := int(_plan.get("jobs"))
+	if not _tick_until(LOOT_REPATH_TICKS + 4,
+			func(): return int(_plan.get("jobs")) > moving_jobs):
+		_fail("a pile that moved did not get a fresh route")
+	if not (body.get("_loot_target") as Vector3).is_equal_approx(moved_to):
+		_fail("the errand is for %s after the move, not %s"
+			% [str(body.get("_loot_target")), str(moved_to)])
+	if int(body.get("_loot_target_id")) != moving_id:
+		_fail("the errand changed piles when the pile moved")
+	body.call("_cancel_loot")
+
+	# --- 10. a pile that VANISHES does not hide the pile beside it ----------------
+	# The pile it walked to is replaced by another while it walks: the old id is gone, which is
+	# what a merge, the player or another goblin looks like. The errand ends without remembering
+	# the old point, so the survivor a block and a half away is asked about at once rather than
+	# hidden for the whole LOOT_IGNORE_TICKS window.
 	body.set("main_hand_item", 0)
 	body.call("_cancel_loot")
 	body.set("_loot_ignore_at", Vector3.INF)
@@ -680,28 +755,26 @@ func _run() -> void:
 	if not _tick_until(LOOT_SCAN_TICKS + 4,
 			func(): return body.get("_loot_target") != Vector3.INF):
 		_fail("it never set off on the pile that was about to vanish")
-	# The survivor: the same item a block and a half off -- past LOOT_REACH from here, so this
-	# take really does come back empty, and inside the 2.0 a rejected item's memory covers.
 	var survive_at := _feet + Vector3(1.9, 0.3, 0.0)
 	_put(pebble, survive_at)
 	jobs = int(_plan.get("jobs"))
 	if not _tick_until(LOOT_SCAN_TICKS + 4,
 			func(): return body.get("_loot_target") != Vector3.INF):
-		_fail("an empty take left it standing beside a pile it could see")
+		_fail("a vanished pile left it standing beside one it could see")
 	if not (body.get("_loot_target") as Vector3).is_equal_approx(survive_at):
-		_fail("the errand after an empty take is for %s, not the pile beside it at %s"
+		_fail("the errand after a vanished pile is for %s, not the pile beside it at %s"
 			% [str(body.get("_loot_target")), str(survive_at)])
-	if not (body.get("_loot_ignore_at") as Vector3).is_equal_approx(in_reach):
-		_fail("the spot it found nothing at was not remembered at all")
+	if body.get("_loot_ignore_at") != Vector3.INF:
+		_fail("the vanished pile's old point was remembered as a rejected spot")
 	if int(_plan.get("jobs")) <= jobs:
-		_fail("the pile beside the forgotten spot was never planned for")
+		_fail("the pile beside the vanished one was never planned for")
 	body.call("_cancel_loot")
 	body.set("_loot_ignore_at", Vector3.INF)
 	body.set("main_hand_item", 0)
 
 	print("PROBE is_item_tool tells a tool from everything else; nearest_item/take_one search "
-		+ "flat with a height bound and take one item off a pile; the loot run notices, walks "
-		+ "at 'loot', takes one, keeps a tool and throws the rest back, and a spot it found "
-		+ "empty hides only that pile and not its neighbours")
+		+ "flat with a height bound, keep ids and take one item off a pile; the loot run notices "
+		+ "while walking, follows a pile that moves, and does not hide a survivor when the old "
+		+ "pile vanishes")
 	print("PROBE PASS" if ok else "PROBE FAILED")
 	quit(0 if ok else 1)

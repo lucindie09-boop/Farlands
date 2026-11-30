@@ -46,7 +46,7 @@ var _tab_cycle_delay: float = 0.1875
 var _up_held: bool = false
 var _up_hold_time: float = 0.0
 
-const COMMANDS := ["/help", "/give", "/tp", "/coords", "/fly", "/time", "/locatebiome", "/summon", "/paste", "/clearchat", "/clearinv", "/version", "/genstats", "/squish", "/texturepack", "/testicons"]
+const COMMANDS := ["/help", "/give", "/tp", "/up", "/coords", "/fly", "/time", "/locatebiome", "/summon", "/clearmobs", "/paste", "/clearchat", "/clearinv", "/version", "/genstats", "/squish", "/texturepack", "/testicons"]
 ## `/summon`'s mobs, by the name the command takes (lower-cased), to the ToolLoader tool that makes
 ## one. A goblin is a TOOL (`scripts/goblin_spawn.gd`, registered as "goblin"), not a scene, so a
 ## second mob is a second entry here and the tool behind it -- nothing in this file knows what a
@@ -551,6 +551,10 @@ func _get_command_param_hint(cmd: String, parts: Array) -> String:
 			if arg_count == 1:
 				return "<mob>"
 			return "[amount]"
+		"/up":
+			if arg_count == 1:
+				return "[distance]"
+			return ""
 		"/paste":
 			if arg_count == 1:
 				return "<file> [fluids] [gaps] [air] [strict] | undo | list"
@@ -569,7 +573,7 @@ func _get_command_param_hint(cmd: String, parts: Array) -> String:
 			if arg_count == 2:
 				return "<n>"
 			return ""
-		"/help", "/clearchat", "/clearinv", "/version":
+		"/help", "/clearmobs", "/clearchat", "/clearinv", "/version":
 			# These commands take no arguments
 			return ""
 		_:
@@ -741,12 +745,14 @@ func _run_command(raw: String):
 		"/help":
 			_add_message("/give <block> [count] - add blocks to your inventory", COLOR_SYSTEM)
 			_add_message("/tp <x> <y> <z> [yaw] [pitch] - teleport to a position, optionally facing an angle in degrees", COLOR_SYSTEM)
+			_add_message("/up [distance] - rise [distance] blocks (1 by default) and leave one glass block under your feet", COLOR_SYSTEM)
 			_add_message("/coords - your position and look as a /tp line; click it to copy", COLOR_SYSTEM)
 			_add_message("/fly [speed] - toggle flying (optional speed multiplier)", COLOR_SYSTEM)
 			_add_message("/time set %s - jump to a time of day" % _time_forms(), COLOR_SYSTEM)
 			_add_message("/time speed [multiplier] - read or set how fast the day passes (1 = a 20 min day)", COLOR_SYSTEM)
 			_add_message("/locatebiome <biome> - find the nearest biome (ocean/hills/plains); click the answer to teleport there", COLOR_SYSTEM)
 			_add_message("/summon <mob> [amount] - spawn mobs around you (mob: goblin; amount 1-%d)" % SUMMON_MAX, COLOR_SYSTEM)
+			_add_message("/clearmobs - remove every mob in the world", COLOR_SYSTEM)
 			_add_message("/paste <file> [fluids] [gaps] [air] [strict] - place a build file", COLOR_SYSTEM)
 			_add_message("/paste undo - put the last paste back, /paste list - show the build files", COLOR_SYSTEM)
 			_add_message("/clearchat - clear the chat", COLOR_SYSTEM)
@@ -784,6 +790,17 @@ func _run_command(raw: String):
 				_add_message("Summoned %d %s (%d had nowhere to stand)" % [made, mob, amount - made], COLOR_SUCCESS)
 			else:
 				_add_message("Summoned %d %s" % [made, mob], COLOR_SUCCESS)
+		"/clearmobs":
+			# The crowd's own group: `goblin_spawn` puts every body it builds in it, so this is the
+			# list a summon adds to and no mob's node path has to be known here. Each body leaves its
+			# batch slot on `_exit_tree`, which is where the crowd drops it.
+			var mobs := get_tree().get_nodes_in_group("goblin")
+			if mobs.is_empty():
+				_add_message("No mobs to clear.", COLOR_SYSTEM)
+				return
+			for mob in mobs:
+				mob.queue_free()
+			_add_message("Cleared %d mob%s" % [mobs.size(), "" if mobs.size() == 1 else "s"], COLOR_SUCCESS)
 		"/give":
 			if parts.size() < 2:
 				_add_message("Usage: /give <block> [count]", COLOR_ERROR)
@@ -846,6 +863,35 @@ func _run_command(raw: String):
 			var look_pitch := rad_to_deg(player_controller.get_look_pitch())
 			var line := "/tp %.2f %.2f %.2f %.2f %.2f" % [at.x, at.y, at.z, look_yaw, look_pitch]
 			_add_message("You are at %s - click to copy" % line, COLOR_SYSTEM, Vector3.INF, line)
+		"/up":
+			# A step up that leaves something to stand on: how far to rise (one block by default) and
+			# one glass block under the new feet, so a climb through open air is one command rather than
+			# a bridge. A cell that already holds a block is left alone: glass through a wall is not what
+			# "up" means, and the message says nothing was placed.
+			var rise := 1.0
+			if parts.size() >= 2:
+				rise = parts[1].to_float()
+				if not is_finite(rise) or rise <= 0.0:
+					_add_message("Distance must be a positive number of blocks.", COLOR_ERROR)
+					return
+			var chunk_manager := get_node_or_null("/root/Main/ChunkManager")
+			if chunk_manager == null:
+				_add_message("World not available.", COLOR_ERROR)
+				return
+			var glass := BlockTextures.get_block_id_by_name("glass")
+			var from: Vector3 = player_controller.global_position
+			var to := from + Vector3(0.0, rise, 0.0)
+			player_controller.teleport_to(to)
+			# The cell whose TOP face is the floor the new position stands on: the feet rest on a
+			# block's surface, so the block underneath them is one whole block down from them.
+			var cell_x := floori(to.x)
+			var cell_y := floori(to.y) - 1
+			var cell_z := floori(to.z)
+			if glass <= 0 or int(chunk_manager.get_block(cell_x, cell_y, cell_z)) != 0:
+				_add_message("Rose %.1f blocks (that cell is taken, so nothing was placed)" % rise, COLOR_SYSTEM)
+				return
+			chunk_manager.set_block(cell_x, cell_y, cell_z, glass)
+			_add_message("Rose %.1f blocks, glass at (%d, %d, %d)" % [rise, cell_x, cell_y, cell_z], COLOR_SUCCESS)
 		"/fly":
 			const BASE_FLY_SPEED := 10.0
 			if parts.size() >= 2:

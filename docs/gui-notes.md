@@ -310,7 +310,10 @@ first-person viewmodel - what each one owns and the decisions behind it.
   midnight, 0.25 sunrise, 0.5 noon, 0.75 sunset, and `day`/`night` are the morning a world
   opens on and its mirror) and `/time speed [multiplier]` (a multiplier on the 1,200 s default
   day — twenty minutes — so 2 is a ten minute day; the F3 screen's clock shows the hour), `/clearchat`,
-  `/clearinv`, `/version`, `/genstats` (what the generation sweep's per-frame check budget is
+  `/clearinv`, `/version`, `/clearmobs` (every body in the crowd's own `goblin` group, which is the list
+  a `/summon` adds to, freed at once), `/up [distance]` (rise that many blocks — one by default — and
+  leave a single glass block under the new feet, left alone where that cell already holds a block,
+  so a climb through open air is one command rather than a bridge), `/genstats` (what the generation sweep's per-frame check budget is
   spent on — including how many columns were found already built and how many the walk skipped —
   see ARCHITECTURE.md's frustum-loading section for the measured split, and `/genstats reset` to
   zero it), `/squish [on|off|slice <n>|span <n>]` (the test toggle that compresses the terrain into

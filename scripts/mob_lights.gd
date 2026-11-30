@@ -33,6 +33,16 @@ const ENTITY_LIGHT_RADIUS := 7.0
 ## sphere's axes), and the engine rebuilds the projection's planes behind each of those calls.
 ## Before every goblin's (Node's own is 0).
 const GATHER_PRIORITY := -10
+## How often the crowd is rescanned for hand ids, in seconds. A carrier is a body with something in
+## a hand, which changes on a spawn, a loot take, an inspection or a drop -- not on a frame. The
+## scan is the expensive half (a field read a body, two hundred a crowd), so it runs at 10 Hz and
+## the per-frame loop walks the ~25 carriers it found instead of all hundred bodies.
+##
+## Throttling is right HERE and was wrong for the sleep test (docs/mob-plan.md item 32): nothing
+## downstream depends on how often this runs -- only on the set it produces -- so a slower scan
+## costs latency, not a different result. A spawned torch is exact (a spawn invalidates the list),
+## and the only late case is a main-hand item taken during an inspection, about 3 s long.
+const RESCAN_SECONDS := 0.1
 
 ## Where a hand's item id and its drawn position are read: the FIELD `goblin.gd` publishes, the
 ## getter for a host that publishes only that, and the position method (the DRAWN item, which
@@ -68,6 +78,10 @@ var process_frames := 0
 var _positions := PackedVector3Array()
 var _ids := PackedInt32Array()
 var _away := PackedFloat32Array()
+## The bodies that can emit, as the last rescan found them: a body with an id in either hand.
+var _carriers: Array[Node3D] = []
+## Countdown to the next rescan (`RESCAN_SECONDS`).
+var _rescan := 0.0
 
 
 func _ready() -> void:
@@ -119,14 +133,31 @@ func _process(delta: float) -> void:
 
 
 ## The gather itself, split out so the row above can time it whole (`mob_lights.process_usec`).
-func _process_lights(_delta: float) -> void:
+func _process_lights(delta: float) -> void:
 	if _chunk_manager == null or not _chunk_manager.has_method("set_entity_lights"):
+		return
+	_rescan -= delta
+	if not _bodies_valid or _rescan <= 0.0:
+		if not _bodies_valid:
+			_rebuild_bodies()
+		_refresh_carriers()
+		_rescan = RESCAN_SECONDS
+	# Nothing can emit: nothing to see, so the camera is not even touched. The empty set is pushed
+	# once and then left alone, the same rule the comparison below applies to a crowd that had
+	# lights and lost them.
+	if _carriers.is_empty():
+		if _pushed and _positions.is_empty():
+			return
+		_positions.clear()
+		_ids.clear()
+		_last_positions = _positions
+		_last_ids = _ids
+		_pushed = true
+		_chunk_manager.call("set_entity_lights", _positions, _ids)
 		return
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return
-	if not _bodies_valid:
-		_rebuild_bodies()
 	# Once a frame, not once per test: `is_position_in_frustum` builds the planes from the
 	# projection on every call, and the sphere test below is the same question answered cheaper.
 	var planes := camera.get_frustum()
@@ -139,10 +170,12 @@ func _process_lights(_delta: float) -> void:
 	positions.clear()
 	ids.clear()
 	away.clear()
-	for node in _bodies:
+	for node in _carriers:
 		if not is_instance_valid(node):
-			# Freed without a signal we saw (a queue_free during a teardown): rebuild next frame.
+			# A carrier freed between rescans (a queue_free during a teardown): the crowd list is
+			# stale with it, so both are rebuilt on the next frame.
 			_bodies_valid = false
+			_rescan = 0.0
 			break
 		# BOTH hands, and the main one first only because it is the rarer light: one goblin
 		# contributing two is legal, and the cap trims the whole list nearest-first. This was a
@@ -212,3 +245,29 @@ func _light_in_frustum(planes: Array, at: Vector3) -> bool:
 		if (plane as Plane).distance_to(at) > ENTITY_LIGHT_RADIUS:
 			return false
 	return true
+
+
+## The crowd's carriers, as a rescan finds them: the bodies with an item id in either hand, which
+## are the only ones that can put a light in the shaders. This is the expensive read the per-frame
+## loop used to do for all hundred bodies, so it runs at `RESCAN_SECONDS` instead.
+func _refresh_carriers() -> void:
+	_carriers.clear()
+	for node in _bodies:
+		if not is_instance_valid(node):
+			# Freed without a signal we saw: rebuild both lists on the next frame.
+			_bodies_valid = false
+			return
+		if _hand_id(node, HAND_FIELD_MAIN, GETTER_MAIN) > 0 \
+				or _hand_id(node, HAND_FIELD_OFF, GETTER_OFF) > 0:
+			_carriers.append(node)
+
+
+## One hand's item id, through the body's field or its getter: the field is what `goblin.gd`
+## publishes, the getter is what a host without one answers, and 0 is a host with neither.
+func _hand_id(node: Node3D, field: StringName, getter: StringName) -> int:
+	var value: Variant = node.get(field)
+	if value != null:
+		return int(value)
+	if node.has_method(getter):
+		return int(node.call(getter))
+	return 0

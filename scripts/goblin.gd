@@ -40,9 +40,10 @@ extends Node3D
 ##
 ## A fifth thing a goblin does, when its MAIN hand is EMPTY and it has nothing else to do, is
 ## LOOT. Six beats, and the middle one is why the arm has a pose of its own:
-##   - standing about, it notices a dropped pile within LOOT_RANGE (flat) and within LOOT_LEVEL
-##     of its feet, turns its head to it, and walks over at the "loot" pace -- the wander's own
-##     plan-walking, one entry of SPEED_STATES faster;
+##   - standing about or walking a stroll, it notices a dropped pile within LOOT_RANGE (flat)
+##     and within LOOT_LEVEL of its feet, turns its head to it, and walks over at the "loot"
+##     pace -- the wander's own plan-walking, one entry of SPEED_STATES faster. Finding one
+##     outranks the stroll it was on, and the pile is followed by id while it rolls or falls;
 ##   - inside LOOT_REACH it takes ONE item out of the pile, into its right hand;
 ##   - it raises that arm until the item is in front of its face and stands there for three
 ##     seconds (LOOT_INSPECT_TICKS) looking at it, which the neck cannot do with the arm down;
@@ -182,9 +183,15 @@ const SPEED_STATES := {
 ## it, because "how far it is to walk" and "how far up it is" are two questions.
 const LOOT_RANGE := 8.0            # flat blocks it can notice a pile from
 const LOOT_LEVEL := 2.0            # max |dy| between feet and the pile
-const LOOT_SCAN_TICKS := 10        # half a second between scans
+const LOOT_SCAN_TICKS := 5         # a quarter second between scans, walking or standing
 const LOOT_REACH := 1.3            # flat reach that takes the item
 const LOOT_TAKE_HEIGHT := 1.2      # max |dy| at the take
+## A pile is a rigid body and may roll or fall after it is noticed. The errand asks where
+## its id is every tick; when it has moved this far from the point the route was planned to,
+## the route is replaced -- but no more often than LOOT_REPATH_TICKS, or a settling pile
+## would spend every plan on its own bounce.
+const LOOT_REPATH_MOVE := 0.1
+const LOOT_REPATH_TICKS := 10
 ## A loot errand is planned FURTHER than a stroll: a stroll goes six blocks, an eight-block
 ## errand can need a detour round a wall or a pond, and the stroll's 4000 expansions carry it
 ## only as far as the nearest frontier. The chase's 20,000 expansions and 24 ms are overkill
@@ -209,15 +216,11 @@ const LOOT_NEAR_MISS_TICKS := 20
 ## or an item id.
 const LOOT_IGNORE_TICKS := 200
 const LOOT_IGNORE_REACH := 2.0
-## ...and a take that came back EMPTY is a DIFFERENT memory, because there is nothing at that
-## spot to remember: the pile is gone -- taken by the player or another goblin, or MERGED into a
-## neighbour while this one walked -- and the survivor of that merge stands about a block away,
-## well inside the wide reach above. Remembered wide, the hole HIDES it for the whole window:
-## `nav_trace` 2026-11-27 21:26 has a goblin stand the ten seconds of `LOOT_IGNORE_TICKS` beside
-## a live pile it could see, its errand having found nothing where it walked to. This reach is
-## about the same PILE rather than the place -- a pile does not move, so the same pile answers
-## the same point -- so the survivor is noticed at once, while a pile the hand could not reach
-## (one a step below the feet) is still that same pile and still left alone.
+## ...while a pile the errand gave up on IN PLACE -- one below a ledge it cannot step down
+## to -- is remembered at its own point rather than the reject's wide one, so a reachable
+## neighbour is not hidden with it. An empty take does not use this memory at all now: the
+## errand tracks the pile's id, so it either follows the pile (it moved), follows the survivor
+## (it merged), or knows the pile is gone and asks again on the next look.
 const LOOT_FORGOTTEN_REACH := 0.5
 ## Degrees the main arm comes up for the inspection. 80 puts the hand in front of the chest
 ## and a little below the shoulder, which is where the neck can reach it: the head pitches
@@ -602,12 +605,16 @@ var offhand_item := 0
 ## what the loot scan asks for -- one carried item and no inventory is the whole rule.
 var main_hand_item := 0
 
-## The loot run's own state: where the pile it is walking to was SEEN (INF when there is no
-## errand), the tick the errand is abandoned at, the tick a pile it has walked to and cannot take
-## is given up at, the ticks left of an inspection, and the spot and deadline of one it is
-## ignoring. `_loot_scan_ticks` is the countdown to the next look around, so a standing goblin
-## asks the world once a second at most.
+## The loot run's own state: the pile's stable id and its live position (INF when there is no
+## errand), the point its current route was asked for, and the cooldown before a moved pile may
+## replace that route. The tick the errand is abandoned at, the tick a pile it has walked to and
+## cannot take is given up at, the ticks left of an inspection, and the spot and deadline of one
+## it is ignoring. `_loot_scan_ticks` is the countdown to the next look around, so a goblin asks
+## the world four times a second at most.
+var _loot_target_id := 0
 var _loot_target := Vector3.INF
+var _loot_path_to := Vector3.INF
+var _loot_repath_ticks := 0
 var _loot_deadline := 0
 var _loot_near_until := 0
 var _inspect_ticks := 0
@@ -1372,12 +1379,19 @@ func _advance_ticks(ticks: int) -> void:
 	# solves the whole set and the rest are no-ops (`scripts/mob_crowd.gd`). It used to be a loop
 	# over the group here, per goblin per tick — 10,000 group visits and 5,000 `Bodies.push_pair`
 	# calls at a hundred of them, each handing back a Dictionary.
+	var push_mark := 0
+	if _profiling:
+		push_mark = Time.get_ticks_usec()
 	if _crowd != null and is_instance_valid(_crowd) and _crowd.has_method(PUSH_TICK):
 		_crowd.call(PUSH_TICK, int(_sim.get_tick_count()))
+	# The crowd's push solve, which runs once per tick for whichever body ticks first and is a no-op
+	# for the rest: it is inside the decision layer but it is not a decision, so it is measured apart.
+	if _profiling:
+		_push_us = Time.get_ticks_usec() - push_mark
 	# A loot errand: walking to the pile it noticed, or looking around for one. Neither
 	# returns -- the route block below still has to level-check, count stuck ticks and
-	# re-plan -- and neither may interrupt a STROLL, because a goblin already walking
-	# somewhere is not stopping for a pebble (the scan asks for an empty route).
+	# re-plan. The scan does not wait for a STROLL to end: a pile outranks the stroll, and
+	# `_start_loot` cancels it when the pile is chosen.
 	if _loot_target != Vector3.INF:
 		_loot_travel()
 	else:
@@ -1782,15 +1796,14 @@ func stroll_now() -> int:
 	return _stroll()
 
 
-## A standing goblin asks the world for the nearest pile to fetch, half a second at a time.
+## A goblin asks the world for the nearest pile to fetch, quarter of a second at a time.
 ##
-## Only with nothing else to do -- no fight, no stroll in hand, no plan in flight, on the
-## ground, not running away -- and only with an EMPTY main hand: one carried item is all it
-## will hold, so a goblin that decided to keep a tool stops looting for good.
+## Only with nothing else to do -- no fight, on the ground, not running away -- and only with
+## an EMPTY main hand: one carried item is all it will hold, so a goblin that decided to keep a
+## tool stops looting for good. It does NOT wait for a stroll to finish: a pile it can see is
+## worth interrupting the stroll for, and `_start_loot` cancels that route when it chooses one.
 func _loot_look(ticks: int) -> void:
 	if _enemy != null or _fleeing or main_hand_item > 0:
-		return
-	if not _route.is_empty() or _job != 0:
 		return
 	if _sim == null or not bool(_sim.is_on_ground()):
 		return
@@ -1818,12 +1831,20 @@ func _start_loot() -> void:
 	if _loot_ignored(at):
 		return
 	speed_state = "loot"
+	_loot_target_id = int(found.get("id", 0))
 	_loot_target = at
+	_loot_path_to = at
+	_loot_repath_ticks = 0
 	_loot_deadline = int(_sim.get_tick_count()) + LOOT_ERRAND_TICKS
 	_loot_near_until = 0
+	# A pile outranks whatever the body was walking to. The plan is dropped here rather than
+	# asked for under a route that `walk_to` would refuse (`_job != 0`), which is what made a
+	# goblin miss loot for the rest of a stroll it happened to be on.
+	if not _route.is_empty() or _job != 0:
+		_abandon_route()
 	if walk_to(at, LOOT_EXPANSIONS, LOOT_MAX_MS) == 0:
 		# Nothing was asked -- this world has no planner, or it refused the goal -- so there is
-		# no errand, and asking again in half a second would get the same nothing.
+		# no errand, and asking again a quarter second later would get the same nothing.
 		_loot_forget(at)
 
 
@@ -1831,12 +1852,15 @@ func _start_loot() -> void:
 ## errand has a deadline.
 func _loot_travel() -> void:
 	var feet: Vector3 = _sim.get_tick_position()
+	var dropped := _dropped_items()
+	if not _refresh_loot_target(dropped):
+		return
 	_set_look(_loot_target)
+	_loot_repath_ticks = maxi(_loot_repath_ticks - 1, 0)
 	var flat := Vector2(_loot_target.x - feet.x, _loot_target.z - feet.z).length()
 	if flat <= LOOT_REACH and absf(feet.y - _loot_target.y) <= LOOT_TAKE_HEIGHT \
 			and bool(_sim.is_on_ground()):
 		var taken: Dictionary = {}
-		var dropped := _dropped_items()
 		if dropped != null and dropped.has_method("take_one"):
 			# The take is asked from the FEET with the same two bounds this gate just used, so
 			# the two windows are one test: whatever the gate calls in reach is what the take can
@@ -1847,16 +1871,19 @@ func _loot_travel() -> void:
 			# LOOT_IGNORE_TICKS and the goblin stood beside an item it could have picked up
 			# (`nav_trace` 2026-11-27 22:32: a pile at y 248.03 under feet at 249.00, and a body
 			# standing 1.0 flat from it with `route=0/0`, `wish=(0.00, 0.00)` for nine seconds).
-			taken = dropped.call("take_one", feet, LOOT_REACH, LOOT_TAKE_HEIGHT)
+			taken = dropped.call("take_one", feet, LOOT_REACH, LOOT_TAKE_HEIGHT, _loot_target_id)
 		if taken.is_empty():
-			# The player took it, another goblin did, or it merged away while this one walked:
-			# there is nothing left to fetch at that spot, so the memory is about the PILE and not
-			# the place (LOOT_FORGOTTEN_REACH) -- a merge leaves its survivor a block away, and a wide
-			# memory would hide it for the whole window.
-			_loot_forget(_loot_target, LOOT_FORGOTTEN_REACH)
+			# The pile moved out of the take between the two calls, or its cell turned liquid.
+			# Do not remember the point: the pile may be one step away, and a point memory is
+			# what used to hide a live pile for ten seconds. Ask again on the next look.
+			_cancel_loot()
+			_loot_scan_ticks = 0
 			return
 		_take_up(int(taken.get("block_id", 0)))
 		return
+	# The pile is still there but has moved off the point the current route was planned to.
+	# Replace the route now rather than walking to a place it has left and finding nothing.
+	_loot_repath()
 	# Standing at the pile's own column with nothing left to walk and the take still out of band:
 	# the errand's deadline is for a walk that is STILL GOING ON, and this one is not. The pile is
 	# a floor below a body that cannot step down to it -- LOOT_LEVEL notices two blocks down and
@@ -1878,6 +1905,52 @@ func _loot_travel() -> void:
 		_loot_forget(_loot_target)
 
 
+## Keep the errand on the PILE, not on the point where it was first seen.
+##
+## A dropped item is a rigid body: it can roll, slide and fall after the scan chooses it, and
+## the old code walked to the snapshot and then found nothing there. The id is asked every
+## tick, so the take is measured against where the pile is now.
+##
+## False means the pile is gone (taken by the player or another goblin, merged into a
+## neighbour, or expired). The errand is cancelled WITHOUT remembering the point: the survivor
+## of a merge may be a step away, and a point memory is what used to hide a live pile for the
+## whole ignore window. Setting the scan clock to zero asks again on the next tick.
+func _refresh_loot_target(dropped: Node) -> bool:
+	if _loot_target_id <= 0 or dropped == null or not dropped.has_method("item_position"):
+		return true
+	var live: Dictionary = dropped.call("item_position", _loot_target_id)
+	if live.is_empty():
+		_cancel_loot()
+		_loot_scan_ticks = 0
+		return false
+	_loot_target = live["position"]
+	# The normal route re-plan reads `_goal`; keeping it live means a stuck clock asks where
+	# the pile is now rather than where it was when the errand began.
+	_goal = _loot_target
+	return true
+
+
+## Ask for a fresh route when the pile has moved off the point the current plan was for.
+##
+## The route's own re-plan cannot do this: `walk_to` refuses while a job is in flight, so a
+## moving pile would leave the goblin walking the first answer. This drops that job and asks
+## from where it stands now, but only when the target has moved and at most once every
+## LOOT_REPATH_TICKS, so a pile settling on the ground does not spend the planner on every
+## frame of its fall.
+func _loot_repath() -> void:
+	if _loot_target_id <= 0 or _loot_repath_ticks > 0:
+		return
+	if _loot_path_to != Vector3.INF \
+			and _loot_target.distance_to(_loot_path_to) <= LOOT_REPATH_MOVE:
+		return
+	_loot_repath_ticks = LOOT_REPATH_TICKS
+	_abandon_route()
+	# Only remember the point once the ask was accepted: a refused ask leaves the old point
+	# here, so the cooldown ends with another try rather than with a route that never existed.
+	if walk_to(_loot_target, LOOT_EXPANSIONS, LOOT_MAX_MS) != 0:
+		_loot_path_to = _loot_target
+
+
 ## Take it into the main hand and start looking at it.
 func _take_up(id: int) -> void:
 	if id <= 0:
@@ -1886,7 +1959,10 @@ func _take_up(id: int) -> void:
 	main_hand_item = id
 	_abandon_route()
 	speed_state = "idle"
+	_loot_target_id = 0
 	_loot_target = Vector3.INF
+	_loot_path_to = Vector3.INF
+	_loot_repath_ticks = 0
 	_loot_deadline = 0
 	_loot_near_until = 0
 	_inspect_ticks = LOOT_INSPECT_TICKS
@@ -1946,7 +2022,7 @@ func _decide_loot() -> void:
 		_loot_ignore_at = at
 		_loot_ignore_until = int(_sim.get_tick_count()) + LOOT_IGNORE_TICKS
 		# The WIDE reach: the item is thrown back with a scatter, so the pile it makes is not
-		# exactly at the hand it left (LOOT_FORGOTTEN_REACH is for a pile that was never there).
+		# exactly at the hand it left (LOOT_FORGOTTEN_REACH is for an unreachable pile in place).
 		_loot_ignore_reach = LOOT_IGNORE_REACH
 
 
@@ -1961,7 +2037,10 @@ func _cancel_loot() -> void:
 	if _inspect_ticks > 0 and main_hand_item > 0:
 		_drop_one(main_hand_item, _main_hand_point())
 		main_hand_item = 0
+	_loot_target_id = 0
 	_loot_target = Vector3.INF
+	_loot_path_to = Vector3.INF
+	_loot_repath_ticks = 0
 	_loot_deadline = 0
 	_loot_near_until = 0
 	_inspect_ticks = 0
@@ -1975,8 +2054,8 @@ func _cancel_loot() -> void:
 
 ## Give up on a spot: the errand ends, and that place is left alone for LOOT_IGNORE_TICKS.
 ## `reach` is how far from the remembered point another pile still counts as that spot -- the
-## wide LOOT_IGNORE_REACH for a place (a rejected item lands scattered, an unreachable column has
-## no pile at all) and the tight LOOT_FORGOTTEN_REACH for a pile that was not there any more.
+## wide LOOT_IGNORE_REACH for a rejected item (it lands scattered) or a column with no pile at
+## all, and the tight LOOT_FORGOTTEN_REACH for a pile the body walked to and could not take.
 func _loot_forget(at: Vector3, reach := LOOT_IGNORE_REACH) -> void:
 	_cancel_loot()
 	_loot_ignore_at = at

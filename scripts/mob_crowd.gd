@@ -26,6 +26,19 @@ extends Node
 ## The sim's own body box, the same one `goblin.gd` moves and `Bodies` tests.
 const BODY := Vector3(0.6, 1.8, 0.6)
 
+## How often the whole crowd is solved, in seconds. It is the bodies' own tick period: the reference
+## applies one tick's worth of separation per tick, and the solve returns exactly one tick's worth
+## (up to 0.05 a body), so running it more often shoves the crowd apart harder than the rule says.
+##
+## It has to be a clock the CROWD owns. Every `MobBody` has its own `accumulator_` and only advances
+## it when its own `step()` is called, so tick phase is per body: bodies spawned on different frames
+## tick on different frames, a body woken from parking resumes with a stale phase, and the wake
+## windows scatter them further. 
+## The old guard was the physics FRAME, on the theory that "every registered body ticks on the same
+## frames" -- with scattered phases it fired on nearly every frame instead. Measured at a hundred
+## bodies: 60.0 solves a second, a full tick's push three times a tick period.
+const SOLVE_SECONDS := 0.05
+
 ## Bodies the sleep policy may wake into a wake window on ONE physics frame. A hundred parked
 ## bodies whose windows open on the same frame would arrive at that frame together and read as a
 ## spike; the reference caps it for the same reason (Paper's `wake-up-inactive.max-per-tick: 8`).
@@ -42,8 +55,11 @@ const SLEEP_BUDGET := 24
 ## Every registered body sim, in registration order (the player is not in here: they are appended
 ## per solve, so a player who is respawned is simply found again).
 var _bodies: Array = []
-## The physics frame the crowd was last solved on.
+## The physics frame the crowd was last solved on, and the seconds accumulated toward the next
+## solve. An ACCUMULATOR, not a countdown: `0.05 - 3 * (1/60)` is 5e-18 above zero, so a countdown
+## that lands exactly on the period defers a frame and the cycle reads 15 Hz where it should be 20.
 var _last_frame := -1
+var _solve_accum := 0.0
 ## How many bodies the sleep policy has parked right now. A counter, because the bodies report
 ## their own transitions (`note_asleep`) instead of the debug screen walking the group to ask.
 var asleep_count := 0
@@ -56,6 +72,17 @@ var _parked: Dictionary = {}
 ## Probe hook, off in game: `probes/probe_goblin_swarm.gd -- --no-push` turns the solve off so the
 ## pair pass can be priced against the same crowd with it on. Nothing in `scripts/` sets it.
 var push_disabled := false
+## What the solve itself costs, cumulative in microseconds, and how many times it has run. The two
+## together are the row a change to the solve has to move: `push_solves` says how often, this says
+## what each one costs, and the rate change (60 Hz -> 20 Hz) is the first divided by the second.
+var solve_usec := 0
+## How many whole-crowd solves have run, cumulative. Read by the swarm probe as a rate, because
+## this solve is meant to run once per TICK (20 Hz) and every body's `MobBody` accumulator only
+## advances when its own `step()` is called -- so bodies spawned on different frames, or woken from
+## parking with a stale phase, tick on different frames
+## and the `_last_frame` guard cannot tell a tick apart from a frame. If this reads 40-60 a second
+## against a 60 Hz physics rate the solve is running per FRAME, not per tick (docs/mob-plan.md).
+var push_solves := 0
 ## Whether the native `Bodies.push_pairs` exists, resolved once in `_ready`. It used to be asked as
 ## two `ClassDB` string calls at the top of every body's `push_tick` -- before the frame guard, so
 ## every registered body paid them every tick even though only the first call of a frame does any
@@ -159,6 +186,16 @@ var _distances := PackedFloat32Array()
 func _ready() -> void:
 	_last_frame = -1
 	_push_native = ClassDB.class_exists("Bodies") and ClassDB.class_has_method("Bodies", "push_pairs")
+	# BEFORE the bodies, or the countdown is decremented on the frame after they asked and every cycle
+	# pays one frame too many: 0.05 s is three frames at 60 Hz, which read as 15 Hz until this was set.
+	process_physics_priority = -1000
+
+
+## The crowd's own clock, and the reason it lives here rather than in the bodies: `push_tick` is
+## called by whichever body ticks first, and which body that is moves from frame to frame. This
+## counts the seconds down whether or not any body ticks at all.
+func _physics_process(delta: float) -> void:
+	_solve_accum += delta
 
 
 ## A goblin's `MobBody`. Registration is idempotent: a body that is already here is not added twice.
@@ -283,10 +320,27 @@ func push_tick(_tick: int) -> void:
 	# guard's business, not this one's.
 	if _bodies.is_empty() or push_disabled or not _push_native:
 		return
+	# The tick clock, not the frame: see `SOLVE_SECONDS`. `_last_frame` still guards the same frame
+	# being solved twice, which the clock alone would allow on the frame it expires.
+	if _solve_accum < SOLVE_SECONDS:
+		return
 	var frame := Engine.get_physics_frames()
 	if frame == _last_frame:
 		return
 	_last_frame = frame
+	_solve_accum = maxf(_solve_accum - SOLVE_SECONDS, 0.0)
+	push_solves += 1
+	var solve_mark := Time.get_ticks_usec()
+	_solve()
+	solve_usec += Time.get_ticks_usec() - solve_mark
+
+
+## The solve itself: every registered body's position into one array, one native batch call, and a
+## push back onto the moving bodies. Split out of `push_tick` so the clock above can wrap all of it
+## including its early returns.
+func _solve() -> void:
+	if _bodies.is_empty():
+		return
 
 	var positions := PackedVector3Array()
 	var sims: Array = []

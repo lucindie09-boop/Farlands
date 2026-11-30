@@ -46,7 +46,7 @@ var _tab_cycle_delay: float = 0.1875
 var _up_held: bool = false
 var _up_hold_time: float = 0.0
 
-const COMMANDS := ["/help", "/give", "/tp", "/up", "/coords", "/fly", "/time", "/locatebiome", "/summon", "/clearmobs", "/paste", "/clearchat", "/clearinv", "/version", "/genstats", "/squish", "/texturepack", "/testicons"]
+const COMMANDS := ["/help", "/give", "/tp", "/up", "/coords", "/fly", "/time", "/locatebiome", "/summon", "/clearmobs", "/spikes", "/paste", "/clearchat", "/clearinv", "/version", "/genstats", "/squish", "/texturepack", "/testicons"]
 ## `/summon`'s mobs, by the name the command takes (lower-cased), to the ToolLoader tool that makes
 ## one. A goblin is a TOOL (`scripts/goblin_spawn.gd`, registered as "goblin"), not a scene, so a
 ## second mob is a second entry here and the tool behind it -- nothing in this file knows what a
@@ -573,6 +573,8 @@ func _get_command_param_hint(cmd: String, parts: Array) -> String:
 			if arg_count == 2:
 				return "<n>"
 			return ""
+		"/spikes":
+			return "[on|off]" if arg_count == 1 else ""
 		"/help", "/clearmobs", "/clearchat", "/clearinv", "/version":
 			# These commands take no arguments
 			return ""
@@ -753,6 +755,7 @@ func _run_command(raw: String):
 			_add_message("/locatebiome <biome> - find the nearest biome (ocean/hills/plains); click the answer to teleport there", COLOR_SYSTEM)
 			_add_message("/summon <mob> [amount] - spawn mobs around you (mob: goblin; amount 1-%d)" % SUMMON_MAX, COLOR_SYSTEM)
 			_add_message("/clearmobs - remove every mob in the world", COLOR_SYSTEM)
+			_add_message("/spikes [on|off] - log frame spikes to user://spikes.log", COLOR_SYSTEM)
 			_add_message("/paste <file> [fluids] [gaps] [air] [strict] - place a build file", COLOR_SYSTEM)
 			_add_message("/paste undo - put the last paste back, /paste list - show the build files", COLOR_SYSTEM)
 			_add_message("/clearchat - clear the chat", COLOR_SYSTEM)
@@ -790,6 +793,22 @@ func _run_command(raw: String):
 				_add_message("Summoned %d %s (%d had nowhere to stand)" % [made, mob, amount - made], COLOR_SUCCESS)
 			else:
 				_add_message("Summoned %d %s" % [made, mob], COLOR_SUCCESS)
+		"/spikes":
+			var existing := get_tree().root.get_node_or_null("SpikeLogger")
+			var want_on: bool = existing == null
+			if parts.size() >= 2:
+				want_on = parts[1] == "on"
+			if want_on and existing == null:
+				var logger := Node.new()
+				logger.name = "SpikeLogger"
+				logger.set_script(load("res://scripts/spike_logger.gd"))
+				get_tree().root.add_child(logger)
+				_add_message("Spike logging on. Run /spikes off to stop and see the summary.", COLOR_SUCCESS)
+			elif not want_on and existing != null:
+				_add_message(String(existing.call("summary")), COLOR_SUCCESS)
+				existing.queue_free()
+			else:
+				_add_message("Spike logging is already %s." % ("on" if want_on else "off"), COLOR_SYSTEM)
 		"/clearmobs":
 			# The crowd's own group: `goblin_spawn` puts every body it builds in it, so this is the
 			# list a summon adds to and no mob's node path has to be known here. Each body leaves its

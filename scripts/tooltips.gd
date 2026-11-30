@@ -28,8 +28,12 @@ const ALPHA := 0.9
 ## the item it names rather than over the row below.
 const OFFSET := Vector2(14, 0)
 
+## How much wider than its measured content a box is: `get_content_width()` measures the glyphs,
+## and the text carries a 1 px shadow offset either side of them.
+const TEXT_SLACK := 2.0
+
 var _panel: PanelContainer = null
-var _label: Label = null
+var _label: RichTextLabel = null
 var _text := ""
 var _built_scale := 0.0
 
@@ -57,14 +61,19 @@ func _ready() -> void:
 	_panel.modulate = Color(1.0, 1.0, 1.0, ALPHA)
 	_panel.visible = false
 	surface.add_child(_panel)
-	_label = Label.new()
+	# A RichTextLabel, because Minecraft's tooltip is not one colour: the item's name is its
+	# rarity's white, an attribute's value is #447FFF and a "When in main hand:" header is
+	# grey (minecraft.wiki/w/Tooltip). A Label carries one colour for all of its text.
+	_label = RichTextLabel.new()
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label.add_theme_font_override("font", MUNRO_FONT)
-	_label.add_theme_color_override("font_color", Color.WHITE)
-	# The vanilla tooltip's text carries a shadow, which is what keeps white
-	# readable against a pale item name.
+	_label.bbcode_enabled = true
+	_label.fit_content = true
+	_label.scroll_active = false
+	_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_label.add_theme_font_override("normal_font", MUNRO_FONT)
+	_label.add_theme_color_override("default_color", Color.WHITE)
+	# The vanilla tooltip's text carries a shadow, which is what keeps the pale lines readable
+	# against a pale item name.
 	_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.75))
 	_label.add_theme_constant_override("shadow_offset_x", 1)
 	_label.add_theme_constant_override("shadow_offset_y", 1)
@@ -79,7 +88,7 @@ func _style() -> void:
 	_panel.add_theme_stylebox_override("panel", UIArt.tooltip_panel(scale))
 	# No minimum on the label: the box is the text plus the padding, so it is a
 	# different size for every name.
-	_label.add_theme_font_size_override("font_size",
+	_label.add_theme_font_size_override("normal_font_size",
 			int(roundf(UIArt.TOOLTIP_FONT_UNITS * scale)))
 
 func _process(_delta: float) -> void:
@@ -87,12 +96,25 @@ func _process(_delta: float) -> void:
 	var text := _hovered_text()
 	if text != _text:
 		_text = text
-		_label.text = text
+		_label.text = _laid_out(text)
 		_panel.visible = text != ""
-		if _panel.visible:
-			_panel.reset_size()
 	if _panel.visible:
+		# `fit_content` follows the text in HEIGHT only, and the label shapes its lines a frame
+		# AFTER the text is handed to it, so the WIDTH is asked for here and both settle on the
+		# frame after a change. Without this a long line ran past the border: the box was sized
+		# from the previous tooltip's text.
+		_label.custom_minimum_size.x = _label.get_content_width() + TEXT_SLACK
+		_panel.reset_size()
 		_follow()
+
+## How a tooltip's text is laid out: ONE line is centred over the item, which is what every name
+## in the game got before there were stat lines; more than one hugs the box's left edge, the way
+## Minecraft draws a tooltip's whole block (its name included) from one left margin. The text may
+## carry BBCode - it is the inventory's own stat colours - and a plain string passes through as
+## itself.
+func _laid_out(text: String) -> String:
+	return "[center]%s[/center]" % text if not text.contains("\n") else text
+
 
 ## The text of the control under the pointer, or of the nearest ancestor that has
 ## any (a slot's icon inside a screen, say).

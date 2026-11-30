@@ -471,8 +471,21 @@ func _update_tooltip(slot: int, cslot: int) -> void:
 			else player_controller.get_inventory_slot_count(index)
 	tooltip_text = _tooltip_for(block_id, count)
 
+## Minecraft's own tooltip palette (minecraft.wiki/w/Tooltip): a common item's name is white,
+## an attribute's value is #447FFF, and the "When in main hand:" slot header and the other prose
+## are grey. A RichTextLabel draws them (`scripts/tooltips.gd`), so the tags below are the colour.
+const TOOLTIP_NAME := "#ffffff"
+const TOOLTIP_STAT := "#447fff"
+## A break speed is not a vanilla tooltip line; the colour is the green Minecraft mods give it
+## (a borderless mod adds mining speed "matching the attack damage tooltip"), so the two numbers
+## read as two different things at a glance.
+const TOOLTIP_SPEED := "#55ff55"
+const TOOLTIP_NOTE := "#aaaaaa"
+
+
 ## A slot's tooltip: what the item is called, then what it states about itself as a weapon or a
-## tool.
+## tool, in Minecraft's own shape - the name, a "When in main hand:" header, the attribute's
+## value in the attribute blue, and anything descriptive in grey.
 ##
 ## Every number is the registry's (`BlockTextures.get_item_stats`, from `data/items.json`
 ## "attack_damage" and "tool"), so an edit to the data file is what changes a tooltip -- there is
@@ -482,20 +495,24 @@ func _update_tooltip(slot: int, cslot: int) -> void:
 func _tooltip_for(block_id: int, count: int) -> String:
 	if count <= 0:
 		return ""
-	var lines := PackedStringArray([ItemNames.display_name(self, block_id)])
+	var name := ItemNames.display_name(self, block_id)
+	var lines := PackedStringArray(["[color=%s]%s[/color]" % [TOOLTIP_NAME, name]])
 	var stats: Dictionary = BlockTextures.get_item_stats(block_id)
 	var damage := float(stats.get("attack_damage", 0.0))
 	if damage > 0.0:
-		lines.append("Attack Damage: %s" % _stat_number(damage))
+		# The header names the slot the numbers apply from, exactly as vanilla's does; the value
+		# keeps its leading space, which is where vanilla's indent comes from.
+		lines.append("[color=%s]When in main hand:[/color]" % TOOLTIP_NOTE)
+		lines.append("[color=%s] %s Attack Damage[/color]" % [TOOLTIP_STAT, _stat_number(damage)])
 	var tool_class := String(stats.get("tool_class", ""))
 	var tier := int(stats.get("tool_tier", 0))
 	var speed := float(stats.get("tool_speed", 1.0))
 	if tier > 0:
-		lines.append("%s, tier %d" % [tool_class.capitalize(), tier])
+		lines.append("[color=%s] %s, tier %d[/color]" % [TOOLTIP_NOTE, tool_class.capitalize(), tier])
 	# A break bonus is what makes an item a MINING tool; a sword and a torch have none, and get
 	# no second line for a number that is the bare hand's.
 	if speed > 1.0:
-		lines.append("Break speed x%s" % _stat_number(speed))
+		lines.append("[color=%s] %s Break Speed[/color]" % [TOOLTIP_SPEED, _stat_number(speed)])
 	return "\n".join(lines)
 
 

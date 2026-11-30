@@ -389,7 +389,7 @@ The full write-up, measurements included: [docs/streaming.md](docs/streaming.md)
   `block_count` on every write path) and whose opaque geometry is on the GPU must have liquid
   geometry on the GPU as well. If it does not, the chunk is remeshed once (guarded per
   `mesh_version`) and counted (`note_liquid_geometry`, mesh_manager_upload.cpp)
-- The performance report carries those numbers every interval, because a water drop is otherwise
+- The performance report carries those numbers, because a water drop is otherwise
   unobservable from inside the game: `Liquid missing` (chunks holding liquid with no liquid
   geometry, 0 expected), `Liquid repairs` (remeshes spent repairing that),
   `Mesh uploads / Dedup skips / Water-only skips` (a skip that carried a different water mesh —

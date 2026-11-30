@@ -6,9 +6,11 @@ already in the build.
 
 ## 1. The performance report
 
-`debug_enabled` on the `ChunkManager` node prints a report every
-`debug_print_interval` seconds. Its counters are grouped by the stage they
-belong to, and four of them are invariants — **these must be 0**:
+`ChunkManager.get_performance_report()` returns the report. Nothing prints it on
+a timer: the FPS label used to print it every 2 s, which was a periodic stall of
+its own, and it was removed. The probes under `probes/` call it directly when they
+need it. Its counters are grouped by the stage they belong to, and four of them
+are invariants — **these must be 0**:
 
 | Counter | Must be | Means |
 |---|---|---|
@@ -16,6 +18,12 @@ belong to, and four of them are invariants — **these must be 0**:
 | `Unrendered` | 0 | Geometry in range, not covered by a far region, and nothing drawing it |
 | `Liquid missing` | 0 | A chunk whose data holds liquid and whose opaque geometry is on the GPU, with no liquid geometry on the GPU |
 | `Liquid repairs` | — | Remeshes spent fixing `Liquid missing`. Should not climb once the world is settled |
+
+Calling the report resets the engine's phase timers, so the numbers in one call
+cover the time since the previous call. With nothing calling it, those timers run
+for the whole session; F3's CPU row is unaffected because it diffs the cumulative
+clock. The report's chunks-per-second figure assumes a 2 s interval, so it is only
+right when the report is read about that often.
 
 The report also carries the phase timings (`dirty_mesh_queue` and the band
 timings among them) and the shard-lock contention readings

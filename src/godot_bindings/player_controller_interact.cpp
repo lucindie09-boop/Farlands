@@ -300,8 +300,33 @@ void PlayerController::update_held_light() {
 
 // --- Entity punching ---------------------------------------------------------
 // The K-key dummy and every goblin the spawn tool makes are one thing to the
-// player's click: a body carrying dummy.gd, its own vanilla 0.6 x 1.8 x 0.6 box
-// standing on its feet, in the `pose_clone` group. Only the pick lives here.
+// player's click: a body standing on its feet in the `pose_clone` group, hit on
+// the box IT reports (`body_size()`), with the player's own 0.6 x 1.8 as the
+// fallback. Only the pick lives here.
+
+namespace {
+
+// The box a body in `pose_clone` is HIT on: its own, the way every other reach question about a
+// body is asked (`goblin.gd::body_size()` is the sim's box -- 0.6 x 1.4375 for a goblin, whose
+// model is exactly that tall to the crown of its head). The player's 0.6 x 1.8 is the fallback,
+// which is what the K dummy and any body that reports no box of its own keep.
+//
+// The pick used that player box for EVERY body until this, so a goblin was punched 0.36 blocks
+// above its head: a click aimed over its ears landed, and one at its crown did not.
+Vector3 punch_box(Node3D* body) {
+    if (body->has_method("body_size")) {
+        const Variant reported = body->call("body_size");
+        if (reported.get_type() == Variant::VECTOR3) {
+            const Vector3 size = static_cast<Vector3>(reported);
+            // A box with no extent is not an answer ("no height of my own" is the sim's own
+            // zero), so such a body keeps the fallback rather than becoming unhittable.
+            if (size.x > 0.0f && size.y > 0.0f && size.z > 0.0f) return size;
+        }
+    }
+    return Vector3(kDummyHalfWidth * 2.0f, kDummyHeight, kDummyHalfWidth * 2.0f);
+}
+
+} // namespace
 
 Node* PlayerController::nearest_punch_target(float& out_t) const {
     out_t = -1.0f;
@@ -318,8 +343,12 @@ Node* PlayerController::nearest_punch_target(float& out_t) const {
         // node freed this frame, and only a physics body answers `apply_knockback`.
         if (body == nullptr || !body->has_method("apply_knockback")) continue;
         const Vector3 pos = body->get_global_position();
-        const Vector3 box_min = pos - Vector3(kDummyHalfWidth, 0.0f, kDummyHalfWidth);
-        const Vector3 box_max = pos + Vector3(kDummyHalfWidth, kDummyHeight, kDummyHalfWidth);
+        // The body's own box, standing from its feet and centred on the node in x and z: the
+        // node is the centre of the footprint, which is the same rule the F3+H overlay draws by.
+        const Vector3 size = punch_box(body);
+        const Vector3 half(size.x * 0.5f, 0.0f, size.z * 0.5f);
+        const Vector3 box_min = pos - half;
+        const Vector3 box_max = pos + Vector3(half.x, size.y, half.z);
         const float t = ray_aabb_hit(eye, dir, box_min, box_max);
         if (t < 0.0f || t > kPunchReach) continue;
         if (best == nullptr || t < out_t) {

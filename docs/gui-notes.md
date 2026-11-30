@@ -1190,7 +1190,9 @@ first-person viewmodel - what each one owns and the decisions behind it.
   model's — the player's `PlayerSim::STANDING_SIZE` 0.6 x 1.8, 0.6 x 1.5 while `is_sneaking()`,
   mirrored as the fallback, and a mob's own through `goblin.gd::body_size()` (1.4375 for a goblin,
   from `data/mobs.json` "height": its model's own height) — because that is the box every reach,
-  step and shove question is asked of. A body's
+  step and shove question is asked of. The punch pick is one of them: `nearest_punch_target`
+  reads `body_size()` and falls back to the player's 0.6 x 1.8 for a body that reports none, so
+  a goblin is hit at its crown rather than 0.36 blocks above it. A body's
   node is the CENTRE of its footprint and its FEET, so its box stands from the node up and
   reaches half a body each way in x and z: centring it by `size * 0.5` on all three axes instead
   puts the near corner on the node and runs the body off to the south-east, which reads as "a box

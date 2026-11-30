@@ -191,9 +191,10 @@ private:
     void update_break_progress(float delta);
 
     // --- Pose-clone entity punching (vanilla 1.8.8) ---
-    // The nearest node in the `pose_clone` group whose vanilla-sized (0.6 x 1.8 x 0.6)
-    // AABB the aim ray hits within punch reach, or nullptr; `out_t` is its distance
-    // along the ray. Every spawned entity joins that group (the K-key dummy and the
+    // The nearest node in the `pose_clone` group whose AABB the aim ray hits within punch
+    // reach, or nullptr; `out_t` is its distance along the ray. The box is the body's own,
+    // from its `body_size()` (a goblin's 0.6 x 1.4375, standing on its feet), and the
+    // player's 0.6 x 1.8 for a body that reports none. Every spawned entity joins that group (the K-key dummy and the
     // spawn tool's goblins alike), so the pick is by DISTANCE rather than by group
     // order: the body under the crosshair is the one the click belongs to.
     Node* nearest_punch_target(float& out_t) const;

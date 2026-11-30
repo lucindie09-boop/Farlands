@@ -1086,7 +1086,7 @@ func _sleep_knobs() -> Dictionary:
 		"check_every": SLEEP_CHECK_EVERY,
 		"near_margin": SLEEP_NEAR_MARGIN,
 		"wake_slots": 8,
-		"cutoff_budget": 24,
+		"cutoff_budget": 0,
 	}
 
 

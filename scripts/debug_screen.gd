@@ -44,11 +44,11 @@ extends Control
 # The separate FPS counter is hidden while this is up: it sits in the same corner
 # and this screen already reports the frame rate.
 #
-# P, while this is up, swaps the right-hand SPECS column for the engine's own performance
-# report (`ChunkManager.get_performance_report`) and closes with it. It is a page of this
-# screen rather than a key of its own because the report costs something to build: while the
-# page is down nothing calls it, which is the state the FPS label used to break by printing
-# it every 2 s. SPECS is the one column that is static, so it is the one that can step aside.
+# P, while this is up, replaces the whole readout with the engine's own performance report
+# (`ChunkManager.get_performance_report`): GENERAL, PERFORMANCE and SPECS all step aside for
+# it, because while the report is up it is the whole reason F3 is open. P again, or F3, puts
+# them back. Nothing calls the engine while that page is down -- which is the state the FPS
+# label used to break by printing the report every 2 s.
 
 const TOGGLE_ACTION := "toggle_debug_screen"
 ## P. Bound separately from `pose_clone_path` (also P) because the report is only the
@@ -59,6 +59,10 @@ const REPORT_ACTION := "toggle_perf_report"
 ## `src/engine/voxel_engine_report.cpp`), so asking at a different rate would make that
 ## one number lie; every call also resets the phase timers it averages over.
 const REPORT_INTERVAL := 2.0
+## Columns the report may be laid out in. It is ~80 fixed-width lines of the engine's
+## counters and a screen holds about 40 rows at the F3 size, so it is two at the default GUI
+## scale; `_layout_report` picks the count and the font size that fit.
+const REPORT_COLUMNS_MAX := 3
 
 # The text in GUI units: 8 units is the settings menu's label size, small enough
 # for the whole readout in the corner and a whole number of pixels at every GUI
@@ -101,24 +105,17 @@ var _performance_heading: Label
 var _performance_body: Label
 var _specs_heading: Label
 var _specs_body: Label
-# The report page that takes the right column's place while P is held down. Its own section
-# rather than a relabelled SPECS body, so the two cannot half-replace each other's text.
-var _report_heading: Label
-var _report_body: Label
-var _specs_section: VBoxContainer
-var _report_section: VBoxContainer
+# The report's own screen: one label per column in a container at the top-left, laid out by
+# `_layout_report`. It is not a section of this readout that swaps text, because it needs the
+# whole screen -- two columns at the F3 font size -- and the other sections are down while it
+# is up.
+var _report_panel: HBoxContainer
+var _report_labels: Array = []
+var _report_text := ""
 var _report_open := false
 var _report_timer := 0.0
 var _report_build_ms := -1.0
 var _report_build_max_ms := 0.0
-# The report is ~80 fixed-width lines, so it is a page of pages rather than one block:
-# `_report_text` is the whole thing, `_report_pages` is it cut to what fits, and P walks
-# the pages. The font size is the screen's unless the report's own columns would run into
-# the left column, in which case it is the largest whole pixel size that does not.
-var _report_text := ""
-var _report_pages: Array = []
-var _report_page := 0
-var _report_font_size := 0
 
 # The native CPU/GPU sampler, or null on a build without the binding.
 var _stats: RefCounted = null
@@ -290,8 +287,8 @@ func _ready() -> void:
 	_warm_stats()
 	_build_specs_lines()
 	_apply_scale()
-	# The report is paginated to the screen, so a resize while it is up repaginates it.
-	resized.connect(_repaginate_report)
+	# The report is laid out to the screen, so a resize while it is up lays it out again.
+	resized.connect(_layout_report)
 	visible = false
 	set_process(false)
 
@@ -302,7 +299,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(REPORT_ACTION) and not event.is_echo() and _open:
 		get_viewport().set_input_as_handled()
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			_advance_report()
+			set_report_open(not _report_open)
 		return
 	if not event.is_action_pressed(TOGGLE_ACTION) or event.is_echo():
 		return
@@ -440,47 +437,34 @@ func is_open() -> bool:
 	return _open
 
 
-## P while the screen is up: the next page, and past the last one it closes the page.
-## A readout taken with the mouse captured has to be put away with the same key it came
-## up with.
-func _advance_report() -> void:
-	if not _report_open:
-		set_report_open(true)
-		return
-	if _report_page < _report_pages.size() - 1:
-		_report_page += 1
-		_show_report_page()
-		return
-	set_report_open(false)
-
-
 func is_report_open() -> bool:
 	return _report_open
 
 
-## Show or hide the engine's report in place of SPECS. Public like `set_open`, so a probe
-## drives it the way the key does and F3's close can call it.
+## Show or hide the report, which is its own screen: GENERAL, PERFORMANCE and SPECS are what
+## it is read INSTEAD of, so they go down while it is up and come back when it closes.
+## Public like `set_open`, so a probe drives it the way the key does and F3's close can call it.
 func set_report_open(on: bool) -> void:
 	if on == _report_open:
 		return
 	_report_open = on
-	if _report_section != null:
-		_report_section.visible = on
-	if _specs_section != null:
-		_specs_section.visible = not on
+	if _left_column != null:
+		_left_column.visible = not on
+	if _right_column != null:
+		_right_column.visible = not on
+	if _report_panel != null:
+		_report_panel.visible = on
 	_report_timer = 0.0
-	if not on or _report_body == null:
+	if not on or _report_labels.is_empty():
 		return
 	_report_build_ms = -1.0
 	_report_build_max_ms = 0.0
-	_report_page = 0
-	if _report_heading != null:
-		_report_heading.text = "REPORT"
 	# Seed the engine's window and throw the answer away: the first report covers the
 	# time since the previous call, which on a session that never called it is the whole
 	# session -- an average of the loading screen and the game.
 	_call_report()
-	_report_body.text = "collecting..."
+	_report_text = "collecting..."
+	_layout_report()
 
 
 ## One report, timed. Whether the hitch the old 2 s print caused was the build or the
@@ -497,89 +481,73 @@ func _call_report() -> String:
 
 
 func _refresh_report() -> void:
-	if _report_body == null:
+	if _report_labels.is_empty():
 		return
 	var text := _call_report()
-	if text.is_empty():
-		_report_text = ""
-		_report_pages = []
-		_report_body.text = "engine not available"
+	_report_text = "engine not available" if text.is_empty() else \
+		"Report build: %.2f ms (max %.2f)\n%s" % [
+			_report_build_ms, _report_build_max_ms, text]
+	_layout_report()
+
+
+## Lay the whole report out on the screen: the largest whole pixel size at which every line
+## fits, split over as many columns as that takes. The report is ~80 fixed-width lines, which
+## is two columns at the default GUI scale and one at scale 1; with the other sections down,
+## this Control's own rect is the room.
+func _layout_report() -> void:
+	if _report_panel == null or _report_labels.is_empty():
 		return
-	_report_text = "Report build: %.2f ms (max %.2f)\n%s" % [
-		_report_build_ms, _report_build_max_ms, text]
-	_report_font_size = _report_font_for(int(round(FONT_UNITS * UIScale.value)))
-	_report_body.add_theme_font_size_override("font_size", _report_font_size)
-	_repaginate_report()
-
-
-## The screen's own font size, or the largest whole pixel size under it at which the
-## report's longest line still clears the left column. The report's lines are the engine's
-## and fixed width (92 columns), and at GUI scale 3 the page is what has to give.
-func _report_font_for(screen_font_size: int) -> int:
-	var room := _report_width_room()
-	if room <= 0.0 or _report_text.is_empty():
-		return screen_font_size
+	var margin := MARGIN_UNITS * UIScale.value
+	var gap := SECTION_GAP_UNITS * UIScale.value
+	_report_panel.offset_left = margin
+	_report_panel.offset_top = margin
+	_report_panel.offset_right = margin
+	_report_panel.offset_bottom = margin
+	_report_panel.add_theme_constant_override("separation", int(round(gap)))
+	for label in _report_labels:
+		label.visible = false
+		label.text = ""
+	if _report_text.is_empty():
+		return
+	var lines := _report_text.split("\n")
 	var longest := ""
-	for line in _report_text.split("\n"):
+	for line in lines:
 		if line.length() > longest.length():
 			longest = line
-	var size := screen_font_size
-	while size > 4 and FONT.get_string_size(
-			longest, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > room:
-		size -= 1
-	return size
-
-
-## Pixels the report may use: the screen, less the left column and the margins. The left
-## column's width is its longest row, so this is the space actually free beside it.
-func _report_width_room() -> float:
-	# This Control is the whole screen, so its own size is the room the columns share --
-	# and it is the rect the labels are laid out in, whatever the window's content scale.
-	var screen_width := size.x
-	var left := _left_column.size.x if _left_column != null else 0.0
-	return screen_width - left - 2.0 * MARGIN_UNITS * UIScale.value
-
-
-## Cut the report into pages that fit the screen, between its own sections where it can: a
-## page that runs off the bottom is text nobody can scroll to with the mouse captured.
-func _repaginate_report() -> void:
-	if _report_body == null or _report_text.is_empty():
-		return
-	# A Label draws a line at the font's height PLUS its `line_spacing` (3 by default):
-	# paging on the font height alone assumed rows the text does not have.
-	var line_px := float(maxi(FONT.get_height(maxi(_report_font_size, 1)), 1)) \
-		+ float(_report_body.get_theme_constant("line_spacing"))
-	var usable := size.y - 2.0 * MARGIN_UNITS * UIScale.value - line_px * 2.0
-	var rows := maxi(4, int(floor(usable / line_px)))
-	var pages: Array = []
-	var page := PackedStringArray()
-	for line in _report_text.split("\n"):
-		# A section marker is where the report already breaks, so a page starts there when
-		# the current one is at least half full instead of cutting a section in two.
-		var starts_section := line.begins_with("---") or line.begins_with("===")
-		if not page.is_empty() and starts_section and page.size() >= rows / 2:
-			pages.append(page)
-			page = PackedStringArray()
-		page.append(line)
-		if page.size() >= rows:
-			pages.append(page)
-			page = PackedStringArray()
-	if not page.is_empty():
-		pages.append(page)
-	_report_pages = pages
-	_report_page = clampi(_report_page, 0, maxi(pages.size() - 1, 0))
-	_show_report_page()
-
-
-func _show_report_page() -> void:
-	if _report_body == null or _report_pages.is_empty():
-		return
-	_report_page = clampi(_report_page, 0, _report_pages.size() - 1)
-	if _report_heading != null:
-		_report_heading.text = "REPORT" if _report_pages.size() == 1 else \
-			"REPORT %d/%d" % [_report_page + 1, _report_pages.size()]
-	var page: PackedStringArray = _report_pages[_report_page]
-	_report_body.text = "\n".join(page)
+	var font_size := int(round(FONT_UNITS * UIScale.value))
+	# A Label draws a line at the font's height PLUS its `line_spacing` (3 by default).
+	var spacing := float(_report_labels[0].get_theme_constant("line_spacing"))
+	var usable := size - Vector2(2.0 * margin, 2.0 * margin)
+	var columns := REPORT_COLUMNS_MAX
+	var found := false
+	for candidate in range(font_size, 5, -1):
+		var rows := int(floor(usable.y / (float(FONT.get_height(candidate)) + spacing)))
+		if rows < 1:
+			continue
+		var line_width := FONT.get_string_size(
+			longest, HORIZONTAL_ALIGNMENT_LEFT, -1, candidate).x
+		for count in range(1, REPORT_COLUMNS_MAX + 1):
+			if rows * count < lines.size():
+				continue
+			if float(count) * line_width + float(count - 1) * gap > usable.x:
+				break
+			font_size = candidate
+			columns = count
+			found = true
+			break
+		if found:
+			break
+	var outline := maxi(1, int(round(OUTLINE_UNITS * UIScale.value)))
+	var per_column := int(ceil(float(lines.size()) / float(columns)))
+	for i in mini(columns, _report_labels.size()):
+		var from := i * per_column
+		if from >= lines.size():
+			break
+		var label: Label = _report_labels[i]
+		label.visible = true
+		label.text = "\n".join(lines.slice(from, mini(from + per_column, lines.size())))
+		label.add_theme_font_size_override("font_size", font_size)
+		label.add_theme_constant_override("outline_size", outline)
 
 # ---------------------------------------------------------------------------
 # Sections
@@ -603,17 +571,20 @@ func _build_sections() -> void:
 	_performance_body = _make_body(false)
 	_specs_heading = _make_heading("SPECS", true)
 	_specs_body = _make_body(true)
-	_report_heading = _make_heading("REPORT", true)
-	# Left-aligned inside a right-anchored column: the lines are ragged, and right-aligning
-	# a page of them leaves the left edge jagged while the eye reads down the keys.
-	_report_body = _make_body(false)
-	_report_body.text = "collecting..."
-
 	_add_section(_left_column, _general_heading, _general_body)
 	_add_section(_left_column, _performance_heading, _performance_body)
-	_specs_section = _add_section(_right_column, _specs_heading, _specs_body)
-	_report_section = _add_section(_right_column, _report_heading, _report_body)
-	_report_section.visible = false
+	_add_section(_right_column, _specs_heading, _specs_body)
+
+	# The report's own screen: an HBox at the top-left, one label per column, hidden until P.
+	_report_panel = HBoxContainer.new()
+	_report_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_report_panel.visible = false
+	add_child(_report_panel)
+	for i in REPORT_COLUMNS_MAX:
+		var label := _make_body(false)
+		label.visible = false
+		_report_panel.add_child(label)
+		_report_labels.append(label)
 
 func _make_column() -> VBoxContainer:
 	var column := VBoxContainer.new()
@@ -655,7 +626,7 @@ func _make_label(right_aligned: bool) -> Label:
 
 func _all_labels() -> Array:
 	return [_general_heading, _general_body, _performance_heading, _performance_body,
-		_specs_heading, _specs_body, _report_heading, _report_body]
+		_specs_heading, _specs_body]
 
 ## The FPS counter's own style, at this screen's smaller size: the project font,
 ## white rows under dimmer headings, everything in units times the GUI scale.
@@ -683,10 +654,10 @@ func _apply_scale() -> void:
 		_right_column.offset_top = margin
 		_right_column.offset_bottom = margin
 		_right_column.add_theme_constant_override("separation", int(round(gap)))
-	if _report_body != null:
-		_report_font_size = _report_font_for(font_size)
-		_report_body.add_theme_font_size_override("font_size", _report_font_size)
-		_repaginate_report()
+	if _report_panel != null:
+		for label in _report_labels:
+			label.add_theme_constant_override("outline_size", outline)
+		_layout_report()
 
 # ---------------------------------------------------------------------------
 # Text

@@ -101,6 +101,11 @@ const OFFHAND_CHANCE := 0.25
 ## climbs the rest by itself -- so a data file that moves one must move the other with it.
 ## The DEFAULT: `data/mobs.json` `step_height` is what the sim actually steps over.
 const STEP_HEIGHT := 0.6
+## The body's own box, in blocks: the model is 1.44 tall, so a goblin is solved shorter than the
+## player's 1.8 -- a 1.8 box on a 1.4 body walks into ceilings it can see under and reads as
+## taller than it looks to anything that asks where its head is. `data/mobs.json` "height" moves
+## it; this is the fallback for a build with no file.
+const BODY_HEIGHT := 1.3
 ## How far it may drop before a landing hurts, in blocks, and what every block past that costs
 ## as a share of one half-heart. The sim's vanilla pair is 3.0 and 1.0: a goblin whose plane
 ## allows a three-block drop is already at the edge of it, so a mob that is happy off a cliff
@@ -634,6 +639,7 @@ var _alert_box := ALERT_RADIUS
 var _anger_min_ticks := ANGER_MIN_TICKS
 var _anger_max_ticks := ANGER_MAX_TICKS
 var _step_height := STEP_HEIGHT
+var _body_height := BODY_HEIGHT
 var _safe_fall_distance := SAFE_FALL_DISTANCE
 var _fall_damage_multiplier := FALL_DAMAGE_MULTIPLIER
 var _armor := ARMOR
@@ -864,12 +870,22 @@ func _apply_attributes() -> void:
 	if _anger_max_ticks < _anger_min_ticks:
 		_anger_max_ticks = _anger_min_ticks
 	_step_height = float(attrs.get("step_height", STEP_HEIGHT))
+	_body_height = float(attrs.get("height", BODY_HEIGHT))
 	_safe_fall_distance = float(attrs.get("safe_fall_distance", SAFE_FALL_DISTANCE))
 	_fall_damage_multiplier = float(attrs.get("fall_damage_multiplier", FALL_DAMAGE_MULTIPLIER))
 	_armor = float(attrs.get("armor", ARMOR))
 	_knockback_resistance = float(attrs.get("knockback_resistance", KNOCKBACK_RESISTANCE))
 	_health = _max_health
 	_apply_body_numbers()
+
+
+## The box this body is solved as, for the debug hitbox overlay (`scripts/hitbox_overlay.gd`).
+## The sim's own answer when there is one -- a stub body, or a DLL built before the height
+## existed, falls back to the same numbers the box would have had.
+func body_size() -> Vector3:
+	if _sim != null and _sim.has_method("body_size"):
+		return _sim.body_size()
+	return Vector3(0.6, _body_height, 0.6)
 
 
 ## The five numbers the SIM has to hold rather than this script: the ledge it climbs, the fall
@@ -881,6 +897,8 @@ func _apply_body_numbers() -> void:
 	if _sim == null or not _sim.has_method("set_step_height"):
 		return
 	_sim.set_step_height(_step_height)
+	if _sim.has_method("set_body_height"):
+		_sim.set_body_height(_body_height)
 	_sim.set_safe_fall_distance(_safe_fall_distance)
 	_sim.set_fall_damage_multiplier(_fall_damage_multiplier)
 	_sim.set_knockback_resistance(_knockback_resistance)

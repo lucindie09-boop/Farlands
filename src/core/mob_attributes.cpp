@@ -64,6 +64,7 @@ bool read_mob(const std::string& name, const JsonValue& value, MobAttributes& ou
     if (!read_float(value, "speed", where, out.speed, error)) return false;
     if (!read_float(value, "follow_range", where, out.follow_range, error)) return false;
     if (!read_float(value, "alert_box", where, out.alert_box, error)) return false;
+    if (!read_float(value, "height", where, out.height, error)) return false;
     if (!read_float(value, "step_height", where, out.step_height, error)) return false;
     if (!read_float(value, "safe_fall_distance", where, out.safe_fall_distance, error)) {
         return false;
@@ -98,6 +99,12 @@ bool read_mob(const std::string& name, const JsonValue& value, MobAttributes& ou
     }
     if (out.alert_box < 0.0f) {
         if (error != nullptr) *error = where + "\"alert_box\" cannot be negative";
+        return false;
+    }
+    // A body with no height has no box and is solved as a player's 1.8 while its model is
+    // shorter -- the state this field exists to end, so zero is refused rather than defaulted.
+    if (out.height <= 0.0f) {
+        if (error != nullptr) *error = where + "\"height\" must be above zero";
         return false;
     }
     // A step height of zero is a body that cannot walk up a slab -- a legless one, and a

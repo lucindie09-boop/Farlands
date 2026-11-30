@@ -165,6 +165,7 @@ with none.
 | `speed` | number | Minecraft's movement value | per-tick acceleration; `× 9.52` is blocks/s, so 0.30 is 2.86 |
 | `follow_range` | number | blocks | past this a chase forgets its target |
 | `alert_box` | number | blocks, on every axis | how far the shout that wakes a pack carries |
+| `height` | number | blocks | the body's own collision box, feet to the top of its head; 1.8 is a player's, a goblin's model is 1.44 tall and its box is 1.3. The footprint stays 0.6 and the eye keeps its place below the top of the head |
 | `anger_window` | `[min, max]` | ticks (20 a second) | how long the anger lasts |
 | `step_height` | number | blocks | the ledge it walks up without jumping; 0.6 is a slab, 1.0 a full block |
 | `safe_fall_distance` | number | blocks | how far it may drop before a landing hurts |
@@ -175,7 +176,8 @@ with none.
 Every field is optional (the struct's default applies), and a file that cannot be a body is
 refused with the field named: no health, a negative blow, a zero speed, an `anger_window` that
 runs backwards, a negative step height, fall distance, fall multiplier or armor, or a
-`knockback_resistance` outside 0 to 1. `goblin` is the only entry — 12, 2, 0.30, 35, 32,
+`knockback_resistance` outside 0 to 1, or a `height` of zero (a body with no box). `goblin` is
+the only entry — 12, 2, 1.3, 0.30, 35, 32,
 `[400, 799]`, 0.6, 3.0, 1.0, 0 and 0 — pinned by `tests/test_mob_attributes.cpp`, and
 `probes/probe_mob_attributes.gd` shows a body spawned in the world running with those numbers,
 and with a reloaded file's.

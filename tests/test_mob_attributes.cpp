@@ -28,7 +28,7 @@ const char* kMobs = R"({
     "_comment": "not a mob either",
     "goblin": { "health": 12, "damage": 2, "speed": 0.30,
                 "follow_range": 35, "alert_box": 32, "anger_window": [400, 799],
-                "step_height": 0.6, "safe_fall_distance": 3.0,
+                "height": 1.3, "step_height": 0.6, "safe_fall_distance": 3.0,
                 "fall_damage_multiplier": 1.0, "armor": 0.0,
                 "knockback_resistance": 0.0 },
     "skeleton": { "health": 20, "speed": 0.25 }
@@ -53,6 +53,7 @@ TEST_CASE("mob attributes read every field, and default what a file leaves out")
         CHECK(goblin->speed == doctest::Approx(0.30f));
         CHECK(goblin->follow_range == doctest::Approx(35.0f));
         CHECK(goblin->alert_box == doctest::Approx(32.0f));
+        CHECK(goblin->height == doctest::Approx(1.3f));
         CHECK(goblin->anger_min_ticks == 400);
         CHECK(goblin->anger_max_ticks == 799);
         CHECK(goblin->step_height == doctest::Approx(0.6f));
@@ -86,6 +87,8 @@ TEST_CASE("mob attributes read every field, and default what a file leaves out")
     // The defaults are the reference's own numbers for a plain, unarmoured mob, so an entry
     // that states none of the five behaves exactly as it did before they existed.
     CHECK(MobAttributes{}.step_height == doctest::Approx(0.6f));
+    // A mob that states no height is solved as a player is, which is the 1.8 box.
+    CHECK(MobAttributes{}.height == doctest::Approx(1.8f));
     CHECK(MobAttributes{}.safe_fall_distance == doctest::Approx(3.0f));
     CHECK(MobAttributes{}.fall_damage_multiplier == doctest::Approx(1.0f));
     CHECK(MobAttributes{}.armor == doctest::Approx(0.0f));
@@ -122,6 +125,7 @@ TEST_CASE("a mob entry that cannot be a body is refused, naming the field") {
     refuses(R"({"mobs": {"ghost": {"speed": 0}}})", "speed");
     refuses(R"({"mobs": {"ghost": {"follow_range": 0}}})", "follow_range");
     refuses(R"({"mobs": {"ghost": {"alert_box": -2}}})", "alert_box");
+    refuses(R"({"mobs": {"ghost": {"height": 0}}})", "height");
     refuses(R"({"mobs": {"ghost": {"anger_window": [900, 400]}}})", "anger_window");
     refuses(R"({"mobs": {"ghost": {"anger_window": "soon"}}})", "anger_window");
     refuses(R"({"mobs": {"ghost": {"step_height": -0.1}}})", "step_height");

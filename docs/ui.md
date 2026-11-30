@@ -81,13 +81,15 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   the row does not care where the camera points -- `_process` runs for every drawn body whatever the
   frustum sees. It is a render-frame row, not a physics one: with vsync off and physics at 60 Hz, a
   frame at 390 fps pays it six or seven times for every payment of `Goblins`. `Lights time` is the
-  torch gather (`mob_lights.gd`), also per render frame, and it reads as `0.016 ms (push 0.000,
-  3/25 in view)`: the gather walks the ~25 torch-carriers a 10 Hz rescan found, tests each on its
-  body against the camera's frustum, and the push (`set_entity_lights`, which rebuilds two padded
-  arrays and writes eight uniforms across the terrain and water materials) is clocked separately.
-  The gather and its push run at 120 Hz rather than every frame and the row is their per-render-frame
-  average. The `in view` fraction is the row's own qualifier: it is a measure of what is on screen,
-  and it falls to nearly nothing with the camera pointing away from the crowd. `Physics time`
+  torch gather (`mob_lights.gd`), also per render frame, and it reads as `0.018 ms (push 0.000,
+  25/25 light spheres in frustum)`: the gather walks the ~25 torch-carriers a 10 Hz rescan found,
+  tests each on its body against the camera's frustum, and the push (`set_entity_lights`, which
+  rebuilds two padded arrays and writes eight uniforms across the terrain and water materials) is
+  clocked separately. The gather and its push run at 120 Hz rather than every frame and the row is
+  their per-render-frame average. The fraction is the row's own qualifier and it counts LIGHTS, not
+  goblins: each carrier is tested as a nine-block sphere round its feet, so a crowd just below a
+  sky-facing frame still reads all of them in frustum. It answers "could these lights reach the
+  screen", never "is anything visible"; `GPU time` is the row that answers the second question. `Physics time`
   is the engine's own `TIME_PHYSICS_PROCESS` monitor, which is the half of a crowd's cost the
   batch's clock cannot see (a goblin steps its sim and writes its position in
   `_physics_process`, not in the batch). It is OUR clock, not the engine's. `TIME_PHYSICS_PROCESS`

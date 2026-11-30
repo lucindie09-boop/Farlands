@@ -59,10 +59,11 @@ const REPORT_ACTION := "toggle_perf_report"
 ## `src/engine/voxel_engine_report.cpp`), so asking at a different rate would make that
 ## one number lie; every call also resets the phase timers it averages over.
 const REPORT_INTERVAL := 2.0
-## Columns the report may be laid out in. It is ~80 fixed-width lines of the engine's
-## counters and a screen holds about 40 rows at the F3 size, so it is two at the default GUI
-## scale; `_layout_report` picks the count and the font size that fit.
-const REPORT_COLUMNS_MAX := 3
+## Columns the report may be laid out in: the first against the left margin, the second
+## against the right, so a two-column page reads across the whole screen instead of stopping
+## in its middle. It is ~80 fixed-width lines of the engine's counters and a screen holds
+## about 40 rows at the F3 size, so two is what `_layout_report` reaches at every GUI scale.
+const REPORT_COLUMNS_MAX := 2
 
 # The text in GUI units: 8 units is the settings menu's label size, small enough
 # for the whole readout in the corner and a whole number of pixels at every GUI
@@ -105,11 +106,11 @@ var _performance_heading: Label
 var _performance_body: Label
 var _specs_heading: Label
 var _specs_body: Label
-# The report's own screen: one label per column in a container at the top-left, laid out by
+# The report's own screen: one column per edge, each with a label, laid out by
 # `_layout_report`. It is not a section of this readout that swaps text, because it needs the
 # whole screen -- two columns at the F3 font size -- and the other sections are down while it
 # is up.
-var _report_panel: HBoxContainer
+var _report_columns: Array = []
 var _report_labels: Array = []
 var _report_text := ""
 var _report_open := false
@@ -452,8 +453,8 @@ func set_report_open(on: bool) -> void:
 		_left_column.visible = not on
 	if _right_column != null:
 		_right_column.visible = not on
-	if _report_panel != null:
-		_report_panel.visible = on
+	for column in _report_columns:
+		(column as CanvasItem).visible = on and column == _report_columns[0]
 	_report_timer = 0.0
 	if not on or _report_labels.is_empty():
 		return
@@ -484,6 +485,9 @@ func _refresh_report() -> void:
 	if _report_labels.is_empty():
 		return
 	var text := _call_report()
+	# The engine's report ends with a newline; an empty trailing line is a row the page would
+	# have to pay for, and it is what decides the font size between one whole pixel and the next.
+	text = text.rstrip("\n")
 	_report_text = "engine not available" if text.is_empty() else \
 		"Report build: %.2f ms (max %.2f)\n%s" % [
 			_report_build_ms, _report_build_max_ms, text]
@@ -495,59 +499,71 @@ func _refresh_report() -> void:
 ## is two columns at the default GUI scale and one at scale 1; with the other sections down,
 ## this Control's own rect is the room.
 func _layout_report() -> void:
-	if _report_panel == null or _report_labels.is_empty():
+	if _report_columns.is_empty() or _report_labels.is_empty():
 		return
 	var margin := MARGIN_UNITS * UIScale.value
 	var gap := SECTION_GAP_UNITS * UIScale.value
-	_report_panel.offset_left = margin
-	_report_panel.offset_top = margin
-	_report_panel.offset_right = margin
-	_report_panel.offset_bottom = margin
-	_report_panel.add_theme_constant_override("separation", int(round(gap)))
+	# First column on the left margin, second on the right; each column's own width is its
+	# longest line, so the pair spans the screen instead of hugging its left half.
+	for i in _report_columns.size():
+		var column: VBoxContainer = _report_columns[i]
+		column.visible = false
+		column.offset_top = margin
+		column.offset_bottom = margin
+		column.offset_left = margin if i == 0 else -margin
+		column.offset_right = margin if i == 0 else -margin
+		column.add_theme_constant_override("separation", int(round(gap)))
 	for label in _report_labels:
-		label.visible = false
 		label.text = ""
 	if _report_text.is_empty():
+		for label in _report_labels:
+			(label as Label).text = ""
 		return
-	var lines := _report_text.split("\n")
-	var longest := ""
-	for line in lines:
-		if line.length() > longest.length():
-			longest = line
-	var font_size := int(round(FONT_UNITS * UIScale.value))
-	# A Label draws a line at the font's height PLUS its `line_spacing` (3 by default).
-	var spacing := float(_report_labels[0].get_theme_constant("line_spacing"))
+	# Largest font first, then the fewest columns at that font: the first pairing whose drawn
+	# text measures inside the screen is the one kept.
 	var usable := size - Vector2(2.0 * margin, 2.0 * margin)
-	var columns := REPORT_COLUMNS_MAX
-	var found := false
-	for candidate in range(font_size, 5, -1):
-		var rows := int(floor(usable.y / (float(FONT.get_height(candidate)) + spacing)))
-		if rows < 1:
-			continue
-		var line_width := FONT.get_string_size(
-			longest, HORIZONTAL_ALIGNMENT_LEFT, -1, candidate).x
+	var screen_font := int(round(FONT_UNITS * UIScale.value))
+	var fitted := false
+	for candidate in range(screen_font, 5, -1):
 		for count in range(1, REPORT_COLUMNS_MAX + 1):
-			if rows * count < lines.size():
-				continue
-			if float(count) * line_width + float(count - 1) * gap > usable.x:
+			_fill_report(candidate, count)
+			if _report_fits(usable, count, gap):
+				fitted = true
 				break
-			font_size = candidate
-			columns = count
-			found = true
+		if fitted:
 			break
-		if found:
-			break
-	var outline := maxi(1, int(round(OUTLINE_UNITS * UIScale.value)))
+	if not fitted:
+		# Nothing fits a small screen at a readable size: draw the smallest page and let it clip.
+		_fill_report(maxi(screen_font - 8, 6), REPORT_COLUMNS_MAX)
+
+
+## Draw the report at one font size over `columns` columns, split evenly. Nothing is measured
+## here: `_report_fits` measures what this drew, so the choice is made on the real text.
+func _fill_report(font_size: int, columns: int) -> void:
+	var lines := _report_text.split("\n")
 	var per_column := int(ceil(float(lines.size()) / float(columns)))
-	for i in mini(columns, _report_labels.size()):
-		var from := i * per_column
-		if from >= lines.size():
-			break
+	var outline := maxi(1, int(round(OUTLINE_UNITS * UIScale.value)))
+	for i in _report_labels.size():
 		var label: Label = _report_labels[i]
-		label.visible = true
-		label.text = "\n".join(lines.slice(from, mini(from + per_column, lines.size())))
+		var from := i * per_column
+		var used := i < columns and from < lines.size()
+		label.text = "\n".join(lines.slice(from, mini(from + per_column, lines.size()))) if used else ""
 		label.add_theme_font_size_override("font_size", font_size)
 		label.add_theme_constant_override("outline_size", outline)
+		(_report_columns[i] as CanvasItem).visible = used
+
+
+## Whether what `_fill_report` drew fits the screen. Measured rather than estimated, because a
+## Label's real line advance is a little taller than its font's height and 40 lines of that
+## difference is the pixel a page clips by.
+func _report_fits(usable: Vector2, columns: int, gap: float) -> bool:
+	var width := float(maxi(columns - 1, 0)) * gap
+	for i in columns:
+		var min_size: Vector2 = (_report_labels[i] as Label).get_minimum_size()
+		if min_size.y > usable.y:
+			return false
+		width += min_size.x
+	return width <= usable.x
 
 # ---------------------------------------------------------------------------
 # Sections
@@ -575,15 +591,21 @@ func _build_sections() -> void:
 	_add_section(_left_column, _performance_heading, _performance_body)
 	_add_section(_right_column, _specs_heading, _specs_body)
 
-	# The report's own screen: an HBox at the top-left, one label per column, hidden until P.
-	_report_panel = HBoxContainer.new()
-	_report_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_report_panel.visible = false
-	add_child(_report_panel)
+	# The report's own screen: one column per edge, each with a label, hidden until P. The
+	# second is anchored to the right edge and grows leftwards, like `_right_column`.
 	for i in REPORT_COLUMNS_MAX:
+		var column := VBoxContainer.new()
+		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_theme_constant_override("separation", 0)
+		if i > 0:
+			column.anchor_left = 1.0
+			column.anchor_right = 1.0
+			column.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		column.visible = false
+		add_child(column)
 		var label := _make_body(false)
-		label.visible = false
-		_report_panel.add_child(label)
+		column.add_child(label)
+		_report_columns.append(column)
 		_report_labels.append(label)
 
 func _make_column() -> VBoxContainer:
@@ -654,7 +676,7 @@ func _apply_scale() -> void:
 		_right_column.offset_top = margin
 		_right_column.offset_bottom = margin
 		_right_column.add_theme_constant_override("separation", int(round(gap)))
-	if _report_panel != null:
+	if not _report_columns.is_empty():
 		for label in _report_labels:
 			label.add_theme_constant_override("outline_size", outline)
 		_layout_report()

@@ -53,9 +53,11 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   (`ChunkManager.get_performance_report`): GENERAL, PERFORMANCE and SPECS all step aside,
   because the report is the only thing being read while it is up, and P again or F3 puts them
   back. Nothing calls the engine while it is down. The report is ~80 fixed-width lines, more
-  than a screen holds at the F3 size, so it is laid out over as many columns as it takes at
-  the largest whole pixel size that fits — two columns at the default GUI scale, one at scale
-  1. Its first line is the build time, which is the number the old 2 s print spent. **GENERAL**: FPS (frames counted
+  than a screen holds at the F3 size, so `_layout_report` tries the largest whole pixel size
+  first and takes the fewest columns whose drawn text measures inside the screen — in practice
+  two, at every GUI scale, the first against the left margin and the second against the right,
+  so the page spans the screen rather than stopping in its middle. Its first line is the build
+  time, which is the number the old 2 s print spent. **GENERAL**: FPS (frames counted
   over a whole second, not `Performance.TIME_FPS`), XYZ to three decimals, speed in blocks per
   second (measured from how far the body moved between two readings over the wall clock between
   them, at the 20 Hz readout rate; the sim's velocity cannot answer it, because flying moves the

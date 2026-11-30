@@ -42,6 +42,12 @@ const TRACE_PATH_HEADLESS := "user://nav_trace_probe.txt"
 const MAX_LINES := 4000
 ## How often the world is sampled, in seconds.
 const SAMPLE_SECONDS := 1.0
+## Goblins written into ONE sample line: the nearest to the player, which are the ones a chase or a
+## stuck body is being read about. The line used to carry every goblin, built by `+=` in a loop, so
+## 500 goblins meant a ~600 KB string and quadratic copying once a second -- a 28 ms hitch with a
+## period of exactly SAMPLE_SECONDS (measured with `/spikes`, 2026-11-30) -- and 4000 kept samples
+## of that size were gigabytes. The rest are a count on the line.
+const SAMPLE_GOBLINS := 16
 ## Lines of each list echoed to the console when the game closes: enough to read the end of the
 ## last chase off the terminal, without pasting thousands of lines into it.
 const CONSOLE_TAIL := 40
@@ -381,7 +387,7 @@ func column_map(at: Vector3) -> String:
 	return "[%s]" % " / ".join(rows)
 
 
-## The player's position and every goblin's state, once a second. A goblin is asked for its own
+## The player's position and the nearest goblins' state, once a second. A goblin is asked for its own
 ## line (`trace_state`), so the recorder needs to know nothing about how a mob works.
 func _sample() -> void:
 	var tree := get_tree()
@@ -393,10 +399,37 @@ func _sample() -> void:
 		var body := scene.get_node_or_null(NodePath("Player"))
 		if body is Node3D:
 			at = _cell_text((body as Node3D).global_position)
-	var line := "%7.2fs player=%s" % [_now(), at]
-	for other in tree.get_nodes_in_group("goblin"):
-		if other is Node3D and other.has_method("trace_state"):
-			line += " | " + str(other.call("trace_state"))
+	var goblins := tree.get_nodes_in_group("goblin")
+	var parts := PackedStringArray()
+	parts.append("%7.2fs player=%s" % [_now(), at])
+	# The nearest SAMPLE_GOBLINS to the player. Distances go in a flat array and the cutoff is the
+	# SAMPLE_GOBLINS-th smallest, found by a native sort, so choosing is 500 reads and no script
+	# comparisons; only the chosen few pay for `trace_state`.
+	var origin := Vector3.ZERO
+	if scene != null and scene.get_node_or_null(NodePath("Player")) is Node3D:
+		origin = (scene.get_node_or_null(NodePath("Player")) as Node3D).global_position
+	var dists := PackedFloat32Array()
+	dists.resize(goblins.size())
+	for i in goblins.size():
+		var other: Node = goblins[i]
+		dists[i] = (other as Node3D).global_position.distance_squared_to(origin) \
+			if other is Node3D else INF
+	var cutoff := INF
+	if goblins.size() > SAMPLE_GOBLINS:
+		var sorted := dists.duplicate()
+		sorted.sort()
+		cutoff = sorted[SAMPLE_GOBLINS - 1]
+	var written := 0
+	for i in goblins.size():
+		if written >= SAMPLE_GOBLINS:
+			break
+		var other: Node = goblins[i]
+		if dists[i] <= cutoff and other.has_method("trace_state"):
+			parts.append(str(other.call("trace_state")))
+			written += 1
+	if goblins.size() > written:
+		parts.append("(+%d more goblins not sampled)" % (goblins.size() - written))
+	var line := parts[0] if parts.size() == 1 else parts[0] + " | " + " | ".join(parts.slice(1))
 	_append(_samples, line)
 
 

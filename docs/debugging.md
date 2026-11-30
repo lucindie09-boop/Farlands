@@ -144,8 +144,9 @@ is not about that change. Beside the plan counts is a tally of **why routes were
 (`route drops: stuck 3, lip 1`), because the reasons exist as event lines but a session's shape
 is the number.
 
-**Samples** are once a second: the player's cell, then one line per goblin with its state, its
-position, its enemy, the cell it planned to, the waypoint it is walking to, the remaining route,
+**Samples** are once a second: the player's cell, then the sixteen goblins nearest him, each with
+its state, its position, its enemy, the cell it planned to, the waypoint it is walking to, the
+remaining route,
 the patience clock, whether it believes it is in reach, and the walk's own counters (`blocked`,
 `stuck`, `jumps`, `ground`), plus what the walker is ASKING for (`wish`) and what the body is
 doing with it (`vy`), whether it is in water, the frames it has spent pressed at a lip only the
@@ -154,7 +155,10 @@ against `vy` is the pair a position cannot show: a body pressed at a wall has a 
 speed, and a body bobbing in water has both and no ground. A `jumps` that never rises beside a
 route that climbs is the body not trying to climb it; a `jumps` that rises beside `blocked`
 climbing is it trying to climb something it cannot; `lip` climbing to 90 is the give-up about to
-fire.
+fire. The nearest ones are the bodies a chase or a stuck body is being read about, and the rest
+are a count at the end of the line (`(+484 more goblins not sampled)`): a line carrying all 500
+was ~550 KB, built by `+=` once a second, which measured as a 28 ms hitch on the sample's own
+clock (`/spikes`, 2026-11-30). Raise `SAMPLE_GOBLINS` for a trace that needs the whole crowd.
 A goblin's line also carries the **3x3 of column tops around its feet**, in the same notation as
 the player's step track (`0` the floor under the feet, `1` a step up, `-1` a hole one deep, `X`
 nothing solid in reach). It is there because "it fell in a hole" is a question about the ground

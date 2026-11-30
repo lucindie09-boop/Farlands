@@ -221,7 +221,8 @@ how it is wired into the game and to the tests.
   library's stamp), a tally of why routes were dropped, every ask and every answer (found,
   truncated, the cell the route ends on, expansions, ms) plus
   a
-  1 Hz sample of the player and every goblin, and dumps `user://nav_trace.txt` on exit; how to
+  1 Hz sample of the player and the goblins nearest him, and dumps `user://nav_trace.txt` on exit;
+  how to
   read it is in [debugging.md](debugging.md)
 - **All costs live in `NavCosts`**: a level orthogonal step is 1.0, a diagonal √2, climbing
   `step_up` per block, dropping `fall` per block (at most `max_drop` = 3 per move), hopping a

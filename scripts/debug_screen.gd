@@ -154,6 +154,7 @@ var _process_seeded := false
 # to discover that only the torch-carriers changed anything, so it is a render-frame row of its own.
 var _lights_line := "Lights time: -"
 var _lights_total_us := 0
+var _lights_push_us := 0
 var _lights_frames := 0
 var _lights_seeded := false
 ## The node that gathers them (`mob_lights.gd`), resolved lazily for the same reason the crowd is.
@@ -893,15 +894,23 @@ func _lights_reading() -> String:
 		return "Lights time: -"
 	var total := int(total_value)
 	var frames := int(frame_value)
+	var push_value: Variant = lights.get("push_usec")
+	var push := int(push_value) if push_value != null else 0
 	var elapsed_us := total - _lights_total_us
+	var elapsed_push := push - _lights_push_us
 	var elapsed_frames := frames - _lights_frames
 	_lights_total_us = total
+	_lights_push_us = push
 	_lights_frames = frames
 	var seeded := _lights_seeded
 	_lights_seeded = true
 	if not seeded or elapsed_frames <= 0 or elapsed_us < 0:
 		return "Lights time: -"
-	return "Lights time: %.3f ms" % ((float(elapsed_us) / 1000.0) / float(elapsed_frames))
+	# The push is shown apart from the gather: it is the half that rebuilds the padded arrays and
+	# writes eight uniforms, and it is the half a throttle would save.
+	return "Lights time: %.3f ms (push %.3f)" % [
+		(float(elapsed_us) / 1000.0) / float(elapsed_frames),
+		maxf(float(elapsed_push), 0.0) / 1000.0 / float(elapsed_frames)]
 
 
 ## The node that gathers the crowd's torches, under the root beside the crowd itself.

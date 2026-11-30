@@ -136,19 +136,27 @@ void MaterialManager::update_entity_lights(const PackedVector3Array& positions, 
     // The same rule as the player light above: BOTH materials, every push. The water shader
     // was once left out of the player's glow and liquids rendered black beside lit ground;
     // a torch on a goblin's arm would do exactly that to a puddle.
+    // Function-local statics, not namespace ones: a `StringName` is a godot-cpp type and its
+    // constructor calls into the extension interface, which is a null table at DLL load (AGENTS.md).
+    // Built once on first use, these turn eight literal "..." -> String -> StringName conversions per
+    // push into eight reads, on a path a moving torch runs a hundred and twenty times a second.
+    static const godot::StringName kPositions("entity_light_positions");
+    static const godot::StringName kColors("entity_light_colors");
+    static const godot::StringName kCount("entity_light_count");
+    static const godot::StringName kRadius("entity_light_radius");
     Ref<ShaderMaterial> material = get_material();
     if (material.is_valid()) {
-        material->set_shader_parameter("entity_light_positions", positions);
-        material->set_shader_parameter("entity_light_colors", colors);
-        material->set_shader_parameter("entity_light_count", count);
-        material->set_shader_parameter("entity_light_radius", radius);
+        material->set_shader_parameter(kPositions, positions);
+        material->set_shader_parameter(kColors, colors);
+        material->set_shader_parameter(kCount, count);
+        material->set_shader_parameter(kRadius, radius);
     }
     Ref<ShaderMaterial> water_mat = get_water_material();
     if (water_mat.is_valid()) {
-        water_mat->set_shader_parameter("entity_light_positions", positions);
-        water_mat->set_shader_parameter("entity_light_colors", colors);
-        water_mat->set_shader_parameter("entity_light_count", count);
-        water_mat->set_shader_parameter("entity_light_radius", radius);
+        water_mat->set_shader_parameter(kPositions, positions);
+        water_mat->set_shader_parameter(kColors, colors);
+        water_mat->set_shader_parameter(kCount, count);
+        water_mat->set_shader_parameter(kRadius, radius);
     }
 }
 

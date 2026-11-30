@@ -84,6 +84,10 @@ var _show_waypoints := false
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(PATH_ACTION) and not event.is_echo():
+		# P with F3 held is the debug screen's report page (debug_screen.gd), the same
+		# way B with F3 held is the chunk borders': the combo belongs to the screen.
+		if Input.is_key_pressed(KEY_F3):
+			return
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
 		_plan_path()

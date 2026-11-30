@@ -43,8 +43,22 @@ extends Control
 #
 # The separate FPS counter is hidden while this is up: it sits in the same corner
 # and this screen already reports the frame rate.
+#
+# P, while this is up, swaps the right-hand SPECS column for the engine's own performance
+# report (`ChunkManager.get_performance_report`) and closes with it. It is a page of this
+# screen rather than a key of its own because the report costs something to build: while the
+# page is down nothing calls it, which is the state the FPS label used to break by printing
+# it every 2 s. SPECS is the one column that is static, so it is the one that can step aside.
 
 const TOGGLE_ACTION := "toggle_debug_screen"
+## P. Bound separately from `pose_clone_path` (also P) because the report is only the
+## screen's key: the pose tool ignores its own while F3 is held.
+const REPORT_ACTION := "toggle_perf_report"
+## How often the panel asks for a new report, in seconds. The engine divides its
+## chunks-per-second figure by this same interval (`2.0`, hardcoded in
+## `src/engine/voxel_engine_report.cpp`), so asking at a different rate would make that
+## one number lie; every call also resets the phase timers it averages over.
+const REPORT_INTERVAL := 2.0
 
 # The text in GUI units: 8 units is the settings menu's label size, small enough
 # for the whole readout in the corner and a whole number of pixels at every GUI
@@ -87,6 +101,24 @@ var _performance_heading: Label
 var _performance_body: Label
 var _specs_heading: Label
 var _specs_body: Label
+# The report page that takes the right column's place while P is held down. Its own section
+# rather than a relabelled SPECS body, so the two cannot half-replace each other's text.
+var _report_heading: Label
+var _report_body: Label
+var _specs_section: VBoxContainer
+var _report_section: VBoxContainer
+var _report_open := false
+var _report_timer := 0.0
+var _report_build_ms := -1.0
+var _report_build_max_ms := 0.0
+# The report is ~80 fixed-width lines, so it is a page of pages rather than one block:
+# `_report_text` is the whole thing, `_report_pages` is it cut to what fits, and P walks
+# the pages. The font size is the screen's unless the report's own columns would run into
+# the left column, in which case it is the largest whole pixel size that does not.
+var _report_text := ""
+var _report_pages: Array = []
+var _report_page := 0
+var _report_font_size := 0
 
 # The native CPU/GPU sampler, or null on a build without the binding.
 var _stats: RefCounted = null
@@ -258,10 +290,20 @@ func _ready() -> void:
 	_warm_stats()
 	_build_specs_lines()
 	_apply_scale()
+	# The report is paginated to the screen, so a resize while it is up repaginates it.
+	resized.connect(_repaginate_report)
 	visible = false
 	set_process(false)
 
 func _unhandled_input(event: InputEvent) -> void:
+	# The report key is this screen's while it is up, and never otherwise: with the
+	# screen closed P is the pose debug tool's route planner. Consumed even with the
+	# mouse released (chat over the screen), so nothing underneath reads it as well.
+	if event.is_action_pressed(REPORT_ACTION) and not event.is_echo() and _open:
+		get_viewport().set_input_as_handled()
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			_advance_report()
+		return
 	if not event.is_action_pressed(TOGGLE_ACTION) or event.is_echo():
 		return
 	# Gameplay only, like the other debug keys (chunk_borders.gd): with the mouse
@@ -291,6 +333,13 @@ func _process(delta: float) -> void:
 		# because the latest state is the only one there is to read.
 		_readout_timer = maxf(_readout_timer - READOUT_INTERVAL, 0.0)
 		_refresh()
+	if _report_open:
+		_report_timer += delta
+		if _report_timer >= REPORT_INTERVAL:
+			# Subtract rather than zero, like the readout's timer: the cadence keeps
+			# its phase, and a late refresh is one refresh.
+			_report_timer = maxf(_report_timer - REPORT_INTERVAL, 0.0)
+			_refresh_report()
 
 ## How many seconds of ticks the physics row averages over.
 const TICK_WINDOW := 0.5
@@ -358,6 +407,9 @@ func set_open(on: bool) -> void:
 		else:
 			_fps_counter.visible = _fps_counter_was_visible
 	if not on:
+		# The report is a page of this screen, not a window of its own: closing F3
+		# closes it, and from then nothing builds one.
+		set_report_open(false)
 		return
 	# The current numbers, not the last ones from the previous time it was up.
 	# The rate and frame time open on the engine's rolling average so the lines
@@ -387,6 +439,148 @@ func set_open(on: bool) -> void:
 func is_open() -> bool:
 	return _open
 
+
+## P while the screen is up: the next page, and past the last one it closes the page.
+## A readout taken with the mouse captured has to be put away with the same key it came
+## up with.
+func _advance_report() -> void:
+	if not _report_open:
+		set_report_open(true)
+		return
+	if _report_page < _report_pages.size() - 1:
+		_report_page += 1
+		_show_report_page()
+		return
+	set_report_open(false)
+
+
+func is_report_open() -> bool:
+	return _report_open
+
+
+## Show or hide the engine's report in place of SPECS. Public like `set_open`, so a probe
+## drives it the way the key does and F3's close can call it.
+func set_report_open(on: bool) -> void:
+	if on == _report_open:
+		return
+	_report_open = on
+	if _report_section != null:
+		_report_section.visible = on
+	if _specs_section != null:
+		_specs_section.visible = not on
+	_report_timer = 0.0
+	if not on or _report_body == null:
+		return
+	_report_build_ms = -1.0
+	_report_build_max_ms = 0.0
+	_report_page = 0
+	if _report_heading != null:
+		_report_heading.text = "REPORT"
+	# Seed the engine's window and throw the answer away: the first report covers the
+	# time since the previous call, which on a session that never called it is the whole
+	# session -- an average of the loading screen and the game.
+	_call_report()
+	_report_body.text = "collecting..."
+
+
+## One report, timed. Whether the hitch the old 2 s print caused was the build or the
+## print is the question this page exists to answer.
+func _call_report() -> String:
+	if _chunk_manager == null or not _chunk_manager.has_method("get_performance_report"):
+		return ""
+	var began := Time.get_ticks_usec()
+	var text := String(_chunk_manager.call("get_performance_report"))
+	var spent := float(Time.get_ticks_usec() - began) / 1000.0
+	_report_build_ms = spent
+	_report_build_max_ms = maxf(_report_build_max_ms, spent)
+	return text
+
+
+func _refresh_report() -> void:
+	if _report_body == null:
+		return
+	var text := _call_report()
+	if text.is_empty():
+		_report_text = ""
+		_report_pages = []
+		_report_body.text = "engine not available"
+		return
+	_report_text = "Report build: %.2f ms (max %.2f)\n%s" % [
+		_report_build_ms, _report_build_max_ms, text]
+	_report_font_size = _report_font_for(int(round(FONT_UNITS * UIScale.value)))
+	_report_body.add_theme_font_size_override("font_size", _report_font_size)
+	_repaginate_report()
+
+
+## The screen's own font size, or the largest whole pixel size under it at which the
+## report's longest line still clears the left column. The report's lines are the engine's
+## and fixed width (92 columns), and at GUI scale 3 the page is what has to give.
+func _report_font_for(screen_font_size: int) -> int:
+	var room := _report_width_room()
+	if room <= 0.0 or _report_text.is_empty():
+		return screen_font_size
+	var longest := ""
+	for line in _report_text.split("\n"):
+		if line.length() > longest.length():
+			longest = line
+	var size := screen_font_size
+	while size > 4 and FONT.get_string_size(
+			longest, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > room:
+		size -= 1
+	return size
+
+
+## Pixels the report may use: the screen, less the left column and the margins. The left
+## column's width is its longest row, so this is the space actually free beside it.
+func _report_width_room() -> float:
+	# This Control is the whole screen, so its own size is the room the columns share --
+	# and it is the rect the labels are laid out in, whatever the window's content scale.
+	var screen_width := size.x
+	var left := _left_column.size.x if _left_column != null else 0.0
+	return screen_width - left - 2.0 * MARGIN_UNITS * UIScale.value
+
+
+## Cut the report into pages that fit the screen, between its own sections where it can: a
+## page that runs off the bottom is text nobody can scroll to with the mouse captured.
+func _repaginate_report() -> void:
+	if _report_body == null or _report_text.is_empty():
+		return
+	# A Label draws a line at the font's height PLUS its `line_spacing` (3 by default):
+	# paging on the font height alone assumed rows the text does not have.
+	var line_px := float(maxi(FONT.get_height(maxi(_report_font_size, 1)), 1)) \
+		+ float(_report_body.get_theme_constant("line_spacing"))
+	var usable := size.y - 2.0 * MARGIN_UNITS * UIScale.value - line_px * 2.0
+	var rows := maxi(4, int(floor(usable / line_px)))
+	var pages: Array = []
+	var page := PackedStringArray()
+	for line in _report_text.split("\n"):
+		# A section marker is where the report already breaks, so a page starts there when
+		# the current one is at least half full instead of cutting a section in two.
+		var starts_section := line.begins_with("---") or line.begins_with("===")
+		if not page.is_empty() and starts_section and page.size() >= rows / 2:
+			pages.append(page)
+			page = PackedStringArray()
+		page.append(line)
+		if page.size() >= rows:
+			pages.append(page)
+			page = PackedStringArray()
+	if not page.is_empty():
+		pages.append(page)
+	_report_pages = pages
+	_report_page = clampi(_report_page, 0, maxi(pages.size() - 1, 0))
+	_show_report_page()
+
+
+func _show_report_page() -> void:
+	if _report_body == null or _report_pages.is_empty():
+		return
+	_report_page = clampi(_report_page, 0, _report_pages.size() - 1)
+	if _report_heading != null:
+		_report_heading.text = "REPORT" if _report_pages.size() == 1 else \
+			"REPORT %d/%d" % [_report_page + 1, _report_pages.size()]
+	var page: PackedStringArray = _report_pages[_report_page]
+	_report_body.text = "\n".join(page)
+
 # ---------------------------------------------------------------------------
 # Sections
 # ---------------------------------------------------------------------------
@@ -409,10 +603,17 @@ func _build_sections() -> void:
 	_performance_body = _make_body(false)
 	_specs_heading = _make_heading("SPECS", true)
 	_specs_body = _make_body(true)
+	_report_heading = _make_heading("REPORT", true)
+	# Left-aligned inside a right-anchored column: the lines are ragged, and right-aligning
+	# a page of them leaves the left edge jagged while the eye reads down the keys.
+	_report_body = _make_body(false)
+	_report_body.text = "collecting..."
 
 	_add_section(_left_column, _general_heading, _general_body)
 	_add_section(_left_column, _performance_heading, _performance_body)
-	_add_section(_right_column, _specs_heading, _specs_body)
+	_specs_section = _add_section(_right_column, _specs_heading, _specs_body)
+	_report_section = _add_section(_right_column, _report_heading, _report_body)
+	_report_section.visible = false
 
 func _make_column() -> VBoxContainer:
 	var column := VBoxContainer.new()
@@ -424,13 +625,14 @@ func _make_column() -> VBoxContainer:
 ## A heading and the rows under it are one section: their own container, so the
 ## gap between sections is the column's separation and the heading cannot drift
 ## away from its body.
-func _add_section(column: VBoxContainer, heading: Label, body: Label) -> void:
+func _add_section(column: VBoxContainer, heading: Label, body: Label) -> VBoxContainer:
 	var section := VBoxContainer.new()
 	section.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	section.add_theme_constant_override("separation", 0)
 	section.add_child(heading)
 	section.add_child(body)
 	column.add_child(section)
+	return section
 
 func _make_heading(text: String, right_aligned: bool) -> Label:
 	var label := _make_label(right_aligned)
@@ -453,7 +655,7 @@ func _make_label(right_aligned: bool) -> Label:
 
 func _all_labels() -> Array:
 	return [_general_heading, _general_body, _performance_heading, _performance_body,
-		_specs_heading, _specs_body]
+		_specs_heading, _specs_body, _report_heading, _report_body]
 
 ## The FPS counter's own style, at this screen's smaller size: the project font,
 ## white rows under dimmer headings, everything in units times the GUI scale.
@@ -481,6 +683,10 @@ func _apply_scale() -> void:
 		_right_column.offset_top = margin
 		_right_column.offset_bottom = margin
 		_right_column.add_theme_constant_override("separation", int(round(gap)))
+	if _report_body != null:
+		_report_font_size = _report_font_for(font_size)
+		_report_body.add_theme_font_size_override("font_size", _report_font_size)
+		_repaginate_report()
 
 # ---------------------------------------------------------------------------
 # Text

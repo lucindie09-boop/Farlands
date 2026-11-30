@@ -110,9 +110,8 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   node straight to its new position and hands the sim a reset, so `get_velocity` reads 0 for the
   whole flight), the world's clock as `HH:MM` (from `day_time`, where 0 is midnight and 0.25
   is 06:00), the biome under the body, how many entities are ALIVE (`Entities: N`, counted from
-  the tree over `ENTITY_GROUPS` — the `goblin` group today, so another mob is one more entry and
-  its bodies
-  are counted the moment they exist; a dead body is freed and leaves the count on the next
+  the tree over `ENTITY_GROUPS` — the `goblin` and `dropped_item` groups today, so another mob is
+  one more entry and its bodies are counted the moment they exist; a dead body is freed and leaves the count on the next
   readout, which the old `Mobs: N` from the batch's `used_slots` did not do — that was a slot
   high-water mark and stayed at the spawn's peak) and the
   render distance in both the chunks it is set in (`ChunkManager.render_distance`, read live

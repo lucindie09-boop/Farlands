@@ -1134,9 +1134,10 @@ func _format_memory() -> String:
 		int(round(100.0 * used_mb / total_mb)),
 	]
 
-## Where an entity lives in the tree. A crowd body is in `goblin`; anything else that should be
-## counted -- an item on the ground, another mob -- adds its own group here.
-const ENTITY_GROUPS := ["goblin"]
+## Where an entity lives in the tree: a crowd body is in `goblin`, a stack lying on the ground is in
+## `dropped_item`. Anything else that should be counted -- another mob, a projectile -- joins its
+## own group and is listed here; the row counts them together and dedupes by instance.
+const ENTITY_GROUPS := ["goblin", "dropped_item"]
 
 
 ## How many entities are alive, counted from the tree rather than from the batch. The batch's

@@ -1274,3 +1274,39 @@ came down, not what a player's frame costs.
 `TIME_PROCESS` and `TIME_PHYSICS_PROCESS` do not merely over-report: one run printed `process_ms=1805`
 and `physics_ms=247` against a wall mean of 13.65 ms, and the same mode hit a 23-second frame. A
 delta between two states is taken from wall clock or from a row's own clock, never from a monitor.
+
+### 35. The sleep policy, native - on by default
+
+The per-body sleep policy is the largest bucket a crowd's physics frame carries, and it is the same
+twenty comparisons a hundred times: a distance to the player, the crowd's cutoff, an on-ground test,
+a damage drain and (parked) a support probe. It is now `src/engine/sleep_policy.cpp` -- a pure
+function over a flat slot array, pinned by `tests/test_mob_sleep.cpp` -- run for the whole crowd in
+ONE call a frame by `MobSleep` (`src/godot_bindings/mob_sleep.*`), from `MobCrowd._physics_process`
+at priority -1000 so it is before any body. A body that parks turns its own physics off
+(`set_physics_process(false)`), so a parked body costs nothing in script at all. `MobCrowd.native_sleep`
+is on; `false` is the old path, kept whole, so the two can be alternated in one session.
+
+Measured, `probe_goblin_swarm -- --tiers --n=100` on the same crowd:
+
+```
+                    goblin_us   per_awake_us   poll_us   physics_ms   sleep_us_frame
+old (per body)      488 / 453    30.5 / 30.2   150 / 119   1.05 / 0.96      --
+native              179 / 141     8.9 / 14.1      0 / 0    0.61 / 0.51    4.2 / 4.0
+```
+
+That is -63% / -69% of the crowd's physics frame with the asleep trajectory unchanged (81/85
+average against 81/83) and `parked_speed=0.00`, and the whole policy for a hundred bodies costs
+about 4 us a render frame instead of a bucket per body. The F3 `Split` loses `poll` and `hold`
+entirely on this path -- they are inside the sleep pass now -- and gains `Sleep time`, which is
+`MobCrowd.sleep_usec` over the physics frames between two readings.
+
+Three behaviours are ported as they BEHAVE rather than as they are documented, so the A/B above is
+like for like: `SLEEP_IDLE_BEFORE_PARK` is inert (the branch returns the same hold the next branch
+does, so a still body parks on its first still frame); `seconds` accumulates once per full check, so
+a far parked body's "20 s" glimpse is about two minutes of real time; and with no player nothing
+parks, which is what the comment always said and the code did not.
+
+Still owed: the wake-latency probe reads `crossed=0` on BOTH arms at `--near=4`, so it cannot
+discriminate and the 71 us / 131 ms figure is not comparable; the `--support` FAIL (`parked=91/98`)
+needs the old arm run to know whether it is the port or the probe's strictness; and a hit wake, an
+alert wake and a die-while-parked spawn into the reused slot are unwritten.

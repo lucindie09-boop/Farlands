@@ -153,6 +153,13 @@ var _process_seeded := false
 # The torch gather, diffed the same way and on the same clock: it walks every body each render frame
 # to discover that only the torch-carriers changed anything, so it is a render-frame row of its own.
 var _lights_line := "Lights time: -"
+## The native sleep policy's own row, and the pair of readings it is diffed from (`MobCrowd.sleep_usec`
+## and how far its crowd had concentrated). Parked and awake counts ride on it because the pass is
+## what moves them.
+var _sleep_line := "Sleep time: -"
+var _sleep_total_us := 0
+var _sleep_frames := 0
+var _sleep_seeded := false
 var _lights_total_us := 0
 var _lights_push_us := 0
 var _lights_frames := 0
@@ -573,6 +580,7 @@ func _refresh() -> void:
 	_crowd_line = _crowd_reading()
 	_process_line = _process_reading()
 	_lights_line = _lights_reading()
+	_sleep_line = _sleep_reading()
 	_physics_line = "Physics time: -" if _tick_ms < 0.0 else "Physics time: %.3f ms" % _tick_ms
 	_general_body.text = "\n".join(
 		PackedStringArray([_fps_line, xyz, speed, _clock_line(), _biome_line, _mobs_line(),
@@ -585,6 +593,7 @@ func _refresh() -> void:
 		_crowd_line,
 		_process_line,
 		_lights_line,
+		_sleep_line,
 		_physics_line,
 		_asleep_line(),
 		_goblin_line(),
@@ -884,6 +893,32 @@ func _process_reading() -> String:
 ## The torch gather's own render-frame cost: every goblin visited, both hands asked, the three
 ## arrays rebuilt and compared. Per RENDER frame, like the row above it, and read off the node's own
 ## cumulative clock so the two cannot disagree about what it means.
+## `MobCrowd.sleep_usec` diffed between two readings and divided by the render frames between
+## them: the whole crowd's sleep policy, which is one native call a physics frame (`MobSleep`), so
+## the row is the crowd's own answer rather than a hundred script frames added up.
+func _sleep_reading() -> String:
+	var crowd := get_node_or_null("/root/Main/MobCrowd")
+	if crowd == null or not crowd.has_method("get") or not bool(crowd.get("native_sleep")):
+		_sleep_seeded = true
+		return "Sleep time: - (per body)"
+	var total_value: Variant = crowd.get("sleep_usec")
+	var runs_value: Variant = crowd.get("sleep_runs")
+	var frames := Engine.get_physics_frames()
+	var total := int(total_value) if total_value != null else 0
+	var runs := int(runs_value) if runs_value != null else 0
+	var elapsed_us := total - _sleep_total_us
+	var elapsed_frames := frames - _sleep_frames
+	_sleep_total_us = total
+	_sleep_frames = frames
+	var seeded := _sleep_seeded
+	_sleep_seeded = true
+	if not seeded or elapsed_frames <= 0 or elapsed_us < 0:
+		return "Sleep time: - (per body)"
+	return "Sleep time: %.3f ms (%d runs, %d parked)" % [
+		float(elapsed_us) / 1000.0 / float(elapsed_frames), runs,
+		int(crowd.get("asleep_count"))]
+
+
 func _lights_reading() -> String:
 	var lights := _resolve_mob_lights()
 	if lights == null:

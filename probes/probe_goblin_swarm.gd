@@ -261,6 +261,10 @@ var tier_wait := 24.0
 ## `-- --no-push`: turn `MobCrowd.push_tick` off, so the O(n^2) pair solve can be priced
 ## against the same crowd with it on.
 var no_push := false
+## `-- --native-sleep`: run the crowd's sleep policy through `MobSleep` (`MobCrowd.native_sleep`)
+## instead of each body running its own copy. Flipped before any body spawns, because a body
+## registers its native slot in `_ready`; the old path is `--tiers` without the flag.
+var native_sleep_arg := false
 ## `-- --world`: the same world, no goblins. See `_run_world`.
 var world_only := false
 ## `-- --tick-prof`: time INSIDE `_advance_ticks` on the arm crowd -- one number per sub-call
@@ -375,6 +379,8 @@ func _initialize() -> void:
 			tier_wait = float(arg.trim_prefix("--tier-wait="))
 		elif arg == "--no-push":
 			no_push = true
+		elif arg == "--native-sleep":
+			native_sleep_arg = true
 	if ladder_only and not seen_n:
 		# A hundred unless told otherwise: a cost table is only a table if every row has the same
 		# crowd in it, and the default sweep's five counts are five tables.
@@ -1646,6 +1652,10 @@ func _boot_main() -> Dictionary:
 			break
 	await _settle_world(cm, 90.0)
 	await _seconds(1.0)
+	if native_sleep_arg:
+		var sleep_crowd: Node = main.get_node_or_null("MobCrowd")
+		if sleep_crowd != null:
+			sleep_crowd.set("native_sleep", true)
 	return {"main": main, "player": player, "cm": cm,
 		"crowd": main.get_node_or_null("MobCrowd")}
 
@@ -1728,6 +1738,8 @@ func _run_tiers() -> void:
 	if boot.is_empty():
 		quit(1)
 		return
+	if native_sleep_arg and boot.get("crowd") != null:
+		boot["crowd"].set("native_sleep", true)
 	var main: Node = boot["main"]
 	var player: Node3D = boot["player"]
 	var cm: Node = boot["cm"]
@@ -1822,12 +1834,14 @@ func _run_tiers() -> void:
 		# to run once per TICK (20 Hz), and every body's accumulator advances on its own `step()`.
 		var solves0 := 0
 		var solve_us0 := 0
+		var sleep_us0 := 0
 		var phys0 := Engine.get_physics_frames()
 		if crowd_node != null:
 			process_us0 = int(crowd_node.get("process_usec"))
 			process_frames0 = int(crowd_node.get("process_frames"))
 			solves0 = int(crowd_node.get("push_solves"))
 			solve_us0 = int(crowd_node.get("solve_usec"))
+			sleep_us0 = int(crowd_node.get("sleep_usec"))
 		finish.total_us = 0
 		finish.ticks = 0
 		var t0 := Time.get_ticks_usec()
@@ -1898,6 +1912,8 @@ func _run_tiers() -> void:
 		var solve_us := float(int(crowd_node.get("solve_usec")) - solve_us0) if crowd_node != null else 0.0
 		line += " solve_us_ps=%.0f solve_us_frame=%.1f" % [solve_us / elapsed_s,
 			solve_us / maxf(float(frames), 1.0)]
+		var sleep_us := float(int(crowd_node.get("sleep_usec")) - sleep_us0) if crowd_node != null else 0.0
+		line += " sleep_us_frame=%.1f" % [sleep_us / maxf(float(frames), 1.0)]
 		print(line)
 	quit(0)
 

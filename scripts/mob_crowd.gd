@@ -89,6 +89,21 @@ var push_solves := 0
 ## work. Measured: 12.92 us a crowd call at a hundred bodies against 1.94 us for the cached bool
 ## (probes/zz_temp_classdb.gd, now deleted), so about 11 us a tick here.
 var _push_native := false
+## Whether the crowd runs the sleep policy natively (`MobSleep`, over src/engine/sleep_policy.cpp)
+## instead of each body running its own copy of it in `goblin.gd`. One call a physics frame for the
+## whole crowd, from this node's own `_physics_process` -- which is already before every body -- and
+## a park is `set_physics_process(false)` on the body's node, so a parked body costs nothing in
+## script at all. The old path is kept while the two are compared (`MobSleep` off is the game as it
+## was) and a probe can flip this in one session to A/B them.
+var native_sleep := true
+## What the sleep pass itself costs, cumulative in microseconds, and how many times it has run:
+## `sleep_usec` over the render frames between two readings is the F3 row.
+var sleep_usec := 0
+var sleep_runs := 0
+## The native policy, and each sim's slot in it. A slot is an index the binding hands out and
+## reuses; the crowd keeps the mapping because the bodies only know their sim.
+var _sleep_policy: RefCounted = null
+var _sleep_slot: Dictionary = {}
 ## The bodies' own physics cost, as the F3 screen reads it. When `profiling` is on, each body adds
 ## the microseconds its `_physics_process` took to `profile_sum`; the first body to reach a new
 ## physics frame rolls the finished total into `profile_usec` and clears the sum, so the screen has
@@ -186,6 +201,8 @@ var _distances := PackedFloat32Array()
 func _ready() -> void:
 	_last_frame = -1
 	_push_native = ClassDB.class_exists("Bodies") and ClassDB.class_has_method("Bodies", "push_pairs")
+	if ClassDB.class_exists("MobSleep"):
+		_sleep_policy = ClassDB.instantiate("MobSleep")
 	# BEFORE the bodies, or the countdown is decremented on the frame after they asked and every cycle
 	# pays one frame too many: 0.05 s is three frames at 60 Hz, which read as 15 Hz until this was set.
 	process_physics_priority = -1000
@@ -196,19 +213,90 @@ func _ready() -> void:
 ## counts the seconds down whether or not any body ticks at all.
 func _physics_process(delta: float) -> void:
 	_solve_accum += delta
+	if native_sleep:
+		_run_native_sleep(delta)
+
+
+## The sleep policy's numbers, handed in once by `goblin.gd`, which owns them.
+func configure_sleep(knobs: Dictionary) -> void:
+	if _sleep_policy == null:
+		return
+	_sleep_policy.call("configure", knobs)
 
 
 ## A goblin's `MobBody`. Registration is idempotent: a body that is already here is not added twice.
-func register(sim: RefCounted) -> void:
+## `owner` is the body node's instance id, which the native policy needs to name the node a park or
+## a wake belongs to; the old path does not use it.
+func register(sim: RefCounted, owner: int = 0) -> void:
 	if sim == null or _bodies.has(sim):
 		return
 	_bodies.append(sim)
+	if _sleep_policy != null and owner != 0:
+		var slot := int(_sleep_policy.call("register_body", sim, owner))
+		if slot >= 0:
+			_sleep_slot[sim] = slot
 
 
 ## Called from the goblin's `_exit_tree`: a dead body's sim must not be solved, or pushed, after
 ## its node is gone.
 func unregister(sim: RefCounted) -> void:
 	_bodies.erase(sim)
+	var slot := int(_sleep_slot.get(sim, -1))
+	_sleep_slot.erase(sim)
+	if _sleep_policy != null and slot >= 0:
+		_sleep_policy.call("unregister", slot)
+
+
+## The three wake events, pushed by the body when the value CHANGES rather than every frame.
+func set_sleep_busy(sim: RefCounted, busy: bool) -> void:
+	if _sleep_policy == null:
+		return
+	var slot := int(_sleep_slot.get(sim, -1))
+	if slot >= 0:
+		_sleep_policy.call("set_busy", slot, busy)
+
+
+## An awake window on top of the policy: a hit, or the ground leaving (the support probe is the
+## binding's own, so a body only calls this for the first).
+func wake_sleep(sim: RefCounted, window: float) -> void:
+	if _sleep_policy == null:
+		return
+	var slot := int(_sleep_slot.get(sim, -1))
+	if slot >= 0:
+		_sleep_policy.call("wake", slot, window)
+
+
+## One physics frame of the sleep policy for the whole crowd, and the transitions it asks for.
+func _run_native_sleep(delta: float) -> void:
+	if _sleep_policy == null:
+		return
+	# The shared poll resolves the player for everybody, and nothing else calls it on this path: the
+	# bodies no longer poll, so it has to happen here before the policy asks where the player is.
+	poll_tick()
+	var player := poll_player
+	var has_player := player != null and is_instance_valid(player)
+	var at := player.global_position if has_player else Vector3.ZERO
+	var mark := Time.get_ticks_usec()
+	var events: PackedInt32Array = _sleep_policy.call("run", delta, at, has_player)
+	var hurts: PackedFloat32Array = _sleep_policy.call("get_hurt")
+	sleep_usec += Time.get_ticks_usec() - mark
+	sleep_runs += 1
+	# `slot * 4 + kind`: 1 park, 2 wake, 3 hurt. A node that went away between the pass and the
+	# dispatch is skipped -- the slot is freed on the body's own `_exit_tree`, which can run after
+	# this frame's pass has already read the body.
+	for i in events.size():
+		var code := events[i]
+		var owner := int(_sleep_policy.call("get_owner", code >> 2))
+		var node := instance_from_id(owner) as Node
+		if node == null or not is_instance_valid(node) or not node.is_inside_tree():
+			continue
+		match code & 3:
+			1:
+				node.call("_on_native_park")
+			2:
+				node.call("_on_native_wake")
+			3:
+				node.call("_take_hurt", hurts[i] if i < hurts.size() else 0.0)
 
 
 ## Resolves the shared poll once per physics frame; every later call this frame returns.

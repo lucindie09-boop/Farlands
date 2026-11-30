@@ -138,3 +138,33 @@ TEST_CASE("Player jump latches across non-tick frames at 60fps") {
     // Player should now be airborne — the jump was consumed by a tick
     CHECK(pc.get_position().y > 1.0f);
 }
+
+TEST_CASE("Tick phase deals bodies onto different physics frames") {
+    ChunkMap cm;
+    fill_flat_floor(cm);
+    CollisionResolver cr(&cm);
+    PlayerInput idle;
+
+    PlayerSim bodies[3];
+    for (int k = 0; k < 3; ++k) {
+        bodies[k].reset(Vector3(0.5f, 1.0f, 0.5f));
+        bodies[k].set_tick_phase((static_cast<float>(k) + 0.5f) / 3.0f);
+    }
+
+    // Ten minutes of 60 Hz physics: exactly one of the three ticks on every frame.
+    int uneven_frames = 0;
+    for (int frame = 0; frame < 36000; ++frame) {
+        uint64_t ticked = 0;
+        for (PlayerSim& body : bodies) {
+            const uint64_t before = body.get_tick_count();
+            body.accumulate_and_tick(1.0 / 60.0, idle, cr);
+            ticked += body.get_tick_count() - before;
+        }
+        if (ticked != 1) ++uneven_frames;
+    }
+    CHECK(uneven_frames == 0);
+    for (const PlayerSim& body : bodies) CHECK(body.get_tick_count() == 12000);
+
+    bodies[0].reset(Vector3(0.5f, 1.0f, 0.5f));
+    CHECK(bodies[0].get_accumulator_fraction() == 0.0f);
+}

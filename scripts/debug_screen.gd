@@ -181,7 +181,7 @@ var _biome_line := "Biome: -"
 var _batch: Node = null
 # The crowd's frame cost, diffed off the batch's own clock the way the CPU row is diffed off the
 # controller's: two readings and the frames between them.
-var _crowd_line := "Crowd time: -"
+var _crowd_line := "  Mob draw:     -"
 ## The crowd node, for the sleep policy's own count (`mob_crowd.gd`'s `asleep_count`).
 var _mob_crowd: Node = null
 var _crowd_total_us := 0
@@ -192,20 +192,20 @@ var _crowd_draw_us := 0
 var _crowd_count := 0
 var _crowd_seeded := false
 # The bodies' own render-frame cost, diffed the same way off the crowd's clock. A clock of its own
-# and not `Crowd time`: that row is the batch's pose call and its draw, this one is the per-body
+# and not `Mob draw`: that row is the batch's pose call and its draw, this one is the per-body
 # `_process` (the interpolation and the turn) that runs BEFORE the batch each frame. Physics is
-# 60 Hz, so at 390 fps this is paid six or seven times for every payment of the `Goblins` row.
-var _process_line := "Process time: -"
+# 60 Hz, so at 390 fps this is paid six or seven times for every payment of `Mob physics`.
+var _process_line := "  Mob update:   -"
 var _process_total_us := 0
 var _process_count := 0
 var _process_seeded := false
 # The torch gather, diffed the same way and on the same clock: it walks every body each render frame
 # to discover that only the torch-carriers changed anything, so it is a render-frame row of its own.
-var _lights_line := "Lights time: -"
+var _lights_line := "  Mob lights:   -"
 ## The native sleep policy's own row, and the pair of readings it is diffed from (`MobCrowd.sleep_usec`
 ## and how far its crowd had concentrated). Parked and awake counts ride on it because the pass is
 ## what moves them.
-var _sleep_line := "Sleep time: -"
+var _sleep_line := "  Sleep policy: -"
 var _sleep_total_us := 0
 var _sleep_frames := 0
 var _sleep_seeded := false
@@ -439,7 +439,7 @@ func set_open(on: bool) -> void:
 	# count the hidden frames' work.
 	_cpu_clock_seeded = false
 	_crowd_seeded = false
-	_crowd_line = "Crowd time: -"
+	_crowd_line = "  Mob draw:     -"
 	# And the speed's: a baseline from before the screen closed would average the
 	# time it was down into the next reading.
 	_speed_measured = false
@@ -507,13 +507,25 @@ func _refresh_report() -> void:
 	# have to pay for, and it is what decides the font size between one whole pixel and the next.
 	text = text.rstrip("\n")
 	_report_text = "engine not available" if text.is_empty() else \
-		"Report build: %.2f ms (max %.2f)\n%s" % [
-			_report_build_ms, _report_build_max_ms, text]
+		"Report build: %.2f ms (max %.2f)\n%s\n%s" % [
+			_report_build_ms, _report_build_max_ms, text, _mob_block()]
 	_layout_report()
 
 
+## The script side of the report: the crowd's own frame, its bodies, its torch gather, its sleep
+## policy and the physics tick they all run in. These were F3's PERFORMANCE rows; they are here
+## because F3 is the glance and this page is where a number gets read properly. Every row prints
+## every interval, with a `-` where its counters have nothing yet, so the page keeps its shape.
+func _mob_block() -> String:
+	var rows := PackedStringArray([
+		_crowd_line, _process_line, _lights_line, _sleep_line, _physics_line,
+		_asleep_line(), _goblin_line(), _goblin_split_line(),
+	])
+	return "--- Mobs ---\n" + "\n".join(rows) + "\n"
+
+
 ## Lay the whole report out on the screen: the widest split that fits, at the largest whole
-## pixel size it fits at. The report is ~80 fixed-width lines against a screen that holds ~40,
+## pixel size it fits at. The report is ~105 fixed-width lines against a screen that holds ~45,
 ## so that is two columns at every GUI scale (one only if two do not fit at any size); with the
 ## other sections down, this Control's own rect is the room.
 func _layout_report() -> void:
@@ -979,23 +991,17 @@ func _refresh() -> void:
 	_process_line = _process_reading()
 	_lights_line = _lights_reading()
 	_sleep_line = _sleep_reading()
-	_physics_line = "Physics time: -" if _tick_ms < 0.0 else "Physics time: %.3f ms" % _tick_ms
+	var step_ms := 1000.0 / float(maxi(Engine.physics_ticks_per_second, 1))
+	_physics_line = "  World tick:   -" if _tick_ms < 0.0 else \
+		"  World tick:   %.3f ms of a %.2f ms step" % [_tick_ms, step_ms]
 	_general_body.text = "\n".join(
-		PackedStringArray([_fps_line, xyz, speed, _clock_line(), _biome_line, _mobs_line(),
+		PackedStringArray([_fps_line, xyz, speed, _clock_line(), _biome_line, _entities_line(),
 			_render_line()]))
 	_memory_line = _format_memory()
 	_vram_line = _format_vram()
 	_performance_body.text = "\n".join(PackedStringArray([
 		_frame_line,
 		_cpu_time_line,
-		_crowd_line,
-		_process_line,
-		_lights_line,
-		_sleep_line,
-		_physics_line,
-		_asleep_line(),
-		_goblin_line(),
-		_goblin_split_line(),
 		_gpu_time_line,
 		_usage_line("CPU", "get_cpu_usage"),
 		_usage_line("GPU", "get_gpu_usage"),
@@ -1128,13 +1134,24 @@ func _format_memory() -> String:
 		int(round(100.0 * used_mb / total_mb)),
 	]
 
-## How many mob bodies the crowd is drawing, from the batch that draws them (`body_batch.gd`'s
-## `used_slots`): one instance a body in each of the rig's MultiMeshes. "-" when there is no batch,
-## which is the truth for a world with nothing spawned in it rather than a zero to misread.
-func _mobs_line() -> String:
-	if _resolve_batch() == null:
-		return "Mobs: -"
-	return "Mobs: %d" % int(_batch.call("used_slots"))
+## Where an entity lives in the tree. A crowd body is in `goblin`; anything else that should be
+## counted -- an item on the ground, another mob -- adds its own group here.
+const ENTITY_GROUPS := ["goblin"]
+
+
+## How many entities are alive, counted from the tree rather than from the batch. The batch's
+## `used_slots` is the high-water mark of the slots it has drawn and never fell when a body died,
+## which is what left the old `Mobs` row sitting at the spawn's peak for the rest of the session.
+## A dead body is freed, so this count falls on the next readout.
+func _entities_line() -> String:
+	var tree := get_tree()
+	if tree == null:
+		return "Entities: -"
+	var seen := {}
+	for group in ENTITY_GROUPS:
+		for node in tree.get_nodes_in_group(group):
+			seen[node.get_instance_id()] = true
+	return "Entities: %d" % seen.size()
 
 
 ## How many goblins the sleep policy has parked right now, against the crowd the batch is drawing
@@ -1152,22 +1169,22 @@ func _mobs_line() -> String:
 func _goblin_line() -> String:
 	var crowd := _resolve_mob_crowd()
 	if crowd == null:
-		return "Goblins: -"
+		return "  Mob physics:  -"
 	var total := int(crowd.get("profile_usec"))
 	# Not a fault: the counters publish a WINDOW of frames, so the first refresh after the screen opens
 	# (or after the crowd appears, which is the same moment on a title screen) has nothing in it yet.
 	if total <= 0 and bool(crowd.get("profiling")):
-		return "Goblins: warming up"
+		return "  Mob physics:  warming up"
 	var parked := int(crowd.get("asleep_count"))
 	var drawn := parked
 	if _resolve_batch() != null:
 		drawn = int(_batch.call("used_slots"))
 	var awake := maxi(drawn - parked, 0)
 	if total <= 0:
-		return "Goblins: -"
+		return "  Mob physics:  -"
 	if awake <= 0:
-		return "Goblins: %d us" % total
-	return "Goblins: %d us (%.1f us x %d awake)" % [total, float(total) / float(awake), awake]
+		return "  Mob physics:  %d us" % total
+	return "  Mob physics:  %d us (%.1f us x %d awake)" % [total, float(total) / float(awake), awake]
 
 
 ## The goblin row, split into the phases a body's frame is made of: the 20 Hz decision layer, the
@@ -1178,10 +1195,10 @@ func _goblin_line() -> String:
 func _goblin_split_line() -> String:
 	var crowd := _resolve_mob_crowd()
 	if crowd == null:
-		return "Split: -"
+		return "  Mob phases:   -"
 	var total := int(crowd.get("profile_usec"))
 	if total <= 0:
-		return "Split: -" if not bool(crowd.get("profiling")) else "Split: warming up"
+		return "  Mob phases:   -" if not bool(crowd.get("profiling")) else "  Mob phases:   warming up"
 	var tick := int(crowd.get("profile_tick_usec"))
 	var steer := int(crowd.get("profile_steer_usec"))
 	var step := int(crowd.get("profile_step_usec"))
@@ -1193,7 +1210,7 @@ func _goblin_split_line() -> String:
 	# One row, not four: the sub-boxes are parenthesised next to the phase they come out of, so the
 	# whole split is one string that adds up in front of you -- tick = push + decide, and rest = poll
 	# + hold + drain + gap, where `gap` is what the boundary clock reads themselves cost.
-	return "Split: tick %d (push %d / decide %d) / steer %d / step %d / rest %d (poll %d / hold %d / drain %d / gap %d) us" % [
+	return "  Mob phases:   tick %d (push %d / decide %d) / steer %d / step %d / rest %d (poll %d / hold %d / drain %d / gap %d) us" % [
 		tick, push, maxi(tick - push, 0), steer, step, rest,
 		poll, hold, drain, maxi(rest - poll - hold - drain, 0),
 	]
@@ -1202,11 +1219,11 @@ func _goblin_split_line() -> String:
 func _asleep_line() -> String:
 	var crowd := _resolve_mob_crowd()
 	if crowd == null:
-		return "Asleep: -"
+		return "  Asleep:       -"
 	var parked := int(crowd.get("asleep_count"))
 	if _resolve_batch() == null:
-		return "Asleep: %d" % parked
-	return "Asleep: %d / %d" % [parked, int(_batch.call("used_slots"))]
+		return "  Asleep:       %d" % parked
+	return "  Asleep:       %d / %d" % [parked, int(_batch.call("used_slots"))]
 
 
 ## The crowd node, under the root and so not necessarily present at `_ready` (a world reload makes
@@ -1236,7 +1253,7 @@ func _resolve_batch() -> Node:
 ## two are one number.
 func _crowd_reading() -> String:
 	if _resolve_batch() == null or not _batch.has_method("get_crowd_clock"):
-		return "Crowd time: -"
+		return "  Mob draw:     -"
 	var clock: Dictionary = _batch.call("get_crowd_clock")
 	var total_us := int(clock.get("total_us", 0))
 	var pose_total := int(clock.get("pose_us", 0))
@@ -1253,14 +1270,14 @@ func _crowd_reading() -> String:
 	var seeded := _crowd_seeded
 	_crowd_seeded = true
 	if not seeded or frames <= 0 or elapsed_us < 0:
-		return "Crowd time: -"
+		return "  Mob draw:     -"
 	var frame_ms := (float(elapsed_us) / 1000.0) / float(frames)
 	var bodies := int(_batch.call("used_slots"))
 	var pose_ms := maxf(float(elapsed_pose), 0.0) / 1000.0 / float(frames)
 	var draw_ms := maxf(float(elapsed_draw), 0.0) / 1000.0 / float(frames)
 	if bodies <= 0:
-		return "Crowd time: %.3f ms (pose %.3f / draw %.3f)" % [frame_ms, pose_ms, draw_ms]
-	return "Crowd time: %.3f ms (pose %.3f / draw %.3f, %.1f us a body)" % [
+		return "  Mob draw:     %.3f ms (pose %.3f / draw %.3f)" % [frame_ms, pose_ms, draw_ms]
+	return "  Mob draw:     %.3f ms (pose %.3f / draw %.3f, %.1f us a body)" % [
 		frame_ms, pose_ms, draw_ms, frame_ms * 1000.0 / float(bodies)]
 
 
@@ -1272,11 +1289,11 @@ func _crowd_reading() -> String:
 func _process_reading() -> String:
 	var crowd := _resolve_mob_crowd()
 	if crowd == null:
-		return "Process time: -"
+		return "  Mob update:   -"
 	var total_value: Variant = crowd.get("process_usec")
 	var frame_value: Variant = crowd.get("process_frames")
 	if total_value == null or frame_value == null:
-		return "Process time: -"
+		return "  Mob update:   -"
 	var total := int(total_value)
 	var frames := int(frame_value)
 	var elapsed_us := total - _process_total_us
@@ -1286,14 +1303,14 @@ func _process_reading() -> String:
 	var seeded := _process_seeded
 	_process_seeded = true
 	if not seeded or elapsed_frames <= 0 or elapsed_us < 0:
-		return "Process time: -"
+		return "  Mob update:   -"
 	var frame_ms := (float(elapsed_us) / 1000.0) / float(elapsed_frames)
 	var bodies := 0
 	if _resolve_batch() != null:
 		bodies = int(_batch.call("used_slots"))
 	if bodies <= 0:
-		return "Process time: %.3f ms" % frame_ms
-	return "Process time: %.3f ms (%.1f us x %d bodies)" % [
+		return "  Mob update:   %.3f ms" % frame_ms
+	return "  Mob update:   %.3f ms (%.1f us x %d bodies)" % [
 		frame_ms, frame_ms * 1000.0 / float(bodies), bodies]
 
 
@@ -1307,7 +1324,7 @@ func _sleep_reading() -> String:
 	var crowd := get_node_or_null("/root/Main/MobCrowd")
 	if crowd == null or not crowd.has_method("get") or not bool(crowd.get("native_sleep")):
 		_sleep_seeded = true
-		return "Sleep time: - (per body)"
+		return "  Sleep policy: - (per body)"
 	var total_value: Variant = crowd.get("sleep_usec")
 	var runs_value: Variant = crowd.get("sleep_runs")
 	var frames := Engine.get_physics_frames()
@@ -1320,8 +1337,8 @@ func _sleep_reading() -> String:
 	var seeded := _sleep_seeded
 	_sleep_seeded = true
 	if not seeded or elapsed_frames <= 0 or elapsed_us < 0:
-		return "Sleep time: - (per body)"
-	return "Sleep time: %.3f ms (%d runs, %d parked)" % [
+		return "  Sleep policy: - (per body)"
+	return "  Sleep policy: %.3f ms (%d runs, %d parked)" % [
 		float(elapsed_us) / 1000.0 / float(elapsed_frames), runs,
 		int(crowd.get("asleep_count"))]
 
@@ -1329,11 +1346,11 @@ func _sleep_reading() -> String:
 func _lights_reading() -> String:
 	var lights := _resolve_mob_lights()
 	if lights == null:
-		return "Lights time: -"
+		return "  Mob lights:   -"
 	var total_value: Variant = lights.get("process_usec")
 	var frame_value: Variant = lights.get("process_frames")
 	if total_value == null or frame_value == null:
-		return "Lights time: -"
+		return "  Mob lights:   -"
 	var total := int(total_value)
 	var frames := int(frame_value)
 	var push_value: Variant = lights.get("push_usec")
@@ -1347,14 +1364,14 @@ func _lights_reading() -> String:
 	var seeded := _lights_seeded
 	_lights_seeded = true
 	if not seeded or elapsed_frames <= 0 or elapsed_us < 0:
-		return "Lights time: -"
+		return "  Mob lights:   -"
 	# The push is shown apart from the gather: it is the half that rebuilds the padded arrays and
 	# writes eight uniforms, and it is the half a throttle would save. `light spheres in frustum` is
 	# the row's own qualifier -- how many carriers survived the sphere test on their BODY -- and it is
 	# NOT a count of goblins on screen: a crowd just below a sky-facing frame passes all of them.
 	var pass_value: Variant = lights.get("frustum_pass")
 	var seen_value: Variant = lights.get("frustum_seen")
-	return "Lights time: %.3f ms (push %.3f, %d/%d light spheres in frustum)" % [
+	return "  Mob lights:   %.3f ms (push %.3f, %d/%d light spheres in frustum)" % [
 		(float(elapsed_us) / 1000.0) / float(elapsed_frames),
 		maxf(float(elapsed_push), 0.0) / 1000.0 / float(elapsed_frames),
 		int(pass_value) if pass_value != null else 0,

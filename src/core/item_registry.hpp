@@ -147,6 +147,11 @@ public:
     // nullptr when the id is not an item. The returned stats report
     // is_tool() == false for plain items with no "tool" entry.
     [[nodiscard]] const ItemToolStats* get_item_tool(BlockID id) const noexcept;
+    // 0 when the id is not an item, or when the item states no damage of its own. What the
+    // item adds to a swing, in the same half-heart units `data/mobs.json` "damage" is written
+    // in (2 is one half-heart, so a bare hand's 1 is `scripts/goblin.gd::PUNCH_DAMAGE`). The
+    // inventory's tooltip is the reader.
+    [[nodiscard]] float get_item_attack_damage(BlockID id) const noexcept;
     // nullptr when the id is not an item. The returned action reports
     // has_use() == false for an item with no "use" entry.
     [[nodiscard]] const ItemUseAction* get_item_use(BlockID id) const noexcept;
@@ -169,6 +174,9 @@ private:
         std::string name;
         std::string texture;
         ItemToolStats tool;
+        // "attack_damage": 0 is "states none", which is every item that is not a weapon or a
+        // tool -- a tooltip then says nothing about damage rather than claiming a bare hand's.
+        float attack_damage = 0.0f;
         ItemUseAction use;
         ItemLight light;
         bool has_light = false;

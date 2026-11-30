@@ -471,10 +471,37 @@ func _update_tooltip(slot: int, cslot: int) -> void:
 			else player_controller.get_inventory_slot_count(index)
 	tooltip_text = _tooltip_for(block_id, count)
 
+## A slot's tooltip: what the item is called, then what it states about itself as a weapon or a
+## tool.
+##
+## Every number is the registry's (`BlockTextures.get_item_stats`, from `data/items.json`
+## "attack_damage" and "tool"), so an edit to the data file is what changes a tooltip -- there is
+## no second table of hand-tuned strings to drift from it. A line appears only when the item
+## states that fact: a stick claims no damage, and a sword states no tier or speed because it
+## declares neither (its class matches no block's `preferred_tool`, so it mines at hand speed).
 func _tooltip_for(block_id: int, count: int) -> String:
 	if count <= 0:
 		return ""
-	return ItemNames.display_name(self, block_id)
+	var lines := PackedStringArray([ItemNames.display_name(self, block_id)])
+	var stats: Dictionary = BlockTextures.get_item_stats(block_id)
+	var damage := float(stats.get("attack_damage", 0.0))
+	if damage > 0.0:
+		lines.append("Attack Damage: %s" % _stat_number(damage))
+	var tool_class := String(stats.get("tool_class", ""))
+	var tier := int(stats.get("tool_tier", 0))
+	var speed := float(stats.get("tool_speed", 1.0))
+	if tier > 0:
+		lines.append("%s, tier %d" % [tool_class.capitalize(), tier])
+	# A break bonus is what makes an item a MINING tool; a sword and a torch have none, and get
+	# no second line for a number that is the bare hand's.
+	if speed > 1.0:
+		lines.append("Break speed x%s" % _stat_number(speed))
+	return "\n".join(lines)
+
+
+## 5.0 reads "5" and 4.5 reads "4.5": a whole stat should not carry a decimal.
+func _stat_number(value: float) -> String:
+	return str(int(round(value))) if is_equal_approx(value, round(value)) else str(value)
 
 func _gui_input(event):
 	if not is_open:

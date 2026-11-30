@@ -3,6 +3,7 @@
 
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/texture2d.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
@@ -29,6 +30,11 @@ public:
     // a torch, a bucket) all answer false. A goblin's loot run keeps a tool and
     // throws everything else back (scripts/goblin.gd).
     static bool is_item_tool(int block_id);
+    // The item's stated numbers, for the inventory's tooltip: `attack_damage` (float, 0 = states
+    // none), `tool_class` (String, "" = not a tool), `tool_tier` (int) and `tool_speed` (float,
+    // 1.0 = hand speed). A block, an unknown id and a plain item all answer that empty set, so a
+    // caller never has to ask is_item first.
+    static godot::Dictionary get_item_stats(int block_id);
     // Side-face texture filename (index 0). Empty string when unknown.
     static godot::String get_side_texture_name(int block_id);
     // Case-insensitive name -> id. Blocks resolve first, then items. -1 when

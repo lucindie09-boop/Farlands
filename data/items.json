@@ -31,25 +31,25 @@
 		{
 			"name": "stone_hammer",
 			"texture": "stone_hammer",
-			"attack_damage": 6,
+			"attack_damage": 4,
 			"tool": { "class": "hammer", "tier": 1, "speed": 3.0 }
 		},
 		{
 			"name": "copper_hammer",
 			"texture": "copper_hammer",
-			"attack_damage": 7,
+			"attack_damage": 3,
 			"tool": { "class": "hammer", "tier": 2, "speed": 4.0 }
 		},
 		{
 			"name": "iron_hammer",
 			"texture": "iron_hammer",
-			"attack_damage": 8,
+			"attack_damage": 5,
 			"tool": { "class": "hammer", "tier": 3, "speed": 5.0 }
 		},
 		{
 			"name": "wooden_hammer",
 			"texture": "wooden_hammer",
-			"attack_damage": 5,
+			"attack_damage": 3,
 			"tool": { "class": "hammer", "tier": 1, "speed": 2.0 }
 		},
 		{
@@ -67,13 +67,13 @@
 		{
 			"name": "copper_pickaxe",
 			"texture": "copper_pickaxe",
-			"attack_damage": 4,
+			"attack_damage": 2,
 			"tool": { "class": "pickaxe", "tier": 2, "speed": 4.0 }
 		},
 		{
 			"name": "iron_pickaxe",
 			"texture": "iron_pickaxe",
-			"attack_damage": 5,
+			"attack_damage": 4,
 			"tool": { "class": "pickaxe", "tier": 3, "speed": 5.0 }
 		},
 		{
@@ -106,25 +106,25 @@
 		{
 			"name": "wooden_axe",
 			"texture": "wooden_axe",
-			"attack_damage": 6,
+			"attack_damage": 3,
 			"tool": { "class": "axe", "tier": 1, "speed": 2.0 }
 		},
 		{
 			"name": "stone_axe",
 			"texture": "stone_axe",
-			"attack_damage": 7,
+			"attack_damage": 4,
 			"tool": { "class": "axe", "tier": 1, "speed": 3.0 }
 		},
 		{
 			"name": "copper_axe",
 			"texture": "copper_axe",
-			"attack_damage": 8,
+			"attack_damage": 3,
 			"tool": { "class": "axe", "tier": 2, "speed": 4.0 }
 		},
 		{
 			"name": "iron_axe",
 			"texture": "iron_axe",
-			"attack_damage": 9,
+			"attack_damage": 5,
 			"tool": { "class": "axe", "tier": 3, "speed": 5.0 }
 		},
 		{
@@ -142,13 +142,13 @@
 		{
 			"name": "copper_sword",
 			"texture": "copper_sword",
-			"attack_damage": 6,
+			"attack_damage": 4,
 			"tool": { "class": "sword" }
 		},
 		{
 			"name": "iron_sword",
 			"texture": "iron_sword",
-			"attack_damage": 7,
+			"attack_damage": 6,
 			"tool": { "class": "sword" }
 		},
 		{

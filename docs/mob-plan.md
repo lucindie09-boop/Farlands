@@ -111,10 +111,11 @@ and each was run against the GDScript body in a throwaway copy to prove it:
   script parks nothing there too was checked during this work against a copy restored from git, so
   it is a finding of that session rather than something the tree can re-run now.
 
-`probe_goblin.gd` spawns its body and then finds an empty rig (`the rig has 0 of 6 parts`): the
-model script builds no parts in that headless entry, so the check inspects nothing. That is
-`goblin_model.gd`'s environment, not this port; the rig code is untouched.
-`probe_goblin_drawcalls.gd` is windowed and is not expected to pass headless.
+`probe_goblin.gd` asks what the spawn tool makes, so it runs with `FARLANDS_BATCH_FRAME=0`: a
+batched goblin frees its tree and part meshes by design, and the control arm keeps the ordinary
+rig the probe inspects. It passes that way; the batch's own frame, draw and session paths are
+`probe_goblin_drawcalls.gd`'s and `probe_goblin_swarm.gd -- --session`'s subjects, and the draw
+probe is windowed and not expected to pass headless.
 
 ## What a player would call broken
 
@@ -327,7 +328,7 @@ both are second-order different from what `probes/probe_goblin_anim.gd` and
 `probe_goblin_drawcalls.gd` are its acceptance.
 
 **Stage 3, the native pose pass, is in.** A batched body no longer steps an `AnimationTree`: its rig's
-three clips are sampled once into tables (`pose_tables`, baked in `player_model.gd` at the batch's
+three clips are sampled once into tables (`pose_tables`, baked by the native `PlayerModel` at the batch's
 own part order) and `Bodies.pose_crowd` composes each part as `slerp(rest, run, swing) * idle_delta`
 and writes the NODE's quaternion -- so everything that reads a body's bones (the anim probes, the
 hand stand-ins, the grip maths) still reads what the clips would have made. The body's own
@@ -1434,8 +1435,11 @@ die-while-parked spawn into the reused slot are unwritten. The earlier `--suppor
 ### 36. The crowd node, native
 
 Why this file: the four named candidates were unavailable when the port resumed -- the goblin, viewmodel and dropped-items scripts are already native, and the player-model script is
-blocked by the goblin model script's inheritance and the red rig probes. The next largest self-contained per-frame
-script with an existing probe was the 489-line crowd node.
+one body at 14.50/16.12 us, whose rig contract is now repaired and whose probes are green, but
+whose 2,412 lines, goblin inheritance and path-attached scenes did not justify a port for that
+saving at the time. The player model has since been ported as the native `PlayerModel`; this
+item records why the crowd node was taken first. The next largest self-contained per-frame script
+with an existing probe was the 489-line crowd node.
 
 The crowd script did five jobs a frame for every body: it solved the registered bodies'
 mutual push on the 20 Hz solve accumulator, ranked the awake cutoff every twelfth physics frame,

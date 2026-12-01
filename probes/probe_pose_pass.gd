@@ -49,8 +49,6 @@ func _goblin(main: Node, at: Vector3) -> Node3D:
 ## Forced walk amount for `frames`, printing what the pass did with it.
 func _watch(body: Node3D, label: String, frames: int) -> void:
 	var model := body.get_node_or_null("Model") as Node3D
-	var leg := model.find_child("leg", true, false) as Node3D
-	var rest: Quaternion = (model.get("_clip_rest") as Dictionary).get("leg", Quaternion.IDENTITY)
 	# The one thing that can make a slot look frozen: the batch drawing a different node.
 	var batch := root.get_node_or_null("BodyBatch")
 	var slot := int(model.get("_batch_slot"))
@@ -58,10 +56,34 @@ func _watch(body: Node3D, label: String, frames: int) -> void:
 	var leg_part := order.find("leg")
 	var slot_nodes: Array = batch.get("_slot_nodes")
 	var stored = slot_nodes[slot * order.size() + leg_part] if leg_part >= 0 else null
+	# A batched body takes its part nodes out of the tree by design, so the node being
+	# measured is the batch's own slot node, not a `find_child` that now resolves nothing.
+	var leg := stored as Node3D
+	if leg == null:
+		leg = model.find_child("leg", true, false) as Node3D
+	var rest: Quaternion = (model.get("_clip_rest") as Dictionary).get("leg", Quaternion.IDENTITY)
 	var posed: int = Bodies.pose_crowd(String(batch.get("_pose_rig")), slot_nodes,
 		batch.get("_slot_model"))
 	print("PROBE %-6s slot=%d order=%d same_node=%s pose_return=%d slots=%d"
 		% [label, slot, order.size(), str(stored == leg), posed, int(batch.call("used_slots"))])
+	if posed <= 0 or stored != leg or leg == null:
+		printerr("PROBE FAIL: the native pose pass wrote nothing to the slot's leg")
+		quit(1)
+		return
+	# A batched body's parts are loose by design, so a pose is written into the batch's
+	# PoseStore and the node itself keeps its rest. Put the leg back for one measurement,
+	# seed the clock it reads, and make the pass write the node: that proves an actual
+	# animated result rather than only the return count.
+	model.call("_restore_part", "leg")
+	model.set("_swing", 1.0)
+	model.set("_run_time", 0.25)
+	Bodies.pose_crowd(String(batch.get("_pose_rig")), slot_nodes, batch.get("_slot_model"))
+	var posed_angle := rad_to_deg(rest.angle_to(leg.quaternion))
+	print("PROBE %-6s restored_leg=%.3f deg" % [label, posed_angle])
+	if posed_angle < 0.1:
+		printerr("PROBE FAIL: the native pose pass left the restored leg at rest")
+		quit(1)
+		return
 	for i in frames:
 		model.set("_swing", 1.0)
 		await process_frame

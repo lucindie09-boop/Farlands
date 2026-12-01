@@ -56,6 +56,8 @@ func _roll_deg(node: Node3D) -> float:
 
 
 func _run() -> void:
+	# The rig is inspected as ordinary scene nodes; the batch frees them by design.
+	OS.set_environment("FARLANDS_BATCH_FRAME", "0")
 	var host := Stub.new()
 	root.add_child(host)
 
@@ -66,19 +68,24 @@ func _run() -> void:
 	host.add_child(model)
 	await process_frame
 
-	# By name rather than by path: the right arm hangs from the shoulder pivot the held
-	# pose turns (player_model.gd::_init_held_arm), so it is one level deeper than its
-	# siblings. A goblin holds nothing, and its pivot stays at 0.
+	# Through the inherited rig_parts() contract, not a second copy of the names. The
+	# right arm hangs from the shoulder pivot the held pose turns
+	# (player_model.gd::_init_held_arm), so it is one level deeper than its siblings;
+	# the method is what knows that. A goblin holds nothing, and its pivot stays at 0.
+	var expected := ["arm", "arm2", "head", "leg", "leg2", "torso"]
 	var parts := {}
-	for part in ["arm", "arm2", "leg", "leg2", "torso", "head"]:
-		var mi := model.find_child(part, true, false) as MeshInstance3D
+	var actual := []
+	for node in model.call("rig_parts"):
+		var mi := node as MeshInstance3D
 		if mi == null or mi.mesh == null:
 			_failures += 1
-			print("PROBE FAIL: the rig has no `%s` part" % part)
+			print("PROBE FAIL: rig_parts() returned a part with no mesh")
 			continue
-		parts[part] = mi
-	_ok("rig: the obj's eleven surfaces are six hung parts", parts.size() == 6,
-		"%d of 6 -- %s" % [parts.size(), str(parts.keys())])
+		actual.append(String(mi.name))
+		parts[String(mi.name)] = mi
+	actual.sort()
+	_ok("rig: the obj's eleven surfaces are six hung parts", actual == expected,
+		"%d of 6 -- %s" % [parts.size(), str(actual)])
 	if parts.size() != 6:
 		print("PROBE goblin animation: %d failure(s)" % _failures)
 		quit(1)
@@ -276,6 +283,18 @@ func _run() -> void:
 	_ok("look: and a full turn takes about a third of a second",
 		absf(arrived) > 70.0 and absf(arrived) < 76.0, "%.1f deg after a second of frames" % arrived)
 
+	# The inherited freeze: a goblin frozen after walking and looking must put every part
+	# back on the rig's rest, not just the arm the player's own clone check watches.
+	model.set_process(true)
+	model.set("skip_head_look", true)
+	for i in 3:
+		await process_frame
+	var frozen_worst := 0.0
+	for part in parts:
+		frozen_worst = maxf(frozen_worst, _off_rest_deg(parts[part] as Node3D))
+	_ok("rig: a frozen goblin is at rest on every part", frozen_worst < 0.001,
+		"worst %.3f deg off rest" % frozen_worst)
 	host.queue_free()
+
 	print("PROBE goblin animation: %d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)

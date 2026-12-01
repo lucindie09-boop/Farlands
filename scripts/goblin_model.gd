@@ -397,6 +397,11 @@ func _rig() -> Dictionary:
 ## A body with no world-light material (a preview in a SubViewport) keeps its own
 ## MeshInstance3Ds: it is one body, and it has no world uniform to share.
 func _init_batch() -> void:
+	# The no-batch control arm. It is for probes that need the rig as ordinary scene
+	# nodes (probe_goblin's inspection checks the tree under the pose); the game never
+	# sets it. The batch's part/mesh controls are FARLANDS_BATCH_PARTS/_MESH.
+	if OS.get_environment("FARLANDS_BATCH_FRAME") == "0":
+		return
 	if _body_material == null or _body_meshes.is_empty():
 		return
 	var node := _shared_batch()
@@ -540,7 +545,7 @@ func _free_part_nodes() -> void:
 	for mi in _body_meshes:
 		rebased[mi] = into_model * mi.global_transform
 	for mi in _body_meshes:
-		var holder := mi.get_parent()
+		var holder: Node = mi.get_parent()
 		if holder != null:
 			_freed_home[mi] = [holder, mi.transform]
 		mi.transform = rebased[mi]

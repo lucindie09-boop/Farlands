@@ -559,7 +559,7 @@ being resampled by a different fraction at each scale.
 - `block_preview.gd` — Transparent-background sub-viewport behind the block maker that
   drag-orbits a cube; DRAW/FILL/BOX painting over primitive triangle raycasts, undo (Ctrl+Z),
   noise slider integration, and clamped zoom
-- `player_model.gd` — Applies the skin texture to `player.glb`'s `StandardMaterial3D` surfaces
+- `player_model.gd` — The path-attached wrapper around the native `PlayerModel`, which applies the skin texture to `player.glb`'s `StandardMaterial3D` surfaces
   with nearest filtering (no mipmaps, avoiding smeared UV islands), plays the body's **two poses
   and a rest**: `assets/animations/Idle.anim` standing and `assets/animations/Run.anim` walking,
   blended onto a still `rest` clip with the idle added over the result, all of it driven by one

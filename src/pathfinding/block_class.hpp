@@ -8,7 +8,8 @@
 // block set registers every block — air included — as a full cube, because that
 // flag is only recomputed from real shapes when data/block_definitions.json is
 // loaded under the game runtime. Collision boxes and the Solid property are
-// accurate in both paths, so the shape is taken from those.
+// accurate in both paths, so the shape is taken from those — and a block that
+// stops no body is air however it is drawn (see `stops_bodies()` below).
 //
 // This is the single place block -> nav cell conversion lives, so the in-game
 // source and the standalone probe tools cannot drift apart.
@@ -36,11 +37,23 @@ namespace nav {
         return Cell{CellClass::Liquid, 0.0f, 0.0f, block.fluid_kind == FluidKind::Water};
     }
 
+    // A block that stops no body is not in the way, whatever shape it draws.
+    // The placed torch is the case: data/block_definitions.json gives it the
+    // torch shape (a 2/16 post, which the raycast and the outline still need) and
+    // deliberately leaves Solid off, so the collider walks a body through it.
+    // Classifying by shape alone made that same cell a 0.625-high surface the
+    // planner climbed at and a wall it walked around — "goblins treat torches as
+    // impassable even though they have no collision". `stops_bodies()` is the one
+    // predicate the collider, the sneak edge-guard and this conversion share.
+    if (!block.stops_bodies()) {
+        return Cell{CellClass::Air, 0.0f, 0.0f};
+    }
+
     const auto& boxes = block.get_collision_boxes();
     if (boxes.empty()) {
-        return HasProperty(block.properties, BlockProperty::Solid)
-                   ? Cell{CellClass::Solid, 0.0f, 1.0f}
-                   : Cell{CellClass::Air, 0.0f, 0.0f};
+        // Solid and no explicit boxes: the whole cell, which is also the answer
+        // for the built-in default registry, where a full cube declares none.
+        return Cell{CellClass::Solid, 0.0f, 1.0f};
     }
 
     // Partial shapes (slabs, stairs, snow layers, fences) report the union of

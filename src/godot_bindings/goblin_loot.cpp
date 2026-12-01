@@ -17,7 +17,7 @@ using namespace goblin_cfg;
 // seconds, keep it if it is a tool and throw it back if it is not, and go back to wandering.
 //
 // Nothing here is a second movement or a second pace: the errand is the wander's own plan-walking at
-// the `loot` entry of the speed table, the take is `scripts/dropped_items.gd`'s own, and the arm's
+// the `loot` entry of the speed table, the take is the native `DroppedItems` node's own, and the arm's
 // pose is the model's. A goblin's main hand holds ONE item and there is no inventory, which is why a
 // kept tool stops every further errand.
 

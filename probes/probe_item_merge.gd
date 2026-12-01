@@ -2,7 +2,7 @@ extends SceneTree
 ## Headless check for stack merging: two drops of one kind lying next to each other
 ## become one pile.
 ##
-## The merge is a step of the frame itself (dropped_items.gd, merge_pass), and this
+## The merge is a step of the frame itself (src/godot_bindings/dropped_items*.cpp, merge_pass), and this
 ## probe asks for that step directly -- it is public for exactly this -- after
 ## setting two items down where it wants them. What it holds to the script's own
 ## promises:

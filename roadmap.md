@@ -32,11 +32,11 @@ so the dummy isn't thrown away later~~
 ~~Flesh out entity system (flow-field pathfinding, droppable item entities) - both decisions it
 was waiting on are settled the other way: entities reuse the budgeted A* in `src/pathfinding/`
 per agent rather than sharing one flow field (a goblin re-plans every few ticks), and a block
-break drops real world items (`scripts/dropped_items.gd`) instead of insta-pickup. The goblin is
+break drops real world items (now the native `DroppedItems` node, `src/godot_bindings/dropped_items*.cpp`) instead of insta-pickup. The goblin is
 the entity that proves it: the player's own fixed-tick body, the planner, combat, a loot table~~
 
 ~~Dropped items want their own animation, not the shatter - built in two halves:
-`scripts/dropped_items.gd` is the item itself (a rigid body in the world, solved against the
+the native `DroppedItems` node is the item itself (a rigid body in the world, solved against the
 voxels) and `scripts/ui_icon_throw.gd` is the slot's art leaving the HUD whole, thrown, tumbling
 and falling out of frame. `UIShatter` stayed the destruction effect and a thrown slot does not
 also shatter (`hotbar.gd`, `_thrown_out`). Notes: [docs/gui-notes.md](docs/gui-notes.md), under

@@ -629,8 +629,8 @@ release hands the arm back to the clips where they got to. No second shoulder pi
 arm's node path and `_clip_for_rig`'s part map, while freezing the tree cannot break a clip
 path. **The reject is remembered by POSITION, not by a node** — `spawn_at` builds a new body and
 a merge can replace it, so the ten-second ignore window is a point and a deadline. **...and a
-pile the errand is following is remembered by ID, not by a point.** Every pile in
-`scripts/dropped_items.gd` gets a stable id that survives a merge; `nearest_item` returns it and
+pile the errand is following is remembered by ID, not by a point.** Every pile in the
+native `DroppedItems` node gets a stable id that survives a merge; `nearest_item` returns it and
 `item_position` answers where it is now, which is what stops a goblin walking to the snapshot
 while the body rolls or falls away from it. `_loot_repath` replaces the route once the live
 position has moved `LOOT_REPATH_MOVE` (0.1) from where that route was asked for, at most once
@@ -677,7 +677,7 @@ clock only covers the case where it does not.
 
 The one C++ change is the tool query (`BlockTextures.is_item_tool`, the registry's own
 `is_tool`, since nothing on the script side could answer it), and the methods on
-`scripts/dropped_items.gd` are the only new search: `nearest_item`, `take_one` and
+the native `DroppedItems` node are the only new search: `nearest_item`, `take_one` and
 `item_position`, which share one loop and one `_set_count`. That `_set_count` is the trap the task was worth writing down:
 `_join` already rebuilt a pile's size, boxes, shape row, mesh scale and pop for a new count, and
 a decremented pile that keeps the old body is drawn and solved as the size it no longer is.

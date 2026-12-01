@@ -69,7 +69,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   highlights built by pixel-color-keyed texture recolor (no hand-drawn art)
 - **A dropped stack comes apart too**: Q throws the selected slot's item into the world (Ctrl+Q the
   whole stack). The hotbar writes the slot back one smaller through the C++ inventory and the world
-  half is `scripts/dropped_items.gd`, so the stack emptying is seen by the same spent-stack hook as
+  half is the native `DroppedItems` node (`src/godot_bindings/dropped_items*.cpp`), so the stack emptying is seen by the same spent-stack hook as
   any other spend and comes apart on its own — one shard burst per unit as the stack drains, or one
   for a Ctrl+Q dump. Nothing about the drop needs its own effect code. The throw punches the
   viewmodel — the same full-strength swing a left click makes, not the weaker place stroke —
@@ -175,9 +175,14 @@ first-person viewmodel - what each one owns and the decisions behind it.
   **thrown out of its slot** and then falls off the bottom of the screen or tumbles away; and it
   **rotates** as it goes, because a rigid thing tumbling is the read, and a shatter cannot rotate
   because it is not one thing any more.
-  It is built that way, in two halves: `scripts/dropped_items.gd` is the item itself (a rigid body
-  in the world, solved against the voxels) and `scripts/ui_icon_throw.gd` is the slot's own art
-  leaving the HUD whole. The open questions were settled with it, and one of them was settled the
+  It is built that way, in two halves: the native `DroppedItems` node
+  (`src/godot_bindings/dropped_items*.cpp`) is the item itself (a rigid body in the world, solved
+  against the voxels) and `scripts/ui_icon_throw.gd` is the slot's own art
+  leaving the HUD whole. The node was a GDScript file of the same name until it was ported; the same
+  scene with 40 piles on the ground costs 122-141 us a frame natively against the script's
+  362-422 us (`probes/probe_dropped_items_cost.gd`), and the probes that drive the list
+  (`probe_item_merge`, `probe_drop_swing`, `probe_drop_icon`) read the same `_items` records the
+  native node simulates. The open questions were settled with it, and one of them was settled the
   other way later: the nudge out of the slot began as the aim's sideways part read onto the screen
   (a drop while looking east leaves to the right), which is wrong on its own terms. The HUD is
   reacting to a *slot emptying*, and which way the player is facing is not part of that — so a
@@ -197,8 +202,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
 - **A pickup is the throw's mirror, and it plays in both places the item was and is.** The body is
   handed to the inventory on the frame it is touched (so the flight can never lose it) and then
   leaves the physics list for a 0.16 s quadratic from where it lay to the player's chest, lifted
-  0.45 above the straight line and shrinking to 0.15 of its drawn size (`dropped_items.gd`,
-  `_begin_collect`/`_advance_collect`, `COLLECT_*`). It is out of `_items` while it flies, so the
+  0.45 above the straight line and shrinking to 0.15 of its drawn size (`src/godot_bindings/dropped_items_merge.cpp`,
+  `begin_collect`/`advance_collect`, `kCollect*`). It is out of `_items` while it flies, so the
   native solve, the pair pass, the merge pass and the pickup walk never see a body that is no longer
   there — the same rule `_remove` obeys. The receiving slot's icon then plays the **arrival pop**:
   `hotbar.gd` already compares every slot's id and count each frame (`_needs_redraw`), and a count

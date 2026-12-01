@@ -53,6 +53,7 @@ public:
     // probes/probe_drop_swing.gd reads the list and takes rows out by index). Both are
     // bound under their script names so no probe has to change.
     [[nodiscard]] godot::Array get_items_array() const { return items_; }
+    [[nodiscard]] godot::Array get_collecting_array() const { return collecting_; }
     void remove_item(int64_t index) { remove_at(index); }
 
     // Throw `count` of `block_id` out of a hand at `from_eye` along `direction`.
@@ -111,11 +112,11 @@ private:
     [[nodiscard]] godot::Array box_halves(const godot::Array& boxes) const;
     // --- what it is drawn as --------------------------------------------------------
     [[nodiscard]] godot::Ref<godot::ArrayMesh> mesh_of(int32_t block_id,
-                                                       const godot::Ref<godot::Texture2D>& tex);
+                                                       const godot::Ref<godot::Texture2D>& tex) const;
     [[nodiscard]] godot::Ref<godot::ArrayMesh> mesh_from(const godot::Dictionary& data) const;
-    [[nodiscard]] godot::Vector3 mesh_centre(int32_t block_id);
+    [[nodiscard]] godot::Vector3 mesh_centre(int32_t block_id) const;
     [[nodiscard]] godot::Ref<godot::ShaderMaterial> material_of(
-        int32_t block_id, const godot::Ref<godot::Texture2D>& tex);
+        int32_t block_id, const godot::Ref<godot::Texture2D>& tex) const;
     void push_world_lighting();
     [[nodiscard]] godot::Vector4 light_at(const godot::Vector3& at) const;
     [[nodiscard]] static godot::Vector4 ease_light(const godot::Vector4& current,
@@ -143,15 +144,15 @@ private:
     godot::NodePath chunk_manager_path_ = godot::NodePath("../ChunkManager");
     godot::Node* chunk_node_ = nullptr;
     VoxelEngine::ChunkManager* chunks_ = nullptr;
-    godot::Node3D* player_ = nullptr;
+    mutable godot::Node3D* player_ = nullptr;
     bool body_solve_available_ = false;
-    godot::Ref<MobBody> cells_;
+    mutable godot::Ref<MobBody> cells_;
 
     godot::Array items_;
     int32_t next_item_id_ = 1;
     godot::Array collecting_;
-    godot::Dictionary meshes_;
-    godot::Dictionary materials_;
+    mutable godot::Dictionary meshes_;
+    mutable godot::Dictionary materials_;
     // Block id and count -> shape row (Vector2i key), and the rows flattened.
     godot::Dictionary shape_rows_;
     godot::PackedVector3Array shape_box_offsets_;

@@ -4,14 +4,19 @@ extends SceneTree
 ##
 ## The node is native now (src/godot_bindings/dropped_items*.cpp). It used to be
 ## scripts/dropped_items.gd, whose `_process` measured 362-422 us a frame for 39-41
-## piles (~10 us a pile) on this same scene, headless; the native node measured
-## 122-141 us on the same load (~3 us a pile, 2.6-3.5x less). The number is the
-## finding, so this prints rather than asserts, and it is the arm that has to be
-## re-run after a change to the solve, the merge or the draw.
+## piles (~10 us a pile) on this same scene, headless. The native node measures 66-141
+## us over five runs at 34-41 piles (~1.6-3.4 us a pile): 2.7-6x less, and the spread
+## is this probe's own machine, not the port. The number is the finding, so this
+## prints rather than asserts, and it is the arm that has to be re-run after a change
+## to the solve, the merge or the draw.
 ##
-## The walk is the same both ways: load Main.tscn, let the player land, put N piles
-## down, then time frames with the node's own processing switched off and on, twice,
-## and report the difference (which is the node's cost, not the scene's).
+## The two figures were taken with two instruments, and that is worth saying: the
+## script's was a temp probe calling its `_process` in a loop, because a script method
+## is callable; a native `_process` is a virtual, not a bound method, so the native arm
+## is the cost of the node's own processing (a frame with set_process off against the
+## same frame with it on, twice). Both are the same scene, the same pile count in
+## spirit and the same headless run, but the script number does not include the
+## engine's per-frame dispatch and the native one does.
 ##
 ##   probes/run_probe.sh probes/probe_dropped_items_cost.gd
 
@@ -68,7 +73,7 @@ func _run() -> void:
 	for i in 90:
 		await process_frame
 	var piles: Array = dropped.call("get_items")
-	print("PROBE piles %d piles after merge" % piles.size())
+	print("PROBE %d piles after merge" % piles.size())
 
 	var on_ms := 0.0
 	var off_ms := 0.0

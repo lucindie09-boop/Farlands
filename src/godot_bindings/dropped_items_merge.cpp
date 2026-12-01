@@ -5,8 +5,8 @@
 #include "godot_bindings/dropped_items.hpp"
 
 #include "godot_bindings/chunk_manager.hpp"
+#include "godot_bindings/dropped_items_internal.hpp"
 #include "godot_bindings/mob_body.hpp"
-#include "godot_bindings/player_controller.hpp"
 
 #include <godot_cpp/classes/object.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
@@ -16,35 +16,7 @@
 
 using namespace godot;
 
-namespace {
-
-// The inventory's own stack cap (src/core/inventory.cpp): what one pile can hold,
-// and so the most two items can merge into.
-constexpr int32_t kMaxStack = 64;
-// How close two items of one kind must be to merge: sideways air, and vertical air
-// measured on its own, so a block coming down onto a pile joins it as it lands while
-// the same kind a storey below is left alone.
-constexpr double kMergeGap = 0.5;
-constexpr double kMergeDropGap = 0.25;
-// Under this speed a body counts as lying still, whatever its rest timer says.
-constexpr double kMergeStillSpeed = 0.1;
-// The pop a merge plays on the drawn size: a half sine, so it starts and ends flat.
-constexpr double kPopTime = 0.2;
-// The item is picked up when the player's feet are within this of it, and not
-// before the throw that put it there has had time to leave.
-constexpr double kPickupRadius = 1.2;
-constexpr double kPickupDelay = 0.6;
-// The collect flight: seconds, the height it lifts above the straight line, how
-// small it shrinks, and how high up the body it is pulled to (the chest).
-constexpr double kCollectTime = 0.16;
-constexpr double kCollectLift = 0.45;
-constexpr double kCollectShrink = 0.15;
-constexpr double kCollectHeight = 1.1;
-constexpr double kBaseScale = 0.5;
-
-inline double dmax(double a, double b) { return a > b ? a : b; }
-
-} // namespace
+using namespace dropped_items;
 
 // The frame's merges: two items of one kind lying next to each other become the one
 // pile their counts add up to, when that fits in a stack. It runs after the bodies
@@ -191,7 +163,15 @@ void DroppedItems::combine_motion(Dictionary survivor, Dictionary joining) {
 // round -- give_block() fills what it can and only then reports whether ALL of it
 // fitted, so a refused pickup would keep the part that did and hand it over again.
 bool DroppedItems::try_pickup(const Dictionary& item) const {
-    if (static_cast<double>(item["age"]) < kPickupDelay || player_ == nullptr) {
+    if (player_ == nullptr) {
+        // A scene that installed the player after this node's _ready, or replaced it:
+        // neither the script nor this may dereference a stale pointer every frame.
+        player_ = Object::cast_to<Node3D>(get_node_or_null(NodePath("../Player")));
+        if (player_ == nullptr) {
+            return false;
+        }
+    }
+    if (static_cast<double>(item["age"]) < kPickupDelay) {
         return false;
     }
     const Vector3 at = item["position"];
@@ -205,8 +185,7 @@ bool DroppedItems::try_pickup(const Dictionary& item) const {
     }
     const int32_t block_id = static_cast<int32_t>(item["block_id"]);
     const int32_t count = static_cast<int32_t>(item["count"]);
-    if (player_->has_method("can_add_block")
-        && !static_cast<bool>(player_->call("can_add_block", block_id, count))) {
+    if (!static_cast<bool>(player_->call("can_add_block", block_id, count))) {
         return false;
     }
     player_->call("give_block", block_id, count);
@@ -365,19 +344,18 @@ int64_t DroppedItems::nearest_index(const Vector3& at, double radius, double max
 // the same predicate the goblins wade and swim by, on a body of our own that runs no
 // simulation -- it is only a view of the chunk map's cells.
 bool DroppedItems::in_liquid(const Vector3& at) const {
-    DroppedItems* self = const_cast<DroppedItems*>(this);
-    if (self->cells_.is_null()) {
-        if (self->chunks_ == nullptr) {
+    if (cells_.is_null()) {
+        if (chunks_ == nullptr) {
             return false;
         }
-        self->cells_ = self->chunks_->make_mob_body();
+        cells_ = chunks_->make_mob_body();
     }
-    if (self->cells_.is_null()) {
+    if (cells_.is_null()) {
         return false;
     }
-    return self->cells_->is_liquid_at(static_cast<int32_t>(std::floor(at.x)),
-                                      static_cast<int32_t>(std::floor(at.y)),
-                                      static_cast<int32_t>(std::floor(at.z)));
+    return cells_->is_liquid_at(static_cast<int32_t>(std::floor(at.x)),
+                                static_cast<int32_t>(std::floor(at.y)),
+                                static_cast<int32_t>(std::floor(at.z)));
 }
 
 // Take exactly ONE item out of the nearest pile nearest_item would answer, and hand

@@ -7,33 +7,18 @@
 
 #include "godot_bindings/block_textures.hpp"
 #include "godot_bindings/chunk_manager.hpp"
+#include "godot_bindings/dropped_items_internal.hpp"
 #include "godot_bindings/viewmodel_meshes.hpp"
 
 #include <godot_cpp/classes/array_mesh.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 
-#include <algorithm>
 #include <cmath>
 
 using namespace godot;
 
-namespace {
-
-constexpr int32_t kSurfacePoints = 3;
-constexpr double kBaseScale = 0.5;
-constexpr double kMergeScaleStep = 0.25;
-constexpr double kMergeScaleMax = 2.0;
-constexpr double kItemThickness = 0.01;
-constexpr double kPopTime = 0.2;
-constexpr double kPopGrowth = 0.22;
-constexpr double kPopGrowthAtMax = 0.5;
-constexpr double kLifetime = 300.0;
-constexpr double kFadeTime = 8.0;
-
-inline double dmax(double a, double b) { return a > b ? a : b; }
-
-} // namespace
+using namespace dropped_items;
 
 // The shape row for a block id at a count, added to the table the first time that
 // kind of block is dropped with that many in its pile. A shape never moves, so every
@@ -42,7 +27,7 @@ int64_t DroppedItems::shape_row(int32_t block_id, int32_t count, const Array& of
                                 const Array& halves, const Array& points) {
     const Vector2i key(block_id, count);
     if (shape_rows_.has(key)) {
-        return static_cast<int64_t>(static_cast<int64_t>(shape_rows_[key]));
+        return static_cast<int64_t>(shape_rows_[key]);
     }
     const int64_t row = shape_box_count_.size();
     shape_rows_[key] = row;
@@ -139,8 +124,7 @@ Vector3 DroppedItems::inertia_of(const Array& boxes, const Vector3& centre) cons
 Array DroppedItems::boxes_of(int32_t block_id, double body_scale) const {
     Array out;
     if (BlockTextures::is_item(block_id)) {
-        DroppedItems* self = const_cast<DroppedItems*>(this);
-        const Ref<ArrayMesh> mesh = self->mesh_of(block_id, BlockTextures::get_texture(block_id));
+        const Ref<ArrayMesh> mesh = mesh_of(block_id, BlockTextures::get_texture(block_id));
         Vector3 size(1, 1, 1);
         if (mesh.is_valid()) {
             size = mesh->get_aabb().size;
@@ -248,7 +232,7 @@ Array DroppedItems::box_halves(const Array& boxes) const {
 // The mesh a block drops as: its own shape, built once per block id. An item -- a
 // stick, a torch -- has no boxes to speak of and is drawn as the flat sprite mesh
 // the viewmodel uses for it.
-Ref<ArrayMesh> DroppedItems::mesh_of(int32_t block_id, const Ref<Texture2D>& tex) {
+Ref<ArrayMesh> DroppedItems::mesh_of(int32_t block_id, const Ref<Texture2D>& tex) const {
     if (meshes_.has(block_id)) {
         return meshes_[block_id];
     }
@@ -304,7 +288,7 @@ Ref<ArrayMesh> DroppedItems::mesh_from(const Dictionary& data) const {
     return mesh;
 }
 
-Vector3 DroppedItems::mesh_centre(int32_t block_id) {
+Vector3 DroppedItems::mesh_centre(int32_t block_id) const {
     const Ref<ArrayMesh> mesh = mesh_of(block_id, BlockTextures::get_texture(block_id));
     return mesh.is_valid() ? mesh->get_aabb().get_center() : Vector3();
 }
@@ -314,7 +298,7 @@ Vector3 DroppedItems::mesh_centre(int32_t block_id) {
 // a cave, and Godot's sky/ambient know about none of those. The day/night half is
 // pushed into the material once a frame; the light of the cell an item lies in is
 // per item, set in draw_item.
-Ref<ShaderMaterial> DroppedItems::material_of(int32_t block_id, const Ref<Texture2D>& tex) {
+Ref<ShaderMaterial> DroppedItems::material_of(int32_t block_id, const Ref<Texture2D>& tex) const {
     if (materials_.has(block_id)) {
         return materials_[block_id];
     }

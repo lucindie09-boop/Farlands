@@ -104,12 +104,6 @@ void DroppedItems::add_item(int32_t block_id, int32_t count, const Vector3& from
     // factor. It goes on the body's boxes as well as on the mesh, so the thing drawn
     // and the thing solved are one box at every count.
     const double body_scale = kBaseScale * merge_scale(count);
-    const Array boxes = boxes_of(block_id, body_scale);
-    const Vector3 centre = body_centre(boxes);
-    const Vector3 size = body_size(boxes);
-    const Array offsets = box_offsets(boxes, centre);
-    const Array halves = box_halves(boxes);
-    const Array points = body_points(boxes, centre);
     Node3D* node = memnew(Node3D);
     node->set_name("Drop");
     node->add_to_group("dropped_item");
@@ -117,11 +111,6 @@ void DroppedItems::add_item(int32_t block_id, int32_t count, const Vector3& from
     mesh_instance->set_mesh(mesh_of(block_id, tex));
     mesh_instance->set_material_override(material_of(block_id, tex));
     mesh_instance->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_ON);
-    // The mesh's own centre sits at the node's origin, so the node turns the item
-    // about the middle of the box it draws. A node's transform scales its vertices
-    // and THEN translates them, so the centring offset is the scaled one.
-    mesh_instance->set_scale(Vector3(1, 1, 1) * body_scale);
-    mesh_instance->set_position(-mesh_centre(block_id) * body_scale);
     node->add_child(mesh_instance);
     add_child(node);
 
@@ -133,13 +122,6 @@ void DroppedItems::add_item(int32_t block_id, int32_t count, const Vector3& from
     // Kept beside the node so validity is a lookup and not a read of a possibly
     // freed pointer after queue_free().
     item["node_id"] = static_cast<int64_t>(node->get_instance_id());
-    item["size"] = size;
-    item["half"] = size * 0.5;
-    item["inertia"] = inertia_of(boxes, centre);
-    item["radius"] = body_reach(boxes, centre);
-    // The body's shape in the table the solver is handed: its boxes and points,
-    // flattened once for every block id at every count.
-    item["shape"] = shape_row(block_id, count, offsets, halves, points);
     // World space. `position` is the CENTRE of the box, which is also the node's origin.
     item["position"] = from;
     item["velocity"] = vel;
@@ -149,6 +131,10 @@ void DroppedItems::add_item(int32_t block_id, int32_t count, const Vector3& from
     item["asleep"] = false;
     // Seconds of merge pop still owed to the drawn size.
     item["pop"] = 0.0;
+    // The mesh's own centre sits at the node's origin, so the node turns the item
+    // about the middle of the box it draws. The scale and that centring are the
+    // body's own, written by rebuild_body.
+    rebuild_body(item, block_id, count);
     items_.append(item);
     bodies_static_dirty_ = true;
 }
@@ -330,8 +316,8 @@ void DroppedItems::remove_at(int64_t index) {
     bodies_static_dirty_ = true;
 }
 
-Node3D* DroppedItems::live_node(const Dictionary& record, const char* key) {
-    if (!record.has(key)) {
+Node3D* DroppedItems::live_node(const Dictionary& record) {
+    if (!record.has("node_id")) {
         return nullptr;
     }
     const uint64_t id = static_cast<uint64_t>(static_cast<int64_t>(record["node_id"]));

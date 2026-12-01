@@ -187,28 +187,56 @@ double DroppedItems::merge_scale(int32_t count) const {
     return grown < kMergeScaleMax ? grown : kMergeScaleMax;
 }
 
-Vector3 DroppedItems::body_centre(const Array& boxes) const {
+void DroppedItems::bounds(const Array& boxes, Vector3& lo, Vector3& hi) {
     const Dictionary first = boxes[0];
-    Vector3 lo = first["lo"];
-    Vector3 hi = first["hi"];
+    lo = first["lo"];
+    hi = first["hi"];
     for (int64_t i = 0; i < boxes.size(); ++i) {
         const Dictionary box = boxes[i];
         lo = lo.min(static_cast<Vector3>(box["lo"]));
         hi = hi.max(static_cast<Vector3>(box["hi"]));
     }
+}
+
+Vector3 DroppedItems::body_centre(const Array& boxes) const {
+    Vector3 lo;
+    Vector3 hi;
+    bounds(boxes, lo, hi);
     return (lo + hi) * 0.5;
 }
 
 Vector3 DroppedItems::body_size(const Array& boxes) const {
-    const Dictionary first = boxes[0];
-    Vector3 lo = first["lo"];
-    Vector3 hi = first["hi"];
-    for (int64_t i = 0; i < boxes.size(); ++i) {
-        const Dictionary box = boxes[i];
-        lo = lo.min(static_cast<Vector3>(box["lo"]));
-        hi = hi.max(static_cast<Vector3>(box["hi"]));
-    }
+    Vector3 lo;
+    Vector3 hi;
+    bounds(boxes, lo, hi);
     return (hi - lo).abs().max(Vector3(0.01, 0.01, 0.01));
+}
+
+void DroppedItems::rebuild_body(Dictionary item, int32_t block_id, int32_t count) {
+    const double body_scale = kBaseScale * merge_scale(count);
+    const Array boxes = boxes_of(block_id, body_scale);
+    const Vector3 centre = body_centre(boxes);
+    item["size"] = body_size(boxes);
+    item["half"] = static_cast<Vector3>(item["size"]) * 0.5;
+    item["inertia"] = inertia_of(boxes, centre);
+    item["radius"] = body_reach(boxes, centre);
+    // The body's shape in the table the solver is handed: its boxes and points,
+    // flattened once for every block id at every count.
+    item["shape"] = shape_row(block_id, count, box_offsets(boxes, centre), box_halves(boxes),
+                              body_points(boxes, centre));
+    Node3D* node = live_node(item);
+    if (node == nullptr) {
+        return;
+    }
+    MeshInstance3D* mesh_instance = child_mesh(node);
+    if (mesh_instance == nullptr) {
+        return;
+    }
+    // A node's transform scales its vertices and THEN translates them, so the
+    // centring offset is the scaled one; without that a slab or a stair would drift
+    // off the origin by the shrink and be drawn beside the box it is solved as.
+    mesh_instance->set_scale(Vector3(1, 1, 1) * body_scale);
+    mesh_instance->set_position(-mesh_centre(block_id) * body_scale);
 }
 
 Array DroppedItems::box_offsets(const Array& boxes, const Vector3& centre) const {

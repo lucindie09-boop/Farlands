@@ -87,6 +87,11 @@ private:
     // --- construction ---------------------------------------------------------------
     void add_item(int32_t block_id, int32_t count, const godot::Vector3& from,
                   const godot::Vector3& vel, const godot::Vector3& spin);
+    // The pile's body from its count: boxes, centre, size, inertia, reach, shape row
+    // and the mesh's scale and centring. The ONE place that rule lives -- a drop and
+    // a merge have to answer with the same body at the same count, and two copies of
+    // this would let the drawn pile and the solved one drift apart.
+    void rebuild_body(godot::Dictionary item, int32_t block_id, int32_t count);
     // --- the frame ------------------------------------------------------------------
     void step_all(double delta);
     void step_items(double delta);
@@ -105,6 +110,7 @@ private:
     [[nodiscard]] godot::Array boxes_of(int32_t block_id, double body_scale) const;
     [[nodiscard]] godot::Array scaled_boxes(const godot::Array& boxes, double body_scale) const;
     [[nodiscard]] double merge_scale(int32_t count) const;
+    static void bounds(const godot::Array& boxes, godot::Vector3& lo, godot::Vector3& hi);
     [[nodiscard]] godot::Vector3 body_centre(const godot::Array& boxes) const;
     [[nodiscard]] godot::Vector3 body_size(const godot::Array& boxes) const;
     [[nodiscard]] godot::Array box_offsets(const godot::Array& boxes,
@@ -138,8 +144,10 @@ private:
                                         int32_t only_id) const;
     [[nodiscard]] bool in_liquid(const godot::Vector3& at) const;
     [[nodiscard]] static godot::MeshInstance3D* child_mesh(const godot::Node3D* node);
-    [[nodiscard]] static godot::Node3D* live_node(const godot::Dictionary& record,
-                                                  const char* key = "node");
+    [[nodiscard]] static godot::Node3D* live_node(const godot::Dictionary& record);
+    // The four keys every query answers with, so nearest_item and item_position cannot
+    // disagree about what a pile's summary is.
+    [[nodiscard]] static godot::Dictionary summary(const godot::Dictionary& item);
 
     godot::NodePath chunk_manager_path_ = godot::NodePath("../ChunkManager");
     godot::Node* chunk_node_ = nullptr;

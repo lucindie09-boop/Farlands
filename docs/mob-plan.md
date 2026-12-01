@@ -1366,8 +1366,8 @@ first rebuild, a late main-hand carrier, a body removed from the tree, the empti
 one empty push, then no push) and the restored
 set; every `_last_positions`, `_last_ids`, `frustum_pass`, `frustum_seen` and `_pushed` value
 matched. `probes/probe_mob_lights.gd` keeps the checks and prices the native node on the same
-crowd; its own post-checks reading over five runs was 26.2-38.0 us gather and
-35.4-38.0 us process, so the paired A/B is the speedup and the probe reading is a sanity check.
+crowd; its own post-checks reading across runs was 25.6-38.0 us gather and
+34.0-42.1 us process, so the paired A/B is the speedup and the probe reading is a sanity check.
 The port also removed two per-carrier costs the script paid: `has_method` is skipped for a
 native `Goblin` (the methods are bound), and the nearest four are shifted in fixed arrays instead
 of through three `Packed*::insert` engine calls per candidate light.

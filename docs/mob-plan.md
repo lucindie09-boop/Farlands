@@ -45,7 +45,9 @@ before/after can be re-checked with one command:**
 | `_advance_ticks` | 3.526 / 3.616 us | 0.859 / 0.993 us | 3.8x |
 
 The 20 Hz layer was ~4.5 us of the ~10 us a body cost a physics frame (`probes/probe_goblin_swarm.gd`
-columns); the port cuts that layer to about a quarter. No other layer was optimized: the frame step,
+columns); the port cuts that layer to about a third on this machine (the permanent probe reads
+1.03-1.22 us against 3.53-3.62, and the table's 0.86-0.99 was taken in the same process as the
+script arm, which is the tighter comparison). No other layer was optimized: the frame step,
 the loop and the collision work are the script's, in the script's order.
 
 ## What the review checked
@@ -78,8 +80,10 @@ something are the ones worth naming:
 - **Rounding and widths.** `floori`/`roundi`/`int(...)` sites became `goblin::floori`/`std::floor`
   of a double; state is `double` as GDScript float is, and only the `MobBody`/`Vector3` boundary
   narrows to `real_t` (float), which is the script's own boundary. `Vector3.INF` is real infinity
-  in both (the script's `INF` is `(inf, inf, inf)`), and the sentinels that are `1e30` in the
-  script stay `1e30` (`kInf`), so a probe comparing one to `INF` sees the same answer.
+  in both (the script's `INF` is `(inf, inf, inf)`), and the two scalar sentinels that started as
+  `1e30` (`_closest`, `_rise_gap`) are `kInf`, which is now `std::numeric_limits<double>::infinity()`
+  -- the same value the script held, so a probe that reads one back and compares it to `INF` gets
+  the same answer it always did.
 - **Every early return.** `_update_enemy`'s order (dead target, anger/leash give-up, flee, reach
   with slack, closing) and `_lip_clock` were compared line for line and match; the probe suite
   pins the rest.
@@ -102,9 +106,10 @@ and each was run against the GDScript body in a throwaway copy to prove it:
 - `probe_goblin_swarm.gd -- --wake` and `-- --support` park nothing in this headless world for
   either body, so they time no wake; the six scenarios, `--tiers` and `--session` run.
 
-`probe_goblin.gd`'s rig checks fail because the model's textures are not registered in that
-headless entry (`wood_top` warns and falls back), which is `goblin_model.gd`'s environment, not
-this port; the rig code is untouched.
+`probe_goblin.gd` prints "nothing within 10 blocks to stand on": the spawn tool finds no ground at
+its fixed spot in a cold headless world, so no body is placed and the rig checks inspect nothing.
+That is the probe's fixture, not this port; the rig code is untouched. `probe_goblin_drawcalls.gd`
+is windowed and is not expected to pass headless.
 
 ## What a player would call broken
 

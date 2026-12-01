@@ -3,7 +3,7 @@ extends SceneTree
 ## in tool_loader.gd's TOOLS and reached by the Tools page's button and the G key).
 ##
 ## The world is stubbed rather than streamed: what the tool owes is an ENTITY, not
-## terrain. A goblin has to be a body carrying goblin.gd in the `pose_clone` group (the
+## terrain. A goblin has to be the native body in the `pose_clone` group (the
 ## body and the group PlayerController punches), moved by the player's own movement sim
 ## (`ChunkManager.make_mob_body`; the stub hands it a body with no world to move
 ## through, so its shove and hurt window are real and its walking is not), standing in
@@ -98,7 +98,7 @@ func _run() -> void:
 		quit(1)
 		return
 
-	# An entity, not scenery: goblin.gd (dummy.gd's physics plus hearts) on a body, in
+	# An entity, not scenery: the native goblin body (dummy.gd's physics plus hearts), in
 	# the group the punch picks from, and able to take the hit.
 	if not (body is Goblin):
 		_fail("the goblin body is not a Goblin")
@@ -662,7 +662,7 @@ func set_health(value: int) -> void:
 		_fail("the tool keeps pushing world light with no goblin left in the scene")
 
 	if ok:
-		print("PROBE PASS: goblin is a goblin.gd body in `pose_clone` in the aimed cell's "
+		print("PROBE PASS: goblin is the native body in `pose_clone` in the aimed cell's "
 			+ "middle, model on the world's body shader with the cell's own light, twelve "
 			+ "half-hearts taking one apiece and resisting repeats, dead at zero, nothing "
 			+ "drawn over its head, one per press, none on a miss, no light pushed when empty")

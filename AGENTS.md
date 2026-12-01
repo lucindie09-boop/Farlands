@@ -87,7 +87,7 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (197 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (205 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -388,8 +388,32 @@ Full notes: [docs/schematic-notes.md](docs/schematic-notes.md).
 
 Full notes: [docs/fluids.md](docs/fluids.md).
 
+### Mob behaviour (`src/core/mob_behavior*`)
+- A mob is a combination of orthogonal axes — disposition, movement, group, reactions, territory,
+  activity, needs — selected by `data/behaviors.json`, not a `behavior_type` enum. The second mob is
+  a new combination of shared profiles, not a new class.
+- `BehaviorPolicy::decide(profile, state)` is one pure function: no world, no scene, no RNG and no
+  branch on a mob's name. It runs in the test binary, in a probe with a stub body and in a body in
+  the world, and answers the same thing in all three — which is why the hot path has no per-mob
+  if-chain.
+- Loading is a transaction. Both files are staged, every profile validated, every override resolved
+  and every `mobs` binding checked against `data/mobs.json` before either registry is committed. A
+  bad file leaves the last good configuration in force and names the profile or mob and the field.
+- Every number defaults to the goblin's own constant in `goblin_config.hpp`, and
+  `tests/test_mob_behavior.cpp` holds the two in step: a profile that states only its disposition is
+  a wolf-shaped goblin, and a missing `behaviors.json` is still a goblin.
+- Goblin equivalence is the bar. `probe_mob_behavior_trace.gd` pins the decision layer on the real
+  body and the six probes the goblin already had are the other half. The one deliberate change is
+  that a recovered body now stops fleeing (the old flag was set and never cleared); it has its own
+  trace case.
+- `data/behaviors.json` ships seven profiles but only `goblin` is bound to a body. The other six are
+  assigned to a real `Goblin` by a probe (`_behavior`), which is what proves the axes before the
+  models exist.
+
+Full notes: [docs/mob-behavior.md](docs/mob-behavior.md).
+
 ### Testing & CI
-- 863 test cases / 413,538 assertions, written with `CHECK`/`CHECK_FALSE` only: this
+- 877 test cases / 413,812 assertions, written with `CHECK`/`CHECK_FALSE` only: this
   build disables exceptions, so `REQUIRE` is a compile error.
 - Move work off the frame before making it cheaper, and prove the move with a total:
   the phases must add up to the frame.

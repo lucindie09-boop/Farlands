@@ -148,28 +148,36 @@ MobRegistry& MobRegistry::get_instance() {
 }
 
 bool MobRegistry::load_from_json(const std::string& text, std::string* error) {
+    std::vector<MobAttributes> parsed;
+    if (!parse_mobs_json(text, parsed, error)) return false;
+    // Only on success: a file that failed to parse is a mistake to fix, not a reason
+    // for every body in the game to lose its numbers.
+    mobs_ = std::move(parsed);
+    return true;
+}
+
+bool parse_mobs_json(const std::string& text, std::vector<MobAttributes>& mobs,
+                     std::string* error) {
     JsonValue root;
     std::string parse_error;
     if (!schematic::parse_json(text, root, &parse_error)) {
         if (error != nullptr) *error = "not JSON: " + parse_error;
         return false;
     }
-    const JsonValue* mobs = root.is_object() ? root.member("mobs") : nullptr;
-    if (mobs == nullptr || !mobs->is_object()) {
+    const JsonValue* entries = root.is_object() ? root.member("mobs") : nullptr;
+    if (entries == nullptr || !entries->is_object()) {
         if (error != nullptr) *error = "expected {\"mobs\": {...}}";
         return false;
     }
     std::vector<MobAttributes> parsed;
-    parsed.reserve(mobs->members().size());
-    for (const auto& [name, value] : mobs->members()) {
+    parsed.reserve(entries->members().size());
+    for (const auto& [name, value] : entries->members()) {
         if (!name.empty() && name[0] == '_') continue;  // a comment, like every data file here
         MobAttributes attributes;
         if (!read_mob(name, value, attributes, error)) return false;
         parsed.push_back(std::move(attributes));
     }
-    // Only on success: a file that failed to parse is a mistake to fix, not a reason
-    // for every body in the game to lose its numbers.
-    mobs_ = std::move(parsed);
+    mobs = std::move(parsed);
     return true;
 }
 

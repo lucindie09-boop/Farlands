@@ -1117,6 +1117,10 @@ Every file, with what it owns: [docs/ui.md](docs/ui.md).
   that is not the player: the player's own 20 Hz ticks, collision, step-up, swimming and render
   interpolation, driven from script by a wish direction and the jump control (the strolling
   goblins)
+- `src/godot_bindings/goblin_behavior.cpp` + `mob_behaviors.hpp/cpp` — the body's behaviour as
+  data: the profile it runs, the state a decision is made from, the territory walk, and the
+  `MobBehaviors` binding that loads `data/mobs.json` + `data/behaviors.json` as one transaction
+  ([docs/mob-behavior.md](docs/mob-behavior.md))
 - `src/godot_bindings/block_outline.hpp/cpp` — Native `BlockOutline` `Node3D` (replaces
   `block_outline.gd`): 16 exposed settings, raycast throttling, pulse animation,
   material/geometry management; mesh built by the tested
@@ -1169,7 +1173,7 @@ Every file, with what it owns: [docs/ui.md](docs/ui.md).
   - `assets/textures/Archive (Unused)/` — Archived/deprecated textures (old versions kept for reference)
 
 ### Testing
-- `tests/` — 127 `.cpp` files (863 test cases / 413,538 assertions, declared across 125 of them:
+- `tests/` — 129 `.cpp` files (877 test cases / 413,812 assertions, declared across 127 of them:
   `test_main.cpp` is the doctest entry point and `mesh_manager_stub.cpp` supplies link stubs),
   auto-discovered via `Glob("tests/*.cpp")`. A split test file keeps the original name for its
   main subject and takes `_<topic>` files beside it, with the fixtures they share in a
@@ -1217,7 +1221,7 @@ Every file, with what it owns: [docs/ui.md](docs/ui.md).
   region, and on a standard attribute placed after a decl-specifier. Both compile on MSVC and
   are fatal on GCC/clang, which is exactly why the tree is compiled by something other than MSVC
   before it is accepted
-- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (197 files)
+- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (205 files)
   with `bugprone-*`, `concurrency-*` and `performance-*` minus the four documented exceptions
   (`.github/workflows/build.yml`: `bugprone-easily-swappable-parameters`,
   `bugprone-narrowing-conversions`, `clang-analyzer-optin.core.EnumCastOutOfRange`,

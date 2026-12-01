@@ -12,8 +12,14 @@
 # holds its own copy and would overwrite the restore.
 set -uo pipefail
 
-PROBE="${1:?usage: run_probe.sh <res:// path of a .gd probe> [timeout]}"
+#   probes/run_probe.sh probes/probe_x.gd 300 -- --bodies=280 --types=goblin_pack
+#
+# Everything after the probe and the timeout is handed to the script as its user
+# arguments, which is how one probe is run as a matrix (the leading `--` is Godot's
+# own separator and is forwarded as it is).
+PROBE="${1:?usage: run_probe.sh <res:// path of a .gd probe> [timeout] [-- user args]}"
 TIMEOUT="${2:-300}"
+shift 2 2>/dev/null || true
 GODOT="${GODOT:-/c/Users/lucin/Documents/Developement/Godot/Godot_v4.7.1-stable_win64_console.exe}"
 WORLD="/c/Users/lucin/AppData/Roaming/Godot/app_userdata/Farlands/chunks"
 BACKUP="$(mktemp -d)"
@@ -43,7 +49,7 @@ restore() {
 trap restore EXIT
 
 timeout "$TIMEOUT" "$GODOT" --headless --path "$(dirname "$(dirname "$(readlink -f "$0")")")" \
-	--script "res://$PROBE" 2>&1 | grep -E "PROBE|probe:|SCRIPT ERROR|Parse Error|ERROR: Failed"
+	--script "res://$PROBE" "$@" 2>&1 | grep -E "PROBE|probe:|SCRIPT ERROR|Parse Error|ERROR: Failed"
 status=${PIPESTATUS[0]}
 echo "run_probe: probe exited $status"
 exit "$status"

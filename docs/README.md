@@ -17,6 +17,7 @@ documents are the map; the substance of a system is here.
 | How is a feature proved to work? | [probes.md](probes.md) |
 | What has already been tried and rejected? | [decisions/](decisions/README.md) |
 | What is left to do on the mobs? | [mob-plan.md](mob-plan.md) |
+| What does a mob do, and how do I add one? | [mob-behavior.md](mob-behavior.md) |
 | What did the saved terrain cache buy, and why is it off? | [terrain-cache-plan.md](terrain-cache-plan.md) |
 | How do I contribute without breaking the gates? | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | Why is the tree split the way it is? | [file_size_plan.md](file_size_plan.md) |
@@ -41,6 +42,7 @@ description of how the system works today.
 | Terrain generation and the worldgen data | [ARCHITECTURE.md](../ARCHITECTURE.md) | [terrain-notes.md](terrain-notes.md) |
 | Pathfinding | — | [pathfinding.md](pathfinding.md) |
 | Fluid flow | — | [fluids.md](fluids.md) |
+| Mob behaviour: the axes, the policy, the data | [mob-behavior.md](mob-behavior.md) | — |
 | Tests, benchmarks and CI | [CONTRIBUTING.md](../CONTRIBUTING.md) | [testing.md](testing.md) |
 
 [AGENTS.md](../AGENTS.md) holds the constraints that are not negotiable and the

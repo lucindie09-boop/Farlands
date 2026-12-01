@@ -19,6 +19,22 @@ using namespace goblin_cfg;
 
 void Goblin::_steer() {
     wish_ = Vector3(0, 0, 0);
+    // `movement` is a CAPABILITY, not an opinion: a body the axis says does not move
+    // (a stationary sentinel) decides like any other and moves nowhere, and every
+    // branch below -- the swim, the last pace, the route -- is one it never takes.
+    // This is the only place a wish is made, so one guard covers all of them. The
+    // plan it may have asked for is still CLAIMED first: `_job` parked under a plan
+    // nothing takes keeps the expiry clock as its only way out, and a stationary mob
+    // that fights at range has to be able to ask again.
+    if (!behavior_.moves()) {
+        if (job_ != 0) {
+            NavRouteCache::poll(chunks_);
+            const Dictionary finished = NavRouteCache::take(job_);
+            if (!finished.is_empty()) _take_route(finished);
+        }
+        _abandon_route();
+        return;
+    }
     // A finished plan is claimed HERE, before the water branch. The swim is answered first and it
     // returns, so a body in water that polled later never did: `_job` stayed set for the session and
     // a re-plan waits for `_job == 0`, so nothing was ever asked again either.

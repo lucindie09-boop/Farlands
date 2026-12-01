@@ -124,6 +124,10 @@ void Goblin::_bind_methods() {
     // the port's un-prefixed spellings stay bound beside them for the C++ side's own calls.
     ClassDB::bind_method(D_METHOD("_set_asleep", "on"), &Goblin::set_asleep);
     ClassDB::bind_method(D_METHOD("_sleep_awake_distance"), &Goblin::sleep_awake_distance);
+    // The probe's door into "it was hit": a passive body runs from a blow it never
+    // took a target for, and `apply_knockback` would push a stub body that has no
+    // `shove`.
+    ClassDB::bind_method(D_METHOD("provoke", "at"), &Goblin::provoke);
 
     // --- The script's fields, under the script's own names -------------------------------------
 #define GOBLIN_BIND_PROP(name, type)                                                     \
@@ -194,6 +198,14 @@ void Goblin::_bind_methods() {
     GOBLIN_BIND_PROP(anger_max_ticks, INT);
     GOBLIN_BIND_PROP(damage, FLOAT);
     GOBLIN_BIND_PROP(follow_range, FLOAT);
+    // The behaviour the body runs, from data/behaviors.json: `_behavior` writing a profile name
+    // re-resolves the whole thing, which is how a probe gives a spawned body another mob's
+    // behaviour without a second body class.
+    GOBLIN_BIND_PROP(behavior, STRING);
+    GOBLIN_BIND_PROP(home, VECTOR3);
+    GOBLIN_BIND_PROP(has_home, BOOL);
+    GOBLIN_BIND_PROP(fed, BOOL);
+    GOBLIN_BIND_PROP(tamed, BOOL);
     GOBLIN_BIND_PUBLIC(speed_state, STRING);
     GOBLIN_BIND_PUBLIC(main_hand_item, INT);
     GOBLIN_BIND_PUBLIC(offhand_item, INT);

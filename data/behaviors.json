@@ -1,0 +1,117 @@
+{
+	"_comment": "What a mob DOES. Attributes (health, damage, speed) are data/mobs.json; this is behaviour, as orthogonal axes rather than one behaviour_type. A profile is a combination of axes plus the thresholds a decision reads; a mob runs one profile, and may override fields of it. Every field is optional except `disposition`, and a field a profile leaves out keeps the goblin's number, so a profile that states only `disposition` is a wolf-shaped goblin.",
+	"profiles": {
+		"_comment": "disposition: passive | neutral | conditional_hostile | hostile. movement: ground | flying | swimming | stationary. group: solo | pack | herd | swarm. activity: ambient | pursuer | looter (a mask: one name or a list). territory: none | home_radius | guard_post.",
+		"goblin_pack": {
+			"_comment": "The goblin, exactly as it was: hostile, on the ground, in a pack, ambient + pursuer + looter, retaliatory, and it runs once it is down to two hearts. Every number here is the script's own constant (tests/test_mob_behavior.cpp holds them in step with goblin_config.hpp).",
+			"disposition": "hostile",
+			"movement": "ground",
+			"group": "pack",
+			"territory": "none",
+			"activity": ["ambient", "pursuer", "looter"],
+			"reach": 1.45,
+			"reach_slack": 0.5,
+			"stop_distance": 0.9,
+			"close_gap": 4.0,
+			"press_rise": 0.5,
+			"aggro_range": 16.0,
+			"leash": 0,
+			"reactions": {
+				"_comment": "`leash` 0 is the body's own follow_range (35, from data/mobs.json); `call_radius` 0 is its alert_box (32).",
+				"retaliate": true,
+				"call_for_help": true,
+				"tame": false,
+				"flee": { "enabled": true, "health": 4.0, "distance": 16.0, "radius": 8.0 }
+			}
+		},
+		"zombie_pursuer": {
+			"_comment": "A zombie is a pursuer and nothing else: it walks at what it is angry at, never strolls and never picks anything up. Its pace and its health are data/mobs.json's, not here.",
+			"disposition": "hostile",
+			"movement": "ground",
+			"group": "solo",
+			"activity": ["pursuer"],
+			"aggro_range": 35.0,
+			"reactions": {
+				"retaliate": true,
+				"call_for_help": false,
+				"flee": { "enabled": false }
+			}
+		},
+		"wolf_pack": {
+			"_comment": "A wolf is conditional-hostile in a pack: hostile by default, and it stops being hostile once it is fed or tamed. It keeps a third of its bar in reserve and runs at a fifth of its health.",
+			"disposition": "conditional_hostile",
+			"movement": "ground",
+			"group": "pack",
+			"activity": ["ambient", "pursuer"],
+			"reach": 1.6,
+			"aggro_range": 20.0,
+			"call_radius": 24.0,
+			"feeding": {
+				"_comment": "hostility_suppressed_by is the long spelling of suppressed_by; both are one field.",
+				"hostility_suppressed_by": ["fed", "tamed"],
+				"tame": true
+			},
+			"reactions": {
+				"retaliate": true,
+				"call_for_help": true,
+				"flee": { "enabled": true, "health_fraction": 0.2, "distance": 20.0, "radius": 10.0 }
+			}
+		},
+		"deer_herd": {
+			"_comment": "A deer is passive in a herd: it never takes a target, and a hit is a reason to run rather than to fight back.",
+			"disposition": "passive",
+			"movement": "ground",
+			"group": "herd",
+			"activity": ["ambient"],
+			"retaliate": false,
+			"reactions": {
+				"call_for_help": true,
+				"flee": { "enabled": true, "health_fraction": 0.6, "distance": 24.0, "radius": 12.0 }
+			}
+		},
+		"guard_post": {
+			"_comment": "A guard holds one place: it fights inside its own radius, and outside it goes back to its post instead of following. Neutral plus retaliatory is the reference's own definition of a guard.",
+			"disposition": "neutral",
+			"movement": "ground",
+			"group": "solo",
+			"territory": "guard_post",
+			"guard_radius": 8.0,
+			"activity": ["ambient", "pursuer"],
+			"reactions": {
+				"retaliate": true,
+				"call_for_help": false,
+				"flee": { "enabled": false }
+			}
+		},
+		"stone_sentinel": {
+			"_comment": "The stationary proof: it holds a post and takes a target that comes inside its reach, and the movement axis is what keeps it planted -- its decision still says chase, and the body never takes a step.",
+			"disposition": "neutral",
+			"movement": "stationary",
+			"group": "solo",
+			"territory": "guard_post",
+			"guard_radius": 8.0,
+			"activity": ["pursuer"],
+			"reactions": {
+				"retaliate": true,
+				"call_for_help": false,
+				"flee": { "enabled": false }
+			}
+		},
+		"bat_swarm": {
+			"_comment": "A bat is passive, in a swarm, and ambient: it stays where it is and does nothing to anything. Its flying movement is the axis the next mob needs; the ground rule is not applied to it.",
+			"disposition": "passive",
+			"movement": "flying",
+			"group": "swarm",
+			"activity": ["ambient"],
+			"retaliate": false,
+			"reactions": {
+				"call_for_help": false,
+				"flee": { "enabled": true, "health_fraction": 0.5, "distance": 16.0, "radius": 8.0 }
+			}
+		}
+	},
+	"mobs": {
+		"_comment": "Which profile a body runs, and this mob's own changes to it. A mob not listed here runs the profile named after it, or the built-in defaults; `goblin` is the only body the game spawns yet.",
+		"goblin": "goblin_pack"
+	}
+}

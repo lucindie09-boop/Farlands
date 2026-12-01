@@ -14,7 +14,11 @@
 #include <limits>
 #include <vector>
 
+#include "core/mob_behavior.hpp"
 #include "godot_bindings/chunk_manager.hpp"
+
+// The crowd is a global-namespace class beside this one (mob_crowd.hpp).
+class MobCrowd;
 #include "godot_bindings/goblin_sim_view.hpp"
 #include "godot_bindings/mob_body.hpp"
 
@@ -75,6 +79,7 @@ public:
     godot::Vector3 get_main_hand_position() const;
     godot::Vector3 get_offhand_position() const;
     double get_health() const { return health_; }
+    bool is_provoked() const { return provoked_; }
     double get_max_health() const { return max_health_; }
     double get_move_speed() const;
     double get_speed_multiplier() const;
@@ -93,6 +98,29 @@ public:
     // The rest of a body's frame: the 20 Hz decision layer, steering, the sim step.
     void _body_step(double delta, int64_t start);
     void _advance_ticks(int32_t ticks);
+
+    // --- Behaviour, as data ------------------------------------------------------------------
+    // The profile this body runs, resolved once from `data/behaviors.json`: every decision below
+    // reads a flag or a threshold out of it, so a second mob is a second combination rather than a
+    // second branch. `apply_behavior` is what a reload reaches (the next body); `_behavior`
+    // re-resolves it by name, which is how a probe gives one body another mob's behaviour.
+    [[nodiscard]] const VoxelEngine::BehaviorProfile& behavior() const noexcept { return behavior_; }
+    void apply_behavior();
+    // One body's state, as the policy reads it. A caller that has no world answers false for a
+    // line of sight and a liquid cell, so a stub body and a real one differ only where the world
+    // does.
+    [[nodiscard]] VoxelEngine::BehaviorState behavior_state(godot::Node3D* target) const;
+    [[nodiscard]] VoxelEngine::BehaviorDecision decide_behavior(godot::Node3D* target) const;
+    // Territory: back to its own place, on the profile's own leash.
+    void _walk_home(int32_t ticks);
+    // A hit that did no damage, from `at`: the state a passive body reaches when
+    // it is struck and does not take the puncher as a target. `apply_knockback`
+    // sets it too; this is the probe's own door into it.
+    void provoke(const godot::Vector3& at);
+    // Dead, natively, for the bodies that ask: a target that is a Goblin is the
+    // one case `behavior_state` must not answer by script dispatch.
+    [[nodiscard]] bool is_dead() const noexcept { return health_ <= 0.0; }
+
     void _steer();
     void _walk();
     void _swim(const godot::Vector3& feet);
@@ -141,6 +169,10 @@ private:
 
     // --- Nodes ------------------------------------------------------------------------------
     godot::Node* crowd() const;
+    // The same handle, typed: the crowd is one native class, so a body that has one
+    // asks it directly instead of discovering `push_tick` with `has_method` every
+    // frame. nullptr when there is no crowd, which every caller already handles.
+    MobCrowd* crowd_node() const;
     godot::Node3D* model() const;
     godot::Node3D* enemy() const;
     godot::Node* dropped_items() const;
@@ -225,129 +257,8 @@ private:
     void stroll();
     godot::Vector3 flat(const godot::Vector3& cell, const godot::Vector3& feet) const;
 
-    // --- State --------------------------------------------------------------------------------
-    godot::String speed_state_ = "idle";
-    double health_ = 12.0;
-    int32_t offhand_item_ = 0;
-    int32_t main_hand_item_ = 0;
+    #include "godot_bindings/goblin_members.hpp"
 
-    int32_t loot_target_id_ = 0;
-    godot::Vector3 loot_target_;
-    godot::Vector3 loot_path_to_;
-    int32_t loot_repath_ticks_ = 0;
-    int32_t loot_deadline_ = 0;
-    int32_t loot_near_until_ = 0;
-    int32_t inspect_ticks_ = 0;
-    godot::Vector3 loot_ignore_at_;
-    int32_t loot_ignore_until_ = 0;
-    double loot_ignore_reach_ = 2.0;
-    int32_t loot_scan_ticks_ = 0;
-
-    double max_health_ = 12.0;
-    double damage_ = 2.0;
-    double movement_speed_ = 0.30;
-    double follow_range_ = 35.0;
-    double alert_box_ = 32.0;
-    int32_t anger_min_ticks_ = 400;
-    int32_t anger_max_ticks_ = 799;
-    double step_height_ = 0.6;
-    double body_height_ = 1.4375;
-    double safe_fall_distance_ = 3.0;
-    double fall_damage_multiplier_ = 1.0;
-    double armor_ = 0.0;
-    double knockback_resistance_ = 0.0;
-
-    SimView sim_;
-    VoxelEngine::ChunkManager* chunks_ = nullptr;
-    // The same node as `Node`, because a probe's stub world is a plain Node with the methods on
-    // its script and not a real ChunkManager. The script held one untyped reference; the typed one
-    // is the fast path when the node really is the engine's.
-    godot::Node* chunk_node_ = nullptr;
-    uint64_t crowd_id_ = 0;
-
-    double sleep_seconds_ = 0.0;
-    double sleep_check_ = 0.0;
-    bool sleep_far_ = true;
-    double sleep_window_ = 0.0;
-    double sleep_support_ = 0.0;
-    bool sleep_slept_ = false;
-    bool asleep_ = false;
-    bool render_on_ = true;
-    bool busy_pushed_ = false;
-    uint64_t sleep_player_id_ = 0;
-    int64_t last_ticks_ = 0;
-
-    godot::Vector3 drawn_prev_;
-    godot::Vector3 drawn_cur_;
-    godot::Vector3 wish_;
-    bool jump_ = false;
-
-    int32_t idle_ticks_ = 0;
-    int32_t job_ = 0;
-    int32_t job_tick_ = 0;
-    std::vector<godot::Vector3> route_;
-    int32_t next_ = 0;
-    double closest_ = std::numeric_limits<double>::infinity();
-    int32_t stuck_ticks_ = 0;
-    godot::Vector3 goal_;
-    godot::Vector3 planned_goal_;
-    godot::Vector3 planned_from_;
-    bool needs_replan_ = false;
-    bool flowing_ = false;
-    int32_t blocked_ticks_ = 0;
-    int32_t lip_ticks_ = 0;
-    godot::Vector3 rise_head_;
-    double rise_gap_ = std::numeric_limits<double>::infinity();
-    int32_t rise_ticks_ = 0;
-    godot::Vector3 refused_head_;
-    int32_t refused_until_ = 0;
-    bool stroll_reaimed_ = false;
-    int32_t strokes_ = 0;
-    bool in_reach_ = false;
-    bool closing_ = false;
-    int32_t runup_ticks_ = 0;
-    godot::Vector3 runup_dir_;
-    godot::Vector3 runup_cell_;
-    int32_t runups_used_ = 0;
-    int32_t chase_wait_ticks_ = 0;
-
-    uint64_t trace_node_id_ = 0;
-    godot::String plan_role_ = "idle";
-    double chase_ms_ = 24.0;
-    int32_t goal_expansions_ = 4000;
-    double goal_max_ms_ = 8.0;
-    godot::String replan_reason_;
-    int32_t jumps_ = 0;
-    godot::Vector3 leap_target_;
-
-    uint64_t model_id_ = 0;
-    double yaw_ = 0.0;
-    double yaw_target_ = 0.0;
-    bool yaw_ready_ = false;
-    int32_t look_ticks_ = 0;
-    godot::Vector3 look_point_;
-    bool looking_ = false;
-    bool gazing_ = false;
-    int32_t gaze_ticks_ = 0;
-    double sway_ = 0.0;
-
-    uint64_t enemy_id_ = 0;
-    bool fleeing_ = false;
-    int32_t anger_ticks_ = 0;
-    int32_t attack_ticks_ = 0;
-    int32_t repath_ticks_ = 0;
-    godot::Vector3 shore_cell_;
-    int32_t shore_ticks_ = 0;
-    bool wet_target_ = false;
-
-    bool profiling_ = false;
-    int64_t tick_us_ = 0;
-    int64_t push_us_ = 0;
-    int64_t steer_us_ = 0;
-    int64_t step_us_ = 0;
-    int64_t poll_us_ = 0;
-    int64_t hold_us_ = 0;
-    int64_t drain_us_ = 0;
 
     // The probe-facing properties' accessors. Declared here so `_bind_methods` can name them; the
     // definitions are generated in goblin_properties.cpp, one pair per script field.
@@ -465,6 +376,22 @@ private:
     double get_prop_damage() const { return damage_; }
     void set_prop_follow_range(double v) { follow_range_ = v; }
     double get_prop_follow_range() const { return follow_range_; }
+    // `_behavior` is the profile this body runs: writing a name re-resolves the whole profile, so
+    // a probe gives a spawned body another mob's behaviour by naming it. An unknown name keeps
+    // the built-in, which is why a typo is a goblin rather than a body with no behaviour.
+    void set_prop_behavior(const godot::String& v);
+    [[nodiscard]] godot::String get_prop_behavior() const;
+    void set_prop_home(const godot::Vector3& v) {
+        home_ = v;
+        has_home_ = true;
+    }
+    [[nodiscard]] godot::Vector3 get_prop_home() const { return home_; }
+    void set_prop_has_home(bool v) { has_home_ = v; }
+    [[nodiscard]] bool get_prop_has_home() const { return has_home_; }
+    void set_prop_fed(bool v) { fed_ = v; }
+    [[nodiscard]] bool get_prop_fed() const { return fed_; }
+    void set_prop_tamed(bool v) { tamed_ = v; }
+    [[nodiscard]] bool get_prop_tamed() const { return tamed_; }
     // The remaining 51 fields, bound under the `_name`s probes write. Included INSIDE the class on
     // purpose: the accessors need the private members above, and a separate .cpp would need 102
     // declarations here and a second file to keep in step.

@@ -220,14 +220,14 @@ The terrain generation system is data-driven through JSON configuration files:
   the `LootTables` binding, and every `item` names an entry in `data/items.json` — a name
   that does not resolve is warned about and skipped rather than leaving a silent nothing
 - **`data/mobs.json`** — What a mob IS, one entry per body name (`goblin`): `behavior` (the profile
-  it runs, from `data/behaviors.json`, or `{"profile": ..., <overrides>}` for its own changes),
-  `health` and
+  it runs, from `data/behaviors.json`, or `{"profile": ..., "reach": 1.6}` for its own changes,
+  with no separate `overrides` key), `health` and
   `damage` in half-hearts, `speed` as Minecraft's movement value, `follow_range`, `alert_box`,
   `step_height` and `safe_fall_distance` in blocks, `anger_window` as a `[min, max]` in ticks,
   `fall_damage_multiplier` as a share of one half-heart a block, `armor` in the same defense
   points a chestplate is worth, and `knockback_resistance` as a 0-to-1 share. Parsed by
-  `src/core/mob_attributes.cpp` (no Godot, so the test binary reads an entry out of a string)
-  through the `Mobs` binding; `src/godot_bindings/goblin.cpp` fills its own fields from it in `_ready` and
+  `src/core/mob_attributes.cpp` (no Godot, so the test binary reads an entry out of a string) and
+  read with `data/behaviors.json` as one transaction by `MobBehaviors::load`; `src/godot_bindings/goblin.cpp` fills its own fields from it in `_ready` and
   hands the five the movement sim holds to the `MobBody` it was made with, and its constants of the
   same names are the fallback — tuning a goblin is a diff here, not a code change, and the
   next mob is an entry with a model

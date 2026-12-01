@@ -158,9 +158,10 @@ runs with, so a mob is one entry in one file; the pair is loaded as a transactio
 Godot in it so the test binary reads an entry out of a string, and that reader refuses a key that
 is neither an attribute nor `behavior` — a misspelt `behavior` is an error, not a body that
 silently runs the built-in profile. `behavior` itself is parsed by
-`src/core/mob_behavior_bindings.cpp` and resolved against `data/behaviors.json`. The file read and
-the struct → `Dictionary` translation are the `Mobs` binding (`load` once at startup, `attributes`
-per body). `_apply_attributes` in the script fills the
+`src/core/mob_behavior_bindings.cpp` and resolved against `data/behaviors.json`. Startup reads the
+whole pair through `MobBehaviors::load`; `Mobs` is the attributes-only door, kept for
+`probe_mob_attributes.gd`, which loads one file on its own to test the parse and the fallbacks
+(`load` for a file, `attributes` per body). `_apply_attributes` in the script fills the
 body's own fields from it in `_ready`, and the script's constants of the same names are the
 fallback — so a missing file is a goblin with the numbers it was written against, not a body
 with none.

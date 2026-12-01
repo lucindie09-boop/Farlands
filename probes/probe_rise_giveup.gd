@@ -197,6 +197,23 @@ func _run() -> void:
 	if fresh or soon:
 		_fail("a rise met for the first time inherited the last one's clock")
 
+	# --- 5. No sim at all cannot fault the bound entry points ----------------
+	# The 2026-12-01 03:04 crash was `Goblin::_walk` reaching `MobBody::is_on_ground` with a
+	# null body. The sim is bound and probes call these methods directly, so a missing sim has to
+	# be a no-op at the same boundary, not a null dereference.
+	body.set("_sim", null)
+	if body.get("_sim") != null:
+		_fail("the no-sim check did not clear the body's sim")
+	body.set("_route", ([other] as Array[Vector3]))
+	body.set("_next", 0)
+	body.call("_walk")
+	body.call("_advance_ticks", 1)
+	var no_sim_rise := bool(body.call("_rise_clock", Vector3(0.5, 64.0, 0.5), other))
+	print("PROBE no sim: walk, ticks and clock survived, rise gave up=%s (needs false)"
+		% str(no_sim_rise))
+	if no_sim_rise:
+		_fail("a rise clock with no sim claimed a give-up")
+
 	stage.queue_free()
 	print("PROBE PASS" if ok else "PROBE FAILED")
 	quit(0 if ok else 1)

@@ -2257,12 +2257,22 @@ of it.
 
 ### The title boots before the world
 
-The remaining wait was ordering, not work: `Main.tscn` (611-638 ms to load, 120-134
-ms to instantiate, then its own first frames) was the engine's main scene, so the
-title could not appear until all of it was in. The main scene is now `Boot.tscn`
+The remaining wait was ordering, not work: `Main.tscn` (611-638 ms to load
+on the old sub-threaded path, 120-134 ms to instantiate, then its own first
+frames) was the engine's main scene, so the title could not appear until all of
+it was in. The main scene is now `Boot.tscn`
 -- one node with `scripts/boot_scene.gd` -- which starts the world with
-`load_threaded_request(..., use_sub_threads = true)`, and `MenuLayer` opens the
-title the first frame it sees that scene (`boot_scene` group). Everything the
+`load_threaded_request(..., use_sub_threads = false)` and `MenuLayer` opens the
+title the first frame it sees that scene (`boot_scene` group). The request
+deliberately uses one loader thread: Godot 4.7's sub-threaded loader can
+deadlock in the GDScriptCache while a `preload()` waits for another loader
+worker (godotengine/godot#120827, open on 4.7.2). The 1 Dec 14:38 freeze had the
+same failure mode: `Main.tscn` never left the loader and the window stopped
+responding. The single loader thread still runs off frame, which is all the
+title needs; remove the workaround once the engine carries the upstream fix.
+`probe_launch` reaches the world at 1.20-1.44 s on the one-thread path (Vulkan,
+GL compatibility, D3D12 and headless); the 611-638 ms above measured the old
+sub-threaded load stage, not the same span. Everything the
 title shows (the save, the seed, the update log) comes from files, so it needs no
 world; the sky-warmth accent falls back to the menu's own. A press before the
 world exists is held (`_start_pending`) and its transition runs the frame the

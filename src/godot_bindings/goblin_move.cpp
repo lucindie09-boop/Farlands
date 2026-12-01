@@ -179,6 +179,9 @@ void Goblin::_lip_clock(const Vector3& feet) {
 
 // This frame's wish, from the next waypoint the route has not been crossed at.
 void Goblin::_walk() {
+    // A body with no sim cannot walk: `_walk` is bound and probes drive it directly, so the same
+    // null `MobBody` that crashed the old typed field must stop here rather than reach a forwarder.
+    if (!sim_.valid()) return;
     const Vector3 feet = tick_feet();
     if (!goblin::is_inf(leap_target_) && sim_.is_on_ground()) {
         const Vector3 landed_on(std::floor(feet.x), std::floor(feet.y) - 1.0f, std::floor(feet.z));
@@ -272,6 +275,7 @@ void Goblin::_walk() {
 // Measured in SIM TICKS and against the GAP: a jump's arc is four ticks and a press that is working
 // shrinks the gap, so forty ticks at one cell with the gap barely moving is ten attempts at a wall.
 bool Goblin::_rise_clock(const Vector3& feet, const Vector3& cell) {
+    if (!sim_.valid()) return false;
     const int32_t now = static_cast<int32_t>(sim_.get_tick_count());
     const double gap = flat(cell, feet).length();
     if (cell != rise_head_ || gap < rise_gap_ - 0.02) {

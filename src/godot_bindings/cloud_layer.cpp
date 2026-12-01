@@ -22,6 +22,13 @@
 #include <cmath>
 #include <cstring>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 using namespace godot;
 using namespace CloudLayerDetail;
 
@@ -109,8 +116,9 @@ void CloudLayer::_ready() {
     apply_layer_positions();
     set_global_position(Vector3(0.0, static_cast<float>(kCloudHeight), 0.0));
     place_cloud_tile();
-    // Low priority in the script; a std::thread has no priority, but it is started
-    // here and the main thread does not wait for it until the work is done.
+    // The script started this at Thread.PRIORITY_LOW; generate_layers_thread asks
+    // for the same lowest priority on Windows. The main thread does not wait for it
+    // until the work is done.
     generate_thread_ = std::thread(&CloudLayer::generate_layers_thread, this);
 }
 
@@ -143,6 +151,11 @@ void CloudLayer::set_cloud_layer_spacing(double value) {
 }
 
 void CloudLayer::generate_layers_thread() {
+#ifdef _WIN32
+    // The script started this thread at Thread.PRIORITY_LOW; std::thread has no
+    // priority argument, so ask the platform for the same lowest priority.
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+#endif
     std::vector<std::vector<float>> values;
     values.push_back(CloudLayerDetail::cloud_values(kNoiseSeed));
     int base_count = CloudLayerDetail::count_above(values[0], kCloudThreshold);
@@ -261,7 +274,7 @@ int CloudLayer::count_above(const PackedFloat32Array& values, double threshold) 
 
 double CloudLayer::threshold_for_count(const PackedFloat32Array& values,
                                        int64_t target_count) const {
-    if (target_count <= 0) {
+    if (target_count <= 0 || values.is_empty()) {
         return 2.0;
     }
     std::vector<float> sorted(static_cast<size_t>(values.size()));
@@ -286,11 +299,15 @@ PackedByteArray CloudLayer::generate_cloud_mask(const PackedFloat32Array& values
 }
 
 Ref<ImageTexture> CloudLayer::mask_to_texture(const PackedByteArray& mask) const {
+    ERR_FAIL_COND_V_MSG(mask.size() != kMaskTexels, Ref<ImageTexture>(),
+                        "Cloud mask must be 512x512.");
     return mask_to_texture_from_bytes(std::vector<uint8_t>(
         mask.ptr(), mask.ptr() + mask.size()));
 }
 
 Array CloudLayer::build_cloud_arrays(const PackedByteArray& mask) const {
+    ERR_FAIL_COND_V_MSG(mask.size() != kMaskTexels, Array(),
+                        "Cloud mask must be 512x512.");
     const std::vector<uint8_t> bytes(mask.ptr(), mask.ptr() + mask.size());
     return build_cloud_arrays_from_mesh(build_cloud_mesh(bytes));
 }

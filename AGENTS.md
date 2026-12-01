@@ -591,7 +591,7 @@ Full notes: [docs/testing.md](docs/testing.md).
   512x512 masks, their threshold sorts and greedy meshes at startup. `probes/probe_cloud_boot.gd`
   times one layer's stages (579.0 ms: values 300.3, greedy mesh 127.4), while
   `probes/probe_cloud_ready.gd` measures the real three-layer `_ready` -> attach: **1,246-1,252 ms**
-  with the script and **117-138 ms** native (**9.0-10.7x**). The native node
+  with the script (measured before its deletion) and **117-138 ms** native (**9.0-10.7x**). The native node
   (`src/godot_bindings/cloud_layer.cpp`, `cloud_layer_generation.cpp` and
   `cloud_layer_mesh.cpp`) reads 171.6-176.0 ms for the one-layer stages (values 6.5-6.8, mesh
   26.4-27.2), and every layer, mask, mesh and texture hash matches the script's recorded bytes.

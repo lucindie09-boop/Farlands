@@ -25,7 +25,7 @@ func _step(delta: float) -> void:
 
 func _measure(label: String) -> void:
 	var samples: Array[float] = []
-	for round in ROUNDS:
+	for round_index in ROUNDS:
 		var started := Time.get_ticks_usec()
 		for i in CALLS:
 			_step(1.0 / 60.0)

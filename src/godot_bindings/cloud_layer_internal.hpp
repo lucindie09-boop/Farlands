@@ -17,6 +17,7 @@ namespace CloudLayerDetail {
 constexpr int kTextureSize = 256;
 constexpr int kMaskTiles = 2;
 constexpr int kMaskSize = kTextureSize * kMaskTiles;
+constexpr int64_t kMaskTexels = static_cast<int64_t>(kMaskSize) * kMaskSize;
 constexpr int kBaseLattice = 28;
 constexpr int kOctaves = 3;
 constexpr int64_t kNoiseSeed = 20261103;

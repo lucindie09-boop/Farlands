@@ -107,26 +107,7 @@ void DroppedItems::join(Dictionary survivor, Dictionary joining) {
 // onto another, and take_one takes a single item off.
 void DroppedItems::set_count(Dictionary item, int32_t count) {
     item["count"] = count;
-    const int32_t block_id = static_cast<int32_t>(item["block_id"]);
-    const double body_scale = kBaseScale * merge_scale(count);
-    const Array boxes = boxes_of(block_id, body_scale);
-    const Vector3 centre = body_centre(boxes);
-    const Array offsets = box_offsets(boxes, centre);
-    const Array halves = box_halves(boxes);
-    const Array points = body_points(boxes, centre);
-    item["size"] = body_size(boxes);
-    item["half"] = static_cast<Vector3>(item["size"]) * 0.5;
-    item["inertia"] = inertia_of(boxes, centre);
-    item["radius"] = body_reach(boxes, centre);
-    item["shape"] = shape_row(block_id, count, offsets, halves, points);
-    Node3D* node = live_node(item);
-    if (node != nullptr) {
-        MeshInstance3D* mesh_instance = child_mesh(node);
-        if (mesh_instance != nullptr) {
-            mesh_instance->set_scale(Vector3(1, 1, 1) * body_scale);
-            mesh_instance->set_position(-mesh_centre(block_id) * body_scale);
-        }
-    }
+    rebuild_body(item, static_cast<int32_t>(item["block_id"]), count);
     // The body is a different size than whatever it was resting on and has just been
     // handed a motion: it is awake again, and the next slice finds its new rest.
     item["asleep"] = false;
@@ -263,6 +244,15 @@ void DroppedItems::advance_collect(double delta) {
 
 // Where a collected item is headed: the player's chest, or (with no player) where it
 // already is, so the flight degrades to shrinking in place.
+Dictionary DroppedItems::summary(const Dictionary& item) {
+    Dictionary answer;
+    answer["id"] = item["id"];
+    answer["block_id"] = item["block_id"];
+    answer["count"] = item["count"];
+    answer["position"] = item["position"];
+    return answer;
+}
+
 Vector3 DroppedItems::collect_target(const Vector3& at) const {
     if (player_ == nullptr) {
         return at;
@@ -278,13 +268,7 @@ Dictionary DroppedItems::nearest_item(const Vector3& at, double radius, double m
     if (index < 0) {
         return Dictionary();
     }
-    const Dictionary found = items_[index];
-    Dictionary answer;
-    answer["id"] = found["id"];
-    answer["block_id"] = found["block_id"];
-    answer["count"] = found["count"];
-    answer["position"] = found["position"];
-    return answer;
+    return summary(items_[index]);
 }
 
 // Where one named pile is right now, or {} when that pile is gone. A merge keeps the
@@ -297,12 +281,7 @@ Dictionary DroppedItems::item_position(int32_t id) const {
     for (int64_t i = 0; i < items_.size(); ++i) {
         const Dictionary item = items_[i];
         if (static_cast<int32_t>(item["id"]) == id) {
-            Dictionary answer;
-            answer["id"] = item["id"];
-            answer["block_id"] = item["block_id"];
-            answer["count"] = item["count"];
-            answer["position"] = item["position"];
-            return answer;
+            return summary(item);
         }
     }
     return Dictionary();

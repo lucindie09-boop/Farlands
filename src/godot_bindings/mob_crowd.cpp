@@ -78,6 +78,7 @@ void MobCrowd::_bind_methods() {
     ClassDB::bind_method(D_METHOD("_get_poll_player"), &MobCrowd::get_poll_player);
     ClassDB::bind_method(D_METHOD("_get_poll_items"), &MobCrowd::get_poll_items);
     ClassDB::bind_method(D_METHOD("_get_poll_eyes"), &MobCrowd::get_poll_eyes);
+    ClassDB::bind_method(D_METHOD("_get_parked"), &MobCrowd::get_parked);
     ClassDB::bind_method(D_METHOD("_get_native_sleep"), &MobCrowd::get_native_sleep);
     ClassDB::bind_method(D_METHOD("_set_native_sleep", "on"), &MobCrowd::set_native_sleep);
     ClassDB::bind_method(D_METHOD("_get_push_disabled"), &MobCrowd::get_push_disabled);
@@ -104,6 +105,7 @@ void MobCrowd::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "poll_player"), "", "_get_poll_player");
     ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "poll_items"), "", "_get_poll_items");
     ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "poll_eyes"), "", "_get_poll_eyes");
+    ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "_parked"), "", "_get_parked");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "native_sleep"), "_set_native_sleep",
                  "_get_native_sleep");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "push_disabled"), "_set_push_disabled",
@@ -149,12 +151,14 @@ void MobCrowd::register_body(const Ref<MobBody>& sim, int64_t owner_id) {
 void MobCrowd::unregister_body(const Ref<MobBody>& sim) {
     if (!sim.is_valid()) return;
     const MobBody* key = sim.ptr();
+    // Only the named sim, as the script's `Array.erase` did. Other invalid refs are pruned by the
+    // next solve; removing them here would be a second, differently-timed cleanup.
     bodies_.erase(std::remove_if(bodies_.begin(), bodies_.end(),
-                                 [key](const Ref<MobBody>& body) {
-                                     return !body.is_valid() || body.ptr() == key;
-                                 }),
+                                 [key](const Ref<MobBody>& body) { return body.ptr() == key; }),
                   bodies_.end());
-    parked_.erase(key);
+    // Deliberately NOT `parked_.erase(key)`: the script's `unregister` did not either, and a body
+    // unregistered while parked and then re-registered without `note_asleep(false)` must stay an
+    // obstacle. A freed key is dropped by `prune_bodies` on the next solve.
     const auto found = sleep_slot_.find(key);
     if (found != sleep_slot_.end()) {
         if (sleep_policy_.is_valid()) sleep_policy_->unregister(found->second);
@@ -224,6 +228,14 @@ Node3D* MobCrowd::get_poll_player() const { return resolve_poll_player(); }
 
 Node* MobCrowd::get_poll_items() const {
     return Object::cast_to<Node>(ObjectDB::get_instance(poll_items_id_));
+}
+
+Dictionary MobCrowd::get_parked() const {
+    Dictionary out;
+    for (const auto& entry : parked_) {
+        if (entry.second.is_valid()) out[entry.second] = true;
+    }
+    return out;
 }
 
 void MobCrowd::poll_tick() {
@@ -323,7 +335,7 @@ void MobCrowd::note_asleep(bool on, const Ref<MobBody>& sim) {
     asleep_count_ = std::max<int64_t>(asleep_count_ + (on ? 1 : -1), 0);
     if (!sim.is_valid()) return;
     if (on) {
-        parked_.insert(sim.ptr());
+        parked_[sim.ptr()] = sim;
     } else {
         parked_.erase(sim.ptr());
     }
@@ -358,15 +370,10 @@ void MobCrowd::prune_bodies() {
     }
     if (live.size() == bodies_.size()) return;
     bodies_ = std::move(live);
+    // Only an invalid Ref is dropped. A valid body that was unregistered while parked stays in
+    // the map, exactly as the script's dictionary kept it, so re-registering it is still parked.
     for (auto it = parked_.begin(); it != parked_.end();) {
-        bool found = false;
-        for (const Ref<MobBody>& sim : bodies_) {
-            if (sim.ptr() == *it) {
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
+        if (!it->second.is_valid()) {
             it = parked_.erase(it);
         } else {
             ++it;

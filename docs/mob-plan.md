@@ -1425,6 +1425,80 @@ a far parked body's "20 s" glimpse is about two minutes of real time; and with n
 parks, which is what the comment always said and the code did not.
 
 Still owed: the wake-latency probe reads `crossed=0` on BOTH arms at `--near=4`, so it cannot
-discriminate and the 71 us / 131 ms figure is not comparable; the `--support` FAIL (`parked=91/98`)
-needs the old arm run to know whether it is the port or the probe's strictness; and a hit wake, an
-alert wake and a die-while-parked spawn into the reused slot are unwritten.
+discriminate and the 71 us / 131 ms figure is not comparable; and a hit wake, an alert wake and a
+die-while-parked spawn into the reused slot are unwritten. The earlier `--support` FAIL
+(`parked=91/98`) was the probe's terrain: the recorded `--n=98` pair read `parked=97/97` and
+`woke=97` (native `reparked=96`, script `93`); later native spawns read 87/87 and 70/70, and at
+`--n=12` both read `12/12`. The spawn count varies with the ground; the invariant is parked == woke.
+
+### 36. The crowd node, native
+
+Why this file: the four named candidates were unavailable when the port resumed -- the goblin, viewmodel and dropped-items scripts are already native, and the player-model script is
+blocked by the goblin model script's inheritance and the red rig probes. The next largest self-contained per-frame
+script with an existing probe was the 489-line crowd node.
+
+The crowd script did five jobs a frame for every body: it solved the registered bodies'
+mutual push on the 20 Hz solve accumulator, ranked the awake cutoff every twelfth physics frame,
+resolved the player's look and the dropped-item census once for the whole crowd, handed out eight
+wake slots a frame, and dispatched `MobSleep` from `_physics_process` at priority -1000. All five
+are now `src/godot_bindings/mob_crowd.cpp` (bindings, lifecycle, registration, sleep dispatch,
+poll), `mob_crowd_solve.cpp` (push/solve) and `mob_crowd.hpp`; the script is deleted.
+
+Nothing outside the file changed. `MobCrowd` keeps its class name, its `register`/`unregister`,
+`push_tick`/`poll_tick`, `note_asleep`/`note_profile`/`note_process`, `take_wake_slot`,
+`configure_sleep`/`set_sleep_busy`/`wake_sleep` calls, its `native_sleep`, `push_disabled`,
+`profiling`, `asleep_count`, `solve_usec`, `push_solves`, `sleep_usec`, `sleep_runs`,
+`process_usec`, `process_frames`, `profile_usec`, `profile_tick_usec`, `profile_steer_usec`,
+`profile_step_usec`, `profile_push_usec`, `profile_poll_usec`, `profile_hold_usec`,
+`profile_drain_usec`, `sleep_cutoff`, `poll_player`, `poll_items`, `poll_eyes`, `_parked` properties, and its
+`_physics_process` priority. `Main.tscn` carries `type="MobCrowd"`. (`solve_us_ps`, `solve_us_frame`
+and `push_hz` are computed by the swarm probe from `solve_usec`/`push_solves`, not node fields.)
+
+The port is like for like: the solve still calls the same `Bodies.push_pairs`, builds the same
+positions/sizes arrays in registration order, appends the player only when the scene has a
+`current_scene` with a `push` method, skips parked bodies by identity, and re-ranks the cutoff
+with the same 24th-smallest distance. The only representation change is bookkeeping: `Ref<MobBody>`
+lets the node drop a freed body instead of holding a dangling Variant, and the parked/sleep maps
+are keyed by pointer rather than by object; no live-body behavior changed. The sleep policy's own
+numbers, order and hold rules are unchanged; only its caller moved into C++.
+
+Paired on the same settled world, `probe_goblin_swarm -- --tiers --n=98 --at=12 --tier-wait=6`
+(97 bodies alive on both arms):
+
+```
+                 solve_us_frame   solve_us_ps   sleep_us_frame   physics_ms   push_hz
+script                  5.8          1,519            1.5           0.60        20.0
+native                  1.7            455            0.9           0.58        20.0
+native repeats          1.7-1.9        441-476        0.9-1.0         0.58-0.67    20.0
+```
+
+That is **3.0-3.4x** on the solve and **1.7x** on the sleep dispatch; `physics_ms` is 0.60-0.67, i.e.
+no stable win, and the solve/sleep buckets are the claim. Same 20 Hz cadence,
+the same `parked=0/asleep=0` tier state and the same parked/woken counts on both arms (97/97 in
+the recorded pair; later spawns gave 87/87 and 70/70, and the post-wake trajectories vary:
+reparked 93-96 native / 93 script, `after` 0.29-0.50 / 0.29 s). The tier
+probe's own columns (`goblin_us`, `per_awake_us`, `poll_us`, `tick_us`) are unchanged within their
+run-to-run spread, which is the check that the node did not move work into the bodies.
+
+`probes/probe_mob_crowd.gd` is the wiring check that stays after the script: ten bodies in a
+grid, the exact `Bodies.push_pairs` deltas in registration order, a parked body skipped while its
+neighbours still move, an unregistered body left still, a parked body re-registered without a wake
+report staying parked (and readable through `_parked`), eight wake slots on one physics frame and
+a reset on the next, and the shared poll resolving a scene `Player`/eye/root `DroppedItems` with
+the player appended last and pushed once. `probe_mob_push.gd` still passes on the real player and
+goblin bodies.
+
+**Review.** The C++ was read against the script before it was optimised, on the five axes that
+have broken ports here before: **ordering** (registration order, player last, `slot * 4 + kind`,
+poll before policy, cutoff before solve), **rounding** (`roundi` -> `llround` on a positive
+60 x 0.05, `maxf`/`minf` -> `std::min`/`std::max`), **float widths** (float distances, float wake
+windows, float event hurts, cutoff stored as double), **tick vs frame** (solve accumulator and the
+physics-frame last guard, poll and wake slots on `get_physics_frames`, `note_process` on
+`get_process_frames`, profile publish on the poll frame), and **early returns** (empty/disabled/
+accumulator/frame in `push_tick`, empty solve, duplicate registration, unregister slots, poll and
+cutoff frame guards, null-owner events). There are no signals on this node; the three node calls
+are dispatched in event order with the script's `is_inside_tree` skip. The only bookkeeping
+difference is that the parked map owns its `Ref<MobBody>`, so a parked body cannot be freed and
+have its address reused, and `prune_bodies` drops only an invalid Ref rather than every key absent
+from `bodies_`. `unregister` deliberately leaves the parked key alone, so a re-registered body
+stays parked exactly as the script's dictionary did. No live-body difference was found.

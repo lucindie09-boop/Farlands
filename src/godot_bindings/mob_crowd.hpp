@@ -13,7 +13,6 @@
 #include <cstdint>
 #include <limits>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include "godot_bindings/mob_body.hpp"
@@ -21,7 +20,7 @@
 
 // The crowd's mutual push, solved once per tick for every registered body.
 //
-// This is `scripts/mob_crowd.gd` in native code. The script owned three things: the shared push
+// This is the crowd script in native code. The script owned three things: the shared push
 // solve, the sleep policy's dispatch (the arithmetic itself is `src/engine/sleep_policy.cpp` over
 // `MobSleep`), and the shared per-physics-frame poll. The bodies and the `Goblin` node still call it
 // through the same names and read the same properties, so nothing outside this file changes.
@@ -87,6 +86,9 @@ public:
     [[nodiscard]] godot::Node3D* get_poll_player() const;
     [[nodiscard]] godot::Node* get_poll_items() const;
     [[nodiscard]] godot::Vector3 get_poll_eyes() const { return poll_eyes_; }
+    // The script's `_parked` dictionary, rebuilt for the probes that read it. The owning map is
+    // `parked_` below; this is the same key set (a sim per parked body) the script exposed.
+    [[nodiscard]] godot::Dictionary get_parked() const;
 
     [[nodiscard]] bool get_native_sleep() const { return native_sleep_; }
     void set_native_sleep(bool on) { native_sleep_ = on; }
@@ -109,8 +111,10 @@ private:
     int next_phase_ = 0;
     int64_t asleep_count_ = 0;
 
-    // Pointer keys, not object ids: a freed body's slot must never be inherited by another body.
-    std::unordered_set<const MobBody*> parked_;
+    // Pointer keys, with the Ref owning the body: a parked body cannot be freed and have its
+    // address reused while it is an obstacle. `note_asleep(false)` is the only eraser; the script's
+    // `unregister` did not clear this set either, so a re-registered body stays parked.
+    std::unordered_map<const MobBody*, godot::Ref<MobBody>> parked_;
     bool push_disabled_ = false;
     int64_t solve_usec_ = 0;
     int64_t push_solves_ = 0;
@@ -119,6 +123,8 @@ private:
     int64_t sleep_usec_ = 0;
     int64_t sleep_runs_ = 0;
     godot::Ref<MobSleep> sleep_policy_;
+    // Borrowed keys: `bodies_` owns the sim, and `unregister` erases the slot. `parked_` owns its
+    // Refs separately because a parked body may be unregistered and re-registered while parked.
     std::unordered_map<const MobBody*, int64_t> sleep_slot_;
 
     int64_t poll_player_id_ = 0;

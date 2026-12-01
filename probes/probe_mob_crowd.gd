@@ -3,7 +3,8 @@ extends SceneTree
 ##
 ## The swarm probe prices the node in the world; this one pins the wiring that a future change
 ## could break silently: registration order, the exact `Bodies.push_pairs` answer, the parked-body
-## skip, a removed body, the empty-set clamp and the eight wake slots a frame.
+## skip, a removed body, the empty-set clamp, the eight wake slots a frame, the shared poll and
+## the player append/push.
 ##
 ##   "$GODOT" --headless --path . --script res://probes/probe_mob_crowd.gd
 
@@ -71,6 +72,12 @@ func _run() -> void:
 	crowd.call("note_asleep", false, sims[0])
 	if int(crowd.get("asleep_count")) != 0:
 		_fail("asleep_count went below zero")
+	crowd.call("note_asleep", true)
+	if int(crowd.get("asleep_count")) != 1:
+		_fail("note_asleep's no-sim form did not count")
+	crowd.call("note_asleep", false)
+	if int(crowd.get("asleep_count")) != 0:
+		_fail("note_asleep's no-sim form did not clear")
 
 	# Removing a body takes it out of the solve, not just out of the array.
 	for i in COUNT:
@@ -80,6 +87,26 @@ func _run() -> void:
 	if sims[1].get_velocity() != Vector3.ZERO:
 		_fail("unregistered body was pushed")
 
+	# A parked body unregistered and re-registered without a wake report is still parked, as in
+	# the script: `unregister` must not quietly clear the parked set, and `_parked` is readable.
+	var parked := MobBody.new()
+	parked.reset(Vector3(5.0, 0.0, 5.0))
+	crowd.call("register", parked)
+	crowd.call("note_asleep", true, parked)
+	if not (crowd.get("_parked") as Dictionary).has(parked):
+		_fail("_parked did not record a parked body")
+	crowd.call("unregister", parked)
+	crowd.call("register", parked)
+	crowd.call("_solve")
+	if parked.get_velocity() != Vector3.ZERO:
+		_fail("re-registered parked body was pushed")
+	if not (crowd.get("_parked") as Dictionary).has(parked):
+		_fail("a solve dropped a valid parked key")
+	crowd.call("note_asleep", false, parked)
+	if (crowd.get("_parked") as Dictionary).has(parked):
+		_fail("note_asleep(false) did not clear _parked")
+	crowd.call("unregister", parked)
+
 	# The wake budget is eight bodies on one physics frame, then the next frame opens it again.
 	var slots := 0
 	for i in 9:
@@ -87,12 +114,61 @@ func _run() -> void:
 			slots += 1
 	if slots != 8:
 		_fail("take_wake_slot handed out %d slots, expected 8" % slots)
+	await physics_frame
+	if not bool(crowd.call("take_wake_slot")):
+		_fail("take_wake_slot did not reset on the next physics frame")
 
+	# The shared poll resolves the player, the eye point (its own method, else its position) and
+	# the dropped-items node; the player is also appended LAST to the solve and pushed once.
+	var scene := Node.new()
+	root.add_child(scene)
+	current_scene = scene
+	var player := Node3D.new()
+	player.name = "Player"
+	player.position = bases[0] + Vector3(0.2, 0.0, 0.0)
+	var stub := GDScript.new()
+	stub.source_code = "extends Node3D\nvar last_push := Vector3.ZERO\nfunc push(v): last_push += v\n"
+	if stub.reload() != OK:
+		_fail("player stub did not compile")
+	player.set_script(stub)
+	scene.add_child(player)
+	var items := Node.new()
+	items.name = "DroppedItems"
+	root.add_child(items)
+	await physics_frame
 	crowd.call("poll_tick")
-	if crowd.get("poll_player") != null:
-		_fail("poll_player found a player in an empty scene")
-	if crowd.get("poll_eyes") != Vector3.ZERO:
-		_fail("poll_eyes was not zero without a player")
+	if crowd.get("poll_player") != player:
+		_fail("poll_player did not resolve the scene player")
+	if crowd.get("poll_eyes") != player.global_position:
+		_fail("poll_eyes did not fall back to the player position")
+	if crowd.get("poll_items") != items:
+		_fail("poll_items did not resolve the root DroppedItems")
+
+	# The player is the last position; build the same call by hand and compare every delta, so a
+	# solve that put the player first (or pushed a different body) cannot pass on non-zero alone.
+	var player_bodies: Array[MobBody] = []
+	var p_positions := PackedVector3Array()
+	for i in COUNT:
+		if i == 1:
+			continue
+		player_bodies.append(sims[i])
+		p_positions.push_back(bases[i])
+	p_positions.push_back(player.global_position)
+	var p_sizes := PackedVector3Array()
+	for i in p_positions.size():
+		p_sizes.push_back(BODY)
+	var p_expected := Bodies.push_pairs(p_positions, p_sizes)
+	if p_expected.size() != p_positions.size():
+		_fail("player push_pairs answered %d deltas" % p_expected.size())
+	for i in COUNT:
+		sims[i].reset(bases[i])
+	crowd.call("_solve")
+	for i in player_bodies.size():
+		if player_bodies[i].get_velocity().distance_to(p_expected[i]) > 0.00001:
+			_fail("player-last body %d moved %s, expected %s" % [i, player_bodies[i].get_velocity(), p_expected[i]])
+	var player_delta: Vector3 = player.get("last_push")
+	if player_delta.distance_to(p_expected[p_expected.size() - 1]) > 0.00001:
+		_fail("player pushed %s, expected last delta %s" % [player_delta, p_expected[p_expected.size() - 1]])
 
 	print("PROBE mob_crowd parked/removed/wake/poll checks=%s" % ("ok" if ok else "FAILED"))
 	quit(0 if ok else 1)

@@ -51,7 +51,13 @@ PlayerModel::PlayerModel() {
     restart_other_ = Quaternion();
 }
 
-void PlayerModel::bind_owner(Node3D* owner) { owner_ = owner; }
+PlayerModel::~PlayerModel() {
+    // The tear-down, not the reparent: PlayerController moves a live body under
+    // ModelPivot, and that exit must not forget a material the body still uses.
+    if (body_material_.is_valid()) {
+        PlayerModelDetail::forget_material(body_material_->get_instance_id());
+    }
+}
 
 void PlayerModel::_ready() { native_ready(); }
 
@@ -113,7 +119,10 @@ void PlayerModel::native_process(double delta) {
 void PlayerModel::_exit_tree() { native_exit_tree(); }
 
 void PlayerModel::native_exit_tree() {
-    if (exit_done_) {
+    // Reparenting also exits the tree. Only a node actually on its way out owns
+    // a material that must leave the shared feed cache; the destructor catches
+    // the free() path, where queue_free has not marked the node.
+    if (!is_queued_for_deletion() || exit_done_) {
         return;
     }
     exit_done_ = true;

@@ -71,7 +71,7 @@ and a wildcard like `src/mesh/mesh_manager*.cpp` means the family a split produc
 | Fluid flow | `src/fluids/` | Poured water flows and generated water does not; lava and acid are the same rules with their own numbers - [notes](docs/fluids.md) |
 | Day/night | `src/world/day_night_cycle.hpp` | Shader-driven sky-light intensity and colour blending |
 | Player physics | `src/engine/player_controller.hpp/cpp` | Fixed 20-tick/s vanilla ordering (jump/sprint/sneak), accumulator, fall distance and landing damage |
-| Player camera & body | `player_controller.cpp`, `player_model.gd` (native `PlayerModel`), `pose_clone_debug.gd` | F5 cycles first person / behind / in front; aiming always casts from the eye; vanilla body-yaw lag; the dummy egg spawns the dummy |
+| Player camera & body | `player_controller.cpp`, native `PlayerModel` (`assets/models/player_model.tscn`), `pose_clone_debug.gd` | F5 cycles first person / behind / in front; aiming always casts from the eye; vanilla body-yaw lag; the dummy egg spawns the dummy |
 | LOD | `mesh_manager.cpp` (`lod_*`, `far_lod_*`) | Three tiers by distance; reduced chunks merged into regions; capped remesh per frame |
 | Frame budgets & timers | `src/core/frame_budgets.hpp`, `performance_timer.hpp` | Tiered idle/active/loading budgets; scoped frame-by-frame profiling |
 | Inventory | `src/core/inventory.hpp/cpp` | 9-slot hotbar + 27-slot storage, 64 per stack, persisted to `user://chunks/inventory.bin` |

@@ -11,20 +11,19 @@ extends Node
 ## and gets knocked back with the vanilla combat knockback when you left-click
 ## it within punch reach (see PlayerController::try_punch_dummy).
 ##
-## The clone is built like Main.tscn builds Player/PlayerModel â€” a fresh
-## player.glb instance carrying player_model.gd — but with `skip_head_look` set, so
-## neither its idle nor its run ever plays. Pivot markers
+## The clone is built like Main.tscn builds Player/PlayerModel -- an instance of
+## assets/models/player_model.tscn -- but with `skip_head_look` set, so neither its
+## idle nor its run ever plays. Pivot markers
 ## are parented to each MeshInstance3D, so they sit at the node origin and
 ## follow the animation if a part moves. The glb was re-baked by
 ## tools/rebake_player_pivots.py so those origins sit on the true Blockbench
 ## pivots (arm/arm2 tops at y=24, leg/leg2 tops at y=12, torso y=18, head at
 ## the neck y=24 in glb units).
 
-# Loaded on first use, not at boot: `player.glb` and the skin/texture set behind
-# `player_model.gd` are ~40-50 ms of the launch, and this is a debug tool reached
-# with K. Nothing here is touched until a clone is built.
+# Loaded on first use, not at boot: the native body scene and the skin/texture set
+# behind it are ~40-50 ms of the launch, and this is a debug tool reached with K.
+# Nothing here is touched until a clone is built.
 var _player_scene: PackedScene = null
-var _player_model_script: Script = null
 var _pivot_shader: Shader = null
 # Vanilla-accurate physics (gravity/drag/knockback) â€” see dummy.gd.
 var _dummy_script: Script = null
@@ -33,8 +32,7 @@ var _dummy_script: Script = null
 func _load_clone_assets() -> void:
 	if _player_scene != null:
 		return
-	_player_scene = load("res://assets/models/player.glb")
-	_player_model_script = load("res://scripts/player_model.gd")
+	_player_scene = load("res://assets/models/player_model.tscn")
 	_pivot_shader = load("res://assets/shaders/pose_pivot_marker.gdshader")
 	_dummy_script = load("res://scripts/dummy.gd")
 
@@ -252,7 +250,6 @@ func _spawn() -> void:
 	_clone = host
 
 	var model := _player_scene.instantiate()
-	model.set_script(_player_model_script)
 	model.transform = _clone_model_transform()
 	# Frozen on purpose: skip_head_look stops the body's clip player, so the clone
 	# plays neither the idle nor the run, and its head never tracks either.

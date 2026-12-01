@@ -2,7 +2,7 @@ extends SceneTree
 ## Does the player's body move the way its clips say it does?
 ##
 ## The body plays two poses and a rest: `Idle.anim` standing, `Run.anim` walking, both
-## blended onto a still pose with the idle ADDED over the result (scripts/player_model.gd).
+## blended onto a still pose with the idle ADDED over the result (the native PlayerModel).
 ## A clip is only motion if its tracks name limbs this rig actually has, so what is
 ## measured here is that all three exist and every track resolves, that a standing body
 ## is idle and its arms are moving, that the walk is Minecraft's (80 degrees of leg at
@@ -25,6 +25,7 @@ class Stub extends Node3D:
 	func get_aim_direction() -> Vector3:
 		return Vector3(0.0, 0.0, -1.0)
 const ClipRetarget := preload("res://scripts/clip_retarget.gd")
+const BODY_SCENE := preload("res://assets/models/player_model.tscn")
 
 
 func _initialize() -> void:
@@ -108,8 +109,7 @@ func _run() -> void:
 	# swing shortens with the pace. The clip's own base is none of that (16.8 degrees,
 	# one cycle a second), so the body re-bases it at load -- measured here off the clip
 	# it built, in radians away from each part's rest pose.
-	var stride_body: Node3D = (load("res://assets/models/player.glb") as PackedScene).instantiate()
-	stride_body.set_script(load("res://scripts/player_model.gd"))
+	var stride_body: Node3D = BODY_SCENE.instantiate()
 	root.add_child(stride_body)
 	await process_frame
 	var stride_clips := stride_body.find_child("Clips", false, false) as AnimationPlayer
@@ -257,12 +257,10 @@ func _run() -> void:
 
 	# The K-key pose clone is frozen on purpose: skip_head_look must gate the pose
 	# too, or the "dummy" breathes at the player while it is being punched.
-	var glb: PackedScene = load("res://assets/models/player.glb")
-	var clone: Node3D = glb.instantiate()
+	var clone: Node3D = BODY_SCENE.instantiate()
 	var clone_rest := {}
 	for part in ["arm", "arm2", "leg", "leg2", "torso", "head"]:
 		clone_rest[part] = (clone.find_child(part, true, false) as Node3D).quaternion
-	clone.set_script(load("res://scripts/player_model.gd"))
 	clone.set("skip_head_look", true)
 	root.add_child(clone)
 	for i in range(30):
@@ -282,7 +280,7 @@ func _run() -> void:
 ## A clip's rotation track for `part` (find_track needs the track type as well).
 ##
 ## A track names its limb by the path it has from the body root, and the right arm's is
-## `HeldArmPivot/arm` since the shoulder pivot went in (player_model.gd::_init_held_arm),
+## `HeldArmPivot/arm` since the shoulder pivot went in (PlayerModel::init_held_arm),
 ## so the part is looked up by the node the track lands on -- the last segment, here.
 func _track(clip: Animation, part: String) -> int:
 	var exact := clip.find_track(NodePath(part), Animation.TYPE_ROTATION_3D)

@@ -62,7 +62,7 @@ func _run() -> void:
 	root.add_child(host)
 
 	# --- the rig --------------------------------------------------------------
-	var model := Node3D.new()
+	var model := PlayerModel.new()
 	model.set_script(GOBLIN_MODEL)
 	model.set("source_mesh", GOBLIN_MESH)
 	host.add_child(model)
@@ -70,7 +70,7 @@ func _run() -> void:
 
 	# Through the inherited rig_parts() contract, not a second copy of the names. The
 	# right arm hangs from the shoulder pivot the held pose turns
-	# (player_model.gd::_init_held_arm), so it is one level deeper than its siblings;
+	# (PlayerModel::init_held_arm), so it is one level deeper than its siblings;
 	# the method is what knows that. A goblin holds nothing, and its pivot stays at 0.
 	var expected := ["arm", "arm2", "head", "leg", "leg2", "torso"]
 	var parts := {}
@@ -108,7 +108,7 @@ func _run() -> void:
 	# be applied: the hips are the tops of the leg boxes, the shoulders the tops of the
 	# arm boxes on the body's side. Read in the MODEL's space rather than off the nodes'
 	# own local positions, because an arm's offset is not on the arm any more: arm2 hangs
-	# from the shoulder pivot the held-item pose turns (player_model.gd's _init_held_arm),
+	# from the shoulder pivot the held-item pose turns (PlayerModel's init_held_arm),
 	# so its local position is zero and the joint is the pivot's own place.
 	var leg_hip: Vector3 = (model.global_transform.affine_inverse()
 		* (parts["leg"] as Node3D).global_transform).origin

@@ -222,7 +222,7 @@ void PlayerController::_ready() {
         camera_->set_position(Vector3(0, 1.62f, 0));
     }
 
-    // The visual body (player.glb) follows the player's position; hidden in
+    // The visual body (the player-model scene) follows the player's position; hidden in
     // first person. It lives under a ModelPivot wrapper so the body can lag
     // behind the look direction (vanilla's body-yaw) while the head
     // stays glued to the camera.
@@ -232,7 +232,7 @@ void PlayerController::_ready() {
     // dropped from the packed tree. That is the whole of the "Main.tscn loses the
     // player body on save" bug (2 Oct, 24 Nov, 27 Nov): an editor-side _ready
     // reparented the body into the unowned pivot, and the next Ctrl+S wrote the
-    // scene without PlayerModel and pruned both of its ext_resources. So the
+    // scene without PlayerModel and pruned its ext_resource. So the
     // editor gets neither the pivot nor the reparent -- a save must write back the
     // hierarchy it was given -- and the wrapper is built at run time, where
     // nothing packs the tree. uids were never the problem here; they resolve.
@@ -247,8 +247,8 @@ void PlayerController::_ready() {
         model_ = build_body_from_model_file();
         if (model_ != nullptr) {
             WARN_PRINT("PlayerController: Main.tscn has no \"PlayerModel\" node — rebuilt the "
-                       "body from assets/models/player.glb. The scene is missing the node and "
-                       "its two ext_resources; restore them from git.");
+                       "body from assets/models/player_model.tscn. The scene is missing the node "
+                       "and its ext_resource; restore them from git.");
         }
     }
     if (model_) {
@@ -262,8 +262,8 @@ void PlayerController::_ready() {
         // Every third-person path keys off model_, so a missing body degrades to
         // "F5 shows an empty world"; say so rather than let it vanish in silence.
         WARN_PRINT("PlayerController: no \"PlayerModel\" node under the scene and the body "
-                   "could not be rebuilt from assets/models/player.glb — third person will "
-                   "show no body.");
+                   "could not be rebuilt from assets/models/player_model.tscn — third person "
+                   "will show no body.");
     }
 
     // The ChunkManager is a SIBLING of this node, so its lifetime is not tied to

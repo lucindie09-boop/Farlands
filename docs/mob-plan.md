@@ -1437,8 +1437,9 @@ die-while-parked spawn into the reused slot are unwritten. The earlier `--suppor
 Why this file: the four named candidates were unavailable when the port resumed -- the goblin, viewmodel and dropped-items scripts are already native, and the player-model script is
 one body at 14.50/16.12 us, whose rig contract is now repaired and whose probes are green, but
 whose 2,412 lines, goblin inheritance and path-attached scenes did not justify a port for that
-saving at the time. The player model has since been ported as the native `PlayerModel`; this
-item records why the crowd node was taken first. The next largest self-contained per-frame script
+saving at the time. The player model has since been ported as the native `PlayerModel`, with the
+GDScript wrapper removed and the body scene rooted at the native class; this item records why the
+crowd node was taken first. The next largest self-contained per-frame script
 with an existing probe was the 489-line crowd node.
 
 The crowd script did five jobs a frame for every body: it solved the registered bodies'

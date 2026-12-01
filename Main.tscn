@@ -11,8 +11,7 @@
 [ext_resource type="Script" uid="uid://byak67cusfoxc" path="res://scripts/healthbar.gd" id="11_healthbar"]
 [ext_resource type="Script" uid="uid://b3eee8l30k8qd" path="res://scripts/death_screen.gd" id="12_deathscreen"]
 [ext_resource type="Script" uid="uid://csimhtsb21lnr" path="res://scripts/crafting_table_menu.gd" id="13_tablemenu"]
-[ext_resource type="PackedScene" path="res://assets/models/player.glb" id="14_playermodel"]
-[ext_resource type="Script" uid="uid://cs38nfukfohid" path="res://scripts/player_model.gd" id="15_playerskin"]
+[ext_resource type="PackedScene" path="res://assets/models/player_model.tscn" id="14_playermodel"]
 [ext_resource type="Script" uid="uid://ceyf2rk1ue46s" path="res://scripts/block_break_overlay.gd" id="16_breakoverlay"]
 [ext_resource type="Script" uid="uid://c0wgpq0dxpukx" path="res://scripts/wand.gd" id="19_wand"]
 [ext_resource type="Script" uid="uid://crc4bnynbq6yk" path="res://scripts/airbar.gd" id="22_airbar"]
@@ -55,7 +54,6 @@ fov = 81.7
 [node name="PlayerModel" parent="Player" unique_id=106842341 instance=ExtResource("14_playermodel")]
 transform = Transform3D(-0.05625, 0, 0, 0, 0.05625, 0, 0, 0, -0.05625, 0, 0, 0.0844)
 visible = false
-script = ExtResource("15_playerskin")
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=386916972]
 

@@ -796,23 +796,23 @@ first-person viewmodel - what each one owns and the decisions behind it.
   `ChunkManager.get_body_sky_warmth` remains as the menu accent's source, but it is the same
   tint rather than a body-only exception (`probes/probe_body_light.gd` reads both materials,
   at noon and at the horizon).
-  **The body is a scene node, not code**: `Main.tscn` instances it as `Player/PlayerModel`
-  (scale 0.05625, +0.0844 z, `player_model.gd`), and `PlayerController::_ready` only *finds* it by
+  **The body is a scene node, not code**: `Main.tscn` instances `assets/models/player_model.tscn`
+  as `Player/PlayerModel` (scale 0.05625, +0.0844 z; the native `PlayerModel` is that scene's
+  root and `player.glb` is its child), and `PlayerController::_ready` only *finds* it by
   name and reparents it under `ModelPivot`, a wrapper it creates with `memnew` for the body-yaw to
   turn. That wrapper is what kept losing it: it has no owner, and `PackedScene::pack` saves only
   nodes whose owner chain reaches the scene root, so a body reparented into it is not in the packed
-  tree at all. Packing this scene after `_ready` writes it with no `PlayerModel` and prunes both of
-  its ext_resources; packing it before `_ready` keeps both. The editor runs `_ready` on its own copy
-  of the scene, so its next save emptied the file: 2 Oct, 24 Nov and 27 Nov are one bug, and the uid
-  was never it — the engine resolves `uid://bpoqm4h0tnkfv` to `assets/models/player.glb` and loads
-  it. So the controller now builds the pivot and reparents only outside the editor
+  tree at all. Packing this scene after `_ready` writes it with no `PlayerModel` and prunes the
+  body scene's ext_resource; packing it before `_ready` keeps it. The editor runs `_ready` on its own
+  copy of the scene, so its next save emptied the file: 2 Oct, 24 Nov and 27 Nov are one bug, and
+  the old uid was never it either — the loader resolves the glb it names. So the controller now
+  builds the pivot and reparents only outside the editor
   (`is_editor_hint()`), leaving a save to write back the hierarchy it was given, and a scene that
-  has somehow lost the node is stood back up from `player.glb` by
-  `godot_bindings/player_controller_body.cpp` — same transform, same `player_model.gd`, hidden,
-  loaded by path — with a warning naming the node and the two ext_resources to restore.
-  `probes/probe_player_model.gd` exits non-zero when the body is missing or broken. The scene's own
-  empty `AnimationPlayer` node was not carried back on the 24 Nov restore, because
-  the native `PlayerModel` behind the `player_model.gd` wrapper now builds the player it plays its
+  has somehow lost the node is stood back up from `player_model.tscn` by
+  `godot_bindings/player_controller_body.cpp` — same transform, hidden, loaded by path — with a
+  warning naming the node and its ext_resource to restore.
+  `probes/probe_player_model.gd` exits non-zero when the body is missing or broken. The body scene
+  has no `AnimationPlayer` node: native `PlayerModel` at its root builds the host it plays its
   clips on (`Clips`), so a scene node would be a second, unused one
 - **A native static method the analyzer says is missing is the EDITOR's DLL, not the code.**
   `Static function "is_item_tool()" not found in base "GDScriptNativeClass"` is not a mistake in
@@ -826,8 +826,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   printed in `nav_trace`'s own header; on 27 Nov the editor's was two days older than the
   template_debug one, and that was the whole bug
 - **The body plays two poses and a rest: `Idle.anim` standing, `Run.anim` walking, blended onto a
-  still pose with the idle added over the result.** The native `PlayerModel` (owned by
-  `player_model.gd`) builds its own `AnimationPlayer` (named `Clips`, the animations' host, never played) and an `AnimationTree`
+  still pose with the idle added over the result.** The native `PlayerModel` builds its own
+  `AnimationPlayer` (named `Clips`, the animations' host, never played) and an `AnimationTree`
   (named `ClipsTree`) that actually turns the parts. **...and one number is the whole walk**, which is vanilla's rule
   and the reason its slow walk is a walk rather than a shuffle: it measures the horizontal
   distance the body covered in a tick, eases it 40% of the way toward that figure each tick, and
@@ -918,7 +918,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   the cycle imports flat; and `translation`/`scale` are constant on every channel, so the importer
   keeps no position or scale tracks at all (the glb's own accessors: `rotation` spread 0.30 on each
   limb, `translation`/`scale` spread 0.0). The merge keeps, per `(path, track type)`, the track with
-  the most keys. `player_model.gd` plays it while the body walks, with `Idle.anim` standing.
+  the most keys. The native `PlayerModel` plays it while the body walks, with `Idle.anim` standing.
 - **Minecraft-style head look**: the body's `_track_head_look()` points the head at the
   player's LOOK, not the camera — it rebuilds the aim basis from the controller's world
   quaternion + pitch (pitch read back out of `get_aim_direction()` in the controller frame) and

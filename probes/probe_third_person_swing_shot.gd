@@ -60,9 +60,9 @@ func _run() -> void:
 	sun.light_energy = 1.1
 	stage.add_child(sun)
 
-	var glb: PackedScene = load("res://assets/models/player.glb")
-	if glb == null:
-		print("PROBE FAIL: player.glb missing")
+	var body_scene: PackedScene = load("res://assets/models/player_model.tscn")
+	if body_scene == null:
+		print("PROBE FAIL: player_model.tscn missing")
 		quit(1)
 		return
 	var host := Stub.new()
@@ -77,8 +77,7 @@ func _run() -> void:
 	else:
 		aim_name = "level"
 	stage.add_child(host)
-	var body: Node3D = glb.instantiate()
-	body.set_script(load("res://scripts/player_model.gd"))
+	var body: Node3D = body_scene.instantiate()
 	body.set("skip_head_look", true)
 	host.add_child(body)
 

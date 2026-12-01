@@ -639,7 +639,7 @@ Two layers mirroring the ChunkManager/VoxelEngineController pattern:
   **`ModelPivot`** wrapper in `_ready` so it can lag behind the look: the torso eases toward the
   horizontal travel direction at 0.3 of the gap per 20 Hz tick (moving, including midair) and
   holds while standing, clamped so the head can lead the body by at most ±35° (`kBodyMaxYaw`)
-  before dragging it — vanilla's body-yaw model. `player_model.gd`'s `_track_head_look()` points
+  before dragging it — vanilla's body-yaw model. The native `PlayerModel`'s head look points
   the `head` mesh at the player's **aim** (controller world yaw + pitch), never the camera — the
   front-view camera is yaw-flipped 180°, so camera-tracking spun the head around. The model's
   x/z is centered on the player (head rotation axis on the eye axis), and the glb node pivots
@@ -882,7 +882,7 @@ The following code remains in the codebase but is disabled or unused:
   `place_block` consumes the item). Entry order is the id, so new entries are appended. The
   file's optional `"pose"` field is read by the native `Viewmodel` (not the registry) since it
   selects a viewmodel resting position, not an item mechanic — and, through `scripts/item_poses.gd` (the
-  one reader both hands share), by `player_model.gd`, which turns a held sprite and gives an
+  one reader both hands share), by the native `PlayerModel`, which turns a held sprite and gives an
   `item2` one a seat of its own in the third-person hand
 - `src/core/mining.hpp` — header-only `tool_mining_speed` / `crushed_block` (pure, unit-tested)
   plus `mining_speed_multiplier` and `resolve_block_drop` (registry lookups): the break-speed

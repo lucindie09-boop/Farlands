@@ -38,22 +38,21 @@
 #include <string>
 #include <unordered_map>
 
-// The third-person body, ported from scripts/player_model.gd.
+// The third-person body, ported from the retired scripts/player_model.gd.
 //
 // This is the parent every body shares: the player's own model and the goblin's
-// (scripts/goblin_model.gd still extends the tiny GDScript wrapper at
-// res://scripts/player_model.gd, which only forwards the three lifecycle calls). The
-// node tree is the scene's -- `Main.tscn` still attaches the same script path and
-// `player_controller_body.cpp` still loads it -- and the class owns what the script
-// owned: the rig pivots, the two clips and their blend tree, the native crowd pose
-// tables, the world light, the two hands, the strike, the neck and the skin editor.
+// (scripts/goblin_model.gd extends this class directly). `assets/models/player_model.tscn`
+// is the native root with player.glb as its child, and `Main.tscn` instances that
+// scene at Player/PlayerModel. The class owns what the old script owned: the rig
+// pivots, the two clips and their blend tree, the native crowd pose tables, the world
+// light, the two hands, the strike, the neck and the skin editor.
 //
 // The goblin overrides are dispatched back through the script (`_held_arm_name`,
 // `_inspect_arm`, `_inspect_sign`, `_track_head_look`, `_arms_are_batched`,
 // `_push_batch_hands`, `_skin_albedo`, `_make_body_material`) so its body is still
 // the player's body with its own rig, picture, neck and batch, exactly as before.
-// `_make_body_material` is ALSO bound as the native default: a goblin's override
-// calls `super._make_body_material`, and that is the material-sharing seam.
+// `make_body_material_base` is the bound native builder: a goblin's override calls
+// `super.make_body_material_base()`, and that is the material-sharing seam.
 //
 // Probe surface: the `_`-named members are bound under the script's own names because
 // probes read and write them (`_body_light`, `_body_meshes`, `_native_posed`,
@@ -63,19 +62,18 @@ class PlayerModel : public godot::Node3D {
 
 public:
     PlayerModel();
-    ~PlayerModel() override = default;
+    ~PlayerModel() override;
 
     void _ready() override;
     void _process(double delta) override;
     void _exit_tree() override;
 
-    // The wrapper calls these instead of `super._ready()`: a GDScript can only call a
-    // parent virtual the parent SCRIPT defines, and the parent here is native. They are
-    // idempotent, because the engine may also deliver the virtual directly.
+    // A GDScript subclass calls these from its own virtuals: the engine does not deliver
+    // the native virtual to a script override. They are idempotent, because a base body
+    // also gets the virtual directly.
     void native_ready();
     void native_process(double delta);
     void native_exit_tree();
-    void bind_owner(godot::Node3D* owner);
 
     // --- the script's own surface ---------------------------------------------------------
     godot::Array rig_parts() const;
@@ -99,6 +97,7 @@ public:
     void push_world_lighting(double delta);
     [[nodiscard]] double walk_speed();
     [[nodiscard]] double full_swing_rate() const;
+    [[nodiscard]] godot::Dictionary batch_timing() const;
 
     // --- probes and the batch ------------------------------------------------------------
     [[nodiscard]] godot::Array get_body_meshes() const { return body_meshes_; }

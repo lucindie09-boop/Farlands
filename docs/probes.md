@@ -274,7 +274,7 @@ A pile below the feet is taken; one 1.2-2.0 below is given up on in 1 s. |
 | `probe_mm_layout.gd` | What the engine really expects in `MultiMesh.buffer`, learned from the engine (must run windowed) |
 | `probe_crash_dump.gd` | The crash handler is live in this build and a real fault writes a report |
 | `probe_boot.gd` | The world boots at all — the first thing to run after a change to registration |
-| `probe_player_model.gd` | That `Main.tscn`'s third-person body is present and comes up: the `PlayerModel` node, the `player.glb` instance behind it, `player_model.gd`, its mesh parts with materials at body size, the skin, and third person revealing it. The instance used to vanish on save because the controller reparented it into a code-created, ownerless `ModelPivot` — a packed scene keeps only nodes owned by its root — so this exits non-zero instead; the controller now leaves the editor's tree alone and rebuilds a missing body from `player.glb` |
+| `probe_player_model.gd` | That `Main.tscn`'s third-person body is present and comes up: the native `PlayerModel` root, its `player.glb` child, its mesh parts with materials at body size, the skin, and third person revealing it. The instance used to vanish on save because the controller reparented it into a code-created, ownerless `ModelPivot` — a packed scene keeps only nodes owned by its root — so this exits non-zero instead; the controller now leaves the editor's tree alone and rebuilds a missing body from `player_model.tscn` |
 | `probe_bindings.gd` | The GDExtension binding surface GDScript sees |
 | `probe_menu.gd` | The title screen and the block curtain: real bodies that settle, a wall closed scanline by scanline, the fuses, the skip blast, Reduce Motion, and the live scene's freeze and hand-back (see below) |
 | `probe_bucket.gd` | Bucket fill and pour through the real use path |
@@ -600,7 +600,7 @@ one camera heading leave both ways, which is what an aim-derived side cannot do.
 `main.tscn` and needs a display.
 
 `probe_body_light.gd` is the one that reads the player's own body off the screen, and it has to:
-the body is a glb of boxes wearing the item shader's light model (`scripts/player_model.gd`),
+the body is a glb of boxes wearing the item shader's light model (the native `PlayerModel`),
 and
 "a body can never disagree with the ground it stands on" is a claim about pixels, not about the
 uniforms handed to them. The scene is what makes it measurable — `Main.tscn` has no light node

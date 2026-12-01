@@ -17,15 +17,11 @@ void PlayerModel::_bind_methods() {
     ClassDB::bind_method(D_METHOD("rig_parts"), &PlayerModel::rig_parts);
     ClassDB::bind_method(D_METHOD("_apply_rest_pose"), &PlayerModel::apply_rest_pose);
     ClassDB::bind_method(D_METHOD("_bake_pose_tables", "parts"), &PlayerModel::bake_pose_tables);
-    ClassDB::bind_method(D_METHOD("_make_body_material"), &PlayerModel::make_body_material);
-    ClassDB::bind_method(D_METHOD("_held_arm_name"), &PlayerModel::held_arm_name);
-    ClassDB::bind_method(D_METHOD("_inspect_arm"), &PlayerModel::inspect_arm);
-    ClassDB::bind_method(D_METHOD("_inspect_sign"), &PlayerModel::inspect_sign);
-    ClassDB::bind_method(D_METHOD("_track_head_look"), &PlayerModel::track_head_look);
-    ClassDB::bind_method(D_METHOD("_arms_are_batched"), &PlayerModel::arms_are_batched);
-    ClassDB::bind_method(D_METHOD("_push_batch_hands"), &PlayerModel::push_batch_hands);
+    // These are hook NAMES, not methods: a GDScript subclass defines the same name and the
+    // native dispatch finds it through the script's method list. Binding them here would make
+    // the parser reject that subclass ("overrides a method from native class").
+    ClassDB::bind_method(D_METHOD("make_body_material_base"), &PlayerModel::make_body_material);
     ClassDB::bind_method(D_METHOD("_feed_hands"), &PlayerModel::feed_hands);
-    ClassDB::bind_method(D_METHOD("_skin_albedo"), &PlayerModel::skin_albedo);
     ClassDB::bind_method(D_METHOD("_animate_body", "delta"), &PlayerModel::animate_body);
     ClassDB::bind_method(D_METHOD("_push_world_lighting", "delta"),
                          &PlayerModel::push_world_lighting);
@@ -33,11 +29,12 @@ void PlayerModel::_bind_methods() {
                          &PlayerModel::apply_hand_swing);
     ClassDB::bind_method(D_METHOD("_walk_speed"), &PlayerModel::walk_speed);
     ClassDB::bind_method(D_METHOD("_full_swing_rate"), &PlayerModel::full_swing_rate);
+    ClassDB::bind_method(D_METHOD("batch_timing"), &PlayerModel::batch_timing);
     ClassDB::bind_method(D_METHOD("_on_swung", "strength"), &PlayerModel::on_swung);
 
-    ClassDB::bind_method(D_METHOD("hold_offhand", "arm_name", "id", "facing"),
+    ClassDB::bind_method(D_METHOD("seat_offhand", "arm_name", "id", "facing"),
                          &PlayerModel::hold_offhand, DEFVAL(1.0));
-    ClassDB::bind_method(D_METHOD("hold_main", "arm_name", "id", "facing"),
+    ClassDB::bind_method(D_METHOD("seat_main", "arm_name", "id", "facing"),
                          &PlayerModel::hold_main, DEFVAL(1.0));
     ClassDB::bind_method(D_METHOD("get_offhand_global_position"),
                          &PlayerModel::get_offhand_global_position);
@@ -65,9 +62,6 @@ void PlayerModel::_bind_methods() {
     ClassDB::bind_method(D_METHOD("_resolve_speed_owner"), &PlayerModel::resolve_speed_owner);
     ClassDB::bind_method(D_METHOD("native_process", "delta"), &PlayerModel::native_process);
     ClassDB::bind_method(D_METHOD("native_exit_tree"), &PlayerModel::native_exit_tree);
-    ClassDB::bind_method(D_METHOD("bind_owner", "owner"), &PlayerModel::bind_owner);
-    ClassDB::bind_method(D_METHOD("_track_head_look_native"),
-                         &PlayerModel::track_head_look_internal);
 
     // Every property accessor has to be a bound method before ADD_PROPERTY names it.
     ClassDB::bind_method(D_METHOD("set_skin_texture", "value"), &PlayerModel::set_skin_texture);

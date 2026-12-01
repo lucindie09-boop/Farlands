@@ -33,7 +33,7 @@ func _spawn(main: Node, at: Vector3, mesh: Mesh, script: Script, torch: int) -> 
 	body.add_to_group("goblin")
 	body.position = at
 	main.add_child(body)
-	var model := Node3D.new()
+	var model := PlayerModel.new()
 	model.name = "Model"
 	model.set_script(script)
 	model.set("source_mesh", mesh)

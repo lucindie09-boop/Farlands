@@ -142,7 +142,7 @@ func _spawn_goblin(parent: Node, at: Vector3, mesh: Mesh, model_script: Script) 
 	body.add_to_group("goblin")
 	body.position = at
 	parent.add_child(body)
-	var model := Node3D.new()
+	var model := PlayerModel.new()
 	model.name = "Model"
 	model.set_script(model_script)
 	model.set("source_mesh", mesh)
@@ -222,6 +222,7 @@ func _run() -> void:
 	# meshes are kept. The default mode's drawn crowd is measured by `probe_goblin_swarm -- --session`
 	# (`body_us`, and the draw count against an empty world's 310).
 	OS.set_environment("FARLANDS_BATCH_MESH", "0")
+	OS.set_environment("FARLANDS_BATCH_PARTS", "0")
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	var scene: PackedScene = load("res://Main.tscn")
 	if scene == null:

@@ -374,7 +374,7 @@ func _run() -> void:
 			_fail("nothing but the posed arm moved: the clips are not playing under the pose")
 
 		# Releasing it is a MOVE, not a teleport: the arm comes down over
-		# INSPECT_LOWER_SECONDS (player_model.gd) with the tree still stopped for it, so the
+		# INSPECT_LOWER_SECONDS (PlayerModel) with the tree still stopped for it, so the
 		# frame after the release it is on its way -- some share of the angle, neither 1 nor 0
 		# -- and it then arrives at rest without a second write.
 		body.call("_set_inspect_pose", false)

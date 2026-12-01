@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/player.glb" id="1_body"]
+
+[node name="PlayerModel" type="PlayerModel"]
+
+[node name="Model" parent="." instance=ExtResource("1_body")]

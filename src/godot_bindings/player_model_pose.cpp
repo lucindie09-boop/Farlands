@@ -86,6 +86,19 @@ void PlayerModel::advance_native_pose(double delta) {
     native_posed_ = true;
 }
 
+Dictionary PlayerModel::batch_timing() const {
+    Dictionary timing;
+    timing["tick_rate"] = PlayerModelDetail::kTickRate;
+    timing["full_swing_speed"] = PlayerModelDetail::kFullSwingSpeed;
+    timing["swing_ease"] = PlayerModelDetail::kSwingEase;
+    timing["cycle_seconds"] = PlayerModelDetail::kCycleSeconds;
+    timing["light_ease"] = PlayerModelDetail::kLightEaseTime;
+    timing["light_refresh"] = PlayerModelDetail::kLightRefreshSeconds;
+    timing["light_snap"] = PlayerModelDetail::kLightSnap;
+    timing["feed_seconds"] = PlayerModelDetail::kHandFeedSeconds;
+    return timing;
+}
+
 double PlayerModel::walk_speed() {
     if (speed_owner_resolved_) {
         if (speed_owner_ == nullptr) {

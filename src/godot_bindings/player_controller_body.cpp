@@ -1,7 +1,8 @@
 // Building the player's visual body when the scene has lost it. Main.tscn
-// instances player.glb as Player/PlayerModel; that node and its two ext_resources
-// went missing on save three times (2 Oct, 24 Nov, 27 Nov) and every third-person
-// path keys off model_, so a missing one is not a cosmetic problem.
+// instances assets/models/player_model.tscn as Player/PlayerModel; that node and
+// its ext_resource went missing on save three times (2 Oct, 24 Nov, 27 Nov) and
+// every third-person path keys off model_, so a missing one is not a cosmetic
+// problem.
 //
 // This file exists so player_controller.cpp stays inside the 500-line cap: the
 // node lives there, standing a body back up from the model file lives here.
@@ -11,7 +12,6 @@
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/packed_scene.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
-#include <godot_cpp/classes/script.hpp>
 #include <godot_cpp/variant/basis.hpp>
 
 using namespace godot;
@@ -21,8 +21,7 @@ namespace {
 // The scene node's own numbers (Main.tscn: scale 0.05625, +0.0844 z). The model
 // is authored at 17.8 units to the block and faces -z, which is what the negative
 // x and z in the basis are for.
-constexpr const char* kBodyScene = "res://assets/models/player.glb";
-constexpr const char* kBodyScript = "res://scripts/player_model.gd";
+constexpr const char* kBodyScene = "res://assets/models/player_model.tscn";
 constexpr float kBodyScale = 0.05625f;
 constexpr float kBodyOffsetZ = 0.0844f;
 
@@ -49,11 +48,6 @@ Node3D* PlayerController::build_body_from_model_file() {
                                        Vector3(0, 0, kBodyOffsetZ)));
     // Hidden like the scene's node is: the F5 cycle reveals it.
     body_3d->set_visible(false);
-    Ref<Script> skin = Object::cast_to<Script>(
-        ResourceLoader::get_singleton()->load(kBodyScript).ptr());
-    if (skin.is_valid()) {
-        body_3d->set_script(skin);
-    }
     add_child(body_3d);
     return body_3d;
 }

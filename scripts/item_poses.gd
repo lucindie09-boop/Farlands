@@ -7,7 +7,7 @@ extends RefCounted
 ## consumers rather than twice, so the rule cannot drift between the two hands that obey it.
 ##
 ## Consumers: the native `Viewmodel` (the resting position a held item renders with) and
-## `scripts/player_model.gd` (the `item2` turn and seat in the third-person hand).
+## the native `PlayerModel` (the `item2` turn and seat in the third-person hand).
 ##
 ## Entries are matched by NAME, not by id: item ids are positional (`FIRST_ITEM_ID + index`),
 ## so they shift whenever an entry is inserted rather than appended. The pose is upper-cased

@@ -638,8 +638,8 @@ Full notes: [docs/testing.md](docs/testing.md).
   then no push) and the restored set; `_last_positions`, `_last_ids`, `frustum_pass`,
   `frustum_seen` and `_pushed` matched at every step. `probes/probe_mob_lights.gd` keeps the
   checks (the restored set's nearest four are checked by id and position) and prices the
-  native node; its own post-checks reading over five runs was
-  **26.2-38.0 us** gather and **35.4-38.0 us** process, so the paired A/B is the speedup and the
+  native node; its own post-checks reading across runs was
+  **25.6-38.0 us** gather and **34.0-42.1 us** process, so the paired A/B is the speedup and the
   probe reading is a sanity check. `Main.tscn` carries `type="MobLights"`; the script's properties
   (`process_usec`, `process_frames`, `push_usec`, `frustum_pass`, `frustum_seen`, `_last_positions`,
   `_last_ids`, `_pushed`) and the `_process_lights`/`_rebuild_bodies`/`_refresh_carriers`/

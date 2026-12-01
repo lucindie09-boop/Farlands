@@ -676,7 +676,7 @@ Two layers mirroring the ChunkManager/VoxelEngineController pattern:
   main slots, 64 stack limit). Breaking a block collects it only if `can_add_block` succeeds;
   placing consumes from the selected hotbar slot. Hotbar/inventory state is exposed to GDScript
   via ClassDB bindings (`get_hotbar_slot_block_id`, `set_inventory_slot`, `select_hotbar_slot`,
-  etc.) and rendered by the `hotbar.gd` / `inventory.gd` `Control` overlays (E toggles, mouse
+  etc.) and rendered by the native `Hotbar` / `inventory.gd` `Control` overlays (E toggles, mouse
   wheel cycles the hotbar, click-to-hold/drag-drop stack movement). The inventory UI uses
   isometric 3D block icons (300×300) rendered by `BlockIconRenderer` at vanilla's dimetric angle
   (45° yaw, 30° pitch) with support for custom block shapes (slabs, stairs, walls, poles) built
@@ -1217,7 +1217,7 @@ Every file, with what it owns: [docs/ui.md](docs/ui.md).
   region, and on a standard attribute placed after a decl-specifier. Both compile on MSVC and
   are fatal on GCC/clang, which is exactly why the tree is compiled by something other than MSVC
   before it is accepted
-- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (183 files)
+- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (185 files)
   with `bugprone-*`, `concurrency-*` and `performance-*` minus the four documented exceptions
   (`.github/workflows/build.yml`: `bugprone-easily-swappable-parameters`,
   `bugprone-narrowing-conversions`, `clang-analyzer-optin.core.EnumCastOutOfRange`,

@@ -269,8 +269,8 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   and dropped-items scripts are already native, and `scripts/player_model.gd` is blocked by
   `scripts/goblin_model.gd` extending it and by both of its rig probes already failing. The cloud
   layer was the remaining per-frame script with a measured startup stall (1.25 s for all three
-  layers); the 537-line hotbar is 5.43/5.61 us a frame with no comparable startup work, and the
-  menus run on idle screens.
+  layers); the 537-line hotbar then measured 5.43/5.61 us a frame with no comparable startup work
+  (since ported to 1.38-1.41 us), and the menus run on idle screens.
 
   The review compared the two side by side before optimizing: seed order is the base and then
   +7919 per layer; the base threshold stays 0.58 and each upper threshold is the sorted index from
@@ -716,7 +716,7 @@ and the dropped-items scripts are already native (`src/godot_bindings/goblin.cpp
 probes attach the script by path; both of its existing probes are red on this tree
 (`probe_player_anim.gd` reports 1 failure in the pose-clone check and `probe_pose_semantics.gd`
 reports the body has no tree/clip player), so its port would start by repairing its own rig. The
-other per-frame scripts measured 5.43/5.61 us (hotbar) and 2.32/2.33 us (cloud layer, since ported to 1.24-1.26 us). The
+other per-frame scripts measured 5.43/5.61 us (hotbar, since ported to 1.38-1.41 us) and 2.32/2.33 us (cloud layer, since ported to 1.24-1.26 us). The
 largest self-contained per-frame script was this one (745 lines, 8.53/11.71 us), so it was taken.
 
 The side-by-side review, field by field: registry and layer order are the JSON's own order (an

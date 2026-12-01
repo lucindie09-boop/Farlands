@@ -275,7 +275,7 @@ table, the planning/writing split, the in-game wand, and the probes that pin it.
   child's filter is `PARENT_NODE`): the interface art is pixel art and Godot's canvas default is
   LINEAR, so without it the buttons smear as soon as they are scaled up. **Every menu in the
   game sets this on its own root, and a new one that forgets it is a bug nobody sees until they
-  do** — `settings_menu.gd`, `crafting_table_menu.gd`, `hotbar.gd`, `inventory.gd` and now
+  do** — `settings_menu.gd`, `crafting_table_menu.gd`, `Hotbar`, `inventory.gd` and now
   `wand.gd` and `death_screen.gd` have it; the layout probe asserts the wand's root filter so it
   cannot be dropped again by accident. Four things about it were each a bug first: it is centred
   by a full-rect `CenterContainer` rather than by anchoring the panel

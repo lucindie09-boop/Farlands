@@ -87,7 +87,7 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (183 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (185 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -604,6 +604,24 @@ Full notes: [docs/testing.md](docs/testing.md).
   properties, setters and probe methods are unchanged,
   `Main.tscn` carries `type="CloudLayer"`, and generation still runs on one thread; that thread
   now fills plain vectors and the main thread builds the `ImageTexture` and `ArrayMesh`.
+- **Hotbar native**: the 537-line GDScript HUD bar (now deleted) was the largest
+  remaining self-contained per-frame script. Its `_process` measured **5.42 us min / 5.45 us
+  median** in the real `Main.tscn` with the real `PlayerController`; the native `Hotbar` reads
+  **1.38 / 1.39 us** in the same scene and call count, a **3.9x** frame-body saving
+  (`probes/probe_hotbar_cost.gd`, 1.37-1.41 us min across three runs). The drawn panel is
+  byte-identical: `probes/probe_hotbar_shot.gd` hashes the fixed 364x44 panel at 1,280x720 and
+  GUI scale 2 at **3182462759** for the script and the native node alike (forty frames, the
+  icon renderer's settling time). `probes/probe_drop_icon.gd` and
+  `probes/probe_drop_swing.gd` pass unchanged, covering the real Q throw, the whole-icon clone,
+  the thrown-empty slot that must not shatter, the spent-stack shatter and the full punch.
+  `Main.tscn` carries `type="Hotbar"`; the properties, probe fields (`_thrown`, `_shards`,
+  `_last_ids`, `_last_counts`, `_slot_pop`, `_name_text`, `_name_time`, `_last_selected`),
+  `_drop_selected`, `_slot_icon_rect`, `_panel_rect`, `_announce_selection` and the
+  `item_swapped` connection are unchanged. The shatter and throw helpers stay the same
+  GDScript RefCounted objects, handed the same pixels, rects and CanvasItem; `BlockIconArt`
+  and `ItemNames` are the same static scripts. The split is `hotbar.cpp` (bindings, frame body,
+  redraw gate, input, drop), `hotbar_draw.cpp` (drawing) and `hotbar_internal.hpp` (shared
+  geometry/clock constants).
 - **Mesh queue optimization**: O(1) mesh-queue removes, bounded lock_keys instead of whole-map
   locks
 - **Off-screen meshing starvation fix**: the dirty mesh queue was one heap ordered

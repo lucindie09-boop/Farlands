@@ -7,6 +7,7 @@
 #include "godot_bindings/cloud_layer.hpp"
 #include "godot_bindings/dropped_items.hpp"
 #include "godot_bindings/goblin.hpp"
+#include "godot_bindings/hotbar.hpp"
 #include "debug/crash_dump.hpp"
 #include "debug/system_stats_binding.hpp"
 #include "godot_bindings/liquid_texture_gen.hpp"
@@ -71,6 +72,7 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::Viewmodel>();
     ClassDB::register_class<::ShaderOverlay>();
     ClassDB::register_class<::CloudLayer>();
+    ClassDB::register_class<::Hotbar>();
     ClassDB::register_class<::NavRouteCache>();
     ClassDB::register_class<::MobSleep>();
 }

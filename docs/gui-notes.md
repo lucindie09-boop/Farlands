@@ -64,9 +64,29 @@ first-person viewmodel - what each one owns and the decisions behind it.
 
 ## Inventory screen, drag and persistence
 
-- **GDScript GUI**: `hotbar.gd` / `inventory.gd` `Control` overlays — E toggles the inventory,
+- **HUD hotbar and GDScript GUI**: `Hotbar` (native, `src/godot_bindings/hotbar*.cpp`) / `inventory.gd` `Control` overlays — E toggles the inventory,
   mouse wheel cycles the hotbar, click-to-hold / drag-drop stack movement, hover/selection
   highlights built by pixel-color-keyed texture recolor (no hand-drawn art)
+- **The hotbar is native now** (`src/godot_bindings/hotbar.cpp`, `hotbar_draw.cpp`,
+  `hotbar_internal.hpp`; `Main.tscn` carries `type="Hotbar"`). Its public surface is the
+  script's: `hotbar_texture`, the probe-facing state fields, `_drop_selected`,
+  `_slot_icon_rect`, `_panel_rect`, `_announce_selection`, and the `item_swapped` connection.
+  The frame body went from **5.42 / 5.45 us** (min/median) to **1.38 / 1.39 us** in the same
+  Main scene and the same `PlayerController`, a **3.9x** frame-body saving; the permanent
+  `probe_hotbar_cost.gd` reads 1.37-1.41 us min across three runs. The drawn panel is
+  byte-identical: `probe_hotbar_shot.gd` hashes the fixed 364x44 panel at **3182462759**, the
+  same value from the script and the native node. `probe_drop_icon.gd` and
+  `probe_drop_swing.gd` pass unchanged, so the real Q path still clones one whole icon, leaves
+  a thrown-empty slot un-shattered, and kicks the full punch; a spend still shatters.
+  The two effects remain the GDScript RefCounted helpers (`ui_shatter.gd`,
+  `ui_icon_throw.gd`) and are handed the same pixels, rects and CanvasItem; `BlockIconArt` and
+  `ItemNames` are still called as the same static scripts. The review kept the script's
+  ordering and early returns (name clock, both effects advancing every frame with no
+  short-circuit, the first look never announcing or popping, the state-swap slot taking the
+  quiet path), its 64-bit arithmetic with float32 storage in `Vector2`/`Rect2` and the pop
+  array, the same ready-time signal timing, and the same rounding in the font sizes and the
+  panel/slot geometry. Forty frames is the icon renderer's settling time, not padding: before
+  it, the same script can draw different icon pixels from run to run.
 - **A dropped stack comes apart too**: Q throws the selected slot's item into the world (Ctrl+Q the
   whole stack). The hotbar writes the slot back one smaller through the C++ inventory and the world
   half is the native `DroppedItems` node (`src/godot_bindings/dropped_items*.cpp`), so the stack emptying is seen by the same spent-stack hook as
@@ -200,7 +220,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   what keeps it the *same* arc at every scale rather than a different one.
   `UIShatter` did not grow it: one effect for destruction, another for
   departure. The one rule between them: a slot whose last unit left by being THROWN does not also
-  shatter (`hotbar.gd`, `_thrown_out`), because the icon that went is already out there falling, and
+  shatter (`Hotbar`, `_thrown_out`), because the icon that went is already out there falling, and
   pixels coming apart on top of it would say the drop was destroyed.
 - **A pickup is the throw's mirror, and it plays in both places the item was and is.** The body is
   handed to the inventory on the frame it is touched (so the flight can never lose it) and then
@@ -209,7 +229,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   `begin_collect`/`advance_collect`, `kCollect*`). It is out of `_items` while it flies, so the
   native solve, the pair pass, the merge pass and the pickup walk never see a body that is no longer
   there — the same rule `_remove` obeys. The receiving slot's icon then plays the **arrival pop**:
-  `hotbar.gd` already compares every slot's id and count each frame (`_needs_redraw`), and a count
+  `Hotbar` already compares every slot's id and count each frame (`_needs_redraw`), and a count
   going UP sets that slot's pop, which swells the icon by 22% about its centre and settles over
   0.18 s. A pickup that lands in the main inventory (full hotbar, existing stack there) has no
   hotbar slot to pop, and that is correct: nothing in the bar changed.
@@ -734,7 +754,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   breaking** (via `get_break_state()["active"]`) and is gated so clicks in a UI (mouse released)
   never swing. **Place animation** (`place()`) fires only on the C++ `block_placed` signal
   (emitted after a block verifiably lands + inventory is consumed), reusing the same swing at
-  75% endpoint strength. The drop is the opposite case: Q **punches** (`hotbar.gd`,
+  75% endpoint strength. The drop is the opposite case: Q **punches** (`Hotbar`,
   `_drop_selected`), so the hand swings full strength as the item leaves it.
 - **Walk bobbing**: vanilla walk-bob style hand/item/block bob driven by accumulated walk
   distance (`_walk_dist*PI*0.6`) with an amplitude envelope (`_bob`) that ramps with horizontal

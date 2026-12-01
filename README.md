@@ -339,8 +339,9 @@ CI (`.github/workflows/build.yml`) runs on every push and pull request:
 - **Build job** — 5-leg matrix: ubuntu plain, ubuntu TSan, ubuntu ASan+UBSan, macos plain,
   windows plain. Tests run on every leg; the benchmark regression check
   (`--check benchmark_baseline.txt`) runs on the non-sanitizer legs.
-- **Fuzz job** — builds and runs 5 libFuzzer harnesses (`fuzz_palette`, `fuzz_chunk_load`,
-  `fuzz_chunk_recovery`, `fuzz_light_propagation`, `fuzz_mesh_builder`) for 60 seconds each on
+- **Fuzz job** — builds and runs 7 libFuzzer harnesses (`fuzz_palette`, `fuzz_chunk_load`,
+  `fuzz_chunk_recovery`, `fuzz_light_propagation`, `fuzz_mesh_builder`, `fuzz_gzip_inflate`,
+  `fuzz_nbt_reader`) for 60 seconds each on
   Linux.
 - **Static-analysis job** — clang-tidy across all of `src/` with `bugprone-*`, `concurrency-*`,
   and `performance-*` checks; findings in project sources fail the job. It runs on Linux, so

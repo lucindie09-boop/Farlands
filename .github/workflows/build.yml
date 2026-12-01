@@ -183,6 +183,14 @@ jobs:
         timeout-minutes: 2
         run: timeout 60s ./bin/fuzz_mesh_builder -seed=12345 || [ $? -eq 124 ]
 
+      - name: Run fuzz_gzip_inflate
+        timeout-minutes: 2
+        run: timeout 60s ./bin/fuzz_gzip_inflate -seed=12345 || [ $? -eq 124 ]
+
+      - name: Run fuzz_nbt_reader
+        timeout-minutes: 2
+        run: timeout 60s ./bin/fuzz_nbt_reader -seed=12345 || [ $? -eq 124 ]
+
   timing-gate:
     runs-on: ubuntu-latest
     steps:

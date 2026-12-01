@@ -1208,7 +1208,8 @@ Every file, with what it owns: [docs/ui.md](docs/ui.md).
   `BlockOutline`
 - `tools/benchmark.cpp` — 5 hot paths + memory, with `--check <baseline>` regression mode
 - `tools/fuzz_*.cpp` — libFuzzer harnesses (`fuzz_palette`, `fuzz_chunk_load`,
-  `fuzz_chunk_recovery`, `fuzz_light_propagation`, `fuzz_mesh_builder`)
+  `fuzz_chunk_recovery`, `fuzz_light_propagation`, `fuzz_mesh_builder`,
+  `fuzz_gzip_inflate`, `fuzz_nbt_reader`)
 - `tools/check_file_sizes.py` — the 500-line guard (`scons sizecheck` + the CI step): fails with
   the offender list, warns at 480
 - `tools/check_portability.py` — the `_WIN32` guard (`scons portability` + the CI step): fails

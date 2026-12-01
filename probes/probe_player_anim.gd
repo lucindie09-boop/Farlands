@@ -259,16 +259,20 @@ func _run() -> void:
 	# too, or the "dummy" breathes at the player while it is being punched.
 	var glb: PackedScene = load("res://assets/models/player.glb")
 	var clone: Node3D = glb.instantiate()
-	var clone_rest: Quaternion = (clone.find_child("arm", true, false) as Node3D).quaternion
+	var clone_rest := {}
+	for part in ["arm", "arm2", "leg", "leg2", "torso", "head"]:
+		clone_rest[part] = (clone.find_child(part, true, false) as Node3D).quaternion
 	clone.set_script(load("res://scripts/player_model.gd"))
 	clone.set("skip_head_look", true)
 	root.add_child(clone)
 	for i in range(30):
 		await process_frame
-	var clone_arm: Node3D = clone.find_child("arm", true, false)
-	_ok("clone: a pose clone is frozen, body included",
-		clone_arm.quaternion.is_equal_approx(clone_rest),
-		"arm %.3f deg off rest" % rad_to_deg(clone_arm.quaternion.angle_to(clone_rest)))
+	var worst := 0.0
+	for part in clone_rest:
+		var node: Node3D = clone.find_child(part, true, false)
+		worst = maxf(worst, node.quaternion.angle_to(clone_rest[part]))
+	_ok("clone: a pose clone is frozen, every body part included",
+		worst < 0.001, "worst %.3f deg off rest" % rad_to_deg(worst))
 	clone.queue_free()
 
 	print("PROBE player animation: %d failure(s)" % _failures)

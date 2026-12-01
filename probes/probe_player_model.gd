@@ -61,14 +61,20 @@ func _run() -> void:
 		"the controller resolved it and reparented it under ModelPivot ('%s')"
 			% (parent.name if parent != null else "no parent"))
 
-	var parts := model.find_children("*", "MeshInstance3D", true, false)
+	# The rig's contract, not "every MeshInstance3D under the model": an empty
+	# HeldItem is a MeshInstance3D with no mesh on purpose, and counting it made
+	# this check fail on a perfectly good body. rig_parts() names the six drawn parts.
+	var parts: Array = model.call("rig_parts")
+	# Before the loop, not inside it: a zero-part regression must still make this
+	# check fail rather than silently skipping it.
+	_check(parts.size() == 6, "the rig exposes its six drawn parts (%d)" % parts.size())
 	var measured := 0
 	var bare := 0
 	var untextured := 0
 	var aabb := AABB()
 	for node in parts:
 		var part := node as MeshInstance3D
-		if part.mesh == null:
+		if part == null or part.mesh == null:
 			bare += 1
 			continue
 		var textured := part.get_surface_override_material(0) != null \

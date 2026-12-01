@@ -519,8 +519,9 @@ first-person viewmodel - what each one owns and the decisions behind it.
   on-track number fix both complaints at once. The value label is deliberately not tinted with
   the page: it sits on the track, which is the house grey in either mode, so it stays white.
 - **The skin preview is a still.** `skin_preview.gd` sets `skip_head_look` on its model, which
-  (see `player_model.gd`) stops both the idle sway and the head tracking in one flag: the window
-  exists to show a texture, so the body stands exactly as it was authored. Escape out of a page
+  (see the native `PlayerModel`) stops both the idle sway and the head tracking in one flag and
+  writes the captured rest pose over the six body parts: the window exists to show a texture, so
+  the body stands exactly as it was authored. Escape out of a page
   follows `_back_page_for`: the Skin and Block Makers return to **Tools** (they are opened from
   there, and it cost two presses to leave), every other page returns to the pause menu, and the
   pause menu itself closes. The Liquid Texture Lab closes the menu when it opens, so `_hide_lab`
@@ -769,13 +770,13 @@ first-person viewmodel - what each one owns and the decisions behind it.
   `global_position`; the math lives in `ViewmodelPose.step_walk_bob`.
 - **Player model**: `player.glb` is a voxel-style model with slim 3-px arms and a tightly-packed
   64×64 skin atlas laid out over pixel-face UV islands (`patch_slim.py` in temp is the source of
-  truth if the glb ever needs re-patching — it must read the pristine file); `player_model.gd`
+  truth if the glb ever needs re-patching — it must read the pristine file); the native `PlayerModel`
   applies the skin texture with nearest filtering (linear/mipmap blends texels across UV
   islands). Node pivots are re-baked onto the true joints (limb tops at y=24/12, head at the
   neck (0,24,1.5) on its center axis, torso center) by `tools/rebake_player_pivots.py` —
   Blockbench's glTF export anchored them at cube bottom-corners and glTF has no pivot field, so
   Godot was swinging every part around the wrong point (see the pivot note under Constraints).
-  **The body runs the world's light, not the engine's**: `player_model.gd` gives it one
+  **The body runs the world's light, not the engine's**: the native `PlayerModel` gives it one
   `ShaderMaterial` of `assets/shaders/body_shader.gdshader` — `unshaded, cull_back` with
   `#define BODY_OPAQUE` over the include the dropped items and the held arm run, because a body is
   opaque boxes and a shader that writes `ALPHA` is a TRANSPARENT material: depth-sorted per goblin,
@@ -789,7 +790,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   and their own sun and fill, and there is no cell under it to read. The K-key pose clone is a
   plain instance in the main viewport, so it is lit like the player's own body
   (`probes/probe_body_light.gd` reads the rendered frame back).
-  **...and it shares the world's sky light**: `player_model.gd` feeds the body through
+  **...and it shares the world's sky light**: the native `PlayerModel` feeds the body through
   `apply_item_lighting`, so it gets the same `sky_light_warmth` as the terrain and dropped
   items — white at every hour, since the sunrise/sunset ground tint was removed.
   `ChunkManager.get_body_sky_warmth` remains as the menu accent's source, but it is the same
@@ -811,8 +812,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   loaded by path — with a warning naming the node and the two ext_resources to restore.
   `probes/probe_player_model.gd` exits non-zero when the body is missing or broken. The scene's own
   empty `AnimationPlayer` node was not carried back on the 24 Nov restore, because
-  `player_model.gd` now builds the player it plays its clips on (`Clips`), so a scene node would be
-  a second, unused one
+  the native `PlayerModel` behind the `player_model.gd` wrapper now builds the player it plays its
+  clips on (`Clips`), so a scene node would be a second, unused one
 - **A native static method the analyzer says is missing is the EDITOR's DLL, not the code.**
   `Static function "is_item_tool()" not found in base "GDScriptNativeClass"` is not a mistake in
   `src/godot_bindings/block_textures.cpp`: the method is bound there, the game builds and runs, and
@@ -825,8 +826,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   printed in `nav_trace`'s own header; on 27 Nov the editor's was two days older than the
   template_debug one, and that was the whole bug
 - **The body plays two poses and a rest: `Idle.anim` standing, `Run.anim` walking, blended onto a
-  still pose with the idle added over the result.** `player_model.gd` builds its own
-  `AnimationPlayer` (named `Clips`, the animations' host, never played) and an `AnimationTree`
+  still pose with the idle added over the result.** The native `PlayerModel` (owned by
+  `player_model.gd`) builds its own `AnimationPlayer` (named `Clips`, the animations' host, never played) and an `AnimationTree`
   (named `ClipsTree`) that actually turns the parts. **...and one number is the whole walk**, which is vanilla's rule
   and the reason its slow walk is a walk rather than a shuffle: it measures the horizontal
   distance the body covered in a tick, eases it 40% of the way toward that figure each tick, and
@@ -884,8 +885,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   that a track could not do -- the rest pose is a CLIP of its own rather than an absence (a blend
   holds nothing for a part neither side names, so the legs would keep their last stride pose
   instead of settling out of it), and the run's cadence is an `AnimationNodeTimeScale`, since an
-  `AnimationTree` has no `speed_scale`. `skip_head_look` deactivates the tree, so a frozen clone
-  neither walks nor breathes. Every figure above is Minecraft 1.8's own, restated as behaviour
+  `AnimationTree` has no `speed_scale`. `skip_head_look` deactivates the tree and writes the captured rest pose over the six
+  body parts, so a frozen clone neither walks, breathes, nor keeps a stride pose. Every figure above is Minecraft 1.8's own, restated as behaviour
   and measured against this body's clips; nothing here was taken from its code.
   Both are re-homed onto this rig's part names at load by
   `scripts/clip_retarget.gd` (the clip files call the second arm and leg `arm_001`/`leg_001`; this
@@ -918,7 +919,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   keeps no position or scale tracks at all (the glb's own accessors: `rotation` spread 0.30 on each
   limb, `translation`/`scale` spread 0.0). The merge keeps, per `(path, track type)`, the track with
   the most keys. `player_model.gd` plays it while the body walks, with `Idle.anim` standing.
-- **Minecraft-style head look**: `player_model.gd::_track_head_look()` points the head at the
+- **Minecraft-style head look**: the body's `_track_head_look()` points the head at the
   player's LOOK, not the camera — it rebuilds the aim basis from the controller's world
   quaternion + pitch (pitch read back out of `get_aim_direction()` in the controller frame) and
   unwinds the head's parent transform so it composes with the model flip, body-yaw lag, and
@@ -926,7 +927,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   spun the head a full turn (the bug). Pose clones and previews without a controller in their
   ancestor chain resolve the scene's live `Player` node; only scenes with no controller at all
   fall back to following the viewport camera
-- **The third-person hand holds the selected block**: `player_model.gd::_init_held_item()`
+- **The third-person hand holds the selected block**: the body's `_init_held_item()`
   parents a `MeshInstance3D` to the rig's `arm` — the -X side, which is the right hand because
   this body faces +Z — so the walk's swing, the idle's hang and the body's yaw carry it with no
   code of its own, and the F5 cycle shows it in both third-person views and hides it with the
@@ -997,8 +998,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   which is vanilla's order too. It is event-driven rather than a per-frame write, so nothing
   compounds with the tree stopped, and the mixer's cache is cleared so the half lands in the
   frame the item does. Measured by
-  `probes/probe_held_pose.gd`: the pivot takes the arm's seat with the arm centred and its
-  rotation untouched, the run clip still reaches it at vanilla's 1.000 rad empty-handed, the shoulder is
+  `probes/probe_held_pose.gd`: the pivot takes the arm's seat in the chest's frame with the arm
+  centred and its rotation untouched, the run clip still reaches it at vanilla's 1.000 rad empty-handed, the shoulder is
   -18 degrees while holding and 0 empty-handed, the item's own position turns exactly 18
   degrees FORWARD about the shoulder (this rig faces +Z with the arm hanging -Y, so the
   screenshot-free proof of the sign is that z rises), with the body animating again the

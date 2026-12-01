@@ -128,8 +128,8 @@ func _run() -> void:
 		print("PROBE FAIL: player.glb has no 'arm'")
 		quit(1)
 		return
-	var seat: Vector3 = bare_arm.position
 	var rest: Quaternion = bare_arm.quaternion
+	var bare_seat: Vector3 = bare_arm.position
 	bare.free()
 
 	var host := Stub.new()
@@ -146,9 +146,11 @@ func _run() -> void:
 
 	var pivot := body.find_child("HeldArmPivot", true, false) as Node3D
 	var arm := body.find_child("arm", true, false) as Node3D
+	var chest := body.find_child("ChestTwist", true, false) as Node3D
+	var swing := body.find_child("SwingPivot", true, false) as Node3D
 	var item := body.get("_held_item") as MeshInstance3D
-	if pivot == null or arm == null:
-		print("PROBE FAIL: the body has no shoulder pivot / arm to measure")
+	if pivot == null or arm == null or chest == null or swing == null:
+		print("PROBE FAIL: the body has no chest pivot / shoulder pivot / arm to measure")
 		quit(1)
 		return
 	if item == null:
@@ -157,11 +159,15 @@ func _run() -> void:
 		return
 
 	_ok("arm: the pivot is in, and the arm hangs from it",
-		pivot.get_parent() == body and arm.get_parent() == pivot,
+		chest != null and swing != null and pivot.get_parent() == chest
+			and arm.get_parent() == swing and swing.get_parent() == pivot,
 		"pivot under '%s', arm under '%s'" % [pivot.get_parent().name, arm.get_parent().name])
+	# The chest pivot is the arm's parent now, so the seat is stated in that parent's
+	# space: the bare glb arm is in the model's space, which is the chest's rest frame.
+	var want_seat: Vector3 = chest.global_transform.affine_inverse() * bare_seat
 	_ok("arm: the pivot took the arm's own seat",
-		pivot.position.is_equal_approx(seat),
-		"pivot %s against the model's arm %s" % [pivot.position, seat])
+		pivot.position.is_equal_approx(want_seat),
+		"pivot %s against the model's arm in the chest frame %s" % [pivot.position, want_seat])
 	_ok("arm: centred on the joint, its own rotation untouched",
 		arm.position.is_equal_approx(Vector3.ZERO) and arm.quaternion.is_equal_approx(rest),
 		"position %s, %.3f deg off the model's rest"
@@ -279,7 +285,7 @@ func _run() -> void:
 		pivot_high = maxf(pivot_high, _pitch_deg(pivot))
 	_ok("held: the turn sits OVER the tree's own pose",
 		off_high - off_low > 0.2 and absf(pivot_high - pivot_low) < 0.001
-			and absf(pivot_high + FORWARD_DEGREES) < 0.01 and arm.get_parent() == pivot,
+			and absf(pivot_high + FORWARD_DEGREES) < 0.01 and arm.get_parent() == swing,
 		"arm %.2f to %.2f deg off rest, shoulder %.3f to %.3f deg"
 			% [off_low, off_high, pivot_low, pivot_high])
 

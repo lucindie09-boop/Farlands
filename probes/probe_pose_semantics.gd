@@ -18,6 +18,9 @@ extends SceneTree
 ## Prints on stderr as well as stdout, so a hang still shows how far it got. What it settled is
 ## recorded in `docs/mob-plan.md` item 7.
 
+## A batched goblin deliberately drops its tree and clip player after the native pose
+## pass installs, so the batch's no-frame control arm is used here: it keeps the
+## ordinary rig and tree while leaving the native pose implementation untouched.
 const MODEL_SCRIPT := "res://scripts/goblin_model.gd"
 const MODEL_PATH := "res://assets/models/Goblin.obj"
 const BLEND := "parameters/blend/blend_amount"
@@ -57,6 +60,7 @@ func _angle(a: Quaternion, b: Quaternion) -> float:
 
 
 func _run() -> void:
+	OS.set_environment("FARLANDS_BATCH_FRAME", "0")
 	_step("boot")
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	var scene: PackedScene = load("res://Main.tscn")
@@ -110,6 +114,7 @@ func _run() -> void:
 	# where it is FURTHEST from the rest pose: there the candidate rules disagree most.
 	var worst_total := -1.0
 	var blended := {}
+	var failures := 0
 	for sample in 28:
 		var candidate := {}
 		var total := 0.0
@@ -127,6 +132,9 @@ func _run() -> void:
 		% [idle.length, run.length, float(tree.get(BLEND)), float(tree.get(ADD))])
 	print("PROBE pose: sampled the idle over %.1f s, the deciding frame is %.2f deg off rest"
 		% [idle.length, rad_to_deg(worst_total)])
+	if worst_total < deg_to_rad(0.5):
+		printerr("PROBE FAIL: the idle never moved the sampled parts")
+		failures += 1
 
 	# Candidate rules, each a function of the idle clip's own value at one time.
 	var rules := {
@@ -137,6 +145,8 @@ func _run() -> void:
 		"(idle * rest^-1) * rest (left delta)": func(r: Quaternion, i: Quaternion) -> Quaternion:
 			return (i * r.inverse()) * r,
 	}
+	var winning_total := 1e9
+	var winning_rule := ""
 	for rule_name in rules:
 		var rule: Callable = rules[rule_name]
 		# ONE clip time has to explain every part at once: the idle's clock is shared, so a rule
@@ -157,6 +167,9 @@ func _run() -> void:
 				best_total = total
 				best_at = at
 		print("PROBE rule %-42s total %.3f deg at t=%.2f s" % [rule_name, rad_to_deg(best_total), best_at])
+		if best_total < winning_total:
+			winning_total = best_total
+			winning_rule = rule_name
 	# And the idle's own keys, to say whether a clip value is a delta or an absolute pose.
 	for part in PARTS:
 		var track := _rotation_track(idle, part)
@@ -165,5 +178,11 @@ func _run() -> void:
 		print("PROBE idle key %-6s t=0 %s  t=1.0 %s  rest %s"
 			% [part, str(idle.rotation_track_interpolate(track, 0.0)),
 				str(idle.rotation_track_interpolate(track, 1.0)), str(rest_q.get(part))])
-	print("PROBE pose: degrees are the best match over the idle's whole cycle, per part")
-	quit(0)
+	# The tree's output has to be explained by at least one of the candidate readings of
+	# `AnimationNodeAdd2`; this is the assertion behind the note in `docs/mob-plan.md`.
+	print("PROBE pose: best rule '%s' fits at %.3f deg" % [winning_rule, rad_to_deg(winning_total)])
+	if winning_total > deg_to_rad(0.05):
+		printerr("PROBE FAIL: no candidate rule explains the tree's output")
+		failures += 1
+	print("PROBE pose semantics: %d failure(s)" % failures)
+	quit(1 if failures > 0 else 0)

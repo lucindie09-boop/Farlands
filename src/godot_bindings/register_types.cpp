@@ -20,6 +20,7 @@
 #include "godot_bindings/mobs.hpp"
 #include "godot_bindings/nav_route_cache.hpp"
 #include "godot_bindings/player_controller.hpp"
+#include "godot_bindings/player_model.hpp"
 #include "godot_bindings/shader_overlay.hpp"
 #include "godot_bindings/skin_pixels.hpp"
 #include "godot_bindings/viewmodel_meshes.hpp"
@@ -56,6 +57,7 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
 
     ClassDB::register_class<VoxelEngine::ChunkManager>();
     ClassDB::register_class<::PlayerController>();
+    ClassDB::register_class<::PlayerModel>();
     ClassDB::register_class<::BlockTextures>();
     ClassDB::register_class<::BlockOutlineBuilder>();
     ClassDB::register_class<::BlockOutline>();

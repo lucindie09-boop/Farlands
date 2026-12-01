@@ -56,6 +56,12 @@ func _hand_local(model: Node3D, arm: MeshInstance3D) -> Vector3:
 
 
 func _run() -> void:
+	# This probe inspects the rig's NODES and MESHES. The native batch deliberately drops
+	# the tree and frees the part nodes/meshes, so FARLANDS_BATCH_FRAME=0 skips the batch
+	# entirely: the body keeps the ordinary tree the inspection walks. The part/mesh
+	# controls would be redundant under the frame control; the draw/session probes are
+	# where the batch itself is exercised.
+	OS.set_environment("FARLANDS_BATCH_FRAME", "0")
 	# The tool asks the CURRENT SCENE for its ChunkManager and Player, and the goblin
 	# asks for /root/Main/ChunkManager by the same absolute path the C++ side uses, so
 	# this stand-in world is named what the real one is. This is all of it the entity
@@ -125,16 +131,25 @@ func _run() -> void:
 		_fail("model offset %s, expected %s" % [model.position, BODY_OFFSET])
 
 	# The obj's eleven surfaces split into the six parts it was authored as, each hung
-	# from its own joint -- the rig the player's own clips turn (goblin_model.gd). By
-	# SEARCH rather than by path: `_init_held_arm` hangs the main arm under HeldArmPivot
-	# so an item pose can turn it, so `arm` is no longer the model's own child.
+	# from its own joint -- the rig the player's own clips turn (goblin_model.gd). Read
+	# through the inherited rig_parts() contract rather than by searching for names here,
+	# so this probe fails if the goblin's contract drifts from the player's.
+	var expected := ["arm", "arm2", "head", "leg", "leg2", "torso"]
 	var parts := {}
-	for part in ["arm", "arm2", "leg", "leg2", "torso", "head"]:
-		var mi := model.find_child(part, true, false) as MeshInstance3D
+	var actual := []
+	for node in model.call("rig_parts"):
+		var mi := node as MeshInstance3D
+		if mi == null:
+			continue
+		actual.append(String(mi.name))
+		parts[String(mi.name)] = mi
+	actual.sort()
+	if actual != expected:
+		_fail("rig_parts() is %s, expected %s" % [str(actual), str(expected)])
+	for part in expected:
+		var mi := parts.get(part) as MeshInstance3D
 		if mi == null or mi.mesh == null:
 			_fail("the goblin's rig has no `%s` part" % part)
-			continue
-		parts[part] = mi
 	if parts.size() != 6:
 		_fail("the rig has %d of 6 parts" % parts.size())
 

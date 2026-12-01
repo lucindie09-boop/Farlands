@@ -87,7 +87,7 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (189 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (197 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -221,8 +221,10 @@ Full notes: [docs/light.md](docs/light.md).
   and
   `assets/animations/Run.anim` walking, both blended onto a still `rest` clip with the idle
   added
-  over the result. `player_model.gd` builds its own `AnimationPlayer` (`Clips`, the animations'
-  host, never played) and an `AnimationTree` (`ClipsTree`) that turns the parts. **One number is
+  over the result. The native `PlayerModel` (`src/godot_bindings/player_model*.cpp`, owned by the
+  `player_model.gd` wrapper that stays the scene's script) builds its own `AnimationPlayer`
+  (`Clips`, the animations' host, never played) and an `AnimationTree` (`ClipsTree`) that turns
+  the parts. **One number is
   the walk**, the one number Minecraft derives it from (the distance covered in a tick × 4,
   capped at 1 and eased 40% a tick):
   it is the `Blend2(rest, run)` weight (so half of it swings the legs half as far -- 40.1
@@ -252,7 +254,11 @@ Full notes: [docs/light.md](docs/light.md).
   layering is the only way two clips can share a limb; a track cannot, and a blend tree output
   feeds exactly one input, which is why the rest pose is a clip of its own rather than an
   absence
-  (a blend holds nothing for a part neither side names). `skip_head_look` deactivates the tree.
+  (a blend holds nothing for a part neither side names). `skip_head_look` deactivates the tree and
+  writes the captured rest pose over the six body parts (`_apply_rest_pose`), so a pose clone is
+  a still rather than a body paused on the mixer's last key; the script's own hand and swing
+  pivots are left where they were last written. That rest write is a deliberate REPAIR, not a
+  literal port: the old script only deactivated the tree and could freeze a clone mid-stride.
   Both are re-homed onto the rig's part names at
   load by `scripts/clip_retarget.gd` and forced to loop. `Run.anim` is a run cycle separated out
   of

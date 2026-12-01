@@ -93,7 +93,10 @@ public:
     // This is what is left of `player_model._process` once the AnimationTree has gone: the walk
     // amount is the distance a tick times four, capped and eased; it is the blend weight AND the
     // run clip's cadence (`run_time += delta * swing * rate`), while the idle keeps its own clock.
-    // Both clocks live here, per slot, because nothing but this pass reads them. The cell light is
+    // Both clocks live here, per slot, because nothing but this pass reads them. A batched
+    // body's `_run_time`/`_idle_time` fields are therefore not authoritative: they exist for
+    // the manual `pose_crowd` path and for a caller that seeds them, not as a readback of
+    // this frame. The cell light is
     // the OTHER half of the same story: `get_light_at` takes the chunk map's locks, so it is read
     // on a cell crossing or every quarter second (`chunks`, the ChunkManager node), eased over
     // `LIGHT_EASE_TIME` and snapped within half an 8-bit step, then written into the six part

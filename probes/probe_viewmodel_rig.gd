@@ -142,11 +142,38 @@ func _run() -> void:
 		if absf(out_uvs[i].y - (52.0 / 64.0 - src_uvs[i].y)) > 1e-5 \
 				or absf(out_uvs[i].x - src_uvs[i].x) > 1e-5:
 			sides_ok = false
+	# ... and the top and bottom faces exchange UVs: a top vertex wears the UV of the
+	# bottom vertex at the same XZ, and the other way round (the script's last-wins map).
+	var src_verts: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
+	var top_to_bottom := {}
+	var bottom_to_top := {}
+	for i in src_uvs.size():
+		var key := Vector2(snappedf(src_verts[i].x, 0.0001), snappedf(src_verts[i].z, 0.0001))
+		if src_normals[i].y > 0.5:
+			top_to_bottom[key] = src_uvs[i]
+		elif src_normals[i].y < -0.5:
+			bottom_to_top[key] = src_uvs[i]
+	var swapped := 0
+	var swap_ok := true
+	for i in src_uvs.size():
+		var key := Vector2(snappedf(src_verts[i].x, 0.0001), snappedf(src_verts[i].z, 0.0001))
+		var want_uv: Variant = null
+		if src_normals[i].y > 0.5:
+			want_uv = bottom_to_top.get(key)
+		elif src_normals[i].y < -0.5:
+			want_uv = top_to_bottom.get(key)
+		if want_uv == null:
+			continue
+		swapped += 1
+		if out_uvs[i].distance_to(want_uv) > 1e-5:
+			swap_ok = false
 	bare.queue_free()
 	_ok("arm: the sleeve's side UVs are inverted, the glb's mesh untouched",
 		sides > 0 and sides_ok and src_mesh != arm_mesh.mesh,
 		"%d side vertex/vertices, mirrored %s, mesh replaced %s"
 			% [sides, sides_ok, src_mesh != arm_mesh.mesh])
+	_ok("arm: the top and bottom faces' UVs are exchanged",
+		swapped > 0 and swap_ok, "%d face vertex/vertices, exchanged %s" % [swapped, swap_ok])
 
 	# --- the item's seat -------------------------------------------------------
 	var swing: Node3D = hand.get_node_or_null("SwingPivot") as Node3D

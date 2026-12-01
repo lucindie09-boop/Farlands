@@ -63,7 +63,7 @@ GDScript is the remaining long-file problem: the C++ side is now capped at 500 l
 (`scons sizecheck`, CI-gated), while `settings_menu.gd` is **4,394** lines and
 `liquid_texture_lab.gd`, `inventory.gd`, `chat.gd` and `crafting_table_menu.gd` are each near or
 past 900. The first-person hand has been ported end to end since this list was written
-(`Viewmodel`, 1,214 lines of GDScript to native; 18.9 -> 11.0-12.2 us a step, 1.6-1.7x), so
+(`Viewmodel`, 1,214 lines of GDScript to native; 18.9 -> 10.4-11.8 us a step, 1.6-1.8x), so
 the hand is off this list; the body's scripted frames and the small UI scripts (hotbar, cloud
 layer) are what remain. Moving more of it into C++ for interaction performance is the old item; the cheaper
 half is to give the guard a GDScript root so a 4,000-line script at least has to be split

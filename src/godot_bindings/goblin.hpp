@@ -24,7 +24,7 @@
 // 3,556 lines of GDScript on the main thread, about 10 us a body a physics frame -- 4.5 of it the
 // 20 Hz decision layer -- and a hundred of them is ~1.8 ms of the frame. Nothing about the design
 // changed in the move: the movement is still `MobBody`/`PlayerSim` (the same call the player's own
-// node makes), the crowd's push and the sleep policy are still `scripts/mob_crowd.gd`'s, the model
+// node makes), the crowd's push and sleep policy are the native `MobCrowd`'s, the model
 // is still `scripts/goblin_model.gd`, the route is still the engine's own ground planner on a
 // worker, and the loot is the native `DroppedItems` node.
 //

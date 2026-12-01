@@ -12,10 +12,6 @@
 
 using namespace godot;
 
-namespace {
-const Vector3 kBodySize(0.6f, 1.8f, 0.6f);
-}
-
 void MobCrowd::push_tick(int64_t tick) {
     (void)tick;
     // Cheapest first: a crowd of a hundred has a hundred of these calls a tick and ninety-nine are
@@ -55,9 +51,12 @@ void MobCrowd::solve() {
     const bool has_player = who != nullptr && who->has_method("push");
     if (has_player) positions.push_back(who->get_global_position());
 
+    // Function-local, not a namespace/class-scope godot-cpp value: the static would run its
+    // constructor at DLL load, before the extension interface exists.
+    const Vector3 body_size(0.6f, 1.8f, 0.6f);
     PackedVector3Array sizes;
     sizes.resize(positions.size());
-    for (int64_t i = 0; i < sizes.size(); ++i) sizes[i] = kBodySize;
+    for (int64_t i = 0; i < sizes.size(); ++i) sizes[i] = body_size;
 
     const PackedVector3Array deltas = Bodies::push_pairs(positions, sizes);
     if (deltas.size() != positions.size()) return;

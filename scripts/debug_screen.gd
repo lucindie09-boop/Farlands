@@ -182,7 +182,7 @@ var _batch: Node = null
 # The crowd's frame cost, diffed off the batch's own clock the way the CPU row is diffed off the
 # controller's: two readings and the frames between them.
 var _crowd_line := "  Mob draw:     -"
-## The crowd node, for the sleep policy's own count (`mob_crowd.gd`'s `asleep_count`).
+## The crowd node, for the sleep policy's own count (`MobCrowd.asleep_count`).
 var _mob_crowd: Node = null
 var _crowd_total_us := 0
 ## The two halves of the crowd's frame, diffed the same way as the total: the pose call and the

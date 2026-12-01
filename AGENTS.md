@@ -87,7 +87,7 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (187 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (189 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -648,6 +648,22 @@ Full notes: [docs/testing.md](docs/testing.md).
   nearest four, push) and `mob_lights.hpp`. Two script costs are gone: `has_method` is skipped for
   a native `Goblin` (the methods are bound), and the four results are shifted in fixed arrays
   rather than through three `Packed*::insert` engine calls per candidate.
+- **Mob crowd native**: the 489-line crowd node (now deleted) solved every registered body's
+  mutual push on a 20 Hz physics frame, ranked the awake cutoff, polled the player's look and
+  dropped items once for the whole crowd, handed out eight wake slots a frame and dispatched the
+  native `MobSleep` policy. The native `MobCrowd` keeps the class name, `register`/`unregister`,
+  `push_tick`/`poll_tick`, the `note_*` calls, `take_wake_slot`, the property names and the
+  signal timing. On 97 goblins in the same settled world the paired tier probe read script
+  **5.8 us** a frame and **1,519 us/s** in the solve against native **1.7-1.9 us** and **441-476 us/s**
+  (**3.0-3.4x**), with `sleep_us_frame` **1.5 -> 0.9-1.0 us**; `physics_ms` is **0.60-0.67**, within
+  noise, at the same
+  20 Hz cadence and asleep counts. `probes/probe_mob_crowd.gd` pins the exact 10-body solve
+  against `Bodies.push_pairs`, the parked-body skip, unregister, the wake budget and the shared
+  poll; `probe_goblin_swarm -- --support` passes on both arms (97/97 recorded; native spawns 87/87 and
+  70/70), and
+  `probe_mob_push` passes. `Main.tscn` carries `type="MobCrowd"`. The split is `mob_crowd.cpp`
+  (bindings, lifecycle, registration, sleep dispatch, poll), `mob_crowd_solve.cpp` (push/solve)
+  and `mob_crowd.hpp`.
 - **Mesh queue optimization**: O(1) mesh-queue removes, bounded lock_keys instead of whole-map
   locks
 - **Off-screen meshing starvation fix**: the dirty mesh queue was one heap ordered

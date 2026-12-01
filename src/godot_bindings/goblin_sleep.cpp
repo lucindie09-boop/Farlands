@@ -14,8 +14,8 @@ using namespace goblin_cfg;
 
 // The sleep path, body by body.
 //
-// The policy itself is `src/engine/sleep_policy.cpp`, run for the whole crowd by
-// `scripts/mob_crowd.gd` over `MobSleep`, and a parked body has its physics turned off -- so on the
+// The policy itself is `src/engine/sleep_policy.cpp`, run for the whole crowd by the native
+// `MobCrowd` over `MobSleep`, and a parked body has its physics turned off -- so on the
 // native path `_frame_body` never runs for one. What is here is the script's own copy of that
 // policy, kept for the arms that compare the two (`MobCrowd.native_sleep` off), plus the two
 // callbacks the native pass dispatches a park and a wake through. The numbers and their order are

@@ -3,12 +3,12 @@ extends SceneTree
 ##
 ## The held item, arm, swing, bob, equip and world-light push run every frame in
 ## first person, and this is the instrument that says so: it calls the node's own
-## per-frame step in a tight loop -- the script's `_process`, the native node's
-## `step`, which is the same code `_process` runs -- and prints the best and median
-## microseconds a call over 2,000 calls x 5 rounds.
+## per-frame step in a tight loop -- the native node's `step`, which is the code its
+## `_process` calls -- and prints the best and median microseconds a call over
+## 2,000 calls x 5 rounds.
 ##
 ## Recorded in docs/gui-notes.md: 18.9 us min / 19.1 us median before the port,
-## 10.4-11.8 us min across twelve runs after it (the same scene and call count; the
+## 10.2-11.8 us min across fifteen runs after it (the same scene and call count; the
 ## spread is stated in the notes rather than the best run). Run:
 ##
 ##   probes/run_probe.sh probes/probe_viewmodel_cost.gd

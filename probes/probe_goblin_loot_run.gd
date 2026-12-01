@@ -579,7 +579,7 @@ func _run() -> void:
 
 	# --- 6b. a TORCH is picked up in the free OFFHAND -----------------------------
 	# The offhand is where a goblin's torch lives (the roll in `_enter_tree`), and a torch held
-	# there lights the world the same way one it spawned with does (`scripts/mob_lights.gd` reads
+	# there lights the world the same way one it spawned with does (`MobLights` reads
 	# both hands). A goblin that already carries one keeps the next one in its main hand, which is
 	# what "a torch is a tool" says with no free offhand to put it in.
 	body.set("main_hand_item", 0)

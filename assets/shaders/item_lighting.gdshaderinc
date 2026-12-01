@@ -70,7 +70,7 @@ uniform float player_light_radius = 8.0;
 uniform float player_light_intensity = 0.0;
 uniform vec3 player_light_color = vec3(1.0);
 
-// Moving entity lights -- a goblin's offhand torch, gathered by scripts/mob_lights.gd
+// Moving entity lights -- a goblin's offhand torch, gathered by the native MobLights node
 // and resolved by ChunkManager::set_entity_lights. Same packing and the same falloff
 // as the terrain's (assets/shaders/voxel_shader.gdshader): the level is in the colour,
 // so the distance term is all this needs. The cap is written in four places -- the two

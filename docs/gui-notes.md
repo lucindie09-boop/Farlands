@@ -1153,7 +1153,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   item's box against the limb's). It is deliberately NOT
   `_held_item`: that holder is the player's hotbar hand and asks its host for
   `get_selected_hotbar_slot`, which no mob has. `get_main_hand_global_position` mirrors the
-  offhand's, and `scripts/mob_lights.gd` reads both hands' pairs, so a torch in either — or one
+  offhand's, and the native `MobLights` gather reads both hands' pairs, so a torch in either — or one
   in each — lights the world. `_main_hand_filled` is what the pose follows, and it is true for
   either body's holder, so an emptied hand is the only thing that puts the arm back down.
 - **The inspect pose** (`inspect_pose` / `set_inspect_pose(on, pitch)`): the one place a pose is

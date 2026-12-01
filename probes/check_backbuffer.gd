@@ -1,5 +1,5 @@
 extends SceneTree
-## Does this engine build have the node and the two modes shader_overlay.gd now
+## Does this engine build have the node and the two modes the native ShaderOverlay now
 ## names? A three-line question with a three-line answer, headless, no window and
 ## no scene - the point is only that the names are real.
 ##

@@ -663,12 +663,25 @@ the `HUD/ShaderOverlay` node -- `Main.tscn` carries `type="ShaderOverlay"`. Meas
 `probes/probe_shader_overlay_cost.gd`, same scene and call count (2,000 calls x 5 rounds, headless,
 the real registry's 10 effects / 6 pass layers): the script's step was **8.53 us min / 8.65 us
 median** with the stack off and **11.71 / 11.75 us** with CRT, Phosphor and Camera Jitter on; the
-native node reads **1.52-1.53 / 1.53-1.56 us** off and **3.26-3.34 / 3.29-3.38 us** on across three
-runs, **5.6x** and **3.5x** on the min. `probes/probe_shader_overlay.gd` holds the registry, the six
+native node reads **1.42-1.53 / 1.48-1.56 us** off and **3.16-3.38 / 3.23-3.38 us** on across five
+runs, **5.6-6.0x** and **3.5-3.7x** on the min. `probes/probe_shader_overlay.gd` holds the registry, the six
 pass rects and their copies, the history pairs and their priming/swap, the material switches and
 the camera write/restore; `probes/probe_shader_overlay_pixels.gd` reads a fixed 320x180 card back
 through the `invert` pass and hashes the same bytes as the script did (off 3829449955, on
-1643565604).
+1643565604). The vertex effects' engine hand-off is `probes/probe_bend_cull.gd`'s: after the
+port it reports 0 failures, 2,966,912 primitives with the culling compensation on against
+1,231,318 off, and D back to 1,231,318 when the effect is switched off again, so the native
+walk still finds the engine and hands it every knob.
+
+The side-by-side review, field by field: registry and layer order are the JSON's own order (an
+`Array` and an insertion-ordered vector, never a hash); every number is 64-bit as GDScript's
+`float` is (`double` here, with config floats read through `float()` exactly as before); the
+frame body is one `_process(delta)` per frame with the same delta; the vertex push is still
+deferred to the end of the idle frame from the same three places (`_ready`, `set_enabled`,
+`set_value`); and every early return is kept - an unknown id in `set_enabled`/`set_value`, an
+empty or undeclared key in `push`, a shader or material that fails to load, a history that is
+off or priming, a null camera (its write stays on the layer until a camera exists), and a zero
+motion or strength (the restore still runs).
 
 ### Phosphor Trail
 

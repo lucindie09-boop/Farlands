@@ -5,6 +5,8 @@
 
 #include "godot_bindings/shader_overlay.hpp"
 
+#include "godot_bindings/shader_overlay_internal.hpp"
+
 #include <godot_cpp/classes/color_rect.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/texture_rect.hpp>
@@ -16,7 +18,6 @@ using namespace godot;
 
 namespace {
 
-constexpr const char* kPreviousFrameUniform = "previous_frame";
 constexpr int kWorldPassZ = -1;
 constexpr int kScreenPassZ = 0;
 
@@ -84,7 +85,7 @@ bool ShaderOverlay::build_pass(const Dictionary& definition, const String& kind,
     return true;
 }
 
-bool ShaderOverlay::build_history(const String& id, HistoryState& history) {
+void ShaderOverlay::build_history(const String& id, HistoryState& history) {
     const char* suffixes[2] = {"A", "B"};
     SubViewport* views[2] = {nullptr, nullptr};
     for (int i = 0; i < 2; ++i) {
@@ -109,21 +110,19 @@ bool ShaderOverlay::build_history(const String& id, HistoryState& history) {
     history.writing = 0;
     history.priming = 0;
     history.active = true;
-    return true;
 }
 
-bool ShaderOverlay::build_camera_effect(LayerState& layer) {
+void ShaderOverlay::build_camera_effect(LayerState& layer) {
     // No rect, no shader, no materials: the switch and the params are plain state the
     // driver reads. One key list for every camera effect, because the builder is
     // shared and the driver picks by id which keys are its own.
     layer.uniforms["camera_jitter_strength"] = true;
     layer.uniforms["camera_jitter_rate"] = true;
     layer.enable_key = String();
-    return true;
 }
 
 bool ShaderOverlay::build_material_effect(const Dictionary& definition,
-                                          const String& kind, LayerState& layer) {
+                                          LayerState& layer) {
     const String id = definition.get("id", String());
     Dictionary uniforms;
     const Array paths = definition.get("materials", Array());
@@ -162,6 +161,5 @@ bool ShaderOverlay::build_material_effect(const Dictionary& definition,
     }
     layer.uniforms = uniforms;
     layer.enable_key = enable_key;
-    layer.kind = kind;
     return true;
 }

@@ -35,7 +35,6 @@ const std::unordered_map<std::string, std::vector<std::string>>& engine_knobs() 
         {"bend", {"world_bend", "world_bend_radius", "world_bend_rise"}},
         {"horizon", {"world_horizon_radius"}},
     };
-    static const std::vector<std::string> none;
     return knobs;
 }
 
@@ -116,12 +115,12 @@ bool ShaderOverlay::is_enabled(const String& id) const {
 }
 
 void ShaderOverlay::set_enabled(const String& id, bool enabled) {
-    const LayerState* found = layer_for(id);
+    LayerState* found = layer_for(id);
     if (found == nullptr) {
         return;
     }
     enabled_[id] = enabled;
-    LayerState& layer = layers_[layer_index_[id.utf8().get_data()]];
+    LayerState& layer = *found;
     if (layer.rect != nullptr) {
         layer.rect->set_visible(enabled);
         if (layer.history.active) {
@@ -203,15 +202,23 @@ void ShaderOverlay::build_layer(const Dictionary& definition) {
         UtilityFunctions::push_error("shaders.json: an effect has no id");
         return;
     }
+    if (layer_index_.find(id.utf8().get_data()) != layer_index_.end()) {
+        // The script's id -> layer Dictionary kept the newest layer and left the
+        // older nodes alive, so a duplicate id was two live stacks and one switch.
+        // One id owns one layer here, and the registry is data that can be edited.
+        UtilityFunctions::push_error(String("shaders.json: duplicate id ") + id);
+        return;
+    }
     const String kind = definition.get("kind", String("screen"));
     LayerState layer;
     layer.id = id;
     layer.kind = kind;
     bool built = false;
     if (kind == "vertex" || kind == "texture") {
-        built = build_material_effect(definition, kind, layer);
+        built = build_material_effect(definition, layer);
     } else if (kind == "camera") {
-        built = build_camera_effect(layer);
+        build_camera_effect(layer);
+        built = true;
     } else {
         built = build_pass(definition, kind, id, layer);
     }

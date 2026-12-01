@@ -271,6 +271,26 @@ func _run() -> void:
 			% [priming, one_on, behind])
 	_ok("history: switching off stops both", stopped)
 
+	# A resize is a signal, not a per-frame walk: the overlay's own size, every
+	# pass's frame_size and both history viewports (and the Frame inside them)
+	# follow the visible rect.
+	var port := _overlay.get_viewport() as SubViewport
+	port.size = Vector2i(800, 600)
+	for i in 2:
+		await process_frame
+	var grown := Vector2(800, 600)
+	var crt_now := _find_child(_overlay, "crt") as ColorRect
+	var crt_material := crt_now.material as ShaderMaterial
+	var a_now := _find_child(_overlay, "phosphorHistoryA") as SubViewport
+	var b_now := _find_child(_overlay, "phosphorHistoryB") as SubViewport
+	var frame_now := a_now.get_node_or_null("Frame") as TextureRect
+	var frame_grown: bool = _overlay.size == grown and crt_material.get_shader_parameter("frame_size") == grown
+	var history_grown: bool = a_now.size == Vector2i(800, 600) and b_now.size == Vector2i(800, 600) and frame_now.size == grown
+	_ok("frame_size: a resize reaches the passes and both history viewports",
+		frame_grown and history_grown, "overlay %s, pass %s, history %s"
+			% [_overlay.size, crt_material.get_shader_parameter("frame_size"),
+				history_grown])
+
 	# Nothing is left on.
 	var left: Array = []
 	for id in _ids:

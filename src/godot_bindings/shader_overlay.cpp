@@ -162,9 +162,10 @@ void ShaderOverlay::set_value(const String& id, const String& key, const Variant
     if (!values_.has(id)) {
         return;
     }
+    // The Dictionary is shared: this mutates the stored one, there is no copy to
+    // assign back.
     Dictionary values = values_[id];
     values[key] = value;
-    values_[id] = values;
     if (LayerState* layer = layer_for(id)) {
         push(*layer, key, value);
     }
@@ -189,6 +190,10 @@ void ShaderOverlay::load_definitions() {
         return;
     }
     const Variant data = json->get_data();
+    // Written unconditionally, as the script's `... if ... else []` was: a malformed
+    // root leaves empty arrays rather than whatever a second load found before.
+    definitions_ = Array();
+    kinds_ = Array();
     if (data.get_type() == Variant::DICTIONARY) {
         const Dictionary dictionary = data;
         definitions_ = dictionary.get("shaders", Array());
@@ -342,7 +347,7 @@ void ShaderOverlay::push_vertex_effects() {
         Array args;
         args.push_back(bool(enabled_.get(id, false)));
         for (const std::string& knob : knobs_for(id)) {
-            args.push_back(float(values.get(String(knob.c_str()), 0.0)));
+            args.push_back(double(values.get(String(knob.c_str()), 0.0)));
         }
         world->callv(method, args);
     }

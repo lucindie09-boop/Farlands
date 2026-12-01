@@ -102,6 +102,14 @@ func _identity() -> void:
 		print("PROBE cloud layer=%d threshold=%.6f %s" % [index, threshold, str(got)])
 	layer.free()
 
+## Every layer's tint, because the base material being right would hide a broken
+## upper material.
+func _check_tints(nodes: Array, expected: Color, state: String) -> void:
+	for index in nodes.size():
+		var material := (nodes[index] as MeshInstance3D).material_override as ShaderMaterial
+		var tint: Color = material.get_shader_parameter("cloud_color") if material else Color()
+		_check(tint.is_equal_approx(expected), "%s tint layer %d %s" % [state, index, tint])
+
 func _frame_body() -> void:
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(320, 180)
@@ -198,6 +206,7 @@ func _frame_body() -> void:
 		"base material has no texture")
 	var color := material.get_shader_parameter("cloud_color") as Color
 	_check(color.is_equal_approx(Color(1.0, 1.0, 1.0, 1.0)), "day tint %s" % color)
+	_check_tints(nodes, Color(1.0, 1.0, 1.0, 1.0), "day")
 
 	# A horizon sun is half way between the night and day elevations; a disabled
 	# cycle reports day even with that sun.
@@ -205,10 +214,12 @@ func _frame_body() -> void:
 	layer.call("step", 0.0)
 	color = material.get_shader_parameter("cloud_color") as Color
 	_check(color.is_equal_approx(Color(0.5, 0.5, 0.5, 1.0)), "horizon tint %s" % color)
+	_check_tints(nodes, Color(0.5, 0.5, 0.5, 1.0), "horizon")
 	sun.day_night_cycle_enabled = false
 	layer.call("step", 0.0)
 	color = material.get_shader_parameter("cloud_color") as Color
 	_check(color.is_equal_approx(Color(1.0, 1.0, 1.0, 1.0)), "disabled tint %s" % color)
+	_check_tints(nodes, Color(1.0, 1.0, 1.0, 1.0), "disabled")
 
 	layer.set_cloud_layers(2)
 	_check(layer.get_cloud_layers() == 2, "set_cloud_layers %d" % layer.get_cloud_layers())
@@ -221,6 +232,12 @@ func _frame_body() -> void:
 	layer.set_cloud_layers(3)
 	layer.set_cloud_layer_spacing(256.0)
 	_check(upper_b.visible, "third layer did not return")
+	layer.set_cloud_layers(0)
+	for index in nodes.size():
+		_check(not (nodes[index] as MeshInstance3D).visible, "layer %d visible at 0" % index)
+	layer.set_cloud_layers(3)
+	for index in nodes.size():
+		_check((nodes[index] as MeshInstance3D).visible, "layer %d hidden at 3" % index)
 
 	viewport.queue_free()
 	await process_frame

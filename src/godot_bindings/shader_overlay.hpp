@@ -16,6 +16,7 @@
 #include <godot_cpp/variant/vector2.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -78,6 +79,12 @@ public:
     // parameter or switch the shader does not have is not pushed at it. The camera
     // driver's state lives here too: what it last wrote (`applied`), the held jitter
     // step (`offset`) and that step's clock.
+    //
+    // The child pointers are owned by this node (they are created in the builders and
+    // never handed out); freeing one independently would leave this struct dangling,
+    // which is the ownership rule `cached_node.hpp` exists for elsewhere. They are
+    // kept as pointers because a pass reads its rect and copy every frame and they
+    // cannot outlive their owner in normal use.
     struct LayerState {
         godot::String id;
         godot::String kind;
@@ -97,10 +104,9 @@ private:
     void build_layer(const godot::Dictionary& definition);
     bool build_pass(const godot::Dictionary& definition, const godot::String& kind,
                     const godot::String& id, LayerState& layer);
-    bool build_history(const godot::String& id, HistoryState& history);
-    bool build_camera_effect(LayerState& layer);
-    bool build_material_effect(const godot::Dictionary& definition,
-                               const godot::String& kind, LayerState& layer);
+    void build_history(const godot::String& id, HistoryState& history);
+    void build_camera_effect(LayerState& layer);
+    bool build_material_effect(const godot::Dictionary& definition, LayerState& layer);
     godot::Dictionary uniform_names(const godot::Ref<godot::Shader>& shader) const;
 
     LayerState* layer_for(const godot::String& id);

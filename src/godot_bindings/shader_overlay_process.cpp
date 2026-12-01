@@ -4,6 +4,8 @@
 
 #include "godot_bindings/shader_overlay.hpp"
 
+#include "godot_bindings/shader_overlay_internal.hpp"
+
 #include <godot_cpp/classes/camera3d.hpp>
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/image_texture.hpp>
@@ -18,7 +20,6 @@ using namespace godot;
 
 namespace {
 
-constexpr const char* kPreviousFrameUniform = "previous_frame";
 constexpr const char* kStrengthKey = "camera_jitter_strength";
 constexpr const char* kRateKey = "camera_jitter_rate";
 constexpr double kDefaultStrength = 0.02;
@@ -104,7 +105,13 @@ void ShaderOverlay::resize_history(HistoryState& history, const Vector2& frame) 
 }
 
 void ShaderOverlay::push_frame_size() {
-    const Vector2 frame = get_viewport()->get_visible_rect().size;
+    Viewport* viewport = get_viewport();
+    if (viewport == nullptr) {
+        // Connected to `size_changed`, which can outlive tree membership; the script
+        // only errored here, a native dereference would crash.
+        return;
+    }
+    const Vector2 frame = viewport->get_visible_rect().size;
     // A pass is a full-rect child of this node, so a node without a size is a stack of
     // passes without one; the anchors are top-left on purpose, so this assignment is
     // the one that decides the frame.
@@ -118,7 +125,8 @@ void ShaderOverlay::push_frame_size() {
 }
 
 void ShaderOverlay::process_camera_effect(LayerState& layer, double delta) {
-    Camera3D* camera = get_viewport()->get_camera_3d();
+    Viewport* viewport = get_viewport();
+    Camera3D* camera = viewport != nullptr ? viewport->get_camera_3d() : nullptr;
     if (camera == nullptr) {
         camera_restore(layer);
         return;
@@ -170,7 +178,8 @@ void ShaderOverlay::camera_restore(LayerState& layer) {
     if (layer.applied == Vector2()) {
         return;
     }
-    Camera3D* camera = get_viewport()->get_camera_3d();
+    Viewport* viewport = get_viewport();
+    Camera3D* camera = viewport != nullptr ? viewport->get_camera_3d() : nullptr;
     if (camera == nullptr) {
         return;
     }

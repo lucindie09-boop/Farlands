@@ -414,7 +414,7 @@ Full notes: [docs/fluids.md](docs/fluids.md).
 Full notes: [docs/mob-behavior.md](docs/mob-behavior.md).
 
 ### Testing & CI
-- 877 test cases / 413,835 assertions, written with `CHECK`/`CHECK_FALSE` only: this
+- 877 test cases / 413,837 assertions, written with `CHECK`/`CHECK_FALSE` only: this
   build disables exceptions, so `REQUIRE` is a compile error.
 - Move work off the frame before making it cheaper, and prove the move with a total:
   the phases must add up to the frame.

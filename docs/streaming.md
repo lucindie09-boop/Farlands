@@ -2242,8 +2242,9 @@ Two changes in the cloud layer:
 
 Both changes live in the native `CloudLayer` now
 (`src/godot_bindings/cloud_layer.cpp`, `cloud_layer_generation.cpp` and
-`cloud_layer_mesh.cpp`); the same probe reads 171.6-176.0 ms for those stages
-against 579.0 ms with the script.
+`cloud_layer_mesh.cpp`). The real three-layer `_ready` -> attach measured
+1,246-1,252 ms with the script and 117-138 ms native (`probes/probe_cloud_ready.gd`);
+the one-layer stage probe reads 579.0 ms against 171.6-176.0 ms.
 
 After it, two GUI boots: engine 1.02-1.04 s, load 606-622 ms, instantiate
 120-123 ms, **first frame 193-207 ms**, the title on screen at **2.15-2.17 s** of

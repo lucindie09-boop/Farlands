@@ -66,7 +66,7 @@ past 900. The first-person hand has been ported end to end since this list was w
 (`Viewmodel`, 1,214 lines of GDScript to native; 18.9 -> 10.2-11.8 us a step, 1.6-1.9x), and
 the shader-effect stack after it (`ShaderOverlay`, 745 lines; 8.53/11.71 -> 1.48/3.23 us a
 frame off/on), so both are off this list; and the cloud layer after that (`CloudLayer`, 414
-lines; boot 579.0 -> 171.6-176.0 ms, scene step 1.74/1.77 -> 1.25/1.28 us). The body's
+lines; three-layer attach 1,246-1,252 -> 117-138 ms, scene step 1.74/1.77 -> 1.24-1.26 us). The body's
 scripted frames and the small UI scripts (hotbar) are what remain. Moving more of it into C++ for interaction performance is the old item; the cheaper
 half is to give the guard a GDScript root so a 4,000-line script at least has to be split
 deliberately - the menu is already sectioned by `_build_*_sections()` builders, so the split is

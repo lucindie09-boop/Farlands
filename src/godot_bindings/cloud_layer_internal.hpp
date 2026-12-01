@@ -2,7 +2,7 @@
 #define FARLANDS_GODOT_BINDINGS_CLOUD_LAYER_INTERNAL_HPP
 
 // The cloud layer's pure side: the lattice, mask and greedy-mesh arithmetic that must
-// produce the same bytes as scripts/cloud_layer.gd did. No node, no tree and no
+// produce the same bytes as the deleted GDScript original did. No node, no tree and no
 // RenderingServer here -- the generation thread calls only these, and the main thread
 // turns their results into ImageTextures and ArrayMeshes afterwards.
 
@@ -54,9 +54,9 @@ struct GeneratedLayer {
 };
 
 // 512x512 values (the 256x256 tile expanded 2x2), masked by `threshold` into bytes.
-std::vector<float> cloud_values(int seed_value);
+std::vector<float> cloud_values(int64_t seed_value);
 int count_above(const std::vector<float>& values, double threshold);
-double threshold_for_count(const std::vector<float>& values, int target_count);
+double threshold_for_count(const std::vector<float>& values, int64_t target_count);
 std::vector<uint8_t> generate_mask(const std::vector<float>& values, double threshold);
 
 // The greedy top/bottom cover and the four side walls, exactly as the script built

@@ -15,14 +15,17 @@ using namespace CloudLayerDetail;
 
 namespace {
 
-double cell_value(int x, int y, int period, int seed_value) {
+double cell_value(int x, int y, int period, int64_t seed_value) {
     const int wx = ((x % period) + period) % period;
     const int wy = ((y % period) + period) % period;
-    const uint32_t h = HashMapHasherDefault::hash(Vector3i(wx, wy, seed_value));
+    // The script built a Vector3i, whose components are 32-bit: a seed beyond that
+    // range truncated there too.
+    const uint32_t h =
+        HashMapHasherDefault::hash(Vector3i(wx, wy, static_cast<int>(seed_value)));
     return static_cast<double>(h & 0xffff) / 65535.0;
 }
 
-double periodic_noise(double x, double y, int period, int seed_value) {
+double periodic_noise(double x, double y, int period, int64_t seed_value) {
     const int x0 = static_cast<int>(std::floor(x));
     const int y0 = static_cast<int>(std::floor(y));
     double tx = x - static_cast<double>(x0);
@@ -40,7 +43,7 @@ double periodic_noise(double x, double y, int period, int seed_value) {
     return top + (bottom - top) * ty;
 }
 
-double cloud_value(int px, int py, int seed_value) {
+double cloud_value(int px, int py, int64_t seed_value) {
     // Sample a periodic lattice so the texture tiles without a visible seam.
     const double u = static_cast<double>(px) / static_cast<double>(kTextureSize) *
                      static_cast<double>(kBaseLattice);
@@ -63,7 +66,7 @@ double cloud_value(int px, int py, int seed_value) {
 
 }  // namespace
 
-std::vector<float> CloudLayerDetail::cloud_values(int seed_value) {
+std::vector<float> CloudLayerDetail::cloud_values(int64_t seed_value) {
     std::vector<float> tile(static_cast<size_t>(kTextureSize) * kTextureSize);
     for (int y = 0; y < kTextureSize; ++y) {
         for (int x = 0; x < kTextureSize; ++x) {
@@ -95,14 +98,15 @@ int CloudLayerDetail::count_above(const std::vector<float>& values, double thres
 }
 
 double CloudLayerDetail::threshold_for_count(const std::vector<float>& values,
-                                             int target_count) {
+                                             int64_t target_count) {
     if (target_count <= 0) {
         return 2.0;
     }
     std::vector<float> sorted = values;
     std::sort(sorted.begin(), sorted.end());
     const int last = static_cast<int>(sorted.size()) - 1;
-    const int index = std::clamp(static_cast<int>(sorted.size()) - target_count, 0, last);
+    const int index = std::clamp(
+        static_cast<int>(static_cast<int64_t>(sorted.size()) - target_count), 0, last);
     return static_cast<double>(sorted[static_cast<size_t>(index)]);
 }
 

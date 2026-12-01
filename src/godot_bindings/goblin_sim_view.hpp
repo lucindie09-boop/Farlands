@@ -65,7 +65,10 @@ public:
             [x, y, z](MobBody* b) { return b->is_liquid_at(x, y, z); }, "is_liquid_at", x, y, z);
     }
     [[nodiscard]] double get_eye_height() const {
-        return call_sim([](MobBody* b) { return b->get_eye_height(); }, "get_eye_height");
+        // The sim holds these as float, the script as double: widen on the typed path so the two
+        // worlds hand back the same number the script's forwarder used to.
+        return call_sim([](MobBody* b) { return static_cast<double>(b->get_eye_height()); },
+                        "get_eye_height");
     }
     [[nodiscard]] godot::Vector3 body_size() const {
         return call_sim([](MobBody* b) { return b->body_size(); }, "body_size");
@@ -78,11 +81,14 @@ public:
     }
     [[nodiscard]] double mitigate(double amount) const {
         return call_sim(
-            [amount](MobBody* b) { return b->mitigate(static_cast<float>(amount)); }, "mitigate",
-            amount);
+            [amount](MobBody* b) {
+                return static_cast<double>(b->mitigate(static_cast<float>(amount)));
+            },
+            "mitigate", amount);
     }
     [[nodiscard]] double consume_damage() const {
-        return call_sim([](MobBody* b) { return b->consume_damage(); }, "consume_damage");
+        return call_sim([](MobBody* b) { return static_cast<double>(b->consume_damage()); },
+                        "consume_damage");
     }
     void push(const godot::Vector3& velocity) const {
         call_sim([&velocity](MobBody* b) { b->push(velocity); }, "push", velocity);

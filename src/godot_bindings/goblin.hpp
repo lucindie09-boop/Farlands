@@ -465,11 +465,9 @@ private:
     double get_prop_damage() const { return damage_; }
     void set_prop_follow_range(double v) { follow_range_ = v; }
     double get_prop_follow_range() const { return follow_range_; }
-    // The remaining 51 fields, from the script's own list, as `set_state_*`/`get_state_*` pairs that
-    // `_bind_methods` exposes under the `_name` probes write. A GDScript `var _x` was a property, so
-    // `body.set("_wet_target", ...)` has to keep working. Included INSIDE the class on purpose: the
-    // accessors need the private members above, and a separate .cpp would need 102 declarations here
-    // and a second file to keep in step.
+    // The remaining 51 fields, bound under the `_name`s probes write. Included INSIDE the class on
+    // purpose: the accessors need the private members above, and a separate .cpp would need 102
+    // declarations here and a second file to keep in step.
     #include "godot_bindings/goblin_state_fields.hpp"
 };
 

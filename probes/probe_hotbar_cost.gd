@@ -56,16 +56,23 @@ func _run() -> void:
 		print("PROBE hotbar cost FAIL: Player missing")
 		quit(1)
 		return
-	# A no-op step would still be fast. Disable the engine's own _process for one
-	# call, reset the scan marker, and require the call to find the real slot.
+	if not _hotbar.is_processing():
+		print("PROBE hotbar cost FAIL: native _process is not enabled")
+		quit(1)
+		return
+	# A no-op step would still be fast. Change the real selection, disable the
+	# engine's own _process for one call, and require step to observe the new slot.
+	var before := int(player.call("get_selected_hotbar_slot"))
+	var next := (before + 1) % 9
+	player.call("select_hotbar_slot", next)
 	var was_processing := _hotbar.is_processing()
 	_hotbar.set_process(false)
-	_hotbar.set("_last_selected", -1)
 	_hotbar.call("step", 1.0 / 60.0)
-	var scanned := int(_hotbar.get("_last_selected")) == int(player.call("get_selected_hotbar_slot"))
+	var scanned := int(_hotbar.get("_last_selected")) == next
 	_hotbar.set_process(was_processing)
+	player.call("select_hotbar_slot", before)
 	if not scanned:
-		print("PROBE hotbar cost FAIL: step did not scan the selected slot")
+		print("PROBE hotbar cost FAIL: step did not scan the changed selected slot")
 		quit(1)
 		return
 	var times := _measure()

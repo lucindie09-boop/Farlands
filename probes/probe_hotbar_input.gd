@@ -1,11 +1,13 @@
 extends SceneTree
-## The native hotbar's wheel through Godot's real _input dispatch.
+## The native hotbar's input through Godot's real dispatch.
 ##
 ## The drop probes call _drop_selected directly, so they do not prove the bar is
 ## registered for input. This one adds a bare native Hotbar to the root, pushes
-## real InputEventMouseButton wheel events at the Window, and requires the stub
-## player's selection to move and wrap. It also opens each UI guard in turn and
-## requires the wheel to be ignored while it is open.
+## real wheel events at the Window, and requires the stub selection to move and
+## wrap. It then sends real Q, echo-Q and Ctrl+Q key events through a minimal
+## Main/Player/Camera/DroppedItems tree and requires exactly one unit, no unit
+## on the echo, and the whole stack on Ctrl. It also opens each UI guard in turn
+## and requires the event to be ignored while it is open.
 ##
 ## Run: Godot --headless --path <project> --script res://probes/probe_hotbar_input.gd
 
@@ -33,11 +35,18 @@ class PlayerStub:
 	func is_settings_open() -> bool:
 		return settings_open
 
+	var ids := [1, 1, 1, 1, 1, 1, 1, 1, 1]
+	var counts := [0, 0, 0, 0, 0, 0, 0, 0, 0]
+
 	func get_hotbar_slot_block_id(slot: int) -> int:
-		return 1
+		return ids[slot]
 
 	func get_hotbar_slot_count(slot: int) -> int:
-		return 1
+		return counts[slot]
+
+	func set_hotbar_slot(slot: int, block_id: int, count: int) -> void:
+		ids[slot] = block_id
+		counts[slot] = count
 
 
 var _failures := 0
@@ -53,6 +62,17 @@ func _check(name: String, got: int, want: int) -> void:
 		return
 	_failures += 1
 	print("FAIL ", name, ": got ", got, " want ", want)
+
+
+func _q(ctrl: bool, echo := false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = KEY_Q
+	event.physical_keycode = KEY_Q
+	event.pressed = true
+	event.ctrl_pressed = ctrl
+	event.echo = echo
+	Input.parse_input_event(event)
+	await process_frame
 
 
 func _wheel(down: bool) -> void:
@@ -93,6 +113,47 @@ func _run() -> void:
 		await _wheel(true)
 		_check("wheel ignored while " + guard, stub.selected, 2)
 		stub.set(guard, false)
+
+	# --- Q and Ctrl+Q through the same real dispatch ---------------------------
+	# The drop probes call _drop_selected directly; this is the only check that
+	# the drop_item branch, the echo guard and the Ctrl modifier are wired. A
+	# minimal tree means the real Main scene and its Player are never loaded.
+	# Id 1 is stone in data/block_definitions.json; the minimal tree has no
+	# ChunkManager to load the registry.
+	var stone := 1
+	var q_main := Node.new()
+	q_main.name = "Main"
+	root.add_child(q_main)
+	var q_stub := PlayerStub.new()
+	q_stub.name = "Player"
+	q_main.add_child(q_stub)
+	var camera := Camera3D.new()
+	camera.name = "Camera3D"
+	q_main.add_child(camera)
+	camera.current = true
+	var dropped: Node = ClassDB.instantiate("DroppedItems")
+	dropped.name = "DroppedItems"
+	q_main.add_child(dropped)
+	var q_bar: Control = ClassDB.instantiate("Hotbar")
+	q_bar.name = "QProbeHotbar"
+	root.add_child(q_bar)
+	await process_frame
+	q_bar.size = Vector2(1280, 720)
+	q_stub.ids[0] = stone
+	q_stub.counts[0] = 5
+	q_stub.selected = 0
+
+	await _q(false)
+	_check("Q drops one", int(q_stub.counts[0]), 4)
+	await _q(false, true)
+	_check("echo Q drops nothing", int(q_stub.counts[0]), 4)
+	await _q(true)
+	_check("Ctrl+Q drops the stack", int(q_stub.counts[0]), 0)
+	q_stub.counts[0] = 5
+	q_stub.inventory_open = true
+	await _q(false)
+	_check("Q ignored while inventory_open", int(q_stub.counts[0]), 5)
+	q_stub.inventory_open = false
 
 	print("PROBE hotbar input: %s" % ("PASS" if _failures == 0 else "FAIL"))
 	quit(0 if _failures == 0 else 1)

@@ -608,14 +608,14 @@ Full notes: [docs/testing.md](docs/testing.md).
   remaining self-contained per-frame script. Its `_process` measured **5.42 us min / 5.45 us
   median** in the real `Main.tscn` with the real `PlayerController`; the native `Hotbar` reads
   **1.38 / 1.39 us** in the same scene and call count, a **3.9x** frame-body saving
-  (`probes/probe_hotbar_cost.gd`, 1.37-1.41 us min across three runs). The drawn panel is
+  (`probes/probe_hotbar_cost.gd`, 1.26-1.41 us min across runs). The drawn panel is
   byte-identical: `probes/probe_hotbar_shot.gd` hashes the fixed 364x44 panel at 1,280x720 and
   GUI scale 2 at **3182462759** for the script and the native node alike (forty frames, the
   icon renderer's settling time); the held-name band above it is hashed separately at
-  **2606350468** and was identical to the script in a paired render. `probes/probe_hotbar_input.gd`
-  pushes real wheel events through `_input` and checks the wrap plus all three UI guards.
-  `probes/probe_drop_icon.gd` and
-  `probes/probe_drop_swing.gd` pass unchanged, covering the real Q throw, the whole-icon clone,
+  **2606350468**. `probes/probe_hotbar_input.gd` pushes real wheel events and real Q,
+  echo-Q and Ctrl+Q through `_input`; it checks the wrap, the one-unit/whole-stack drop, the
+  echo guard and all three UI guards. `probes/probe_drop_icon.gd` and
+  `probes/probe_drop_swing.gd` call `_drop_selected` directly and cover the whole-icon clone,
   the thrown-empty slot that must not shatter, the spent-stack shatter and the full punch.
   `Main.tscn` carries `type="Hotbar"`; the properties, probe fields (`_thrown`, `_shards`,
   `_last_ids`, `_last_counts`, `_slot_pop`, `_name_text`, `_name_time`, `_last_selected`),

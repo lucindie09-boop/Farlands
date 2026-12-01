@@ -569,8 +569,8 @@ Full notes: [docs/testing.md](docs/testing.md).
   incremental AO tracking removes redundant passes
 - **GDScript performance**: Gate queue_redraw() calls, throttle block outline raycast, skip
   per-frame redraw churn
-- **First-person hand native**: `scripts/viewmodel.gd` (1,214 lines) was the last per-frame
-  GDScript in the normal loop; its step measured **18.9 µs min / 19.1 µs median** and is
+- **First-person hand native**: the 1,214-line GDScript hand (now deleted) was the last
+  per-frame script in the normal loop; its step measured **18.9 µs min / 19.1 µs median** and is
   **11.1 / 11.5 µs** on the native `Viewmodel` (1.7x), same scene and call count
   (`probes/probe_viewmodel_cost.gd`). The node, its `swung` signal, exports, methods and the
   probe-read members are unchanged; `Main.tscn` carries `type="Viewmodel"`

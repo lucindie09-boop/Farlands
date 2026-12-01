@@ -655,9 +655,10 @@ first-person viewmodel - what each one owns and the decisions behind it.
   (`compute_swing_pose`), and held item/block swing transform (`compute_swing_transform`), plus
   `smoothstep_01`. Each is a pure function of its inputs returning pose fields, and the math is
   locked by byte-for-byte tests in `tests/test_viewmodel_math.cpp`.
-- **Phase 2 (the whole node)**: `scripts/viewmodel.gd` is the native `Viewmodel` node now
-  (`src/godot_bindings/viewmodel{.hpp,.cpp}`, with `_arm`, `_item`, `_light` and `_hud` beside
-  them and `viewmodel_internal.hpp` for the shared constants). `Main.tscn` attaches the class
+- **Phase 2 (the whole node)**: the 1,214-line GDScript hand is the native `Viewmodel` node now
+  (`src/godot_bindings/viewmodel.hpp`, `viewmodel.cpp`, `viewmodel_arm.cpp`,
+  `viewmodel_item.cpp`, `viewmodel_light.cpp` and `viewmodel_hud.cpp`, with
+  `viewmodel_internal.hpp` for the shared constants). `Main.tscn` attaches the class
   (`type="Viewmodel"`), and nothing outside the file changed: the same `swung(strength)` signal,
   the same `punch()`/`place()`, the same exported tuning, and the `_`-named members probes read
   (`_swing`, `_swing_place`, `_swing_s`, `_swing_angle`, `_block_id`, `_display_id`,

@@ -5,6 +5,7 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 // The behaviour file, for GDScript: the pair's load, one profile as a
@@ -46,6 +47,11 @@ public:
     // The profile a mob runs, resolved: its binding's, the profile named after
     // it, or an empty Dictionary.
     static godot::Dictionary for_mob(const godot::String& mob);
+    // Every mob `data/mobs.json` describes that the pair gives NO profile at all:
+    // no `behavior` and no profile named after it, so it runs the built-in goblin.
+    // `load` warns for each one, and a probe reads it to prove the warning's branch
+    // was taken rather than trusting a message it cannot capture.
+    static godot::PackedStringArray unprofiled_names();
 
     // The policy's answer for one state: `mode`, `may_target`, `suppressed`,
     // `give_up`, `flee`, `in_reach`, `press`, `wander`, `loot`, `home`,

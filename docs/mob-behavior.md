@@ -88,7 +88,9 @@ from the world (`Goblin::behavior_state`), so the policy never asks a question o
 nothing but a profile name costs one string pair; a mob that states its own changes gets a resolved
 copy of its own, named after itself, so `profile("wolf_pack")` still answers the shared one and
 `for_mob("wolf")` answers the whole thing that body runs. A mob that states no `behavior` at all
-runs the profile named after it, then the built-in set — which is the goblin.
+runs the profile named after it, then the built-in set — which is the goblin. The loader warns,
+naming the body, for every mob that ends on the built-in goblin, because that is the right answer
+for a build with no behaviours file and a forgotten key everywhere else.
 
 The binding is the **mob's**, so it lives in the body's own entry in `data/mobs.json`, beside its
 health and speed; `data/behaviors.json` is the library of profiles and names no mob:

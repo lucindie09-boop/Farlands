@@ -167,7 +167,7 @@ with none.
 
 | Key | Type | Unit | Meaning |
 |---|---|---|---|
-| `behavior` | string or object | — | The profile this body runs, from `data/behaviors.json`: a name, or `{"profile": name, <dotted overrides>}` for this mob's own changes to it. A mob without one runs the profile named after it, then the built-in goblin set |
+| `behavior` | string or object | — | The profile this body runs, from `data/behaviors.json`: a name, or `{"profile": name, <dotted overrides>}` for this mob's own changes to it. A mob without one runs the profile named after it (so `{"deer": {...}}` beside a `deer` profile needs no key at all), then the built-in goblin — and a body left on the built-in goblin while the file describes others is warned about by name at load |
 | `health` | number | half-hearts | 12 is six hearts; must be above zero |
 | `damage` | number | half-hearts | what one of its blows costs |
 | `speed` | number | Minecraft's movement value | per-tick acceleration; `× 9.52` is blocks/s, so 0.30 is 2.86 |

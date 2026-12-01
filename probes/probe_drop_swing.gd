@@ -2,7 +2,7 @@ extends SceneTree
 ## Headless check for what the hand does when an item is thrown out of it: the
 ## viewmodel punches.
 ##
-## Q drops through hotbar.gd (_drop_selected), the real path the key uses: the
+## Q drops through the native Hotbar (_drop_selected), the path the key uses: the
 ## slot is written back one smaller through the C++ inventory, the item is thrown
 ## into the world, and the viewmodel's FULL punch swing is kicked -- the same one
 ## a left click makes, not the weaker place stroke -- because nothing was put down,

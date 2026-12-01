@@ -3,7 +3,7 @@ extends SceneTree
 ## slot's own art clones WHOLE and falls out of the bar with gravity and rotation.
 ##
 ## The effect is scripts/ui_icon_throw.gd, driven from the drop path Q uses
-## (hotbar.gd `_drop_selected`). What this holds to it:
+## (the native Hotbar's `_drop_selected`). What this holds to it:
 ##
 ##   * a drop puts exactly one piece in the air, and that piece is the art the slot
 ##     draws (BlockIconArt.texture) starting from the rect the slot drew it in --

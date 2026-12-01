@@ -201,7 +201,7 @@ private:
     void take_up(int32_t id);
     void inspect_tick(int32_t ticks);
     void decide_loot();
-    void loot_forget(const godot::Vector3& at, double reach);
+    void loot_forget(godot::Vector3 at, double reach = 2.0);
     bool loot_ignored(const godot::Vector3& at);
     godot::Vector3 main_hand_point() const;
     bool is_tool(int32_t id) const;

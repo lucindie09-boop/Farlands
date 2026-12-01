@@ -1201,7 +1201,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   held, so a stray H does nothing) draws every BODY's collision box as unshaded, depth-test-OFF
   wireframe in its own colour: the player's, and each mob's. The box is the SIM's, not the
   model's — the player's `PlayerSim::STANDING_SIZE` 0.6 x 1.8, 0.6 x 1.5 while `is_sneaking()`,
-  mirrored as the fallback, and a mob's own through `goblin.gd::body_size()` (1.4375 for a goblin,
+  mirrored as the fallback, and a mob's own through `goblin.cpp::body_size()` (1.4375 for a goblin,
   from `data/mobs.json` "height": its model's own height) — because that is the box every reach,
   step and shove question is asked of. The punch pick is one of them: `nearest_punch_target`
   reads `body_size()` and falls back to the player's 0.6 x 1.8 for a body that reports none, so

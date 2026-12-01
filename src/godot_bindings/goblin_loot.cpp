@@ -251,7 +251,12 @@ void Goblin::_cancel_loot() {
 
 // Give up on a spot: the errand ends, and that place is left alone for LOOT_IGNORE_TICKS. `reach` is
 // how far from the remembered point another pile still counts as that spot.
-void Goblin::loot_forget(const Vector3& at, double reach) {
+void Goblin::loot_forget(Vector3 at, double reach) {
+    // BY VALUE, and it matters: every caller passes `loot_target_` itself, and `_cancel_loot()`
+    // below sets that member to infinity. A `const Vector3&` would follow it there and remember
+    // the wrong point -- a pile the body could not reach was forgotten at nothing, so the next
+    // scan picked the same pile up again. GDScript's Vector3 is a value; this is the C++ side of
+    // that.
     _cancel_loot();
     loot_ignore_at_ = at;
     loot_ignore_until_ = static_cast<int32_t>(sim_.get_tick_count()) + kLootIgnoreTicks;

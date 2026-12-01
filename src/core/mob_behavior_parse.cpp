@@ -154,8 +154,16 @@ bool parse_behaviors_json(const std::string& text, BehaviorSet& out, std::string
         if (!behavior_detail::validate_profile(profile, where, error)) return false;
         parsed.profiles.push_back(std::move(profile));
     }
-    // The bindings come second, because a binding names a profile above it.
-    if (!behavior_detail::read_mobs_map(root, parsed, error)) return false;
+    // The bindings are the MOB's, so they live in data/mobs.json beside the body
+    // they belong to. A `mobs` map left here is refused rather than ignored: a
+    // silent no-op is a file whose author believes it assigns behaviour.
+    if (root.member("mobs") != nullptr) {
+        if (error != nullptr) {
+            *error = "behaviors.json: \"mobs\" moved to data/mobs.json -- each mob states its "
+                     "own \"behavior\" there";
+        }
+        return false;
+    }
     // Only on success: a file that failed to parse is a mistake to fix, not a
     // reason for every body in the game to lose its behaviour.
     out = std::move(parsed);

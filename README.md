@@ -81,7 +81,7 @@ and a wildcard like `src/mesh/mesh_manager*.cpp` means the family a split produc
 | Block icons | `block_icon_renderer.gd` | Isometric 300x300 icons built from each shape's selection boxes, pre-rendered and cached; `/testicons` |
 | Health, death, chat | `healthbar.gd`, `airbar.gd`, `death_screen.gd`, `chat.gd` | 10 hearts, the breath bubbles, the respawn overlay, autocomplete and the command set |
 | Settings, Skin Maker, Block Maker | `settings_menu.gd` | Render/lighting/crosshair/controls pages, the two in-game editors, the liquid lab and the goblin spawner on the Tools page, one share code per category - [notes](docs/gui-notes.md) |
-| Testing & CI | `tests/`, `tools/`, `.github/workflows/build.yml` | 877 cases / 413,812 assertions, four static gates, the soak and fuzz jobs - [notes](docs/testing.md), [contributing](CONTRIBUTING.md) |
+| Testing & CI | `tests/`, `tools/`, `.github/workflows/build.yml` | 877 cases / 413,829 assertions, four static gates, the soak and fuzz jobs - [notes](docs/testing.md), [contributing](CONTRIBUTING.md) |
 | Shader effects | `ShaderOverlay` (`src/godot_bindings/shader_overlay*.cpp`) + `data/shaders.json` | The effect stack (Hand Drawn, CRT Screen, Phosphor Trail, filters, camera and vertex effects), built from the registry - [rendering](docs/rendering-notes.md) |
 | Liquid texture lab | `liquid_texture_lab.gd`, `liquid_animator.gd` | Generates and animates the water/lava/acid sprites instead of shipping them (Tools → Liquid Texture Lab on the pause menu opens the lab) - [rendering](docs/rendering-notes.md) |
 | Texture packs | `src/render/texture_pack_manager.hpp`, `tools/pack_converter.py` | Per-block texture overrides loaded from `user://packs/` |
@@ -219,7 +219,9 @@ The terrain generation system is data-driven through JSON configuration files:
   rolled by `src/core/loot_table.cpp` (no Godot, so the test binary pins the seed) through
   the `LootTables` binding, and every `item` names an entry in `data/items.json` — a name
   that does not resolve is warned about and skipped rather than leaving a silent nothing
-- **`data/mobs.json`** — What a mob IS, one entry per body name (`goblin`): `health` and
+- **`data/mobs.json`** — What a mob IS, one entry per body name (`goblin`): `behavior` (the profile
+  it runs, from `data/behaviors.json`, or `{"profile": ..., <overrides>}` for its own changes),
+  `health` and
   `damage` in half-hearts, `speed` as Minecraft's movement value, `follow_range`, `alert_box`,
   `step_height` and `safe_fall_distance` in blocks, `anger_window` as a `[min, max]` in ticks,
   `fall_damage_multiplier` as a share of one half-heart a block, `armor` in the same defense
@@ -375,7 +377,7 @@ vocabulary, [docs/debugging.md](docs/debugging.md) for the instruments,
 rejected. [AGENTS.md](AGENTS.md) is the engineering record: the constraints and the notes that
 cut across systems.
 
-The project has **877 test cases / 413,812 assertions** across the 129 `.cpp` files in `tests/`
+The project has **877 test cases / 413,829 assertions** across the 129 `.cpp` files in `tests/`
 (115 declaring cases, plus the doctest entry point and a stub TU), including 27 tests in
 `test_concurrency.cpp` (shard locking, deadlock prevention, PaletteStorage, cross-chunk writers,
 thread-pool work stealing).

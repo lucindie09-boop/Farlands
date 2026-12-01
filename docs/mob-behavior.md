@@ -25,7 +25,7 @@ src/core/mob_behavior.hpp            the axes, the profile, the state, the decis
 src/core/mob_behavior_internal.hpp   the field tables five translation units share
 src/core/mob_behavior_parse.cpp      the document reader
 src/core/mob_behavior_fields.cpp     the one field dispatcher (profile members and dotted overrides)
-src/core/mob_behavior_bindings.cpp   the `mobs` map: which profile a body runs, and its overrides
+src/core/mob_behavior_bindings.cpp   a mob's `behavior`: which profile it runs, read from mobs.json
 src/core/mob_behavior_validate.cpp   the ranges that make a profile a body, and the built-in set
 src/core/mob_behavior_load.cpp       the registries and the all-or-nothing pair load
 src/core/mob_behavior_policy.cpp     `decide`
@@ -85,12 +85,16 @@ from the world (`Goblin::behavior_state`), so the policy never asks a question o
 ## The file
 
 `data/behaviors.json` holds shared **profiles** and the **mobs** that run them. A mob that states
-nothing but a profile name costs one string pair; a mob with `overrides` gets a resolved copy of its
-own, named after itself, so `profile("wolf_pack")` still answers the shared one and
-`for_mob("wolf")` answers the whole thing that body runs. A mob with no entry at all runs the
-profile named after it, then the built-in set — which is the goblin.
+nothing but a profile name costs one string pair; a mob that states its own changes gets a resolved
+copy of its own, named after itself, so `profile("wolf_pack")` still answers the shared one and
+`for_mob("wolf")` answers the whole thing that body runs. A mob that states no `behavior` at all
+runs the profile named after it, then the built-in set — which is the goblin.
+
+The binding is the **mob's**, so it lives in the body's own entry in `data/mobs.json`, beside its
+health and speed; `data/behaviors.json` is the library of profiles and names no mob:
 
 ```json
+// data/behaviors.json -- what a body can do
 {
   "profiles": {
     "wolf_pack": {
@@ -98,10 +102,24 @@ profile named after it, then the built-in set — which is the goblin.
       "feeding": { "hostility_suppressed_by": ["fed", "tamed"], "tame": true },
       "reactions": { "retaliate": true, "flee": { "enabled": true, "health_fraction": 0.2 } }
     }
-  },
-  "mobs": { "wolf": { "behavior": "wolf_pack", "overrides": { "aggro_range": 24 } } }
+  }
+}
+
+// data/mobs.json -- what a body is, and which of them it runs
+{
+  "mobs": {
+    "wolf": { "behavior": { "profile": "wolf_pack", "aggro_range": 24 }, "health": 20 }
+  }
 }
 ```
+
+`{"profile": "wolf_pack"}` with nothing else is the long spelling of `"wolf_pack"`: it binds the
+shared profile rather than making a copy of it.
+
+A `mobs` map left in `behaviors.json` is refused with a message pointing at `mobs.json` rather than
+ignored, because a silent no-op is a file whose author believes it assigns behaviour. A misspelt
+key in a mob's entry (`"behaviour"`) is refused for the same reason: it would otherwise leave the
+body on the built-in goblin and load green.
 
 `disposition` is the only required field. A `_comment` key is ignored wherever it appears. The two
 thresholds are one question with two spellings — half-hearts (`health`) or a share of the body's own
@@ -117,9 +135,11 @@ The field tables are in [data-schemas.md](data-schemas.md#data-behaviorsjson).
 before it commits either:
 
 1. `parse_mobs_json` stages the attributes;
-2. `parse_behaviors_json` stages the profiles, resolves every override and validates every profile;
-3. every `mobs` binding is checked against the *staged* mobs — a behaviour for a body
-   `data/mobs.json` does not describe is a reference to nothing, and only the pair can see it;
+2. `parse_behaviors_json` stages the profiles and validates every one of them;
+3. every mob's `behavior` is resolved against the *staged* profiles — a name the behaviours file
+   does not define is a reference to nothing, and only the pair can see it — and a mob that states
+   its own changes gets a resolved copy. (The mobs document is read twice, once for the attributes and
+   once for the assignments: two readers, two cores, neither needing the other's fields.);
 4. two vector assignments commit both.
 
 Any failure stops before step 4 and leaves the previous configuration exactly as it was — there is no
@@ -129,14 +149,16 @@ crowd. The error names the file, the profile or mob and the field:
 ```
 profile "wolf_pack": "reach" must be above zero
 profile "wolf_pack": reactions: "health" and "health_fraction" are one threshold
-mob "ghost": "nothing" is not a profile this file defines
-mob "ghost": behaviour "nothing" names a mob data/mobs.json does not describe
+mob "ghost": "behavior": "nothing" is not a profile data/behaviors.json defines
+mob "ghost": "behavior" needs a "profile" name
+mob "ghost": "behaviour" is not a mob field
+behaviors.json: "mobs" moved to data/mobs.json -- each mob states its own "behavior" there
 behaviors.json is not JSON: json: duplicate key at offset 41
 ```
 
 `probes/probe_mob_behaviors.gd` feeds the live registry a malformed document, an unresolved profile,
-a bad range, an unknown disposition, a duplicate key and a document with no profiles, and reads the
-goblin's profile back after every one of them.
+a bad range, an unknown disposition, a duplicate key, a document with no profiles, a leftover `mobs`
+map and three bad `behavior` entries, and reads the goblin's profile back after every one of them.
 
 ## Goblin equivalence
 
@@ -197,7 +219,7 @@ subclass and no per-frame dispatch.
   ignores the ground rules, not a movement policy.
 - **Needs.** `hunger` is not an axis yet; `fed` and `tamed` are the two flags a behaviour can read.
   Taming needs an interaction, and hunger needs a clock and a food item.
-- **Spawn rules.** Which profile a body gets is data (`mobs`), but *where* bodies appear is still the
+- **Spawn rules.** Which profile a body gets is data (`mobs.json`'s `behavior`), but *where* bodies appear is still the
   spawn tool's own business.
 
 ## Mixed crowds

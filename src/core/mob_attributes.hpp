@@ -79,6 +79,9 @@ public:
     void commit(std::vector<MobAttributes>&& mobs) noexcept { mobs_ = std::move(mobs); }
 
     [[nodiscard]] size_t mob_count() const noexcept { return mobs_.size(); }
+    // Every mob the file describes: the bindings' resolver walks it to warn for a
+    // body the pair leaves with no behaviour at all, and a probe reads it whole.
+    [[nodiscard]] const std::vector<MobAttributes>& all() const noexcept { return mobs_; }
 
 private:
     std::vector<MobAttributes> mobs_;

@@ -10,9 +10,9 @@
 // The registry, the pair's transaction, and the lookups.
 //
 // The load is all or nothing in the order the two files are read: the mobs'
-// numbers are staged, the behaviours are staged (parsed, resolved and
-// validated), every binding is checked against the mobs that were staged, and
-// only then are both committed. An assignment of two vectors cannot throw, so
+// numbers are staged, the profiles are staged (parsed and validated), every
+// mob's `behavior` is resolved against those profiles, and only then are both
+// committed. An assignment of two vectors cannot throw, so
 // there is no window in which a body sees one file's numbers beside the other
 // file's absence -- which is exactly the half-updated state a load order of
 // commit-as-you-go produces.
@@ -32,8 +32,8 @@ const BehaviorProfile* BehaviorSet::for_mob(const std::string& mob) const noexce
         const BehaviorProfile* found = profile(binding.profile);
         if (found != nullptr) return found;
     }
-    // A mob with no binding runs the profile named after it, which is what makes
-    // `{"profiles": {"deer": {...}}}` a mob without a second map.
+    // A mob whose entry states no `behavior` runs the profile named after it, which
+    // is what makes `{"profiles": {"deer": {...}}}` a body without a binding.
     return profile(mob);
 }
 
@@ -82,22 +82,14 @@ bool load_mob_config(const std::string& mobs_text, const std::string& behaviors_
     BehaviorSet behaviors;
     if (!BehaviorRegistry::get_instance().stage(behaviors_text, behaviors, error)) return false;
 
-    // 3. Every binding names a mob `data/mobs.json` describes. A behaviour for
-    //    a body nobody describes is a reference to nothing, and it is the check
-    //    that only the pair can make.
-    for (const MobBehaviorBinding& binding : behaviors.mobs) {
-        bool found = false;
-        for (const MobAttributes& mob : mobs) {
-            if (mob.name == binding.mob) {
-                found = true;
-                break;
-            }
-        }
-        if (found) continue;
-        if (error != nullptr) {
-            *error = "mob \"" + binding.mob + "\": behaviour \"" + binding.profile +
-                     "\" names a mob data/mobs.json does not describe";
-        }
+    // 3. Stage the bindings, from the MOB's own file: a mob states the profile it
+    //    runs beside the health and speed it runs with. Each one is resolved
+    //    against the profiles staged above, so a name the behaviours file does not
+    //    define is refused here -- the reference only the pair can see. A build
+    //    with no behaviours file keeps the built-in set's own goblin binding, and
+    //    then there are no names of the file's to resolve.
+    if (!behaviors_text.empty() &&
+        !behavior_detail::read_mob_bindings(mobs_text, behaviors, error)) {
         return false;
     }
 

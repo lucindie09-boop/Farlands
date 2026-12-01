@@ -396,9 +396,10 @@ Full notes: [docs/fluids.md](docs/fluids.md).
   branch on a mob's name. It runs in the test binary, in a probe with a stub body and in a body in
   the world, and answers the same thing in all three — which is why the hot path has no per-mob
   if-chain.
-- Loading is a transaction. Both files are staged, every profile validated, every override resolved
-  and every `mobs` binding checked against `data/mobs.json` before either registry is committed. A
-  bad file leaves the last good configuration in force and names the profile or mob and the field.
+- Loading is a transaction. Both files are staged, every profile validated, and every mob's
+  `behavior` — stated in its own entry in `data/mobs.json`, beside its health and speed — resolved
+  against the staged profiles before either registry is committed. A bad file leaves the last good
+  configuration in force and names the profile or mob and the field.
 - Every number defaults to the goblin's own constant in `goblin_config.hpp`, and
   `tests/test_mob_behavior.cpp` holds the two in step: a profile that states only its disposition is
   a wolf-shaped goblin, and a missing `behaviors.json` is still a goblin.
@@ -413,7 +414,7 @@ Full notes: [docs/fluids.md](docs/fluids.md).
 Full notes: [docs/mob-behavior.md](docs/mob-behavior.md).
 
 ### Testing & CI
-- 877 test cases / 413,812 assertions, written with `CHECK`/`CHECK_FALSE` only: this
+- 877 test cases / 413,829 assertions, written with `CHECK`/`CHECK_FALSE` only: this
   build disables exceptions, so `REQUIRE` is a compile error.
 - Move work off the frame before making it cheaper, and prove the move with a total:
   the phases must add up to the frame.

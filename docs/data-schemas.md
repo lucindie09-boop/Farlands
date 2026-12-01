@@ -151,16 +151,23 @@ file and holds every name in it against `data/items.json`.
 ## data/mobs.json
 
 `{"mobs": {...}}`, keyed by **mob name**: a body names its own entry
-(`src/godot_bindings/goblin.cpp::MOB_TYPE` asks for `goblin`). Parsed by
-`src/core/mob_attributes.cpp`, which has no Godot in it so the test binary reads an entry out
-of a string; the file read and the struct → `Dictionary` translation are the `Mobs` binding
-(`load` once at startup, `attributes` per body). `_apply_attributes` in the script fills the
+(`src/godot_bindings/goblin.cpp::MOB_TYPE` asks for `goblin`). Each entry names the behaviour
+profile the body runs (`behavior`, resolved against `data/behaviors.json`) beside the numbers it
+runs with, so a mob is one entry in one file; the pair is loaded as a transaction by
+`MobBehaviors::load`. The attributes are parsed by `src/core/mob_attributes.cpp`, which has no
+Godot in it so the test binary reads an entry out of a string, and that reader refuses a key that
+is neither an attribute nor `behavior` — a misspelt `behavior` is an error, not a body that
+silently runs the built-in profile. `behavior` itself is parsed by
+`src/core/mob_behavior_bindings.cpp` and resolved against `data/behaviors.json`. The file read and
+the struct → `Dictionary` translation are the `Mobs` binding (`load` once at startup, `attributes`
+per body). `_apply_attributes` in the script fills the
 body's own fields from it in `_ready`, and the script's constants of the same names are the
 fallback — so a missing file is a goblin with the numbers it was written against, not a body
 with none.
 
 | Key | Type | Unit | Meaning |
 |---|---|---|---|
+| `behavior` | string or object | — | The profile this body runs, from `data/behaviors.json`: a name, or `{"profile": name, <dotted overrides>}` for this mob's own changes to it. A mob without one runs the profile named after it, then the built-in goblin set |
 | `health` | number | half-hearts | 12 is six hearts; must be above zero |
 | `damage` | number | half-hearts | what one of its blows costs |
 | `speed` | number | Minecraft's movement value | per-tick acceleration; `× 9.52` is blocks/s, so 0.30 is 2.86 |
@@ -351,18 +358,22 @@ A row in `blocks`:
 
 ## data/behaviors.json
 
-**What a mob DOES**, as orthogonal axes rather than one `behavior_type`. Attributes (health,
-damage, speed, the anger window) are `data/mobs.json`; this file is behaviour, and it is read
-together with that one by `MobBehaviors::load` — the pair is a transaction
-([mob-behavior.md](mob-behavior.md#all-or-nothing)). Read by `src/core/mob_behavior*`: the parse is
+**What a mob CAN DO**: a library of profiles, as orthogonal axes rather than one `behavior_type`.
+Which profile a body runs — and that mob's own changes to it — is `data/mobs.json`'s `behavior`,
+beside the body's health and speed, so nothing here names a mob. Attributes (health, damage, speed,
+the anger window) are also `data/mobs.json`'s. The pair is read together by `MobBehaviors::load` as
+a transaction ([mob-behavior.md](mob-behavior.md#all-or-nothing)). Read by `src/core/mob_behavior*`: the parse is
 `mob_behavior_parse.cpp`, the field names are the one dispatcher in `mob_behavior_fields.cpp`, the
 ranges are `mob_behavior_validate.cpp`, and the pair's commit is `mob_behavior_load.cpp`.
 
 | Key | Type | Meaning |
 |---|---|---|
 | `profiles` | object | Name → profile. The only required member of a profile is `disposition`; every other field keeps the goblin's own number |
-| `mobs` | object | Name → a profile name, or `{behavior, overrides}`. A mob with no entry runs the profile named after it, then the built-in (goblin) set |
 | `_comment` | string | Ignored wherever it appears, as in every data file here |
+
+A `mobs` map left in this file is **refused** with a message pointing at `data/mobs.json`, not
+ignored: the names belong in the body's own entry, and a silent no-op would be a file whose author
+believes it assigns behaviour.
 
 A profile:
 
@@ -384,10 +395,12 @@ A profile:
 | `call_radius` | number | Blocks a shout carries; `0` is the body's `alert_box` |
 | `home_radius`, `guard_radius` | number | Required when `territory` names one |
 
-A mob's `overrides` is an object of dotted paths — `reach`, `reactions.flee.health`,
-`feeding.suppressed_by` — read by the same dispatcher as the profile's own members, so a field
-means one thing in both places. A mob with overrides gets a resolved copy named after itself;
-`profile("wolf_pack")` still answers the shared profile.
+A mob's own changes to its profile sit inside that mob's `behavior` object, beside the `profile`
+name, as the same dotted paths — `reach`, `reactions.flee.health`, `feeding.suppressed_by` — read by
+the same dispatcher as the profile's own members, so a field means one thing in both places. There
+is no separate `overrides` key: the old `{"profile": x, "overrides": {...}}` shape is refused. A
+mob that states a change of its own gets a resolved copy named after itself; `profile("wolf_pack")`
+still answers the shared profile.
 
 ## Where the numbers are
 

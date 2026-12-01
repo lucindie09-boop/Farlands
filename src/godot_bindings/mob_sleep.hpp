@@ -12,8 +12,7 @@
 #include <vector>
 
 #include "engine/sleep_policy.hpp"
-
-class MobBody;
+#include "godot_bindings/mob_body.hpp" // Ref<MobBody> member: complete type required.
 
 // The crowd's sleep policy, for GDScript: one object per crowd, one call per physics frame.
 //

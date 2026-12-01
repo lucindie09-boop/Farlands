@@ -8,8 +8,6 @@
 #include <limits>
 #include <vector>
 
-#include "godot_bindings/mob_body.hpp"
-
 using namespace godot;
 using namespace VoxelEngine;
 

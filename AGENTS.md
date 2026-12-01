@@ -581,8 +581,8 @@ Full notes: [docs/testing.md](docs/testing.md).
 - **Shader-effect overlay native**: the 745-line GDScript overlay (now deleted) ran every frame
   in the HUD whether any effect was on or not; its step measured **8.53 us min / 8.65 us median**
   with the stack off and **11.71 / 11.75 us** with CRT, Phosphor and Camera Jitter on. The native
-  `ShaderOverlay` reads **1.42-1.53 / 1.44-1.56 us** off and **3.14-3.38 / 3.20-3.38 us** on in
-  six runs (**5.6-6.0x** and **3.5-3.7x** on the min), same scene and call count
+  `ShaderOverlay` reads **1.41-1.53 / 1.42-1.56 us** off and **3.13-3.38 / 3.16-3.38 us** on in
+  seven runs (**5.6-6.0x** and **3.5-3.7x** on the min), same scene and call count
   (`probes/probe_shader_overlay_cost.gd`); the API, the `HUD/ShaderOverlay` node and the six
   pass layers are unchanged, `Main.tscn` carries `type="ShaderOverlay"`. `probe_shader_overlay.gd`
   holds the registry and every layer kind, and `probe_shader_overlay_pixels.gd` hashes a fixed

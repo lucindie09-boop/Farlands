@@ -663,14 +663,14 @@ the `HUD/ShaderOverlay` node -- `Main.tscn` carries `type="ShaderOverlay"`. Meas
 `probes/probe_shader_overlay_cost.gd`, same scene and call count (2,000 calls x 5 rounds, headless,
 the real registry's 10 effects / 6 pass layers): the script's step was **8.53 us min / 8.65 us
 median** with the stack off and **11.71 / 11.75 us** with CRT, Phosphor and Camera Jitter on; the
-native node reads **1.42-1.53 / 1.44-1.56 us** off and **3.14-3.38 / 3.20-3.38 us** on across six
+native node reads **1.41-1.53 / 1.42-1.56 us** off and **3.13-3.38 / 3.16-3.38 us** on across seven
 runs, **5.6-6.0x** and **3.5-3.7x** on the min. `probes/probe_shader_overlay.gd` holds the registry, the six
 pass rects and their copies, the history pairs and their priming/swap, the material switches and
 the camera write/restore; `probes/probe_shader_overlay_pixels.gd` reads a fixed 320x180 card back
 through the `invert` pass and hashes the same bytes as the script did (off 3829449955, on
 1643565604). The vertex effects' engine hand-off is `probes/probe_bend_cull.gd`'s: after the
-port it reports 0 failures, 2,966,906 primitives with the culling compensation on against
-1,231,318 off, and D back to 1,231,318 when the effect is switched off again, so the native
+port it reports 0 failures, about 2.967M primitives with the culling compensation on (2,966,906
+and 2,966,912 in two runs) against 1,231,318 off, and D back to 1,231,318 when switched off again, so the native
 walk still finds the engine and hands it every knob.
 
 The choice of this file is recorded too: of the four named candidates the goblin, the viewmodel
@@ -678,15 +678,18 @@ and the dropped-items scripts are already native (`src/godot_bindings/goblin.cpp
 `src/godot_bindings/viewmodel.cpp`, `src/godot_bindings/dropped_items.cpp`), and
 `scripts/player_model.gd` (2,378 lines, measured 14.50/16.12 us) is not a one-file port because
 `scripts/goblin_model.gd` extends it, overrides 16 methods, reads 16 base fields, and scenes and
-probes attach the script by path. The largest self-contained per-frame script was this one (745
-lines, 8.53/11.71 us), so it was taken.
+probes attach the script by path; both of its existing probes are red on this tree
+(`probe_player_anim.gd` reports 1 failure in the pose-clone check and `probe_pose_semantics.gd`
+reports the body has no tree/clip player), so its port would start by repairing its own rig. The
+other per-frame scripts measured 5.43/5.61 us (hotbar) and 2.32/2.33 us (cloud layer). The
+largest self-contained per-frame script was this one (745 lines, 8.53/11.71 us), so it was taken.
 
 The side-by-side review, field by field: registry and layer order are the JSON's own order (an
 `Array` and an insertion-ordered vector, never a hash); every scalar is a 64-bit float as GDScript's
 `float` is (`double` here, read with `double()`, not rounded through `float()`; a `Vector2` stores 32-bit components in both), the
 frame body is one `_process(delta)` per frame with the same delta; the vertex push is still
-deferred to the end of the idle frame from the same three places (`_ready`, `set_enabled`,
-`set_value`); and every early return is kept - an unknown id in `set_enabled`/`set_value`, an
+deferred to the end of the idle frame from the same places (`_ready`, `set_value`, and
+`set_enabled` only when the effect has no rect - a material or camera effect, never a pass); and every early return is kept - an unknown id in `set_enabled`/`set_value`, an
 empty or undeclared key in `push`, a shader or material that fails to load, a history that is
 off or priming, a null camera (its write stays on the layer until a camera exists), and a zero
 motion or strength (the restore still runs).

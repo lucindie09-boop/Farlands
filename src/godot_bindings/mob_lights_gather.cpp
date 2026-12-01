@@ -228,6 +228,9 @@ bool MobLights::light_in_frustum_planes(const std::vector<godot::Plane>& planes,
     return true;
 }
 
+// The fallback hand contract for a host that is not a native Goblin: the
+// published field first, then the getter, then 0. Goblin's fast path is the
+// helper above; this is the same contract one engine call at a time.
 int32_t MobLights::hand_id(godot::Node3D* node, const godot::StringName& field,
                            const godot::StringName& getter) const {
     if (node == nullptr) {
@@ -257,6 +260,5 @@ void MobLights::send(const godot::PackedVector3Array& positions,
     }
     const int64_t started = Time::get_singleton()->get_ticks_usec();
     manager->call(set_entity_lights(), positions, ids);
-    ++push_count_;
     push_usec_ += Time::get_singleton()->get_ticks_usec() - started;
 }

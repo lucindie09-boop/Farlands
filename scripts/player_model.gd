@@ -1800,7 +1800,7 @@ func _push_batch_hands() -> void:
 
 
 ## Where the DRAWN offhand item is, in world space -- a torch's light is at the torch, not
-## at the body's feet, so it moves with the arm's swing. `scripts/mob_lights.gd` reads it.
+## at the body's feet, so it moves with the arm's swing. the native `MobLights` gather reads it.
 func get_offhand_global_position() -> Vector3:
 	if _offhand.is_empty():
 		return global_position
@@ -1904,7 +1904,7 @@ func _init_main_hand(arm: MeshInstance3D) -> void:
 
 
 ## Where the DRAWN main-hand item is, in world space -- a goblin's inspection looks at it and
-## `scripts/mob_lights.gd` lights the world from it. A hand with nothing drawn in it answers
+## the native `MobLights` gather lights the world from it. A hand with nothing drawn in it answers
 ## the body's own origin, the offhand's rule.
 func get_main_hand_global_position() -> Vector3:
 	if _main_hand_item.is_empty():

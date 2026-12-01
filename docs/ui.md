@@ -77,7 +77,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   interpolation and `_turn` — summed over the render frames between two readings
   (`0.038 ms (0.4 us x 100 bodies)`); a parked body leaves it once the turn it parked in has
   settled, and it does not care where the camera points. `Mob lights` is the torch gather
-  (`mob_lights.gd`), also per render frame: the gather walks the ~25 torch-carriers a 10 Hz rescan
+  (native `MobLights`, `src/godot_bindings/mob_lights_gather.cpp`), also per render frame: the gather walks the ~25 torch-carriers a 10 Hz rescan
   found, tests each on its body against the camera's frustum, and the push
   (`set_entity_lights`, which rebuilds two padded arrays and writes eight uniforms across the
   terrain and water materials) is clocked separately. The fraction counts LIGHTS, not goblins —
@@ -655,7 +655,7 @@ being resampled by a different fraction at each scale.
   left), seated with the main hand's own grip maths mirrored for a body facing the other way,
   and it hangs at the side on that arm's walk swing rather than taking the main hand's raised
   pose ([gui-notes.md](gui-notes.md)). It also **lights** the ground, water, items and bodies
-  around it: a second small set of shader lights gathered by `scripts/mob_lights.gd`
+  around it: a second small set of shader lights gathered by the native `MobLights`
   ([rendering-notes.md](rendering-notes.md)). **Every death drops it** — a fist, a fall and a
   cactus alike — beside the loot table's own roll, because what the body was holding is not a
   chance (`src/godot_bindings/goblin.cpp::die`). Every number in this section

@@ -255,7 +255,7 @@ n=0 row:
 (`body_batch.write_parts`, the part order resolved once at register) instead of six named
 lookups — and that one call has since moved out of the bodies altogether (the last paragraph
 here); a hand's id is read as the body's own field instead of `has_method` + `call` per hand
-per frame; `scripts/mob_lights.gd` keeps the group list and rebuilds it on `node_added`/
+per frame; `MobLights` (native) keeps the group list and rebuilds it on `node_added`/
 `node_removed` instead of walking the group, allocating a Dictionary per light and sorting every
 frame; and a standing body no longer rewrites the tree's two parameters every frame. The
 instance uniform on a batched body's hidden nodes **stays**: `probe_goblin_drawcalls.gd` reads a
@@ -1293,9 +1293,9 @@ pays two `Time.get_ticks_usec` reads, a `get_process_frames` and the `note_proce
 number does not include (~0.2 us a body per read). A profiling-off reading is the only one to quote
 for a total.
 
-### 34. The lights row, and where it actually was - measured, camera-on-crowd readings pending
+### 34. The lights row, and where it actually was - measured
 
-With the render clock in place the next biggest unattributed row was `mob_lights.gd`'s gather, and it
+With the render clock in place the next biggest unattributed row was the light gather (now the native `MobLights`), and it
 took four attempts to get it down. Every step below is an F3 `Lights time` reading at a hundred
 bodies in the live game, in this order:
 
@@ -1353,6 +1353,21 @@ What the sky view does still hide is elsewhere, and is unmeasured:
 - **A push that fires.** `push 0.000` means the nearest four lights did not change in the window. It
   is bounded by the throttle rather than measured -- a 50 us push at 120 Hz averages about 0.01 ms a
   render frame at 582 fps -- but no window has yet had awake torch-carriers inside the top four.
+
+**Native port (2026-12-01).** The gather is now `MobLights`, split between
+`src/godot_bindings/mob_lights.cpp` (bindings, ready, the 120 Hz gate) and
+`src/godot_bindings/mob_lights_gather.cpp` (the carrier cache, frustum test, nearest four and
+push). A paired probe on 100 goblins with exactly 25 torch carriers measured the GDScript gather at
+**74.97-78.41 us** and its `_process` at **65.68-70.18 us**; native `MobLights` reads **24.81-24.84 us** and
+**32.00-32.46 us**, **3.0-3.2x** and **2.0-2.2x**, with the same camera and bodies. An earlier run that did not
+clear the spawn's random offhand roll had 49 carriers and gave the same ratio (118.30 / 97.85 vs
+39.10 / 46.41, 3.0x / 2.1x). A 600-step paired run covers the initial set, a new main-hand carrier,
+a carrier freed between rescans, the emptied set (one empty push, then no push) and the restored
+set; every `_last_positions`, `_last_ids`, `frustum_pass`, `frustum_seen` and `_pushed` value
+matched. `probes/probe_mob_lights.gd` keeps the checks and prices the native node on the same
+crowd. The port also removed two per-carrier costs the script paid: `has_method` is skipped for a
+native `Goblin` (the methods are bound), and the nearest four are shifted in fixed arrays instead
+of through three `Packed*::insert` engine calls per candidate light.
 - **`Process time` is not affected at all.** `_process` runs for every drawn body whatever the camera
   sees, so its 0.041 ms does not depend on where the camera points.
 - **`Crowd time` is expected not to be.** `crowd_frame` and `draw_crowd` cull nothing; only the GPU

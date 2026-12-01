@@ -11,6 +11,7 @@
 #include "debug/crash_dump.hpp"
 #include "debug/system_stats_binding.hpp"
 #include "godot_bindings/liquid_texture_gen.hpp"
+#include "godot_bindings/mob_lights.hpp"
 #include "godot_bindings/loot_tables.hpp"
 #include "godot_bindings/mob_body.hpp"
 #include "godot_bindings/bodies.hpp"
@@ -73,6 +74,7 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::ShaderOverlay>();
     ClassDB::register_class<::CloudLayer>();
     ClassDB::register_class<::Hotbar>();
+    ClassDB::register_class<::MobLights>();
     ClassDB::register_class<::NavRouteCache>();
     ClassDB::register_class<::MobSleep>();
 }

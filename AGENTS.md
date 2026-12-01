@@ -87,7 +87,7 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (185 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (187 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -625,6 +625,26 @@ Full notes: [docs/testing.md](docs/testing.md).
   and `ItemNames` are the same static scripts. The split is `hotbar.cpp` (bindings, frame body,
   redraw gate, input, drop), `hotbar_draw.cpp` (drawing) and `hotbar_internal.hpp` (shared
   geometry/clock constants).
+- **Mob lights native**: the 344-line torch gather script (now deleted) walked
+  the carrier list, tested a nine-block sphere against the camera frustum and handed the nearest
+  four DRAWN hand positions to `ChunkManager.set_entity_lights`. On 100 goblins with exactly 25
+  torch carriers (the spawn roll cleared so the count is fixed) a paired probe measured the
+  GDScript gather at **74.97-78.41 us** and its `_process` at **65.68-70.18 us**; native
+  `MobLights` reads **24.81-24.84 us** and **32.00-32.46 us**, **3.0-3.2x** and **2.0-2.2x**,
+  same camera and bodies. With 49 carriers (the probe's random offhand roll left in) the same pair
+  read 118.30 / 97.85 us script and 39.10 / 46.41 us native, so the ratio survives the carrier
+  count. A 600-step paired run covered
+  the initial set, a late main-hand carrier, a carrier freed between rescans, the empty set (one
+  empty push then no push) and the restored set; `_last_positions`, `_last_ids`, `frustum_pass`,
+  `frustum_seen` and `_pushed` matched at every step. `probes/probe_mob_lights.gd` keeps the
+  checks and prices the native node. `Main.tscn` carries `type="MobLights"`; the properties
+  (`process_usec`, `process_frames`, `push_usec`, `frustum_pass`, `frustum_seen`, `_last_positions`,
+  `_last_ids`, `_pushed`) and the `_process_lights`/`_rebuild_bodies`/`_refresh_carriers`/
+  `_light_in_frustum`/`_hand_id`/`_remember`/`_send` methods are unchanged. The split is
+  `mob_lights.cpp` (bindings, ready, 120 Hz gate), `mob_lights_gather.cpp` (carrier cache, frustum,
+  nearest four, push) and `mob_lights.hpp`. Two script costs are gone: `has_method` is skipped for
+  a native `Goblin` (the methods are bound), and the four results are shifted in fixed arrays
+  rather than through three `Packed*::insert` engine calls per candidate.
 - **Mesh queue optimization**: O(1) mesh-queue removes, bounded lock_keys instead of whole-map
   locks
 - **Off-screen meshing starvation fix**: the dirty mesh queue was one heap ordered

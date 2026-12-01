@@ -20,7 +20,6 @@
 [ext_resource type="Script" uid="uid://s02lq0mwsy4m" path="res://scripts/block_break_particles.gd" id="23_breakchips"]
 [ext_resource type="Script" uid="uid://bkh0fnhk5jxms" path="res://scripts/hurt_overlay.gd" id="24_hurtoverlay"]
 [ext_resource type="Script" uid="uid://bfal6306sghuy" path="res://scripts/debug_screen.gd" id="26_debugscreen"]
-[ext_resource type="Script" path="res://scripts/mob_lights.gd" id="27_moblights"]
 
 [sub_resource type="Environment" id="Environment_uu6xs"]
 background_mode = 2
@@ -224,8 +223,7 @@ environment = SubResource("Environment_uu6xs")
 
 [node name="DroppedItems" type="DroppedItems" parent="." unique_id=318602555]
 
-[node name="MobLights" type="Node3D" parent="." unique_id=99876541]
-script = ExtResource("27_moblights")
+[node name="MobLights" type="MobLights" parent="." unique_id=99876541]
 
 [node name="MobCrowd" type="Node" parent="." unique_id=99876542]
 script = ExtResource("28_mobcrowd")

@@ -213,7 +213,7 @@ var _lights_total_us := 0
 var _lights_push_us := 0
 var _lights_frames := 0
 var _lights_seeded := false
-## The node that gathers them (`mob_lights.gd`), resolved lazily for the same reason the crowd is.
+## The node that gathers them (native `MobLights`), resolved lazily for the same reason the crowd is.
 var _mob_lights: Node = null
 # The physics tick's own clock -- ours, not the engine's. `TIME_PHYSICS_PROCESS` was the row here
 # and it over-reports by about 2.4x: the same tick reads 1.68 ms from the monitor and 689 us from a

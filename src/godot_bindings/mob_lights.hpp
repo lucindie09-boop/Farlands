@@ -16,7 +16,7 @@
 // The moving entity lights: the torches carried by goblins, gathered from both
 // hands every frame and handed to ChunkManager::set_entity_lights.
 //
-// Ported from scripts/mob_lights.gd (deleted in the same commit). The node does
+// Ported from scripts/mob_lights.gd (deleted once the port was proven). The node does
 // not light the world itself; it keeps the crowd list and the carrier list,
 // rejects carriers by their body sphere, then by each drawn hand's sphere, and
 // sends the nearest MAX_ENTITY_LIGHTS pairs. All layout and timing rules are

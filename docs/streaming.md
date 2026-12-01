@@ -2227,7 +2227,7 @@ pin it: dropping `CloudLayer` alone takes the first frame from 3.97 s to
 79 ms, while dropping `ChunkManager`, `Player` or `HUD` alone changes nothing
 (3.95-4.00 s).
 
-Two changes in `scripts/cloud_layer.gd`:
+Two changes in the cloud layer:
 
 - The mask tiles 2x2, and `_cloud_values` was sampling the same 256x256 tile
   four times over. It now computes the tile once and expands it, which is
@@ -2239,6 +2239,11 @@ Two changes in `scripts/cloud_layer.gd`:
   bytes -- `probes/probe_cloud_boot.gd` hashes every stage before and after:
   values `2413463503`, mask `1239665756`, vertices `3025404319`, colours
   `2720201534`, normals `2927097694`, indices `175101349` both ways.
+
+Both changes live in the native `CloudLayer` now
+(`src/godot_bindings/cloud_layer.cpp`, `cloud_layer_generation.cpp` and
+`cloud_layer_mesh.cpp`); the same probe reads 171.6-176.0 ms for those stages
+against 579.0 ms with the script.
 
 After it, two GUI boots: engine 1.02-1.04 s, load 606-622 ms, instantiate
 120-123 ms, **first frame 193-207 ms**, the title on screen at **2.15-2.17 s** of

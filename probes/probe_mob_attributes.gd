@@ -65,8 +65,9 @@ func _run() -> void:
 			break
 
 	# --- The shipped file ------------------------------------------------------
-	# `Mobs.load` runs with the world's configs, so an empty answer here is that load never
-	# having happened rather than a probe mistake.
+	# `MobBehaviors.load` runs with the world's configs -- it reads mobs.json and
+	# behaviors.json together -- so an empty answer here is that load never having
+	# happened rather than a probe mistake.
 	var shipped: Dictionary = Mobs.attributes("goblin")
 	print("PROBE shipped goblin: %s" % str(shipped))
 	if shipped.is_empty():

@@ -273,7 +273,7 @@ func _measure(label: String, cm: Node, crowd: Node, profile: String) -> void:
 	print("PROBE arm n=%d alive=%d types=%s scenario=%s frames=%d avg_ms=%.3f p95_ms=%.3f p99_ms=%.3f max_ms=%.3f body_us=%.1f body_p95_us=%.1f body_p99_us=%.1f ai_us=%.3f paths_s=%.1f sleep_us=%.2f mem_kib=%.1f asleep=%d"
 		% [bodies.size(), alive, str(arm_types), label, frame_ms.size(), avg, p95, p99, worst, us_avg,
 			_percentile(sorted_us, 0.95), _percentile(sorted_us, 0.99),
-			_decision_us(profile), float(paths_after - paths_before), 
+			_decision_us(profile), float(paths_after - paths_before),
 			float(sleep_after - sleep_before) / float(maxi(frames_wanted, 1)), mem_kib, asleep])
 	if p99 > 0.0 and avg > 0.0 and p99 / avg > 8.0:
 		# A P99 more than eight times the average is the spike a mixed crowd is judged by; it is

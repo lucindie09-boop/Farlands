@@ -11,6 +11,10 @@
 using namespace godot;
 using namespace VoxelEngine;
 
+// The probe's door, not the world's: `MobBehaviors::load` is what startup calls, and
+// it reads this file and behaviors.json as one transaction. Kept bound because
+// `probe_mob_attributes.gd` loads a single file on its own to test the parse and
+// the fallbacks without a behaviour set beside them.
 bool Mobs::load(const String& path) {
     const Ref<FileAccess> file = FileAccess::open(path, FileAccess::READ);
     if (file.is_null()) {

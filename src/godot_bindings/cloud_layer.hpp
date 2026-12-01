@@ -17,7 +17,7 @@
 #include <thread>
 #include <vector>
 
-// The world-space cloud volume, ported from scripts/cloud_layer.gd.
+// The world-space cloud volume, ported from the GDScript original (now deleted).
 //
 // A tileable 512x512 alpha mask is generated from a periodic lattice, extruded four
 // blocks, and covered greedily for the top and bottom with a wall on every edge that
@@ -58,10 +58,10 @@ public:
 
     // The probe-facing generation steps. They are stateless and safe on a bare node,
     // which is how probe_cloud_boot.gd times them.
-    godot::PackedFloat32Array cloud_values(int seed_value) const;
+    godot::PackedFloat32Array cloud_values(int64_t seed_value) const;
     int count_above(const godot::PackedFloat32Array& values, double threshold) const;
     double threshold_for_count(const godot::PackedFloat32Array& values,
-                               int target_count) const;
+                               int64_t target_count) const;
     godot::PackedByteArray generate_cloud_mask(const godot::PackedFloat32Array& values,
                                                double threshold) const;
     godot::Ref<godot::ImageTexture> mask_to_texture(

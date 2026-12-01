@@ -588,17 +588,20 @@ Full notes: [docs/testing.md](docs/testing.md).
   holds the registry and every layer kind, and `probe_shader_overlay_pixels.gd` hashes a fixed
   320x180 card through the `invert` pass (same bytes as the script: off 3829449955, on 1643565604)
 - **Cloud layer native**: the 414-line GDScript cloud volume (now deleted) generated three
-  512x512 masks, their threshold sort and greedy meshes on boot; `probes/probe_cloud_boot.gd`
-  measured **579.0 ms** for those stages (values 300.3 ms, greedy mesh 127.4 ms). The native
-  `CloudLayer` (`src/godot_bindings/cloud_layer.cpp`, `cloud_layer_generation.cpp` and
-  `cloud_layer_mesh.cpp`) reads **171.6-176.0 ms** (values 6.5-6.8, mesh 26.4-27.2), **3.3x**
-  on the total, with identical probe hashes (`values=2413463503 mask=1239665756
-  verts=3025404319 colors=2720201534 normals=2927097694 indices=175101349`). The frame body
-  (tile snap, wind, day/night tint) fell from **1.74 / 1.77 us** min/median to **1.25 / 1.28 us**
-  in the same 2,000-call x 5-round scene. The node, properties, setters and probe methods are
-  unchanged, `Main.tscn` carries `type="CloudLayer"`, and generation still runs on one thread;
-  that thread now fills plain vectors and the main thread builds the `ImageTexture` and
-  `ArrayMesh`.
+  512x512 masks, their threshold sorts and greedy meshes at startup. `probes/probe_cloud_boot.gd`
+  times one layer's stages (579.0 ms: values 300.3, greedy mesh 127.4), while
+  `probes/probe_cloud_ready.gd` measures the real three-layer `_ready` -> attach: **1,246-1,252 ms**
+  with the script and **117-138 ms** native (**9.0-10.7x**). The native node
+  (`src/godot_bindings/cloud_layer.cpp`, `cloud_layer_generation.cpp` and
+  `cloud_layer_mesh.cpp`) reads 171.6-176.0 ms for the one-layer stages (values 6.5-6.8, mesh
+  26.4-27.2), and every layer, mask, mesh and texture hash matches the script's recorded bytes.
+  The boot probe's base hashes are unchanged (`values=2413463503 mask=1239665756
+  verts=3025404319 colors=2720201534 normals=2927097694 indices=175101349`); the frame body
+  (tile snap, wind, day/night tint) fell from **1.74 / 1.77 us** min/median to
+  **1.24-1.25 / 1.24-1.26 us** in the same 2,000-call x 5-round scene
+  (`probes/probe_cloud_cost.gd`). The node, properties, setters and probe methods are unchanged,
+  `Main.tscn` carries `type="CloudLayer"`, and generation still runs on one thread; that thread
+  now fills plain vectors and the main thread builds the `ImageTexture` and `ArrayMesh`.
 - **Mesh queue optimization**: O(1) mesh-queue removes, bounded lock_keys instead of whole-map
   locks
 - **Off-screen meshing starvation fix**: the dirty mesh queue was one heap ordered

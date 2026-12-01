@@ -1,4 +1,4 @@
-// The native CloudLayer node (scripts/cloud_layer.gd): the bindings and properties
+// The native CloudLayer node (the GDScript original is deleted): the bindings and properties
 // settings_menu.gd uses, the three layers and their materials, the frame body (wind,
 // tile snap, day/night tint) and the main-thread half of generation. The lattice,
 // mask and greedy mesh are in cloud_layer_generation.cpp and cloud_layer_mesh.cpp.
@@ -17,7 +17,6 @@
 #include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
-#include <godot_cpp/variant/utility_functions.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -178,6 +177,9 @@ void CloudLayer::attach_generated() {
         layer_materials_[index]->set_shader_parameter(
             "cloud_texture", mask_to_texture_from_bytes(generated_[index].mask));
     }
+    // The vectors are the copy the worker handed over; the meshes and textures now
+    // own their bytes, so holding this would retain ~32 MB for the node's lifetime.
+    generated_.clear();
     apply_layer_count();
 }
 
@@ -239,7 +241,7 @@ void CloudLayer::update_cloud_color() {
     }
 }
 
-PackedFloat32Array CloudLayer::cloud_values(int seed_value) const {
+PackedFloat32Array CloudLayer::cloud_values(int64_t seed_value) const {
     const std::vector<float> values = CloudLayerDetail::cloud_values(seed_value);
     PackedFloat32Array packed;
     packed.resize(static_cast<int>(values.size()));
@@ -258,7 +260,7 @@ int CloudLayer::count_above(const PackedFloat32Array& values, double threshold) 
 }
 
 double CloudLayer::threshold_for_count(const PackedFloat32Array& values,
-                                       int target_count) const {
+                                       int64_t target_count) const {
     if (target_count <= 0) {
         return 2.0;
     }
@@ -268,7 +270,8 @@ double CloudLayer::threshold_for_count(const PackedFloat32Array& values,
     }
     std::sort(sorted.begin(), sorted.end());
     const int last = static_cast<int>(sorted.size()) - 1;
-    const int index = std::clamp(static_cast<int>(sorted.size()) - target_count, 0, last);
+    const int index = std::clamp(
+        static_cast<int>(static_cast<int64_t>(sorted.size()) - target_count), 0, last);
     return static_cast<double>(sorted[static_cast<size_t>(index)]);
 }
 

@@ -12,20 +12,25 @@ extends SceneTree
 ##
 ## The hash is the RGBA8 bytes of the 364x44 panel region at 1,280x720 and GUI
 ## scale 2. It was recorded from the GDScript original and then from the native
-## node, byte for byte: **3182462759**. The name band above it has its own
-## regression hash, **2606350468**; a paired render of the old script bar and
-## this node produced the same 480x76 name pixels.
+## node, byte for byte: **3846896669** (the earlier 3182462759 was against the
+## live world; this one is on a black backing, which removes the last room). The
+## name band above it has its own native regression hash, **2606350468**. A
+## paired render's saved name images matched, but the script is gone, so that
+## hash is not a script comparison and cannot be regenerated from a clean tree.
 ##
-## Forty frames is not padding. `BlockIconArt.texture` asks the icon renderer for
-## its isometric renders, and before it has settled the same inventory draws
-## different icon pixels from run to run; at forty frames both nodes are stable.
+## The probe removes BlockIconRenderer and clears BlockIconArt's cache, so every
+## slot takes the block-texture fallback. That is deliberate: the renderer's
+## isometric batch begins on a 3-second fallback timer and a fixed frame count
+## cannot tell whether it has landed, which made earlier versions hash different
+## icon pixels from run to run. The game's rendered-icon path is checked by the
+## icon probes, not by this layout gate.
 ##
 ## Exits non-zero on a mismatch.
 
 const SIZE := Vector2i(1280, 720)
 const PANEL := Rect2i(458, 676, 364, 44)
 const NAME_BAND := Rect2i(400, 600, 480, 76)
-const EXPECTED_PANEL_HASH := 3182462759
+const EXPECTED_PANEL_HASH := 3846896669
 const EXPECTED_NAME_HASH := 2606350468
 const IDS := [1, 2, 3, 4, 5, 6, 7, 8, 1]
 const COUNTS := [64, 3, 1, 0, 10, 2, 5, 1, 12]
@@ -54,6 +59,15 @@ func _initialize() -> void:
 
 func _run() -> void:
 	DisplayServer.window_set_size(SIZE)
+	# Pin the icon path. BlockIconRenderer starts its isometric pre-render on a
+	# 3-second fallback; a fixed frame count can land before or after that and
+	# hash different pixels. The probe always uses the block-texture fallback,
+	# and clears the static art cache so no earlier draw can seed it.
+	var renderer := root.get_node_or_null("BlockIconRenderer")
+	if renderer != null:
+		renderer.free()
+	var art_script: GDScript = load("res://scripts/block_icon_art.gd")
+	art_script._cache.clear()
 	var scene: PackedScene = load("res://Main.tscn")
 	if scene == null:
 		print("PROBE hotbar shot FAIL: Main.tscn missing")
@@ -86,9 +100,30 @@ func _run() -> void:
 			child.process_mode = Node.PROCESS_MODE_DISABLED
 	scene_bar.visible = false
 
-	# The name sits on the world, and the world is not the thing this probe
-	# hashes; a black card makes the band deterministic without touching the
-	# panel's own pixels.
+	# BlockTextures can cache a null while the texture pack is still resolving.
+	# Wait for every id this probe draws, then clear BlockIconArt's static cache
+	# so the scene bar's first-draw entries cannot survive as plain rectangles.
+	for i in 300:
+		var ready := true
+		for block_id in [1, 2, 3, 4, 5, 6, 7, 8]:
+			if BlockTextures.get_texture(block_id) == null:
+				ready = false
+				break
+		if ready:
+			break
+		await process_frame
+	art_script._cache.clear()
+
+	# Both regions are hashed against black: the world behind a transparent
+	# icon corner or rounded panel edge would otherwise move the hash with the
+	# frame, not with the bar.
+	var panel_backing := ColorRect.new()
+	panel_backing.name = "PanelBacking"
+	panel_backing.position = Vector2(PANEL.position)
+	panel_backing.size = Vector2(PANEL.size)
+	panel_backing.color = Color.BLACK
+	panel_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(panel_backing)
 	var name_backing := ColorRect.new()
 	name_backing.name = "NameBacking"
 	name_backing.position = Vector2(NAME_BAND.position)

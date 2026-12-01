@@ -74,8 +74,9 @@ first-person viewmodel - what each one owns and the decisions behind it.
   The frame body went from **5.42 / 5.45 us** (min/median) to **1.38 / 1.39 us** in the same
   Main scene and the same `PlayerController`, a **3.9x** frame-body saving; the permanent
   `probe_hotbar_cost.gd` reads 1.26-1.41 us min across runs. The drawn panel is
-  byte-identical: `probe_hotbar_shot.gd` hashes the fixed 364x44 panel at **3182462759**, the
-  same value from the script and the native node; the held-name band above it hashes at
+  byte-identical: `probe_hotbar_shot.gd` hashes the fixed 364x44 panel at **3846896669**, the
+  same value from the script and the native node with the icon renderer removed and the
+  block-texture fallback pinned; the held-name band above it hashes at
   **2606350468**. `probe_hotbar_input.gd` drives real wheel events and real Q, echo-Q and
   Ctrl+Q through `_input`, covering the wrap, the drop amounts, the echo guard and the three
   UI guards. `probe_drop_icon.gd` and `probe_drop_swing.gd` call `_drop_selected` directly and

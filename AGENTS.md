@@ -610,8 +610,8 @@ Full notes: [docs/testing.md](docs/testing.md).
   **1.38 / 1.39 us** in the same scene and call count, a **3.9x** frame-body saving
   (`probes/probe_hotbar_cost.gd`, 1.26-1.41 us min across runs). The drawn panel is
   byte-identical: `probes/probe_hotbar_shot.gd` hashes the fixed 364x44 panel at 1,280x720 and
-  GUI scale 2 at **3182462759** for the script and the native node alike (forty frames, the
-  icon renderer's settling time); the held-name band above it is hashed separately at
+  GUI scale 2 at **3846896669** for the script and the native node alike, with the icon
+  renderer removed and the block-texture fallback pinned; the held-name band above it is hashed separately at
   **2606350468**. `probes/probe_hotbar_input.gd` pushes real wheel events and real Q,
   echo-Q and Ctrl+Q through `_input`; it checks the wrap, the one-unit/whole-stack drop, the
   echo guard and all three UI guards. `probes/probe_drop_icon.gd` and

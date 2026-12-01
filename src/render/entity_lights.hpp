@@ -7,7 +7,7 @@
 namespace VoxelEngine {
 
 // The moving lights the world draws besides the player's own glow: today, the torch in a
-// goblin's offhand (scripts/mob_lights.gd gathers them, ChunkManager::set_entity_lights
+// goblin's offhand (the native MobLights gathers them, ChunkManager::set_entity_lights
 // resolves them). They are shader uniforms rather than blocks in the light grid -- see
 // world/player_light.hpp for why a light that moves every frame must not be marched
 // through the chunk map.
@@ -27,7 +27,7 @@ inline constexpr int kMaxEntityLights = 4;
 // two used to disagree (a flat 8 for the player against 14 for a mob). The squared falloff
 // leaves 25% at half the radius, so 7 blocks is a tight, close pool rather than a room. The
 // cost does not depend on it (the fragment loop is one distance either way), and
-// scripts/mob_lights.gd tests this same sphere against the camera's frustum.
+// the native MobLights tests this same sphere against the camera's frustum.
 inline constexpr float kEntityLightRadius = 7.0f;
 
 // One light as the shaders receive it: a world position and an RGB colour that already

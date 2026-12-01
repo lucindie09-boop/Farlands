@@ -14,6 +14,7 @@
 #include "godot_bindings/chunk_manager.hpp"
 #include "godot_bindings/goblin_config.hpp"
 #include "godot_bindings/goblin_internal.hpp"
+#include "godot_bindings/mob_crowd.hpp"
 #include "godot_bindings/mobs.hpp"
 
 using namespace godot;
@@ -113,6 +114,10 @@ void Goblin::apply_attributes() {
     knockback_resistance_ =
         static_cast<double>(attrs.get("knockback_resistance", kKnockbackResistance));
     health_ = max_health_;
+    // The behaviour after the numbers, because a profile's thresholds are in the body's own units
+    // (`flee_health` is half-hearts, not a share of this bar) and the body has to exist to hold
+    // them. A registry with no entry is a goblin, which is what `apply_behavior` falls back to.
+    apply_behavior();
     apply_body_numbers();
 }
 
@@ -147,6 +152,13 @@ Node* Goblin::crowd() const {
     return Object::cast_to<Node>(ObjectDB::get_instance(crowd_id_));
 }
 
+// A ClassDB check per frame, not a script dispatch: the crowd is the native `MobCrowd`
+// in every scene that has one, and a body that finds it calls its methods directly.
+MobCrowd* Goblin::crowd_node() const {
+    if (crowd_id_ == 0) return nullptr;
+    return Object::cast_to<MobCrowd>(ObjectDB::get_instance(crowd_id_));
+}
+
 Node3D* Goblin::model() const {
     if (model_id_ != 0) {
         Node3D* cached = Object::cast_to<Node3D>(ObjectDB::get_instance(model_id_));
@@ -164,9 +176,10 @@ Node3D* Goblin::enemy() const {
 }
 
 Node* Goblin::dropped_items() const {
-    Node* c = crowd();
-    if (c != nullptr && c->has_method("poll_tick")) {
-        Node* piles = Object::cast_to<Node>(c->get("poll_items"));
+    // The crowd polls the pile node once for every body; a body with none of its own
+    // reads what the crowd found rather than walking the tree again.
+    if (MobCrowd* c = crowd_node()) {
+        Node* piles = c->get_poll_items();
         if (piles != nullptr) return piles;
     }
     return get_node_or_null(NodePath("/root/Main/DroppedItems"));
@@ -181,21 +194,17 @@ Node3D* Goblin::player() const {
 }
 
 Node3D* Goblin::polled_player() {
-    Node* c = crowd();
-    if (c != nullptr && c->has_method("poll_tick")) {
-        Node3D* who = Object::cast_to<Node3D>(c->get("poll_player"));
+    if (MobCrowd* c = crowd_node()) {
+        Node3D* who = c->get_poll_player();
         if (who != nullptr) return who;
     }
     return player();
 }
 
 Vector3 Goblin::polled_eyes(Node3D* who) {
-    Node* c = crowd();
-    if (c != nullptr && c->has_method("poll_tick")) {
-        const Variant eyes = c->get("poll_eyes");
-        if (eyes.get_type() == Variant::VECTOR3 && Vector3(eyes) != Vector3(0, 0, 0)) {
-            return Vector3(eyes);
-        }
+    if (MobCrowd* c = crowd_node()) {
+        const Vector3 eyes = c->get_poll_eyes();
+        if (eyes != Vector3(0, 0, 0)) return eyes;
     }
     return who->get_global_position() + Vector3(0, static_cast<real_t>(kPlayerEyeHeight), 0);
 }

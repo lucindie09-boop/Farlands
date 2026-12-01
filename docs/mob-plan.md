@@ -1507,3 +1507,19 @@ difference is that the parked map owns its `Ref<MobBody>`, so a parked body cann
 have its address reused, and `prune_bodies` drops only an invalid Ref rather than every key absent
 from `bodies_`. `unregister` deliberately leaves the parked key alone, so a re-registered body
 stays parked exactly as the script's dictionary did. No live-body difference was found.
+
+## The behaviour framework, before the mobs
+
+The goblin's behaviour was native but goblin-shaped: `disposition` was one branch, the pack shout was
+a call to `alert_nearby`, and there was nothing to give a second mob without copying the first. The
+framework that came out of it is [mob-behavior.md](mob-behavior.md): orthogonal axes in
+`data/behaviors.json`, one pure `decide` for every body, and a transactional load of the pair. The
+goblin is unchanged by it, which `probe_mob_behavior_trace.gd` and the six probes it already had are
+the proof of; the one deliberate difference is that a body that recovers above its flee threshold now
+stops running, because the old flag was set and never cleared.
+
+What that buys is the thing this plan was waiting for: a zombie, a wolf, a deer, a guard and a bat are
+five entries in a data file, and only their **bodies** are left. The remaining work is the one listed
+at the end of [mob-behavior.md](mob-behavior.md#what-remains-before-final-mobs): a node, a model,
+drops and a spawn rule per mob, the `flying`/`swimming` movement policies, and the hunger and taming
+needs that are still two flags.

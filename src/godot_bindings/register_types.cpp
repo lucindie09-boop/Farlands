@@ -17,6 +17,7 @@
 #include "godot_bindings/mob_crowd.hpp"
 #include "godot_bindings/bodies.hpp"
 #include "godot_bindings/mob_sleep.hpp"
+#include "godot_bindings/mob_behaviors.hpp"
 #include "godot_bindings/mobs.hpp"
 #include "godot_bindings/nav_route_cache.hpp"
 #include "godot_bindings/player_controller.hpp"
@@ -67,6 +68,7 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::LiquidTextureGen>();
     ClassDB::register_class<::LootTables>();
     ClassDB::register_class<::Mobs>();
+    ClassDB::register_class<::MobBehaviors>();
     ClassDB::register_class<::Bodies>();
     ClassDB::register_class<::SystemStats>();
     ClassDB::register_class<::BiomeSearch>();

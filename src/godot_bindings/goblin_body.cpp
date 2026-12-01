@@ -31,26 +31,39 @@ void Goblin::apply_knockback(const Vector3& attacker_position, const Vector3& ex
     }
     // `damage` is the attacker's swing -- the held item's own number, or the bare hand's punch
     // (the default, which a caller with no weapon of its own -- a probe -- still gets).
+    // The hit is remembered whether or not the disposition lets it take the
+    // puncher as a target: a passive body runs from where it was hit, and the
+    // goblin takes the puncher whenever its profile allows (which is always
+    // inside its aggro range).
+    provoked_ = true;
+    threat_at_ = attacker_position;
     take_damage(damage);
-    // And it takes it personally, the way a mob keeps a revenge target: the puncher becomes the one
-    // to walk at -- or, under FLEE_HEALTH, the one to run from.
+    // And it takes it personally, the way a mob keeps a revenge target: the puncher becomes the
+    // one to walk at -- or, under the profile's own threshold, the one to run from. Whether it
+    // takes the anger AT ALL is the profile's: a passive body does not, and a neutral one only
+    // from here, which is the policy's answer rather than a branch on the mob.
     Node3D* who = player();
     if (who != nullptr &&
-        who->get_global_position().distance_to(sim_.get_tick_position()) <= kAggroRange) {
-        enemy_id_ = who->get_instance_id();
-        fleeing_ = health_ <= kFleeHealth;
-        anger_ticks_ = static_cast<int32_t>(
-            UtilityFunctions::randi_range(anger_min_ticks_, anger_max_ticks_));
-        chase_ms_ = kChaseMaxMs;
-        trace_say(String("hit: enemy taken, health ") + String::num(health_, 0) +
-                  ", fleeing=" + UtilityFunctions::str(fleeing_));
-        attack_ticks_ = 0;
-        repath_ticks_ = 0;
-        chase_wait_ticks_ = 0;
-        _abandon_route();
-        // ...and it shouts. One goblin hurt by a player wakes its pack, which is what turns a row of
-        // separate fights into one.
-        alert_nearby(who);
+        who->get_global_position().distance_to(sim_.get_tick_position()) <=
+            behavior_.aggro_range) {
+        VoxelEngine::BehaviorState state = behavior_state(nullptr);
+        state.provoked = true;
+        if (VoxelEngine::BehaviorPolicy::decide(behavior_, state).may_target) {
+            enemy_id_ = who->get_instance_id();
+            fleeing_ = behavior_.flee && health_ <= behavior_.flee_threshold(max_health_);
+            anger_ticks_ = static_cast<int32_t>(
+                UtilityFunctions::randi_range(anger_min_ticks_, anger_max_ticks_));
+            chase_ms_ = kChaseMaxMs;
+            trace_say(String("hit: enemy taken, health ") + String::num(health_, 0) +
+                      ", fleeing=" + UtilityFunctions::str(fleeing_));
+            attack_ticks_ = 0;
+            repath_ticks_ = 0;
+            chase_wait_ticks_ = 0;
+            _abandon_route();
+            // ...and it shouts. One goblin hurt by a player wakes its pack, which is what turns a
+            // row of separate fights into one.
+            alert_nearby(who);
+        }
     }
     // An enemy is one of the sleep policy's wake events, and this body may be parked: the flag has
     // to go out now, not on the next frame it does not have.
@@ -60,18 +73,24 @@ void Goblin::apply_knockback(const Vector3& attacker_position, const Vector3& ex
 // Every goblin within the alert box of this one turns on the same attacker. The shout is the alert,
 // not a fight of its own: each body takes the anger the way it takes a hit's.
 void Goblin::alert_nearby(Node3D* attacker) {
+    // Whether it shouts at all is the POLICY's answer (a profile with no pack has
+    // nobody to reach), and how far is the profile's radius. The goblin's own
+    // profile is a pack that shouts across its alert box, which is what it always
+    // did.
+    if (!VoxelEngine::BehaviorPolicy::idle(behavior_).shout) return;
     if (attacker == nullptr || !sim_.valid() || !is_inside_tree()) return;
     SceneTree* tree = get_tree();
     if (tree == nullptr) return;
+    const double reach = static_cast<double>(behavior_.shout_radius(static_cast<float>(alert_box_)));
     const Vector3 here = sim_.get_tick_position();
     const Array others = tree->get_nodes_in_group(StringName("goblin"));
     for (int64_t i = 0; i < others.size(); ++i) {
         Node3D* other = Object::cast_to<Node3D>(others[i]);
         if (other == nullptr || other == this || !other->has_method("take_anger")) continue;
         const Vector3 at = other->get_global_position();
-        if (std::fabs(static_cast<double>(at.x) - here.x) > alert_box_) continue;
-        if (std::fabs(static_cast<double>(at.z) - here.z) > alert_box_) continue;
-        if (std::fabs(static_cast<double>(at.y) - here.y) > alert_box_) continue;
+        if (std::fabs(static_cast<double>(at.x) - here.x) > reach) continue;
+        if (std::fabs(static_cast<double>(at.z) - here.z) > reach) continue;
+        if (std::fabs(static_cast<double>(at.y) - here.y) > reach) continue;
         other->call("take_anger", attacker);
     }
 }
@@ -80,8 +99,13 @@ void Goblin::alert_nearby(Node3D* attacker) {
 // already badly hurt still runs rather than joins, the same rule its own hits follow.
 void Goblin::take_anger(Node3D* attacker) {
     if (!sim_.valid() || attacker == nullptr) return;
+    // The same gate a hit has: a passive body is not woken by its neighbours'
+    // shout either, which is the difference between a passive mob and a shy one.
+    VoxelEngine::BehaviorState state = behavior_state(nullptr);
+    state.provoked = true;
+    if (!VoxelEngine::BehaviorPolicy::decide(behavior_, state).may_target) return;
     enemy_id_ = attacker->get_instance_id();
-    fleeing_ = health_ <= kFleeHealth;
+    fleeing_ = behavior_.flee && health_ <= behavior_.flee_threshold(max_health_);
     anger_ticks_ = static_cast<int32_t>(
         UtilityFunctions::randi_range(anger_min_ticks_, anger_max_ticks_));
     chase_ms_ = kChaseMaxMs;

@@ -349,6 +349,46 @@ A row in `blocks`:
 | `family` | string | The material substituted into a variant set's `{family}` |
 | `fluid` / `still` | bool / string | The row is a liquid, and the block a paste places for it by default (the same substance with no fluid state, so a pasted lake stays put) |
 
+## data/behaviors.json
+
+**What a mob DOES**, as orthogonal axes rather than one `behavior_type`. Attributes (health,
+damage, speed, the anger window) are `data/mobs.json`; this file is behaviour, and it is read
+together with that one by `MobBehaviors::load` — the pair is a transaction
+([mob-behavior.md](mob-behavior.md#all-or-nothing)). Read by `src/core/mob_behavior*`: the parse is
+`mob_behavior_parse.cpp`, the field names are the one dispatcher in `mob_behavior_fields.cpp`, the
+ranges are `mob_behavior_validate.cpp`, and the pair's commit is `mob_behavior_load.cpp`.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `profiles` | object | Name → profile. The only required member of a profile is `disposition`; every other field keeps the goblin's own number |
+| `mobs` | object | Name → a profile name, or `{behavior, overrides}`. A mob with no entry runs the profile named after it, then the built-in (goblin) set |
+| `_comment` | string | Ignored wherever it appears, as in every data file here |
+
+A profile:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `disposition` | string | `passive`, `neutral`, `conditional_hostile`, `hostile` — the only required field |
+| `movement` | string | `ground`, `flying`, `swimming`, `stationary` |
+| `group` | string | `solo`, `pack`, `herd`, `swarm` |
+| `territory` | string | `none`, `home_radius`, `guard_post` |
+| `activity` | string or list | `ambient`, `pursuer`, `looter` — a **mask**, so a body may be several |
+| `suppressed_by` / `hostility_suppressed_by` | list | `fed`, `tamed` — what ends a conditional hostility. Two spellings of one field, both refused on a non-conditional body |
+| `retaliate` | bool | A neutral body answers a hit (a passive one never does). Accepted nested as `reactions.retaliate` too -- two spellings of one field, like `suppressed_by` |
+| `call_for_help` | bool | A hit shouts for the pack; inert on a `solo` body |
+| `tame` | bool | May be tamed — a feeding rule, not a fight one |
+| `reactions.flee` | bool or object | The run-away: `enabled`, `health` (half-hearts) **or** `health_fraction` (of the body's own bar, never both), `distance` (blocks before the fight ends), `radius` (how far one sprint aims) |
+| `reach`, `reach_slack`, `stop_distance`, `close_gap`, `press_rise` | number | The fight's own shape: where a blow lands, the slack kept on the way out, where it stops walking, the last pace's range and the step it may take |
+| `aggro_range` | number | Blocks: a hit past this is not a fight it takes |
+| `leash` | number | Blocks it may be lured from its target; `0` is the body's `follow_range` |
+| `call_radius` | number | Blocks a shout carries; `0` is the body's `alert_box` |
+| `home_radius`, `guard_radius` | number | Required when `territory` names one |
+
+A mob's `overrides` is an object of dotted paths — `reach`, `reactions.flee.health`,
+`feeding.suppressed_by` — read by the same dispatcher as the profile's own members, so a field
+means one thing in both places. A mob with overrides gets a resolved copy named after itself;
+`profile("wolf_pack")` still answers the shared profile.
+
 ## Where the numbers are
 
 Nothing here is validated against the code by hand — `scons docscheck`

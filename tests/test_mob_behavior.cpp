@@ -1,0 +1,348 @@
+#include "doctest.h"
+
+#include "core/mob_attributes.hpp"
+#include "core/mob_behavior.hpp"
+#include "godot_bindings/goblin_config.hpp"
+
+#include <fstream>
+#include <sstream>
+#include <string>
+
+using namespace VoxelEngine;
+
+namespace {
+
+std::string read_data_file(const char* path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in.is_open()) return {};
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+
+// The smallest pair that loads: one mob and one profile that names it.
+const char* kMobs = R"({"mobs": {
+  "goblin": { "health": 12, "damage": 2, "speed": 0.30, "follow_range": 35 },
+  "wolf": { "health": 20, "damage": 3, "speed": 0.28, "follow_range": 30 }
+}})";
+
+const char* kBehaviors = R"({
+  "profiles": {
+    "goblin_pack": { "disposition": "hostile", "group": "pack",
+                     "reactions": { "call_for_help": true,
+                                    "flee": { "health": 4.0, "distance": 16 } } },
+    "wolf_pack": { "disposition": "conditional_hostile", "group": "pack",
+                   "reach": 1.6,
+                   "feeding": { "hostility_suppressed_by": ["fed", "tamed"] },
+                   "reactions": { "flee": { "enabled": true, "health_fraction": 0.2 } } }
+  },
+  "mobs": {
+    "goblin": "goblin_pack",
+    "wolf": { "behavior": "wolf_pack", "overrides": { "reach": 1.7 } }
+  }
+})";
+
+// Every case below leaves the two registries on a known configuration, so one
+// case's staging cannot decide what the next one reads.
+void reset_config() {
+    std::string error;
+    CHECK(load_mob_config(kMobs, kBehaviors, &error));
+}
+
+} // namespace
+
+TEST_CASE("a profile states what it changes and defaults to the goblin's own numbers") {
+    BehaviorSet set;
+    std::string error;
+    CHECK(parse_behaviors_json(kBehaviors, set, &error));
+    CHECK(error.empty());
+    // One shared profile per goblin and wolf, and one resolved copy for the
+    // wolf's override: a shared profile is one profile, not one per mob.
+    CHECK(set.profile_count() == 3);
+
+    // The shared profile: what the file states, and the goblin's number for every
+    // field it does not. The defaults ARE the goblin's, which is what makes a
+    // profile that states only its disposition a wolf-shaped goblin.
+    const BehaviorProfile* goblin = set.profile("goblin_pack");
+    CHECK(goblin != nullptr);
+    if (goblin != nullptr) {
+        CHECK(goblin->disposition == Disposition::Hostile);
+        CHECK(goblin->group == Grouping::Pack);
+        CHECK(goblin->territory == Territory::None);
+        CHECK(goblin->movement == Movement::Ground);
+        CHECK(goblin->activity == kAllActivity);
+        CHECK(goblin->retaliate);
+        CHECK(goblin->call_for_help);
+        CHECK(goblin->flee);
+        CHECK(goblin->flee_health == doctest::Approx(4.0f));
+        CHECK(goblin->flee_distance == doctest::Approx(16.0f));
+        CHECK(goblin->reach == doctest::Approx(1.45f));  // not stated: the default
+        CHECK(goblin->leash == doctest::Approx(0.0f));   // 0 is "the body's own"
+    }
+
+    // Every default is the goblin's own constant, so a file that states nothing
+    // but `disposition` runs the body the script was tuned with.
+    BehaviorProfile defaults;
+    CHECK(defaults.reach == doctest::Approx(goblin_cfg::kChaseReach));
+    CHECK(defaults.reach_slack == doctest::Approx(goblin_cfg::kChaseSlack));
+    CHECK(defaults.stop_distance == doctest::Approx(goblin_cfg::kChaseStop));
+    CHECK(defaults.close_gap == doctest::Approx(goblin_cfg::kChaseCloseGap));
+    CHECK(defaults.press_rise == doctest::Approx(goblin_cfg::kClimbRise));
+    CHECK(defaults.aggro_range == doctest::Approx(goblin_cfg::kAggroRange));
+    CHECK(defaults.flee_health == doctest::Approx(goblin_cfg::kFleeHealth));
+    CHECK(defaults.flee_distance == doctest::Approx(goblin_cfg::kFleeDistance));
+    CHECK(defaults.flee_radius == doctest::Approx(goblin_cfg::kFleeRadius));
+}
+
+TEST_CASE("a shared profile and a per-mob override are one profile and one copy") {
+    reset_config();
+    const BehaviorSet& set = BehaviorRegistry::get_instance().active();
+    // The mob that states nothing runs the shared profile: no copy of its own.
+    const BehaviorProfile* goblin = set.for_mob("goblin");
+    CHECK(goblin != nullptr);
+    if (goblin != nullptr) CHECK(goblin->name == "goblin_pack");
+    // The mob with an override gets a resolved copy, named after itself, and the
+    // shared profile is untouched: one profile that five mobs state one field of
+    // is five copies, not five rewrites of the shared one.
+    const BehaviorProfile* wolf = set.for_mob("wolf");
+    CHECK(wolf != nullptr);
+    if (wolf != nullptr) {
+        CHECK(wolf->name == "wolf");
+        CHECK(wolf->reach == doctest::Approx(1.7f));
+        CHECK(wolf->disposition == Disposition::ConditionalHostile);
+        CHECK(wolf->suppressed_by ==
+              static_cast<uint8_t>(static_cast<uint8_t>(Suppressor::Fed) |
+                                   static_cast<uint8_t>(Suppressor::Tamed)));
+        // A share of the bar, resolved at use and not at parse: the wolf's max
+        // health is data/mobs.json's.
+        CHECK(wolf->flee_form == kFleeFraction);
+        CHECK(wolf->flee_threshold(20.0f) == doctest::Approx(4.0f));
+        CHECK(wolf->flee_threshold(10.0f) == doctest::Approx(2.0f));
+    }
+    const BehaviorProfile* shared = set.profile("wolf_pack");
+    CHECK(shared != nullptr);
+    if (shared != nullptr) CHECK(shared->reach == doctest::Approx(1.6f));
+}
+
+TEST_CASE("a behaviour file that cannot be a body is refused, naming the field") {
+    reset_config();
+    auto refuses = [&](const char* text, const char* field) {
+        BehaviorSet set;
+        std::string why;
+        INFO(text);
+        INFO(why);
+        CHECK_FALSE(parse_behaviors_json(text, set, &why));
+        INFO(why);
+        CHECK(why.find(field) != std::string::npos);
+    };
+    // Missing required field, unknown profile, bad range, unresolved reference,
+    // duplicate key, duplicate answer, and two axes that disagree.
+    refuses(R"({"profiles": {"a": {"reach": 2}}})", "disposition");
+    refuses(R"({"profiles": {"a": {"disposition": "sleepy"}}})", "disposition");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile", "reach": 0}}})", "reach");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile", "reach": -1}}})", "reach");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile", "leash": -2}}})", "leash");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile", "close_gap": -1}}})", "close_gap");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile",
+                                   "reactions": {"flee": {"health": 4, "health_fraction": 0.5}}}}})",
+            "one threshold");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile",
+                                   "reactions": {"flee": {"enabled": true, "health": 0}}}}})",
+            "flee");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile",
+                                   "reactions": {"flee": {"health_fraction": 2.0}}}}})",
+            "health_fraction");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile", "territory": "home_radius"}}})",
+            "home_radius");
+    refuses(R"({"profiles": {"a": {"disposition": "passive", "retaliate": true}}})", "retaliate");
+    // A passive body's own retaliate default is the goblin's (true), so the fun
+    // comes first: the activity is the axis under test, and the file states the
+    // retaliation off to leave one mistake in it.
+    refuses(R"({"profiles": {"a": {"disposition": "passive", "retaliate": false,
+                                   "activity": ["pursuer"]}}})",
+            "activity");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile",
+                                   "feeding": {"suppressed_by": ["fed"]}}}})",
+            "suppressed_by");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile", "wings": 2}}})", "wings");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile", "reach": "far"}}})", "reach");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile", "group": "tribe"}}})", "group");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile",
+                                   "feeding": {"suppressed_by": ["fed", "fed"]}}}})",
+            "flag twice");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile",
+                                   "reactions": {"flee": {"health": 2, "wings": 1}}}}})",
+            "wings");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile"}},
+                 "mobs": {"ghost": "nothing"}})", "nothing");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile"}},
+                 "mobs": {"ghost": {"overrides": {"reach": 2}}}})", "behavior");
+    refuses(R"({"profiles": {"a": {"disposition": "hostile"}},
+                 "mobs": {"a": {"behavior": "a", "overrides": {"reach": 3}}}})", "shadow");
+    refuses(R"({"mobs": {}})", "profiles");
+    // A duplicate key is not JSON: the reader refuses it rather than letting the
+    // last one win, which is what a half-finished rename almost always is.
+    refuses(R"({"profiles": {"a": {"disposition": "hostile"},
+                              "a": {"disposition": "passive"}}})", "JSON");
+    refuses("not json", "JSON");
+}
+
+TEST_CASE("the pair loads all or nothing and keeps the last good configuration") {
+    reset_config();
+    const int64_t before = static_cast<int64_t>(MobRegistry::get_instance().mob_count());
+    CHECK(before == 2);
+    const BehaviorProfile* wolf = BehaviorRegistry::get_instance().for_mob("wolf");
+    CHECK(wolf != nullptr);
+    if (wolf != nullptr) CHECK(wolf->reach == doctest::Approx(1.7f));
+
+    std::string error;
+    // A malformed behaviours file: the health it changed is refused with it, so
+    // the mobs are staged and dropped rather than committed.
+    CHECK_FALSE(load_mob_config(
+        R"({"mobs": {"goblin": {"health": 99}}})",
+        R"({"profiles": {"goblin_pack": {"disposition": "hostile"}},
+            "mobs": {"goblin": "nope"}})",
+        &error));
+    CHECK_MESSAGE(error.find("nope") != std::string::npos, error);
+    // ...and neither half moved: the mobs are still what they were, and so are
+    // the profiles. Half the mobs updated and half old is the state this exists
+    // to prevent.
+    CHECK(MobRegistry::get_instance().mob_count() == 2);
+    const MobAttributes* goblin = MobRegistry::get_instance().find("goblin");
+    CHECK(goblin != nullptr);
+    if (goblin != nullptr) CHECK(goblin->health == doctest::Approx(12.0f));
+    const BehaviorProfile* still = BehaviorRegistry::get_instance().for_mob("wolf");
+    CHECK(still != nullptr);
+    if (still != nullptr) CHECK(still->reach == doctest::Approx(1.7f));
+
+    // A behaviours file that names a mob data/mobs.json does not describe is an
+    // unresolved reference: only the pair can see it, and it is refused.
+    error.clear();
+    CHECK_FALSE(load_mob_config(
+        R"({"mobs": {"goblin": {"health": 12}}})",
+        R"({"profiles": {"zombie_pursuer": {"disposition": "hostile"}},)"
+        R"( "mobs": {"zombie": "zombie_pursuer"}})",
+        &error));
+    CHECK(error.find("zombie") != std::string::npos);
+    CHECK(MobRegistry::get_instance().find("zombie") == nullptr);
+    CHECK(BehaviorRegistry::get_instance().for_mob("zombie") == nullptr);
+
+    // A malformed mobs file fails the same way, with the behaviours staged and
+    // never committed.
+    error.clear();
+    CHECK_FALSE(load_mob_config(R"({"mobs": {"goblin": {"health": 0}}})", kBehaviors,
+                                &error));
+    CHECK(error.find("health") != std::string::npos);
+    CHECK(MobRegistry::get_instance().find("goblin") != nullptr);
+    CHECK(BehaviorRegistry::get_instance().for_mob("goblin") != nullptr);
+
+    // And a sound pair DOES move both, which is what proves the checks above are
+    // refusing the change rather than refusing everything.
+    error.clear();
+    CHECK(load_mob_config(R"({"mobs": {"goblin": {"health": 30}}})",
+                          R"({"profiles": {"goblin": {"disposition": "neutral"}}})",
+                          &error));
+    CHECK(error.empty());
+    const MobAttributes* changed = MobRegistry::get_instance().find("goblin");
+    CHECK(changed != nullptr);
+    if (changed != nullptr) CHECK(changed->health == doctest::Approx(30.0f));
+    const BehaviorProfile* neutral = BehaviorRegistry::get_instance().for_mob("goblin");
+    CHECK(neutral != nullptr);
+    if (neutral != nullptr) CHECK(neutral->disposition == Disposition::Neutral);
+}
+
+TEST_CASE("the built-in set is the goblin, and a missing behaviours file keeps it") {
+    BehaviorRegistry::get_instance().reset_to_builtin();
+    const BehaviorProfile* goblin = BehaviorRegistry::get_instance().for_mob("goblin");
+    CHECK(goblin != nullptr);
+    if (goblin != nullptr) {
+        CHECK(goblin->name == "goblin");
+        CHECK(goblin->disposition == Disposition::Hostile);
+        CHECK(goblin->reach == doctest::Approx(goblin_cfg::kChaseReach));
+        CHECK(goblin->flee_health == doctest::Approx(goblin_cfg::kFleeHealth));
+    }
+    // An absent file is the built-in set, not a failure: a build with no
+    // behaviours.json is a goblin.
+    std::string error;
+    CHECK(load_mob_config(kMobs, "", &error));
+    CHECK(error.empty());
+    CHECK(BehaviorRegistry::get_instance().for_mob("goblin") != nullptr);
+    CHECK(MobRegistry::get_instance().mob_count() == 2);
+    // ...and a mob with no entry at all falls back to the profile named after it,
+    // or to nothing, which its caller reads as the built-in defaults.
+    CHECK(BehaviorRegistry::get_instance().for_mob("nothing_at_all") == nullptr);
+    reset_config();
+}
+
+TEST_CASE("the shipped data/behaviors.json describes the goblin the script was tuned with") {
+    // The file is the contract: these are the numbers `goblin_config.hpp` holds as
+    // constants, so tuning one is a diff in both and this test is what makes the
+    // second half of that diff deliberate rather than a silent behaviour change.
+    const std::string mobs_text = read_data_file("data/mobs.json");
+    const std::string behaviors_text = read_data_file("data/behaviors.json");
+    CHECK_FALSE(mobs_text.empty());
+    CHECK_FALSE(behaviors_text.empty());
+    std::string error;
+    CHECK_MESSAGE(load_mob_config(mobs_text, behaviors_text, &error), error);
+    CHECK(error.empty());
+
+    const BehaviorProfile* goblin = BehaviorRegistry::get_instance().for_mob("goblin");
+    CHECK(goblin != nullptr);
+    if (goblin == nullptr) return;
+    CHECK(goblin->name == "goblin_pack");
+    CHECK(goblin->disposition == Disposition::Hostile);
+    CHECK(goblin->movement == Movement::Ground);
+    CHECK(goblin->group == Grouping::Pack);
+    CHECK(goblin->territory == Territory::None);
+    CHECK(goblin->activity == kAllActivity);
+    CHECK(goblin->retaliate);
+    CHECK(goblin->call_for_help);
+    CHECK(goblin->flee);
+    CHECK(goblin->reach == doctest::Approx(goblin_cfg::kChaseReach));
+    CHECK(goblin->reach_slack == doctest::Approx(goblin_cfg::kChaseSlack));
+    CHECK(goblin->stop_distance == doctest::Approx(goblin_cfg::kChaseStop));
+    CHECK(goblin->close_gap == doctest::Approx(goblin_cfg::kChaseCloseGap));
+    CHECK(goblin->press_rise == doctest::Approx(goblin_cfg::kClimbRise));
+    CHECK(goblin->aggro_range == doctest::Approx(goblin_cfg::kAggroRange));
+    CHECK(goblin->flee_health == doctest::Approx(goblin_cfg::kFleeHealth));
+    CHECK(goblin->flee_distance == doctest::Approx(goblin_cfg::kFleeDistance));
+    CHECK(goblin->flee_radius == doctest::Approx(goblin_cfg::kFleeRadius));
+    // `leash` and `call_radius` are 0 in the file, which is "the body's own":
+    // its follow range and its alert box, both from data/mobs.json.
+    CHECK(goblin->leash_distance(35.0f) == doctest::Approx(35.0f));
+    CHECK(goblin->shout_radius(32.0f) == doctest::Approx(32.0f));
+
+    // The other profiles are the combinations the axes are for: each states one
+    // disposition and nothing that contradicts it.
+    const BehaviorProfile* wolf = BehaviorRegistry::get_instance().find("wolf_pack");
+    CHECK(wolf != nullptr);
+    if (wolf != nullptr) {
+        CHECK(wolf->disposition == Disposition::ConditionalHostile);
+        CHECK(wolf->suppressed_by != 0);
+        CHECK(wolf->flee_form == kFleeFraction);
+        CHECK(wolf->flee_threshold(20.0f) == doctest::Approx(4.0f));  // a fifth
+    }
+    const BehaviorProfile* deer = BehaviorRegistry::get_instance().find("deer_herd");
+    CHECK(deer != nullptr);
+    if (deer != nullptr) {
+        CHECK(deer->disposition == Disposition::Passive);
+        CHECK_FALSE(deer->retaliate);
+        CHECK_FALSE(deer->pursues());
+        CHECK(deer->lingers());
+    }
+    const BehaviorProfile* guard = BehaviorRegistry::get_instance().find("guard_post");
+    CHECK(guard != nullptr);
+    if (guard != nullptr) {
+        CHECK(guard->territory == Territory::GuardPost);
+        CHECK(guard->territory_radius() == doctest::Approx(8.0f));
+    }
+    const BehaviorProfile* bat = BehaviorRegistry::get_instance().find("bat_swarm");
+    CHECK(bat != nullptr);
+    if (bat != nullptr) {
+        CHECK(bat->movement == Movement::Flying);
+        CHECK(bat->group == Grouping::Swarm);
+        // Flying is a GROUND RULE this engine does not apply yet, not a body that cannot
+        // move: `moves()` is true for it, and false only for a stationary one.
+        CHECK(bat->moves());
+    }
+}

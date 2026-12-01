@@ -7,7 +7,7 @@
 
 #include "core/item_registry.hpp"
 #include "godot_bindings/loot_tables.hpp"
-#include "godot_bindings/mobs.hpp"
+#include "godot_bindings/mob_behaviors.hpp"
 #include "worldgen/biome_config.hpp"
 #include "worldgen/vegetation_config.hpp"
 
@@ -48,10 +48,13 @@ void VoxelEngineController::load_world_configs() {
     // the ids are resolved at roll time, so only the file's own shape is checked here.
     LootTables::load("res://data/loot_tables.json");
 
-    // A mob's own numbers, read once: a walker asks the registry for its entry on the
-    // first tick it runs, so the file has to be in before a body is spawned, and every
-    // value it does not find there falls back to the script's own constant.
-    Mobs::load("res://data/mobs.json");
+    // A mob's own numbers and its behaviour, read once and TOGETHER: a walker asks
+    // the registry for its entry on the first tick it runs, so both files have to be
+    // in before a body is spawned, and every value neither finds there falls back
+    // to the body's own constant. The pair is all or nothing -- a behaviours file
+    // that does not parse or that names a profile nothing defines leaves the
+    // previous configuration in force rather than half of the mobs updated.
+    MobBehaviors::load("res://data/mobs.json", "res://data/behaviors.json");
 
     recipe_book.clear();
     if (!recipe_book.load_from_json("res://data/recipes.json")) {

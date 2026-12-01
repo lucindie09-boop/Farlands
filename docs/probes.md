@@ -1,11 +1,11 @@
 # Probes: proving claims a unit test cannot make
 
-Most of this engine is testable headlessly — 791 doctest cases cover the mesher,
+Most of this engine is testable headlessly — 877 doctest cases cover the mesher,
 the resolver, the fluid rules, the planner and the save formats. A probe is for
 what is left: the real loaded registry, the real texture array, the real world,
 and what actually reaches the screen.
 
-They live in `probes/` (131 `.gd` scripts). **The scripts are repository
+They live in `probes/` (135 `.gd` scripts). **The scripts are repository
 content; what they produce is not.** `.gitignore` ignores `probes/*` except
 `*.gd`, `*.sh`, `*.tscn` and `*.gdshader*`, so screenshots, crash reports and
 generated sheets (hundreds of megabytes) stay scratch while the probes
@@ -792,6 +792,115 @@ The 500 cap is not tested: the clamp is one `mini()`, and proving it would spawn
 goblins. What the second summon checks is the ring walk — the same columns are skipped when a body
 is already standing there — which is also why a `/summon` on a ledge still fills: the first square
 found 11 of 20 columns over the void, the rings found all 20.
+
+## `probe_mob_behavior_trace.gd`
+
+The goblin's decision layer, on the real `Goblin` with a stub world: fourteen fixed cases -- twelve
+one-tick states, the healed run (two ticks on one body) and the movement axis (two bodies, one
+`_steer` each) -- with the planner held at a job so no route is asked for and no RNG is spent. This is the trace the
+behaviour refactor is judged by -- the six probes the goblin already had are the other half. Every
+line is compared by the probe, so a change in what a body does to a target at five blocks, in its
+reach, at its leash, below its threshold, when fed, when dead or in its own territory is a failure
+with the state named:
+
+```
+PROBE trace pursue       profile=goblin_pack    state=chasing  fleeing=false reach=false closing=false enemy=true
+PROBE trace fight        profile=goblin_pack    state=chasing  fleeing=false reach=true closing=true enemy=true
+PROBE trace leash        profile=goblin_pack    state=idle     fleeing=false reach=false closing=false enemy=false
+PROBE trace flee         profile=goblin_pack    state=fleeing  fleeing=true reach=false closing=true enemy=true
+PROBE trace hurt-fight   profile=goblin_pack    state=chasing  fleeing=false reach=true closing=false enemy=true
+PROBE trace healed       profile=goblin_pack    state=chasing  fleeing=false reach=false closing=true enemy=true
+PROBE trace wolf-fed     profile=wolf_pack      state=idle     fleeing=false reach=false closing=false enemy=false
+PROBE trace goblin-fed   profile=goblin_pack    state=chasing  fleeing=false reach=false closing=true enemy=true
+PROBE trace deer-hit     profile=deer_herd      state=fleeing  fleeing=true reach=false closing=true enemy=false
+PROBE trace deer-calm    profile=deer_herd      state=idle     fleeing=false reach=false closing=false enemy=false
+PROBE trace dead-target  profile=goblin_pack    state=idle     fleeing=false reach=false closing=false enemy=false
+PROBE trace guard-home   profile=guard_post     state=idle     fleeing=false reach=false closing=false enemy=true
+PROBE trace guard-post   profile=guard_post     state=chasing  fleeing=false reach=true closing=false enemy=true
+PROBE trace movement     ground_wish=1.00 stationary_wish=0.00 press=true
+PROBE PASS
+```
+
+`hurt-fight` is one half-heart above the goblin's threshold (a fight) and `flee` is one below it (a
+rout); `goblin-fed` is the same state as `wolf-fed` on a profile with no feeding rule, so the axis is
+the file's and not the policy's; `guard-home` is out of its radius and keeps the target it will drop
+on arrival.
+
+## `probe_mob_behavior_policy.gd`
+
+The six behaviour cases through the binding, from the **shipped** profiles -- so a wolf that stops
+being hostile when fed is a wolf in `data/behaviors.json` rather than a class. No world, no body, no
+RNG: a profile name and a state dictionary in, a decision out.
+
+```
+PROBE hostile: gap=5.0 mode=pursue reach=false press=false may_target=true leash=35
+PROBE hostile: gap=40.0 mode=idle give_up=true
+PROBE hostile: gap=1.0 mode=fight reach=true press=true
+PROBE neutral: nothing mode=idle may_target=false
+PROBE neutral: anger=0 mode=idle give_up=true
+PROBE conditional: fed mode=idle may_target=false suppressed=true give_up=true
+PROBE flee: health=7.0 mode=flee flee=true may_target=false at=7.2
+PROBE flee: goblin health=3.0 flee=true at=4.0 mode=flee
+PROBE territory: home=40.0 mode=home home=true give_up=true
+PROBE activity: zombie mode=pursue wander=false loot=false shout=false
+PROBE PASS
+```
+
+`at=7.2` is the deer's 60% of twelve and `at=4.0` is the goblin's own constant: the same rule in
+two units, resolved against each body's bar.
+
+## `probe_mob_behaviors.gd`
+
+The pair load against the live registry: the shipped file reaches a body, a sound override resolves,
+and seven bad documents are refused with the field named while the last good configuration stays in
+force. Each refusal is followed by a read-back of the goblin's own profile, which is what makes it a
+rollback test rather than a parse test:
+
+```
+PROBE goblin profile=goblin_pack disposition=hostile group=pack activity=["ambient", "pursuer", "looter"] reach=1.45
+PROBE profiles=7 mobs=1 ["goblin_pack", "zombie_pursuer", "wolf_pack", "deer_herd", "guard_post", "stone_sentinel", "bat_swarm"]
+PROBE refused an unresolved profile  field=wolf_pack
+PROBE refused a reach of zero        field=reach
+PROBE refused a profile with no disposition field=disposition
+PROBE refused an unknown disposition field=disposition
+PROBE refused a duplicate key        field=JSON
+PROBE refused a malformed document   field=JSON
+PROBE refused a file with no profiles field=profiles
+PROBE override reach=2.50 name=goblin
+PROBE PASS
+```
+
+## `probe_mob_behavior_swarm.gd`
+
+The mixed-crowd matrix. One run is one arm -- `-- --bodies=280 --types=goblin_pack,wolf_pack` -- and
+the shell drives the rest, because a crowd of five hundred bodies in the streamed world is a
+benchmark and has to be one arm at a time. The matrix is 280 goblins, 280 + zombies, 280 + wolves,
+280 across three types, 280 across four, and 400/500-body stress runs, each in **two** scenarios: an
+idle crowd standing on its own pad (the stroll roll silenced), and the same crowd in a fight (every
+body given the player as a target, every sixth one hurt enough to run). The arms use the same world,
+the same positions, the same frame counts and the same scene, so the columns are comparable. They
+are seeded (`seed(1)`) before the crowd spawns: the anger windows and re-plan clocks are rolled from
+ the global RNG, and an unseeded arm of the same size is a different crowd each run -- the
+four-profile fight arm moved between 0.79 and 1.70 ms of body time for that reason alone.
+
+The frame time is the wall clock between two `process_frame`s; the engine's `TIME_PROCESS` and
+`TIME_PHYSICS_PROCESS` monitors over-report by a wide margin in a headless run, so they are not used
+for the percentiles. `body_us` is the crowd's own cost per physics frame, summed from each body's
+own timers (`tick_us + steer_us + step_us`, profiling switched on for the pass) -- it is the column a
+crowd is judged on, because a paced headless loop's frame time is dominated by the world and not by
+the mobs. `ai_us` is one `decide` call through the binding; `paths_s` is plans finished a second;
+`sleep_us` is the crowd's sleep dispatch; `mem_kib` is the static-memory delta of the crowd itself.
+Every line carries `n=` and `alive=` (a run that lost a body says so rather than shrinking quietly)
+and `asleep=`, the bodies the crowd's sleep policy had parked when the window closed.
+
+Fight bodies are hurt, not dying: the every-sixth body is set to 2000 of 100000 half-hearts, which
+is below the flee fraction and out of reach of a punch, because the first cut of this probe set 2 of
+100000 -- one blow from `die()`, and a freed instance is what the next pass tripped over. The crowd
+keeps its size for the whole arm.
+
+See [mob-behavior.md](mob-behavior.md#mixed-crowds) for the numbers: 180 frames an arm, 170 sampled,
+280 bodies of one profile at 0.62 ms of body time a frame idle and 500 across four at 0.98 idle /
+1.40 in a fight.
 
 The rest of the directory is historical or subject-specific; the header comment
 in each one says which.

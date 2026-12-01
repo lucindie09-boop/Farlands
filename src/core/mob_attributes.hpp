@@ -31,6 +31,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace VoxelEngine {
@@ -71,11 +72,22 @@ public:
     // constants, which is why a missing file is a fallback and not a broken body.
     [[nodiscard]] const MobAttributes* find(const std::string& name) const noexcept;
 
+    // The staging half of a two-file load: the same parse, into the set it is
+    // handed, with nothing of the registry touched. `load_mob_config` reads both
+    // files with it and commits only once both are sound.
+    void commit(std::vector<MobAttributes>&& mobs) noexcept { mobs_ = std::move(mobs); }
+
     [[nodiscard]] size_t mob_count() const noexcept { return mobs_.size(); }
 
 private:
     std::vector<MobAttributes> mobs_;
 };
+
+// Parses a whole {"mobs": {...}} document into `mobs`, without touching the
+// registry: what makes a two-file load all-or-nothing (see
+// `load_mob_config`).
+[[nodiscard]] bool parse_mobs_json(const std::string& text, std::vector<MobAttributes>& mobs,
+                                   std::string* error = nullptr);
 
 } // namespace VoxelEngine
 

@@ -9,6 +9,7 @@
 
 #include "godot_bindings/goblin_config.hpp"
 #include "godot_bindings/goblin_internal.hpp"
+#include "godot_bindings/mob_crowd.hpp"
 
 using namespace godot;
 using namespace goblin_cfg;
@@ -68,8 +69,7 @@ void Goblin::_frame_body(double delta) {
     // The crowd resolves the player, its eye point and the dropped-items node ONCE for every body
     // this frame, and re-ranks its sleep budget; this body only asks it to. Parked bodies ask too,
     // and must: the ranking is what tells them the player has come close enough.
-    Node* c = crowd();
-    if (c != nullptr && c->has_method("poll_tick")) c->call("poll_tick");
+    if (MobCrowd* c = crowd_node()) c->poll_tick();
     const bool slept = sleep_frame(delta);
     if (profiling_) {
         poll_us_ = static_cast<int64_t>(Time::get_singleton()->get_ticks_usec()) - start;

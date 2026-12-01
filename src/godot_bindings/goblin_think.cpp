@@ -8,6 +8,7 @@
 
 #include "godot_bindings/goblin_config.hpp"
 #include "godot_bindings/goblin_internal.hpp"
+#include "godot_bindings/mob_crowd.hpp"
 
 using namespace godot;
 using namespace goblin_cfg;
@@ -19,6 +20,11 @@ using namespace goblin_cfg;
 // script's, because a goblin being hit is not looking at a pebble -- the fight is answered first, an
 // inspection owns the head for its three seconds, and only a body with nothing else to do rolls for
 // a glance or a stroll.
+//
+// What a body FIGHTS FOR is not here: `decide_behavior` answers that from the profile the body
+// carries, so a passive body, a fed wolf and a guard at its post are three profiles rather than
+// three branches in this file. What is here is the machinery -- the planner, the route, the swim,
+// the swing and the patience -- which every mob shares.
 
 void Goblin::_advance_ticks(int32_t ticks) {
     // Bound for probes, like `_walk`: a body without a sim has no clock to advance from.
@@ -48,17 +54,22 @@ void Goblin::_advance_ticks(int32_t ticks) {
     // The crowd's mutual push, once per tick for every registered body: the first goblin to tick
     // solves the whole set and the rest are no-ops.
     int64_t push_mark = 0;
-    Node* c = crowd();
+    MobCrowd* c = crowd_node();
     if (profiling_) push_mark = static_cast<int64_t>(Time::get_singleton()->get_ticks_usec());
-    if (c != nullptr && c->has_method("push_tick")) {
-        c->call("push_tick", static_cast<int32_t>(sim_.get_tick_count()));
-    }
+    if (c != nullptr) c->push_tick(static_cast<int32_t>(sim_.get_tick_count()));
     if (profiling_) push_us_ = static_cast<int64_t>(Time::get_singleton()->get_ticks_usec()) - push_mark;
+    // Whether this body may stroll, loot and shout is the POLICY's answer, not a
+    // second read of the profile here: `idle` is the function `decide` starts from,
+    // so a rule changed there is a rule changed for the body too. Read past the
+    // inspection's early return: a body whose head is taken never reaches it, and
+    // three profile reads a tick it cannot use is three too many.
+    const VoxelEngine::BehaviorAmbient ambient = VoxelEngine::BehaviorPolicy::idle(behavior_);
     // A loot errand: walking to the pile it noticed, or looking around for one. Neither returns --
-    // the route block below still has to level-check, count stuck ticks and re-plan.
+    // the route block below still has to level-check, count stuck ticks and re-plan. The errand is
+    // the profile's: a body whose activity has no looter does not scan for piles at all.
     if (!goblin::is_inf(loot_target_)) {
         loot_travel();
-    } else {
+    } else if (ambient.loot) {
         _loot_look(ticks);
     }
     if (route_.empty()) {
@@ -87,8 +98,10 @@ void Goblin::_advance_ticks(int32_t ticks) {
                 pick_look();
             }
         }
+        // ...and a body whose activity has no ambient half does not stroll: it stands where it is
+        // until something gives it a reason to move, which is what makes a pursuer a pursuer.
         if (enemy() == nullptr && idle_ticks_ == 0 && job_ == 0 &&
-            goblin::is_inf(loot_target_) && sim_.is_on_ground() &&
+            goblin::is_inf(loot_target_) && sim_.is_on_ground() && ambient.wander &&
             UtilityFunctions::randf() < kStrollChance * ticks) {
             stroll();
         }
@@ -146,45 +159,57 @@ void Goblin::_advance_ticks(int32_t ticks) {
     }
 }
 
-// The fight, when there is one: chase and swing, or run once it is badly hurt. Everything else about
+// The fight, when there is one: chase and swing, or run once it is badly hurt. Everything about
 // it is the machinery this body already has -- the planner walks the chase, the look drags the body
-// round, and the pace is the speed table.
+// round, and the pace is the speed table. What it fights FOR, and whether it fights at all, is the
+// profile's: `decide_behavior` is a pure function of the profile and this body's state, so a
+// passive body, a fed wolf and a guard at its post answer here without a branch on the mob.
 void Goblin::_update_enemy(int32_t ticks) {
     if (!sim_.valid()) return;
     Node3D* target = enemy();
-    if (target == nullptr) return;
+    // The goblin's own fast path, and a body that has nothing to be territorial about: without a
+    // target and without a place, there is no decision to make.
+    if (target == nullptr && behavior_.territory == VoxelEngine::Territory::None && !provoked_) {
+        fleeing_ = false;
+        return;
+    }
+    // The anger runs out while it is being spent, and it is the window that ends a fight nobody
+    // won: it decays here, before the policy reads it, so a window that ran out on this tick is
+    // the tick the fight ends.
+    if (target != nullptr) anger_ticks_ = std::max(anger_ticks_ - ticks, 0);
+    const VoxelEngine::BehaviorDecision decision = decide_behavior(target);
+    // A target that died, an anger window that ran out, a distance past the leash, and a
+    // disposition that just turned off (a fed wolf, a passive body) all answer the same thing, and
+    // that one thing is what ends the fight: the target goes and the route to it goes with it.
+    // Going home comes first, because it is the one decision that DROPS the
+    // target on arrival rather than now: a body that gave up on the tick it
+    // stepped out of its radius would stand outside its place instead of
+    // walking back to it, which is what a guard post is.
+    if (decision.home) {
+        _walk_home(ticks);
+        return;
+    }
+    if (decision.give_up) {
+        _give_up();
+        return;
+    }
+    // A body that was hit and took no target still runs: from the place the hit
+    // came from, which is the direction its own memory holds. The goblin always
+    // takes the puncher inside its aggro range, so this is the passive rule.
     const Vector3 feet = tick_feet();
-    if (target->has_method("is_dead") && static_cast<bool>(target->call("is_dead"))) {
-        _give_up();
-        return;
-    }
-    const Vector3 enemy_at = target->get_global_position();
-    // Two distances, because they answer two questions. How far away it is to WALK is the flat one,
-    // which is what a run-away is measured in; how far away it is as a BODY is the three-dimensional
-    // one, which is what a blow is measured in. The reach used to be the flat distance alone, so a
-    // player twenty-five blocks above a goblin was still "in reach" and it hit them through the
-    // cliff -- a distance is not a distance if one of its axes is dropped.
-    const double away = std::sqrt(std::pow(static_cast<double>(feet.x) - enemy_at.x, 2.0) +
-                                  std::pow(static_cast<double>(feet.z) - enemy_at.z, 2.0));
-    const double gap = feet.distance_to(enemy_at);
-    // The anger runs out, and so does the chase: past its own follow range a mob forgets the target.
-    anger_ticks_ = std::max(anger_ticks_ - ticks, 0);
-    if (anger_ticks_ == 0 || gap > follow_range_) {
-        _give_up();
-        return;
-    }
-    if (health_ <= kFleeHealth && !fleeing_) {
-        fleeing_ = true;
-        closing_ = false;
-        repath_ticks_ = 0;
-        _abandon_route();
-    }
-    if (fleeing_) {
-        speed_state_ = "fleeing";
-        if (away >= kFleeDistance) {
-            _give_up();
-            return;
+    const Vector3 enemy_at =
+        target != nullptr ? target->get_global_position() : threat_at_;
+    const double gap = target != nullptr ? feet.distance_to(enemy_at) : 0.0;
+    if (decision.flee) {
+        // The transition into the run-away: entering it drops what the chase planned, and the
+        // sprint itself is re-picked on the chase's own clock.
+        if (!fleeing_) {
+            fleeing_ = true;
+            closing_ = false;
+            repath_ticks_ = 0;
+            _abandon_route();
         }
+        speed_state_ = "fleeing";
         run_away(feet, enemy_at, ticks);
         // ...and it RUNS whatever the planner said. `run_away` only asks; the answer may be nowhere
         // to go, and this branch used to return with `wish_` at zero, so the body stood still while
@@ -193,22 +218,25 @@ void Goblin::_update_enemy(int32_t ticks) {
         closing_ = route_.empty();
         return;
     }
+    if (target == nullptr) return;
+    // A body that is no longer below its threshold is no longer running: a healed mob that kept
+    // running for the rest of its life was the one thing the old branch could not end, because
+    // nothing set the flag back.
+    fleeing_ = false;
     speed_state_ = "chasing";
     // It watches what it is fighting: the head on the player's eyes, and the body dragged round after
     // it by the same rule every other look uses.
     _set_look(enemy_at + Vector3(0.0f, static_cast<real_t>(kPlayerEyeHeight), 0.0f));
     attack_ticks_ = std::max(attack_ticks_ - ticks, 0);
     // The reach has a slack on the way out: inside it, it stops and swings; it only takes the walk up
-    // again once the player is past the reach by CHASE_SLACK, so a boundary it hovers on does not have
-    // it dropping and re-planning a route every tick.
-    // ...and it has to be able to SEE what it is hitting. A reach without a look is a goblin swinging
-    // through a wall.
-    in_reach_ = gap <= kChaseReach + (in_reach_ ? kChaseSlack : 0.0) &&
-                sees(feet, enemy_at);
+    // again once the player is past the reach by the profile's slack, so a boundary it hovers on does
+    // not have it dropping and re-planning a route every tick. ...and it has to be able to SEE what it
+    // is hitting: a reach without a look is a goblin swinging through a wall.
+    in_reach_ = decision.in_reach;
     if (in_reach_) {
         // The reach is where it swings, not where it stops walking: inside it the route is dropped
         // and it closes the last pace straight at the player.
-        closing_ = gap > kChaseStop;
+        closing_ = decision.press;
         if (!route_.empty()) stop_walking();
         if (attack_ticks_ == 0) {
             attack_ticks_ = kAttackTicks;
@@ -220,10 +248,10 @@ void Goblin::_update_enemy(int32_t ticks) {
     // DRY ground, so a chase after a player in a pond resolves to the bank. In liquid, or with the
     // target in liquid, it wades and swims straight at them instead.
     wet_target_ = sim_.is_liquid_at(goblin::floori(enemy_at.x),
-                                     goblin::floori(enemy_at.y + 0.1f),
-                                     goblin::floori(enemy_at.z));
+                                    goblin::floori(enemy_at.y + 0.1f),
+                                    goblin::floori(enemy_at.z));
     if (wet_target_ || sim_.is_in_water()) {
-        closing_ = gap > kChaseStop;
+        closing_ = decision.press;
         // A body in the water KEEPS its route: the swim walks it. On DRY land it is still dropped:
         // there `closing_` walks straight at the target, and a route held while it does is a route
         // nothing reads.
@@ -246,8 +274,7 @@ void Goblin::_update_enemy(int32_t ticks) {
         // to make, and standing under the patience for it reads as a frozen goblin. In sight and
         // close, the last pace is walked at it instead -- and only for a target the press can reach:
         // the press never jumps, so a target even two blocks up is a wall this branch would press at.
-        if (sees(feet, enemy_at) && gap <= kChaseCloseGap &&
-            static_cast<double>(enemy_at.y) - static_cast<double>(feet.y) <= kClimbRise + 0.01) {
+        if (decision.press) {
             closing_ = true;
             chase_wait_ticks_ = 0;
             step_at(feet, enemy_at);
@@ -327,7 +354,7 @@ void Goblin::run_away(const Vector3& feet, const Vector3& enemy_at, int32_t tick
     // Aimed at the GROUND of the column eight blocks off, not at a height over it. A fixed height
     // above the feet is only a hint, and a hint that lands inside rising ground is a cell in the
     // hill: the planner anchors a goal on the level it is given.
-    Vector3 aim = feet + away * static_cast<real_t>(kFleeRadius) +
+    Vector3 aim = feet + away * static_cast<real_t>(behavior_.flee_radius) +
                   Vector3(0, static_cast<real_t>(kStrollUp), 0);
     const Vector3 stand = _stand_over(goblin::floori(aim.x), goblin::floori(aim.z), feet.y);
     if (stand != Vector3(0, 0, 0)) aim = stand;
@@ -355,6 +382,11 @@ void Goblin::_give_up() {
     goal_ = Vector3(0, 0, 0);
     planned_goal_ = Vector3(0, 0, 0);
     planned_from_ = goblin::inf();
+    // ...and the hit it remembers goes with the target: a body that is no longer
+    // fighting is not running from a blow it took in a fight that is over, and a
+    // stale direction is a body that runs away from nothing.
+    provoked_ = false;
+    threat_at_ = Vector3(0, 0, 0);
     speed_state_ = "idle";
     _abandon_route();
 }

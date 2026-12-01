@@ -179,8 +179,10 @@ first-person viewmodel - what each one owns and the decisions behind it.
   (`src/godot_bindings/dropped_items*.cpp`) is the item itself (a rigid body in the world, solved
   against the voxels) and `scripts/ui_icon_throw.gd` is the slot's own art
   leaving the HUD whole. The node was a GDScript file of the same name until it was ported; the same
-  scene with 40 piles on the ground costs 122-141 us a frame natively against the script's
-  362-422 us (`probes/probe_dropped_items_cost.gd`), and the probes that drive the list
+  scene with 34-41 piles on the ground costs 66-141 us a frame natively against the script's
+  362-422 us (both headless, `probes/probe_dropped_items_cost.gd`; the two arms are a
+  frame on/off delta and a direct `_process` loop, so the script's figure omits dispatch),
+  and the probes that drive the list
   (`probe_item_merge`, `probe_drop_swing`, `probe_drop_icon`) read the same `_items` records the
   native node simulates. The open questions were settled with it, and one of them was settled the
   other way later: the nudge out of the slot began as the aim's sideways part read onto the screen

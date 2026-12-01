@@ -6,6 +6,7 @@
 
 #include "godot_bindings/block_textures.hpp"
 #include "godot_bindings/chunk_manager.hpp"
+#include "godot_bindings/dropped_items_internal.hpp"
 
 #include <godot_cpp/classes/object.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
@@ -20,33 +21,7 @@
 
 using namespace godot;
 
-namespace {
-
-// How far along the aim a thrown item starts, and how far below the eye.
-constexpr double kSpawnForward = 0.45;
-constexpr double kSpawnDown = 0.12;
-// The throw, at full strength.
-constexpr double kThrowSpeed = 6.0;
-constexpr double kThrowVary = 0.20;
-constexpr double kThrowUp = 0.35;
-// How big a dropped item is, as a fraction of the cell its shape was authored in.
-constexpr double kBaseScale = 0.5;
-// How long an item lies there, and the last stretch of that spent fading out.
-constexpr double kLifetime = 300.0;
-constexpr double kFadeTime = 8.0;
-// A body is stepped in slices this long at most, so a fast throw cannot pass
-// through a block between two frames.
-constexpr double kMaxSubstep = 1.0 / 120.0;
-// The least thickness an item is collided with, in blocks.
-constexpr double kItemThickness = 0.01;
-// How long an item's light takes to play out, in seconds: the cell light is a step
-// function of position, so a body rolling across a boundary would otherwise change
-// brightness in one frame. 0 disables it.
-constexpr double kLightEaseTime = 0.15;
-
-inline double dmax(double a, double b) { return a > b ? a : b; }
-
-} // namespace
+using namespace dropped_items;
 
 void DroppedItems::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_chunk_manager_path", "path"),
@@ -68,6 +43,8 @@ void DroppedItems::_bind_methods() {
                          &DroppedItems::take_one, DEFVAL(0));
     // Probe surface: the list, and a row taken out by index.
     ClassDB::bind_method(D_METHOD("_get_items"), &DroppedItems::get_items_array);
+    ClassDB::bind_method(D_METHOD("_get_collecting"), &DroppedItems::get_collecting_array);
+    ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "_collecting"), "", "_get_collecting");
     ClassDB::bind_method(D_METHOD("_remove", "index"), &DroppedItems::remove_item);
     // The draw step is probe surface too: probe_item_merge drives it directly to
     // measure the merge pop.
@@ -81,7 +58,7 @@ void DroppedItems::_ready() {
     chunk_node_ = get_node_or_null(chunk_manager_path_);
     chunks_ = Object::cast_to<VoxelEngine::ChunkManager>(chunk_node_);
     player_ = Object::cast_to<Node3D>(get_node_or_null(NodePath("../Player")));
-    body_solve_available_ = chunks_ != nullptr;
+    body_solve_available_ = chunk_node_ != nullptr && chunk_node_->has_method("solve_item_bodies");
 }
 
 void DroppedItems::spawn(int32_t block_id, int32_t count, const Vector3& from_eye,
@@ -275,7 +252,13 @@ void DroppedItems::step_items(double delta) {
     state["points"] = shape_points_;
     state["point_start"] = shape_point_start_;
     state["point_count"] = shape_point_count_;
-    chunks_->solve_item_bodies(state, static_cast<float>(delta));
+    if (chunks_ != nullptr) {
+        chunks_->solve_item_bodies(state, static_cast<float>(delta));
+    } else {
+        // A stand-in world that answers the method without being the native class:
+        // the script called it that way and a probe's stub may still rely on it.
+        chunk_node_->call("solve_item_bodies", state, static_cast<float>(delta));
+    }
     // The solved arrays come back as NEW ones (the native pass writes its own
     // copies of what it is handed), so they are read from the dictionary.
     body_positions_ = state["positions"];
@@ -285,6 +268,14 @@ void DroppedItems::step_items(double delta) {
     body_asleep_ = state["asleep"];
     body_rest_ = state["rest"];
     body_grounded_ = state["grounded"];
+    // The native pass returns early, before writing anything, when the shape table
+    // does not add up. Reading the write-back then would index arrays that were never
+    // stored, so the frame simply keeps the bodies where they were.
+    if (body_positions_.size() < count || body_rotations_.size() < count
+        || body_velocities_.size() < count || body_spins_.size() < count
+        || body_asleep_.size() < count || body_grounded_.size() < count) {
+        return;
+    }
     for (int64_t i = 0; i < count; ++i) {
         Dictionary item = items_[i];
         Node3D* node = live_node(item);
@@ -384,9 +375,9 @@ void DroppedItems::push_world_lighting() {
     if (chunks_ == nullptr || materials_.is_empty()) {
         return;
     }
-    const Array keys = materials_.keys();
-    for (int64_t i = 0; i < keys.size(); ++i) {
-        chunks_->apply_item_lighting(materials_[keys[i]]);
+    const Array values = materials_.values();
+    for (int64_t i = 0; i < values.size(); ++i) {
+        chunks_->apply_item_lighting(values[i]);
     }
 }
 

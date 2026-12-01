@@ -173,7 +173,7 @@ the *feet* cell of its last support block — so it can be held against the targ
 directly.
 
 Before all three lists comes what the session RAN: the engine, the hash and timestamp of
-`scripts/goblin.gd`, and the timestamp, size and name of every extension library in `res/bin`.
+`src/godot_bindings/goblin.cpp`, and the timestamp, size and name of every extension library in `res/bin`.
 That line exists because a whole round was spent reading a trace of a fix that was in the tests
 and not in the `.dll` the game had loaded, and the file said nothing about which binary had been
 running. Read it first: if the library's stamp predates the change you are looking for, the trace

@@ -14,7 +14,6 @@ extends SceneTree
 ##
 ##   probes/probe_goblin_roam.gd  (Godot --headless --path <project> --script res://probes/probe_goblin_roam.gd)
 
-const BODY_SCRIPT := "res://scripts/goblin.gd"
 ## Far enough to need several seconds of walking, and over the shoulder of the hill the
 ## player spawns beside, so the route has to descend rather than run flat.
 const WALK_BLOCKS := 6
@@ -92,9 +91,8 @@ func _run() -> void:
 		_fail("no ground beside the player")
 		quit(1)
 		return
-	var body := Node3D.new()
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(load(BODY_SCRIPT))
 	body.add_to_group("pose_clone")
 	body.add_to_group("goblin")
 	body.position = feet

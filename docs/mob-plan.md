@@ -16,6 +16,48 @@ low-roof bug in the column scan), **3** (mob bodies collide with each other and 
 player), **9** (water and fall damage), which landed with the same walk, **12** (mob
 attributes as data), and **16** (looting, which arrived after this list was written).
 
+## The body is native now
+
+The old GDScript body (3,556 lines, the largest per-frame script) is ported to
+`src/godot_bindings/goblin.cpp` and its siblings: `Goblin` is a `Node3D` with the same `class_name`, the same exported
+properties and defaults, the same signals and every method the scenes and probes call, split by
+subject -- `goblin_think` (the 20 Hz tick and the chase), `goblin_plan` (routes, flows, the chase
+budget), `goblin_ground` (world predicates and the swim), `goblin_move` (`_steer`, hops, the walk),
+`goblin_loot`, `goblin_body` (damage, drops, the swing), `goblin_frame` (the frame's sim step and
+tick drain), `goblin_sleep` (the parked crowd), `goblin_properties` (the script's fields as
+properties) and `goblin.cpp` (lifecycle, attributes, the trace). The script's private fields stay
+reachable by name (`body.set("_wet_target", true)`) through generated accessors in
+`goblin_state_fields.hpp`, because several probes drive the body that way. The scripted stand-in sim
+five probes hand the body is accepted too (`goblin_sim_view.hpp`): the field is a `Ref<RefCounted>`
+that calls the engine's `MobBody` directly when it is one and duck-calls otherwise.
+
+The route table that lived in `scripts/nav_routes.gd` moved with it (`NavRouteCache`, a static
+`poll`/`take` pair over function-local statics); the script is now a two-function delegate.
+
+**Measured, same world and same state, `_steer` and `_advance_ticks` called 4,000 times a round on
+one body, best of five rounds, the pair of arms interleaved twice:**
+
+| call | the script | `Goblin` | |
+|---|---|---|---|
+| `_steer` | 0.362 / 0.358 us | 0.110 / 0.115 us | 3.2x |
+| `_advance_ticks` | 3.526 / 3.616 us | 0.859 / 0.993 us | 3.8x |
+
+The 20 Hz layer was ~4.5 us of the ~10 us a body cost a physics frame (`probes/probe_goblin_swarm.gd`
+columns); the port cuts that layer to about a quarter. No other layer was optimized: the frame step,
+the loop and the collision work are the script's, in the script's order.
+
+Parity is the existing probes: `probe_goblin_fight`, `probe_goblin_roam` (walked 5.68 blocks over
+226 frames, biggest step 0.087), `probe_goblin_flee`, `probe_goblin_loot` (all ten kills, their
+drops and torch counts), `probe_rise_giveup`, `probe_mob_attributes`, `probe_mob_push` and `probe_bindings` (60 methods)
+pass. Four probes fail on BOTH bodies in this tree, which is the probe being stale rather than the
+port: `probe_goblin_roam` still asks for a stroll its silenced idle never takes and a punch to drop
+a route the world no longer gives, `probe_swim_route` still reads `_lip_frames` (the field is
+`_lip_ticks`, so `int(null)` aborts it) and expects a lip to survive 89 frames against a 30-tick
+give-up, `probe_goblin_corner` never quits, and `probe_goblin_water` fails "never left the pond"
+and the pond chase on a saved world the script body fails too (it also fails a staircase the port
+passes). Each was run against the GDScript body in a throwaway copy (restored from git for the
+last), and each fails or hangs the same way there.
+
 ## What a player would call broken
 
 ### 1. A chase that cannot reach its target gives up — done
@@ -23,7 +65,7 @@ The search returns a best-effort route to the frontier it reached when its budge
 player on a pillar, behind a sealed wall or in a pit it cannot climb still leaves the goblin
 with
 something to walk to, and it stood under that target for the whole of its anger window.
-`CHASE_WAIT_TICKS` in `scripts/goblin.gd` is the rule now: three seconds with nothing to walk
+`CHASE_WAIT_TICKS` in `src/godot_bindings/goblin_config.hpp` is the rule now: three seconds with nothing to walk
 and
 nothing being planned ends the chase. A long way round keeps a route under its feet the whole
 time, so it is never cut short by this — the patience measures having nowhere to go, not being
@@ -67,7 +109,7 @@ still looks above the hint, which is what a step up is.
 A fourth came out of walking what those routes said. The planner **hops** a one-cell gap, and
 the walker only knew how to press jump at a block it was blocked by — a gap blocks nothing — so
 the hop read as a clear edge: the body walked off the lip, fell in and asked for the same route
-again. The walk jumps off the lip now (`goblin.gd`), in the window the arc was measured in (0.9
+again. The walk jumps off the lip now (`goblin_move.cpp`), in the window the arc was measured in (0.9
 blocks airborne at a mob's pace against the 0.7 a gap needs), and the planner no longer emits
 the hop that cannot be taken at all — one that climbs, where the rise spends that clearance.
 
@@ -93,7 +135,7 @@ wall or off a ledge by it. It is once a TICK rather than once a frame (a frame-r
 make a fast machine squeeze twice as hard), it is applied to both bodies at once, and a pair is
 answered by whichever body has the lower instance id so it costs one push rather than two.
 
-The player is a body in the same list: `goblin.gd` pushes his half through a `push` binding on
+The player is a body in the same list: `goblin.cpp` pushes his half through a `push` binding on
 `PlayerController`, so a pack leans on the body it is crowding the same way the bodies crowd each
 other. Being leaned on is not a blow — it opens no hurt window and cancels no route; `CHASE_STOP`
 is still where a chase plants itself, but it is now a walking choice rather than the only thing
@@ -381,7 +423,7 @@ so its numbers do not move when the body's default does.
 not making them (fewer posed parts, a skinned crowd drawn from one buffer with no per-body nodes at
 all) is a different renderer rather than a cheaper frame. — the light read and the
 hand-material feeds are gated now, so what is left is the pose and behaviour scripts
-(`player_model._animate_body`, the head look, the hand mirrors, `goblin.gd`'s frame); the ~1.9 cores the planner spends on a hundred strolls
+(`player_model._animate_body`, the head look, the hand mirrors, `goblin_frame.cpp`'s frame); the ~1.9 cores the planner spends on a hundred strolls
 that all go somewhere different; `_loot_look`'s `nearest_item` walk over every pile every five
 ticks; and a per-body update LOD (full rate near and on screen, reduced out to a second radius,
 frozen past it) — which this probe cannot measure, because its crowd stands 12 blocks in front of
@@ -476,7 +518,7 @@ back to the numbers the goblin was tuned with, and tuning is a diff in the data 
 `probes/probe_mob_attributes.gd` is the end-to-end half: a spawned body runs with the file's
 numbers, and with a RELOADED file's — which a body reading its own constants would fail.
 
-### 13. A mob base out of `goblin.gd`
+### 13. A mob base out of the goblin body
 The script now holds health, the hurt window, knockback, anger, chase, flee, gathering and the
 planner steering. Every item above lands in it. Extract after the correctness work, so the base
 is
@@ -956,7 +998,7 @@ shove-then-park keeps `parked_with=0.57` and moves 2.45.
 Every number this plan has quoted for a crowd is a difference between two whole states (`wander`
 against `--world`, an arm against `baseline`). What was missing is the bottom-up one: a hundred
 meshes, and then one subsystem at a time. `probe_goblin_swarm.gd -- --ladder` is that: one crowd,
-reset onto the same grid between rungs, each rung a prefix of `goblin.gd`'s `_frame_body` (the last
+reset onto the same grid between rungs, each rung a prefix of the script's `_frame_body` (the last
 rung CALLS it, so the top row cannot drift from the game), read at 12 blocks and at 60. 100 bodies,
 9 s a rung:
 

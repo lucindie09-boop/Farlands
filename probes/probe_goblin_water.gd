@@ -21,7 +21,6 @@ extends SceneTree
 ##
 ##   probes/probe_goblin_water.gd  (Godot --headless --path <project> --script res://probes/probe_goblin_water.gd)
 
-const BODY_SCRIPT := "res://scripts/goblin.gd"
 const W := preload("res://probes/probe_world.gd")
 const SILENCED_IDLE := 1000000
 ## The pond's footprint, in columns, and how many cells of water are in it. Two deep is over the
@@ -111,9 +110,8 @@ func _run() -> void:
 		quit(1)
 		return
 
-	var body := Node3D.new()
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(load(BODY_SCRIPT))
 	body.add_to_group("goblin")
 	# Two cells above where the probe's own pad will be, so the sim's `_ready` reset lands in AIR.
 	# The player's position is the obvious choice and the wrong one: this world can drop him a

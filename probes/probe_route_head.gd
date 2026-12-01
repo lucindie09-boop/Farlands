@@ -48,9 +48,8 @@ func _run() -> void:
 			break
 	var feet := player.global_position.floor()
 	var start := Vector3(feet.x + 0.95, feet.y, feet.z + 0.5)
-	var body := Node3D.new()
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(load("res://scripts/goblin.gd"))
 	body.add_to_group("goblin")
 	body.position = start
 	main.add_child(body)

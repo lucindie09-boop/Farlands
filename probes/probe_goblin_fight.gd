@@ -14,7 +14,6 @@ extends SceneTree
 ##
 ##   probes/probe_goblin_fight.gd  (Godot --headless --path <project> --script res://probes/probe_goblin_fight.gd)
 
-const BODY_SCRIPT := "res://scripts/goblin.gd"
 const ENEMY_SCRIPT := "res://probes/goblin_probe_enemy.gd"
 const FAKE_MANAGER := preload("res://probes/goblin_probe_world.gd")
 ## Feet on the same ground, one block apart: inside the reach, which is about 1.45.
@@ -77,7 +76,7 @@ func _run() -> void:
 	var world := _world()
 	var cm := world.get_node("ChunkManager")
 
-	var goblin: Node3D = (load(BODY_SCRIPT) as Script).new()
+	var goblin: Node3D = Goblin.new()
 	goblin.name = "Goblin"
 	goblin.position = GOBLIN_AT
 	world.add_child(goblin)
@@ -184,12 +183,12 @@ func _run() -> void:
 	var player := world.get_node("Player") as Node3D
 	player.position = GOBLIN_AT + Vector3(0.6, 0.0, 0.0)
 	goblin.add_to_group("goblin")
-	var neighbour: Node3D = (load(BODY_SCRIPT) as Script).new()
+	var neighbour: Node3D = Goblin.new()
 	neighbour.name = "GoblinNeighbour"
 	neighbour.add_to_group("goblin")
 	neighbour.position = GOBLIN_AT + Vector3(20.0, 0.0, 0.0)
 	world.add_child(neighbour)
-	var distant: Node3D = (load(BODY_SCRIPT) as Script).new()
+	var distant: Node3D = Goblin.new()
 	distant.name = "GoblinDistant"
 	distant.add_to_group("goblin")
 	distant.position = GOBLIN_AT + Vector3(40.0, 0.0, 0.0)

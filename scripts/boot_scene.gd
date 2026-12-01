@@ -18,7 +18,6 @@ const WORLD_SCENE := "res://Main.tscn"
 ## texture, its rig, its clips and its shader -- is loaded and built here instead, behind the
 ## title (see `_warm_goblin`).
 const GOBLIN_MODEL_SCRIPT := "res://scripts/goblin_model.gd"
-const GOBLIN_BODY_SCRIPT := "res://scripts/goblin.gd"
 const GOBLIN_MESH := "res://assets/models/Goblin.obj"
 const GOBLIN_TEXTURE := "res://assets/models/Goblin.png"
 
@@ -102,10 +101,9 @@ func _warm_goblin(world: Node) -> void:
 		return
 	var mesh := load(GOBLIN_MESH) as Mesh
 	var model_script := load(GOBLIN_MODEL_SCRIPT) as Script
-	# The body's own script parses on its first spawn, so it is warmed too -- loaded and never
-	# instantiated, because a body is what spawns a goblin.
+	# The body itself is the extension's `Goblin` class now: a native class is registered at
+	# load, so there is no script to parse here. The texture is still warmed for the model.
 	load(GOBLIN_TEXTURE)
-	load(GOBLIN_BODY_SCRIPT)
 	if mesh == null or model_script == null:
 		return
 	var warm := Node3D.new()

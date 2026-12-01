@@ -23,7 +23,6 @@ extends SceneTree
 ##
 ##   probes/probe_swim_route.gd  (Godot --headless --path <project> --script res://probes/probe_swim_route.gd)
 
-const BODY_SCRIPT := "res://scripts/goblin.gd"
 ## A body sim with no world in it: the feet, whether it is wet, and which cells are liquid. Every
 ## answer the swim asks for, and nothing that moves.
 const STUB_SCRIPT := """extends RefCounted
@@ -89,9 +88,8 @@ func _run() -> void:
 	var stage := Node3D.new()
 	stage.name = "Stage"
 	root.add_child(stage)
-	var body := Node3D.new()
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(load(BODY_SCRIPT))
 	stage.add_child(body)
 	# Nothing here is moved by a tick: the shoe is a stub, and a physics step would ask it for a
 	# `step` it does not have.

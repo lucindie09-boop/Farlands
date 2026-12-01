@@ -10,7 +10,6 @@ extends SceneTree
 ##
 ##   probes/probe_mob_push.gd  (Godot --headless --path <project> --script res://probes/probe_mob_push.gd)
 
-const BODY_SCRIPT := "res://scripts/goblin.gd"
 const W := preload("res://probes/probe_world.gd")
 const SILENCED_IDLE := 1000000
 ## A goblin's own box, which is what the pair maths is given (the same one the resolver moves).
@@ -35,9 +34,8 @@ func _fail(msg: String) -> void:
 
 
 func _spawn(main: Node, at: Vector3) -> Node3D:
-	var body := Node3D.new()
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(load(BODY_SCRIPT))
 	body.add_to_group("goblin")
 	# Before the node enters the tree: `_ready` resets the sim at the node's own position, and a
 	# body that resets at the origin first is a body inside the hill, hurt before the check starts.
@@ -79,9 +77,8 @@ func _run() -> void:
 	# The ground four blocks over, asked of a spare body: `MobBody.is_solid_at` is the view the
 	# bodies move through, and the column's surface is the first standable cell from above rather
 	# than the first solid one -- under a roof those are different cells (a ceiling and a floor).
-	var ruler := Node3D.new()
+	var ruler := Goblin.new()
 	ruler.name = "Ruler"
-	ruler.set_script(load(BODY_SCRIPT))
 	ruler.position = player.global_position
 	main.add_child(ruler)
 	ruler.remove_from_group("goblin")

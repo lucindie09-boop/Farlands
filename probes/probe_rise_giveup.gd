@@ -15,7 +15,6 @@ extends SceneTree
 ##
 ##   probes/probe_rise_giveup.gd  (Godot --headless --path <project> --script res://probes/probe_rise_giveup.gd)
 
-const BODY_SCRIPT := "res://scripts/goblin.gd"
 ## A body sim with no world in it: the feet, the tick count, and "nothing is solid". Every answer
 ## the rise clock asks for, and nothing that moves.
 const TRACE_SCRIPT := """extends Node
@@ -90,9 +89,8 @@ func _run() -> void:
 	var stage := Node3D.new()
 	stage.name = "Stage"
 	root.add_child(stage)
-	var body := Node3D.new()
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(load(BODY_SCRIPT))
 	stage.add_child(body)
 	body.set_physics_process(false)
 	body.set_process(false)

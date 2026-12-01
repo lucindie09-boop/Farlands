@@ -18,7 +18,6 @@ extends SceneTree
 ## Prints on stderr as well as stdout, so a hang still shows how far it got. What it settled is
 ## recorded in `docs/mob-plan.md` item 7.
 
-const GOBLIN_SCRIPT := "res://scripts/goblin.gd"
 const MODEL_SCRIPT := "res://scripts/goblin_model.gd"
 const MODEL_PATH := "res://assets/models/Goblin.obj"
 const BLEND := "parameters/blend/blend_amount"
@@ -76,9 +75,8 @@ func _run() -> void:
 		if waited > 60 and player.is_on_floor():
 			break
 	_step("spawning")
-	var body := Node3D.new()
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(load(GOBLIN_SCRIPT))
 	body.add_to_group("pose_clone")
 	body.add_to_group("goblin")
 	body.position = player.global_position + Vector3(0.0, 0.0, -3.0)

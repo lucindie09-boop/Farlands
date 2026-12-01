@@ -391,7 +391,7 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   still drawn in the hand that carries it. Hiding a hand without that mirror draws nothing where
   the torch is.
 - **The first goblin paid a one-time cost, and it has been moved behind the title.** A first
-  spawn parsed `goblin.gd` (76 ms) and `goblin_model.gd` (72 ms), built the rig (11.5 ms) and
+  spawn parsed the goblin script (76 ms) and `goblin_model.gd` (72 ms), built the rig (11.5 ms) and
   fitted the walk's clips (19.7 ms), and the `NavTrace` recorder built its header on the frame
   after it (33 ms; it is `FileAccess.get_sha256` and an `_exit_tree` build now). None of that
   depends on the body and all of it is cached (`_rig_cache`, the clip cache, the material cache),

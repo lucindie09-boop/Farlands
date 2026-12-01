@@ -57,7 +57,7 @@ how it is wired into the game and to the tests.
   a new one, so a retained reference would queue into freed memory on the next request. Job
   coordinates are feet positions; results are **support-block** cells (the block a node stands
   on)
-- **Its second consumer is the spawned goblins**: `scripts/goblin.gd` asks for a route to a
+- **Its second consumer is the spawned goblins**: `src/godot_bindings/goblin.cpp` asks for a route to a
   random
   nearby column on an idle timer and walks it **cell by cell** (`nodes`, not the smoothed
   `waypoints`): a waypoint is a long straight leg, and walking a leg as a straight line is how
@@ -215,7 +215,7 @@ how it is wired into the game and to the tests.
   (`tests/test_pathfinder_limits.cpp`, and `docs/ui.md` has the aim that avoids the case too)
 - **A truncated answer is re-asked with twice the budget** — `truncated` means the clock ran out
   before the search reached the goal's level, so the same question under the same clock gets the
-  same cut-off answer. `CHASE_BUDGET_LIMIT_MS` in `scripts/goblin.gd` is the ladder (24 → 48 →
+  same cut-off answer. `CHASE_BUDGET_LIMIT_MS` in `src/godot_bindings/goblin.cpp` is the ladder (24 → 48 →
   96 →
   192 ms, with the expansion cap scaled to match, since the two are one budget), and a whole
   answer
@@ -238,7 +238,7 @@ how it is wired into the game and to the tests.
   and a chase or a loot errand is untouched: the chase escalates `CHASE_BUDGET_LIMIT_MS` and the
   errand has its own deadline
 - **A chase has a patience** — a best-effort route to a frontier is not an arrival, so three
-  seconds with no route under its feet ends it (`CHASE_WAIT_TICKS` in `scripts/goblin.gd`). A
+  seconds with no route under its feet ends it (`CHASE_WAIT_TICKS` in `src/godot_bindings/goblin.cpp`). A
   plan
   still in flight is not a route either: counting only the ticks with nothing walking *and*
   nothing
@@ -248,7 +248,7 @@ how it is wired into the game and to the tests.
   — a
   pillar, a sealed pit — for the whole of its anger window (up to forty seconds)
 - **A session's plan history is written when the game closes** — `scripts/nav_trace.gd` records
-  what build produced it (the engine, a hash and timestamp of `scripts/goblin.gd`, every extension
+  what build produced it (the engine, a hash and timestamp of `src/godot_bindings/goblin.cpp`, every extension
   library's stamp), a tally of why routes were dropped, every ask and every answer (found,
   truncated, the cell the route ends on, expansions, ms) plus
   a
@@ -304,7 +304,7 @@ attempt found four things, and the first two are kept as fixes:
   existed it never concluded the player was unreachable, so nothing else was ever tried either.
   A hop clears a gap; a hazard is not a gap, and `hop` refuses a middle column that is liquid.
 - **A hop the walker could not take was planned anyway, and the walk answered by walking off
-  the edge** (fixed, `MoveGenerator::hop` + `scripts/goblin.gd`).
+  the edge** (fixed, `MoveGenerator::hop` + `src/godot_bindings/goblin.cpp`).
   The planner emits a hop across a one-cell gap and the walker only knew how to press jump at a
   block it was blocked by — and a gap blocks nothing. The body walked off the lip, fell in,
   re-planned the same route and walked off again. The walk jumps off the lip now
@@ -320,7 +320,7 @@ attempt found four things, and the first two are kept as fixes:
   against the far wall and drops into the gap at every launch distance at that pace (it clears
   only at a sprint). The rising gap is reached by a step up beside it, so the search goes round.
 - **A route's first cell was dropped by a RADIUS, and the walk read the next one as a hop**
-  (fixed, `scripts/goblin.gd::_take_route`).
+  (fixed, `src/godot_bindings/goblin.cpp::_take_route`).
   The cells already stood in were skipped by their distance from the body (0.9 blocks to the
   middle), a radius wide enough for the body's own corner (0.707) — and wide enough for the
   NEIGHBOUR whenever the body stood near the edge of its own cell: 0.05 past the edge, the next

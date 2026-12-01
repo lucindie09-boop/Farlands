@@ -19,7 +19,6 @@ extends SceneTree
 ##   probes/probe_goblin.gd   (Godot --headless --path <project> --script res://probes/probe_goblin.gd)
 
 const TOOL_PATH := "res://scripts/goblin_spawn.gd"
-const BODY_SCRIPT := "res://scripts/goblin.gd"
 const FAKE_MANAGER := preload("res://probes/goblin_probe_world.gd")
 const BODY_OFFSET := Vector3(0.031, 0.0, 0.094)
 const CELL := Vector3(10, 64, -6)
@@ -101,8 +100,8 @@ func _run() -> void:
 
 	# An entity, not scenery: goblin.gd (dummy.gd's physics plus hearts) on a body, in
 	# the group the punch picks from, and able to take the hit.
-	if body.get_script() == null or not String(body.get_script().resource_path).ends_with("goblin.gd"):
-		_fail("the goblin body is not carrying goblin.gd")
+	if not (body is Goblin):
+		_fail("the goblin body is not a Goblin")
 	if not body.is_in_group("pose_clone"):
 		_fail("the goblin is not in the `pose_clone` group PlayerController punches")
 	if not body.is_in_group("goblin"):

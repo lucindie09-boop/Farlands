@@ -3,7 +3,7 @@ extends SceneTree
 ##
 ## A goblin with an empty main hand notices a dropped pile, walks to it at the "loot" pace,
 ## takes ONE item into its main hand, stands looking at it for three seconds, and then keeps
-## it if it is a TOOL and throws it back if it is not (scripts/goblin.gd's LOOT_ constants;
+## it if it is a TOOL and throws it back if it is not (src/godot_bindings/goblin.cpp's LOOT_ constants;
 ## docs/gui-notes.md has the pose and docs/probes.md the row).
 ##
 ## The body cannot walk here and the clock is the probe's, because what is under test is a
@@ -22,7 +22,6 @@ extends SceneTree
 ##
 ##   probes/probe_goblin_loot_run.gd  (Godot --headless --path <project> --script res://probes/probe_goblin_loot_run.gd)
 
-const BODY_SCRIPT := "res://scripts/goblin.gd"
 ## The session's trace, muted: this probe spawns a body in the real world, and a body in the
 ## real world installs one. `user://nav_trace.txt` is a session's own file.
 const NAV_TRACE := preload("res://scripts/nav_trace.gd")
@@ -369,9 +368,8 @@ func _run() -> void:
 		await process_frame
 
 	# --- the body, and the stubs it talks to ------------------------------------
-	var body := Node3D.new()
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(load(BODY_SCRIPT))
 	body.add_to_group("goblin")
 	body.position = _feet
 	main.add_child(body)

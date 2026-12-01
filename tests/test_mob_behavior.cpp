@@ -299,6 +299,23 @@ TEST_CASE("the pair loads all or nothing and keeps the last good configuration")
     const BehaviorProfile* neutral = BehaviorRegistry::get_instance().for_mob("goblin");
     CHECK(neutral != nullptr);
     if (neutral != nullptr) CHECK(neutral->disposition == Disposition::Neutral);
+
+    // The fallback's positive case: an entry with no `behavior` whose profile is
+    // named after the mob runs that profile, with no binding at all.
+    error.clear();
+    CHECK_MESSAGE(load_mob_config(R"({"mobs": {"deer": {"health": 10}}})",
+                                  R"({"profiles": {"deer": {"disposition": "neutral"}}})",
+                                  &error),
+                  error);
+    const BehaviorProfile* named = BehaviorRegistry::get_instance().for_mob("deer");
+    CHECK(named != nullptr);
+    if (named != nullptr) CHECK(named->disposition == Disposition::Neutral);
+    // ...and nothing is bound for it: the answer is the name, not a binding made up.
+    CHECK(BehaviorRegistry::get_instance().active().mobs.empty());
+    // A `behavior` that is neither a name nor an object is refused rather than read.
+    error.clear();
+    CHECK_FALSE(load_mob_config(R"({"mobs": {"goblin": {"behavior": 5}}})", kBehaviors, &error));
+    CHECK_MESSAGE(error.find("behavior") != std::string::npos, error);
 }
 
 TEST_CASE("the built-in set is the goblin, and a missing behaviours file keeps it") {

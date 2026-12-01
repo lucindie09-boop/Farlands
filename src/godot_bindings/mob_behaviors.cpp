@@ -172,15 +172,25 @@ bool MobBehaviors::load(const String& mobs_path, const String& behaviors_path) {
     // is the documented fallback for a build with no behaviours file and the wrong
     // answer for a shipped one whose entry lost its `behavior`. Said once per such
     // body, because a silent fallback is the state this whole file exists to end.
-    const BehaviorSet& active = BehaviorRegistry::get_instance().active();
-    for (const MobAttributes& mob : MobRegistry::get_instance().all()) {
-        if (active.for_mob(mob.name) != nullptr) continue;
-        WARN_PRINT(String("mobs.json: \"") + String(mob.name.c_str()) +
+    const PackedStringArray unprofiled = unprofiled_names();
+    for (int64_t i = 0; i < unprofiled.size(); ++i) {
+        const String& name = unprofiled[i];
+        WARN_PRINT(String("mobs.json: \"") + name +
                    "\" states no behavior and no profile is named after it: it runs the "
                    "built-in goblin");
     }
     ++load_count();
     return true;
+}
+
+PackedStringArray MobBehaviors::unprofiled_names() {
+    PackedStringArray names;
+    const BehaviorSet& active = BehaviorRegistry::get_instance().active();
+    for (const MobAttributes& mob : MobRegistry::get_instance().all()) {
+        if (active.for_mob(mob.name) != nullptr) continue;
+        names.push_back(String(mob.name.c_str()));
+    }
+    return names;
 }
 
 String MobBehaviors::last_error() {
@@ -262,6 +272,8 @@ void MobBehaviors::_bind_methods() {
                                 &MobBehaviors::profile);
     ClassDB::bind_static_method("MobBehaviors", D_METHOD("for_mob", "mob"),
                                 &MobBehaviors::for_mob);
+    ClassDB::bind_static_method("MobBehaviors", D_METHOD("unprofiled_names"),
+                                &MobBehaviors::unprofiled_names);
     ClassDB::bind_static_method("MobBehaviors", D_METHOD("decide", "profile", "state"),
                                 &MobBehaviors::decide);
 }

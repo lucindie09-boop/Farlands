@@ -186,6 +186,24 @@ func _run() -> void:
 			print("PROBE note: the run-away's distance is %.2f"
 				% float((resolved.get("reactions", {}) as Dictionary).get("flee", {}).get("distance", 0.0)))
 
+	# --- A body the pair gives no profile at all -----------------------------------
+	# Its entry states no `behavior` and nothing is named after it, so it runs the
+	# built-in goblin. The loader warns for it; the probe reads the same list, because a
+	# message it cannot capture is a branch it cannot prove was taken.
+	var orphan_mobs := "{\"mobs\": {\"goblin\": {\"behavior\": \"goblin_pack\"},"
+	orphan_mobs += " \"deer\": {\"health\": 10}}}"
+	_write(SCRATCH_MOBS, orphan_mobs)
+	_write(SCRATCH_BEHAVIORS, ONE_PROFILE)
+	if not MobBehaviors.load(SCRATCH_MOBS, SCRATCH_BEHAVIORS):
+		_fail("a pair with an unprofiled body was refused (" + MobBehaviors.last_error() + ")")
+	else:
+		var unprofiled := MobBehaviors.unprofiled_names()
+		print("PROBE unprofiled %s" % str(unprofiled))
+		if not unprofiled.has("deer"):
+			_fail("a body with no profile was not reported")
+		if unprofiled.has("goblin"):
+			_fail("a bound body was reported as unprofiled")
+
 	# The shipped pair back in force, and the scratch files gone.
 	if not MobBehaviors.load(MOBS, BEHAVIORS):
 		_fail("the shipped pair did not load back (" + MobBehaviors.last_error() + ")")

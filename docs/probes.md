@@ -873,8 +873,13 @@ PROBE refused an override path that is not a field field=wings
 PROBE refused a misspelt behavior key field=behaviour
 PROBE refused the old overrides shape field=overrides
 PROBE override reach=2.50 name=goblin
+PROBE unprofiled ["deer"]
 PROBE PASS
 ```
+
+`unprofiled` is the other half of the load's promise: a body nothing gives a profile runs the
+built-in goblin, so the pair keeps loading and says the body's name — the probe reads the same list
+the loader warns from, since a warning it cannot capture is a branch it cannot prove was taken.
 
 ## `probe_mob_behavior_swarm.gd`
 

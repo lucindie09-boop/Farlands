@@ -73,14 +73,14 @@ first-person viewmodel - what each one owns and the decisions behind it.
   `_slot_icon_rect`, `_panel_rect`, `_announce_selection`, and the `item_swapped` connection.
   The frame body went from **5.42 / 5.45 us** (min/median) to **1.38 / 1.39 us** in the same
   Main scene and the same `PlayerController`, a **3.9x** frame-body saving; the permanent
-  `probe_hotbar_cost.gd` reads 1.37-1.41 us min across three runs. The drawn panel is
+  `probe_hotbar_cost.gd` reads 1.26-1.41 us min across runs. The drawn panel is
   byte-identical: `probe_hotbar_shot.gd` hashes the fixed 364x44 panel at **3182462759**, the
   same value from the script and the native node; the held-name band above it hashes at
-  **2606350468** and matched the script's pixels in a paired render. `probe_hotbar_input.gd`
-  drives real wheel events through `_input` and covers the wrap and the three UI guards.
-  `probe_drop_icon.gd` and
-  `probe_drop_swing.gd` pass unchanged, so the real Q path still clones one whole icon, leaves
-  a thrown-empty slot un-shattered, and kicks the full punch; a spend still shatters.
+  **2606350468**. `probe_hotbar_input.gd` drives real wheel events and real Q, echo-Q and
+  Ctrl+Q through `_input`, covering the wrap, the drop amounts, the echo guard and the three
+  UI guards. `probe_drop_icon.gd` and `probe_drop_swing.gd` call `_drop_selected` directly and
+  still clone one whole icon, leave a thrown-empty slot un-shattered, and kick the full punch;
+  a spend still shatters.
   The two effects remain the GDScript RefCounted helpers (`ui_shatter.gd`,
   `ui_icon_throw.gd`) and are handed the same pixels, rects and CanvasItem; `BlockIconArt` and
   `ItemNames` are still called as the same static scripts. The review kept the script's

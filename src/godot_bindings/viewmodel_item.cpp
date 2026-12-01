@@ -294,7 +294,13 @@ Ref<ArrayMesh> Viewmodel::build_shaped_block_mesh(const String& shape_key) const
         }
         boxes.append(six);
     }
-    return mesh_from(ViewmodelMeshes::build_shaped_mesh(boxes));
+    // The script returned null for empty mesh data so the caller fell back to the cube;
+    // mesh_from would hand back a non-null empty ArrayMesh and draw nothing.
+    const Dictionary data = ViewmodelMeshes::build_shaped_mesh(boxes);
+    if (data.is_empty()) {
+        return Ref<ArrayMesh>();
+    }
+    return mesh_from(data);
 }
 
 void Viewmodel::load_block_definitions() {

@@ -667,9 +667,9 @@ first-person viewmodel - what each one owns and the decisions behind it.
   under their script names. The F12-HUD-tuned peak constants stay this node's, passed into
   `ViewmodelPose` as Vector3 pairs so they remain the single source of truth.
   Measured on `Main.tscn` (headless, 2,000 calls x 5 rounds): the per-frame step was
-  **18.9 µs min / 19.1 µs median** as GDScript and reads **10.4-11.8 µs min across twelve
-  native runs** (median 11.2-11.7 in most, 13.3 and 15.9 under machine load), **1.6-1.8x** on the
-  min (`probes/probe_viewmodel_cost.gd`). Parity: `probe_items.gd` (poses, swaps, the shared F12
+  **18.9 µs min / 19.1 µs median** as GDScript and reads **10.2-11.8 µs min across fifteen
+  native runs** (medians 10.8-12.4 in nine of eleven recorded, 13.3 and 15.9 under machine load),
+  **1.6-1.9x** on the min (`probes/probe_viewmodel_cost.gd`). Parity: `probe_items.gd` (poses, swaps, the shared F12
   editor), `probe_item_light_smooth.gd` (the held item's light arrives and leaves on the same
   curve), `probe_viewmodel_rig.gd` (the rig, the arm basis, the item seat, both signal weights,
   first person only), `probe_drop_swing.gd`, `probe_drop_icon.gd` and

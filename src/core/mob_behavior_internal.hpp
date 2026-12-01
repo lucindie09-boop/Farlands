@@ -130,8 +130,14 @@ bool read_feeding_object(const JsonValue& object, const std::string& where, Beha
 bool apply_override(const std::string& path, const JsonValue& value, const std::string& where,
                     BehaviorProfile& out, std::string* error);
 
-// `mobs`: which profile a body runs, and this mob's own changes to it.
-bool read_mobs_map(const JsonValue& root, BehaviorSet& out, std::string* error);
+// A mob's own `behavior`: the profile it runs and this mob's own changes to it.
+// Read from `data/mobs.json`, where the body is described, and resolved against
+// the profiles already staged from `data/behaviors.json`.
+bool read_mob_behavior(const std::string& name, const JsonValue& mob, BehaviorSet& out,
+                       std::string* error);
+// Every `behavior` in a {"mobs": {...}} document. A mob that states none runs the
+// profile named after it, which is `BehaviorSet::for_mob`'s own fallback.
+bool read_mob_bindings(const std::string& text, BehaviorSet& out, std::string* error);
 
 // The ranges that make a profile a body: a reach of zero is a body that can only
 // be hit, a negative run-away is arithmetic that runs toward the fight.

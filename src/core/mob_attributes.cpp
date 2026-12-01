@@ -51,6 +51,47 @@ bool read_window(const JsonValue& mob, const std::string& where, MobAttributes& 
     return true;
 }
 
+// The attributes, by name: ONE table drives the reads and the unknown-key check,
+// so an attribute added here is a field the file may state, and a key that is not
+// in the table is refused rather than ignored. The refusal is the point -- a
+// misspelt `behavior` would otherwise leave the body on the built-in profile and
+// the file would still load green. `behavior` and `anger_window` are the two keys
+// that are not floats: the first is the behaviour profile's (read from the same
+// text by `MobBehaviors::load`), the second is a pair.
+struct FloatAttribute {
+    const char* name;
+    float MobAttributes::*field;
+};
+
+constexpr FloatAttribute kFloatAttributes[] = {
+    {"health", &MobAttributes::health},
+    {"damage", &MobAttributes::damage},
+    {"speed", &MobAttributes::speed},
+    {"follow_range", &MobAttributes::follow_range},
+    {"alert_box", &MobAttributes::alert_box},
+    {"height", &MobAttributes::height},
+    {"step_height", &MobAttributes::step_height},
+    {"safe_fall_distance", &MobAttributes::safe_fall_distance},
+    {"fall_damage_multiplier", &MobAttributes::fall_damage_multiplier},
+    {"armor", &MobAttributes::armor},
+    {"knockback_resistance", &MobAttributes::knockback_resistance},
+};
+
+// The two keys of a mob's entry that are not float attributes: the behaviour
+// profile's own (read from the same text by `MobBehaviors::load`) and the anger
+// window's pair. With the table above, this is every key the file may state.
+constexpr const char* kOtherMobKeys[] = {"behavior", "anger_window"};
+
+bool is_known_mob_key(const std::string& key) {
+    for (const char* other : kOtherMobKeys) {
+        if (key == other) return true;
+    }
+    for (const FloatAttribute& attribute : kFloatAttributes) {
+        if (key == attribute.name) return true;
+    }
+    return false;
+}
+
 bool read_mob(const std::string& name, const JsonValue& value, MobAttributes& out,
               std::string* error) {
     const std::string where = "mob \"" + name + "\": ";
@@ -58,23 +99,21 @@ bool read_mob(const std::string& name, const JsonValue& value, MobAttributes& ou
         if (error != nullptr) *error = where + "expected an object of attributes";
         return false;
     }
+    for (const auto& entry : value.members()) {
+        const std::string& key = entry.first;
+        if (!key.empty() && key[0] == '_') continue;  // a comment, like every data file here
+        if (is_known_mob_key(key)) continue;
+        if (error != nullptr) {
+            *error = where;
+            *error += "\"";
+            *error += key;
+            *error += "\" is not a mob field";
+        }
+        return false;
+    }
     out.name = name;
-    if (!read_float(value, "health", where, out.health, error)) return false;
-    if (!read_float(value, "damage", where, out.damage, error)) return false;
-    if (!read_float(value, "speed", where, out.speed, error)) return false;
-    if (!read_float(value, "follow_range", where, out.follow_range, error)) return false;
-    if (!read_float(value, "alert_box", where, out.alert_box, error)) return false;
-    if (!read_float(value, "height", where, out.height, error)) return false;
-    if (!read_float(value, "step_height", where, out.step_height, error)) return false;
-    if (!read_float(value, "safe_fall_distance", where, out.safe_fall_distance, error)) {
-        return false;
-    }
-    if (!read_float(value, "fall_damage_multiplier", where, out.fall_damage_multiplier, error)) {
-        return false;
-    }
-    if (!read_float(value, "armor", where, out.armor, error)) return false;
-    if (!read_float(value, "knockback_resistance", where, out.knockback_resistance, error)) {
-        return false;
+    for (const FloatAttribute& attribute : kFloatAttributes) {
+        if (!read_float(value, attribute.name, where, out.*(attribute.field), error)) return false;
     }
     if (!read_window(value, where, out, error)) return false;
 

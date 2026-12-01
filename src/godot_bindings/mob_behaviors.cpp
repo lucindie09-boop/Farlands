@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 
+#include "core/mob_attributes.hpp"
 #include "core/mob_behavior.hpp"
 #include "core/mob_behavior_internal.hpp"
 
@@ -166,6 +167,17 @@ bool MobBehaviors::load(const String& mobs_path, const String& behaviors_path) {
         error_text() = error;
         WARN_PRINT(String("mobs/behaviors: ") + String(error.c_str()));
         return false;
+    }
+    // A body the pair leaves with NO behaviour resolves to the built-in goblin, which
+    // is the documented fallback for a build with no behaviours file and the wrong
+    // answer for a shipped one whose entry lost its `behavior`. Said once per such
+    // body, because a silent fallback is the state this whole file exists to end.
+    const BehaviorSet& active = BehaviorRegistry::get_instance().active();
+    for (const MobAttributes& mob : MobRegistry::get_instance().all()) {
+        if (active.for_mob(mob.name) != nullptr) continue;
+        WARN_PRINT(String("mobs.json: \"") + String(mob.name.c_str()) +
+                   "\" states no behavior and no profile is named after it: it runs the "
+                   "built-in goblin");
     }
     ++load_count();
     return true;

@@ -171,14 +171,15 @@ struct MobBehaviorBinding {
     std::string profile;  // "goblin_pack"
 };
 
-// Everything one document resolves to: the profiles, and which mob runs which.
+// What the two documents resolve to: the profiles from `data/behaviors.json`, and
+// the bodies' own assignments, read from `data/mobs.json`.
 struct BehaviorSet {
     std::vector<BehaviorProfile> profiles;
     std::vector<MobBehaviorBinding> mobs;
 
     [[nodiscard]] const BehaviorProfile* profile(const std::string& name) const noexcept;
-    // The profile a mob runs: its binding's, then a profile named after it, or
-    // nullptr (its caller keeps the built-in defaults).
+    // The profile a mob runs: its own `behavior` binding's, then a profile named
+    // after it, or nullptr (its caller keeps the built-in defaults).
     [[nodiscard]] const BehaviorProfile* for_mob(const std::string& mob) const noexcept;
     [[nodiscard]] size_t profile_count() const noexcept { return profiles.size(); }
     [[nodiscard]] size_t mob_count() const noexcept { return mobs.size(); }
@@ -199,8 +200,8 @@ public:
         return active_.profile(name);
     }
 
-    // Parses and validates a whole {"profiles": {...}, "mobs": {...}} document
-    // into `out` WITHOUT touching the active set, so a load of two files can be
+    // Parses and validates a whole {"profiles": {...}} document into `out`
+    // WITHOUT touching the active set, so a load of two files can be
     // all-or-nothing. `error` names the field and the reason.
     [[nodiscard]] bool stage(const std::string& text, BehaviorSet& out,
                              std::string* error = nullptr) const;
@@ -290,15 +291,17 @@ public:
 };
 
 // --- The files ----------------------------------------------------------------
-// Parses a whole {"profiles": {...}, "mobs": {...}} document into `out`: every
-// profile, every binding, every override resolved. Validated as it goes, so `out`
-// is only ever a set that could run. `error` names the field and the reason.
+// Parses a whole {"profiles": {...}} document into `out`: every profile, every
+// nested group, validated as it goes, so `out` is only ever a set of profiles
+// that could run. The bindings are the mobs' own and are read from
+// `data/mobs.json` (`behavior_detail::read_mob_bindings`). `error` names the
+// field and the reason.
 [[nodiscard]] bool parse_behaviors_json(const std::string& text, BehaviorSet& out,
                                         std::string* error = nullptr);
 
-// The pair, all or nothing: stages BOTH documents, checks that every behaviour
-// binding names a mob `data/mobs.json` describes, and commits only if all of it
-// parsed and validated. On any failure the active mobs and behaviours stay exactly
+// The pair, all or nothing: stages BOTH documents, resolves every mob's
+// `behavior` against the profiles, and commits only if all of it parsed and
+// validated. On any failure the active mobs and behaviours stay exactly
 // as they were, and `error` says which file denied it. An EMPTY behaviours text is
 // the built-in set, not a failure: a build with no behaviours file is a goblin.
 [[nodiscard]] bool load_mob_config(const std::string& mobs_text,

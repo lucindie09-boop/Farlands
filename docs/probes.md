@@ -851,21 +851,27 @@ two units, resolved against each body's bar.
 
 ## `probe_mob_behaviors.gd`
 
-The pair load against the live registry: the shipped file reaches a body, a sound override resolves,
-and seven bad documents are refused with the field named while the last good configuration stays in
-force. Each refusal is followed by a read-back of the goblin's own profile, which is what makes it a
-rollback test rather than a parse test:
+The pair load against the live registry: the shipped pair reaches a body, a sound override resolves,
+and twelve bad documents are refused with the field named while the last good configuration stays
+in force — seven on the profiles side, five on the mobs side (where each mob's `behavior` is). Each
+refusal is followed by a read-back of the goblin's own profile, which is what makes it a rollback
+test rather than a parse test:
 
 ```
 PROBE goblin profile=goblin_pack disposition=hostile group=pack activity=["ambient", "pursuer", "looter"] reach=1.45
 PROBE profiles=7 mobs=1 ["goblin_pack", "zombie_pursuer", "wolf_pack", "deer_herd", "guard_post", "stone_sentinel", "bat_swarm"]
-PROBE refused an unresolved profile  field=wolf_pack
 PROBE refused a reach of zero        field=reach
 PROBE refused a profile with no disposition field=disposition
 PROBE refused an unknown disposition field=disposition
 PROBE refused a duplicate key        field=JSON
 PROBE refused a malformed document   field=JSON
 PROBE refused a file with no profiles field=profiles
+PROBE refused a leftover mobs map    field=mobs
+PROBE refused an unresolved profile  field=wolf_pack
+PROBE refused a behavior with no profile field=profile
+PROBE refused an override path that is not a field field=wings
+PROBE refused a misspelt behavior key field=behaviour
+PROBE refused the old overrides shape field=overrides
 PROBE override reach=2.50 name=goblin
 PROBE PASS
 ```

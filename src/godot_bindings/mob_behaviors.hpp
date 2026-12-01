@@ -24,8 +24,8 @@ class MobBehaviors : public godot::RefCounted {
     // NOLINTEND(bugprone-unhandled-self-assignment)
 
 public:
-    // Reads BOTH files, all or nothing: the mobs' attributes and the behaviour
-    // profiles, staged and then committed together. False (with `last_error`)
+    // Reads BOTH files, all or nothing: the mobs (attributes and each entry's own
+    // `behavior`) and the behaviour profiles, staged and then committed together. False (with `last_error`)
     // leaves the previous configuration exactly as it was, and an absent
     // behaviours file is the built-in set rather than a failure.
     static bool load(const godot::String& mobs_path, const godot::String& behaviors_path);
@@ -37,7 +37,7 @@ public:
     // Puts the built-in set back: the goblin's own numbers, and nothing else.
     static void reset_to_builtin();
 
-    // Every profile name, and every mob the file binds.
+    // Every profile name, and every mob `data/mobs.json` binds to one.
     static godot::Array profile_names();
     static godot::Array mob_names();
     // One profile as a Dictionary: the axes, every threshold, and the two nested

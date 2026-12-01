@@ -4,9 +4,9 @@ extends SceneTree
 ##
 ## The schema, the validation and the overrides are pinned by
 ## `tests/test_mob_behavior.cpp`; what that cannot show is the half that makes it a load --
-## that the shipped file is the configuration a body runs, that a file which does not
-## parse is REJECTED rather than half-applied, and that the pair (mobs + behaviours) is
-## all or nothing.
+## that the shipped pair is the configuration a body runs, that a file which does not parse
+## is REJECTED rather than half-applied, and that the pair (each mob's `behavior` in
+## data/mobs.json + the profiles in data/behaviors.json) is all or nothing.
 ##
 ##   probes/probe_mob_behaviors.gd
 ##   (Godot --headless --path <project> --script res://probes/probe_mob_behaviors.gd)
@@ -14,7 +14,9 @@ extends SceneTree
 const MOBS := "res://data/mobs.json"
 const BEHAVIORS := "res://data/behaviors.json"
 const SCRATCH_MOBS := "user://probe_mobs.json"
-const SCRATCH := "user://probe_behaviors.json"
+const SCRATCH_BEHAVIORS := "user://probe_behaviors.json"
+## One profile and no bodies: what the mobs-side cases resolve their `behavior` against.
+const ONE_PROFILE := "{\"profiles\": {\"goblin_pack\": {\"disposition\": \"hostile\"}}}"
 
 var ok := true
 
@@ -37,6 +39,16 @@ func _write(path: String, text: String) -> void:
 	file.close()
 
 
+func _file_text(path: String) -> String:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		_fail("cannot read " + path)
+		return ""
+	var text := file.get_as_text()
+	file.close()
+	return text
+
+
 func _remove(path: String) -> void:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -44,11 +56,9 @@ func _remove(path: String) -> void:
 
 ## One load that must be REFUSED, with the field it has to name: the configuration a
 ## body reads is read back after every one of them.
-func _refuses(text: String, field: String, what: String) -> void:
-	_write(SCRATCH, text)
-	var before := int(MobBehaviors.for_mob("goblin").get("reach", -1.0) * 100.0)
+func _expect_refusal(field: String, what: String) -> void:
 	var reach_before := float(MobBehaviors.for_mob("goblin").get("reach", -1.0))
-	var loaded := MobBehaviors.load(SCRATCH_MOBS, SCRATCH)
+	var loaded := MobBehaviors.load(SCRATCH_MOBS, SCRATCH_BEHAVIORS)
 	var error := MobBehaviors.last_error()
 	if loaded:
 		_fail(what + " was accepted")
@@ -61,8 +71,24 @@ func _refuses(text: String, field: String, what: String) -> void:
 	if not is_equal_approx(reach_after, reach_before):
 		_fail(what + " left the profile changed (%.2f -> %.2f)" % [reach_before, reach_after])
 	print("PROBE refused %-22s field=%s" % [what, field])
-	if before == 0:
+	if reach_before == 0.0:
 		_fail("the shipped profile read back nothing")
+
+
+## A bad PROFILES file: the mobs half is the shipped file every time, so only the
+## behaviours half under test changes.
+func _refuses(behaviors_text: String, field: String, what: String) -> void:
+	_write(SCRATCH_MOBS, _file_text(MOBS))
+	_write(SCRATCH_BEHAVIORS, behaviors_text)
+	_expect_refusal(field, what)
+
+
+## A bad MOBS file: each mob's `behavior` is where the binding lives now, so its errors
+## are the pair's too. The profiles are one sound entry.
+func _refuses_mobs(mobs_text: String, field: String, what: String) -> void:
+	_write(SCRATCH_MOBS, mobs_text)
+	_write(SCRATCH_BEHAVIORS, ONE_PROFILE)
+	_expect_refusal(field, what)
 
 
 func _run() -> void:
@@ -102,19 +128,7 @@ func _run() -> void:
 	if not MobBehaviors.profile("nothing_at_all").is_empty():
 		_fail("an unknown profile answered something")
 
-	# The mobs half of the pair, written out, so the two files the rollback writes are
-	# both the probe's own.
-	var shipped := FileAccess.open(MOBS, FileAccess.READ)
-	if shipped == null:
-		_fail("cannot read " + MOBS)
-		quit(1)
-		return
-	_write(SCRATCH_MOBS, shipped.get_as_text())
-	shipped.close()
-
 	# --- A bad file is refused, and the last good one is still what a body reads ---
-	_refuses("{\"profiles\": {\"goblin_pack\": {\"disposition\": \"hostile\"}},"
-		+ " \"mobs\": {\"goblin\": \"wolf_pack\"}}", "wolf_pack", "an unresolved profile")
 	_refuses("{\"profiles\": {\"goblin_pack\": {\"disposition\": \"hostile\","
 		+ " \"reach\": 0}}}", "reach", "a reach of zero")
 	_refuses("{\"profiles\": {\"goblin_pack\": {\"reach\": 2}}}", "disposition",
@@ -125,14 +139,38 @@ func _run() -> void:
 		+ " \"goblin_pack\": {\"disposition\": \"passive\"}}}", "JSON", "a duplicate key")
 	_refuses("not json at all", "JSON", "a malformed document")
 	_refuses("{\"mobs\": {}}", "profiles", "a file with no profiles")
+	# The binding is the mob's now, and a `mobs` map left in the behaviours file is
+	# refused rather than ignored -- a silent no-op is a file whose author believes it
+	# assigns behaviour.
+	_refuses("{\"profiles\": {\"goblin_pack\": {\"disposition\": \"hostile\"}},"
+		+ " \"mobs\": {\"goblin\": \"goblin_pack\"}}", "mobs", "a leftover mobs map")
+	# ...and the mobs half: an unresolved profile, a `behavior` object with no
+	# `profile`, and an override path that is not a field.
+	_refuses_mobs("{\"mobs\": {\"goblin\": {\"behavior\": \"wolf_pack\", \"health\": 12}}}",
+		"wolf_pack", "an unresolved profile")
+	_refuses_mobs("{\"mobs\": {\"goblin\": {\"behavior\": {\"reach\": 2}, \"health\": 12}}}",
+		"profile", "a behavior with no profile")
+	_refuses_mobs("{\"mobs\": {\"goblin\": {\"behavior\": {\"profile\": \"goblin_pack\","
+		+ " \"wings\": 1}, \"health\": 12}}}", "wings", "an override path that is not a field")
+	# A misspelt key in the mob's own entry is the failure the move is about: it is
+	# refused by name, not ignored into a body that runs the built-in goblin.
+	_refuses_mobs("{\"mobs\": {\"goblin\": {\"behaviour\": \"goblin_pack\", \"health\": 12}}}",
+		"behaviour", "a misspelt behavior key")
+	# The old shape, whose changes sat under a separate `overrides` key, is refused
+	# rather than half-honoured.
+	_refuses_mobs("{\"mobs\": {\"goblin\": {\"behavior\": {\"profile\": \"goblin_pack\","
+		+ " \"overrides\": {\"reach\": 2}}, \"health\": 12}}}", "overrides",
+		"the old overrides shape")
 
 	# --- ...and a good one still loads, which is what proves the refusals above are
-	# refusing the change rather than refusing everything.
-	var override_text := "{\"profiles\": {\"goblin_pack\": {\"disposition\": \"hostile\"}},"
-	override_text += " \"mobs\": {\"goblin\": {\"behavior\": \"goblin_pack\","
-	override_text += " \"overrides\": {\"reach\": 2.5}}}}"
-	_write(SCRATCH, override_text)
-	if not MobBehaviors.load(SCRATCH_MOBS, SCRATCH):
+	# refusing the change rather than refusing everything. A mob's own change to its
+	# profile is stated in its own entry, beside its health.
+	var override_mobs := "{\"mobs\": {\"goblin\": {\"_comment\": \"the body\","
+	override_mobs += " \"behavior\": {\"profile\": \"goblin_pack\", \"reach\": 2.5},"
+	override_mobs += " \"health\": 12}}}"
+	_write(SCRATCH_MOBS, override_mobs)
+	_write(SCRATCH_BEHAVIORS, ONE_PROFILE)
+	if not MobBehaviors.load(SCRATCH_MOBS, SCRATCH_BEHAVIORS):
 		_fail("a sound override file was refused (" + MobBehaviors.last_error() + ")")
 	else:
 		var resolved := MobBehaviors.for_mob("goblin")
@@ -155,6 +193,6 @@ func _run() -> void:
 		_fail("the shipped profile was not restored (reach %.2f)"
 			% float(MobBehaviors.for_mob("goblin").get("reach", 0.0)))
 	_remove(SCRATCH_MOBS)
-	_remove(SCRATCH)
+	_remove(SCRATCH_BEHAVIORS)
 	print("PROBE PASS" if ok else "PROBE FAILED")
 	quit(0 if ok else 1)

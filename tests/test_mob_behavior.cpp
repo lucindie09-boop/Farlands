@@ -20,10 +20,13 @@ std::string read_data_file(const char* path) {
     return text.str();
 }
 
-// The smallest pair that loads: one mob and one profile that names it.
+// The smallest pair that loads: two mobs, each naming the profile it runs in its
+// own entry, and the profiles those names resolve to.
 const char* kMobs = R"({"mobs": {
-  "goblin": { "health": 12, "damage": 2, "speed": 0.30, "follow_range": 35 },
-  "wolf": { "health": 20, "damage": 3, "speed": 0.28, "follow_range": 30 }
+  "goblin": { "behavior": "goblin_pack",
+              "health": 12, "damage": 2, "speed": 0.30, "follow_range": 35 },
+  "wolf": { "behavior": { "profile": "wolf_pack", "reach": 1.7 },
+            "health": 20, "damage": 3, "speed": 0.28, "follow_range": 30 }
 }})";
 
 const char* kBehaviors = R"({
@@ -35,10 +38,6 @@ const char* kBehaviors = R"({
                    "reach": 1.6,
                    "feeding": { "hostility_suppressed_by": ["fed", "tamed"] },
                    "reactions": { "flee": { "enabled": true, "health_fraction": 0.2 } } }
-  },
-  "mobs": {
-    "goblin": "goblin_pack",
-    "wolf": { "behavior": "wolf_pack", "overrides": { "reach": 1.7 } }
   }
 })";
 
@@ -56,9 +55,10 @@ TEST_CASE("a profile states what it changes and defaults to the goblin's own num
     std::string error;
     CHECK(parse_behaviors_json(kBehaviors, set, &error));
     CHECK(error.empty());
-    // One shared profile per goblin and wolf, and one resolved copy for the
-    // wolf's override: a shared profile is one profile, not one per mob.
-    CHECK(set.profile_count() == 3);
+    // A behaviour file is a library of PROFILES: two, however many mobs name
+    // them. The wolf's resolved copy is the pair load's (below), because the
+    // override lives in the mob's own entry.
+    CHECK(set.profile_count() == 2);
 
     // The shared profile: what the file states, and the goblin's number for every
     // field it does not. The defaults ARE the goblin's, which is what makes a
@@ -122,6 +122,22 @@ TEST_CASE("a shared profile and a per-mob override are one profile and one copy"
     const BehaviorProfile* shared = set.profile("wolf_pack");
     CHECK(shared != nullptr);
     if (shared != nullptr) CHECK(shared->reach == doctest::Approx(1.6f));
+
+    // A comment inside a mob's own entry is skipped like every other data file's.
+    std::string why;
+    CHECK_MESSAGE(load_mob_config(
+                      R"({"mobs": {"goblin": {"_comment": "the body", "behavior": "goblin_pack"}}})",
+                      kBehaviors, &why),
+                  why);
+    // `{"profile": name}` with nothing else is the long spelling of the name, so it
+    // binds the shared profile rather than making a copy of it.
+    CHECK_MESSAGE(load_mob_config(R"({"mobs": {"goblin": {"behavior": {"profile": "goblin_pack"}}}})",
+                                  kBehaviors, &why),
+                  why);
+    const BehaviorProfile* plain = BehaviorRegistry::get_instance().for_mob("goblin");
+    CHECK(plain != nullptr);
+    if (plain != nullptr) CHECK(plain->name == "goblin_pack");
+    reset_config();
 }
 
 TEST_CASE("a behaviour file that cannot be a body is refused, naming the field") {
@@ -173,18 +189,52 @@ TEST_CASE("a behaviour file that cannot be a body is refused, naming the field")
     refuses(R"({"profiles": {"a": {"disposition": "hostile",
                                    "reactions": {"flee": {"health": 2, "wings": 1}}}}})",
             "wings");
+    // The bindings are the mobs' own: a `mobs` map left in the behaviours file is
+    // refused rather than ignored, because a silent no-op is a file whose author
+    // believes it assigns behaviour.
     refuses(R"({"profiles": {"a": {"disposition": "hostile"}},
-                 "mobs": {"ghost": "nothing"}})", "nothing");
-    refuses(R"({"profiles": {"a": {"disposition": "hostile"}},
-                 "mobs": {"ghost": {"overrides": {"reach": 2}}}})", "behavior");
-    refuses(R"({"profiles": {"a": {"disposition": "hostile"}},
-                 "mobs": {"a": {"behavior": "a", "overrides": {"reach": 3}}}})", "shadow");
+                 "mobs": {"a": "nothing"}})", "mobs");
     refuses(R"({"mobs": {}})", "profiles");
     // A duplicate key is not JSON: the reader refuses it rather than letting the
     // last one win, which is what a half-finished rename almost always is.
     refuses(R"({"profiles": {"a": {"disposition": "hostile"},
                               "a": {"disposition": "passive"}}})", "JSON");
     refuses("not json", "JSON");
+
+    // A mob's `behavior` is the other half of the pair, so its refusals go through
+    // the pair: a name nothing defines, a missing `profile`, an override path that
+    // is not a field, an override that is not a body, and a resolved copy that
+    // would shadow a profile.
+    auto refuses_pair = [&](const char* mobs_text, const char* behaviors_text,
+                            const char* field) {
+        std::string why;
+        INFO(mobs_text);
+        INFO(behaviors_text);
+        CHECK_FALSE(load_mob_config(mobs_text, behaviors_text, &why));
+        INFO(why);
+        CHECK(why.find(field) != std::string::npos);
+    };
+    const char* kOneProfile = R"({"profiles": {"goblin_pack": {"disposition": "hostile"}}})";
+    refuses_pair(R"({"mobs": {"ghost": {"behavior": "nothing"}}})", kOneProfile, "nothing");
+    refuses_pair(R"({"mobs": {"goblin": {"behavior": {"reach": 2}}}})", kOneProfile,
+                 "profile");
+    refuses_pair(
+        R"({"mobs": {"goblin": {"behavior": {"profile": "goblin_pack", "wings": 1}}}})",
+        kOneProfile, "wings");
+    refuses_pair(
+        R"({"mobs": {"goblin": {"behavior": {"profile": "goblin_pack", "reach": 0}}}})",
+        kOneProfile, "reach");
+    refuses_pair(R"({"mobs": {"goblin": {"behavior": {"profile": "goblin", "reach": 3}}}})",
+                 R"({"profiles": {"goblin": {"disposition": "hostile"}}})", "shadow");
+    // A misspelt key in the mob's own entry is the failure the whole move is about:
+    // it is refused by name, not ignored into a body that runs the built-in goblin.
+    refuses_pair(R"({"mobs": {"goblin": {"behaviour": "goblin_pack"}}})", kOneProfile,
+                 "behaviour");
+    // ...and a file carried over from the old shape, whose changes sat under a
+    // separate `overrides` key, is refused rather than half-honoured.
+    refuses_pair(
+        R"({"mobs": {"goblin": {"behavior": {"profile": "goblin_pack", "overrides": {"reach": 2}}}}})",
+        kOneProfile, "overrides");
 }
 
 TEST_CASE("the pair loads all or nothing and keeps the last good configuration") {
@@ -196,12 +246,12 @@ TEST_CASE("the pair loads all or nothing and keeps the last good configuration")
     if (wolf != nullptr) CHECK(wolf->reach == doctest::Approx(1.7f));
 
     std::string error;
-    // A malformed behaviours file: the health it changed is refused with it, so
-    // the mobs are staged and dropped rather than committed.
+    // A mob whose `behavior` names a profile the behaviours file does not define:
+    // the health it changed is refused with it, so the mobs are staged and
+    // dropped rather than committed.
     CHECK_FALSE(load_mob_config(
-        R"({"mobs": {"goblin": {"health": 99}}})",
-        R"({"profiles": {"goblin_pack": {"disposition": "hostile"}},
-            "mobs": {"goblin": "nope"}})",
+        R"({"mobs": {"goblin": {"behavior": "nope", "health": 99}}})",
+        R"({"profiles": {"goblin_pack": {"disposition": "hostile"}}})",
         &error));
     CHECK_MESSAGE(error.find("nope") != std::string::npos, error);
     // ...and neither half moved: the mobs are still what they were, and so are
@@ -215,17 +265,17 @@ TEST_CASE("the pair loads all or nothing and keeps the last good configuration")
     CHECK(still != nullptr);
     if (still != nullptr) CHECK(still->reach == doctest::Approx(1.7f));
 
-    // A behaviours file that names a mob data/mobs.json does not describe is an
-    // unresolved reference: only the pair can see it, and it is refused.
+    // A mob's own change to a profile that is not a body (a reach of zero) is
+    // refused with the field named, and neither half moves.
     error.clear();
     CHECK_FALSE(load_mob_config(
-        R"({"mobs": {"goblin": {"health": 12}}})",
-        R"({"profiles": {"zombie_pursuer": {"disposition": "hostile"}},)"
-        R"( "mobs": {"zombie": "zombie_pursuer"}})",
+        R"({"mobs": {"goblin": {"behavior": {"profile": "goblin_pack", "reach": 0}}}})",
+        R"({"profiles": {"goblin_pack": {"disposition": "hostile", "group": "pack"}}})",
         &error));
-    CHECK(error.find("zombie") != std::string::npos);
-    CHECK(MobRegistry::get_instance().find("zombie") == nullptr);
-    CHECK(BehaviorRegistry::get_instance().for_mob("zombie") == nullptr);
+    CHECK_MESSAGE(error.find("reach") != std::string::npos, error);
+    const BehaviorProfile* untouched = BehaviorRegistry::get_instance().for_mob("goblin");
+    CHECK(untouched != nullptr);
+    if (untouched != nullptr) CHECK(untouched->reach == doctest::Approx(1.45f));
 
     // A malformed mobs file fails the same way, with the behaviours staged and
     // never committed.
@@ -239,9 +289,9 @@ TEST_CASE("the pair loads all or nothing and keeps the last good configuration")
     // And a sound pair DOES move both, which is what proves the checks above are
     // refusing the change rather than refusing everything.
     error.clear();
-    CHECK(load_mob_config(R"({"mobs": {"goblin": {"health": 30}}})",
-                          R"({"profiles": {"goblin": {"disposition": "neutral"}}})",
-                          &error));
+    CHECK(load_mob_config(
+        R"({"mobs": {"goblin": {"behavior": "goblin", "health": 30}}})",
+        R"({"profiles": {"goblin": {"disposition": "neutral"}}})", &error));
     CHECK(error.empty());
     const MobAttributes* changed = MobRegistry::get_instance().find("goblin");
     CHECK(changed != nullptr);
@@ -262,11 +312,16 @@ TEST_CASE("the built-in set is the goblin, and a missing behaviours file keeps i
         CHECK(goblin->flee_health == doctest::Approx(goblin_cfg::kFleeHealth));
     }
     // An absent file is the built-in set, not a failure: a build with no
-    // behaviours.json is a goblin.
+    // behaviours.json is a goblin, and the mobs file's own `behavior` names have
+    // no profiles to resolve against, so the built-in binding stands.
     std::string error;
     CHECK(load_mob_config(kMobs, "", &error));
     CHECK(error.empty());
-    CHECK(BehaviorRegistry::get_instance().for_mob("goblin") != nullptr);
+    const BehaviorProfile* fallback = BehaviorRegistry::get_instance().for_mob("goblin");
+    CHECK(fallback != nullptr);
+    // ...and it is the BUILT-IN goblin: the mobs file's `behavior` names nothing the
+    // absent behaviours file defines, so it is not honoured rather than failing the load.
+    if (fallback != nullptr) CHECK(fallback->name == "goblin");
     CHECK(MobRegistry::get_instance().mob_count() == 2);
     // ...and a mob with no entry at all falls back to the profile named after it,
     // or to nothing, which its caller reads as the built-in defaults.
@@ -286,6 +341,9 @@ TEST_CASE("the shipped data/behaviors.json describes the goblin the script was t
     CHECK_MESSAGE(load_mob_config(mobs_text, behaviors_text, &error), error);
     CHECK(error.empty());
 
+    // The assignment is the mob's own: exactly one body states one in the shipped
+    // file, and it is the goblin.
+    CHECK(BehaviorRegistry::get_instance().active().mobs.size() == 1);
     const BehaviorProfile* goblin = BehaviorRegistry::get_instance().for_mob("goblin");
     CHECK(goblin != nullptr);
     if (goblin == nullptr) return;

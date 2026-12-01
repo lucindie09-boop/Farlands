@@ -1,5 +1,5 @@
 {
-	"_comment": "What a mob DOES. Attributes (health, damage, speed) are data/mobs.json; this is behaviour, as orthogonal axes rather than one behaviour_type. A profile is a combination of axes plus the thresholds a decision reads; a mob runs one profile, and may override fields of it. Every field is optional except `disposition`, and a field a profile leaves out keeps the goblin's number, so a profile that states only `disposition` is a wolf-shaped goblin.",
+	"_comment": "What a mob CAN DO: a library of profiles, as orthogonal axes rather than one behaviour_type. A profile is a combination of axes plus the thresholds a decision reads. Which profile a body runs -- and that mob's own changes to it -- is data/mobs.json's `behavior`, beside the body's health and speed, so nothing here names a mob. Every field is optional except `disposition`, and a field a profile leaves out keeps the goblin's number, so a profile that states only `disposition` is a wolf-shaped goblin.",
 	"profiles": {
 		"_comment": "disposition: passive | neutral | conditional_hostile | hostile. movement: ground | flying | swimming | stationary. group: solo | pack | herd | swarm. activity: ambient | pursuer | looter (a mask: one name or a list). territory: none | home_radius | guard_post.",
 		"goblin_pack": {
@@ -109,9 +109,5 @@
 				"flee": { "enabled": true, "health_fraction": 0.5, "distance": 16.0, "radius": 8.0 }
 			}
 		}
-	},
-	"mobs": {
-		"_comment": "Which profile a body runs, and this mob's own changes to it. A mob not listed here runs the profile named after it, or the built-in defaults; `goblin` is the only body the game spawns yet.",
-		"goblin": "goblin_pack"
 	}
 }

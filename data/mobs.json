@@ -1,6 +1,8 @@
 {
 	"mobs": {
+		"_comment": "What a mob IS. `behavior` is the profile it runs, chosen from data/behaviors.json; written as {\"profile\": \"wolf_pack\", \"reach\": 1.6} it also states this mob's own changes to that profile -- the changes sit directly in that object, by the same dotted paths an override uses (there is no separate `overrides` key). A mob with no `behavior` runs the profile named after it, or the built-in goblin defaults; a key that is neither an attribute nor `behavior` is refused.",
 		"goblin": {
+			"behavior": "goblin_pack",
 			"health": 12,
 			"damage": 2,
 			"height": 1.4375,

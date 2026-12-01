@@ -699,8 +699,9 @@ Two layers mirroring the ChunkManager/VoxelEngineController pattern:
   per-call tree lookups) and loads the saved inventory; `_exit_tree()` saves the inventory while
   every node is still allocated, guarded by `inventory_saved_` so the destructor's fallback save
   is a no-op.
-- **Viewmodel & animation** — First-person hand + held item/block live in thin `viewmodel.gd`
-  glue (child of `Camera3D`, eye space), while the per-frame math and mesh geometry are native.
+- **Viewmodel & animation** — First-person hand + held item/block live in the native
+  `Viewmodel` node (`src/godot_bindings/viewmodel*.cpp`, child of `Camera3D`, eye space); the
+  per-frame math and mesh geometry are native helpers beside it.
   `ViewmodelPose` (`src/core/viewmodel_math.*`) owns the walk bob (`step_walk_bob`), mouse sway
   (`step_sway`), punch/place swing + equip pose (`compute_swing_pose`), held item/block swing
   transform (`compute_swing_transform`), and `smoothstep_01`. `ViewmodelMeshes`
@@ -713,8 +714,7 @@ Two layers mirroring the ChunkManager/VoxelEngineController pattern:
   (verified land + inventory consumed). Walk bobbing (`_walk_dist*PI*0.6`) uses a `_bob`
   envelope that decays to zero when airborne, driven by the `PlayerController::is_on_floor()`
   binding (wraps `sim_.is_on_floor()`). Peak pose constants (`PEAK_ROT`/`PEAK_POS`, etc.) stay
-  in `viewmodel.gd` and are passed in as Vector3 pairs so they remain the single source of
-  truth.
+  in the node and are passed in as Vector3 pairs so they remain the single source of truth.
 - **Block break progress** — `update_break_progress` accumulates `delta * tool_speed / hardness`
   while LMB is held on the raycast target, where `tool_speed` comes from
   `mining_speed_multiplier()` (`src/core/mining.hpp`) against the block's
@@ -880,8 +880,8 @@ The following code remains in the codebase but is disabled or unused:
   (`"place": {"block", "wall": {n,s,e,w}}` — the one bridge from the item space into the block
   space; `ItemPlace::resolve` turns the raycast's face normal into the block to write, and
   `place_block` consumes the item). Entry order is the id, so new entries are appended. The
-  file's optional `"pose"` field is read by `viewmodel.gd` (not the registry) since it selects a
-  viewmodel resting position, not an item mechanic — and, through `scripts/item_poses.gd` (the
+  file's optional `"pose"` field is read by the native `Viewmodel` (not the registry) since it
+  selects a viewmodel resting position, not an item mechanic — and, through `scripts/item_poses.gd` (the
   one reader both hands share), by `player_model.gd`, which turns a held sprite and gives an
   `item2` one a seat of its own in the third-person hand
 - `src/core/mining.hpp` — header-only `tool_mining_speed` / `crushed_block` (pure, unit-tested)
@@ -1217,7 +1217,7 @@ Every file, with what it owns: [docs/ui.md](docs/ui.md).
   region, and on a standard attribute placed after a decl-specifier. Both compile on MSVC and
   are fatal on GCC/clang, which is exactly why the tree is compiled by something other than MSVC
   before it is accepted
-- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (172 files)
+- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (177 files)
   with `bugprone-*`, `concurrency-*` and `performance-*` minus the four documented exceptions
   (`.github/workflows/build.yml`: `bugprone-easily-swappable-parameters`,
   `bugprone-narrowing-conversions`, `clang-analyzer-optin.core.EnumCastOutOfRange`,

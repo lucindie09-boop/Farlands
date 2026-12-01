@@ -402,7 +402,7 @@ Windows).
 | F5 | Cycle camera view: first person → behind the player → in front of the player (looking at your face) |
 | P (with F3 open) | Show the engine's performance report on its own F3 screen — GENERAL, PERFORMANCE and SPECS step aside for it. P again or F3 closes it |
 | H (with F3 open) | Show every body's collision box — the player's and each mob's — as X-ray wireframe; H again hides it |
-| F12 | Open the held-pose adjuster (the panel prints its own keys): B cycles ARM → BLOCK → ITEM → ITEM2 → ITEM3, and R/F, A/D, W/S, T/G, I/K/J/L/U/O nudge the rotation, scale and position it shows. The numbers are what `_item_poses` in `scripts/viewmodel.gd` holds |
+| F12 | Open the held-pose adjuster (the panel prints its own keys): B cycles ARM → BLOCK → ITEM → ITEM2 → ITEM3, and R/F, A/D, W/S, T/G, I/K/J/L/U/O nudge the rotation, scale and position it shows. The numbers are what `_item_poses` in the native `Viewmodel` (`src/godot_bindings/viewmodel.cpp`) holds |
 | G | Spawn a goblin (`assets/models/Goblin.obj`) on the aimed block — the Tools page's "Spawn Goblin" button does the same, each press adds another, and they are entities: they walk on the player's own movement physics, left click knocks them back, each has six hearts of health (a half-heart per hit, twelve to kill; nothing is drawn over its head) and they idle-roam to nearby ground along a planned route |
 | K | Spawn/remove a rigid physics dummy of the player on the aimed block — no animations, falls with vanilla gravity/drag, punchable with left click (debug: shows a cube at each mesh pivot) |
 | 1–9 | Select hotbar slot |

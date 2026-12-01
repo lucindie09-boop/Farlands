@@ -19,6 +19,7 @@
 #include "godot_bindings/skin_pixels.hpp"
 #include "godot_bindings/viewmodel_meshes.hpp"
 #include "godot_bindings/viewmodel_pose.hpp"
+#include "godot_bindings/viewmodel.hpp"
 #include "render/texture_array_generator.hpp"
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -65,6 +66,7 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::MobBody>();
     ClassDB::register_class<::Goblin>();
     ClassDB::register_class<::DroppedItems>();
+    ClassDB::register_class<::Viewmodel>();
     ClassDB::register_class<::NavRouteCache>();
     ClassDB::register_class<::MobSleep>();
 }

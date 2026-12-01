@@ -16,7 +16,6 @@
 [ext_resource type="PackedScene" path="res://assets/models/player.glb" id="14_playermodel"]
 [ext_resource type="Script" uid="uid://cs38nfukfohid" path="res://scripts/player_model.gd" id="15_playerskin"]
 [ext_resource type="Script" uid="uid://ceyf2rk1ue46s" path="res://scripts/block_break_overlay.gd" id="16_breakoverlay"]
-[ext_resource type="Script" uid="uid://dbeyx08uuwwe7" path="res://scripts/viewmodel.gd" id="18_viewmodel"]
 [ext_resource type="Script" uid="uid://c0wgpq0dxpukx" path="res://scripts/wand.gd" id="19_wand"]
 [ext_resource type="Script" uid="uid://dwlgd33ksdgxq" path="res://scripts/shader_overlay.gd" id="20_shaders"]
 [ext_resource type="Script" uid="uid://crc4bnynbq6yk" path="res://scripts/airbar.gd" id="22_airbar"]
@@ -56,8 +55,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 280, 0)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.62, 0)
 fov = 81.7
 
-[node name="Viewmodel" type="Node3D" parent="Player/Camera3D" unique_id=135246796]
-script = ExtResource("18_viewmodel")
+[node name="Viewmodel" type="Viewmodel" parent="Player/Camera3D" unique_id=135246796]
 
 [node name="PlayerModel" parent="Player" unique_id=106842341 instance=ExtResource("14_playermodel")]
 transform = Transform3D(-0.05625, 0, 0, 0, 0.05625, 0, 0, 0, -0.05625, 0, 0, 0.0844)

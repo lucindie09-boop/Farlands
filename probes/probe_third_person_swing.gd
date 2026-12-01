@@ -5,7 +5,7 @@ extends SceneTree
 ## A punch and a block place start ONE stroke on the body's right arm (scripts/player_model.gd:
 ## `SwingPivot`, `_apply_hand_swing`), the held block or item rides it because it hangs off that
 ## arm, and the legs, torso and head keep playing whatever they were playing. The triggers are
-## the first-person hand's own (`viewmodel.gd` emits `swung(strength)`) and the body only plays
+## the first-person hand's own (the native `Viewmodel` emits `swung(strength)`) and the body only plays
 ## them, so this measures both halves:
 ##
 ##   * on the REAL player's body, that the wire exists and a punch/place reaches it at full /

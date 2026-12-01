@@ -152,12 +152,12 @@ const HELD_ARM_PITCH := 18.0
 const HELD_ARM_SWING := 0.5
 
 # The main-hand SWING: the punch and the block place, the stroke the first-person hand has
-# always had, on the third-person body. The triggers are not re-read here -- viewmodel.gd
-# owns every one of them (a click, a placed block, a crafting table, an item that swaps
+# always had, on the third-person body. The triggers are not re-read here -- the native
+# Viewmodel node owns every one of them (a click, a placed block, a crafting table, an item that swaps
 # itself, the break loop) and says so with one signal, `swung(strength)`, which this body
 # plays. See _apply_hand_swing for the arc and _connect_swing for the wire.
 #
-# The weight is the first-person hand's own (viewmodel.gd: SWING_PUNCH, SWING_PLACE), restated
+# The weight is the first-person hand's own (Viewmodel: SWING_PUNCH, SWING_PLACE), restated
 # here rather than shared, because the two hands are separate nodes and the number is a POSE's.
 # The BODY's clock is not the hand's: it is the reference's own `getCurrentSwingDuration()`,
 # SIX TICKS (0.3 s), where the viewmodel's arc is 0.225. The hand's number was copied here for

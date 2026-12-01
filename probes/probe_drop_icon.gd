@@ -246,7 +246,7 @@ func _check_empty_slot(slot: int, stone: int) -> void:
 	if _player.get_hotbar_slot_count(slot) != 0:
 		_fail("the slot still holds %d after throwing its last unit" % _player.get_hotbar_slot_count(slot))
 	# A slot holding nothing reports NOTHING, id included: the held item reads the
-	# id alone (viewmodel.gd `_refresh_held_item`), so an id left behind with the
+	# id alone (the Viewmodel node's `_refresh_held_item`), so an id left behind with the
 	# count is a ghost stack in the hand and a slot that other UI treats as occupied.
 	if _player.get_hotbar_slot_block_id(slot) != 0:
 		_fail("the emptied slot still reports block id %d" % _player.get_hotbar_slot_block_id(slot))

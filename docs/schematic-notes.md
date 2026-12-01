@@ -101,6 +101,14 @@ table, the planning/writing split, the in-game wand, and the probes that pin it.
   is trusted for both sides of a case. `tests/test_gzip_inflate.cpp` / `test_nbt_reader.cpp` /
   `test_schematic_reader.cpp` cover the block types, nesting cap, list walking, byte order, both
   `Data` layouts, `AddBlocks`, malformed/truncated files, and the checksum and output caps
+- **The two decoders are fuzzed on their own**: `tools/fuzz_gzip_inflate.cpp` drives both
+  inflate entry points with the same bytes (a gzip member read as zlib is the misdetection a
+  hand-edited file has), caps the output at 1 MiB so a header claiming a half-gigabyte is
+  explored rather than paid for, and holds two promises — a limit is never exceeded, and the
+  same bytes inflate to the same bytes twice. `tools/fuzz_nbt_reader.cpp` walks a tree the way
+  the parsers do (root, then entries, pushing compounds and lists) in both byte orders, with
+  its own depth cap, since the reader's cursor is what untrusted bytes reach first. Both are
+  pure and dependency-free, so each is a two-source program in the `fuzz` target
 
 ## Planning and writing a paste
 

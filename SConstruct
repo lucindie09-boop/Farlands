@@ -415,4 +415,13 @@ if sys.platform != "win32":
         "src/mesh/smooth_lighting.cpp",
     ]
     fuzz_mesh = fuzz_env.Program("bin/fuzz_mesh_builder", ["tools/fuzz_mesh_builder.cpp"] + fuzz_mesh_sources)
-    Alias("fuzz", [fuzz_palette, fuzz_chunk, fuzz_recovery, fuzz_light, fuzz_mesh])
+    # The block-file decoders are where untrusted bytes enter: a pasted schematic is
+    # a gzip member around an NBT tree, and both halves are pure and
+    # dependency-free (the inflater borrows only the header-only CRC32), so each is
+    # its own two-source program rather than another entry in a shared list.
+    fuzz_inflate = fuzz_env.Program("bin/fuzz_gzip_inflate",
+                                    ["tools/fuzz_gzip_inflate.cpp", "src/schematic/gzip_inflate.cpp"])
+    fuzz_nbt = fuzz_env.Program("bin/fuzz_nbt_reader",
+                                ["tools/fuzz_nbt_reader.cpp", "src/schematic/nbt_reader.cpp"])
+    Alias("fuzz", [fuzz_palette, fuzz_chunk, fuzz_recovery, fuzz_light, fuzz_mesh,
+                   fuzz_inflate, fuzz_nbt])

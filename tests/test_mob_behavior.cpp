@@ -230,6 +230,9 @@ TEST_CASE("a behaviour file that cannot be a body is refused, naming the field")
     // it is refused by name, not ignored into a body that runs the built-in goblin.
     refuses_pair(R"({"mobs": {"goblin": {"behaviour": "goblin_pack"}}})", kOneProfile,
                  "behaviour");
+    // ...and a value that is neither a name nor an object (`null`, a number) is refused
+    // by the same branch rather than read as a missing key.
+    refuses_pair(R"({"mobs": {"goblin": {"behavior": null}}})", kOneProfile, "behavior");
     // ...and a file carried over from the old shape, whose changes sat under a
     // separate `overrides` key, is refused rather than half-honoured.
     refuses_pair(

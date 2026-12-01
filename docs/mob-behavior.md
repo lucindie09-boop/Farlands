@@ -160,7 +160,10 @@ behaviors.json is not JSON: json: duplicate key at offset 41
 
 `probes/probe_mob_behaviors.gd` feeds the live registry a malformed document, an unresolved profile,
 a bad range, an unknown disposition, a duplicate key, a document with no profiles, a leftover `mobs`
-map and three bad `behavior` entries, and reads the goblin's profile back after every one of them.
+map and five bad `behavior` entries (an unresolved profile, a missing `profile`, an override path that
+is not a field, a misspelt key and the old `overrides` shape), and reads the goblin's profile back
+after every one of them. It then loads a body nothing gives a profile and reads `unprofiled_names()`
+for it, so the pair's one warning is proven to fire rather than assumed.
 
 ## Goblin equivalence
 

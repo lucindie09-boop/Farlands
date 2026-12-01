@@ -57,8 +57,9 @@ struct MobAttributes {
 };
 
 // Every mob the game loaded, by name. Filled once at startup from
-// res://data/mobs.json (see Mobs::load in the Godot bindings, which owns the file
-// read; this half owns the parsing and the rules).
+// res://data/mobs.json, read together with res://data/behaviors.json by
+// `MobBehaviors::load` -> `load_mob_config`, which stages both and commits only when
+// both parse; this half owns the parsing and the rules, not the file read.
 class MobRegistry {
 public:
     static MobRegistry& get_instance();

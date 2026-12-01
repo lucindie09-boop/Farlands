@@ -8,7 +8,7 @@ extends SceneTree
 ## microseconds a call over 2,000 calls x 5 rounds.
 ##
 ## Recorded in docs/gui-notes.md: 18.9 us min / 19.1 us median before the port,
-## 11.0-12.2 us min across nine runs after it (the same scene and call count; the
+## 10.4-11.8 us min across twelve runs after it (the same scene and call count; the
 ## spread is stated in the notes rather than the best run). Run:
 ##
 ##   probes/run_probe.sh probes/probe_viewmodel_cost.gd
@@ -50,19 +50,18 @@ func _run() -> void:
 		quit(1)
 		return
 
-	# The step is one method either way; which one is decided once, not per call.
-	var native := vm.has_method("step")
+	if not vm.has_method("step"):
+		print("PROBE FAIL: the hand is not the native Viewmodel")
+		quit(1)
+		return
 	var samples: Array[float] = []
 	for r in ROUNDS:
 		var t0 := Time.get_ticks_usec()
 		for i in CALLS:
-			if native:
-				vm.step(1.0 / 60.0)
-			else:
-				vm._process(1.0 / 60.0)
+			vm.step(1.0 / 60.0)
 		samples.append(_usec(t0) / float(CALLS))
 	samples.sort()
-	print("PROBE viewmodel step (%s): min %.1f us, median %.1f us over %d calls x %d rounds"
-		% ["native" if native else "script", samples[0], samples[ROUNDS / 2], CALLS, ROUNDS])
+	print("PROBE viewmodel step: min %.1f us, median %.1f us over %d calls x %d rounds"
+		% [samples[0], samples[ROUNDS / 2], CALLS, ROUNDS])
 	print("PROBE PASS")
 	quit(0)

@@ -571,8 +571,9 @@ Full notes: [docs/testing.md](docs/testing.md).
   per-frame redraw churn
 - **First-person hand native**: the 1,214-line GDScript hand (now deleted) was the largest
   per-frame script of the four porting candidates and ran every frame in first person; its step
-  measured **18.9 µs min / 19.1 µs median**, and the native `Viewmodel` reads **11.0-12.2 µs min
-  across nine runs** (median ~11.3, 15.9 once under machine load), **1.6-1.7x** on the min,
+  measured **18.9 µs min / 19.1 µs median**, and the native `Viewmodel` reads **10.4-11.8 µs min
+  across twelve runs** (median 11.2-11.7 in most, 13.3 and 15.9 under machine load), **1.6-1.8x**
+  on the min,
   same scene and call count (`probes/probe_viewmodel_cost.gd`). The node, its `swung` signal,
   exports, methods and the probe-read members are unchanged; `Main.tscn` carries
   `type="Viewmodel"`

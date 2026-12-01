@@ -10,6 +10,8 @@ extends SceneTree
 ## An earlier 49-carrier run (the spawn's random offhand roll left in) read
 ## 118.30 / 97.85 us script and 39.10 / 46.41 us native, the same ratio. The
 ## script was deleted after these numbers; the probe keeps the native half.
+## Its own post-checks reading over five runs was 26.2-38.0 us gather and
+## 35.4-38.0 us process: use the paired numbers above for the speedup.
 ##
 ##   "$GODOT" --headless --path . --script res://probes/probe_mob_lights.gd
 ##

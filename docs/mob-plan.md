@@ -1361,11 +1361,14 @@ push). A paired probe on 100 goblins with exactly 25 torch carriers measured the
 **74.97-79.04 us** and its `_process` at **65.68-70.18 us**; native `MobLights` reads **24.49-24.84 us** and
 **32.00-32.55 us**, **3.0-3.2x** and **2.0-2.2x**, with the same camera and bodies. An earlier run that did not
 clear the spawn's random offhand roll had 49 carriers and gave the same ratio (118.30 / 97.85 vs
-39.10 / 46.41, 3.0x / 2.1x). A 600-step paired run covers the initial set, a new main-hand carrier,
-a carrier freed between rescans, the emptied set (one empty push, then no push) and the restored
+39.10 / 46.41, 3.0x / 2.1x). A 600-step paired run covers the initial set, a body added after the
+first rebuild, a late main-hand carrier, a body removed from the tree, the emptied set (exactly
+one empty push, then no push) and the restored
 set; every `_last_positions`, `_last_ids`, `frustum_pass`, `frustum_seen` and `_pushed` value
 matched. `probes/probe_mob_lights.gd` keeps the checks and prices the native node on the same
-crowd. The port also removed two per-carrier costs the script paid: `has_method` is skipped for a
+crowd; its own post-checks reading over five runs was 26.2-38.0 us gather and
+35.4-38.0 us process, so the paired A/B is the speedup and the probe reading is a sanity check.
+The port also removed two per-carrier costs the script paid: `has_method` is skipped for a
 native `Goblin` (the methods are bound), and the nearest four are shifted in fixed arrays instead
 of through three `Packed*::insert` engine calls per candidate light.
 - **`Process time` is not affected at all.** `_process` runs for every drawn body whatever the camera

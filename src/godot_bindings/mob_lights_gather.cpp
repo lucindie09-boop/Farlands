@@ -17,7 +17,20 @@
 using namespace godot;
 using namespace MobLightsDetail;
 
+namespace {
 
+// The native Goblin's hand contract, in one place. A host that is not a
+// Goblin goes through hand_id() and the two callable names below; this pair is
+// the measured fast path and must stay identical to Goblin's getters.
+int32_t goblin_hand_id(Goblin* goblin, bool main_hand) {
+    return main_hand ? goblin->get_main_hand_item() : goblin->get_offhand_item();
+}
+
+Vector3 goblin_hand_at(Goblin* goblin, bool main_hand) {
+    return main_hand ? goblin->get_main_hand_position() : goblin->get_offhand_position();
+}
+
+} // namespace
 
 void MobLights::process_lights(double delta) {
     Node* manager = chunk_manager();
@@ -99,8 +112,7 @@ void MobLights::process_lights(double delta) {
             }
             Vector3 at;
             if (Goblin* goblin = Object::cast_to<Goblin>(node)) {
-                at = hand == 0 ? goblin->get_main_hand_position()
-                               : goblin->get_offhand_position();
+                at = goblin_hand_at(goblin, hand == 0);
             } else {
                 const StringName at_method = hand == 0 ? at_main() : at_off();
                 if (!node->has_method(at_method)) {
@@ -180,8 +192,8 @@ void MobLights::refresh_carriers() {
         int32_t main_id = 0;
         int32_t off_id = 0;
         if (Goblin* goblin = Object::cast_to<Goblin>(node)) {
-            main_id = goblin->get_main_hand_item();
-            off_id = goblin->get_offhand_item();
+            main_id = goblin_hand_id(goblin, true);
+            off_id = goblin_hand_id(goblin, false);
         } else {
             main_id = hand_id(node, hand_field_main(), getter_main());
             off_id = hand_id(node, hand_field_off(), getter_off());

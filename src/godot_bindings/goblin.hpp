@@ -223,8 +223,6 @@ private:
     godot::Vector3 stroll_target(const godot::Vector3& feet, double up) const;
     void reaim_stroll();
     void stroll();
-    void poll_plan();
-    bool has_plan() const { return job_ != 0; }
     godot::Vector3 flat(const godot::Vector3& cell, const godot::Vector3& feet) const;
 
     // --- State --------------------------------------------------------------------------------
@@ -467,6 +465,10 @@ private:
     double get_prop_damage() const { return damage_; }
     void set_prop_follow_range(double v) { follow_range_ = v; }
     double get_prop_follow_range() const { return follow_range_; }
+    // The rest of the script's fields (52 more) as properties, generated from the script's own list
+    // so a probe can still write `_wet_target` by name. Included INSIDE the class on purpose: the
+    // accessors need the private members above, and a separate .cpp would need 104 declarations
+    // here and a second file to keep in step.
     #include "godot_bindings/goblin_state_fields.hpp"
 };
 

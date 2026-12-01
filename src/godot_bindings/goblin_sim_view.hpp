@@ -138,8 +138,8 @@ public:
 private:
     // The one place the two worlds differ: the engine's sim is called directly, and anything else is
     // a script whose method of that name answers. `typed` is a callable taking the pointer, so the
-    // argument shapes (and the float narrowing the binding does) stay with the forwarder that knows
-    // them, while the branch and the return conversion stay here.
+    // argument shapes, and any float/double adjustment, stay with the forwarder that knows them,
+    // while the branch and the return conversion stay here.
     template <typename Fn, typename... Args>
     auto call_sim(Fn&& typed, const char* method, Args&&... args) const
         -> decltype(typed(static_cast<MobBody*>(nullptr))) {
@@ -155,8 +155,6 @@ private:
         if constexpr (std::is_void_v<R>) {
             (void)value;
             return;
-        } else if constexpr (std::is_same_v<R, godot::Vector3>) {
-            return godot::Vector3(value);
         } else {
             return static_cast<R>(value);
         }

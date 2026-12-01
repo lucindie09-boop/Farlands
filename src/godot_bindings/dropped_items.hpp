@@ -117,8 +117,8 @@ private:
                                            const godot::Vector3& centre) const;
     [[nodiscard]] godot::Array box_halves(const godot::Array& boxes) const;
     // --- what it is drawn as --------------------------------------------------------
-    [[nodiscard]] godot::Ref<godot::ArrayMesh> mesh_of(int32_t block_id,
-                                                       const godot::Ref<godot::Texture2D>& tex) const;
+    [[nodiscard]] godot::Ref<godot::ArrayMesh> mesh_of(
+        int32_t block_id, const godot::Ref<godot::Texture2D>& tex) const;
     [[nodiscard]] godot::Ref<godot::ArrayMesh> mesh_from(const godot::Dictionary& data) const;
     [[nodiscard]] godot::Vector3 mesh_centre(int32_t block_id) const;
     [[nodiscard]] godot::Ref<godot::ShaderMaterial> material_of(

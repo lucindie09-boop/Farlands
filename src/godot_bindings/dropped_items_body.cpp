@@ -78,10 +78,11 @@ Array DroppedItems::body_points(const Array& boxes, const Vector3& centre) const
                         && iz != n - 1) {
                         continue;
                     }
-                    out.append(box_centre
-                               + Vector3(half.x * (static_cast<double>(ix) / static_cast<double>(n - 1) * 2.0 - 1.0),
-                                         half.y * (static_cast<double>(iy) / static_cast<double>(n - 1) * 2.0 - 1.0),
-                                         half.z * (static_cast<double>(iz) / static_cast<double>(n - 1) * 2.0 - 1.0)));
+                    const double span = static_cast<double>(n - 1);
+                    const double fx = static_cast<double>(ix) / span * 2.0 - 1.0;
+                    const double fy = static_cast<double>(iy) / span * 2.0 - 1.0;
+                    const double fz = static_cast<double>(iz) / span * 2.0 - 1.0;
+                    out.append(box_centre + Vector3(half.x * fx, half.y * fy, half.z * fz));
                 }
             }
         }
@@ -129,7 +130,8 @@ Array DroppedItems::boxes_of(int32_t block_id, double body_scale) const {
         if (mesh.is_valid()) {
             size = mesh->get_aabb().size;
         }
-        size = Vector3(dmax(size.x, kItemThickness), dmax(size.y, kItemThickness), dmax(size.z, kItemThickness));
+        size = Vector3(dmax(size.x, kItemThickness), dmax(size.y, kItemThickness),
+                       dmax(size.z, kItemThickness));
         const Vector3 half = size * 0.5;
         Dictionary box;
         box["lo"] = -half;
@@ -183,7 +185,8 @@ double DroppedItems::merge_scale(int32_t count) const {
     if (count <= 1) {
         return 1.0;
     }
-    const double grown = 1.0 + kMergeScaleStep * std::log(static_cast<double>(count)) / std::log(2.0);
+    const double log2_count = std::log(static_cast<double>(count)) / std::log(2.0);
+    const double grown = 1.0 + kMergeScaleStep * log2_count;
     return grown < kMergeScaleMax ? grown : kMergeScaleMax;
 }
 
@@ -243,7 +246,9 @@ Array DroppedItems::box_offsets(const Array& boxes, const Vector3& centre) const
     Array out;
     for (int64_t i = 0; i < boxes.size(); ++i) {
         const Dictionary box = boxes[i];
-        out.append((static_cast<Vector3>(box["lo"]) + static_cast<Vector3>(box["hi"])) * 0.5 - centre);
+        const Vector3 lo = box["lo"];
+        const Vector3 hi = box["hi"];
+        out.append((lo + hi) * 0.5 - centre);
     }
     return out;
 }
@@ -252,7 +257,9 @@ Array DroppedItems::box_halves(const Array& boxes) const {
     Array out;
     for (int64_t i = 0; i < boxes.size(); ++i) {
         const Dictionary box = boxes[i];
-        out.append(((static_cast<Vector3>(box["hi"]) - static_cast<Vector3>(box["lo"])) * 0.5).max(Vector3(0.01, 0.01, 0.01)));
+        const Vector3 lo = box["lo"];
+        const Vector3 hi = box["hi"];
+        out.append(((hi - lo) * 0.5).max(Vector3(0.01, 0.01, 0.01)));
     }
     return out;
 }

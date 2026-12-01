@@ -96,7 +96,9 @@ void DroppedItems::join(Dictionary survivor, Dictionary joining) {
     // An item's age is both its pickup delay and its lifetime, and the pile takes
     // the younger of the two: a merge cannot be collected the instant the newer part
     // lands, and the whole pile lives out the newer part's own time.
-    survivor["age"] = static_cast<double>(survivor["age"]) < static_cast<double>(joining["age"]) ? static_cast<double>(survivor["age"]) : static_cast<double>(joining["age"]);
+    const double survivor_age = survivor["age"];
+    const double joining_age = joining["age"];
+    survivor["age"] = survivor_age < joining_age ? survivor_age : joining_age;
     set_count(survivor,
               static_cast<int32_t>(survivor["count"]) + static_cast<int32_t>(joining["count"]));
 }
@@ -215,7 +217,8 @@ void DroppedItems::begin_collect(int64_t index) {
 void DroppedItems::advance_collect(double delta) {
     for (int64_t i = collecting_.size() - 1; i >= 0; --i) {
         Dictionary flight = collecting_[i];
-        const double stepped = static_cast<double>(flight["t"]) + delta / (kCollectTime > 0.001 ? kCollectTime : 0.001);
+        const double step = delta / (kCollectTime > 0.001 ? kCollectTime : 0.001);
+        const double stepped = static_cast<double>(flight["t"]) + step;
         const double t = stepped < 1.0 ? stepped : 1.0;
         flight["t"] = t;
         // Quick off the ground, settling into the chest: the arc is the throw's

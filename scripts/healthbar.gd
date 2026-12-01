@@ -51,7 +51,7 @@ var _floor_scale := 0.0
 
 var health := MAX_HEALTH
 
-# Redraw gate, same pattern as hotbar.gd: only repaint on real state changes.
+# Redraw gate, same pattern as the native Hotbar: only repaint on real state changes.
 var _last_size := Vector2.ZERO
 var _last_ui_scale := -1.0
 
@@ -143,7 +143,7 @@ func _shatter(old_health: int, new_health: int) -> void:
 			_heart_origin(i, ui_scale), ui_scale, SHATTER_RED, strength, PackedColorArray(), intensity, _hotbar_floor(ui_scale))
 
 ## The hotbar's top edge, read off its art, as the floor. The same surface
-## hotbar.gd builds for its own spent stacks -- one reading of one texture, and
+## Hotbar builds for its own spent stacks -- one reading of one texture, and
 ## the two agree by construction rather than by two sets of arithmetic.
 ##
 ## Read once and kept, but only for as long as the scale it was read at holds: the

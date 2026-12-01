@@ -611,7 +611,10 @@ Full notes: [docs/testing.md](docs/testing.md).
   (`probes/probe_hotbar_cost.gd`, 1.37-1.41 us min across three runs). The drawn panel is
   byte-identical: `probes/probe_hotbar_shot.gd` hashes the fixed 364x44 panel at 1,280x720 and
   GUI scale 2 at **3182462759** for the script and the native node alike (forty frames, the
-  icon renderer's settling time). `probes/probe_drop_icon.gd` and
+  icon renderer's settling time); the held-name band above it is hashed separately at
+  **2606350468** and was identical to the script in a paired render. `probes/probe_hotbar_input.gd`
+  pushes real wheel events through `_input` and checks the wrap plus all three UI guards.
+  `probes/probe_drop_icon.gd` and
   `probes/probe_drop_swing.gd` pass unchanged, covering the real Q throw, the whole-icon clone,
   the thrown-empty slot that must not shatter, the spent-stack shatter and the full punch.
   `Main.tscn` carries `type="Hotbar"`; the properties, probe fields (`_thrown`, `_shards`,

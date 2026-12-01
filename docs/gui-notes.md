@@ -75,7 +75,10 @@ first-person viewmodel - what each one owns and the decisions behind it.
   Main scene and the same `PlayerController`, a **3.9x** frame-body saving; the permanent
   `probe_hotbar_cost.gd` reads 1.37-1.41 us min across three runs. The drawn panel is
   byte-identical: `probe_hotbar_shot.gd` hashes the fixed 364x44 panel at **3182462759**, the
-  same value from the script and the native node. `probe_drop_icon.gd` and
+  same value from the script and the native node; the held-name band above it hashes at
+  **2606350468** and matched the script's pixels in a paired render. `probe_hotbar_input.gd`
+  drives real wheel events through `_input` and covers the wrap and the three UI guards.
+  `probe_drop_icon.gd` and
   `probe_drop_swing.gd` pass unchanged, so the real Q path still clones one whole icon, leaves
   a thrown-empty slot un-shattered, and kicks the full punch; a spend still shatters.
   The two effects remain the GDScript RefCounted helpers (`ui_shatter.gd`,

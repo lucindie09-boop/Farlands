@@ -57,7 +57,9 @@ Hotbar::Hotbar() {
 
 void Hotbar::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_player_controller"), &Hotbar::get_player_controller);
-    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "player_controller"), "", "get_player_controller");
+    ClassDB::bind_method(D_METHOD("set_player_controller", "player"), &Hotbar::set_player_controller);
+    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "player_controller"), "set_player_controller",
+                 "get_player_controller");
 
     ClassDB::bind_method(D_METHOD("get_hotbar_texture"), &Hotbar::get_hotbar_texture);
     ClassDB::bind_method(D_METHOD("set_hotbar_texture", "texture"), &Hotbar::set_hotbar_texture);
@@ -110,7 +112,15 @@ void Hotbar::_ready() {
                                     Callable(this, "_on_item_swapped"));
     }
     set_texture_filter(Control::TEXTURE_FILTER_NEAREST);
+    // The script's _input is registered by the engine because the method exists;
+    // native _input is enabled explicitly so the dispatch cannot depend on that.
+    set_process_input(true);
     build_fill_highlight_texture();
+}
+
+void Hotbar::set_player_controller(Node* player) {
+    player_controller_ = player;
+    player_native_ = Object::cast_to<PlayerController>(player);
 }
 
 void Hotbar::set_hotbar_texture(const Ref<Texture2D>& texture) {

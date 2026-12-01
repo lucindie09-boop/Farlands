@@ -51,6 +51,23 @@ func _run() -> void:
 		print("PROBE hotbar cost FAIL: HUD/Hotbar is not the native Hotbar")
 		quit(1)
 		return
+	var player := main.get_node_or_null("Player")
+	if player == null:
+		print("PROBE hotbar cost FAIL: Player missing")
+		quit(1)
+		return
+	# A no-op step would still be fast. Disable the engine's own _process for one
+	# call, reset the scan marker, and require the call to find the real slot.
+	var was_processing := _hotbar.is_processing()
+	_hotbar.set_process(false)
+	_hotbar.set("_last_selected", -1)
+	_hotbar.call("step", 1.0 / 60.0)
+	var scanned := int(_hotbar.get("_last_selected")) == int(player.call("get_selected_hotbar_slot"))
+	_hotbar.set_process(was_processing)
+	if not scanned:
+		print("PROBE hotbar cost FAIL: step did not scan the selected slot")
+		quit(1)
+		return
 	var times := _measure()
 	print("PROBE hotbar cost min %.2f us, median %.2f us over %d calls x %d rounds"
 		% [times[0], times[1], CALLS, ROUNDS])

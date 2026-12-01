@@ -54,6 +54,7 @@ public:
     void handle_input(const godot::Ref<godot::InputEvent>& event) { _input(event); }
 
     godot::Node* get_player_controller() const { return player_controller_; }
+    void set_player_controller(godot::Node* player);
     godot::Ref<godot::Texture2D> get_hotbar_texture() const { return hotbar_texture_; }
     void set_hotbar_texture(const godot::Ref<godot::Texture2D>& texture);
     godot::Ref<godot::RefCounted> get_shards() const { return shards_; }

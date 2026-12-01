@@ -1,31 +1,51 @@
 extends SceneTree
-## The hotbar's drawn panel, at a fixed inventory and a fixed frame.
+## The hotbar's drawn panel and held-item name, at a fixed inventory and frame.
 ##
 ## Runs WINDOWED: `--headless` has the dummy renderer and no frame to read.
 ##
 ##   probes/run_probe_shot.sh probes/probe_hotbar_shot.gd
 ##
-## Loads the real Main scene, fills all nine slots with a known inventory, selects
-## slot 2 (grass), and hides everything except the bar and the black frame behind
-## it. The hash is the RGBA8 bytes of the 364x44 panel region at 1,280x720 and GUI
+## It loads the real Main scene for the icon renderer, the block registry and the
+## fonts, then hides the scene's own bar and draws a second native Hotbar over a
+## STUB player. The real PlayerController and the inventory file are never
+## touched: the bar reads only the stub's nine ids, counts and selection.
+##
+## The hash is the RGBA8 bytes of the 364x44 panel region at 1,280x720 and GUI
 ## scale 2. It was recorded from the GDScript original and then from the native
-## node, byte for byte: **3182462759**.
+## node, byte for byte: **3182462759**. The name band above it has its own
+## regression hash, **2606350468**; a paired render of the old script bar and
+## this node produced the same 480x76 name pixels.
 ##
 ## Forty frames is not padding. `BlockIconArt.texture` asks the icon renderer for
 ## its isometric renders, and before it has settled the same inventory draws
 ## different icon pixels from run to run; at forty frames both nodes are stable.
 ##
-## The probe puts the player's hotbar back the way it found it before quitting:
-## the player writes the inventory at exit.
-##
 ## Exits non-zero on a mismatch.
 
 const SIZE := Vector2i(1280, 720)
 const PANEL := Rect2i(458, 676, 364, 44)
-const EXPECTED_HASH := 3182462759
+const NAME_BAND := Rect2i(400, 600, 480, 76)
+const EXPECTED_PANEL_HASH := 3182462759
+const EXPECTED_NAME_HASH := 2606350468
 const IDS := [1, 2, 3, 4, 5, 6, 7, 8, 1]
 const COUNTS := [64, 3, 1, 0, 10, 2, 5, 1, 12]
 const SELECTED := 2
+
+
+class PlayerStub:
+	extends Node
+	var selected := SELECTED
+	var ids := IDS
+	var counts := COUNTS
+
+	func get_selected_hotbar_slot() -> int:
+		return selected
+
+	func get_hotbar_slot_block_id(slot: int) -> int:
+		return ids[slot]
+
+	func get_hotbar_slot_count(slot: int) -> int:
+		return counts[slot]
 
 
 func _initialize() -> void:
@@ -43,18 +63,12 @@ func _run() -> void:
 	root.add_child(main)
 	for i in 2:
 		await process_frame
-	var player := main.get_node_or_null("Player")
 	var hud := main.get_node_or_null("HUD")
-	var hotbar := hud.get_node_or_null("Hotbar") as Control if hud != null else null
-	if player == null or hotbar == null:
-		print("PROBE hotbar shot FAIL: no Player or HUD/Hotbar")
+	var scene_bar := hud.get_node_or_null("Hotbar") as Control if hud != null else null
+	if hud == null or scene_bar == null:
+		print("PROBE hotbar shot FAIL: no HUD/Hotbar")
 		quit(1)
 		return
-
-	var saved: Array = []
-	for i in 9:
-		saved.append([player.get_hotbar_slot_block_id(i), player.get_hotbar_slot_count(i)])
-	var saved_selected: int = player.get_selected_hotbar_slot()
 
 	for child in main.get_children():
 		if child == hud:
@@ -64,21 +78,41 @@ func _run() -> void:
 		elif child is CanvasItem or child is Node3D:
 			child.visible = false
 	for child in hud.get_children():
-		if child == hotbar:
+		if child == scene_bar:
 			continue
 		if child is CanvasItem:
 			child.visible = false
 		elif child is Node:
 			child.process_mode = Node.PROCESS_MODE_DISABLED
+	scene_bar.visible = false
+
+	# The name sits on the world, and the world is not the thing this probe
+	# hashes; a black card makes the band deterministic without touching the
+	# panel's own pixels.
+	var name_backing := ColorRect.new()
+	name_backing.name = "NameBacking"
+	name_backing.position = Vector2(NAME_BAND.position)
+	name_backing.size = Vector2(NAME_BAND.size)
+	name_backing.color = Color.BLACK
+	name_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(name_backing)
+
+	var stub := PlayerStub.new()
+	stub.name = "HotbarProbePlayer"
+	main.add_child(stub)
+	var bar: Control = ClassDB.instantiate("Hotbar")
+	bar.name = "ProbeHotbar"
+	hud.add_child(bar)
+	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for i in 2:
+		await process_frame
+	bar.set("player_controller", stub)
 
 	var ui_scale := root.get_node_or_null("UIScale")
 	if ui_scale != null:
 		ui_scale.call("set_scale", 2.0)
-	for i in 9:
-		player.set_hotbar_slot(i, IDS[i], COUNTS[i])
-	player.select_hotbar_slot(SELECTED)
-	hotbar.call("_announce_selection", SELECTED)
-	hotbar.queue_redraw()
+	bar.call("_announce_selection", SELECTED)
+	bar.queue_redraw()
 	for i in 40:
 		await process_frame
 
@@ -88,15 +122,13 @@ func _run() -> void:
 		quit(1)
 		return
 	image.convert(Image.FORMAT_RGBA8)
-	var bar_image := image.get_region(PANEL)
-	var image_hash := hash(bar_image.get_data())
+	var panel_image := image.get_region(PANEL)
+	var panel_hash := hash(panel_image.get_data())
+	var name_image := image.get_region(NAME_BAND)
+	var name_hash := hash(name_image.get_data())
 	DirAccess.make_dir_recursive_absolute("user://hotbar_shots")
-	bar_image.save_png("user://hotbar_shots/hotbar.png")
-	print("PROBE hotbar shot %dx%d hash=%d (expected %d)"
-		% [bar_image.get_width(), bar_image.get_height(), image_hash, EXPECTED_HASH])
-
-	# Leave the player's own inventory alone: the player writes it at exit.
-	for i in 9:
-		player.set_hotbar_slot(i, saved[i][0], saved[i][1])
-	player.select_hotbar_slot(saved_selected)
-	quit(0 if image_hash == EXPECTED_HASH else 1)
+	panel_image.save_png("user://hotbar_shots/hotbar_panel.png")
+	name_image.save_png("user://hotbar_shots/hotbar_name.png")
+	print("PROBE hotbar shot size=%s panel_hash=%d name_hash=%d panel_expected=%d name_expected=%d"
+		% [bar.size, panel_hash, name_hash, EXPECTED_PANEL_HASH, EXPECTED_NAME_HASH])
+	quit(0 if panel_hash == EXPECTED_PANEL_HASH and name_hash == EXPECTED_NAME_HASH else 1)

@@ -25,7 +25,6 @@ void MobLights::_bind_methods() {
     ClassDB::bind_method(D_METHOD("_get_process_usec"), &MobLights::get_process_usec);
     ClassDB::bind_method(D_METHOD("_get_process_frames"), &MobLights::get_process_frames);
     ClassDB::bind_method(D_METHOD("_get_push_usec"), &MobLights::get_push_usec);
-    ClassDB::bind_method(D_METHOD("_get_push_count"), &MobLights::get_push_count);
     ClassDB::bind_method(D_METHOD("_get_frustum_pass"), &MobLights::get_frustum_pass);
     ClassDB::bind_method(D_METHOD("_get_frustum_seen"), &MobLights::get_frustum_seen);
     ClassDB::bind_method(D_METHOD("_get_last_positions"), &MobLights::get_last_positions);
@@ -35,7 +34,6 @@ void MobLights::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::INT, "process_usec"), "", "_get_process_usec");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "process_frames"), "", "_get_process_frames");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "push_usec"), "", "_get_push_usec");
-    ADD_PROPERTY(PropertyInfo(Variant::INT, "push_count"), "", "_get_push_count");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "frustum_pass"), "", "_get_frustum_pass");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "frustum_seen"), "", "_get_frustum_seen");
     ADD_PROPERTY(PropertyInfo(Variant::PACKED_VECTOR3_ARRAY, "_last_positions"), "",

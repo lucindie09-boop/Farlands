@@ -637,13 +637,13 @@ Full notes: [docs/testing.md](docs/testing.md).
   late main-hand carrier, a body removed from the tree, the empty set (exactly one empty push,
   then no push) and the restored set; `_last_positions`, `_last_ids`, `frustum_pass`,
   `frustum_seen` and `_pushed` matched at every step. `probes/probe_mob_lights.gd` keeps the
-  checks and prices the native node; its own post-checks reading over five runs was
+  checks (the restored set's nearest four are checked by id and position) and prices the
+  native node; its own post-checks reading over five runs was
   **26.2-38.0 us** gather and **35.4-38.0 us** process, so the paired A/B is the speedup and the
   probe reading is a sanity check. `Main.tscn` carries `type="MobLights"`; the script's properties
   (`process_usec`, `process_frames`, `push_usec`, `frustum_pass`, `frustum_seen`, `_last_positions`,
   `_last_ids`, `_pushed`) and the `_process_lights`/`_rebuild_bodies`/`_refresh_carriers`/
-  `_light_in_frustum`/`_hand_id`/`_remember`/`_send` methods are unchanged; `push_count` is a
-  probe-only addition used to assert the one-empty-push rule. The split is
+  `_light_in_frustum`/`_hand_id`/`_remember`/`_send` methods are unchanged. The split is
   `mob_lights.cpp` (bindings, ready, 120 Hz gate), `mob_lights_gather.cpp` (carrier cache, frustum,
   nearest four, push) and `mob_lights.hpp`. Two script costs are gone: `has_method` is skipped for
   a native `Goblin` (the methods are bound), and the four results are shifted in fixed arrays

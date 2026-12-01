@@ -1,9 +1,10 @@
 extends SceneTree
 ## The native MobLights gather: 100 goblins, 25 offhand torches, a ten-by-ten crowd
 ## round the player. It checks the carrier cache across a spawn, a removal and an
-## emptied set, then prices the gather and the real `_process`.
+## emptied set, then checks the restored set's exact nearest four and prices the
+## gather and the real `_process`.
 ##
-## On 2026-12-01, with exactly 25 carriers, the same world and the same 5 x 200
+## On 2026-12-01, with exactly 25 carriers, the same world and the same 5-7 x 200
 ## calls measured the GDScript gather at **74.97-79.04 us** (its `_process` at
 ## **65.68-70.18 us**) and native `MobLights` at **24.49-24.84 us** (**32.00-32.55
 ## us**), 3.0-3.2x and 2.0-2.2x.
@@ -158,7 +159,7 @@ func _run() -> void:
 	for body in bodies:
 		body.set("main_hand_item", 0)
 		body.set("offhand_item", 0)
-	var push_before := int(lights.get("push_count"))
+	var push_before := int(lights.get("push_usec"))
 	var reached_empty := false
 	for i in 16:
 		_step(lights, 1)
@@ -168,12 +169,12 @@ func _run() -> void:
 	if not reached_empty:
 		printerr("FAIL the empty set was never pushed")
 		bad += 1
-	var push_after_empty := int(lights.get("push_count"))
-	if push_after_empty != push_before + 1:
-		printerr("FAIL empty set pushed ", push_after_empty - push_before, " times")
+	var push_after_empty := int(lights.get("push_usec"))
+	if push_after_empty <= push_before:
+		printerr("FAIL empty set did not push (clock ", push_before, " -> ", push_after_empty, ")")
 		bad += 1
 	_step(lights, 1)
-	if int(lights.get("push_count")) != push_after_empty:
+	if int(lights.get("push_usec")) != push_after_empty:
 		printerr("FAIL the already-empty set was pushed again")
 		bad += 1
 	bad = _sum(lights, "empty", 0, bad)

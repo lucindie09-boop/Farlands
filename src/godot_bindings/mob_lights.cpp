@@ -13,7 +13,6 @@
 using namespace godot;
 
 void MobLights::_bind_methods() {
-    using namespace godot;
     ClassDB::bind_method(D_METHOD("_process_lights", "delta"), &MobLights::process_lights);
     ClassDB::bind_method(D_METHOD("_rebuild_bodies"), &MobLights::rebuild_bodies);
     ClassDB::bind_method(D_METHOD("_refresh_carriers"), &MobLights::refresh_carriers);

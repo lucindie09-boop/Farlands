@@ -633,14 +633,17 @@ Full notes: [docs/testing.md](docs/testing.md).
   `MobLights` reads **24.49-24.84 us** and **32.00-32.55 us**, **3.0-3.2x** and **2.0-2.2x**,
   same camera and bodies. With 49 carriers (the probe's random offhand roll left in) the same pair
   read 118.30 / 97.85 us script and 39.10 / 46.41 us native, so the ratio survives the carrier
-  count. A 600-step paired run covered
-  the initial set, a late main-hand carrier, a carrier freed between rescans, the empty set (one
-  empty push then no push) and the restored set; `_last_positions`, `_last_ids`, `frustum_pass`,
+  count. A 600-step paired run covered the initial set, a body added after the first rebuild, a
+  late main-hand carrier, a body removed from the tree, the empty set (exactly one empty push,
+  then no push) and the restored set; `_last_positions`, `_last_ids`, `frustum_pass`,
   `frustum_seen` and `_pushed` matched at every step. `probes/probe_mob_lights.gd` keeps the
-  checks and prices the native node. `Main.tscn` carries `type="MobLights"`; the properties
-  (`process_usec`, `process_frames`, `push_usec`, `push_count`, `frustum_pass`, `frustum_seen`, `_last_positions`,
+  checks and prices the native node; its own post-checks reading over five runs was
+  **26.2-38.0 us** gather and **35.4-38.0 us** process, so the paired A/B is the speedup and the
+  probe reading is a sanity check. `Main.tscn` carries `type="MobLights"`; the script's properties
+  (`process_usec`, `process_frames`, `push_usec`, `frustum_pass`, `frustum_seen`, `_last_positions`,
   `_last_ids`, `_pushed`) and the `_process_lights`/`_rebuild_bodies`/`_refresh_carriers`/
-  `_light_in_frustum`/`_hand_id`/`_remember`/`_send` methods are unchanged. The split is
+  `_light_in_frustum`/`_hand_id`/`_remember`/`_send` methods are unchanged; `push_count` is a
+  probe-only addition used to assert the one-empty-push rule. The split is
   `mob_lights.cpp` (bindings, ready, 120 Hz gate), `mob_lights_gather.cpp` (carrier cache, frustum,
   nearest four, push) and `mob_lights.hpp`. Two script costs are gone: `has_method` is skipped for
   a native `Goblin` (the methods are bound), and the four results are shifted in fixed arrays

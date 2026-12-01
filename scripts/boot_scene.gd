@@ -26,8 +26,9 @@ var _loading := false
 
 func _ready() -> void:
 	add_to_group(&"boot_scene")
-	# Sub-threads: the scene's scripts parse on the workers, not on this frame.
-	var error := ResourceLoader.load_threaded_request(WORLD_SCENE, "PackedScene", true)
+	# One loader thread: a sub-threaded load can deadlock on a preload()
+	# (godotengine/godot#120827; docs/streaming.md explains).
+	var error := ResourceLoader.load_threaded_request(WORLD_SCENE, "PackedScene", false)
 	if error != OK:
 		push_error("BootScene: could not start loading %s (error %d)" % [WORLD_SCENE, error])
 		return

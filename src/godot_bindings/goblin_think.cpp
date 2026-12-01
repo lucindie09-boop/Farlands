@@ -21,6 +21,8 @@ using namespace goblin_cfg;
 // a glance or a stroll.
 
 void Goblin::_advance_ticks(int32_t ticks) {
+    // Bound for probes, like `_walk`: a body without a sim has no clock to advance from.
+    if (!sim_.valid()) return;
     // A plan that never came back is a body that never asks again, because every re-ask waits on
     // `job_ == 0`. Checked before the fight, so a chase whose answer was lost asks again on this same
     // tick rather than on the next one.

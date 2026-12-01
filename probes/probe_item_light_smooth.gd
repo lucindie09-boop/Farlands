@@ -259,7 +259,7 @@ func _run() -> void:
 	# --- The player's own body: the light of the cell its middle is in. ------
 	# The body is the third consumer of the same model, and the one with a pose
 	# clone: whatever holds here holds for the K-key dummy too, since the clone is
-	# a plain player_model.gd instance in the main viewport.
+	# a plain native PlayerModel instance in the main viewport.
 	var body: Node3D = player.get_node_or_null("ModelPivot/PlayerModel")
 	if body == null:
 		_ok("player body: fixture", false, "no Player/ModelPivot/PlayerModel in the scene")

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Is the third-person right arm posed like a hand holding something?
 ##
-## The arm carries the block or item (scripts/player_model.gd: HELD_ARM,
+## The arm carries the block or item (the native PlayerModel: HELD_ARM,
 ## _init_held_item, _hold). While it carries one it sits 18 degrees forward -- a turn
 ## at the SHOULDER, which vanilla composes over the arm's own pose instead of writing
 ## into it, because the AnimationTree owns that local rotation and rewrites it every
@@ -29,6 +29,7 @@ extends SceneTree
 ##
 ##   probes/run_probe.sh probes/probe_held_pose.gd
 
+const BODY_SCENE := preload("res://assets/models/player_model.tscn")
 const FORWARD_DEGREES := 18.0
 const HELD_SWING_RATIO := 0.5      # vanilla halves the arm's walk swing while it holds
 const PITCH_TOLERANCE := 0.5     # the item's turn about the shoulder, in degrees
@@ -135,8 +136,7 @@ func _run() -> void:
 	var host := Stub.new()
 	host.name = "HeldPoseHost"
 	root.add_child(host)
-	var body: Node3D = glb.instantiate()
-	body.set_script(load("res://scripts/player_model.gd"))
+	var body: Node3D = BODY_SCENE.instantiate()
 	# A still body for the measurements that need an exact number: the clips are not this
 	# probe's subject (probe_player_anim is), and a swaying arm would move the item too.
 	body.set("skip_head_look", true)
@@ -253,8 +253,7 @@ func _run() -> void:
 
 	# A body with nothing driving it -- a goblin, a preview, the K-key pose clone -- never
 	# holds anything, so its shoulder stays at rest.
-	var still: Node3D = glb.instantiate()
-	still.set_script(load("res://scripts/player_model.gd"))
+	var still: Node3D = BODY_SCENE.instantiate()
 	still.set("skip_head_look", true)
 	root.add_child(still)
 	await process_frame

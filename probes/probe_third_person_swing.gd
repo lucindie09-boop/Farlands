@@ -2,7 +2,7 @@ extends SceneTree
 ## Does the third-person main hand swing when the first-person one does -- and does it swing on
 ## an ARC, or just hinge up?
 ##
-## A punch and a block place start ONE stroke on the body's right arm (scripts/player_model.gd:
+## A punch and a block place start ONE stroke on the body's right arm (the native PlayerModel:
 ## `SwingPivot`, `_apply_hand_swing`), the held block or item rides it because it hangs off that
 ## arm, and the legs, torso and head keep playing whatever they were playing. The triggers are
 ## the first-person hand's own (the native `Viewmodel` emits `swung(strength)`) and the body only plays
@@ -40,12 +40,12 @@ const ARC_DEGREES := 84.0
 ## stroke in SECONDS as well as in fractions of one, and the two are not the same number.
 const SWING_SECONDS := 0.3
 ## The lateral terms are MIRRORED from the reference here, by choice (see `HAND_SWING_LATERAL` in
-## scripts/player_model.gd): the reference opens the arm outboard and across its own side line, and
+## the native PlayerModel): the reference opens the arm outboard and across its own side line, and
 ## this body's blow comes inwards across the chest. The rise, the aim and the clocks are the
 ## reference's own and are NOT mirrored, so this is the one number in the stroke that is ours.
 const LATERAL := -1.0
 ## ...and the one thing this stroke adds: a short outward flick at the start of it
-## (`HAND_SWING_START_OUT`, `HAND_SWING_START_SPAN` in scripts/player_model.gd), on top of the
+## (`HAND_SWING_START_OUT`, `HAND_SWING_START_SPAN` in PlayerModelDetail), on top of the
 ## reference's lateral motion and changing nothing else about it.
 const START_OUT := 0.15
 const START_SPAN := 0.2
@@ -516,16 +516,15 @@ func _run() -> void:
 			viewmodel.get("_swing_place")])
 
 	# --- the stroke itself, on a body with an exact clock ------------------------
-	var glb: PackedScene = load("res://assets/models/player.glb")
-	if glb == null:
-		print("PROBE FAIL: player.glb missing")
+	var body_scene: PackedScene = load("res://assets/models/player_model.tscn")
+	if body_scene == null:
+		print("PROBE FAIL: player_model.tscn missing")
 		quit(1)
 		return
 	var host := Stub.new()
 	host.name = "SwingHost"
 	root.add_child(host)
-	var body: Node3D = glb.instantiate()
-	body.set_script(load("res://scripts/player_model.gd"))
+	var body: Node3D = body_scene.instantiate()
 	# The clips are not this probe's subject and a breathing arm would move the item under the
 	# measurement; the walk gets its own part at the end, with the tree running again.
 	body.set("skip_head_look", true)
@@ -675,7 +674,7 @@ func _run() -> void:
 	# not a matter of taste.
 	var worst := 0.0
 	var worst_at := 0.0
-	var towards := float(body.call("_inspect_sign"))
+	var towards := float(body.call("_inspect_sign_native"))
 	for aim in [0.0, 0.785398, -0.785398]:
 		host.aim = Vector3(0.0, -sin(aim), cos(aim))
 		for step in 21:

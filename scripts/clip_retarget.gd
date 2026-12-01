@@ -182,7 +182,7 @@ static func scale_stride(clip: Animation, rest: Dictionary, factor: float,
 ## the easing: a 3-harmonic fit of `Run.anim` reproduced its easing so faithfully that
 ## the seam stayed 4.6x slower than the crossing half a cycle later, which is the
 ## hitch this exists to remove. Amplitude and phase still come from the source, and
-## the amplitude is renormalised afterwards (player_model.gd::_prepare_run_clip).
+## the amplitude is renormalised afterwards (PlayerModel::prepare_run_clip).
 static func smooth_cycle(clip: Animation, rest: Dictionary, harmonics: int = 1) -> void:
 	if clip.length <= 0.0:
 		return

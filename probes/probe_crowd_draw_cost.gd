@@ -51,7 +51,7 @@ func _spawn(main: Node, at: Vector3, mesh: Mesh, model_script: Script) -> Node3D
 	body.add_to_group("goblin")
 	body.position = at
 	main.add_child(body)
-	var model := Node3D.new()
+	var model := PlayerModel.new()
 	model.name = "Model"
 	model.set_script(model_script)
 	model.set("source_mesh", mesh)
@@ -87,6 +87,8 @@ func _run() -> void:
 		quit(1)
 		return
 
+	# The draw loop writes the part NODES; keep them in the tree in this measurement.
+	OS.set_environment("FARLANDS_BATCH_PARTS", "0")
 	var mesh: Mesh = load(MODEL_PATH)
 	var model_script: Script = load(MODEL_SCRIPT)
 	var origin := player.global_position + Vector3(0.0, 0.0, -10.0)

@@ -6,7 +6,7 @@ extends SceneTree
 ## light node at all -- only a sky ambient at 0.027 energy -- so a body left on
 ## the engine's lighting is nearly black while the terrain beside it is bright,
 ## and a body running the world's own model (assets/shaders/item_lighting.gdshaderinc,
-## through player_model.gd) matches it.
+## through the native PlayerModel) matches it.
 ##
 ## Three claims, all of them about the body:
 ##

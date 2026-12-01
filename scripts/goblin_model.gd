@@ -1,9 +1,9 @@
-extends "res://scripts/player_model.gd"
+extends PlayerModel
 
 ## The goblin's body, drawn as the player's body is.
 ##
 ## It IS the player's body: the same two clips, the same blend tree
-## (scripts/player_model.gd -- the rest pose blended into the run by the walk amount,
+## (the native `PlayerModel` -- the rest pose blended into the run by the walk amount,
 ## the idle added over it), the same walk-amount-from-speed rule, the same world light
 ## on a cell's own light. What differs is only what a body wears and how it hangs
 ## together, and both are here:
@@ -76,10 +76,10 @@ var source_mesh: Mesh = null
 ## its own -Z, so with up +Y its right is cross(-Z, +Y) = +X. That makes `arm2` (+x) the
 ## goblin's right hand and `arm` (-x) its LEFT -- the hand an offhand belongs in. (The
 ## player's rig faces +Z, which mirrors it: its `arm` is the right hand, see
-## player_model.gd's HELD_ARM.)
+## the native `PlayerModel`'s HELD_ARM.)
 const OFFHAND_ARM := "arm"
 ## The goblin faces -Z where the player's rig faces +Z, so the seat and the sprite's turn
-## are mirrored -- player_model.gd's HELD_MIRROR_YAW, and probes/probe_goblin.gd holds
+## are mirrored -- the native `PlayerModel`'s HELD_MIRROR_YAW, and probes/probe_goblin.gd holds
 ## the drawn torch to the mesh's face side.
 const OFFHAND_FACING := -1.0
 
@@ -92,7 +92,7 @@ const MAIN_ARM := "arm2"
 ## box's other end and the artwork is turned with it.
 const MAIN_FACING := -1.0
 
-## Which way a raised arm turns for the inspection pose (player_model.gd's `inspect_pose`):
+## Which way a raised arm turns for the inspection pose (native `PlayerModel`'s `inspect_pose`):
 ## the pose is `rest * Quaternion(RIGHT, pitch * sign)`, and the sign is the MESH's rather
 ## than a copied number -- the player's rig faces +Z and comes forward on -18 degrees, while
 ## this one faces -Z, so the same "forward" is the opposite turn. Measured, not assumed:
@@ -159,7 +159,7 @@ func _process(delta: float) -> void:
 	_head_delta = delta
 	_sync_offhand()
 	_sync_main_hand()
-	super._process(delta)
+	native_process(delta)
 	_push_batch()
 
 
@@ -240,14 +240,14 @@ func _reader_for(body: Node, field: String, getter: String) -> int:
 	return _READ_NONE
 
 
-## The arm an inspection raises is the main hand's (player_model.gd's `inspect_pose`), and it
+## The arm an inspection raises is the main hand's (the native `PlayerModel`'s `inspect_pose`), and it
 ## turns the other way because this mesh looks down -Z.
 func _inspect_arm() -> String:
 	return MAIN_ARM
 
 
 ## The arm this body holds things in, so the shoulder pivot and the held-item pose are on the
-## MAIN hand (player_model.gd's `_held_arm_name`): a kept tool hangs at arm2 tilted forward by
+## MAIN hand (the native `PlayerModel`'s `_held_arm_name`): a kept tool hangs at arm2 tilted forward by
 ## the same 18 degrees and swinging half as far as the walk, exactly as an item in the player's
 ## hand does, and the LEFT arm keeps its plain swing for the torch.
 func _held_arm_name() -> String:
@@ -259,10 +259,10 @@ func _inspect_sign() -> float:
 
 
 func _ready() -> void:
-	# The parts have to exist before the parent does anything: it captures their rest
+	# The parts have to exist before the native body does anything: it captures their rest
 	# rotations to build the clips from, and lights every MeshInstance3D it can find.
 	_build_rig()
-	super._ready()
+	native_ready()
 	# ...and only after it: the batch draws the body with that material, so the material has to
 	# exist before the body joins it.
 	_init_batch()
@@ -440,28 +440,20 @@ func _init_batch() -> void:
 		_speed_owner = _resolve_speed_owner()
 		_speed_owner_resolved = true
 		node.call("set_slot_owner", _batch_slot, _speed_owner)
-		# Every number the frame pass uses, handed over rather than copied into C++: the walk's
-		# four, the light's three, the neck's five, the two hand field names it reads the ids from
-		# and the feed's interval. The body script owns all of them.
-		node.call("set_pose_rig", _pose_rig, {
-			"tick_rate": TICK_RATE,
-			"full_swing_speed": MC_FULL_SWING_SPEED,
-			"swing_ease": SWING_EASE,
-			"cycle_seconds": MC_CYCLE_SECONDS,
-			"light_ease": LIGHT_EASE_TIME,
-			"light_refresh": LIGHT_REFRESH_SECONDS,
-			"light_snap": LIGHT_SNAP,
-			"head_yaw": HEAD_YAW_LIMIT,
-			"head_pitch": HEAD_PITCH_LIMIT,
-			"head_turn": HEAD_TURN_PER_TICK,
-			"head_step": HEAD_STEP_SECONDS,
-			"head_ease": HEAD_DRAW_EASE,
-			"off_field": HAND_FIELD_OFF,
-			"main_field": HAND_FIELD_MAIN,
-			"feed_seconds": HAND_FEED_SECONDS,
-			"pose_seconds": _pose_seconds(),
-			"body_seconds": _body_seconds(),
-		}, _chunk_manager)
+		# Every number the frame pass uses: the walk's four, the light's three and the feed
+		# interval come from the native body itself, so there is one copy of them; the neck's
+		# five and the two hand field names are this goblin's own. The pass reads them from here.
+		var timing := batch_timing()
+		timing["head_yaw"] = HEAD_YAW_LIMIT
+		timing["head_pitch"] = HEAD_PITCH_LIMIT
+		timing["head_turn"] = HEAD_TURN_PER_TICK
+		timing["head_step"] = HEAD_STEP_SECONDS
+		timing["head_ease"] = HEAD_DRAW_EASE
+		timing["off_field"] = HAND_FIELD_OFF
+		timing["main_field"] = HAND_FIELD_MAIN
+		timing["pose_seconds"] = _pose_seconds()
+		timing["body_seconds"] = _body_seconds()
+		node.call("set_pose_rig", _pose_rig, timing, _chunk_manager)
 		# And with that, the frame is the batch's -- unless this build's extension predates the
 		# call, in which case the body keeps easing its light and advancing its clocks itself.
 		_native_frame = bool(node.call("frames_natively"))
@@ -495,7 +487,7 @@ func _init_batch() -> void:
 			_free_part_meshes()
 			_free_part_nodes()
 	for mi in _body_meshes:
-		# NOT `visible = false`: a hand item now hangs under its ARM (player_model._hand_parent), and
+		# NOT `visible = false`: a hand item now hangs under its ARM (PlayerModel::_hand_parent), and
 		# visibility is inherited, so hiding the arm would hide the torch with it. `layers` is not
 		# inherited, so a part on no layer draws nothing -- the crowd's MultiMeshes are what draw the
 		# body -- while anything parented under it still does.
@@ -587,13 +579,13 @@ func _restore_part(part_name: String) -> void:
 func hold_offhand(arm_name: String, id: int, facing := 1.0) -> void:
 	if id > 0:
 		_restore_part(arm_name)
-	super.hold_offhand(arm_name, id, facing)
+	super.seat_offhand(arm_name, id, facing)
 
 
 func hold_main(arm_name: String, id: int, facing := 1.0) -> void:
 	if id > 0:
 		_restore_part(arm_name)
-	super.hold_main(arm_name, id, facing)
+	super.seat_main(arm_name, id, facing)
 
 
 ## Free a batched body's part MESHES, keeping the part NODES.
@@ -709,8 +701,8 @@ func _batch_material() -> ShaderMaterial:
 func _push_batch() -> void:
 	if _batch_slot < 0 or _batch == null or not is_instance_valid(_batch):
 		return
-	# Once a frame for the whole crowd, not once per body (_feed_material dedupes by frame).
-	_feed_material(_batch_material())
+	# Once a frame for the whole crowd, not once per body (feed_material dedupes by frame).
+	feed_material(_batch_material())
 	# The batch draws the whole crowd in one pass of its own (body_batch._process): a body has
 	# nothing left to push, which is the point of it.
 	if _batch.call("draws_natively"):
@@ -730,11 +722,11 @@ func _exit_tree() -> void:
 	if _batch_slot >= 0 and _batch != null and is_instance_valid(_batch):
 		_batch.call("unregister", _batch_slot)
 	_batch_slot = -1
-	super._exit_tree()
+	native_exit_tree()
 
 
 ## The arms are drawn by the batch, so a hand item cannot hang from one: it would vanish with
-## the node that is no longer drawn (player_model.gd's `_hand_parent` stands a node in for it).
+## the node that is no longer drawn (the native `PlayerModel`'s `_hand_parent` stands a node in for it).
 func _arms_are_batched() -> bool:
 	return _batch_slot >= 0
 
@@ -754,7 +746,7 @@ static var _body_material_cache: ShaderMaterial = null
 
 func _make_body_material() -> ShaderMaterial:
 	if _body_material_cache == null:
-		_body_material_cache = super._make_body_material()
+		_body_material_cache = super.make_body_material_base()
 	return _body_material_cache
 
 

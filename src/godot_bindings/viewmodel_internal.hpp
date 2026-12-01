@@ -15,7 +15,7 @@ namespace viewmodel {
 // player.glb px -> meters (0.9 / 16).
 constexpr double kModelScale = 0.05625;
 
-// One swing's clock and its two endpoints. player_model.gd plays the same stroke off
+// One swing's clock and its two endpoints. PlayerModel plays the same stroke off
 // the `swung` signal, so these are shared by the two hands.
 constexpr double kSwingSeconds = 0.225;
 constexpr double kSwingPunch = 1.0;

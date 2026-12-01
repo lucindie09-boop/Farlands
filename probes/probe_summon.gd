@@ -12,6 +12,9 @@ extends SceneTree
 ## It deliberately does not test the 500 cap: the clamp is one `mini()` and testing it would spawn
 ## five hundred goblins.
 
+## The model script every spawned body carries.
+const GOBLIN_SCRIPT := "res://scripts/goblin_model.gd"
+
 ## The crowd the first case asks for. `-- --count=100` is the size a `/summon goblin 100` makes:
 ## the default stays small so the probe is quick, and the flag is for checking the real thing.
 var crowd := 20
@@ -119,7 +122,10 @@ func _count(main: Node) -> int:
 func _group_has_script(main: Node, path: String) -> bool:
 	var script: Script = load(path)
 	for node in main.get_tree().get_nodes_in_group("goblin"):
-		if main.is_ancestor_of(node) and node.get_script() != script:
+		if not main.is_ancestor_of(node):
+			continue
+		var model: Node = node.get_node_or_null("Model")
+		if model == null or model.get_script() != script:
 			return false
 	return _count(main) > 0
 

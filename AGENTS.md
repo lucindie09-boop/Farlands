@@ -221,8 +221,9 @@ Full notes: [docs/light.md](docs/light.md).
   and
   `assets/animations/Run.anim` walking, both blended onto a still `rest` clip with the idle
   added
-  over the result. The native `PlayerModel` (`src/godot_bindings/player_model*.cpp`, owned by the
-  `player_model.gd` wrapper that stays the scene's script) builds its own `AnimationPlayer`
+  over the result. The native `PlayerModel` (`src/godot_bindings/player_model*.cpp`, the root of
+  `assets/models/player_model.tscn`, which `Main.tscn` instances at `Player/PlayerModel`) builds
+  its own `AnimationPlayer`
   (`Clips`, the animations' host, never played) and an `AnimationTree` (`ClipsTree`) that turns
   the parts. **One number is
   the walk**, the one number Minecraft derives it from (the distance covered in a tick × 4,

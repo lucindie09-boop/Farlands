@@ -44,11 +44,11 @@
 // and its own face shading, exactly as a dropped block does. Nothing of the
 // above stops applying at body size -- in third person the body is as close to
 // the camera as a held item is, so it is no more fogged and no more occluded
-// than one. scripts/player_model.gd is the consumer that feeds it, and
+// than one. The native PlayerModel is the consumer that feeds it, and
 // probes/probe_body_light.gd reads the rendered frame back to hold it to this
 // file's own claim that a body can never disagree with the ground it stands on.
 //
-// It is also the one consumer that overwrites `sky_light_warmth`: player_model.gd
+// It is also the one consumer that overwrites `sky_light_warmth`: PlayerModel
 // sets the uniform from ChunkManager.get_body_sky_warmth after the world's has
 // been applied. That value is the world's own tint -- white at every hour, since
 // the sunrise/sunset ground tint was removed -- so the overwrite is a no-op today

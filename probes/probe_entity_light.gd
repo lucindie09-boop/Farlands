@@ -217,7 +217,7 @@ func _run() -> void:
 	body.position = feet
 	main.add_child(body)
 	body.set("_idle_ticks", SILENCED_IDLE)
-	var model := Node3D.new()
+	var model := PlayerModel.new()
 	model.name = "Model"
 	model.set_script(load(MODEL_SCRIPT))
 	model.set("source_mesh", load(MODEL_PATH))
@@ -230,7 +230,7 @@ func _run() -> void:
 	# numbers: the goblin looks down its own -Z and `arm` is the -x side, so in the MODEL's
 	# space the torch has to be in FRONT (z < 0) and on the LEFT (x < 0), with the card's up
 	# pointing where the goblin faces. A seat copied straight from the player's +Z-facing rig
-	# lands behind the hand with the sprite turned round -- player_model.gd's HELD_MIRROR_YAW
+	# lands behind the hand with the sprite turned round -- PlayerModel's HELD_MIRROR_YAW
 	# is the mirror -- and this is the one probe with a real torch to check it on.
 	var drawn: Vector3 = body.call("get_offhand_position")
 	if int(body.call("get_offhand_item")) != torch:

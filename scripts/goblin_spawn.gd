@@ -14,7 +14,7 @@ extends Node
 ##
 ## The model is a child of that body, and it is a BODY of its own: `goblin_model.gd` is
 ## the player's own body -- the walk blend tree, the idle added over it, the lit
-## per-cell material (scripts/player_model.gd) -- wearing the goblin's mesh. The obj is
+## per-cell material (the native PlayerModel) -- wearing the goblin's mesh. The obj is
 ## Blockbench's own export in blocks already (1.44 tall, feet on y = 0), so nothing is
 ## scaled: only its body's own centre is shifted onto the body's origin, and it is
 ## turned to face the player who spawned it.
@@ -199,8 +199,10 @@ func _make_goblin(scene_root: Node, at: Vector3, yaw: float) -> Node3D:
 
 	# The model rides the body: the child's own offset centres the mesh on the box
 	# the punch is tested against, and the yaw only ever turns the picture, never the
-	# body, so the physics stays axis-aligned.
-	var model := Node3D.new()
+	# body, so the physics stays axis-aligned. The model is the native body class
+	# itself -- goblin_model.gd extends it -- so it can carry the same clips and rig
+	# pivots as the player's own body.
+	var model := PlayerModel.new()
 	model.name = "Model"
 	model.set_script(_model_script)
 	# Handed over before the body enters the tree: goblin_model.gd builds its rig from

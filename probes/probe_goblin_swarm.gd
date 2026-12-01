@@ -446,7 +446,7 @@ func _spawn_goblin(parent: Node, at: Vector3, mesh: Mesh, model_script: Script) 
 	body.position = at
 	parent.add_child(body)
 	if model_script != null and mesh != null:
-		var model := Node3D.new()
+		var model := PlayerModel.new()
 		model.name = "Model"
 		model.set_script(model_script)
 		model.set("source_mesh", mesh)

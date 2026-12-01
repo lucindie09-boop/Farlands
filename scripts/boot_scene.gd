@@ -103,11 +103,12 @@ func _warm_goblin(world: Node) -> void:
 	var mesh := load(GOBLIN_MESH) as Mesh
 	var model_script := load(GOBLIN_MODEL_SCRIPT) as Script
 	# The body itself is the extension's `Goblin` class now: a native class is registered at
-	# load, so there is no script to parse here. The texture is still warmed for the model.
+	# load, so there is no body script to parse here. The model's script still is, and the
+	# texture is warmed for it.
 	load(GOBLIN_TEXTURE)
 	if mesh == null or model_script == null:
 		return
-	var warm := Node3D.new()
+	var warm := PlayerModel.new()
 	warm.name = "GoblinPrewarm"
 	warm.set_script(model_script)
 	warm.set("source_mesh", mesh)

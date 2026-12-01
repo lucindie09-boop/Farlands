@@ -549,9 +549,9 @@ being resampled by a different fraction at each scale.
 
 ## Previews, models and the tools around them
 
-- `skin_preview.gd` — Transparent-background sub-viewport that orbits `player.glb` behind the
-  skin maker; the camera orbits the model's AABB center rather than being a child of the
-  rotating node
+- `skin_preview.gd` — Transparent-background sub-viewport that orbits the native body scene
+  behind the skin maker; the camera orbits the model's AABB center rather than being a child of
+  the rotating node
 - `block_manager.gd` — Autoload holding the single persistent 16×16 block texture (one
   `ImageTexture` shared by every cube face), with debounced saves to `user://current_block.png`,
   a restart-recovery noise base (`user://block_noise_base.png`), and a reversible
@@ -559,8 +559,7 @@ being resampled by a different fraction at each scale.
 - `block_preview.gd` — Transparent-background sub-viewport behind the block maker that
   drag-orbits a cube; DRAW/FILL/BOX painting over primitive triangle raycasts, undo (Ctrl+Z),
   noise slider integration, and clamped zoom
-- `player_model.gd` — The path-attached wrapper around the native `PlayerModel`, which applies the skin texture to `player.glb`'s `StandardMaterial3D` surfaces
-  with nearest filtering (no mipmaps, avoiding smeared UV islands), plays the body's **two poses
+- `assets/models/player_model.tscn` — The native `PlayerModel` scene, with `player.glb` as its child; the native class builds the six part meshes and shader material, applies the skin texture with nearest filtering (no mipmaps, avoiding smeared UV islands), plays the body's **two poses
   and a rest**: `assets/animations/Idle.anim` standing and `assets/animations/Run.anim` walking,
   blended onto a still `rest` clip with the idle added over the result, all of it driven by one
   number taken from the sim's horizontal speed -- Minecraft's walk amount, which is the
@@ -599,7 +598,7 @@ being resampled by a different fraction at each scale.
   track whose limb this body has no node for is dropped and reported, and a limb the body's own
   code drives every frame (the head) keeps its position track and loses its rotation one. **It
   is
-  what the player's body uses**: `player_model.gd` re-homes `Idle.anim` and `Run.anim` through
+  what the player's body uses**: the native `PlayerModel` re-homes `Idle.anim` and `Run.anim` through
   it
   on the way in ([gui-notes.md](gui-notes.md))
 - `player.glb` — Voxel-style player model with a tightly-packed 64×64 skin-texture atlas; node
@@ -1072,7 +1071,7 @@ being resampled by a different fraction at each scale.
   reach. `PlayerController::nearest_punch_target` takes the nearest body along the aim ray,
   so several can share the group and the one under the crosshair is the one hit. It is lit by
   the WORLD, and it moves like the player's body, because it IS
-  the player's body: `scripts/goblin_model.gd` extends `player_model.gd`, so a goblin wears the
+  the player's body: `scripts/goblin_model.gd` extends the native `PlayerModel`, so a goblin wears the
   same
   animation — the walk blended out of a rest pose by the walk amount, the idle added over it,
   the walk

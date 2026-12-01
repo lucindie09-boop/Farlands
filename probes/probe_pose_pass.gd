@@ -36,7 +36,7 @@ func _goblin(main: Node, at: Vector3) -> Node3D:
 	body.add_to_group("goblin")
 	body.position = at
 	main.add_child(body)
-	var model := Node3D.new()
+	var model := PlayerModel.new()
 	model.name = "Model"
 	model.set_script(load(MODEL_SCRIPT))
 	model.set("source_mesh", load(MODEL_PATH) as Mesh)

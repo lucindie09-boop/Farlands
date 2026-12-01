@@ -266,13 +266,13 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   the native node.
 
   The file was chosen once the four named candidates were accounted for: the goblin, viewmodel
-  and dropped-items scripts are already native, and `scripts/player_model.gd` has a recorded
-  14.50/16.12 us cost for one body. Its rig contract is now explicit (`rig_parts()` names the six
-  parts, and a frozen body's clip parts are reset to rest) and its probes are green. It was
-  deferred over its price -- a 2,412-line port for about 15 us a frame, with
+  and dropped-items scripts are already native, and the retired player-model script had a recorded
+  14.50/16.12 us cost for one body. Its rig contract is now explicit (`rig_parts()` names
+  the six parts, and a frozen body's clip parts are reset to rest) and its probes are green. It
+  was deferred over its price -- a 2,412-line port for about 15 us a frame, with
   `scripts/goblin_model.gd` extending it and scenes attaching it by path -- and then taken: the
-  body is the native `PlayerModel` now, with `scripts/player_model.gd` left as the path-attached
-  wrapper. The paragraphs below are the earlier comparison that set the price. The cloud layer was the remaining per-frame script with a measured startup
+  body is the native `PlayerModel` now, with no GDScript wrapper left at all. The paragraphs below
+  are the earlier comparison that set the price. The cloud layer was the remaining per-frame script with a measured startup
   stall (1.25 s for all three layers); the 537-line hotbar then measured 5.42/5.45 us a frame
   (5.43/5.61 in the first screen pass) with no comparable startup work (since ported to 1.38-1.41 us),
   and the menus run on idle screens.
@@ -717,15 +717,16 @@ walk still finds the engine and hands it every knob.
 The choice of this file is recorded too: of the four named candidates the goblin, the viewmodel
 and the dropped-items scripts are already native (`src/godot_bindings/goblin.cpp`,
 `src/godot_bindings/viewmodel.cpp`, `src/godot_bindings/dropped_items.cpp`), and
-`scripts/player_model.gd` (2,412 lines, recorded 14.50/16.12 us) was not a one-file port because
-`scripts/goblin_model.gd` extends it, overrides 16 methods, reads 16 base fields, and scenes and
-probes attach the script by path. Its rig contract was repaired on this tree: `rig_parts()` names
-the six parts, a frozen body's six clip parts are reset to the rest pose in the same branch that
-deactivates its tree (the scripted hand and swing pivots stay where they were written), and
-`probe_player_model`, `probe_player_anim`, `probe_held_pose`, `probe_third_person_swing`
-and `probe_pose_semantics` are green. It was subsequently taken anyway: the body is the native
-`PlayerModel` now, split across `src/godot_bindings/player_model*.cpp`, and
-`scripts/player_model.gd` remains only as the path-attached wrapper. The other per-frame scripts measured 5.42/5.45 us
+the retired player-model script (2,412 lines, recorded 14.50/16.12 us) was not a one-file port
+because `scripts/goblin_model.gd` extends it, overrides 16 methods, reads 16 base fields, and
+scenes and probes attach the script by path. Its rig contract was repaired on this tree:
+`rig_parts()` names the six parts, a frozen body's six clip parts are reset to the rest pose in
+the same branch that deactivates its tree (the scripted hand and swing pivots stay where they were
+written), and `probe_player_model`, `probe_player_anim`, `probe_held_pose`,
+`probe_third_person_swing` and `probe_pose_semantics` are green. It was subsequently taken
+anyway: the body is the native `PlayerModel` now, split across
+`src/godot_bindings/player_model*.cpp`, with `goblin_model.gd` extending it directly and
+`assets/models/player_model.tscn` supplying the native root plus glb child. The other per-frame scripts measured 5.42/5.45 us
 (hotbar, 5.43/5.61 in the first pass; since ported to 1.26-1.41 us) and 2.32/2.33 us (cloud layer,
 since ported to 1.24-1.26 us). The largest self-contained per-frame script was the shader overlay
 (745 lines, 8.53/11.71 us), so it was taken.

@@ -8,8 +8,7 @@ extends SubViewportContainer
 # the cursor, FILL floods the clicked face, BOX drags a paint rectangle.
 # Right-drag always zooms. Pressing empty space always orbits the camera.
 
-const MODEL_SCENE: PackedScene = preload("res://assets/models/player.glb")
-const SKIN_SCRIPT: GDScript = preload("res://scripts/player_model.gd")
+const MODEL_SCENE: PackedScene = preload("res://assets/models/player_model.tscn")
 
 signal paint_history_changed(has_undo: bool)
 
@@ -86,10 +85,9 @@ func _ready():
 
 	var model := MODEL_SCENE.instantiate() as Node3D
 	model.scale = Vector3(0.9, 0.9, 0.9)
-	model.set_script(SKIN_SCRIPT)
 	vp.add_child(model)
 	_model = model
-	# A preview is a still: player_model.gd's pose driver sways an idle body and
+	# A preview is a still: the native body's pose driver sways an idle body and
 	# the head tracks the aim, and both are motion in a window whose whole job is
 	# showing a texture. skip_head_look also stops the body pose (one flag, see
 	# its _process), so the model stands exactly as it was authored.

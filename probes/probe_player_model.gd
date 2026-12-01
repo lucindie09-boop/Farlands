@@ -1,16 +1,16 @@
 extends SceneTree
-## Checks that Main.tscn's third-person body is present and comes up: the
-## PlayerModel node, the player.glb instance behind it, player_model.gd, its six
-## parts with meshes and materials at body size, the skin, and the scene's own
-## rule that third person reveals it.
+## Checks that Main.tscn's third-person body is present and comes up: the native
+## PlayerModel node from assets/models/player_model.tscn, its player.glb child, its
+## six parts with meshes and materials at body size, the skin, and the scene's own
+## rule that third person reveals it. It also strips the body from a fresh Main and
+## checks the controller stands it back up from the same scene.
 ##
 ## It exists because the controller only WARNS when the node is missing, and the
-## instance vanished silently once: PlayerModel is stored as a uid reference, so
-## while .godot/uid_cache.bin still mapped that uid to the pre-assets/ location
-## the editor dropped the instance on the next save, and nothing failed -- the
-## game simply had no body in third person. The controller's reparent is the
-## proof it resolved: it moves the node under a ModelPivot it creates itself, so a
-## node the controller never found stays where the scene put it.
+## instance vanished silently once when it was a uid reference: the editor dropped
+## it on the next save, and nothing failed -- the game simply had no body in third
+## person. The body is the native scene now, so it has no script to lose; the
+## controller's reparent is still the proof it resolved, because it moves the node
+## under a ModelPivot it creates itself, while a node it never found stays put.
 ##
 ## Run: Godot --headless --path <project> --script res://probes/probe_player_model.gd
 ## Exits non-zero when any check fails, so it is safe to put in a script or a gate.
@@ -43,17 +43,20 @@ func _run() -> void:
 	_check(player != null, "Player exists")
 	var model: Node = player.find_child("PlayerModel", true, false) if player != null else null
 	if model == null:
-		_check(false, "Player has a PlayerModel node (Main.tscn: add assets/models/player.glb "
-			+ "as Player/PlayerModel with player_model.gd attached)")
+		_check(false, "Player has a PlayerModel node (Main.tscn: instance assets/models/player_model.tscn "
+			+ "as Player/PlayerModel)")
 		_summary()
 		return
 	_check(true, "Player has a PlayerModel node")
 
-	_check(model.scene_file_path == "res://assets/models/player.glb",
-		"it is the player.glb instance ('%s')" % model.scene_file_path)
-	var script_obj: Variant = model.get_script()
-	_check(script_obj != null and str(script_obj.resource_path).ends_with("scripts/player_model.gd"),
-		"player_model.gd is attached ('%s')" % str(script_obj.resource_path if script_obj != null else "-"))
+	_check(model.get_class() == "PlayerModel", "it is the native PlayerModel class ('%s')"
+		% model.get_class())
+	_check(model.get_script() == null, "the body carries no script (the native class is the node)")
+	_check(model.scene_file_path == "res://assets/models/player_model.tscn",
+		"it is the player_model.tscn instance ('%s')" % model.scene_file_path)
+	var body: Node = model.get_node_or_null("Model")
+	_check(body != null and body.scene_file_path == "res://assets/models/player.glb",
+		"player.glb is its child ('%s')" % (body.scene_file_path if body != null else "missing"))
 	# The controller reparents what it found; anything else means it did not find
 	# this node and warned instead.
 	var parent := model.get_parent()
@@ -110,7 +113,43 @@ func _run() -> void:
 		_check(not model.visible, "back to first person hides it again")
 	else:
 		_check(false, "Player binds set_third_person")
+
+	# The fallback is the reason this probe exists. Strip the body from a fresh
+	# scene BEFORE it enters the tree, then let PlayerController._ready() find
+	# nothing and rebuild it from player_model.tscn.
+	main.free()
+	await process_frame
+	await _check_rebuilt_body(scene)
 	_summary()
+
+func _check_rebuilt_body(scene: PackedScene) -> void:
+	var stripped: Node = scene.instantiate()
+	var stripped_player := stripped.get_node_or_null("Player")
+	var removed: Node = stripped_player.get_node_or_null("PlayerModel") if stripped_player != null else null
+	if removed != null:
+		removed.free()
+	root.add_child(stripped)
+	await process_frame
+	await process_frame
+	var rebuilt: Node = stripped_player.find_child("PlayerModel", true, false) if stripped_player != null else null
+	_check(rebuilt != null, "a missing body is rebuilt from player_model.tscn")
+	if rebuilt == null:
+		stripped.free()
+		return
+	_check(rebuilt.get_class() == "PlayerModel", "the rebuilt body is the native class ('%s')"
+		% rebuilt.get_class())
+	_check(rebuilt.get_script() == null, "the rebuilt body carries no script")
+	_check(rebuilt.scene_file_path == "res://assets/models/player_model.tscn",
+		"the rebuilt body is the player_model.tscn instance ('%s')" % rebuilt.scene_file_path)
+	var parent := rebuilt.get_parent()
+	_check(parent != null and parent.name == "ModelPivot",
+		"the rebuilt body joins the controller's ModelPivot ('%s')"
+			% (parent.name if parent != null else "no parent"))
+	var rebuilt_scale: Vector3 = rebuilt.transform.basis.get_scale()
+	_check(absf(rebuilt_scale.x - 0.05625) < 0.0001 and absf(rebuilt_scale.z - 0.05625) < 0.0001,
+		"the rebuilt body keeps the scene's scale (%.5f, %.5f)" % [rebuilt_scale.x, rebuilt_scale.z])
+	_check(not rebuilt.visible, "the rebuilt body starts hidden")
+	stripped.free()
 
 func _summary() -> void:
 	if failures == 0:

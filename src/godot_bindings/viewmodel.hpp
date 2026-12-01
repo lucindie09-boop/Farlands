@@ -35,7 +35,7 @@ class ChunkManager;
 // meshes, pushes the world's light onto its shaders, and keeps the F12 adjustment HUD.
 //
 // The signal, the exported properties and the methods other files call are the
-// script's, unchanged: `swung(strength)` is what player_model.gd plays the third-person
+// script's, unchanged: `swung(strength)` is what the native PlayerModel plays the third-person
 // stroke from, `punch()`/`place()` are called by the controller, the hotbar and the
 // probes, and the `_`-named members below are bound under their script names because
 // probes read and write them (probe_items.gd sets `_display_id` and calls

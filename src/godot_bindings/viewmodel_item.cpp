@@ -345,7 +345,7 @@ void Viewmodel::load_block_shapes() {
 
 void Viewmodel::load_item_poses() {
     // The optional "pose" field each item names (data/items.json), resolved to its item
-    // id by scripts/item_poses.gd -- the one reader this and player_model.gd share, so
+    // id by scripts/item_poses.gd -- the one reader this and PlayerModel share, so
     // the two hands cannot disagree about which pose an item names.
     const Ref<Resource> reader =
         ResourceLoader::get_singleton()->load("res://scripts/item_poses.gd");

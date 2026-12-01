@@ -184,7 +184,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   frame on/off delta and a direct `_process` loop, so the script's figure omits dispatch),
   and the probes that drive the list
   (`probe_item_merge`, `probe_drop_swing`, `probe_drop_icon`) read the same `_items` records the
-  native node simulates. The open questions were settled with it, and one of them was settled the
+  native node simulates, and the windowed `probe_item_face_shade` (the port's only pixel check)
+  passes with 0 failures. The open questions were settled with it, and one of them was settled the
   other way later: the nudge out of the slot began as the aim's sideways part read onto the screen
   (a drop while looking east leaves to the right), which is wrong on its own terms. The HUD is
   reacting to a *slot emptying*, and which way the player is facing is not part of that — so a

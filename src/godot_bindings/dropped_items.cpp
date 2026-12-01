@@ -69,7 +69,8 @@ void DroppedItems::spawn(int32_t block_id, int32_t count, const Vector3& from_ey
     }
     // Out of the hand, which is below the eye and a little ahead of it.
     const Vector3 from = from_eye + Vector3(0, -kSpawnDown, 0) + dir * kSpawnForward;
-    const double speed = kThrowSpeed * UtilityFunctions::randf_range(1.0 - kThrowVary, 1.0 + kThrowVary);
+    const double vary = UtilityFunctions::randf_range(1.0 - kThrowVary, 1.0 + kThrowVary);
+    const double speed = kThrowSpeed * vary;
     const Vector3 vel = dir * speed + Vector3(0, speed * kThrowUp, 0);
     // The spin is what the throw does to the body: the hand is below and behind the
     // centre by `from - from_eye`, so that offset is the lever arm.
@@ -100,10 +101,6 @@ void DroppedItems::add_item(int32_t block_id, int32_t count, const Vector3& from
     if (tex.is_null()) {
         return;
     }
-    // The pile's own size: the size every dropped item is, times the count's merge
-    // factor. It goes on the body's boxes as well as on the mesh, so the thing drawn
-    // and the thing solved are one box at every count.
-    const double body_scale = kBaseScale * merge_scale(count);
     Node3D* node = memnew(Node3D);
     node->set_name("Drop");
     node->add_to_group("dropped_item");
@@ -171,7 +168,8 @@ void DroppedItems::step_all(double delta) {
     if (items_.is_empty()) {
         return;
     }
-    const int64_t slices = std::max<int64_t>(1, static_cast<int64_t>(std::ceil(delta / kMaxSubstep)));
+    const int64_t wanted = static_cast<int64_t>(std::ceil(delta / kMaxSubstep));
+    const int64_t slices = std::max<int64_t>(1, wanted);
     const double slice = delta / static_cast<double>(slices);
     for (int64_t i = 0; i < slices; ++i) {
         step_items(slice);

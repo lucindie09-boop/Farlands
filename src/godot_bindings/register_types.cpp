@@ -14,6 +14,7 @@
 #include "godot_bindings/mob_lights.hpp"
 #include "godot_bindings/loot_tables.hpp"
 #include "godot_bindings/mob_body.hpp"
+#include "godot_bindings/mob_crowd.hpp"
 #include "godot_bindings/bodies.hpp"
 #include "godot_bindings/mob_sleep.hpp"
 #include "godot_bindings/mobs.hpp"
@@ -68,6 +69,7 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::SystemStats>();
     ClassDB::register_class<::BiomeSearch>();
     ClassDB::register_class<::MobBody>();
+    ClassDB::register_class<::MobCrowd>();
     ClassDB::register_class<::Goblin>();
     ClassDB::register_class<::DroppedItems>();
     ClassDB::register_class<::Viewmodel>();

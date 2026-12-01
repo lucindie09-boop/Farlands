@@ -27,7 +27,6 @@ extends SceneTree
 ##
 ##   probes/run_probe_shot.sh probes/probe_entity_light.gd 400
 
-const GOBLIN_SCRIPT := "res://scripts/goblin.gd"
 const MODEL_SCRIPT := "res://scripts/goblin_model.gd"
 const MODEL_PATH := "res://assets/models/Goblin.obj"
 const ITEMS_JSON := "res://data/items.json"
@@ -212,9 +211,8 @@ func _run() -> void:
 	camera.current = true
 	await _seconds(0.3)
 
-	var body := Node3D.new()
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(load(GOBLIN_SCRIPT))
 	body.add_to_group("goblin")
 	body.position = feet
 	main.add_child(body)

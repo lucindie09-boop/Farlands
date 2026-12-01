@@ -14,7 +14,7 @@ extends Node
 ## main thread. The dropped items' solver already had the answer (`ChunkManager.solve_item_bodies`:
 ## gather every body into flat arrays, one call per substep), and this is the same shape for mobs.
 ##
-## The player is an entry like any other: `scripts/goblin.gd`'s `_player()`, put LAST in the array,
+## The player is an entry like any other: `src/godot_bindings/goblin.cpp`'s `_player()`, put LAST in the array,
 ## so the last delta is theirs and is pushed once instead of once per goblin leaning on them.
 ##
 ## ONCE PER PHYSICS FRAME, not once per call. Every registered body ticks on the same frames (they

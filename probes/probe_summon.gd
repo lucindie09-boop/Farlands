@@ -12,7 +12,6 @@ extends SceneTree
 ## It deliberately does not test the 500 cap: the clamp is one `mini()` and testing it would spawn
 ## five hundred goblins.
 
-const GOBLIN_SCRIPT := "res://scripts/goblin.gd"
 ## The crowd the first case asks for. `-- --count=100` is the size a `/summon goblin 100` makes:
 ## the default stays small so the probe is quick, and the flag is for checking the real thing.
 var crowd := 20

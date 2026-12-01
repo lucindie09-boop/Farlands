@@ -317,7 +317,7 @@ var paint_color := Color.WHITE
 var skip_head_look := false
 
 ## The MAIN hand held UP in front of the face: the goblin's loot inspection
-## (scripts/goblin.gd). It takes one item, raises that arm until the item is in front of its
+## (src/godot_bindings/goblin.cpp). It takes one item, raises that arm until the item is in front of its
 ## face, and stands looking at it for three seconds.
 ##
 ## The body is NOT frozen for it. The clips keep playing underneath, because a body stopped
@@ -1024,7 +1024,7 @@ func _pose_table(parts: Array, clip: Animation, as_delta: bool) -> PackedFloat32
 
 
 ## The body's horizontal speed in blocks/s, read from whatever moves it: the
-## controller for the player's body, the movement sim for a mob's (scripts/goblin.gd
+## controller for the player's body, the movement sim for a mob's (src/godot_bindings/goblin.cpp
 ## answers `get_velocity` too). The nearest ancestor that answers owns the body, so a
 ## body with nothing moving it stands at 0 instead of borrowing the player's speed.
 func _walk_speed() -> float:

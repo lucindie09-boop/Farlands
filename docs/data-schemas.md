@@ -107,8 +107,8 @@ part of the block texture array.
 | `name` | string | The item's name. Entry order is the item id, so append |
 | `texture` | string | Bare name under `assets/textures/items/` |
 | `display` | string | What a player reads instead of the entry's `name` — for an item whose STATE is a second id (the rods' thrown version), so both states read as one item. Read by `item_names.gd`, not the registry |
-| `attack_damage` | number | What a swing with the item lands, in the same half-heart units mobs.json `damage` is written in (2 is one half-heart). Vanilla quotes the sum of the player's base and the item's own modifier as one number and so does this file, which is why a bare hand's 1 is the floor rather than an addend (`scripts/goblin.gd::PUNCH_DAMAGE`, `player_controller_internal.hpp::kBareHandDamage`). Voluntary: 0, a missing entry and a negative all read as "states none", so a stick claims no damage and a healing item cannot be written by accident. Read by `BlockTextures.get_item_stats` for the inventory's tooltip, and landed on the body a swing hits by `PlayerController::try_punch_dummy` -- so the number the tooltip states is the number a hit costs |
-| `tool` | object | `class`, `tier`, `speed` — what the item is as a tool, and the tooltip's other half: `tier` and `speed` are what it states above hand speed. A class of its own (`sword`, `torch`) matches no block's `preferred_tool` and defaults to tier 0 at hand speed, so such an item mines exactly like a bare hand and the only question it answers yes to is "is this a tool" — the goblin's keep/drop rule (`scripts/goblin.gd`) |
+| `attack_damage` | number | What a swing with the item lands, in the same half-heart units mobs.json `damage` is written in (2 is one half-heart). Vanilla quotes the sum of the player's base and the item's own modifier as one number and so does this file, which is why a bare hand's 1 is the floor rather than an addend (`src/godot_bindings/goblin.cpp::PUNCH_DAMAGE`, `player_controller_internal.hpp::kBareHandDamage`). Voluntary: 0, a missing entry and a negative all read as "states none", so a stick claims no damage and a healing item cannot be written by accident. Read by `BlockTextures.get_item_stats` for the inventory's tooltip, and landed on the body a swing hits by `PlayerController::try_punch_dummy` -- so the number the tooltip states is the number a hit costs |
+| `tool` | object | `class`, `tier`, `speed` — what the item is as a tool, and the tooltip's other half: `tier` and `speed` are what it states above hand speed. A class of its own (`sword`, `torch`) matches no block's `preferred_tool` and defaults to tier 0 at hand speed, so such an item mines exactly like a bare hand and the only question it answers yes to is "is this a tool" — the goblin's keep/drop rule (`src/godot_bindings/goblin.cpp`) |
 | `pose` | string | A resting pose id the viewmodel knows (`item1`, `item2`, ...). Read by `scripts/item_poses.gd`, the one reader `viewmodel.gd` (resting position) and `player_model.gd` (the third-person hand's turns and the `item2` seat) share; not by the registry |
 | `light` | object | `level` and `color` ([r,g,b]). While the item is selected it *owns* the player's dynamic light |
 | `use` | object | `kind` plus its argument: `pour` writes `block` into the aimed cell, `fill` empties the fluid source aimed at and swaps the item for that fluid's bucket, `dummy` puts a combat dummy on the aimed block (`dummy_egg`), `goblin` puts a goblin there instead (`goblin_egg`), `swap` replaces the held item with `item` keeping the count (the rods' cast/retract pair) |
@@ -123,7 +123,7 @@ the inventory.
 ## data/loot_tables.json
 
 `{"tables": {...}}`, keyed by **table name**: a body names the table it drops
-(`scripts/goblin.gd::_drop_loot` asks for `goblin`). Parsed and rolled by
+(`src/godot_bindings/goblin.cpp::_drop_loot` asks for `goblin`). Parsed and rolled by
 `src/core/loot_table.cpp`, which has no Godot in it so the test binary can pin the dice;
 the file read and the name → id resolution are the `LootTables` binding (`load` once at
 startup, `roll` per body). Every `item` is a name in `data/items.json`; a name that is not
@@ -151,7 +151,7 @@ file and holds every name in it against `data/items.json`.
 ## data/mobs.json
 
 `{"mobs": {...}}`, keyed by **mob name**: a body names its own entry
-(`scripts/goblin.gd::MOB_TYPE` asks for `goblin`). Parsed by
+(`src/godot_bindings/goblin.cpp::MOB_TYPE` asks for `goblin`). Parsed by
 `src/core/mob_attributes.cpp`, which has no Godot in it so the test binary reads an entry out
 of a string; the file read and the struct → `Dictionary` translation are the `Mobs` binding
 (`load` once at startup, `attributes` per body). `_apply_attributes` in the script fills the
@@ -183,7 +183,7 @@ the only entry — 12, 2, 1.4375, 0.30, 35, 32,
 `probes/probe_mob_attributes.gd` shows a body spawned in the world running with those numbers,
 and with a reloaded file's.
 
-The numbers are the reference mobs' own, which is what `scripts/goblin.gd` carried as
+The numbers are the reference mobs' own, which is what `src/godot_bindings/goblin.cpp` carried as
 constants: a spider's hunting pace, a zombie's 35-block follow range, a pigman's 32-block
 shout on every axis, and twenty to forty seconds of anger.
 

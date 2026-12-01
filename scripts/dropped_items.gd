@@ -1101,7 +1101,7 @@ func get_items() -> Array:
 
 
 ## The nearest pile a body could take from -- a mob's loot run asks this
-## (scripts/goblin.gd, LOOT_RANGE/LOOT_LEVEL).
+## (src/godot_bindings/goblin.cpp, LOOT_RANGE/LOOT_LEVEL).
 ##
 ## `radius` is a FLAT distance and `max_dy` a bound on the height, which are two
 ## questions because they are two different things: how far it is to WALK, and how far
@@ -1195,7 +1195,7 @@ func _in_liquid(at: Vector3) -> bool:
 ## A pile holding more than one keeps its place at the smaller count, its body rebuilt to
 ## that size (`_set_count`); the last item of a pile takes the pile out of the world through
 ## `_remove`. Nothing is collected: there is no flight to a hand, no inventory and no
-## `can_add_block`/`give_block` -- the asker is a MOB's hand (scripts/goblin.gd), and the
+## `can_add_block`/`give_block` -- the asker is a MOB's hand (src/godot_bindings/goblin.cpp), and the
 ## player's own path through `_try_pickup` and `_begin_collect` is untouched.
 func take_one(at: Vector3, radius: float, max_dy: float, only_id := 0) -> Dictionary:
 	var index := _nearest_index(at, radius, max_dy, only_id)

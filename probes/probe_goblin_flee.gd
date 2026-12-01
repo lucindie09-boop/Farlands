@@ -21,7 +21,6 @@ extends SceneTree
 ##
 ##   probes/probe_goblin_flee.gd  (Godot --headless --path <project> --script res://probes/probe_goblin_flee.gd)
 
-const BODY_SCRIPT := "res://scripts/goblin.gd"
 ## A body with no world in it: the feet, and which cells are solid. Every answer the walk asks for,
 ## and nothing that moves.
 const STUB_SCRIPT := """extends RefCounted
@@ -79,9 +78,8 @@ func _run() -> void:
 	var stage := Node3D.new()
 	stage.name = "Stage"
 	root.add_child(stage)
-	var body := Node3D.new()
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(load(BODY_SCRIPT))
 	stage.add_child(body)
 	# Nothing here is stepped: the shoe is a stub, and a physics tick would ask it for a world.
 	body.set_physics_process(false)

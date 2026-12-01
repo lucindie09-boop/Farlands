@@ -21,7 +21,6 @@ extends SceneTree
 ## MultiMesh buffer on its first frame, and a headless renderer keeps no such buffer -- it would
 ## fall back to the setters and measure the slow arm twice.
 
-const GOBLIN_SCRIPT := "res://scripts/goblin.gd"
 const MODEL_SCRIPT := "res://scripts/goblin_model.gd"
 const MODEL_PATH := "res://assets/models/Goblin.obj"
 const BODY_COUNT := 100
@@ -45,11 +44,9 @@ func _seconds(seconds: float) -> void:
 
 ## One goblin: the entity body in the two groups the crowd is found by, and the Model child the
 ## model script draws with. Health is pinned out of the way so nobody dies mid-measurement.
-func _spawn(main: Node, at: Vector3, mesh: Mesh, body_script: Script,
-		model_script: Script) -> Node3D:
-	var body := Node3D.new()
+func _spawn(main: Node, at: Vector3, mesh: Mesh, model_script: Script) -> Node3D:
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(body_script)
 	body.add_to_group("pose_clone")
 	body.add_to_group("goblin")
 	body.position = at
@@ -91,7 +88,6 @@ func _run() -> void:
 		return
 
 	var mesh: Mesh = load(MODEL_PATH)
-	var body_script: Script = load(GOBLIN_SCRIPT)
 	var model_script: Script = load(MODEL_SCRIPT)
 	var origin := player.global_position + Vector3(0.0, 0.0, -10.0)
 	var rows := ceili(float(BODY_COUNT) / float(COLUMNS))
@@ -100,7 +96,7 @@ func _run() -> void:
 		var at := origin + Vector3(
 			(float(i % COLUMNS) - float(COLUMNS - 1) * 0.5) * SPACING, 0.5,
 			(float(i / COLUMNS) - float(rows - 1) * 0.5) * SPACING)
-		bodies.append(_spawn(main, at, mesh, body_script, model_script))
+		bodies.append(_spawn(main, at, mesh, model_script))
 	# Landed, and the chunks they woke are not installing: a body still falling is the world's
 	# cost, not the draw path's.
 	await _seconds(SETTLE_SECONDS)

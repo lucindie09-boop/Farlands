@@ -14,12 +14,12 @@ extends Node
 ## on the frame clock, both lists are capped, and the file is written once, at the end.
 ##
 ## It is one node for the whole session, a child of the root named `NavTrace`, installed by the
-## first goblin to wake (`_install_trace` in `scripts/goblin.gd`). A session with no goblin in it
+## first goblin to wake (`_install_trace` in `src/godot_bindings/goblin.cpp`). A session with no goblin in it
 ## records nothing, and a goblin that finds no trace in the tree records nothing either -- which
 ## is what a probe or a stub world wants.
 ##
 ## The file opens with what BUILD it came from -- the engine, the hash and timestamp of
-## `scripts/goblin.gd`, and the timestamp, size and name of every extension library in `res/bin` --
+## `src/godot_bindings/goblin.cpp`, and the timestamp, size and name of every extension library in `res/bin` --
 ## because one round was spent reading a trace of a fix that was in the tests and NOT in the
 ## extension the game had loaded, and nothing in the file said which binary had been running. A
 ## tally of why routes were dropped sits beside the plan counts, for the same reason: the reasons
@@ -110,7 +110,7 @@ var _next_sample := 0.0
 
 
 ## Claims the session's recorder. Answers false when one already exists, so the caller installs
-## nothing -- see `_install_trace` in `scripts/goblin.gd`.
+## nothing -- see `_install_trace` in `src/godot_bindings/goblin.cpp`.
 static func claim() -> bool:
 	if _claimed:
 		return false
@@ -123,18 +123,17 @@ func _ready() -> void:
 	_events.append("session %s" % Time.get_datetime_string_from_system())
 
 
-## The session's own provenance: the engine, the goblin script, and every extension library Godot
+## The session's own provenance: the engine, and every extension library Godot
 ## could see. Nothing here is guessed -- a missing file prints as such rather than as a zero, since
 ## "the DLL is not where I think" is exactly the thing this is for.
 ##
 ## Built when the file is written, not when the node appears: the answer cannot change during a
 ## session, and it used to be paid for on the frame after the first goblin spawned -- a read and a
-## SHA-256 of `scripts/goblin.gd` and of every DLL in `res/bin` (5.6 MB here), which is a visible
+## SHA-256 of every DLL in `res/bin` (5.6 MB here), which is a visible
 ## hitch in the middle of a spawn for a set of lines nobody reads until the file exists.
 func _build_lines() -> Array[String]:
 	var out: Array[String] = []
 	out.append("engine %s" % str(Engine.get_version_info().get("string", "?")))
-	out.append("script %s  %s" % [_stamp("res://scripts/goblin.gd"), "res://scripts/goblin.gd"])
 	var dir := DirAccess.open("res://bin")
 	if dir == null:
 		out.append("library n/a (res://bin is not readable in this build)")
@@ -189,7 +188,7 @@ func add_line(text: String) -> void:
 ## A plan going out, tagged with the job id so the ask and the answer can be read together even
 ## with other plans in flight. `role` is the body's speed state: chasing, fleeing, idle. The
 ## budget is the one thing the answer cannot show — `ms` is what was SPENT, not what was allowed —
-## and it is the number a chase escalates (see CHASE_BUDGET_LIMIT_MS in scripts/goblin.gd).
+## and it is the number a chase escalates (see CHASE_BUDGET_LIMIT_MS in src/godot_bindings/goblin.cpp).
 func plan_asked(job: int, role: String, from: Vector3, to: Vector3, expansions: int,
 		max_ms: float) -> void:
 	_plans += 1

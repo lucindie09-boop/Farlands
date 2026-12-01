@@ -29,7 +29,6 @@ extends SceneTree
 ##
 ##   probes/probe_goblin_loot.gd  (Godot --headless --path <project> --script res://probes/probe_goblin_loot.gd)
 
-const BODY_SCRIPT := "res://scripts/goblin.gd"
 ## Goblins killed in the world. Each one is a chance to see the zero-coin and the ear sides of
 ## the table as well as the ordinary case.
 const KILLS := 20
@@ -121,9 +120,8 @@ func _run() -> void:
 	for which in KILLS:
 		var armed := which % 2 == 0
 		var tooled := which % 4 == 0
-		var body := Node3D.new()
+		var body := Goblin.new()
 		body.name = "Goblin"
-		body.set_script(load(BODY_SCRIPT))
 		body.add_to_group("goblin")
 		body.position = feet
 		main.add_child(body)

@@ -8,7 +8,6 @@ extends SceneTree
 ##
 ##   probes/probe_world_ready.gd  (Godot --headless --path <project> --script res://probes/probe_world_ready.gd)
 
-const BODY_SCRIPT := "res://scripts/goblin.gd"
 const W := preload("res://probes/probe_world.gd")
 
 var ok := true
@@ -39,9 +38,8 @@ func _run() -> void:
 		% [waited, str(at), str(cm.call("is_fill_settled"))])
 	print("PROBE stream: %s" % str(cm.call("get_stream_snapshot")))
 
-	var body := Node3D.new()
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(load(BODY_SCRIPT))
 	body.add_to_group("goblin")
 	main.add_child(body)
 	var sim: Object = body.get("_sim")

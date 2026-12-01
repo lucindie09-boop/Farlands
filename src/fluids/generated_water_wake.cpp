@@ -22,8 +22,15 @@ int radius_from_environment() {
         if (raw == nullptr) {
             return 2;
         }
-        const int value = std::atoi(raw);
-        return value < 0 ? 0 : value;
+        // `strtol`, not `atoi`: the gate refuses a conversion that cannot report the text it
+        // did not understand, and "FARLANDS_WATER_WAKE_RADIUS=two" should keep the default
+        // rather than quietly read as 0.
+        char* end = nullptr;
+        const long parsed = std::strtol(raw, &end, 10);
+        if (end == raw) {
+            return 2;
+        }
+        return parsed < 0 ? 0 : static_cast<int>(parsed);
     }();
     return radius;
 }

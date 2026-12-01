@@ -100,7 +100,7 @@ const MAIN_FACING := -1.0
 ## rest, and inside the neck's own pitch limit.
 const INSPECT_SIGN := 1.0
 
-## What is drawn in the offhand right now (`scripts/goblin.gd`'s roll, as last read), so a
+## What is drawn in the offhand right now (`src/godot_bindings/goblin.cpp`'s roll, as last read), so a
 ## frame that has not changed it costs one comparison and no work.
 var _offhand_drawn := 0
 ## The same, for the main hand: what the body says it is holding there (`main_hand_item`).
@@ -165,7 +165,7 @@ func _process(delta: float) -> void:
 
 ## Draw whatever the body says is in its offhand, this frame.
 ##
-## The body owns the roll (`scripts/goblin.gd`'s `offhand_item`), and it is read here
+## The body owns the roll (`src/godot_bindings/goblin.cpp`'s `offhand_item`), and it is read here
 ## rather than handed over once at load: a child's `_ready` runs BEFORE its parent's, so a
 ## value the body sets in `_ready` would be too late for a one-shot read. Reading it
 ## lazily is also what lets a probe force a roll by writing the field. A body with no such

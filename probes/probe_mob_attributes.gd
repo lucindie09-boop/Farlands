@@ -10,7 +10,6 @@ extends SceneTree
 ##
 ##   probes/probe_mob_attributes.gd  (Godot --headless --path <project> --script res://probes/probe_mob_attributes.gd)
 
-const BODY_SCRIPT := "res://scripts/goblin.gd"
 const SILENCED_IDLE := 1000000
 ## A goblin that is deliberately nothing like the shipped one, so "the body read the file" and
 ## "the body kept its constants" cannot both be true.
@@ -41,9 +40,8 @@ func _fail(msg: String) -> void:
 
 
 func _spawn(main: Node) -> Node3D:
-	var body := Node3D.new()
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(load(BODY_SCRIPT))
 	body.add_to_group("goblin")
 	main.add_child(body)
 	body.set("_idle_ticks", SILENCED_IDLE)

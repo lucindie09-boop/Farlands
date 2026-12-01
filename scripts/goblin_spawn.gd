@@ -3,7 +3,7 @@ extends Node
 ## the same in the world -- it puts `assets/models/Goblin.obj` on the block the
 ## player is looking at.
 ##
-## A goblin is an ENTITY, not scenery: the body is a Node3D carrying `goblin.gd` --
+## A goblin is an ENTITY, not scenery: the body is the native `Goblin` node --
 ## moved by the PLAYER's own movement simulation (`ChunkManager.make_mob_body`), plus
 ## six hearts of its own health -- standing in the `pose_clone` group, which is the
 ## group PlayerController punches. Left-clicking one knocks it back with the base 0.4
@@ -31,7 +31,6 @@ const MODEL_PATH := "res://assets/models/Goblin.obj"
 ## The entity's own script: the player's movement sim for the body, `apply_knockback`
 ## for the punch, and the goblin's six hearts (held as state; it draws no bar over its
 ## head).
-const BODY_SCRIPT_PATH := "res://scripts/goblin.gd"
 ## The body the mesh is DRAWN as: the player's animation and world light wearing the
 ## goblin's own picture, with the obj's eleven surfaces split into the six parts it was
 ## authored as, each hung from its joint.
@@ -44,7 +43,6 @@ const REACH := 10.0
 const BODY_OFFSET := Vector3(0.031, 0.0, 0.094)
 
 var _mesh: Mesh = null
-var _body_script: Script = null
 var _model_script: Script = null
 
 
@@ -56,7 +54,6 @@ func _load_goblin() -> void:
 		return
 	# The obj names an .mtl that is not in the tree, so the imported mesh carries no
 	# material: the drawn body's own material is the whole look (goblin_model.gd).
-	_body_script = load(BODY_SCRIPT_PATH) as Script
 	_model_script = load(MODEL_SCRIPT_PATH) as Script
 
 
@@ -77,8 +74,8 @@ func spawn() -> void:
 		print("Goblin: nothing within %d blocks to stand on" % int(REACH))
 		return
 	_load_goblin()
-	if _mesh == null or _body_script == null or _model_script == null:
-		push_error("Goblin: %s or %s did not load" % [MODEL_PATH, BODY_SCRIPT_PATH])
+	if _mesh == null or _model_script == null:
+		push_error("Goblin: %s or %s did not load" % [MODEL_PATH, MODEL_SCRIPT_PATH])
 		return
 	# place_position is the cell a block would go into, so the feet land on the
 	# aimed face: on top when looking down at a block, beside it when looking at
@@ -109,8 +106,8 @@ func spawn_many(count: int) -> int:
 	if chunk_manager == null or player == null or not chunk_manager.has_method("get_block"):
 		return 0
 	_load_goblin()
-	if _mesh == null or _body_script == null or _model_script == null:
-		push_error("Goblin: %s or %s did not load" % [MODEL_PATH, BODY_SCRIPT_PATH])
+	if _mesh == null or _model_script == null:
+		push_error("Goblin: %s or %s did not load" % [MODEL_PATH, MODEL_SCRIPT_PATH])
 		return 0
 	var origin := player.global_position
 	var made := 0
@@ -188,9 +185,8 @@ func _ground_y(chunk_manager: Node, x: float, z: float, feet_y: float) -> int:
 ## One goblin body at `at`, facing along `yaw`, with its model on it. The one place a goblin is
 ## built: `spawn()` places one on the aimed block, `spawn_many()` places the crowd.
 func _make_goblin(scene_root: Node, at: Vector3, yaw: float) -> Node3D:
-	var body := Node3D.new()
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(_body_script)
 	# The K dummy's group: PlayerController punches the body in it that is nearest
 	# along the aim ray, and calls `apply_knockback` on it. `goblin` is ours, so the
 	# ones this tool made can be found (a second one gets an engine-generated name).

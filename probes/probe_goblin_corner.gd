@@ -26,7 +26,6 @@ extends SceneTree
 ##
 ##   probes/probe_goblin_corner.gd  (Godot --headless --path <project> --script res://probes/probe_goblin_corner.gd)
 
-const BODY_SCRIPT := "res://scripts/goblin.gd"
 
 ## A body with no world in it: the feet, whether it is standing, and where it is.
 const SIM_SCRIPT := """extends RefCounted
@@ -153,9 +152,8 @@ func _run() -> void:
 	var world := _scripted(WORLD_SCRIPT) as Node
 	world.name = "ChunkManager"
 	stage.add_child(world)
-	var body := Node3D.new()
+	var body := Goblin.new()
 	body.name = "Goblin"
-	body.set_script(load(BODY_SCRIPT))
 	stage.add_child(body)
 	body.set_physics_process(false)
 	body.set_process(false)

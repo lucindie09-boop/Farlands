@@ -624,7 +624,7 @@ being resampled by a different fraction at each scale.
   is turned to
   face the player. A goblin is an **entity**, not scenery: the body is a `Node3D` moved by the
   PLAYER's
-  own movement simulation — `ChunkManager.make_mob_body()` hands `scripts/goblin.gd` a
+  own movement simulation — `ChunkManager.make_mob_body()` hands `src/godot_bindings/goblin.cpp` a
   `PlayerSim`
   (`MobBody`, `src/godot_bindings/mob_body.*`), so it takes the same 20 Hz ticks, gravity,
   ground/air
@@ -634,7 +634,7 @@ being resampled by a different fraction at each scale.
   the
   `pose_clone` group the player's left click punches — a hit knocks it back with the same base
   0.4 and
-  sprint bonus, through the sim's own hurt window. `scripts/goblin.gd` is what carries it: that
+  sprint bonus, through the sim's own hurt window. `src/godot_bindings/goblin.cpp` is what carries it: that
   body plus
   **six hearts**
   (12 half-hearts, a half-heart per fist hit, so the twelfth lands last), held as the goblin's
@@ -645,7 +645,7 @@ being resampled by a different fraction at each scale.
   hurt
   window resists takes nothing. At zero health the body is freed. **A quarter of goblins carry
   a torch in the offhand** — rolled once at spawn (`scripts/mob_equipment.gd`'s dice,
-  `OFFHAND_CHANCE` in `scripts/goblin.gd`) and kept on the body, never re-rolled. There is no
+  `OFFHAND_CHANCE` in `src/godot_bindings/goblin.cpp`) and kept on the body, never re-rolled. There is no
   offhand slot and no equipment UI: it cannot be swapped, put down or used, and it changes
   nothing about the goblin's blows or its numbers. It can be GAINED, though: a torchless goblin
   that loots a dropped torch puts it in that hand rather than its main one
@@ -658,7 +658,7 @@ being resampled by a different fraction at each scale.
   around it: a second small set of shader lights gathered by `scripts/mob_lights.gd`
   ([rendering-notes.md](rendering-notes.md)). **Every death drops it** — a fist, a fall and a
   cactus alike — beside the loot table's own roll, because what the body was holding is not a
-  chance (`scripts/goblin.gd::die`). Every number in this section
+  chance (`src/godot_bindings/goblin.cpp::die`). Every number in this section
   — the hearts, the half-heart, the pace, the follow range, the alert box and the anger
   window — is the goblin's entry in `data/mobs.json` rather than a constant in the script: the
   constants are only what a build with no file falls back to, which is why tuning a mob is a

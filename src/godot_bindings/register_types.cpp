@@ -4,6 +4,7 @@
 #include "godot_bindings/biome_search.hpp"
 #include "godot_bindings/block_textures.hpp"
 #include "godot_bindings/chunk_manager.hpp"
+#include "godot_bindings/cloud_layer.hpp"
 #include "godot_bindings/dropped_items.hpp"
 #include "godot_bindings/goblin.hpp"
 #include "debug/crash_dump.hpp"
@@ -69,6 +70,7 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::DroppedItems>();
     ClassDB::register_class<::Viewmodel>();
     ClassDB::register_class<::ShaderOverlay>();
+    ClassDB::register_class<::CloudLayer>();
     ClassDB::register_class<::NavRouteCache>();
     ClassDB::register_class<::MobSleep>();
 }

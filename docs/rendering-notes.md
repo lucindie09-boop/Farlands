@@ -230,7 +230,7 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
 - **Night sky & starfield**: Dynamic procedural twinkling starfield during night sun elevations
 - **Cloud layers**: Three Minecraft-style cloud volumes with a default 256-block spacing
   (y=408, 664 and 920): each is a 6,144-unit volume (two 3,072 tiles), four blocks thick, with a
-  generated 256×256 blocky alpha mask (periodic value noise in `scripts/cloud_layer.gd`, no
+  generated 256×256 blocky alpha mask (periodic value noise in `src/godot_bindings/cloud_layer_generation.cpp`, no
   texture asset) whose cells cover 12×12 blocks. Settings → Sky selects 0–3 layers (0 hides
   every volume and leaves the sky bare) and a 16–512-block spacing. The 28-cell base lattice
   and 0.58 threshold give about 30% cover in many separate patches rather than one continuous
@@ -248,6 +248,16 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   write depth), so a liquid in front hides the cloud and one behind is seen through it. The
   layers are unshaded, depth-write-free and fog-disabled; the shader discards back faces from
   the outward normals, so the inside of each volume is not drawn.
+  The layer is native since the port: `CloudLayer` lives in
+  `src/godot_bindings/cloud_layer.cpp`, `cloud_layer_generation.cpp` and `cloud_layer_mesh.cpp`,
+  and `Main.tscn` carries `type="CloudLayer"`. Generation still runs on one thread, but the
+  thread now fills plain vectors and the main thread builds the `ImageTexture` and `ArrayMesh`
+  when it lands. `probes/probe_cloud_boot.gd` pins the bytes: with the script the boot stages
+  totalled 579.0 ms (values 300.3 ms, greedy mesh 127.4 ms), the native node reads 171.6-176.0 ms
+  (values 6.5-6.8, mesh 26.4-27.2), and all six hashes are unchanged (`values=2413463503
+  mask=1239665756 verts=3025404319 colors=2720201534 normals=2927097694 indices=175101349`).
+  The frame body (tile snap, wind, day/night tint) measured 1.74 / 1.77 us min/median against
+  1.25 / 1.28 us native in the same 2,000-call x 5-round scene.
 - **Emissive texture support**: Second `Texture2DArray` for per-face glow maps
 - **Soft curved AO**: Non-linear power-curve smoothing to eliminate diagonal triangulation seams
 - **Fog system**: 4 fog modes (Disabled, Edge, Linear, Exponential) with fog color matching sky
@@ -681,7 +691,7 @@ and the dropped-items scripts are already native (`src/godot_bindings/goblin.cpp
 probes attach the script by path; both of its existing probes are red on this tree
 (`probe_player_anim.gd` reports 1 failure in the pose-clone check and `probe_pose_semantics.gd`
 reports the body has no tree/clip player), so its port would start by repairing its own rig. The
-other per-frame scripts measured 5.43/5.61 us (hotbar) and 2.32/2.33 us (cloud layer). The
+other per-frame scripts measured 5.43/5.61 us (hotbar) and 2.32/2.33 us (cloud layer, since ported to 1.25/1.28 us). The
 largest self-contained per-frame script was this one (745 lines, 8.53/11.71 us), so it was taken.
 
 The side-by-side review, field by field: registry and layer order are the JSON's own order (an

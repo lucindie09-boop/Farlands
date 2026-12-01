@@ -16,8 +16,8 @@ func _ms(since: int) -> float:
 	return float(Time.get_ticks_usec() - since) / 1000.0
 
 func _run() -> void:
-	var script := load("res://scripts/cloud_layer.gd") as GDScript
-	var layer: Node = script.new()
+	var layer: Node = ClassDB.instantiate("CloudLayer")
+	print("PROBE cloud class=native")
 	var total := Time.get_ticks_usec()
 
 	var t := Time.get_ticks_usec()

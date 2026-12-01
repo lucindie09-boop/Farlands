@@ -87,7 +87,7 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (180 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (183 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -587,6 +587,18 @@ Full notes: [docs/testing.md](docs/testing.md).
   pass layers are unchanged, `Main.tscn` carries `type="ShaderOverlay"`. `probe_shader_overlay.gd`
   holds the registry and every layer kind, and `probe_shader_overlay_pixels.gd` hashes a fixed
   320x180 card through the `invert` pass (same bytes as the script: off 3829449955, on 1643565604)
+- **Cloud layer native**: the 414-line GDScript cloud volume (now deleted) generated three
+  512x512 masks, their threshold sort and greedy meshes on boot; `probes/probe_cloud_boot.gd`
+  measured **579.0 ms** for those stages (values 300.3 ms, greedy mesh 127.4 ms). The native
+  `CloudLayer` (`src/godot_bindings/cloud_layer.cpp`, `cloud_layer_generation.cpp` and
+  `cloud_layer_mesh.cpp`) reads **171.6-176.0 ms** (values 6.5-6.8, mesh 26.4-27.2), **3.3x**
+  on the total, with identical probe hashes (`values=2413463503 mask=1239665756
+  verts=3025404319 colors=2720201534 normals=2927097694 indices=175101349`). The frame body
+  (tile snap, wind, day/night tint) fell from **1.74 / 1.77 us** min/median to **1.25 / 1.28 us**
+  in the same 2,000-call x 5-round scene. The node, properties, setters and probe methods are
+  unchanged, `Main.tscn` carries `type="CloudLayer"`, and generation still runs on one thread;
+  that thread now fills plain vectors and the main thread builds the `ImageTexture` and
+  `ArrayMesh`.
 - **Mesh queue optimization**: O(1) mesh-queue removes, bounded lock_keys instead of whole-map
   locks
 - **Off-screen meshing starvation fix**: the dirty mesh queue was one heap ordered

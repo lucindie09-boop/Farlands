@@ -30,7 +30,11 @@ how it is wired into the game and to the tests.
   route
 - **Runtime wiring**: `block_class.hpp` holds the single block→nav-cell conversion (do not
   re-derive it — `BlockType::is_full_cube()` is `true` for air in the built-in default registry,
-  and is only recomputed from real shapes once `block_definitions.json` loads).
+  and is only recomputed from real shapes once `block_definitions.json` loads). **A block that
+  stops no body is air, whatever shape it draws**: the placed torch carries a 2/16 post's boxes
+  for the raycast and the outline but deliberately no `Solid` property, so `stops_bodies()` is
+  asked before the shape is — classifying by shape alone made a 0.625-high surface the planner
+  climbed at, and a wall goblins routed around in a cell the collider walks them through.
   `chunk_nav_source.hpp` reads the live `ChunkMap` two ways: `sample()` is one locked accessor
   call per cell (residency is answered from under that same lock, so a cell never costs two),
   while `read_column()` reads a whole column range under a single `lock_keys` and releases it

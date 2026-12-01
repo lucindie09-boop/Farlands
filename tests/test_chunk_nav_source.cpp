@@ -25,6 +25,35 @@ namespace nav = VoxelEngine::nav;
 using chunktest::insert_chunk;
 using chunktest::insert_floor_chunk;
 
+namespace {
+
+// The placed torch's shape and properties: a 2/16 post that the raycast and the
+// outline still need, with no `Solid` property, so the collider walks a body
+// through it. `solid` gives the same post the property a fence carries, which is
+// the comparison that keeps the shape rule honest.
+BlockID register_nav_post(bool solid) {
+    BlockRegistry& reg = BlockRegistry::get_instance();
+    reg.initialize_default_blocks();
+    BlockType post{};
+    post.name = solid ? "test_nav_solid_post" : "test_nav_torch_post";
+    post.properties = BlockProperty::NoOcclusion | BlockProperty::Emissive;
+    if (solid) post.properties = post.properties | BlockProperty::Solid;
+    post.visible_faces = {true, true, true, true, true, true};
+    BlockAABB box;
+    box.min[0] = 0.4375f;
+    box.min[1] = 0.0f;
+    box.min[2] = 0.4375f;
+    box.max[0] = 0.5625f;
+    box.max[1] = 0.625f;
+    box.max[2] = 0.5625f;
+    post.selection_boxes = {box};
+    post.full_cube_ = false;
+    post.greedy_mergeable = false;
+    return reg.register_block(post);
+}
+
+} // namespace
+
 TEST_CASE("ChunkMapNavSource reads across a chunk boundary exactly like a raw query") {
     BlockRegistry::get_instance().initialize_default_blocks();
     ChunkMap cm;
@@ -217,4 +246,42 @@ TEST_CASE("A plan over the in-game chunk source never crosses ungenerated space"
     CHECK_FALSE(path2.found);
     CHECK_FALSE(path2.truncated);
     CHECK(finder2.last_error() == "goal column has no navigable surface");
+}
+
+TEST_CASE("A block that stops no body is air to the planner, whatever it draws") {
+    const BlockID torch = register_nav_post(false);
+    const BlockID post = register_nav_post(true);
+    if (torch == BlockIDs::AIR || post == BlockIDs::AIR) {
+        CHECK(false);
+        return;
+    }
+
+    // The placed torch has collision geometry for the raycast and the outline, but
+    // it does not stop a body. Classifying by shape made it a 0.625-high surface
+    // the goblins climbed at and a wall they walked around, while the collider
+    // walked them straight through it.
+    const nav::Cell ghost = nav::classify_block(torch);
+    CHECK(ghost.cls == nav::CellClass::Air);
+    CHECK_FALSE(ghost.blocks_body());
+    CHECK(ghost.lo == 0.0f);
+    CHECK(ghost.hi == 0.0f);
+
+    // The same post with Solid on it is the ordinary partial obstacle, so the
+    // shape rule still applies to a block that does stop a body.
+    const nav::Cell wall = nav::classify_block(post);
+    CHECK(wall.cls == nav::CellClass::Partial);
+    CHECK(wall.blocks_body());
+    CHECK(wall.hi == doctest::Approx(0.625f));
+
+    // ...and the live sampler answers with it, so a route crosses the torch cell.
+    ChunkMap cm;
+    insert_chunk(cm, 0, 0, 0, [torch](ChunkData& d) {
+        for (int32_t x = 0; x < CHUNK_WIDTH; ++x)
+            for (int32_t z = 0; z < CHUNK_DEPTH; ++z)
+                d.set_block(x, 0, z, BlockIDs::STONE);
+        d.set_block(3, 1, 3, torch);
+    });
+    nav::ChunkMapNavSource src(cm);
+    CHECK(src.sample(3, 1, 3).cls == nav::CellClass::Air);
+    CHECK(src.sample(3, 0, 3).blocks_body());
 }

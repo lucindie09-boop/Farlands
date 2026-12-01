@@ -16,9 +16,32 @@ using namespace godot;
 
 namespace {
 
+// The seven numbers each mode tunes, in the order the HUD prints them: rot xyz, scale,
+// pos xyz. One table for the ARM and BLOCK ladders -- the script had two identical
+// sixty-line if-chains differing only in the fields they wrote.
+constexpr int32_t kRotX = 0;
+constexpr int32_t kRotY = 1;
+constexpr int32_t kRotZ = 2;
+constexpr int32_t kScale = 3;
+constexpr int32_t kPosX = 4;
+constexpr int32_t kPosY = 5;
+constexpr int32_t kPosZ = 6;
+
+struct TuneKey {
+    int32_t key;
+    int32_t slot;
+    double delta;
+};
+
+constexpr TuneKey kTuneKeys[] = {
+    {KEY_R, kRotX, -5.0},  {KEY_F, kRotX, 5.0},   {KEY_A, kRotY, -1.0},  {KEY_D, kRotY, 1.0},
+    {KEY_W, kRotZ, -5.0},  {KEY_S, kRotZ, 5.0},   {KEY_T, kScale, -0.01}, {KEY_G, kScale, 0.01},
+    {KEY_I, kPosX, -0.01}, {KEY_K, kPosX, 0.01},  {KEY_J, kPosY, -0.01}, {KEY_L, kPosY, 0.01},
+    {KEY_U, kPosZ, -0.01}, {KEY_O, kPosZ, 0.01},
+};
+
 // F12 key -> [value index, delta] shared by the ITEM and ITEM2/ITEM3 modes. Index 0..6
-// is rot xyz, scale, pos xyz -- the order the HUD prints. One table, so the modes
-// cannot drift from each other.
+// is the same order as above, so the modes cannot drift from each other.
 struct PoseKey {
     Key key;
     int32_t index;
@@ -76,6 +99,33 @@ void Viewmodel::create_hud() {
     }
 }
 
+bool Viewmodel::apply_tune(bool block, int32_t code) {
+    for (const TuneKey& row : kTuneKeys) {
+        if (row.key != code) {
+            continue;
+        }
+        double* field = nullptr;
+        switch (row.slot) {
+            case kRotX: field = block ? &block_rotation_x_ : &rotation_x_; break;
+            case kRotY: field = block ? &block_rotation_y_ : &rotation_y_; break;
+            case kRotZ: field = block ? &block_rotation_z_ : &rotation_z_; break;
+            case kScale: field = block ? &block_scale_ : &arm_scale_; break;
+            case kPosX: field = block ? &block_position_x_ : &arm_position_x_; break;
+            case kPosY: field = block ? &block_position_y_ : &arm_position_y_; break;
+            case kPosZ: field = block ? &block_position_z_ : &arm_position_z_; break;
+            default: break;
+        }
+        if (field == nullptr) {
+            return false;
+        }
+        *field += row.delta;
+        return true;
+    }
+    return false;
+}
+
+void Viewmodel::inject_input(const Ref<InputEvent>& event) { _input(event); }
+
 void Viewmodel::_input(const Ref<InputEvent>& event) {
     const Ref<InputEventKey> key = Object::cast_to<InputEventKey>(event.ptr());
     if (key.is_valid()) {
@@ -101,93 +151,9 @@ void Viewmodel::_input(const Ref<InputEvent>& event) {
         } else if (hud_visible_) {
             bool changed = false;
             if (adjustment_mode_ == "ARM") {
-                if (code == KEY_R && pressed) {
-                    rotation_x_ -= 5.0;
-                    changed = true;
-                } else if (code == KEY_F && pressed) {
-                    rotation_x_ += 5.0;
-                    changed = true;
-                } else if (code == KEY_A && pressed) {
-                    rotation_y_ -= 1.0;
-                    changed = true;
-                } else if (code == KEY_D && pressed) {
-                    rotation_y_ += 1.0;
-                    changed = true;
-                } else if (code == KEY_W && pressed) {
-                    rotation_z_ -= 5.0;
-                    changed = true;
-                } else if (code == KEY_S && pressed) {
-                    rotation_z_ += 5.0;
-                    changed = true;
-                } else if (code == KEY_T && pressed) {
-                    arm_scale_ -= 0.01;
-                    changed = true;
-                } else if (code == KEY_G && pressed) {
-                    arm_scale_ += 0.01;
-                    changed = true;
-                } else if (code == KEY_I && pressed) {
-                    arm_position_x_ -= 0.01;
-                    changed = true;
-                } else if (code == KEY_K && pressed) {
-                    arm_position_x_ += 0.01;
-                    changed = true;
-                } else if (code == KEY_J && pressed) {
-                    arm_position_y_ -= 0.01;
-                    changed = true;
-                } else if (code == KEY_L && pressed) {
-                    arm_position_y_ += 0.01;
-                    changed = true;
-                } else if (code == KEY_U && pressed) {
-                    arm_position_z_ -= 0.01;
-                    changed = true;
-                } else if (code == KEY_O && pressed) {
-                    arm_position_z_ += 0.01;
-                    changed = true;
-                }
+                changed = pressed && apply_tune(false, code);
             } else if (adjustment_mode_ == "BLOCK") {
-                if (code == KEY_R && pressed) {
-                    block_rotation_x_ -= 5.0;
-                    changed = true;
-                } else if (code == KEY_F && pressed) {
-                    block_rotation_x_ += 5.0;
-                    changed = true;
-                } else if (code == KEY_A && pressed) {
-                    block_rotation_y_ -= 1.0;
-                    changed = true;
-                } else if (code == KEY_D && pressed) {
-                    block_rotation_y_ += 1.0;
-                    changed = true;
-                } else if (code == KEY_W && pressed) {
-                    block_rotation_z_ -= 5.0;
-                    changed = true;
-                } else if (code == KEY_S && pressed) {
-                    block_rotation_z_ += 5.0;
-                    changed = true;
-                } else if (code == KEY_T && pressed) {
-                    block_scale_ -= 0.01;
-                    changed = true;
-                } else if (code == KEY_G && pressed) {
-                    block_scale_ += 0.01;
-                    changed = true;
-                } else if (code == KEY_I && pressed) {
-                    block_position_x_ -= 0.01;
-                    changed = true;
-                } else if (code == KEY_K && pressed) {
-                    block_position_x_ += 0.01;
-                    changed = true;
-                } else if (code == KEY_J && pressed) {
-                    block_position_y_ -= 0.01;
-                    changed = true;
-                } else if (code == KEY_L && pressed) {
-                    block_position_y_ += 0.01;
-                    changed = true;
-                } else if (code == KEY_U && pressed) {
-                    block_position_z_ -= 0.01;
-                    changed = true;
-                } else if (code == KEY_O && pressed) {
-                    block_position_z_ += 0.01;
-                    changed = true;
-                }
+                changed = pressed && apply_tune(true, code);
             } else if (adjustment_mode_ == "ITEM" || adjustment_mode_ == "ITEM2" ||
                        adjustment_mode_ == "ITEM3") {
                 if (pressed) {

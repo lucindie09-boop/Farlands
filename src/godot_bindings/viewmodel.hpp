@@ -2,7 +2,6 @@
 #define FARLANDS_GODOT_BINDINGS_VIEWMODEL_HPP
 
 #include <godot_cpp/classes/array_mesh.hpp>
-#include <godot_cpp/classes/box_mesh.hpp>
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/input_event.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
@@ -27,7 +26,7 @@ class ChunkManager;
 
 // The first-person hand: the held item or block, the arm, the punch/place swing, the
 // walk bob, the mouse sway and the equip animation, ported from scripts/viewmodel.gd
-// (deleted in the same commit).
+// (deleted in the next commit, so the port and the deletion stay separate).
 //
 // Everything that depends only on numbers was already native beside this node --
 // ViewmodelPose owns the swing/bob/sway curves and ViewmodelMeshes owns the cube, the
@@ -50,6 +49,10 @@ public:
     void _ready() override;
     void _process(double delta) override;
     void _input(const godot::Ref<godot::InputEvent>& event) override;
+    // The same handler, bound for probes: a native `_input` is a virtual and cannot be
+    // called from GDScript, and the F12 panel's keys are otherwise only reachable by
+    // synthesizing real input.
+    void inject_input(const godot::Ref<godot::InputEvent>& event);
 
     // The per-frame step, bound for the cost probe (a native `_process` is a virtual,
     // not callable from GDScript). It is the same code `_process` runs.
@@ -62,7 +65,10 @@ public:
     void set_chunk_manager_path(const godot::NodePath& path);
     [[nodiscard]] godot::NodePath get_chunk_manager_path() const { return chunk_manager_path_; }
 
-    // Exported tuning, carried over with the script's names and defaults.
+    // Exported tuning, carried over with the script's names and defaults. arm_side,
+    // arm_from, arm_grip, arm_size and arm_roll were the inputs of the script's
+    // `_align_to_grip`, which nothing called; they stay exported so the .tscn and the
+    // inspector keep every property the script had, and nothing reads them at runtime.
     [[nodiscard]] int32_t get_arm_index() const { return arm_index_; }
     void set_arm_index(int32_t value) { arm_index_ = value; }
     [[nodiscard]] double get_arm_side() const { return arm_side_; }
@@ -134,6 +140,8 @@ private:
     void update_arm_rotation();
     void refresh_held_item();
     void update_block_transform();
+    // One row of the F12 key table, applied to the arm's or the block's seven numbers.
+    bool apply_tune(bool block, int32_t code);
     void update_hud_labels();
     void on_item_swapped(int64_t slot);
 
@@ -167,7 +175,6 @@ private:
     godot::Vector4 eye_light_ = godot::Vector4(0.0, 0.0, 0.0, 1.0);
     bool eye_light_ready_ = false;
     godot::Ref<godot::ArrayMesh> cube_mesh_;
-    godot::Ref<godot::BoxMesh> stick_mesh_;
     int32_t block_id_ = -2;
     int32_t prev_block_id_ = -2;
     // The id ACTUALLY on screen this frame: for the first half of a swap the outgoing

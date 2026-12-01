@@ -68,7 +68,6 @@ void Viewmodel::build_item() {
     material_ = hand_mat;
 
     cube_mesh_ = build_cube_mesh();
-    stick_mesh_ = Ref<BoxMesh>();
 
     item_ = memnew(MeshInstance3D);
     item_->set_material_override(material_);

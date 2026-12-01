@@ -1,4 +1,4 @@
-// The native Viewmodel node (scripts/viewmodel.gd, deleted in the same commit): the
+// The native Viewmodel node (scripts/viewmodel.gd, deleted in the next commit): the
 // bindings, `_ready`'s wiring, the frame, the swing clock and the arm's pose. The node
 // tree's construction is in viewmodel_arm.cpp / viewmodel_item.cpp, the light in
 // viewmodel_light.cpp and the F12 HUD in viewmodel_hud.cpp.
@@ -10,8 +10,6 @@
 #include "godot_bindings/viewmodel_internal.hpp"
 #include "godot_bindings/viewmodel_pose.hpp"
 
-#include <godot_cpp/classes/camera3d.hpp>
-#include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/core/math.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
@@ -31,6 +29,7 @@ void Viewmodel::_bind_methods() {
     // The cost probe's entry point: a native `_process` is a virtual and cannot be
     // called from GDScript, so this runs the same code.
     ClassDB::bind_method(D_METHOD("step", "delta"), &Viewmodel::step);
+    ClassDB::bind_method(D_METHOD("inject_input", "event"), &Viewmodel::inject_input);
 
     ClassDB::bind_method(D_METHOD("set_chunk_manager_path", "path"),
                          &Viewmodel::set_chunk_manager_path);

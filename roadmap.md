@@ -60,9 +60,11 @@ modes, the settings toggle, the seam and the staged order are worked out in
 changes no engine code.
 
 GDScript is the remaining long-file problem: the C++ side is now capped at 500 lines
-(`scons sizecheck`, CI-gated), while `settings_menu.gd` is **4,008** lines and `viewmodel.gd`,
+(`scons sizecheck`, CI-gated), while `settings_menu.gd` is **4,394** lines and
 `liquid_texture_lab.gd`, `inventory.gd`, `chat.gd` and `crafting_table_menu.gd` are each near or
-past 900. Moving more of it into C++ for interaction performance is the old item; the cheaper
+past 900. The first-person hand has been ported end to end since this list was written
+(`Viewmodel`, 1,214 lines of GDScript to native; 18.9 -> 11.1 us a step), so what remains of the
+per-frame script cost is the body's scripted frames only. Moving more of it into C++ for interaction performance is the old item; the cheaper
 half is to give the guard a GDScript root so a 4,000-line script at least has to be split
 deliberately - the menu is already sectioned by `_build_*_sections()` builders, so the split is
 mechanical

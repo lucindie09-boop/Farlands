@@ -650,15 +650,28 @@ first-person viewmodel - what each one owns and the decisions behind it.
 ## GDScript moving into C++
 
 - **Phase 1 GDScript→C++ migration (viewmodel math)**: `ViewmodelPose` (static binding over
-  `src/core/viewmodel_math.*`) now owns viewmodel.gd's per-frame animation math — walk bob
+  `src/core/viewmodel_math.*`) owns the hand's per-frame animation math — walk bob
   (`step_walk_bob`), mouse sway (`step_sway`), punch/place swing + equip pose
   (`compute_swing_pose`), and held item/block swing transform (`compute_swing_transform`), plus
-  `smoothstep_01`. Each is a pure function of its inputs returning pose fields; the thin
-  `viewmodel.gd` glue still owns the node tree, `_input`, and the F12 HUD and applies the
-  returned poses. The math is locked by byte-for-byte tests in `tests/test_viewmodel_math.cpp`.
-  The F12-HUD-tuned peak constants (`PEAK_ROT`/`PEAK_POS`, `PEAK_ROT_BLOCK`/`PEAK_POS_BLOCK`,
-  and the per-type item peaks in `_item_poses`) remain in `viewmodel.gd` and are passed in as
-  Vector3 pairs so they stay the single source of truth.
+  `smoothstep_01`. Each is a pure function of its inputs returning pose fields, and the math is
+  locked by byte-for-byte tests in `tests/test_viewmodel_math.cpp`.
+- **Phase 2 (the whole node)**: `scripts/viewmodel.gd` is the native `Viewmodel` node now
+  (`src/godot_bindings/viewmodel{.hpp,.cpp}`, with `_arm`, `_item`, `_light` and `_hud` beside
+  them and `viewmodel_internal.hpp` for the shared constants). `Main.tscn` attaches the class
+  (`type="Viewmodel"`), and nothing outside the file changed: the same `swung(strength)` signal,
+  the same `punch()`/`place()`, the same exported tuning, and the `_`-named members probes read
+  (`_swing`, `_swing_place`, `_swing_s`, `_swing_angle`, `_block_id`, `_display_id`,
+  `_item_poses`, `_item_pose_by_id`, `_item_scale_node`, `_item`, `_adjustment_mode`,
+  `_item_pose_for`, `_eye_position`, `_update_item_transform`, `_edit_item_pose`) are bound
+  under their script names. The F12-HUD-tuned peak constants stay this node's, passed into
+  `ViewmodelPose` as Vector3 pairs so they remain the single source of truth.
+  Measured on `Main.tscn` (headless, 2,000 calls x 5 rounds): the per-frame step was
+  **18.9 µs min / 19.1 µs median** as GDScript and is **11.1 / 11.5 µs** native, 1.7x
+  (`probes/probe_viewmodel_cost.gd`). Parity: `probe_items.gd` (poses, swaps, the shared F12
+  editor), `probe_item_light_smooth.gd` (the held item's light arrives and leaves on the same
+  curve), `probe_viewmodel_rig.gd` (the rig, the arm basis, the item seat, both signal weights,
+  first person only), `probe_drop_swing.gd`, `probe_drop_icon.gd` and
+  `probe_third_person_swing.gd`, all passing.
 - **Phase 1 scope (other ports)**: `BlockTextures` (native binding, `block_textures.gd` deleted)
   owns block-texture atlas generation from `assets/textures/blocks/`; `SkinPixels` (static binding over
   `src/godot_bindings/skin_pixels.*`) owns the pixel/noise helpers (noise map, gray noise,
@@ -670,8 +683,9 @@ first-person viewmodel - what each one owns and the decisions behind it.
 
 ## The viewmodel and what is held
 
-- **First-person viewmodel & held-item/block rendering**: `viewmodel.gd` (child of `Camera3D`,
-  eye space +X right/+Y up/−Z forward) builds the hand + held item/block each frame. The arm is
+- **First-person viewmodel & held-item/block rendering**: `Viewmodel` (native, child of
+  `Camera3D`, eye space +X right/+Y up/−Z forward) builds the hand + held item/block each
+  frame. The arm is
   an explicit shoulder→grip limb aligned to `MC_ARM_BASIS`; the held item (F12 ITEM mode) and
   held block (F12 BLOCK mode) render on `_item_scale_node` with a per-mode rest pose. Held items
   render with a RESTING POSITION from `_item_poses` (F12 modes ITEM, ITEM2 and ITEM3), selected
@@ -696,8 +710,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   repeats the name, and both ids read one title through `items.json`'s `display` field.
 - **Shared viewmodel/cube mesh builders**: `ViewmodelMeshes` (static binding over
   `src/core/viewmodel_meshes.*`) carries the geometry for the held-block cube, shaped-block
-  (slab/stair/wall/pole selection boxes), and extruded-sprite item meshes that `viewmodel.gd`
-  used to build inline. The cube builder (texture-top = world-top on every face) is also used by
+  (slab/stair/wall/pole selection boxes), and extruded-sprite item meshes that the native
+  `Viewmodel` builds through it. The cube builder (texture-top = world-top on every face) is also used by
   `block_break_overlay.gd`, `block_preview.gd`, and the settings_menu block gallery — all four
   byte-for-byte copies now call the one C++ builder. Shaped meshes wind every quad inward-facing
   with its normal named for the wall it sits on (the +X face used to mirror -X and left a hole
@@ -725,8 +739,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   speed and **decays to zero when airborne** (ground state from a new
   `PlayerController::is_on_floor()` binding). The vertical term `-abs(cos(...))` keeps the bob
   on the lower half of the circle (never above rest); position/rotation amplitude is scaled to
-  10% strength, uniform cadence (no frequency fold). Exposed as `global_position`-tracked in
-  `viewmodel.gd`; the math lives in `ViewmodelPose.step_walk_bob`.
+  10% strength, uniform cadence (no frequency fold). Tracked from the node's own
+  `global_position`; the math lives in `ViewmodelPose.step_walk_bob`.
 - **Player model**: `player.glb` is a voxel-style model with slim 3-px arms and a tightly-packed
   64×64 skin atlas laid out over pixel-face UV islands (`patch_slim.py` in temp is the source of
   truth if the glb ever needs re-patching — it must read the pristine file); `player_model.gd`
@@ -969,7 +983,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   first-person hand has always had, on the third-person body — and the triggers are not re-read.
   That hand already owns every one of them (a left click and a landed hit through the controller's
   `punch()` call, a placed block, a crafting table, an item that swaps itself, the break loop that
-  repeats while LMB is held), so `viewmodel.gd` says so ONCE — `swung(strength)`, emitted from
+  repeats while LMB is held), so the `Viewmodel` node says so ONCE — `swung(strength)`, emitted from
   `punch()` (1.0), `place()` (0.75) and the break loop's repeat — and the body connects to it
   (`_connect_swing`, on the controller's own `Camera3D/Viewmodel` path, the one the controller
   punches through). A body the player does not drive — a preview, the K-key pose clone, a goblin —

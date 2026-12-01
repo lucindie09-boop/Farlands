@@ -55,8 +55,8 @@ is not free: `python tools/make_block_textures.py`.
 3. Optional behaviour, all declarative: `tool` (`class`/`tier`/`speed`), `light`
    (`level` + `color`), `use` (`kind: pour` writes `block` where you are aiming;
    `kind: fill` empties the fluid source you are aiming at and swaps the item for
-   that fluid's bucket), `pose` (a viewmodel resting position — read by
-   `viewmodel.gd`, not the registry).
+   that fluid's bucket), `pose` (a viewmodel resting position — read by the native
+   `Viewmodel`, not the registry).
 4. **An item is never placeable without `place`.** `place.block` names the block,
    and `place.wall` → `{n, s, e, w}` names the states that hug a face; placement
    resolves the clicked face and consumes the *item*. That is the only bridge

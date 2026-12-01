@@ -87,7 +87,7 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (172 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (177 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -211,7 +211,8 @@ Full notes: [docs/light.md](docs/light.md).
 - The in-game editors (Skin Maker, Block Maker) with shared paint tools and input
   guards, block break animation and hardness, hammer crushing, and block `drops`.
 - The first-person viewmodel (held item/block, swing, bob, head look, F5 camera cycle,
-  eye-ray targeting), the third-person body's punch/place swing played from that hand's own
+  eye-ray targeting; the hand itself is the native `Viewmodel` node, its math and mesh builders
+  already native beside it), the third-person body's punch/place swing played from that hand's own
   `swung` signal, and the overlay tools around it. The third-person body holds the selected
   block too, parented to the rig's right arm so the walk carries it; a goblin's own body hangs
   an offhand torch from its left arm with the same grip maths, lights the world with it and
@@ -568,6 +569,11 @@ Full notes: [docs/testing.md](docs/testing.md).
   incremental AO tracking removes redundant passes
 - **GDScript performance**: Gate queue_redraw() calls, throttle block outline raycast, skip
   per-frame redraw churn
+- **First-person hand native**: `scripts/viewmodel.gd` (1,214 lines) was the last per-frame
+  GDScript in the normal loop; its step measured **18.9 µs min / 19.1 µs median** and is
+  **11.1 / 11.5 µs** on the native `Viewmodel` (1.7x), same scene and call count
+  (`probes/probe_viewmodel_cost.gd`). The node, its `swung` signal, exports, methods and the
+  probe-read members are unchanged; `Main.tscn` carries `type="Viewmodel"`
 - **Mesh queue optimization**: O(1) mesh-queue removes, bounded lock_keys instead of whole-map
   locks
 - **Off-screen meshing starvation fix**: the dirty mesh queue was one heap ordered

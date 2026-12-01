@@ -1112,9 +1112,9 @@ being resampled by a different fraction at each scale.
 - `tools/rebake_player_pivots.py` — Idempotent re-baker for `player.glb`: moves each node origin
   onto its pivot while shifting that mesh's vertices by the delta so world placement is
   byte-identical (glTF has no pivot field — a node's origin is its rotation anchor)
-- `viewmodel.gd` — Thin first-person hand + held item/block glue (child of `Camera3D`): node
-  tree, `_input`, F12 HUD, and peak-pose constants. Per-frame animation math lives in
-  `ViewmodelPose` and held-mesh geometry in `ViewmodelMeshes` (both native C++)
+- `Viewmodel` — the first-person hand + held item/block, native (`src/godot_bindings/viewmodel*.cpp`,
+  child of `Camera3D`): node tree, `_input`, F12 HUD, and peak-pose constants. Per-frame animation
+  math lives in `ViewmodelPose` and held-mesh geometry in `ViewmodelMeshes` (both native C++)
 - `block_break_overlay.gd` — Draws the 10-stage crack overlay
   (`assets/textures/animated/l0_sprite_01..10.png`) on the mined block, one cube per selection
   box

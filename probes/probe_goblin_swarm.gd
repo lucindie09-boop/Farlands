@@ -34,7 +34,7 @@ extends SceneTree
 ##           call, not the work). The set repeats twice on the same bodies,
 ##           so age and position cannot drift onto one side; `baseline` reads the body exactly as
 ##           the game runs it and is the row the others are subtracted from. The switches are a
-##           subclass of `goblin.gd` built here rather than flags inside it, so no gameplay file
+##           subclass of the script built here rather than flags inside it, so no gameplay file
 ##           carries a benchmark's flag. (A first cut compared a no-steer crowd against `wander`:
 ##           the bodies stood, the pile's mutual push made physics time RISE to 3.29 ms against
 ##           1.50, and it measured the pile rather than the steering.)
@@ -172,7 +172,7 @@ const SWITCH_ROUNDS := 2
 ## altogether (with the 20 Hz layer still driven at its own cadence, so the pair prices
 ## `PlayerSim`'s tick work and nothing else). `baseline` is the body as
 ## the game runs it -- if the copy of `_physics_process` this instrument carries has drifted from
-## `goblin.gd`, this row disagrees with `sim` and says so.
+## the body, this row disagrees with `sim` and says so.
 const SWITCHES := [
 	[BASELINE, {}],
 	[STEER_OFF, {"skip_steer": true}],
@@ -241,12 +241,12 @@ var crowd_distance := CROWD_DISTANCE
 var switch_only := false
 ## `-- --poll-arms`: the shared-poll set on its own (see POLL_ARMS).
 var poll_only := false
-## `-- --game-sleep`: leave `goblin.gd`'s own sleep policy ON for the arm crowd (the arms
+## `-- --game-sleep`: leave the body's own sleep policy ON for the arm crowd (the arms
 ## otherwise disable it, because they price the awake body). Used to check the GAME's wake
 ## path with `_wake_check`'s teleport, not to price anything.
 var game_sleep := false
 ## `-- --support`: a parked crowd whose floor is taken away, to check that a body nobody is
-## stepping notices on its own support probe (`goblin.gd`'s `SLEEP_SUPPORT_EVERY`) instead of
+## stepping notices on its own support probe (`goblin_config.hpp`'s `SLEEP_SUPPORT_EVERY`) instead of
 ## hanging until its next 20 s wake window.
 var support_only := false
 ## `-- --no-support`: the same removal with each parked body's support probe pushed out of reach,
@@ -269,7 +269,7 @@ var world_only := false
 ## `-- --tick-prof`: time INSIDE `_advance_ticks` on the arm crowd -- one number per sub-call
 ## (`_update_gaze`, `_update_enemy`, the loot look, the loot walk, plan expiry) against the whole
 ## call -- so an arm that says the 20 Hz layer is dear can be followed to the line that is. The
-## timers are in the probe's own subclass, so `goblin.gd` carries nothing for them.
+## timers are in the probe's own subclass, so the body carries nothing for them.
 var tick_prof_arg := false
 ## `-- --session`: a whole SESSION, not a rung. The real main scene, streamed, with `--n=` goblins in
 ## view and the player walking a small square, so chunk loading, meshing, lighting and the renderer
@@ -436,7 +436,7 @@ func _surface(cm: Node, around: Vector3) -> Vector3:
 
 
 ## One goblin, built the way `probes/probe_goblin_drawcalls.gd` builds one (which is the way
-## `scripts/goblin_spawn.gd` does): the entity body carrying goblin.gd in the two groups, and the
+## `scripts/goblin_spawn.gd` does): the entity body -- the native class -- in the two groups, and the
 ## Model child the model script draws with.
 func _spawn_goblin(parent: Node, at: Vector3, mesh: Mesh, model_script: Script) -> Node3D:
 	var body := Goblin.new()
@@ -653,7 +653,7 @@ func _measure(cm: Node, bodies: Array[Node3D], player: Node3D, scenario: String,
 ## body as the game runs it and a window with one set prices that one thing.
 ##
 ## `_physics_process` is REPEATED here, not wrapped: the position write is a line inside it, so
-## there is nothing to call around. That copy is the one cost of this instrument -- if `goblin.gd`'s
+## there is nothing to call around. That copy is the one cost of this instrument -- if the body's
 ## `_physics_process` grows a line, this arm measures an older body until the copy is updated. It is
 ## checked against the game by the baseline window (`baseline`), which must read the same as `sim`.
 ##
@@ -661,7 +661,7 @@ func _measure(cm: Node, bodies: Array[Node3D], player: Node3D, scenario: String,
 ## `_process` at the render rate -- because clearing only the physics one would measure nothing: the
 ## body's `_process` rewrites the same transform on almost every frame anyway.
 ##
-## Built as a subclass HERE rather than as switches inside `goblin.gd`: the arms cannot reach the
+## Built as a subclass HERE rather than as switches inside the body: the arms cannot reach the
 ## game, because nothing the player runs loads this script, and no gameplay file carries a
 ## benchmark's flag.
 func _wake_check(bodies: Array[Node3D], player: Node3D, origin: Vector3) -> void:
@@ -902,7 +902,7 @@ func _run_support() -> void:
 ## `-- --tiers`: the policy's own readings at two ranges, on the GAME's script. The player is moved
 ## to a set distance from a spawned crowd, the crowd is left idle long enough to park, and the
 ## physics and the asleep count are sampled over a window -- so the near reading is the glimpse tier
-## and the far one the frozen tier (`goblin.gd`'s `SLEEP_FREEZE_RADIUS`).
+## and the far one the frozen tier (`goblin_config.hpp`'s `SLEEP_FREEZE_RADIUS`).
 ## A wall clock around one physics tick's script callbacks. `TIME_PHYSICS_PROCESS` -- the F3 row --
 ## read 2090 us on a tick whose bodies' own clocks totalled 690 and whose world, with no goblins,
 ## reads 20; this times the same tick with a clock rather than a monitor. A node at the far negative
@@ -1639,7 +1639,7 @@ func _run_tiers() -> void:
 	quit(0)
 
 
-## The ladder's own body: a subclass of `goblin.gd` whose frame is the shipped one cut back to a
+## The ladder's own body: a subclass of the script whose frame is the shipped one cut back to a
 ## rung. Built here for the reason the switch arms are -- nothing the player runs loads this script,
 ## so no gameplay file carries a benchmark's flag -- and the top rung calls `_frame_body` rather than
 ## copying it, so the last row cannot drift from the game without the table saying so.

@@ -44,11 +44,13 @@ before/after can be re-checked with one command:**
 | `_steer` | 0.362 / 0.358 us | 0.110 / 0.115 us | 3.2x |
 | `_advance_ticks` | 3.526 / 3.616 us | 0.859 / 0.993 us | 3.8x |
 
-The 20 Hz layer was ~4.5 us of the ~10 us a body cost a physics frame (`probes/probe_goblin_swarm.gd`
-columns); the port cuts that layer to about a third on this machine (the permanent probe reads
-1.03-1.22 us against 3.53-3.62, and the table's 0.86-0.99 was taken in the same process as the
-script arm, which is the tighter comparison). No other layer was optimized: the frame step,
-the loop and the collision work are the script's, in the script's order.
+Step 4 of this port had nothing to optimize beyond that: the profile put the 20 Hz decision layer
+at ~4.5 us of the ~10 us a body cost a physics frame (`probes/probe_goblin_swarm.gd` columns), and
+the port replaced that layer wholesale -- the numbers below are the language change plus the direct
+calls, not a changed algorithm. `probes/probe_goblin_tick_cost.gd` reads the native pair at
+1.03-1.22 us against the script's 3.53-3.62 (the table's 0.86-0.99 was taken in the same process as
+the script arm, which is the tighter comparison), so it lands at about a third. No other layer was
+touched: the frame step, the loop and the collision work are the script's, in the script's order.
 
 ## What the review checked
 
@@ -66,9 +68,10 @@ something are the ones worth naming:
   script's names beside the port's spellings.
 - **Signals.** The script declares none (only `Node3D`'s own), so there is no emission site to
   compare; `probe_bindings` lists the seven inherited ones.
-- **Private fields.** All 105 script `var _...` names are still reachable by `get`/`set`, 54 as
-  `ADD_PROPERTY` rows and 51 through generated accessors (`goblin_state_fields.hpp`), because
-  probes drive the body by field (`_wet_target`, `_lip_frames`' absence included).
+- **Private fields.** All 105 script `var _...` names are still reachable by `get`/`set`: 59 as
+  `ADD_PROPERTY` rows (`GOBLIN_BIND_PROP`/`GOBLIN_BIND_PUBLIC`) and 52 through generated accessors
+  (`GOBLIN_BIND_STATE`, `goblin_state_fields.hpp`), because probes drive the body by field
+  (`_wet_target`, and `_lip_frames`' absence).
 - **Tick versus frame.** `_advance_ticks` is called with elapsed ticks and clamps like the
   script; `_frame_body` keeps the script's order (sim step, position write, tick drain, steer,
   render). The probe state lines show the same tick counts on the same world.
@@ -104,12 +107,14 @@ and each was run against the GDScript body in a throwaway copy to prove it:
 - `probe_goblin_water` fails "never left the pond" and the pond chase on the script body as well
   (it fails a staircase the port passes).
 - `probe_goblin_swarm.gd -- --wake` and `-- --support` park nothing in this headless world for
-  either body, so they time no wake; the six scenarios, `--tiers` and `--session` run.
+  either body, so they time no wake; the six scenarios, `--tiers` and `--session` run. That the
+  script parks nothing there too was checked during this work against a copy restored from git, so
+  it is a finding of that session rather than something the tree can re-run now.
 
-`probe_goblin.gd` prints "nothing within 10 blocks to stand on": the spawn tool finds no ground at
-its fixed spot in a cold headless world, so no body is placed and the rig checks inspect nothing.
-That is the probe's fixture, not this port; the rig code is untouched. `probe_goblin_drawcalls.gd`
-is windowed and is not expected to pass headless.
+`probe_goblin.gd` spawns its body and then finds an empty rig (`the rig has 0 of 6 parts`): the
+model script builds no parts in that headless entry, so the check inspects nothing. That is
+`goblin_model.gd`'s environment, not this port; the rig code is untouched.
+`probe_goblin_drawcalls.gd` is windowed and is not expected to pass headless.
 
 ## What a player would call broken
 

@@ -61,12 +61,12 @@ const SET_ENTITY_LIGHTS := &"set_entity_lights"
 ## the exact test still runs on the hand itself once it is read.
 const HAND_REACH := 2.0
 
-## Where a hand's item id and its drawn position are read: the FIELD `goblin.gd` publishes, the
+## Where a hand's item id and its drawn position are read: the FIELD the body publishes, the
 ## getter for a host that publishes only that, and the position method (the DRAWN item, which
 ## moves with the arm's swing).
 ## StringNames, not Strings: every one of these is passed to `get`, `has_method` or `call` a
 ## hundred times a frame (twice a body), and a String argument is converted to a StringName at each
-## of those borders -- the trap `SLEEP_CUTOFF_KEY` was for in `goblin.gd` (docs/mob-plan.md item 32).
+## of those borders -- the trap `SLEEP_CUTOFF_KEY` was for (docs/mob-plan.md item 32).
 const HAND_FIELD_MAIN := &"main_hand_item"
 const HAND_FIELD_OFF := &"offhand_item"
 const GETTER_MAIN := &"get_main_hand_item"
@@ -333,7 +333,7 @@ func _refresh_carriers() -> void:
 			_carrier_off.append(off_id)
 
 
-## One hand's item id, through the body's field or its getter: the field is what `goblin.gd`
+## One hand's item id, through the body's field or its getter: the field is what the body
 ## publishes, the getter is what a host without one answers, and 0 is a host with neither.
 func _hand_id(node: Node3D, field: StringName, getter: StringName) -> int:
 	var value: Variant = node.get(field)

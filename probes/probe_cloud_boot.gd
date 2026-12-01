@@ -1,10 +1,13 @@
 extends SceneTree
-## Where the cloud layer's boot time goes: one call per stage of `_ready`, timed.
+## Where the cloud layer's generation time goes: one call per helper stage, timed.
 ## The mask is 512x512 per layer, and `_cloud_values` only ever samples a 256x256
 ## tile (the 2x2 quadrants are identical), so the values/count/sort stages are
 ## also reported for the 256x256 tile they duplicate.
 ##
 ##   probes/probe_cloud_boot.gd
+##
+## The colour/normal hashes here are taken after `ArrayMesh` has compressed them
+## (`surface_get_arrays`); `probe_cloud_ready.gd` also hashes the pre-upload arrays.
 
 const SEED := 20261103
 const THRESHOLD := 0.58

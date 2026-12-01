@@ -258,10 +258,29 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   verts=3025404319 colors=2720201534 normals=2927097694 indices=175101349`). The end-to-end
   check is `probes/probe_cloud_ready.gd`: it runs all three seeds and hashes every layer's values,
   threshold, mask, greedy arrays and RGBA8 texture (all unchanged), then measures the real
-  three-layer `_ready` -> attach at 1,246-1,252 ms with the script and 117-138 ms native
+  three-layer `_ready` -> attach at 1,246-1,252 ms with the script (recorded before its deletion) and 117-138 ms native
   (9.0-10.7x). The frame body (tile snap, wind, day/night tint) measured 1.74 / 1.77 us
   min/median against 1.24-1.25 / 1.24-1.26 us native in the same 2,000-call x 5-round scene
   (`probes/probe_cloud_cost.gd`).
+
+  The file was chosen once the four named candidates were accounted for: the goblin, viewmodel
+  and dropped-items scripts are already native, and `scripts/player_model.gd` is blocked by
+  `scripts/goblin_model.gd` extending it and by both of its rig probes already failing. The cloud
+  layer was the largest remaining self-contained per-frame script (414 lines) and the only one
+  with a measured startup stall (1.25 s for all three layers); the 537-line hotbar is 5.43/5.61 us
+  a frame with no comparable startup work, and the menus run on idle screens.
+
+  The review compared the two side by side before optimizing: seed order is the base and then
+  +7919 per layer; the base threshold stays 0.58 and each upper threshold is the sorted index from
+  the base count and the 1/0.5/0.25 coverage, rounded through `round` to an int; every lattice
+  interpolation, threshold compare and tint blend stays in 64-bit double while the stored mask
+  values, `Vector3`, `Color` and greedy vertices stay 32-bit float; the frame body is one
+  `_process(delta)` with the same delta, and the hand-off happens at the top of `_process` exactly
+  where the script's `is_alive()` check was; early returns are kept (no Player leaves the tile
+  where it is, no ChunkManager or a disabled cycle reports sun elevation 1, empty materials skip
+  the tint, and a wrong-sized mask is rejected before indexing). The greedy cover and walls append
+  vertices, colours, normals and indices in the script's order, which is why the attached-surface
+  hashes match and not only the helper arrays.
 - **Emissive texture support**: Second `Texture2DArray` for per-face glow maps
 - **Soft curved AO**: Non-linear power-curve smoothing to eliminate diagonal triangulation seams
 - **Fog system**: 4 fog modes (Disabled, Edge, Linear, Exponential) with fog color matching sky

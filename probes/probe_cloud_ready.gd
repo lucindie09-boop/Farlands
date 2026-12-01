@@ -32,6 +32,17 @@ const EXPECTED := [
 		"texture": 291481029},
 ]
 
+# The same bytes after `ArrayMesh` compresses the colours and normals, plus the
+# material each layer is drawn with. Recorded from the script's attached nodes.
+const EXPECTED_ATTACHED := [
+	{"verts": 3025404319, "colors": 2720201534, "normals": 2927097694,
+		"indices": 175101349, "texture": 3859644173, "opacity": 0.82},
+	{"verts": 2004930639, "colors": 1820692135, "normals": 3331279889,
+		"indices": 241807519, "texture": 1032020664, "opacity": 0.41},
+	{"verts": 1362821572, "colors": 1233740903, "normals": 1908929206,
+		"indices": 2130590934, "texture": 291481029, "opacity": 0.205},
+]
+
 class SunStub:
 	extends Node
 	var day_night_cycle_enabled := true
@@ -119,6 +130,42 @@ func _frame_body() -> void:
 	print("PROBE cloud ready attach_ms=%.1f frames=%d attached=%d" % [
 		float(Time.get_ticks_usec() - started) / 1000.0, frames, attached])
 	_check(attached == 3, "attached %d of 3" % attached)
+	var nodes: Array = [layer]
+	for child in layer.get_children():
+		nodes.append(child)
+	for index in nodes.size():
+		var node := nodes[index] as MeshInstance3D
+		_check(node.mesh != null and node.mesh.get_surface_count() == 1,
+			"layer %d has no surface" % index)
+		if node.mesh == null or node.mesh.get_surface_count() == 0:
+			continue
+		var arrays := node.mesh.surface_get_arrays(0)
+		var material := node.material_override as ShaderMaterial
+		_check(material != null, "layer %d has no material" % index)
+		if material == null:
+			continue
+		var texture := material.get_shader_parameter("cloud_texture") as ImageTexture
+		_check(texture != null, "layer %d has no texture" % index)
+		var got := {
+			"verts": hash(arrays[Mesh.ARRAY_VERTEX]),
+			"colors": hash(arrays[Mesh.ARRAY_COLOR]),
+			"normals": hash(arrays[Mesh.ARRAY_NORMAL]),
+			"indices": hash(arrays[Mesh.ARRAY_INDEX]),
+			"texture": hash(texture.get_image().get_data()) if texture != null else 0,
+		}
+		for key in got:
+			_check(int(got[key]) == int(EXPECTED_ATTACHED[index][key]),
+				"attached %d %s %d != %d" % [index, key, got[key],
+					EXPECTED_ATTACHED[index][key]])
+		_check(absf(float(material.get_shader_parameter("cloud_span")) - 3072.0) < 0.001,
+			"layer %d span %s" % [index, material.get_shader_parameter("cloud_span")])
+		_check(absf(float(material.get_shader_parameter("opacity")) -
+			float(EXPECTED_ATTACHED[index]["opacity"])) < 0.0001,
+			"layer %d opacity %s" % [index, material.get_shader_parameter("opacity")])
+		_check(material.render_priority == 2 + index,
+			"layer %d priority %d" % [index, material.render_priority])
+		_check(node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+			"layer %d shadow %d" % [index, node.cast_shadow])
 	_check(layer.get_child_count() == 2, "upper layer count %d" % layer.get_child_count())
 	# Attaching takes a few frames, and `_process` has already been advancing the
 	# wind during them; only the height and the snapped z are fixed at this point.

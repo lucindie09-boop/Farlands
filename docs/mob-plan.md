@@ -34,8 +34,10 @@ that calls the engine's `MobBody` directly when it is one and duck-calls otherwi
 The route table that lived in `scripts/nav_routes.gd` moved with it (`NavRouteCache`, a static
 `poll`/`take` pair over function-local statics); the script is now a two-function delegate.
 
-**Measured, same world and same state, `_steer` and `_advance_ticks` called 4,000 times a round on
-one body, best of five rounds, the pair of arms interleaved twice:**
+**Measured on one body in one world and one state, 4,000 calls a round, best of five rounds, the
+GDScript and C++ arms interleaved twice before the script was deleted. `probes/probe_goblin_tick_cost.gd`
+runs the same measurement on the native body alone and prints the script's pair beside it, so the
+before/after can be re-checked with one command:**
 
 | call | the script | `Goblin` | |
 |---|---|---|---|
@@ -46,17 +48,63 @@ The 20 Hz layer was ~4.5 us of the ~10 us a body cost a physics frame (`probes/p
 columns); the port cuts that layer to about a quarter. No other layer was optimized: the frame step,
 the loop and the collision work are the script's, in the script's order.
 
-Parity is the existing probes: `probe_goblin_fight`, `probe_goblin_roam` (walked 5.68 blocks over
-226 frames, biggest step 0.087), `probe_goblin_flee`, `probe_goblin_loot` (all ten kills, their
-drops and torch counts), `probe_rise_giveup`, `probe_mob_attributes`, `probe_mob_push` and `probe_bindings` (60 methods)
-pass. Four probes fail on BOTH bodies in this tree, which is the probe being stale rather than the
-port: `probe_goblin_roam` still asks for a stroll its silenced idle never takes and a punch to drop
-a route the world no longer gives, `probe_swim_route` still reads `_lip_frames` (the field is
-`_lip_ticks`, so `int(null)` aborts it) and expects a lip to survive 89 frames against a 30-tick
-give-up, `probe_goblin_corner` never quits, and `probe_goblin_water` fails "never left the pond"
-and the pond chase on a saved world the script body fails too (it also fails a staircase the port
-passes). Each was run against the GDScript body in a throwaway copy (restored from git for the
-last), and each fails or hangs the same way there.
+## What the review checked
+
+The port was reviewed against the script before it was measured, and the checks that found
+something are the ones worth naming:
+
+- **The method surface.** All 129 functions of the script are present, folded into an inline
+  helper, or bound under the script's name; the names other `.gd` files and probes actually call
+  were listed from the tree (`call("_...")` across `probes/` and `scripts/`) and every one of them
+  answers: `_steer`, `_advance_ticks`, `_update_enemy`, `_update_gaze`, `_take_route`,
+  `_abandon_route`, `_give_up`, `_lip_clock`, `_rise_clock`, `_swim`, `_swim_along`, `_walk`,
+  `_stand_over`, `_standing_cell`, `_route_level_ok`, `_steps_down`, `_hop_ahead`,
+  `_set_look`, `_pick_walk_look`, `_take_hurt`, `_held_items`, `_sleep_awake_distance`,
+  `_set_asleep`. The last two were the only ones missed, found by this check and bound as the
+  script's names beside the port's spellings.
+- **Signals.** The script declares none (only `Node3D`'s own), so there is no emission site to
+  compare; `probe_bindings` lists the seven inherited ones.
+- **Private fields.** All 105 script `var _...` names are still reachable by `get`/`set`, 54 as
+  `ADD_PROPERTY` rows and 51 through generated accessors (`goblin_state_fields.hpp`), because
+  probes drive the body by field (`_wet_target`, `_lip_frames`' absence included).
+- **Tick versus frame.** `_advance_ticks` is called with elapsed ticks and clamps like the
+  script; `_frame_body` keeps the script's order (sim step, position write, tick drain, steer,
+  render). The probe state lines show the same tick counts on the same world.
+- **By-reference aliasing.** GDScript passes `Vector3` by value; a `const Vector3&` parameter that
+  outlives a mutation of its source is the one place that can differ. `loot_forget` took
+  `loot_target_` by reference and then cleared that member, so a pile it could not reach was
+  remembered at infinity and re-chosen forever; it takes the point by value now. `probe_goblin_loot_run`
+  found it and passes.
+- **Rounding and widths.** `floori`/`roundi`/`int(...)` sites became `goblin::floori`/`std::floor`
+  of a double; state is `double` as GDScript float is, and only the `MobBody`/`Vector3` boundary
+  narrows to `real_t` (float), which is the script's own boundary. `Vector3.INF` is real infinity
+  in both (the script's `INF` is `(inf, inf, inf)`), and the sentinels that are `1e30` in the
+  script stay `1e30` (`kInf`), so a probe comparing one to `INF` sees the same answer.
+- **Every early return.** `_update_enemy`'s order (dead target, anger/leash give-up, flee, reach
+  with slack, closing) and `_lip_clock` were compared line for line and match; the probe suite
+  pins the rest.
+
+## Parity, probe by probe
+
+`probe_goblin_fight`, `probe_goblin_roam` (walked 5.68 blocks over 226 frames, biggest step
+0.087), `probe_goblin_flee`, `probe_goblin_loot` (all ten kills, their drops and torch counts),
+`probe_goblin_loot_run`, `probe_rise_giveup`, `probe_mob_attributes`, `probe_mob_push` and
+`probe_bindings` (60 methods) pass. Five probes are stale on this world rather than ported wrong,
+and each was run against the GDScript body in a throwaway copy to prove it:
+
+- `probe_goblin_roam` still asks for a stroll its silenced idle never takes, and for a punch to
+  drop a route the world no longer gives; both fail on the script too, while its walk passes.
+- `probe_swim_route` still reads `_lip_frames` (the field is `_lip_ticks`, so `int(null)` aborts
+  it) and expects a lip to survive 89 frames against a 30-tick give-up. The script fails it too.
+- `probe_goblin_corner` never quits on either body.
+- `probe_goblin_water` fails "never left the pond" and the pond chase on the script body as well
+  (it fails a staircase the port passes).
+- `probe_goblin_swarm.gd -- --wake` and `-- --support` park nothing in this headless world for
+  either body, so they time no wake; the six scenarios, `--tiers` and `--session` run.
+
+`probe_goblin.gd`'s rig checks fail because the model's textures are not registered in that
+headless entry (`wood_top` warns and falls back), which is `goblin_model.gd`'s environment, not
+this port; the rig code is untouched.
 
 ## What a player would call broken
 

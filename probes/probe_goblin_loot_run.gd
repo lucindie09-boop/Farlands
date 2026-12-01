@@ -80,7 +80,8 @@ const PLAN_SCRIPT := """extends Node
 var jobs := 0
 var expansions := 0
 var max_ms := 0.0
-func request_path(_from: Vector3, _to: Vector3, want_expansions: int, want_ms: float) -> int:
+func request_path(_from: Vector3, _to: Vector3, want_expansions: int, want_ms: float,
+		_body_height: float) -> int:
 \tjobs += 1
 \texpansions = want_expansions
 \tmax_ms = want_ms

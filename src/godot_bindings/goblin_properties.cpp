@@ -119,6 +119,12 @@ void Goblin::_bind_methods() {
     ClassDB::bind_method(D_METHOD("_on_native_wake"), &Goblin::_on_native_wake);
     ClassDB::bind_method(D_METHOD("_take_hurt", "amount"), &Goblin::_take_hurt);
 
+    // The script's own names for the sleep hooks. Every GDScript function was callable by name, so
+    // `probe_goblin_swarm.gd` parks bodies through `_set_asleep` and reads `_sleep_awake_distance`;
+    // the port's un-prefixed spellings stay bound beside them for the C++ side's own calls.
+    ClassDB::bind_method(D_METHOD("_set_asleep", "on"), &Goblin::set_asleep);
+    ClassDB::bind_method(D_METHOD("_sleep_awake_distance"), &Goblin::sleep_awake_distance);
+
     // --- The script's fields, under the script's own names -------------------------------------
 #define GOBLIN_BIND_PROP(name, type)                                                     \
     ClassDB::bind_method(D_METHOD("set_prop_" #name, "value"), &Goblin::set_prop_##name); \

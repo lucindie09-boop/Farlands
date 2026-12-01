@@ -280,7 +280,7 @@ approximate.
 
 ## data/shaders.json
 
-Read by `shader_overlay.gd`, which builds one effect per entry, and by
+Read by the native `ShaderOverlay`, which builds one effect per entry, and by
 `settings_menu.gd`, which persists each param. The file declares both the kinds
 that exist and what the menu calls each one, so a new kind is a registry entry
 rather than a page of menu code.

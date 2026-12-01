@@ -512,7 +512,7 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   registry names each one (`id`, `name`, `enabled`) and its `params` — `key` (the uniform it
   drives, so the shader's uniforms, the JSON and the saved config keys all carry the same name),
   `label`, `type` (`float` or `bool`), `default` and, for a float, `min`/`max`/`step` plus an
-  optional `suffix`. `shader_overlay.gd` (`HUD/ShaderOverlay` in Main.tscn) brings each entry up
+  optional `suffix`. the native `ShaderOverlay` (`src/godot_bindings/shader_overlay*.cpp`, at `HUD/ShaderOverlay` in Main.tscn) brings each entry up
   according to its kind. A screen entry gets a full-screen `ColorRect` and a `ShaderMaterial` of
   its own, in registry order, so a later entry samples a frame that already holds the earlier
   ones. A world entry gets the registry's own material *resources*, loaded rather than
@@ -657,6 +657,19 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   the menu, that dragging a row reaches the uniform, that the frame really changes, and that the
   settings file and the `FS-` code round trip.
 
+The stack is a native node since the port: `ShaderOverlay` (`src/godot_bindings/shader_overlay.cpp`,
+`shader_overlay_layers.cpp` and `shader_overlay_process.cpp`), keeping the script's public API and
+the `HUD/ShaderOverlay` node -- `Main.tscn` carries `type="ShaderOverlay"`. Measured with
+`probes/probe_shader_overlay_cost.gd`, same scene and call count (2,000 calls x 5 rounds, headless,
+the real registry's 10 effects / 6 pass layers): the script's step was **8.53 us min / 8.65 us
+median** with the stack off and **11.71 / 11.75 us** with CRT, Phosphor and Camera Jitter on; the
+native node reads **1.52-1.53 / 1.53-1.56 us** off and **3.26-3.34 / 3.29-3.38 us** on across three
+runs, **5.6x** and **3.5x** on the min. `probes/probe_shader_overlay.gd` holds the registry, the six
+pass rects and their copies, the history pairs and their priming/swap, the material switches and
+the camera write/restore; `probes/probe_shader_overlay_pixels.gd` reads a fixed 320x180 card back
+through the `invert` pass and hashes the same bytes as the script did (off 3829449955, on
+1643565604).
+
 ### Phosphor Trail
 
 - **Phosphor Trail** (`assets/shaders/phosphor.gdshader`)
@@ -664,7 +677,7 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   passes drawn over the screenful and it is the first effect to need something the engine does
   not hand a shader at all: the frame before the one it draws into. A reading pass is given a
   copy of the screen taken where it sits, so the only frame it can look at is its own, and
-  `shader_overlay.gd` makes up the difference by keeping a viewport whose whole content is the
+  `ShaderOverlay` makes up the difference by keeping a viewport whose whole content is the
   main viewport's own texture — the screen as it stood one render ago — and handing it to any
   pass whose shader declares `previous_frame`; that name is the whole contract, and a pass
   declaring it is a function of two pictures instead of one. What the second picture holds is
@@ -789,7 +802,7 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   movement. The Horizon Curve's own bound needed the same bookkeeping, and the test written for
   it asked the margin to be a growth: it is a magnitude now (sideways, and taller), both
   components are zero exactly when the box is the mesh's own, and the skip fires.
-  `shader_overlay.gd` is what tells the engine as well as the material — the same switch and the
+  `ShaderOverlay` is what tells the engine as well as the material — the same switch and the
   same knobs, one set per effect, named after the effect's id (`set_world_bend`,
   `set_world_horizon`) and listed in the overlay rather than in the registry, because the
   registry is what the menu offers and the water's ripple is a knob the menu offers and the
@@ -945,8 +958,8 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   average anyway, and grain over an average is not this grain. The water
   passes its *flowed* coordinate, so a flowing surface carries its grain along with its texture,
   and both materials share the one field, so a shoreline is one grain and not two. It drives its
-  materials exactly as the vertex effects do — `_build_material_effect` in `shader_overlay.gd`
-  builds both kinds, `materials` + `enable_key` and no layer — and that is the whole of what the
+  materials exactly as the vertex effects do — `build_material_effect` in
+  `src/godot_bindings/shader_overlay_layers.cpp` builds both kinds, `materials` + `enable_key` and no layer — and that is the whole of what the
   `texture` kind is: the same wiring around a subject that is neither a frame nor a vertex. What
   it does not reach is the held item's own mesh and the inventory's block icons, which read a
   block's texture directly rather than through the world's materials: this is the world's grain,

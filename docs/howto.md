@@ -134,7 +134,7 @@ the main subject and add `_<topic>` peers, with shared fixtures in
 2. Add an entry to `data/shaders.json` with `id`, `name`, `kind`, `shader` and
    `params`. The menu builds its page from the registry, so no menu code changes.
 3. If the effect needs the previous frame, declare a `previous_frame` uniform —
-   that name is the contract and `shader_overlay.gd` builds the history for you.
+   that name is the contract and the overlay builds the history for you.
 4. If it must sample the screen at its own place in the stack, it needs its own
    `BackBufferCopy`; the overlay does that for screen and world passes, and a
    pass without one reads a frame that is missing the passes under it.

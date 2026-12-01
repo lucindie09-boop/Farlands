@@ -113,14 +113,22 @@ func check_registry() -> void:
 	var passes: Array = []
 	var vertices: Array = []
 	var materials: Array = []
+	var cameras: Array = []
 	for definition in definitions:
 		var kind := String(definition.get("kind", "screen"))
 		if kind == "vertex" or kind == "texture":
 			materials.append(definition)
+		elif kind == "camera":
+			# A camera effect is not a picture: it has no rect, no shader and no
+			# material, and it moves the eye itself. Counting it as a pass is how
+			# this check spent a revision expecting seven rects for six.
+			cameras.append(definition)
 		else:
 			passes.append(definition)
 		if kind == "vertex":
 			vertices.append(definition)
+	if cameras.size() > 1:
+		_fail("%d camera effect(s); the driver knows camera_jitter only" % cameras.size())
 
 	var layers: Array = []
 	for child in overlay.get_children():
@@ -193,8 +201,8 @@ func check_menu() -> void:
 	await process_frame
 
 	var pages: Dictionary = menu.get("_pages")
-	if not pages.has("shaders"):
-		_fail("the menu has no shaders page")
+	if not pages.has("pause"):
+		_fail("the menu has no pause page")
 		return
 	var pause: Control = pages["pause"]
 	var labels := _button_texts(pause)
@@ -203,8 +211,13 @@ func check_menu() -> void:
 	else:
 		print("probe: pause buttons %s" % [labels])
 
+	# The pages are built on demand: opening the pause page does not build the
+	# Shaders page under it, so it is opened before its existence is checked.
 	menu.call("_show_page", "shaders")
 	await process_frame
+	if not pages.has("shaders"):
+		_fail("the menu has no shaders page")
+		return
 	if String(menu.get("_current_page")) != "shaders":
 		_fail("the shaders page did not open")
 

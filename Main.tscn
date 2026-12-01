@@ -17,7 +17,6 @@
 [ext_resource type="Script" uid="uid://cs38nfukfohid" path="res://scripts/player_model.gd" id="15_playerskin"]
 [ext_resource type="Script" uid="uid://ceyf2rk1ue46s" path="res://scripts/block_break_overlay.gd" id="16_breakoverlay"]
 [ext_resource type="Script" uid="uid://c0wgpq0dxpukx" path="res://scripts/wand.gd" id="19_wand"]
-[ext_resource type="Script" uid="uid://dwlgd33ksdgxq" path="res://scripts/shader_overlay.gd" id="20_shaders"]
 [ext_resource type="Script" uid="uid://crc4bnynbq6yk" path="res://scripts/airbar.gd" id="22_airbar"]
 [ext_resource type="Script" uid="uid://s02lq0mwsy4m" path="res://scripts/block_break_particles.gd" id="23_breakchips"]
 [ext_resource type="Script" uid="uid://bkh0fnhk5jxms" path="res://scripts/hurt_overlay.gd" id="24_hurtoverlay"]
@@ -148,7 +147,7 @@ script = ExtResource("7_chat")
 [node name="Wand" type="Node" parent="HUD" unique_id=135246795]
 script = ExtResource("19_wand")
 
-[node name="ShaderOverlay" type="Control" parent="HUD" unique_id=135246797]
+[node name="ShaderOverlay" type="ShaderOverlay" parent="HUD" unique_id=135246797]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -156,7 +155,6 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-script = ExtResource("20_shaders")
 
 [node name="SettingsMenu" type="Control" parent="HUD" unique_id=135246791]
 layout_mode = 3

@@ -23,7 +23,7 @@ extends Node
 ## spawned later has its own count — two groups with different numbers would each think they were
 ## first and solve the crowd twice on the same tick.
 
-## The sim's own body box, the same one `goblin.gd` moves and `Bodies` tests.
+## The sim's own body box, the same one the goblin body moves and `Bodies` tests.
 const BODY := Vector3(0.6, 1.8, 0.6)
 
 ## How often the whole crowd is solved, in seconds. It is the bodies' own tick period: the reference
@@ -47,7 +47,7 @@ const WAKE_SLOTS_PER_FRAME := 8
 ## How many bodies of a crowd may stay AWAKE at once. Beyond it the policy parks the idle ones ranked
 ## furthest from the player, so a big crowd costs by BUDGET rather than by radius: one goblin forty
 ## blocks away keeps strolling, and the seventieth does not get to stand awake at the player's
-## shoulder just because he is inside the line. `goblin.gd`'s `SLEEP_RADIUS` is still the far line --
+## shoulder just because he is inside the line. `goblin_config.hpp`'s `SLEEP_RADIUS` is still the far line --
 ## a body beyond it parks whenever it is idle, budget or no budget -- so this only ever moves the
 ## line CLOSER, and a crowd smaller than the budget behaves exactly as it did before.
 const SLEEP_BUDGET := 24
@@ -92,7 +92,7 @@ var push_solves := 0
 ## (probes/zz_temp_classdb.gd, now deleted), so about 11 us a tick here.
 var _push_native := false
 ## Whether the crowd runs the sleep policy natively (`MobSleep`, over src/engine/sleep_policy.cpp)
-## instead of each body running its own copy of it in `goblin.gd`. One call a physics frame for the
+## instead of each body running its own copy of it. One call a physics frame for the
 ## whole crowd, from this node's own `_physics_process` -- which is already before every body -- and
 ## a park is `set_physics_process(false)` on the body's node, so a parked body costs nothing in
 ## script at all. The old path is kept while the two are compared (`MobSleep` off is the game as it
@@ -140,7 +140,7 @@ var _profile_hold_sum := 0
 var _profile_drain_sum := 0
 
 
-## What one body's frame cost, in microseconds of wall clock (`goblin.gd`'s `_physics_process`), and
+## What one body's frame cost, in microseconds of wall clock (the body's `_physics_process`, `goblin_frame.cpp`), and
 ## how much of it was the tick layer, the steering and the step.
 func note_profile(usec: int, tick_us: int = 0, push_us: int = 0, steer_us: int = 0, step_us: int = 0,
 		poll_us: int = 0, hold_us: int = 0, drain_us: int = 0) -> void:
@@ -181,7 +181,7 @@ var _wake_used := 0
 ## The shared per-tick poll, in `push_tick`'s own shape: the first body to reach a physics frame
 ## resolves what the whole crowd can share ONCE -- the player, the player's eye point and the
 ## dropped-items node -- and every other body that frame reads it. What it replaces is per BODY per
-## tick: `goblin.gd`'s `_player()` (`current_scene.get_node_or_null("Player")`) in its gaze, and
+## tick: the body's own `_player()` (`goblin.cpp`, `current_scene.get_node_or_null("Player")`) in its gaze, and
 ## `_dropped_items()` (`/root/Main/DroppedItems`, four times a second through `_start_loot`).
 ## Measured on `probes/probe_goblin_swarm.gd`'s `shared poll` arm at 100 and 189 bodies: 6-9% of
 ## the physics frame, ~1-2 us a body, and nothing a player can see -- each body still measures the
@@ -222,7 +222,7 @@ func _physics_process(delta: float) -> void:
 		_run_native_sleep(delta)
 
 
-## The sleep policy's numbers, handed in once by `goblin.gd`, which owns them.
+## The sleep policy's numbers, handed in once by the body, which owns them.
 func configure_sleep(knobs: Dictionary) -> void:
 	if _sleep_policy == null:
 		return

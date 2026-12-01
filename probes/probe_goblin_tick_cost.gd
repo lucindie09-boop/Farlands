@@ -1,7 +1,7 @@
 extends SceneTree
 ## What one body's two hottest calls cost, in microseconds, on a real world.
 ##
-## The number this exists for is the port's: `scripts/goblin.gd`'s `_steer` and `_advance_ticks`
+## The number this exists for is the port's: the GDScript body's `_steer` and `_advance_ticks`
 ## were 0.36 and 3.5 us on the same body in the same state, and the native class answers 0.11 and
 ## 0.9 us. The GDScript arm cannot be run any more (the script is gone), so this probe prints the
 ## NATIVE numbers and the header keeps the script's measured pair: a future change that makes

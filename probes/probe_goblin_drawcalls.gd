@@ -132,7 +132,7 @@ func _surface(cm: Node, around: Vector3) -> Vector3:
 
 
 ## One goblin, built the way scripts/goblin_spawn.gd builds one: the entity body carrying
-## goblin.gd in the two groups, and the Model child the player's own body script draws with.
+## the native body in the two groups, and the Model child the player's own body script draws with.
 ## The spawn TOOL is not used -- it aims a ray and rolls dice -- but nothing here invents a
 ## shape the game does not have.
 func _spawn_goblin(parent: Node, at: Vector3, mesh: Mesh, model_script: Script) -> Node3D:

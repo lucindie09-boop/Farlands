@@ -15,7 +15,7 @@ extends "res://scripts/player_model.gd"
 ##     `ear`, `chin`, `nose`, `nose` -- the ears, chin and nose are the head's). A
 ##     surface cannot be turned on its own, so the boxes are split back into the
 ##     parts, and each part is hung from its own joint (_build_rig).
-##   - the head: it is the goblin's own. `goblin.gd` turns the whole model to look
+##   - the head: it is the goblin's own. `goblin.cpp` turns the whole model to look
 ##     about, so there is nothing for a head to track (see _track_head_look).
 ##
 ## Everything else -- the walk's fade, the idle that is never re-entered, the lit
@@ -143,7 +143,7 @@ var _head_accum := 0.0
 
 
 ## A world point the head should look at (a random point around the goblin while it
-## stands, the way it is walking while it walks). `goblin.gd` is the only caller.
+## stands, the way it is walking while it walks). `goblin.cpp` is the only caller.
 func look_at_point(point: Vector3) -> void:
 	_look_point = point
 	_has_look = true
@@ -194,7 +194,7 @@ func _sync_main_hand() -> void:
 ## What a hand is read off the body, resolved ONCE per host.
 ##
 ## `has_method` + `call` per hand per frame is four name lookups and four dispatches a frame for
-## two ints that are FIELDS of the body's own script (`goblin.gd`'s `offhand_item` /
+## two ints that are FIELDS of the body (`offhand_item` /
 ## `main_hand_item`) -- six hundred of them a frame at a hundred bodies, every frame, whether the
 ## hand changed or not. The field is read directly; a host that publishes only the getter (a
 ## probe's stub) is still answered, which is what the getters are for.
@@ -278,7 +278,7 @@ func _skin_albedo() -> Texture2D:
 ## The parent's head look is the PLAYER's: with no controller in the ancestor chain it
 ## falls back to the scene's Player node, which would turn every goblin's face toward
 ## wherever the player is looking. A goblin's head instead turns to the point its own
-## look-around picked (`goblin.gd`'s LOOK_CHANCE, and the way it is walking when it is),
+## look-around picked (`goblin_config.hpp`'s LOOK_CHANCE, and the way it is walking when it is),
 ## while its body only ever faces where it walks -- which is the difference between a mob
 ## looking at something and a mob spinning on the spot.
 func _track_head_look() -> void:

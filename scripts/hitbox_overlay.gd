@@ -9,7 +9,7 @@ extends Node
 ##    `STANDING_SIZE` 0.6 x 1.8 x 0.6 and `SNEAKING_SIZE` 0.6 x 1.5 x 0.6
 ##    (`src/engine/player_controller.cpp`), mirrored here as constants for the body that has no
 ##    size of its own. A mob is not a player's height -- a goblin's box is 1.4375, from its
-##    `data/mobs.json` "height" through `goblin.gd::body_size()` -- so a body that reports its box
+##    `data/mobs.json` "height" through `goblin.cpp::body_size()` -- so a body that reports its box
 ##    is drawn with that, and the constants are only the fallback. That box is what decides
 ##    whether a punch reaches, whether a goblin walks up a step and whether two bodies shove each
 ##    other; a box fitted to the drawn model would answer a different question, and one fitted to

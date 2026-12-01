@@ -87,7 +87,7 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (177 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (180 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -578,6 +578,15 @@ Full notes: [docs/testing.md](docs/testing.md).
   same scene and call count (`probes/probe_viewmodel_cost.gd`). The node, its `swung` signal,
   exports, methods and the probe-read members are unchanged; `Main.tscn` carries
   `type="Viewmodel"`
+- **Shader-effect overlay native**: the 745-line GDScript overlay (now deleted) ran every frame
+  in the HUD whether any effect was on or not; its step measured **8.53 us min / 8.65 us median**
+  with the stack off and **11.71 / 11.75 us** with CRT, Phosphor and Camera Jitter on. The native
+  `ShaderOverlay` reads **1.52-1.53 / 1.53-1.56 us** off and **3.26-3.34 / 3.29-3.38 us** on in
+  three runs (**5.6x** and **3.5x** on the min), same scene and call count
+  (`probes/probe_shader_overlay_cost.gd`); the API, the `HUD/ShaderOverlay` node and the six
+  pass layers are unchanged, `Main.tscn` carries `type="ShaderOverlay"`. `probe_shader_overlay.gd`
+  holds the registry and every layer kind, and `probe_shader_overlay_pixels.gd` hashes a fixed
+  320x180 card through the `invert` pass (same bytes as the script: off 3829449955, on 1643565604)
 - **Mesh queue optimization**: O(1) mesh-queue removes, bounded lock_keys instead of whole-map
   locks
 - **Off-screen meshing starvation fix**: the dirty mesh queue was one heap ordered

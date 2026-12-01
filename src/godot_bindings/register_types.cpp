@@ -16,6 +16,7 @@
 #include "godot_bindings/mobs.hpp"
 #include "godot_bindings/nav_route_cache.hpp"
 #include "godot_bindings/player_controller.hpp"
+#include "godot_bindings/shader_overlay.hpp"
 #include "godot_bindings/skin_pixels.hpp"
 #include "godot_bindings/viewmodel_meshes.hpp"
 #include "godot_bindings/viewmodel_pose.hpp"
@@ -67,6 +68,7 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::Goblin>();
     ClassDB::register_class<::DroppedItems>();
     ClassDB::register_class<::Viewmodel>();
+    ClassDB::register_class<::ShaderOverlay>();
     ClassDB::register_class<::NavRouteCache>();
     ClassDB::register_class<::MobSleep>();
 }

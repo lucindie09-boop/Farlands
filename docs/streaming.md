@@ -731,7 +731,9 @@ it — are in [lod-modes.md](lod-modes.md).
   moves by more than the effect being looked for. Timing the bodies directly (`SCRIPT_COST=1`, 500
   `_process` calls per node) settles it: **78.6 us** total over 18 nodes - viewmodel **20.5 us**,
   crafting_table_menu 14.0, inventory 13.8, shader_overlay 9.5, hotbar 5.6, the other thirteen
-  below 3. Single fills agree: shader_overlay off 7.43/7.02 s, viewmodel off 7.08/7.32, all twenty
+  below 3. Single fills agree: shader_overlay off 7.43/7.02 s (the GDScript overlay this benchmark
+  predates is now native; its own step measures 1.53 against 8.53 us, see
+  [rendering-notes.md](rendering-notes.md)), viewmodel off 7.08/7.32, all twenty
   off 6.54/6.78, all on 7.52-8.40 - the one-script runs do not reproduce the all-off wall, so no
   script is the drain frames' millisecond item. With the render loop off (`NO_RENDER=1`) the same
   drain frame falls from **5.75/5.62 ms to 1.53/3.89**, and to **1.26/0.85** with the scripts off

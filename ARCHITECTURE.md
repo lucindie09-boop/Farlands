@@ -999,7 +999,7 @@ The following code remains in the codebase but is disabled or unused:
 - HUD: chat, hotbar, healthbar, airbar, death screen, inventory, crafting, the F3 debug
   screen and the settings menu - one file per screen, with the settings layout driven by
   a size table rather than raw pixels.
-- `shader_overlay.gd` is the effect stack: kinds, parameters and ordering all come
+- `ShaderOverlay` (`src/godot_bindings/shader_overlay*.cpp`) is the effect stack: kinds, parameters and ordering all come
   from `data/shaders.json`, so a new effect is an entry rather than menu code.
 - The model and preview scripts (Skin Maker, Block Maker, `player.glb`, the viewmodel)
   and the headless baking tools.
@@ -1217,7 +1217,7 @@ Every file, with what it owns: [docs/ui.md](docs/ui.md).
   region, and on a standard attribute placed after a decl-specifier. Both compile on MSVC and
   are fatal on GCC/clang, which is exactly why the tree is compiled by something other than MSVC
   before it is accepted
-- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (177 files)
+- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (180 files)
   with `bugprone-*`, `concurrency-*` and `performance-*` minus the four documented exceptions
   (`.github/workflows/build.yml`: `bugprone-easily-swappable-parameters`,
   `bugprone-narrowing-conversions`, `clang-analyzer-optin.core.EnumCastOutOfRange`,

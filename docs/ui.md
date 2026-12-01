@@ -329,7 +329,7 @@ being resampled by a different fraction at each scale.
 
 ## The shader-effect overlay
 
-- `shader_overlay.gd` — The shader-effect stack, in the kinds `data/shaders.json` declares — and
+- **`ShaderOverlay`** (`src/godot_bindings/shader_overlay*.cpp`) — The shader-effect stack, in the kinds `data/shaders.json` declares — and
   it declares both the kinds there are and what the menu calls each one, so a third kind is an
   entry in that list and a shader rather than a page of menu code. A **screen** entry gets a
   full-screen `ColorRect` and a `ShaderMaterial` of its own, in registry order, hidden while its
@@ -395,7 +395,7 @@ being resampled by a different fraction at each scale.
   registry's
   fifth entry and the other *screen* pass, and the first effect to need the frame before the one
   it draws into — which no shader can get for itself, since the engine's screen copy is of the
-  frame *being drawn*. `shader_overlay.gd` keeps a viewport whose whole content is the main
+  frame *being drawn*. `ShaderOverlay` keeps a viewport whose whole content is the main
   viewport's own texture, the screen one render ago, and sets it on any pass whose shader
   declares `previous_frame`: the name is the contract, one viewport per pass, stopped with its
   effect, and the frame it holds is the *screen* the last frame ended with rather than the world
@@ -424,14 +424,14 @@ being resampled by a different fraction at each scale.
   as any other screen pass does. The registry's eighth entry, **Camera Jitter**, is the first of
   the `camera` kind and the first effect that is not a picture at all — it moves the camera,
   which no shader can do, since a shader is handed a frame after the eye has seen it and moving
-  the picture after the fact is not moving the eye. So `shader_overlay.gd` builds it with no
-  rect, no shader and no materials (`_build_camera_effect`), and runs it in `_process`
-  (`_process_camera_effect`, the motion read out of `_camera_jitter_motion`): a held pair of
+  the picture after the fact is not moving the eye. So `ShaderOverlay` builds it with no
+  rect, no shader and no materials (the camera builder), and runs it in its frame body
+  (the camera driver, the motion read out of the jitter function): a held pair of
   −1..1 rolls re-rolled at `camera_jitter_rate` hz and scaled by `camera_jitter_strength` metres
   — a rattle, eased in over a couple of frames rather than per-frame noise. It writes additively
   onto the current `Camera3D`'s `h_offset`/`v_offset`, which displace the eye without touching
   where it looks, and takes only its own share back off before the next write
-  (`_camera_restore`), so mouse look, head-bob and the frustum are untouched and a switched-off
+  (the restore), so mouse look, head-bob and the frustum are untouched and a switched-off
   — or zero-strength — effect leaves the camera exactly as it found it. The driver is built for
   more camera effects than the one it has: the next one is a motion function and a registry
   entry. `assets/shaders/anime.gdshader` is that registry's one *world* effect so far — the
@@ -493,7 +493,7 @@ being resampled by a different fraction at each scale.
   idea with one term — the drop at the box's far corner, applied to the bottom of the box and
   nothing else — and the two effects' boxes are applied one after the other rather than merged,
   which is exact because each moves a point by an amount that is a function of where the point
-  really is. `shader_overlay.gd` is what tells the engine as well as the material — one method
+  really is. `ShaderOverlay` is what tells the engine as well as the material — one method
   per effect, named after the effect's id, with the knobs each one needs listed in the overlay
   rather than in the registry — and it finds the engine by walking outwards for the first node
   that can take *every* vertex effect the registry declares rather than by a path, because the

@@ -1,6 +1,7 @@
 #ifndef FARLANDS_GODOT_BINDINGS_GOBLIN_CONFIG_HPP
 #define FARLANDS_GODOT_BINDINGS_GOBLIN_CONFIG_HPP
 
+#include <limits>
 #include <string>
 
 // The goblin body's numbers, in one place.
@@ -174,7 +175,10 @@ inline constexpr const char* kTraceNodeName = "NavTrace";
 inline constexpr const char* kTraceNodePath = "/root/NavTrace";
 
 // A value no cell can have: GDScript's `Vector3.INF`, used as "no target".
-inline constexpr double kInf = 1e30;
+// The script wrote `INF`, and GDScript's INF is IEEE infinity, not a large number: a probe that
+// reads `_closest` back compares it to `INF`, and a value of 1e30 answered a different question.
+// `std::numeric_limits<double>::infinity()` is the same value the script held.
+inline constexpr double kInf = std::numeric_limits<double>::infinity();
 
 } // namespace goblin_cfg
 

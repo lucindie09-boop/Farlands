@@ -11,6 +11,7 @@
 #include <godot_cpp/variant/vector3.hpp>
 
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "godot_bindings/chunk_manager.hpp"
@@ -288,7 +289,7 @@ private:
     int32_t job_tick_ = 0;
     std::vector<godot::Vector3> route_;
     int32_t next_ = 0;
-    double closest_ = 1e30;
+    double closest_ = std::numeric_limits<double>::infinity();
     int32_t stuck_ticks_ = 0;
     godot::Vector3 goal_;
     godot::Vector3 planned_goal_;
@@ -298,7 +299,7 @@ private:
     int32_t blocked_ticks_ = 0;
     int32_t lip_ticks_ = 0;
     godot::Vector3 rise_head_;
-    double rise_gap_ = 1e30;
+    double rise_gap_ = std::numeric_limits<double>::infinity();
     int32_t rise_ticks_ = 0;
     godot::Vector3 refused_head_;
     int32_t refused_until_ = 0;

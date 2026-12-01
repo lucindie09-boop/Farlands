@@ -258,17 +258,19 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   verts=3025404319 colors=2720201534 normals=2927097694 indices=175101349`). The end-to-end
   check is `probes/probe_cloud_ready.gd`: it runs all three seeds and hashes every layer's values,
   threshold, mask, greedy arrays and RGBA8 texture (all unchanged), then measures the real
-  three-layer `_ready` -> attach at 1,246-1,252 ms with the script (recorded before its deletion) and 117-138 ms native
-  (9.0-10.7x). The frame body (tile snap, wind, day/night tint) measured 1.74 / 1.77 us
+  three-layer `_ready` -> attach at 1,246-1,252 ms with the script (recorded before its deletion) and 135.4-135.9 ms native
+  (9.2x). The frame body (tile snap, wind, day/night tint) measured 1.74 / 1.77 us
   min/median against 1.24-1.25 / 1.24-1.26 us native in the same 2,000-call x 5-round scene
-  (`probes/probe_cloud_cost.gd`).
+  (`probes/probe_cloud_cost.gd`). `probes/probe_cloud_shot.gd` closes the visual half: a fixed
+  640x360 camera over the attached node hashes the frame at **3581239315** for both the script and
+  the native node.
 
   The file was chosen once the four named candidates were accounted for: the goblin, viewmodel
   and dropped-items scripts are already native, and `scripts/player_model.gd` is blocked by
   `scripts/goblin_model.gd` extending it and by both of its rig probes already failing. The cloud
-  layer was the largest remaining self-contained per-frame script (414 lines) and the only one
-  with a measured startup stall (1.25 s for all three layers); the 537-line hotbar is 5.43/5.61 us
-  a frame with no comparable startup work, and the menus run on idle screens.
+  layer was the remaining per-frame script with a measured startup stall (1.25 s for all three
+  layers); the 537-line hotbar is 5.43/5.61 us a frame with no comparable startup work, and the
+  menus run on idle screens.
 
   The review compared the two side by side before optimizing: seed order is the base and then
   +7919 per layer; the base threshold stays 0.58 and each upper threshold is the sorted index from

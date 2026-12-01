@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, shadows_disabled, fog_disabled;
 
-// The cloud mask is generated at runtime by scripts/cloud_layer.gd. Keeping the
+// The cloud mask is generated at runtime by the native CloudLayer. Keeping the
 // sampler nearest is what makes the cloud edges read as Minecraft-style cells
 // instead of a soft alpha blur.
 uniform sampler2D cloud_texture : filter_nearest, repeat_enable;

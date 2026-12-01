@@ -35,6 +35,11 @@ how it is wired into the game and to the tests.
   for the raycast and the outline but deliberately no `Solid` property, so `stops_bodies()` is
   asked before the shape is — classifying by shape alone made a 0.625-high surface the planner
   climbed at, and a wall goblins routed around in a cell the collider walks them through.
+  `tests/test_chunk_nav_source.cpp` walks every entry of `data/block_definitions.json` (175 of
+  them, read with the engine-free JSON reader, since a unit test has no `FileAccess`) and fails
+  if the two sides answer a block differently: a block that stops no body must classify as air
+  whatever it draws, one that does must have geometry, and a liquid is enterable exactly when it
+  is water.
   `chunk_nav_source.hpp` reads the live `ChunkMap` two ways: `sample()` is one locked accessor
   call per cell (residency is answered from under that same lock, so a cell never costs two),
   while `read_column()` reads a whole column range under a single `lock_keys` and releases it
@@ -90,7 +95,12 @@ how it is wired into the game and to the tests.
 - **Water is traversable; a liquid with no body in it never is**: a column whose feet stand in
   lava or acid has no route through it, and `is_usable` refuses it whatever the numbers say — a
   cost is not a wall, and the old +0.6 surcharge was read as "wade anyway", so a goblin walked
-  into lava. Water is the other case, because a body floats in it and swims out: `Cell::wade`
+  into lava. **Generated ocean water is water too**: `surface_water` is what worldgen writes for
+  every sea cell and it deliberately carries no fluid state (only poured water ticks), so its id
+  is named beside the kind — the same exception `mesh_fluid::family_of` makes. Without it every
+  ocean column was lava to the planner, while the collider and the swimmer treated it as water,
+  and no goblin ever crossed a shore. Water is the other case, because a body floats in it and
+  swims out: `Cell::wade`
   (set by `classify_block` from the block's own `fluid_kind`, the one place the two liquids can
   still be told apart) makes a wet column a legal step at `NavCosts::liquid`, a surcharge and
   not a wall. **A wadeable column's surface is the liquid's own TOP**, the level a swimmer rides

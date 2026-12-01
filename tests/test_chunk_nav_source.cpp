@@ -16,7 +16,11 @@
 #include "core/block_types.hpp"
 #include "pathfinding/chunk_nav_source.hpp"
 #include "pathfinding/pathfinder.hpp"
+#include "schematic/minimal_json.hpp"
 
+#include <fstream>
+#include <sstream>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -50,6 +54,52 @@ BlockID register_nav_post(bool solid) {
     post.full_cube_ = false;
     post.greedy_mergeable = false;
     return reg.register_block(post);
+}
+
+// The definitions and the shared shapes, read the way the tools read them. A unit
+// test has no engine to open a godot::FileAccess with, so the real files are parsed
+// with the same engine-free reader data/minecraft_blocks.json uses.
+std::string read_data_file(const char* path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+
+BlockProperty property_bit(const std::string& flag) {
+    if (flag == "Solid") return BlockProperty::Solid;
+    if (flag == "Transparent") return BlockProperty::Transparent;
+    if (flag == "Opaque") return BlockProperty::Opaque;
+    if (flag == "Liquid") return BlockProperty::Liquid;
+    if (flag == "RenderAllFaces") return BlockProperty::RenderAllFaces;
+    if (flag == "NoOcclusion") return BlockProperty::NoOcclusion;
+    if (flag == "Emissive") return BlockProperty::Emissive;
+    return BlockProperty::None;
+}
+
+// `slab/bottom` names one variant of the shared `slab` family, while `torch` is a
+// whole family that is its own variant. Both spellings are a lookup here.
+const schematic::JsonValue* shape_variant(const schematic::JsonValue& shapes,
+                                          const std::string& name) {
+    const size_t slash = name.find('/');
+    const schematic::JsonValue* family = shapes.member(name.substr(0, slash));
+    if (family == nullptr || slash == std::string::npos) return family;
+    return family->member(name.substr(slash + 1));
+}
+
+std::vector<BlockAABB> boxes_from(const schematic::JsonValue* list) {
+    std::vector<BlockAABB> boxes;
+    if (list == nullptr || !list->is_array()) return boxes;
+    for (const schematic::JsonValue& item : list->items()) {
+        if (!item.is_array() || item.items().size() != 6u) continue;
+        BlockAABB box{};
+        for (int axis = 0; axis < 3; ++axis) {
+            box.min[axis] = static_cast<float>(item.items()[axis].as_number());
+            box.max[axis] = static_cast<float>(item.items()[axis + 3].as_number());
+        }
+        boxes.push_back(box);
+    }
+    return boxes;
 }
 
 } // namespace
@@ -284,4 +334,94 @@ TEST_CASE("A block that stops no body is air to the planner, whatever it draws")
     nav::ChunkMapNavSource src(cm);
     CHECK(src.sample(3, 1, 3).cls == nav::CellClass::Air);
     CHECK(src.sample(3, 0, 3).blocks_body());
+}
+
+TEST_CASE("Every block in the definitions agrees with the collider about stopping a body") {
+    schematic::JsonValue definitions;
+    schematic::JsonValue shapes;
+    std::string error;
+    CHECK_MESSAGE(schematic::parse_json(read_data_file("data/block_definitions.json"),
+                                        definitions, &error), error);
+    CHECK_MESSAGE(schematic::parse_json(read_data_file("data/block_shapes.json"), shapes,
+                                        &error), error);
+
+    // The file is a bare array (the loader parses one too); a `blocks` key is
+    // accepted as well so an object wrapper would not silently walk nothing.
+    const schematic::JsonValue* blocks = definitions.is_array()
+                                             ? &definitions
+                                             : definitions.member("blocks");
+    CHECK(blocks != nullptr);
+    if (blocks == nullptr || !blocks->is_array()) return;
+
+    // The definitions ARE the save format's ids: an entry's index is the id the
+    // engine's registry gives that block, which is what makes the generated
+    // ocean's water the same id here as in a running game.
+    int walked = 0;
+    for (const schematic::JsonValue& entry : blocks->items()) {
+        BlockType block{};
+        block.id = static_cast<BlockID>(walked);
+        ++walked;
+
+        const schematic::JsonValue* name_node = entry.member("name");
+        if (name_node == nullptr) continue;  // a `_comment` entry
+        const std::string& name = name_node->as_string();
+        block.name = name.c_str();
+
+        if (const schematic::JsonValue* props = entry.member("properties"); props != nullptr) {
+            for (const schematic::JsonValue& flag : props->items()) {
+                block.properties = block.properties | property_bit(flag.as_string());
+            }
+        }
+        if (const schematic::JsonValue* fluid = entry.member("fluid"); fluid != nullptr) {
+            if (const schematic::JsonValue* kind = fluid->member("kind"); kind != nullptr) {
+                block.fluid_kind = fluid_kind_from_name(kind->as_string().c_str());
+            }
+        }
+        if (const schematic::JsonValue* shape = entry.member("shape"); shape != nullptr) {
+            const schematic::JsonValue* variant = shape_variant(shapes, shape->as_string());
+            CHECK_MESSAGE(variant != nullptr, name << " names the unknown shape "
+                                                   << shape->as_string());
+            if (variant == nullptr) continue;
+            block.selection_boxes = boxes_from(variant->member("selection_boxes"));
+            block.collision_boxes = boxes_from(variant->member("collision_boxes"));
+            block.full_cube_ = false;
+        }
+
+        const nav::Cell cell = nav::classify_type(block);
+
+        // The one question both sides answer: does a body standing in this cell
+        // meet the block? A shape alone must never make one side say yes and the
+        // other no -- that is what had goblins walk around a torch.
+        CHECK_MESSAGE(cell.blocks_body() == block.stops_bodies(),
+                      name << " stops no body but the planner classifies it as "
+                           << static_cast<int>(cell.cls));
+
+        // ...and a block that does stop a body needs geometry for the collider to
+        // find, or the planner is routing around a phantom.
+        if (block.stops_bodies()) {
+            const bool has_geometry =
+                block.is_full_cube() || !block.get_collision_boxes().empty();
+            CHECK_MESSAGE(has_geometry, name << " is Solid but draws nothing to collide with");
+        }
+        if (cell.cls == nav::CellClass::Partial) {
+            CHECK(cell.lo < cell.hi);
+            CHECK(cell.hi <= 1.5f);  // a wall is 1.5 high to walk into
+        }
+
+        // Liquids: the collider passes through all of them, so the question is
+        // which ones a route may enter. Water may -- poured water and the
+        // generated ocean alike -- and lava and acid may not.
+        if (HasProperty(block.properties, BlockProperty::Liquid)) {
+            CHECK(cell.cls == nav::CellClass::Liquid);
+            const bool water = block.fluid_kind == FluidKind::Water ||
+                               block.id == BlockIDs::SURFACE_WATER;
+            CHECK_MESSAGE(cell.wade == water,
+                          name << " is " << (water ? "water" : "a hazard")
+                               << " but the planner makes wade " << cell.wade);
+            if (name == "surface_water") CHECK(cell.wade);
+        }
+    }
+
+    MESSAGE("walked " << walked << " block definitions");
+    CHECK(walked == static_cast<int>(blocks->items().size()));
 }

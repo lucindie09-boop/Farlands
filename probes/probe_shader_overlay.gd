@@ -15,6 +15,21 @@ extends SceneTree
 ##   "$GODOT" --headless --path . --script res://probes/probe_shader_overlay.gd
 
 const DEFINITIONS := "res://data/shaders.json"
+
+## A stand-in engine: the two vertex methods are all `find_world` asks for, and the
+## counters are what makes a walk visible. A pass toggle must not reach it; a
+## material effect must.
+class StubWorld:
+	extends Node
+
+	var bend_calls := 0
+	var horizon_calls := 0
+
+	func set_world_bend(_enabled: bool, _amount: float, _radius: float, _rise: float) -> void:
+		bend_calls += 1
+
+	func set_world_horizon(_enabled: bool, _radius: float) -> void:
+		horizon_calls += 1
 const PASS_Z := 0
 const WORLD_Z := -1
 
@@ -108,6 +123,29 @@ func _run() -> void:
 	for i in 4:
 		await process_frame
 	_frame = viewport.get_visible_rect().size
+
+	# The engine half of a vertex effect: a pass toggle must leave the world alone,
+	# and a material effect must reach it. The stub is a sibling of the overlay, which
+	# is where `_find_world` looks after the overlay itself.
+	var engine_stub := StubWorld.new()
+	host.add_child(engine_stub)
+	await process_frame
+	engine_stub.bend_calls = 0
+	engine_stub.horizon_calls = 0
+	_overlay.call("set_enabled", "crt", true)
+	for i in 2:
+		await process_frame
+	var pass_walked: int = engine_stub.bend_calls + engine_stub.horizon_calls
+	_overlay.call("set_enabled", "crt", false)
+	_overlay.call("set_enabled", "bend", true)
+	for i in 2:
+		await process_frame
+	var bend_walked: int = engine_stub.bend_calls
+	_overlay.call("set_enabled", "bend", false)
+	await process_frame
+	_ok("vertex: a pass toggle leaves the world alone, a material effect reaches it",
+		pass_walked == 0 and bend_walked > 0,
+		"pass %d call(s), bend %d call(s)" % [pass_walked, bend_walked])
 
 	_ok("registry: the class is native", true)
 	_ok("registry: the ids, in file order",

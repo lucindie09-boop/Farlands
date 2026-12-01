@@ -149,8 +149,12 @@ void ShaderOverlay::set_enabled(const String& id, bool enabled) {
             // for a `_process` that will not reach it again.
             camera_restore(layer);
         }
+        // Only a material or camera effect changes what the engine is told: a pass is
+        // hidden or shown and the chunks are exactly where they were. Deferring from
+        // both branches walked every resident chunk for a CRT toggle, which is work
+        // the script never did.
+        callable_mp(this, &ShaderOverlay::push_vertex_effects).call_deferred();
     }
-    callable_mp(this, &ShaderOverlay::push_vertex_effects).call_deferred();
 }
 
 Variant ShaderOverlay::get_value(const String& id, const String& key) const {

@@ -11,7 +11,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   `/time set` and `/time speed`, `/clearchat`, `/clearinv`, `/version`), mouse wheel scrolling
   for chat history, caret blink,
   wrapped messages with proper input box anchoring
-- `hotbar.gd` — Hotbar UI with mouse wheel cycling, click-to-hold block selection; when the
+- `Hotbar` (native, `src/godot_bindings/hotbar*.cpp`) — Hotbar UI with mouse wheel cycling, click-to-hold block selection; when the
   last of a stack is spent, the icon it was drawn as comes apart into its own pixels through
   `ui_shatter.gd` (sampled down to the 16 units it is drawn at, so a shard is the same block a
   heart breaks into); a slot whose count goes UP plays the arrival pop instead (a 22% swell of
@@ -20,7 +20,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   hold of: the item's name (`item_names.gd`) centred over the bar in 10-unit text - 20 px at the
   default scale of 2, where Munro's letters rasterise **14 px tall** (the size is chosen by the
   ink, not the font's line box: 14 px of font is 10 px of ink); drawn uniformly, never stretched
-  - its top 30 units (60 px at that scale) above the bar's own top edge, held for 3 s and fading
+  - its top 30 units (60 px at that scale) above the bar's own top edge, held for 2.5 s and fading
   out over its last half second. The slot the game starts on says nothing, but both a selection
   change and something ARRIVING in the slot already selected (a pickup, a craft) raise the name,
   and the stack leaving that slot - dropped or spent - clears it in the same frame

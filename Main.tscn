@@ -3,7 +3,6 @@
 [ext_resource type="Script" uid="uid://dgq4fssxi3fg3" path="res://scripts/fps_counter.gd" id="2_uu6xs"]
 [ext_resource type="Sky" uid="uid://dphoxdyf7wmx0" path="res://assets/materials/sky.tres" id="3_sky"]
 [ext_resource type="Script" uid="uid://rqwoe0qfwptc" path="res://scripts/godrays_overlay.gd" id="4_godrays"]
-[ext_resource type="Script" uid="uid://c1kgqnq3m3asf" path="res://scripts/hotbar.gd" id="5_hotbar"]
 [ext_resource type="Script" uid="uid://c51n2p71pmdb8" path="res://scripts/inventory.gd" id="6_inventory"]
 [ext_resource type="Script" uid="uid://dpp1manu5wtsx" path="res://scripts/chat.gd" id="7_chat"]
 [ext_resource type="Script" uid="uid://g3lh0j0xb0jf" path="res://scripts/settings_menu.gd" id="8_settings"]
@@ -86,7 +85,7 @@ offset_bottom = 23.0
 theme_override_font_sizes/font_size = 30
 script = ExtResource("2_uu6xs")
 
-[node name="Hotbar" type="Control" parent="HUD" unique_id=175168676]
+[node name="Hotbar" type="Hotbar" parent="HUD" unique_id=175168676]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -94,7 +93,6 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-script = ExtResource("5_hotbar")
 
 [node name="Healthbar" type="Control" parent="HUD" unique_id=857493012]
 layout_mode = 3

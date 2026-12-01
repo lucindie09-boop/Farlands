@@ -33,6 +33,7 @@ class ShaderMaterial;
 class BiomeSearch;
 
 // A non-player body on the player's own movement sim (godot_bindings/mob_body.hpp).
+// Returned by value, so callers that use it include the definition; this header does not.
 class MobBody;
 
 namespace VoxelEngine {

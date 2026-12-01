@@ -18,10 +18,11 @@
 
 #include <cstdint>
 
+#include "godot_bindings/mob_body.hpp" // Ref<MobBody> member: complete type required.
+
 namespace VoxelEngine {
 class ChunkManager;
 }
-class MobBody;
 
 // Items that have been thrown out of the inventory, in the world, ported from
 // scripts/dropped_items.gd (deleted in the same commit).

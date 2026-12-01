@@ -118,7 +118,6 @@ void ShaderOverlay::build_camera_effect(LayerState& layer) {
     // shared and the driver picks by id which keys are its own.
     layer.uniforms["camera_jitter_strength"] = true;
     layer.uniforms["camera_jitter_rate"] = true;
-    layer.enable_key = String();
 }
 
 bool ShaderOverlay::build_material_effect(const Dictionary& definition,

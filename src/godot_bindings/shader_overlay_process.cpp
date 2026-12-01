@@ -159,9 +159,8 @@ void ShaderOverlay::process_camera_effect(LayerState& layer, double delta) {
 
 Vector2 ShaderOverlay::camera_jitter_motion(LayerState& layer, const Dictionary& values,
                                             double delta) {
-    const double strength = float(values.get(kStrengthKey, kDefaultStrength));
-    const double rate =
-        std::max(static_cast<double>(float(values.get(kRateKey, kDefaultRate))), kMinRate);
+    const double strength = double(values.get(kStrengthKey, kDefaultStrength));
+    const double rate = std::max(double(values.get(kRateKey, kDefaultRate)), kMinRate);
     double clock = layer.clock + delta;
     if (clock >= 1.0 / rate) {
         // A fresh pair in -1..1, HELD until the next roll: a re-roll every frame is

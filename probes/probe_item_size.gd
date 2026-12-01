@@ -3,7 +3,7 @@ extends SceneTree
 ##
 ## An item that has left the player's hand is not the size of the block it came
 ## from, and a pile of more than one is not the size of a single item. Every drop is
-## BASE_SCALE (dropped_items.gd) of the shape it was authored as, and a stack of
+## BASE_SCALE (src/godot_bindings/dropped_items*.cpp) of the shape it was authored as, and a stack of
 ## more than one is that times a capped, sublinear factor -- 1 + 0.25*log2(count) up
 ## to twice the size. The factor goes on the BODY as well as on the mesh, so what a
 ## pile collides as is exactly what it is drawn as. This probe throws one of each

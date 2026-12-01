@@ -26,7 +26,7 @@
 // changed in the move: the movement is still `MobBody`/`PlayerSim` (the same call the player's own
 // node makes), the crowd's push and the sleep policy are still `scripts/mob_crowd.gd`'s, the model
 // is still `scripts/goblin_model.gd`, the route is still the engine's own ground planner on a
-// worker, and the loot is still `scripts/dropped_items.gd`.
+// worker, and the loot is the native `DroppedItems` node.
 //
 // WHAT IS HERE is only what the script owned: the decision layer (a wish and a jump per tick), the
 // wander/loot/fight state machines, the route bookkeeping (standing cell, hop, corner press, rise

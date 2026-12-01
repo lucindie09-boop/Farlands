@@ -47,7 +47,7 @@ const ARM_SHADER: Shader = preload("res://assets/shaders/viewmodel_shader.gdshad
 ## value handed to the shader is pulled toward the cell's own over a few frames
 ## instead of jumping to it. Without this, every boundary the eye crosses is a
 ## one-frame change of the held item and the arm (see _push_world_lighting); the
-## dropped items run the same ease, per item, in dropped_items.gd. 0 disables it.
+## dropped items run the same ease, per item, in dropped_items.cpp. 0 disables it.
 const LIGHT_EASE_TIME := 0.15
 
 ## The node that owns the world, for the item light model. Set in Main.tscn.

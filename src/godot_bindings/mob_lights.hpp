@@ -2,7 +2,6 @@
 #define FARLANDS_GODOT_BINDINGS_MOB_LIGHTS_HPP
 
 #include <godot_cpp/classes/node3d.hpp>
-#include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
@@ -56,6 +55,7 @@ public:
     [[nodiscard]] int64_t get_process_usec() const { return process_usec_; }
     [[nodiscard]] int64_t get_process_frames() const { return process_frames_; }
     [[nodiscard]] int64_t get_push_usec() const { return push_usec_; }
+    [[nodiscard]] int64_t get_push_count() const { return push_count_; }
     [[nodiscard]] int32_t get_frustum_pass() const { return frustum_pass_; }
     [[nodiscard]] int32_t get_frustum_seen() const { return frustum_seen_; }
     [[nodiscard]] godot::PackedVector3Array get_last_positions() const {
@@ -96,6 +96,7 @@ private:
     double rescan_ = 0.0;
     double wait_ = 0.0;
     int64_t push_usec_ = 0;
+    int64_t push_count_ = 0;
     int32_t frustum_pass_ = 0;
     int32_t frustum_seen_ = 0;
 };

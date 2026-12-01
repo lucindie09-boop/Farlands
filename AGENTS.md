@@ -629,8 +629,8 @@ Full notes: [docs/testing.md](docs/testing.md).
   the carrier list, tested a nine-block sphere against the camera frustum and handed the nearest
   four DRAWN hand positions to `ChunkManager.set_entity_lights`. On 100 goblins with exactly 25
   torch carriers (the spawn roll cleared so the count is fixed) a paired probe measured the
-  GDScript gather at **74.97-78.41 us** and its `_process` at **65.68-70.18 us**; native
-  `MobLights` reads **24.81-24.84 us** and **32.00-32.46 us**, **3.0-3.2x** and **2.0-2.2x**,
+  GDScript gather at **74.97-79.04 us** and its `_process` at **65.68-70.18 us**; native
+  `MobLights` reads **24.49-24.84 us** and **32.00-32.55 us**, **3.0-3.2x** and **2.0-2.2x**,
   same camera and bodies. With 49 carriers (the probe's random offhand roll left in) the same pair
   read 118.30 / 97.85 us script and 39.10 / 46.41 us native, so the ratio survives the carrier
   count. A 600-step paired run covered
@@ -638,7 +638,7 @@ Full notes: [docs/testing.md](docs/testing.md).
   empty push then no push) and the restored set; `_last_positions`, `_last_ids`, `frustum_pass`,
   `frustum_seen` and `_pushed` matched at every step. `probes/probe_mob_lights.gd` keeps the
   checks and prices the native node. `Main.tscn` carries `type="MobLights"`; the properties
-  (`process_usec`, `process_frames`, `push_usec`, `frustum_pass`, `frustum_seen`, `_last_positions`,
+  (`process_usec`, `process_frames`, `push_usec`, `push_count`, `frustum_pass`, `frustum_seen`, `_last_positions`,
   `_last_ids`, `_pushed`) and the `_process_lights`/`_rebuild_bodies`/`_refresh_carriers`/
   `_light_in_frustum`/`_hand_id`/`_remember`/`_send` methods are unchanged. The split is
   `mob_lights.cpp` (bindings, ready, 120 Hz gate), `mob_lights_gather.cpp` (carrier cache, frustum,

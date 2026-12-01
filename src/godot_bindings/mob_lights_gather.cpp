@@ -1,6 +1,7 @@
 #include "godot_bindings/mob_lights.hpp"
 
 #include "godot_bindings/goblin.hpp"
+#include "godot_bindings/mob_lights_internal.hpp"
 
 #include <godot_cpp/classes/camera3d.hpp>
 #include <godot_cpp/classes/node.hpp>
@@ -14,54 +15,13 @@
 #include <array>
 
 using namespace godot;
+using namespace MobLightsDetail;
 
-namespace {
 
-const godot::StringName& goblin_group() {
-    static const godot::StringName name("goblin");
-    return name;
-}
-
-const godot::StringName& set_entity_lights_name() {
-    static const godot::StringName name("set_entity_lights");
-    return name;
-}
-
-const godot::StringName& hand_field_main() {
-    static const godot::StringName name("main_hand_item");
-    return name;
-}
-
-const godot::StringName& hand_field_off() {
-    static const godot::StringName name("offhand_item");
-    return name;
-}
-
-const godot::StringName& getter_main() {
-    static const godot::StringName name("get_main_hand_item");
-    return name;
-}
-
-const godot::StringName& getter_off() {
-    static const godot::StringName name("get_offhand_item");
-    return name;
-}
-
-const godot::StringName& at_main() {
-    static const godot::StringName name("get_main_hand_position");
-    return name;
-}
-
-const godot::StringName& at_off() {
-    static const godot::StringName name("get_offhand_position");
-    return name;
-}
-
-} // namespace
 
 void MobLights::process_lights(double delta) {
     Node* manager = chunk_manager();
-    if (manager == nullptr || !manager->has_method(set_entity_lights_name())) {
+    if (manager == nullptr || !manager->has_method(set_entity_lights())) {
         return;
     }
 
@@ -236,13 +196,14 @@ void MobLights::refresh_carriers() {
 
 bool MobLights::light_in_frustum(const godot::Array& planes, const godot::Vector3& at,
                                  double radius) const {
+    // The public, GDScript-callable form; the frame body passes the pre-converted
+    // vector so it does not rebuild this Array's Variants per test.
+    std::vector<Plane> converted;
+    converted.reserve(static_cast<std::size_t>(planes.size()));
     for (int64_t i = 0; i < planes.size(); ++i) {
-        const Plane plane = planes[i];
-        if (plane.distance_to(at) > radius) {
-            return false;
-        }
+        converted.push_back(static_cast<Plane>(planes[i]));
     }
-    return true;
+    return light_in_frustum_planes(converted, at, radius);
 }
 
 bool MobLights::light_in_frustum_planes(const std::vector<godot::Plane>& planes,
@@ -283,6 +244,7 @@ void MobLights::send(const godot::PackedVector3Array& positions,
         return;
     }
     const int64_t started = Time::get_singleton()->get_ticks_usec();
-    manager->call(set_entity_lights_name(), positions, ids);
+    manager->call(set_entity_lights(), positions, ids);
+    ++push_count_;
     push_usec_ += Time::get_singleton()->get_ticks_usec() - started;
 }

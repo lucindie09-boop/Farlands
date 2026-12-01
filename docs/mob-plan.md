@@ -1358,8 +1358,8 @@ What the sky view does still hide is elsewhere, and is unmeasured:
 `src/godot_bindings/mob_lights.cpp` (bindings, ready, the 120 Hz gate) and
 `src/godot_bindings/mob_lights_gather.cpp` (the carrier cache, frustum test, nearest four and
 push). A paired probe on 100 goblins with exactly 25 torch carriers measured the GDScript gather at
-**74.97-78.41 us** and its `_process` at **65.68-70.18 us**; native `MobLights` reads **24.81-24.84 us** and
-**32.00-32.46 us**, **3.0-3.2x** and **2.0-2.2x**, with the same camera and bodies. An earlier run that did not
+**74.97-79.04 us** and its `_process` at **65.68-70.18 us**; native `MobLights` reads **24.49-24.84 us** and
+**32.00-32.55 us**, **3.0-3.2x** and **2.0-2.2x**, with the same camera and bodies. An earlier run that did not
 clear the spawn's random offhand roll had 49 carriers and gave the same ratio (118.30 / 97.85 vs
 39.10 / 46.41, 3.0x / 2.1x). A 600-step paired run covers the initial set, a new main-hand carrier,
 a carrier freed between rescans, the emptied set (one empty push, then no push) and the restored

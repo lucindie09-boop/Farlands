@@ -380,6 +380,9 @@ func _run() -> void:
 			_fail("the held %s sits %.3f off the arm's centre line" % [wanted, absf(off)])
 	body.set("main_hand_item", torch)
 	await _seconds(0.3)
+	# The pickaxe and bucket above wrote the same hand; the position captured
+	# before those swaps is stale, so read the torch's drawn point again now.
+	main_drawn = body.call("get_main_hand_position")
 	var fed_main: Dictionary = _entity_lights(cm)
 	if int(fed_main.get("count", 0)) != 1:
 		_fail("the world is fed %d entity lights for a main-hand torch"

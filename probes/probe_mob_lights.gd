@@ -4,8 +4,8 @@ extends SceneTree
 ## emptied set, then prices the gather and the real `_process`.
 ##
 ## On 2026-12-01, with exactly 25 carriers, the same world and the same 5 x 200
-## calls measured the GDScript gather at **74.97-78.41 us** (its `_process` at
-## **65.68-70.18 us**) and native `MobLights` at **24.81-24.84 us** (**32.00-32.46
+## calls measured the GDScript gather at **74.97-79.04 us** (its `_process` at
+## **65.68-70.18 us**) and native `MobLights` at **24.49-24.84 us** (**32.00-32.55
 ## us**), 3.0-3.2x and 2.0-2.2x.
 ## An earlier 49-carrier run (the spawn's random offhand roll left in) read
 ## 118.30 / 97.85 us script and 39.10 / 46.41 us native, the same ratio. The
@@ -67,6 +67,31 @@ func _sum(lights: Node, label: String, expected: int, bad: int) -> int:
 		bad += 1
 	return bad
 
+
+## The nearest four torch hands by camera distance, computed from the same
+## bodies' own position methods. Every carrier in this scene is inside the
+## camera frustum (the probe asserts 25/25), so a frustum-filtered expected
+## set would be this one.
+func _expected_four(main: Node, torch: int) -> Dictionary:
+	var camera: Camera3D = main.get_viewport().get_camera_3d()
+	var entries: Array[Dictionary] = []
+	for child in main.get_children():
+		if not (child is Goblin):
+			continue
+		for hand in [["offhand_item", "get_offhand_position"], ["main_hand_item", "get_main_hand_position"]]:
+			if int(child.get(hand[0])) != torch:
+				continue
+			var at: Vector3 = child.call(hand[1])
+			entries.append({"id": torch, "at": at, "gap": at.distance_to(camera.global_position)})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["gap"]) < float(b["gap"]))
+	var positions := PackedVector3Array()
+	var ids := PackedInt32Array()
+	for i in mini(MobLights.MAX_ENTITY_LIGHTS, entries.size()):
+		positions.append(entries[i]["at"])
+		ids.append(entries[i]["id"])
+	return {"positions": positions, "ids": ids}
+
 func _run() -> void:
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	var main := (load("res://Main.tscn") as PackedScene).instantiate()
@@ -127,15 +152,29 @@ func _run() -> void:
 	_step(lights, 4)
 	bad = _sum(lights, "removed body", 26, bad)
 
-	# Emptying every hand pushes one empty set and then stops.
+	# Emptying every hand pushes exactly one empty set and then stops.
 	for body in bodies:
 		body.set("main_hand_item", 0)
 		body.set("offhand_item", 0)
-	_step(lights, 4)
-	bad = _sum(lights, "empty", 0, bad)
-	if not (lights.get("_last_positions") as PackedVector3Array).is_empty():
-		printerr("FAIL empty set still has positions")
+	var push_before := int(lights.get("push_count"))
+	var reached_empty := false
+	for i in 16:
+		_step(lights, 1)
+		if (lights.get("_last_positions") as PackedVector3Array).is_empty():
+			reached_empty = true
+			break
+	if not reached_empty:
+		printerr("FAIL the empty set was never pushed")
 		bad += 1
+	var push_after_empty := int(lights.get("push_count"))
+	if push_after_empty != push_before + 1:
+		printerr("FAIL empty set pushed ", push_after_empty - push_before, " times")
+		bad += 1
+	_step(lights, 1)
+	if int(lights.get("push_count")) != push_after_empty:
+		printerr("FAIL the already-empty set was pushed again")
+		bad += 1
+	bad = _sum(lights, "empty", 0, bad)
 	if int(lights.get("frustum_pass")) != 0:
 		printerr("FAIL empty set has frustum pass")
 		bad += 1
@@ -146,6 +185,26 @@ func _run() -> void:
 			bodies[i].set("offhand_item", torch)
 	_step(lights, 4)
 	bad = _sum(lights, "restored", 25, bad)
+
+	# The exact nearest four, not merely four torches: every hand in this
+	# fixed camera view is in frustum (25/25), so the order is distance order.
+	if int(lights.get("frustum_pass")) != 25:
+		printerr("FAIL restored frustum pass=", int(lights.get("frustum_pass")), " expected=25")
+		bad += 1
+	var expected := _expected_four(main, torch)
+	var got_positions: PackedVector3Array = lights.get("_last_positions")
+	var got_ids: PackedInt32Array = lights.get("_last_ids")
+	var want_positions: PackedVector3Array = expected["positions"]
+	var want_ids: PackedInt32Array = expected["ids"]
+	if want_positions.size() != 4 or got_positions.size() != want_positions.size():
+		printerr("FAIL nearest four sizes: got=", got_positions.size(), " expected=", want_positions.size())
+		bad += 1
+	else:
+		for i in want_positions.size():
+			if got_positions[i].distance_to(want_positions[i]) > 0.001 or got_ids[i] != want_ids[i]:
+				printerr("FAIL nearest four at ", i, ": got ", got_positions[i], " id ", got_ids[i], " expected ", want_positions[i], " id ", want_ids[i])
+				bad += 1
+				break
 
 	var gather_us := _best(lights, "_process_lights", 1.0 / 120.0, CALLS)
 

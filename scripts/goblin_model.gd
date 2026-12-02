@@ -695,8 +695,9 @@ func _pose_seconds() -> float:
 
 
 ## This body's branch of the batch, made on first use under the ROOT at identity: the
-## transforms it is handed are world transforms. One node and one material per source mesh, so
-## every mob's crowd is instanced together without sharing another mob's boxes or skin.
+## transforms it is handed are world transforms. One node and one material per (class, source
+## mesh) -- a mob's split and skin are its class's -- so every mob's crowd is instanced
+## together without sharing another mob's boxes or material.
 func _branch() -> Dictionary:
 	if source_mesh == null:
 		return {}

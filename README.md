@@ -233,9 +233,9 @@ The terrain generation system is data-driven through JSON configuration files:
   hands the five the movement sim holds to the `MobBody` it was made with, and its constants of the
   same names are the fallback — tuning a mob is a diff here, not a code change. The body is told
   which entry it is (its `mob_type`), and that one name picks its numbers, its behaviour profile
-  and its loot table; the zombie is a second entry, and the files it needed are its model and
-  model script, its own table, and one line naming it in the spawner's mesh table (the Tools
-  button and `/summon` take the name, so no other wiring was its own)
+  and its loot table; the zombie is a second entry, and what it needed is its model and model
+  script, its own table, one line in the spawner's mesh table, one button on the Tools page and
+  one entry in `/summon`'s map — no new body, and no branch in the body's own code
 
 These configs are loaded at startup via `VoxelEngineController::load_world_configs()` and
 threaded to generation workers. Missing files or keys fall back to built-in defaults.

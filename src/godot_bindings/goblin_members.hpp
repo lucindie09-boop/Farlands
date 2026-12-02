@@ -11,8 +11,17 @@
 // type at namespace scope -- the file is a class body, not a translation unit.
 
     // --- State --------------------------------------------------------------------------------
+    // The mob this body IS: the key of its entry in data/mobs.json. The attributes, the
+    // behaviour profile and the loot table are all read by this name, which is what makes a
+    // second mob a second entry rather than a second branch in any of them.
+    godot::String mob_type_ = godot::String(goblin_cfg::kDefaultMobType);
     godot::String speed_state_ = "idle";
     double health_ = 12.0;
+    // The item this body's data names for its offhand, and the chance it spawns holding one.
+    // The goblin's entry states torch at a quarter; a mob whose entry states neither is
+    // empty-handed, and the goblin's constants are only the fallback for a body with no entry.
+    godot::String offhand_name_ = godot::String(goblin_cfg::kOffhandItem);
+    double offhand_chance_ = goblin_cfg::kOffhandChance;
     int32_t offhand_item_ = 0;
     int32_t main_hand_item_ = 0;
 

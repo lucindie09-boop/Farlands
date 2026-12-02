@@ -57,7 +57,7 @@ bool read_window(const JsonValue& mob, const std::string& where, MobAttributes& 
 // misspelt `behavior` would otherwise leave the body on the built-in profile and
 // the file would still load green. `behavior` and `anger_window` are the two keys
 // that are not floats: the first is the behaviour profile's (read from the same
-// text by `MobBehaviors::load`), the second is a pair.
+// text by `MobBehaviors::load`), the second is a pair, and the third names an item.
 struct FloatAttribute {
     const char* name;
     float MobAttributes::*field;
@@ -75,12 +75,13 @@ constexpr FloatAttribute kFloatAttributes[] = {
     {"fall_damage_multiplier", &MobAttributes::fall_damage_multiplier},
     {"armor", &MobAttributes::armor},
     {"knockback_resistance", &MobAttributes::knockback_resistance},
+    {"offhand_chance", &MobAttributes::offhand_chance},
 };
 
-// The two keys of a mob's entry that are not float attributes: the behaviour
-// profile's own (read from the same text by `MobBehaviors::load`) and the anger
-// window's pair. With the table above, this is every key the file may state.
-constexpr const char* kOtherMobKeys[] = {"behavior", "anger_window"};
+// The keys of a mob's entry that are not float attributes: the behaviour profile's
+// own (read from the same text by `MobBehaviors::load`), the anger window's pair and
+// the offhand item's name. With the table above, this is every key the file may state.
+constexpr const char* kOtherMobKeys[] = {"behavior", "anger_window", "offhand_item"};
 
 bool is_known_mob_key(const std::string& key) {
     for (const char* other : kOtherMobKeys) {
@@ -116,6 +117,13 @@ bool read_mob(const std::string& name, const JsonValue& value, MobAttributes& ou
         if (!read_float(value, attribute.name, where, out.*(attribute.field), error)) return false;
     }
     if (!read_window(value, where, out, error)) return false;
+    if (const JsonValue* offhand = value.member("offhand_item"); offhand != nullptr) {
+        if (!offhand->is_string()) {
+            if (error != nullptr) *error = where + ": \"offhand_item\" must be an item name";
+            return false;
+        }
+        out.offhand_item = offhand->as_string();
+    }
 
     // The ranges that make a body rather than a number: no health at all is a corpse
     // that was never alive, a negative blow heals, and a window that runs backwards is
@@ -168,6 +176,20 @@ bool read_mob(const std::string& name, const JsonValue& value, MobAttributes& ou
     // A share: below zero would amplify a shove, above one would reverse it.
     if (out.knockback_resistance < 0.0f || out.knockback_resistance > 1.0f) {
         if (error != nullptr) *error = where + "\"knockback_resistance\" must be between 0 and 1";
+        return false;
+    }
+    // A share of spawns, like every other chance here: above one is always, below zero never.
+    if (out.offhand_chance < 0.0f || out.offhand_chance > 1.0f) {
+        if (error != nullptr) *error = where + "\"offhand_chance\" must be between 0 and 1";
+        return false;
+    }
+    // A roll with nothing to give: the chance is the item's, so a body that states one has to
+    // state the other. An item with no chance is a mob that never spawns holding it, and is
+    // legal -- it still names the item the body treats as its offhand light.
+    if (out.offhand_chance > 0.0f && out.offhand_item.empty()) {
+        if (error != nullptr) {
+            *error = where + "\"offhand_chance\" needs an \"offhand_item\" to roll for";
+        }
         return false;
     }
     if (out.anger_min_ticks < 0 || out.anger_max_ticks < out.anger_min_ticks) {

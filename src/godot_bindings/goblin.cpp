@@ -45,11 +45,19 @@ Goblin::Goblin() {
 
 void Goblin::_enter_tree() {
     // One roll, before the model's `_ready` can read it, and never re-rolled. A roll of exactly
-    // the chance is on the empty side, the helper's own open interval [0, chance).
-    const double roll = UtilityFunctions::randf();
+    // the chance is on the empty side, the helper's own open interval [0, chance). WHICH item,
+    // and how likely, is the mob's own entry -- a zombie's names neither, so it spawns empty-handed
+    // rather than inheriting the goblin's torch. A body with no entry keeps the goblin's constants,
+    // like every other field (`apply_attributes`).
+    Dictionary attrs;
+    if (ClassDB::class_exists("Mobs") && ClassDB::class_has_method("Mobs", "attributes")) {
+        attrs = Mobs::attributes(mob_type_);
+    }
+    const String item = String(attrs.get("offhand_item", String(kOffhandItem)));
+    const double chance = static_cast<double>(attrs.get("offhand_chance", kOffhandChance));
     offhand_item_ = 0;
-    if (roll < kOffhandChance) {
-        const int id = BlockTextures::get_block_id_by_name(String(kOffhandItem));
+    if (chance > 0.0 && !item.is_empty() && UtilityFunctions::randf() < chance) {
+        const int id = BlockTextures::get_block_id_by_name(item);
         offhand_item_ = id > 0 ? id : 0;
     }
 }
@@ -92,7 +100,7 @@ void Goblin::_ready() {
 void Goblin::apply_attributes() {
     Dictionary attrs;
     if (ClassDB::class_exists("Mobs") && ClassDB::class_has_method("Mobs", "attributes")) {
-        attrs = Mobs::attributes(String(kMobType));
+        attrs = Mobs::attributes(mob_type_);
     }
     max_health_ = static_cast<double>(attrs.get("health", kMaxHealth));
     damage_ = static_cast<double>(attrs.get("damage", kMobAttackDamage));
@@ -113,6 +121,8 @@ void Goblin::apply_attributes() {
     armor_ = static_cast<double>(attrs.get("armor", kArmor));
     knockback_resistance_ =
         static_cast<double>(attrs.get("knockback_resistance", kKnockbackResistance));
+    offhand_name_ = String(attrs.get("offhand_item", String(kOffhandItem)));
+    offhand_chance_ = static_cast<double>(attrs.get("offhand_chance", kOffhandChance));
     health_ = max_health_;
     // The behaviour after the numbers, because a profile's thresholds are in the body's own units
     // (`flee_health` is half-hearts, not a share of this bar) and the body has to exist to hold

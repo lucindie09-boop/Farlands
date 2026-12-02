@@ -21,6 +21,28 @@
 					]
 				}
 			]
+		},
+		"zombie": {
+			"pools": [
+				{
+					"rolls": 1,
+					"entries": [
+						{ "item": "stick", "count": [1, 2], "weight": 1 }
+					]
+				},
+				{
+					"rolls": 1,
+					"entries": [
+						{ "item": "pebble", "count": [0, 2], "weight": 1 }
+					]
+				},
+				{
+					"rolls": 1,
+					"entries": [
+						{ "item": "silver_coin", "count": 1, "chance": 0.5, "weight": 1 }
+					]
+				}
+			]
 		}
 	}
 }

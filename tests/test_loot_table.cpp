@@ -229,3 +229,57 @@ TEST_CASE("The goblin's own loot table is the one the game drops") {
     CHECK(ear_rate > 0.28);
     CHECK(ear_rate < 0.38);
 }
+
+TEST_CASE("The zombie's loot table is its own, not the goblin's") {
+    // The table is chosen by the same name as the mob's data/mobs.json entry, so a second
+    // mob is a second `tables` key -- and none of the goblin's three rolls may appear.
+    std::string error;
+    CHECK(LootRegistry::get_instance().load_from_json(read_file("data/loot_tables.json"), &error));
+    const LootTable* zombie = LootRegistry::get_instance().find("zombie");
+    CHECK(zombie != nullptr);
+    if (zombie == nullptr) return;
+    CHECK(zombie->pools.size() == 3);
+    if (zombie->pools.size() != 3) return;
+    CHECK(zombie->pools[0].entries[0].item == "stick");
+    CHECK(zombie->pools[0].entries[0].count_min == 1);
+    CHECK(zombie->pools[0].entries[0].count_max == 2);
+    CHECK(zombie->pools[2].entries[0].item == "silver_coin");
+    CHECK(zombie->pools[2].entries[0].chance == doctest::Approx(0.5));
+
+    // `stick` is the entry the goblin's table never states, so the rolls reading only the
+    // zombie's names is what proves which table a zombie was given; and the ear the
+    // goblin's table can leave is never in a zombie's pile.
+    schematic::JsonValue items;
+    std::string items_error;
+    CHECK(schematic::parse_json(read_file("data/items.json"), items, &items_error));
+    const schematic::JsonValue* list = items.member("items");
+    CHECK(list != nullptr);
+    if (list == nullptr) return;
+    for (const LootPool& pool : zombie->pools) {
+        for (const LootEntry& entry : pool.entries) {
+            bool found = false;
+            for (const schematic::JsonValue& item : list->items()) {
+                const schematic::JsonValue* name = item.member("name");
+                if (name != nullptr && name->as_string() == entry.item) found = true;
+            }
+            if (!found) MESSAGE("loot_tables.json names " << entry.item << ", which is not in data/items.json");
+            CHECK(found);
+        }
+    }
+
+    std::mt19937 rng(7);
+    int with_coin = 0;
+    for (int i = 0; i < 800; ++i) {
+        const std::vector<LootDrop> drops = LootRegistry::get_instance().roll("zombie", rng);
+        const int sticks = count_of(drops, "stick");
+        const int coins = count_of(drops, "silver_coin");
+        CHECK(sticks >= 1);
+        CHECK(sticks <= 2);
+        CHECK(coins <= 1);
+        CHECK(count_of(drops, "goblin_ear") == 0);
+        if (coins > 0) ++with_coin;
+    }
+    // A half-chance over eight hundred rolls: both sides of it, not a particular run.
+    CHECK(with_coin > 320);
+    CHECK(with_coin < 480);
+}

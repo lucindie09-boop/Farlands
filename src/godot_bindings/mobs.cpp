@@ -46,6 +46,10 @@ Dictionary Mobs::attributes(const String& mob) {
     out["fall_damage_multiplier"] = attributes->fall_damage_multiplier;
     out["armor"] = attributes->armor;
     out["knockback_resistance"] = attributes->knockback_resistance;
+    // The empty string is a body that spawns empty-handed; the model reads its offhand id, not
+    // this name, so a name that resolves to nothing is the same as none.
+    out["offhand_item"] = String(attributes->offhand_item.c_str());
+    out["offhand_chance"] = attributes->offhand_chance;
     // The window as a two-item array, in ticks, the order the file writes it in. It is
     // not an int range type: GDScript has none, and a pair reads the same at a glance.
     Array window;

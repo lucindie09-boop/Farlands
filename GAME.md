@@ -148,6 +148,24 @@ a route planner, a combat state, a pair of hands and a loot table.
 - **Data-driven:** `data/mobs.json` holds its health, damage, speed, follow range, alert box
   and anger window. Tuning a goblin is a JSON diff, not a code change.
 
+### The zombie
+
+The second mob is the proof that the goblin's shape is data: the same body, movement and
+animation, told to be a `zombie` and handed its own model.
+
+- **Spawn it:** **Tools → Spawn Zombie** in the pause menu, or `/summon zombie [n]`.
+- **Body:** 2 blocks tall, ten hearts (20 half-hearts) and a slower walk than the goblin's;
+  its blow takes three half-hearts. Its model is `assets/models/zombie.obj` — its own boxes
+  and picture — split onto the player's own animation rig. It spawns empty-handed: the
+  quarter-chance torch is the goblin's own line in `data/mobs.json`, not every body's.
+- **Behaviour:** `zombie_pursuer` in `data/behaviors.json`: hostile and a pursuer only. It
+  never strolls, never picks anything up, never calls for help and never runs; it walks at
+  what made it angry until that is out of its 35-block range.
+- **Death:** its own table in `data/loot_tables.json` — one or two sticks, zero to two
+  pebbles, and half the time a silver coin. No goblin ears.
+- **Data-driven:** the `zombie` entry in `data/mobs.json`. Nothing about it is a constant in
+  the body; a third mob is another entry, another model and another table.
+
 ### Try this in game
 
 1. Press `G` while looking at the ground. A goblin drops onto the block.
@@ -173,10 +191,10 @@ Farlands is a development build, not a finished game. The honest list:
 - **Single-player only.** The MULTIPLAYER row says it is not in this build.
 - **No audio.** Nothing plays a sound yet.
 - **One save.** There is a world list and a Continue flow, but no New World button yet.
-- **Goblins are summoned, not a population.** They spawn from the G key, the Tools page, an egg
+- **Mobs are summoned, not a population.** They spawn from the G key, the Tools page, an egg
   or `/summon`, and they are not saved with the world yet.
-- **One mob and a dummy.** The goblin is the only creature; the combat dummy is a training
-  prop.
+- **Two mobs and a dummy.** The goblin and the zombie are the creatures; the combat dummy is a
+  training prop.
 - **No hunger, story, quests or win condition.** The sandbox is the game.
 
 ## For the technical friend

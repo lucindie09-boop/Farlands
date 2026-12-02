@@ -209,16 +209,19 @@ them pass on the same lines they recorded before the framework existed:
 | `stone_sentinel` | Neutral, stationary, solo, holds a post: the movement axis's proof -- it decides to press and never moves |
 | `bat_swarm` | Passive, flying, swarm, ambient: the movement axis the next mob needs |
 
-Only `goblin` is bound to a body in `data/mobs.json`, and only the `Goblin` node exists. The other
-six are **profiles a probe assigns to a real `Goblin`** (`_behavior`), which is what makes the axes
-provable before the models exist: one native class, one resolved profile per body, no per-mob
-subclass and no per-frame dispatch.
+Two mobs are bound to a body in `data/mobs.json` — `goblin` and `zombie`, both on the same native
+`Goblin` node, which is told which entry it is (`mob_type`). The other five are **profiles a probe
+assigns to a real `Goblin`** (`_behavior`), which is what makes the axes provable for mobs whose
+models do not exist yet: one native class, one resolved profile per body, no per-mob subclass and
+no per-frame dispatch. The zombie is the first proof that the second mob is an entry, a model and
+a loot table rather than a copied body (`probes/probe_zombie.gd`).
 
 ## What remains before final mobs
 
-- **The bodies.** A zombie, a wolf, a deer, a guard and a bat each need a node, a model, drops and a
-  spawn rule. The behaviour is data; the body is not. `goblin_model.gd` is a deliberate visual
-  subclass and is not ported.
+- **The bodies.** A wolf, a deer, a guard and a bat each need a node, a model, drops and a spawn
+  rule. The behaviour is data; so is a mob's numbers and table — the zombie's own model
+  (`scripts/zombie_model.gd`, a surface table and a skin on the goblin's rig) is the shape a
+  third one follows. `goblin_model.gd` is a deliberate visual subclass and is not ported.
 - **Movement.** `stationary` is enforced (`_steer` makes no wish for one and retires any plan it
   was handed), but `flying` and `swimming` have no consumer yet: a bat that flies is a caller that
   ignores the ground rules, not a movement policy.

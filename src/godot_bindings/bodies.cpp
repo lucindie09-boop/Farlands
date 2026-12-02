@@ -185,6 +185,22 @@ int64_t Bodies::pose_resets() {
     return static_cast<int64_t>(body_pose::pose_resets());
 }
 
+Quaternion Bodies::pose_quat(int64_t batch, int64_t slot, int64_t part) {
+    const body_pose::PoseStore* store = body_pose::find_store(static_cast<uint64_t>(batch));
+    if (store == nullptr || slot < 0 || part < 0) return Quaternion(0.0F, 0.0F, 0.0F, 0.0F);
+    const int64_t at = slot * store->parts + part;
+    if (at >= static_cast<int64_t>(store->quat.size())) return Quaternion(0.0F, 0.0F, 0.0F, 0.0F);
+    return store->quat[static_cast<std::size_t>(at)];
+}
+
+bool Bodies::pose_written(int64_t batch, int64_t slot, int64_t part) {
+    const body_pose::PoseStore* store = body_pose::find_store(static_cast<uint64_t>(batch));
+    if (store == nullptr || slot < 0 || part < 0) return false;
+    const int64_t at = slot * store->parts + part;
+    if (at >= static_cast<int64_t>(store->written.size())) return false;
+    return store->written[static_cast<std::size_t>(at)] != 0;
+}
+
 int64_t Bodies::draw_crowd(const Array& parts, const Array& nodes, const Array& models,
                            int64_t batch) {
     const int64_t part_count = parts.size();
@@ -326,4 +342,8 @@ void Bodies::_bind_methods() {
                                                    "owners", "hands", "chunks", "options", "batch"),
                                 &Bodies::crowd_frame);
     ClassDB::bind_static_method("Bodies", D_METHOD("pose_resets"), &Bodies::pose_resets);
+    ClassDB::bind_static_method("Bodies", D_METHOD("pose_quat", "batch", "slot", "part"),
+                                &Bodies::pose_quat);
+    ClassDB::bind_static_method("Bodies", D_METHOD("pose_written", "batch", "slot", "part"),
+                                &Bodies::pose_written);
 }

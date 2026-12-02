@@ -82,11 +82,10 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
     // and the loop below used to do all of that per BODY per frame -- 100 bodies, 100 strings, at
     // 390 fps. `find` already falls back to the base table when there is no halved one, so the two
     // pointers are the whole answer and a body only chooses between them.
-    PoseTables* const posed_full = const_cast<PoseTables*>(find(rig, false));
+    const PoseTables* const posed_full = find(rig, false);
     if (posed_full == nullptr) return -1;
     const PoseTables* const posed_half = find(rig, true);
-    PoseTables& base_tables = *posed_full;
-    const std::size_t part_count = base_tables.parts.size();
+    const std::size_t part_count = posed_full->parts.size();
     // The batch's OWN store, before the slots: its quaternions and its slot states are the
     // batch's, not the rig's. Two crowds of one rig (a goblin's and a zombie's) are two batches
     // of the same tables, and the state used to be in the tables -- so slot 0 of one and slot 0

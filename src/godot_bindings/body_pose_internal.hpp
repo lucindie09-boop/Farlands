@@ -101,17 +101,22 @@ struct PoseStore {
     int64_t parts = 0;
     std::vector<godot::Quaternion> quat;
     std::vector<uint8_t> written;
-    // One slot's carried state, PER BATCH. It used to sit in `PoseTables`, which is keyed by
-    // the rig, and every mob of a rig shares one rig: the goblin's crowd and the zombie's are
-    // two batches of the same tables, so slot 0 of one and slot 0 of the other were the same
-    // state -- each frame reset the other's model id, clocks and light, and neither crowd ever
-    // animated (the model id never matched for a whole frame).
+    // One slot's carried state, PER BATCH: the tables are shared by every crowd of a rig, and
+    // the states must not be (see `pose_resets`).
     std::vector<BodyState> state;
 };
 
 inline std::unordered_map<uint64_t, PoseStore>& pose_stores() {
     static std::unordered_map<uint64_t, PoseStore> stores;
     return stores;
+}
+
+// One batch's store, or null: the lookup a probe reads through, and it must NOT create a store
+// (a read that did would give a crowd a state it never had).
+inline const PoseStore* find_store(uint64_t batch) {
+    auto& stores = pose_stores();
+    const auto it = stores.find(batch);
+    return it == stores.end() ? nullptr : &it->second;
 }
 
 // How many slot states this process has started from scratch, across every batch. A slot starts
@@ -125,9 +130,10 @@ inline uint64_t& pose_resets() {
     return count;
 }
 
-// The store for one batch, grown to `slots` rows. A grow keeps every row already written -- the
-// layout is slot-major and `parts` did not change, so the old prefix is still where it belongs --
-// while a different part count throws the lot away, because the rows no longer line up.
+// The store for one batch, grown to `slots` rows of quaternions and slot states. A grow keeps
+// every row already written -- the layout is slot-major and `parts` did not change, so the old
+// prefix is still where it belongs -- while a different part count throws the lot away, because
+// the rows no longer line up.
 inline PoseStore& pose_store(uint64_t batch, int64_t slots, int64_t parts) {
     PoseStore& store = pose_stores()[batch];
     if (store.parts != parts) {

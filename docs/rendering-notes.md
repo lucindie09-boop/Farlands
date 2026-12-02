@@ -442,9 +442,12 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   tables: slot 0 of the zombie's crowd and slot 0 of the goblin's crowd were one state, so each
   frame reset the other's model id, eased light and clocks, and a hundred zombies followed by a
   hundred goblins left both crowds frozen — either animated only while it was the only crowd. The
-  state lives in the batch's own `PoseStore` now, one per slot, and `Bodies.pose_resets()` counts
-  the states started from scratch: `probes/probe_crowd_pair.gd` spawns the two crowds and holds
-  that the second adds exactly one per slot, once, and then nothing.
+  state lives in the batch's own `PoseStore` now, one per slot. `Bodies.pose_resets()` counts
+  the states started from scratch, and `Bodies.pose_quat`/`pose_written` read a slot's written
+  pose back: `probes/probe_crowd_pair.gd` spawns the two crowds, holds that the second adds
+  exactly one per slot once and then nothing, reads an arm of each crowd away from its rest AND
+  turning over thirty frames (the pose itself, not only the invariant behind it), and takes a freed
+  slot again to hold that it clears once and starts once.
 - **The first goblin paid a one-time cost, and it has been moved behind the title.** A first
   spawn parsed the goblin script (76 ms) and `goblin_model.gd` (72 ms), built the rig (11.5 ms) and
   fitted the walk's clips (19.7 ms), and the `NavTrace` recorder built its header on the frame

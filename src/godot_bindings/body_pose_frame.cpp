@@ -87,10 +87,8 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
     const PoseTables* const posed_half = find(rig, true);
     const std::size_t part_count = posed_full->parts.size();
     // The batch's OWN store, before the slots: its quaternions and its slot states are the
-    // batch's, not the rig's. Two crowds of one rig (a goblin's and a zombie's) are two batches
-    // of the same tables, and the state used to be in the tables -- so slot 0 of one and slot 0
-    // of the other were one slot state, and each crowd reset the other's model id, clocks and
-    // light every frame. Neither ever animated.
+    // batch's, not the rig's, and two crowds of one rig are two batches of the same tables
+    // (see `PoseStore::state`).
     PoseStore& store = pose_store(static_cast<uint64_t>(batch), slot_count,
                                   static_cast<int64_t>(part_count));
 

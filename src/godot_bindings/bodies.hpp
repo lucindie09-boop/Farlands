@@ -120,6 +120,12 @@ public:
                                const godot::Array& hands, godot::Object* chunks,
                                const godot::Dictionary& options, int64_t batch);
 
+    // How many slot states this process has started from scratch (`body_pose::pose_resets`), for
+    // probes: a slot's state is its BATCH's, so two crowds of one rig (a goblin's and a zombie's,
+    // which share one rig and its clips) must each start their own once and then leave the other's
+    // alone. `probes/probe_crowd_pair.gd` holds that a second crowd adds one per slot, once.
+    static int64_t pose_resets();
+
     // The crowd's pose, composed natively: for each body, `slerp(rest, run, swing) * idle_delta`
     // per part, written onto that part's NODE -- so anything that reads a body's bones (every anim
     // probe, the hand stand-ins, the grip maths) reads exactly what the clips would have made.

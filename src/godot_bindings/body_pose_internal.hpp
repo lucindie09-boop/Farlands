@@ -12,7 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
-// What the two pose translation units share: one rig's baked clips, one slot's carried state, and
+// What the two pose translation units share: one rig's baked clips, one batch's slot states, and
 // the three reads that turn a phase into a quaternion. Split out when `crowd_frame` grew into its
 // own file (AGENTS.md's 500-line cap, docs/file_size_plan.md's recipe: `<name>_internal.hpp`).
 //
@@ -21,52 +21,11 @@
 // godot_bindings/mob_body.hpp) because this header is included by two translation units.
 class MobBody;
 
-// Nothing here may be a godot-cpp variable at namespace scope: `PoseTables` holds a
-// `std::vector<BodyState>` inside a FUNCTION-LOCAL static map, built on first use, and every member
+// Nothing here may be a godot-cpp variable at namespace scope: `PoseTables` and `PoseStore`
+// live in FUNCTION-LOCAL static maps, built on first use, and every member
 // inside it is a std type or a plain float -- no `Variant`, no `String`, no `PackedStringArray`
 // (their constructors call the gdextension interface, which is a null table at DLL load).
 namespace body_pose {
-
-// The crowd's part quaternions, one row a slot, held by the batch that owns them.
-//
-// A part standing OUT of the scene graph (`goblin_model._free_part_nodes`) has no child and no
-// subscriber: its node was only ever a mailbox for the quaternion the pose writes. Writing it there
-// costs a transform notification, a RenderingServer instance update and a change signal -- some six
-// hundred a frame for a crowd -- so for a loose part the pose writes HERE instead, and
-// `Bodies.draw_crowd` composes `body x part` from it. `written` marks the cells the pose has
-// actually filled: a part the rig does not animate (or a body a script is posing by hand) must keep
-// the basis its node was installed with, so the draw falls back to the node for it.
-struct PoseStore {
-    int64_t slots = 0;
-    int64_t parts = 0;
-    std::vector<godot::Quaternion> quat;
-    std::vector<uint8_t> written;
-};
-
-inline std::unordered_map<uint64_t, PoseStore>& pose_stores() {
-    static std::unordered_map<uint64_t, PoseStore> stores;
-    return stores;
-}
-
-// The store for one batch, grown to `slots` rows. A grow keeps every row already written -- the
-// layout is slot-major and `parts` did not change, so the old prefix is still where it belongs --
-// while a different part count throws the lot away, because the rows no longer line up.
-inline PoseStore& pose_store(uint64_t batch, int64_t slots, int64_t parts) {
-    PoseStore& store = pose_stores()[batch];
-    if (store.parts != parts) {
-        store.parts = parts;
-        store.slots = 0;
-        store.quat.clear();
-        store.written.clear();
-    }
-    if (store.slots < slots) {
-        store.quat.resize(static_cast<std::size_t>(slots * parts),
-                          godot::Quaternion(0.0F, 0.0F, 0.0F, 1.0F));
-        store.written.resize(static_cast<std::size_t>(slots * parts), 0);
-        store.slots = slots;
-    }
-    return store;
-}
 
 // One slot's carried state: the two clocks, the eased light, its last cell, and the neck.
 //
@@ -127,10 +86,70 @@ struct BodyState {
     bool lane_seeded = false;
 };
 
+// The crowd's part quaternions and its slot states, one row a slot, held by the batch that
+// owns them.
+//
+// A part standing OUT of the scene graph (`goblin_model._free_part_nodes`) has no child and no
+// subscriber: its node was only ever a mailbox for the quaternion the pose writes. Writing it there
+// costs a transform notification, a RenderingServer instance update and a change signal -- some six
+// hundred a frame for a crowd -- so for a loose part the pose writes HERE instead, and
+// `Bodies.draw_crowd` composes `body x part` from it. `written` marks the cells the pose has
+// actually filled: a part the rig does not animate (or a body a script is posing by hand) must keep
+// the basis its node was installed with, so the draw falls back to the node for it.
+struct PoseStore {
+    int64_t slots = 0;
+    int64_t parts = 0;
+    std::vector<godot::Quaternion> quat;
+    std::vector<uint8_t> written;
+    // One slot's carried state, PER BATCH. It used to sit in `PoseTables`, which is keyed by
+    // the rig, and every mob of a rig shares one rig: the goblin's crowd and the zombie's are
+    // two batches of the same tables, so slot 0 of one and slot 0 of the other were the same
+    // state -- each frame reset the other's model id, clocks and light, and neither crowd ever
+    // animated (the model id never matched for a whole frame).
+    std::vector<BodyState> state;
+};
+
+inline std::unordered_map<uint64_t, PoseStore>& pose_stores() {
+    static std::unordered_map<uint64_t, PoseStore> stores;
+    return stores;
+}
+
+// How many slot states this process has started from scratch, across every batch. A slot starts
+// one when the body in it is not the body that was there, which is once per body that lives in a
+// slot -- so a probe reads this to prove that a second crowd of the same rig did not restart the
+// first crowd's slots (`probe_crowd_pair`: a second crowd adds exactly one per slot, once, and
+// then nothing). It used to grow a hundred a frame for two crowds, because the state was the
+// TABLES' (keyed by the rig) rather than the BATCH's.
+inline uint64_t& pose_resets() {
+    static uint64_t count = 0;
+    return count;
+}
+
+// The store for one batch, grown to `slots` rows. A grow keeps every row already written -- the
+// layout is slot-major and `parts` did not change, so the old prefix is still where it belongs --
+// while a different part count throws the lot away, because the rows no longer line up.
+inline PoseStore& pose_store(uint64_t batch, int64_t slots, int64_t parts) {
+    PoseStore& store = pose_stores()[batch];
+    if (store.parts != parts) {
+        store.parts = parts;
+        store.slots = 0;
+        store.quat.clear();
+        store.written.clear();
+        store.state.clear();
+    }
+    if (store.slots < slots) {
+        store.quat.resize(static_cast<std::size_t>(slots * parts),
+                          godot::Quaternion(0.0F, 0.0F, 0.0F, 1.0F));
+        store.written.resize(static_cast<std::size_t>(slots * parts), 0);
+        store.state.resize(static_cast<std::size_t>(slots));
+        store.slots = slots;
+    }
+    return store;
+}
+
 struct PoseTables {
     std::vector<std::string> parts;
     std::vector<std::uint8_t> animated;  // parts: 1 where the clips turn it at all
-    std::vector<BodyState> state;        // per slot
     std::vector<float> rest;             // parts * 4
     std::vector<float> run;              // parts * samples * 4
     std::vector<float> idle;             // parts * samples * 4
@@ -142,7 +161,9 @@ struct PoseTables {
     int head_part = -1;
 };
 
-// Both tables and every slot's state, keyed by the rig string the caller baked under.
+// Every rig's baked tables, keyed by the rig string the caller baked under. The slot states
+// are NOT here: they belong to the batch that owns them (`PoseStore`), because two crowds of
+// one rig are two batches.
 inline std::unordered_map<std::string, PoseTables>& tables() {
     static std::unordered_map<std::string, PoseTables> map;
     return map;

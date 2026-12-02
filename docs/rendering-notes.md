@@ -435,6 +435,16 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   the frame is drawn. The grip maths and the `HeldArmPivot` turn are unchanged, and the torch is
   still drawn in the hand that carries it. Hiding a hand without that mirror draws nothing where
   the torch is.
+- **The slot state is the BATCH's, not the rig's.** The goblin's tables and the zombie's are ONE
+  rig — the key is the joint paths plus the rest rotations, and every mob's boxes rest with
+  identity rotations — which is what lets the second mob reuse the first's baked clips. One
+  slot's clocks, eased light, neck and hand ids are NOT the rig's, and they used to sit in the
+  tables: slot 0 of the zombie's crowd and slot 0 of the goblin's crowd were one state, so each
+  frame reset the other's model id, eased light and clocks, and a hundred zombies followed by a
+  hundred goblins left both crowds frozen — either animated only while it was the only crowd. The
+  state lives in the batch's own `PoseStore` now, one per slot, and `Bodies.pose_resets()` counts
+  the states started from scratch: `probes/probe_crowd_pair.gd` spawns the two crowds and holds
+  that the second adds exactly one per slot, once, and then nothing.
 - **The first goblin paid a one-time cost, and it has been moved behind the title.** A first
   spawn parsed the goblin script (76 ms) and `goblin_model.gd` (72 ms), built the rig (11.5 ms) and
   fitted the walk's clips (19.7 ms), and the `NavTrace` recorder built its header on the frame

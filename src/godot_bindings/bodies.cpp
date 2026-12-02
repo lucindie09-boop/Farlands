@@ -181,6 +181,10 @@ std::unordered_map<uint64_t, PartCache>& part_caches() {
 
 }  // namespace
 
+int64_t Bodies::pose_resets() {
+    return static_cast<int64_t>(body_pose::pose_resets());
+}
+
 int64_t Bodies::draw_crowd(const Array& parts, const Array& nodes, const Array& models,
                            int64_t batch) {
     const int64_t part_count = parts.size();
@@ -321,4 +325,5 @@ void Bodies::_bind_methods() {
     ClassDB::bind_static_method("Bodies", D_METHOD("crowd_frame", "rig", "nodes", "models",
                                                    "owners", "hands", "chunks", "options", "batch"),
                                 &Bodies::crowd_frame);
+    ClassDB::bind_static_method("Bodies", D_METHOD("pose_resets"), &Bodies::pose_resets);
 }

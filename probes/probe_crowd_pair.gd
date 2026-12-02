@@ -10,21 +10,28 @@ extends SceneTree
 ## crowd ever animated. A player spawning a hundred zombies and then a hundred goblins saw both
 ## stands still.
 ##
-## Three things are held, the first two of them through the batch's own readbacks
+## Three things are held, the first two through the batch's own readbacks
 ## (`Bodies.pose_written`/`pose_quat`, the pose store the draw composes from):
 ##
 ##   - both crowds are POSED: one arm of each is written, away from its rest, and turns as the
 ##     idle clip breathes — the pose itself, not the invariant behind it;
 ##   - the second crowd starts exactly one slot state per body ONCE and then nothing
 ##     (`Bodies.pose_resets`), where resetting every frame is the bug;
-##   - a freed body's slot, taken by another, starts exactly one more state — the other half of
-##     the reset rule, which nothing would notice if it were not exercised.
+##   - a freed slot, taken again, clears once and starts once — the other half of the reset
+##     rule, which nothing would notice if it were not exercised.
+##
+## A hundred bodies need ground under their ring, and a cold world does not always have it (a
+## ledge, a pier or the rim of a cliff leaves the near columns over nothing): a short summon
+## means a fresh world, not a failed claim, and three worlds without ground is a SKIP. The counts
+## are differences from a baseline, so a prewarmed world cannot break them.
 ##
 ## Needs the real world and generated ground, like `probe_goblin_loot`.
 ##
 ##   probes/probe_crowd_pair.gd  (Godot --headless --path <project> --script res://probes/probe_crowd_pair.gd)
 
 const CROWD := 100
+## Worlds tried before a hundred bodies is called a setup problem, not a failed claim.
+const ATTEMPTS := 3
 ## The idle clip's arm is 3.4 degrees at most, so `dot` this close to 1 is the rest pose.
 const REST_DOT := 0.999999
 
@@ -43,6 +50,39 @@ func _fail(msg: String) -> void:
 func _frames(n: int) -> void:
 	for i in range(n):
 		await process_frame
+
+
+## A fresh world, settled: the player landed, the ground meshed, and a second more so the
+## columns around him are resident. `get_block` is `Unknown` for a chunk that is not resident,
+## and a summon before that finds no ground.
+func _world() -> Dictionary:
+	if current_scene != null:
+		current_scene.queue_free()
+		await _frames(3)
+	root.add_child((load("res://Main.tscn") as PackedScene).instantiate())
+	var main: Node = root.get_child(root.get_child_count() - 1)
+	current_scene = main
+	var player := main.get_node_or_null("Player") as Node3D
+	var chunks := main.get_node_or_null("ChunkManager")
+	if player == null or chunks == null:
+		return {}
+	var waited := 0
+	while waited < 6000:
+		await process_frame
+		waited += 1
+		if waited > 60 and player.is_on_floor():
+			break
+	if not player.is_on_floor():
+		return {}
+	while chunks.has_method("has_pending_mesh_work") and bool(chunks.call("has_pending_mesh_work")):
+		await process_frame
+	await _frames(60)
+	return {"main": main, "player": player, "chunks": chunks}
+
+
+func _sample(mob: String) -> Node3D:
+	var found := get_nodes_in_group(mob)
+	return found[0] as Node3D if not found.is_empty() else null
 
 
 ## One body's `arm` as the pose wrote it, or the ZERO quaternion when it did not write it.
@@ -90,37 +130,31 @@ func _moves(body: Node3D) -> void:
 
 
 func _run() -> void:
-	root.add_child((load("res://Main.tscn") as PackedScene).instantiate())
-	var main: Node = root.get_child(root.get_child_count() - 1)
-	current_scene = main
-	var player := main.get_node_or_null("Player") as Node3D
-	var chunks := main.get_node_or_null("ChunkManager")
-	if player == null or chunks == null:
-		_fail("the world has no Player or ChunkManager")
-		quit(1)
-		return
-	var waited := 0
-	while waited < 6000:
-		await process_frame
-		waited += 1
-		if waited > 60 and player.is_on_floor():
+	var world: Dictionary = {}
+	var tool = null
+	var zombies := 0
+	for attempt in range(ATTEMPTS):
+		world = await _world()
+		if world.is_empty():
+			_fail("the world never came up")
+			quit(1)
+			return
+		tool = load("res://scripts/goblin_spawn.gd").new()
+		world["main"].add_child(tool)
+		zombies = int(tool.call("spawn_many", CROWD, "zombie"))
+		if zombies == CROWD:
 			break
-	# The ground has to be MESHED before a column answers what it is: `get_block` is `Unknown`
-	# for a chunk that is not resident, and a summon before that finds no ground -- this probe
-	# spawned nothing on 1 cold run in 9 without the settle `probe_summon` uses.
-	while chunks.has_method("has_pending_mesh_work") and bool(chunks.call("has_pending_mesh_work")):
-		await process_frame
-	await _frames(60)
-	# Every count below is a DIFFERENCE: `pose_resets` is the process's total, so a prewarmed
-	# world or a second scenario in this process starts it above zero.
-	var base := int(Bodies.pose_resets())
-	var tool = load("res://scripts/goblin_spawn.gd").new()
-	main.add_child(tool)
-	var zombies := int(tool.call("spawn_many", CROWD, "zombie"))
+		world["main"].queue_free()
+		await _frames(3)
+		world.clear()
 	if zombies != CROWD:
-		_fail("only %d of %d zombies spawned" % [zombies, CROWD])
-		quit(1)
+		print("PROBE SKIP: %d worlds, no ground for %d bodies (best %d)" % [ATTEMPTS, CROWD, zombies])
+		quit(2)
 		return
+	var main: Node = world["main"]
+	# After the summon and before any frame, so the crowd's own first frame is counted below,
+	# and never the process's total before it.
+	var base := int(Bodies.pose_resets())
 	await _frames(30)
 	var first := int(Bodies.pose_resets())
 	if first - base != CROWD:
@@ -156,16 +190,16 @@ func _run() -> void:
 	await _moves(goblin)
 	# The other half of the guard: a body leaving clears its slot's state once (the slot belongs
 	# to nobody), and the body that takes the slot starts one more -- two states, neither of them
-	# the dead body's cached sim.
+	# the dead body's cached sim. A death and a spawn between the same two frames is one.
 	var before := int(Bodies.pose_resets())
 	var where := goblin.global_position
 	var yaw := goblin.global_rotation.y
 	goblin.queue_free()
 	await _frames(3)
-	var again := tool.call("_make_mob", main, where, yaw, "goblin") as Node3D
-	if again == null:
+	if (tool.call("_make_mob", main, where, yaw, "goblin") as Node3D) == null:
 		_fail("the slot's body was not spawned again")
-		quit(1)
+		if ok:
+			quit(1)
 		return
 	await _frames(30)
 	var reused := int(Bodies.pose_resets())
@@ -177,8 +211,3 @@ func _run() -> void:
 	else:
 		print("PROBE FAILED")
 	quit(0 if ok else 1)
-
-
-func _sample(mob: String) -> Node3D:
-	var found := get_nodes_in_group(mob)
-	return found[0] as Node3D if not found.is_empty() else null

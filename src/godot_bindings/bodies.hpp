@@ -126,7 +126,9 @@ public:
 
     // One slot's part quaternion as the pose wrote it, or the ZERO quaternion when it did not
     // write that part: the identity is a real pose (a rest), so a probe reads `pose_written`
-    // first. `batch` is the batch node's instance id and `part` its part order's index.
+    // first. `batch` is the batch node's instance id and `part` its part order's index. A slot
+    // that lost its body keeps its LAST pose until another takes it -- the draw skips a null
+    // model, so nothing renders wrong -- and a reader asks the slot's model first.
     static godot::Quaternion pose_quat(int64_t batch, int64_t slot, int64_t part);
     static bool pose_written(int64_t batch, int64_t slot, int64_t part);
 

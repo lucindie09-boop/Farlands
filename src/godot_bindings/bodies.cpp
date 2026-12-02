@@ -188,6 +188,10 @@ int64_t Bodies::pose_resets() {
 Quaternion Bodies::pose_quat(int64_t batch, int64_t slot, int64_t part) {
     const body_pose::PoseStore* store = body_pose::find_store(static_cast<uint64_t>(batch));
     if (store == nullptr || slot < 0 || part < 0) return Quaternion(0.0F, 0.0F, 0.0F, 0.0F);
+    // The bounds are checked, not trusted: without them `pose_quat(batch, slot, 6)` on a
+    // six-part rig answers slot+1's first part, which looks like a valid pose of a part that
+    // does not exist.
+    if (slot >= store->slots || part >= store->parts) return Quaternion(0.0F, 0.0F, 0.0F, 0.0F);
     const int64_t at = slot * store->parts + part;
     if (at >= static_cast<int64_t>(store->quat.size())) return Quaternion(0.0F, 0.0F, 0.0F, 0.0F);
     return store->quat[static_cast<std::size_t>(at)];
@@ -196,6 +200,7 @@ Quaternion Bodies::pose_quat(int64_t batch, int64_t slot, int64_t part) {
 bool Bodies::pose_written(int64_t batch, int64_t slot, int64_t part) {
     const body_pose::PoseStore* store = body_pose::find_store(static_cast<uint64_t>(batch));
     if (store == nullptr || slot < 0 || part < 0) return false;
+    if (slot >= store->slots || part >= store->parts) return false;
     const int64_t at = slot * store->parts + part;
     if (at >= static_cast<int64_t>(store->written.size())) return false;
     return store->written[static_cast<std::size_t>(at)] != 0;

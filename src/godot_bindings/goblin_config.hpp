@@ -75,6 +75,9 @@ inline double speed_state_multiplier(const char* state) {
 inline constexpr double kLootRange = 8.0;
 inline constexpr double kLootLevel = 2.0;
 inline constexpr int kLootScanTicks = 5;
+// How often a hunting body asks whether it can see the player it may take: every half second, not
+// every tick -- a sight ray per body per tick is the kind of cost a crowd cannot afford.
+inline constexpr int kHuntScanTicks = 10;
 inline constexpr double kLootReach = 1.3;
 inline constexpr double kLootTakeHeight = 1.2;
 inline constexpr double kLootRepathMove = 0.1;

@@ -14,6 +14,7 @@
 //   movement     ground, flying, swimming, stationary
 //   group        solo, pack, herd, swarm
 //   reactions    retaliate, flee (and at what health), call for help, feed/tame
+//   hunting      hunts (takes the player on sight, inside aggro_range, without a hit)
 //   territory    none, home radius, guard post
 //   activity     ambient, pursuer, looter (a mask: a body may be several)
 //   needs        hunger, feeding, taming, ownership -- what suppressed_by names
@@ -102,6 +103,11 @@ struct BehaviorProfile {
 
     // Reactions. `flee` off is a body that fights to the end.
     bool retaliate = true;
+    // Whether it gives itself a target: takes the player on sight, inside `aggro_range`, without
+    // waiting to be hit. It is the ACQUISITION half -- `disposition` answers whether it may fight
+    // once it has one -- and it is refused on a passive or neutral body, where a target only ever
+    // comes from a hit or a shout.
+    bool hunts = false;
     bool flee = true;
     // The threshold: `flee_health` is the absolute one the goblin uses, and
     // `flee_fraction` is a share of the body's own max health for a mob whose bar

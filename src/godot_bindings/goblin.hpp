@@ -128,6 +128,9 @@ public:
     bool _swim_along(const godot::Vector3& feet);
     void _lip_clock(const godot::Vector3& feet);
     void _update_enemy(int32_t ticks);
+    // The acquisition half of a hunting profile: take the player on sight. Private: the tick
+    // calls it, and a probe calls `_update_enemy` to get the same answer.
+    bool hunt_player();
     void _update_gaze(int32_t ticks);
     void _pick_walk_look(const godot::Vector3& dir);
     void _take_route(const godot::Dictionary& result, const godot::String& source = "plan");

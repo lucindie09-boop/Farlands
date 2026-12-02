@@ -158,9 +158,11 @@ animation, told to be a `zombie` and handed its own model.
   its blow takes three half-hearts. Its model is `assets/models/zombie.obj` — its own boxes
   and picture — split onto the player's own animation rig. It spawns empty-handed: the
   quarter-chance torch is the goblin's own line in `data/mobs.json`, not every body's.
-- **Behaviour:** `zombie_pursuer` in `data/behaviors.json`: hostile and a pursuer only. It
-  never strolls, never picks anything up, never calls for help and never runs; it walks at
-  what made it angry until that is out of its 35-block range.
+- **Behaviour:** `zombie_pursuer` in `data/behaviors.json`: hostile, a pursuer only, and it
+  **hunts** — a player it can see within 35 blocks becomes its target without a hit, the one
+  rule the goblin (which waits to be hit) does not have. It never strolls, never picks anything
+  up, never calls for help and never runs; it walks at that player until they are past its
+  range or it dies.
 - **Death:** its own table in `data/loot_tables.json` — one or two sticks, zero to two
   pebbles, and half the time a silver coin. No goblin ears.
 - **Data-driven:** the `zombie` entry in `data/mobs.json`. Nothing about it is a constant in

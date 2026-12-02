@@ -397,6 +397,7 @@ A profile:
 | `activity` | string or list | `ambient`, `pursuer`, `looter` — a **mask**, so a body may be several |
 | `suppressed_by` / `hostility_suppressed_by` | list | `fed`, `tamed` — what ends a conditional hostility. Two spellings of one field, both refused on a non-conditional body |
 | `retaliate` | bool | A neutral body answers a hit (a passive one never does). Accepted nested as `reactions.retaliate` too -- two spellings of one field, like `suppressed_by` |
+| `hunts` | bool | Takes the player on sight, inside `aggro_range` with a clear line, instead of waiting to be hit. Refused on a passive or neutral body; off for the goblin, on for the zombie |
 | `call_for_help` | bool | A hit shouts for the pack; inert on a `solo` body |
 | `tame` | bool | May be tamed — a feeding rule, not a fight one |
 | `reactions.flee` | bool or object | The run-away: `enabled`, `health` (half-hearts) **or** `health_fraction` (of the body's own bar, never both), `distance` (blocks before the fight ends), `radius` (how far one sprint aims) |

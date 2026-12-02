@@ -25,11 +25,12 @@
 			}
 		},
 		"zombie_pursuer": {
-			"_comment": "A zombie is a pursuer and nothing else: it walks at what it is angry at, never strolls and never picks anything up. Its pace and its health are data/mobs.json's, not here.",
+			"_comment": "A zombie is a pursuer and nothing else: it takes a player it can see inside its aggro range, walks at it, never strolls and never picks anything up. Its pace and its health are data/mobs.json's, not here.",
 			"disposition": "hostile",
 			"movement": "ground",
 			"group": "solo",
 			"activity": ["pursuer"],
+			"hunts": true,
 			"aggro_range": 35.0,
 			"reactions": {
 				"retaliate": true,

@@ -124,6 +124,37 @@ VoxelEngine::BehaviorDecision Goblin::decide_behavior(Node3D* target) const {
     return VoxelEngine::BehaviorPolicy::decide(behavior_, behavior_state(target));
 }
 
+// A HUNTING profile gives itself a target: the player it can see, inside its aggro range, when it
+// is not already fighting. This is the body's half of the rule -- the policy stays pure and is
+// never told the world -- and the only place `hunts` is read; what the body then does about the
+// target is `decide`'s answer. True only when a target was TAKEN, so the caller re-reads `enemy()`.
+bool Goblin::hunt_player() {
+    if (!behavior_.hunts || !sim_.valid()) return false;
+    if (enemy() != nullptr) return false;
+    Node3D* who = polled_player();
+    if (who == nullptr || target_is_dead(who)) return false;
+    const Vector3 feet = tick_feet();
+    const Vector3 at = who->get_global_position();
+    const double gap = feet.distance_to(at);
+    if (gap > behavior_.aggro_range) return false;
+    // The same block ray a fight's swing needs: a zombie does not see through a wall, and a body
+    // that could would walk at the player from inside a hill.
+    if (!sees(feet, at)) return false;
+    enemy_id_ = who->get_instance_id();
+    anger_ticks_ = static_cast<int32_t>(
+        UtilityFunctions::randi_range(anger_min_ticks_, anger_max_ticks_));
+    chase_ms_ = kChaseMaxMs;
+    fleeing_ = false;
+    attack_ticks_ = 0;
+    repath_ticks_ = 0;
+    chase_wait_ticks_ = 0;
+    _abandon_route();
+    _cancel_loot();
+    push_busy(true);
+    trace_say(String("hunts: player taken, gap ") + String::num(gap, 1));
+    return true;
+}
+
 // Territory. A body out of its own place walks back to it, and the fight it was
 // in has already been dropped by the policy. The route is re-asked when it runs
 // out, on the same clock the chase uses, because a re-plan from the same cell

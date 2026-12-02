@@ -49,6 +49,7 @@ using body_pose::BodyState;
 using body_pose::PoseStore;
 using body_pose::PoseTables;
 using body_pose::find;
+using body_pose::pose_resets;
 using body_pose::pose_store;
 using body_pose::quaternion_gap;
 using body_pose::sample_part;
@@ -86,9 +87,13 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
     const PoseTables* const posed_half = find(rig, true);
     PoseTables& base_tables = *posed_full;
     const std::size_t part_count = base_tables.parts.size();
-    if (base_tables.state.size() < static_cast<std::size_t>(slot_count)) {
-        base_tables.state.resize(static_cast<std::size_t>(slot_count));
-    }
+    // The batch's OWN store, before the slots: its quaternions and its slot states are the
+    // batch's, not the rig's. Two crowds of one rig (a goblin's and a zombie's) are two batches
+    // of the same tables, and the state used to be in the tables -- so slot 0 of one and slot 0
+    // of the other were one slot state, and each crowd reset the other's model id, clocks and
+    // light every frame. Neither ever animated.
+    PoseStore& store = pose_store(static_cast<uint64_t>(batch), slot_count,
+                                  static_cast<int64_t>(part_count));
 
     // Read once, for the whole call. The body script owns all of them.
     const double frame_delta = number(options, "delta", 0.0);
@@ -124,8 +129,6 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
     // transform notification, no RenderingServer instance update, no change signal -- around 590 of
     // them a frame for a crowd. A part still in a tree is written the way it always was, because its
     // children (a hand item hanging under an arm) ride that transform.
-    PoseStore& store = pose_store(static_cast<uint64_t>(batch), slot_count,
-                                  static_cast<int64_t>(part_count));
     auto pose_cell = [&](int64_t slot, int64_t part) -> std::size_t {
         return static_cast<std::size_t>(slot * static_cast<int64_t>(part_count) + part);
     };
@@ -150,7 +153,7 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
     int64_t posed = 0;
     for (int64_t i = 0; i < slot_count; ++i) {
         Object* model = Object::cast_to<Object>(models[i]);
-        BodyState& state = base_tables.state[static_cast<std::size_t>(i)];
+        BodyState& state = store.state[static_cast<std::size_t>(i)];
         // A slot that changed hands starts clean, and the SLOT'S MODEL ID is what says so. The null
         // model is not a reliable signal: `BodyBatch._process` runs at priority 1000, after every
         // body's `_process`, so a goblin dying and another spawning between two frames frees the
@@ -160,6 +163,7 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
         // leaks the same way, so the reset is the whole struct.
         const uint64_t model_id = model != nullptr ? model->get_instance_id() : 0;
         if (model_id != state.model_id) {
+            ++body_pose::pose_resets();
             state = BodyState();
             state.model_id = model_id;
         }

@@ -120,11 +120,15 @@ public:
                                const godot::Array& hands, godot::Object* chunks,
                                const godot::Dictionary& options, int64_t batch);
 
-    // How many slot states this process has started from scratch (`body_pose::pose_resets`), for
-    // probes: a slot's state is its BATCH's, so two crowds of one rig (a goblin's and a zombie's,
-    // which share one rig and its clips) must each start their own once and then leave the other's
-    // alone. `probes/probe_crowd_pair.gd` holds that a second crowd adds one per slot, once.
+    // How many slot states this process has started from scratch. A slot's state is its BATCH's,
+    // so two crowds of one rig must each start their own once and then leave the other's alone.
     static int64_t pose_resets();
+
+    // One slot's part quaternion as the pose wrote it, or the ZERO quaternion when it did not
+    // write that part: the identity is a real pose (a rest), so a probe reads `pose_written`
+    // first. `batch` is the batch node's instance id and `part` its part order's index.
+    static godot::Quaternion pose_quat(int64_t batch, int64_t slot, int64_t part);
+    static bool pose_written(int64_t batch, int64_t slot, int64_t part);
 
     // The crowd's pose, composed natively: for each body, `slerp(rest, run, swing) * idle_delta`
     // per part, written onto that part's NODE -- so anything that reads a body's bones (every anim

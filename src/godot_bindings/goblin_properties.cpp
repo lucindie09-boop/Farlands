@@ -23,10 +23,11 @@ using namespace goblin_cfg;
 
 // --- The mob's identity ----------------------------------------------------------------------
 // The key of its entry in data/mobs.json. The body reads it at spawn (attributes, behaviour
-// profile, loot table, equipment), so a spawner names the mob before adding the body; writing it
-// later re-reads the same four, which is how a probe can turn a built body into another mob.
-// The equipment is ROLLED again, not kept: a body that becomes a zombie must not still be
-// holding the goblin's torch (and one that becomes a goblin gets its entry's own chance).
+// profile, loot table, equipment), so a spawner names the mob before adding the body. Writing it
+// later re-reads those four (a debug hook), but NOT the model or the groups: the look is the
+// spawner's, so changing it means spawning another body. The equipment is ROLLED again, not
+// kept: a body that becomes a zombie must not still be holding the goblin's torch (and one
+// that becomes a goblin gets its entry's own chance).
 
 void Goblin::set_prop_mob_type(const String& v) {
     const String wanted = v.strip_edges();

@@ -409,9 +409,10 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   is not a spatial split, and there is no project setting behind it. A count that grows with the
   crowd is a floor, not a fix, so it was measured and then replaced.
 - **The body is drawn by one `MultiMesh` per part** (`scripts/body_batch.gd`, a `/root/BodyBatch`
-  node — one node per source mesh, so a second mob's crowd gets one of its own (named
-  `BodyBatch2` when the goblin's branch was made first; the order is whoever spawned first), and
-  every batch is found by the `body_batch` group rather than by name). Six `MultiMeshInstance3D`s — one per part,
+  node — one node per model class and source mesh, so a second mob's crowd gets one of its own
+  (named `BodyBatch2` when the goblin's branch was made first; the order is whoever spawned
+  first), and every batch is found by the `body_batch` group rather than by name). Six
+  `MultiMeshInstance3D`s — one per part,
   one material, `cast_shadow = OFF` — hold one
   instance per body of that mob, written after the AnimationTree (`TREE_PRIORITY = -1`) and the body's own
   `_process` (priority 0) so what is written is what the frame is about to draw; the batch node

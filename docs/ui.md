@@ -623,10 +623,12 @@ being resampled by a different fraction at each scale.
   centring offset and its own group; the body is told the mob's `data/mobs.json` key, which
   picks its numbers, its profile and its loot table. A name has to be in BOTH tables: a model
   with no data entry would still build, on the goblin's fallback numbers and an empty table, so
-  the tool refuses it (and a host that loaded no mobs at all gets the shipped pair loaded first).
+  the tool refuses it when the registry is loaded (a host that loaded no mobs at all is not
+  evidence against the name, and falls through to the body's own constants).
   The objs are Blockbench's own exports in
   blocks already (the goblin 1.44 tall, the zombie 2.0, feet on y = 0), so nothing is scaled;
-  only the body's own x/z centre is shifted onto the cell, and it is turned to   face the player. A mob is an **entity**, not scenery: the body is a `Node3D` moved by the
+  only the body's own x/z centre is shifted onto the cell, and it is turned to face the player.
+  A mob is an **entity**, not scenery: the body is a `Node3D` moved by the
   PLAYER's
   own movement simulation — `ChunkManager.make_mob_body()` hands `src/godot_bindings/goblin.cpp` a
   `PlayerSim`

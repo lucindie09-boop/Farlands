@@ -569,9 +569,9 @@ script. And a file that cannot be a body is REFUSED with the field named (no hea
 blow, a zero speed, a window that runs backwards), leaving the previous entries in force: a
 typo in a data file must not be a body with zero health in a live world.
 
-On the script side the six constants stay as the fallback and nothing reads them any more:
-`_apply_attributes` fills `_max_health`, `_damage`, `_movement_speed`, `_follow_range`,
-`_alert_box` and the anger pair from the registry in `_ready`, and every use site reads those.
+In the native body the six constants stay as the fallback and nothing reads them in play:
+`Goblin::apply_attributes` fills `max_health_`, `damage_`, `movement_speed_`, `follow_range_`,
+`alert_box_` and the anger pair from the registry in `_ready`, and every use site reads those.
 So a missing file, an entry that leaves a field out or a DLL from before this existed all fall
 back to the numbers the goblin was tuned with, and tuning is a diff in the data file.
 `probes/probe_mob_attributes.gd` is the end-to-end half: a spawned body runs with the file's

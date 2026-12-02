@@ -81,6 +81,12 @@ bool validate_profile(const BehaviorProfile& profile, const std::string& where,
         return refuse(error, where, "suppressed_by",
                       "only applies to a conditional hostile body");
     }
+    // Hunting is the acquisition half: a body that may not take a target without being hit has
+    // nothing to hunt WITH, and would sit at its aggro range doing nothing.
+    if (profile.hunts && (profile.disposition == Disposition::Passive ||
+                          profile.disposition == Disposition::Neutral)) {
+        return refuse(error, where, "hunts", "needs a hostile disposition");
+    }
     return true;
 }
 

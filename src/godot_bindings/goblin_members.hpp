@@ -36,6 +36,9 @@
     int32_t loot_ignore_until_ = 0;
     double loot_ignore_reach_ = 2.0;
     int32_t loot_scan_ticks_ = 0;
+    // The hunting profile's sight clock: a body with no target asks for one every
+    // `kHuntScanTicks`, not every tick.
+    int32_t hunt_scan_ticks_ = 0;
 
     double max_health_ = 12.0;
     double damage_ = 2.0;

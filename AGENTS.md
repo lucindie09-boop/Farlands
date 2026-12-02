@@ -389,9 +389,11 @@ Full notes: [docs/schematic-notes.md](docs/schematic-notes.md).
 Full notes: [docs/fluids.md](docs/fluids.md).
 
 ### Mob behaviour (`src/core/mob_behavior*`)
-- A mob is a combination of orthogonal axes — disposition, movement, group, reactions, territory,
-  activity, needs — selected by `data/behaviors.json`, not a `behavior_type` enum. The second mob is
-  a new combination of shared profiles, not a new class.
+- A mob is a combination of orthogonal axes — disposition, movement, group, reactions, hunting,
+  territory, activity, needs — selected by `data/behaviors.json`, not a `behavior_type` enum. The
+  second mob is a new combination of shared profiles, not a new class. `hunts` is the acquisition
+  half: it takes a player it can see, where `disposition` only answers what a body may do once it
+  has a target (the goblin waits to be hit; the zombie does not).
 - `BehaviorPolicy::decide(profile, state)` is one pure function: no world, no scene, no RNG and no
   branch on a mob's name. It runs in the test binary, in a probe with a stub body and in a body in
   the world, and answers the same thing in all three — which is why the hot path has no per-mob
@@ -414,7 +416,7 @@ Full notes: [docs/fluids.md](docs/fluids.md).
 Full notes: [docs/mob-behavior.md](docs/mob-behavior.md).
 
 ### Testing & CI
-- 878 test cases / 417,106 assertions, written with `CHECK`/`CHECK_FALSE` only: this
+- 878 test cases / 417,112 assertions, written with `CHECK`/`CHECK_FALSE` only: this
   build disables exceptions, so `REQUIRE` is a compile error.
 - Move work off the frame before making it cheaper, and prove the move with a total:
   the phases must add up to the frame.

@@ -64,6 +64,7 @@ inline constexpr FloatField kFloatFields[] = {
 
 inline constexpr BoolField kBoolFields[] = {
     {"retaliate", &BehaviorProfile::retaliate},
+    {"hunts", &BehaviorProfile::hunts},
     {"call_for_help", &BehaviorProfile::call_for_help},
     {"tame", &BehaviorProfile::tame},
 };

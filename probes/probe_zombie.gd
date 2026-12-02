@@ -13,7 +13,9 @@ extends SceneTree
 ##     its entry's too, so a zombie comes empty-handed);
 ##   - its NUMBERS: ten hearts, a harder blow, a taller body and a slower walk than the goblin,
 ##     all from its `data/mobs.json` entry;
-##   - its PROFILE: `zombie_pursuer` -- a pursuer and nothing else, so no stroll and no loot;
+##   - its PROFILE: `zombie_pursuer` -- a pursuer and nothing else, so no stroll and no loot
+##     -- and it HUNTS: on the tick, the player it can see becomes its target with no hit,
+##     which the goblin (that only waits to be hit) must not do;
 ##   - its MODEL: the zombie's own six-surface mesh on the shared rig, wearing its own skin,
 ##     with its head on top at two blocks.
 ##
@@ -311,6 +313,23 @@ func _identity_half() -> void:
 			_fail("a zombie's profile still has a run-away")
 		if bool(reactions.get("call_for_help", true)):
 			_fail("a zombie's profile calls for help")
+		# The acquisition half: a hostile body that only waits to be hit is a body a player can
+		# stand next to unharmed, which is what a zombie must not be.
+		if not bool(reactions.get("hunts", false)):
+			_fail("a zombie's profile does not hunt")
+		var goblin_profile: Dictionary = MobBehaviors.for_mob("goblin")
+		var goblin_reactions: Dictionary = goblin_profile.get("reactions", {})
+		if bool(goblin_reactions.get("hunts", true)):
+			_fail("the goblin's profile hunts too; that would change the goblin")
+
+	# --- It takes a player it can see, before being hit ---------------------------------------
+	# `_update_enemy` is the tick's own entry point. This stub's ray is clear and the player
+	# stands 14.5 blocks away (inside the zombie's 35), so a hunting body has to make it the
+	# target with no hit involved. The goblin below must NOT: that difference is `hunts`.
+	body.call("_update_enemy", 2)
+	var hunter_target := body.get("_enemy") as Node3D
+	if hunter_target != player:
+		_fail("the zombie did not take the player it can see (enemy=%s)" % str(hunter_target))
 
 	# --- Its model: the zombie's mesh, its own skin, its own six parts -----------------------
 	var model := body.get_node_or_null(NodePath("Model")) as Node3D
@@ -354,6 +373,11 @@ func _identity_half() -> void:
 		if not is_equal_approx(goblin.call("get_max_health"), 12.0):
 			_fail("the default spawn has %.1f health, not a goblin's 12"
 				% goblin.call("get_max_health"))
+		# ...and the goblin does not hunt: the same tick, the same visible player, and it keeps
+		# waiting to be hit, as it always has.
+		goblin.call("_update_enemy", 2)
+		if goblin.get("_enemy") != null:
+			_fail("the goblin took a target on sight; only a hunting profile does")
 
 	# --- `/summon zombie 2`'s own call: the count travels with the mob -------------------------
 	var made := int(tool.call("spawn_many", 2, "zombie"))

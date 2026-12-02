@@ -13,6 +13,11 @@ pure: no world, no scene, no RNG and no branch on a mob's name. That is what let
 binary, in a probe with a stub body, and in a body in a world, and answer the same thing in all
 three — and it is why the hot path has no per-mob `if` chain.
 
+Acquisition is the one thing `decide` cannot answer, because it asks the world a question: a
+`hunts` body looks for the player it can see (`Goblin::hunt_player`, once every ten ticks so a
+crowd does not raycast every one) and only then decides. `decide` never picks a target; it
+answers what a body with one may do.
+
 `decide` answers the whole decision; the three ambient verbs — a stroll, a loot errand and a shout —
 also have a smaller answer, `BehaviorPolicy::idle(profile)`: three bools. That is all a body's idle
 clock needs and all it reads between fights (`_advance_ticks` for the stroll and the pile,
@@ -43,6 +48,7 @@ src/godot_bindings/mob_behaviors.cpp     the `MobBehaviors` binding: load, names
 | `activity` | `ambient`, `pursuer`, `looter` — a **mask**, one name or a list | `lingers()` (strolls and glances), `pursues()` (the fight), `loots()` (the pile scan) |
 | `territory` | `none`, `home_radius`, `guard_post` | Whether being far from `home` wins over fighting: the body walks back and drops what it was chasing |
 | `retaliate` | bool | A neutral body answers a hit; a passive one does not, whatever this says. Accepted nested as `reactions.retaliate` too, which is the spelling the goblin's own profile uses |
+| `hunts` | bool | Gives the body a target instead of waiting for one: the player it can see, inside `aggro_range`, taken without a hit. The acquisition half of a fight, refused on a passive or neutral body; the goblin does not hunt (it waits to be hit), the zombie does |
 | `reactions.flee` | `{enabled, health \| health_fraction, distance, radius}` | Below the threshold the body runs from what hit it; past `distance` the fight ends |
 | `reactions.call_for_help` | bool | A hit shouts for the pack (`group` must not be solo) |
 | `feeding.hostility_suppressed_by` | `fed`, `tamed` | Conditional hostility ends when one of these is set |

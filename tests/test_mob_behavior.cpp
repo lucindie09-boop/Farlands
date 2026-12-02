@@ -181,6 +181,12 @@ TEST_CASE("a behaviour file that cannot be a body is refused, naming the field")
                                    "feeding": {"suppressed_by": ["fed"]}}}})",
             "suppressed_by");
     refuses(R"({"profiles": {"a": {"disposition": "hostile", "wings": 2}}})", "wings");
+    // Hunting is acquisition, so a disposition that cannot take a target without a hit cannot
+    // state it: the body would scan at its aggro range and never be allowed to act.
+    refuses(R"({"profiles": {"a": {"disposition": "passive", "retaliate": false,
+                                   "activity": ["ambient"], "hunts": true}}})",
+            "hunts");
+    refuses(R"({"profiles": {"a": {"disposition": "neutral", "hunts": true}}})", "hunts");
     refuses(R"({"profiles": {"a": {"disposition": "hostile", "reach": "far"}}})", "reach");
     refuses(R"({"profiles": {"a": {"disposition": "hostile", "group": "tribe"}}})", "group");
     refuses(R"({"profiles": {"a": {"disposition": "hostile",
@@ -374,6 +380,9 @@ TEST_CASE("the shipped data/behaviors.json describes the goblin the script was t
     CHECK(goblin->territory == Territory::None);
     CHECK(goblin->activity == kAllActivity);
     CHECK(goblin->retaliate);
+    // The goblin waits to be hit: it is hostile once it has a target, not a hunter that takes one
+    // on sight (the zombie is the body that does).
+    CHECK_FALSE(goblin->hunts);
     CHECK(goblin->call_for_help);
     CHECK(goblin->flee);
     CHECK(goblin->reach == doctest::Approx(goblin_cfg::kChaseReach));
@@ -391,8 +400,9 @@ TEST_CASE("the shipped data/behaviors.json describes the goblin the script was t
     CHECK(goblin->shout_radius(32.0f) == doctest::Approx(32.0f));
 
     // The second mob binds a profile of its own, and the profile is a pursuer and nothing
-    // else: it walks at what it is angry at, with no stroll and no loot to pick up, and it
-    // does not run or call for help. Its numbers are data/mobs.json's, not the profile's.
+    // else: it takes the player it can see at its aggro range and walks at it, with no stroll
+    // and no loot to pick up, and it does not run or call for help. Its numbers are
+    // data/mobs.json's, not the profile's.
     const BehaviorProfile* zombie = BehaviorRegistry::get_instance().for_mob("zombie");
     CHECK(zombie != nullptr);
     if (zombie != nullptr) {
@@ -404,6 +414,7 @@ TEST_CASE("the shipped data/behaviors.json describes the goblin the script was t
         CHECK_FALSE(has_activity(zombie->activity, Activity::Ambient));
         CHECK_FALSE(has_activity(zombie->activity, Activity::Loot));
         CHECK(zombie->retaliate);
+        CHECK(zombie->hunts);
         CHECK_FALSE(zombie->call_for_help);
         CHECK_FALSE(zombie->flee);
         CHECK(zombie->aggro_range == doctest::Approx(35.0f));

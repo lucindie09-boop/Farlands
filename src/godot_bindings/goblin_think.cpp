@@ -167,6 +167,17 @@ void Goblin::_advance_ticks(int32_t ticks) {
 void Goblin::_update_enemy(int32_t ticks) {
     if (!sim_.valid()) return;
     Node3D* target = enemy();
+    // A HUNTING body gives itself a reason before the fast path below would return it to idle: the
+    // player it can see, inside its aggro range. The sight ray costs, so a body with no target asks
+    // every `kHuntScanTicks` (half a second), not every tick.
+    if (target == nullptr) {
+        if (hunt_scan_ticks_ > 0) {
+            hunt_scan_ticks_ -= ticks;
+        } else {
+            hunt_scan_ticks_ = kHuntScanTicks;
+            if (hunt_player()) target = enemy();
+        }
+    }
     // The goblin's own fast path, and a body that has nothing to be territorial about: without a
     // target and without a place, there is no decision to make.
     if (target == nullptr && behavior_.territory == VoxelEngine::Territory::None && !provoked_) {

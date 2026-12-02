@@ -861,8 +861,11 @@ second body class and no per-mob branch. What has to hold:
 - **The numbers** are `data/mobs.json`'s entry, not a constant: ten hearts, a three-half-heart
   blow, a 2-block body and a 0.23 walk, where the goblin's constants are six, two, 1.4375 and
   0.30 — a missing entry shows up as the goblin's numbers here.
-- **The profile** resolves to `zombie_pursuer`: hostile, `pursuer` only — no `ambient`, no
-  `looter`, no run-away, no call for help.
+- **The profile** resolves to `zombie_pursuer`: hostile, `pursuer` only, and `hunts` — no
+  `ambient`, no `looter`, no run-away, no call for help. The hunt is the one thing a profile alone
+  cannot prove, so the probe calls the tick's own `_update_enemy` with a visible player 14.5 blocks
+  away and holds that the zombie takes it as a target with no hit involved; the default goblin,
+  same tick and same player, must keep waiting to be hit.
 - **The model** is the zombie's own six-surface obj split into the six rig parts the player's
   clips turn, wearing `assets/models/zombie.png`, with its head on top at 2.0 blocks. The rig,
   the clips and the batch are the goblin's; only the surface table and the skin are the

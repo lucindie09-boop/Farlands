@@ -220,6 +220,7 @@ comment, with the claim each one backs:
 | `probe_goblin_tick_cost.gd` | What one body's two hottest calls cost on a real world, in microseconds: `_steer` and `_advance_ticks(1)` called 4,000 times a round on a standing body beside the player (idle pinned, no enemy, no route, no job -- the `sim` state `probe_goblin_swarm.gd` uses), best of five rounds. It prints rather than asserts, and it prints the GDScript body's recorded pair beside the native one (`_steer` 0.36 us, `_advance_ticks` 3.57 us), so a later change that makes either call slower has one command to prove it. Editing nothing, it runs headless against `Main.tscn` |
 | `probe_goblin_water.gd` | Water, heights and the chase in them, in one 5x5 pond two blocks deep built in the real world (every cell snapshotted and restored): a goblin put on the bottom of it floats up and paddles out onto the rim; a goblin dropped ten blocks pays the 7 half-hearts the fall rule owes; an island is then built in the pond with a cell of water all the way round it and a chase from the rim has to cross that water to reach the prey standing on it (the player's "thirteen blocks round a two-block puddle"); and the prey is moved into the water itself, where the chase has to wade in after it and land a blow. The four things a mob had none of: a way across liquid, a landing's damage that was drained and thrown away, a chase that stopped at the bank, and a chase that could not reach a target standing in water. It stands its body on the player's own feet and waits for the world to settle before it writes a single cell, then proves the pond through the body's resolver (`bottom=water two=water air=air`) instead of assuming a write landed: with those two, the four checks are green in the real world: on a stone pad the probe builds forty blocks above the player, so the world under it cannot matter, three of the four are green in the real world — out of the pond, up the staircase out of the water, and a blow landed on a target standing IN it. The fourth, a target on the far rim across five cells of water, is not: with the rim open the body takes the dry way round, and that is CORRECT (five wet cells at twice the price lose to six dry ones), so the check needs a channel with no way round, which the square pond cannot be — walls along its sides block the staircase check's own approach. Its own fixture is a follow-up |
 | `probe_trace_player.gd` | The trace's player track, checked against a stub world: the 3x3 of column tops around the player's feet. The goblin's lines say what a plan answered and what the walk dropped, and nothing said what the PLAYER does across the corner the walker calls a wall — he crosses it, so his own line through it is the evidence rather than a guess. The map is one number per column: `0` the floor under the feet, `1` a block at the feet's own level, `2` a two-block wall, `-1` a hole one deep, `X` nothing within reach; a line is written on a cell change, a fifth of a block of movement, or a change in the blocks themselves, and not while he stands still. The probe pins all three: the fixture grid, nothing on a second call while he stands, then `step=(0.25, 0.00, 0.00)` on the third. `NavTrace.muted` exists because of it — `user://nav_trace.txt` is one name, and a check of the lines must not write over the session's own |
+| `probe_zombie.gd` | The second mob, as data: the real spawn tool's `spawn("zombie")` builds the native body with `mob_type` `zombie`, and that one name picks its `data/mobs.json` numbers, its `zombie_pursuer` profile, its own six-surface model and skin and its own loot table — after which the default `spawn()` still makes a goblin. See below |
 | `probe_goblin_loot.gd` | A dead goblin actually drops its loot table: twenty bodies killed in the real world by the same `take_damage` a punch uses leave one to four pebbles every time, never more than two coins, never more than one ear and nothing else, each pile where the body fell — with the ear's own 33% read off three hundred rolls instead of twenty coin flips. Half the sample is armed with an offhand torch and has to leave exactly one, every time, while the unarmed half leaves none. The 25% itself is checked here without luck, because this world resolves `torch`: both sides of the boundary (a roll of 0.2499 carries, 0.25 does not) and the rate over four thousand rolls, plus that a name the registry does not know is an empty hand rather than the -1 the lookup answers |
 | `probe_goblin_loot_run.gd` | The looting decision machine, headless, on the real `Main.tscn` (the only place `data/items.json` is loaded, so `is_item_tool` can answer at all) with a scripted sim, a plan stub and a fake `DroppedItems` under `Main` — the world's own is renamed out of the way and stands in for the API half. A pile three blocks away is NOTICED, and noticing means `speed_state = "loot"`, the plan asked for with that role (this is the `loot` in `nav_trace`) and on the loot errand's own budget (12,000 expansions, 16 ms); a pile nine blocks away and one lying in liquid are not. Standing on a pile of two takes exactly ONE into the hand and opens the 60-tick inspection, which holds the hand and the body for its three seconds; a pebble is then `spawn_at`'d once at the hand's own point, and that point is not re-targeted inside `LOOT_IGNORE_TICKS` and is again after it; a pickaxe is kept and draws nothing; a sword and a torch both answer as tools while a stick, a
 pebble, a coin and an ear do not, and a torch goes into the free offhand while a second one, with
@@ -849,6 +850,42 @@ PROBE PASS
 `at=7.2` is the deer's 60% of twelve and `at=4.0` is the goblin's own constant: the same rule in
 two units, resolved against each body's bar.
 
+## `probe_zombie.gd`
+
+The second mob, end to end, and the proof that it is data rather than a copied goblin. The real
+spawn tool is asked for a `zombie` (`spawn("zombie")`, the call the Tools page's button and
+`/summon zombie` make), and the body it builds is the native `Goblin` with `mob_type` `zombie` —
+one name that the body reads its numbers, its behaviour profile and its loot table by, with no
+second body class and no per-mob branch. What has to hold:
+
+- **The numbers** are `data/mobs.json`'s entry, not a constant: ten hearts, a three-half-heart
+  blow, a 2-block body and a 0.23 walk, where the goblin's constants are six, two, 1.4375 and
+  0.30 — a missing entry shows up as the goblin's numbers here.
+- **The profile** resolves to `zombie_pursuer`: hostile, `pursuer` only — no `ambient`, no
+  `looter`, no run-away, no call for help.
+- **The model** is the zombie's own six-surface obj split into the six rig parts the player's
+  clips turn, wearing `assets/models/zombie.png`, with its head on top at 2.0 blocks. The rig,
+  the clips and the batch are the goblin's; only the surface table and the skin are the
+  zombie's (`scripts/zombie_model.gd`).
+- **The drops** are its own `zombie` table, and the body comes empty-handed: equipment is the
+  mob's entry too, so the goblin's quarter-chance torch is not inherited. The item ids and the
+  dropped-item node come up with the world, so this half runs on the real `Main.tscn`: three
+  hundred rolls of the table are only its own names and always at least one stick, and a real
+  body killed by `take_damage` leaves a pile of sticks, pebbles and coins — never the goblin's
+  ear and never a torch.
+- **Two mobs' crowds make two batches.** The whole tree is rendered through a batch per source
+  mesh, and with one mob in the game there was no way to see that the second one shares the
+  first's MultiMesh or wears the other's skin. So a zombie and a goblin are summoned into the
+  real world by `spawn_many` — one each — and the `body_batch` group has to hold two nodes, each
+  drawing exactly one body, one wearing `zombie.png` and the other `Goblin.png`.
+
+The tool's default `spawn()` is then asked for nothing and has to make a goblin, which is what
+keeps the refactor from turning every spawn into a zombie, and `spawn_many(2, "zombie")` — the
+call `/summon zombie 2` makes — has to leave three zombies in the group. The identity half runs
+in `probes/goblin_probe_world.gd`'s stub, AFTER the loot half: a body entering a stub tree before
+the world is up builds `BlockTextures`' name lookup against empty registries for the rest of the
+process, which is why the real world goes first.
+
 ## `probe_mob_behaviors.gd`
 
 The pair load against the live registry: the shipped pair reaches a body, a sound override resolves,
@@ -859,7 +896,7 @@ test rather than a parse test:
 
 ```
 PROBE goblin profile=goblin_pack disposition=hostile group=pack activity=["ambient", "pursuer", "looter"] reach=1.45
-PROBE profiles=7 mobs=1 ["goblin_pack", "zombie_pursuer", "wolf_pack", "deer_herd", "guard_post", "stone_sentinel", "bat_swarm"]
+PROBE profiles=7 mobs=2 ["goblin_pack", "zombie_pursuer", "wolf_pack", "deer_herd", "guard_post", "stone_sentinel", "bat_swarm"]
 PROBE refused a reach of zero        field=reach
 PROBE refused a profile with no disposition field=disposition
 PROBE refused an unknown disposition field=disposition

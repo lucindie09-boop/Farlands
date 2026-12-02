@@ -58,8 +58,21 @@ func make_mob_body() -> RefCounted:
 	return MobBody.new()
 
 
+## The floor `spawn_many` drops a summoned crowd onto: solid everywhere below the player's
+## feet, open sky above, so every ring column has somewhere to stand. The single-spawn path
+## uses `raycast_from_camera` above; this one is only for a crowd, which scans columns.
+func get_block(_x: int, y: int, _z: int) -> int:
+	return 1 if y < 64 else 0
+
+
 ## The liquid animator is an autoload that finds this node by the world's own name and
 ## asks for the layer it animates; a stub has no texture array, and "no such layer" is
 ## exactly what it answers to that.
 func get_texture_layer_info(_texture_name: String) -> Dictionary:
 	return {}
+
+
+## ...and the same answer to the frame it would push into that layer, so an animator that
+## re-finds the world after a probe swaps scenes is answered rather than erroring.
+func push_texture_frame(_texture_name: String, _frame: Image) -> bool:
+	return false

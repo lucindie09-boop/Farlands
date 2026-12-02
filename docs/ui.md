@@ -611,17 +611,22 @@ being resampled by a different fraction at each scale.
   depth-test-off cube at every mesh's origin (see `assets/shaders/pose_pivot_marker.gdshader`);
   prints
   each part's pivot for marker-vs-transform verification
-- `goblin_spawn.gd` — Debug tool (the Tools page's **Spawn Goblin** button, and **G** in the
-  world): puts `assets/models/Goblin.obj`
+- `goblin_spawn.gd` — Debug tool (the Tools page's **Spawn Goblin** and **Spawn Zombie**
+  buttons, **G** in the world for a goblin, and `/summon <mob> [n]`): puts the mob's own mesh
   on the block the eye ray is aimed at, standing in the cell `place_position` names — the cell a
   block would
   go into, so its feet land on the aimed face — and centred in that cell like any entity,
   because a body on a
-  cell corner stands half inside a wall and cannot be knocked anywhere. The obj is Blockbench's
-  own export in blocks already (1.44 tall, feet on
-  y = 0), so nothing is scaled; only its body's own x/z centre is shifted onto the cell, and it
-  is turned to
-  face the player. A goblin is an **entity**, not scenery: the body is a `Node3D` moved by the
+  cell corner stands half inside a wall and cannot be knocked anywhere. The tool's `MOBS` table
+  is the whole of the difference between the two mobs: each entry names its mesh (the goblin's
+  `assets/models/Goblin.obj`, the zombie's `zombie.obj`), the model script that splits it, its
+  centring offset and its own group; the body is told the mob's `data/mobs.json` key, which
+  picks its numbers, its profile and its loot table. A name has to be in BOTH tables: a model
+  with no data entry would still build, on the goblin's fallback numbers and an empty table, so
+  the tool refuses it (and a host that loaded no mobs at all gets the shipped pair loaded first).
+  The objs are Blockbench's own exports in
+  blocks already (the goblin 1.44 tall, the zombie 2.0, feet on y = 0), so nothing is scaled;
+  only the body's own x/z centre is shifted onto the cell, and it is turned to   face the player. A mob is an **entity**, not scenery: the body is a `Node3D` moved by the
   PLAYER's
   own movement simulation — `ChunkManager.make_mob_body()` hands `src/godot_bindings/goblin.cpp` a
   `PlayerSim`
@@ -635,8 +640,8 @@ being resampled by a different fraction at each scale.
   0.4 and
   sprint bonus, through the sim's own hurt window. `src/godot_bindings/goblin.cpp` is what carries it: that
   body plus
-  **six hearts**
-  (12 half-hearts, a half-heart per fist hit, so the twelfth lands last), held as the goblin's
+  **its own health** (six hearts for a goblin, ten for a zombie; a half-heart per fist hit, so
+  the goblin's twelfth lands last), held as the body's
   own
   state and **not drawn**: nothing floats over its head, so a goblin behind a hill is a goblin
   behind

@@ -361,9 +361,9 @@ TEST_CASE("the shipped data/behaviors.json describes the goblin the script was t
     CHECK_MESSAGE(load_mob_config(mobs_text, behaviors_text, &error), error);
     CHECK(error.empty());
 
-    // The assignment is the mob's own: exactly one body states one in the shipped
-    // file, and it is the goblin.
-    CHECK(BehaviorRegistry::get_instance().active().mobs.size() == 1);
+    // The assignment is the mob's own: each body states its profile in the shipped
+    // file, and there are the two the game spawns.
+    CHECK(BehaviorRegistry::get_instance().active().mobs.size() == 2);
     const BehaviorProfile* goblin = BehaviorRegistry::get_instance().for_mob("goblin");
     CHECK(goblin != nullptr);
     if (goblin == nullptr) return;
@@ -389,6 +389,25 @@ TEST_CASE("the shipped data/behaviors.json describes the goblin the script was t
     // its follow range and its alert box, both from data/mobs.json.
     CHECK(goblin->leash_distance(35.0f) == doctest::Approx(35.0f));
     CHECK(goblin->shout_radius(32.0f) == doctest::Approx(32.0f));
+
+    // The second mob binds a profile of its own, and the profile is a pursuer and nothing
+    // else: it walks at what it is angry at, with no stroll and no loot to pick up, and it
+    // does not run or call for help. Its numbers are data/mobs.json's, not the profile's.
+    const BehaviorProfile* zombie = BehaviorRegistry::get_instance().for_mob("zombie");
+    CHECK(zombie != nullptr);
+    if (zombie != nullptr) {
+        CHECK(zombie->name == "zombie_pursuer");
+        CHECK(zombie->disposition == Disposition::Hostile);
+        CHECK(zombie->movement == Movement::Ground);
+        CHECK(zombie->group == Grouping::Solo);
+        CHECK(has_activity(zombie->activity, Activity::Pursuit));
+        CHECK_FALSE(has_activity(zombie->activity, Activity::Ambient));
+        CHECK_FALSE(has_activity(zombie->activity, Activity::Loot));
+        CHECK(zombie->retaliate);
+        CHECK_FALSE(zombie->call_for_help);
+        CHECK_FALSE(zombie->flee);
+        CHECK(zombie->aggro_range == doctest::Approx(35.0f));
+    }
 
     // The other profiles are the combinations the axes are for: each states one
     // disposition and nothing that contradicts it.

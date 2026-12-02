@@ -30,7 +30,8 @@ const char* kMobs = R"({
                 "follow_range": 35, "alert_box": 32, "anger_window": [400, 799],
                 "height": 1.3, "step_height": 0.6, "safe_fall_distance": 3.0,
                 "fall_damage_multiplier": 1.0, "armor": 0.0,
-                "knockback_resistance": 0.0 },
+                "knockback_resistance": 0.0,
+                "offhand_item": "torch", "offhand_chance": 0.25 },
     "skeleton": { "health": 20, "speed": 0.25 }
   }
 })";
@@ -61,6 +62,8 @@ TEST_CASE("mob attributes read every field, and default what a file leaves out")
         CHECK(goblin->fall_damage_multiplier == doctest::Approx(1.0f));
         CHECK(goblin->armor == doctest::Approx(0.0f));
         CHECK(goblin->knockback_resistance == doctest::Approx(0.0f));
+        CHECK(goblin->offhand_item == "torch");
+        CHECK(goblin->offhand_chance == doctest::Approx(0.25f));
     }
 
     // A partial entry is a mob that changed what it had to: the rest is the struct's own
@@ -82,6 +85,10 @@ TEST_CASE("mob attributes read every field, and default what a file leaves out")
         CHECK(skeleton->armor == doctest::Approx(MobAttributes{}.armor));
         CHECK(skeleton->knockback_resistance ==
               doctest::Approx(MobAttributes{}.knockback_resistance));
+        // An entry that names no offhand is empty-handed: the torch is the goblin's, not
+        // every body's inheritance.
+        CHECK(skeleton->offhand_item.empty());
+        CHECK(skeleton->offhand_chance == doctest::Approx(0.0f));
     }
 
     // The defaults are the reference's own numbers for a plain, unarmoured mob, so an entry
@@ -93,6 +100,8 @@ TEST_CASE("mob attributes read every field, and default what a file leaves out")
     CHECK(MobAttributes{}.fall_damage_multiplier == doctest::Approx(1.0f));
     CHECK(MobAttributes{}.armor == doctest::Approx(0.0f));
     CHECK(MobAttributes{}.knockback_resistance == doctest::Approx(0.0f));
+    CHECK(MobAttributes{}.offhand_item.empty());
+    CHECK(MobAttributes{}.offhand_chance == doctest::Approx(0.0f));
 
     // A comment key is not a mob, and an unknown name is nothing at all: the walker's own
     // constants are the fallback, so a typo here must not invent a body.
@@ -137,6 +146,10 @@ TEST_CASE("a mob entry that cannot be a body is refused, naming the field") {
             "knockback_resistance");
     refuses(R"({"mobs": {"ghost": {"knockback_resistance": -0.5}}})",
             "knockback_resistance");
+    refuses(R"({"mobs": {"ghost": {"offhand_chance": 2}}})", "offhand_chance");
+    refuses(R"({"mobs": {"ghost": {"offhand_chance": -0.1}}})", "offhand_chance");
+    refuses(R"({"mobs": {"ghost": {"offhand_chance": 0.5}}})", "offhand_item");
+    refuses(R"({"mobs": {"ghost": {"offhand_item": 4}}})", "offhand_item");
     refuses(R"({"mobs": {"ghost": {"armor": "plate"}}})", "armor");
     refuses(R"({"mobs": {"ghost": {"health": "lots"}}})", "health");
     refuses(R"({"mobs": []})", "mobs");
@@ -144,11 +157,12 @@ TEST_CASE("a mob entry that cannot be a body is refused, naming the field") {
     refuses("not json", "JSON");
 }
 
-TEST_CASE("the shipped data/mobs.json describes the goblin the script was tuned with") {
+TEST_CASE("the shipped data/mobs.json describes the mobs the game spawns") {
     // The file is the contract: these are the numbers scripts/goblin.gd used as constants
     // (MAX_HEALTH, MOB_ATTACK_DAMAGE, MOVEMENT_SPEED, CHASE_LEASH, ALERT_RADIUS, the
-    // ANGER_* pair and BODY_HEIGHT). Tuning one is a diff here, and this test is what makes the
-    // diff a deliberate one rather than a silent behaviour change.
+    // ANGER_* pair and BODY_HEIGHT), and the zombie is a second entry with no constants
+    // behind it at all. Tuning one is a diff here, and this test is what makes the diff a
+    // deliberate one rather than a silent behaviour change.
     const std::string text = read_data_file("data/mobs.json");
     CHECK_FALSE(text.empty());
     std::string error;
@@ -172,4 +186,32 @@ TEST_CASE("the shipped data/mobs.json describes the goblin the script was tuned 
     CHECK(goblin->fall_damage_multiplier == doctest::Approx(1.0f));  // price as written
     CHECK(goblin->armor == doctest::Approx(0.0f));           // a bare goblin
     CHECK(goblin->knockback_resistance == doctest::Approx(0.0f));
+
+    // The second mob is a data entry and nothing else: ten hearts, a heavier blow, a
+    // taller body and a slower walk than the goblin, all read off the same table.
+    CHECK(registry.mob_count() == 2);
+    const MobAttributes* zombie = registry.find("zombie");
+    CHECK(zombie != nullptr);
+    if (zombie == nullptr) return;
+    CHECK(zombie->name == "zombie");
+    CHECK(zombie->health == doctest::Approx(20.0f));       // ten hearts
+    CHECK(zombie->damage == doctest::Approx(3.0f));        // a harder hit than the goblin's
+    CHECK(zombie->height == doctest::Approx(2.0f));        // the model's own top
+    CHECK(zombie->speed == doctest::Approx(0.23f));        // slower than the goblin's 0.30
+    CHECK(zombie->follow_range == doctest::Approx(35.0f));
+    CHECK(zombie->alert_box == doctest::Approx(35.0f));
+    CHECK(zombie->anger_min_ticks == 400);
+    CHECK(zombie->anger_max_ticks == 799);
+    CHECK(zombie->step_height == doctest::Approx(0.6f));
+    CHECK(zombie->safe_fall_distance == doctest::Approx(3.0f));
+    CHECK(zombie->fall_damage_multiplier == doctest::Approx(1.0f));
+    CHECK(zombie->armor == doctest::Approx(0.0f));
+    CHECK(zombie->knockback_resistance == doctest::Approx(0.0f));
+
+    // Equipment is a mob's own too: the goblin's quarter-chance torch is its entry's, and the
+    // zombie's entry names none, so a zombie spawns empty-handed and its table is its whole drop.
+    CHECK(goblin->offhand_item == "torch");
+    CHECK(goblin->offhand_chance == doctest::Approx(0.25f));
+    CHECK(zombie->offhand_item.empty());
+    CHECK(zombie->offhand_chance == doctest::Approx(0.0f));
 }

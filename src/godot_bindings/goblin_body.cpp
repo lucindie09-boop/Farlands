@@ -168,13 +168,14 @@ void Goblin::drop_held() {
     offhand_item_ = 0;
 }
 
-// What a dead goblin leaves: the loot table's own answer, dropped where it fell -- the table is
-// data (`data/loot_tables.json`), not three rolls written here.
+// What a dead mob leaves: its own table's answer, dropped where it fell -- the table is data
+// (`data/loot_tables.json`, keyed by the same name as its data/mobs.json entry), not three rolls
+// written here.
 void Goblin::drop_loot() {
     Node* dropped = dropped_items();
     if (dropped == nullptr || !dropped->has_method("spawn_at")) return;
     const Vector3 at = drop_point();
-    const Array drops = LootTables::roll(String(kMobType));
+    const Array drops = LootTables::roll(mob_type_);
     for (int64_t i = 0; i < drops.size(); ++i) {
         if (drops[i].get_type() != Variant::DICTIONARY) continue;
         const Dictionary drop = drops[i];

@@ -52,6 +52,11 @@ struct MobAttributes {
     float fall_damage_multiplier = 1.0f; // scales what that landing costs
     float armor = 0.0f;                  // defense points, before any worn armor
     float knockback_resistance = 0.0f;   // 0..1 of a shove's horizontal push shrugged off
+    // The item this body may spawn holding, and the chance of it: a name from data/items.json,
+    // empty for empty-handed, and a 0..1 share. The goblin's torch is ITS entry's -- a second
+    // mob inherits neither the torch nor the quarter chance by sharing the body.
+    std::string offhand_item;
+    float offhand_chance = 0.0f;
     int32_t anger_min_ticks = 400;
     int32_t anger_max_ticks = 799;
 };

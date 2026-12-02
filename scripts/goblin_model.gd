@@ -46,16 +46,24 @@ const PART_SURFACES := {
 ## is the head box's own, which is the neck: the bottom of it, on the body's centre line.
 const PART_JOINT_SURFACES := {"head": [5]}
 
-## The batch every goblin is DRAWN through (scripts/body_batch.gd): one MultiMesh per part,
+## The batch every mob is DRAWN through (scripts/body_batch.gd): one MultiMesh per part,
 ## shared by the whole crowd. Forward+ instances MeshInstance3Ds that share a mesh and a
 ## material, but only up to a batch's own limit -- past it a hundred bodies cost ~30 draws
 ## instead of six (probes/probe_goblin_drawcalls.gd measures both) -- so the body goes through
 ## one MultiMesh per part, and each body writes its own six transforms into its own slot.
+##
+## A batch is one set of meshes and ONE material, so a second mob cannot ride the first mob's:
+## each source mesh gets its own branch (its own node and its own skin), made on first use.
+## A goblin crowd and a zombie crowd are two branches, each still one draw per part.
 const BodyBatch := preload("res://scripts/body_batch.gd")
 const BATCH_SHADER: Shader = preload("res://assets/shaders/body_batch.gdshader")
-## The batch node and the material the crowd is drawn with: one of each, made on first use.
-static var _batch: Node3D = null
-static var _batch_material_cache: ShaderMaterial = null
+## One branch per SOURCE MESH, keyed by its instance id: {source, node, material}. The source is
+## held in the entry, not just its id: an instance id can be reused once the mesh it named is
+## freed, and the table must not answer a new mesh with an old crowd.
+static var _branch_cache := {}
+## This body's branch node and the material it draws with, resolved once in `_init_batch`.
+var _batch: Node3D = null
+var _batch_material: ShaderMaterial = null
 
 ## This body's slot in the batch ("-1" when it is drawn as its own MeshInstance3Ds: a preview,
 ## or a build with no world to light against).
@@ -268,9 +276,22 @@ func _ready() -> void:
 	_init_batch()
 
 
-## The goblin's own picture, in place of the skin.
+## The mob's own picture, in place of the skin. A second mob overrides this (and the two tables
+## below) and reuses the whole rig, batch and clip set: the picture and the boxes are the only
+## things its model states.
 func _skin_albedo() -> Texture2D:
 	return GOBLIN_TEXTURE
+
+
+## Surface index -> rig part, for THIS mob's mesh. The default is the goblin's own split; a
+## second mob's export with fewer surfaces states its own.
+func _part_surfaces() -> Dictionary:
+	return PART_SURFACES
+
+
+## The surfaces a part's joint is read from, when that is not all of them (`PART_JOINT_SURFACES`).
+func _joint_surfaces() -> Dictionary:
+	return PART_JOINT_SURFACES
 
 
 ## Nothing aims a goblin's head but the goblin.
@@ -363,24 +384,35 @@ func _build_rig() -> void:
 ##
 ## Keyed by the source mesh, which is kept alive by the entry: an instance id can be reused
 ## once the object it named is freed, and this table must not answer a new mesh with an old rig.
+## The key also carries this class (`_cache_kind()`): the split is a per-class override, so two
+## models that wore one mesh must not share the first class's parts.
 static var _rig_cache := {}
+
+
+## This class's own identity in the two caches: the surface split and the skin are the class's
+## (they are what a second mob overrides), so the source mesh alone is not a rig's identity.
+func _cache_kind() -> String:
+	var script: Script = get_script()
+	return script.resource_path if script != null else ""
 
 
 ## The shared rig for this body's source mesh, built on first use.
 func _rig() -> Dictionary:
 	if source_mesh == null:
 		return {}
-	var key := source_mesh.get_instance_id()
+	var key := "%d|%s" % [source_mesh.get_instance_id(), _cache_kind()]
 	if _rig_cache.has(key):
 		return _rig_cache[key]["parts"]
 	var parts := {}
-	for part in PART_SURFACES:
-		var surfaces: Array = PART_SURFACES[part]
+	var split := _part_surfaces()
+	var joints := _joint_surfaces()
+	for part in split:
+		var surfaces: Array = split[part]
 		if _surfaces_box(surfaces).size == Vector3.ZERO:
 			continue
 		# The joint comes from the part's own box, or from the boxes named in
-		# PART_JOINT_SURFACES when something rides on the part.
-		var joint: Array = PART_JOINT_SURFACES.get(part, surfaces)
+		# `_joint_surfaces()` when something rides on the part.
+		var joint: Array = joints.get(part, surfaces)
 		var pivot := _part_pivot(part, _surfaces_box(joint))
 		parts[part] = {"mesh": _part_mesh(surfaces, pivot), "pivot": pivot}
 	_rig_cache[key] = {"source": source_mesh, "parts": parts}
@@ -404,11 +436,14 @@ func _init_batch() -> void:
 		return
 	if _body_material == null or _body_meshes.is_empty():
 		return
-	var node := _shared_batch()
-	if node == null:
+	var branch := _branch()
+	if branch.is_empty():
 		return
+	var node: Node3D = branch["node"]
+	_batch = node
+	_batch_material = branch["material"]
 	var meshes := _part_meshes()
-	_batch_slot = int(node.call("register", meshes, _batch_material()))
+	_batch_slot = int(node.call("register", meshes, _batch_material))
 	if _batch_slot < 0:
 		return
 	# The batch's own part order, resolved ONCE: this body's nodes in the order the six
@@ -659,19 +694,36 @@ func _pose_seconds() -> float:
 	return POSE_SECONDS
 
 
-## The one batch node every goblin writes into, made on first use under the ROOT at identity:
-## the transforms it is handed are world transforms.
-func _shared_batch() -> Node3D:
-	if _batch != null and is_instance_valid(_batch):
-		return _batch
+## This body's branch of the batch, made on first use under the ROOT at identity: the
+## transforms it is handed are world transforms. One node and one material per source mesh, so
+## every mob's crowd is instanced together without sharing another mob's boxes or skin.
+func _branch() -> Dictionary:
+	if source_mesh == null:
+		return {}
+	# Per class as well as per mesh: the branch's material wears this class's skin, so a second
+	# mob's crowd must not be drawn with the first one's picture.
+	var key := "%d|%s" % [source_mesh.get_instance_id(), _cache_kind()]
+	var cached: Dictionary = _branch_cache.get(key, {})
+	if not cached.is_empty() and is_instance_valid(cached["node"]):
+		return cached
 	var tree := get_tree()
 	if tree == null or tree.root == null:
-		return null
-	_batch = Node3D.new()
-	_batch.name = "BodyBatch"
-	_batch.set_script(BodyBatch)
-	tree.root.add_child(_batch)
-	return _batch
+		return {}
+	var node := Node3D.new()
+	node.name = "BodyBatch"
+	node.set_script(BodyBatch)
+	tree.root.add_child(node)
+	# One batch per source mesh now, so the debug screen and probes find them all by group
+	# rather than by name (the second one is auto-renamed BodyBatch2).
+	node.add_to_group("body_batch")
+	var material := ShaderMaterial.new()
+	material.shader = BATCH_SHADER
+	material.set_shader_parameter("albedo_texture", _skin_albedo())
+	# Closed opaque boxes: there is no sprite texel here to cut away.
+	material.set_shader_parameter("alpha_scissor", 0.0)
+	var entry := {"source": source_mesh, "node": node, "material": material}
+	_branch_cache[key] = entry
+	return entry
 
 
 ## Every part's mesh, by part name -- what the batch builds its six MultiMeshes from.
@@ -683,26 +735,13 @@ func _part_meshes() -> Dictionary:
 	return meshes
 
 
-## The material the BATCH draws with: the same picture and the same light model on
-## assets/shaders/body_batch.gdshader, which reads each body's cell light from the MultiMesh's
-## per-instance custom data instead of an instance uniform. One material for the whole crowd.
-func _batch_material() -> ShaderMaterial:
-	if _batch_material_cache == null:
-		_batch_material_cache = ShaderMaterial.new()
-		_batch_material_cache.shader = BATCH_SHADER
-		_batch_material_cache.set_shader_parameter("albedo_texture", GOBLIN_TEXTURE)
-		# Closed opaque boxes: there is no sprite texel here to cut away.
-		_batch_material_cache.set_shader_parameter("alpha_scissor", 0.0)
-	return _batch_material_cache
-
-
 ## This body's six parts into its slot: after the clips have turned them (the tree runs at
 ## TREE_PRIORITY, before this) and after the light has been eased (super._process).
 func _push_batch() -> void:
 	if _batch_slot < 0 or _batch == null or not is_instance_valid(_batch):
 		return
 	# Once a frame for the whole crowd, not once per body (feed_material dedupes by frame).
-	feed_material(_batch_material())
+	feed_material(_batch_material)
 	# The batch draws the whole crowd in one pass of its own (body_batch._process): a body has
 	# nothing left to push, which is the point of it.
 	if _batch.call("draws_natively"):
@@ -731,23 +770,28 @@ func _arms_are_batched() -> bool:
 	return _batch_slot >= 0
 
 
-## The material every goblin's body is drawn with, made once.
+## The material each mob's body is drawn with, made once PER SKIN.
 ##
 ## Shared on purpose, and it is the other half of what lets a crowd batch: Forward+ instances
-## MeshInstance3Ds that share BOTH a mesh and a material, so one material RID for every goblin
-## is one instanced draw per part instead of eleven per body. Nothing about a goblin's look is
-## per-body -- Goblin.png is the same picture on all of them -- and the light each one is seen in
+## MeshInstance3Ds that share BOTH a mesh and a material, so one material RID for every body of
+## one mob is one instanced draw per part instead of eleven per body. Nothing about a mob's look
+## is per-body -- a skin is the same picture on all of them -- and the light each one is seen in
 ## is the `item_light` INSTANCE uniform, which is per MeshInstance3D rather than per material, so
-## sharing costs nothing (docs/rendering-notes.md).
+## sharing costs nothing (docs/rendering-notes.md). The key is the skin, so a zombie does not
+## wear a goblin's picture through a cache built for it.
 ##
 ## The player's own body does NOT share this: its skin is repaintable.
-static var _body_material_cache: ShaderMaterial = null
+static var _body_material_cache := {}
 
 
 func _make_body_material() -> ShaderMaterial:
-	if _body_material_cache == null:
-		_body_material_cache = super.make_body_material_base()
-	return _body_material_cache
+	var skin := _skin_albedo()
+	var key := skin.get_instance_id() if skin != null else 0
+	var cached: ShaderMaterial = _body_material_cache.get(key)
+	if cached == null:
+		cached = super.make_body_material_base()
+		_body_material_cache[key] = cached
+	return cached
 
 
 ## The union of some of the source mesh's surfaces, in the mesh's own space.

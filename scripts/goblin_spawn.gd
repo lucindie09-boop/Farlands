@@ -1,66 +1,97 @@
 extends Node
-## Debug tool: the pause menu's Tools page has a "Spawn Goblin" button, and G does
-## the same in the world -- it puts `assets/models/Goblin.obj` on the block the
-## player is looking at.
+## Debug tool: the pause menu's Tools page has a "Spawn Goblin" and a "Spawn Zombie"
+## button, and G spawns a goblin -- either way it puts the mob's own mesh on the block
+## the player is looking at.
 ##
-## A goblin is an ENTITY, not scenery: the body is the native `Goblin` node --
-## moved by the PLAYER's own movement simulation (`ChunkManager.make_mob_body`), plus
-## six hearts of its own health -- standing in the `pose_clone` group, which is the
+## A mob is an ENTITY, not scenery: the body is the native `Goblin` node -- moved by
+## the PLAYER's own movement simulation (`ChunkManager.make_mob_body`), with the health
+## its data/mobs.json entry states -- standing in the `pose_clone` group, which is the
 ## group PlayerController punches. Left-clicking one knocks it back with the base 0.4
 ## and the sprint bonus through the sim's own hurt window, and takes a half-heart, so
 ## it tumbles down a hill or off a ledge and dies on the twelfth hit instead of
 ## standing there. Nothing here builds the movement: the entity hands the world its
 ## wish direction and the world moves it.
 ##
-## The model is a child of that body, and it is a BODY of its own: `goblin_model.gd` is
-## the player's own body -- the walk blend tree, the idle added over it, the lit
-## per-cell material (the native PlayerModel) -- wearing the goblin's mesh. The obj is
-## Blockbench's own export in blocks already (1.44 tall, feet on y = 0), so nothing is
-## scaled: only its body's own centre is shifted onto the body's origin, and it is
-## turned to face the player who spawned it.
+## What makes one mob another is DATA, not a second build path: the body is told which
+## entry in data/mobs.json it is (its attributes, its behaviour profile and its loot
+## table all read that one name), and this tool hands it the mesh, model script, body
+## offset and groups that entry's model needs. `MOBS` below is the whole of the
+## difference between a goblin and a zombie.
 ##
-## The lighting is that body's, not this tool's, so a goblin in a cave is dark, one
-## under the open sky is lit and one beside a torch is warm -- the same light the
-## player's body and the dropped items are drawn with, re-read every frame so a
-## knocked-back goblin is lit where it lands.
+## The model is a child of that body, and it is a BODY of its own: the mob's model script
+## extends the player's own body -- the walk blend tree, the idle added over it, the lit
+## per-cell material (the native PlayerModel) -- and splits its mesh into the six parts
+## the clips turn. The objs are Blockbench's own exports in blocks already (the goblin
+## 1.44 tall, the zombie 2.0, feet on y = 0), so nothing is scaled: only the body's own
+## centre is shifted onto the body's origin, and it is turned to face the player who
+## spawned it.
 ##
-## ToolLoader makes this tool on first use (registered there as "goblin"), so the
-## mesh and its texture are not part of the launch.
+## The lighting is that body's, not this tool's, so a mob in a cave is dark, one under
+## the open sky is lit and one beside a torch is warm -- the same light the player's
+## body and the dropped items are drawn with, re-read every frame so a knocked-back mob
+## is lit where it lands.
+##
+## ToolLoader makes this tool on first use (registered there as "goblin", the first mob
+## it could spawn), so the meshes and their textures are not part of the launch.
 
-const MODEL_PATH := "res://assets/models/Goblin.obj"
-## The entity's own script: the player's movement sim for the body, `apply_knockback`
-## for the punch, and the goblin's six hearts (held as state; it draws no bar over its
-## head).
-## The body the mesh is DRAWN as: the player's animation and world light wearing the
-## goblin's own picture, with the obj's eleven surfaces split into the six parts it was
-## authored as, each hung from its joint.
-const MODEL_SCRIPT_PATH := "res://scripts/goblin_model.gd"
+## One entry per mob: the mesh it wears, the model script that splits it, and the shift that
+## centres that mesh's body on the body's origin. The key is the mob's data/mobs.json name --
+## the spawner writes it on the body as `mob_type`, and that is what picks its attributes, its
+## behaviour profile and its loot table. It is also the body's own group (`_make_mob`): the
+## old `goblin` group stays every body's, so the punch, /clearmobs and the HUD find all of them.
+const MOBS := {
+	"goblin": {
+		"model": "res://assets/models/Goblin.obj",
+		"script": "res://scripts/goblin_model.gd",
+		# Its body (torso and legs) is centred on x -0.031, z -0.094: shift it onto the
+		# origin instead of half a shoulder off the box the click is tested against.
+		"offset": Vector3(0.031, 0.0, 0.094),
+	},
+	"zombie": {
+		"model": "res://assets/models/zombie.obj",
+		"script": "res://scripts/zombie_model.gd",
+		# Its limbs are centred on x 0, z 0.094, and its head sits forward of them.
+		"offset": Vector3(0.0, 0.0, -0.094),
+	},
+}
 ## The eye ray's reach, the same 10 blocks block placement uses.
 const REACH := 10.0
-## The obj's body (torso and legs) is centred on x -0.031, z -0.094, so the model is
-## shifted by this much to put the body on its own origin instead of half a shoulder
-## off the box the click is tested against. Its feet are already at y = 0.
-const BODY_OFFSET := Vector3(0.031, 0.0, 0.094)
 
-var _mesh: Mesh = null
-var _model_script: Script = null
+var _meshes := {}
+var _model_scripts := {}
 
 
-func _load_goblin() -> void:
-	if _mesh != null:
-		return
-	_mesh = load(MODEL_PATH) as Mesh
-	if _mesh == null:
-		return
+## The mesh and model script for one mob, read on first use. A mob name this tool does not
+## know is a refusal rather than a goblin: the alternative is a body whose type and whose
+## picture disagree.
+func _load_mob(mob: String) -> bool:
+	if _meshes.has(mob):
+		return _meshes[mob] != null and _model_scripts[mob] != null
+	var spec: Dictionary = MOBS.get(mob, {})
+	if spec.is_empty():
+		push_error("Mob spawner: \"%s\" is not one of %s" % [mob, ", ".join(MOBS.keys())])
+		return false
+	# The other half of the pair: a model with no data entry would still build -- the body
+	# would fall back to the goblin's numbers and roll an empty table -- so it is refused here,
+	# where the name is known, rather than spawn a mob that is not one. A host that loaded no
+	# mobs at all (a probe's stub world) gets the shipped pair loaded here, the same two-file
+	# transaction the game runs at startup; `goblin` is always one of them, so it is the probe.
+	if Mobs.attributes("goblin").is_empty():
+		MobBehaviors.load("res://data/mobs.json", "res://data/behaviors.json")
+	if Mobs.attributes(mob).is_empty():
+		push_error("Mob spawner: \"%s\" has no entry in data/mobs.json" % mob)
+		return false
 	# The obj names an .mtl that is not in the tree, so the imported mesh carries no
-	# material: the drawn body's own material is the whole look (goblin_model.gd).
-	_model_script = load(MODEL_SCRIPT_PATH) as Script
+	# material: the drawn body's own material is the whole look (the model script).
+	_meshes[mob] = load(str(spec["model"])) as Mesh
+	_model_scripts[mob] = load(str(spec["script"])) as Script
+	return _meshes[mob] != null and _model_scripts[mob] != null
 
 
-## One goblin on the block being looked at. This is the whole entry point: the
-## Tools page's button and the G key both ask ToolLoader for the tool by name and
-## then call this, the same shape the dummy egg uses for `pose_clone`'s `spawn()`.
-func spawn() -> void:
+## One mob on the block being looked at. This is the whole entry point: the Tools page's
+## buttons, the G key and `/summon` all ask ToolLoader for the tool by name and then call
+## this with the mob they want.
+func spawn(mob := "goblin") -> void:
 	var scene_root := get_tree().current_scene
 	if scene_root == null:
 		return
@@ -71,11 +102,10 @@ func spawn() -> void:
 	# where there is no player), so third person points where first person does.
 	var hit: Dictionary = chunk_manager.raycast_from_camera(REACH)
 	if not hit.get("success", false):
-		print("Goblin: nothing within %d blocks to stand on" % int(REACH))
+		print("%s: nothing within %d blocks to stand on" % [mob.capitalize(), int(REACH)])
 		return
-	_load_goblin()
-	if _mesh == null or _model_script == null:
-		push_error("Goblin: %s or %s did not load" % [MODEL_PATH, MODEL_SCRIPT_PATH])
+	if not _load_mob(mob):
+		push_error("%s: the mesh or model script for \"%s\" did not load" % [mob.capitalize(), mob])
 		return
 	# place_position is the cell a block would go into, so the feet land on the
 	# aimed face: on top when looking down at a block, beside it when looking at
@@ -85,19 +115,20 @@ func spawn() -> void:
 	# corner stands on the seam between four cells with its box half inside a wall (it would be
 	# pinned there, unable to be knocked anywhere). This is the point a block would occupy.
 	var at := Vector3(cell.x + 0.5, cell.y, cell.z + 0.5)
-	_make_goblin(scene_root, at, _yaw_facing_player(scene_root, at))
-	print("Goblin spawned at %s (in the cell the crosshair would place a block in)" % at)
+	_make_mob(scene_root, at, _yaw_facing_player(scene_root, at), mob)
+	print("%s spawned at %s (in the cell the crosshair would place a block in)"
+		% [mob.capitalize(), at])
 
 
-## `count` goblins in a block-apart grid around the PLAYER, each stood on its own column's ground.
+## `count` mobs in a block-apart grid around the PLAYER, each stood on its own column's ground.
 ##
-## This is what `/summon goblin 100` calls. The crosshair ray is the wrong tool for a crowd -- a
-## hundred bodies on one block fall through each other and push each other off the ledge -- so the
-## grid is centred on the player and every column is dropped onto the first solid block within a few
-## blocks of his feet. A column with no ground in that band (a cliff, a cave roof, the inside of a
-## hill) is skipped rather than filled with a body stuck in stone, and the count returned is what
-## landed, so the command can say how many had nowhere to stand.
-func spawn_many(count: int) -> int:
+## This is what `/summon goblin 100` and `/summon zombie 20` call. The crosshair ray is the wrong
+## tool for a crowd -- a hundred bodies on one block fall through each other and push each other
+## off the ledge -- so the grid is centred on the player and every column is dropped onto the first
+## solid block within a few blocks of his feet. A column with no ground in that band (a cliff, a
+## cave roof, the inside of a hill) is skipped rather than filled with a body stuck in stone, and
+## the count returned is what landed, so the command can say how many had nowhere to stand.
+func spawn_many(count: int, mob := "goblin") -> int:
 	var scene_root := get_tree().current_scene
 	if scene_root == null or count <= 0:
 		return 0
@@ -105,9 +136,8 @@ func spawn_many(count: int) -> int:
 	var player := scene_root.get_node_or_null("Player") as Node3D
 	if chunk_manager == null or player == null or not chunk_manager.has_method("get_block"):
 		return 0
-	_load_goblin()
-	if _mesh == null or _model_script == null:
-		push_error("Goblin: %s or %s did not load" % [MODEL_PATH, MODEL_SCRIPT_PATH])
+	if not _load_mob(mob):
+		push_error("%s: the mesh or model script for \"%s\" did not load" % [mob.capitalize(), mob])
 		return 0
 	var origin := player.global_position
 	var made := 0
@@ -132,7 +162,7 @@ func spawn_many(count: int) -> int:
 			if ground == NO_GROUND:
 				continue
 			var at := Vector3(x, float(ground) + 1.0, z)
-			_make_goblin(scene_root, at, _yaw_facing_player(scene_root, at))
+			_make_mob(scene_root, at, _yaw_facing_player(scene_root, at), mob)
 			made += 1
 	return made
 
@@ -152,7 +182,7 @@ func _ring(ring: int) -> Array[Vector2i]:
 	return out
 
 
-## Whether a goblin already stands within a body's width of this column.
+## Whether a mob already stands within a body's width of this column.
 func _occupied(scene_root: Node, x: float, z: float) -> bool:
 	for node in get_tree().get_nodes_in_group("goblin"):
 		if not scene_root.is_ancestor_of(node) or not (node is Node3D):
@@ -182,16 +212,23 @@ func _ground_y(chunk_manager: Node, x: float, z: float, feet_y: float) -> int:
 	return NO_GROUND
 
 
-## One goblin body at `at`, facing along `yaw`, with its model on it. The one place a goblin is
+## One mob body at `at`, facing along `yaw`, with its own model on it. The one place a mob is
 ## built: `spawn()` places one on the aimed block, `spawn_many()` places the crowd.
-func _make_goblin(scene_root: Node, at: Vector3, yaw: float) -> Node3D:
+func _make_mob(scene_root: Node, at: Vector3, yaw: float, mob: String) -> Node3D:
+	var spec: Dictionary = MOBS[mob]
 	var body := Goblin.new()
-	body.name = "Goblin"
+	body.name = mob.capitalize()
+	# The mob it IS, before it enters the tree: that is when the body reads its attributes,
+	# its behaviour profile and its loot table, all by this one name.
+	body.set("mob_type", mob)
 	# The K dummy's group: PlayerController punches the body in it that is nearest
-	# along the aim ray, and calls `apply_knockback` on it. `goblin` is ours, so the
-	# ones this tool made can be found (a second one gets an engine-generated name).
+	# along the aim ray, and calls `apply_knockback` on it. `goblin` is the MOBS group
+	# every body joins (the name predates the second mob: the punch, the debug HUD,
+	# /clearmobs and the spikes logger all read it), and the mob's own group lets a
+	# probe find one kind without walking the other.
 	body.add_to_group("pose_clone")
 	body.add_to_group("goblin")
+	body.add_to_group(mob)
 	# Positioned BEFORE add_child: dummy.gd's _ready snapshots this as its tick
 	# position, and its interpolation then renders around it every frame.
 	body.position = at
@@ -200,15 +237,15 @@ func _make_goblin(scene_root: Node, at: Vector3, yaw: float) -> Node3D:
 	# The model rides the body: the child's own offset centres the mesh on the box
 	# the punch is tested against, and the yaw only ever turns the picture, never the
 	# body, so the physics stays axis-aligned. The model is the native body class
-	# itself -- goblin_model.gd extends it -- so it can carry the same clips and rig
-	# pivots as the player's own body.
+	# itself -- the mob's model script extends it -- so it can carry the same clips and
+	# rig pivots as the player's own body.
 	var model := PlayerModel.new()
 	model.name = "Model"
-	model.set_script(_model_script)
-	# Handed over before the body enters the tree: goblin_model.gd builds its rig from
+	model.set_script(_model_scripts[mob])
+	# Handed over before the body enters the tree: the model script builds its rig from
 	# this mesh at `_ready`, and captures each part's rest rotation there.
-	model.set("source_mesh", _mesh)
-	model.position = BODY_OFFSET
+	model.set("source_mesh", _meshes[mob])
+	model.position = spec["offset"]
 	model.rotation.y = yaw
 	body.add_child(model)
 	return body
@@ -228,8 +265,8 @@ const GROUND_DOWN := 8
 ## `_ground_y`'s "nothing to stand on": a y no column can have.
 const NO_GROUND := -2147483648
 
-## The model's face looks down its own -Z, so this is the yaw that maps -Z onto
-## the direction from the goblin's cell to the player.
+## Every mob's face looks down its own -Z, so this is the yaw that maps -Z onto
+## the direction from the spawn cell to the player.
 func _yaw_facing_player(scene_root: Node, at: Vector3) -> float:
 	var player := scene_root.get_node_or_null("Player") as Node3D
 	if player == null:

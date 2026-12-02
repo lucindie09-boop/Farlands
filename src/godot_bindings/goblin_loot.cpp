@@ -294,8 +294,11 @@ bool Goblin::is_tool(int32_t id) const {
     return BlockTextures::is_item_tool(id);
 }
 
+// The item this body treats as its offhand light: the one its own entry names, not the goblin's
+// constant -- a mob whose entry names none has no offhand to put a torch into.
 int32_t Goblin::torch_id() const {
-    const int32_t id = BlockTextures::get_block_id_by_name(String(kOffhandItem));
+    if (offhand_name_.is_empty()) return 0;
+    const int32_t id = BlockTextures::get_block_id_by_name(offhand_name_);
     return std::max(id, 0);
 }
 

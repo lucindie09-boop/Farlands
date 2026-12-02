@@ -20,7 +20,10 @@ namespace goblin_cfg {
 
 
 // --- Identity -------------------------------------------------------------------------------
-inline constexpr const char* kMobType = "goblin";
+// The mob a body is when the spawner names none: the name of its entry in data/mobs.json,
+// whose `behavior` is the profile it runs. A second mob is another entry in that file and
+// another model handed to the spawn tool, not a second body class.
+inline constexpr const char* kDefaultMobType = "goblin";
 inline constexpr double kMaxHealth = 12.0;   // six hearts, in half-hearts
 inline constexpr double kPunchDamage = 1.0;  // vanilla's empty fist
 inline constexpr const char* kOffhandItem = "torch";

@@ -1,6 +1,6 @@
 {
 	"mobs": {
-		"_comment": "What a mob IS. `behavior` is the profile it runs, chosen from data/behaviors.json; written as {\"profile\": \"wolf_pack\", \"reach\": 1.6} it also states this mob's own changes to that profile -- the changes sit directly in that object, by the same dotted paths an override uses (there is no separate `overrides` key). A mob with no `behavior` runs the profile named after it, or the built-in goblin defaults; a key that is neither an attribute nor `behavior` is refused.",
+		"_comment": "What a mob IS. `behavior` is the profile it runs, chosen from data/behaviors.json; written as {\"profile\": \"wolf_pack\", \"reach\": 1.6} it also states this mob's own changes to that profile -- the changes sit directly in that object, by the same dotted paths an override uses (there is no separate `overrides` key). A mob with no `behavior` runs the profile named after it, or the built-in goblin defaults; a key that is neither an attribute nor `behavior` is refused. `offhand_item` and `offhand_chance` are the item the body may spawn holding and how often -- a mob that states neither is empty-handed.",
 		"goblin": {
 			"behavior": "goblin_pack",
 			"health": 12,
@@ -9,6 +9,23 @@
 			"speed": 0.30,
 			"follow_range": 35,
 			"alert_box": 32,
+			"anger_window": [400, 799],
+			"step_height": 0.6,
+			"safe_fall_distance": 3.0,
+			"fall_damage_multiplier": 1.0,
+			"armor": 0.0,
+			"knockback_resistance": 0.0,
+			"offhand_item": "torch",
+			"offhand_chance": 0.25
+		},
+		"zombie": {
+			"behavior": "zombie_pursuer",
+			"health": 20,
+			"damage": 3,
+			"height": 2.0,
+			"speed": 0.23,
+			"follow_range": 35,
+			"alert_box": 35,
 			"anger_window": [400, 799],
 			"step_height": 0.6,
 			"safe_fall_distance": 3.0,

@@ -42,8 +42,8 @@ void Goblin::apply_behavior() {
     // numbers (`goblin_config.hpp`), and `tests/test_mob_behavior.cpp` holds the
     // two in step.
     behavior_ = VoxelEngine::BehaviorProfile{};
-    behavior_.name = std::string(kMobType);
-    const std::string mob(kMobType);
+    const std::string mob(mob_type_.utf8().get_data());
+    behavior_.name = mob;
     const VoxelEngine::BehaviorProfile* found =
         VoxelEngine::BehaviorRegistry::get_instance().for_mob(mob);
     if (found != nullptr) behavior_ = *found;

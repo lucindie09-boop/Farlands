@@ -174,22 +174,17 @@ var _speed_from_usec := 0
 var _speed_measured := false
 # The biome row, resampled only when the body crosses into another column.
 var _biome_line := "Biome: -"
-# Mobs DRAWN: the crowd's batch answers how many bodies it has in it, which is what its
-# MultiMeshes render -- a body that is not in a batch (a preview, one drawn as its own nodes) is
-# not a mob the crowd is drawing and is not counted. Resolved lazily: the batch node is made on
-# the first body's registration and lives under the root, so it may not exist at `_ready`.
-var _batch: Node = null
-# The crowd's frame cost, diffed off the batch's own clock the way the CPU row is diffed off the
-# controller's: two readings and the frames between them.
+# Mobs DRAWN: every batch answers how many bodies it has in it, summed -- a body that is not in
+# a batch (a preview, one drawn as its own nodes) is not a mob the crowd is drawing and is not
+# counted. Resolved lazily and by GROUP: a batch is made on the first body's registration and
+# lives under the root, and since a second mob arrived there is one per source mesh.
+# The crowd's frame cost, diffed off each batch's own clock the way the CPU row is diffed off the
+# controller's: two readings and the frames between them, PER BATCH and summed, because two
+# batches do not share a frame counter.
 var _crowd_line := "  Mob draw:     -"
 ## The crowd node, for the sleep policy's own count (`MobCrowd.asleep_count`).
 var _mob_crowd: Node = null
-var _crowd_total_us := 0
-## The two halves of the crowd's frame, diffed the same way as the total: the pose call and the
-## draw are different costs and a row that only sums them cannot say which one to optimise.
-var _crowd_pose_us := 0
-var _crowd_draw_us := 0
-var _crowd_count := 0
+var _crowd_prev := {}
 var _crowd_seeded := false
 # The bodies' own render-frame cost, diffed the same way off the crowd's clock. A clock of its own
 # and not `Mob draw`: that row is the batch's pose call and its draw, this one is the per-body
@@ -439,6 +434,7 @@ func set_open(on: bool) -> void:
 	# count the hidden frames' work.
 	_cpu_clock_seeded = false
 	_crowd_seeded = false
+	_crowd_prev.clear()
 	_crowd_line = "  Mob draw:     -"
 	# And the speed's: a baseline from before the screen closed would average the
 	# time it was down into the next reading.
@@ -1177,9 +1173,9 @@ func _goblin_line() -> String:
 	if total <= 0 and bool(crowd.get("profiling")):
 		return "  Mob physics:  warming up"
 	var parked := int(crowd.get("asleep_count"))
-	var drawn := parked
-	if _resolve_batch() != null:
-		drawn = int(_batch.call("used_slots"))
+	var drawn := _batch_bodies()
+	if drawn <= 0:
+		drawn = parked
 	var awake := maxi(drawn - parked, 0)
 	if total <= 0:
 		return "  Mob physics:  -"
@@ -1222,9 +1218,10 @@ func _asleep_line() -> String:
 	if crowd == null:
 		return "  Asleep:       -"
 	var parked := int(crowd.get("asleep_count"))
-	if _resolve_batch() == null:
+	var drawn := _batch_bodies()
+	if drawn <= 0:
 		return "  Asleep:       %d" % parked
-	return "  Asleep:       %d / %d" % [parked, int(_batch.call("used_slots"))]
+	return "  Asleep:       %d / %d" % [parked, drawn]
 
 
 ## The crowd node, under the root and so not necessarily present at `_ready` (a world reload makes
@@ -1237,45 +1234,65 @@ func _resolve_mob_crowd() -> Node:
 	return _mob_crowd
 
 
-## The batch node, made on the first body's registration and living under the root, so it may not
-## exist at `_ready` and a world reload replaces it: resolved again whenever the reference goes
-## stale, and null for a world with nothing spawned in it.
-func _resolve_batch() -> Node:
-	if _batch != null and is_instance_valid(_batch):
-		return _batch
+## Every mob's batch, made on the first body's registration and living under the root, so they may
+## not exist at `_ready` and a world reload replaces them: resolved by group every reading, because
+## a name only finds the first (`BodyBatch2` is the second mob's).
+func _resolve_batches() -> Array:
 	var tree := get_tree()
-	_batch = tree.root.get_node_or_null("BodyBatch") if tree != null else null
-	return _batch
+	if tree == null:
+		return []
+	var out := []
+	for node in tree.get_nodes_in_group("body_batch"):
+		if node != null and is_instance_valid(node) and node.has_method("used_slots"):
+			out.append(node)
+	return out
 
 
-## The crowd's own body pass this frame -- the batch's pose call and its draw -- averaged over the
-## frames since the previous reading, and divided by the bodies it drew. This is the row that says
-## whether a crowd's per-mob cost is the body or the goblins' own AI: measured from outside, the
-## two are one number.
+## The bodies every batch is drawing, summed: one batch per source mesh.
+func _batch_bodies() -> int:
+	var bodies := 0
+	for batch in _resolve_batches():
+		bodies += int(batch.call("used_slots"))
+	return bodies
+
+
+## The crowd's own body pass this frame -- each batch's pose call and its draw -- averaged over the
+## frames since the previous reading, summed across batches and divided by the bodies they drew.
+## This is the row that says whether a crowd's per-mob cost is the body or the mobs' own AI:
+## measured from outside, the two are one number.
 func _crowd_reading() -> String:
-	if _resolve_batch() == null or not _batch.has_method("get_crowd_clock"):
+	var batches := _resolve_batches()
+	if batches.is_empty():
 		return "  Mob draw:     -"
-	var clock: Dictionary = _batch.call("get_crowd_clock")
-	var total_us := int(clock.get("total_us", 0))
-	var pose_total := int(clock.get("pose_us", 0))
-	var draw_total := int(clock.get("draw_us", 0))
-	var count := int(clock.get("count", 0))
-	var frames := count - _crowd_count
-	var elapsed_us := total_us - _crowd_total_us
-	var elapsed_pose := pose_total - _crowd_pose_us
-	var elapsed_draw := draw_total - _crowd_draw_us
-	_crowd_total_us = total_us
-	_crowd_pose_us = pose_total
-	_crowd_draw_us = draw_total
-	_crowd_count = count
+	var frame_ms := 0.0
+	var pose_ms := 0.0
+	var draw_ms := 0.0
+	var bodies := 0
+	var measured := false
 	var seeded := _crowd_seeded
 	_crowd_seeded = true
-	if not seeded or frames <= 0 or elapsed_us < 0:
+	for batch in batches:
+		if not batch.has_method("get_crowd_clock"):
+			continue
+		var clock: Dictionary = batch.call("get_crowd_clock")
+		var key := int(batch.get_instance_id())
+		var prev: Dictionary = _crowd_prev.get(key, {})
+		_crowd_prev[key] = clock
+		bodies += int(batch.call("used_slots"))
+		if prev.is_empty() or not seeded:
+			continue
+		var frames := int(clock.get("count", 0)) - int(prev.get("count", 0))
+		var elapsed_us := int(clock.get("total_us", 0)) - int(prev.get("total_us", 0))
+		var elapsed_pose := int(clock.get("pose_us", 0)) - int(prev.get("pose_us", 0))
+		var elapsed_draw := int(clock.get("draw_us", 0)) - int(prev.get("draw_us", 0))
+		if frames <= 0 or elapsed_us < 0:
+			continue
+		frame_ms += (float(elapsed_us) / 1000.0) / float(frames)
+		pose_ms += maxf(float(elapsed_pose), 0.0) / 1000.0 / float(frames)
+		draw_ms += maxf(float(elapsed_draw), 0.0) / 1000.0 / float(frames)
+		measured = true
+	if not measured:
 		return "  Mob draw:     -"
-	var frame_ms := (float(elapsed_us) / 1000.0) / float(frames)
-	var bodies := int(_batch.call("used_slots"))
-	var pose_ms := maxf(float(elapsed_pose), 0.0) / 1000.0 / float(frames)
-	var draw_ms := maxf(float(elapsed_draw), 0.0) / 1000.0 / float(frames)
 	if bodies <= 0:
 		return "  Mob draw:     %.3f ms (pose %.3f / draw %.3f)" % [frame_ms, pose_ms, draw_ms]
 	return "  Mob draw:     %.3f ms (pose %.3f / draw %.3f, %.1f us a body)" % [
@@ -1306,9 +1323,7 @@ func _process_reading() -> String:
 	if not seeded or elapsed_frames <= 0 or elapsed_us < 0:
 		return "  Mob update:   -"
 	var frame_ms := (float(elapsed_us) / 1000.0) / float(elapsed_frames)
-	var bodies := 0
-	if _resolve_batch() != null:
-		bodies = int(_batch.call("used_slots"))
+	var bodies := _batch_bodies()
 	if bodies <= 0:
 		return "  Mob update:   %.3f ms" % frame_ms
 	return "  Mob update:   %.3f ms (%.1f us x %d bodies)" % [

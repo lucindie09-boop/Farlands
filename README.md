@@ -81,7 +81,7 @@ and a wildcard like `src/mesh/mesh_manager*.cpp` means the family a split produc
 | Block icons | `block_icon_renderer.gd` | Isometric 300x300 icons built from each shape's selection boxes, pre-rendered and cached; `/testicons` |
 | Health, death, chat | `healthbar.gd`, `airbar.gd`, `death_screen.gd`, `chat.gd` | 10 hearts, the breath bubbles, the respawn overlay, autocomplete and the command set |
 | Settings, Skin Maker, Block Maker | `settings_menu.gd` | Render/lighting/crosshair/controls pages, the two in-game editors, the liquid lab and the goblin spawner on the Tools page, one share code per category - [notes](docs/gui-notes.md) |
-| Testing & CI | `tests/`, `tools/`, `.github/workflows/build.yml` | 877 cases / 413,837 assertions, four static gates, the soak and fuzz jobs - [notes](docs/testing.md), [contributing](CONTRIBUTING.md) |
+| Testing & CI | `tests/`, `tools/`, `.github/workflows/build.yml` | 878 cases / 417,106 assertions, four static gates, the soak and fuzz jobs - [notes](docs/testing.md), [contributing](CONTRIBUTING.md) |
 | Shader effects | `ShaderOverlay` (`src/godot_bindings/shader_overlay*.cpp`) + `data/shaders.json` | The effect stack (Hand Drawn, CRT Screen, Phosphor Trail, filters, camera and vertex effects), built from the registry - [rendering](docs/rendering-notes.md) |
 | Liquid texture lab | `liquid_texture_lab.gd`, `liquid_animator.gd` | Generates and animates the water/lava/acid sprites instead of shipping them (Tools → Liquid Texture Lab on the pause menu opens the lab) - [rendering](docs/rendering-notes.md) |
 | Texture packs | `src/render/texture_pack_manager.hpp`, `tools/pack_converter.py` | Per-block texture overrides loaded from `user://packs/` |
@@ -219,18 +219,22 @@ The terrain generation system is data-driven through JSON configuration files:
   rolled by `src/core/loot_table.cpp` (no Godot, so the test binary pins the seed) through
   the `LootTables` binding, and every `item` names an entry in `data/items.json` — a name
   that does not resolve is warned about and skipped rather than leaving a silent nothing
-- **`data/mobs.json`** — What a mob IS, one entry per body name (`goblin`): `behavior` (the profile
+- **`data/mobs.json`** — What a mob IS, one entry per body name (`goblin`, `zombie`): `behavior` (the profile
   it runs, from `data/behaviors.json`, or `{"profile": ..., "reach": 1.6}` for its own changes,
   with no separate `overrides` key), `health` and
   `damage` in half-hearts, `speed` as Minecraft's movement value, `follow_range`, `alert_box`,
   `step_height` and `safe_fall_distance` in blocks, `anger_window` as a `[min, max]` in ticks,
   `fall_damage_multiplier` as a share of one half-heart a block, `armor` in the same defense
-  points a chestplate is worth, and `knockback_resistance` as a 0-to-1 share. Parsed by
+  points a chestplate is worth, `knockback_resistance` as a 0-to-1 share, and `offhand_item`
+  with `offhand_chance` naming the item it may spawn holding and how often (the goblin: torch,
+  a quarter; a mob that states neither is empty-handed). Parsed by
   `src/core/mob_attributes.cpp` (no Godot, so the test binary reads an entry out of a string) and
   read with `data/behaviors.json` as one transaction by `MobBehaviors::load`; `src/godot_bindings/goblin.cpp` fills its own fields from it in `_ready` and
   hands the five the movement sim holds to the `MobBody` it was made with, and its constants of the
-  same names are the fallback — tuning a goblin is a diff here, not a code change, and the
-  next mob is an entry with a model
+  same names are the fallback — tuning a mob is a diff here, not a code change. The body is told
+  which entry it is (its `mob_type`), and that one name picks its numbers, its behaviour profile
+  and its loot table; the zombie is a second entry, and its model, its table and one line in the
+  spawner's own mesh table are the only other files it needed
 
 These configs are loaded at startup via `VoxelEngineController::load_world_configs()` and
 threaded to generation workers. Missing files or keys fall back to built-in defaults.
@@ -377,7 +381,7 @@ vocabulary, [docs/debugging.md](docs/debugging.md) for the instruments,
 rejected. [AGENTS.md](AGENTS.md) is the engineering record: the constraints and the notes that
 cut across systems.
 
-The project has **877 test cases / 413,837 assertions** across the 129 `.cpp` files in `tests/`
+The project has **878 test cases / 417,106 assertions** across the 129 `.cpp` files in `tests/`
 (115 declaring cases, plus the doctest entry point and a stub TU), including 27 tests in
 `test_concurrency.cpp` (shard locking, deadlock prevention, PaletteStorage, cross-chunk writers,
 thread-pool work stealing).
@@ -405,7 +409,7 @@ Windows).
 | P (with F3 open) | Show the engine's performance report on its own F3 screen — GENERAL, PERFORMANCE and SPECS step aside for it. P again or F3 closes it |
 | H (with F3 open) | Show every body's collision box — the player's and each mob's — as X-ray wireframe; H again hides it |
 | F12 | Open the held-pose adjuster (the panel prints its own keys): B cycles ARM → BLOCK → ITEM → ITEM2 → ITEM3, and R/F, A/D, W/S, T/G, I/K/J/L/U/O nudge the rotation, scale and position it shows. The numbers are what `_item_poses` in the native `Viewmodel` (`src/godot_bindings/viewmodel.cpp`) holds |
-| G | Spawn a goblin (`assets/models/Goblin.obj`) on the aimed block — the Tools page's "Spawn Goblin" button does the same, each press adds another, and they are entities: they walk on the player's own movement physics, left click knocks them back, each has six hearts of health (a half-heart per hit, twelve to kill; nothing is drawn over its head) and they idle-roam to nearby ground along a planned route |
+| G | Spawn a goblin (`assets/models/Goblin.obj`) on the aimed block — the Tools page's "Spawn Goblin" button does the same, each press adds another, and they are entities: they walk on the player's own movement physics, left click knocks them back, each has six hearts of health (a half-heart per hit, twelve to kill; nothing is drawn over its head) and they idle-roam to nearby ground along a planned route. "Spawn Zombie" beside it puts the second mob (`assets/models/zombie.obj`) on the same block: ten hearts, a harder blow, a slower walk, no stroll and its own loot table |
 | K | Spawn/remove a rigid physics dummy of the player on the aimed block — no animations, falls with vanilla gravity/drag, punchable with left click (debug: shows a cube at each mesh pivot) |
 | 1–9 | Select hotbar slot |
 | Q | Drop one item from the selected hotbar slot into the world (Ctrl+Q drops the whole stack) |

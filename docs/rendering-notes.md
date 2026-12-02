@@ -371,10 +371,10 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   tenth of a millisecond a frame at 1080p", well under the 4 ms plateau the benchmark job
   watches. The cap is the knob if it ever shows; nothing else about the loop is tunable.
 
-## The mob body: one opaque material, six shared meshes, one batch
+## The mob body: one opaque material, six shared meshes, one batch per mob
 
-- **A goblin is six boxes and used to be eleven draw calls.** `scripts/goblin_model.gd` cuts
-  `Goblin.obj` into six parts (`PART_SURFACES`) and `_part_mesh` used to write one surface per
+- **A mob is six boxes and used to be eleven draw calls.** `scripts/goblin_model.gd` cuts
+  the mob's `.obj` into six parts (`_part_surfaces()`) and `_part_mesh` used to write one surface per
   SOURCE surface, so the head alone was six of them — a body was eleven. Every body also built
   its own six `ArrayMesh`es and its own `ShaderMaterial`, so no two goblins shared a mesh RID or
   a material RID and nothing could be instanced: 100 goblins was a floor of 1,100 draws for the
@@ -409,8 +409,10 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   is not a spatial split, and there is no project setting behind it. A count that grows with the
   crowd is a floor, not a fix, so it was measured and then replaced.
 - **The body is drawn by one `MultiMesh` per part** (`scripts/body_batch.gd`, a `/root/BodyBatch`
-  node). Six `MultiMeshInstance3D`s — one per part, one material, `cast_shadow = OFF` — hold one
-  instance per goblin, written after the AnimationTree (`TREE_PRIORITY = -1`) and the body's own
+  node — one node per source mesh, so the zombie's crowd is `/root/BodyBatch2`, and the two are
+  found by the `body_batch` group rather than by name). Six `MultiMeshInstance3D`s — one per part,
+  one material, `cast_shadow = OFF` — hold one
+  instance per body of that mob, written after the AnimationTree (`TREE_PRIORITY = -1`) and the body's own
   `_process` (priority 0) so what is written is what the frame is about to draw; the batch node
   sits at identity because an instance transform is a WORLD transform. `instance_count` is a
   high-water mark and `visible_instance_count` is how many slots are live, so a crowd appearing

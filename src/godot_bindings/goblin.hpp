@@ -16,6 +16,7 @@
 
 #include "core/mob_behavior.hpp"
 #include "godot_bindings/chunk_manager.hpp"
+#include "godot_bindings/goblin_config.hpp"
 
 // The crowd is a global-namespace class beside this one (mob_crowd.hpp).
 class MobCrowd;
@@ -381,6 +382,11 @@ private:
     // the built-in, which is why a typo is a goblin rather than a body with no behaviour.
     void set_prop_behavior(const godot::String& v);
     [[nodiscard]] godot::String get_prop_behavior() const;
+    // The mob itself, by its data/mobs.json key: attributes, profile and loot table all read
+    // the same name. The spawner writes it before the body enters the tree (that is when the
+    // numbers are read); writing it on a body already in the tree re-reads them, health included.
+    void set_prop_mob_type(const godot::String& v);
+    [[nodiscard]] godot::String get_prop_mob_type() const;
     void set_prop_home(const godot::Vector3& v) {
         home_ = v;
         has_home_ = true;

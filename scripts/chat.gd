@@ -48,10 +48,10 @@ var _up_hold_time: float = 0.0
 
 const COMMANDS := ["/help", "/give", "/tp", "/up", "/coords", "/fly", "/time", "/locatebiome", "/summon", "/clearmobs", "/spikes", "/paste", "/clearchat", "/clearinv", "/version", "/genstats", "/squish", "/texturepack", "/testicons"]
 ## `/summon`'s mobs, by the name the command takes (lower-cased), to the ToolLoader tool that makes
-## one. A goblin is a TOOL (`scripts/goblin_spawn.gd`, registered as "goblin"), not a scene, so a
-## second mob is a second entry here and the tool behind it -- nothing in this file knows what a
-## goblin is.
-const MOBS := {"goblin": "goblin"}
+## one. Every mob is the SAME tool (`scripts/goblin_spawn.gd`, registered as "goblin", the first
+## mob it could spawn), and the command hands that tool the name it was asked for: the body's
+## data/mobs.json entry decides everything else, so nothing in this file knows what a goblin is.
+const MOBS := {"goblin": "goblin", "zombie": "goblin"}
 ## The most one `/summon` will make. A few hundred is already a stress test; a typo asking for ten
 ## thousand is a frozen window, because every body is built and posed on the frame the command runs.
 const SUMMON_MAX := 500
@@ -753,7 +753,8 @@ func _run_command(raw: String):
 			_add_message("/time set %s - jump to a time of day" % _time_forms(), COLOR_SYSTEM)
 			_add_message("/time speed [multiplier] - read or set how fast the day passes (1 = a 20 min day)", COLOR_SYSTEM)
 			_add_message("/locatebiome <biome> - find the nearest biome (ocean/hills/plains); click the answer to teleport there", COLOR_SYSTEM)
-			_add_message("/summon <mob> [amount] - spawn mobs around you (mob: goblin; amount 1-%d)" % SUMMON_MAX, COLOR_SYSTEM)
+			_add_message("/summon <mob> [amount] - spawn mobs around you (mob: %s; amount 1-%d)"
+				% [", ".join(MOBS.keys()), SUMMON_MAX], COLOR_SYSTEM)
 			_add_message("/clearmobs - remove every mob in the world", COLOR_SYSTEM)
 			_add_message("/spikes [on|off] - log frame spikes to user://spikes.log", COLOR_SYSTEM)
 			_add_message("/paste <file> [fluids] [gaps] [air] [strict] - place a build file", COLOR_SYSTEM)
@@ -786,7 +787,7 @@ func _run_command(raw: String):
 			if tool == null or not tool.has_method("spawn_many"):
 				_add_message("This build cannot summon a %s." % mob, COLOR_ERROR)
 				return
-			var made := int(tool.call("spawn_many", amount))
+			var made := int(tool.call("spawn_many", amount, mob))
 			if made <= 0:
 				_add_message("No room around you for a %s." % mob, COLOR_ERROR)
 			elif made < amount:

@@ -122,8 +122,9 @@ the inventory.
 
 ## data/loot_tables.json
 
-`{"tables": {...}}`, keyed by **table name**: a body names the table it drops
-(`src/godot_bindings/goblin.cpp::_drop_loot` asks for `goblin`). Parsed and rolled by
+`{"tables": {...}}`, keyed by **table name**: a body names the table it drops, and that name is
+its own `mob_type` (`data/mobs.json`'s key — `src/godot_bindings/goblin_body.cpp::drop_loot` asks
+for it), so the zombie's table is the key `zombie` and nothing in the body names either. Parsed and rolled by
 `src/core/loot_table.cpp`, which has no Godot in it so the test binary can pin the dice;
 the file read and the name → id resolution are the `LootTables` binding (`load` once at
 startup, `roll` per body). Every `item` is a name in `data/items.json`; a name that is not
@@ -144,14 +145,17 @@ The three steps are separate because they answer three questions — which item
 all three. The pools are separate because `weight` is a share of a pool: weighing a coin
 against a pebble would make one of them crowd out the other instead of both dropping.
 
-`goblin` is the only table: `silver_coin` `[0, 2]`, `pebble` `[1, 4]`, and `goblin_ear`
-count 1 at `chance` 0.33. Pinned by `tests/test_loot_table.cpp`, which parses the shipped
-file and holds every name in it against `data/items.json`.
+There are two tables. `goblin`: `silver_coin` `[0, 2]`, `pebble` `[1, 4]`, and `goblin_ear`
+count 1 at `chance` 0.33. `zombie`: `stick` `[1, 2]`, `pebble` `[0, 2]`, and `silver_coin`
+count 1 at `chance` 0.5 — its own entries, so a stick is never a goblin's and an ear never a
+zombie's. Pinned by `tests/test_loot_table.cpp`, which parses the shipped file and holds every
+name in both tables against `data/items.json`.
 
 ## data/mobs.json
 
-`{"mobs": {...}}`, keyed by **mob name**: a body names its own entry
-(`src/godot_bindings/goblin.cpp::MOB_TYPE` asks for `goblin`). Each entry names the behaviour
+`{"mobs": {...}}`, keyed by **mob name**: a body names its own entry, and that is the one name
+it reads everything by — the body's `mob_type` property (a goblin unless the spawner sets it)
+is asked for the entry, for its `behavior` profile and for its loot table. Each entry names the behaviour
 profile the body runs (`behavior`, resolved against `data/behaviors.json`) beside the numbers it
 runs with, so a mob is one entry in one file; the pair is loaded as a transaction by
 `MobBehaviors::load`. The attributes are parsed by `src/core/mob_attributes.cpp`, which has no
@@ -161,10 +165,11 @@ silently runs the built-in profile. `behavior` itself is parsed by
 `src/core/mob_behavior_bindings.cpp` and resolved against `data/behaviors.json`. Startup reads the
 whole pair through `MobBehaviors::load`; `Mobs` is the attributes-only door, kept for
 `probe_mob_attributes.gd`, which loads one file on its own to test the parse and the fallbacks
-(`load` for a file, `attributes` per body). `_apply_attributes` in the script fills the
-body's own fields from it in `_ready`, and the script's constants of the same names are the
-fallback — so a missing file is a goblin with the numbers it was written against, not a body
-with none.
+(`load` for a file, `attributes` per body). The native `Goblin::apply_attributes` fills the
+body's own fields from it at spawn, and the body's constants of the same names are the
+fallback — a body whose entry is missing keeps the goblin's numbers rather than none. `goblin`
+and `zombie` are the two entries the game ships; the second is a full entry (ten hearts, 2
+blocks tall, a slower walk) with its own `behavior` and table, and no code of its own.
 
 | Key | Type | Unit | Meaning |
 |---|---|---|---|
@@ -181,15 +186,18 @@ with none.
 | `fall_damage_multiplier` | number | a share of one half-heart per block | scales what a landing past that distance costs |
 | `armor` | number | defense points, as a chestplate's | the armor stage of the receiving chain, applied to every source; the chain's own 20-point cap applies |
 | `knockback_resistance` | number, 0 to 1 | a share | how much of a hit's HORIZONTAL push it shrugs off (1.0 is none of it); the vertical hop is never reduced |
+| `offhand_item` | string | an item name from `data/items.json` | the item the body may spawn holding; absent or empty is empty-handed |
+| `offhand_chance` | number, 0 to 1 | a share | the chance of that roll; refused without an `offhand_item` to roll for |
 
 Every field is optional (the struct's default applies), and a file that cannot be a body is
 refused with the field named: no health, a negative blow, a zero speed, an `anger_window` that
-runs backwards, a negative step height, fall distance, fall multiplier or armor, or a
-`knockback_resistance` outside 0 to 1, or a `height` of zero (a body with no box). `goblin` is
-the only entry — 12, 2, 1.4375, 0.30, 35, 32,
-`[400, 799]`, 0.6, 3.0, 1.0, 0 and 0 — pinned by `tests/test_mob_attributes.cpp`, and
-`probes/probe_mob_attributes.gd` shows a body spawned in the world running with those numbers,
-and with a reloaded file's.
+runs backwards, a negative step height, fall distance, fall multiplier or armor, a
+`knockback_resistance` outside 0 to 1, a `height` of zero (a body with no box), or an
+`offhand_chance` with no item to roll for. Two entries ship: `goblin` — 12, 2, 1.4375, 0.30,
+35, 32, `[400, 799]`, 0.6, 3.0, 1.0, 0, 0 and a quarter-chance torch — and `zombie` — 20, 3,
+2.0, 0.23, 35, 35, the same window, 0.6, 3.0, 1.0, 0, 0 and nothing in hand. Both are pinned by
+`tests/test_mob_attributes.cpp`, and `probes/probe_mob_attributes.gd` shows a body spawned in
+the world running with those numbers, and with a reloaded file's.
 
 The numbers are the reference mobs' own, which is what `src/godot_bindings/goblin.cpp` carried as
 constants: a spider's hunting pace, a zombie's 35-block follow range, a pigman's 32-block

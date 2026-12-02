@@ -21,6 +21,21 @@ using namespace goblin_cfg;
 // `_chunk_manager` and `_trace_node` hold instance ids rather than raw pointers, and `_sim` takes
 // the Ref directly.
 
+// --- The mob's identity ----------------------------------------------------------------------
+// The key of its entry in data/mobs.json. The body reads it at spawn (attributes, behaviour
+// profile, loot table), so a spawner names the mob before adding the body; writing it later
+// re-reads the same three, which is how a probe can turn a built body into another mob.
+
+void Goblin::set_prop_mob_type(const String& v) {
+    const String wanted = v.strip_edges();
+    mob_type_ = wanted.is_empty() ? String(kDefaultMobType) : wanted;
+    if (is_inside_tree()) apply_attributes();
+}
+
+String Goblin::get_prop_mob_type() const {
+    return mob_type_;
+}
+
 // --- The four non-trivial properties ----------------------------------------------------------
 
 void Goblin::set_prop_route(const Array& v) {
@@ -202,6 +217,8 @@ void Goblin::_bind_methods() {
     // re-resolves the whole thing, which is how a probe gives a spawned body another mob's
     // behaviour without a second body class.
     GOBLIN_BIND_PROP(behavior, STRING);
+    // The mob the body is, by its data/mobs.json key: a goblin unless the spawner says otherwise.
+    GOBLIN_BIND_PUBLIC(mob_type, STRING);
     GOBLIN_BIND_PROP(home, VECTOR3);
     GOBLIN_BIND_PROP(has_home, BOOL);
     GOBLIN_BIND_PROP(fed, BOOL);

@@ -882,9 +882,10 @@ second body class and no per-mob branch. What has to hold:
 The tool's default `spawn()` is then asked for nothing and has to make a goblin, which is what
 keeps the refactor from turning every spawn into a zombie, and `spawn_many(2, "zombie")` — the
 call `/summon zombie 2` makes — has to leave three zombies in the group. The identity half runs
-in `probes/goblin_probe_world.gd`'s stub, AFTER the loot half: a body entering a stub tree before
-the world is up builds `BlockTextures`' name lookup against empty registries for the rest of the
-process, which is why the real world goes first.
+in `probes/goblin_probe_world.gd`'s stub, AFTER the loot half: a goblin entering a stub tree
+before the world is up builds `BlockTextures`' name lookup against empty registries for the rest
+of the process (only a body whose entry names an offhand item asks), which is why the real world
+goes first.
 
 ## `probe_mob_behaviors.gd`
 

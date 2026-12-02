@@ -27,9 +27,10 @@ extends SceneTree
 ##
 ## The drops half runs in the real world (Main.tscn): item ids come up with the world's own
 ## controller, and so does the dropped-item node a death leaves its pile in. It goes FIRST on
-## purpose -- a body asks `BlockTextures` for its torch id the moment it enters a tree, and a
-## stub body before the world is up would build that lookup against empty registries for the
-## rest of the process. The identity half then runs in `probes/goblin_probe_world.gd`'s stub,
+## purpose -- a body whose entry names an offhand item (the goblin, and not the zombie) asks
+## `BlockTextures` for its id the moment it enters a tree, and a stub body before the world is
+## up would build that lookup against empty registries for the rest of the process (the
+## identity half spawns a goblin as well). The identity half then runs in `probes/goblin_probe_world.gd`'s stub,
 ## which is enough for a body's numbers and rig.
 ##
 ##   probes/probe_zombie.gd   (Godot --headless --path <project> --script res://probes/probe_zombie.gd)

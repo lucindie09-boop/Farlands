@@ -74,11 +74,9 @@ func _load_mob(mob: String) -> bool:
 	# The other half of the pair: a model with no data entry would still build -- the body
 	# would fall back to the goblin's numbers and roll an empty table -- so it is refused here,
 	# where the name is known, rather than spawn a mob that is not one. A host that loaded no
-	# mobs at all (a probe's stub world) gets the shipped pair loaded here, the same two-file
-	# transaction the game runs at startup; `goblin` is always one of them, so it is the probe.
-	if Mobs.attributes("goblin").is_empty():
-		MobBehaviors.load("res://data/mobs.json", "res://data/behaviors.json")
-	if Mobs.attributes(mob).is_empty():
+	# mobs at all (a probe's stub world) is not evidence against the name, so it falls through
+	# to the body's own fallback constants; the game always has the registry loaded.
+	if Mobs.attributes(mob).is_empty() and not Mobs.attributes("goblin").is_empty():
 		push_error("Mob spawner: \"%s\" has no entry in data/mobs.json" % mob)
 		return false
 	# The obj names an .mtl that is not in the tree, so the imported mesh carries no

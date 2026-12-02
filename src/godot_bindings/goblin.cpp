@@ -44,32 +44,36 @@ Goblin::Goblin() {
 }
 
 void Goblin::_enter_tree() {
-    // One roll, before the model's `_ready` can read it, and never re-rolled. A roll of exactly
-    // the chance is on the empty side, the helper's own open interval [0, chance). WHICH item,
-    // and how likely, is the mob's own entry -- a zombie's names neither, so it spawns empty-handed
-    // rather than inheriting the goblin's torch. A body with no entry keeps the goblin's constants,
-    // like every other field (`apply_attributes`).
+    // One roll, before the model's `_ready` can read it, and never re-rolled in a body's life --
+    // except by `set_prop_mob_type`, which makes it another mob. A roll of exactly the chance is
+    // on the empty side, the helper's own open interval [0, chance). WHICH item, and how likely,
+    // is the mob's own entry: a zombie's names neither, so it spawns empty-handed rather than
+    // inheriting the goblin's torch. A body with no entry keeps the goblin's constants, like
+    // every other field (`apply_attributes`).
     Dictionary attrs;
     if (ClassDB::class_exists("Mobs") && ClassDB::class_has_method("Mobs", "attributes")) {
         attrs = Mobs::attributes(mob_type_);
     }
-    const String item = String(attrs.get("offhand_item", String(kOffhandItem)));
-    const double chance = static_cast<double>(attrs.get("offhand_chance", kOffhandChance));
-    offhand_item_ = 0;
-    if (chance > 0.0 && !item.is_empty() && UtilityFunctions::randf() < chance) {
-        const int id = BlockTextures::get_block_id_by_name(item);
-        offhand_item_ = id > 0 ? id : 0;
-    }
+    read_equipment(attrs);
+    roll_offhand();
 }
 
 void Goblin::_ready() {
     chunk_node_ = get_node_or_null(NodePath("/root/Main/ChunkManager"));
     chunks_ = Object::cast_to<VoxelEngine::ChunkManager>(chunk_node_);
+    // The numbers FIRST, from the body's own entry: the sim and the crowd are configured from
+    // them, and a host with no simulation at all (a probe's stub) must still be its mob -- a
+    // zombie with no world is a ten-heart zombie, not a goblin on the fallback constants.
+    apply_attributes();
+    idle_ticks_ = static_cast<int32_t>(UtilityFunctions::randi_range(kIdleHoldMin, kIdleHoldMax));
     if (chunk_node_ != nullptr && chunk_node_->has_method("make_mob_body")) {
         // Through the NODE, not the typed pointer: a probe's stub world is a plain Node whose
         // script answers this, and the script this replaced asked it exactly that way.
         sim_.set(Ref<RefCounted>(Object::cast_to<RefCounted>(chunk_node_->call("make_mob_body"))));
         if (!sim_.valid()) return;
+        // Five of the file's numbers are the sim's rather than this body's: hand them over now
+        // that there is a body to hand them to.
+        apply_body_numbers();
         // Where the spawn tool put it is where the body starts: from here the sim owns the
         // position and the node is only where it is drawn.
         sim_.reset(get_global_position());
@@ -89,12 +93,26 @@ void Goblin::_ready() {
         c->call("register", sim_.ref(), get_instance_id());
         push_busy(true);
     }
-    // Read AFTER the body exists, because five of the file's numbers are the sim's rather than
-    // this body's and have to be handed to it.
-    apply_attributes();
-    idle_ticks_ = static_cast<int32_t>(UtilityFunctions::randi_range(kIdleHoldMin, kIdleHoldMax));
     // A real world is what a trace is for: a stub body (a probe) has no plans to record.
     if (chunk_node_ != nullptr && chunk_node_->has_method("request_path")) install_trace();
+}
+
+// The item a body's offhand is for, and the chance it spawns holding one: its mob entry's two
+// keys, read by BOTH the spawn roll (`_enter_tree`, before the model's `_ready` can read the id)
+// and `apply_attributes`, so the two readers cannot drift. No entry keeps the goblin's constants.
+void Goblin::read_equipment(const Dictionary& attrs) {
+    offhand_name_ = String(attrs.get("offhand_item", String(kOffhandItem)));
+    offhand_chance_ = static_cast<double>(attrs.get("offhand_chance", kOffhandChance));
+}
+
+// The one roll a body makes for what it holds at spawn: skipped entirely for a mob whose entry
+// names no item (the zombie), so it neither rolls nor asks the registry for an id.
+void Goblin::roll_offhand() {
+    offhand_item_ = 0;
+    if (offhand_chance_ <= 0.0 || offhand_name_.is_empty()) return;
+    if (UtilityFunctions::randf() >= offhand_chance_) return;
+    const int32_t id = BlockTextures::get_block_id_by_name(offhand_name_);
+    offhand_item_ = id > 0 ? id : 0;
 }
 
 void Goblin::apply_attributes() {
@@ -121,8 +139,7 @@ void Goblin::apply_attributes() {
     armor_ = static_cast<double>(attrs.get("armor", kArmor));
     knockback_resistance_ =
         static_cast<double>(attrs.get("knockback_resistance", kKnockbackResistance));
-    offhand_name_ = String(attrs.get("offhand_item", String(kOffhandItem)));
-    offhand_chance_ = static_cast<double>(attrs.get("offhand_chance", kOffhandChance));
+    read_equipment(attrs);
     health_ = max_health_;
     // The behaviour after the numbers, because a profile's thresholds are in the body's own units
     // (`flee_health` is half-hearts, not a share of this bar) and the body has to exist to hold

@@ -94,20 +94,26 @@ func _run() -> void:
 	var main: Node = root.get_child(root.get_child_count() - 1)
 	current_scene = main
 	var player := main.get_node_or_null("Player") as Node3D
-	if player == null:
-		_fail("the world has no Player")
+	var chunks := main.get_node_or_null("ChunkManager")
+	if player == null or chunks == null:
+		_fail("the world has no Player or ChunkManager")
 		quit(1)
 		return
 	var waited := 0
-	while waited < 4000:
+	while waited < 6000:
 		await process_frame
 		waited += 1
 		if waited > 60 and player.is_on_floor():
 			break
-	if not player.is_on_floor():
-		_fail("the player never landed, so there is no ground to spawn on")
-		quit(1)
-		return
+	# The ground has to be MESHED before a column answers what it is: `get_block` is `Unknown`
+	# for a chunk that is not resident, and a summon before that finds no ground -- this probe
+	# spawned nothing on 1 cold run in 9 without the settle `probe_summon` uses.
+	while chunks.has_method("has_pending_mesh_work") and bool(chunks.call("has_pending_mesh_work")):
+		await process_frame
+	await _frames(60)
+	# Every count below is a DIFFERENCE: `pose_resets` is the process's total, so a prewarmed
+	# world or a second scenario in this process starts it above zero.
+	var base := int(Bodies.pose_resets())
 	var tool = load("res://scripts/goblin_spawn.gd").new()
 	main.add_child(tool)
 	var zombies := int(tool.call("spawn_many", CROWD, "zombie"))
@@ -117,8 +123,8 @@ func _run() -> void:
 		return
 	await _frames(30)
 	var first := int(Bodies.pose_resets())
-	if first != CROWD:
-		_fail("the zombie crowd started %d slot states, not one a body" % first)
+	if first - base != CROWD:
+		_fail("the zombie crowd started %d slot states, not one a body" % (first - base))
 	await _frames(30)
 	if int(Bodies.pose_resets()) != first:
 		_fail("the zombie crowd kept resetting its own slots: %d -> %d in thirty frames"
@@ -166,7 +172,10 @@ func _run() -> void:
 	if reused - before != 2:
 		_fail("a freed slot took %d states, not two: cleared and started (%d -> %d)"
 			% [reused - before, before, reused])
-	print("PROBE PASS" if ok else "PROBE FAILED")
+	if ok:
+		print("PROBE PASS: %d zombies and %d goblins, one slot state a body, both arms posed and turning, a freed slot cleared and started" % [CROWD, CROWD])
+	else:
+		print("PROBE FAILED")
 	quit(0 if ok else 1)
 
 

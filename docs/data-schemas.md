@@ -205,7 +205,8 @@ shout on every axis, and twenty to forty seconds of anger.
 
 Where each of the last five lands is why they are worth knowing separately. Step height, both
 fall numbers and knockback resistance are the movement sim's own knobs (`PlayerSim`), so
-`_apply_attributes` hands them to the `MobBody` it was made with and the number exists once for
+`apply_attributes` (through `apply_body_numbers`) hands them to the `MobBody` it was made with
+and the number exists once for
 the player and the mob alike; their defaults in `MobAttributes` are the reference's numbers for
 a plain mob, so an entry that states none of them behaves exactly as it did before they
 existed. `armor` is not a sim number: it is a stage of the receiving chain (`apply_armor` in

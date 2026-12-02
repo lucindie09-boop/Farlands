@@ -160,6 +160,10 @@ private:
     // --- Lifecycle helpers -------------------------------------------------------------------
     void apply_attributes();
     void apply_body_numbers();
+    // The mob's own equipment: one reader and one roll, used by `_enter_tree` and by a
+    // `mob_type` change so the two cannot disagree about what a body holds.
+    void read_equipment(const godot::Dictionary& attrs);
+    void roll_offhand();
     bool install_trace();
     godot::Node* get_trace() const;
     void trace_say(const godot::String& text) const;

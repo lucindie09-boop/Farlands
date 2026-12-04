@@ -42,7 +42,9 @@ class ChunkManager;
 // simulates. What moved to C++ is the interpretation -- the loops, the maths and the
 // per-frame work -- not the shape of the data.
 class DroppedItems : public godot::Node3D {
+    // NOLINTBEGIN(bugprone-unhandled-self-assignment) — GDCLASS macro generates operator=
     GDCLASS(DroppedItems, godot::Node3D)
+    // NOLINTEND(bugprone-unhandled-self-assignment)
 
 public:
     DroppedItems() = default;

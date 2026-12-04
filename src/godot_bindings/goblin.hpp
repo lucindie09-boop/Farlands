@@ -47,7 +47,9 @@ class MobCrowd;
 // names (`_idle_ticks`, `_route`, `_sim`, ...) because the behaviour probes drive a body by setting
 // exactly those fields. That is why `_bind_methods` carries a property for each of them.
 class Goblin : public godot::Node3D {
+    // NOLINTBEGIN(bugprone-unhandled-self-assignment) — GDCLASS macro generates operator=
     GDCLASS(Goblin, godot::Node3D)
+    // NOLINTEND(bugprone-unhandled-self-assignment)
 
 public:
     Goblin();

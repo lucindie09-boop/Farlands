@@ -35,7 +35,9 @@
 class PlayerController;
 
 class Hotbar : public godot::Control {
+    // NOLINTBEGIN(bugprone-unhandled-self-assignment) — GDCLASS macro generates operator=
     GDCLASS(Hotbar, godot::Control)
+    // NOLINTEND(bugprone-unhandled-self-assignment)
 
 public:
     Hotbar();

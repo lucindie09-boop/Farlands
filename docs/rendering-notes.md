@@ -50,6 +50,14 @@ procedurally generated liquid textures, and the shader-effect stack end to end.
   well, and `tests/test_mesh_culling.cpp` pins each (the shaft case measures face COVERAGE,
   because side faces merge along Y into one quad and a raw quad count would be testing the merge
   instead)
+- **Plants are the one alpha-cutout geometry, and the terrain shader is where the cut
+  happens.** A cross block (`short_grass`) is emitted as four quads — two diagonal planes,
+  each drawn from both sides because the material is `cull_back` — into the same opaque buffer
+  as every other block, so `voxel_shader.gdshader` discards a texel whose alpha is under 0.5.
+  That single test also puts the holes back into `glass`'s frame texture, which the opaque
+  pass used to draw as a solid pane; every other block texture is opaque where it is sampled.
+  The geometry is `src/mesh/mesh_builder_cross.cpp` and the height comes from the shape's
+  `cross_height` (10/16 for short grass), so the block file only names `"shape": "cross"`
 
 ## The far field (the seed-grid far mode)
 

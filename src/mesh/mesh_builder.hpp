@@ -391,6 +391,12 @@ const BlockRegistry& registry) const;
                        FaceDirection direction, BlockID block_id, const BlockRegistry& registry,
                        const float aabb_min[3], const float aabb_max[3]);
 
+    // The two crossed planes a plant is drawn as (BlockType::cross_height > 0): four
+    // quads, because the terrain material culls back faces and each plane has to be
+    // visible from both sides. Defined in mesh/mesh_builder_cross.cpp.
+    void add_cross_quads(const ChunkNeighborAccessor& accessor, int32_t x, int32_t y, int32_t z,
+                         BlockID block_id, const BlockRegistry& registry);
+
     void add_greedy_face(const ChunkData& chunk, const ChunkNeighborAccessor& accessor,
                          const Face& face, uint16_t face_light_key, int rotation,
                          const float ao[4], const BlockRegistry& registry);

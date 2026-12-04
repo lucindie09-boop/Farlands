@@ -2461,5 +2461,7 @@
     "light": [0, 0, 0],
     "top_face_offset": 0.0,
     "slipperiness": 0.6
-  }
+  },
+  {"name": "enchantment_table", "preferred_tool": "pickaxe", "hardness": 5.0, "properties": ["Solid", "Opaque"], "visible_faces": [true, true, true, true, true, true], "textures": ["enchantment_table_side", "enchantment_table_side", "enchantment_table_top", "enchantment_table_side", "enchantment_table_side", "enchantment_table_side"], "emissive_textures": ["", "", "", "", "", ""], "light": [0, 0, 0], "top_face_offset": 0.0, "slipperiness": 0.6},
+  {"name": "short_grass", "hardness": 0.0, "shape": "cross", "properties": ["Transparent", "NoOcclusion"], "visible_faces": [true, true, true, true, true, true], "textures": ["short_grass", "short_grass", "short_grass", "short_grass", "short_grass", "short_grass"], "emissive_textures": ["", "", "", "", "", ""], "light": [0, 0, 0], "top_face_offset": 0.0, "slipperiness": 0.6}
 ]

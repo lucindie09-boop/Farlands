@@ -22,6 +22,12 @@ The engineering notes - the decisions, the costs and the traps - are in
   stair's upper step over its own lower step). A wall
   and a fence share that 1.5 for the same reason the pole does: the lowest reach of a wall is
   14/16, already above what a jump clears, so 1.5 is what makes one a body cannot hop.
+- **Plants are the one non-box model**: `cross` in `data/block_shapes.json` draws two
+  diagonal planes through the cell instead of its boxes, rising to the shape's own
+  `cross_height` (10/16 for `short_grass`). Both sides of each plane are emitted, because the
+  terrain material culls back faces. The boxes stay the raycast and outline target, so a plant
+  is still something the crosshair finds; what draws it is `src/mesh/mesh_builder_cross.cpp`,
+  and the texture's own alpha cuts its silhouette in `voxel_shader.gdshader`
 - **Selection and collision boxes**: Each shape variant has explicit selection boxes (for
   raycast) and collision boxes (for physics)
 - **Auto-detecting placement**: Slabs, stairs, and walls automatically orient based on clicked

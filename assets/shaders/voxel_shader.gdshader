@@ -164,6 +164,12 @@ void fragment(){
     vec3 tex_coord = vec3(custom2_attr.xy, layer);
     vec4 color = texture(texture_array, tex_coord, mipmap_bias);
 
+    // Alpha cutout: a texel that is mostly transparent draws nothing. This is what
+    // gives a plant's crossed planes their silhouette (short_grass); it also puts the
+    // holes back into glass's frame texture, which this pass used to draw as a solid
+    // pane. Every other block texture is opaque where it is sampled.
+    if (color.a < 0.5) discard;
+
     // Noisy Blocks, added here because this is the texel the atlas handed over:
     // before any light touches it, so the grain is lit with the block rather
     // than glowing over it, and monochromatic, so it is dirt and not speckle.

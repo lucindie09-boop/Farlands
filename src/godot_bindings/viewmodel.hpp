@@ -41,7 +41,9 @@ class ChunkManager;
 // probes read and write them (probe_items.gd sets `_display_id` and calls
 // `_update_item_transform`; probe_drop_swing.gd reads `_swing`).
 class Viewmodel : public godot::Node3D {
+    // NOLINTBEGIN(bugprone-unhandled-self-assignment) — GDCLASS macro generates operator=
     GDCLASS(Viewmodel, godot::Node3D)
+    // NOLINTEND(bugprone-unhandled-self-assignment)
 
 public:
     Viewmodel() = default;

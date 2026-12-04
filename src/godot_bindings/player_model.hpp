@@ -58,7 +58,9 @@
 // probes read and write them (`_body_light`, `_body_meshes`, `_native_posed`,
 // `_hand_swing`, `_clip_rest`, ...). The methods probes call are bound too.
 class PlayerModel : public godot::Node3D {
+    // NOLINTBEGIN(bugprone-unhandled-self-assignment) — GDCLASS macro generates operator=
     GDCLASS(PlayerModel, godot::Node3D)
+    // NOLINTEND(bugprone-unhandled-self-assignment)
 
 public:
     PlayerModel();

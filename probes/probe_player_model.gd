@@ -1,8 +1,9 @@
 extends SceneTree
 ## Checks that Main.tscn's third-person body is present and comes up: the native
 ## PlayerModel node from assets/models/player_model.tscn, its player.glb child, its
-## six parts with meshes and materials at body size, the skin, and the scene's own
-## rule that third person reveals it. It also strips the body from a fresh Main and
+## six parts with meshes and materials at body size, the skin, the UV overlay's next
+## pass going on every surface and off again, and the scene's own rule that third
+## person reveals it. It also strips the body from a fresh Main and
 ## checks the controller stands it back up from the same scene.
 ##
 ## It exists because the controller only WARNS when the node is missing, and the
@@ -101,6 +102,53 @@ func _run() -> void:
 	if skin is Texture2D:
 		var size: Vector2 = (skin as Texture2D).get_size()
 		_check(size.x > 0.0 and size.y > 0.0, "the skin has pixels (%dx%d)" % [int(size.x), int(size.y)])
+
+	# The overlay is a next pass the body sets on its own surfaces, and the Skin Maker's
+	# cells view is what turns it on. Nothing else covers this wiring, and it is a line a
+	# compiler-only portability fix touched: the pass has to be one material on every
+	# surface, and clearing it has to leave none behind.
+	var overlay: Material = null
+	var surfaces := 0
+	var carried := 0
+	var shared := true
+	model.call("set_uv_overlay", true)
+	for node in parts:
+		var part := node as MeshInstance3D
+		if part == null or part.mesh == null:
+			continue
+		for surface in part.mesh.get_surface_count():
+			surfaces += 1
+			var material: Material = part.get_surface_override_material(surface)
+			if material == null:
+				material = part.mesh.surface_get_material(surface)
+			var next_pass: Material = material.next_pass if material != null else null
+			if next_pass == null:
+				continue
+			carried += 1
+			if overlay == null:
+				overlay = next_pass
+			elif next_pass != overlay:
+				shared = false
+	_check(surfaces > 0, "the body has surfaces to carry the overlay (%d)" % surfaces)
+	_check(carried == surfaces, "set_uv_overlay(true) puts a next pass on every surface (%d of %d)"
+		% [carried, surfaces])
+	_check(overlay is ShaderMaterial, "the next pass is the overlay's shader material")
+	_check(overlay is ShaderMaterial and overlay.get_shader_parameter("cells") == 64.0,
+		"it is the cells overlay")
+	_check(shared, "every surface wears the one overlay, not a material a surface")
+	model.call("set_uv_overlay", false)
+	var left := 0
+	for node in parts:
+		var part := node as MeshInstance3D
+		if part == null or part.mesh == null:
+			continue
+		for surface in part.mesh.get_surface_count():
+			var material: Material = part.get_surface_override_material(surface)
+			if material == null:
+				material = part.mesh.surface_get_material(surface)
+			if material != null and material.next_pass != null:
+				left += 1
+	_check(left == 0, "set_uv_overlay(false) clears it again (%d left)" % left)
 
 	_check(not model.visible, "it starts hidden, as the scene sets it for first person")
 	if player != null and player.has_method("set_third_person"):

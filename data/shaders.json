@@ -145,6 +145,17 @@
         { "key": "grain_size", "label": "Grain Size", "type": "float", "default": 1.0, "min": 1.0, "max": 4.0, "step": 1.0, "suffix": " px" },
         { "key": "grain_animated", "label": "Animated", "type": "bool", "default": false }
       ]
+    },
+    {
+      "id": "blur",
+      "name": "Screen Blur",
+      "kind": "screen",
+      "shader": "res://assets/shaders/blur.gdshader",
+      "enabled": false,
+      "params": [
+        { "key": "blur_amount", "label": "Strength", "type": "float", "default": 0.2, "min": 0.0, "max": 1.0, "step": 0.01 },
+        { "key": "blur_radius", "label": "Radius", "type": "float", "default": 2.0, "min": 1.0, "max": 8.0, "step": 1.0, "suffix": " px" }
+      ]
     }
   ]
 }

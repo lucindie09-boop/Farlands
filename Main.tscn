@@ -18,6 +18,7 @@
 [ext_resource type="Script" uid="uid://s02lq0mwsy4m" path="res://scripts/block_break_particles.gd" id="23_breakchips"]
 [ext_resource type="Script" uid="uid://bkh0fnhk5jxms" path="res://scripts/hurt_overlay.gd" id="24_hurtoverlay"]
 [ext_resource type="Script" uid="uid://bfal6306sghuy" path="res://scripts/debug_screen.gd" id="26_debugscreen"]
+[ext_resource type="Script" path="res://scripts/shader_overlay_keys.gd" id="27_overlaykeys"]
 
 [sub_resource type="Environment" id="Environment_uu6xs"]
 background_mode = 2
@@ -148,6 +149,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+script = ExtResource("27_overlaykeys")
 
 [node name="SettingsMenu" type="Control" parent="HUD" unique_id=135246791]
 layout_mode = 3

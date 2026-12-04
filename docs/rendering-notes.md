@@ -727,7 +727,7 @@ The stack is a native node since the port: `ShaderOverlay` (`src/godot_bindings/
 `shader_overlay_layers.cpp` and `shader_overlay_process.cpp`), keeping the script's public API and
 the `HUD/ShaderOverlay` node -- `Main.tscn` carries `type="ShaderOverlay"`. Measured with
 `probes/probe_shader_overlay_cost.gd`, same scene and call count (2,000 calls x 5 rounds, headless,
-the real registry's 10 effects / 6 pass layers): the script's step was **8.53 us min / 8.65 us
+the real registry's 11 effects / 7 pass layers): the script's step was **8.53 us min / 8.65 us
 median** with the stack off and **11.71 / 11.75 us** with CRT, Phosphor and Camera Jitter on; the
 native node reads **1.41-1.53 / 1.42-1.56 us** off and **3.13-3.38 / 3.16-3.38 us** on across seven
 runs, **5.6-6.0x** and **3.5-3.7x** on the min. `probes/probe_shader_overlay.gd` holds the registry, the six
@@ -1060,3 +1060,21 @@ motion or strength (the restore still runs).
   it does not reach is the held item's own mesh and the inventory's block icons, which read a
   block's texture directly rather than through the world's materials: this is the world's grain,
   not the picture's.
+
+  ### Screen Blur
+
+  - **Screen Blur** (`assets/shaders/blur.gdshader`) is the registry's eleventh entry and its fourth
+    *screen* pass, and the only effect in the file built to be pressed on and off mid-play: `N`
+    toggles it (`scripts/shader_overlay_keys.gd`, the script on `HUD/ShaderOverlay`), which calls
+    the registry's own `set_enabled`, so the Shaders page's row and the saved `blur_enabled` follow
+    the key rather than a private blur state existing beside them. It is a Kawase blur - three
+    rings of four diagonal taps each, at 0.5, 1.5 and 2.5 times `blur_radius` screen pixels,
+    weighted 0.5 / 0.3 / 0.2 so the near ring carries the softness and the far one only its halo -
+    because a gaussian wide enough to read would need dozens of taps a pixel and a screen pass has
+    the frame's own budget. `blur_amount` is the strength and the default is 0.2: the frame is
+    mixed with its blurred copy, so a low setting keeps the world readable and takes the hard edge
+    off it, which is the whole of the effect at the setting it ships with. The kernel is measured
+    in screen pixels through `frame_size` for the reason Film Grain's cell is: a fraction of the
+    frame would be a different blur at every window size. Alpha is forced opaque like the other
+    screen passes. Pinned by `probes/probe_shader_overlay.gd`, which builds every pass from the
+    registry (the blur is one more rect, copy and shader) and leaves every effect off again.

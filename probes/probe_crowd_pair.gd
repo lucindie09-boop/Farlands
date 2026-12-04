@@ -198,8 +198,7 @@ func _run() -> void:
 	await _frames(3)
 	if (tool.call("_make_mob", main, where, yaw, "goblin") as Node3D) == null:
 		_fail("the slot's body was not spawned again")
-		if ok:
-			quit(1)
+		quit(1)
 		return
 	await _frames(30)
 	var reused := int(Bodies.pose_resets())

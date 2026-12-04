@@ -68,6 +68,7 @@ variants and `<shape>/<variant>` for one with (`slab/bottom`, `stair/n`,
 | `selection_boxes` | list of boxes | Raycast target and, unless `collision_boxes` is given, the collision too |
 | `collision_boxes` | list of boxes | Present only when the visible model is *not* what should stop a body (the `pole`, which is 1.5 high while it looks 1 high) |
 | `parts` | list of part objects | The neighbour-aware half: each part contributes its boxes to the static lists only while its rule holds |
+| `cross_height` | number | Draw the shape as two crossed planes this tall (0..1) instead of as its boxes, which stay the raycast/outline/collision target: the plant form. `short_grass` is `0.625`, and `parts` is unused with it |
 
 A box is `[min_x, min_y, min_z, max_x, max_y, max_z]` in cell units (0..1, so
 `0.0625` is one texel of sixteen). A part object:

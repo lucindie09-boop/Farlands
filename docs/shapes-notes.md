@@ -19,6 +19,17 @@ were paid for once already. The shapes themselves are in
   `get_selection_boxes(id)` back to prove the model
   landed (`probes/probe_crucible.gd`, and `tests/test_mesh_face_emission.cpp` for the emitted
   geometry), because a typo otherwise looks like a plain block
+- **Plants are the one model that is not a box** (`"shape": "cross"`): two diagonal planes
+  through the cell, each emitted twice because the terrain material is `cull_back`, rising to
+  the shape's `cross_height` (0.625 for `short_grass`) rather than to the cell top. The boxes
+  stay the selection target, so raycast, outline and the GDScript box readers needed no new
+  concept — only the mesher branches (`mesh/mesh_builder_cross.cpp`, called from both emitters
+  and skipped at LOD, where a cross would read as a solid cube of leaf texture). Two
+  consequences worth knowing: the world had no alpha test before this, so
+  `voxel_shader.gdshader` now discards a texel under 0.5 alpha — which also makes `glass`'s
+  frame texture see-through instead of a solid pane — and the cross quads are recorded in the
+  partial-remesh quad cache like any other, or a plant would vanish from the chunks that
+  rebuild around it (`tests/test_cross_mesh.cpp`)
 - **Liquids are passable, and the answer lives in one place**: `BlockType::stops_bodies()` is
   false for anything carrying the `Liquid` property, and that is what the collision resolver,
   the sneak edge-guard and the third-person camera's clear-distance all consult. Before it

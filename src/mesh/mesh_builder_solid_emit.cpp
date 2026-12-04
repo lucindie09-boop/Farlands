@@ -129,6 +129,10 @@ void MeshBuilder::emit_faces(const ChunkData& chunk, const BlockRegistry& regist
                         if (is_fluid_drawn(block_id, registry)) continue;
                         const BlockType& bt = registry.get_block_fast(block_id);
                         if (bt.greedy_mergeable) continue;
+                        if (bt.is_cross()) {
+                            add_cross_quads(accessor, x, y, z, block_id, registry);
+                            continue;
+                        }
                         // Neighbour-dependent parts resolve here, against the same
                         // accessor the culling below uses.
                         ShapeNeighborContext shape_ctx{&accessor, x, y, z, stride_xz_};
@@ -237,6 +241,16 @@ void MeshBuilder::emit_faces(const ChunkData& chunk, const BlockRegistry& regist
                         if (stride_xz_ <= 1 && is_fluid_drawn(block_id, registry)) continue;
 
                         const BlockType& bt = registry.get_block_fast(block_id);
+
+                        // A plant is two crossed planes, not a box: drawn here at full
+                        // detail, and skipped at LOD rather than becoming a full cube
+                        // (a cube of leaf texture reads as a solid block of leaves).
+                        if (bt.is_cross()) {
+                            if (stride_xz_ <= 1) {
+                                add_cross_quads(accessor, x, y, z, block_id, registry);
+                            }
+                            continue;
+                        }
 
                         // Non-full blocks: emit faces per selection AABB
                         // (at LOD stride > 1, treat them as full cubes instead)

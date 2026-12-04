@@ -108,6 +108,15 @@ struct BlockType {
     // consumer with no world to look at still draws the right model.
     std::vector<ShapePart> parts{};
 
+    // Drawn as two crossed planes instead of its boxes (a plant): the planes' height
+    // in cell units, 0 for every ordinary block. Set from the shape's
+    // "cross_height", so a block only names `"shape": "cross"`. The boxes stay the
+    // raycast/outline/collision target; the mesher is the one place that swaps the
+    // model.
+    float cross_height = 0.0f;
+
+    [[nodiscard]] bool is_cross() const noexcept { return cross_height > 0.0f; }
+
     // The rule this block is recognised BY, for a neighbour asking "are you the
     // same kind of thing I am?": two fence woods connect, a fence and a pane do
     // not. A shape that mixes rules reports the first rule-bearing part (the

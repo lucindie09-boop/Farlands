@@ -68,6 +68,12 @@ struct BlockShape {
     std::vector<BlockAABB> selection_boxes;
     std::vector<BlockAABB> collision_boxes;
     std::vector<ShapePart> parts;
+    // A shape drawn as two crossed planes through the cell (a plant) rather than as
+    // boxes: the planes' height in cell units, 0 for every ordinary shape. The lists
+    // above stay what raycast, outline and collision read; only the mesher swaps the
+    // model, which is why this is a shape property and not a second geometry list
+    // (mesh/mesh_builder_cross.cpp).
+    float cross_height = 0.0f;
 };
 
 } // namespace VoxelEngine

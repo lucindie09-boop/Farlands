@@ -120,6 +120,12 @@ void parse_shape_dict(const godot::Dictionary& sd, BlockShape& shape,
     if (sd.has("parts")) {
         parse_parts_array(sd["parts"], shape.parts, owner);
     }
+    // A plant: two crossed planes instead of the boxes above. Clamped to the cell,
+    // because the mesher multiplies corner positions by it.
+    if (sd.has("cross_height")) {
+        shape.cross_height = std::clamp(
+            static_cast<float>(static_cast<double>(sd["cross_height"])), 0.0f, 1.0f);
+    }
 }
 
 } // anonymous namespace
@@ -137,6 +143,7 @@ void apply_shape_to_block(const BlockShape& shape, BlockType& bt, const godot::S
     bt.selection_boxes = shape.selection_boxes;
     bt.collision_boxes = shape.collision_boxes;
     bt.parts = shape.parts;
+    bt.cross_height = shape.cross_height;
 
     // A stair's step face is read off its variant name, the same winding the shape
     // file uses: stair/n has its step against the cell's -Z face. It lives on the

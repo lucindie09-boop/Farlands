@@ -114,7 +114,7 @@ void PlayerModel::set_uv_overlay(bool enabled) {
                 material = mesh->surface_get_material(surface);
             }
             if (material.is_valid()) {
-                material->set_next_pass(enabled ? uv_overlay_material_ : Ref<Material>());
+                material->set_next_pass(enabled ? Ref<Material>(uv_overlay_material_) : Ref<Material>());
             }
         }
     }

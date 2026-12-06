@@ -24,7 +24,7 @@ Measured from the tree, not remembered:
 |---|---|
 | pause menu | five centred rows, 20 units tall: Resume, Settings, Shaders, Controls, Tools |
 | Settings page | one `_build_scrolling_page` with six category headings: General, Block Outline, Crosshair, Sky, Advanced Rendering, Render |
-| the page's shape | a two-column grid of 150-unit options, per-row reset icons, a 6-unit pill scrollbar, per-category export/import/reset icons, a per-category hint line, and a row of six section buttons under the title |
+| the page's shape | a two-column grid of 150-unit options, per-row reset icons, a 6-unit pill scrollbar, per-category export/import/reset icons, a per-category hint line, a search field and a row of six section buttons under the title |
 | rows | sliders, cycle buttons, toggles, colour pickers, all 20 units tall with 8-unit labels |
 | scale | 58 option widgets are built on the Settings page |
 | other pages | Controls is 14 bindings in one column; Shaders is one row per `data/shaders.json` entry plus a page per shader; Tools is five rows |
@@ -174,7 +174,9 @@ weaker than its reputation:
 The rule that follows: **build the browse structure so it does not need search**, and
 if a finding later shows one area failing, the fix is that area's name and grouping.
 Search becomes worth its cost at a scale we are nowhere near, and it should never be
-the only route to a setting.
+the only route to a setting. What the page has now is the smallest version that keeps
+that rule: a filter that hides rows on the page you are already on, with the six names,
+the headings and the scroll still carrying the structure (see *Skipping to a section*).
 
 ## The pad, the television, and the focus ring
 
@@ -290,7 +292,7 @@ number that argues for it:
 | footer | Back and Done; the hint line below | XAG 112's persistent way back |
 | memory | reopen on the last category used | Apple's guidance; removes a hop from the second visit, which is the common visit |
 | arrival focus | the rail, on the remembered category | pad players need a ring at once; XAG 113 |
-| no search | not now, with a trigger | 14% of web users search; ~40% only when labels fail; 6–12 WPM of pad typing |
+| search | a filter box over the pane, hide-not-navigate (built) | 14% of web users search first and ~40% only when labels fail, so this filters the page you are on rather than becoming the way in; 6–12 WPM of pad typing is why it is optional |
 | no renames for now | rebuild the IA from a card sort, then validate with a tree test | >75% of settings are ambiguous across categories; the labels are where findability dies |
 
 Two consequences that are ours, not from a study:
@@ -397,11 +399,41 @@ The row is a child of the page rather than of the content box, like the title: t
 clips, and this is chrome standing outside it. It is built from the page's own
 sections, so a seventh area is a seventh button and nothing else on the page moves.
 
+The row also says where you are. All six buttons are toggles in one `ButtonGroup`, so
+exactly one is lit, and it is the section under the pane's top edge — the last section
+whose first node has passed it. A jump stops by the same rule, so a press and a drag
+agree: landing on Sky lights Sky rather than whichever section the pane happened to
+stop in. The lit button wears the bevel's pressed state with the sections' own heading
+colour (`HEADING_COLOR`, 0.38/0.85/0.78), so the row and the heading it names read as
+the same thing. The marker is written by the same deferred refresh the plates use —
+one pass per scroll value and one per re-sort — and a button is only rewritten when
+its state changes, because a drag delivers a scroll value for every pixel.
+
+Above the row, between it and the title, sits a search field: the skin maker's naming
+box — a `LineEdit` on the slider's groove, the house font, "search settings" where a
+name would be — at three quarters of the pane's width, 600 of its 800 px at GUI scale 2,
+and 8 px clear of the section row below it. It is a **filter**, not a way in. Typing hides
+every row whose own name (the label column, lowercased, tagged on the row as it was
+built) does not hold the text, so the page is the same six areas with fewer rows in
+them; an area with no match keeps its heading, which is the record that the search
+looked there; and clearing the field puts every row back. That distinction is why it
+does not contradict the research above — search-*first* navigation is what the 14%
+figure is about, and this box never becomes the only route to a setting, because the
+names, the headings and the scroll all still work. Measured at GUI scale 2: 73 rows on
+the page, 8 of them hold "outline", and all six plates refit to their shrunken
+sections. The field costs the pane another 20 units of height and 4 more for the gap
+under it, which puts the content box at 416 px of 648.
+
 What the probe pins: six buttons in the page's order carrying the six heading names,
 the row between the title and the box, every label inside its button, the fourth
-button landing its heading exactly the halo's width below the pane's top, and the
-first button returning the pane to 0. What it cannot see is whether the row reads as
-navigation rather than six more settings; that is the rendered frame.
+button landing its heading exactly the halo's width below the pane's top, the first
+button returning the pane to 0, exactly one lit button — the first section at the top,
+the second after a 288-px drag of the same pane — and the search field between the
+title and the buttons, three quarters of the pane's width and 8 px above them,
+filtering 73 rows to the 8 that hold its text, with every plate refitted and every row
+back on a cleared field. What it cannot see is whether the lit state is legible next to
+the five unlit ones, or whether a mostly-empty filtered pane still reads as a page;
+those are the rendered frame.
 
 ## How to test it
 

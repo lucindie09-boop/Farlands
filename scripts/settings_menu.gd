@@ -663,7 +663,7 @@ func _build_settings_page() -> Control:
 		return _build_card_settings_page()
 	return _build_scrolling_page("Settings", _settings_areas(),
 		[["Back", func(): _show_page("pause")], ["Done", _close]], UNIT_OPTION_W,
-		2, Color(0, 0, 0, 0))
+		2, Color(0, 0, 0, 0), false, true)
 
 # Either the environment's switch or a launch argument (an argument is what a
 # run from the editor can pass without a shell).
@@ -676,7 +676,7 @@ func _preview_page() -> bool:
 func _build_card_settings_page() -> Control:
 	return _build_scrolling_page("Settings", _settings_areas(),
 		[["Back", func(): _show_page("pause")], ["Done", _close]], UNIT_OPTION_W,
-		1, Color(0, 0, 0, 0), true)
+		1, Color(0, 0, 0, 0), true, true)
 
 # Tools is its own page on the pause menu: the two editors and the texture lab are
 # not settings, so they are not on the settings list.
@@ -3438,11 +3438,22 @@ func _flat_style(color: Color, radius := 0.0) -> StyleBoxFlat:
 # -----------------------------------------------------------------------------
 func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 		option_w := UNIT_OPTION_W, columns := 2, content_bg := BOX_COLOR,
-		cards := false) -> Control:
+		cards := false, jumps := false) -> Control:
 	var u := _ui_scale()
 	var page := Control.new()
 	page.set_anchors_preset(Control.PRESET_FULL_RECT)
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	# The section buttons under the title: a page with two or more named sections
+	# asks for one per section, and the row's own height comes off the content box
+	# below it. The count is the page's sections, so a new area is a new button and
+	# nothing here.
+	var jump_count := 0
+	if jumps:
+		for section in sections:
+			if String(section[0]) != "" and not (section[1] as Array).is_empty():
+				jump_count += 1
+	var jump_h := UNIT_BUTTON_H if jump_count >= 2 else 0.0
 
 	# Only a page that actually has per-row resets pays for their column.
 	var resettable := false
@@ -3522,7 +3533,7 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 	box.anchor_bottom = 1.0
 	box.offset_left = -box_w * u * 0.5
 	box.offset_right = box_w * u * 0.5
-	box.offset_top = bar_h + UNIT_MARGIN * u
+	box.offset_top = bar_h + jump_h * u + UNIT_MARGIN * u
 	box.offset_bottom = -(footer_h + UNIT_MARGIN * u)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# The section shadows are children of this box, and a section scrolled or
@@ -3564,6 +3575,9 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 	# One entry per section: the nodes that section put at the page's top level,
 	# which is the rectangle its shadow follows (see _build_section_shadows).
 	var shadow_spans: Array = []
+	# Where each jump button scrolls to: the section's first node in the pane (its
+	# heading, or a card page's card), in the order the buttons are built.
+	var jump_targets: Array = []
 	for section in sections:
 		# The air above every section but the first: one plate's halo reaches down
 		# into it and the next one's reaches up, and the gap is what keeps the two
@@ -3635,11 +3649,63 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 			span.append(body.get_child(i))
 		if not span.is_empty():
 			shadow_spans.append(span)
+		if jump_h > 0.0 and String(section[0]) != "" and not rows.is_empty() \
+				and not span.is_empty():
+			jump_targets.append({"title": String(section[0]), "anchor": span[0]})
 
 	if not shadow_spans.is_empty():
 		_build_section_shadows(box, scroll, body, shadow_spans, u)
 
+	if not jump_targets.is_empty():
+		_build_section_jumps(page, scroll, jump_targets, bar_h, jump_h * u, u)
+
 	return page
+
+
+# The row of section buttons under a page's title: one button per section, in the
+# page's own order, each scrolling the pane to the section it names. A page this
+# long hides most of itself below the fold, and what that costs is attention rather
+# than taste (74% of viewing time is in the first two screenfuls), so the row is a
+# press where the alternative is a drag and a guess.
+#
+# A button is as wide as its own label plus the bevel's caps and a little air, so
+# the longest name is never the one that clips. The row is full width and centred,
+# like the title above it and the actions below it, and it is a child of the page
+# rather than of the content box: the box clips, and this row stands outside it.
+func _build_section_jumps(page: Control, scroll: ScrollContainer, targets: Array,
+		bar_h: float, row_h: float, u: float) -> void:
+	var row := HBoxContainer.new()
+	row.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	row.offset_top = bar_h
+	row.offset_bottom = bar_h + row_h
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", int(UNIT_GAP * u))
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.set_meta("section_jumps", true)
+	for target in targets:
+		var label := String(target["title"])
+		# Measured in units, because the width hand goes to a button that is styled
+		# in units: the text at this page's font size, plus the four-texel cap of the
+		# bevel on each side and 4 units of air inside them.
+		var text_w := MUNRO_FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			int(UNIT_FONT * u)).x / u
+		var btn := _make_widget_button(label, text_w + UIArt.BUTTON_CAP * 4.0)
+		btn.set_meta("jump_to", label)
+		btn.pressed.connect(_jump_to_section.bind(scroll, target["anchor"], u))
+		row.add_child(btn)
+	page.add_child(row)
+
+
+# Put a section at the top of the pane. The anchor is a child of the scrolled
+# column, so its own y IS the scroll offset the pane wants: a section's first node
+# is its heading (or a card page's card), and the plate's halo reaches
+# UNIT_SECTION_SHADOW_BLUR above it, so the pane stops that much short to keep the
+# plate whole. Clamped at the top here, and at the bottom by the pane itself.
+func _jump_to_section(scroll: ScrollContainer, anchor: Control, u: float) -> void:
+	if not is_instance_valid(scroll) or not is_instance_valid(anchor):
+		return
+	var top := anchor.position.y - UNIT_SECTION_SHADOW_BLUR * u
+	scroll.scroll_vertical = int(round(maxf(top, 0.0)))
 
 
 # The space between two sections' plates, added to the page before the section it

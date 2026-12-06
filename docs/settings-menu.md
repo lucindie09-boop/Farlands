@@ -24,7 +24,7 @@ Measured from the tree, not remembered:
 |---|---|
 | pause menu | five centred rows, 20 units tall: Resume, Settings, Shaders, Controls, Tools |
 | Settings page | one `_build_scrolling_page` with six category headings: General, Block Outline, Crosshair, Sky, Advanced Rendering, Render |
-| the page's shape | a two-column grid of 150-unit options, per-row reset icons, a 6-unit pill scrollbar, per-category export/import/reset icons, a per-category hint line |
+| the page's shape | a two-column grid of 150-unit options, per-row reset icons, a 6-unit pill scrollbar, per-category export/import/reset icons, a per-category hint line, and a row of six section buttons under the title |
 | rows | sliders, cycle buttons, toggles, colour pickers, all 20 units tall with 8-unit labels |
 | scale | 58 option widgets are built on the Settings page |
 | other pages | Controls is 14 bindings in one column; Shaders is one row per `data/shaders.json` entry plus a page per shader; Tools is five rows |
@@ -375,6 +375,34 @@ two of them meeting (it prints the air between two plates). It also scrolls the 
 300 units and checks the plate moved with the section. What a probe cannot see is
 whether the plate reads well over the world; that is the rendered frame.
 
+## Skipping to a section
+
+The page is long: six areas, 58 rows, and most of them below the fold. The six area
+names therefore stand as one row of buttons under the title, each scrolling the pane
+to the area it names — a press where the alternative is a drag and a guess. The
+railing above is why this is worth doing rather than a redesign: the six sections
+are the right grouping, and what they need is a way to arrive at them directly.
+
+Measured on the page at GUI scale 2, with `probes/probe_settings_shadow.gd` printing
+the rectangles:
+
+| Thing | Value |
+|---|---|
+| the row | 20 units tall, full width and centred, between the title's own 20-unit band (y 0–40 px) and the content box (y 96 px) |
+| a button | 20 units tall, as wide as its own label plus the bevel's four-texel caps and 4 units of air a side, so the longest name is the widest button and none clips |
+| the cost | the content box is 464 px tall at 648 px of window rather than 504: the row takes its 40 px off the pane |
+| a press | the pane's scroll offset becomes that section's first node less the 10 units of halo its plate needs above it — 1452 px for the fourth area, which lands its heading 20 px below the pane's top |
+
+The row is a child of the page rather than of the content box, like the title: the box
+clips, and this is chrome standing outside it. It is built from the page's own
+sections, so a seventh area is a seventh button and nothing else on the page moves.
+
+What the probe pins: six buttons in the page's order carrying the six heading names,
+the row between the title and the box, every label inside its button, the fourth
+button landing its heading exactly the halo's width below the pane's top, and the
+first button returning the pane to 0. What it cannot see is whether the row reads as
+navigation rather than six more settings; that is the rendered frame.
+
 ## How to test it
 
 The methods are the studies', reduced to what we can run:
@@ -389,7 +417,8 @@ The methods are the studies', reduced to what we can run:
    no scrolling. A pane that does not fit is a pane to split.
 4. **Pad-only run**: is anything focused on arrival, does Back do one thing, is the
    rail/pane traversal free of dead ends, does a slider move in discrete steps, does
-   every row announce its name and value.
+   every row announce its name and value, and does a section button put focus at the
+   top of the section it jumped to.
 5. **Brightest-frame contrast audit** on the rail and the pane at every hour.
 6. **Time to find**, first visit and second visit separately — the memory rule exists to
    make the second visit shorter, so measure both.

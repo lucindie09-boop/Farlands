@@ -86,9 +86,9 @@ const FPS_WINDOW := 1.0
 # the rows the body feeds are sampled at that rate.
 const TICKS_PER_SECOND := 20.0
 
-# Chunk width in blocks (AGENTS.md: chunk size is 32x32x32), so the render
-# distance can also be read as the span of world it streams.
-const CHUNK_WIDTH := 32
+# Chunk width in blocks, so the render distance can also be read as the span of world it
+# streams. It is the engine's own number (src/core/chunk_coords.hpp, a build constant:
+# `scons CHUNK=16`), asked for where it is read rather than copied.
 
 # The readouts the simulation feeds are sampled at its own rate, one refresh per
 # tick. Every one of them is constant between two ticks.
@@ -1412,7 +1412,10 @@ func _render_line() -> String:
 	var chunks := int(_chunk_manager.get("render_distance"))
 	if chunks <= 0:
 		return "RD: -"
-	return "RD: %d chunks (%d blocks)" % [chunks, chunks * CHUNK_WIDTH]
+	var width := 32
+	if _chunk_manager != null and _chunk_manager.has_method("get_chunk_size"):
+		width = int(_chunk_manager.call("get_chunk_size"))
+	return "RD: %d chunks (%d blocks)" % [chunks, chunks * width]
 
 ## What the engine has on the card against what the card has, in MB and as its
 ## share of the card (the MEASURED allocation rather than a limit, so it can pass

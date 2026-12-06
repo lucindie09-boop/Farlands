@@ -28,8 +28,8 @@ namespace VoxelEngine {
 class LightBandIndex {
 public:
     static constexpr int32_t kChunkLevels = WORLD_HEIGHT_Y / CHUNK_HEIGHT;
-    static_assert(kChunkLevels > 0 && kChunkLevels <= 32,
-                  "LightBandIndex uses one 32-bit mask per column and channel");
+    static_assert(kChunkLevels > 0 && kChunkLevels <= 64,
+                  "LightBandIndex uses one 64-bit mask per column and channel");
 
     struct Flags {
         bool emissive = false;
@@ -55,7 +55,7 @@ public:
             if (!emissive && !shade) return;
             it = columns_.emplace(key, Column{}).first;
         }
-        const uint32_t bit = uint32_t{1} << static_cast<uint32_t>(cy);
+        const uint64_t bit = uint64_t{1} << static_cast<uint32_t>(cy);
         if (emissive) it->second.emissive |= bit;
         else it->second.emissive &= ~bit;
         if (shade) it->second.shade |= bit;
@@ -67,7 +67,7 @@ public:
         if (cy < 0 || cy >= kChunkLevels) return;
         auto it = columns_.find(column_key(cx, cz));
         if (it == columns_.end()) return;
-        const uint32_t bit = uint32_t{1} << static_cast<uint32_t>(cy);
+        const uint64_t bit = uint64_t{1} << static_cast<uint32_t>(cy);
         it->second.emissive &= ~bit;
         it->second.shade &= ~bit;
         if (it->second.emissive == 0 && it->second.shade == 0) columns_.erase(it);
@@ -79,9 +79,9 @@ public:
         Flags flags{overflow_emissive_, overflow_shade_};
         if (cy < 0 || cy >= kChunkLevels) return {true, true};
 
-        uint32_t levels = uint32_t{1} << static_cast<uint32_t>(cy);
-        if (cy > 0) levels |= uint32_t{1} << static_cast<uint32_t>(cy - 1);
-        if (cy + 1 < kChunkLevels) levels |= uint32_t{1} << static_cast<uint32_t>(cy + 1);
+        uint64_t levels = uint64_t{1} << static_cast<uint32_t>(cy);
+        if (cy > 0) levels |= uint64_t{1} << static_cast<uint32_t>(cy - 1);
+        if (cy + 1 < kChunkLevels) levels |= uint64_t{1} << static_cast<uint32_t>(cy + 1);
 
         for (int32_t dz = -1; dz <= 1; ++dz) {
             for (int32_t dx = -1; dx <= 1; ++dx) {
@@ -105,8 +105,8 @@ public:
 
 private:
     struct Column {
-        uint32_t emissive = 0;
-        uint32_t shade = 0;
+        uint64_t emissive = 0;
+        uint64_t shade = 0;
     };
 
     static uint64_t column_key(int32_t cx, int32_t cz) noexcept {

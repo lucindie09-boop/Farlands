@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "core/chunk_coords.hpp"
+
 namespace VoxelEngine {
 
 #ifndef FARLANDS_SMOOTHSTEP_DEFINED
@@ -36,7 +38,9 @@ public:
 
     [[nodiscard]] float get_fog_end() const {
         if (fog_density <= 0.0f) return 0.0f;
-        static constexpr float chunk_size = 32.0f;
+        // One chunk, in blocks. The fog's reach is measured in chunks, so a build at
+        // another chunk size keeps "one chunk before the edge" meaning that.
+        static constexpr float chunk_size = static_cast<float>(CHUNK_WIDTH);
         // density 0.1 → full fog at rd_blocks - chunk_size  (one chunk before edge)
         // density 1.0 → full fog at chunk_size              (one chunk from camera)
         float t = std::max((fog_density - 0.1f) / 0.9f, 0.0f);

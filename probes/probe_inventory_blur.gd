@@ -13,8 +13,14 @@ const BLUR_ID := "blur"
 const WANT_STRENGTH := 0.6
 const WANT_OFFSET := 1.4
 const BLUR_NODES := ["blurDown1", "blurDown2", "blurDown3", "blurUp1", "blurUp2", "blur"]
+const SETTINGS_PATH := "user://settings.cfg"
 
 var _failures := 0
+# The world's own Screen Blur before this probe touched it: put back at the end, because
+# the settings menu saves on exit and that save is the player's file.
+var _start_on := false
+var _start_amount := 0.0
+var _start_radius := 0.0
 var _overlay: ShaderOverlay = null
 var _inventory: Control = null
 var _dim: ColorRect = null
@@ -128,6 +134,9 @@ func _run() -> void:
 			and bool(preview_body.get("skip_head_look"))
 			and _preview.render_target_update_mode == SubViewport.UPDATE_DISABLED)
 
+	_start_on = bool(_overlay.is_enabled(BLUR_ID))
+	_start_amount = _amount()
+	_start_radius = _radius()
 	# The world's own settings, which opening the screen must not keep: a
 	# strength and offset that are neither the screen's.
 	_overlay.set_enabled(BLUR_ID, false)
@@ -291,8 +300,54 @@ func _run() -> void:
 		not bool(_overlay.is_enabled(BLUR_ID))
 			and is_equal_approx(_amount(), 0.4) and is_equal_approx(_radius(), 1.9))
 
-	_overlay.set_enabled(BLUR_ID, false)
+	# A save while a screen borrows the pass has to write the player's Screen Blur, not the
+	# panel's: this is the bug that made opening the menu or the inventory change it. The
+	# inventory is up with its 0.6 / 1.4 on the pass; the world had 0.4 / 1.9 and the
+	# switch off.
+	_inventory.call("_toggle_inventory")
+	await process_frame
+	var menu: Control = main.get_node_or_null("HUD/SettingsMenu") as Control
+	_ok("save: the menu is there to save from", menu != null)
+	if menu != null:
+		menu.call("_save_settings")
+		var saved := _read_settings()
+		_ok("save with the panel up: the player's blur is what lands in the file",
+			saved != null
+				and is_equal_approx(float(saved.get_value("shaders", "blur_blur_amount", -1.0)), 0.4)
+				and is_equal_approx(float(saved.get_value("shaders", "blur_blur_radius", -1.0)), 1.9)
+				and not bool(saved.get_value("shaders", "blur_enabled", true)),
+			_settings_summary(saved))
+	_inventory.call("_close_inventory")
+	await process_frame
+	# And with the panel down the live numbers are exactly what it writes.
+	if menu != null:
+		_overlay.set_value(BLUR_ID, "blur_amount", 0.35)
+		menu.call("_save_settings")
+		var live := _read_settings()
+		_ok("save with the panel down: the live numbers are what lands in the file",
+			live != null
+				and is_equal_approx(float(live.get_value("shaders", "blur_blur_amount", -1.0)), 0.35),
+			_settings_summary(live))
+
+	# Leave the player's own Screen Blur as it was found; the menu saves on exit.
+	_overlay.set_value(BLUR_ID, "blur_amount", _start_amount)
+	_overlay.set_value(BLUR_ID, "blur_radius", _start_radius)
+	_overlay.set_enabled(BLUR_ID, _start_on)
 	_finish(0)
+
+
+func _read_settings() -> ConfigFile:
+	var cfg := ConfigFile.new()
+	return cfg if cfg.load(SETTINGS_PATH) == OK else null
+
+
+func _settings_summary(cfg: ConfigFile) -> String:
+	if cfg == null:
+		return "no settings file"
+	return "amount %.2f, radius %.2f, on %s" % [
+		float(cfg.get_value("shaders", "blur_blur_amount", -1.0)),
+		float(cfg.get_value("shaders", "blur_blur_radius", -1.0)),
+		str(bool(cfg.get_value("shaders", "blur_enabled", false)))]
 
 
 func _finish(code: int) -> void:

@@ -63,6 +63,19 @@ var _built := false
 var _on := true
 var _amount := -1.0
 var _radius := -1.0
+# The entry's own state while a screen has borrowed the pass: the menu and the inventory
+# set the Screen Blur numbers to their panel's while they are up, and a settings save that
+# ran then wrote the panel's numbers into the player's own Screen Blur. What the file has to
+# keep is what stood there before the panel, which is what this records.
+var _hold_depth := 0
+var _held_enabled := false
+var _held_amount := 0.0
+var _held_radius := 0.0
+# What the borrowing screen set the pass to, so its numbers can be told apart from the
+# player's, and the switch they pressed while it was up: -1 untouched, 0 off, 1 on.
+var _panel_amount := 0.0
+var _panel_radius := 0.0
+var _player_switch := -1
 
 
 func _ready() -> void:
@@ -138,6 +151,52 @@ func set_under_hud(on: bool) -> void:
 		_copies[i].z_index = z
 	_last_rect.z_index = z
 	_last_copy.z_index = z
+
+
+## A screen is about to set the Screen Blur numbers to its panel's: remember the player's
+## own first, so a save taken while the panel is up still writes those. Two holders keep the
+## first snapshot; the screens restore the values themselves, so this only tracks the truth.
+func begin_panel_blur(panel_amount: float, panel_radius: float) -> void:
+	if _overlay == null:
+		return
+	if _hold_depth == 0:
+		_held_enabled = _overlay.is_enabled(BLUR_ID)
+		_held_amount = float(_overlay.get_value(BLUR_ID, "blur_amount"))
+		_held_radius = float(_overlay.get_value(BLUR_ID, "blur_radius"))
+		_player_switch = -1
+	_panel_amount = panel_amount
+	_panel_radius = panel_radius
+	_hold_depth += 1
+
+
+func end_panel_blur() -> void:
+	if _hold_depth > 0:
+		_hold_depth -= 1
+
+
+## A press on the Screen Blur switch while a screen holds the pass is the player's own
+## choice: the panel's loan must not turn it back on when the screen closes, and the file
+## must record the switch as they left it.
+func note_player_switch(on: bool) -> void:
+	_player_switch = 1 if on else 0
+
+
+## What the player set, in the registry's own keys: the live entry while nothing is
+## borrowing the pass, and while a panel is, its numbers where the player has not replaced
+## them - their switch, or a strength they dragged on the Shaders page, wins.
+func player_blur_state() -> Dictionary:
+	if _overlay == null:
+		return {}
+	var enabled: bool = _overlay.is_enabled(BLUR_ID)
+	var amount := float(_overlay.get_value(BLUR_ID, "blur_amount"))
+	var radius := float(_overlay.get_value(BLUR_ID, "blur_radius"))
+	if _hold_depth > 0:
+		enabled = _held_enabled if _player_switch < 0 else _player_switch == 1
+		if is_equal_approx(amount, _panel_amount):
+			amount = _held_amount
+		if is_equal_approx(radius, _panel_radius):
+			radius = _held_radius
+	return {"enabled": enabled, "blur_amount": amount, "blur_radius": radius}
 
 
 func _sync() -> void:

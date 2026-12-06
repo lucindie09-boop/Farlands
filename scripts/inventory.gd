@@ -451,10 +451,13 @@ func _blur_begin() -> void:
 	# Values first, then the switch: the first frame the screen is up is already
 	# the screen's own blur rather than one frame of the world's. The chain drops
 	# under the HUD before the switch so the inventory and the rest of the HUD are
-	# never painted by it.
+	# never painted by it, and it records the player's own numbers before the screen's
+	# replace them: a settings save taken while the screen is up has to write those.
+	var chain := overlay.get_node_or_null(NodePath("BlurChain"))
+	if chain != null:
+		chain.call("begin_panel_blur", BLUR_STRENGTH, BLUR_OFFSET)
 	overlay.set_value(BLUR_ID, "blur_amount", BLUR_STRENGTH)
 	overlay.set_value(BLUR_ID, "blur_radius", BLUR_OFFSET)
-	var chain := overlay.get_node_or_null(NodePath("BlurChain"))
 	if chain != null:
 		chain.call("set_under_hud", true)
 	overlay.set_enabled(BLUR_ID, true)
@@ -467,11 +470,20 @@ func _blur_end() -> void:
 	_blur_active = false
 	if overlay == null:
 		return
-	overlay.set_value(BLUR_ID, "blur_amount", _blur_before_amount)
-	overlay.set_value(BLUR_ID, "blur_radius", _blur_before_radius)
-	overlay.set_enabled(BLUR_ID, _blur_before_enabled)
+	# Hand back the player's own state, which is the one taken before the screen ran unless
+	# they replaced it while the screen was up (see blur_chain.player_blur_state).
 	var chain := overlay.get_node_or_null(NodePath("BlurChain"))
+	var state: Dictionary = chain.call("player_blur_state") if chain != null else {}
+	if state.is_empty():
+		overlay.set_value(BLUR_ID, "blur_amount", _blur_before_amount)
+		overlay.set_value(BLUR_ID, "blur_radius", _blur_before_radius)
+		overlay.set_enabled(BLUR_ID, _blur_before_enabled)
+	else:
+		overlay.set_value(BLUR_ID, "blur_amount", float(state["blur_amount"]))
+		overlay.set_value(BLUR_ID, "blur_radius", float(state["blur_radius"]))
+		overlay.set_enabled(BLUR_ID, bool(state["enabled"]))
 	if chain != null:
+		chain.call("end_panel_blur")
 		chain.call("set_under_hud", false)
 
 

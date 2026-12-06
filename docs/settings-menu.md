@@ -557,6 +557,32 @@ and the Shaders page can leave its own numbers on that row; closing the menu mus
 either. `probes/probe_settings_shadow.gd` pins both halves: the world set to 0.2 / 1.8 /
 enabled opens the menu at 0.6 / 1.4 and comes back at 0.2 / 1.8 / enabled.
 
+The pass is borrowed, and what the settings file keeps is the player's. A save can land
+while a screen is up — the menu saves half a second after a row changes, and again on exit
+— and it used to record whatever the pass held at that moment, which was the panel's
+0.6 / 1.4. That is what made opening the menu or the inventory change the Screen Blur the
+player had set. `scripts/blur_chain.gd` now records the entry's own state when a screen
+borrows it (`begin_panel_blur`, released by `end_panel_blur`) and answers
+`player_blur_state()`; `_save_settings` writes that for `blur_enabled`, `blur_blur_amount`
+and `blur_blur_radius` instead of the live numbers (the key is the registry's id plus the
+uniform's name, which is why the amount reads `blur_blur_amount`). Both screens call it
+*before* they set their own numbers — a snapshot taken after them records the panel's — and
+you can tell its two halves apart by what they hold: without them the pass is read live,
+with them the player's numbers stand in where the panel's are showing.
+
+Handing the pass back is the player's state and not the screen's, because the screen is not
+the only thing that can change it while it is up. A press on the Screen Blur switch on the
+Shaders page is recorded (`note_player_switch`, called from the row's own handler in
+`_shader_switch`) and a strength or offset the player dragged is kept as it landed, so
+closing the menu leaves Screen Blur *off* if that is how they left it. Handing back the
+borrowed switch is what used to turn it on again the moment the menu closed.
+
+`probes/probe_inventory_blur.gd` pins the save: with the inventory up at 0.6 / 1.4 and the
+world at 0.4 / 1.9 / off, a save writes 0.4 / 1.9 / off, and a save with the panel down
+writes the live 0.35. `probes/probe_settings_shadow.gd` pins the switch: it opens the
+Shaders page, presses the real Screen Blur button, closes the menu and holds that
+`is_enabled("blur")` is still false afterwards.
+
 ## How to test it
 
 The methods are the studies', reduced to what we can run:

@@ -12,8 +12,12 @@ extends SceneTree
 ## the rows it is behind, its shader is the section shadow and its three numbers
 ## are the inventory's, its section rect is exactly that section's union, its halo
 ## fits inside the clipped content box, and scrolling moves it with the section.
-## What it cannot see: whether the plate reads well over the world - that is a
-## rendered look, and the picture is the only proof of it.
+## It also sees the jump row under the title: one button per area in the page's
+## order, the row between the title and the box, every label inside its button, and
+## a press landing that area at the top of the pane.
+## What it cannot see: whether the plate reads well over the world, or whether the
+## jump row reads as navigation rather than six more settings - those are rendered
+## looks, and the picture is the only proof of them.
 
 const SHADOW_SHADER := "res://assets/shaders/section_shadow.gdshader"
 const WANT_ALPHA := 0.3375
@@ -192,6 +196,76 @@ func _run() -> void:
 	_ok("no two plates overlap", overlaps == 0, "%d plates, %d overlaps"
 		% [plates.size(), overlaps])
 
+	# The section buttons under the title: one per area, in the page's order, each
+	# carrying the area's own name, and pressing one puts that area at the top of
+	# the pane instead of the reader dragging to find it.
+	var jump_row: HBoxContainer = null
+	for child in page.get_children():
+		if child.has_meta("section_jumps"):
+			jump_row = child
+			break
+	var jump_buttons: Array = []
+	if jump_row != null:
+		for child in jump_row.get_children():
+			if child is Button:
+				jump_buttons.append(child)
+	var section_names: Array = []
+	for group in groups:
+		for node in group:
+			var heading_text: String = _heading_text(node)
+			if heading_text != "":
+				section_names.append(heading_text)
+	var jump_labels: Array = []
+	for btn in jump_buttons:
+		jump_labels.append(String((btn as Button).text))
+	_ok("one jump button per section, in the page's order",
+		jump_row != null and jump_labels == section_names,
+		"%d buttons: %s" % [jump_labels.size(), str(jump_labels)])
+
+	if jump_row != null and not jump_buttons.is_empty():
+		var title: Label = null
+		for child in page.get_children():
+			if child.has_meta("page_title"):
+				title = child
+				break
+		var row_rect := jump_row.get_global_rect()
+		var title_end: float = title.get_global_rect().end.y if title != null else 0.0
+		_ok("the buttons sit between the title and the box",
+			title != null and row_rect.position.y >= title_end - 0.5
+			and row_rect.end.y <= box_rect.position.y + 0.5,
+			"row %.0f..%.0f, title ends %.0f, box starts %.0f" % [row_rect.position.y,
+				row_rect.end.y, title_end, box_rect.position.y])
+		# `button.png`'s four-texel cap is each button's own edge, so a label is
+		# inside its button only when the text plus two caps fits the width.
+		var clipped := 0
+		for btn in jump_buttons:
+			var button := btn as Button
+			var text_px := button.get_theme_font("font").get_string_size(button.text,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x
+			if button.size.x < text_px + 8.0 * u:
+				clipped += 1
+		_ok("every label fits inside its button", clipped == 0, "%d of %d clipped"
+			% [clipped, jump_buttons.size()])
+
+		# Sky is the fourth area and sits in the middle of the page, so landing it
+		# needs a real scroll and is not the pane's own clamp at the bottom.
+		var index := 3
+		jump_buttons[index].pressed.emit()
+		for i in 4:
+			await process_frame
+		var landed := _union(groups[index])
+		var pane_top := scroll.get_global_rect().position.y
+		_ok("pressing a button skips the pane to its section",
+			scroll.scroll_vertical > 0
+			and absf(landed.position.y - (pane_top + WANT_BLUR * u)) <= 2.0,
+			"scrolled %d px, heading at %.0f, pane top %.0f" % [scroll.scroll_vertical,
+				landed.position.y, pane_top])
+		jump_buttons[0].pressed.emit()
+		for i in 4:
+			await process_frame
+		_ok("the first button returns the pane to the top", scroll.scroll_vertical == 0,
+			"scrolled %d px" % scroll.scroll_vertical)
+
 	# The plate follows its section: scroll the page and both move together.
 	if shadows.size() > 0 and groups.size() > 0:
 		var first: ColorRect = shadows[0]
@@ -217,6 +291,14 @@ func _has_heading(row: Node) -> bool:
 		if child.has_meta("is_heading"):
 			return true
 	return false
+
+
+## The text of the heading a section node holds, or "" for a node that is not one.
+func _heading_text(row: Node) -> String:
+	for child in row.get_children():
+		if child.has_meta("is_heading"):
+			return String((child as Label).text)
+	return ""
 
 
 func _count_headings(node: Node) -> int:

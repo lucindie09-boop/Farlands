@@ -403,3 +403,16 @@ test is for; that search helps at our size; that any specific category count is
 optimal; the exact pane heights, which are measurements to take; and the Drexel
 settings thesis, whose participant count and results could not be retrieved, so
 nothing here rests on it.
+
+## Seeing it in the game
+
+The shape above is a preview rather than the menu: `FARLANDS_SETTINGS_RAIL=1`
+(or `-- --settings-rail` on the launch's command line) makes Escape open the six
+areas as a rail with the pressed area's rows in the pane beside it, and with it
+unset the page is exactly today's. Every row, reset and
+code is the page's own, so the preview shows the navigation this page is about and
+nothing else — the rail's breadth, the rail width its longest name needs, the focus
+on arrival, and the pane's scrolling. `probes/probe_settings_rail.gd` builds it
+headlessly and checks that one area is shown at a time and that a rail row moves
+the pane, but whether a pane *fits one screen* is a measurement at GUI scale 4 and
+no probe can read that for you.

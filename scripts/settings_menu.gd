@@ -11,6 +11,8 @@ const SLIDER_TRACK_TEX: Texture2D = preload("res://assets/textures/gui/slider_bu
 const UIArt := preload("res://scripts/ui_art.gd")
 const SLIDER_THUMB_TEX: Texture2D = preload("res://assets/textures/gui/slider.png")
 const SETTINGS_PATH := "user://settings.cfg"
+# The rail preview's switch: unset (the default) builds today's page exactly.
+const RAIL_ENV := "FARLANDS_SETTINGS_RAIL"
 # The day-horizon variants saved for later; the default is #2652a6. The tooltip
 # on the Day Horizon picker lists the variants, so the hex
 # values stay with the control that uses them, and a saved settings.cfg still
@@ -94,6 +96,9 @@ const CONTROL_BINDINGS := [
 
 var is_open = false
 var _current_page: String = "pause"
+# The rail preview's area, remembered across opens: the second visit should be
+# one press shorter than the first (docs/settings-menu.md, Apple's guidance).
+var _rail_area := "General"
 
 var _bg: ColorRect
 var _pages: Dictionary = {}
@@ -594,10 +599,10 @@ func _build_pause_page() -> Control:
 	page.add_child(column)
 	return page
 
-# Escape opens straight into the settings: the general options sit on this one
-# scrolling page under their category titles. Controls and Tools each have
-# their own page, reached from their own buttons on the pause menu.
-func _build_settings_page() -> Control:
+# The six areas of the settings page, in the page's order, each as the one
+# category section the merged page builds for it. The rail preview is the same
+# six areas, so both shapes take them from here.
+func _settings_areas() -> Array:
 	var sections: Array = []
 	sections.append_array(_category("General", _build_general_sections()))
 	sections.append_array(_category("Block Outline", _build_block_outline_sections()))
@@ -605,10 +610,36 @@ func _build_settings_page() -> Control:
 	sections.append_array(_category("Sky", _build_sky_sections()))
 	sections.append_array(_category("Advanced Rendering", _build_lighting_sections()))
 	sections.append_array(_category("Render", _build_render_sections()))
+	return sections
 
-	return _build_scrolling_page("Settings", sections,
+# Escape opens straight into the settings: the general options sit on this one
+# scrolling page under their category titles. Controls and Tools each have
+# their own page, reached from their own buttons on the pause menu.
+#
+# FARLANDS_SETTINGS_RAIL=1 (or `-- --settings-rail`) opens the research page's
+# other shape instead: the
+# six areas as a rail down the left, the pressed area's rows in the pane beside
+# it, which is docs/settings-menu.md's "A shape for ours" made something to
+# look at. Every row, reset and code is this page's own, so what can be judged
+# is the navigation; unset, and this page is exactly as it was.
+func _build_settings_page() -> Control:
+	if _rail_preview():
+		return _build_rail_settings_page()
+	return _build_scrolling_page("Settings", _settings_areas(),
 		[["Back", func(): _show_page("pause")], ["Done", _close]], UNIT_OPTION_W,
 		2, Color(0, 0, 0, 0))
+
+# Either the environment's switch or a launch argument (`-- --settings-rail`,
+# which is what a run from the editor can pass without a shell).
+func _rail_preview() -> bool:
+	return OS.get_environment(RAIL_ENV) == "1" \
+		or OS.get_cmdline_user_args().has("--settings-rail")
+
+# The rail page: the same six areas, handed to the rolling page as its panes.
+func _build_rail_settings_page() -> Control:
+	return _build_scrolling_page("Settings", _settings_areas(),
+		[["Back", func(): _show_page("pause")], ["Done", _close]], UNIT_OPTION_W,
+		2, Color(0, 0, 0, 0), true)
 
 # Tools is its own page on the pause menu: the two editors and the texture lab are
 # not settings, so they are not on the settings list.
@@ -3362,7 +3393,8 @@ func _flat_style(color: Color) -> StyleBoxFlat:
 # above â€” see _build_settings_page().
 # -----------------------------------------------------------------------------
 func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
-		option_w := UNIT_OPTION_W, columns := 2, content_bg := BOX_COLOR) -> Control:
+		option_w := UNIT_OPTION_W, columns := 2, content_bg := BOX_COLOR,
+		rail := false) -> Control:
 	var u := _ui_scale()
 	var page := Control.new()
 	page.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -3378,7 +3410,22 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 	var row_gap := UNIT_ROW_GAP if resettable else 0.0
 	var cell_w := option_w + row_gap + reset_w
 	var grid_w := cell_w * float(columns) + UNIT_COL_GAP * float(columns - 1)
+	var rail_w := 0.0
+	var rail_gap := 0.0
+	if rail:
+		# As wide as its own longest name needs, measured in the font it is drawn
+		# in: a rail guessed at from "Crosshair" clips "Advanced Rendering".
+		rail_w = UNIT_OPTION_W
+		for section in sections:
+			if String(section[0]) == "":
+				continue
+			var name_w: float = MUNRO_FONT.get_string_size(String(section[0]),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, int(UNIT_FONT * u)).x / u
+			rail_w = maxf(rail_w, name_w + UNIT_COL_GAP * 2.0)
+		rail_gap = UNIT_COL_GAP
 	var box_w := grid_w + UNIT_BOX_PAD * 2.0 + UNIT_SCROLLBAR_W + UNIT_BOX_PAD
+	if rail:
+		box_w += rail_w + rail_gap
 	var bar_h := UNIT_BAR_H * u
 	var footer_h := (UNIT_BUTTON_H + UNIT_MARGIN * 2.0) * u
 
@@ -3436,13 +3483,34 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 	page.add_child(box)
 
 	var scroll := ScrollContainer.new()
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.offset_left = UNIT_BOX_PAD * u
-	scroll.offset_right = -(UNIT_BOX_PAD + UNIT_SCROLLBAR_W) * u
-	scroll.offset_top = UNIT_BOX_PAD * u
-	scroll.offset_bottom = -UNIT_BOX_PAD * u
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	box.add_child(scroll)
+	# The rail preview puts the rail down the left of the content box and the one
+	# area's rows in the pane beside it, scrolled exactly like this page.
+	var rail_column: VBoxContainer = null
+	if rail:
+		var row := HBoxContainer.new()
+		row.set_anchors_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = UNIT_BOX_PAD * u
+		row.offset_right = -UNIT_BOX_PAD * u
+		row.offset_top = UNIT_BOX_PAD * u
+		row.offset_bottom = -UNIT_BOX_PAD * u
+		row.add_theme_constant_override("separation", int(rail_gap * u))
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(row)
+		rail_column = VBoxContainer.new()
+		rail_column.custom_minimum_size = Vector2(rail_w * u, 0.0)
+		rail_column.add_theme_constant_override("separation", int(UNIT_GAP * u))
+		rail_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(rail_column)
+		scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(scroll)
+	else:
+		scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+		scroll.offset_left = UNIT_BOX_PAD * u
+		scroll.offset_right = -(UNIT_BOX_PAD + UNIT_SCROLLBAR_W) * u
+		scroll.offset_top = UNIT_BOX_PAD * u
+		scroll.offset_bottom = -UNIT_BOX_PAD * u
+		box.add_child(scroll)
 
 	var bar := scroll.get_v_scroll_bar()
 	bar.custom_minimum_size = Vector2(UNIT_SCROLLBAR_W * u, 0.0)
@@ -3456,7 +3524,15 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 	body.add_theme_constant_override("separation", int(UNIT_GAP * u))
 	scroll.add_child(body)
 
+	# An area's rows are a pane of their own, so the rail can show one area and
+	# hide the rest; with no rail every pane is shown, which is the one page the
+	# settings, controls, tools and shaders pages have always been.
+	var panes: Dictionary = {}
 	for section in sections:
+		var pane := VBoxContainer.new()
+		pane.add_theme_constant_override("separation", int(UNIT_GAP * u))
+		pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pane.set_meta("rail_pane", true)
 		# A section may mark itself a category ("category" as a third element):
 		# the merged settings page uses one per settings area, so the areas break
 		# the list apart instead of reading as one more group heading.
@@ -3512,7 +3588,7 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 						for r in section_resets:
 							r.call())
 				heading_row.add_child(reset_all_btn)
-			body.add_child(heading_row)
+			pane.add_child(heading_row)
 
 		var rows: Array = section[1]
 		var grid := GridContainer.new()
@@ -3526,7 +3602,7 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 			if row.size() > 3 and String(row[3]) == "span":
 				# A spanning row is its own child, so the grid it interrupts has to
 				# be emitted first or the row would land after the options under it.
-				body.add_child(grid)
+				pane.add_child(grid)
 				grid = GridContainer.new()
 				grid.columns = columns
 				grid.add_theme_constant_override("h_separation", int(UNIT_COL_GAP * u))
@@ -3534,14 +3610,54 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 				grid.custom_minimum_size = Vector2(grid_w * u, 0.0)
 				grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 				cells = 0
-				body.add_child(_make_span_row(row, grid_w, u))
+				pane.add_child(_make_span_row(row, grid_w, u))
 				continue
 			grid.add_child(_make_row_cell(row, cell_w, reset_w, row_gap, option_w, u))
 			cells += 1
 		if cells > 0:
-			body.add_child(grid)
+			pane.add_child(grid)
+		body.add_child(pane)
+		panes[String(section[0])] = pane
+
+	if rail_column != null:
+		_fill_rail(rail_column, scroll, panes, rail_w)
 
 	return page
+
+# One rail row per area down the pane's left, and the remembered area shown on
+# arrival with the focus on its rail row: a pad player lands on the rail, and the
+# memory is what makes the second visit one press shorter than the first
+# (docs/settings-menu.md, "A shape for ours").
+func _fill_rail(rail_column: VBoxContainer, scroll: ScrollContainer,
+		panes: Dictionary, rail_w: float) -> void:
+	var buttons: Dictionary = {}
+	for area_name in panes:
+		var btn := _make_widget_button(String(area_name), rail_w)
+		btn.set_meta("rail_area", true)
+		btn.set_meta("rail_area_name", String(area_name))
+		btn.pressed.connect(func(): _show_rail_area(buttons, panes, scroll, String(area_name)))
+		rail_column.add_child(btn)
+		buttons[String(area_name)] = btn
+	if not panes.has(_rail_area) and not panes.is_empty():
+		_rail_area = String(panes.keys()[0])
+	_show_rail_area(buttons, panes, scroll, _rail_area)
+
+# Show one area's pane and hide the others, and put the scroll back at the top:
+# one area's position is not another's. The focus follows the rail row, so it is
+# always visible somewhere on the rail (XAG 113).
+func _show_rail_area(buttons: Dictionary, panes: Dictionary,
+		scroll: ScrollContainer, area_name: String) -> void:
+	if not panes.has(area_name):
+		return
+	for k in panes:
+		var pane: Control = panes[k]
+		if is_instance_valid(pane):
+			pane.visible = String(k) == area_name
+	_rail_area = area_name
+	scroll.set_deferred("scroll_vertical", 0)
+	var btn: Variant = buttons.get(area_name, null)
+	if btn != null and is_instance_valid(btn):
+		(btn as Control).call_deferred("grab_focus")
 
 # A page's own title, the label _build_scrolling_page puts across the top.
 func _page_title(page: Control) -> Label:

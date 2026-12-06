@@ -273,8 +273,11 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   orbitable preview) with a dark-mode toggle and a **Block Maker** page (16×16 cube painter)
   with paint tools, noise slider, and gallery. Escape opens a bare pause menu (Resume / Settings
   / Shaders / Controls / Tools over the dimmed world, no chrome) and **Settings** is one
-  `_build_scrolling_page` stacking the categories General, Block Outline, Crosshair, Advanced
-  Rendering and Render with a transparent content box (Controls and the Tools launcher have
+  `_build_scrolling_page` stacking the categories General, Block Outline,
+  Crosshair, Advanced Rendering and Render with a transparent content box (with
+  `FARLANDS_SETTINGS_RAIL=1` or `-- --settings-rail` those same areas build
+  as a rail and a pane instead: the preview in
+  [settings-menu.md](settings-menu.md)) (Controls and the Tools launcher have
   their own pages from the pause-menu buttons; Shaders lists the screen-shader stack with one
   switch row per shader and a `settings_button.png` icon on each row that opens that shader's
   own page, where its uniforms live — all of it read out of `data/shaders.json`, down to which

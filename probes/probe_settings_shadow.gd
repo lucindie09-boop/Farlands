@@ -13,8 +13,11 @@ extends SceneTree
 ## are the inventory's, its section rect is exactly that section's union, its halo
 ## fits inside the clipped content box, and scrolling moves it with the section.
 ## It also sees the jump row under the title: one button per area in the page's
-## order, the row between the title and the box, every label inside its button, and
-## a press landing that area at the top of the pane.
+## order, the row between the title and the box, every label inside its button, a
+## press landing that area at the top of the pane, and exactly one lit button that
+## follows the pane when it is scrolled by hand. Above the row sits the search field:
+## it is between the title and the buttons, and typing in it hides every row whose own
+## name does not hold the text while the plates refit to what is left.
 ## What it cannot see: whether the plate reads well over the world, or whether the
 ## jump row reads as navigation rather than six more settings - those are rendered
 ## looks, and the picture is the only proof of them.
@@ -266,6 +269,105 @@ func _run() -> void:
 		_ok("the first button returns the pane to the top", scroll.scroll_vertical == 0,
 			"scrolled %d px" % scroll.scroll_vertical)
 
+		# The row answers where you are as well as where a press takes you: the six
+		# buttons are one toggle group, so exactly one is lit, and it is the section
+		# under the pane's top edge - the same rule a jump stops by.
+		var lit := _lit_buttons(jump_buttons)
+		_ok("the section at the top of the pane is the lit button", lit == [0],
+			"lit %s at scroll %d" % [str(lit), scroll.scroll_vertical])
+
+		# By hand: a drag into the second section moves the light with it, which is
+		# the case a jump cannot cover.
+		var pane := scroll.get_global_rect()
+		scroll.scroll_vertical = int(round(_union(groups[1]).position.y - pane.position.y
+			+ 40.0))
+		for i in 4:
+			await process_frame
+		lit = _lit_buttons(jump_buttons)
+		_ok("a hand scroll moves the lit button with the pane",
+			lit == [1] and scroll.scroll_vertical > 0,
+			"lit %s at scroll %d" % [str(lit), scroll.scroll_vertical])
+		scroll.scroll_vertical = 0
+		for i in 4:
+			await process_frame
+
+	# The search field between the title and the section row: the skin maker's naming
+	# box, the pane's own width, and typing in it hides every row whose own name does
+	# not hold the text.
+	var search: LineEdit = null
+	var title_label: Label = null
+	for child in page.get_children():
+		if child is LineEdit:
+			search = child
+		elif child.has_meta("page_title"):
+			title_label = child
+	var buttons_top := INF
+	if jump_row != null:
+		buttons_top = jump_row.get_global_rect().position.y
+	var field_rect := search.get_global_rect() if search != null else Rect2()
+	var field_gap := buttons_top - field_rect.end.y
+	_ok("the search field sits between the title and the section buttons",
+		search != null and title_label != null
+		and field_rect.position.y >= title_label.get_global_rect().end.y - 0.5
+		and field_gap >= 4.0 * u - 0.5,
+		"field %s, %.0f px above the buttons, buttons top %.0f" % [str(field_rect),
+			field_gap, buttons_top])
+	# Three quarters of the pane's width, so it reads as a field over the pane rather
+	# than a lid on it.
+	_ok("the field is three quarters of the pane's width",
+		search != null and absf(field_rect.size.x - box_rect.size.x * 0.75) <= 1.0,
+		"field %.0f px, box %.0f px" % [field_rect.size.x, box_rect.size.x])
+
+	var rows_before := _search_nodes(body).size()
+	var query := "outline"
+	if search != null:
+		search.text = query
+		search.text_changed.emit(query)
+	for i in 4:
+		await process_frame
+	var shown_names: Array = []
+	for node in _search_nodes(body):
+		if (node as Control).visible:
+			shown_names.append(String(node.get_meta("search_text")))
+	var every_name_matches := true
+	for row_name in shown_names:
+		if not String(row_name).contains(query):
+			every_name_matches = false
+	_ok("typing filters the rows by their own names",
+		search != null and not shown_names.is_empty() and shown_names.size() < rows_before
+		and every_name_matches,
+		"%d of %d rows: %s" % [shown_names.size(), rows_before, str(shown_names)])
+
+	# A filtered page has different sections, so every plate has to be put back on
+	# what its section now covers - and at least one of them gets shorter.
+	var refit := 0
+	var shorter := 0
+	for i in range(mini(shadows.size(), groups.size())):
+		var shadow: ColorRect = shadows[i]
+		var material := shadow.material as ShaderMaterial
+		var panel := Rect2(box_rect.position + shadow.position
+			+ Vector2(WANT_BLUR * u, WANT_BLUR * u), Vector2(
+			float(material.get_shader_parameter("panel_rect").z),
+			float(material.get_shader_parameter("panel_rect").w)))
+		var section := _union(groups[i])
+		if panel.position.distance_to(section.position) <= 0.5 \
+				and absf(panel.size.x - section.size.x) <= 0.5 \
+				and absf(panel.size.y - section.size.y) <= 0.5:
+			refit += 1
+		if panel.size.y < (plates[i] as Rect2).size.y - 0.5:
+			shorter += 1
+	_ok("the plates refit the filtered page", refit == groups.size() and shorter > 0,
+		"%d of %d plates refit, %d shorter" % [refit, groups.size(), shorter])
+
+	if search != null:
+		search.text = ""
+		search.text_changed.emit("")
+	for i in 4:
+		await process_frame
+	_ok("clearing the field puts every row back",
+		_visible_search_rows(body) == rows_before,
+		"%d of %d rows shown" % [_visible_search_rows(body), rows_before])
+
 	# The plate follows its section: scroll the page and both move together.
 	if shadows.size() > 0 and groups.size() > 0:
 		var first: ColorRect = shadows[0]
@@ -293,6 +395,34 @@ func _has_heading(row: Node) -> bool:
 	return false
 
 
+## The indices of the jump buttons that are lit. One ButtonGroup can light exactly
+## one of them, so a list longer than that is itself the defect.
+## Every row the page tagged with its own name, visible or not.
+func _search_nodes(node: Node, out: Array = []) -> Array:
+	if node.has_meta("search_text"):
+		out.append(node)
+	for child in node.get_children():
+		_search_nodes(child, out)
+	return out
+
+
+## How many of those rows the pane is showing.
+func _visible_search_rows(body: Node) -> int:
+	var shown := 0
+	for node in _search_nodes(body):
+		if (node as Control).visible:
+			shown += 1
+	return shown
+
+
+func _lit_buttons(buttons: Array) -> Array:
+	var lit: Array = []
+	for i in range(buttons.size()):
+		if (buttons[i] as Button).button_pressed:
+			lit.append(i)
+	return lit
+
+
 ## The text of the heading a section node holds, or "" for a node that is not one.
 func _heading_text(row: Node) -> String:
 	for child in row.get_children():
@@ -315,7 +445,10 @@ func _union(nodes: Array) -> Rect2:
 	var first := true
 	for node in nodes:
 		var control := node as Control
-		if control == null or control.size.x <= 0.0 or control.size.y <= 0.0:
+		# Hidden is not covered: a filtered page still carries the rows' nodes, and
+		# a plate follows only what is drawn.
+		if control == null or not control.visible or control.size.x <= 0.0 \
+				or control.size.y <= 0.0:
 			continue
 		var node_rect := control.get_global_rect()
 		rect = node_rect if first else rect.merge(node_rect)

@@ -283,9 +283,10 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   their own pages from the pause-menu buttons; Shaders lists the screen-shader stack with one
   switch row per shader and a `settings_button.png` icon on each row that opens that shader's
   own page, where its uniforms live — all of it read out of `data/shaders.json`, down to which
-  pages exist): a title bar, a row of section buttons under the title on the Settings page that
-  scroll the pane straight to the area they name, a centred content box, an action bar, and a
-  vertical scrollbar. A
+  pages exist): a title bar, a search field over the pane (a filter that hides the rows whose
+  own names do not hold its text) and, under it, a row of section buttons on the Settings page
+  that scroll the pane straight to the area they name and light the one the pane is currently
+  in, a centred content box, an action bar, and a vertical scrollbar. A
   resettable row's reset is the square `undo_button.png` icon (20 units, 1:1 with the row
   height); a transparent content box draws no border, which is why the settings/controls/tools
   pages show no grey frame over the world. Each category heading is an HBox: beside the title

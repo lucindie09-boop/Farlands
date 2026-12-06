@@ -247,6 +247,8 @@ Dictionary ChunkManager::get_pool_stats() const {
 void ChunkManager::_bind_methods() {
     // Non-property API (manual — each has unique signatures)
     ClassDB::bind_method(D_METHOD("engine_build_stamp"), &ChunkManager::engine_build_stamp);
+    ClassDB::bind_method(D_METHOD("get_chunk_size"), &ChunkManager::get_chunk_size);
+    ClassDB::bind_method(D_METHOD("get_world_slices"), &ChunkManager::get_world_slices);
     ClassDB::bind_method(D_METHOD("update_chunks"), &ChunkManager::update_chunks);
     ClassDB::bind_method(D_METHOD("generate_chunk", "chunk_x", "chunk_y", "chunk_z"), &ChunkManager::generate_chunk);
     ClassDB::bind_method(D_METHOD("unload_chunk", "chunk_x", "chunk_y", "chunk_z"), &ChunkManager::unload_chunk);

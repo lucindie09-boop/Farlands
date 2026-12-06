@@ -11,6 +11,7 @@
 #include "mesh/mesh_manager_internal.hpp"
 
 #include "core/block_types.hpp"
+#include "core/chunk_coords.hpp"
 
 #include <godot_cpp/variant/projection.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
@@ -279,7 +280,7 @@ VisibleFarHoles MeshManager::visible_far_holes(const godot::Transform3D& camera,
         return false;
     };
 
-    constexpr int32_t kChunkSize = 32;
+    constexpr int32_t kChunkSize = CHUNK_WIDTH;
     constexpr float kFractions[3] = {0.25f, 0.5f, 0.75f};
     for (Hole& hole : holes) {
         const godot::Vector3 lo(static_cast<float>(hole.cx * kChunkSize),

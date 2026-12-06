@@ -110,6 +110,49 @@ window was priced against the normal world's unfinished boot backlog; measured
 to fill, it is ≈5× faster there (7.3 s → 1.4 s) and ≈3.6× at RD 64 (14.3 s →
 3.9 s, against ≈12 s → ≈3 s hand-timed in the game).
 
+## 2c. Chunk size — a build, not a command
+
+There is no `/chunksize`, and there cannot be one: a chunk's size is baked into the
+engine. `CHUNK_WIDTH`, `CHUNK_HEIGHT` and `CHUNK_DEPTH` in
+[src/core/chunk_coords.hpp](../src/core/chunk_coords.hpp) size every chunk's storage, its
+16³ palette sections, every mesh loop and the LOD region merge — so a different size is a
+different build of the extension (which is also why `/squish` can move terrain *inside* a
+chunk but nothing can resize one).
+
+The knob is the define behind those constants:
+
+```
+scons CHUNK=16    # a test build with 16×16×16 chunks and 64 slices
+scons             # rebuild at 32 (the default) when the test is over
+```
+
+`scons CHUNK=<n>` passes `-DFARLANDS_CHUNK_SIZE=<n>`; editing the `#define` default does
+the same. Four `static_assert`s are the contract: the three dims are one number (both
+indices assume a cube), the size is a multiple of 16 (whole palette sections), it divides
+`WORLD_HEIGHT_Y` (whole slices), and it is at most 32 (a saved edit packs a local coord in
+5 bits per axis, `core/edit_map.hpp`). 16 and 32 pass; 24 fails the cube.
+
+What it buys: the same 1024-block world in 64 slices instead of 32, 4× the mesh work per
+block volume, and a world whose terrain is genuinely different — the cheapest lever on
+chunk count and on the fixed per-chunk overhead in `/genstats` and the performance report.
+The scripts read the numbers from the engine (`get_chunk_size()` / `get_world_slices()`), so
+`/squish`'s slice range, the F3 chunk grid and the `RD:` readout stay true at any size;
+the fog's chunk and the far-hole probe take their own 32 from the same constant.
+
+The trap this knob found is worth keeping: `world_to_chunk_local` used to split world
+coordinates with literal `>> 5` / `& 31`, so a 16 build turned y=273 into chunk 8, local
+**17** — a coordinate no 16-block chunk has. The light lookup then indexed `light_secs[1]`
+in a 1-section palette and dereferenced garbage, and the game died on its first frame in
+`ChunkMap::get_light_world` (`0xC0000005` reading `0x0`). Any literal shift that assumes
+32 belongs in the same class of bug.
+
+Two traps of its own. **Data does not cross sizes**: an edit map written at 32 has local
+coordinates a 16-block chunk may not have, so those edits are skipped on load (and cannot
+be stored at all above 32), and a world or cache written at another size is not the same
+world — clear `user://chunks/` when you switch, so the terrain you measure is fresh. And
+**a test build is not a shipping build**: the tests, the probes and the benchmarks all
+assume 32, so run them on the default build only.
+
 ## 3. Crash reports
 
 The handler is ours, installed before any class registers. It writes

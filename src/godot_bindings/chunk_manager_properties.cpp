@@ -29,6 +29,14 @@ godot::String ChunkManager::engine_build_stamp() const {
     return godot::String("built " __DATE__ " " __TIME__);
 }
 
+// The chunk's own size in blocks and how many slices the world is tall, as THIS build has
+// them (src/core/chunk_coords.hpp). A test build at another size would otherwise leave every
+// script that draws a chunk grid or reads a slice number saying 32. Read-only: the size is
+// compiled in, not set.
+int32_t ChunkManager::get_chunk_size() const { return CHUNK_WIDTH; }
+
+int32_t ChunkManager::get_world_slices() const { return WORLD_HEIGHT_Y / CHUNK_HEIGHT; }
+
 void ChunkManager::set_render_distance(int32_t distance) { controller->set_render_distance(distance); }
 int32_t ChunkManager::get_render_distance() const { return controller->get_render_distance(); }
 

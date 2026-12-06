@@ -1119,25 +1119,30 @@ func _run_command(raw: String):
 			if chunk_manager == null:
 				_add_message("World not available.", COLOR_ERROR)
 				return
+			# This build's own chunk size and slice count (src/core/chunk_coords.hpp is a
+			# build constant: `scons CHUNK=16`, see docs/debugging.md), so the numbers
+			# this command prints are the ones the world actually has.
+			var chunk_w: int = int(chunk_manager.get_chunk_size())
+			var slices: int = int(chunk_manager.get_world_slices())
 			if parts.size() >= 3 and parts[1].to_lower() == "slice":
 				var slice := parts[2].to_int()
-				if slice < 0 or slice >= 32:
-					_add_message("Slice must be 0-31 (the world is 32 chunks tall).", COLOR_ERROR)
+				if slice < 0 or slice >= slices:
+					_add_message("Slice must be 0-%d (the world is %d chunks tall)." % [slices - 1, slices], COLOR_ERROR)
 					return
 				chunk_manager.set_squish_slice(slice)
-				_add_message("Squish slice %d: terrain compressed into y %d-%d. Regenerating." % [slice, slice * 32, slice * 32 + 31], COLOR_SUCCESS)
+				_add_message("Squish slice %d: terrain compressed into y %d-%d. Regenerating." % [slice, slice * chunk_w, slice * chunk_w + chunk_w - 1], COLOR_SUCCESS)
 			elif parts.size() >= 3 and parts[1].to_lower() == "span":
 				# The kept region's height in slices: 1 is the one-chunk squish, 8 is
 				# a 256-block world. Clamped here the same way the engine clamps it,
 				# so the message names the span that will actually generate.
 				var span := parts[2].to_int()
-				if span < 1 or span > 32:
-					_add_message("Span must be 1-32 slices (1 = one chunk, 8 = 256 blocks).", COLOR_ERROR)
+				if span < 1 or span > slices:
+					_add_message("Span must be 1-%d slices (1 = one chunk, 8 = 256 blocks)." % slices, COLOR_ERROR)
 					return
 				chunk_manager.set_squish_span(span)
 				var from_slice: int = chunk_manager.get_squish_slice()
-				var effective: int = mini(span, 32 - from_slice)
-				_add_message("Squish span %d slices: terrain compressed into y %d-%d. Regenerating." % [effective, from_slice * 32, from_slice * 32 + effective * 32 - 1], COLOR_SUCCESS)
+				var effective: int = mini(span, slices - from_slice)
+				_add_message("Squish span %d slices: terrain compressed into y %d-%d. Regenerating." % [effective, from_slice * chunk_w, from_slice * chunk_w + effective * chunk_w - 1], COLOR_SUCCESS)
 			else:
 				var on: bool = not chunk_manager.get_squish_enabled()
 				if parts.size() >= 2:
@@ -1151,9 +1156,9 @@ func _run_command(raw: String):
 							return
 				chunk_manager.set_squish_enabled(on)
 				if on:
-					var bottom: int = chunk_manager.get_squish_slice() * 32
+					var bottom: int = chunk_manager.get_squish_slice() * chunk_w
 					var span: int = chunk_manager.get_squish_span()
-					_add_message("Squish ON: terrain compressed into %d slice(s), y %d-%d. Regenerating." % [span, bottom, bottom + span * 32 - 1], COLOR_SUCCESS)
+					_add_message("Squish ON: terrain compressed into %d slice(s), y %d-%d. Regenerating." % [span, bottom, bottom + span * chunk_w - 1], COLOR_SUCCESS)
 				else:
 					_add_message("Squish OFF: normal terrain. Regenerating.", COLOR_SUCCESS)
 			chunk_manager.clear_editor_chunks()

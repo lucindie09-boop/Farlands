@@ -15,6 +15,14 @@ if not os.path.exists(os.path.join("godot-cpp", "SConstruct")):
 env = SConscript("godot-cpp/SConstruct")
 env.Append(CPPPATH=["src/"])
 
+# Chunk dimensions are a build, not a setting (src/core/chunk_coords.hpp): the chunk's
+# storage, its palette sections and every mesh loop are sized from that constant, so another
+# size is another build. `scons CHUNK=16` makes one for a test run (docs/debugging.md §2c);
+# 32 is the default every world, save and test in the tree is written at.
+chunk = ARGUMENTS.get("CHUNK", "")
+if chunk:
+    env.Append(CPPDEFINES=[("FARLANDS_CHUNK_SIZE", chunk)])
+
 # Generate compile_commands.json for clang-tidy static analysis
 env.Tool('compilation_db')
 cdb = env.CompilationDatabase('compile_commands.json')

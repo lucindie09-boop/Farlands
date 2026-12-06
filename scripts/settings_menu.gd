@@ -3407,9 +3407,14 @@ func _tint_picker_internals(node: Node, fg: Color, hover: Color) -> void:
 				btn.add_theme_color_override(state, col)
 		_tint_picker_internals(child, fg, hover)
 
-func _flat_style(color: Color) -> StyleBoxFlat:
+# A flat fill, optionally with rounded corners. The radius is in pixels, because a
+# style box draws in the interface's own pixels: the scrolling pages hand it half
+# the scrollbar's width, which is a semicircle at each end.
+func _flat_style(color: Color, radius := 0.0) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
+	if radius > 0.0:
+		style.set_corner_radius_all(int(round(radius)))
 	return style
 
 # -----------------------------------------------------------------------------
@@ -3537,8 +3542,12 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 
 	var bar := scroll.get_v_scroll_bar()
 	bar.custom_minimum_size = Vector2(UNIT_SCROLLBAR_W * u, 0.0)
-	bar.add_theme_stylebox_override("scroll", _flat_style(SCROLL_TRACK_COLOR))
-	var grabber := _flat_style(SCROLL_GRABBER_COLOR)
+	# The track and the grabber are pills: half the bar's width is a semicircle at
+	# each end, which is what keeps a 6-unit bar from reading as a grey line drawn
+	# down beside the rounded plates.
+	var pill := UNIT_SCROLLBAR_W * u * 0.5
+	bar.add_theme_stylebox_override("scroll", _flat_style(SCROLL_TRACK_COLOR, pill))
+	var grabber := _flat_style(SCROLL_GRABBER_COLOR, pill)
 	bar.add_theme_stylebox_override("grabber", grabber)
 	bar.add_theme_stylebox_override("grabber_highlight", grabber)
 	bar.add_theme_stylebox_override("grabber_pressed", grabber)

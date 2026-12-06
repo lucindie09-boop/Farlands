@@ -80,6 +80,21 @@ func _run() -> void:
 		quit(1)
 		return
 
+	# The bar beside the rows is a pill on both its parts: half its own width at every
+	# corner, so the track and the grabber are rounded rather than a grey line.
+	var bar := scroll.get_v_scroll_bar()
+	var track := bar.get_theme_stylebox("scroll") as StyleBoxFlat
+	var grabber_style := bar.get_theme_stylebox("grabber") as StyleBoxFlat
+	var pill := int(round(bar.size.x * 0.5))
+	_ok("the scrollbar and its track are pills",
+		track != null and grabber_style != null and pill > 0
+		and track.corner_radius_top_left == pill and track.corner_radius_bottom_right == pill
+		and grabber_style.corner_radius_top_left == pill
+		and grabber_style.corner_radius_bottom_right == pill,
+		"bar %.0f px, radii %d and %d" % [bar.size.x,
+			track.corner_radius_top_left if track != null else -1,
+			grabber_style.corner_radius_top_left if grabber_style != null else -1])
+
 	# The page's sections, grouped the way the page built them: a heading row opens
 	# one, and every following grid belongs to it until the next heading.
 	var groups: Array = []

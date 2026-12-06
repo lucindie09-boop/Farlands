@@ -1,0 +1,405 @@
+# Settings: the evidence, and a shape for ours
+
+The settings screen lives in `scripts/settings_menu.gd` — the pause column, the
+settings page, Controls, Shaders, the two editors and the tool launcher. This page is
+the research for the settings screen's own shape: how deep it should be, how long a
+page may be, what a label costs, whether search earns its place, and what the pad, the
+defaults and the apply model each demand. It is the sibling of
+[main-menu.md](main-menu.md) and keeps its three-way grading: **measured**, **craft
+convention**, **unverified**. Most writing about menus is convention stated as fact,
+and the deeper this question is followed the more that matters — several of the
+strongest-sounding rules below turn out to be one small study or no study at all.
+
+The difference from the title screen matters throughout. The title screen is met once,
+with no question in mind. Settings are visited **with a question** — "where is motion
+blur", "why is it blurry", "how do I turn this off" — so this is a known-item search,
+and the quantities worth designing against are **hops** (clicks to arrive) and
+**directness** (how often the first click is on the right path), not beauty.
+
+## What we have today
+
+Measured from the tree, not remembered:
+
+| Thing | Value |
+|---|---|
+| pause menu | five centred rows, 20 units tall: Resume, Settings, Shaders, Controls, Tools |
+| Settings page | one `_build_scrolling_page` with six category headings: General, Block Outline, Crosshair, Sky, Advanced Rendering, Render |
+| the page's shape | a two-column grid of 150-unit options, per-row reset icons, a 6-unit scrollbar, per-category export/import/reset icons, a per-category hint line |
+| rows | sliders, cycle buttons, toggles, colour pickers, all 20 units tall with 8-unit labels |
+| scale | 58 option widgets are built on the Settings page |
+| other pages | Controls is 14 bindings in one column; Shaders is one row per `data/shaders.json` entry plus a page per shader; Tools is five rows |
+
+So the structure is two levels — pause, then Settings — with the six areas as
+*headings inside one long pane*. Nothing is hidden behind a press; everything is
+hidden behind a scroll. That is the shape this page is about.
+
+## How deep, and how wide
+
+This is the best-measured question in the whole document, because menu depth and
+breadth were a research programme in the 1980s and 1990s with several replications.
+
+| Study | Structures | n | Result |
+|---|---|---|---|
+| Kiger 1984 | 64 items as 2⁶, 4³, 8², 4×16, 16×4 | 22 (as reported) | 4×16 fastest, 8² most preferred; the paper's rule is **menus of eight or nine**, depth minimised |
+| [Larson & Czerwinski 1998](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/12/chi98_webdesign.pdf) | 512 items as 8×8×8, 16×32, 32×16 | 19 | 36 s / 46 s / **58 s**; lostness 0.38 / 0.49 / **0.63**; three levels significantly worse than both two-level shapes |
+| [Zaphiris & Mtei 2000](http://agrino.org/pzaphiri/Papers/hfes.pdf) | Kiger's five shapes as web pages | 17 | 8×2 fastest (20.3 s), 2×6 slowest (36.0 s); depth drove time, breadth from 2 to 16 did not |
+| [blind replication 2010](https://www.sciencedirect.com/science/article/abs/pii/S0953543810000123) | the same three shapes, screen readers | 19 | 80.7% of tasks correct; 16×32 fastest, 8×8×8 slowest — same ordering as sighted users |
+
+What replicates across labs and stimuli:
+
+- **Depth is what costs.** Three levels are reliably slower and more disorienting
+  than two, and the effect is large: 8×8×8 took **61% longer** than 16×32 and left
+  subjects "very lost" on the authors' scale.
+- **Breadth up to a point is nearly free.** Broad-and-shallow beat narrow-and-deep on
+  desktop and with screen readers. The exact optimum is not settled: Kiger's data
+  says 8–9 per level, Larson & Czerwinski's 16×32 beat 32×16, and Zaphiris found
+  16-at-the-top among the slowest. The honest rule is **two levels, roughly 8–32 items
+  per level, with the top level nearer 8–16**.
+- **Preference ≠ performance.** Kiger's subjects preferred 8² but were fastest on
+  4×16; Larson & Czerwinski's preferred 32×16 but were fastest on 16×32. This
+  divergence is one of the most replicated findings in the area, and it is the reason
+  this page prefers task measurements to opinions about what "feels" right.
+- **Miller's 7±2 is not a menu rule.** It is cited as the source of "8 per menu", but
+  the studies above explicitly do not support it as a constraint.
+- **The one reversal is mobile**: on phones, narrow hierarchies beat broad ones and
+  the preference did not move with practice
+  ([MobileHCI 2006](https://dl.acm.org/doi/10.1145/1152215.1152248)). A phone is the
+  case where the top level itself needs scrolling, which is exactly the condition we
+  are trying to avoid.
+
+For us the reading is direct. **Two levels is already what we have** (pause →
+Settings); the six categories are inside the measured band; and the risk is not the
+count of categories but that a category's contents are a scroll rather than a screen.
+A scroll inside a category is a third level in disguise — the same argument as 8×8×8,
+paid in a gesture instead of a click.
+
+## The fold
+
+If a pane is longer than a screen, everything below the fold is a second page with no
+title. Two well-cited eyetracking corpora put numbers on how quickly attention decays
+with distance from the top:
+
+| Study | n | Finding |
+|---|---|---|
+| [NN/g 2010](https://www.nngroup.com/articles/scrolling-and-attention-original-research) | 21 users, 541 pages | **80.3%** of viewing time above the fold, 19.7% below |
+| [NN/g 2018](https://www.nngroup.com/articles/scrolling-and-attention) | 120 participants, 130,000+ fixations | **57%** above the fold, **74%** in the first two screenfuls, 81% in the first three; **>42%** of time in the top 20% |
+
+Both are webpages, not menus, and one consultancy's corpora — but the direction is
+unambiguous and it is the same direction as the depth data: content that needs a
+gesture to reach is reached less.
+
+The direct comparison of scrolling against other navigation patterns is weaker, and
+mostly about mobile forms rather than desktop menus. The best single study is
+[Harms et al. 2015](https://deco.inso.ac.at/uploads/harms2015navigation1.pdf) (n=24,
+four patterns, long forms): **time and errors did not differ**, but scrolling was
+significantly worse on memorability (**1.00** sections recalled against 3.67 for
+tabs, 4.50 for a menu, 2.50 for collapsible fieldsets; p=.001), on SUS (**66.4**
+against 83.1 / 80.9 / 78.8; p=.019), and on both perceived overview and preference.
+Tabs, menus and fieldsets were equivalent on almost everything else.
+
+Scrolling vs paging studies disagree by domain — mobile reading is neutral, surveys
+favour paging, mobile search favours pagination — so there is no convergent rule
+there. What the menu evidence does say is narrower and more useful: **a pane that fits
+one screen needs no navigation pattern at all**, and that is the cheapest way to be
+right.
+
+## Naming is the interface
+
+The strongest game-specific measurement is a tree test of settings information
+architecture (Dickens / TheResearchThing, 2023), built from the shipped *Ratchet and
+Clank: Rift Apart* menu after a card sort, with each group's contents shown so a click
+was a real attempt rather than a guess at a label
+([deck](https://noti.st/researchthing/iQ9sVq/information-architecture-in-games-setting-menus-a-player-focussed-approach-with-john-dickens)):
+
+| Variant | Direct success | Mean hops |
+|---|---|---|
+| shipped: Accessibility group, settings duplicated into it and the main body | low | **16.44** |
+| Accessibility group kept, duplicates removed, main body unchanged | **lowest** | 14.20 |
+| no Accessibility group, no duplicates, settings re-homed | **41%** | **9.25** |
+
+- **Removing a duplicate without re-homing the setting is a regression.** Variant 2
+  had the lowest directness and the most wrong selections, because the setting had been
+  deleted from where players looked and left in the group it was moving out of. The
+  grouping change and the navigation change must land together.
+- **A special group is only found if players already know the word.** Only Colourblind
+  Filters (65%) and Text-to-Speech (75%) were actually chosen through the duplicated
+  Accessibility group; the other twelve duplicated settings were found there 0–25% of
+  the time. *Auto* and *Assist* pull players toward such a group whether or not the
+  setting belongs there.
+- **Every failure was a word.** Double meanings ("Prompt" read as a tutorial message),
+  game-specific terms, technical speak, abbreviations (**HUD** was a barrier even
+  spelled out), prefixes that promise a home they do not have (a player expecting
+  *Aim Assist* beside *Aim Mode*), and group names that do not describe their contents.
+
+The card sorts behind and beside it say the same thing with numbers:
+
+- 60 settings, 10 participants, 6 given categories: **>75% of settings were not
+  unanimously placed**, **25%** were flagged as hard to understand from the name, and
+  only **9 of 60** were not seen as fitting more than one category
+  ([Insomniac case study](https://tylerjnorman.com/settings-optimization)).
+- Players with a disability sorted **21** settings into Accessibility on average;
+  players without sorted **6**. The same word means different things to different
+  people, which is why a label is not a taxonomy.
+- **Visual group boundaries help — when the groups are meaningful.** A CHI 2015 menu
+  study (n=36) found that grouping by a relationship users recognise sped known-item
+  search, while grouping unrelated items into the same boundaries made it much slower
+  ([paper](https://dl.acm.org/doi/10.1145/2702123.2702177)). Decoration between groups
+  is not the mechanism; meaning is.
+- Players expect a feature's settings to live together — subtitle size and colour with
+  subtitle on/off ([PEAS deck](https://on.notist.cloud/pdf/deck-c6ee829e5fc64205.pdf)),
+  which is the shared-prefix rule with a better justification: group by **the thing the
+  player is trying to fix**, not by the word they happen to share.
+
+## Search, and the keyboard problem
+
+Search is the application-UI answer to a deep tree, and the evidence for it is
+weaker than its reputation:
+
+- On websites, most people browse first: across nine studies, 25 tasks and 1,500+
+  users, about **14% started with search** (90% confidence 11–21%), with a range of
+  2–75% by task ([MeasuringU](https://measuringu.com/search-browse/)).
+- Search rises when labels fail: Katz & Byrne found under 10% using search normally
+  and almost **40%** when faced with "narrow, low-scent menus". That makes search
+  usage a **symptom of a labelling problem**, not a solution to one.
+- There is no published usage data for search *inside* Windows or macOS settings; the
+  platform vendors document the feature, not its share. That is a gap, not a green
+  light.
+- A gamepad makes the cost concrete. Controller text entry runs at roughly **6–12
+  words per minute** in the studies that measured it (7.72 vs 6.34 WPM for alphabetic
+  vs multi-tap selection, n=10
+  [CHI 2007 paper](https://deco.inso-world.com/uploads/chi2007_gamecontroller_textentry.pdf)).
+  A search box on a pad is a text-entry chore in front of a task that should take two
+  presses.
+
+The rule that follows: **build the browse structure so it does not need search**, and
+if a finding later shows one area failing, the fix is that area's name and grouping.
+Search becomes worth its cost at a scale we are nowhere near, and it should never be
+the only route to a setting.
+
+## The pad, the television, and the focus ring
+
+Our screen runs on a PC, but the settings screen is the one place a player is doing
+nothing but reading and pressing, and the console guidelines are the only published
+numbers for that situation:
+
+| Guideline | Requirement | Why it matters here |
+|---|---|---|
+| [XAG 101](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/101) | body text at least **26 px at 1080p** (52 px at 4K), with player scaling | our 8-unit label is 16 px at GUI scale 2 — fine for a PC at desk distance, short of the console threshold |
+| [Microsoft TV design](https://learn.microsoft.com/en-us/windows/apps/design/devices/designing-for-tv) | interactive elements **≥32 effective px** tall; **≤6 clicks** edge to edge | our 20-unit row is 40 px at scale 2, and six categories plus a pane is inside the click budget |
+| [XAG 107](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/107) | UI navigable by **digital and analog** input; single, non-simultaneous presses; settings reachable by keyboard alone | a slider must move in discrete steps; a held stick must not skip sections |
+| [XAG 112](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/112) | all pathways to settings fully accessible; navigation order logical and consistent; **a persistent link back** on every submenu | the settings page is a submenu, and Escape/Back is that link |
+| [XAG 113](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/113) | a **highly visible** focus indicator that never moves off-screen | with a rail plus a pane there are two regions; exactly one may be lit |
+| [XAG 106](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/106) | narration covers labels, sub-labels, **values** and descriptions | our "Label: value" row text is already the narration model — keep it textual, not painted on a swatch |
+
+Two additions gaming-specific enough to be worth stating: [GAG](https://gameaccessibilityguidelines.com/basic/)
+asks that all UI be reachable **with the same input method as gameplay**, and that the
+game be startable without navigating multiple menu levels; and
+[GAG's guidance](https://gameaccessibilityguidelines.com/why-and-how/) says not to hide
+accessibility options away in settings alone — they also belong in tips and tutorials.
+The second is a discoverability rule for a menu we do not have yet, and the first is an
+argument for keeping the settings screen one press from pause.
+
+## The controls, and what each one is measured to cost
+
+| Control | Evidence | What to use it for |
+|---|---|---|
+| slider | [MeasuringU 2021](https://measuringu.com/time-and-preference-numeric-slider-desktop-mobile), n=212: sliders **37% slower** than radio scales and preferred less than 2:1, with no difference in the answers | ranges where the effect is visible while dragging; end points are discoverable without a press |
+| slider + value | [NN/g](https://www.nngroup.com/articles/sliders-knobs/): precise values are hard to target; pair the slider with a visible value, and link a text field or stepper when exactness matters; feedback within **0.1 s** | ours already shows the value on the track; a pad step is the equivalent of the stepper |
+| stepper / cycle button | no head-to-head study found. NN/g: steppers suit values near a clear default and few increments | short, well-understood sets (GUI scale 1–4); a cycle **hides the set**, so never use it where the player has an opinion about the range |
+| toggle | no study specific to settings; the platform guidance is that the change takes effect at once | binary behaviours on/off, which is most of what ours are |
+| preset | [Apple](https://developer.apple.com/documentation/metal/improving-your-games-graphics-performance-and-settings) recommends a few reliable sets rather than every option; **no study found** on presets helping novices | a quality preset as a convenience, with its changes shown |
+
+Presets are the weakest evidence in this table: Apple's guidance is reasonable, not
+measured, and no study was found for the two questions that matter — whether a preset
+helps a player who does not understand the individual settings, and whether showing
+the values it overwrote helps. A preset that silently changes an accessibility row is
+a trap either way, and showing what it changed is cheap enough to be craft worth
+paying for.
+
+The one measured trap: **a slider is slower than a discrete control** and players
+dislike it for exact values. Our sliders carry a value readout, which is the standard
+mitigation, and every one that matters should also answer a pad's left/right step.
+
+## Defaults are the design
+
+- **Status-quo bias is measured and large.** In Samuelson & Zeckhauser's experiments
+  (486 students), an option was chosen **95%** of the time when framed as the status
+  quo, **86%** when neutral, and **72%** when explicitly framed as the alternative
+  ([paper](https://rzeckhauser.scholars.harvard.edu/sites/g/files/omnuum4441/files/rzeckhauser/files/status_quo_bias_in_decision_making.pdf));
+  two preregistered replications (n=311 and 316) supported it in three of four
+  scenarios. Reversible game preferences are not pension enrolment, but the mechanism —
+  the default is read as the recommendation — is the same one players report.
+- **A 2011 UIE study of several hundred Word config files found <5% had changed any
+  setting** ([UIE](https://archive.uie.com/brainsparks/2011/09/14/do-users-change-their-settings)).
+  One application, fifteen years ago, self-selected sample — the weakest number here,
+  and the only one of its kind.
+- **Self-report contradicts the extreme version of that.** In the Insomniac survey
+  (n=92), **52% said they adjust settings during most gaming sessions**. Both can be
+  true: most players never open settings; the ones who do open it constantly.
+
+The practical conclusion is the one every platform guideline also reaches: **choose
+defaults that suit most players, and keep the reset paths that let the rest undo an
+experiment.** Our per-row undo and per-category reset already do the second half; the
+first half is a content question, not a layout one.
+
+## Applying a change
+
+- **Immediate, no Apply.** Windows' own UX guidance says not to use Apply in ordinary
+  dialogs at all — it belongs to property sheets where the user keeps the window open
+  to compare; Apple and Android both say to reflect a change at once. There is **no
+  controlled study** comparing Apply with immediate application. Ours already applies
+  live, and live is what lets a player judge a visual setting without leaving.
+- **One setting can make the screen unusable.** A display-mode change is the classic
+  case, and the industry's answer is a timed confirm: **20 s** in GNOME, **15 s** in
+  Windows' documented prompts, reverting automatically if unanswered. GNOME's own
+  issue history dates the prompt to 2009 and notes the accessibility hazard of a short
+  timeout. No study establishes an optimal duration. Our equivalent is **GUI Scale**,
+  which resizes the interface the menu is drawn on: it needs a bounded step or a
+  keep-or-revert window, not a free 1–4 cycle.
+
+## Labels in a fixed-width interface
+
+- **Text grows when translated.** Planning figures run **25–35% for German** and
+  **20–35% for Finnish**, and short labels grow proportionally more
+  ([DTP reference](https://dtp-services.de/resources/text-expansion-in-translation)).
+  Microsoft's official stress test is to pad English strings by **40%** for
+  pseudolocalisation, while warning that individual strings can grow 200–400%
+  ([Microsoft](https://learn.microsoft.com/en-us/globalization/methodology/pseudolocalization)).
+- **W3C's layout guidance is the usable rule**: allow text to reflow and avoid small
+  fixed-width containers ([W3C](https://www.w3.org/International/articles/article-text-size.en)).
+
+For us this is a constraint on the rail and on `UNIT_OPTION_W`: the 150-unit option
+and the 200-unit button are sized to the longest *English* label today. A rail that is
+exactly as wide as its longest English category name is a rail that breaks on the
+first translation, and a two-column pane whose labels were tuned to English may become
+a one-column pane in German. Leave the headroom now or pay for it later.
+
+## A shape for ours
+
+Hypothesis, to be tested rather than shipped as taste — every row now carries the
+number that argues for it:
+
+| Element | Proposal | Evidence |
+|---|---|---|
+| pause menu | unchanged: Resume, Settings, Shaders, Controls, Tools | five peer rows; six clicks edge-to-edge is the platform budget and we are inside it |
+| depth | exactly two levels: pause → Settings, then a pane | three levels measured ~60% slower and far more disorienting; a scroll inside a pane is the third level in disguise |
+| rail | six rows on the left of the centred block, the existing 20-unit row and `button.png` | categories visible at all times; 6 sits inside the measured 8–32 band and Kiger's 8–9 |
+| pane | that category's rows in the existing two-column option grid | pairing is content (Crosshair/Block Outline read left/right on purpose), not the page's structure |
+| length | **each pane fits one screen at every GUI scale**; a pane that does not fit is split | 74% of attention is in the first two screenfuls; scrolling cost memorability and SUS in the only direct comparison |
+| heading | the category's name, with its export/import/reset icons | the codec is already per category, and the heading is where those actions belong |
+| footer | Back and Done; the hint line below | XAG 112's persistent way back |
+| memory | reopen on the last category used | Apple's guidance; removes a hop from the second visit, which is the common visit |
+| arrival focus | the rail, on the remembered category | pad players need a ring at once; XAG 113 |
+| no search | not now, with a trigger | 14% of web users search; ~40% only when labels fail; 6–12 WPM of pad typing |
+| no renames for now | rebuild the IA from a card sort, then validate with a tree test | >75% of settings are ambiguous across categories; the labels are where findability dies |
+
+Two consequences that are ours, not from a study:
+
+- **The rail costs the pane width.** A 200-unit rail is half of the current pane's
+  width; either the rail is narrower than a full button or the pane loses its second
+  column. Which one is right is a measurement at the smallest supported window and the
+  largest GUI scale.
+- **A category must fit one screen at GUI scale 4**, where a 20-unit row is 80 px. That
+  makes "fits" a per-category test, and the long categories are the ones to split. It
+  also means the rail's own text must survive the same scale, which is where the
+  26 px-at-1080p console threshold becomes a warning rather than a rule: at scale 2 our
+  8-unit label is 16 px, and the settings screen is the wrong place to be short of
+  legibility.
+
+## Naming, still the hard part
+
+The measured failure mode is the word, not the widget. Two current labels have to
+justify themselves before anything is rebuilt:
+
+- **"Advanced Rendering" and "Render"** are two peers whose names do not tell a player
+  which holds what. That is the *misleading group names* class, and no layout fixes it.
+- **"Sky"** holds colours and cloud layers; a player asking about the sun and a player
+  asking about fog both start somewhere, and the name decides whether either arrives.
+
+So the grouping should be rebuilt from a card sort of our own rows, in players' words,
+then validated with a tree test that shows contents. Candidate words are hypotheses to
+put on cards, not decisions: Display, World, Interface, Crosshair, Controls,
+Accessibility. The test decides, and the target to beat is today's page — not a
+studio's.
+
+Inside a pane the same rule applies: settings that share a word share a home, and a
+label states what the player sees rather than how the engine works. *LOD*, *VSync*,
+*MSAA*, *mipmap* and *AO* are the class the study found failing; a technical name is
+acceptable only where its own value is the explanation ("MSAA 3D: 4x" is a number a
+player can compare, which is why that row already reads that way).
+
+## Geometry and colour that carry over
+
+The title screen's measurements are the interface's, not its page's: 20-unit rows,
+8-unit labels, 4-unit gaps, the 8-unit margin inside the box, one accent for focus,
+and a focus state carried by a bar or a fill and not only a hue
+([main-menu.md](main-menu.md)). Two additions matter for settings specifically:
+
+- **Contrast against the brightest frame.** These pages are bare over the dimmed world
+  (`BOX_COLOR` is transparent), so every label is measured against a moving backdrop:
+  4.5:1, checked against the brightest hour, at the largest GUI scale.
+- **Focus that survives a full pane.** WCAG requires a visible indicator with no time
+  limit, and XAG 113 asks for a highly visible one; with a rail and a pane the rule is
+  that focus is always in exactly one place and the other is visibly not focused.
+
+## How to test it
+
+The methods are the studies', reduced to what we can run:
+
+1. **Card sort** the current row list (58 rows) with a handful of players, in their
+   words. Count settings that land in more than one pile and settings nobody
+   understands; those are the renames.
+2. **Tree test with contents shown**, twelve known-item tasks, one attempt each.
+   Record **direct success and hops** per variant: today's headings, the rail, and the
+   re-sorted rail. Ship the one that beats today's page.
+3. **One-screen test**: every pane, at 1280 and 1920 wide and at GUI scale 1–4, with
+   no scrolling. A pane that does not fit is a pane to split.
+4. **Pad-only run**: is anything focused on arrival, does Back do one thing, is the
+   rail/pane traversal free of dead ends, does a slider move in discrete steps, does
+   every row announce its name and value.
+5. **Brightest-frame contrast audit** on the rail and the pane at every hour.
+6. **Time to find**, first visit and second visit separately — the memory rule exists to
+   make the second visit shorter, so measure both.
+7. **The "did it work" check**: change a setting and ask what changed, per control
+   type. Anything that cannot be answered from the screen needs a preview or a better
+   row.
+8. **A localisation stress test**: pseudolocalise the labels by 40% and confirm the
+   rail and the panes still fit.
+
+## What not to do
+
+Eleven pause rows; a scroll as the only structure; a category named with a word that
+also names another category; an Apply button; duplicate settings in two groups (the
+one measured anti-pattern); an accessibility-only group when players do not know the
+word; abbreviations and engine terms in labels; search in place of an architecture;
+a pane that needs scrolling at the default scale; focus lost on arrival; rows whose
+current value is invisible; a one-click setting that can make the interface unreadable
+with no way back; three levels of menu to reach an option.
+
+## Where the numbers come from
+
+**Measured, replicated**: depth costs and two levels beat three (Kiger 1984; Larson &
+Czerwinski 1998; Zaphiris 2000; the 2010 blind replication); preference diverges from
+performance (all of the above); semantic grouping helps known-item search and
+arbitrary grouping hurts it (CHI 2015); status-quo framing shifts choices (Samuelson &
+Zeckhauser 1988, with two preregistered replications); scrolling is worse than
+tabs/menus/fieldsets for form navigation on memorability and SUS (Harms 2015);
+attention decays down the page (NN/g's two eyetracking corpora); most web users browse
+before they search (MeasuringU, nine studies); pad text entry is slow (the CHI 2007
+selection-keyboard studies).
+
+**Measured once, treat as direction**: the settings tree test's 41% / 9.25 hops; the
+card sort's 75% ambiguity and 25% unclear names; the Insomniac prototype's satisfaction
+gains (n=10); the 52% self-reported settings habit; the 37% slider penalty (n=212);
+the 6–12 WPM text-entry range.
+
+**Craft or platform guidance, not measurement**: 4–8 categories; the rail instead of a
+second menu; ≤6 clicks edge to edge; 26 px at 1080p; presets plus depth; the
+keep-or-revert window and its duration; sliders over cycle buttons; value on the track;
+the 40% pseudolocalisation figure.
+
+**Unverified**: that a rail beats a scroll *for our players* — that is what the tree
+test is for; that search helps at our size; that any specific category count is
+optimal; the exact pane heights, which are measurements to take; and the Drexel
+settings thesis, whose participant count and results could not be retrieved, so
+nothing here rests on it.

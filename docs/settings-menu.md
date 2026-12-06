@@ -24,7 +24,7 @@ Measured from the tree, not remembered:
 |---|---|
 | pause menu | five centred rows, 20 units tall: Resume, Settings, Shaders, Controls, Tools |
 | Settings page | one `_build_scrolling_page` with six category headings: General, Block Outline, Crosshair, Sky, Advanced Rendering, Render |
-| the page's shape | a two-column grid of 150-unit options, per-row reset icons, a 6-unit scrollbar, per-category export/import/reset icons, a per-category hint line |
+| the page's shape | a two-column grid of 150-unit options, per-row reset icons, a 6-unit pill scrollbar, per-category export/import/reset icons, a per-category hint line |
 | rows | sliders, cycle buttons, toggles, colour pickers, all 20 units tall with 8-unit labels |
 | scale | 58 option widgets are built on the Settings page |
 | other pages | Controls is 14 bindings in one column; Shaders is one row per `data/shaders.json` entry plus a page per shader; Tools is five rows |

@@ -454,14 +454,23 @@ func _save_settings():
 	cfg.set_value("gui", "skin_noise", _skin_noise)
 	cfg.set_value("gui", "block_noise", _block_noise)
 	# A shader's state is its switch plus one value per uniform, keyed by the
-	# shader's id and the uniform's name (see data/shaders.json).
+	# shader's id and the uniform's name (see data/shaders.json). Screen Blur is the one
+	# entry a screen borrows for its own backdrop, so the file records the player's state
+	# rather than the panel's while one is up (see blur_chain.player_blur_state).
+	var blur_state := {}
 	if shader_overlay:
+		var chain := shader_overlay.get_node_or_null(NodePath("BlurChain"))
+		if chain != null:
+			blur_state = chain.call("player_blur_state")
 		for definition in shader_overlay.get_definitions():
 			var id := String(definition.get("id", ""))
-			cfg.set_value("shaders", id + "_enabled", shader_overlay.is_enabled(id))
+			var held: Dictionary = blur_state if id == PANEL_BLUR_ID else {}
+			cfg.set_value("shaders", id + "_enabled",
+				held.get("enabled", shader_overlay.is_enabled(id)))
 			for param in definition.get("params", []):
 				var key := String(param.get("key", ""))
-				cfg.set_value("shaders", id + "_" + key, shader_overlay.get_value(id, key))
+				cfg.set_value("shaders", id + "_" + key,
+					held.get(key, shader_overlay.get_value(id, key)))
 	for cb in CONTROL_BINDINGS:
 		cfg.set_value("controls", cb[0], _serialize_action_events(cb[0]))
 	cfg.save(SETTINGS_PATH)
@@ -873,6 +882,7 @@ func _shader_switch(definition: Dictionary, syncs: Array, width: float) -> Array
 	var apply := func(on: bool) -> void:
 		shader_overlay.set_enabled(id, on)
 		_row_value(btn, "On" if on else "Off")
+		_note_panel_blur_switch(id, on)
 	btn.pressed.connect(func():
 		apply.call(not shader_overlay.is_enabled(id))
 		_schedule_save())
@@ -880,6 +890,17 @@ func _shader_switch(definition: Dictionary, syncs: Array, width: float) -> Array
 	return [btn, func():
 		apply.call(start)
 		_schedule_save()]
+
+# The one switch a screen borrows for its own backdrop: a press on it while the menu is
+# open is the player's, and closing the menu must not turn the pass back on over it (see
+# blur_chain.gd's note_player_switch).
+func _note_panel_blur_switch(id: String, on: bool) -> void:
+	if id != PANEL_BLUR_ID or not _blur_active or shader_overlay == null:
+		return
+	var chain := shader_overlay.get_node_or_null(NodePath("BlurChain"))
+	if chain != null:
+		chain.call("note_player_switch", on)
+
 
 # One category's rows: one per shader of that kind, its label the shader's own
 # name and its option the switch with the button that opens that shader's own page
@@ -5363,9 +5384,14 @@ func _blur_begin() -> void:
 	_blur_before_enabled = overlay.is_enabled(PANEL_BLUR_ID)
 	_blur_before_amount = float(overlay.get_value(PANEL_BLUR_ID, "blur_amount"))
 	_blur_before_radius = float(overlay.get_value(PANEL_BLUR_ID, "blur_radius"))
+	# The chain records the player's own numbers before the panel's replace them, so a
+	# settings save taken while the menu is up writes those and not the panel's blur. It
+	# drops the pass under the HUD before it is switched on.
+	var chain := overlay.get_node_or_null(NodePath("BlurChain"))
+	if chain != null:
+		chain.call("begin_panel_blur", PANEL_BLUR_STRENGTH, PANEL_BLUR_OFFSET)
 	overlay.set_value(PANEL_BLUR_ID, "blur_amount", PANEL_BLUR_STRENGTH)
 	overlay.set_value(PANEL_BLUR_ID, "blur_radius", PANEL_BLUR_OFFSET)
-	var chain := overlay.get_node_or_null(NodePath("BlurChain"))
 	if chain != null:
 		chain.call("set_under_hud", true)
 	overlay.set_enabled(PANEL_BLUR_ID, true)
@@ -5378,11 +5404,21 @@ func _blur_end() -> void:
 	_blur_active = false
 	if overlay == null:
 		return
-	overlay.set_value(PANEL_BLUR_ID, "blur_amount", _blur_before_amount)
-	overlay.set_value(PANEL_BLUR_ID, "blur_radius", _blur_before_radius)
-	overlay.set_enabled(PANEL_BLUR_ID, _blur_before_enabled)
+	# The loan ends at the player's own state, which is the one taken before the panel ran
+	# unless they replaced it: a Screen Blur switch they pressed on the Shaders page (or a
+	# strength they dragged) is theirs, and closing the menu must not undo it.
 	var chain := overlay.get_node_or_null(NodePath("BlurChain"))
+	var state: Dictionary = chain.call("player_blur_state") if chain != null else {}
+	if state.is_empty():
+		overlay.set_value(PANEL_BLUR_ID, "blur_amount", _blur_before_amount)
+		overlay.set_value(PANEL_BLUR_ID, "blur_radius", _blur_before_radius)
+		overlay.set_enabled(PANEL_BLUR_ID, _blur_before_enabled)
+	else:
+		overlay.set_value(PANEL_BLUR_ID, "blur_amount", float(state["blur_amount"]))
+		overlay.set_value(PANEL_BLUR_ID, "blur_radius", float(state["blur_radius"]))
+		overlay.set_enabled(PANEL_BLUR_ID, bool(state["enabled"]))
 	if chain != null:
+		chain.call("end_panel_blur")
 		chain.call("set_under_hud", false)
 
 

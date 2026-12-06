@@ -661,6 +661,29 @@ func _run() -> void:
 			and is_equal_approx(float(overlay.call("get_value", "blur", "blur_radius")), 1.8)
 		_ok("opening blurs the world as the inventory does, closing hands it back",
 			opened and handed_back, "opened %s handed back %s" % [str(opened), str(handed_back)])
+		# A switch pressed while the menu is open is the player's: turning Screen Blur off
+		# on the Shaders page and then closing must leave it off. Handing back the switch
+		# the menu borrowed the pass with is what used to turn it on again.
+		menu.call("_open")
+		for i in 3:
+			await process_frame
+		menu.call("_show_page", "shaders")
+		for i in 4:
+			await process_frame
+		var blur_switch := _find_button(menu, "Screen Blur")
+		_ok("the Shaders page has the Screen Blur switch", blur_switch != null)
+		if blur_switch != null:
+			blur_switch.emit_signal("pressed")
+			for i in 3:
+				await process_frame
+			var off_in_menu := not bool(overlay.call("is_enabled", "blur"))
+			menu.call("_close")
+			for i in 3:
+				await process_frame
+			_ok("a Screen Blur switch turned off in the menu stays off when it closes",
+				off_in_menu and not bool(overlay.call("is_enabled", "blur")),
+				"off in the menu %s, after the close %s"
+				% [str(off_in_menu), str(overlay.call("is_enabled", "blur"))])
 		# `_close` saves the menu's settings, which saves whatever the world's blur
 		# was at that moment: put the world's own state back before leaving, so the
 		# probe does not leave the player's settings changed.
@@ -671,6 +694,18 @@ func _run() -> void:
 
 	print("PROBE %s" % ("PASS" if _failures == 0 else "FAIL (%d)" % _failures))
 	quit(0 if _failures == 0 else 1)
+
+
+# A button on a page by the start of its text: a shader row's switch reads
+# "Screen Blur: On", and the label is part of the button's own text.
+func _find_button(node: Node, prefix: String) -> Button:
+	if node is Button and String((node as Button).text).begins_with(prefix):
+		return node as Button
+	for child in node.get_children():
+		var found := _find_button(child, prefix)
+		if found != null:
+			return found
+	return null
 
 
 func _has_heading(row: Node) -> bool:

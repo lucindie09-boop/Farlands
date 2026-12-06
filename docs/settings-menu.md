@@ -23,15 +23,35 @@ Measured from the tree, not remembered:
 | Thing | Value |
 |---|---|
 | pause menu | five centred rows, 20 units tall: Resume, Settings, Shaders, Controls, Tools |
-| Settings page | one `_build_scrolling_page` with six category headings: General, Block Outline, Crosshair, Sky, Advanced Rendering, Render |
+| Settings page | one `_build_scrolling_page` with six category headings: General, Block Outline, Crosshair, Sky, Render, Advanced Rendering (the LOD ladder and the far field are inside the last) |
 | the page's shape | a two-column grid of 150-unit options, per-row reset icons, a 6-unit pill scrollbar, per-category export/import/reset icons, a per-category hint line, a search field and a row of six section buttons under the title |
 | rows | sliders, cycle buttons, toggles, colour pickers, all 20 units tall with 8-unit labels |
-| scale | 58 option widgets are built on the Settings page |
+| scale | 57 option widgets are built on the Settings page |
 | other pages | Controls is 14 bindings in one column; Shaders is one row per `data/shaders.json` entry plus a page per shader; Tools is five rows |
 
 So the structure is two levels — pause, then Settings — with the six areas as
 *headings inside one long pane*. Nothing is hidden behind a press; everything is
 hidden behind a scroll. That is the shape this page is about.
+
+The LOD ladder and the far field sit on **Advanced Rendering**, which is now the page's
+last area: what a detail slider changes is a property of the picture, so the rows stand
+with the light and tone controls and under their own `Level of Detail` heading. Their
+numbers travel in the `FAR` *Advanced Rendering* code, because each area's export names
+the rows that area shows: a code that carried another area's rows would be a code whose
+section and contents disagree. The numbers were moved rather than copied, and both areas'
+formats are read leniently so that nothing written before the move breaks — a `FAR` code
+from before it ends at the cloud spacing and leaves the ladder alone, and a `FR` code from
+before it is version 1, with the ladder bytes still in the middle, read at the offsets it
+always had. New `FR` codes are version 2 and carry only fog, MSAA, mipmap bias and the
+switches.
+
+**Reduce Motion is gone.** It was a title-screen and world-entry switch persisted in
+`settings.cfg` and read back when the title opened or the transition started, so pressing
+it in the open menu changed nothing that session and it read as a dead row; a full-screen
+field of falling blocks is exactly the motion worth a switch, but a switch that only
+takes effect at the next launch is a lie on the screen. The transition's fade form
+(`play_cover(true)`) and the title's still plate remain in their own modules, with
+nothing selecting them, and `probe_menu.gd` drives them directly so they do not rot.
 
 ## How deep, and how wide
 
@@ -411,8 +431,10 @@ its state changes, because a drag delivers a scroll value for every pixel.
 
 Above the row, between it and the title, sits a search field: the skin maker's naming
 box — a `LineEdit` on the slider's groove, the house font, "search settings" where a
-name would be — at three quarters of the pane's width, 600 of its 800 px at GUI scale 2,
-and 8 px clear of the section row below it. It is a **filter**, not a way in. Typing hides
+name would be — a slider's row and a sixth, 172.5 units (345 px against the pane's 800 at
+GUI scale 2), its text centred because there is no label column beside it to start after,
+and 8 px clear of the section row below it. It is a **filter**, not a way in.
+Typing hides
 every row whose own name (the label column, lowercased, tagged on the row as it was
 built) does not hold the text, so the page is the same six areas with fewer rows in
 them; an area with no match keeps its heading, which is the record that the search
@@ -422,18 +444,37 @@ figure is about, and this box never becomes the only route to a setting, because
 names, the headings and the scroll all still work. Measured at GUI scale 2: 73 rows on
 the page, 8 of them hold "outline", and all six plates refit to their shrunken
 sections. The field costs the pane another 20 units of height and 4 more for the gap
-under it, which puts the content box at 416 px of 648.
+under it, which puts the content box at 416 px of 648. Its text is a quarter over the rows'
+own 8 units (16 px at GUI scale 2), the size of every other label on the page: the box
+around the text is what marks it as the thing to type in.
 
 What the probe pins: six buttons in the page's order carrying the six heading names,
 the row between the title and the box, every label inside its button, the fourth
 button landing its heading exactly the halo's width below the pane's top, the first
 button returning the pane to 0, exactly one lit button — the first section at the top,
 the second after a 288-px drag of the same pane — and the search field between the
-title and the buttons, three quarters of the pane's width and 8 px above them,
+title and the buttons, a slider's row and a sixth wide, 8 px above them,
 filtering 73 rows to the 8 that hold its text, with every plate refitted and every row
 back on a cleared field. What it cannot see is whether the lit state is legible next to
 the five unlit ones, or whether a mostly-empty filtered pane still reads as a page;
 those are the rendered frame.
+
+## The screen behind it
+
+The menu no longer drops a flat wash. It opens the inventory's own treatment: the world
+blurred by the screen-blur registry entry (`blur`, at the inventory's 0.6 amount and 1.4
+radius), one 35% black scrim over it, and the inventory's vignette
+(`assets/shaders/inventory_vignette.gdshader`, start 0.62, alpha 0.30) between the scrim
+and the pages. Measured in the tree: scrim at index 0, vignette at 1, page at 3 — every page
+is above both, and the vignette's black lands on the scrim's rather than under it.
+
+Two consequences are why this is the inventory's treatment and not a new one. The blur chain
+is dropped under the HUD (`set_under_hud(true)`) before the pass is switched on, so the menu,
+its scrim and its vignette are never painted by it — only the frame beneath them is. And the
+blur is handed back exactly as the world had it, because `N` can leave the world's blur on
+and the Shaders page can leave its own numbers on that row; closing the menu must not undo
+either. `probes/probe_settings_shadow.gd` pins both halves: the world set to 0.2 / 1.8 /
+enabled opens the menu at 0.6 / 1.4 and comes back at 0.2 / 1.8 / enabled.
 
 ## How to test it
 

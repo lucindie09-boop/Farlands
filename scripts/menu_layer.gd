@@ -31,7 +31,6 @@ const TitleScreen := preload("res://scripts/title_screen.gd")
 # for a screen that cannot appear before a press.
 const BLOCK_CURTAIN_SCRIPT := "res://scripts/ui_block_curtain.gd"
 
-const SETTINGS_PATH := "user://settings.cfg"
 const META_PATH := "user://chunks/world.meta"
 const DRIFT_RAD_PER_SEC := 0.035
 # The gameplay HUD belongs to the player, not to the title screen. Hidden while
@@ -162,9 +161,11 @@ func _open_title() -> void:
 	var warmth := Color(1.0, 0.76, 0.42)
 	if _chunk_manager != null and _chunk_manager.has_method("get_body_sky_warmth"):
 		warmth = _chunk_manager.get_body_sky_warmth()
+	# The fifth argument is the screen's still-plate form, which the Reduce Motion
+	# setting used to set. The switch is gone, so the title always runs its motion.
 	_title.open(_had_world, _current_seed(),
 		String(ProjectSettings.get_setting("application/config/version", "dev")), warmth,
-		not _reduce_motion(), _worlds())
+		false, _worlds())
 
 
 func _on_start() -> void:
@@ -179,7 +180,7 @@ func _on_start() -> void:
 	_title.hide()
 	_ensure_curtain()
 	# The blocks start over the world, not over the title: hide first, then cover.
-	_curtain.play_cover(_reduce_motion())
+	_curtain.play_cover()
 	await _curtain.covered
 	_release()
 	_curtain.play_reveal()
@@ -278,12 +279,3 @@ func _current_seed():
 	file.close()
 	# Back to the signed int the generator carries.
 	return raw - 0x100000000 if raw > 0x7FFFFFFF else raw
-
-
-## The accessibility switch the settings menu owns. Read from the same file it
-## writes, because the menu layer must not depend on that scene's internals.
-func _reduce_motion() -> bool:
-	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) != OK:
-		return false
-	return bool(cfg.get_value("gui", "reduce_motion", false))

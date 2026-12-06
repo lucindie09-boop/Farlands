@@ -43,7 +43,7 @@ func _run() -> void:
 	await _check_curtain()
 	await _check_curtain_fuse()
 	await _check_curtain_skip()
-	await _check_reduce_motion()
+	await _check_curtain_fade()
 	await _check_live_menu()
 	print("PROBE menu ", "passed" if ok else "FAILED")
 	quit(0 if ok else 1)
@@ -52,8 +52,8 @@ func _run() -> void:
 ## The scrim is one plate, so there are seven things to check: it is dark where the labels
 ## start, it is gone a little past the buttons, it is gone everywhere else, it is a gradient
 ## rather than a handful of tones, that gradient carries per-square noise, squares lift off it
-## and travel right while the holes heal behind them, and Reduce Motion stops the wind without
-## touching the noise. The tone checks matter because a plate held flat and dropped over a short
+## and travel right while the holes heal behind them, and the screen's still-plate form stops the
+## wind without touching the noise. The tone checks matter because a plate held flat and dropped over a short
 ## tail has two tones plus two or three cells of tail, which reads as a blob of four colours;
 ## the noise is checked PER SQUARE rather than on the ramp, because the ramp by construction
 ## cannot vary down a column.
@@ -135,14 +135,14 @@ func _check_title_scrim() -> void:
 	_check(not title._healing.is_empty(),
 		"the plate heals behind it (%d fading back in)" % title._healing.size())
 
-	# Reduce Motion keeps the noise and stops the wind.
+	# The still-plate form keeps the noise and stops the wind.
 	title._motion = false
 	title._lifted.clear()
 	title._healing.clear()
 	for i in range(60):
 		title._process(1.0 / 30.0)
-	_check(title._lifted.is_empty(), "Reduce Motion leaves the plate still")
-	_check(not title._jitter.is_empty(), "Reduce Motion keeps the noise")
+	_check(title._lifted.is_empty(), "the still plate leaves the wind out")
+	_check(not title._jitter.is_empty(), "the still plate keeps the noise")
 	title._motion = true
 	title.queue_free()
 	await process_frame
@@ -816,8 +816,11 @@ func _check_curtain_skip() -> void:
 	curtain.queue_free()
 
 
-## Reduce motion draws no bodies at all and fades both ways, holding the same beat.
-func _check_reduce_motion() -> void:
+## The curtain's fade form draws no bodies at all and fades both ways, holding the same
+## beat. The Reduce Motion setting that used to reach it is gone (the transition now
+## always runs its blocks), but the path is still the module's own API and is pinned
+## here so it does not rot while nothing calls it.
+func _check_curtain_fade() -> void:
 	var curtain: Control = Curtain.new()
 	root.add_child(curtain)
 	await process_frame
@@ -830,14 +833,14 @@ func _check_reduce_motion() -> void:
 	while hits[0] == 0 and Time.get_ticks_msec() - started < 3000:
 		await physics_frame
 	_check(hits[0] == 1 and curtain._bodies.is_empty(),
-		"reduce motion covers by fading, with no bodies")
+		"the fade form covers with no bodies")
 	_check(float(Time.get_ticks_msec() - started) / 1000.0 >= 0.5,
-		"reduce motion holds the same beat")
+		"the fade form holds the same beat")
 	curtain.play_reveal()
 	started = Time.get_ticks_msec()
 	while hits[1] == 0 and Time.get_ticks_msec() - started < 3000:
 		await physics_frame
-	_check(hits[1] == 1, "reduce motion reveals by fading back")
+	_check(hits[1] == 1, "the fade form reveals by fading back")
 	curtain.queue_free()
 
 
@@ -899,15 +902,6 @@ func _check_live_menu() -> void:
 	await process_frame
 	_check(title.visible, "closing Settings returns to the title")
 	_check(player.is_settings_open(), "the player is still frozen after Settings")
-
-	# Reduce Motion is the transition's accessibility path: the settings menu owns
-	# the switch, this layer reads the file. Round-trip it through a real save.
-	settings._reduce_motion = true
-	settings._save_settings()
-	_check(menu._reduce_motion(), "Reduce Motion round-trips through settings.cfg")
-	settings._reduce_motion = false
-	settings._save_settings()
-	_check(not menu._reduce_motion(), "Reduce Motion turns back off")
 
 	# Start: cover, release, reveal.
 	menu._on_start()

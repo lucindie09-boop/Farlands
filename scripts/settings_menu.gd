@@ -84,6 +84,21 @@ const HEADING_COLOR := Color(0.38, 0.85, 0.78)
 # settings page uses it for each settings area, exactly like the reference's
 # Video Settings marks its groups, but ours sits above its groups.
 const CATEGORY_COLOR := Color(0.92, 0.94, 0.97)
+# The screen behind the whole menu is the inventory's own treatment, not a flat
+# black wash: the world blurred by the screen-blur registry entry, one 35% black
+# scrim over it, and the inventory's soft vignette above that, so the two
+# full-screen menus read as one family. The numbers are the inventory's
+# (scripts/inventory.gd); they are repeated rather than shared because the two
+# screens are the same surface at different moments, and a third file they both
+# had to import would be a worse coupling than two constants that must agree.
+const PANEL_BLUR_ID := "blur"
+const PANEL_BLUR_STRENGTH := 0.6
+const PANEL_BLUR_OFFSET := 1.4
+const PANEL_DIM_ALPHA := 0.35
+const PANEL_VIGNETTE_SHADER: Shader = preload("res://assets/shaders/inventory_vignette.gdshader")
+const PANEL_VIGNETTE_START := 0.62
+const PANEL_VIGNETTE_ALPHA := 0.30
+
 const SCROLL_TRACK_COLOR := Color(0.0, 0.0, 0.0, 0.45)
 const SCROLL_GRABBER_COLOR := Color(0.78, 0.8, 0.85, 0.9)
 const HINT_COLOR := Color(1.0, 0.7, 0.3)
@@ -128,6 +143,15 @@ var is_open = false
 var _current_page: String = "pause"
 
 var _bg: ColorRect
+# The inventory's vignette, drawn over the scrim and under the pages.
+var _vignette: ColorRect
+# The blur state the menu found on the overlay, put back when it closes: N leaves
+# the blur on in the world and the Shaders page can leave its own numbers on that
+# row, and closing the menu must overwrite neither.
+var _blur_active = false
+var _blur_before_enabled = false
+var _blur_before_amount = 0.2
+var _blur_before_radius = 1.8
 var _pages: Dictionary = {}
 # The rows of every shader page and of the list they hang off, written to together:
 # one stack, so an imported code pulls all of it back in step.
@@ -277,18 +301,31 @@ var _crosshair_defaults := {
 var _save_timer: Timer = null
 var _fps_cap: int = 0
 var _fps_counter_interval: float = 0.25
-# The transition and any other full-screen motion read this instead of moving.
-# Off by default: it is an accessibility choice, not a look.
-var _reduce_motion := false
 
 func _ready():
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	# The scrim the world shows through: black at the inventory's own 35%, and the
+	# one node that swallows clicks, so nothing behind the menu can be pressed while
+	# it is up.
 	_bg = ColorRect.new()
-	_bg.color = Color(0.02, 0.02, 0.05, 0.5)
+	_bg.color = Color(0.0, 0.0, 0.0, PANEL_DIM_ALPHA)
 	_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_bg)
+	# The same vignette the inventory drops over its scrim, at its own two numbers:
+	# a soft darkening of the outer band, so the corners settle without a visible
+	# ring. Added before any page, so every page draws over it.
+	_vignette = ColorRect.new()
+	_vignette.name = "MenuVignette"
+	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var vignette_material := ShaderMaterial.new()
+	vignette_material.shader = PANEL_VIGNETTE_SHADER
+	vignette_material.set_shader_parameter("vignette_start", PANEL_VIGNETTE_START)
+	vignette_material.set_shader_parameter("vignette_alpha", PANEL_VIGNETTE_ALPHA)
+	_vignette.material = vignette_material
+	add_child(_vignette)
 	_default_gui_scale = UIScale.value
 	_default_day_sky = chunk_manager.get_day_sky_color()
 	_default_night_sky = chunk_manager.get_night_sky_color()
@@ -405,7 +442,6 @@ func _save_settings():
 	cfg.set_value("gui", "skin_dark_mode", _skin_dark_mode)
 	cfg.set_value("gui", "skin_noise", _skin_noise)
 	cfg.set_value("gui", "block_noise", _block_noise)
-	cfg.set_value("gui", "reduce_motion", _reduce_motion)
 	# A shader's state is its switch plus one value per uniform, keyed by the
 	# shader's id and the uniform's name (see data/shaders.json).
 	if shader_overlay:
@@ -482,7 +518,6 @@ func _load_settings():
 	_skin_dark_mode = cfg.get_value("gui", "skin_dark_mode", _skin_dark_mode)
 	_skin_noise = float(cfg.get_value("gui", "skin_noise", _skin_noise))
 	_block_noise = float(cfg.get_value("gui", "block_noise", _block_noise))
-	_reduce_motion = bool(cfg.get_value("gui", "reduce_motion", _reduce_motion))
 	if shader_overlay:
 		for definition in shader_overlay.get_definitions():
 			var id := String(definition.get("id", ""))
@@ -640,10 +675,13 @@ func _settings_areas() -> Array:
 		"The screen's cross, its dot and its lines."))
 	sections.append_array(_category("Sky", _build_sky_sections(),
 		"The sky's colours, its clouds and the god rays."))
-	sections.append_array(_category("Advanced Rendering", _build_lighting_sections(),
-		"Ground light, ambient occlusion and image tone."))
+	# Render before Advanced Rendering: the detail ladder and the far field moved onto
+	# the lighting area, and an area that holds the most far-reaching settings is the
+	# one the page should end on.
 	sections.append_array(_category("Render", _build_render_sections(),
-		"Detail levels, the far field, fog and antialiasing."))
+		"Fog, antialiasing, mipmaps and texture options."))
+	sections.append_array(_category("Advanced Rendering", _build_lighting_sections(),
+		"Ground light, ambient occlusion, image tone and the level-of-detail ladder."))
 	return sections
 
 # Escape opens straight into the settings: the general options sit on this one
@@ -971,20 +1009,6 @@ func _build_general_sections() -> Array:
 		UIScale.set_scale(_default_gui_scale)
 		_row_value(scale_btn, str(int(round(_default_gui_scale))) + "x")
 
-	# A switch, not a slider: the transition either moves or it does not. It sits
-	# with GUI Scale because both are about how the interface behaves rather than
-	# what the world looks like.
-	var motion_btn := _make_widget_button("", 60.0)
-	_row_value(motion_btn, "On" if _reduce_motion else "Off")
-	motion_btn.pressed.connect(func():
-		_reduce_motion = not _reduce_motion
-		_row_value(motion_btn, "On" if _reduce_motion else "Off")
-		_schedule_save())
-	var motion_reset := func():
-		_reduce_motion = false
-		_row_value(motion_btn, "Off")
-		_schedule_save()
-
 	var rd := _make_slider(chunk_manager.get_render_distance(), 2.0, 64.0, 1.0,
 		func(v: float):
 			chunk_manager.set_render_distance(int(v))
@@ -1032,7 +1056,6 @@ func _build_general_sections() -> Array:
 	return [
 		["Interface", [
 			["GUI Scale", scale_btn, reset],
-			["Reduce Motion", motion_btn, motion_reset],
 		]],
 		["Performance", [
 			["Render Distance", rd, rd_reset],
@@ -1673,42 +1696,9 @@ func _build_lighting_sections() -> Array:
 		_row_value(smooth_lighting, "On" if _default_smooth_lighting else "Off")
 		_schedule_save()
 
-	var codec := {
-		"export": _export_lighting_code,
-		"import": _import_lighting_code,
-		"refresh": func():
-			ao_color.color = chunk_manager.get_ao_color()
-			ao_strength.get_meta("slider").value = chunk_manager.get_ao_strength()
-			dark_color.color = chunk_manager.get_darkness_color()
-			contrast.get_meta("slider").value = chunk_manager.get_contrast()
-			saturation.get_meta("slider").value = chunk_manager.get_saturation()
-			_row_value(smooth_lighting, "On" if chunk_manager.get_smooth_lighting() else "Off")
-			_sync_sky_visuals(),
-		"hint": hint,
-	}
-
-	return [
-		["Light", [
-			["Day Ground Light", day_ground, day_ground_reset],
-			["Night Ground Light", night_ground, night_ground_reset],
-			["AO Colour", ao_color, ao_reset],
-			["AO Strength", ao_strength, ao_strength_reset],
-			["Darkness Colour", dark_color, dark_reset],
-			["Smooth Lighting", smooth_lighting, smooth_lighting_reset],
-		]],
-		["Image", [
-			["Contrast", contrast, contrast_reset],
-			["Saturation", saturation, saturation_reset],
-		]],
-		["", [], codec],
-		["", [["", hint, null, "span"]]],
-	]
-
-func _build_render_sections() -> Array:
-	var u := _ui_scale()
-	# Status hint for import/export feedback, as the last row of the list.
-	var hint := _make_hint_label(u)
-
+	# The level-of-detail ladder and the far field, moved here from Render: how much
+	# of the world past the loaded chunks is drawn, and how finely. They are their own
+	# group so the area still reads as light, tone and then detail.
 	var lod_dist := _make_slider(chunk_manager.get_lod_distance(), 0.0, 64.0, 1.0,
 		func(v: float):
 			chunk_manager.set_lod_distance(int(v))
@@ -1745,7 +1735,7 @@ func _build_render_sections() -> Array:
 		chunk_manager.set_far_lod_detail_level(_default_far_lod_detail)
 		_schedule_save()
 
-	var far_mode_btn := _make_button("", 180.0)
+	var far_mode_btn := _make_widget_button("", 180.0)
 	var far_mode_names := ["Off", "Seed Grid"]
 	_row_value(far_mode_btn, far_mode_names[1] if chunk_manager.get_lod_grid_enabled() else far_mode_names[0])
 	far_mode_btn.pressed.connect(func():
@@ -1799,6 +1789,60 @@ func _build_render_sections() -> Array:
 		far_reach.get_meta("slider").value = float(_default_lod_grid_outer) * FAR_RING_BLOCKS
 		chunk_manager.set_lod_grid_outer_rings(_default_lod_grid_outer)
 		_schedule_save()
+
+	var codec := {
+		"export": _export_lighting_code,
+		"import": _import_lighting_code,
+		"refresh": func():
+			ao_color.color = chunk_manager.get_ao_color()
+			ao_strength.get_meta("slider").value = chunk_manager.get_ao_strength()
+			dark_color.color = chunk_manager.get_darkness_color()
+			contrast.get_meta("slider").value = chunk_manager.get_contrast()
+			saturation.get_meta("slider").value = chunk_manager.get_saturation()
+			_row_value(smooth_lighting, "On" if chunk_manager.get_smooth_lighting() else "Off")
+			# The LOD block travels in this code now, so its rows are this refresh's
+			# business too.
+			lod_dist.get_meta("slider").value = float(chunk_manager.get_lod_distance())
+			lod_detail.get_meta("slider").value = chunk_manager.get_lod_detail_level()
+			far_lod_dist.get_meta("slider").value = float(chunk_manager.get_far_lod_distance())
+			far_lod_detail.get_meta("slider").value = chunk_manager.get_far_lod_detail_level()
+			_row_value(far_mode_btn, far_mode_names[1] if chunk_manager.get_lod_grid_enabled() else far_mode_names[0])
+			far_spacing.get_meta("slider").value = float(chunk_manager.get_lod_grid_spacing())
+			far_reach.get_meta("slider").value = float(chunk_manager.get_lod_grid_outer_rings()) * FAR_RING_BLOCKS
+			_sync_sky_visuals(),
+		"hint": hint,
+	}
+
+	return [
+		["Light", [
+			["Day Ground Light", day_ground, day_ground_reset],
+			["Night Ground Light", night_ground, night_ground_reset],
+			["AO Colour", ao_color, ao_reset],
+			["AO Strength", ao_strength, ao_strength_reset],
+			["Darkness Colour", dark_color, dark_reset],
+			["Smooth Lighting", smooth_lighting, smooth_lighting_reset],
+		]],
+		["Image", [
+			["Contrast", contrast, contrast_reset],
+			["Saturation", saturation, saturation_reset],
+		]],
+		["Level of Detail", [
+			["LOD Distance", lod_dist, lod_reset],
+			["LOD Detail Level", lod_detail, lod_detail_reset],
+			["Far LOD Distance", far_lod_dist, far_lod_reset],
+			["Far LOD Detail Level", far_lod_detail, far_lod_detail_reset],
+			["Far Mode", far_mode_btn, far_mode_reset],
+			["Far Grid Spacing", far_spacing, far_spacing_reset],
+			["Far Reach", far_reach, far_reach_reset],
+		]],
+		["", [], codec],
+		["", [["", hint, null, "span"]]],
+	]
+
+func _build_render_sections() -> Array:
+	var u := _ui_scale()
+	# Status hint for import/export feedback, as the last row of the list.
+	var hint := _make_hint_label(u)
 
 	var fog_mode_btn := _make_button("", 180.0)
 	var fog_mode_names := ["Off", "Edge", "Linear", "Exponential"]
@@ -1887,13 +1931,9 @@ func _build_render_sections() -> Array:
 		"export": _export_render_code,
 		"import": _import_render_code,
 		"refresh": func():
-			lod_dist.get_meta("slider").value = float(chunk_manager.get_lod_distance())
-			lod_detail.get_meta("slider").value = chunk_manager.get_lod_detail_level()
-			far_lod_dist.get_meta("slider").value = float(chunk_manager.get_far_lod_distance())
-			far_lod_detail.get_meta("slider").value = chunk_manager.get_far_lod_detail_level()
-			_row_value(far_mode_btn, far_mode_names[1] if chunk_manager.get_lod_grid_enabled() else far_mode_names[0])
-			far_spacing.get_meta("slider").value = float(chunk_manager.get_lod_grid_spacing())
-			far_reach.get_meta("slider").value = float(chunk_manager.get_lod_grid_outer_rings()) * FAR_RING_BLOCKS
+			# An old version-1 code carries the LOD numbers this area no longer shows, so
+			# the rows they changed are pulled back in step by their own area's refresh;
+			# this one only has its own rows to fix.
 			_row_value(fog_mode_btn, fog_mode_names[chunk_manager.get_fog_mode()])
 			_row_value(msaa_btn, msaa_names[get_viewport().msaa_3d])
 			_row_value(mipmaps_btn, "On" if chunk_manager.get_mipmaps_enabled() else "Off")
@@ -1908,15 +1948,6 @@ func _build_render_sections() -> Array:
 	}
 
 	return [
-		["Terrain", [
-			["LOD Distance", lod_dist, lod_reset],
-			["LOD Detail Level", lod_detail, lod_detail_reset],
-			["Far LOD Distance", far_lod_dist, far_lod_reset],
-			["Far LOD Detail Level", far_lod_detail, far_lod_detail_reset],
-			["Far Mode", far_mode_btn, far_mode_reset],
-			["Far Grid Spacing", far_spacing, far_spacing_reset],
-			["Far Reach", far_reach, far_reach_reset],
-		]],
 		["Atmosphere", [
 			["Fog Mode", fog_mode_btn, fog_mode_reset],
 		]],
@@ -3676,7 +3707,7 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 		jump_row = _build_section_jumps(page, scroll, body, jump_targets, row_top,
 			jump_h * u, u)
 	if search_h > 0.0:
-		_build_search_bar(page, box, body, jump_row, bar_h, box_w, u)
+		_build_search_bar(page, box, body, jump_row, bar_h, u)
 		# The filter box is the pane's own width and stands over it: it is what the
 		# player types a setting's name into, and it belongs with the pane, not the
 		# title.
@@ -3792,20 +3823,26 @@ func _mark_active_section(row: Control, u: float, pending: Array) -> void:
 # puts them back, and the plates and the lit section button refit from the signals
 # they already follow.
 func _build_search_bar(page: Control, box: Panel, body: VBoxContainer,
-		jump_row: Control, top: float, width: float, u: float) -> void:
+		jump_row: Control, top: float, u: float) -> void:
 	var search := LineEdit.new()
 	search.name = "SettingsSearch"
-	search.placeholder_text = "search settings"
+	search.placeholder_text = "Search settings"
 	search.max_length = 48
 	search.add_theme_font_override("font", MUNRO_FONT)
+	# The page's own 8-unit label: the field is one row of it, and the box around it, not
+	# a bigger line of text, is what marks it as the thing to type in.
 	search.add_theme_font_size_override("font_size", int(UNIT_FONT * u))
 	search.add_theme_color_override("placeholder_font_color", CARD_DESC_COLOR)
+	# Centred, so the field reads as a control with one thing in it rather than a
+	# left-aligned entry in a form - there is no label column beside it to start after.
+	search.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UIArt.style_line_edit(search, u, Color.WHITE, true)
 	search.anchor_left = 0.5
 	search.anchor_right = 0.5
-	# Three quarters of the pane's width: the same control, a measure narrower, so it
-	# reads as a field over the pane rather than a lid on it.
-	var half := width * u * 0.375
+	# A slider's row plus a sixth, so it reads as one of the page's own controls rather
+	# than a lid over the pane: 172.5 units, 345 px at GUI scale 2.
+	var width := UNIT_OPTION_W * 1.15
+	var half := width * u * 0.5
 	search.offset_left = -half
 	search.offset_right = half
 	search.offset_top = top
@@ -4610,12 +4647,13 @@ func _section_message(codec: Dictionary, text: String) -> void:
 # A section code is a version byte, that area's bytes, then base32. This checks
 # the prefix names the area it is being dropped on and that the payload arrived
 # whole, and hands the bytes back for the area to read.
-func _decode_section_code(code: String, prefix: String, payload_size: int) -> PackedByteArray:
+func _decode_section_code(code: String, prefix: String, payload_size: int,
+		max_version := 1) -> PackedByteArray:
 	var parts := code.strip_edges().split("-")
 	if parts.size() < 2 or String(parts[0]).to_upper() != prefix:
 		return PackedByteArray()
 	var data := _base32_decode("".join(parts.slice(1)))
-	if data.size() < payload_size + 1 or data[0] != 1:
+	if data.size() < payload_size + 1 or data[0] < 1 or data[0] > max_version:
 		return PackedByteArray()
 	return data
 
@@ -4673,6 +4711,16 @@ func _export_lighting_code() -> String:
 	data.append_array(_pack_color32(_cloud_night_color()))
 	data.append(clampi(_cloud_layers_value(), 0, 3))
 	data.append_array(_pack_float16(_cloud_spacing_value(), 16.0, 512.0, 16.0))
+	# Appended when the LOD ladder and the far field moved onto this area: the rows and
+	# the code they travel in now name the same things. A code written before the move
+	# ends at the cloud spacing and is shorter, so its import leaves these alone.
+	data.append(clampi(chunk_manager.get_lod_distance(), 0, 64))
+	data.append(clampi(chunk_manager.get_far_lod_distance(), 0, 64))
+	data.append_array(_pack_float16(chunk_manager.get_lod_detail_level(), 0.125, 1.0, 1000.0))
+	data.append_array(_pack_float16(chunk_manager.get_far_lod_detail_level(), 0.125, 1.0, 1000.0))
+	data.append(clampi(chunk_manager.get_lod_grid_spacing(), 8, 128))
+	data.append(clampi(chunk_manager.get_lod_grid_outer_rings(), 0, 100))
+	data.append(1 if chunk_manager.get_lod_grid_enabled() else 0)
 	return _format_cs_code("FAR", _base32_encode(data))
 
 func _import_lighting_code(code: String) -> bool:
@@ -4706,14 +4754,30 @@ func _import_lighting_code(code: String) -> bool:
 		_set_cloud_layers(data[idx]); idx += 1
 	if data.size() >= 53:
 		_set_cloud_layer_spacing(_unpack_float16(data, idx, 16.0, 512.0, 16.0)); idx += 2
+	# The LOD block appended with the rows' move, nine bytes past the cloud spacing. A
+	# code written before it ended there, and `idx` says where this one ended, so an old
+	# code leaves these alone instead of zeroing them. The mode is switched LAST, so it
+	# never comes up against a spacing the code has not set yet.
+	if data.size() >= idx + 9:
+		chunk_manager.set_lod_distance(clampi(data[idx], 0, 64)); idx += 1
+		chunk_manager.set_far_lod_distance(clampi(data[idx], 0, 64)); idx += 1
+		chunk_manager.set_lod_detail_level(_unpack_float16(data, idx, 0.125, 1.0, 1000.0)); idx += 2
+		chunk_manager.set_far_lod_detail_level(_unpack_float16(data, idx, 0.125, 1.0, 1000.0)); idx += 2
+		chunk_manager.set_lod_grid_spacing(clampi(data[idx], 8, 128)); idx += 1
+		chunk_manager.set_lod_grid_outer_rings(clampi(data[idx], 0, 100)); idx += 1
+		chunk_manager.set_lod_grid_enabled(data[idx] != 0)
 	chunk_manager.set_smooth_lighting((flags & (1 << 0)) != 0)
 	_schedule_save()
 	return true
 
-# Render: the LOD tiers, atmosphere and quality switches.
+# Render: the atmosphere and quality switches. The LOD ladder and the far field used to
+# travel here; their rows stand on Advanced Rendering now and travel in that area's FAR
+# code, so this is version 2 without them. Version 1 codes - theirs - still import, both
+# because this reader still knows that layout, and because the fields land where they
+# always did (see _import_render_code).
 func _export_render_code() -> String:
 	var data := PackedByteArray()
-	data.append(1)
+	data.append(2)
 	var flags := 0
 	flags |= (1 if (godrays_node.visible if godrays_node else _default_godrays) else 0) << 0
 	flags |= (1 if chunk_manager.get_mipmaps_enabled() else 0) << 1
@@ -4726,25 +4790,29 @@ func _export_render_code() -> String:
 	data.append(flags)
 	data.append(clampi(chunk_manager.get_fog_mode(), 0, 3))
 	data.append(clampi(int(get_viewport().msaa_3d), 0, 3))
-	data.append(clampi(chunk_manager.get_lod_distance(), 0, 64))
-	data.append(clampi(chunk_manager.get_far_lod_distance(), 0, 64))
-	data.append_array(_pack_float16(chunk_manager.get_lod_detail_level(), 0.125, 1.0, 1000.0))
-	data.append_array(_pack_float16(chunk_manager.get_far_lod_detail_level(), 0.125, 1.0, 1000.0))
 	# Mipmap bias is the one signed value: shift it into range before packing.
 	data.append_array(_pack_float16(chunk_manager.get_mipmap_bias() + 4.0, 0.0, 8.0, 100.0))
 	return _format_cs_code("FR", _base32_encode(data))
 
 func _import_render_code(code: String) -> bool:
-	var data := _decode_section_code(code, "FR", 11)
-	if data.is_empty():
+	# Version 2 is this payload without the LOD bytes; version 1 is the one that had them
+	# in the middle, read at exactly the offsets it always was.
+	var data := _decode_section_code(code, "FR", 5, 2)
+	if data.is_empty() or (data[0] == 1 and data.size() < 12):
 		return false
 	var flags := data[1]
-	chunk_manager.set_lod_distance(clampi(data[4], 0, 64))
-	chunk_manager.set_far_lod_distance(clampi(data[5], 0, 64))
-	chunk_manager.set_lod_detail_level(_unpack_float16(data, 6, 0.125, 1.0, 1000.0))
-	chunk_manager.set_far_lod_detail_level(_unpack_float16(data, 8, 0.125, 1.0, 1000.0))
-	chunk_manager.set_mipmap_bias(_unpack_float16(data, 10, 0.0, 8.0, 100.0) - 4.0)
 	chunk_manager.set_fog_mode(clampi(data[2], 0, 3))
+	if data[0] >= 2:
+		chunk_manager.set_mipmap_bias(_unpack_float16(data, 4, 0.0, 8.0, 100.0) - 4.0)
+	else:
+		# A code written before the LOD rows moved: its numbers are here, so they are
+		# applied here rather than dropped - the section that shows them is another one,
+		# which is why its own import finishes by refreshing those rows.
+		chunk_manager.set_lod_distance(clampi(data[4], 0, 64))
+		chunk_manager.set_far_lod_distance(clampi(data[5], 0, 64))
+		chunk_manager.set_lod_detail_level(_unpack_float16(data, 6, 0.125, 1.0, 1000.0))
+		chunk_manager.set_far_lod_detail_level(_unpack_float16(data, 8, 0.125, 1.0, 1000.0))
+		chunk_manager.set_mipmap_bias(_unpack_float16(data, 10, 0.0, 8.0, 100.0) - 4.0)
 	if godrays_node:
 		godrays_node.visible = (flags & (1 << 0)) != 0
 		var quality_bits := (flags >> 4) & 0x0F
@@ -4960,6 +5028,7 @@ func open_tools_page() -> void:
 func _open():
 	is_open = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_blur_begin()
 	_invalidate_pages()
 	_show_page("pause")
 	show()
@@ -4973,10 +5042,47 @@ func _open():
 func _close():
 	is_open = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_blur_end()
 	set_process(false)
 	hide()
 	player_controller.set_settings_open(false)
 	_save_settings()
+
+# The world behind the menu, blurred by the same registry pass the inventory uses
+# and at the inventory's own strength and offset. Values first, then the switch, so
+# the first frame the menu is up is already its own blur rather than a frame of the
+# world's; the chain drops under the HUD before the switch, so the menu, its scrim
+# and its vignette are never painted by it.
+func _blur_begin() -> void:
+	var overlay := get_node_or_null("/root/Main/HUD/ShaderOverlay") as ShaderOverlay
+	if overlay == null or _blur_active:
+		return
+	_blur_active = true
+	_blur_before_enabled = overlay.is_enabled(PANEL_BLUR_ID)
+	_blur_before_amount = float(overlay.get_value(PANEL_BLUR_ID, "blur_amount"))
+	_blur_before_radius = float(overlay.get_value(PANEL_BLUR_ID, "blur_radius"))
+	overlay.set_value(PANEL_BLUR_ID, "blur_amount", PANEL_BLUR_STRENGTH)
+	overlay.set_value(PANEL_BLUR_ID, "blur_radius", PANEL_BLUR_OFFSET)
+	var chain := overlay.get_node_or_null(NodePath("BlurChain"))
+	if chain != null:
+		chain.call("set_under_hud", true)
+	overlay.set_enabled(PANEL_BLUR_ID, true)
+
+
+func _blur_end() -> void:
+	if not _blur_active:
+		return
+	var overlay := get_node_or_null("/root/Main/HUD/ShaderOverlay") as ShaderOverlay
+	_blur_active = false
+	if overlay == null:
+		return
+	overlay.set_value(PANEL_BLUR_ID, "blur_amount", _blur_before_amount)
+	overlay.set_value(PANEL_BLUR_ID, "blur_radius", _blur_before_radius)
+	overlay.set_enabled(PANEL_BLUR_ID, _blur_before_enabled)
+	var chain := overlay.get_node_or_null(NodePath("BlurChain"))
+	if chain != null:
+		chain.call("set_under_hud", false)
+
 
 # A page of sliders for a shader that is switched off changes nothing you can
 # see, so that page's title breathes - darker and back, slowly. Nothing else on

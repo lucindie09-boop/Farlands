@@ -689,8 +689,9 @@ func _load_log() -> void:
 func open(world_exists: bool, live_seed, version_text: String, accent: Color,
 		motion: bool = true, worlds: Array = []) -> void:
 	_accent = ACCENT.lerp(accent, 0.35) if accent != null else ACCENT
-	# Reduce Motion comes from the settings menu through `menu_layer.gd`, like the
-	# transition's: the plate keeps its noise and stops losing squares, which is the switch.
+	# `motion` is the still-plate form: the plate keeps its noise and stops losing squares.
+	# It is the form the removed Reduce Motion setting selected; `menu_layer.gd` passes the
+	# moving one, and the probe drives the flag directly so the still path stays tested.
 	_motion = motion
 	_lifted.clear()
 	_healing.clear()

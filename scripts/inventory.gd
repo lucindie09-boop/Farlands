@@ -252,11 +252,11 @@ func _build_overlays() -> void:
 	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_vignette.visible = false
-	var material := ShaderMaterial.new()
-	material.shader = VIGNETTE_SHADER
-	material.set_shader_parameter("vignette_start", VIGNETTE_START)
-	material.set_shader_parameter("vignette_alpha", VIGNETTE_ALPHA)
-	_vignette.material = material
+	var vignette_material := ShaderMaterial.new()
+	vignette_material.shader = VIGNETTE_SHADER
+	vignette_material.set_shader_parameter("vignette_start", VIGNETTE_START)
+	vignette_material.set_shader_parameter("vignette_alpha", VIGNETTE_ALPHA)
+	_vignette.material = vignette_material
 	_shadow = ColorRect.new()
 	_shadow.name = "InventoryShadow"
 	_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -304,14 +304,14 @@ func _panel_rect() -> Rect2:
 func _update_shadow(panel: Rect2) -> void:
 	if _shadow == null:
 		return
-	var material := _shadow.material as ShaderMaterial
-	if material == null:
+	var shadow_material := _shadow.material as ShaderMaterial
+	if shadow_material == null:
 		return
-	material.set_shader_parameter("viewport_size", size)
-	material.set_shader_parameter("panel_rect", Vector4(panel.position.x, panel.position.y,
+	shadow_material.set_shader_parameter("viewport_size", size)
+	shadow_material.set_shader_parameter("panel_rect", Vector4(panel.position.x, panel.position.y,
 		panel.size.x, panel.size.y))
-	material.set_shader_parameter("blur_px", SHADOW_BLUR_UNITS * UIScale.value)
-	material.set_shader_parameter("offset_px", SHADOW_OFFSET_UNITS * UIScale.value)
+	shadow_material.set_shader_parameter("blur_px", SHADOW_BLUR_UNITS * UIScale.value)
+	shadow_material.set_shader_parameter("offset_px", SHADOW_OFFSET_UNITS * UIScale.value)
 
 
 ## The player viewport: an isolated SubViewport with its own world (so the
@@ -848,8 +848,8 @@ const TOOLTIP_NOTE := "#aaaaaa"
 func _tooltip_for(block_id: int, count: int) -> String:
 	if count <= 0:
 		return ""
-	var name := ItemNames.display_name(self, block_id)
-	var lines := PackedStringArray(["[color=%s]%s[/color]" % [TOOLTIP_NAME, name]])
+	var item_name := ItemNames.display_name(self, block_id)
+	var lines := PackedStringArray(["[color=%s]%s[/color]" % [TOOLTIP_NAME, item_name]])
 	var stats: Dictionary = BlockTextures.get_item_stats(block_id)
 	var damage := float(stats.get("attack_damage", 0.0))
 	if damage > 0.0:

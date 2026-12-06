@@ -286,8 +286,10 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   pages exist): a title bar, a search field over the pane (a filter that hides the rows whose
   own names do not hold its text), and, to the right of the scrollbar, a column of section
   buttons on the Settings page, standing on the sections' own soft black plate, that scroll the
-  pane straight to the area they name and light the one the pane is currently   in, a centred content box whose top and bottom edge fade the rows into the world rather
-  than cutting them at the box's rectangle, an action bar, and a vertical scrollbar. A
+  pane straight to the area they name and light the one the pane is currently in, a centred
+  content box whose top and bottom edge fade the rows into the world rather than cutting them
+  at the box's rectangle, rows that a switch above them makes irrelevant drawn at
+  `DEPENDENT_ALPHA` (0.55) until that switch is on, an action bar, and a vertical scrollbar. A
   resettable row's reset is the square `undo_button.png` icon (20 units, 1:1 with the row
   height); a transparent content box draws no border, which is why the settings/controls/tools
   pages show no grey frame over the world. Each category heading is an HBox: beside the title

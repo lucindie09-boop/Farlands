@@ -26,6 +26,34 @@ const HOTBAR_TOP = 173
 # same grid as the panel behind it, and the icon renderer's size divides 16.
 const ICON_SIZE_UNITS = 16
 
+# The screen blur the inventory opens over the world: the same registry entry N
+# toggles, at the screen's own strength and offset. They are constants rather
+# than rows because they are what the screen looks like, not a setting of it.
+const BLUR_ID := "blur"
+const BLUR_STRENGTH := 0.6
+const BLUR_OFFSET := 1.4
+
+# The scrim the screen drops between the HUD and itself: 35% black over the
+# hotbar, the bars and the world, with the inventory drawn above it and left at
+# its own colour. It is a sibling inserted immediately before this node rather
+# than a child, because a child would draw over the screen it is meant to be
+# behind.
+const DIM_ALPHA := 0.35
+
+# The soft radial darkening of the outer band of the frame, over the scrim and
+# under the panel. Its two numbers are the shader's own defaults; they are set
+# on the material as well so the screen has one place to tune them.
+const VIGNETTE_SHADER := preload("res://assets/shaders/inventory_vignette.gdshader")
+const VIGNETTE_START := 0.62
+const VIGNETTE_ALPHA := 0.30
+
+# The soft halo behind the panel. In units, so it grows with the GUI scale: at
+# scale 2 the blur is 20 px and the shadow sits 4 px lower than the panel.
+const SHADOW_SHADER := preload("res://assets/shaders/inventory_shadow.gdshader")
+const SHADOW_BLUR_UNITS := 10.0
+const SHADOW_OFFSET_UNITS := 2.0
+const SHADOW_ALPHA := 0.3375
+
 # Crafting area geometry, measured from the #7e7d7e (input grid) and #7e7d7f
 # (output) slot-background colors in the atlas. Inputs share the 18px box /
 # 21px pitch used by the main grid; the output box is its own size.
@@ -42,6 +70,16 @@ const FILL_TOLERANCE = 0.012  # per channel, in 0..1 color space (~3/255)
 
 var selected_slot = -1
 var is_open = false
+# The blur state the screen found on the overlay, put back when it closes: N can
+# leave the blur on in the world and the Shaders page can leave its own numbers
+# on the row, and closing the inventory must not overwrite either.
+var _blur_active = false
+var _blur_before_enabled = false
+var _blur_before_amount = 0.2
+var _blur_before_radius = 1.8
+var _dim: ColorRect = null
+var _vignette: ColorRect = null
+var _shadow: ColorRect = null
 var hovered_slot = -1
 var held_block_id = 0  # Stack held at the cursor (click-to-hold model)
 var held_count = 0
@@ -80,6 +118,14 @@ func _ready():
 			CRAFT_OUT_TX.position.x, CRAFT_OUT_TX.position.y,
 			CRAFT_OUT_TX.size.x, CRAFT_OUT_TX.size.y, OUT_FILL_BASE)
 	hide()
+	# Deferred: this node's `_ready` runs while the HUD is still setting up its
+	# children, and adding a sibling then is refused with "Parent node is busy".
+	_build_overlays.call_deferred()
+	# The blur follows the screen rather than the toggle calls: the title menu and
+	# the chat tools hide this node directly, and a blur must not outlive the
+	# screen it was opened for. Connected after the `hide()` above, so the screen
+	# starting shut does not touch the overlay.
+	visibility_changed.connect(_on_visibility_changed)
 
 func _build_hover_texture(tx_x: int, tx_y: int, w: int, h: int, base: Color) -> Texture2D:
 	# Recolor a slot-sized pixel copy of the real art: only pixels matching the
@@ -123,8 +169,143 @@ func _toggle_inventory():
 		_hovered_craft = -1
 		_refresh_craft_result()
 		show()
+		# The signal above does this when the screen actually became visible; a
+		# screen that was already visible (a HUD restore) has to be started here.
+		_set_overlays(true)
+		_update_shadow(_panel_rect())
+		_blur_begin()
 		player_controller.set_inventory_open(true)
 		queue_redraw()
+
+## Visibility is not the screen being open: the title menu hands the HUD back by
+## showing nodes one by one, and a plain show of this one must not blur the
+## world. Only an open screen starts the blur; any hide ends it, because the
+## screen it was opened for is gone whether the toggle ran or not.
+func _on_visibility_changed() -> void:
+	if visible and is_open:
+		_set_overlays(true)
+		_update_shadow(_panel_rect())
+		_blur_begin()
+	elif not visible:
+		_set_overlays(false)
+		_blur_end()
+
+
+## Both overlays are siblings just before this node, so they are drawn after
+## everything the HUD put up before the inventory (the hotbar, the bars) and
+## before the panel itself. A child would draw over the screen it is meant to sit
+## behind. The scrim comes first so the vignette's black lands on top of it; both
+## are black, so the order matters only for a reader of the tree.
+func _build_overlays() -> void:
+	if _dim != null:
+		return
+	var hud := get_parent()
+	if hud == null:
+		return
+	_dim = ColorRect.new()
+	_dim.name = "InventoryDim"
+	_dim.color = Color(0.0, 0.0, 0.0, DIM_ALPHA)
+	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dim.visible = false
+	_vignette = ColorRect.new()
+	_vignette.name = "InventoryVignette"
+	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vignette.visible = false
+	var material := ShaderMaterial.new()
+	material.shader = VIGNETTE_SHADER
+	material.set_shader_parameter("vignette_start", VIGNETTE_START)
+	material.set_shader_parameter("vignette_alpha", VIGNETTE_ALPHA)
+	_vignette.material = material
+	_shadow = ColorRect.new()
+	_shadow.name = "InventoryShadow"
+	_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shadow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shadow.visible = false
+	var shadow_material := ShaderMaterial.new()
+	shadow_material.shader = SHADOW_SHADER
+	shadow_material.set_shader_parameter("shadow_alpha", SHADOW_ALPHA)
+	_shadow.material = shadow_material
+	hud.add_child(_dim)
+	hud.add_child(_vignette)
+	hud.add_child(_shadow)
+	var at := get_index()
+	hud.move_child(_dim, at)
+	hud.move_child(_vignette, at + 1)
+	hud.move_child(_shadow, at + 2)
+	_update_shadow(_panel_rect())
+	_set_overlays(is_open and visible)
+
+
+func _set_overlays(on: bool) -> void:
+	if _dim != null:
+		_dim.visible = on
+	if _vignette != null:
+		_vignette.visible = on
+	if _shadow != null:
+		_shadow.visible = on
+
+
+## The panel's rect in viewport pixels, the rectangle every HUD draw uses.
+func _panel_rect() -> Rect2:
+	if inventory_texture == null:
+		return Rect2()
+	var ui_scale := UIScale.value
+	return Rect2(UIScale.centered_origin(size.x, inventory_texture.get_width()),
+		UIScale.centered_origin(size.y, inventory_texture.get_height()),
+		inventory_texture.get_width() * ui_scale, inventory_texture.get_height() * ui_scale)
+
+
+## The shadow is drawn on the whole screen, so it only needs the panel's rect and
+## the softness its shader should use; no second node follows the panel around.
+func _update_shadow(panel: Rect2) -> void:
+	if _shadow == null:
+		return
+	var material := _shadow.material as ShaderMaterial
+	if material == null:
+		return
+	material.set_shader_parameter("viewport_size", size)
+	material.set_shader_parameter("panel_rect", Vector4(panel.position.x, panel.position.y,
+		panel.size.x, panel.size.y))
+	material.set_shader_parameter("blur_px", SHADOW_BLUR_UNITS * UIScale.value)
+	material.set_shader_parameter("offset_px", SHADOW_OFFSET_UNITS * UIScale.value)
+
+
+func _blur_begin() -> void:
+	var overlay := get_node_or_null("/root/Main/HUD/ShaderOverlay") as ShaderOverlay
+	if overlay == null or _blur_active:
+		return
+	_blur_active = true
+	_blur_before_enabled = overlay.is_enabled(BLUR_ID)
+	_blur_before_amount = float(overlay.get_value(BLUR_ID, "blur_amount"))
+	_blur_before_radius = float(overlay.get_value(BLUR_ID, "blur_radius"))
+	# Values first, then the switch: the first frame the screen is up is already
+	# the screen's own blur rather than one frame of the world's. The chain drops
+	# under the HUD before the switch so the inventory and the rest of the HUD are
+	# never painted by it.
+	overlay.set_value(BLUR_ID, "blur_amount", BLUR_STRENGTH)
+	overlay.set_value(BLUR_ID, "blur_radius", BLUR_OFFSET)
+	var chain := overlay.get_node_or_null(NodePath("BlurChain"))
+	if chain != null:
+		chain.call("set_under_hud", true)
+	overlay.set_enabled(BLUR_ID, true)
+
+
+func _blur_end() -> void:
+	if not _blur_active:
+		return
+	var overlay := get_node_or_null("/root/Main/HUD/ShaderOverlay") as ShaderOverlay
+	_blur_active = false
+	if overlay == null:
+		return
+	overlay.set_value(BLUR_ID, "blur_amount", _blur_before_amount)
+	overlay.set_value(BLUR_ID, "blur_radius", _blur_before_radius)
+	overlay.set_enabled(BLUR_ID, _blur_before_enabled)
+	var chain := overlay.get_node_or_null(NodePath("BlurChain"))
+	if chain != null:
+		chain.call("set_under_hud", false)
+
 
 func _close_inventory():
 	is_open = false
@@ -136,6 +317,8 @@ func _close_inventory():
 	_drag_last_craft = -1
 	_hovered_craft = -1
 	hide()
+	_set_overlays(false)
+	_blur_end()
 	player_controller.set_inventory_open(false)
 	queue_redraw()
 
@@ -189,6 +372,7 @@ func _draw():
 		var scaled_height = texture_height * ui_scale
 		var texture_x = UIScale.centered_origin(size.x, texture_width)
 		var texture_y = UIScale.centered_origin(size.y, texture_height)
+		_update_shadow(Rect2(texture_x, texture_y, scaled_width, scaled_height))
 		draw_texture_rect(inventory_texture, Rect2(texture_x, texture_y, scaled_width, scaled_height), false)
 		
 		# Draw all real slots (hotbar + main inventory) via shared geometry

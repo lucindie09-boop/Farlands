@@ -1,66 +1,68 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// Farlands' screen blur: the picture softened by a Kawase blur, mixed back over
-// itself at `blur_amount`.
+// Screen Blur's upsample half: one level of the dual-Kawase chain, the 8-tap
+// kernel written into the frame in full. Registered
+// as the `blur` entry and drawn last, so the Shaders page's row switches the
+// whole chain and the frame ends on this pass's output.
 //
-// Kawase rather than a true gaussian because a screen pass is what it has to be
-// cheap on: a gaussian wide enough to read needs dozens of taps a pixel, while a
-// Kawase kernel gets the same smooth falloff from four taps per ring - the
-// diagonals are the samples a separable gaussian would have taken at those radii
-// anyway, and over a moving picture the difference is not one the eye finds.
-// Three rings (0.5, 1.5 and 2.5 times `blur_radius` texels out) weighted 0.5 /
-// 0.3 / 0.2 give the near ring most of the softness and the far one only its
-// halo, so a small radius is a haze and a large one is a smear rather than a
-// grid of ghosts.
+// The kernel is the reference's: the four cardinal neighbours at twice the
+// offset, 1 each, and the four diagonals at the offset, 2 each, over 12. Sampling
+// the smaller level's picture at those distances is what turns the downsample
+// chain's widest level back into a full picture without the staircase a single
+// wide pass leaves; the diagonals carry twice the weight because they are the
+// two directions the wider level has no pixel between.
 //
-// `blur_amount` is the strength rather than the radius, the same way the invert
-// and the sepia are mixes: 0 is the untouched picture, 1 is only the blurred
-// one, and the useful setting is low. At the default 0.2 the world stays
-// readable and only its hard edges go soft - which is what a screen blur is for
-// here, and why the mix is the default rather than a slider that starts sharp.
+// `blur_radius` is the reference offset in screen pixels and `blur_scale` is
+// this pass's pyramid level (4, 2, 1 from the smallest level back up), so the
+// taps span what the half- and quarter-resolution targets would have spanned.
+// The chain runs at frame resolution because a CanvasItem screen texture is the
+// only copy of the frame a pass can read and it cannot be rendered into a
+// half-resolution target; the offsets carry the pyramid instead. The kernels
+// and the reach are the reference's, which is what the picture needs.
 //
-// The kernel is measured in screen pixels through `frame_size` (the overlay
-// pushes the viewport's own size, see grain.gdshader for the same reason): a
-// radius in pixels is the same softness on every monitor, where one defined as a
-// fraction of the frame would be a different blur at every window size.
+// The chain is a PURE blur: every pass writes its kernel rather than mixing it
+// into a sharper frame. Mixing a little at every pass leaves each earlier,
+// narrower level visible under the wider ones - faint echoes of the x1, x2 and
+// x4 outlines around a high-contrast voxel edge - because the frame each pass
+// blends into still holds the sharp picture the last one did not remove. So the
+// kernels run at full strength and `blur_amount` is the reach instead: 0 is the
+// untouched frame (every tap lands on its own texel), 0.2 is half the reference
+// offset, and 1 is two and a half times it.
 //
-// Alpha is forced opaque: a transparent region anywhere in the stack must not
-// punch a hole through the blur instead of being blurred.
+// Linear filtering and no repeat for the reasons every screen pass here has
+// them: a nearest tap on a screen buffer is a mosaic, and a wrapped edge pulls
+// the sky into the bottom of the frame.
 
 uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 
-// How much of the blurred picture is mixed over the frame: 0 is the picture
-// itself, 1 is only the blur.
+// The blur's reach: 0 leaves the frame untouched (every tap lands on its own
+// texel), 1 is two and a half times the reference offset.
 uniform float blur_amount : hint_range(0.0, 1.0) = 0.2;
 
-// How far out the outermost ring reaches, in screen pixels.
-uniform float blur_radius : hint_range(1.0, 8.0) = 2.0;
+// The reference offset in screen pixels; the taps are half a pixel times this.
+uniform float blur_radius : hint_range(1.0, 4.0) = 1.8;
 
-// The frame's own size in pixels, the one thing this shader cannot read out of
-// the texture it samples. The overlay re-pushes it on `size_changed`.
-uniform vec2 frame_size = vec2(1920.0, 1080.0);
+// This pass's pyramid level: 4, 2 or 1 on the way back up.
+uniform float blur_scale = 1.0;
 
-// One Kawase ring: the four diagonal taps a distance `radius` texels from the
-// fragment. The taps are all the same weight, which is what makes a ring a ring
-// rather than a cross - the axis neighbours are the ones a box blur would take,
-// and four taps on the diagonals give the rounder falloff a screen blur wants.
-vec4 kawase_ring(vec2 uv, vec2 texel, float radius) {
-	vec2 offset = texel * radius;
-	vec4 sum = texture(screen_texture, uv + vec2(offset.x, offset.y));
-	sum += texture(screen_texture, uv + vec2(-offset.x, offset.y));
-	sum += texture(screen_texture, uv + vec2(offset.x, -offset.y));
-	sum += texture(screen_texture, uv + vec2(-offset.x, -offset.y));
-	return sum * 0.25;
-}
+// The offset's reach at strength 1: the default 0.2 is half the reference
+// offset, and 1 is two and a half times it rather than an unusable smear.
+const float STRENGTH_REACH = 2.5;
 
 void fragment() {
-	vec2 texel = 1.0 / max(frame_size, vec2(1.0));
-	vec3 here = texture(screen_texture, SCREEN_UV).rgb;
-	// The three rings, weighted to sum to one, so `blur_amount` is the only
-	// thing deciding how far the picture has moved toward the blur.
-	vec3 soft = kawase_ring(SCREEN_UV, texel, blur_radius * 0.5).rgb * 0.5;
-	soft += kawase_ring(SCREEN_UV, texel, blur_radius * 1.5).rgb * 0.3;
-	soft += kawase_ring(SCREEN_UV, texel, blur_radius * 2.5).rgb * 0.2;
-	COLOR = vec4(mix(here, soft, blur_amount), 1.0);
+	vec2 offset = SCREEN_PIXEL_SIZE * 0.5 * blur_radius * blur_scale * blur_amount * STRENGTH_REACH;
+	vec2 cardinal = offset * 2.0;
+	// Four cardinals 1 each, four diagonals 2 each, over 12: the reference
+	// upsample kernel.
+	vec3 soft = texture(screen_texture, SCREEN_UV + vec2(0.0, cardinal.y)).rgb;
+	soft += texture(screen_texture, SCREEN_UV - vec2(0.0, cardinal.y)).rgb;
+	soft += texture(screen_texture, SCREEN_UV + vec2(cardinal.x, 0.0)).rgb;
+	soft += texture(screen_texture, SCREEN_UV - vec2(cardinal.x, 0.0)).rgb;
+	soft += texture(screen_texture, SCREEN_UV + offset).rgb * 2.0;
+	soft += texture(screen_texture, SCREEN_UV + vec2(-offset.x, offset.y)).rgb * 2.0;
+	soft += texture(screen_texture, SCREEN_UV + vec2(offset.x, -offset.y)).rgb * 2.0;
+	soft += texture(screen_texture, SCREEN_UV - offset).rgb * 2.0;
+	soft /= 12.0;
+	COLOR = vec4(soft, 1.0);
 }

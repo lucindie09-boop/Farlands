@@ -54,6 +54,28 @@ const SHADOW_BLUR_UNITS := 10.0
 const SHADOW_OFFSET_UNITS := 2.0
 const SHADOW_ALPHA := 0.3375
 
+# The black field in inventory.png (texture units) holds a live view of the
+# player, the way the vanilla screen shows the character beside the crafting
+# grid. It is the one rectangle in the art with no slots in it, so the viewport
+# is drawn there, under the slots and under a dragged stack.
+const PREVIEW_TX := 40.0
+const PREVIEW_TY := 16.0
+const PREVIEW_TW := 33.0
+const PREVIEW_TH := 81.0
+const PREVIEW_SCENE := preload("res://assets/models/player_model.tscn")
+const PREVIEW_CAMERA_DIST := 38.0
+# The preview is the vanilla screen's: an orthographic front view with the body
+# turning toward the cursor. The reference distance and the turn are the
+# screen's own proportions (mouse offset / 40 units, atan, then degrees), not a
+# copy of an implementation: at the edges the body turns about 30 degrees, the
+# way the vanilla player turns toward the pointer.
+const PREVIEW_MOUSE_REF := 40.0
+const PREVIEW_BODY_TURN := 20.0
+const PREVIEW_HEAD_PITCH := 20.0
+const PREVIEW_FIT := 1.06
+# Drawn at about 86% of that fit: 5% steps down from the first 95% fit.
+const PREVIEW_SCALE := 0.857375
+
 # Crafting area geometry, measured from the #7e7d7e (input grid) and #7e7d7f
 # (output) slot-background colors in the atlas. Inputs share the 18px box /
 # 21px pitch used by the main grid; the output box is its own size.
@@ -80,6 +102,13 @@ var _blur_before_radius = 1.8
 var _dim: ColorRect = null
 var _vignette: ColorRect = null
 var _shadow: ColorRect = null
+var _preview: SubViewport = null
+var _preview_texture: ViewportTexture = null
+var _preview_model: Node3D = null
+var _preview_head: Node3D = null
+var _preview_head_base := Vector3.ZERO
+var _preview_mouse := Vector2.INF
+var _preview_rect := Rect2()
 var hovered_slot = -1
 var held_block_id = 0  # Stack held at the cursor (click-to-hold model)
 var held_count = 0
@@ -117,10 +146,15 @@ func _ready():
 	_out_hover_texture = _build_hover_texture(
 			CRAFT_OUT_TX.position.x, CRAFT_OUT_TX.position.y,
 			CRAFT_OUT_TX.size.x, CRAFT_OUT_TX.size.y, OUT_FILL_BASE)
+	# The native body rewrites its rest pose (which includes the head) every frame
+	# while skip_head_look is on, so this node has to process AFTER it to put the
+	# cursor look back on top. Priority, not tree order: a parent processes first.
+	process_priority = 10
 	hide()
 	# Deferred: this node's `_ready` runs while the HUD is still setting up its
 	# children, and adding a sibling then is refused with "Parent node is busy".
 	_build_overlays.call_deferred()
+	_build_preview.call_deferred()
 	# The blur follows the screen rather than the toggle calls: the title menu and
 	# the chat tools hide this node directly, and a blur must not outlive the
 	# screen it was opened for. Connected after the `hide()` above, so the screen
@@ -174,6 +208,11 @@ func _toggle_inventory():
 		_set_overlays(true)
 		_update_shadow(_panel_rect())
 		_blur_begin()
+		_preview_mouse = Vector2.INF
+		if _preview_model != null:
+			_preview_model.rotation.y = 0.0
+		if _preview_head != null:
+			_preview_head.rotation = _preview_head_base
 		player_controller.set_inventory_open(true)
 		queue_redraw()
 
@@ -245,6 +284,9 @@ func _set_overlays(on: bool) -> void:
 		_vignette.visible = on
 	if _shadow != null:
 		_shadow.visible = on
+	if _preview != null:
+		_preview.render_target_update_mode = (SubViewport.UPDATE_ALWAYS if on
+			else SubViewport.UPDATE_DISABLED)
 
 
 ## The panel's rect in viewport pixels, the rectangle every HUD draw uses.
@@ -270,6 +312,132 @@ func _update_shadow(panel: Rect2) -> void:
 		panel.size.x, panel.size.y))
 	material.set_shader_parameter("blur_px", SHADOW_BLUR_UNITS * UIScale.value)
 	material.set_shader_parameter("offset_px", SHADOW_OFFSET_UNITS * UIScale.value)
+
+
+## The player viewport: an isolated SubViewport with its own world (so the
+## game's sun and fog do not touch it), a frozen copy of the body and a camera in
+## front of it. Its texture is drawn into the panel's black field by `_draw`,
+## which keeps it under the slots and under the stack being dragged; a TextureRect
+## child would draw over both.
+func _build_preview() -> void:
+	if _preview != null:
+		return
+	_preview = SubViewport.new()
+	_preview.name = "PreviewViewport"
+	_preview.transparent_bg = true
+	_preview.msaa_3d = Viewport.MSAA_4X
+	_preview.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_preview.size = Vector2i(roundi(PREVIEW_TW * UIScale.value), roundi(PREVIEW_TH * UIScale.value))
+	add_child(_preview)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(1, 1, 1, 1)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(1, 1, 1, 1)
+	env.ambient_light_energy = 0.35
+	var world := World3D.new()
+	world.environment = env
+	_preview.world_3d = world
+	var sun := DirectionalLight3D.new()
+	sun.light_energy = 1.4
+	sun.rotation_degrees = Vector3(-45, -35, 0)
+	_preview.add_child(sun)
+	var fill := DirectionalLight3D.new()
+	fill.light_energy = 0.5
+	fill.rotation_degrees = Vector3(70, 140, 0)
+	_preview.add_child(fill)
+	var model := PREVIEW_SCENE.instantiate() as Node3D
+	model.name = "PreviewPlayer"
+	model.scale = Vector3(0.9, 0.9, 0.9)
+	_preview.add_child(model)
+	_preview_model = model
+	# A preview is a still, not a body idling in a window: skip_head_look also
+	# stops the native pose driver, so the model stands exactly as authored.
+	model.set("skip_head_look", true)
+	_preview_head = model.find_child("head", true, false) as Node3D
+	if _preview_head != null:
+		_preview_head_base = _preview_head.rotation
+	var center := Vector3(0, 16, 0)
+	var total := AABB()
+	var first := true
+	for child in model.find_children("", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var box := mi.global_transform * mi.mesh.get_aabb()
+		if first:
+			total = box
+			first = false
+		else:
+			total = total.merge(box)
+	if not first:
+		center = total.get_center()
+	var camera := Camera3D.new()
+	camera.name = "PreviewCamera"
+	# Orthographic, straight on: the vanilla screen's preview has no perspective
+	# (a nearer foot is not larger), and the tall field fits the whole body by
+	# its width, leaving the margins top and bottom rather than cropping an arm.
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.near = 0.05
+	camera.far = 200.0
+	var aspect := PREVIEW_TW / PREVIEW_TH
+	var across := maxf(total.size.x, total.size.z) * PREVIEW_FIT
+	var down := total.size.y * PREVIEW_FIT
+	camera.size = maxf(down, across / aspect) / PREVIEW_SCALE
+	_preview.add_child(camera)
+	# Centred vertically in the field: the camera looks at the body's own middle,
+	# so the margins above the head and under the feet match.
+	var target := Vector3(center.x, center.y, center.z)
+	camera.look_at_from_position(target + Vector3(0.0, 0.0, PREVIEW_CAMERA_DIST), target, Vector3.UP)
+	camera.make_current()
+	_preview_texture = _preview.get_texture()
+	_preview.render_target_update_mode = (SubViewport.UPDATE_ALWAYS if (is_open and visible)
+		else SubViewport.UPDATE_DISABLED)
+
+
+## Where the black field lands on screen, in the same pixels as the panel.
+func _preview_screen_rect(texture_x: float, texture_y: float) -> Rect2:
+	var s := UIScale.value
+	return Rect2(texture_x + PREVIEW_TX * s, texture_y + PREVIEW_TY * s,
+		PREVIEW_TW * s, PREVIEW_TH * s)
+
+
+func _update_preview(rect: Rect2) -> void:
+	_preview_rect = rect
+	if _preview == null:
+		return
+	var px := Vector2i(maxi(1, roundi(rect.size.x)), maxi(1, roundi(rect.size.y)))
+	if _preview.size != px:
+		_preview.size = px
+
+
+## The body and head turn toward the cursor: horizontal offset from the field's
+## centre, atan by the screen's own 40-unit reference, then the vanilla-sized
+## 20-degree body swing. The head gets its own 20 on top, so it turns twice as
+## far as the body and pitches with the vertical offset. The mouse offset is in
+## the inventory's pixels, so the reference scales with the GUI or the turn would
+## get slower at a larger scale.
+func _turn_preview(mouse: Vector2) -> void:
+	_preview_mouse = mouse
+	if _preview_model == null:
+		return
+	var offset := mouse.x - _preview_rect.get_center().x
+	var turn := atan(offset / (PREVIEW_MOUSE_REF * UIScale.value)) * PREVIEW_BODY_TURN
+	_preview_model.rotation.y = deg_to_rad(turn)
+	_apply_head_look()
+
+
+## Applied every frame, after the native body's rest write: the head's look is
+## positional, not an event, and skip_head_look's rest pose would erase it.
+func _apply_head_look() -> void:
+	if _preview_head == null:
+		return
+	var center := _preview_rect.get_center()
+	var reference := PREVIEW_MOUSE_REF * UIScale.value
+	var mouse := _preview_mouse if _preview_mouse != Vector2.INF else center
+	var yaw := atan((mouse.x - center.x) / reference) * PREVIEW_BODY_TURN
+	var pitch := atan((mouse.y - center.y) / reference) * PREVIEW_HEAD_PITCH
+	_preview_head.rotation = _preview_head_base + Vector3(deg_to_rad(pitch), deg_to_rad(yaw), 0.0)
 
 
 func _blur_begin() -> void:
@@ -333,6 +501,7 @@ func _process(delta):
 		_shards.clear()
 		_track_slots(false)
 		return
+	_apply_head_look()
 	if _track_slots(true):
 		queue_redraw()
 	# The pixels are moving for as long as they exist, so their fall alone keeps
@@ -374,6 +543,10 @@ func _draw():
 		var texture_y = UIScale.centered_origin(size.y, texture_height)
 		_update_shadow(Rect2(texture_x, texture_y, scaled_width, scaled_height))
 		draw_texture_rect(inventory_texture, Rect2(texture_x, texture_y, scaled_width, scaled_height), false)
+		var preview_rect := _preview_screen_rect(texture_x, texture_y)
+		_update_preview(preview_rect)
+		if _preview_texture != null:
+			draw_texture_rect(_preview_texture, preview_rect, false)
 		
 		# Draw all real slots (hotbar + main inventory) via shared geometry
 		for i in range(TOTAL_SLOTS):
@@ -696,6 +869,7 @@ func _gui_input(event):
 		return
 	
 	if event is InputEventMouseMotion:
+		_turn_preview(event.position)
 		var cslot = _craft_slot_at_position(event.position)
 		if cslot != _hovered_craft:
 			_hovered_craft = cslot

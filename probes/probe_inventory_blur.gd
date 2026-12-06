@@ -20,6 +20,7 @@ var _inventory: Control = null
 var _dim: ColorRect = null
 var _vignette: ColorRect = null
 var _shadow: ColorRect = null
+var _preview: SubViewport = null
 var _hotbar: Control = null
 
 
@@ -116,6 +117,16 @@ func _run() -> void:
 			and _shadow.get_index() < _inventory.get_index(),
 		"vignette %d, shadow %d, inventory %d" % [_vignette.get_index() if _vignette else -1,
 			_shadow.get_index() if _shadow else -1, _inventory.get_index()])
+	_preview = _inventory.get_node_or_null("PreviewViewport") as SubViewport
+	var preview_body: Node = _preview.get_node_or_null("PreviewPlayer") if _preview != null else null
+	var preview_camera := (_preview.get_node_or_null("PreviewCamera") as Camera3D) if _preview != null else null
+	_ok("preview: a transparent viewport, orthographic camera, frozen body",
+		_preview != null and _preview.transparent_bg
+			and preview_camera != null and preview_camera.projection == Camera3D.PROJECTION_ORTHOGONAL
+			and preview_camera.size > 1.0
+			and preview_body != null and preview_body.get_class() == "PlayerModel"
+			and bool(preview_body.get("skip_head_look"))
+			and _preview.render_target_update_mode == SubViewport.UPDATE_DISABLED)
 
 	# The world's own settings, which opening the screen must not keep: a
 	# strength and offset that are neither the screen's.
@@ -162,6 +173,47 @@ func _run() -> void:
 			and is_equal_approx(float(shadow_material.get_shader_parameter("offset_px")), 2.0 * ui_scale)
 			and (shadow_material.get_shader_parameter("viewport_size") as Vector2).is_equal_approx(_inventory.size),
 		"rect %s, scale %.1f" % [shadow_rect, ui_scale])
+	_ok("open: the player preview renders at the black field's size",
+		_preview != null and _preview.render_target_update_mode == SubViewport.UPDATE_ALWAYS
+			and _preview.size == Vector2i(roundi(33.0 * ui_scale), roundi(81.0 * ui_scale)),
+		"size %s" % [_preview.size if _preview else Vector2i.ZERO])
+	var preview_rect: Rect2 = _inventory.call("_preview_screen_rect", want_x, want_y)
+	_ok("open: the preview sits in the black field",
+		is_equal_approx(preview_rect.position.x, want_x + 40.0 * ui_scale)
+			and is_equal_approx(preview_rect.position.y, want_y + 16.0 * ui_scale)
+			and is_equal_approx(preview_rect.size.x, 33.0 * ui_scale)
+			and is_equal_approx(preview_rect.size.y, 81.0 * ui_scale),
+		"rect %s" % preview_rect)
+	var preview_model := _preview.get_node_or_null("PreviewPlayer") as Node3D
+	var preview_head: Node3D = preview_body.find_child("head", true, false) as Node3D
+	_inventory.call("_turn_preview", preview_rect.get_center() + Vector2(40.0 * ui_scale, 40.0 * ui_scale))
+	_ok("open: the body turns and the head looks at the cursor",
+		preview_model != null and preview_model.rotation.y > 0.0
+			and preview_head != null and preview_head.rotation.y > 0.0
+			and preview_head.rotation.x > 0.0,
+		"body %.1f, head %.1f yaw / %.1f pitch" % [
+			rad_to_deg(preview_model.rotation.y) if preview_model else 0.0,
+			rad_to_deg(preview_head.rotation.y) if preview_head else 0.0,
+			rad_to_deg(preview_head.rotation.x) if preview_head else 0.0])
+	_inventory.call("_turn_preview", preview_rect.get_center())
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		var img := _preview.get_texture().get_image()
+		var lit := 0
+		var highest := -1
+		var lowest := -1
+		for y in range(img.get_height()):
+			for x in range(img.get_width()):
+				if img.get_pixel(x, y).a > 0.05:
+					lit += 1
+					if highest < 0:
+						highest = y
+					lowest = y
+		_ok("open: the preview draws the body", lit > 0, "%d lit pixels" % lit)
+		var body_middle := (highest + lowest) * 0.5 if highest >= 0 else -1.0
+		_ok("open: the body is centred in the black field",
+			highest >= 0 and absf(body_middle - (img.get_height() - 1) * 0.5) <= img.get_height() * 0.08,
+			"lit rows %d..%d of %d" % [highest, lowest, img.get_height()])
 
 	_inventory.call("_close_inventory")
 	await process_frame
@@ -174,6 +226,8 @@ func _run() -> void:
 	_ok("close: the dim is down", _dim != null and not _dim.visible)
 	_ok("close: the vignette is down", _vignette != null and not _vignette.visible)
 	_ok("close: the shadow is down", _shadow != null and not _shadow.visible)
+	_ok("close: the preview stops rendering",
+		_preview != null and _preview.render_target_update_mode == SubViewport.UPDATE_DISABLED)
 
 	# A blur the player had already switched on: the screen must put it back on,
 	# not just switch it off.
@@ -221,6 +275,8 @@ func _run() -> void:
 		_vignette != null and not _vignette.visible)
 	_ok("shown without an inventory open: no shadow either",
 		_shadow != null and not _shadow.visible)
+	_ok("shown without an inventory open: the preview stays off",
+		_preview != null and _preview.render_target_update_mode == SubViewport.UPDATE_DISABLED)
 
 	# And the screen being opened while it is already visible still starts it:
 	# `show()` is a no-op there, so the toggle has to start the blur itself.

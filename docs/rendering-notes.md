@@ -1085,7 +1085,18 @@ motion or strength (the restore still runs).
     full-screen pass that takes the panel's pixel rect and draws a 34% black halo
     falling off over 10 units (biased 2 units down), so the art's hard black border
     separates from the smooth background; it is drawn above the scrim and vignette
-    and beneath the panel. It is a
+    and beneath the panel. The black field in the art holds a live `PreviewViewport`:
+    an isolated `World3D` with two directional lights, a frozen `PlayerModel` and an
+    orthographic, straight-on camera in front of it, drawn at the field's rect under
+    the slots (a child `TextureRect` would draw over a dragged stack). The framing is
+    the vanilla screen's read of the character - no perspective, the whole body fitted
+    by the field's width and drawn at about 86% of that fit, vertically centred in the
+    field so the margins above the head and under the feet match. The body
+    turns toward the cursor with the screen's own
+    atan-by-40-units, 20-degree swing; the head turns twice as far and pitches with the
+    vertical offset, re-applied every frame after the native body's rest write (which
+    would otherwise erase it). It renders only while the screen is open and its size
+    follows the GUI scale. It is a
     **dual-Kawase** blur: three 5-tap downsample passes (centre 4,
     four diagonals 1 each, over 8) at pyramid offsets x1, x2 and x4, then three 8-tap upsample
     passes (four cardinals at twice the offset, 1 each; four diagonals at the offset, 2 each; over

@@ -1063,18 +1063,55 @@ motion or strength (the restore still runs).
 
   ### Screen Blur
 
-  - **Screen Blur** (`assets/shaders/blur.gdshader`) is the registry's eleventh entry and its fourth
-    *screen* pass, and the only effect in the file built to be pressed on and off mid-play: `N`
-    toggles it (`scripts/shader_overlay_keys.gd`, the script on `HUD/ShaderOverlay`), which calls
-    the registry's own `set_enabled`, so the Shaders page's row and the saved `blur_enabled` follow
-    the key rather than a private blur state existing beside them. It is a Kawase blur - three
-    rings of four diagonal taps each, at 0.5, 1.5 and 2.5 times `blur_radius` screen pixels,
-    weighted 0.5 / 0.3 / 0.2 so the near ring carries the softness and the far one only its halo -
-    because a gaussian wide enough to read would need dozens of taps a pixel and a screen pass has
-    the frame's own budget. `blur_amount` is the strength and the default is 0.2: the frame is
-    mixed with its blurred copy, so a low setting keeps the world readable and takes the hard edge
-    off it, which is the whole of the effect at the setting it ships with. The kernel is measured
-    in screen pixels through `frame_size` for the reason Film Grain's cell is: a fraction of the
-    frame would be a different blur at every window size. Alpha is forced opaque like the other
-    screen passes. Pinned by `probes/probe_shader_overlay.gd`, which builds every pass from the
-    registry (the blur is one more rect, copy and shader) and leaves every effect off again.
+  - **Screen Blur** (`assets/shaders/blur.gdshader`, `assets/shaders/blur_downsample.gdshader`) is
+    the registry's eleventh entry and its fourth *screen* pass, and the only effect in the file
+    built to be pressed on and off mid-play: `N` toggles it (`scripts/shader_overlay_keys.gd`,     the script on `HUD/ShaderOverlay`), which calls the registry's own `set_enabled`, so the Shaders
+    page's row and the saved `blur_enabled` follow the key rather than a private blur state
+    existing beside them. Opening the inventory turns the same entry on at Strength 0.6 and Offset
+    1.4 and puts back the state it found when the screen closes. It starts only while the screen
+    is actually open - a plain HUD show from the title menu must not blur the world - and any hide
+    ends it, including one that does not go through the toggle (the title menu, the chat tools),
+    because the screen it was opened for is gone. While it is up, `blur_chain.gd`
+    (`set_under_hud`) drops the six blur passes and their copies to the world pass's own
+    depth, so the copies capture the world without the HUD art and the inventory, hotbar
+    and every other panel stay crisp over it; closing puts them back on their layer. A
+    35% black scrim (`InventoryDim`, a HUD sibling inserted immediately before the
+    inventory) goes up with the screen, so the hotbar, the bars and the blurred world
+    darken under it while the panel keeps its own colour. Over that scrim, 
+    `InventoryVignette` (`assets/shaders/inventory_vignette.gdshader`) starts the fade
+    at 62% of the half-extent and reaches a low 30% black at the edge - a radial alpha
+    falloff on a plain `ColorRect`, so it needs no screen texture or `BackBufferCopy`.
+    Behind the panel itself, `InventoryShadow` (`inventory_shadow.gdshader`) is a
+    full-screen pass that takes the panel's pixel rect and draws a 34% black halo
+    falling off over 10 units (biased 2 units down), so the art's hard black border
+    separates from the smooth background; it is drawn above the scrim and vignette
+    and beneath the panel. It is a
+    **dual-Kawase** blur: three 5-tap downsample passes (centre 4,
+    four diagonals 1 each, over 8) at pyramid offsets x1, x2 and x4, then three 8-tap upsample
+    passes (four cardinals at twice the offset, 1 each; four diagonals at the offset, 2 each; over
+    12) at x4, x2 and x1. That pair is the modern engine staple because a standard single-pass
+    Kawase ring leaves a slight cross-hatch on a voxel edge at low tap counts, while the pyramid's
+    kernels come out gaussian-smooth for the same handful of taps. `blur_radius` is the reference
+    offset (default 1.8 px) and the taps sit at half a screen pixel times it, level by level.
+
+    The registry's entry is the chain's last upsample; the five passes in front of it are added by
+    `scripts/blur_chain.gd`, a child node the overlay's script installs once the native `_ready`
+    has built the stack. The registry is still one row and one switch, which is the whole point:
+    one switch whose effect needs six rects is still one effect, and the menu, the saved state and
+    the N key never learn there are six. The chain is full-frame rather than half-resolution: a
+    CanvasItem screen texture is the only copy of the frame a pass can read, and it cannot be
+    sampled into a half-resolution target, so the half-resolution pyramid's reach is carried in
+    the offsets rather than in the render targets. Each pass owns the same rect + copy pair the
+    native screen passes use, inserted immediately before the registry's pass in draw order, so
+    every pass sees the frame as drawn up to where it sits.
+
+    The chain is a pure blur: every pass writes its kernel in full rather than mixing a little of
+    it into a sharper frame. Mixing at every pass would leave each earlier, narrower level visible
+    under the wider ones - faint echoes of the x1, x2 and x4 outlines around a high-contrast voxel
+    edge - because the frame each pass blends into still holds the sharp picture the last one did
+    not remove. `blur_amount` is therefore the reach: 0 leaves the frame untouched (every tap
+    lands on its own texel), 0.2 is half the reference offset, and 1 is two and a half times it. The default keeps the world readable, which is the whole of the effect at the
+    setting it ships with. Alpha is forced opaque like the other screen passes.
+    Pinned by `probes/probe_blur.gd`, which builds the scene's scripted overlay over a hard edge
+    and checks the chain's order, copies, kernels, strength and rendered pixels;
+    `probes/probe_shader_overlay.gd` still pins the registry's own pass and every other effect.

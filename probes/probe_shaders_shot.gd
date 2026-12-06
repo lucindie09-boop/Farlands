@@ -130,9 +130,16 @@ func check_registry() -> void:
 	if cameras.size() > 1:
 		_fail("%d camera effect(s); the driver knows camera_jitter only" % cameras.size())
 
+	# The blur's chain adds five passes of its own around the registry's entry
+	# (scripts/shader_overlay_keys.gd), so the rects are matched to the registry
+	# by name: this check is about the registry's passes, and the chain's are the
+	# probe_blur.gd subject. Insertion keeps the registry's order.
+	var pass_ids := {}
+	for definition in passes:
+		pass_ids[String(definition["id"])] = true
 	var layers: Array = []
 	for child in overlay.get_children():
-		if child is ColorRect:
+		if child is ColorRect and pass_ids.has(String(child.name)):
 			layers.append(child)
 	if layers.size() != passes.size():
 		_fail("%d layer(s) for %d pass effect(s)" % [layers.size(), passes.size()])

@@ -22,6 +22,7 @@ documents are the map; the substance of a system is here.
 | How do I contribute without breaking the gates? | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | Why is the tree split the way it is? | [file_size_plan.md](file_size_plan.md) |
 | How should the main menu look, and what is the evidence for it? | [main-menu.md](main-menu.md) |
+| How should the settings screen be organised, and what is the evidence? | [settings-menu.md](settings-menu.md) |
 
 ## By system
 

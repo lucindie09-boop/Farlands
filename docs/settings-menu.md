@@ -342,6 +342,39 @@ and a focus state carried by a bar or a fill and not only a hue
   limit, and XAG 113 asks for a highly visible one; with a rail and a pane the rule is
   that focus is always in exactly one place and the other is visibly not focused.
 
+## The section plate
+
+Every section of a scrolling page stands on a soft black plate: the inventory
+screen's own drop shadow (`assets/shaders/section_shadow.gdshader`), at the same
+alpha (0.3375), the same 10-unit falloff and the same 2-unit drop as
+`assets/shaders/inventory_shadow.gdshader`. The inventory's shadow is a halo outside
+an opaque panel; here there is no panel, so the shadow's interior is the plate the
+rows stand on, and it is what separates a section from the world behind it. Measured
+on the page at GUI scale 2: 20 px of falloff, a 4 px drop, and a plate exactly the
+section's own union — the heading row and the grids under it. It has one number the
+inventory's shadow does not: a 6-unit corner radius, so the plate and its halo follow
+a rounded outline instead of a squared one. The shader's distance is the rounded
+box's, and with the radius at 0 it is exactly the square one the inventory measures.
+
+Three of the consequences are geometry rather than taste:
+
+- The plate is a child of the content box and is drawn before the scroll, so the
+  rows are always over it; the box clips it, so a section scrolled out of the window
+  cannot paint over the title.
+- The box is wider than its rows by the halo on each side, and the scroll is inset
+  by the same amount, because a halo cut off at the box's edge is a hard seam rather
+  than a soft one.
+- Sections are `UNIT_SECTION_GAP` (24 units) apart. A plate's falloff reaches 10
+  units down and the next one's 10 up, plus the 2-unit drop, so 24 units leaves 2
+  units of clear air and no two plates meet. At the 4-unit gap the page had before,
+  the two halos overlapped and the seam between two sections was darkened twice.
+
+`probes/probe_settings_shadow.gd` pins it headlessly: one plate per area, each drawn
+before its rows, each exactly its section's rect, each inside the box's width, and no
+two of them meeting (it prints the air between two plates). It also scrolls the page
+300 units and checks the plate moved with the section. What a probe cannot see is
+whether the plate reads well over the world; that is the rendered frame.
+
 ## How to test it
 
 The methods are the studies', reduced to what we can run:
@@ -406,13 +439,25 @@ nothing here rests on it.
 
 ## Seeing it in the game
 
-The shape above is a preview rather than the menu: `FARLANDS_SETTINGS_RAIL=1`
-(or `-- --settings-rail` on the launch's command line) makes Escape open the six
-areas as a rail with the pressed area's rows in the pane beside it, and with it
-unset the page is exactly today's. Every row, reset and
-code is the page's own, so the preview shows the navigation this page is about and
-nothing else — the rail's breadth, the rail width its longest name needs, the focus
-on arrival, and the pane's scrolling. `probes/probe_settings_rail.gd` builds it
-headlessly and checks that one area is shown at a time and that a rail row moves
-the pane, but whether a pane *fits one screen* is a measurement at GUI scale 4 and
-no probe can read that for you.
+The card shape is a preview rather than the menu: `FARLANDS_SETTINGS_RAIL=1`
+(or `-- --settings-cards` on the launch's command line; the rail preview's own
+`-- --settings-rail` still opens it) makes Escape build the six areas as one
+bordered card each — the area's name, one line saying what it holds, and a single
+column of rows — and with it unset the page is exactly today's. Every row, reset
+and code is the page's own, so what the preview shows is the shape: the cards, the
+line under each name, and the row whose label and control have separate columns.
+
+That last one is why the row changed at all. On today's page a slider's label is a
+label centred on the track, so the thumb is drawn through the value —
+"Outline Pulse Min: 0.75" with the handle sitting between the value's own digits.
+The card row puts the name in its own column and the value in a column past the
+track's right end, so the thumb travels a track with no text on it.
+
+`probes/probe_settings_cards.gd` builds it headlessly and checks six cards each
+with a name and a description, that no row's label overlaps its control, and that
+a slider's value column starts past its track's end; its `-- --off` arm is the
+control, rebuilding the shipped page and checking it is unchanged (six headings,
+no cards, sliders unsplit). Whether a card *fits one screen* remains a
+measurement at GUI scale 4, which no probe can read for you. The card page's box
+computes narrower than today's two-column one (one 300-unit row against two
+172-unit columns), so the 4x fit gets easier, not harder.

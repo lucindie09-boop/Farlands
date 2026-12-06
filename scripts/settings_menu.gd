@@ -11,8 +11,10 @@ const SLIDER_TRACK_TEX: Texture2D = preload("res://assets/textures/gui/slider_bu
 const UIArt := preload("res://scripts/ui_art.gd")
 const SLIDER_THUMB_TEX: Texture2D = preload("res://assets/textures/gui/slider.png")
 const SETTINGS_PATH := "user://settings.cfg"
-# The rail preview's switch: unset (the default) builds today's page exactly.
-const RAIL_ENV := "FARLANDS_SETTINGS_RAIL"
+# The preview page's switch: unset (the default) builds today's page exactly.
+# The variable keeps the rail preview's name so the command that already opened
+# that preview still opens one; the page it opens is the card page now.
+const PREVIEW_ENV := "FARLANDS_SETTINGS_RAIL"
 # The day-horizon variants saved for later; the default is #2652a6. The tooltip
 # on the Day Horizon picker lists the variants, so the hex
 # values stay with the control that uses them, and a saved settings.cfg still
@@ -43,12 +45,40 @@ const UNIT_MARGIN := 8.0          # around the content box and inside the bars
 const UNIT_BAR_H := 20.0          # the title bar and the action bar
 const UNIT_BOX_PAD := 4.0         # inside the content box's border
 const UNIT_SCROLLBAR_W := 6.0
+# A card row: the name in its own column on the left, the control on the right,
+# and a slider's value past the track's right end rather than on top of it.
+const UNIT_CARD_LABEL_W := 120.0  # the card row's label column: the longest name it holds
+const UNIT_CARD_VALUE_W := 48.0   # a slider's value, beside the track
+const UNIT_CARD_BORDER := 1.0     # a card's outline, in units, before the GUI scale
+
+# The soft plate behind every section, on the inventory screen's own three
+# numbers (scripts/inventory.gd): the same alpha, the same 10-unit falloff and the
+# same 2-unit drop. A section has no opaque panel of its own, so the plate's
+# interior is what separates it from the world - see section_shadow.gdshader.
+const SECTION_SHADOW_SHADER: Shader = preload("res://assets/shaders/section_shadow.gdshader")
+const UNIT_SECTION_SHADOW_BLUR := 10.0
+const UNIT_SECTION_SHADOW_OFFSET := 2.0
+# The plate's own corner, which the inventory's square shadow does not have: the
+# halo follows a rounded outline instead of a squared one. In units, so it grows
+# with the GUI scale; the shader takes it out of both half extents, so it is also
+# the radius the fade is measured around at the corner.
+const UNIT_SECTION_SHADOW_CORNER := 6.0
+const SECTION_SHADOW_ALPHA := 0.3375
+# The air between two sections' plates. One plate's halo reaches 10 units down and
+# the next one's 10 up, plus the 2-unit drop, so 24 is 2 units of clear air between
+# them: with less, the two halos overlap and the seam between the sections is
+# darkened twice.
+const UNIT_SECTION_GAP := 24.0
 
 # The reference screen's colours: a slightly lighter box between the bars, and
 # headings in the teal it labels its sections with. The dark bars themselves are
 # gone â€” the title and footer actions stand directly on the dimmed world.
 const BOX_COLOR := Color(0.05, 0.06, 0.08, 0.75)
 const BOX_BORDER_COLOR := Color(0.32, 0.35, 0.4, 0.9)
+# A card on the preview page is the box's colour with the box's outline: the
+# settings page itself stays transparent, so the cards are what makes a surface.
+const CARD_COLOR := Color(0.05, 0.06, 0.08, 0.85)
+const CARD_DESC_COLOR := Color(0.62, 0.66, 0.72)
 const HEADING_COLOR := Color(0.38, 0.85, 0.78)
 # A category heading is one step brighter than a group heading: the merged
 # settings page uses it for each settings area, exactly like the reference's
@@ -96,9 +126,6 @@ const CONTROL_BINDINGS := [
 
 var is_open = false
 var _current_page: String = "pause"
-# The rail preview's area, remembered across opens: the second visit should be
-# one press shorter than the first (docs/settings-menu.md, Apple's guidance).
-var _rail_area := "General"
 
 var _bg: ColorRect
 var _pages: Dictionary = {}
@@ -600,46 +627,56 @@ func _build_pause_page() -> Control:
 	return page
 
 # The six areas of the settings page, in the page's order, each as the one
-# category section the merged page builds for it. The rail preview is the same
-# six areas, so both shapes take them from here.
+# category section the merged page builds for it, with the line the card page
+# shows under its name. Both shapes take the areas from here, so a card and the
+# page's own category heading cannot disagree about what an area holds.
 func _settings_areas() -> Array:
 	var sections: Array = []
-	sections.append_array(_category("General", _build_general_sections()))
-	sections.append_array(_category("Block Outline", _build_block_outline_sections()))
-	sections.append_array(_category("Crosshair", _build_crosshair_sections()))
-	sections.append_array(_category("Sky", _build_sky_sections()))
-	sections.append_array(_category("Advanced Rendering", _build_lighting_sections()))
-	sections.append_array(_category("Render", _build_render_sections()))
+	sections.append_array(_category("General", _build_general_sections(),
+		"Interface scale and performance."))
+	sections.append_array(_category("Block Outline", _build_block_outline_sections(),
+		"The box drawn on the block you aim at."))
+	sections.append_array(_category("Crosshair", _build_crosshair_sections(),
+		"The screen's cross, its dot and its lines."))
+	sections.append_array(_category("Sky", _build_sky_sections(),
+		"The sky's colours, its clouds and the god rays."))
+	sections.append_array(_category("Advanced Rendering", _build_lighting_sections(),
+		"Ground light, ambient occlusion and image tone."))
+	sections.append_array(_category("Render", _build_render_sections(),
+		"Detail levels, the far field, fog and antialiasing."))
 	return sections
 
 # Escape opens straight into the settings: the general options sit on this one
 # scrolling page under their category titles. Controls and Tools each have
 # their own page, reached from their own buttons on the pause menu.
 #
-# FARLANDS_SETTINGS_RAIL=1 (or `-- --settings-rail`) opens the research page's
-# other shape instead: the
-# six areas as a rail down the left, the pressed area's rows in the pane beside
-# it, which is docs/settings-menu.md's "A shape for ours" made something to
-# look at. Every row, reset and code is this page's own, so what can be judged
-# is the navigation; unset, and this page is exactly as it was.
+# FARLANDS_SETTINGS_RAIL=1 (or `-- --settings-cards`, or the rail preview's own
+# `-- --settings-rail`) opens the card page instead: one bordered card per area,
+# its name with a line saying what it holds, and a single column of rows whose
+# label and value stand apart from the control. That row shape is the one
+# docs/settings-menu.md's evidence asks for -- the label on the track put a
+# slider's thumb through its own value. Every row, reset and code is this page's
+# own, so what can be judged is the shape; unset, and this page is exactly as it
+# was.
 func _build_settings_page() -> Control:
-	if _rail_preview():
-		return _build_rail_settings_page()
+	if _preview_page():
+		return _build_card_settings_page()
 	return _build_scrolling_page("Settings", _settings_areas(),
 		[["Back", func(): _show_page("pause")], ["Done", _close]], UNIT_OPTION_W,
 		2, Color(0, 0, 0, 0))
 
-# Either the environment's switch or a launch argument (`-- --settings-rail`,
-# which is what a run from the editor can pass without a shell).
-func _rail_preview() -> bool:
-	return OS.get_environment(RAIL_ENV) == "1" \
-		or OS.get_cmdline_user_args().has("--settings-rail")
+# Either the environment's switch or a launch argument (an argument is what a
+# run from the editor can pass without a shell).
+func _preview_page() -> bool:
+	var args := OS.get_cmdline_user_args()
+	return OS.get_environment(PREVIEW_ENV) == "1" \
+		or args.has("--settings-cards") or args.has("--settings-rail")
 
-# The rail page: the same six areas, handed to the rolling page as its panes.
-func _build_rail_settings_page() -> Control:
+# The card page: the same six areas, one card each, one column of rows.
+func _build_card_settings_page() -> Control:
 	return _build_scrolling_page("Settings", _settings_areas(),
 		[["Back", func(): _show_page("pause")], ["Done", _close]], UNIT_OPTION_W,
-		2, Color(0, 0, 0, 0), true)
+		1, Color(0, 0, 0, 0), true)
 
 # Tools is its own page on the pause menu: the two editors and the texture lab are
 # not settings, so they are not on the settings list.
@@ -884,14 +921,16 @@ func _build_shader_param_rows(definition: Dictionary, syncs: Array) -> Array:
 # section whose third element is a Dictionary instead of "category" carries that
 # area's export/import codec: it contributes no rows of its own, it only hands
 # the codec to the heading's icons.
-func _category(title: String, grouped: Array) -> Array:
+func _category(title: String, grouped: Array, blurb := "") -> Array:
 	var rows: Array = []
 	var codec := {}
 	for section in grouped:
 		if section.size() > 2 and section[2] is Dictionary:
 			codec = section[2]
 		rows.append_array(section[1])
-	return [[title, rows, "category", codec]]
+	# The fifth element is the line the card page prints under the area's name: a
+	# section that does not carry one simply has no card under its heading.
+	return [[title, rows, "category", codec, blurb]]
 
 # Zip two row lists into one grid's worth of rows so the first list reads as
 # the left column and the second as the right: the grid fills row-major, so
@@ -3394,7 +3433,7 @@ func _flat_style(color: Color) -> StyleBoxFlat:
 # -----------------------------------------------------------------------------
 func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 		option_w := UNIT_OPTION_W, columns := 2, content_bg := BOX_COLOR,
-		rail := false) -> Control:
+		cards := false) -> Control:
 	var u := _ui_scale()
 	var page := Control.new()
 	page.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -3410,22 +3449,23 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 	var row_gap := UNIT_ROW_GAP if resettable else 0.0
 	var cell_w := option_w + row_gap + reset_w
 	var grid_w := cell_w * float(columns) + UNIT_COL_GAP * float(columns - 1)
-	var rail_w := 0.0
-	var rail_gap := 0.0
-	if rail:
-		# As wide as its own longest name needs, measured in the font it is drawn
-		# in: a rail guessed at from "Crosshair" clips "Advanced Rendering".
-		rail_w = UNIT_OPTION_W
-		for section in sections:
-			if String(section[0]) == "":
-				continue
-			var name_w: float = MUNRO_FONT.get_string_size(String(section[0]),
-				HORIZONTAL_ALIGNMENT_LEFT, -1, int(UNIT_FONT * u)).x / u
-			rail_w = maxf(rail_w, name_w + UNIT_COL_GAP * 2.0)
-		rail_gap = UNIT_COL_GAP
+	if cards:
+		# A card is one column: the name, its control and that control's reset
+		# across the card's width, in that order, so its width is made of those
+		# three and the two gaps between them.
+		columns = 1
+		cell_w = UNIT_CARD_LABEL_W + UNIT_COL_GAP + option_w + row_gap + reset_w
+		grid_w = cell_w
 	var box_w := grid_w + UNIT_BOX_PAD * 2.0 + UNIT_SCROLLBAR_W + UNIT_BOX_PAD
-	if rail:
-		box_w += rail_w + rail_gap
+	if cards:
+		# Each card's own outline and padding sit inside the scroll as well, or a
+		# card is wider than the column it is drawn in.
+		box_w += (UNIT_BOX_PAD + UNIT_CARD_BORDER) * 2.0
+	# Every section's shadow reaches UNIT_SECTION_SHADOW_BLUR past that section's
+	# own edge, and a halo cut off at the box's edge stops being soft: the box is
+	# that much wider than its rows on each side, and the scroll inside it is inset
+	# by the same amount so the halo has somewhere to fade.
+	box_w += UNIT_SECTION_SHADOW_BLUR * 2.0 + UNIT_BOX_PAD + UNIT_SCROLLBAR_W
 	var bar_h := UNIT_BAR_H * u
 	var footer_h := (UNIT_BUTTON_H + UNIT_MARGIN * 2.0) * u
 
@@ -3480,37 +3520,20 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 	box.offset_top = bar_h + UNIT_MARGIN * u
 	box.offset_bottom = -(footer_h + UNIT_MARGIN * u)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The section shadows are children of this box, and a section scrolled or
+	# faded out at the page's edge must not paint over the title above it.
+	box.clip_contents = true
 	page.add_child(box)
 
+	var shadow_pad := (UNIT_BOX_PAD + UNIT_SECTION_SHADOW_BLUR) * u
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	# The rail preview puts the rail down the left of the content box and the one
-	# area's rows in the pane beside it, scrolled exactly like this page.
-	var rail_column: VBoxContainer = null
-	if rail:
-		var row := HBoxContainer.new()
-		row.set_anchors_preset(Control.PRESET_FULL_RECT)
-		row.offset_left = UNIT_BOX_PAD * u
-		row.offset_right = -UNIT_BOX_PAD * u
-		row.offset_top = UNIT_BOX_PAD * u
-		row.offset_bottom = -UNIT_BOX_PAD * u
-		row.add_theme_constant_override("separation", int(rail_gap * u))
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		box.add_child(row)
-		rail_column = VBoxContainer.new()
-		rail_column.custom_minimum_size = Vector2(rail_w * u, 0.0)
-		rail_column.add_theme_constant_override("separation", int(UNIT_GAP * u))
-		rail_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(rail_column)
-		scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(scroll)
-	else:
-		scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-		scroll.offset_left = UNIT_BOX_PAD * u
-		scroll.offset_right = -(UNIT_BOX_PAD + UNIT_SCROLLBAR_W) * u
-		scroll.offset_top = UNIT_BOX_PAD * u
-		scroll.offset_bottom = -UNIT_BOX_PAD * u
-		box.add_child(scroll)
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = (UNIT_BOX_PAD + UNIT_SECTION_SHADOW_BLUR) * u
+	scroll.offset_right = -(UNIT_BOX_PAD + UNIT_SCROLLBAR_W + UNIT_SECTION_SHADOW_BLUR) * u
+	scroll.offset_top = shadow_pad
+	scroll.offset_bottom = -shadow_pad
+	box.add_child(scroll)
 
 	var bar := scroll.get_v_scroll_bar()
 	bar.custom_minimum_size = Vector2(UNIT_SCROLLBAR_W * u, 0.0)
@@ -3524,15 +3547,21 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 	body.add_theme_constant_override("separation", int(UNIT_GAP * u))
 	scroll.add_child(body)
 
-	# An area's rows are a pane of their own, so the rail can show one area and
-	# hide the rest; with no rail every pane is shown, which is the one page the
-	# settings, controls, tools and shaders pages have always been.
-	var panes: Dictionary = {}
+	# A card is one area's home on the card page: its heading, the line under it
+	# and its rows, inside a border. A section that states no heading of its own (a
+	# hint row, a codec) belongs to the card before it. With no cards the page is
+	# the one flat list it has always been.
+	var card_inner: VBoxContainer = null
+	# One entry per section: the nodes that section put at the page's top level,
+	# which is the rectangle its shadow follows (see _build_section_shadows).
+	var shadow_spans: Array = []
 	for section in sections:
-		var pane := VBoxContainer.new()
-		pane.add_theme_constant_override("separation", int(UNIT_GAP * u))
-		pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pane.set_meta("rail_pane", true)
+		# The air above every section but the first: one plate's halo reaches down
+		# into it and the next one's reaches up, and the gap is what keeps the two
+		# from meeting. A section that brings no rows has nothing to separate.
+		if not shadow_spans.is_empty() and not (section[1] as Array).is_empty():
+			body.add_child(_make_section_gap(u))
+		var body_start := body.get_child_count()
 		# A section may mark itself a category ("category" as a third element):
 		# the merged settings page uses one per settings area, so the areas break
 		# the list apart instead of reading as one more group heading.
@@ -3541,56 +3570,19 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 		# the two callables that produce and consume its code, plus the hint line
 		# they report into. See _category().
 		var codec: Dictionary = section[3] if section.size() > 3 else {}
-		if String(section[0]) != "":
-			# The heading is a row so each area's export/import/reset can sit beside
-			# its title. Export and import run the area's own codec (below); reset
-			# replays each row's own reset callable, so it already works. A 24-unit
-			# row with 8-unit centred text puts 8 units of air above the title, and
-			# with the 4-unit VBox gap that reads as a clear section break.
-			var heading_row := HBoxContainer.new()
-			heading_row.custom_minimum_size = Vector2(grid_w * u, UNIT_HEADING_H * u)
-			heading_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			heading_row.add_theme_constant_override("separation", int(UNIT_ROW_GAP * u))
-			heading_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-			var heading := Label.new()
-			heading.text = String(section[0])
-			heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-			heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			heading.add_theme_font_override("font", MUNRO_FONT)
-			heading.add_theme_font_size_override("font_size", int(UNIT_FONT * u))
-			heading.add_theme_color_override("font_color", CATEGORY_COLOR if category else HEADING_COLOR)
-			heading.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			heading.set_meta("is_heading", true)
-			heading_row.add_child(heading)
-
-			if category:
-				# The Sky category has no code of its own: its rows travel in the
-				# Advanced Rendering FAR code, so only its reset icon is shown.
-				if codec.has("export") and codec.has("import"):
-					var export_btn := _make_icon_button(EXPORT_TEX, UNIT_HEADING_ICON_W)
-					export_btn.tooltip_text = "Export this section"
-					export_btn.pressed.connect(func(): _export_section_code(codec))
-					heading_row.add_child(export_btn)
-					var import_btn := _make_icon_button(IMPORT_TEX, UNIT_HEADING_ICON_W)
-					import_btn.tooltip_text = "Import this section"
-					import_btn.pressed.connect(func(): _import_section_code(codec))
-					heading_row.add_child(import_btn)
-				var reset_all_btn := _make_icon_button(UNDO_TEX, UNIT_HEADING_ICON_W)
-				reset_all_btn.tooltip_text = "Reset this section"
-				var section_resets: Array = []
-				for row in section[1]:
-					if row.size() > 2 and row[2] != null:
-						section_resets.append(row[2])
-				if not section_resets.is_empty():
-					reset_all_btn.pressed.connect(func():
-						for r in section_resets:
-							r.call())
-				heading_row.add_child(reset_all_btn)
-			pane.add_child(heading_row)
-
 		var rows: Array = section[1]
+		var host: VBoxContainer = body
+		if cards:
+			if String(section[0]) != "":
+				card_inner = _make_area_card(body, section, category, codec, grid_w, u)
+				host = card_inner
+			elif card_inner != null:
+				host = card_inner
+			elif rows.is_empty():
+				continue
+		elif String(section[0]) != "":
+			host.add_child(_make_heading_row(section, category, codec, grid_w, u))
+
 		var grid := GridContainer.new()
 		grid.columns = columns
 		grid.add_theme_constant_override("h_separation", int(UNIT_COL_GAP * u))
@@ -3602,62 +3594,331 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 			if row.size() > 3 and String(row[3]) == "span":
 				# A spanning row is its own child, so the grid it interrupts has to
 				# be emitted first or the row would land after the options under it.
-				pane.add_child(grid)
-				grid = GridContainer.new()
-				grid.columns = columns
-				grid.add_theme_constant_override("h_separation", int(UNIT_COL_GAP * u))
-				grid.add_theme_constant_override("v_separation", int(UNIT_GAP * u))
-				grid.custom_minimum_size = Vector2(grid_w * u, 0.0)
-				grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-				cells = 0
-				pane.add_child(_make_span_row(row, grid_w, u))
+				if cards:
+					host.add_child(_make_span_row(row, grid_w, u))
+					continue
+				if cells > 0:
+					host.add_child(grid)
+					grid = GridContainer.new()
+					grid.columns = columns
+					grid.add_theme_constant_override("h_separation", int(UNIT_COL_GAP * u))
+					grid.add_theme_constant_override("v_separation", int(UNIT_GAP * u))
+					grid.custom_minimum_size = Vector2(grid_w * u, 0.0)
+					grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+					cells = 0
+				host.add_child(_make_span_row(row, grid_w, u))
 				continue
-			grid.add_child(_make_row_cell(row, cell_w, reset_w, row_gap, option_w, u))
-			cells += 1
-		if cells > 0:
-			pane.add_child(grid)
-		body.add_child(pane)
-		panes[String(section[0])] = pane
+			if cards:
+				# One row per line, its name and its control at the two ends.
+				host.add_child(_make_card_row(row, option_w, reset_w, row_gap, u))
+			else:
+				grid.add_child(_make_row_cell(row, cell_w, reset_w, row_gap, option_w, u))
+				cells += 1
+		if not cards and cells > 0:
+			host.add_child(grid)
 
-	if rail_column != null:
-		_fill_rail(rail_column, scroll, panes, rail_w)
+		# What this section left at the page's top level is its own rectangle: a
+		# heading row and the grids under it, or the one card a card page built for
+		# it. A section that only added rows to the card above it leaves nothing
+		# here, and that card's shadow already covers its rows.
+		var span: Array = []
+		for i in range(body_start, body.get_child_count()):
+			span.append(body.get_child(i))
+		if not span.is_empty():
+			shadow_spans.append(span)
+
+	if not shadow_spans.is_empty():
+		_build_section_shadows(box, scroll, body, shadow_spans, u)
 
 	return page
 
-# One rail row per area down the pane's left, and the remembered area shown on
-# arrival with the focus on its rail row: a pad player lands on the rail, and the
-# memory is what makes the second visit one press shorter than the first
-# (docs/settings-menu.md, "A shape for ours").
-func _fill_rail(rail_column: VBoxContainer, scroll: ScrollContainer,
-		panes: Dictionary, rail_w: float) -> void:
-	var buttons: Dictionary = {}
-	for area_name in panes:
-		var btn := _make_widget_button(String(area_name), rail_w)
-		btn.set_meta("rail_area", true)
-		btn.set_meta("rail_area_name", String(area_name))
-		btn.pressed.connect(func(): _show_rail_area(buttons, panes, scroll, String(area_name)))
-		rail_column.add_child(btn)
-		buttons[String(area_name)] = btn
-	if not panes.has(_rail_area) and not panes.is_empty():
-		_rail_area = String(panes.keys()[0])
-	_show_rail_area(buttons, panes, scroll, _rail_area)
 
-# Show one area's pane and hide the others, and put the scroll back at the top:
-# one area's position is not another's. The focus follows the rail row, so it is
-# always visible somewhere on the rail (XAG 113).
-func _show_rail_area(buttons: Dictionary, panes: Dictionary,
-		scroll: ScrollContainer, area_name: String) -> void:
-	if not panes.has(area_name):
+# The space between two sections' plates, added to the page before the section it
+# belongs to and to no section's span: the VBox already puts UNIT_GAP between its
+# children, so this node carries the rest of the gap.
+func _make_section_gap(u: float) -> Control:
+	var gap := Control.new()
+	gap.name = "SectionGap"
+	gap.custom_minimum_size = Vector2(0.0, (UNIT_SECTION_GAP - UNIT_GAP) * u)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gap.set_meta("section_gap", true)
+	return gap
+
+
+# A soft plate behind each section: the inventory screen's drop shadow moved from
+# behind an opaque panel to behind a block of rows. One ColorRect per section
+# rather than one pass over the screen, because the shader measures the section in
+# its own pixels: the node is placed at the section's rect grown by the halo, and
+# the section inside it arrives as a `panel_rect` uniform. The nodes are added to
+# the content box before the scroll, so every row draws over them, and the box
+# clips them.
+#
+# The rects have to be put back after anything that moves a section - a scroll, a
+# re-sort, a resize - so those signals are the whole update path. They are
+# coalesced into one deferred call, because a sort emits once per row and a page is
+# built row by row.
+func _build_section_shadows(box: Panel, scroll: ScrollContainer, body: VBoxContainer,
+		spans: Array, u: float) -> void:
+	var entries: Array = []
+	for span in spans:
+		var shadow := ColorRect.new()
+		shadow.name = "SectionShadow"
+		shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		shadow.visible = false
+		var shadow_material := ShaderMaterial.new()
+		shadow_material.shader = SECTION_SHADOW_SHADER
+		shadow_material.set_shader_parameter("shadow_alpha", SECTION_SHADOW_ALPHA)
+		shadow_material.set_shader_parameter("blur_px", UNIT_SECTION_SHADOW_BLUR * u)
+		shadow_material.set_shader_parameter("offset_px", UNIT_SECTION_SHADOW_OFFSET * u)
+		shadow_material.set_shader_parameter("corner_px", UNIT_SECTION_SHADOW_CORNER * u)
+		shadow.material = shadow_material
+		shadow.set_meta("section_shadow", true)
+		box.add_child(shadow)
+		# The scroll is already in the box, so a shadow appended now would paint
+		# over the rows it is meant to sit behind; moving it in front of the scroll
+		# keeps the page's own order too, one plate per section, top to bottom.
+		box.move_child(shadow, entries.size())
+		entries.append({"shadow": shadow, "nodes": span})
+	var pending := [false]
+	var refresh := func() -> void:
+		if pending[0]:
+			return
+		pending[0] = true
+		call_deferred("_place_section_shadows", entries, box, pending, u)
+	body.sort_children.connect(refresh)
+	box.resized.connect(refresh)
+	scroll.get_v_scroll_bar().value_changed.connect(func(_value: float): refresh.call())
+	refresh.call()
+
+
+# Put every section's plate where that section is now, in the content box's own
+# pixels. A section is the union of the nodes its span holds: a heading and its
+# grids, or a card page's one card. The plate reaches `blur` past the section on the
+# left, right and top, and `blur + offset` below, so the drop shadow's own offset
+# is not what cuts it.
+func _place_section_shadows(entries: Array, box: Panel, pending: Array, u: float) -> void:
+	pending[0] = false
+	if not is_instance_valid(box):
 		return
-	for k in panes:
-		var pane: Control = panes[k]
-		if is_instance_valid(pane):
-			pane.visible = String(k) == area_name
-	_rail_area = area_name
-	scroll.set_deferred("scroll_vertical", 0)
-	var btn: Variant = buttons.get(area_name, null)
-	if btn != null and is_instance_valid(btn):
-		(btn as Control).call_deferred("grab_focus")
+	var origin := box.get_global_rect().position
+	var blur := UNIT_SECTION_SHADOW_BLUR * u
+	var offset := UNIT_SECTION_SHADOW_OFFSET * u
+	for entry in entries:
+		var rect := Rect2()
+		var first := true
+		for node in entry["nodes"]:
+			var control := node as Control
+			if control == null or not control.visible:
+				continue
+			var node_rect := control.get_global_rect()
+			if node_rect.size.x <= 0.0 or node_rect.size.y <= 0.0:
+				continue
+			rect = node_rect if first else rect.merge(node_rect)
+			first = false
+		var shadow: ColorRect = entry["shadow"]
+		if not is_instance_valid(shadow):
+			continue
+		if first:
+			shadow.visible = false
+			continue
+		shadow.position = rect.position - origin - Vector2(blur, blur)
+		shadow.size = Vector2(rect.size.x + blur * 2.0, rect.size.y + blur * 2.0 + offset)
+		var shadow_material := shadow.material as ShaderMaterial
+		shadow_material.set_shader_parameter("rect_size", shadow.size)
+		shadow_material.set_shader_parameter("panel_rect",
+			Vector4(blur, blur, rect.size.x, rect.size.y))
+		shadow.visible = true
+
+# An area's heading and the icons that act on the whole of it. The same row is
+# the flat page's category heading and a card's title: the flat page centres it
+# under the column, a card draws it across its own width with the name taking the
+# room and the icons against the right edge.
+#
+# The heading is a row rather than a label so each area's export/import/reset can
+# sit beside its title. Export and import run the area's own codec; reset replays
+# each row's own reset callable, so it already works. A 24-unit row with 8-unit
+# centred text puts 8 units of air above the title, and with the 4-unit VBox gap
+# that reads as a clear section break.
+func _make_heading_row(section: Array, category: bool, codec: Dictionary,
+		grid_w: float, u: float, across := false) -> HBoxContainer:
+	var heading_row := HBoxContainer.new()
+	heading_row.custom_minimum_size = Vector2(grid_w * u, UNIT_HEADING_H * u)
+	heading_row.size_flags_horizontal = \
+		Control.SIZE_FILL if across else Control.SIZE_SHRINK_CENTER
+	heading_row.add_theme_constant_override("separation", int(UNIT_ROW_GAP * u))
+	heading_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var heading := Label.new()
+	heading.text = String(section[0])
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	heading.add_theme_font_override("font", MUNRO_FONT)
+	heading.add_theme_font_size_override("font_size", int(UNIT_FONT * u))
+	heading.add_theme_color_override("font_color", CATEGORY_COLOR if category else HEADING_COLOR)
+	heading.size_flags_horizontal = \
+		Control.SIZE_EXPAND_FILL if across else Control.SIZE_SHRINK_BEGIN
+	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	heading.set_meta("is_heading", true)
+	heading_row.add_child(heading)
+
+	if category:
+		# The Sky category has no code of its own: its rows travel in the
+		# Advanced Rendering FAR code, so only its reset icon is shown.
+		if codec.has("export") and codec.has("import"):
+			var export_btn := _make_icon_button(EXPORT_TEX, UNIT_HEADING_ICON_W)
+			export_btn.tooltip_text = "Export this section"
+			export_btn.pressed.connect(func(): _export_section_code(codec))
+			heading_row.add_child(export_btn)
+			var import_btn := _make_icon_button(IMPORT_TEX, UNIT_HEADING_ICON_W)
+			import_btn.tooltip_text = "Import this section"
+			import_btn.pressed.connect(func(): _import_section_code(codec))
+			heading_row.add_child(import_btn)
+		var reset_all_btn := _make_icon_button(UNDO_TEX, UNIT_HEADING_ICON_W)
+		reset_all_btn.tooltip_text = "Reset this section"
+		var section_resets: Array = []
+		for row in section[1]:
+			if row.size() > 2 and row[2] != null:
+				section_resets.append(row[2])
+		if not section_resets.is_empty():
+			reset_all_btn.pressed.connect(func():
+				for r in section_resets:
+					r.call())
+		heading_row.add_child(reset_all_btn)
+	return heading_row
+
+# One area on the card page: a bordered panel holding its heading row, the line
+# saying what it holds, and its rows in one column. It returns the VBox the rows
+# go into and adds the card to the page itself, so the page's section loop fills a
+# card and a flat column the same way.
+func _make_area_card(body: VBoxContainer, section: Array, category: bool,
+		codec: Dictionary, grid_w: float, u: float) -> VBoxContainer:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _card_style(u))
+	card.size_flags_horizontal = Control.SIZE_FILL
+	card.set_meta("area_card", true)
+	var inner := VBoxContainer.new()
+	inner.add_theme_constant_override("separation", int(UNIT_GAP * u))
+	card.add_child(inner)
+	inner.add_child(_make_heading_row(section, category, codec, grid_w, u, true))
+	var blurb := String(section[4]) if section.size() > 4 else ""
+	inner.add_child(_make_card_blurb(blurb, grid_w, u))
+	body.add_child(card)
+	return inner
+
+# The line under a card's name: what the area is for, in one line. A card with
+# nothing to say draws none of it rather than an empty row.
+func _make_card_blurb(text: String, grid_w: float, u: float) -> Label:
+	var blurb := Label.new()
+	blurb.text = text
+	blurb.visible = text != ""
+	blurb.clip_text = true
+	blurb.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	blurb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	blurb.custom_minimum_size = Vector2(grid_w * u, 0.0)
+	blurb.add_theme_font_override("font", MUNRO_FONT)
+	blurb.add_theme_font_size_override("font_size", int(UNIT_FONT * u))
+	blurb.add_theme_color_override("font_color", CARD_DESC_COLOR)
+	blurb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blurb.set_meta("card_blurb", true)
+	return blurb
+
+# A card's own surface: the content box's colour, one unit of the box's outline
+# around it, and the same 4 units of padding every row already assumes.
+func _card_style(u: float) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = CARD_COLOR
+	style.border_color = BOX_BORDER_COLOR
+	style.set_border_width_all(maxi(1, int(round(UNIT_CARD_BORDER * u))))
+	style.set_content_margin_all(int(round(UNIT_BOX_PAD * u)))
+	return style
+
+# A card's row: the name on the left, its control on the right, its reset beside
+# that. The name is its own label rather than text inside the control, which is
+# what took a slider's value out from under its thumb: the thumb now travels a
+# track holding no text at all, and the value sits in a column past its end.
+func _make_card_row(row: Array, option_w: float, reset_w: float, row_gap: float,
+		u: float) -> HBoxContainer:
+	var cell := HBoxContainer.new()
+	cell.custom_minimum_size = Vector2(
+		(UNIT_CARD_LABEL_W + UNIT_COL_GAP + option_w + row_gap + reset_w) * u,
+		UNIT_BUTTON_H * u)
+	cell.add_theme_constant_override("separation", int(UNIT_COL_GAP * u))
+	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var name_label := Label.new()
+	name_label.text = String(row[0])
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.clip_text = true
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_label.add_theme_font_override("font", MUNRO_FONT)
+	name_label.add_theme_font_size_override("font_size", int(UNIT_FONT * u))
+	name_label.add_theme_color_override("font_color", Color.WHITE)
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_label.set_meta("card_row_label", true)
+	cell.add_child(name_label)
+
+	var control: Control = row[1]
+	control.custom_minimum_size = Vector2(option_w * u, UNIT_BUTTON_H * u)
+	_split_row_control(control, String(row[0]))
+	var right := HBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_SHRINK_END
+	right.add_theme_constant_override("separation", int(row_gap * u))
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right.add_child(control)
+	var reset: Variant = row[2] if row.size() > 2 else null
+	if reset != null:
+		var rb := _make_undo_button()
+		rb.custom_minimum_size = Vector2(reset_w * u, UNIT_BUTTON_H * u)
+		rb.pressed.connect(reset)
+		right.add_child(rb)
+	cell.add_child(right)
+	return cell
+
+# Give a row's control its value ALONE, and put a slider's value in a column of
+# its own: the row's name is the label beside it, so the control holds nothing but
+# what it is set to and no text can be drawn under a thumb.
+func _split_row_control(control: Control, label_text: String) -> void:
+	_apply_row_label(control, label_text)
+	control.set_meta("row_label", "")
+	_row_value(control, String(control.get_meta("row_value", "")))
+	if control.has_meta("slider"):
+		_split_slider_box(control)
+	# A colour swatch keeps its colour and loses the caption that used to name it:
+	# the row's label does that now, and text over a swatch is text over the value.
+	if control.has_meta("caption_label"):
+		var caption: Variant = control.get_meta("caption_label")
+		if caption != null and is_instance_valid(caption):
+			(caption as Label).text = ""
+
+# A slider box as the card page draws it: the track and the value side by side, a
+# unit apart. The box keeps the metas every row handler already reads (`slider`,
+# `value_label`), so a setter that writes the slider still reaches it.
+func _split_slider_box(box: Control) -> void:
+	if not box.has_meta("slider") or not box.has_meta("value_label"):
+		return
+	var slider := box.get_meta("slider") as HSlider
+	var value := box.get_meta("value_label") as Label
+	if slider == null or value == null or not is_instance_valid(slider) \
+			or not is_instance_valid(value):
+		return
+	var u := _ui_scale()
+	# get_children() is a copy, so the box can lose its children as it is walked.
+	for child in box.get_children():
+		box.remove_child(child)
+	var row := HBoxContainer.new()
+	# The box is a plain Control, so the column inside it has to be given the box's
+	# rect: a container child of a non-container would keep the width of its own
+	# minimum, which is two units of track and however wide the value is.
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.add_theme_constant_override("separation", int(UNIT_ROW_GAP * u))
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	value.custom_minimum_size = Vector2(UNIT_CARD_VALUE_W * u, 0.0)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(slider)
+	row.add_child(value)
+	box.add_child(row)
 
 # A page's own title, the label _build_scrolling_page puts across the top.
 func _page_title(page: Control) -> Label:

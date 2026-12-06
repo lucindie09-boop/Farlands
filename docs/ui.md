@@ -275,8 +275,10 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   / Shaders / Controls / Tools over the dimmed world, no chrome) and **Settings** is one
   `_build_scrolling_page` stacking the categories General, Block Outline,
   Crosshair, Advanced Rendering and Render with a transparent content box (with
-  `FARLANDS_SETTINGS_RAIL=1` or `-- --settings-rail` those same areas build
-  as a rail and a pane instead: the preview in
+  `FARLANDS_SETTINGS_RAIL=1` or `-- --settings-cards` those same areas build as
+  one card each instead — a named, bordered card with a line saying what it holds
+  and one column of rows whose label and control stand apart, so a slider's value
+  is no longer drawn under its own thumb: the preview in
   [settings-menu.md](settings-menu.md)) (Controls and the Tools launcher have
   their own pages from the pause-menu buttons; Shaders lists the screen-shader stack with one
   switch row per shader and a `settings_button.png` icon on each row that opens that shader's

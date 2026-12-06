@@ -207,7 +207,10 @@ Full notes: [docs/light.md](docs/light.md).
 - The C++ inventory, crafting and item-registry cores, and the GDScript screens over
   them (hotbar, inventory, 2x2 crafting, drag operations, persistence).
 - The settings menu: one size table rather than raw pixels, per-row labels, and a
-  shareable code per category.
+  shareable code per category. Every section of a scrolling page stands on a soft
+  plate — the inventory screen's own drop shadow, at its alpha, falloff and drop —
+  with a 24-unit gap between sections so two plates never meet
+  ([docs/settings-menu.md](docs/settings-menu.md)).
 - The in-game editors (Skin Maker, Block Maker) with shared paint tools and input
   guards, block break animation and hardness, hammer crushing, and block `drops`.
 - The first-person viewmodel (held item/block, swing, bob, head look, F5 camera cycle,

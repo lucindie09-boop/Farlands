@@ -288,7 +288,7 @@ Full notes: [docs/light.md](docs/light.md).
   runs along the three cards' bevels and nowhere else: one broad warped violet band (240 units
   apart, 28% of each period lit, mottled insides) from `assets/shaders/ui_sheen.gdshader`, at
   low strength
-  and off under Reduce Motion. It crossed the rows and then the wordmark and both were removed -
+  and always on (the Reduce Motion setting that put it out is gone). It crossed the rows and then the wordmark and both were removed -
   a
   sheet of violet over a 40-unit row fought the row's own colour signal, and a band moving
   through
@@ -302,7 +302,8 @@ Full notes: [docs/light.md](docs/light.md).
   than a
   sliding sheet. A press during the transition blows that wall apart outward from the press
   instead
-  of cutting it. Reduce Motion swaps the whole thing for one fade. Its physics runs at 300 Hz
+  of cutting it. The fade form the removed Reduce Motion setting used (`play_cover(true)`) is still
+  there, with nothing calling it. Its physics runs at 300 Hz
   while
   it is up: at 60 a block arriving at 3,100 px/s moves 52 px between contact checks, which is
   the

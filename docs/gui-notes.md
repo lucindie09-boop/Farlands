@@ -1396,7 +1396,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   cannot be mistaken for a change in what the panel says. `probe_menu.gd` pins the absence rather
   than the picture, since both removals would come back as "a subtle addition" in a diff: no row
   carries the light, the wordmark has no material, the cards' light is on their own rects and
-  ring-only, the Controls are pointer-transparent, and Reduce Motion puts the cards' light out.
+  ring-only, the Controls are pointer-transparent, and the Reduce Motion setting that put the cards'
+  light out has been removed.
 - **The wordmark is the column's width, measured from the face it draws with, and it has no
   shadow.** At 40 units the title rendered 144.5 of the column's 200 - it stopped at 72% of the
   thing under it, the only element on the screen sized against nothing - so the size is now
@@ -1652,10 +1653,11 @@ first-person viewmodel - what each one owns and the decisions behind it.
   second, so the plate is a surface with wind on it rather than one being eaten away, and a square
   in the air stays a square - same size, same flat tone, just moved. Picks are spread over the
   whole plate rather than along its right edge, so the wind arrives from everywhere; a square
-  already in the air, or still healing, is skipped, so the plate never tears open. Reduce Motion
-  stops the wind and keeps the noise - the plate becomes a still texture, which is what the
-  setting promises - and the probe checks both halves: squares in the air, a lifted square moving
-  right, holes healing behind them, and nothing lifting at all with the switch on.
+  already in the air, or still healing, is skipped, so the plate never tears open. The still-plate
+  form stops the wind and keeps the noise - the plate becomes a still texture - and the probe
+  checks both halves: squares in the air, a lifted square moving right, holes healing behind
+  them, and nothing lifting at all with that form on. The Reduce Motion setting that used to
+  select it is gone, so the probe drives the flag itself.
   The scrim was drawn as one baked texture for a while, so that the whole plate was a single
   draw call. That path is gone, and the reason is worth keeping: **a tiled texture draw does
   not stretch a texture, it repeats it at its native size**, so a 72 x 40 texel tile across
@@ -1719,6 +1721,9 @@ first-person viewmodel - what each one owns and the decisions behind it.
   calls `set_process(false)` — the bodies still fall under physics, so it looks alive while the
   phase machine never advances. One `await process_frame` before sizing is the fix, and the
   give-away was a settle that never happened with every body at exactly zero velocity.
-- **Reduce Motion lives where the settings live.** `settings_menu.gd` owns the switch and writes
-  it to `settings.cfg`; `menu_layer.gd` reads that file rather than reaching into the menu scene,
-  so the transition works whether or not the settings screen has ever been opened.
+- **Reduce Motion looked dead because it was read once, at the wrong time.** `settings_menu.gd`
+  owned the switch and wrote it to `settings.cfg`; `menu_layer.gd` read that file when the title
+  opened or the transition started, so a press in the open menu could not change either - the row
+  was honest only after a relaunch. Removing the switch was the answer rather than making it live,
+  which takes the still-plate paths in `title_screen.gd` and `ui_block_curtain.gd` out of reach;
+  they remain each module's own API and the probe drives them directly.

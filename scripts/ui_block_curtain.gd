@@ -28,8 +28,9 @@ extends Control
 ## back out as the pile falls away. It is never visible as a fade, because it
 ## happens with a black wall already in front of it.
 ##
-## `reduce_motion` (read from the settings menu by menu_layer.gd) drops the bodies
-## and does the same steps as a short fade, holding for the same beat.
+## `play_cover(true)` drops the bodies and does the same steps as a short fade, holding
+## for the same beat. It is the form the Reduce Motion setting used to select; the setting
+## is gone, so nothing asks for it now and the transition always runs its blocks.
 
 signal covered
 signal revealed

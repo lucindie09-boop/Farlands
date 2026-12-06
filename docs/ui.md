@@ -187,7 +187,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   units: a scrim of squares, each its own flat tone — one plate darkening only the left column,
   0.58 at the edge easing to nothing just past the buttons, every square ±0.06 of its own noise
   — with squares lifting off it at random and blowing to the right while the holes fade back in
-  (still under Reduce Motion) — plus one accent (mixed with the world's own sky warmth) for the
+  — plus one accent (mixed with the world's own sky warmth) for the
   focused row's bar, and the wordmark's rule in steel: the column's full width, four 1-unit
   bevel
   bands from `#a6adb4` down to `#2b2f35` (the buttons' near-neutral grey, not a blue of its
@@ -195,8 +195,8 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   1-unit black rim and a point 8 units in at each end —
   and one wide diagonal of violet light travelling
   along the three cards' bevels (`assets/shaders/ui_sheen.gdshader`, additive and faint,
-  ring-only; off
-  under Reduce Motion). It crossed the rows and the wordmark in earlier builds and both were
+  ring-only; always on since
+  the Reduce Motion setting was removed). It crossed the rows and the wordmark in earlier builds and both were
   removed - the rows because a band over a 40-unit face reads as a texture against the row's own
   colour signal, the title because a word being travelled through is motion in the middle of the
   thing being read - so the cards' frames are the only surface it is on now. The rows are real
@@ -246,7 +246,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   hard squares rest as a wall. `skip(from)` is the escape hatch: the lattice goes up at once and
   is
   **thrown outward from `from`** (the press point) in under a second. `play_cover(true)` is the
-  Reduce Motion path, a short fade with no bodies and no lattice at all
+  fade form the removed Reduce Motion setting used: no bodies and no lattice at all
 - `inventory.gd` - Full inventory screen with drag-drop stack movement, shift-click
   quick-transfer, RMB drag-place, LMB drag-collect, scroll wheel quick-transfer, double-click
   gather; live 2×2 crafting grid + output preview (click/drag/shift/scroll interactions mirrored
@@ -274,7 +274,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   with paint tools, noise slider, and gallery. Escape opens a bare pause menu (Resume / Settings
   / Shaders / Controls / Tools over the dimmed world, no chrome) and **Settings** is one
   `_build_scrolling_page` stacking the categories General, Block Outline,
-  Crosshair, Advanced Rendering and Render with a transparent content box (with
+  Crosshair, Sky, Render and Advanced Rendering with a transparent content box (with
   `FARLANDS_SETTINGS_RAIL=1` or `-- --settings-cards` those same areas build as
   one card each instead — a named, bordered card with a line saying what it holds
   and one column of rows whose label and control stand apart, so a slider's value

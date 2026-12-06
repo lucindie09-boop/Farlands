@@ -17,7 +17,10 @@ extends SceneTree
 ## press landing that area at the top of the pane, and exactly one lit button that
 ## follows the pane when it is scrolled by hand. Above the row sits the search field:
 ## it is between the title and the buttons, and typing in it hides every row whose own
-## name does not hold the text while the plates refit to what is left.
+## name does not hold the text while the plates refit to what is left. The menu's own
+## backdrop is checked as well: the inventory's 35% scrim, its vignette shader over that
+## scrim and under the pages, and the world blurred by the same pass on open and handed
+## back on close.
 ## What it cannot see: whether the plate reads well over the world, or whether the
 ## jump row reads as navigation rather than six more settings - those are rendered
 ## looks, and the picture is the only proof of them.
@@ -101,6 +104,39 @@ func _run() -> void:
 		"bar %.0f px, radii %d and %d" % [bar.size.x,
 			track.corner_radius_top_left if track != null else -1,
 			grabber_style.corner_radius_top_left if grabber_style != null else -1])
+
+	# The screen behind the menu is the inventory's treatment rather than a flat black
+	# wash: a 35% scrim, the inventory's own vignette above it and under the pages, and
+	# the world blurred by the same registry pass at the same strength.
+	var scrim: ColorRect = null
+	for child in menu.get_children():
+		if child is ColorRect and (child as ColorRect).material == null:
+			scrim = child
+			break
+	var vignette := menu.get_node_or_null("MenuVignette") as ColorRect
+	_ok("the menu's scrim is the inventory's 35% black",
+		scrim != null and is_equal_approx(scrim.color.a, 0.35)
+		and scrim.color.r + scrim.color.g + scrim.color.b == 0.0,
+		"scrim %s" % (str(scrim.color) if scrim != null else "-"))
+	var vignette_material: ShaderMaterial = null
+	if vignette != null:
+		vignette_material = vignette.material as ShaderMaterial
+	_ok("the vignette is the inventory's shader, start and alpha",
+		vignette_material != null and vignette_material.shader != null
+		and vignette_material.shader.resource_path
+			== "res://assets/shaders/inventory_vignette.gdshader"
+		and is_equal_approx(float(vignette_material.get_shader_parameter("vignette_start")), 0.62)
+		and is_equal_approx(float(vignette_material.get_shader_parameter("vignette_alpha")), 0.30),
+		"start %.2f alpha %.2f" % [
+			float(vignette_material.get_shader_parameter("vignette_start")) if vignette_material else -1.0,
+			float(vignette_material.get_shader_parameter("vignette_alpha")) if vignette_material else -1.0])
+	_ok("the vignette sits over the scrim and under the page",
+		vignette != null and scrim != null
+		and vignette.get_index() == scrim.get_index() + 1
+		and page.get_index() > vignette.get_index(),
+		"scrim %d, vignette %d, page %d" % [
+			scrim.get_index() if scrim != null else -1,
+			vignette.get_index() if vignette != null else -1, page.get_index()])
 
 	# The page's sections, grouped the way the page built them: a heading row opens
 	# one, and every following grid belongs to it until the next heading.
@@ -312,11 +348,21 @@ func _run() -> void:
 		and field_gap >= 4.0 * u - 0.5,
 		"field %s, %.0f px above the buttons, buttons top %.0f" % [str(field_rect),
 			field_gap, buttons_top])
-	# Three quarters of the pane's width, so it reads as a field over the pane rather
-	# than a lid on it.
-	_ok("the field is three quarters of the pane's width",
-		search != null and absf(field_rect.size.x - box_rect.size.x * 0.75) <= 1.0,
-		"field %.0f px, box %.0f px" % [field_rect.size.x, box_rect.size.x])
+	# A slider's row plus a sixth - 172.5 units - so it is a control on the page rather than
+	# a lid over the pane.
+	_ok("the field is a slider's row and a sixth wide",
+		search != null and absf(field_rect.size.x - 172.5 * u) <= 1.0,
+		"field %.0f px, expected %.0f px" % [field_rect.size.x, 172.5 * u])
+	_ok("the field's text is centred",
+		search != null and search.alignment == HORIZONTAL_ALIGNMENT_CENTER,
+		"alignment %d" % (search.alignment if search != null else -1))
+	# The page's own 8-unit label, and still inside the field's 20 units.
+	_ok("the field's text is the page's own label size",
+		search != null and search.get_theme_font_size("font_size") == int(round(8.0 * u))
+			and search.get_theme_font_size("font_size") < int(round(20.0 * u)),
+		"font %d px in a %.0f px field (min %.0f)" % [
+			search.get_theme_font_size("font_size") if search != null else -1,
+			field_rect.size.y, search.get_combined_minimum_size().y if search != null else -1])
 
 	var rows_before := _search_nodes(body).size()
 	var query := "outline"
@@ -383,6 +429,45 @@ func _run() -> void:
 		_ok("the plate follows the scroll",
 			moved > 0.0 and absf(after.distance_to(section.position)) <= 0.5,
 			"moved %.1f px, plate %s section %s" % [moved, str(after), str(section)])
+
+	# The world behind the menu is blurred by the inventory's own pass, and handed back
+	# with the world's numbers when the menu closes - the world may have the blur on for
+	# its own reasons and the menu must not overwrite that.
+	var overlay := menu.get_node_or_null("/root/Main/HUD/ShaderOverlay")
+	if overlay != null:
+		var world_on := bool(overlay.call("is_enabled", "blur"))
+		var world_amount := float(overlay.call("get_value", "blur", "blur_amount"))
+		var world_radius := float(overlay.call("get_value", "blur", "blur_radius"))
+		# The menu is open already (the checks above needed a laid-out page), and it
+		# saved its own blur state on the way in: close it first, or the next `_open`
+		# is the no-op of an already-open menu.
+		menu.call("_close")
+		for i in 3:
+			await process_frame
+		overlay.call("set_value", "blur", "blur_amount", 0.2)
+		overlay.call("set_value", "blur", "blur_radius", 1.8)
+		overlay.call("set_enabled", "blur", true)
+		menu.call("_open")
+		for i in 3:
+			await process_frame
+		var opened := bool(overlay.call("is_enabled", "blur")) \
+			and is_equal_approx(float(overlay.call("get_value", "blur", "blur_amount")), 0.6) \
+			and is_equal_approx(float(overlay.call("get_value", "blur", "blur_radius")), 1.4)
+		menu.call("_close")
+		for i in 3:
+			await process_frame
+		var handed_back := bool(overlay.call("is_enabled", "blur")) \
+			and is_equal_approx(float(overlay.call("get_value", "blur", "blur_amount")), 0.2) \
+			and is_equal_approx(float(overlay.call("get_value", "blur", "blur_radius")), 1.8)
+		_ok("opening blurs the world as the inventory does, closing hands it back",
+			opened and handed_back, "opened %s handed back %s" % [str(opened), str(handed_back)])
+		# `_close` saves the menu's settings, which saves whatever the world's blur
+		# was at that moment: put the world's own state back before leaving, so the
+		# probe does not leave the player's settings changed.
+		overlay.call("set_value", "blur", "blur_amount", world_amount)
+		overlay.call("set_value", "blur", "blur_radius", world_radius)
+		overlay.call("set_enabled", "blur", world_on)
+		menu.call("_save_settings")
 
 	print("PROBE %s" % ("PASS" if _failures == 0 else "FAIL (%d)" % _failures))
 	quit(0 if _failures == 0 else 1)

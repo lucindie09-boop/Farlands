@@ -184,6 +184,7 @@ comment, with the claim each one backs:
 | `probe_boot_continue.gd` | Boots `Boot.tscn`, presses start while `Main.tscn` is still on the one loader thread, and checks the press is held and its transition completes once the world binds; prints title/world/transition-done ms. This is the 1 Dec 14:38 startup path in `docs/streaming.md`. |
 | `probe_godrays.gd` | Measures the god-ray overlay at 1080p with the sun on screen: median frame time per tap count against the overlay hidden, and a brightness A/B (rays on minus off) that fails if the pass adds no light. Run windowed. |
 | `probe_settings_quality.gd` | Builds the Sky page's rows and checks the God Ray Quality slider (25-200%, default 100) exists with the right range, then round-trips a 150% setting through the Render `FR` code. |
+| `probe_settings_codes.gd` | Which settings area each section code carries, after the LOD ladder and the far field moved onto Advanced Rendering: a `FAR` round trip restores the LOD rows, a `FR` round trip leaves them alone while still restoring fog, mipmap bias and God Ray quality, and both areas' pre-move codes still import (an `FAR` payload ending at the cloud spacing leaves the ladder alone; a version-1 `FR` payload applies the LOD numbers still in the middle). Values only - no rendered frame. Headless |
 | `probe_settings_cards.gd` | The card preview ([settings-menu.md](settings-menu.md), `FARLANDS_SETTINGS_RAIL=1`): six cards each carrying its area's name and a one-line description, no row's label overlapping its control, and a slider's value in a column past the track's end rather than under its thumb. `-- --off` rebuilds the shipped page and checks it unchanged (no cards, six headings, sliders unsplit). It cannot say whether a card *fits one screen*, which is a measurement at GUI scale 4. Headless |
 | `probe_water_wake.gd` | The bounded generated-water wake at a synthetic shoreline: builds a stone shelf and a 7x7 pond of `surface_water` with the wake off, then places one stone against its edge with it on and reports the conversion, the flood and the frame cost. `PROBE wake dry_edits` times 100 ordinary edits at radius 0 and 2 (the pre-check's cost), `PROBE wake pond` the static pond, and `PROBE wake` the trigger, the live cells in the radius, the settle time, the frames, the mean/worst frame and the fluid queue. Restores nothing itself: run it through `probes/run_probe.sh`. The numbers are in `docs/fluids.md`. |
 | `probe_tool_loader.gd` | The deferred debug tools: presses `toggle_chunk_borders` through `Input.parse_input_event` and opens the lab and the pose clone by name (`open_tool`, the path the Tools page and the dummy egg take), checking each spawns exactly one node, in the tree, carrying its own script -- and that a second ask spawns nothing. Exits non-zero on a failure |
@@ -281,7 +282,7 @@ A pile below the feet is taken; one 1.2-2.0 below is given up on in 1 s. |
 | `probe_boot.gd` | The world boots at all — the first thing to run after a change to registration |
 | `probe_player_model.gd` | That `Main.tscn`'s third-person body is present and comes up: the native `PlayerModel` root, its `player.glb` child, its mesh parts with materials at body size, the skin, and third person revealing it. The instance used to vanish on save because the controller reparented it into a code-created, ownerless `ModelPivot` — a packed scene keeps only nodes owned by its root — so this exits non-zero instead; the controller now leaves the editor's tree alone and rebuilds a missing body from `player_model.tscn`. It also turns the UV overlay on and off: every drawn surface has to carry the ONE overlay material (`cells=64`), and clearing has to leave no next pass behind, which is the only exercise `set_uv_overlay` has |
 | `probe_bindings.gd` | The GDExtension binding surface GDScript sees |
-| `probe_menu.gd` | The title screen and the block curtain: real bodies that settle, a wall closed scanline by scanline, the fuses, the skip blast, Reduce Motion, and the live scene's freeze and hand-back (see below) |
+| `probe_menu.gd` | The title screen and the block curtain: real bodies that settle, a wall closed scanline by scanline, the fuses, the skip blast, the curtain's fade form, and the live scene's freeze and hand-back (see below) |
 | `probe_bucket.gd` | Bucket fill and pour through the real use path |
 | `probe_registry_digest.gd` | A digest of the loaded registry, for comparing two builds |
 
@@ -574,8 +575,8 @@ A few of those rows keep their detail here, because a table cell that long is an
   loop off, and the overlap test has to use a separating axis rather than "close in x", because
   two blocks side by side in the same row are legitimately level. The live half boots the real
   scene and asks the layer what it did: player frozen, hotbar gone, primary action naming the
-  save state, focus on it, Settings handing the screen over and giving it back, Reduce Motion
-  round-tripping through `settings.cfg`, and Play restoring the HUD at the covered frame. It is
+  save state, focus on it, Settings handing the screen over and giving it back, and Play restoring the HUD at the covered
+  frame. It is
   also the probe that proved a preload cannot name `UIScale`: `preload` compiles before the
   autoloads exist, so the curtain is loaded at run time.
 

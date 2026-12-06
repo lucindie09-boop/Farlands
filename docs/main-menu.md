@@ -263,10 +263,10 @@ with the window so a 720p screen does not push Quit into the footer):
 | Element | Value |
 |---|---|
 | scrim | one plate: 0.58 at the left edge, easing to nothing 36 units past the buttons' right edge (23 sampled tones across 632 px at 1080p), flat top to bottom; the rest of the screen is undarkened. Drawn as square cells (cell = height / 40), one flat fill each, each with its own ±0.06 noise offset |
-| wind | one random square lifts off the plate every 0.09 s, carried right at 7 cells/s with a little vertical drift, fading over the last 45% of its 1.1 s life; the hole fades back in over 0.5 s. Reduce Motion stops it and keeps the noise |
+| wind | one random square lifts off the plate every 0.09 s, carried right at 7 cells/s with a little vertical drift, fading over the last 45% of its 1.1 s life; the hole fades back in over 0.5 s. The still-plate form that stopped the wind and kept the noise is unreachable now: the Reduce Motion setting is gone |
 | margin | 40; column 200 wide |
 | rows | five at 20 tall, 5 apart, the first one 22 units under the title's rule (140 at 1080p; 120 is the floor); labels 8, buttons from `test_menu_button.png` (a candidate asset, 200x40 at 1:1) — the same row and label size as the death screen and the settings menu, and the same resting fill: the texture at its own grey, undarkened, with white labels |
-| sheen | one broad warped band of violet light along the three cards' frames, the same shape as the item effect it is modelled on: 28% of a 240-unit period, edges pushed in and out by a slow 2-D noise (±36 units), inside mottled by a finer one (7-unit cells), tones from `#421780` through `#8C54DB`. The period is longer than any surface it crosses, so only ONE band is ever on one - a sheet passing, dark on either side - and it travels at 120 units/s along a −42° axis. It is ring-only (0.21) because a card's inside carries text, and it is the only place it is left: it crossed the rows first and the wordmark second, and both were removed - a 40-unit face takes the whole band and reads as a texture, and a title has to read as a word before it is allowed to be lit. The cards are phase-shifted from each other, and Reduce Motion puts the light out |
+| sheen | one broad warped band of violet light along the three cards' frames, the same shape as the item effect it is modelled on: 28% of a 240-unit period, edges pushed in and out by a slow 2-D noise (±36 units), inside mottled by a finer one (7-unit cells), tones from `#421780` through `#8C54DB`. The period is longer than any surface it crosses, so only ONE band is ever on one - a sheet passing, dark on either side - and it travels at 120 units/s along a −42° axis. It is ring-only (0.21) because a card's inside carries text, and it is the only place it is left: it crossed the rows first and the wordmark second, and both were removed - a 40-unit face takes the whole band and reads as a texture, and a title has to read as a word before it is allowed to be lit. The cards are phase-shifted from each other; the Reduce Motion setting that put the light out is gone |
 | tint | the row that is current turns its own colour — PLAY/CONTINUE `#68944e`, SINGLEPLAYER `#54907a`, MULTIPLAYER `#6f6a8c`, SETTINGS `#5b7391`, QUIT `#934d47` — and presses to 0.78 of it. The green and the red are pulled a third of the way to the button's grey, because `#66a93d` and a saturated red read as signals on the dark plate. The tint is a multiply of the texture's fill (`#6d6d6d`), so green's modulate is 1.36 |
 | wordmark | sized to the column, not tabled: the face the label draws with is measured so the word's right edge lands on the buttons' right edge (~55 units / 110 px at 1080p, 478 against 480), at 54 down; one steel rule under it (below), **no shadow** — one face, no `font_shadow_color` of its own (a copy was tried twice, soft-feathered and then stepped, and removed) — and a **border of 1.5 units (3 px at 1080p)**: the word again in black, one copy per direction, its own size, behind it. Half the 5 units of air the letters keep is the budget — 3 units fused them into one mass. The list starts 22 units under that underline, so the two read as one block |
 | title rule | the wordmark's underline, the column's full width and 14 units under the word's own BASELINE (not a multiple of its size): steel in four 1-unit bands (`#a6adb4` down to `#2b2f35`, the buttons' own near-neutral grey) with a 1-unit black rim, both ends tapering to a point 8 units in. On the device grid, one straight taper, rim offset perpendicular; why each of those is a number and not a taste is in gui-notes |
@@ -386,10 +386,12 @@ about half a second. A key or pad button has no position, so it bursts from the 
 transition is not allowed to hold the player, however good the fall is; the blast is what makes an
 early exit read as a decision rather than a glitch.
 
-Reduce Motion (`Settings → General → Interface → Reduce Motion`) drops the cells entirely and
-fades both ways in 0.14 s. That switch exists because a full-screen field of falling objects is
-exactly the motion the setting is for, and it is read from `settings.cfg` by the menu layer so the
-transition itself does not depend on the settings scene being open.
+Reduce Motion (`Settings → General → Interface → Reduce Motion`) used to drop the cells entirely
+and fade both ways in 0.14 s. It was read from `settings.cfg` by the menu layer when the title
+opened or the transition started, so pressing it in the open menu changed neither until the next
+launch — which is why it read as a dead row, and why it has been removed. The transition always
+runs its blocks now; `play_cover(true)` still draws the fade, and `probe_menu.gd` drives it
+directly so the path does not rot while nothing calls it.
 
 ## How to test it
 

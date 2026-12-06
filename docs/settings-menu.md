@@ -435,6 +435,33 @@ fully opaque through the middle, with the scroll and every plate as its children
 scroll's rect is the pane's rect, the first row starts clear of the band, and the bar's own
 column keeps full alpha at both ends.
 
+## Rows that are off
+
+A row that cannot change anything while an option above it is off is drawn at
+`DEPENDENT_ALPHA` (0.55): darker enough to read as inactive at a glance, light enough that
+the value it holds — and will go on using the moment the option is switched back on — is
+still legible. Measured from the widgets themselves at GUI scale 2: with the outline off,
+the outline's colour, thickness and opacity rows and the pulse switch read 0.55, and so do
+the pulse's three numbers; the outline switch itself stays 1.00. Switching the outline on
+returns them to 1.00 at once, and the pulse's numbers only once its own switch is on too.
+The overlay's rows follow its switch the same way, and on the crosshair area the cross's
+rows follow the cross and the dot's follow the dot.
+
+The rule is a tag on the widget (`_tag_needs`), not a rule built into it: a row may name any
+number of switches, and a switch may hold any number of rows, which is what lets "Outline
+Pulse Speed" need both the outline and the pulse. `_wire_needs` paints the tags once and
+again on every press of a switch they name — from this page, a press is the only way one of
+these can change. A dimmed row stays usable: the point is to say "not now", not to make a
+player switch the parent on to pre-set a value, so nothing is disabled and no press is
+swallowed.
+
+`probes/probe_settings_dependants.gd` pins the wiring, which is the part that can rot: a
+row naming a switch the press does not repaint would sit bright forever and look adjustable.
+It checks the dim with the outline off, the brightening on the outline's switch, the pulse's
+rows needing both switches, the dot's rows following the dot, the master switch staying
+bright while a switch under it dims, and every switch pressed back to where the player left
+it.
+
 ## Skipping to a section
 
 The page is long: six areas, 58 rows, and most of them below the fold. The six area

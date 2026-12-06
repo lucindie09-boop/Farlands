@@ -105,6 +105,10 @@ const PANEL_DIM_ALPHA := 0.35
 const PANEL_VIGNETTE_SHADER: Shader = preload("res://assets/shaders/inventory_vignette.gdshader")
 const PANEL_VIGNETTE_START := 0.62
 const PANEL_VIGNETTE_ALPHA := 0.30
+# A row that cannot change anything while an option above it is off is drawn at this
+# alpha: dark enough to read as inactive at a glance, light enough to still show the
+# value it holds (and will use the moment the option is switched back on).
+const DEPENDENT_ALPHA := 0.55
 
 const SCROLL_TRACK_COLOR := Color(0.0, 0.0, 0.0, 0.45)
 const SCROLL_GRABBER_COLOR := Color(0.78, 0.8, 0.85, 0.9)
@@ -1104,6 +1108,17 @@ func _build_crosshair_sections() -> Array:
 
 	# Every option is a row with its own undo, so one setting can go back to its
 	# default without disturbing the rest.
+	# Rows that cannot show anywhere while their own switch is off read dim: the cross's
+	# geometry with the cross off, the dot's with the dot off. The two dynamic-contrast
+	# toggles go with them, because contrast is applied to a shape that is not drawn.
+	for field in ["cross_color", "cross_length", "cross_thickness", "cross_opacity",
+			"cross_spacing", "cross_rotation", "top_line_enabled", "cross_contrast"]:
+		_tag_needs(controls[field], ["cross_enabled"])
+	for field in ["dot_color", "dot_size", "dot_opacity", "dot_rotation",
+			"cross_dot_collision", "dot_contrast"]:
+		_tag_needs(controls[field], ["dot_enabled"])
+	_wire_needs(controls, _crosshair_val)
+
 	var cross_rows := _crosshair_rows(controls, [
 		["Show Cross", "cross_enabled"],
 		["Cross Colour", "cross_color"],
@@ -1178,6 +1193,20 @@ func _build_block_outline_sections() -> Array:
 
 	# Every option is a row with its own undo, so one setting can go back to its
 	# default without disturbing the rest.
+	# The outline's own look with the outline off, the pulse rows with the pulse off, and
+	# the same for the overlay: each of these would change a value that nothing draws.
+	for field in ["outline_color", "outline_thickness", "outline_opacity",
+			"outline_pulse_enabled"]:
+		_tag_needs(controls[field], ["outline_enabled"])
+	for field in ["outline_pulse_speed", "outline_pulse_min_opacity",
+			"outline_pulse_max_opacity"]:
+		_tag_needs(controls[field], ["outline_enabled", "outline_pulse_enabled"])
+	for field in ["fill_color", "fill_opacity", "fill_pulse_enabled"]:
+		_tag_needs(controls[field], ["fill_enabled"])
+	for field in ["fill_pulse_speed", "fill_pulse_min_opacity", "fill_pulse_max_opacity"]:
+		_tag_needs(controls[field], ["fill_enabled", "fill_pulse_enabled"])
+	_wire_needs(controls, _block_outline_val)
+
 	var outline_rows := _block_outline_rows(controls, [
 		["Show Outline", "outline_enabled"],
 		["Outline Colour", "outline_color"],
@@ -1243,10 +1272,16 @@ func _cross_set(field: String, value):
 	_schedule_save()
 
 func _make_spin(value: float, min_value: float, max_value: float, step: float, field: String) -> Control:
-	return _make_slider(value, min_value, max_value, step, func(v: float): _cross_set(field, v))
+	var control := _make_slider(value, min_value, max_value, step,
+		func(v: float): _cross_set(field, v))
+	control.set_meta("option", field)
+	return control
 
 func _make_spin_outline(value: float, min_value: float, max_value: float, step: float, field: String) -> Control:
-	return _make_slider(value, min_value, max_value, step, func(v: float): _block_outline_set(field, v))
+	var control := _make_slider(value, min_value, max_value, step,
+		func(v: float): _block_outline_set(field, v))
+	control.set_meta("option", field)
+	return control
 
 ## The spacings the far field can be built at: a power of two that divides a
 ## 256-block tile, nearest to the request, ties to the smaller. The engine applies the
@@ -1341,6 +1376,7 @@ func _format_slider_value(v: float, step: float) -> String:
 func _make_color(field: String, value: Color) -> ColorPickerButton:
 	var cp := ColorPickerButton.new()
 	cp.color = value
+	cp.set_meta("option", field)
 	_style_button(cp, UNIT_OPTION_W)
 	_add_color_caption(cp)
 	cp.color_changed.connect(func(c: Color):
@@ -1350,6 +1386,7 @@ func _make_color(field: String, value: Color) -> ColorPickerButton:
 func _make_color_outline(field: String, value: Color) -> ColorPickerButton:
 	var cp := ColorPickerButton.new()
 	cp.color = value
+	cp.set_meta("option", field)
 	_style_button(cp, UNIT_OPTION_W)
 	_add_color_caption(cp)
 	cp.color_changed.connect(func(c: Color):
@@ -1378,6 +1415,7 @@ func _add_color_caption(cp: ColorPickerButton) -> void:
 
 func _make_toggle(field: String, value: bool) -> Button:
 	var btn := Button.new()
+	btn.set_meta("option", field)
 	btn.text = "On" if value else "Off"
 	_style_button(btn, UNIT_OPTION_W)
 	btn.pressed.connect(func():
@@ -1388,6 +1426,7 @@ func _make_toggle(field: String, value: bool) -> Button:
 
 func _make_toggle_outline(field: String, value: bool) -> Button:
 	var btn := Button.new()
+	btn.set_meta("option", field)
 	btn.text = "On" if value else "Off"
 	_style_button(btn, UNIT_OPTION_W)
 	btn.pressed.connect(func():
@@ -1395,6 +1434,39 @@ func _make_toggle_outline(field: String, value: bool) -> Button:
 		_block_outline_set(field, nxt)
 		_row_value(btn, "On" if nxt else "Off"))
 	return btn
+
+# A row whose value can change nothing while another option is off reads dim. The rule is
+# tagged on the widget rather than built into it, so the slider, the colour swatch and the
+# toggle all dim the same way and none of them has to know what it is attached to.
+func _tag_needs(control: Control, needs: Array) -> Control:
+	control.set_meta("needs", needs)
+	return control
+
+func _repaint_needs(controls: Dictionary, read: Callable) -> void:
+	for field in controls:
+		var control: Control = controls[field]
+		if not control.has_meta("needs"):
+			continue
+		var on := true
+		for need in control.get_meta("needs"):
+			var value: Variant = read.call(String(need))
+			on = on and (bool(value) if value is bool else not is_zero_approx(float(value)))
+		control.modulate = Color(1.0, 1.0, 1.0, 1.0 if on else DEPENDENT_ALPHA)
+
+# Paint the tags now and again on every press of the switch they name: from this page, a
+# press is the only way one of these options can change.
+func _wire_needs(controls: Dictionary, read: Callable) -> void:
+	var repaint := func() -> void:
+		_repaint_needs(controls, read)
+	_repaint_needs(controls, read)
+	for field in controls:
+		var control: Control = controls[field]
+		if not control.has_meta("needs"):
+			continue
+		for need in control.get_meta("needs"):
+			var switch: Variant = controls.get(String(need), null)
+			if switch is Button and not (switch as Button).pressed.is_connected(repaint):
+				(switch as Button).pressed.connect(repaint)
 
 func _cross_refresh_controls(controls: Dictionary):
 	for k in controls:
@@ -1408,6 +1480,7 @@ func _cross_refresh_controls(controls: Dictionary):
 			c.get_meta("slider").value = v
 		elif c is ColorPickerButton:
 			c.color = v
+	_repaint_needs(controls, _crosshair_val)
 
 func _block_outline_refresh_controls(controls: Dictionary):
 	for k in controls:
@@ -1421,6 +1494,7 @@ func _block_outline_refresh_controls(controls: Dictionary):
 			c.get_meta("slider").value = v
 		elif c is ColorPickerButton:
 			c.color = v
+	_repaint_needs(controls, _block_outline_val)
 
 func _cloud_day_color() -> Color:
 	return cloud_layer_node.day_color if cloud_layer_node else _default_day_cloud
@@ -3624,13 +3698,13 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 	# pane's right padding and the bar's own width leave off; everything right of that.
 	var faded_size := [Vector2i.ZERO]
 	fade.resized.connect(func() -> void:
-		var size := Vector2i(int(round(fade.size.x)), int(round(fade.size.y)))
-		if size == faded_size[0]:
+		var pane := Vector2i(int(round(fade.size.x)), int(round(fade.size.y)))
+		if pane == faded_size[0]:
 			return
-		faded_size[0] = size
-		var bar_from := size.x - int(round(
+		faded_size[0] = pane
+		var bar_from := pane.x - int(round(
 			(UNIT_BOX_PAD * 2.0 + UNIT_SCROLLBAR_W + UNIT_GAP) * u))
-		fade.texture = _pane_fade_texture(size, UNIT_PANE_FADE * u, bar_from))
+		fade.texture = _pane_fade_texture(pane, UNIT_PANE_FADE * u, bar_from))
 	box.add_child(fade)
 
 	var shadow_pad := (UNIT_BOX_PAD + UNIT_SECTION_SHADOW_BLUR) * u
@@ -3819,15 +3893,15 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 # reads the node's own pixels and is built before any material on it runs. The ramp is
 # made one pixel wide and then widened, which is a per-row copy instead of a per-pixel
 # loop, and `bar_from` onward is filled opaque again so the scrollbar keeps its alpha.
-func _pane_fade_texture(size: Vector2i, fade: float, bar_from: int) -> ImageTexture:
-	var img := Image.create(1, maxi(size.y, 1), false, Image.FORMAT_RGBA8)
+func _pane_fade_texture(pane_px: Vector2i, fade: float, bar_from: int) -> ImageTexture:
+	var img := Image.create(1, maxi(pane_px.y, 1), false, Image.FORMAT_RGBA8)
 	var last := float(img.get_height() - 1)
 	for y in img.get_height():
 		var alpha := minf(smoothstep(0.0, fade, float(y)),
 			smoothstep(0.0, fade, last - float(y)))
 		img.set_pixel(0, y, Color(1.0, 1.0, 1.0, alpha))
-	if size.x > 1:
-		img.resize(maxi(size.x, 1), maxi(size.y, 1), Image.INTERPOLATE_NEAREST)
+	if pane_px.x > 1:
+		img.resize(maxi(pane_px.x, 1), maxi(pane_px.y, 1), Image.INTERPOLATE_NEAREST)
 	var from := clampi(bar_from, 0, img.get_width())
 	if from < img.get_width():
 		img.fill_rect(Rect2i(from, 0, img.get_width() - from, img.get_height()),

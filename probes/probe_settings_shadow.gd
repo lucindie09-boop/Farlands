@@ -10,13 +10,16 @@ extends SceneTree
 ##
 ## What it can see: a plate exists for each of the six areas, it is drawn before
 ## the rows it is behind, its shader is the section shadow and its three numbers
-## are the inventory's, its section rect is exactly that section's union, its halo
-## fits inside the clipped content box, and scrolling moves it with the section.
-## It also sees the jump row under the title: one button per area in the page's
-## order, the row between the title and the box, every label inside its button, a
-## press landing that area at the top of the pane, and exactly one lit button that
-## follows the pane when it is scrolled by hand. Above the row sits the search field:
-## it is between the title and the buttons, and typing in it hides every row whose own
+## are the inventory's, its section rect is exactly that section's union, the rows are
+## centred in the pane, its halo fits inside the clipped content box, and scrolling
+## moves it with the section. The pane's own top and bottom edge is a mask: a one-pixel
+## texture whose alpha fades at both ends, which the rows and the plates are clipped by,
+## so both dissolve at the edge instead of being cut off at its rectangle.
+## It also sees the section column beside the pane: one button per area in the page's
+## order, the column right of the scrollbar on the sections' own soft plate, every
+## label inside its button, a press landing that area at the top of the pane, and
+## exactly one lit button that follows the pane when it is scrolled by hand. Above the
+## pane sits the search field, centred over it: typing in it hides every row whose own
 ## name does not hold the text while the plates refit to what is left. The menu's own
 ## backdrop is checked as well: the inventory's 35% scrim, its vignette shader over that
 ## scrim and under the pages, and the world blurred by the same pass on open and handed
@@ -30,6 +33,7 @@ const WANT_ALPHA := 0.3375
 const WANT_BLUR := 10.0
 const WANT_OFFSET := 2.0
 const WANT_CORNER := 6.0
+const WANT_FADE := 12.0
 
 var _failures := 0
 
@@ -70,19 +74,29 @@ func _run() -> void:
 		if child is Panel:
 			box = child
 			break
+	var fade: TextureRect = null
 	var scroll: ScrollContainer = null
 	var shadows: Array = []
 	if box != null:
 		for child in box.get_children():
+			if child.has_meta("pane_fade"):
+				fade = child
+	if fade != null:
+		for child in fade.get_children():
 			if child is ScrollContainer:
 				scroll = child
 			elif child.has_meta("section_shadow"):
 				shadows.append(child)
+	# The rows sit in a margin container inside the scroll: the scroll's own rect is the
+	# pane's, so its clip lands where the fade has already finished.
 	var body: VBoxContainer = null
 	if scroll != null:
-		for child in scroll.get_children():
-			if child is VBoxContainer:
-				body = child
+		for row_wrap in scroll.get_children():
+			for child in row_wrap.get_children():
+				if child is VBoxContainer:
+					body = child
+					break
+			if body != null:
 				break
 	if box == null or scroll == null or body == null:
 		print("PROBE FAIL: no content box, scroll or body (box=%s scroll=%s body=%s)"
@@ -161,11 +175,93 @@ func _run() -> void:
 
 	print("PROBE viewport=%s page=%s box=%s" % [str(root.get_visible_rect().size),
 		str(page.size), str(box.get_global_rect())])
+	print("PROBE scroll=%s body=%s bar=%s" % [str(scroll.get_global_rect()),
+		str(body.get_global_rect()), str(scroll.get_v_scroll_bar().get_global_rect())])
 	_ok("one plate per section", shadows.size() == groups.size() and groups.size() == 6,
 		"%d plates for %d sections" % [shadows.size(), groups.size()])
 	_ok("the box clips its children", box.clip_contents)
 
+	# The pane's edge: an alpha gradient clips the rows and plates, so a row scrolling
+	# under the top or bottom of the pane dissolves rather than being cut at the box's
+	# rectangle. The gradient is read off the texture itself, because a mask is built from
+	# the node's own pixels and a shader on it could only paint over them.
+	var fade_image: Image = null
+	if fade != null and fade.texture != null:
+		fade_image = fade.texture.get_image()
+	var fade_ok: bool = fade != null and fade_image != null
+	if fade_ok:
+		fade_ok = fade.clip_children == CanvasItem.CLIP_CHILDREN_ONLY \
+			and absf(float(fade_image.get_width()) - fade.size.x) <= 1.0 \
+			and absf(float(fade_image.get_height()) - fade.size.y) <= 1.0
+	var fade_texture_desc := "-"
+	if fade_image != null:
+		fade_texture_desc = "%dx%d" % [fade_image.get_width(), fade_image.get_height()]
+	_ok("the pane fades at its top and bottom edge", fade_ok,
+		"mask %s, mode %d, texture %s, pane %.0f px" % [
+			"present" if fade != null else "missing",
+			fade.clip_children if fade != null else -1,
+			fade_texture_desc, fade.size.y if fade != null else -1.0])
+	var fade_last := 0
+	if fade_ok:
+		var band := int(round(WANT_FADE * u))
+		var last := fade_image.get_height() - 1
+		fade_last = last
+		# Sampled through the rows, not at the texture's first column: the bar's columns
+		# are deliberately left opaque, and they sit at the far right.
+		var x := fade_image.get_width() / 2
+		var edge_top := fade_image.get_pixel(x, 0).a
+		var edge_bottom := fade_image.get_pixel(x, last).a
+		var inside := fade_image.get_pixel(x, last / 2).a
+		var full := fade_image.get_pixel(x, band).a
+		var half := fade_image.get_pixel(x, int(round(band * 0.5))).a
+		_ok("the gradient is clear at both ends, full a band inside and ramps between",
+			edge_top <= 0.01 and edge_bottom <= 0.01 and full >= 0.99 and inside >= 0.99
+			and half > 0.35 and half < 0.65,
+			"alpha top %.2f bottom %.2f at %d px %.2f at %d px %.2f middle %.2f"
+			% [edge_top, edge_bottom, band, full, int(round(band * 0.5)), half, inside])
+	if fade_ok and scroll != null:
+		# The bar spans the pane's whole height, so fading it would draw a track that
+		# stopped short at both ends while the rows beside it still had content.
+		var fade_origin := fade.get_global_rect().position
+		var bar_mid := scroll.get_v_scroll_bar().get_global_rect().get_center().x
+		var bar_x := clampi(int(round(bar_mid - fade_origin.x)), 0, fade_image.get_width() - 1)
+		_ok("the scrollbar is not faded with the rows",
+			fade_image.get_pixel(bar_x, 0).a >= 0.99
+			and fade_image.get_pixel(bar_x, fade_last).a >= 0.99,
+			"bar at %d of %d, alpha top %.2f bottom %.2f" % [bar_x,
+				fade_image.get_width(), fade_image.get_pixel(bar_x, 0).a,
+				fade_image.get_pixel(bar_x, fade_last).a])
+	_ok("the rows, the plates and the scroll are the mask's children",
+		fade != null and scroll != null and scroll.get_parent() == fade
+		and not shadows.is_empty() and shadows[0].get_parent() == fade,
+		"fade %d, %d plates, scroll under %s" % [fade.get_index() if fade != null else -1,
+			shadows.size(), str(scroll.get_parent().name) if scroll != null else "-"])
+
 	var box_rect := box.get_global_rect()
+	# The rows are the pane: a bar counted in the padding as well as in the scroll pushes
+	# every plate off the centre, which reads as the whole page sitting left of the title.
+	var off_centre := 0
+	for group in groups:
+		var section_rect := _union(group)
+		if section_rect.size.x > 0.0 and absf(section_rect.get_center().x - box_rect.get_center().x) > 0.5:
+			off_centre += 1
+	_ok("the rows are centred in the pane", off_centre == 0,
+		"%d of %d sections off centre (pane centre %.0f, first row centre %.0f)"
+		% [off_centre, groups.size(), box_rect.get_center().x,
+			_union(groups[0]).get_center().x])
+	# The scroll's own clip is what cuts a row off, so it has to land on the pane's edge,
+	# where the mask has faded the row to nothing. Inset instead, it cut rows 28 px inside
+	# the pane at full opacity, and a row left with its hard bevel edge under the fade.
+	var scroll_rect := scroll.get_global_rect()
+	_ok("the scroll's clip is the pane's edge",
+		absf(scroll_rect.position.y - box_rect.position.y) <= 0.5
+		and absf(scroll_rect.end.y - box_rect.end.y) <= 0.5,
+		"scroll %.0f..%.0f, pane %.0f..%.0f" % [scroll_rect.position.y, scroll_rect.end.y,
+			box_rect.position.y, box_rect.end.y])
+	_ok("the rows start clear of the fade band",
+		body.get_global_rect().position.y - box_rect.position.y >= WANT_FADE * u - 0.5,
+		"first row %.0f px into the pane, band %.0f px"
+		% [body.get_global_rect().position.y - box_rect.position.y, WANT_FADE * u])
 	var plates: Array = []
 	for i in range(mini(shadows.size(), groups.size())):
 		var shadow: ColorRect = shadows[i]
@@ -235,17 +331,18 @@ func _run() -> void:
 	_ok("no two plates overlap", overlaps == 0, "%d plates, %d overlaps"
 		% [plates.size(), overlaps])
 
-	# The section buttons under the title: one per area, in the page's order, each
-	# carrying the area's own name, and pressing one puts that area at the top of
-	# the pane instead of the reader dragging to find it.
-	var jump_row: HBoxContainer = null
+	# The section buttons beside the pane: one per area, in the page's order, each
+	# carrying the area's own name, standing in one column to the right of the
+	# scrollbar on the sections' own soft plate, and pressing one puts that area at
+	# the top of the pane instead of the reader dragging to find it.
+	var jump_col: Control = null
 	for child in page.get_children():
 		if child.has_meta("section_jumps"):
-			jump_row = child
+			jump_col = child
 			break
 	var jump_buttons: Array = []
-	if jump_row != null:
-		for child in jump_row.get_children():
+	if jump_col != null:
+		for child in jump_col.get_children():
 			if child is Button:
 				jump_buttons.append(child)
 	var section_names: Array = []
@@ -258,22 +355,86 @@ func _run() -> void:
 	for btn in jump_buttons:
 		jump_labels.append(String((btn as Button).text))
 	_ok("one jump button per section, in the page's order",
-		jump_row != null and jump_labels == section_names,
+		jump_col != null and jump_labels == section_names,
 		"%d buttons: %s" % [jump_labels.size(), str(jump_labels)])
 
-	if jump_row != null and not jump_buttons.is_empty():
-		var title: Label = null
+	if jump_col != null and not jump_buttons.is_empty():
+		var col_rect := jump_col.get_global_rect()
+		var bar_rect := bar.get_global_rect()
+		var page_rect := page.get_global_rect()
+		_ok("the buttons stand to the right of the scrollbar",
+			col_rect.position.x >= bar_rect.end.x + 0.5
+			and col_rect.position.x >= box_rect.end.x + 0.5
+			and col_rect.end.x <= page_rect.end.x + 0.5,
+			"column %.0f..%.0f, bar ends %.0f, box ends %.0f, page ends %.0f"
+			% [col_rect.position.x, col_rect.end.x, bar_rect.end.x, box_rect.end.x,
+				page_rect.end.x])
+		_ok("the column starts at the pane's top edge and fits beside it",
+			absf(col_rect.position.y - box_rect.position.y) <= 0.5
+			and col_rect.end.y <= box_rect.end.y + 0.5,
+			"column %.0f..%.0f, pane %.0f..%.0f" % [col_rect.position.y, col_rect.end.y,
+				box_rect.position.y, box_rect.end.y])
+		# The settings themselves are what the page centres: the column stands in the
+		# margin to the pane's right rather than moving the pane off the centre line.
+		_ok("the pane is centred on the page",
+			absf(box_rect.get_center().x - page_rect.get_center().x) <= 1.0,
+			"pane %.0f..%.0f, page centre %.0f" % [box_rect.position.x, box_rect.end.x,
+				page_rect.get_center().x])
+
+		# The column's own plate is the sections' one: the same shader and the same
+		# three numbers, placed exactly around the column and drawn behind the pane.
+		var plate: ColorRect = null
 		for child in page.get_children():
-			if child.has_meta("page_title"):
-				title = child
+			if child.has_meta("section_jump_shadow"):
+				plate = child
 				break
-		var row_rect := jump_row.get_global_rect()
-		var title_end: float = title.get_global_rect().end.y if title != null else 0.0
-		_ok("the buttons sit between the title and the box",
-			title != null and row_rect.position.y >= title_end - 0.5
-			and row_rect.end.y <= box_rect.position.y + 0.5,
-			"row %.0f..%.0f, title ends %.0f, box starts %.0f" % [row_rect.position.y,
-				row_rect.end.y, title_end, box_rect.position.y])
+		var plate_material: ShaderMaterial = null
+		if plate != null:
+			plate_material = plate.material as ShaderMaterial
+		_ok("the column stands on the sections' soft plate",
+			plate_material != null and plate_material.shader != null
+			and plate_material.shader.resource_path == SHADOW_SHADER
+			and is_equal_approx(float(plate_material.get_shader_parameter("shadow_alpha")),
+				WANT_ALPHA)
+			and is_equal_approx(float(plate_material.get_shader_parameter("blur_px")),
+				WANT_BLUR * u)
+			and is_equal_approx(float(plate_material.get_shader_parameter("offset_px")),
+				WANT_OFFSET * u)
+			and is_equal_approx(float(plate_material.get_shader_parameter("corner_px")),
+				WANT_CORNER * u),
+			"alpha %.4f blur %.1f offset %.1f corner %.1f" % [
+				float(plate_material.get_shader_parameter("shadow_alpha")) if plate_material else -1.0,
+				float(plate_material.get_shader_parameter("blur_px")) if plate_material else -1.0,
+				float(plate_material.get_shader_parameter("offset_px")) if plate_material else -1.0,
+				float(plate_material.get_shader_parameter("corner_px")) if plate_material else -1.0])
+		_ok("the column's plate is drawn behind the pane",
+			plate != null and plate.get_index() < box.get_index(),
+			"plate %d, pane %d" % [plate.get_index() if plate != null else -1,
+				box.get_index()])
+		var plate_rect := plate.get_global_rect() if plate != null else Rect2()
+		var panel_rect := Rect2()
+		if plate_material != null:
+			panel_rect = Rect2(plate_rect.position + Vector2(WANT_BLUR * u, WANT_BLUR * u),
+				Vector2(float(plate_material.get_shader_parameter("panel_rect").z),
+					float(plate_material.get_shader_parameter("panel_rect").w)))
+		_ok("the column's plate is the column's own rect",
+			plate != null and panel_rect.position.distance_to(col_rect.position) <= 0.5
+			and absf(panel_rect.size.x - col_rect.size.x) <= 0.5
+			and absf(panel_rect.size.y - col_rect.size.y) <= 0.5,
+			"plate %s column %s" % [str(panel_rect), str(col_rect)])
+		# The shader measures in the node's own pixels, so the uniform has to be the
+		# node's size: the default (1920x1080) draws the plate as a hard bar in the
+		# node's corner, which is a look no rectangle check above would notice.
+		var shader_rect: Vector2 = (plate_material.get_shader_parameter("rect_size")
+			if plate_material != null else Vector2.ZERO)
+		_ok("the column's plate measures the plate's own size",
+			plate != null and shader_rect.distance_to(plate.size) <= 0.5
+			and absf(shader_rect.x - col_rect.size.x - 2.0 * WANT_BLUR * u) <= 0.5
+			and absf(shader_rect.y - col_rect.size.y
+				- (2.0 * WANT_BLUR + WANT_OFFSET) * u) <= 0.5,
+			"rect_size %s, node %s, column %.0fx%.0f px" % [str(shader_rect),
+				str(plate.size if plate != null else Vector2.ZERO), col_rect.size.x,
+				col_rect.size.y])
 		# `button.png`'s four-texel cap is each button's own edge, so a label is
 		# inside its button only when the text plus two caps fits the width.
 		var clipped := 0
@@ -337,17 +498,16 @@ func _run() -> void:
 			search = child
 		elif child.has_meta("page_title"):
 			title_label = child
-	var buttons_top := INF
-	if jump_row != null:
-		buttons_top = jump_row.get_global_rect().position.y
 	var field_rect := search.get_global_rect() if search != null else Rect2()
-	var field_gap := buttons_top - field_rect.end.y
-	_ok("the search field sits between the title and the section buttons",
+	_ok("the search field sits between the title and the pane",
 		search != null and title_label != null
 		and field_rect.position.y >= title_label.get_global_rect().end.y - 0.5
-		and field_gap >= 4.0 * u - 0.5,
-		"field %s, %.0f px above the buttons, buttons top %.0f" % [str(field_rect),
-			field_gap, buttons_top])
+		and field_rect.end.y <= box_rect.position.y - 4.0 * u + 0.5,
+		"field %s, pane starts %.0f" % [str(field_rect), box_rect.position.y])
+	_ok("the field is centred over the pane",
+		search != null and absf(field_rect.get_center().x - box_rect.get_center().x) <= 0.5,
+		"field centre %.0f, pane centre %.0f" % [field_rect.get_center().x,
+			box_rect.get_center().x])
 	# A slider's row plus a sixth - 172.5 units - so it is a control on the page rather than
 	# a lid over the pane.
 	_ok("the field is a slider's row and a sixth wide",
@@ -388,8 +548,16 @@ func _run() -> void:
 	# what its section now covers - and at least one of them gets shorter.
 	var refit := 0
 	var shorter := 0
+	var plate_gone := 0
 	for i in range(mini(shadows.size(), groups.size())):
 		var shadow: ColorRect = shadows[i]
+		# A section the filter emptied has no plate left at all - the heading went
+		# with its rows - so there is nothing to place it on and the check is that
+		# the plate is gone, not that it was moved.
+		if not shadow.visible:
+			if _union(groups[i]).size.y <= 0.0:
+				plate_gone += 1
+			continue
 		var material := shadow.material as ShaderMaterial
 		var panel := Rect2(box_rect.position + shadow.position
 			+ Vector2(WANT_BLUR * u, WANT_BLUR * u), Vector2(
@@ -402,8 +570,10 @@ func _run() -> void:
 			refit += 1
 		if panel.size.y < (plates[i] as Rect2).size.y - 0.5:
 			shorter += 1
-	_ok("the plates refit the filtered page", refit == groups.size() and shorter > 0,
-		"%d of %d plates refit, %d shorter" % [refit, groups.size(), shorter])
+	_ok("the plates refit the filtered page",
+		refit + plate_gone == groups.size() and shorter > 0,
+		"%d of %d plates refit, %d gone with their sections, %d shorter" % [refit,
+			groups.size(), plate_gone, shorter])
 
 	if search != null:
 		search.text = ""
@@ -413,6 +583,36 @@ func _run() -> void:
 	_ok("clearing the field puts every row back",
 		_visible_search_rows(body) == rows_before,
 		"%d of %d rows shown" % [_visible_search_rows(body), rows_before])
+
+	# A search that matches nothing: the headings have nothing under them, so they go
+	# with the rows - their plates go with them, since a plate follows what is drawn -
+	# and the pane says so in one line of its own. Clearing puts all of it back.
+	var empty_line: Label = box.get_meta("search_empty_label", null)
+	if search != null:
+		search.text = "zzzz"
+		search.text_changed.emit("zzzz")
+	for i in 4:
+		await process_frame
+	var structures := _visible_structures(body)
+	_ok("a search with no match takes the headings with the rows and says so",
+		_visible_search_rows(body) == 0 and structures == 0
+		and empty_line != null and empty_line.visible,
+		"%d rows, %d structures, line %s" % [_visible_search_rows(body), structures,
+			"shown" if empty_line != null and empty_line.visible else "hidden"])
+	var line_rect := empty_line.get_global_rect() if empty_line != null else Rect2()
+	_ok("the line is drawn inside the pane",
+		line_rect.size.x > 0.0 and line_rect.size.y > 0.0
+		and box.get_global_rect().encloses(line_rect),
+		"line %s in pane %s" % [str(line_rect), str(scroll.get_global_rect())])
+	if search != null:
+		search.text = ""
+		search.text_changed.emit("")
+	for i in 4:
+		await process_frame
+	_ok("clearing puts the headings back and the line away",
+		_visible_structures(body) > 0 and not (empty_line != null and empty_line.visible)
+		and _visible_search_rows(body) == rows_before,
+		"%d structures, %d rows" % [_visible_structures(body), _visible_search_rows(body)])
 
 	# The plate follows its section: scroll the page and both move together.
 	if shadows.size() > 0 and groups.size() > 0:
@@ -489,6 +689,19 @@ func _search_nodes(node: Node, out: Array = []) -> Array:
 	for child in node.get_children():
 		_search_nodes(child, out)
 	return out
+
+
+## How many pieces of section chrome - headings, cards and the gaps between them -
+## the pane is still showing.
+func _visible_structures(body: Node) -> int:
+	var count := 0
+	for child in body.get_children():
+		if not (child.has_meta("heading") or child.has_meta("area_card")
+				or child.has_meta("section_gap")):
+			continue
+		if (child as CanvasItem).visible:
+			count += 1
+	return count
 
 
 ## How many of those rows the pane is showing.

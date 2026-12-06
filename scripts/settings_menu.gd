@@ -42,6 +42,10 @@ const UNIT_HEADING_H := 24.0      # a category heading: 10-unit icons, tall enou
 const UNIT_GAP := 4.0             # between two rows
 const UNIT_COL_GAP := 8.0         # between the two columns
 const UNIT_MARGIN := 8.0          # around the content box and inside the bars
+# The pane takes this much back at each end of the box. The section column moved into
+# the page's right margin, so the box no longer has to leave room beside it, and the
+# height that frees is better spent on the rows than on two margins.
+const UNIT_PANE_GROW := 4.0
 const UNIT_BAR_H := 20.0          # the title bar and the action bar
 const UNIT_BOX_PAD := 4.0         # inside the content box's border
 const UNIT_SCROLLBAR_W := 6.0
@@ -56,6 +60,9 @@ const UNIT_CARD_BORDER := 1.0     # a card's outline, in units, before the GUI s
 # same 2-unit drop. A section has no opaque panel of its own, so the plate's
 # interior is what separates it from the world - see section_shadow.gdshader.
 const SECTION_SHADOW_SHADER: Shader = preload("res://assets/shaders/section_shadow.gdshader")
+# The pane's own top and bottom edge: a vertical alpha gradient its children are masked
+# by, so a row scrolling under an edge dissolves instead of being cut at the box's line.
+const UNIT_PANE_FADE := 12.0
 const UNIT_SECTION_SHADOW_BLUR := 10.0
 const UNIT_SECTION_SHADOW_OFFSET := 2.0
 # The plate's own corner, which the inventory's square shadow does not have: the
@@ -3475,21 +3482,35 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 	page.set_anchors_preset(Control.PRESET_FULL_RECT)
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	# The section buttons under the title: a page with two or more named sections
-	# asks for one per section, and the row's own height comes off the content box
-	# below it. The count is the page's sections, so a new area is a new button and
-	# nothing here.
-	var jump_count := 0
+	# The section buttons stand in one column to the right of the pane rather than in a
+	# row under the title: what they move is the pane, and beside its scrollbar they read
+	# as the pane's own index instead of one more line of settings. A page with fewer
+	# than two named sections asks for none - one name is not an index. The count is the
+	# page's sections, so a new area is a new button and nothing here.
+	var jump_names: Array = []
 	if jumps:
 		for section in sections:
 			if String(section[0]) != "" and not (section[1] as Array).is_empty():
-				jump_count += 1
-	var jump_h := UNIT_BUTTON_H if jump_count >= 2 else 0.0
-	# A page with a section row is a page long enough to be searched: the filter box
-	# takes the same 20-unit band above it, between it and the title.
-	var search_h := jump_h
-	# And it stands off the row below it: the buttons are solid art, so a field that
-	# ends where they begin reads as one control, not two.
+				jump_names.append(String(section[0]))
+	if jump_names.size() < 2:
+		jump_names.clear()
+	# One width for the whole column, measured the way the row measured each button:
+	# the longest name plus the bevel's four-texel caps and 4 units of air a side, so no
+	# label clips and the six buttons make one edge.
+	var jump_w := 0.0
+	for jump_name in jump_names:
+		var name_w := MUNRO_FONT.get_string_size(String(jump_name),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, int(UNIT_FONT * u)).x / u
+		jump_w = maxf(jump_w, name_w + UIArt.BUTTON_CAP * 4.0)
+	var jump_h := 0.0
+	if not jump_names.is_empty():
+		jump_h = UNIT_BUTTON_H * float(jump_names.size()) \
+			+ UNIT_GAP * float(jump_names.size() - 1)
+	# A page with a section column is a page long enough to be searched: the filter box
+	# takes the 20-unit band between the title and the pane.
+	var search_h := UNIT_BUTTON_H if not jump_names.is_empty() else 0.0
+	# And it stands off the pane below it, or a field that ends where the box begins
+	# reads as a lid on it.
 	var search_gap := UNIT_GAP if search_h > 0.0 else 0.0
 
 	# Only a page that actually has per-row resets pays for their column.
@@ -3570,23 +3591,65 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 	box.anchor_bottom = 1.0
 	box.offset_left = -box_w * u * 0.5
 	box.offset_right = box_w * u * 0.5
-	box.offset_top = bar_h + (jump_h + search_h + search_gap) * u + UNIT_MARGIN * u
-	box.offset_bottom = -(footer_h + UNIT_MARGIN * u)
+	box.offset_top = bar_h + (search_h + search_gap) * u \
+		+ (UNIT_MARGIN - UNIT_PANE_GROW) * u
+	box.offset_bottom = -(footer_h + (UNIT_MARGIN - UNIT_PANE_GROW) * u)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# The section shadows are children of this box, and a section scrolled or
 	# faded out at the page's edge must not paint over the title above it.
 	box.clip_contents = true
 	page.add_child(box)
 
+	# The pane's edge treatment: a mask node between the box and everything that scrolls.
+	# It carries a vertical alpha gradient and is set to clip its children by it, so the
+	# rows and their plates fade to nothing over the last UNIT_PANE_FADE of the pane rather
+	# than stopping at its rectangle. It has to be a texture and not a shader: the clip mask
+	# is built from the node's own pixels before its material runs, so a shader on this node
+	# paints over the pane instead of masking it. The texture is made at the pane's own pixel
+	# size, so the band is the same 24 px at every GUI scale and rebuilds when the window
+	# changes size. Its last columns are fully opaque, because the scrollbar is not part of
+	# what fades: it runs the pane's whole height, and a track dissolving at both ends read
+	# as a bar that stopped short rather than as an edge going soft. The empty-search line
+	# stays a child of the box: it is one line in the middle, with nothing near an edge to fade.
+	var fade := TextureRect.new()
+	fade.name = "PaneFade"
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fade.stretch_mode = TextureRect.STRETCH_SCALE
+	fade.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	fade.set_meta("pane_fade", true)
+	# Rebuilt only when the pane's size really changes: assigning the texture from its own
+	# resize signal must not feed itself another resize. The bar's column starts where the
+	# pane's right padding and the bar's own width leave off; everything right of that.
+	var faded_size := [Vector2i.ZERO]
+	fade.resized.connect(func() -> void:
+		var size := Vector2i(int(round(fade.size.x)), int(round(fade.size.y)))
+		if size == faded_size[0]:
+			return
+		faded_size[0] = size
+		var bar_from := size.x - int(round(
+			(UNIT_BOX_PAD * 2.0 + UNIT_SCROLLBAR_W + UNIT_GAP) * u))
+		fade.texture = _pane_fade_texture(size, UNIT_PANE_FADE * u, bar_from))
+	box.add_child(fade)
+
 	var shadow_pad := (UNIT_BOX_PAD + UNIT_SECTION_SHADOW_BLUR) * u
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.offset_left = (UNIT_BOX_PAD + UNIT_SECTION_SHADOW_BLUR) * u
-	scroll.offset_right = -(UNIT_BOX_PAD + UNIT_SCROLLBAR_W + UNIT_SECTION_SHADOW_BLUR) * u
-	scroll.offset_top = shadow_pad
-	scroll.offset_bottom = -shadow_pad
-	box.add_child(scroll)
+	# The scroll reaches the pane's top and bottom edge, because its own clip is what cuts
+	# a row off and that has to happen where the mask has already faded it to nothing: an
+	# inset scroll clips a row 28 px inside the pane, at full opacity, and the row leaves
+	# with the hard bevel edge the fade was meant to remove. The air the inset used to give
+	# the first section is a margin inside the scroll instead (below).
+	# Sideways the bar is drawn inside the scroll's right edge and the container keeps more
+	# room for it than the bar is wide, so the content is inset by the bar's own room on
+	# the left and the difference on the right: that leaves the row column, not the
+	# scroll's rectangle, centred in the pane.
+	scroll.offset_left = (UNIT_BOX_PAD + UNIT_SECTION_SHADOW_BLUR + UNIT_SCROLLBAR_W
+		+ UNIT_GAP) * u
+	scroll.offset_right = -(UNIT_BOX_PAD + UNIT_SCROLLBAR_W) * u
+	fade.add_child(scroll)
 
 	var bar := scroll.get_v_scroll_bar()
 	bar.custom_minimum_size = Vector2(UNIT_SCROLLBAR_W * u, 0.0)
@@ -3600,9 +3663,37 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 	bar.add_theme_stylebox_override("grabber_highlight", grabber)
 	bar.add_theme_stylebox_override("grabber_pressed", grabber)
 
+	# The rows' own air at the pane's edges, inside the scroll rather than by insetting it:
+	# the plates' halo and the first heading keep their clearance at rest, and the scroll's
+	# clip stays on the pane's edge where the fade has already finished.
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_top", int(shadow_pad))
+	pad.add_theme_constant_override("margin_bottom", int(shadow_pad))
+	scroll.add_child(pad)
+
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", int(UNIT_GAP * u))
-	scroll.add_child(body)
+	pad.add_child(body)
+
+	# The pane's answer to a search that matches nothing. Built with the page and
+	# hidden, because a line added on a keystroke would be laid out a frame late: the
+	# search field only has to toggle it (see _apply_search). It stands OVER the pane
+	# rather than in the scrolled column, because it is not a section: out here the
+	# plates, the button column and the scrollbar never have to know it exists.
+	var empty := Label.new()
+	empty.name = "SettingsSearchEmpty"
+	empty.text = "No settings match"
+	empty.visible = false
+	empty.set_anchors_preset(Control.PRESET_FULL_RECT)
+	empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	empty.add_theme_font_override("font", MUNRO_FONT)
+	empty.add_theme_font_size_override("font_size", int(UNIT_FONT * u))
+	empty.add_theme_color_override("font_color", CARD_DESC_COLOR)
+	empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	empty.set_meta("search_empty", true)
+	box.add_child(empty)
+	box.set_meta("search_empty_label", empty)
 
 	# A card is one area's home on the card page: its heading, the line under it
 	# and its rows, inside a border. A section that states no heading of its own (a
@@ -3699,15 +3790,23 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 			jump_targets.append({"title": String(section[0]), "anchor": span[0]})
 
 	if not shadow_spans.is_empty():
-		_build_section_shadows(box, scroll, body, shadow_spans, u)
+		_build_section_shadows(fade, box, scroll, body, shadow_spans, u)
 
-	var row_top := bar_h + (search_h + search_gap) * u
-	var jump_row: HBoxContainer = null
+	var jump_col: Control = null
 	if not jump_targets.is_empty():
-		jump_row = _build_section_jumps(page, scroll, body, jump_targets, row_top,
-			jump_h * u, u)
+		# The column starts at the pane's own top edge and is as tall as its buttons: a
+		# rail stretched to the pane's height would be a plate around empty air below
+		# the last name.
+		# The pane keeps the page's centre line; the column stands in the margin to its
+		# right, so the settings themselves stay where the page centres them.
+		# The column's top is the pane's own: the rail reads as the pane's, not the box's,
+		# so it moves with the pane when the pane's margins change.
+		var top := box.offset_top
+		var left := box_w * u * 0.5 + UNIT_GAP * u
+		jump_col = _build_section_jumps(page, box, scroll, body, jump_targets, left, top,
+			jump_w * u, jump_h * u, u)
 	if search_h > 0.0:
-		_build_search_bar(page, box, body, jump_row, bar_h, u)
+		_build_search_bar(page, box, body, jump_col, bar_h, u)
 		# The filter box is the pane's own width and stands over it: it is what the
 		# player types a setting's name into, and it belongs with the pane, not the
 		# title.
@@ -3715,27 +3814,91 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 	return page
 
 
-# The row of section buttons under a page's title: one button per section, in the
-# page's own order, each scrolling the pane to the section it names. A page this
-# long hides most of itself below the fold, and what that costs is attention rather
-# than taste (74% of viewing time is in the first two screenfuls), so the row is a
-# press where the alternative is a drag and a guess.
+# The pane's edge mask: opaque through the middle, transparent at both ends, with `fade`
+# pixels of ramp between. A texture rather than a shader, because CanvasItem's clip mask
+# reads the node's own pixels and is built before any material on it runs. The ramp is
+# made one pixel wide and then widened, which is a per-row copy instead of a per-pixel
+# loop, and `bar_from` onward is filled opaque again so the scrollbar keeps its alpha.
+func _pane_fade_texture(size: Vector2i, fade: float, bar_from: int) -> ImageTexture:
+	var img := Image.create(1, maxi(size.y, 1), false, Image.FORMAT_RGBA8)
+	var last := float(img.get_height() - 1)
+	for y in img.get_height():
+		var alpha := minf(smoothstep(0.0, fade, float(y)),
+			smoothstep(0.0, fade, last - float(y)))
+		img.set_pixel(0, y, Color(1.0, 1.0, 1.0, alpha))
+	if size.x > 1:
+		img.resize(maxi(size.x, 1), maxi(size.y, 1), Image.INTERPOLATE_NEAREST)
+	var from := clampi(bar_from, 0, img.get_width())
+	if from < img.get_width():
+		img.fill_rect(Rect2i(from, 0, img.get_width() - from, img.get_height()),
+			Color.WHITE)
+	return ImageTexture.create_from_image(img)
+
+
+# The column of section buttons right of a page's pane: one button per section, in the
+# page's own order, each scrolling the pane to the section it names. A page this long
+# hides most of itself below the fold, and what that costs is attention rather than
+# taste (74% of viewing time is in the first two screenfuls), so the column is a press
+# where the alternative is a drag and a guess.
 #
-# A button is as wide as its own label plus the bevel's caps and a little air, so
-# the longest name is never the one that clips. The row is full width and centred,
-# like the title above it and the actions below it, and it is a child of the page
-# rather than of the content box: the box clips, and this row stands outside it.
-func _build_section_jumps(page: Control, scroll: ScrollContainer, body: VBoxContainer,
-		targets: Array, top: float, row_h: float, u: float) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	row.offset_top = top
-	row.offset_bottom = top + row_h
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", int(UNIT_GAP * u))
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.set_meta("section_jumps", true)
-	# The buttons are one toggle group, so exactly one of them can be lit: the row
+# The column stands beside the scrollbar rather than under the title because it moves
+# the pane and not the page: six names in one vertical stack, all the same width, read
+# as the pane's index instead of one more line of settings. It carries the same soft
+# black plate as a section (SECTION_SHADOW_SHADER), so the buttons stand on the page
+# the way the rows beside them do.
+#
+# The column is a child of the page rather than of the content box, like the title: the
+# box clips, and this is chrome standing outside it. The plate is put in front of the
+# page's box instead - behind it - so a halo reaching past the box's edge cannot wash
+# the rows, which are drawn with the box.
+func _build_section_jumps(page: Control, box: Panel, scroll: ScrollContainer,
+		body: VBoxContainer, targets: Array, left: float, top: float,
+		width: float, height: float, u: float) -> Control:
+	var blur := UNIT_SECTION_SHADOW_BLUR * u
+	var drop := UNIT_SECTION_SHADOW_OFFSET * u
+	var shadow := ColorRect.new()
+	shadow.name = "SectionJumpShadow"
+	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shadow.anchor_left = 0.5
+	shadow.anchor_right = 0.5
+	shadow.offset_left = left - blur
+	shadow.offset_right = left + width + blur
+	shadow.offset_top = top - blur
+	shadow.offset_bottom = top + height + blur + drop
+	var shadow_material := ShaderMaterial.new()
+	shadow_material.shader = SECTION_SHADOW_SHADER
+	shadow_material.set_shader_parameter("shadow_alpha", SECTION_SHADOW_ALPHA)
+	shadow_material.set_shader_parameter("blur_px", blur)
+	shadow_material.set_shader_parameter("offset_px", drop)
+	shadow_material.set_shader_parameter("corner_px", UNIT_SECTION_SHADOW_CORNER * u)
+	shadow_material.set_shader_parameter("panel_rect", Vector4(blur, blur, width, height))
+	# The node's own size is what the shader measures in. It is known here rather than
+	# left to the layout: the node enters the tree already at this size, so `resized`
+	# may never fire, and the shader's 1920x1080 default would draw the plate as a hard
+	# bar in the node's corner instead of a halo around the column.
+	shadow_material.set_shader_parameter("rect_size",
+		Vector2(width + blur * 2.0, height + blur * 2.0 + drop))
+	shadow.material = shadow_material
+	shadow.set_meta("section_jump_shadow", true)
+	shadow.resized.connect(func() -> void:
+		(shadow.material as ShaderMaterial).set_shader_parameter("rect_size", shadow.size))
+	# The offsets below are the same size, so the node and its uniform agree from the
+	# first frame and the connection above only has to keep them in step.
+	page.add_child(shadow)
+	page.move_child(shadow, box.get_index())
+
+	var column := VBoxContainer.new()
+	column.name = "SectionJumps"
+	column.anchor_left = 0.5
+	column.anchor_right = 0.5
+	column.offset_left = left
+	column.offset_right = left + width
+	column.offset_top = top
+	column.offset_bottom = top + height
+	column.add_theme_constant_override("separation", int(UNIT_GAP * u))
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.set_meta("section_jumps", true)
+	# The buttons are one toggle group, so exactly one of them can be lit: the column
 	# answers where you are as well as where a press takes you (see
 	# _mark_active_section).
 	var group := ButtonGroup.new()
@@ -3743,12 +3906,9 @@ func _build_section_jumps(page: Control, scroll: ScrollContainer, body: VBoxCont
 	var anchors: Array = []
 	for target in targets:
 		var label := String(target["title"])
-		# Measured in units, because the width hand goes to a button that is styled
-		# in units: the text at this page's font size, plus the four-texel cap of the
-		# bevel on each side and 4 units of air inside them.
-		var text_w := MUNRO_FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1,
-			int(UNIT_FONT * u)).x / u
-		var btn := _make_widget_button(label, text_w + UIArt.BUTTON_CAP * 4.0)
+		# Every button is the column's width, handed over in units because a button is
+		# styled in units: the longest name plus the bevel's caps and the same air.
+		var btn := _make_widget_button(label, width / u)
 		btn.set_meta("jump_to", label)
 		btn.toggle_mode = true
 		btn.button_group = group
@@ -3760,13 +3920,13 @@ func _build_section_jumps(page: Control, scroll: ScrollContainer, body: VBoxCont
 		btn.add_theme_color_override("font_pressed_color", HEADING_COLOR)
 		btn.add_theme_color_override("font_hover_pressed_color", HEADING_COLOR)
 		btn.pressed.connect(_jump_to_section.bind(scroll, target["anchor"], u))
-		row.add_child(btn)
+		column.add_child(btn)
 		buttons.append(btn)
 		anchors.append(target["anchor"])
-	row.set_meta("jump_buttons", buttons)
-	row.set_meta("jump_anchors", anchors)
-	row.set_meta("jump_scroll", scroll)
-	page.add_child(row)
+	column.set_meta("jump_buttons", buttons)
+	column.set_meta("jump_anchors", anchors)
+	column.set_meta("jump_scroll", scroll)
+	page.add_child(column)
 
 	# The lit button follows the pane, on the same signals the plates follow a
 	# section (a scroll, a re-sort, a resize), coalesced into one deferred pass for
@@ -3776,13 +3936,13 @@ func _build_section_jumps(page: Control, scroll: ScrollContainer, body: VBoxCont
 		if pending[0]:
 			return
 		pending[0] = true
-		call_deferred("_mark_active_section", row, u, pending)
+		call_deferred("_mark_active_section", column, u, pending)
 	scroll.get_v_scroll_bar().value_changed.connect(func(_value: float): refresh.call())
 	scroll.resized.connect(refresh)
 	body.sort_children.connect(refresh)
-	row.set_meta("jump_refresh", refresh)
+	column.set_meta("jump_refresh", refresh)
 	refresh.call()
-	return row
+	return column
 
 
 # Light the section the pane is standing in. "In" is the section under the pane's
@@ -3802,11 +3962,13 @@ func _mark_active_section(row: Control, u: float, pending: Array) -> void:
 	var anchors: Array = row.get_meta("jump_anchors", [])
 	if not is_instance_valid(scroll) or buttons.is_empty():
 		return
-	var top := float(scroll.scroll_vertical) + UNIT_SECTION_SHADOW_BLUR * u + 0.5
+	# Measured against the pane's own top edge rather than the scroll value: the rows sit
+	# a margin inside the scroll, so their local y and the scroll offset differ by it.
+	var edge := scroll.get_global_rect().position.y + UNIT_SECTION_SHADOW_BLUR * u + 0.5
 	var active := 0
 	for i in range(mini(anchors.size(), buttons.size())):
 		var anchor := anchors[i] as Control
-		if anchor != null and is_instance_valid(anchor) and anchor.position.y <= top:
+		if anchor != null and is_instance_valid(anchor) and anchor.global_position.y <= edge:
 			active = i
 	for i in range(buttons.size()):
 		var btn := buttons[i] as Button
@@ -3816,14 +3978,15 @@ func _mark_active_section(row: Control, u: float, pending: Array) -> void:
 			btn.set_pressed_no_signal(i == active)
 
 
-# The filter box between the title and the section row: the skin maker's naming
-# field (a LineEdit on the slider's groove, the house font, a placeholder where a
-# name would be), the pane's own width so it reads as the pane's control rather than
-# the page's. Typing hides every row whose name does not hold the text; clearing it
-# puts them back, and the plates and the lit section button refit from the signals
-# they already follow.
+# The filter box between the title and the pane: the skin maker's naming field (a
+# LineEdit on the slider's groove, the house font, a placeholder where a name would
+# be), the pane's own width so it reads as the pane's control rather than the page's.
+# Typing hides every row whose name does not hold the text; clearing it puts them
+# back, and the plates and the lit section button refit from the signals they already
+# follow.
+#
 func _build_search_bar(page: Control, box: Panel, body: VBoxContainer,
-		jump_row: Control, top: float, u: float) -> void:
+		jump_col: Control, top: float, u: float) -> void:
 	var search := LineEdit.new()
 	search.name = "SettingsSearch"
 	search.placeholder_text = "Search settings"
@@ -3851,20 +4014,74 @@ func _build_search_bar(page: Control, box: Panel, body: VBoxContainer,
 	# the plates have to refit what the rows now cover, and the lit button has to be
 	# read again because every section above it got shorter.
 	search.text_changed.connect(func(text: String) -> void:
-		_filter_page_rows(body, text.strip_edges().to_lower())
+		_apply_search(box, body, text.strip_edges().to_lower())
 		if box.has_meta("shadow_refresh"):
 			(box.get_meta("shadow_refresh") as Callable).call()
-		if jump_row != null and is_instance_valid(jump_row) \
-				and jump_row.has_meta("jump_refresh"):
-			(jump_row.get_meta("jump_refresh") as Callable).call())
+		if jump_col != null and is_instance_valid(jump_col) \
+				and jump_col.has_meta("jump_refresh"):
+			(jump_col.get_meta("jump_refresh") as Callable).call())
 	page.add_child(search)
 
 
+# The whole of a keystroke: hide the rows that do not hold `needle`, then take the
+# chrome that has nothing left under it, and say so when the pane is empty. The rows
+# are _filter_page_rows; this is the half it cannot do alone, because a heading is a
+# function of the rows below it - without it a search that matches nothing leaves six
+# headings standing over an empty pane, each on its own plate.
+func _apply_search(box: Panel, body: VBoxContainer, needle: String) -> void:
+	_filter_page_rows(body, needle)
+	# The body is one list of nodes in reading order, so a heading owns what follows it
+	# until the next one, and the gap between two sections belongs to the section after
+	# it. A section that states no heading of its own (a hint row, a codec) puts its rows
+	# under the heading before it, and its gap goes with them.
+	var groups: Array = []
+	var pending: Array = []
+	for child in body.get_children():
+		if child.has_meta("search_empty"):
+			continue
+		if child.has_meta("heading") or child.has_meta("area_card"):
+			var fresh := {"nodes": pending.duplicate(), "rows": _visible_search_rows(child)}
+			pending.clear()
+			(fresh["nodes"] as Array).append(child)
+			groups.append(fresh)
+			continue
+		if child.has_meta("section_gap"):
+			pending.append(child)
+			continue
+		if groups.is_empty():
+			groups.append({"nodes": [], "rows": 0})
+		var group: Dictionary = groups[-1]
+		if not pending.is_empty():
+			(group["nodes"] as Array).append_array(pending)
+			pending.clear()
+		group["rows"] = int(group["rows"]) + _visible_search_rows(child)
+	if not pending.is_empty() and not groups.is_empty():
+		(groups[-1]["nodes"] as Array).append_array(pending)
+	for group in groups:
+		var keep: bool = int(group["rows"]) > 0
+		for node in group["nodes"]:
+			(node as CanvasItem).visible = keep
+	var empty := box.get_meta("search_empty_label", null) as Control
+	if empty != null and is_instance_valid(empty):
+		empty.visible = _visible_search_rows(body) == 0
+
+
+# How many rows at or under `node` the filter is showing. A row is a node carrying
+# its own name (see _tag_search_text), so a heading, a card and a whole section all
+# answer the same question with one walk, and nothing counts twice.
+func _visible_search_rows(node: Node) -> int:
+	var shown := 0
+	if node.has_meta("search_text") and (node as CanvasItem).visible:
+		shown += 1
+	for child in node.get_children():
+		shown += _visible_search_rows(child)
+	return shown
+
+
 # Hide every row whose own name does not hold `needle`. A container re-sorts itself
-# around what it can see, so an area with no match keeps its heading and loses its
-# rows, and an empty needle is the page exactly as it was built. The rows carry
-# their names as meta (see _tag_search_text), so this is a walk of the pane and no
-# second copy of the page's contents to drift from them.
+# around what it can see, and an empty needle is the page exactly as it was built. The
+# rows carry their names as meta (see _tag_search_text), so this is a walk of the pane
+# and no second copy of the page's contents to drift from them.
 func _filter_page_rows(node: Node, needle: String) -> void:
 	if node.has_meta("search_text"):
 		var hit: bool = needle == "" or String(node.get_meta("search_text")).contains(needle)
@@ -3880,15 +4097,23 @@ func _tag_search_text(node: Control, row: Array) -> void:
 	node.set_meta("search_text", String(row[0]).to_lower())
 
 
-# Put a section at the top of the pane. The anchor is a child of the scrolled
-# column, so its own y IS the scroll offset the pane wants: a section's first node
+# Put a section at the top of the pane. The anchor is a child of the scrolled column,
+# so where it stands on screen is the pane's top plus its offset in the content: the
+# scroll value it wants is that offset taken off the current scroll. (Its local y is
+# not that offset - the rows sit a margin inside the scroll.) A section's first node
 # is its heading (or a card page's card), and the plate's halo reaches
 # UNIT_SECTION_SHADOW_BLUR above it, so the pane stops that much short to keep the
 # plate whole. Clamped at the top here, and at the bottom by the pane itself.
 func _jump_to_section(scroll: ScrollContainer, anchor: Control, u: float) -> void:
 	if not is_instance_valid(scroll) or not is_instance_valid(anchor):
 		return
-	var top := anchor.position.y - UNIT_SECTION_SHADOW_BLUR * u
+	var offset := anchor.global_position.y - scroll.global_position.y
+	var top := float(scroll.scroll_vertical) + offset - UNIT_SECTION_SHADOW_BLUR * u
+	# A jump that would move less than the plate's own halo is the top of the page: the
+	# first section already stands inside the rows' top margin, and stopping 8 px down
+	# would be a scroll that only trims the margin it was given.
+	if top < UNIT_SECTION_SHADOW_BLUR * u:
+		top = 0.0
 	scroll.scroll_vertical = int(round(maxf(top, 0.0)))
 
 
@@ -3916,8 +4141,8 @@ func _make_section_gap(u: float) -> Control:
 # re-sort, a resize - so those signals are the whole update path. They are
 # coalesced into one deferred call, because a sort emits once per row and a page is
 # built row by row.
-func _build_section_shadows(box: Panel, scroll: ScrollContainer, body: VBoxContainer,
-		spans: Array, u: float) -> void:
+func _build_section_shadows(parent: Control, box: Panel, scroll: ScrollContainer,
+		body: VBoxContainer, spans: Array, u: float) -> void:
 	var entries: Array = []
 	for span in spans:
 		var shadow := ColorRect.new()
@@ -3932,11 +4157,11 @@ func _build_section_shadows(box: Panel, scroll: ScrollContainer, body: VBoxConta
 		shadow_material.set_shader_parameter("corner_px", UNIT_SECTION_SHADOW_CORNER * u)
 		shadow.material = shadow_material
 		shadow.set_meta("section_shadow", true)
-		box.add_child(shadow)
-		# The scroll is already in the box, so a shadow appended now would paint
-		# over the rows it is meant to sit behind; moving it in front of the scroll
-		# keeps the page's own order too, one plate per section, top to bottom.
-		box.move_child(shadow, entries.size())
+		parent.add_child(shadow)
+		# The scroll is already in the mask, so a shadow appended now would paint over
+		# the rows it is meant to sit behind; moving it in front of the scroll keeps the
+		# page's own order too, one plate per section, top to bottom.
+		parent.move_child(shadow, entries.size())
 		entries.append({"shadow": shadow, "nodes": span})
 	var pending := [false]
 	var refresh := func() -> void:
@@ -4010,6 +4235,9 @@ func _make_heading_row(section: Array, category: bool, codec: Dictionary,
 		Control.SIZE_FILL if across else Control.SIZE_SHRINK_CENTER
 	heading_row.add_theme_constant_override("separation", int(UNIT_ROW_GAP * u))
 	heading_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Marked so the filter can take a heading away with the rows under it (see
+	# _apply_search): a heading is not a row and carries no name of its own.
+	heading_row.set_meta("heading", true)
 
 	var heading := Label.new()
 	heading.text = String(section[0])

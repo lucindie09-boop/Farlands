@@ -24,7 +24,7 @@ Measured from the tree, not remembered:
 |---|---|
 | pause menu | five centred rows, 20 units tall: Resume, Settings, Shaders, Controls, Tools |
 | Settings page | one `_build_scrolling_page` with six category headings: General, Block Outline, Crosshair, Sky, Render, Advanced Rendering (the LOD ladder and the far field are inside the last) |
-| the page's shape | a two-column grid of 150-unit options, per-row reset icons, a 6-unit pill scrollbar, per-category export/import/reset icons, a per-category hint line, a search field and a row of six section buttons under the title |
+| the page's shape | a two-column grid of 150-unit options, per-row reset icons, a 6-unit pill scrollbar, per-category export/import/reset icons, a per-category hint line, a search field over the pane, and a column of six section buttons beside it on a soft black plate |
 | rows | sliders, cycle buttons, toggles, colour pickers, all 20 units tall with 8-unit labels |
 | scale | 57 option widgets are built on the Settings page |
 | other pages | Controls is 14 bindings in one column; Shaders is one row per `data/shaders.json` entry plus a page per shader; Tools is five rows |
@@ -383,9 +383,16 @@ Three of the consequences are geometry rather than taste:
 - The plate is a child of the content box and is drawn before the scroll, so the
   rows are always over it; the box clips it, so a section scrolled out of the window
   cannot paint over the title.
-- The box is wider than its rows by the halo on each side, and the scroll is inset
-  by the same amount, because a halo cut off at the box's edge is a hard seam rather
-  than a soft one.
+- The box is wider than its rows by the halo on each side, and the air that keeps a
+  plate's halo off the box's edge is a margin *inside* the scroll, not an inset of it.
+  The scroll has to reach the pane's top and bottom edge: its own clip is what cuts a
+  row off, and an inset scroll cut rows 28 px inside the pane while the fade was still
+  fully opaque — the hard bevel edge the fade exists to remove. With the scroll at the
+  pane's edge the cut lands where the mask is already transparent. Sideways, the
+  scrollbar is drawn inside the scroll's right edge and the container keeps more room
+  for it than the bar is wide, so the left inset is the bar's room (24 units at GUI scale
+  2) and the right one the box padding (10): that alone centres the 352-unit row column,
+  which is what puts the plates, the grid and the settings on the title's centre line.
 - Sections are `UNIT_SECTION_GAP` (24 units) apart. A plate's falloff reaches 10
   units down and the next one's 10 up, plus the 2-unit drop, so 24 units leaves 2
   units of clear air and no two plates meet. At the 4-unit gap the page had before,
@@ -397,65 +404,112 @@ two of them meeting (it prints the air between two plates). It also scrolls the 
 300 units and checks the plate moved with the section. What a probe cannot see is
 whether the plate reads well over the world; that is the rendered frame.
 
+## The pane's edge
+
+The pane no longer ends at the box's rectangle: its top and bottom edges fade over
+`UNIT_PANE_FADE` (12 units, 24 px at GUI scale 2), so a row or a plate scrolling under an
+edge dissolves instead of being cut off at a line. Measured from the mask's own texture at
+GUI scale 2: alpha 0 at the first and last row, 0.5 twelve pixels in, and 1 from 24 px
+inward, so the ramp is exactly the band and nothing dims past it.
+
+The mask is a `TextureRect` the pane's own pixel size carrying that gradient, with the
+scroll and the section plates as its children and `clip_children` set to **only**. It has
+to be a texture and not a shader: Godot builds the clip mask from the node's own pixels and
+only then runs its material, so a shader on the mask paints over the pane instead of
+masking it — measured, the pane became a flat white rectangle. The ramp is made one pixel
+wide and then widened, and the pane's last 18 units are filled opaque again, because the
+scrollbar is not part of what fades: it runs the pane's whole height, and a track that
+dissolved at both ends read as a bar stopping short rather than as an edge going soft. The
+texture is rebuilt only when the pane's size changes. The empty-search line stays outside
+the mask: it is one line in the middle, with nothing near an edge to fade.
+
+The mask only works if nothing else cuts the rows first: the scroll's own rectangle is
+the pane's, top and bottom, so its clip lands exactly on the mask's transparent edge and
+the fade is the only thing a row meets on the way out. The rows' clearance from the edge
+is a margin inside the scroll (14 units, 28 px), which also keeps the first heading clear
+of the band at rest.
+
+`probes/probe_settings_shadow.gd` pins it headlessly: the mask is a clip-only node whose
+texture is 1 × the pane's height, clear at both ends, half opaque a band's width in and
+fully opaque through the middle, with the scroll and every plate as its children; the
+scroll's rect is the pane's rect, the first row starts clear of the band, and the bar's own
+column keeps full alpha at both ends.
+
 ## Skipping to a section
 
 The page is long: six areas, 58 rows, and most of them below the fold. The six area
-names therefore stand as one row of buttons under the title, each scrolling the pane
-to the area it names — a press where the alternative is a drag and a guess. The
-railing above is why this is worth doing rather than a redesign: the six sections
-are the right grouping, and what they need is a way to arrive at them directly.
+names therefore stand as one column of buttons to the right of the pane, each
+scrolling it to the area it names — a press where the alternative is a drag and a
+guess. The railing above is why this is worth doing rather than a redesign: the six
+sections are the right grouping, and what they need is a way to arrive at them
+directly.
 
 Measured on the page at GUI scale 2, with `probes/probe_settings_shadow.gd` printing
 the rectangles:
 
 | Thing | Value |
 |---|---|
-| the row | 20 units tall, full width and centred, between the title's own 20-unit band (y 0–40 px) and the content box (y 96 px) |
-| a button | 20 units tall, as wide as its own label plus the bevel's four-texel caps and 4 units of air a side, so the longest name is the widest button and none clips |
-| the cost | the content box is 464 px tall at 648 px of window rather than 504: the row takes its 40 px off the pane |
-| a press | the pane's scroll offset becomes that section's first node less the 10 units of halo its plate needs above it — 1452 px for the fourth area, which lands its heading 20 px below the pane's top |
+| the column | six 20-unit rows in one stack, starting on the pane's own top edge (y 96 px) and as tall as its buttons (280 px), 8 px clear of the box: the pane keeps the page's centre (176–976 px), its scrollbar runs 944–956, and the column runs 984–1148 |
+| a button | 20 units tall and the whole column's width — the longest name plus the bevel's four-texel caps and 4 units of air a side — so the six names make one edge and none clips |
+| the plate | the sections' own shader (`section_shadow.gdshader`) behind the column at the same alpha, 10-unit falloff, 2-unit drop and 6-unit corner: 20 px of halo above and to the sides, 24 below, exactly the column's rect |
+| the centring | the pane stays on the page's centre line (800 px of a 1152 px page, centre 576), its rows and plates with it (204–948 px) and the title, search field and footer actions on the same line; the column stands in the margin to its right |
+| the cost | none in height: the box is 472 px tall at 648 px of window, 56 px more than when the buttons stood under the title, because the column stands beside the pane — and `UNIT_PANE_GROW` takes 4 units back at each end of it, which is 16 px the rows could not use before |
+| a press | the pane's scroll offset becomes that section's first node less the 10 units of halo its plate needs above it — 1432 px for the fourth area, which lands its heading 20 px below the pane's top; the first area's jump would move 8 px, less than that halo, so it returns the pane to 0 |
 
-The row is a child of the page rather than of the content box, like the title: the box
-clips, and this is chrome standing outside it. It is built from the page's own
-sections, so a seventh area is a seventh button and nothing else on the page moves.
+The column is a child of the page rather than of the content box, like the title: the box
+clips, and this is chrome standing outside it. Its plate is the one thing added *before*
+the box rather than after it, so a halo reaching past the box's edge cannot wash the rows,
+which are drawn with the box. The column is built from the page's own sections, so a
+seventh area is a seventh button and nothing else on the page moves. The pane itself is
+the thing the page centres, so the column spends the right margin rather than pushing the
+settings off centre; a window narrower than pane + column + halo (about 1,184 px at GUI
+scale 2) cuts the plate's right halo, the same limit that puts the pane off a small window.
 
-The row also says where you are. All six buttons are toggles in one `ButtonGroup`, so
+The column also says where you are. All six buttons are toggles in one `ButtonGroup`, so
 exactly one is lit, and it is the section under the pane's top edge — the last section
 whose first node has passed it. A jump stops by the same rule, so a press and a drag
 agree: landing on Sky lights Sky rather than whichever section the pane happened to
 stop in. The lit button wears the bevel's pressed state with the sections' own heading
-colour (`HEADING_COLOR`, 0.38/0.85/0.78), so the row and the heading it names read as
+colour (`HEADING_COLOR`, 0.38/0.85/0.78), so the column and the heading it names read as
 the same thing. The marker is written by the same deferred refresh the plates use —
 one pass per scroll value and one per re-sort — and a button is only rewritten when
 its state changes, because a drag delivers a scroll value for every pixel.
 
-Above the row, between it and the title, sits a search field: the skin maker's naming
-box — a `LineEdit` on the slider's groove, the house font, "search settings" where a
-name would be — a slider's row and a sixth, 172.5 units (345 px against the pane's 800 at
-GUI scale 2), its text centred because there is no label column beside it to start after,
-and 8 px clear of the section row below it. It is a **filter**, not a way in.
+Above the pane, in the 20-unit band between the title and it, sits a search field: the
+skin maker's naming box — a `LineEdit` on the slider's groove, the house font, "Search
+settings" where a name would be — a slider's row and a sixth, 172.5 units (345 px against
+the pane's 800 at GUI scale 2), its text centred because there is no label column beside it
+to start after, and 8 px clear of the pane below it. It is a **filter**, not a way in.
 Typing hides
 every row whose own name (the label column, lowercased, tagged on the row as it was
 built) does not hold the text, so the page is the same six areas with fewer rows in
-them; an area with no match keeps its heading, which is the record that the search
-looked there; and clearing the field puts every row back. That distinction is why it
+them. An area with no match loses its heading and its plate with its rows — a heading
+standing over nothing is a title for nothing — and a search that matches no row at all
+leaves the pane saying `No settings match` on a line of its own, centred, in the plates'
+own description colour, over the pane rather than in the scrolled column so the plates, the
+section buttons and the scrollbar never have to know it exists. Clearing the field puts
+every row, heading and plate back. That distinction is why it
 does not contradict the research above — search-*first* navigation is what the 14%
 figure is about, and this box never becomes the only route to a setting, because the
-names, the headings and the scroll all still work. Measured at GUI scale 2: 73 rows on
-the page, 8 of them hold "outline", and all six plates refit to their shrunken
-sections. The field costs the pane another 20 units of height and 4 more for the gap
-under it, which puts the content box at 416 px of 648. Its text is a quarter over the rows'
-own 8 units (16 px at GUI scale 2), the size of every other label on the page: the box
-around the text is what marks it as the thing to type in.
+names, the headings and the scroll all still work. Measured at GUI scale 2: 72 rows on
+the page, 8 of them hold "outline" — one of the six plates then refits to its shrunken
+section and the other five go with the headings they belonged to. The field takes the
+20-unit band between the title and the pane and 4 more for the gap under it, which puts
+the content box's top at y 96 and its height at 472 px of 648. Its text is a quarter over
+the rows' own 8 units (16 px at GUI scale 2), the size of every other label on the page:
+the box around the text is what marks it as the thing to type in.
 
 What the probe pins: six buttons in the page's order carrying the six heading names,
-the row between the title and the box, every label inside its button, the fourth
+the column right of the scrollbar and starting on the pane's top edge, the pane centred on
+the page, the plate behind the column exactly the column's rect, measuring its own size,
+with the sections' own numbers and drawn behind the box, every label inside its button, the fourth
 button landing its heading exactly the halo's width below the pane's top, the first
 button returning the pane to 0, exactly one lit button — the first section at the top,
 the second after a 288-px drag of the same pane — and the search field between the
-title and the buttons, a slider's row and a sixth wide, 8 px above them,
-filtering 73 rows to the 8 that hold its text, with every plate refitted and every row
-back on a cleared field. What it cannot see is whether the lit state is legible next to
+title and the pane, a slider's row and a sixth wide, centred over the pane,
+filtering 72 rows to the 8 that hold its text, with the plates refitted or gone with
+their sections, a no-match search taking all six headings and showing the one line, and
+every row and heading back on a cleared field. What it cannot see is whether the lit state is legible next to
 the five unlit ones, or whether a mostly-empty filtered pane still reads as a page;
 those are the rendered frame.
 

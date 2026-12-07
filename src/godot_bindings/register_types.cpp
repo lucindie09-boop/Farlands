@@ -1,5 +1,6 @@
 #include "godot_bindings/register_types.hpp"
 #include "godot_bindings/block_break_overlay.hpp"
+#include "godot_bindings/godot_log_sink.hpp"
 #include "godot_bindings/block_icon_renderer.hpp"
 #include "godot_bindings/block_preview.hpp"
 #include "godot_bindings/block_outline.hpp"
@@ -94,6 +95,12 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
         return;
     }
+
+    // First, so anything that faults or complains on the way up still reaches the
+    // engine's own printers through the core's LogSink
+    // (src/core/base_types.hpp). Core files that no longer include a Godot header
+    // report through farlands::active_log_sink(); this is what that points at.
+    install_godot_log_sink();
 
     // Before anything else can fault. The engine's own crash log has been useless
     // for this: the process dies before its handler prints, so the log just stops

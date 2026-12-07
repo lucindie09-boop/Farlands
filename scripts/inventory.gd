@@ -8,9 +8,9 @@ const HOTBAR_SIZE = 9
 const INVENTORY_SIZE = 27
 const TOTAL_SLOTS = HOTBAR_SIZE + INVENTORY_SIZE
 const MUNRO_FONT: Font = preload("res://assets/fonts/munro.ttf")
-const ItemNames := preload("res://scripts/item_names.gd")
 const UIShatter := preload("res://scripts/ui_shatter.gd")
-const BlockIconArt := preload("res://scripts/block_icon_art.gd")
+# ItemNames and BlockIconArt are the native classes now (one name for the tooltip and
+# the hotbar's held-item label, one way an icon comes apart).
 
 # Slot grid geometry, measured from the #7e7d7d slot-background color.
 # Only these 36 slots (hotbar + main inventory) have real data behind them --

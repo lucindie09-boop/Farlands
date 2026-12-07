@@ -87,7 +87,7 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (210 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (213 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -105,6 +105,17 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   Windows-only regions are outside the gate's reach either way, so their idioms (an address cast
   into `GetModuleHandleExW`, walking `CONTEXT::Rsp`) carry a scoped
   `// NOLINTNEXTLINE(check) - reason` in the house form rather than being restructured
+- **The four structural gates are CI's, and the counts are `--fix`'s.** `build.yml` runs the
+  file-size, portability, `res://`-case, documentation and clang-tidy checks on every push and
+  pull request, so a change does not need them after every file: `scons gates` runs the four
+  cheap scripts in one invocation before a batch's commit, and clang-tidy waits for CI (minutes
+  locally, the same checks on `ubuntu-latest`; a finding it reports there is the one to fix).
+  `python tools/check_docs.py --fix` rewrites the numbers every file-adding change invalidates —
+  test cases, assertions, the `.cpp` counts, the declaring-file count and the registry sizes —
+  and leaves citations, anchors, section sizes and the line-count arithmetic to the check, which
+  is still what decides. What stays local on every change is the build and the test suite
+  (seconds, and the change's own proof) and the probes, which CI cannot run at all: they need a
+  window and a frame to hash
 - Block targeting must cast from the player's **eye along the look direction**
   (`PlayerController::get_aim_origin`/`get_aim_direction`), never from the `Camera3D` — the
   third-person camera sits off the eye, so camera rays diverge at close range and first/third
@@ -420,7 +431,7 @@ Full notes: [docs/fluids.md](docs/fluids.md).
 Full notes: [docs/mob-behavior.md](docs/mob-behavior.md).
 
 ### Testing & CI
-- 891 test cases / 417,256 assertions, written with `CHECK`/`CHECK_FALSE` only: this
+- 897 test cases / 417,286 assertions, written with `CHECK`/`CHECK_FALSE` only: this
   build disables exceptions, so `REQUIRE` is a compile error.
 - Move work off the frame before making it cheaper, and prove the move with a total:
   the phases must add up to the frame.

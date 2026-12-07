@@ -118,10 +118,8 @@ private:
     godot::Ref<godot::Texture2D> hotbar_texture_;
     godot::Ref<godot::Texture2D> highlight_texture_;
     godot::Ref<godot::Font> font_;
-    godot::Ref<godot::Script> item_names_script_;
     godot::Ref<godot::Script> ui_shatter_script_;
     godot::Ref<godot::Script> ui_icon_throw_script_;
-    godot::Ref<godot::Script> block_icon_script_;
     godot::Ref<godot::RefCounted> shards_;
     godot::Ref<godot::RefCounted> thrown_;
 

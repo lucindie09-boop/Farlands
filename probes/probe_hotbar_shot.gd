@@ -66,8 +66,6 @@ func _run() -> void:
 	var renderer := root.get_node_or_null("BlockIconRenderer")
 	if renderer != null:
 		renderer.free()
-	var art_script: GDScript = load("res://scripts/block_icon_art.gd")
-	art_script._cache.clear()
 	var scene: PackedScene = load("res://Main.tscn")
 	if scene == null:
 		print("PROBE hotbar shot FAIL: Main.tscn missing")
@@ -112,7 +110,6 @@ func _run() -> void:
 		if ready:
 			break
 		await process_frame
-	art_script._cache.clear()
 
 	# Both regions are hashed against black: the world behind a transparent
 	# icon corner or rounded panel edge would otherwise move the hash with the

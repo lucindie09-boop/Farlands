@@ -5,6 +5,8 @@
 
 #include "godot_bindings/hotbar.hpp"
 
+#include "godot_bindings/block_icon_art.hpp"
+
 #include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/texture2d.hpp>
 
@@ -115,21 +117,11 @@ void Hotbar::_draw() {
 }
 
 Ref<Texture2D> Hotbar::block_icon_texture(int32_t block_id) {
-    if (block_icon_script_.is_valid()) {
-        const Ref<Texture2D> art = block_icon_script_->call("texture", block_id);
-        if (art.is_valid()) {
-            return art;
-        }
-    }
-    return Ref<Texture2D>();
+    return BlockIconArt::texture(block_id);
 }
 
 Rect2 Hotbar::block_icon_rect(const Rect2& slot, double scale) {
-    if (block_icon_script_.is_valid()) {
-        return block_icon_script_->call("icon_rect", slot, scale);
-    }
-    const double size = HotbarDetail::kIconSizeUnits * scale;
-    return Rect2(slot.position + (slot.size - Vector2(size, size)) * 0.5, Vector2(size, size));
+    return BlockIconArt::icon_rect(slot, scale);
 }
 
 Rect2 Hotbar::slot_icon_rect(int32_t slot, double scale) {

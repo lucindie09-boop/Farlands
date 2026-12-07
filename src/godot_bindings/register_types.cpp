@@ -2,6 +2,7 @@
 #include "godot_bindings/block_outline.hpp"
 #include "godot_bindings/block_outline_builder.hpp"
 #include "godot_bindings/biome_search.hpp"
+#include "godot_bindings/block_icon_art.hpp"
 #include "godot_bindings/block_textures.hpp"
 #include "godot_bindings/chunk_manager.hpp"
 #include "godot_bindings/cloud_layer.hpp"
@@ -11,6 +12,7 @@
 #include "godot_bindings/hotbar.hpp"
 #include "debug/crash_dump.hpp"
 #include "debug/system_stats_binding.hpp"
+#include "godot_bindings/item_names.hpp"
 #include "godot_bindings/liquid_texture_gen.hpp"
 #include "godot_bindings/mob_lights.hpp"
 #include "godot_bindings/loot_tables.hpp"
@@ -61,6 +63,8 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::PlayerController>();
     ClassDB::register_class<::PlayerModel>();
     ClassDB::register_class<::BlockTextures>();
+    ClassDB::register_class<::ItemNames>();
+    ClassDB::register_class<::BlockIconArt>();
     ClassDB::register_class<::BlockOutlineBuilder>();
     ClassDB::register_class<::BlockOutline>();
     ClassDB::register_class<::SkinPixels>();

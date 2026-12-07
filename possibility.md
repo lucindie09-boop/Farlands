@@ -69,7 +69,7 @@ shader (`src/godot_bindings/crosshair.cpp`), the pixel-recolor hover/selection h
     at each crack stage.** Cracks are ten real textures, but the swing cadence is constant
     regardless of how much life the block has left, so breaking stone and breaking dirt
     feel identical. Chips of the block's own colour — sampled the way
-    `scripts/block_icon_art.gd` already samples icons — tie the two together.
+    `src/godot_bindings/block_icon_art.cpp` already samples icons — tie the two together.
 
 ---
 

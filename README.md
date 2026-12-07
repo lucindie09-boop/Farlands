@@ -382,7 +382,7 @@ vocabulary, [docs/debugging.md](docs/debugging.md) for the instruments,
 rejected. [AGENTS.md](AGENTS.md) is the engineering record: the constraints and the notes that
 cut across systems.
 
-The project has **905 test cases / 417,544 assertions** across the 133 `.cpp` files in `tests/`
+The project has **905 test cases / 417,544 assertions** across the 134 `.cpp` files in `tests/`
 (128 declaring cases, plus the doctest entry point and a stub TU), including 27 tests in
 `test_concurrency.cpp` (shard locking, deadlock prevention, PaletteStorage, cross-chunk writers,
 thread-pool work stealing).

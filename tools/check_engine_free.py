@@ -13,11 +13,10 @@ That is the same class as `check_portability.py`: green on this machine, a build
 break in CI.  Both exist so the mistake is caught by a script instead of by
 remembering.
 
-Five files still reach the engine.  They are named below rather than their
-directories being skipped, so a third cannot appear quietly and so cleaning one
-is a one-line deletion here: the two worldgen JSON loaders read
-`godot::Dictionary`, and the light propagator logs through the engine's own
-`print_string`.
+The residue this gate was written around is gone: the two worldgen JSON loaders
+ read their files through `core/json_file.hpp` and `schematic/minimal_json.hpp`,
+ and the light propagator's unused engine includes are deleted. `ALLOWED` is
+ therefore empty, which is the state to keep it in.
 
 Usage:
     python tools/check_engine_free.py            # or: scons enginefree
@@ -39,15 +38,11 @@ DIRS = [
 ]
 EXTS = (".cpp", ".hpp")
 
-# The residue, file by file: what still reaches the engine and why.  Deleting a
-# line is the last step of cleaning that file, and the gate then holds it.
-ALLOWED = {
-    "src/worldgen/biome_config.cpp": "reads data/biomes.json through godot::Dictionary",
-    "src/worldgen/biome_config.hpp": "the loader's signature names godot:: types",
-    "src/worldgen/vegetation_config.cpp": "reads data/vegetation.json through godot::Dictionary",
-    "src/worldgen/vegetation_config.hpp": "the loader's signature names godot:: types",
-    "src/lighting/light_propagator.cpp": "logs through the engine's print_string",
-}
+# The residue, file by file: what still reaches the engine and why. Deleting a
+# line is the last step of cleaning that file, and the gate then holds it. It is
+# empty, so every file in the six directories is engine-free and the gate holds
+# all of them; an entry here is a debt with a reason, not a way past the check.
+ALLOWED = {}
 
 GODOT_INCLUDE = re.compile(r'#\s*include\s*[<"]godot_cpp/')
 GODOT_NAME = re.compile(r"\bgodot::")

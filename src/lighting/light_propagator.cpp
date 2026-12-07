@@ -3,8 +3,6 @@
 
 #include "mesh/mesh_manager.hpp"
 #include "core/chunk_data.hpp"
-#include <godot_cpp/core/print_string.hpp>
-#include <godot_cpp/variant/string.hpp>
 #include <algorithm>
 #include <unordered_set>
 
@@ -19,8 +17,6 @@ namespace {
 constexpr size_t kQueueBufferTrimCapacity = 4096;
 
 } // namespace
-
-using namespace godot;
 
 namespace VoxelEngine {
 

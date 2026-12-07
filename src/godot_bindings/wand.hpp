@@ -45,9 +45,9 @@
 // match what the click does is worse than no preview.
 //
 // The menu's 9-slice button art comes from the native `UIArt` (the class every other
-// screen's bevel goes through, so there is one copy of that slicing), and
-// `scripts/schematic_files.gd` — where build files live — stays a script shared with the
-// chat commands, called through its Script resource as the script preloaded it.
+// screen's bevel goes through, so there is one copy of that slicing), and where build files
+// live is the native `SchematicFiles` — the same statics the chat commands call, so the menu
+// and `/paste` cannot disagree about a folder, an extension or a name.
 class Wand : public godot::Node {
     // NOLINTBEGIN(bugprone-unhandled-self-assignment) — GDCLASS macro generates operator=
     GDCLASS(Wand, godot::Node)
@@ -172,12 +172,10 @@ private:
     godot::String flash_text_;
     double flash_until_ = 0.0;
 
-    // --- the art and the two helpers that stay GDScript ------------------------
     godot::Ref<godot::Font> font_;
     godot::Ref<godot::Texture2D> button_tex_;
     godot::Ref<godot::Texture2D> close_tex_;
     godot::Ref<godot::Texture2D> card_tex_;
-    godot::Ref<godot::Script> schematic_files_;
 };
 
 #endif  // FARLANDS_GODOT_BINDINGS_WAND_HPP

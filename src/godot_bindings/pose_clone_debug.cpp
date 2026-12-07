@@ -1,5 +1,6 @@
 #include "godot_bindings/pose_clone_debug.hpp"
 
+#include "godot_bindings/dummy.hpp"
 #include "godot_bindings/nav_route_cache.hpp"
 
 #include <godot_cpp/classes/base_material3d.hpp>
@@ -54,10 +55,8 @@ void PoseCloneDebug::load_clone_assets() {
     if (loader == nullptr) return;
     player_scene_ = Ref<PackedScene>(Object::cast_to<PackedScene>(
         loader->load(String("res://assets/models/player_model.tscn")).ptr()));
-    pivot_shader_ = Ref<Shader>(Object::cast_to<Shader>(
-        loader->load(String("res://assets/shaders/pose_pivot_marker.gdshader")).ptr()));
-    dummy_script_ = Ref<Script>(
-        Object::cast_to<Script>(loader->load(String("res://scripts/dummy.gd")).ptr()));
+        pivot_shader_ = Ref<Shader>(
+        Object::cast_to<Shader>(loader->load(String("res://assets/shaders/pose_pivot_marker.gdshader")).ptr()));
 }
 
 void PoseCloneDebug::_unhandled_input(const Ref<InputEvent>& event) {
@@ -263,14 +262,13 @@ void PoseCloneDebug::spawn_at_aim() {
     while (feet_y < 1024 && int64_t(manager->call("get_block", bx, feet_y, bz)) != 0) ++feet_y;
 
     load_clone_assets();
-    Node3D* host = memnew(Node3D);
+    Dummy* const host = memnew(Dummy);
     host->set_name(StringName("PoseClone"));
-    // The dummy is a physics body (dummy.gd: vanilla gravity/drag + knockback), so left-clicking it
-    // in game punches it instead of mining the block behind. PlayerController finds it through the
-    // pose_clone group.
-    host->set_script(dummy_script_);
+    // The dummy is a physics body (the native `Dummy`: vanilla gravity/drag + knockback), so
+    // left-clicking it in game punches it instead of mining the block behind. PlayerController
+    // finds it through the pose_clone group.
     host->add_to_group(StringName("pose_clone"));
-    // Position BEFORE add_child: dummy.gd's _ready snapshots this as its tick position, and the
+    // Position BEFORE add_child: Dummy's _ready snapshots this as its tick position, and the
     // interpolation then renders around it every frame.
     host->set_position(Vector3(bx + 0.5, static_cast<double>(feet_y), bz + 0.5));
     scene_root->add_child(host);

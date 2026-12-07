@@ -176,7 +176,8 @@ inline constexpr double kSleepCheckEvery = 0.1;
 inline constexpr double kSleepNearMargin = 4.0;
 
 // --- Paths and the session trace ------------------------------------------------------------
-inline constexpr const char* kNavTraceScript = "res://scripts/nav_trace.gd";
+// The session trace is the native `NavTrace` (nav_trace.hpp); its node name and path are all
+// that is left to look up.
 inline constexpr const char* kTraceNodeName = "NavTrace";
 inline constexpr const char* kTraceNodePath = "/root/NavTrace";
 

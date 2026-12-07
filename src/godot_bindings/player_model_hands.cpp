@@ -5,6 +5,7 @@
 #include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/block_textures.hpp"
+#include "godot_bindings/item_poses.hpp"
 #include "godot_bindings/player_model_internal.hpp"
 #include "godot_bindings/viewmodel_meshes.hpp"
 
@@ -110,13 +111,7 @@ bool PlayerModel::seat(const Dictionary& slot, int64_t id) {
         return false;
     }
     const bool is_sprite = BlockTextures::is_item(static_cast<int32_t>(id));
-    String pose;
-    if (is_sprite && item_poses_script_.is_valid()) {
-        const Variant value = item_poses_script_->call("pose_for", id);
-        if (value.get_type() == Variant::STRING) {
-            pose = value;
-        }
-    }
+    const String pose = is_sprite ? ItemPoses::pose_for(static_cast<int32_t>(id)) : String();
     const bool is_item2 = pose == "ITEM2";
     const Ref<ArrayMesh> mesh = held_mesh_of(id, tex);
     if (mesh.is_null()) {

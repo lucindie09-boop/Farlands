@@ -16,6 +16,7 @@
 #include "godot_bindings/goblin_internal.hpp"
 #include "godot_bindings/mob_crowd.hpp"
 #include "godot_bindings/mobs.hpp"
+#include "godot_bindings/nav_trace.hpp"
 
 using namespace godot;
 using namespace goblin_cfg;
@@ -247,16 +248,14 @@ bool Goblin::install_trace() {
     SceneTree* tree = get_tree();
     if (tree == nullptr || tree->get_root() == nullptr) return false;
     // The session's recorder is a child of the root so the file has one owner and outlives whichever
-    // goblin installed it. A function-local static is the claim flag the script's `NavTrace.claim()`
-    // kept: several goblins spawn on one frame and only the first may install one.
-    static bool claimed = false;
-    if (claimed) return false;
-    claimed = true;
+    // goblin installed it. Several goblins spawn on one frame and only the first may install one;
+    // `NavTrace::claim()` is that guard now, and it is the class's own flag rather than one kept
+    // here, so a probe that claims it first really does stop the install.
     if (tree->get_root()->get_node_or_null(NodePath(kTraceNodePath)) != nullptr) return false;
-    const Ref<Script> script = ResourceLoader::get_singleton()->load(String(kNavTraceScript));
-    if (!script.is_valid()) return false;
-    Node* recorder = memnew(Node);
-    recorder->set_script(script);
+    // Claimed only once the node is known to be missing: the claim is a one-way flag, so spending
+    // it on a lookup that was going to fail would disable the trace for the rest of the session.
+    if (!NavTrace::claim()) return false;
+    NavTrace* const recorder = memnew(NavTrace);
     recorder->set_name(StringName(kTraceNodeName));
     tree->get_root()->call_deferred("add_child", recorder);
     return true;

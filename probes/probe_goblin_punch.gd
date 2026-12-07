@@ -12,8 +12,6 @@ extends SceneTree
 ##
 ##   probes/run_probe_shot.sh probes/probe_goblin_punch.gd
 
-const TOOL_PATH := "res://scripts/goblin_spawn.gd"
-
 var ok := true
 
 
@@ -179,7 +177,7 @@ func _run() -> void:
 	var near_motion: Vector3 = near.call("get_velocity")
 	var far_motion: Vector3 = far.call("get_velocity")
 	print("PROBE near motion %s (was %s), far motion %s" % [near_motion, near_before, far_motion])
-	# dummy.gd's base knockback: +0.4 away from the attacker and +0.4 up, capped. A
+	# The native Dummy's base knockback: +0.4 away from the attacker and +0.4 up, capped. A
 	# couple of ticks later the horizontal half may already be eaten by a wall it was
 	# shoved into, so the launch is read as "moving at all" or "upward", and the rest
 	# is measured as travel below.

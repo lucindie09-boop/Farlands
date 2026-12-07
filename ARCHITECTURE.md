@@ -747,7 +747,7 @@ Two layers mirroring the ChunkManager/VoxelEngineController pattern:
   the HUD counterpart of the engine's camera lean (`hurt_lean_view`).
 - **Break debris** — `break_block()` emits `block_broken(block_id, position)` after the edit,
   where `block_id` is the block that was there rather than the drop it yielded. The scene's
-  `scripts/block_break_particles.gd` answers it with one one-shot `CPUParticles3D` burst of 16
+  native `BlockBreakParticles` answers it with one one-shot `CPUParticles3D` burst of 16
   chips at the cell, drawn with the item shader (`assets/shaders/item_shader.gdshader`) and the
   cell's
   own light as the burst's `item_light` instance uniform, so debris in a dark cave is dark. A
@@ -885,7 +885,7 @@ The following code remains in the codebase but is disabled or unused:
   space; `ItemPlace::resolve` turns the raycast's face normal into the block to write, and
   `place_block` consumes the item). Entry order is the id, so new entries are appended. The
   file's optional `"pose"` field is read by the native `Viewmodel` (not the registry) since it
-  selects a viewmodel resting position, not an item mechanic — and, through `scripts/item_poses.gd` (the
+  selects a viewmodel resting position, not an item mechanic — and, through the native `ItemPoses` (the
   one reader both hands share), by the native `PlayerModel`, which turns a held sprite and gives an
   `item2` one a seat of its own in the third-person hand
 - `src/core/mining.hpp` — header-only `tool_mining_speed` / `crushed_block` (pure, unit-tested)
@@ -1137,7 +1137,7 @@ Every file, with what it owns: [docs/ui.md](docs/ui.md).
   `src/render/liquid_texture.hpp`: `style_names()`, `default_settings(style, resolution)`,
   `describe(settings)`, `generate_strip(settings)`
 - `src/godot_bindings/skin_pixels.hpp/cpp` — `SkinPixels` static binding: native pixel/noise
-  helpers (noise map, gray noise, UV-to-texel bounds) used by `skin_manager.gd` and the settings
+  helpers (noise map, gray noise, UV-to-texel bounds) used by the native `SkinManager` and the settings
   galleries
 
 ### Lighting
@@ -1225,7 +1225,7 @@ Every file, with what it owns: [docs/ui.md](docs/ui.md).
   region, and on a standard attribute placed after a decl-specifier. Both compile on MSVC and
   are fatal on GCC/clang, which is exactly why the tree is compiled by something other than MSVC
   before it is accepted
-- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (324 files)
+- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (333 files)
   with `bugprone-*`, `concurrency-*` and `performance-*` minus the four documented exceptions
   (`.github/workflows/build.yml`: `bugprone-easily-swappable-parameters`,
   `bugprone-narrowing-conversions`, `clang-analyzer-optin.core.EnumCastOutOfRange`,

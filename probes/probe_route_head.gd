@@ -16,7 +16,6 @@ extends SceneTree
 
 ## The session's trace, muted: this probe spawns a body in the real world, and a body in the real
 ## world installs one. `user://nav_trace.txt` is a session's own file.
-const NAV_TRACE := preload("res://scripts/nav_trace.gd")
 
 var ok := true
 
@@ -31,7 +30,7 @@ func _fail(msg: String) -> void:
 
 
 func _run() -> void:
-	NAV_TRACE.muted = true
+	NavTrace.set_muted(true)
 	root.add_child((load("res://Main.tscn") as PackedScene).instantiate())
 	var main: Node = root.get_child(root.get_child_count() - 1)
 	current_scene = main

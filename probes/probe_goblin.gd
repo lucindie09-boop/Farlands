@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless check for the "Spawn Goblin" tool (scripts/goblin_spawn.gd, registered
+## Headless check for the "Spawn Goblin" tool (the native GoblinSpawn, registered
 ## in ToolLoader's TOOLS and reached by the Tools page's button and the G key).
 ##
 ## The world is stubbed rather than streamed: what the tool owes is an ENTITY, not
@@ -18,7 +18,7 @@ extends SceneTree
 ##
 ##   probes/probe_goblin.gd   (Godot --headless --path <project> --script res://probes/probe_goblin.gd)
 
-const TOOL_PATH := "res://scripts/goblin_spawn.gd"
+const TOOL_CLASS := "GoblinSpawn"
 const FAKE_MANAGER := preload("res://probes/goblin_probe_world.gd")
 const BODY_OFFSET := Vector3(0.031, 0.0, 0.094)
 const CELL := Vector3(10, 64, -6)
@@ -86,14 +86,10 @@ func _run() -> void:
 		_fail("the ToolLoader autoload is missing")
 		quit(1)
 		return
-	if String(loader.TOOLS.get("goblin", "")) != TOOL_PATH:
-		_fail("ToolLoader's \"goblin\" is not %s" % TOOL_PATH)
+	if String(loader.TOOLS.get("goblin", "")) != TOOL_CLASS:
+		_fail("ToolLoader's \"goblin\" is not %s" % TOOL_CLASS)
 
-	var tool: Node = (load(TOOL_PATH) as Script).new()
-	if tool == null:
-		_fail("%s did not load" % TOOL_PATH)
-		quit(1)
-		return
+	var tool: Node = GoblinSpawn.new()
 	root.add_child(tool)
 	tool.call("spawn")
 	await process_frame
@@ -104,7 +100,7 @@ func _run() -> void:
 		quit(1)
 		return
 
-	# An entity, not scenery: the native goblin body (dummy.gd's physics plus hearts), in
+	# An entity, not scenery: the native goblin body (the native Dummy's physics plus hearts), in
 	# the group the punch picks from, and able to take the hit.
 	if not (body is Goblin):
 		_fail("the goblin body is not a Goblin")
@@ -264,19 +260,15 @@ func _run() -> void:
 	# The dice, on the other hand, need no registry for the answer that matters here: a name
 	# nothing knows is an EMPTY HAND, never the -1 the lookup itself answers, because the
 	# field is read as an id everywhere and 0 is the only "nothing".
-	var equipment := load("res://scripts/mob_equipment.gd")
-	if equipment == null:
-		_fail("scripts/mob_equipment.gd did not load")
-	else:
-		if int(equipment.item_id("torch")) != 0:
-			_fail("an unknown item name resolved to %d, not 0" % int(equipment.item_id("torch")))
-		for roll in [0.0, 0.125, 0.2499, 0.25, 0.5, 1.0]:
-			if int(equipment.roll_offhand("torch", 0.25, roll)) != 0:
-				_fail("a roll of %.4f armed a goblin with an item no registry knows" % roll)
-		if int(equipment.roll_offhand("torch", 0.0, 0.0)) != 0:
-			_fail("a chance of 0 carried an item")
-		if int(equipment.roll_offhand("", 1.0, 0.0)) != 0:
-			_fail("an empty item name carried something")
+	if int(MobEquipment.item_id("torch")) != 0:
+		_fail("an unknown item name resolved to %d, not 0" % int(MobEquipment.item_id("torch")))
+	for roll in [0.0, 0.125, 0.2499, 0.25, 0.5, 1.0]:
+		if int(MobEquipment.roll_offhand("torch", 0.25, roll)) != 0:
+			_fail("a roll of %.4f armed a goblin with an item no registry knows" % roll)
+	if int(MobEquipment.roll_offhand("torch", 0.0, 0.0)) != 0:
+		_fail("a chance of 0 carried an item")
+	if int(MobEquipment.roll_offhand("", 1.0, 0.0)) != 0:
+		_fail("an empty item name carried something")
 
 	# --- the main hand: empty at spawn, and the INSPECTION pose ------------------
 	# Two things ever fill this hand (an item taken off the ground mid-loot, and a tool the

@@ -2,10 +2,13 @@
 
 #include "godot_bindings/tool_loader.hpp"
 
+#include "godot_bindings/block_manager.hpp"
 #include "godot_bindings/chunk_borders.hpp"
+#include "godot_bindings/goblin_spawn.hpp"
 #include "godot_bindings/hitbox_overlay.hpp"
 #include "godot_bindings/liquid_texture_lab.hpp"
 #include "godot_bindings/pose_clone_debug.hpp"
+#include "godot_bindings/skin_manager.hpp"
 
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
@@ -32,7 +35,7 @@ struct ToolEntry {
 constexpr ToolEntry kTools[] = {
     {"liquid_lab", "LiquidTextureLab", nullptr},
     {"pose_clone", "PoseCloneDebug", nullptr},
-    {"goblin", nullptr, "res://scripts/goblin_spawn.gd"},
+    {"goblin", "GoblinSpawn", nullptr},
     {"chunk_borders", "ChunkBorders", nullptr},
     {"hitboxes", "HitboxOverlay", nullptr},
 };
@@ -51,6 +54,20 @@ Node* make_native_tool(const String& tool_name) {
     }
     if (tool_name == String("hitboxes")) {
         return memnew(HitboxOverlay);
+    }
+    if (tool_name == String("goblin")) {
+        return memnew(GoblinSpawn);
+    }
+    return nullptr;
+}
+
+// The native node for a lazy autoload, or null while that one is still a script.
+Node* make_native_autoload(const String& klass) {
+    if (klass == String("SkinManager")) {
+        return memnew(SkinManager);
+    }
+    if (klass == String("BlockManager")) {
+        return memnew(BlockManager);
     }
     return nullptr;
 }
@@ -75,10 +92,11 @@ constexpr const char* kGoblinTool = "goblin";
 constexpr const char* kGoblinAction = "goblin_spawn";
 
 // Autoloads the title does not need, created by ensure_autoload() before the world that
-// reads them exists.
+// reads them exists. Both are native nodes now, so `klass` names the class and there is no
+// script path: the two-editor pair lost its last GDScript with the maker pages' managers.
 constexpr ToolEntry kLazyAutoloads[] = {
-    {"SkinManager", "res://scripts/skin_manager.gd"},
-    {"BlockManager", "res://scripts/block_manager.gd"},
+    {"SkinManager", "SkinManager", nullptr},
+    {"BlockManager", "BlockManager", nullptr},
 };
 
 }  // namespace
@@ -268,16 +286,30 @@ Node* ToolLoader::ensure_autoload(const String& autoload_name) {
     if (existing != nullptr) {
         return existing;
     }
-    const char* path = nullptr;
-    for (const ToolEntry& entry : kLazyAutoloads) {
-        if (autoload_name == String(entry.name)) {
-            path = entry.path;
+    // `klass` first: a ported autoload is a native node and has no script to parse. Only an
+    // entry still written in GDScript gets as far as `path`.
+    const ToolEntry* entry = nullptr;
+    for (const ToolEntry& candidate : kLazyAutoloads) {
+        if (autoload_name == String(candidate.name)) {
+            entry = &candidate;
             break;
         }
     }
-    if (path == nullptr) {
+    if (entry == nullptr) {
         UtilityFunctions::push_error(String("ToolLoader: ") + autoload_name +
                                      String(" is not a deferred autoload"));
+        return nullptr;
+    }
+    Node* const native = make_native_autoload(String(entry->klass));
+    if (native != nullptr) {
+        native->set_name(autoload_name);
+        root->add_child(native);
+        return native;
+    }
+    const char* const path = entry->path;
+    if (path == nullptr) {
+        UtilityFunctions::push_error(String("ToolLoader: ") + autoload_name +
+                                     String(" names no class and no script"));
         return nullptr;
     }
     Ref<Script> script =

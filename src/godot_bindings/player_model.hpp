@@ -362,8 +362,6 @@ private:
 
     mutable godot::Ref<godot::Script> hook_script_;
     mutable std::unordered_map<std::string, bool> hook_cache_;
-    godot::Ref<godot::Script> clip_retarget_script_;
-    godot::Ref<godot::Script> item_poses_script_;
     godot::Ref<godot::Animation> clip_idle_;
     godot::Ref<godot::Animation> clip_run_;
     godot::Ref<godot::Shader> body_shader_;

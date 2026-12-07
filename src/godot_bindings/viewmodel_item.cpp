@@ -9,6 +9,7 @@
 #include "godot_bindings/viewmodel.hpp"
 
 #include "godot_bindings/block_textures.hpp"
+#include "godot_bindings/item_poses.hpp"
 #include "godot_bindings/player_controller.hpp"
 #include "godot_bindings/viewmodel_internal.hpp"
 #include "godot_bindings/viewmodel_meshes.hpp"
@@ -344,20 +345,10 @@ void Viewmodel::load_block_shapes() {
 }
 
 void Viewmodel::load_item_poses() {
-    // The optional "pose" field each item names (data/items.json), resolved to its item
-    // id by scripts/item_poses.gd -- the one reader this and PlayerModel share, so
-    // the two hands cannot disagree about which pose an item names.
-    const Ref<Resource> reader =
-        ResourceLoader::get_singleton()->load("res://scripts/item_poses.gd");
-    if (reader.is_null()) {
-        UtilityFunctions::print("items.json: scripts/item_poses.gd did not load");
-        return;
-    }
-    const Variant poses_v = reader->call("by_id");
-    if (poses_v.get_type() != Variant::DICTIONARY) {
-        return;
-    }
-    const Dictionary poses = poses_v;
+    // The optional "pose" field each item names (data/items.json), resolved to its item id by
+    // the native `ItemPoses` -- the one reader this and PlayerModel share, so the two hands
+    // cannot disagree about which pose an item names.
+    const Dictionary poses = ItemPoses::by_id();
     const Array ids = poses.keys();
     for (int64_t i = 0; i < ids.size(); ++i) {
         const Variant& id = ids[i];

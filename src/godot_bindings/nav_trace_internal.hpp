@@ -28,9 +28,26 @@ inline godot::String pad_right(const godot::String& text, int32_t width) {
     return length >= width ? text : text + spaces(width - length);
 }
 
-// `%.2f`, without the locale or the sign the trace does not print.
+// `%.2f`: EXACTLY `decimals` digits after the point, always. `String::num` is not this -- it
+// trims trailing zeros, so a whole number prints as "64" and half a block as "0.5" where the
+// script's printf wrote "64.00" and "0.50". Every fixture in `probes/` was recorded at `%.2f`,
+// and a trace is read as a table of columns, so the width is part of the format.
 inline godot::String fixed(double value, int32_t decimals) {
-    return godot::String::num(value, decimals);
+    if (decimals <= 0) {
+        return godot::String::num_int64(static_cast<int64_t>(std::llround(value)));
+    }
+    const double scale = std::pow(10.0, static_cast<double>(decimals));
+    const int64_t scaled = static_cast<int64_t>(std::llround(value * scale));
+    // `-0.01` rounds to 0, which is printed without its sign: the trace never writes "-0.00".
+    const bool negative = scaled < 0;
+    const int64_t magnitude = negative ? -scaled : scaled;
+    const int64_t step = static_cast<int64_t>(scale);
+    godot::String fraction = godot::String::num_int64(magnitude % step);
+    for (int32_t digit = static_cast<int32_t>(fraction.length()); digit < decimals; ++digit) {
+        fraction = godot::String("0") + fraction;
+    }
+    return (negative ? godot::String("-") : godot::String()) + godot::String::num_int64(magnitude / step) +
+           godot::String(".") + fraction;
 }
 
 // A position as the CELL it is in, rounded down like the planner's own conversion, so a trace

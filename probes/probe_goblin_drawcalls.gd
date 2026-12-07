@@ -33,7 +33,6 @@ extends SceneTree
 
 const MODEL_PATH := "res://assets/models/Goblin.obj"
 const TEXTURE_PATH := "res://assets/models/Goblin.png"
-const NAV_TRACE := "res://scripts/nav_trace.gd"
 ## Where `BodyBatch` puts the crowd's MultiMeshes (a node per rig, under the root).
 const BATCH_NAME := "BodyBatch"
 ## The spawn tool's own centring of the mesh on the body's box.
@@ -130,7 +129,7 @@ func _surface(cm: Node, around: Vector3) -> Vector3:
 	return Vector3.INF
 
 
-## One goblin, built the way scripts/goblin_spawn.gd builds one: the entity body carrying
+## One goblin, built the way GoblinSpawn builds one: the entity body carrying
 ## the native body in the two groups, and the Model child the player's own body script draws with.
 ## The spawn TOOL is not used -- it aims a ray and rolls dice -- but nothing here invents a
 ## shape the game does not have.
@@ -249,10 +248,8 @@ func _run() -> void:
 
 	# The session's trace: claimed and muted, see the header. A goblin's `_install_trace` asks
 	# `claim()`, so claiming it first means no recorder is built and nothing is written.
-	var nav: GDScript = load(NAV_TRACE)
-	if nav != null:
-		nav.set("muted", true)
-		nav.call("claim")
+	NavTrace.set_muted(true)
+	NavTrace.claim()
 
 	var feet := _surface(cm, player.global_position + Vector3(8.0, 0.0, 8.0))
 	if feet == Vector3.INF:

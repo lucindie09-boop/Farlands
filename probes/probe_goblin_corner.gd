@@ -556,9 +556,13 @@ func _run() -> void:
 	body.set("_runup_ticks", 0)
 	body.set("_runup_cell", Vector3(10, 63, 12))
 	var cap := 3
-	var constants: Dictionary = (body.get_script() as Script).get_script_constant_map()
-	if constants.has("HOP_RUNUP_LIMIT"):
-		cap = int(constants["HOP_RUNUP_LIMIT"])
+	# The body is the native `Goblin` now, so it carries no script and no constant map: the
+	# limit is the C++ one (`goblin_config.hpp`) and this default is its value.
+	var body_script := body.get_script() as Script
+	if body_script != null:
+		var constants: Dictionary = body_script.get_script_constant_map()
+		if constants.has("HOP_RUNUP_LIMIT"):
+			cap = int(constants["HOP_RUNUP_LIMIT"])
 	body.set("_runups_used", cap)
 	var spent := _wish_at(body, sim, Vector3(10.5, 64.0, 14.1), [Vector3(10, 63, 12)])
 	print("PROBE hop lip: run-ups spent (%d) -> wish=%s blocked=%d runup=%d (needs nothing, 1, 0)"

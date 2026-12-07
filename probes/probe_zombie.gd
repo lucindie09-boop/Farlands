@@ -37,10 +37,9 @@ extends SceneTree
 ##
 ##   probes/probe_zombie.gd   (Godot --headless --path <project> --script res://probes/probe_zombie.gd)
 
-const TOOL_PATH := "res://scripts/goblin_spawn.gd"
 const PLAYER_AT := Vector3(11.5, 64.0, -20.0)
 ## Its limbs are centred on z 0.094, so the model is shifted by this much onto the body's
-## origin (scripts/goblin_spawn.gd's own "zombie" entry).
+## origin (GoblinSpawn's own "zombie" entry).
 const ZOMBIE_OFFSET := Vector3(0.0, 0.0, -0.094)
 const PARTS := ["arm", "arm2", "head", "leg", "leg2", "torso"]
 
@@ -176,7 +175,7 @@ func _loot_half() -> void:
 	# two of them, each drawing its own one body and wearing its own skin -- the goblin drawn
 	# with the zombie's picture (or the second mob sharing the first's MultiMesh) is exactly the
 	# kind of regression one mob alone cannot show.
-	var tool: Node = load(TOOL_PATH).new()
+	var tool: Node = GoblinSpawn.new()
 	main.add_child(tool)
 	# The CROWD path, not the crosshair one: it needs no aim ray (the player looks at the sky
 	# in a fresh world) and it is the same `_make_mob` either way. One zombie, one goblin, so
@@ -260,7 +259,7 @@ func _identity_half() -> void:
 	# made during `_initialize` is not inside one until the first frame has run.
 	await process_frame
 
-	var tool: Node = load(TOOL_PATH).new()
+	var tool: Node = GoblinSpawn.new()
 	root.add_child(tool)
 	tool.call("spawn", "zombie")
 	await process_frame

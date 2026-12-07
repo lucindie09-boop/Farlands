@@ -311,7 +311,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   numbers by `UIScale.value`, which let four surfaces silently ignore the scale (the crosshair
   held a fixed 9 px arm, the compass a fixed 20 px font, the FPS label whatever the scene pinned,
   and the chat opted out on purpose), and let the death screen scale by two thirds of everything
-  else. `scripts/ui_scale.gd` now owns the scale (`set_scale` rounds and clamps) and the two
+  else. The native `UIScale` now owns the scale (`set_scale` rounds and clamps) and the two
   placement helpers (`centered_origin`, `edge_origin`), and every panel origin goes through them
   rather than `(viewport - panel_px) / 2.0` — that form lands the panel and its slots on a half
   pixel at an odd viewport width. Draw and hit-test agree because both call the helper.
@@ -634,7 +634,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
 
 ## Block Maker
 
-- **Block Maker**: Settings → Block Maker page — `block_manager.gd` (created behind the
+- **Block Maker**: Settings → Block Maker page — the native `BlockManager` (created behind the
   title, not an autoload) +
   `block_preview.cpp`, mirrors the Skin Maker for one 16×16 cube texture. BlockManager owns a
   single persistent `ImageTexture` shared by every cube face (all 6 faces use the one 16×16
@@ -735,11 +735,10 @@ first-person viewmodel - what each one owns and the decisions behind it.
 - **Phase 1 scope (other ports)**: `BlockTextures` (native binding, `block_textures.gd` deleted)
   owns block-texture atlas generation from `assets/textures/blocks/`; `SkinPixels` (static binding over
   `src/godot_bindings/skin_pixels.*`) owns the pixel/noise helpers (noise map, gray noise,
-  UV→texel bounds) shared by `skin_manager.gd` and the settings galleries. The one Phase 1 item
-  **not** fully ported: `skin_manager.gd`'s stateful autoload logic (persistent `ImageTexture`,
-  debounced `user://current_skin.png` + noise-base saves, `set_noise` state machine) still lives
-  in GDScript — its heavy loops are native via `SkinPixels`, but the autoload state itself is a
-  deferred follow-up.
+  UV→texel bounds) shared by the native `SkinManager` and the settings galleries. The stateful
+  autoload logic that used to sit in GDScript — a persistent `ImageTexture`, debounced
+  `user://current_skin.png` + noise-base saves, the `set_noise` state machine — is the native
+  `SkinManager` node now; its heavy loops were already native via `SkinPixels`.
 
 ## The viewmodel and what is held
 
@@ -872,7 +871,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   vanilla**: `Run.anim` swings 16.8 degrees at one cycle a second, on exactly vanilla's phase
   structure (the legs opposed by a half turn, each arm against its own leg) but at a fifth of its
   amplitude and half its cadence. So `_prepare_run_clip` measures each part's peak off its own
-  keys at load and scales it to the vanilla angle for that part (`clip_retarget.gd::scale_stride`
+  keys at load and scales it to the vanilla angle for that part (`ClipRetarget::scale_stride`
   with the per-part `gains`), keeping the clip's SHAPE and replacing only its base; a model or
   clip that changes does not need this file edited, because the base is measured rather than
   assumed.   **That number is the tree's blend weight**, `Blend2(rest, run)`: at 0 the legs are held
@@ -889,7 +888,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   and out of its own first and last keys (Blockbench bakes bezier easing into every
   key, and the ends have no neighbour to average against), so `Run.anim` crossed zero
   at 31 deg/s at its wrap and 103 half a cycle later -- at 17 degrees that was
-  invisible, at vanilla's 80 it is a crawl at every end/start. `clip_retarget.gd::
+  invisible, at vanilla's 80 it is a crawl at every end/start. `ClipRetarget::
   smooth_cycle` fits each limb track to ONE harmonic of its own motion and evaluates
   that at the clip's own key times: one cosine is exactly what
   a walk is, so both crossings then happen at the same
@@ -922,7 +921,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   body parts, so a frozen clone neither walks, breathes, nor keeps a stride pose. Every figure above is Minecraft 1.8's own, restated as behaviour
   and measured against this body's clips; nothing here was taken from its code.
   Both are re-homed onto this rig's part names at load by
-  `scripts/clip_retarget.gd` (the clip files call the second arm and leg `arm_001`/`leg_001`; this
+  the native `ClipRetarget` (the clip files call the second arm and leg `arm_001`/`leg_001`; this
   body calls them `arm2`/`leg2`) and both are forced to loop, because `Idle.anim` was saved
   without one -- nothing had played it yet. Each clip is then given a **rest key for every part it
   does not move** (`_add_rest_tracks`): a clip animates only the limbs it has tracks for and the
@@ -1003,7 +1002,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   `HELD_ITEM2_RISE` for the seat — figures written out rather than inherited, because a preset
   that moves things nobody asked to move is how item2s lost 0.05 of a block of height the day it
   was added. Which pose an id names comes from `data/items.json` through
-  `scripts/item_poses.gd` — the ONE reader the two hands share, matched by NAME because item ids
+  the native `ItemPoses` — the ONE reader the two hands share, matched by NAME because item ids
   are positional.
 - **The arm holding it sits 18 degrees forward** (`HELD_ARM_PITCH`: `pi/10`, vanilla 1.8's own
   item pose, restated as a behaviour of ours). The turn is applied at the SHOULDER rather than
@@ -1242,7 +1241,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   (`src/godot_bindings/pose_clone_debug.cpp`) spawns a **rigid** copy of the player
   model (no Idle animation, no head tracking) as a physics body standing on the aimed block,
   with a bright depth-test-off cube at every mesh's origin (`pose_pivot_marker.gdshader`);
-  because the glb pivots are baked, those origins are the real joints. `dummy.gd` runs vanilla
+  because the glb pivots are baked, those origins are the real joints. The native `Dummy` runs vanilla
   1.8.8 living-entity movement — 20 tps gravity/drag, pre-move ground-drag read, landing
   velocity zeroing, and interpolated rendering between ticks. Left-click punches it
   (`PlayerController::try_punch_dummy`, 3.0-block survival reach against the vanilla 0.6×1.8×0.6

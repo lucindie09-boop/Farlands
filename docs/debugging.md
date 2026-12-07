@@ -215,7 +215,7 @@ fast direction*, so a large improvement is worth re-running before believing too
 
 ## 5b. The session nav trace
 
-`scripts/nav_trace.gd` is installed by the first goblin to wake and writes
+The native `NavTrace` is installed by the first goblin to wake and writes
 `user://nav_trace.txt` when the game closes, printing the tail of it and the absolute path to
 the console on the way out. It answers the one question a mob's route cannot show in the
 world: **why it is walking where it is walking**.

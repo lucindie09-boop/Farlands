@@ -44,8 +44,6 @@ PlayerModel::PlayerModel() {
     uv_overlay_shader_ = load_shader("res://assets/shaders/skin_uv_overlay.gdshader");
     clip_idle_ = load_animation("res://assets/animations/Idle.anim");
     clip_run_ = load_animation("res://assets/animations/Run.anim");
-    clip_retarget_script_ = load_script("res://scripts/clip_retarget.gd");
-    item_poses_script_ = load_script("res://scripts/item_poses.gd");
     restart_swing_ = Quaternion();
     restart_chest_ = Quaternion();
     restart_other_ = Quaternion();

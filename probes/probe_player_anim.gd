@@ -24,7 +24,6 @@ class Stub extends Node3D:
 
 	func get_aim_direction() -> Vector3:
 		return Vector3(0.0, 0.0, -1.0)
-const ClipRetarget := preload("res://scripts/clip_retarget.gd")
 const BODY_SCENE := preload("res://assets/models/player_model.tscn")
 
 

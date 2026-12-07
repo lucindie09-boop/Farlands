@@ -87,7 +87,7 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (324 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (333 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -266,7 +266,7 @@ Full notes: [docs/light.md](docs/light.md).
   load
   and rescaled to vanilla's 80 degrees of leg, 57 of arm and 0.4716 s cycle, which is what makes
   it
-  read as the same walk. Each track is fitted to one cosine before that (`clip_retarget.gd::
+  read as the same walk. Each track is fitted to one cosine before that (`ClipRetarget::
   smooth_cycle`), because a hand-authored clip eases into and out of its own loop point and that
   crawl at every wrap is visible once the swing is 80 degrees. The arms' hang and breathing are
   **layered, not copied**: `AnimationNodeAdd2` adds the idle over the blend at a fixed amount of
@@ -284,7 +284,7 @@ Full notes: [docs/light.md](docs/light.md).
   pivots are left where they were last written. That rest write is a deliberate REPAIR, not a
   literal port: the old script only deactivated the tree and could freeze a clone mid-stride.
   Both are re-homed onto the rig's part names at
-  load by `scripts/clip_retarget.gd` and forced to loop. `Run.anim` is a run cycle separated out
+  load by the native `ClipRetarget` and forced to loop. `Run.anim` is a run cycle separated out
   of
   `assets/models/source/runanimation.glb` (six per-part actions merged into one 1 s loop; the GLB
   is a SOURCE, kept for re-extraction and loaded by nothing). The head's
@@ -529,7 +529,7 @@ Full notes: [docs/testing.md](docs/testing.md).
   window (a full hit opens 20 ticks of resistance / 10 of feedback; a repeat inside the first
   half is resisted, or lands only its excess with no feedback). A registered full hit that has
   an attacker adds the base receiving knockback (`apply_knockback`: halve every axis, add the
-  horizontal push along the hit's bearing and 0.4 up capped — the same numbers `dummy.gd`
+  horizontal push along the hit's bearing and 0.4 up capped — the same numbers the native `Dummy`
   applies), pushed directly away from the attacker. Natural damage — a landing, a fire, a drown,
   a cactus — has no attacker to be shoved from and does not shove at all; it trips the screen
   tilt only. The window

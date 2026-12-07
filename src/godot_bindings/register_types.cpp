@@ -71,6 +71,15 @@
 #include "godot_bindings/viewmodel_meshes.hpp"
 #include "godot_bindings/viewmodel_pose.hpp"
 #include "godot_bindings/viewmodel.hpp"
+#include "godot_bindings/block_manager.hpp"
+#include "godot_bindings/clip_retarget.hpp"
+#include "godot_bindings/dummy.hpp"
+#include "godot_bindings/goblin_spawn.hpp"
+#include "godot_bindings/item_poses.hpp"
+#include "godot_bindings/mob_equipment.hpp"
+#include "godot_bindings/schematic_files.hpp"
+#include "godot_bindings/skin_manager.hpp"
+#include "godot_bindings/ui_scale.hpp"
 #include "render/texture_array_generator.hpp"
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -118,6 +127,15 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::Bodies>();
     ClassDB::register_class<::BodyBatch>();
     ClassDB::register_class<::BlurChain>();
+    ClassDB::register_class<::UIScale>();
+    ClassDB::register_class<::MobEquipment>();
+    ClassDB::register_class<::ItemPoses>();
+    ClassDB::register_class<::SchematicFiles>();
+    ClassDB::register_class<::SkinManager>();
+    ClassDB::register_class<::BlockManager>();
+    ClassDB::register_class<::Dummy>();
+    ClassDB::register_class<::ClipRetarget>();
+    ClassDB::register_class<::GoblinSpawn>();
     ClassDB::register_class<::SystemStats>();
     ClassDB::register_class<::BiomeSearch>();
     ClassDB::register_class<::MobBody>();

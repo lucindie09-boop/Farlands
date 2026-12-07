@@ -6,6 +6,7 @@
 
 #include "godot_bindings/block_textures.hpp"
 #include "godot_bindings/chat_internal.hpp"
+#include "godot_bindings/schematic_files.hpp"
 
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/node3d.hpp>
@@ -295,18 +296,12 @@ void Chat::command_testicons() {
                 detail::color_success(), detail::no_spot(), String());
 }
 
-// The build files the folders hold, for /paste list and for tab completion: the lookup
-// itself still lives in schematic_files.gd, shared with the wand's menu.
+// The build files the folders hold, for /paste list and for tab completion. The lookup is the
+// native `SchematicFiles`, the same statics the wand's menu builds its cards from.
 PackedStringArray Chat::list_schematic_files() const {
-    if (schematic_files_.is_null()) {
-        return PackedStringArray();
-    }
-    return static_cast<PackedStringArray>(schematic_files_->call("list"));
+    return SchematicFiles::list();
 }
 
 String Chat::resolve_paste_path(const String& file_name) const {
-    if (schematic_files_.is_null()) {
-        return String();
-    }
-    return static_cast<String>(schematic_files_->call("resolve", file_name));
+    return SchematicFiles::resolve(file_name);
 }

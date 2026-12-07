@@ -1043,7 +1043,7 @@ motion or strength (the restore still runs).
   any light touches it, which is what makes the grain part of the block rather than a wash over
   it. It is monochromatic like the makers' — one delta on all three channels — and its scale is
   the makers' own 0..100 with the makers' own `MAX_GRAIN` as the ceiling, 0.35 of full brightness
-  (`scripts/block_manager.gd`), so Noise 100 in the world is the texture the block maker's
+  (`BlockManager`), so Noise 100 in the world is the texture the block maker's
   preview showed. The grain is a hash of the *texel*, per atlas layer: a 16×16 face is a field
   of 256 of them, and up close one texel is many screen pixels wide, so the grain is a patch of
   colour per texel, which is exactly what the makers' noise map is. Further out it is the other

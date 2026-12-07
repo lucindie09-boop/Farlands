@@ -51,6 +51,12 @@ var _floor_scale := 0.0
 
 var health := MAX_HEALTH
 
+# Health changes when a hit lands or the player respawns, and at no other time,
+# so it is read ten times a second rather than every frame. What does have to run
+# every frame is the shatter, whose pixels are in flight.
+const POLL_INTERVAL := 0.1
+var _poll := 0.0
+
 # Redraw gate, same pattern as the native Hotbar: only repaint on real state changes.
 var _last_size := Vector2.ZERO
 var _last_ui_scale := -1.0
@@ -71,16 +77,20 @@ func _ready():
 	_build_red_masks()
 
 func _process(delta):
-	var new_health := MAX_HEALTH
-	if player_controller:
-		new_health = clampi(int(player_controller.get_health()), 0, MAX_HEALTH)
-	if new_health < health:
-		_shatter(health, new_health)
-	var redraw := new_health != health or size != _last_size or not is_equal_approx(UIScale.value, _last_ui_scale)
-	if redraw:
-		health = new_health
-		_last_size = size
-		_last_ui_scale = UIScale.value
+	var redraw := false
+	_poll += delta
+	if _poll >= POLL_INTERVAL:
+		_poll = 0.0
+		var new_health := MAX_HEALTH
+		if player_controller:
+			new_health = clampi(int(player_controller.get_health()), 0, MAX_HEALTH)
+		if new_health < health:
+			_shatter(health, new_health)
+		if new_health != health or size != _last_size or not is_equal_approx(UIScale.value, _last_ui_scale):
+			health = new_health
+			_last_size = size
+			_last_ui_scale = UIScale.value
+			redraw = true
 	# The pixels are moving for as long as they exist, so their fall alone keeps
 	# the redraw gate open.
 	if _shards.advance(delta):

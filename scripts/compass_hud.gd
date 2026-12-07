@@ -20,23 +20,35 @@ var _text := ""
 var _visible_state := false
 var _last_ui_scale := -1.0
 
+# The letter only changes at a 45-degree step, so the bearing is read ten times a
+# second. The four menu flags are read every frame regardless: the crosshair asks
+# the same four, and the two readouts have to go and come back on the same frame.
+const POLL_INTERVAL := 0.1
+var _poll := 0.0
+
 func _ready():
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-func _process(_delta):
+func _process(delta):
 	var blocked: bool = player_controller.is_chat_open() \
 		or player_controller.is_inventory_open() \
 		or player_controller.is_settings_open() \
 		or player_controller.is_table_menu_open()
-	var text := ""
+	var text := "" if blocked else _text
 	if not blocked:
-		var cam := get_viewport().get_camera_3d()
-		if cam != null:
-			var forward := -cam.global_transform.basis.z
-			# 0 = north (-Z), 90 = east (+X)
-			var yaw := rad_to_deg(atan2(forward.x, -forward.z))
-			var idx := wrapi(roundi(yaw / 45.0), 0, 8)
-			text = DIRECTIONS[idx]
+		_poll += delta
+		# An empty readout is one that was hidden or never filled, so it is
+		# filled at once: coming back on screen cannot show the last bearing for
+		# another tenth of a second.
+		if _poll >= POLL_INTERVAL or _text.is_empty():
+			_poll = 0.0
+			var cam := get_viewport().get_camera_3d()
+			if cam != null:
+				var forward := -cam.global_transform.basis.z
+				# 0 = north (-Z), 90 = east (+X)
+				var yaw := rad_to_deg(atan2(forward.x, -forward.z))
+				var idx := wrapi(roundi(yaw / 45.0), 0, 8)
+				text = DIRECTIONS[idx]
 	if text != _text or blocked != _visible_state or not is_equal_approx(UIScale.value, _last_ui_scale):
 		_text = text
 		_visible_state = not blocked

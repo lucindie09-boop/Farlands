@@ -90,7 +90,15 @@ void BlurChain::build() {
     }
     last_rect_ = Object::cast_to<ColorRect>(overlay_->get_node_or_null(NodePath(kLastPassName)));
     last_copy_ = Object::cast_to<BackBufferCopy>(overlay_->get_node_or_null(NodePath(kLastCopyName)));
-    last_material_ = last_rect_ != nullptr ? last_rect_->get_material() : Ref<ShaderMaterial>();
+    // The two branches of a conditional have to agree on one type, and `get_material()` answers
+    // `Ref<Material>` while this field is `Ref<ShaderMaterial>`: each converts to the other, so
+    // MSVC picks one silently while clang and GCC call the conditional ambiguous. Converted in
+    // steps instead, which is the same value written down once.
+    last_material_ = Ref<ShaderMaterial>();
+    if (last_rect_ != nullptr) {
+        last_material_ = Ref<ShaderMaterial>(
+            Object::cast_to<ShaderMaterial>(last_rect_->get_material().ptr()));
+    }
     if (last_rect_ == nullptr || last_copy_ == nullptr || last_material_.is_null()) {
         UtilityFunctions::push_warning("blur_chain: no blur pass to build the chain around");
         return;

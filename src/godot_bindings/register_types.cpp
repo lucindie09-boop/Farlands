@@ -34,8 +34,31 @@
 #include "godot_bindings/player_controller.hpp"
 #include "godot_bindings/player_model.hpp"
 #include "godot_bindings/shader_overlay.hpp"
+#include "godot_bindings/airbar.hpp"
+#include "godot_bindings/block_break_particles.hpp"
+#include "godot_bindings/chat.hpp"
+#include "godot_bindings/chunk_borders.hpp"
+#include "godot_bindings/compass_hud.hpp"
+#include "godot_bindings/crosshair_preview.hpp"
+#include "godot_bindings/death_screen.hpp"
+#include "godot_bindings/debug_screen.hpp"
+#include "godot_bindings/debug_tick_marker.hpp"
+#include "godot_bindings/healthbar.hpp"
+#include "godot_bindings/hitbox_overlay.hpp"
+#include "godot_bindings/inventory.hpp"
+#include "godot_bindings/liquid_animator.hpp"
+#include "godot_bindings/liquid_texture_lab.hpp"
+#include "godot_bindings/nav_routes.hpp"
+#include "godot_bindings/nav_trace.hpp"
+#include "godot_bindings/pose_clone_debug.hpp"
 #include "godot_bindings/skin_pixels.hpp"
 #include "godot_bindings/skin_preview.hpp"
+#include "godot_bindings/spike_logger.hpp"
+#include "godot_bindings/tool_loader.hpp"
+#include "godot_bindings/tooltips.hpp"
+#include "godot_bindings/ui_art.hpp"
+#include "godot_bindings/ui_icon_throw.hpp"
+#include "godot_bindings/ui_shatter.hpp"
 #include "godot_bindings/ui_block_curtain.hpp"
 #include "godot_bindings/wand.hpp"
 #include "godot_bindings/zombie_model.hpp"
@@ -113,6 +136,32 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::UIBlockCurtain>();
     ClassDB::register_class<::GoblinModel>();
     ClassDB::register_class<::ZombieModel>();
+    ClassDB::register_class<::Healthbar>();
+    ClassDB::register_class<::Airbar>();
+    ClassDB::register_class<::DeathScreen>();
+    ClassDB::register_class<::CompassHud>();
+    ClassDB::register_class<::CrosshairPreview>();
+    ClassDB::register_class<::BlockBreakParticles>();
+    ClassDB::register_class<::Tooltips>();
+    ClassDB::register_class<::LiquidTextureLab>();
+    ClassDB::register_class<::LiquidAnimator>();
+    ClassDB::register_class<::DebugScreen>();
+    ClassDB::register_class<::SpikeLogger>();
+    ClassDB::register_class<::DebugTickMarker>();
+    ClassDB::register_class<::NavTrace>();
+    ClassDB::register_class<::NavRoutes>();
+    ClassDB::register_class<::HitboxOverlay>();
+    ClassDB::register_class<::ChunkBorders>();
+    ClassDB::register_class<::PoseCloneDebug>();
+    ClassDB::register_class<::Chat>();
+    ClassDB::register_class<::ToolLoader>();
+    // Qualified: `src/core/inventory.hpp` owns VoxelEngine::Inventory, and this file has
+    // `using namespace VoxelEngine` above.
+    ClassDB::register_class<::Inventory>();
+    ClassDB::register_class<::UIShatter>();
+    ClassDB::register_class<::UIShatterSurface>();
+    ClassDB::register_class<::UIIconThrow>();
+    ClassDB::register_class<::UIArt>();
 }
 
 void terminate_chunk_module(ModuleInitializationLevel p_level) {

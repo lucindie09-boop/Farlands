@@ -494,7 +494,7 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   (`ChunkManager::push_texture_frame` → `Texture2DArray::update_layer`), and a **Bind to world**
   button that saves the strip as `<liquid>.json` + `.png` — the file the runtime animator loads
   for that liquid
-- **The world animates its own liquids: `liquid_animator.gd` (autoload, `LiquidAnimator`), no
+- **The world animates its own liquids: `liquid_animator.cpp` (autoload, `LiquidAnimator`), no
   panel involved.** Live only exists while the Lab is open, so this node is the other half: for
   each of water, lava and acid it resolves a source in order — `user://liquids/<liquid>.json`
   (what Bind writes, i.e. a strip you tuned) and then the built-in preset — regenerates the

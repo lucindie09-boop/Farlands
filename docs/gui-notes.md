@@ -64,7 +64,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
 
 ## Inventory screen, drag and persistence
 
-- **HUD hotbar and GDScript GUI**: `Hotbar` (native, `src/godot_bindings/hotbar*.cpp`) / `inventory.gd` `Control` overlays — E toggles the inventory,
+- **HUD hotbar and GDScript GUI**: `Hotbar` (native, `src/godot_bindings/hotbar*.cpp`) / `inventory.cpp` `Control` overlays — E toggles the inventory,
   mouse wheel cycles the hotbar, click-to-hold / drag-drop stack movement, hover/selection
   highlights built by pixel-color-keyed texture recolor (no hand-drawn art)
 - **The hotbar is native now** (`src/godot_bindings/hotbar.cpp`, `hotbar_draw.cpp`,
@@ -118,7 +118,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
     - an inventory slot's debris stays in **its own slot rect**, in both inventory grids
     - a **hotbar** slot's debris stays in **its own slot rect**, for the reason below
     - a crafting cell's debris lands on **the whole grid it is drawn in** — the 2×2 in
-      `inventory.gd`, the 3×3 in `crafting_table_menu.cpp` — via a `_craft_grid_bounds()` that
+      `inventory.cpp`, the 3×3 in `crafting_table_menu.cpp` — via a `_craft_grid_bounds()` that
       merges the input cells
     - a crafting **output preview** is outside its grid, so its own cell is its floor
   - **`Surface.from_top_edge(tex, origin, texel)`** — the floor measured **off the art**, for a
@@ -139,7 +139,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   about the profile was wrong; it was the wrong floor for art that was already below it.
   The **hearts** are the opposite case and the reason the profile exists at all: they are drawn
   `GAP_ABOVE_HOTBAR` (2 texels) *above* the hotbar, so they fall onto its top edge and land on it
-  texel by texel, dips included. `healthbar.gd:_hotbar_floor()` reads that profile once and keeps
+  texel by texel, dips included. `healthbar.cpp:_hotbar_floor()` reads that profile once and keeps
   it, for as long as the scale it was read at holds — a Surface carries the origin and texel size it
   was built with, so a UI-scale change has to rebuild it. The art never changes, and reading it is a
   pass over every texel of the panel, which is not worth repeating on every hit.
@@ -167,7 +167,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   next one. Boxes are unaffected by the pinning (they are flat, so the column is always `-1`) but
   do settle sideways now, which is the same "settled" reading as before.
 
-- **Damage impulse scales with how much was taken.** `healthbar.gd` passes
+- **Damage impulse scales with how much was taken.** `healthbar.cpp` passes
   `strength = roll_strength()` and `intensity = maxi(old_health - new_health, 1)`, both counts in
   half-hearts. The shatter is tuned so that what it throws **is** what one half-heart of damage
   throws; a second half-heart doubles it, a whole heart doubles it again. One `strength` is still
@@ -179,7 +179,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   a nick, so a big hit threw further and hung around no longer than a scratch.
 
   **Debris draws UNDER the stack following the cursor.** `_shards.draw(self)` sits before the
-  held-stack block in both `inventory.gd` and `crafting_table_menu.cpp`. The stack is the thing
+  held-stack block in both `inventory.cpp` and `crafting_table_menu.cpp`. The stack is the thing
   being dragged, so debris painting over it hides the very item the player is moving — which is
   what picking an item up and dragging it out of a slot always looked like. The hotbar draws no
   cursor item, so it has no such order.
@@ -247,26 +247,26 @@ first-person viewmodel - what each one owns and the decisions behind it.
   hotbar, **both crafting grids**, and the hearts. A craft is an event like the hearts; it happens
   once, it is what the player was reaching for, and its cells coming apart is the confirmation it
   worked.
-  **There are two inventory grids, and both take the quiet throw.** `inventory.gd` draws its own,
+  **There are two inventory grids, and both take the quiet throw.** `inventory.cpp` draws its own,
   and `crafting_table_menu.cpp` draws a second one inside itself, each with its own `_spend_slot()`;
   a pickup while the crafting table is open is handled by the *menu's* copy, so quieting only
-  `inventory.gd` left that case at full strength. The constant therefore lives on `UIShatter`
+  `inventory.cpp` left that case at full strength. The constant therefore lives on `UIShatter`
   rather than in either file, and the quiet is passed at the `_spend_slot` call sites — not inside
   the shared `_burst_from()` — because both files' `_burst_from()` also serves their crafting
   boxes, which are the case that must stay loud
-- **Health bar**: `healthbar.gd` draws 10 hearts (`heart_full.png` / `heart_half.png` /
+- **Health bar**: `healthbar.cpp` draws 10 hearts (`heart_full.png` / `heart_half.png` /
   `heart_empty.png`, 9×9) floating above the hotbar's left edge; each heart is its own 9 units
   on an 8-unit pitch, so a heart's right outline column is the next heart's left one and the two
   share a single border pixel (the row spans 81 units), placed through `UIScale`'s helpers and
   NEAREST like every other HUD surface; polls `PlayerController.get_health()` (half-hearts
   0–20) and redraws only on change
-- **Air bar**: `airbar.gd` draws ten bubbles (`bubble.png`, 9×9, generated by
+- **Air bar**: `airbar.cpp` draws ten bubbles (`bubble.png`, 9×9, generated by
   `tools/make_gui_textures.py`) above the hotbar's right edge, the mirror of the hearts — same
   9-unit sprite on an 8-unit pitch, right-aligned within the hotbar's 81-unit row, on the same
   baseline, placed through `UIScale`'s helpers and NEAREST. The row is drawn only while the
   breath is not full (`get_air()` below `get_max_air()`), each bubble one tenth of the maximum,
   and a depleted slot reuses the same art under a dark modulate; polls `get_air()`/`get_max_air()`
-  and redraws only on change, like `healthbar.gd`
+  and redraws only on change, like `healthbar.cpp`
 - **Damage shatters the hearts.** A hit that takes red off a heart no longer just draws the
   heart a state emptier: every red texel the hit removed is read off the art (red in the
   heart's old state, not in its new one — 14 for a full → half drain, 20 for half → empty, 34
@@ -357,7 +357,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
 
 ## Chat and the settings menu
 
-- **Chat system**: `chat.gd` with advanced autocomplete — ghost text suggestions with pulsing
+- **Chat system**: `chat.cpp` with advanced autocomplete — ghost text suggestions with pulsing
   effect (0.25-0.4 alpha), tab cycling through completions, up/down arrow navigation,
   hold-to-cycle (0.1875s intervals), parameter hints for commands (`/give <block> [count]`,
   `/tp <x> <y> <z>`, `/time set <dawn|day|noon|dusk|night|midnight|HH:MM>`,
@@ -365,7 +365,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   `/summon` (spawn a crowd around you — `goblin` and `zombie`; one block apart in rings outward
   from the
   player, each on its own column's ground, columns with a body already on them skipped, 500 at most;
-  the mobs are `chat.gd`'s `MOBS`, each naming a ToolLoader tool with a `spawn_many`, which is the
+  the mobs are `chat.cpp`'s `MOBS`, each naming a ToolLoader tool with a `spawn_many`, which is the
   same `goblin` tool for both — the command hands it the mob name),
   `/time set <dawn|day|noon|dusk|night|midnight|HH:MM>` (jump to a time of day — a named part, or a clock time like `07:30`, which is the HH:MM the F3 clock then shows; `day_time` 0 is
   midnight, 0.25 sunrise, 0.5 noon, 0.75 sunset, and `day`/`night` are the morning a world
@@ -586,7 +586,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   seen here.** A tooltip is a popup window, the whole HUD is a `CanvasLayer`, and an embedded
   popup is drawn UNDER the layer - a button inside one whose `tooltip_text` is set shows
   nothing at all, and the same button shows its tooltip once it is not inside a layer. So the
-  engine's tooltip is not used anywhere; `scripts/tooltips.gd` is the
+  engine's tooltip is not used anywhere; `src/godot_bindings/tooltips.cpp` is the
   `Tooltips` autoload, which owns a `CanvasLayer` at 200 - above every other, the Liquid
   Texture Lab is 100 - and draws the box itself. It reads the hovered control's own
   `tooltip_text` (walking up the parents if the control under the pointer has none), so every
@@ -608,7 +608,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   is no minimum on either axis, so the box changes from one slot to the next: a short name is
   small, a long one is wide. An ITEM's tooltip is several lines — its name, a "When in main
   hand:" header and the attack damage it states, all of it read from `items.json` by
-  `inventory.gd::_tooltip_for` — and the box is the text's own multi-line size, so an iron
+  `inventory.cpp::_tooltip_for` — and the box is the text's own multi-line size, so an iron
   pickaxe is three lines where a pebble is one. Since the
   lines differ in colour, the label is a **RichTextLabel** with BBCode on, in Minecraft's own
   palette ([its tooltip page](https://minecraft.wiki/w/Tooltip)): the name in a common item's

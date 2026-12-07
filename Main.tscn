@@ -1,16 +1,8 @@
 [gd_scene format=3 uid="uid://d0f2kff4camjn"]
 
 [ext_resource type="Sky" uid="uid://dphoxdyf7wmx0" path="res://assets/materials/sky.tres" id="3_sky"]
-[ext_resource type="Script" uid="uid://c51n2p71pmdb8" path="res://scripts/inventory.gd" id="6_inventory"]
-[ext_resource type="Script" uid="uid://dpp1manu5wtsx" path="res://scripts/chat.gd" id="7_chat"]
 [ext_resource type="Script" uid="uid://g3lh0j0xb0jf" path="res://scripts/settings_menu.gd" id="8_settings"]
-[ext_resource type="Script" uid="uid://8hp4xpsfyfeh" path="res://scripts/compass_hud.gd" id="10_compass"]
-[ext_resource type="Script" uid="uid://byak67cusfoxc" path="res://scripts/healthbar.gd" id="11_healthbar"]
-[ext_resource type="Script" uid="uid://b3eee8l30k8qd" path="res://scripts/death_screen.gd" id="12_deathscreen"]
 [ext_resource type="PackedScene" path="res://assets/models/player_model.tscn" id="14_playermodel"]
-[ext_resource type="Script" uid="uid://crc4bnynbq6yk" path="res://scripts/airbar.gd" id="22_airbar"]
-[ext_resource type="Script" uid="uid://s02lq0mwsy4m" path="res://scripts/block_break_particles.gd" id="23_breakchips"]
-[ext_resource type="Script" uid="uid://bfal6306sghuy" path="res://scripts/debug_screen.gd" id="26_debugscreen"]
 
 [sub_resource type="Environment" id="Environment_uu6xs"]
 background_mode = 2
@@ -57,7 +49,7 @@ anchor_bottom = 1.0
 mouse_filter = 2
 color = Color(0, 0, 0, 0)
 
-[node name="DebugScreen" type="Control" parent="HUD" unique_id=1927509288]
+[node name="DebugScreen" type="DebugScreen" parent="HUD" unique_id=1927509288]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -65,7 +57,6 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-script = ExtResource("26_debugscreen")
 
 [node name="FPSCounter" type="FpsCounter" parent="HUD" unique_id=572272974]
 offset_right = 40.0
@@ -80,7 +71,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="Healthbar" type="Control" parent="HUD" unique_id=857493012]
+[node name="Healthbar" type="Healthbar" parent="HUD" unique_id=857493012]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -88,9 +79,8 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-script = ExtResource("11_healthbar")
 
-[node name="Airbar" type="Control" parent="HUD" unique_id=857493013]
+[node name="Airbar" type="Airbar" parent="HUD" unique_id=857493013]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -98,16 +88,14 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-script = ExtResource("22_airbar")
 
-[node name="Inventory" type="Control" parent="HUD" unique_id=516853706]
+[node name="Inventory" type="Inventory" parent="HUD" unique_id=516853706]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("6_inventory")
 
 [node name="CraftingTableMenu" type="CraftingTableMenu" parent="HUD" unique_id=226253676]
 layout_mode = 3
@@ -117,14 +105,13 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Chat" type="Control" parent="HUD" unique_id=135246790]
+[node name="Chat" type="Chat" parent="HUD" unique_id=135246790]
 layout_mode = 3
 anchor_top = 0.6666667
 anchor_right = 0.3333333
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("7_chat")
 
 [node name="Wand" type="Wand" parent="HUD" unique_id=135246795]
 
@@ -154,14 +141,13 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Compass" type="Control" parent="HUD" unique_id=84943157]
+[node name="Compass" type="CompassHud" parent="HUD" unique_id=84943157]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("10_compass")
 
 [node name="HurtOverlay" type="HurtOverlay" parent="HUD" unique_id=1570586959]
 anchors_preset = 15
@@ -170,21 +156,19 @@ anchor_bottom = 1.0
 mouse_filter = 2
 color = Color(0, 0, 0, 0)
 
-[node name="DeathScreen" type="Control" parent="HUD" unique_id=1526793449]
+[node name="DeathScreen" type="DeathScreen" parent="HUD" unique_id=1526793449]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("12_deathscreen")
 
 [node name="BlockOutline" type="BlockOutline" parent="." unique_id=135246793]
 
 [node name="BlockBreakOverlay" type="BlockBreakOverlay" parent="." unique_id=135246794]
 
-[node name="BlockBreakParticles" type="Node3D" parent="." unique_id=1873902061]
-script = ExtResource("23_breakchips")
+[node name="BlockBreakParticles" type="BlockBreakParticles" parent="." unique_id=1873902061]
 
 [node name="Hotbar#HotbarTexture" type="TextureRect" parent="." unique_id=702814611]
 anchors_preset = 7

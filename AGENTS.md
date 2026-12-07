@@ -87,7 +87,7 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (238 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (286 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -165,7 +165,7 @@ Full notes: [docs/shapes-notes.md](docs/shapes-notes.md).
 - Sky, fog, god rays, turbidity, emissive maps and soft curved AO.
 - Animated liquid textures are generated (a cellular automaton mapped through a colour
   ramp), not drawn; the Liquid Texture Lab (pause menu → Tools) is the tool and
-  `liquid_animator.gd`
+  `liquid_animator.cpp`
   animates the world's own liquids.
 - The shader-effect stack: kinds and parameters from `data/shaders.json`, then Hand
   Drawn, CRT Screen, Phosphor Trail, Invert/Sepia, Camera Jitter, World Bend and the
@@ -511,7 +511,7 @@ Full notes: [docs/testing.md](docs/testing.md).
   queues `floor(distance − 3)` half-hearts through the receiving damage window
   (`src/engine/player_damage.hpp`), drained by `consume_damage_events()`;
   `PlayerController` applies it to a clamped `health` property (0–20 half-hearts,
-  `get_health`/`set_health` bindings) that `healthbar.gd` renders; ascending doesn't accumulate
+  `get_health`/`set_health` bindings) that `healthbar.cpp` renders; ascending doesn't accumulate
   and `reset()` (teleport/fly) clears everything
 - **Receiving damage**: the arithmetic is a pure chain in `src/engine/player_damage.hpp`
   (difficulty → blocking → armor → resistance → protection → absorption, with the caps and the
@@ -551,14 +551,14 @@ Full notes: [docs/testing.md](docs/testing.md).
   overlapping a `contact_damage` block (`CollisionResolver::contact_damage_for_aabb`, the strict
   `AABB::intersects` over the box's cells) queues `Cactus` for the block's own half-hearts. The
   meter is exposed as `get_air_ticks()` / `MAX_AIR`, surfaced to the node as `get_air` /
-  `get_max_air` and drawn by `airbar.gd` as ten bubbles above the hotbar's right edge (the
+  `get_max_air` and drawn by `airbar.cpp` as ten bubbles above the hotbar's right edge (the
   mirror
-  of `healthbar.gd`; hidden while the breath is full).
+  of `healthbar.cpp`; hidden while the breath is full).
 - **Death & respawn**: `set_health` reaching 0 triggers `die()` — sets a `dead_` flag that
   freezes `_process`/`_input` (no movement, look, break/place, hotbar), forces the mouse cursor
   visible via `update_mouse_mode()`, and emits `died`; `respawn()` restores full health,
   teleports to the `_ready`-captured spawn point (clearing fall state), emits `respawned`.
-  `death_screen.gd` shows a vanilla-style "You died!" + Respawn overlay on those signals;
+  `death_screen.cpp` shows a vanilla-style "You died!" + Respawn overlay on those signals;
   inventory is kept on death
 
 ### Code Quality & Hygiene

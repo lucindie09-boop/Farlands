@@ -138,8 +138,12 @@ void parse_shape_dict(const godot::Dictionary& sd, BlockShape& shape,
 // and has no world to resolve against). Those two views have to agree, so the
 // declared list is only kept if the parts reproduce it — otherwise the file has
 // drifted and the icon in the hand would show a different model from the world.
-void apply_shape_to_block(const BlockShape& shape, BlockType& bt, const godot::String& block_name,
-                          const godot::String& shape_name) {
+void apply_shape_to_block(const BlockShape& shape, BlockType& bt, std::string_view block_name,
+                          std::string_view shape_name) {
+    // `shape_name` arrives as a view now; the messages in here are built the way
+    // they always were, so they get the engine's string once rather than per term.
+    const godot::String shape_name_gd(std::string(shape_name).c_str());
+    const godot::String block_name_gd(std::string(block_name).c_str());
     bt.selection_boxes = shape.selection_boxes;
     bt.collision_boxes = shape.collision_boxes;
     bt.parts = shape.parts;
@@ -148,7 +152,7 @@ void apply_shape_to_block(const BlockShape& shape, BlockType& bt, const godot::S
     // A stair's step face is read off its variant name, the same winding the shape
     // file uses: stair/n has its step against the cell's -Z face. It lives on the
     // block so a neighbouring stair's corner rule needs nothing but that block.
-    const std::string shape_key = shape_name.utf8().get_data();
+    const const std::string shape_key(shape_name);
     if (shape_key.rfind("stair/", 0) == 0) {
         std::string variant = shape_key.substr(6);
         // A hanging stair is the same five rules on mirrored geometry, so `_up` is
@@ -176,7 +180,7 @@ void apply_shape_to_block(const BlockShape& shape, BlockType& bt, const godot::S
         const uint8_t from_rule = shape_rule_faces_for(part.rule, bt);
         if (from_rule == 0) continue;
         if (part.faces_declared && part.faces != from_rule) {
-            WARN_PRINT("BlockRegistry: shape \"" + shape_name +
+            WARN_PRINT("BlockRegistry: shape \"" + shape_name_gd +
                        "\" declares faces that are not the ones rule \"" +
                        godot::String(shape_rule_name(part.rule)) +
                        "\" reads; the rule wins, because a claim answered from the wrong "
@@ -195,7 +199,7 @@ void apply_shape_to_block(const BlockShape& shape, BlockType& bt, const godot::S
                 if (bt.connector == ShapeRule::None) {
                     bt.connector = part.rule;
                 } else if (bt.connector != part.rule) {
-                    ERR_PRINT("BlockRegistry: shape \"" + shape_name + "\" mixes rules \"" +
+                    ERR_PRINT("BlockRegistry: shape \"" + shape_name_gd + "\" mixes rules \"" +
                               godot::String(shape_rule_name(bt.connector)) + "\" and \"" +
                               godot::String(shape_rule_name(part.rule)) +
                               "\"; a neighbour asking \"are you the same kind of thing\" gets "
@@ -203,7 +207,7 @@ void apply_shape_to_block(const BlockShape& shape, BlockType& bt, const godot::S
                 }
             }
             if (!shape_rule_self_decided(part.rule) && part.faces == 0) {
-                ERR_PRINT("BlockRegistry: shape \"" + shape_name +
+                ERR_PRINT("BlockRegistry: shape \"" + shape_name_gd +
                           "\" puts a rule on a part that reaches no cell face, so nothing can "
                           "ever claim it; it is drawn unconditionally");
             } else if (!part.faces_declared && shape_rule_faces_for(part.rule, bt) == 0 &&
@@ -213,7 +217,7 @@ void apply_shape_to_block(const BlockShape& shape, BlockType& bt, const godot::S
                 // than a quiet no. Only geometry-driven claims are checked this way: a
                 // rule-supplied claim deliberately asks about faces the part's boxes do
                 // not reach, and a declared list is the author's own statement.
-                ERR_PRINT("BlockRegistry: shape \"" + shape_name +
+                ERR_PRINT("BlockRegistry: shape \"" + shape_name_gd +
                           "\" claims a face its part does not reach; the part would never be "
                           "drawn");
             }
@@ -224,13 +228,13 @@ void apply_shape_to_block(const BlockShape& shape, BlockType& bt, const godot::S
     ShapeBoxes canonical;
     resolve_canonical_boxes(bt, ShapeBoxKind::Selection, canonical);
     if (canonical.overflowed) {
-        ERR_PRINT("BlockRegistry: shape \"" + shape_name + "\" for block \"" + block_name +
+        ERR_PRINT("BlockRegistry: shape \"" + shape_name_gd + "\" for block \"" + block_name_gd +
                   "\" resolves to more than " + godot::String::num_int64(ShapeBoxes::kCapacity) +
                   " boxes, which the resolver cannot carry; raise ShapeBoxes::kCapacity");
     }
     std::vector<BlockAABB> derived(canonical.begin(), canonical.end());
     if (!box_lists_equal(derived, shape.selection_boxes)) {
-        WARN_PRINT("BlockRegistry: shape \"" + shape_name +
+        WARN_PRINT("BlockRegistry: shape \"" + shape_name_gd +
                    "\" is part-based but its \"selection_boxes\" is not the canonical "
                    "flattening of those parts; block_shapes.json needs updating (the parts win "
                    "for the world, the file is what the inventory icon draws)");
@@ -243,7 +247,7 @@ void apply_shape_to_block(const BlockShape& shape, BlockType& bt, const godot::S
         std::vector<BlockAABB> derived_collision(canonical_collision.begin(),
                                                 canonical_collision.end());
         if (!box_lists_equal(derived_collision, shape.collision_boxes)) {
-            WARN_PRINT("BlockRegistry: shape \"" + shape_name +
+            WARN_PRINT("BlockRegistry: shape \"" + shape_name_gd +
                        "\" is part-based but its \"collision_boxes\" is not the canonical "
                        "flattening of those parts; block_shapes.json needs updating");
         }

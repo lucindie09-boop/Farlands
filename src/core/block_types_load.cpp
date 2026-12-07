@@ -251,7 +251,7 @@ void parse_geometry(const godot::Dictionary& d, BlockType& bt, const godot::Stri
         std::string shape_key = shape_name_str.utf8().get_data();
         auto it = shapes.find(shape_key);
         if (it != shapes.end()) {
-            apply_shape_to_block(it->second, bt, name_str, shape_name_str);
+            apply_shape_to_block(it->second, bt, name_str.utf8().get_data(), shape_key);
         } else {
             ERR_PRINT("BlockRegistry: unknown shape \"" + shape_name_str + "\" for block \"" + name_str + "\"");
         }

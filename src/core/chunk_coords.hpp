@@ -37,9 +37,9 @@ static_assert(CHUNK_WIDTH % SUBCHUNK_SIZE == 0,
               "a chunk is a whole number of 16-cube palette sections");
 static_assert(WORLD_HEIGHT_Y % CHUNK_HEIGHT == 0,
               "the world's height must be a whole number of chunk slices");
-static_assert(CHUNK_WIDTH <= 32,
-              "a saved edit packs a local coord in 5 bits per axis (core/edit_map.hpp), "
-              "so a chunk cannot be larger than 32");
+static_assert(CHUNK_WIDTH <= 64,
+              "a saved edit packs a local coord in 6 bits per axis (core/edit_map.hpp), "
+              "so a chunk cannot be larger than 64");
 
 // -----------------------------------------------------------------------------
 // Position Types

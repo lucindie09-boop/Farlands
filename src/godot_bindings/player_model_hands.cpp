@@ -2,6 +2,7 @@
 // measured grip in `_seat`, and the third-person strike.
 
 #include "godot_bindings/player_model.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/block_textures.hpp"
 #include "godot_bindings/player_model_internal.hpp"
@@ -196,9 +197,9 @@ void PlayerModel::init_offhand(MeshInstance3D* arm) {
     item->set_visible(false);
     hand_parent(arm)->add_child(item);
     Dictionary slot;
-    slot["arm"] = arm;
+    slot["arm"] = as_variant(arm);
     slot["box"] = arm->get_mesh()->get_aabb();
-    slot["item"] = item;
+    slot["item"] = as_variant(item);
     slot["material"] = material;
     slot["facing"] = 1.0;
     offhand_ = slot;
@@ -235,9 +236,9 @@ void PlayerModel::init_main_hand(MeshInstance3D* arm) {
     item->set_visible(false);
     hand_parent(arm)->add_child(item);
     Dictionary slot;
-    slot["arm"] = arm;
+    slot["arm"] = as_variant(arm);
     slot["box"] = arm->get_mesh()->get_aabb();
-    slot["item"] = item;
+    slot["item"] = as_variant(item);
     slot["material"] = material;
     slot["facing"] = 1.0;
     main_hand_item_ = slot;

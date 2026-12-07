@@ -3,6 +3,7 @@
 // settings_menu_pages.cpp; this file is the part that owns the menu being open.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/block_preview.hpp"
 #include "godot_bindings/skin_preview.hpp"
@@ -91,7 +92,7 @@ void SettingsMenu::add_page(const String& page_name, Control* page) {
         return;
     }
     // A page enters the menu hidden: `show_page` is what shows one.
-    pages_[page_name] = page;
+    pages_[page_name] = as_variant(page);
     page->hide();
     add_child(page);
 }

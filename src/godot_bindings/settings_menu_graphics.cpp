@@ -4,6 +4,7 @@
 // pointers the script kept in closures are members of the class instead.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/chunk_manager.hpp"
 #include "godot_bindings/cloud_layer.hpp"
@@ -64,7 +65,7 @@ Button* SettingsMenu::make_toggle(const String& field, bool value) {
     button->set_meta("option", field);
     button->set_text(value ? "On" : "Off");
     style_button(button, kUnitOptionW);
-    crosshair_toggle_buttons_[field] = button;
+    crosshair_toggle_buttons_[field] = as_variant(button);
     button->connect("pressed", callable_mp(this, &SettingsMenu::on_crosshair_toggle).bind(field));
     return button;
 }
@@ -74,7 +75,7 @@ Button* SettingsMenu::make_toggle_outline(const String& field, bool value) {
     button->set_meta("option", field);
     button->set_text(value ? "On" : "Off");
     style_button(button, kUnitOptionW);
-    outline_toggle_buttons_[field] = button;
+    outline_toggle_buttons_[field] = as_variant(button);
     button->connect("pressed", callable_mp(this, &SettingsMenu::on_outline_toggle).bind(field));
     return button;
 }

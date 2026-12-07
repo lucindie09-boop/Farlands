@@ -5,6 +5,7 @@
 // have to be pulled back in step with it.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/chunk_manager.hpp"
 #include "godot_bindings/settings_menu_internal.hpp"
@@ -102,7 +103,7 @@ Control* SettingsMenu::build_shaders_page(const Array& syncs) {
     Array hint_section;
     hint_section.append(String(""));
     Array hint_rows;
-    hint_rows.append(span_row(hint));
+    hint_rows.append(span_row(as_variant(hint)));
     hint_section.append(hint_rows);
     sections.append(hint_section);
 
@@ -186,12 +187,12 @@ Array SettingsMenu::shader_switch(const Dictionary& definition, const Array& syn
     Button* button = memnew(Button);
     row_value(button, on_off(overlay != nullptr && overlay->is_enabled(id)));
     style_button(button, width);
-    button->connect("pressed", callable_mp(this, &SettingsMenu::on_shader_toggle).bind(id, button));
+    button->connect("pressed", callable_mp(this, &SettingsMenu::on_shader_toggle).bind(id, as_variant(button)));
     Array writer = syncs;
-    writer.append(callable_mp(this, &SettingsMenu::sync_shader_switch).bind(id, button));
+    writer.append(callable_mp(this, &SettingsMenu::sync_shader_switch).bind(id, as_variant(button)));
     Array result;
     result.append(as_variant(button));
-    result.append(callable_mp(this, &SettingsMenu::reset_shader_enabled).bind(id, start, button));
+    result.append(callable_mp(this, &SettingsMenu::reset_shader_enabled).bind(id, start, as_variant(button)));
     return result;
 }
 
@@ -296,7 +297,7 @@ Dictionary SettingsMenu::shader_codec(const Array& syncs, Label* hint) {
     codec["export"] = callable_mp(this, &SettingsMenu::export_shaders_code);
     codec["import"] = callable_mp(this, &SettingsMenu::import_shaders_code);
     codec["refresh"] = callable_mp(this, &SettingsMenu::refresh_shader_syncs).bind(syncs);
-    codec["hint"] = hint;
+    codec["hint"] = as_variant(hint);
     return codec;
 }
 
@@ -328,14 +329,14 @@ Array SettingsMenu::build_shader_param_rows(const Dictionary& definition, const 
             row_value(button, on_off(static_cast<bool>(overlay->get_value(id, key))));
             style_button(button, 180.0);
             button->connect(
-                "pressed", callable_mp(this, &SettingsMenu::on_shader_bool).bind(id, key, button));
+                "pressed", callable_mp(this, &SettingsMenu::on_shader_bool).bind(id, as_variant(button)));
             Array row;
             row.append(label);
             row.append(as_variant(button));
             row.append(callable_mp(this, &SettingsMenu::reset_shader_bool)
-                           .bind(id, key, static_cast<bool>(fallback), button));
+                           .bind(id, key, static_cast<bool>(fallback), as_variant(button)));
             rows.append(row);
-            writer.append(callable_mp(this, &SettingsMenu::sync_shader_bool).bind(id, key, button));
+            writer.append(callable_mp(this, &SettingsMenu::sync_shader_bool).bind(id, as_variant(button)));
             continue;
         }
 
@@ -350,10 +351,10 @@ Array SettingsMenu::build_shader_param_rows(const Dictionary& definition, const 
         row.append(label);
         row.append(as_variant(control));
         row.append(callable_mp(this, &SettingsMenu::reset_shader_float)
-                       .bind(id, key, static_cast<double>(fallback), control));
+                       .bind(id, key, static_cast<double>(fallback), as_variant(control)));
         rows.append(row);
         writer.append(
-            callable_mp(this, &SettingsMenu::sync_shader_float).bind(id, key, control));
+            callable_mp(this, &SettingsMenu::sync_shader_float).bind(id, key, as_variant(control)));
     }
     return rows;
 }

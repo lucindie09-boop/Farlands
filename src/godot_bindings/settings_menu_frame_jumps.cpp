@@ -4,6 +4,7 @@
 // pass, because a sort emits once per row and a page is built row by row.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/settings_menu_internal.hpp"
 #include "godot_bindings/ui_art.hpp"
@@ -67,7 +68,7 @@ void SettingsMenu::on_jump_refresh(Control* column) {
     }
     pending.set(0, true);
     const double u = column->get_meta("jump_u", 2.0);
-    callable_mp(this, &SettingsMenu::mark_active_section).bind(column, u, pending).call_deferred();
+    callable_mp(this, &SettingsMenu::mark_active_section).bind(as_variant(column), u, pending).call_deferred();
 }
 
 void SettingsMenu::on_jump_scrolled(double value, Control* column) {
@@ -115,7 +116,7 @@ Control* SettingsMenu::build_section_jumps(Control* page, Panel* box, ScrollCont
     shadow->set_material(shadow_material);
     shadow->set_meta("section_jump_shadow", true);
     shadow->connect("resized",
-                    callable_mp(this, &SettingsMenu::on_section_jump_shadow_resized).bind(shadow));
+                    callable_mp(this, &SettingsMenu::on_section_jump_shadow_resized).bind(as_variant(shadow)));
     // The offsets above are the same size, so the node and its uniform agree from the
     // first frame and the connection above only has to keep them in step.
     page->add_child(shadow);
@@ -155,7 +156,7 @@ Control* SettingsMenu::build_section_jumps(Control* page, Panel* box, ScrollCont
         button->add_theme_color_override("font_pressed_color", art::heading_color());
         button->add_theme_color_override("font_hover_pressed_color", art::heading_color());
         button->connect("pressed", callable_mp(this, &SettingsMenu::jump_to_section)
-                                       .bind(scroll, target["anchor"], u));
+                                       .bind(as_variant(scroll), target["anchor"], u));
         column->add_child(button);
         buttons.append(as_variant(button));
         anchors.append(target["anchor"]);
@@ -167,11 +168,11 @@ Control* SettingsMenu::build_section_jumps(Control* page, Panel* box, ScrollCont
     page->add_child(column);
 
     scroll->get_v_scroll_bar()->connect(
-        "value_changed", callable_mp(this, &SettingsMenu::on_jump_scrolled).bind(column));
-    scroll->connect("resized", callable_mp(this, &SettingsMenu::on_jump_refresh).bind(column));
-    body->connect("sort_children", callable_mp(this, &SettingsMenu::on_jump_refresh).bind(column));
+        "value_changed", callable_mp(this, &SettingsMenu::on_jump_scrolled).bind(as_variant(column)));
+    scroll->connect("resized", callable_mp(this, &SettingsMenu::on_jump_refresh).bind(as_variant(column)));
+    body->connect("sort_children", callable_mp(this, &SettingsMenu::on_jump_refresh).bind(as_variant(column)));
     column->set_meta("jump_refresh",
-                     callable_mp(this, &SettingsMenu::on_jump_refresh).bind(column));
+                     callable_mp(this, &SettingsMenu::on_jump_refresh).bind(as_variant(column)));
     on_jump_refresh(column);
     return column;
 }
@@ -268,7 +269,7 @@ void SettingsMenu::build_section_shadows(Control* parent, Panel* box, ScrollCont
         // page's own order too, one plate per section, top to bottom.
         parent->move_child(shadow, static_cast<int32_t>(i));
         Dictionary entry;
-        entry["shadow"] = shadow;
+        entry["shadow"] = as_variant(shadow);
         entry["nodes"] = span;
         entries.append(entry);
     }
@@ -278,17 +279,17 @@ void SettingsMenu::build_section_shadows(Control* parent, Panel* box, ScrollCont
     pending.append(false);
     box->set_meta("shadow_pending", pending);
     body->connect("sort_children",
-                  callable_mp(this, &SettingsMenu::on_section_shadows_changed).bind(box));
+                  callable_mp(this, &SettingsMenu::on_section_shadows_changed).bind(as_variant(box)));
     box->connect("resized",
-                 callable_mp(this, &SettingsMenu::on_section_shadows_changed).bind(box));
+                 callable_mp(this, &SettingsMenu::on_section_shadows_changed).bind(as_variant(box)));
     scroll->get_v_scroll_bar()->connect(
         "value_changed",
-        callable_mp(this, &SettingsMenu::on_section_shadows_scrolled).bind(box));
+        callable_mp(this, &SettingsMenu::on_section_shadows_scrolled).bind(as_variant(box)));
     // A filter changes what each section covers, so the box hands its own refresh to
     // whatever built the page: the search field is built after the plates and calls this
     // rather than duplicating the placement maths.
     box->set_meta("shadow_refresh",
-                  callable_mp(this, &SettingsMenu::on_section_shadows_changed).bind(box));
+                  callable_mp(this, &SettingsMenu::on_section_shadows_changed).bind(as_variant(box)));
     on_section_shadows_changed(box);
 }
 
@@ -309,7 +310,7 @@ void SettingsMenu::on_section_shadows_changed(Panel* box) {
     const Array entries = box->get_meta("shadow_entries", Array());
     const double u = box->get_meta("shadow_u", 2.0);
     callable_mp(this, &SettingsMenu::place_section_shadows)
-        .bind(entries, box, pending, u)
+        .bind(entries, as_variant(box), pending, u)
         .call_deferred();
 }
 

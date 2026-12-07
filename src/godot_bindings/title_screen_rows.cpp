@@ -3,6 +3,7 @@
 // buttons bring hover, keyboard focus, gamepad focus and `pressed` with them.
 
 #include "godot_bindings/title_screen.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/title_screen_internal.hpp"
 
@@ -133,9 +134,9 @@ void TitleScreen::add_row(const String& text, const Callable& handler, const Col
     // at once is the state a menu must never be in, and a mouse player who then
     // reaches for Enter should continue from the row they were pointing at.
     button->connect("mouse_entered",
-                    callable_mp(this, &TitleScreen::on_row_hover).bind(button));
+                    callable_mp(this, &TitleScreen::on_row_hover).bind(as_variant(button)));
     rows_->add_child(button);
-    buttons_.append(button);
+    buttons_.append(as_variant(button));
 }
 
 // The modulate that makes the grey texture read as `target`: the fill it
@@ -172,7 +173,7 @@ void TitleScreen::build_profile_rows() {
         Button* button = flat_button(kProfileRowLabels[i]);
         button->connect("pressed", callable_mp(this, &TitleScreen::on_profile_row).bind(i));
         add_child(button);
-        profile_rows_.append(button);
+        profile_rows_.append(as_variant(button));
     }
 }
 
@@ -212,7 +213,7 @@ void TitleScreen::build_friends() {
         Button* tab = flat_button(title_ui::kFriendsTabs[i]);
         tab->connect("pressed", callable_mp(this, &TitleScreen::on_friends_tab).bind(i));
         add_child(tab);
-        friends_tabs_.append(tab);
+        friends_tabs_.append(as_variant(tab));
     }
 
     friends_add_ = flat_button("Add Friend");

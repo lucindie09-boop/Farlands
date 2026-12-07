@@ -3,6 +3,7 @@
 // fed from. The body maths, the merge and the mesh live in the sibling TUs.
 
 #include "godot_bindings/dropped_items.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/block_textures.hpp"
 #include "godot_bindings/chunk_manager.hpp"
@@ -115,7 +116,7 @@ void DroppedItems::add_item(int32_t block_id, int32_t count, const Vector3& from
     item["id"] = next_item_id_++;
     item["block_id"] = block_id;
     item["count"] = count;
-    item["node"] = node;
+    item["node"] = as_variant(node);
     // Kept beside the node so validity is a lookup and not a read of a possibly
     // freed pointer after queue_free().
     item["node_id"] = static_cast<int64_t>(node->get_instance_id());

@@ -3,6 +3,7 @@
 // this stay each under the size cap.
 
 #include "godot_bindings/dropped_items.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/chunk_manager.hpp"
 #include "godot_bindings/dropped_items_internal.hpp"
@@ -194,7 +195,7 @@ void DroppedItems::begin_collect(int64_t index) {
         }
     }
     Dictionary flight;
-    flight["node"] = node;
+    flight["node"] = as_variant(node);
     flight["node_id"] = item["node_id"];
     flight["block_id"] = item["block_id"];
     flight["from"] = node != nullptr ? node->get_global_position() : Vector3(item["position"]);

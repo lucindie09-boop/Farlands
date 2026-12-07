@@ -3,6 +3,7 @@
 // player_model_clips.cpp.
 
 #include "godot_bindings/player_model.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/player_model_internal.hpp"
 
@@ -86,7 +87,7 @@ void PlayerModel::make_body_meshes() {
     for (int64_t i = 0; i < children.size(); ++i) {
         MeshInstance3D* const mesh = Object::cast_to<MeshInstance3D>(children[i]);
         if (mesh != nullptr && mesh->get_mesh().is_valid()) {
-            body_meshes_.push_back(mesh);
+            body_meshes_.push_back(as_variant(mesh));
         }
     }
 }

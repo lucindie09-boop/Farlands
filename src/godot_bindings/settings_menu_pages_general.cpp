@@ -3,6 +3,7 @@
 // exports and imports all four and the refresh that pulls them back in step.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/settings_menu_internal.hpp"
 
@@ -48,7 +49,7 @@ Array SettingsMenu::build_general_sections() {
     row_value(scale_btn,
               String::num_int64(static_cast<int64_t>(std::llround(global_scale()))) + String("x"));
     scale_btn->connect("pressed",
-                       callable_mp(this, &SettingsMenu::on_gui_scale_pressed).bind(scale_btn));
+                       callable_mp(this, &SettingsMenu::on_gui_scale_pressed).bind(as_variant(scale_btn)));
 
     VoxelEngine::ChunkManager* manager = Object::cast_to<VoxelEngine::ChunkManager>(chunk_manager());
     const double render_distance =
@@ -71,23 +72,26 @@ Array SettingsMenu::build_general_sections() {
     codec["export"] = callable_mp(this, &SettingsMenu::export_general_code);
     codec["import"] = callable_mp(this, &SettingsMenu::import_general_code);
     codec["refresh"] =
-        callable_mp(this, &SettingsMenu::refresh_general_rows).bind(scale_btn, rd, fps_cap);
-    codec["hint"] = hint;
+        callable_mp(this, &SettingsMenu::refresh_general_rows)
+            .bind(as_variant(scale_btn), as_variant(rd), as_variant(fps_cap));
+    codec["hint"] = as_variant(hint);
 
     Array interface_rows;
-    interface_rows.append(menu_row("GUI Scale", scale_btn,
-                                   callable_mp(this, &SettingsMenu::reset_gui_scale).bind(scale_btn)));
+    interface_rows.append(menu_row("GUI Scale", as_variant(scale_btn),
+                                   callable_mp(this, &SettingsMenu::reset_gui_scale)
+                                       .bind(as_variant(scale_btn))));
 
     Array performance_rows;
     performance_rows.append(menu_row(
-        "Render Distance", rd,
-        callable_mp(this, &SettingsMenu::reset_render_distance).bind(rd)));
+        "Render Distance", as_variant(rd),
+        callable_mp(this, &SettingsMenu::reset_render_distance).bind(as_variant(rd))));
     performance_rows.append(menu_row(
-        "FPS Cap", fps_cap,
-        callable_mp(this, &SettingsMenu::reset_fps_cap).bind(fps_cap)));
+        "FPS Cap", as_variant(fps_cap),
+        callable_mp(this, &SettingsMenu::reset_fps_cap).bind(as_variant(fps_cap))));
     performance_rows.append(menu_row(
-        "FPS Counter Update Interval", counter,
-        callable_mp(this, &SettingsMenu::reset_fps_counter_interval).bind(counter)));
+        "FPS Counter Update Interval", as_variant(counter),
+        callable_mp(this, &SettingsMenu::reset_fps_counter_interval)
+            .bind(as_variant(counter))));
 
     Array interface_section;
     interface_section.append(String("Interface"));
@@ -106,7 +110,7 @@ Array SettingsMenu::build_general_sections() {
     Array hint_section;
     hint_section.append(String(""));
     Array hint_rows;
-    hint_rows.append(span_row(hint));
+    hint_rows.append(span_row(as_variant(hint)));
     hint_section.append(hint_rows);
 
     Array sections;

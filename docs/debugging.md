@@ -49,7 +49,18 @@ reading the report, `MeshManager::advance_render_stats_sweep` walks ~1200 chunks
 frame with the cursor-resumable map walk and `get_performance_report()` returns the
 last completed sweep — so the counters are at most one sweep (~0.3 s at 60 fps)
 old, and a call no longer pays for the whole map (0.95–1.5 ms settled and up to
-6.7 ms while streaming, against 0.08–0.25 ms now). The layout search still costs
+6.7 ms while streaming, against 0.08–0.25 ms now).
+
+**One pass answers one request.** The sweep used to start again as soon as its
+cursor wrapped, so for the whole idle window after a refresh it re-walked the same
+chunks every frame. On a settled RD 8 world (2,449 chunks) that measured **1.40–1.50
+ms a frame against 0.78–0.85 ms with nothing asking**, for three seconds after every
+call — and since the panel refreshes every 2 s, an open F3 screen never let the walk
+stop. A completed pass now records the request stamp it answered and is not started
+again for that request, so a refresh costs its ~7 ms call plus three frames of
+walking (~2 ms in total at that chunk count) instead of 0.6 ms on every frame in
+between. The three-second idle window still bounds a pass that is interrupted, and
+`clear()` still drops it with the world. The layout search still costs
 ~60 ms when it runs: on the page's first draw, on a screen-size or GUI-scale
 change, and when a counter gaining a digit outgrows the pairing that fitted (which
 now starts from that pairing, one step smaller, ~14 ms).

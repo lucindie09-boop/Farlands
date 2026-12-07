@@ -20,6 +20,7 @@ void MeshManager::clear() {
     // A new world: the sweep's partial counts describe the old one.
     render_stats_sweep_running_ = false;
     render_stats_sweep_ready_ = false;
+    render_stats_sweep_done_ms_ = 0;
     render_stats_sweep_stats_ = WorldRenderStats();
     render_stats_sweep_far_keys_.clear();
     // Stop, drain and free in-flight region uploads while the RenderingServer
@@ -349,6 +350,15 @@ void MeshManager::advance_render_stats_sweep() {
         time->get_ticks_msec() - render_stats_request_ms_ > kRenderStatsSweepIdleMs) {
         return;
     }
+    // One pass per request. Once a pass has reached the end of the map it is the
+    // answer to the request that asked for it, and starting it again would only
+    // re-walk the same chunks: the sweep used to restart every frame until the
+    // idle window closed, which is the ~0.6 ms an open panel paid per frame (see
+    // docs/debugging.md section 1, "The performance report").
+    if (!render_stats_sweep_running_ &&
+        render_stats_sweep_done_ms_ == render_stats_request_ms_) {
+        return;
+    }
     if (!render_stats_sweep_running_) {
         render_stats_sweep_stats_ = WorldRenderStats();
         render_stats_sweep_far_keys_.clear();
@@ -368,6 +378,9 @@ void MeshManager::advance_render_stats_sweep() {
         apply_render_stats_tail(render_stats_sweep_stats_, render_stats_sweep_far_keys_);
         render_stats_sweep_ready_ = true;
         render_stats_sweep_running_ = false;
+        // The stamp the newest request carries: a request that arrived mid-pass is
+        // answered by this walk too, so it does not buy a second one.
+        render_stats_sweep_done_ms_ = render_stats_request_ms_;
     }
 }
 

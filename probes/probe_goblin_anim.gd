@@ -14,7 +14,6 @@ extends SceneTree
 ##
 ##   probes/run_probe.sh probes/probe_goblin_anim.gd
 
-const GOBLIN_MODEL := preload("res://scripts/goblin_model.gd")
 const GOBLIN_MESH := preload("res://assets/models/Goblin.obj")
 ## Blocks per TICK, which is what a body's `get_velocity` answers: 0.25 is 5 blocks/s,
 ## the speed a full swing wants.
@@ -62,8 +61,7 @@ func _run() -> void:
 	root.add_child(host)
 
 	# --- the rig --------------------------------------------------------------
-	var model := PlayerModel.new()
-	model.set_script(GOBLIN_MODEL)
+	var model := GoblinModel.new()
 	model.set("source_mesh", GOBLIN_MESH)
 	host.add_child(model)
 	await process_frame

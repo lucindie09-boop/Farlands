@@ -27,7 +27,6 @@ extends SceneTree
 ##
 ##   probes/run_probe_shot.sh probes/probe_entity_light.gd 400
 
-const MODEL_SCRIPT := "res://scripts/goblin_model.gd"
 const MODEL_PATH := "res://assets/models/Goblin.obj"
 const ITEMS_JSON := "res://data/items.json"
 ## The spawn tool's own centring of the mesh on the body's box.
@@ -217,9 +216,8 @@ func _run() -> void:
 	body.position = feet
 	main.add_child(body)
 	body.set("_idle_ticks", SILENCED_IDLE)
-	var model := PlayerModel.new()
+	var model := GoblinModel.new()
 	model.name = "Model"
-	model.set_script(load(MODEL_SCRIPT))
 	model.set("source_mesh", load(MODEL_PATH))
 	model.position = BODY_OFFSET
 	body.add_child(model)

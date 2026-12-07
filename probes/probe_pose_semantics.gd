@@ -21,7 +21,6 @@ extends SceneTree
 ## A batched goblin deliberately drops its tree and clip player after the native pose
 ## pass installs, so the batch's no-frame control arm is used here: it keeps the
 ## ordinary rig and tree while leaving the native pose implementation untouched.
-const MODEL_SCRIPT := "res://scripts/goblin_model.gd"
 const MODEL_PATH := "res://assets/models/Goblin.obj"
 const BLEND := "parameters/blend/blend_amount"
 const ADD := "parameters/add/add_amount"
@@ -85,9 +84,8 @@ func _run() -> void:
 	body.add_to_group("goblin")
 	body.position = player.global_position + Vector3(0.0, 0.0, -3.0)
 	main.add_child(body)
-	var model := PlayerModel.new()
+	var model := GoblinModel.new()
 	model.name = "Model"
-	model.set_script(load(MODEL_SCRIPT))
 	model.set("source_mesh", load(MODEL_PATH) as Mesh)
 	body.add_child(model)
 	body.set("_max_health", 1000000.0)

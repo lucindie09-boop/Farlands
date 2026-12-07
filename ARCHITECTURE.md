@@ -689,7 +689,7 @@ Two layers mirroring the ChunkManager/VoxelEngineController pattern:
   `craft_recipe(grid_ids, grid_counts)` atomically verifies + deducts the grid and returns the
   new counts plus the result. The grid dimension comes from the cell count (4 → 2×2, 9 → 3×3),
   so both the inventory's 2×2 grid (`inventory.gd`) and the crafting table's 3×3 grid
-  (`crafting_table_menu.gd`) use the same RecipeBook; both live GUI-side and persist across
+  (`crafting_table_menu.cpp`) use the same RecipeBook; both live GUI-side and persist across
   open/close. Crafting-area geometry is measured from the color-coded slot pixels in the atlas
   (`#7e7d7e` inputs, `#7e7d7f` output vs. `#7e7d7d` regular slots).
 - **Chat integration** — `PlayerController` provides chat state management (`set_chat_open`,
@@ -706,7 +706,7 @@ Two layers mirroring the ChunkManager/VoxelEngineController pattern:
   (`step_sway`), punch/place swing + equip pose (`compute_swing_pose`), held item/block swing
   transform (`compute_swing_transform`), and `smoothstep_01`. `ViewmodelMeshes`
   (`src/core/viewmodel_meshes.*`) builds the held-block cube, shaped-block selection boxes, and
-  extruded-sprite item meshes (also reused by `BlockBreakOverlay`, `block_preview.gd`, and
+  extruded-sprite item meshes (also reused by `BlockBreakOverlay`, `block_preview.cpp`, and
   the block gallery). The punch (0.225s) drives an arm depth curve reshaped by a cubic
   smoothstep plus a two-sided circular arc sweep; it **loops while breaking**
   (`get_break_state()["active"]`) and is gated on captured mouse so UI clicks never swing. A
@@ -1224,7 +1224,7 @@ Every file, with what it owns: [docs/ui.md](docs/ui.md).
   region, and on a standard attribute placed after a decl-specifier. Both compile on MSVC and
   are fatal on GCC/clang, which is exactly why the tree is compiled by something other than MSVC
   before it is accepted
-- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (217 files)
+- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (238 files)
   with `bugprone-*`, `concurrency-*` and `performance-*` minus the four documented exceptions
   (`.github/workflows/build.yml`: `bugprone-easily-swappable-parameters`,
   `bugprone-narrowing-conversions`, `clang-analyzer-optin.core.EnumCastOutOfRange`,

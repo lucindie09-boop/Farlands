@@ -12,10 +12,11 @@ extends SceneTree
 ## It deliberately does not test the 500 cap: the clamp is one `mini()` and testing it would spawn
 ## five hundred goblins.
 
-## The model script every spawned body carries.
-const GOBLIN_SCRIPT := "res://scripts/goblin_model.gd"
+## The native model class every spawned body carries (both were model scripts before the
+## port; the spawn tool names the class in its MOBS table now).
+const GOBLIN_MODEL := "GoblinModel"
 ## ...and the second mob's, which is what makes it a different body rather than a renamed one.
-const ZOMBIE_SCRIPT := "res://scripts/zombie_model.gd"
+const ZOMBIE_MODEL := "ZombieModel"
 
 ## The crowd the first case asks for. `-- --count=100` is the size a `/summon goblin 100` makes:
 ## the default stays small so the probe is quick, and the flag is for checking the real thing.
@@ -47,7 +48,7 @@ func _run() -> void:
 	failures += _ok("the chat says how many", _last_message(chat).contains("Summoned"), _last_message(chat))
 	failures += _ok("it made the whole crowd", made == crowd, "%d of %d" % [made, crowd])
 	failures += _ok("every one is a goblin body, not scenery",
-		_group_has_script(main, GOBLIN_SCRIPT), "%d in the group" % after)
+		_group_has_model(main, GOBLIN_MODEL), "%d in the group" % after)
 
 	# --- it is a crowd, not one body pinned on the player ---------------------
 	failures += _ok("they stand apart", _spread(main) > 2.0, "%.1f blocks across" % _spread(main))
@@ -83,7 +84,7 @@ func _run() -> void:
 	failures += _ok("/summon zombie 2 makes zombies", made_zombies == 2, "%d bodies" % made_zombies)
 	failures += _ok("the chat says how many", _last_message(chat).contains("Summoned"), _last_message(chat))
 	failures += _ok("they are zombie bodies on the zombie model",
-		_group_is_mob(main, "zombie", ZOMBIE_SCRIPT),
+		_group_is_mob(main, "zombie", ZOMBIE_MODEL),
 		"%d in the group" % _count_group(main, "zombie"))
 
 	if failures == 0:
@@ -136,8 +137,7 @@ func _count(main: Node) -> int:
 ## Every node in one mob's own group: the mob_type its body was built with, and the model script
 ## that mob's spawner entry names. The `goblin` group holds both kinds, so the mob's own group is
 ## the one to count.
-func _group_is_mob(main: Node, mob: String, script_path: String) -> bool:
-	var script: Script = load(script_path)
+func _group_is_mob(main: Node, mob: String, model_class: String) -> bool:
 	var found := 0
 	for node in main.get_tree().get_nodes_in_group(mob):
 		if not main.is_ancestor_of(node):
@@ -145,7 +145,7 @@ func _group_is_mob(main: Node, mob: String, script_path: String) -> bool:
 		if str(node.get("mob_type")) != mob:
 			return false
 		var model: Node = node.get_node_or_null("Model")
-		if model == null or model.get_script() != script:
+		if model == null or not model.is_class(model_class):
 			return false
 		found += 1
 	return found > 0
@@ -159,13 +159,12 @@ func _count_group(main: Node, group: String) -> int:
 	return found
 
 
-func _group_has_script(main: Node, path: String) -> bool:
-	var script: Script = load(path)
+func _group_has_model(main: Node, model_class: String) -> bool:
 	for node in main.get_tree().get_nodes_in_group("goblin"):
 		if not main.is_ancestor_of(node):
 			continue
 		var model: Node = node.get_node_or_null("Model")
-		if model == null or model.get_script() != script:
+		if model == null or not model.is_class(model_class):
 			return false
 	return _count(main) > 0
 

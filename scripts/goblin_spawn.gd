@@ -42,14 +42,14 @@ extends Node
 const MOBS := {
 	"goblin": {
 		"model": "res://assets/models/Goblin.obj",
-		"script": "res://scripts/goblin_model.gd",
+		"model_class": "GoblinModel",
 		# Its body (torso and legs) is centred on x -0.031, z -0.094: shift it onto the
 		# origin instead of half a shoulder off the box the click is tested against.
 		"offset": Vector3(0.031, 0.0, 0.094),
 	},
 	"zombie": {
 		"model": "res://assets/models/zombie.obj",
-		"script": "res://scripts/zombie_model.gd",
+		"model_class": "ZombieModel",
 		# Its limbs are centred on x 0, z 0.094, and its head sits forward of them.
 		"offset": Vector3(0.0, 0.0, -0.094),
 	},
@@ -58,7 +58,7 @@ const MOBS := {
 const REACH := 10.0
 
 var _meshes := {}
-var _model_scripts := {}
+var _model_classes := {}
 
 
 ## The mesh and model script for one mob, read on first use. A mob name this tool does not
@@ -66,7 +66,7 @@ var _model_scripts := {}
 ## picture disagree.
 func _load_mob(mob: String) -> bool:
 	if _meshes.has(mob):
-		return _meshes[mob] != null and _model_scripts[mob] != null
+		return _meshes[mob] != null and ClassDB.class_exists(_model_classes[mob])
 	var spec: Dictionary = MOBS.get(mob, {})
 	if spec.is_empty():
 		push_error("Mob spawner: \"%s\" is not one of %s" % [mob, ", ".join(MOBS.keys())])
@@ -80,10 +80,12 @@ func _load_mob(mob: String) -> bool:
 		push_error("Mob spawner: \"%s\" has no entry in data/mobs.json" % mob)
 		return false
 	# The obj names an .mtl that is not in the tree, so the imported mesh carries no
-	# material: the drawn body's own material is the whole look (the model script).
+	# material: the drawn body's own material is the whole look (the model class).
+	# The model is a native class now, so there is no script to parse here; the name is
+	# kept so a bad entry is refused where the name is known.
 	_meshes[mob] = load(str(spec["model"])) as Mesh
-	_model_scripts[mob] = load(str(spec["script"])) as Script
-	return _meshes[mob] != null and _model_scripts[mob] != null
+	_model_classes[mob] = str(spec["model_class"])
+	return _meshes[mob] != null and ClassDB.class_exists(_model_classes[mob])
 
 
 ## One mob on the block being looked at. This is the whole entry point: the Tools page's
@@ -234,14 +236,13 @@ func _make_mob(scene_root: Node, at: Vector3, yaw: float, mob: String) -> Node3D
 
 	# The model rides the body: the child's own offset centres the mesh on the box
 	# the punch is tested against, and the yaw only ever turns the picture, never the
-	# body, so the physics stays axis-aligned. The model is the native body class
-	# itself -- the mob's model script extends it -- so it can carry the same clips and
-	# rig pivots as the player's own body.
-	var model := PlayerModel.new()
+	# body, so the physics stays axis-aligned. The model is a native class of its own
+	# now (GoblinModel, or ZombieModel under it), which is what a model script used to
+	# be: it extends the player's body, so it carries the same clips and rig pivots.
+	var model := ClassDB.instantiate(_model_classes[mob]) as PlayerModel
 	model.name = "Model"
-	model.set_script(_model_scripts[mob])
-	# Handed over before the body enters the tree: the model script builds its rig from
-	# this mesh at `_ready`, and captures each part's rest rotation there.
+	# Handed over before the body enters the tree: the model builds its rig from this
+	# mesh at `_ready`, and captures each part's rest rotation there.
 	model.set("source_mesh", _meshes[mob])
 	model.position = spec["offset"]
 	model.rotation.y = yaw

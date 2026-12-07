@@ -27,9 +27,9 @@ extends CanvasLayer
 signal world_bound
 
 const TitleScreen := preload("res://scripts/title_screen.gd")
-# Parsed on the first transition, not at boot: 983 lines in front of the title
-# for a screen that cannot appear before a press.
-const BLOCK_CURTAIN_SCRIPT := "res://scripts/ui_block_curtain.gd"
+# The curtain is a native class now: building it costs no parse, which is what the
+# comment here used to be about (983 lines in front of the title for a screen that
+# cannot appear before a press).
 
 const META_PATH := "user://chunks/world.meta"
 const DRIFT_RAD_PER_SEC := 0.035
@@ -191,7 +191,7 @@ func _on_start() -> void:
 func _ensure_curtain() -> void:
 	if _curtain != null:
 		return
-	_curtain = (load(BLOCK_CURTAIN_SCRIPT) as GDScript).new()
+	_curtain = UIBlockCurtain.new()
 	add_child(_curtain)
 	_curtain.hide()
 

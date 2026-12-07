@@ -1,7 +1,7 @@
 # Main menu: the evidence, and a shape for ours
 
 Farlands' title screen is `scripts/menu_layer.gd` over the running world, drawn by
-`scripts/title_screen.gd`, with `scripts/ui_block_curtain.gd` covering the change into the game.
+`scripts/title_screen.gd`, with `src/godot_bindings/ui_block_curtain.cpp` covering the change into the game.
 This page is the research behind that screen — the theory, the numbers, and the decisions it
 made. It keeps the evidence graded, because a good deal of what is written about menus is
 convention stated as fact, and the numbers here are starting points to test against this game
@@ -313,7 +313,7 @@ while it plays. A transition that hides a wait is a different tool from one that
 for pressing a button; the first has to be shorter than the wait it covers, the second still has
 to clear the 300 ms ceiling.
 
-The curtain (`scripts/ui_block_curtain.gd`) is the one deliberate exception to the 300 ms figure,
+The curtain (`src/godot_bindings/ui_block_curtain.cpp`) is the one deliberate exception to the 300 ms figure,
 and it is worth being explicit about why: it is not hiding a wait, it is the reward for pressing
 Play. What it must not do is cost the player anything they can feel — so it is skippable from 80
 ms in, and it never runs before the world is ready.

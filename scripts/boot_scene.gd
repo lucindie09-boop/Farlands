@@ -17,7 +17,6 @@ const WORLD_SCENE := "res://Main.tscn"
 ## What the first goblin's spawn would otherwise pay for -- its two scripts, its mesh and
 ## texture, its rig, its clips and its shader -- is loaded and built here instead, behind the
 ## title (see `_warm_goblin`).
-const GOBLIN_MODEL_SCRIPT := "res://scripts/goblin_model.gd"
 const GOBLIN_MESH := "res://assets/models/Goblin.obj"
 const GOBLIN_TEXTURE := "res://assets/models/Goblin.png"
 
@@ -101,16 +100,14 @@ func _warm_goblin(world: Node) -> void:
 	if world == null or not is_instance_valid(world):
 		return
 	var mesh := load(GOBLIN_MESH) as Mesh
-	var model_script := load(GOBLIN_MODEL_SCRIPT) as Script
-	# The body itself is the extension's `Goblin` class now: a native class is registered at
-	# load, so there is no body script to parse here. The model's script still is, and the
-	# texture is warmed for it.
+	# Both the body and its model are native classes now, registered at load: there is no
+	# script to parse here, and nothing for a warm-up to save but the mesh, the texture and
+	# the rig built from them.
 	load(GOBLIN_TEXTURE)
-	if mesh == null or model_script == null:
+	if mesh == null or not ClassDB.class_exists("GoblinModel"):
 		return
-	var warm := PlayerModel.new()
+	var warm := GoblinModel.new()
 	warm.name = "GoblinPrewarm"
-	warm.set_script(model_script)
 	warm.set("source_mesh", mesh)
 	warm.visible = false
 	world.add_child(warm)

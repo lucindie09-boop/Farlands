@@ -226,8 +226,8 @@ a loot table rather than a copied body (`probes/probe_zombie.gd`).
 
 - **The bodies.** A wolf, a deer, a guard and a bat each need a node, a model, drops and a spawn
   rule. The behaviour is data; so is a mob's numbers and table — the zombie's own model
-  (`scripts/zombie_model.gd`, a surface table and a skin on the goblin's rig) is the shape a
-  third one follows. `goblin_model.gd` is a deliberate visual subclass and is not ported.
+  (`src/godot_bindings/zombie_model.cpp`, a surface table and a skin on the goblin's rig) is the shape a
+  third one follows. `goblin_model.cpp` is a deliberate visual subclass and is not ported.
 - **Movement.** `stationary` is enforced (`_steer` makes no wish for one and retires any plan it
   was handed), but `flying` and `swimming` have no consumer yet: a bat that flies is a caller that
   ignores the ground rules, not a movement policy.

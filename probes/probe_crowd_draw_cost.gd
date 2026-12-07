@@ -21,7 +21,6 @@ extends SceneTree
 ## MultiMesh buffer on its first frame, and a headless renderer keeps no such buffer -- it would
 ## fall back to the setters and measure the slow arm twice.
 
-const MODEL_SCRIPT := "res://scripts/goblin_model.gd"
 const MODEL_PATH := "res://assets/models/Goblin.obj"
 const BODY_COUNT := 100
 const COLUMNS := 10
@@ -44,16 +43,15 @@ func _seconds(seconds: float) -> void:
 
 ## One goblin: the entity body in the two groups the crowd is found by, and the Model child the
 ## model script draws with. Health is pinned out of the way so nobody dies mid-measurement.
-func _spawn(main: Node, at: Vector3, mesh: Mesh, model_script: Script) -> Node3D:
+func _spawn(main: Node, at: Vector3, mesh: Mesh, with_model: bool) -> Node3D:
 	var body := Goblin.new()
 	body.name = "Goblin"
 	body.add_to_group("pose_clone")
 	body.add_to_group("goblin")
 	body.position = at
 	main.add_child(body)
-	var model := PlayerModel.new()
+	var model := GoblinModel.new()
 	model.name = "Model"
-	model.set_script(model_script)
 	model.set("source_mesh", mesh)
 	body.add_child(model)
 	body.set("_max_health", 1000000.0)
@@ -90,7 +88,7 @@ func _run() -> void:
 	# The draw loop writes the part NODES; keep them in the tree in this measurement.
 	OS.set_environment("FARLANDS_BATCH_PARTS", "0")
 	var mesh: Mesh = load(MODEL_PATH)
-	var model_script: Script = load(MODEL_SCRIPT)
+	var with_model := true
 	var origin := player.global_position + Vector3(0.0, 0.0, -10.0)
 	var rows := ceili(float(BODY_COUNT) / float(COLUMNS))
 	var bodies: Array[Node3D] = []
@@ -98,7 +96,7 @@ func _run() -> void:
 		var at := origin + Vector3(
 			(float(i % COLUMNS) - float(COLUMNS - 1) * 0.5) * SPACING, 0.5,
 			(float(i / COLUMNS) - float(rows - 1) * 0.5) * SPACING)
-		bodies.append(_spawn(main, at, mesh, model_script))
+		bodies.append(_spawn(main, at, mesh , with_model))
 	# Landed, and the chunks they woke are not installing: a body still falling is the world's
 	# cost, not the draw path's.
 	await _seconds(SETTLE_SECONDS)

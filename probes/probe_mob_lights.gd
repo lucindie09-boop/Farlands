@@ -18,7 +18,6 @@ extends SceneTree
 ##
 ## Writes nothing and opens no window; exits non-zero if a check fails.
 
-const MODEL_SCRIPT := "res://scripts/goblin_model.gd"
 const MODEL_PATH := "res://assets/models/Goblin.obj"
 const N := 100
 const ROUNDS := 5
@@ -27,17 +26,19 @@ const CALLS := 200
 func _initialize() -> void:
 	_run()
 
-func _spawn(main: Node, at: Vector3, mesh: Mesh, script: Script, torch: int) -> Node3D:
+func _spawn(main: Node, at: Vector3, mesh: Mesh, with_model: bool, torch: int) -> Node3D:
 	var body := Goblin.new()
 	body.name = "Goblin"
 	body.add_to_group("goblin")
 	body.position = at
 	main.add_child(body)
-	var model := PlayerModel.new()
-	model.name = "Model"
-	model.set_script(script)
-	model.set("source_mesh", mesh)
-	body.add_child(model)
+	# A model is optional here: the older A/B ran bodies without one to price the gather
+	# alone, and `with_model` is what is left of that arm now that the body is native.
+	if with_model:
+		var model := GoblinModel.new()
+		model.name = "Model"
+		model.set("source_mesh", mesh)
+		body.add_child(model)
 	body.set("_max_health", 1000000.0)
 	body.set("_health", 1000000.0)
 	body.set_physics_process(false)
@@ -108,7 +109,7 @@ func _run() -> void:
 	for i in 60:
 		await process_frame
 	var mesh: Mesh = load(MODEL_PATH)
-	var model_script: Script = load(MODEL_SCRIPT)
+	var with_model := true
 	var torch := int(BlockTextures.get_block_id_by_name("torch"))
 	if torch <= 0:
 		printerr("FAIL no torch item")
@@ -117,7 +118,7 @@ func _run() -> void:
 	var bodies: Array[Node3D] = []
 	for i in N:
 		var at := player.global_position + Vector3(float(i % 10) * 0.75 - 3.4, 0.5, float(i / 10) * 0.75 - 3.4)
-		bodies.append(_spawn(main, at, mesh, model_script, torch if i % 4 == 0 else 0))
+		bodies.append(_spawn(main, at, mesh, with_model, torch if i % 4 == 0 else 0))
 	for i in 120:
 		await process_frame
 
@@ -139,7 +140,7 @@ func _run() -> void:
 
 	# A body that enters after the first rebuild and carries a torch: the
 	# node_added signal has to invalidate the crowd list, not a rescan alone.
-	var extra := _spawn(main, player.global_position + Vector3(6, 0.5, 0), mesh, model_script, torch)
+	var extra := _spawn(main, player.global_position + Vector3(6, 0.5, 0), mesh, with_model, torch)
 	_step(lights, 4)
 	bad = _sum(lights, "new body", 26, bad)
 

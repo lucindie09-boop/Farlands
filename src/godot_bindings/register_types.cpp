@@ -1,5 +1,7 @@
 #include "godot_bindings/register_types.hpp"
 #include "godot_bindings/block_break_overlay.hpp"
+#include "godot_bindings/block_icon_renderer.hpp"
+#include "godot_bindings/block_preview.hpp"
 #include "godot_bindings/block_outline.hpp"
 #include "godot_bindings/block_outline_builder.hpp"
 #include "godot_bindings/biome_search.hpp"
@@ -7,10 +9,12 @@
 #include "godot_bindings/block_textures.hpp"
 #include "godot_bindings/chunk_manager.hpp"
 #include "godot_bindings/cloud_layer.hpp"
+#include "godot_bindings/crafting_table_menu.hpp"
 #include "godot_bindings/crosshair.hpp"
 #include "godot_bindings/dropped_items.hpp"
 #include "godot_bindings/fps_counter.hpp"
 #include "godot_bindings/goblin.hpp"
+#include "godot_bindings/goblin_model.hpp"
 #include "godot_bindings/godrays_overlay.hpp"
 #include "godot_bindings/hurt_overlay.hpp"
 #include "godot_bindings/hotbar.hpp"
@@ -31,6 +35,10 @@
 #include "godot_bindings/player_model.hpp"
 #include "godot_bindings/shader_overlay.hpp"
 #include "godot_bindings/skin_pixels.hpp"
+#include "godot_bindings/skin_preview.hpp"
+#include "godot_bindings/ui_block_curtain.hpp"
+#include "godot_bindings/wand.hpp"
+#include "godot_bindings/zombie_model.hpp"
 #include "godot_bindings/viewmodel_meshes.hpp"
 #include "godot_bindings/viewmodel_pose.hpp"
 #include "godot_bindings/viewmodel.hpp"
@@ -97,6 +105,14 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::MobLights>();
     ClassDB::register_class<::NavRouteCache>();
     ClassDB::register_class<::MobSleep>();
+    ClassDB::register_class<::BlockIconRenderer>();
+    ClassDB::register_class<::BlockPreview>();
+    ClassDB::register_class<::SkinPreview>();
+    ClassDB::register_class<::Wand>();
+    ClassDB::register_class<::CraftingTableMenu>();
+    ClassDB::register_class<::UIBlockCurtain>();
+    ClassDB::register_class<::GoblinModel>();
+    ClassDB::register_class<::ZombieModel>();
 }
 
 void terminate_chunk_module(ModuleInitializationLevel p_level) {

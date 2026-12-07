@@ -2159,7 +2159,7 @@ it — are in [lod-modes.md](lod-modes.md).
     This is the only part of the tail the streaming code owns.
   - **3.42 -> ~5-6 s: `BlockIconRenderer`, not streaming.** The block continues at 4.5 ms/frame
     with budget **4**, reasons **0**, `Generating 0`, `Completed 0` and
-    `has_pending_mesh_work()=false`. `scripts/block_icon_renderer.gd` pre-renders every block icon
+    `has_pending_mesh_work()=false`. `src/godot_bindings/block_icon_renderer.cpp` pre-renders every block icon
     at startup (`_pre_render_all_icons_async`, 174 non-air blocks); each icon is one `SubViewport`
     render plus a `get_image()` readback that holds **5 awaited frames** (`_render_block_icon`),
     so ~870 frames carry a ~20 ms icon every fifth one -- a ~4 ms average at ~220 fps, which is

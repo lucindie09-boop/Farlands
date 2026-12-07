@@ -210,7 +210,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   `data/changelog.json`; SINGLEPLAYER swaps the column for the world list as a second PAGE of
   the same screen (rows per save plus BACK, the footer becoming the focused world's seed and
   last save), and MULTIPLAYER says it is not in this build in the footer for three seconds
-- `ui_block_curtain.gd` — The screen-change cover: twelve columns of **rigid bodies** are let go
+- `ui_block_curtain.cpp` — The screen-change cover: twelve columns of **rigid bodies** are let go
   above the top edge, fall under gravity, collide with each other and with a floor and two
   walls,
   pile up and hold, then drop away when the floor is removed. Every part is the engine's
@@ -560,14 +560,14 @@ being resampled by a different fraction at each scale.
 
 ## Previews, models and the tools around them
 
-- `skin_preview.gd` — Transparent-background sub-viewport that orbits the native body scene
+- `skin_preview.cpp` — Transparent-background sub-viewport that orbits the native body scene
   behind the skin maker; the camera orbits the model's AABB center rather than being a child of
   the rotating node
 - `block_manager.gd` — Autoload holding the single persistent 16×16 block texture (one
   `ImageTexture` shared by every cube face), with debounced saves to `user://current_block.png`,
   a restart-recovery noise base (`user://block_noise_base.png`), and a reversible
   grayscale-noise slider living on the singleton so it survives page rebuilds
-- `block_preview.gd` — Transparent-background sub-viewport behind the block maker that
+- `block_preview.cpp` — Transparent-background sub-viewport behind the block maker that
   drag-orbits a cube; DRAW/FILL/BOX painting over primitive triangle raycasts, undo (Ctrl+Z),
   noise slider integration, and clamped zoom
 - `assets/models/player_model.tscn` — The native `PlayerModel` scene, with `player.glb` as its child; the native class builds the six part meshes and shader material, applies the skin texture with nearest filtering (no mipmaps, avoiding smeared UV islands), plays the body's **two poses
@@ -1089,7 +1089,7 @@ being resampled by a different fraction at each scale.
   reach. `PlayerController::nearest_punch_target` takes the nearest body along the aim ray,
   so several can share the group and the one under the crosshair is the one hit. It is lit by
   the WORLD, and it moves like the player's body, because it IS
-  the player's body: `scripts/goblin_model.gd` extends the native `PlayerModel`, so a goblin wears the
+  the player's body: `src/godot_bindings/goblin_model.cpp` extends the native `PlayerModel`, so a goblin wears the
   same
   animation — the walk blended out of a rest pose by the walk amount, the idle added over it,
   the walk

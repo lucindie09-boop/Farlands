@@ -2299,7 +2299,7 @@ func _build_skin_maker_page() -> Control:
 	page.add_child(hex_label)
 	_skin_hex = hex_label
 
-	_skin_preview = (preload("res://scripts/skin_preview.gd") as GDScript).new()
+	_skin_preview = SkinPreview.new()
 	_skin_preview.name = "SkinPreview"
 	_skin_preview.set_anchors_preset(Control.PRESET_CENTER)
 	_skin_preview.offset_left = -200.0
@@ -2529,7 +2529,7 @@ func _build_block_maker_page() -> Control:
 	page.add_child(hex_label)
 	_block_hex = hex_label
 
-	_block_preview = (preload("res://scripts/block_preview.gd") as GDScript).new()
+	_block_preview = BlockPreview.new()
 	_block_preview.name = "BlockPreview"
 	_block_preview.set_anchors_preset(Control.PRESET_CENTER)
 	_block_preview.offset_left = -200.0

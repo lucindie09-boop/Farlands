@@ -20,7 +20,6 @@ extends SceneTree
 ##
 ## Headless is enough: nothing here touches a MultiMesh buffer.
 
-const MODEL_SCRIPT := "res://scripts/goblin_model.gd"
 const MODEL_PATH := "res://assets/models/Goblin.obj"
 const BODY_COUNT := 100
 const COLUMNS := 10
@@ -43,16 +42,15 @@ func _seconds(seconds: float) -> void:
 		await process_frame
 
 
-func _spawn(main: Node, at: Vector3, mesh: Mesh, model_script: Script) -> Node3D:
+func _spawn(main: Node, at: Vector3, mesh: Mesh, with_model: bool) -> Node3D:
 	var body := Goblin.new()
 	body.name = "Goblin"
 	body.add_to_group("pose_clone")
 	body.add_to_group("goblin")
 	body.position = at
 	main.add_child(body)
-	var model := PlayerModel.new()
+	var model := GoblinModel.new()
 	model.name = "Model"
-	model.set_script(model_script)
 	model.set("source_mesh", mesh)
 	body.add_child(model)
 	body.set("_max_health", 1000000.0)
@@ -94,14 +92,14 @@ func _run() -> void:
 			break
 
 	var mesh: Mesh = load(MODEL_PATH)
-	var model_script: Script = load(MODEL_SCRIPT)
+	var with_model := true
 	var origin := player.global_position + Vector3(0.0, 0.0, -10.0)
 	var rows := ceili(float(BODY_COUNT) / float(COLUMNS))
 	for i in BODY_COUNT:
 		var at := origin + Vector3(
 			(float(i % COLUMNS) - float(COLUMNS - 1) * 0.5) * SPACING, 0.5,
 			(float(i / COLUMNS) - float(rows - 1) * 0.5) * SPACING)
-		_spawn(main, at, mesh, model_script)
+		_spawn(main, at, mesh, with_model)
 	await _seconds(SETTLE_SECONDS)
 
 	var batch := root.get_node_or_null("BodyBatch")

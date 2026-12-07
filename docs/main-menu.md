@@ -1,7 +1,8 @@
 # Main menu: the evidence, and a shape for ours
 
-Farlands' title screen is `scripts/menu_layer.gd` over the running world, drawn by
-`scripts/title_screen.gd`, with `src/godot_bindings/ui_block_curtain.cpp` covering the change into the game.
+Farlands' title screen is the native `MenuLayer` (`src/godot_bindings/menu_layer.cpp`) over the
+running world, drawn by `TitleScreen` (`src/godot_bindings/title_screen.cpp`), with
+`src/godot_bindings/ui_block_curtain.cpp` covering the change into the game.
 This page is the research behind that screen — the theory, the numbers, and the decisions it
 made. It keeps the evidence graded, because a good deal of what is written about menus is
 convention stated as fact, and the numbers here are starting points to test against this game
@@ -257,7 +258,7 @@ forget, leaving a player who can break blocks through the title screen. The cost
 `is_settings_open()` is true while the title is up, which is worth knowing when reading either
 side.
 
-Built composition, in units (`scripts/title_screen.gd`; the margin, wordmark and first row shrink
+Built composition, in units (`src/godot_bindings/title_screen.cpp`; the margin, wordmark and first row shrink
 with the window so a 720p screen does not push Quit into the footer):
 
 | Element | Value |
@@ -279,7 +280,7 @@ with the window so a 720p screen does not push Quit into the footer):
 
 The column is exactly the five rows the geometry above allows: CONTINUE (PLAY on a first run),
 SINGLEPLAYER, MULTIPLAYER, SETTINGS, QUIT. Settings is the existing
-`scripts/settings_menu.gd` on its `pause` page, so there is one settings screen rather than two,
+`src/godot_bindings/settings_menu.cpp` on its `pause` page, so there is one settings screen rather than two,
 and closing it returns to the title with focus on the primary action.
 
 **SINGLEPLAYER is a page of the same screen, not a second screen.** It swaps the column for the

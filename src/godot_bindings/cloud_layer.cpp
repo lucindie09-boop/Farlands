@@ -1,5 +1,5 @@
 // The native CloudLayer node (the GDScript original is deleted): the bindings and properties
-// settings_menu.gd uses, the three layers and their materials, the frame body (wind,
+// the settings menu uses, the three layers and their materials, the frame body (wind,
 // tile snap, day/night tint) and the main-thread half of generation. The lattice,
 // mask and greedy mesh are in cloud_layer_generation.cpp and cloud_layer_mesh.cpp.
 

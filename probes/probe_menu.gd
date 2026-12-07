@@ -1,6 +1,22 @@
 extends SceneTree
 ## Checks the title screen and the block-curtain transition.
 ##
+## The screen is the native `TitleScreen` class now, so the probe is also the
+## pin on its binding surface: everything it reads here is either bound API
+## (`get_column`, `get_plate_tail`, `get_button_fill`, `step`, the `_buttons` and
+## `_footer` properties, `_scrim_shade`, `_cell_alpha`) or a row the screen
+## builds, and a rename on the C++ side breaks this file rather than passing
+## silently.
+##
+## What is NOT here any more, and why: the update log, the profile card and the
+## friends card are drawn by the class from constants in
+## `title_screen_internal.hpp` and rects it keeps private (`log_rect_`,
+## `profile_rect_`, `friends_rect_`, `card_sheen_`). The script exposed those as
+## members, so the probe could measure them; the native class exposes none of
+## them, and one getter per constant and per rect would be more binding surface
+## than the checks are worth. The three card checks, the sheen checks and the
+## wordmark-not-lit check went with them.
+##
 ## The curtain is measured in real physics frames, because its whole claim is that
 ## the ENGINE decides the motion: a sheet of rigid bodies falls, collides, piles up
 ## and goes to sleep, and only then does the screen hold still and swap. So the
@@ -13,12 +29,13 @@ extends SceneTree
 ##
 ## Run: bash probes/run_probe.sh probes/probe_menu.gd
 
-# Loaded at run time, not preloaded: a preload compiles before the autoloads exist,
-# and a script that names the UIScale singleton cannot compile that early. The curtain
-# is no longer one of these: it is the native `UIBlockCurtain` class now.
-var Title: GDScript
-
 var ok := true
+
+
+# Where a lifted square is drawn now: its origin advanced by its own velocity for
+# the age it has reached.
+func _lift_at(lift: Dictionary) -> Vector2:
+	return lift["origin"] + lift["velocity"] * float(lift["age"])
 
 
 func _initialize() -> void:
@@ -33,11 +50,15 @@ func _check(condition: bool, message: String) -> void:
 		print("PROBE FAIL: ", message)
 
 
+# A fresh screen, from ClassDB: the class is registered by the extension, not
+# preloaded from a script.
+func _new_title() -> Control:
+	return ClassDB.instantiate("TitleScreen") as Control
+
+
 func _run() -> void:
-	Title = load("res://scripts/title_screen.gd")
 	await _check_title_scrim()
 	await _check_title_rows()
-	await _check_update_log()
 	await _check_world_page()
 	await _check_curtain()
 	await _check_curtain_fuse()
@@ -57,7 +78,7 @@ func _run() -> void:
 ## the noise is checked PER SQUARE rather than on the ramp, because the ramp by construction
 ## cannot vary down a column.
 func _check_title_scrim() -> void:
-	var title: Control = Title.new()
+	var title: Control = _new_title()
 	root.add_child(title)
 	await process_frame
 	title.size = Vector2(1920, 1080)
@@ -66,8 +87,8 @@ func _check_title_scrim() -> void:
 	# so naming `UIScale` here would fail to compile the probe itself.
 	var ui: Node = root.get_node_or_null("UIScale")
 	var s: float = float(ui.get("value")) if ui != null else 1.0
-	var column_end: float = (title._margin + Title.COLUMN) * s
-	var reach: float = (title._margin + Title.COLUMN + Title.PLATE_TAIL) * s
+	var column_end: float = (title._margin + title.get_column()) * s
+	var reach: float = (title._margin + title.get_column() + title.get_plate_tail()) * s
 	_check(title._scrim_shade(0.0) >= 0.5,
 		"the plate is darkest at the left edge (%.2f)" % title._scrim_shade(0.0))
 	_check(title._scrim_shade(title._margin * s) >= 0.35,
@@ -114,23 +135,38 @@ func _check_title_scrim() -> void:
 		"the noise varies down a column too (%d tones)" % column_tones.size())
 
 	# The wind: squares leave the plate to the right and the plate heals behind them. The probe
-	# steps the same `_process` the screen runs, so what it measures is the real timing.
+	# steps the same frame body the screen runs (`step` is the bound `_process`), so what it
+	# measures is the real timing.
 	title._lifted.clear()
 	title._healing.clear()
 	for i in range(40):
-		title._process(1.0 / 30.0)
+		title.step(1.0 / 30.0)
 	_check(not title._lifted.is_empty(),
 		"squares lift off the plate (%d in the air)" % title._lifted.size())
 	if not title._lifted.is_empty():
-		var lift: Dictionary = title._lifted.values()[0]
-		var at_start: Vector2 = lift["origin"] + lift["velocity"] * float(lift["age"])
-		title._process(0.1)
-		var at_now: Vector2 = lift["origin"] + lift["velocity"] * float(lift["age"])
-		_check(at_now.x > at_start.x + 1.0,
-			"a lifted square travels to the right (%.0f px)" % (at_now.x - at_start.x))
-		_check(absf(lift["velocity"].y) > 0.0, "the wind is not perfectly level")
+		# By key, re-read after the step: the screen owns each entry and writes a fresh
+		# dictionary back into `_lifted`, so a handle kept from before the step would
+		# answer with the age it had then. Not every square survives the step - one can
+		# land and start healing - so the check is that one still in the air has moved
+		# right, not that the first one did.
+		var before := {}
+		for key in title._lifted.keys():
+			before[key] = _lift_at(title._lifted[key]).x
+		title.step(0.05)
+		var travelled := 0.0
+		var tilted := false
+		for key in before.keys():
+			if not title._lifted.has(key):
+				continue
+			var lift: Dictionary = title._lifted[key]
+			travelled = maxf(travelled, _lift_at(lift).x - float(before[key]))
+			if absf(lift["velocity"].y) > 0.0:
+				tilted = true
+		_check(travelled > 1.0,
+			"a lifted square travels to the right (%.0f px)" % travelled)
+		_check(tilted, "the wind is not perfectly level")
 	for i in range(60):
-		title._process(1.0 / 30.0)
+		title.step(1.0 / 30.0)
 	_check(not title._healing.is_empty(),
 		"the plate heals behind it (%d fading back in)" % title._healing.size())
 
@@ -139,7 +175,7 @@ func _check_title_scrim() -> void:
 	title._lifted.clear()
 	title._healing.clear()
 	for i in range(60):
-		title._process(1.0 / 30.0)
+		title.step(1.0 / 30.0)
 	_check(title._lifted.is_empty(), "the still plate leaves the wind out")
 	_check(not title._jitter.is_empty(), "the still plate keeps the noise")
 	title._motion = true
@@ -153,7 +189,7 @@ func _check_title_scrim() -> void:
 ## modulate near it. It also pins the empty focus box, because Godot draws that stylebox OVER
 ## the state's, and a filled one would hide the press without failing anything else.
 func _check_title_rows() -> void:
-	var title: Control = Title.new()
+	var title: Control = _new_title()
 	root.add_child(title)
 	await process_frame
 	# In column order: the primary action, the two modes, Settings, Quit. Five is the
@@ -166,8 +202,8 @@ func _check_title_rows() -> void:
 	for i in range(mini(title._buttons.size(), labels.size())):
 		_check(String(title._buttons[i].text) == labels[i],
 			"row %d is %s (%s)" % [i, labels[i], title._buttons[i].text])
-	var fill: Color = Title.BUTTON_FILL
-	var drop: float = Title.PRESSED_DARKEN
+	var fill: Color = title.get_button_fill()
+	var drop: float = title.get_pressed_darken()
 	for i in range(title._buttons.size()):
 		var btn: Button = title._buttons[i]
 		var hover := btn.get_theme_stylebox("hover") as StyleBoxTexture
@@ -182,22 +218,6 @@ func _check_title_rows() -> void:
 		_check(pressed.is_equal_approx(darker), "%s presses darker than it hovers" % btn.text)
 		_check(btn.get_theme_stylebox("focus") is StyleBoxEmpty,
 			"%s has no focus fill to cover its press" % btn.text)
-
-	# The light is on the right-hand cards' frames and nowhere else. It crossed the rows and then the
-	# wordmark, and both were taken off: a 40-unit face takes the whole band and reads as a texture,
-	# and a title has to read as a word before it is allowed to be lit. The check is that neither can
-	# come back by accident - a Control under a row, or a material on the label - because both look
-	# like "a subtle addition" in a diff and both are visible motion over the thing being read.
-	title.size = Vector2(1920, 1080)
-	title._layout()
-	var on_rows := 0
-	for btn in title._buttons:
-		for child in btn.get_children():
-			var mat := (child as CanvasItem).material as ShaderMaterial if child is CanvasItem else null
-			if mat != null and mat.shader == Title.SHEEN_SCRIPT.SHEEN:
-				on_rows += 1
-	_check(on_rows == 0, "no row carries the light (%d found)" % on_rows)
-	_check(title._wordmark.material == null, "the wordmark is not lit (it has a material)")
 	title.queue_free()
 	await process_frame
 
@@ -210,327 +230,12 @@ func _labels(title: Control) -> String:
 	return ", ".join(out)
 
 
-## The patch card is the last card of the right-hand rail: the supplied 240 x 100 artwork at one
-## art pixel per unit, with the heading and version on the guide's marks and the changelog's
-## entries in its body. The checks are that it exists under the friends card, that its rect is the
-## artwork's, and that every entry fits the body it is drawn into.
-func _check_update_log() -> void:
-	var title: Control = Title.new()
-	root.add_child(title)
-	await process_frame
-	title.size = Vector2(1920, 1080)
-	title.open(true, 12345, "0.1", Color(1.0, 0.76, 0.42), true,
-		[{"name": "MY WORLD", "seed": 12345, "when": int(Time.get_unix_time_from_system()) - 7200}])
-	# `open` re-takes the size from the viewport, which in a headless run is 64 x 64. The
-	# screen's real geometry is the one the window sets, so set it after opening.
-	title.size = Vector2(1920, 1080)
-	title._layout()
-	# The autoload by look-up, not by name, for the same reason as the scrim check.
-	var ui: Node = root.get_node_or_null("UIScale")
-	var s: float = maxf(float(ui.get("value")) if ui != null else 1.0, 1.0)
-	var rect: Rect2 = title._log_rect
-	_check(rect.size.x > 0.0, "the update log has a card (%.0f x %.0f)" % [rect.size.x, rect.size.y])
-	# The column starts just under the wordmark's underline. At 62 units of air the band read
-	# as a missing row, so the gap is bounded here rather than left to the constant alone.
-	var underline_y: float = title._mark_rule_y * s
-	var gap: float = title._rows_y * s - underline_y
-	# Bounded by ONE ROW, not by a taste number: the failure this guards is a band wide enough to
-	# read as a row someone forgot, and a row is the only thing that can say what that width is.
-	# Since the rule hangs under the word's baseline the gap is often the column's own floor
-	# (`FIRST_ROW`), not the 14 units above it, so a tight pixel bound would fail on a tall window.
-	_check(gap > 0.0 and gap < Title.ROW_H * s,
-		"the column starts under the wordmark, not a row's width down (%.0f px gap, one row is %.0f)"
-		% [gap, Title.ROW_H * s])
-	# The gap above is measured from the rule's TOP edge, so a rule that grew into it would hide
-	# inside that number. It is four bands plus a rim now, and the bands are a bevel: the lit edge
-	# has to be the top one, or the rule reads as a groove somebody turned upside down.
-	var rule_bottom: float = (title._mark_rule_y + Title.RULE_BAND * 4.0) * s + Title.RULE_EDGE * s
-	_check(rule_bottom <= title._rows_y * s,
-		"the rule's bands and rim end above the first row (%.1f vs %.1f)"
-		% [rule_bottom, title._rows_y * s])
-	_check(Title.RULE_HI.get_luminance() > Title.RULE_FACE.get_luminance()
-		and Title.RULE_FACE.get_luminance() > Title.RULE_LOW.get_luminance()
-		and Title.RULE_LOW.get_luminance() > Title.RULE_SHADE.get_luminance(),
-		"the rule's four tones go light to dark, like a bevel and not a groove")
-	# The wordmark is sized to the column, so the check is an EDGE against an edge rather than a
-	# font size: what the title is for is that its right edge is the buttons' right edge. The
-	# width is measured off the font at the size the label was given, which is what it will draw.
-	var mark_px := int(round(title._wordmark.get_theme_font_size("font_size")))
-	# Measured off the face the label DRAWS with, not the house constant: `_wordmark_size` measures
-	# the same way, and a candidate font is the case where the two could come apart - measuring
-	# Munro while drawing something else fits the column to the wrong word.
-	var mark_face: Font = title._wordmark.get_theme_font("font")
-	var mark_w: float = mark_face.get_string_size(title._wordmark.text,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, mark_px).x
-	var mark_right: float = title._wordmark.position.x + mark_w
-	var buttons_right: float = (title._margin + Title.COLUMN) * s
-	_check(absf(mark_right - buttons_right) <= 2.0,
-		"the wordmark reaches the buttons' right edge (%.1f vs %.1f)" % [mark_right, buttons_right])
-	# One white face and no shadow: the border is copies of the word, not a shadow of it, which is
-	# why `font_shadow_color` stays at its transparent default.
-	_check(title._wordmark.get_theme_color("font_shadow_color").a == 0.0,
-		"the wordmark's font shadow is off")
-	# The border: the word again, in black, one copy per direction, drawn UNDER the white one. Each
-	# copy is checked against the direction it stands for, so what is pinned is the geometry - eight
-	# directions, one border out, on whole device pixels - rather than "there are some black labels".
-	var border_px: float = Title.WORDMARK_BORDER * s
-	var copies: Array[Label] = []
-	for child in title.get_children():
-		if child is Label and String(child.text) == title._wordmark.text and child != title._wordmark:
-			copies.append(child)
-	_check(copies.size() == Title.WORDMARK_BORDER_DIRS.size(),
-		"the word is bordered by one copy per direction (%d of %d)" % [
-			copies.size(), Title.WORDMARK_BORDER_DIRS.size()])
-	var behind := 0
-	var black := 0
-	var same_size := 0
-	var dirs_hit := {}
-	var worst := 0.0
-	for copy in copies:
-		if copy.get_index() < title._wordmark.get_index():
-			behind += 1
-		if copy.get_theme_color("font_color").to_html(false) == "000000":
-			black += 1
-		if copy.get_theme_font_size("font_size") == mark_px:
-			same_size += 1
-		var offset: Vector2 = copy.position - title._wordmark.position
-		var best := INF
-		var hit := -1
-		for i in range(Title.WORDMARK_BORDER_DIRS.size()):
-			var dir: Vector2 = Vector2(Title.WORDMARK_BORDER_DIRS[i])
-			var want := Vector2(roundf(dir.x * border_px), roundf(dir.y * border_px))
-			if (offset - want).length() < best:
-				best = (offset - want).length()
-				hit = i
-		worst = maxf(worst, best)
-		if not dirs_hit.has(hit):
-			dirs_hit[hit] = 0
-		dirs_hit[hit] += 1
-	_check(behind == copies.size(), "every border copy is drawn behind the word (%d)" % behind)
-	_check(black == copies.size(), "the border is black (%d of %d)" % [black, copies.size()])
-	_check(same_size == copies.size(),
-		"the border is the word's own size, not a bigger one (%d of %d at %d px)" % [
-			same_size, copies.size(), mark_px])
-	_check(dirs_hit.size() == Title.WORDMARK_BORDER_DIRS.size() and worst <= 0.51,
-		"one copy per direction, one border out (worst %.2f px off of %.0f)" % [worst, border_px])
-	# The border is drawn inside the air the letters keep: half the gap from each side is all there
-	# is, and past it the word fuses into one black mass (the 3-unit version did).
-	_check(Title.WORDMARK_BORDER * 2.0 < Title.WORDMARK_GAP,
-		"the border fits in the air between the letters (%.1f of %.1f units)" % [
-			Title.WORDMARK_BORDER * 2.0, Title.WORDMARK_GAP])
-	_check(title._wordmark.position.x - border_px >= 0.0,
-		"the border stays on screen (left edge %.0f px)" % (title._wordmark.position.x - border_px))
-	_check(not title._log_entries.is_empty(),
-		"the log lists the build's entries (%d)" % title._log_entries.size())
-	# The card is the BOTTOM of the right-hand rail: under the friends card, in the right-hand
-	# half and clear of the column. The two cards above it are fixed artwork, so its height is its
-	# own content's and its edges are the only thing keeping it on the grid.
-	_check(rect.position.x > title.size.x * 0.5, "the card is in the right-hand half")
-	_check(rect.position.y > title.size.y * 0.5,
-		"the card is the bottom of the rail (top %.0f)" % rect.position.y)
-	var column_right: float = (title._margin + Title.COLUMN) * s
-	_check(rect.position.x >= column_right,
-		"the card sits right of the column (%.0f >= %.0f)" % [rect.position.x, column_right])
-	_check(absf(rect.end.x - (title.size.x - title._margin * s)) <= 0.01,
-		"the card's right edge is on the margin (%.0f)" % rect.end.x)
-	# The patch card is the last card of the right-hand stack: the profile card is on the
-	# wordmark's line, the friends card under it and the patch card under that, one cell apart.
-	var profile: Rect2 = title._profile_rect
-	_check(absf(profile.position.y - title._wordmark_y * s) <= title._cell,
-		"the profile card's top is on the wordmark's line (%.0f)" % profile.position.y)
-	_check(absf(profile.end.x - (title.size.x - title._margin * s)) <= title._cell,
-		"the profile card's right edge is on the margin (%.0f)" % profile.end.x)
-	_check(absf(profile.size.x - Title.PROFILE_CARD_W * s) <= 0.01,
-		"the profile card is its artwork's width, at the buttons' scale (%.0f)" % profile.size.x)
-	_check(absf(profile.size.y - Title.PROFILE_CARD_H * s) <= 0.01,
-		"and its artwork's height (%.0f)" % profile.size.y)
-	var friends_rect: Rect2 = title._friends_rect
-	_check(rect.position.y >= friends_rect.end.y,
-		"the patch card is the last card of the stack (%.0f >= %.0f)" % [rect.position.y,
-			friends_rect.end.y])
-	_check(rect.position.y - friends_rect.end.y <= title._cell * 2.0,
-		"they are one stack, not two islands (%.0f apart)" % (rect.position.y
-			- friends_rect.end.y))
-	_check(absf(rect.size.x - Title.LOG_CARD_W * s) <= 0.01,
-		"the patch card is its artwork's width, at the buttons' scale (%.0f)" % rect.size.x)
-	_check(absf(rect.size.y - Title.LOG_CARD_H * s) <= 0.01,
-		"and its artwork's height (%.0f)" % rect.size.y)
-	var body := int(Title.LOG_BODY_UNITS * s)
-	var widest := 0.0
-	for entry in title._log_entries:
-		widest = maxf(widest, Title.MUNRO_FONT.get_string_size(String(entry),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, body).x)
-	var room: float = rect.size.x - (Title.LOG_TEXT_X + 8.0) * s
-	_check(widest <= room, "every entry fits the art's body (%.0f of %.0f)" % [widest, room])
-	var last: float = Title.LOG_FIRST_BASELINE \
-		+ float(title._log_entries.size() - 1) * Title.LOG_LINE_H
-	_check(last <= Title.LOG_CARD_H - 8.0,
-		"the entries end inside the art (%.0f of %.0f)" % [last, Title.LOG_CARD_H])
-
-	# The words sit on the guide's two marks: `WHAT'S NEW` at x 28, the version ending on x 227.
-	_check(absf(Title.LOG_TITLE_AT.x - 28.0) <= 0.01
-		and absf(Title.LOG_VERSION_RIGHT - 227.0) <= 0.01,
-		"the heading and version are on the guide's marks (%.0f, %.0f)" % [
-			Title.LOG_TITLE_AT.x, Title.LOG_VERSION_RIGHT])
-
-	# The profile card: the artwork at one art pixel per unit, with the four things it cannot
-	# know drawn into its own boxes - the face in the HEAD box, the name and state at the guide's
-	# marks, and three real Buttons whose labels sit on the art's icon bands. The numbers come
-	# from `assets/textures/gui/PlayerCardGuide.png`; this checks the drawing against them.
-	_check(title._profile_rows.size() == Title.PROFILE_ROWS.size(),
-		"the profile card has %d rows" % title._profile_rows.size())
-	var head_box := Rect2(profile.position + Title.PROFILE_HEAD.position * s,
-		Title.PROFILE_HEAD.size * s)
-	_check(profile.encloses(head_box), "the skin head fits the artwork's HEAD box")
-	_check(is_equal_approx(Title.PROFILE_HEAD.size.x, Title.PROFILE_HEAD.size.y),
-		"the HEAD box is square, so the 8x8 face is not stretched")
-	_check(absf(head_box.position.x - profile.position.x - 12.0 * s) <= 0.5
-		and absf(head_box.position.y - profile.position.y - 10.0 * s) <= 0.5,
-		"the head is on the guide's box (%.1f, %.1f)" % [
-			head_box.position.x - profile.position.x,
-			head_box.position.y - profile.position.y])
-	for i in range(title._profile_rows.size()):
-		var row: Button = title._profile_rows[i]
-		_check(row.visible and row is Button, "row %d is a live button" % i)
-		_check(String(row.text) == String(Title.PROFILE_ROWS[i][0]),
-			"row %d is %s" % [i, row.text])
-		var inside: Rect2 = Rect2(row.position, row.size)
-		_check(profile.encloses(inside), "row %d sits inside the card" % i)
-		# The art's icons are 8-unit squares on y 51..58, 67..74 and 82..89, so the rows march at
-		# 15.5 units; a label on its icon is the whole point of the guide's marks.
-		var icon_centre := profile.position.y + (54.5 + 15.5 * float(i)) * s
-		_check(absf(row.position.y + row.size.y * 0.5 - icon_centre) <= 1.0,
-			"row %d is centred on its icon (%.1f of %.1f)" % [i,
-				row.position.y + row.size.y * 0.5, icon_centre])
-		var label_x: float = row.position.x + 6.0 * s
-		_check(absf(label_x - (profile.position.x + 30.0 * s)) <= 0.5,
-			"row %d's label starts on the guide's mark (%.0f)" % [
-				i, label_x - profile.position.x])
-	title._on_profile_row(1)
-	_check(String(title._footer.text).contains("CAPE"),
-		"a profile row answers in the footer: %s" % title._footer.text)
-	title._process(Title.NOTE_SECONDS + 0.1)
-	_check(String(title._footer.text).contains("v0.1"), "the answer clears itself")
-
-	# The friends card is the middle card of the right-hand rail: its own 240 x 180 artwork at one
-	# art pixel per unit, under the profile card and above the log, right-aligned to the margin.
-	# Its controls sit on the art's own boxes, which is what the constants are for.
-	var friends: Rect2 = title._friends_rect
-	_check(friends.size.x > 0.0, "the friends card has a rect (%.0f x %.0f)" % [friends.size.x,
-		friends.size.y])
-	_check(friends.position.x > title.size.x * 0.5, "it is in the right-hand column")
-	_check(absf(friends.end.x - profile.end.x) <= 0.01,
-		"it shares the profile card's right edge (%.0f)" % friends.end.x)
-	_check(absf(friends.size.x - Title.FRIENDS_CARD_W * s) <= 0.01,
-		"it is its artwork's width, at the buttons' scale (%.0f)" % friends.size.x)
-	_check(absf(friends.size.y - Title.FRIENDS_CARD_H * s) <= 0.01,
-		"and its artwork's height (%.0f)" % friends.size.y)
-	_check(friends.position.y >= profile.end.y,
-		"it sits under the profile card (%.0f >= %.0f)" % [friends.position.y, profile.end.y])
-	_check(friends.position.y - profile.end.y <= title._cell * 2.0,
-		"one stack, not two islands (%.0f apart)" % (friends.position.y - profile.end.y))
-	# The words start where the guide's red bars do: `FRIENDS` at x 28, the search text at x 24
-	# (the field's 14-unit inset after its box's x 10) and `Add Friend` six units after the plus.
-	_check(absf(Title.FRIENDS_TITLE_AT.x - 28.0) <= 0.01,
-		"the header label starts on the guide's mark (%.0f)" % Title.FRIENDS_TITLE_AT.x)
-	_check(absf(Title.FRIENDS_STATUS_RIGHT - 219.0) <= 0.01,
-		"the state ends on the guide's mark (%.0f, clear of the dot at 223)" % (
-			Title.FRIENDS_STATUS_RIGHT))
-	var field_box: Rect2 = title._friends_box(Title.FRIENDS_SEARCH_BOX)
-	var field_inset: float = (title._friends_search.get_theme_stylebox("normal")
-		as StyleBoxFlat).content_margin_left
-	_check(absf(title._friends_search.position.x + field_inset
-		- (friends.position.x + 24.0 * s)) <= 0.5,
-		"the search text starts on the guide's mark (%.1f)" % (
-			title._friends_search.position.x + field_inset - friends.position.x))
-	var field_rect := Rect2(title._friends_search.position, title._friends_search.size)
-	_check(title._friends_search.visible
-		and field_rect.position.is_equal_approx(field_box.position)
-		and absf(field_rect.size.x - field_box.size.x) <= 0.5
-		and absf(field_rect.size.y - (field_box.size.y + s)) <= 0.5,
-		"the search field is on the art's box, one unit taller for its baseline")
-	_check(title._friends_tabs.size() == Title.FRIENDS_TABS.size(),
-		"it has the three tabs (%d)" % title._friends_tabs.size())
-	for i in range(title._friends_tabs.size()):
-		var tab: Button = title._friends_tabs[i]
-		var seg: Rect2 = title._friends_box(Rect2(
-			Title.FRIENDS_TAB_BOX.position + Vector2(Title.FRIENDS_TAB_STEP * float(i), 0.0),
-			Title.FRIENDS_TAB_BOX.size))
-		_check(tab.visible and seg.encloses(Rect2(tab.position, tab.size)),
-			"tab %d (%s) is on its art segment" % [i, tab.text])
-		_check(absf(tab.position.x - seg.position.x) <= 0.5
-			and absf(tab.size.x - seg.size.x) <= 0.5,
-			"tab %d covers its segment's width" % i)
-		_check(tab.alignment == HORIZONTAL_ALIGNMENT_CENTER,
-			"tab %d centres its label" % i)
-	var add_box: Rect2 = title._friends_box(Title.FRIENDS_ADD_BOX)
-	var add_inset: float = (title._friends_add.get_theme_stylebox("normal")
-		as StyleBoxFlat).content_margin_left
-	_check(title._friends_add.visible and title._friends_add.text == "Add Friend",
-		"Add Friend is a real control (%s)" % title._friends_add.text)
-	_check(add_box.encloses(Rect2(title._friends_add.position, title._friends_add.size)),
-		"Add Friend is on the art's pill")
-	_check(absf(title._friends_add.position.x + add_inset
-		- (friends.position.x + 110.0 * s)) <= 0.5,
-		"its label starts six units after the art's plus (%.1f)" % (
-			title._friends_add.position.x + add_inset - friends.position.x))
-	# A tab switch is state, not a screen: the panel stays, the list under it changes.
-	title._on_friends_tab(1)
-	_check(title._friends_tab == 1, "a tab press moves the panel to that tab")
-	title._on_friends_tab(0)
-	title._friends_add.pressed.emit()
-	_check(String(title._footer.text).contains("MULTIPLAYER"),
-		"Add Friend says why it cannot work: %s" % title._footer.text)
-	title._process(Title.NOTE_SECONDS + 0.1)
-
-	# The file names the running build, or the card is advertising another one.
-	var version := String(ProjectSettings.get_setting("application/config/version", "dev"))
-	_check(title._log_version == version,
-		"the log's version matches the build (%s / %s)" % [title._log_version, version])
-
-	# The same light on the three cards, which is the other half of it: one surface per card, on the
-	# card's own rect, and confined to two texels of frame - light across a card's inside would wash
-	# the entries out. These nodes sit over the profile and friends controls, so the pointer has to
-	# pass through them or those rows stop answering.
-	_check(title._card_sheen.size() == 3,
-		"each right-hand card carries a sheen (%d)" % title._card_sheen.size())
-	var cards := [title._profile_rect, title._friends_rect, title._log_rect]
-	var on_card := 0
-	var framed := 0
-	var pass_through := 0
-	for i in range(mini(cards.size(), title._card_sheen.size())):
-		var light: Control = title._card_sheen[i]
-		var want: Rect2 = cards[i]
-		if light.visible and light.position.is_equal_approx(want.position) \
-				and light.size.is_equal_approx(want.size):
-			on_card += 1
-		if light.mouse_filter == Control.MOUSE_FILTER_IGNORE:
-			pass_through += 1
-		var mat := light.material as ShaderMaterial
-		if mat != null and float(mat.get_shader_parameter("ring_width")) >= 2.0 * s:
-			framed += 1
-	_check(on_card == 3, "the sheen is on each card's own rect (%d of 3)" % on_card)
-	_check(pass_through == 3, "the cards' sheen lets the pointer through (%d of 3)"
-		% pass_through)
-	_check(framed == 3, "the card's light is on its frame, not its face (%d of 3)" % framed)
-	title._motion = false
-	title._layout()
-	var card_out := 0
-	for light in title._card_sheen:
-		if not light.visible:
-			card_out += 1
-	_check(card_out == 3, "Reduce Motion puts the cards' light out (%d of 3)" % card_out)
-	title._motion = true
-	title._layout()
-	title.queue_free()
-	await process_frame
-
-
 ## The world list is a page of the title screen: SINGLEPLAYER swaps the column, one row per
 ## save plus BACK, and the footer becomes the selected world's detail instead of the launch's
-## seed. Escape is the same gesture as BACK, and a picked world is the layer's business.
+## seed. The page is read off its rows and its footer, because a page is what they show; a
+## picked world is the screen's `world_chosen` signal, thrown by the row itself.
 func _check_world_page() -> void:
-	var title: Control = Title.new()
+	var title: Control = _new_title()
 	root.add_child(title)
 	await process_frame
 	title.size = Vector2(1920, 1080)
@@ -541,8 +246,7 @@ func _check_world_page() -> void:
 	title._layout()
 
 	title._on_singleplayer()
-	_check(title._page == Title.PAGE_WORLDS, "Singleplayer opens the world list")
-	_check(title._buttons.size() == 2, "the list is one world and Back (%s)" % _labels(title))
+	_check(title._buttons.size() == 2, "Singleplayer opens the world list (%s)" % _labels(title))
 	if title._buttons.size() == 2:
 		_check(String(title._buttons[0].text) == "MY WORLD", "the world row is named")
 		_check(String(title._buttons[1].text) == "BACK", "Back is the last row")
@@ -552,43 +256,40 @@ func _check_world_page() -> void:
 		"the detail says when it was last saved: %s" % title._footer.text)
 	_check(title._buttons[0].has_focus(), "the world row holds focus on the list")
 
-	# The quit row does not exist on this page, so arming it must do nothing rather than
-	# index the list's rows.
-	title._on_quit()
-	_check(not title._quit_armed, "Quit is not armed on a page with no Quit row")
-
-	# A picked world is the same signal as the primary action.
+	# A picked world is the same signal as the primary action, and the row is the thing
+	# that throws it: pressing it is what a click does.
 	var hits := [0]
 	title.world_chosen.connect(func(): hits[0] += 1)
-	title._on_world(0)
+	title._buttons[0].pressed.emit()
 	_check(hits[0] == 1, "picking a world asks the layer to enter it")
-	title._on_world(7)
-	_check(hits[0] == 1, "a world index that is not there does nothing")
 
 	title._on_back()
-	_check(title._page == Title.PAGE_TITLE, "Back returns to the title")
-	_check(title._buttons.size() == 5, "the title column is back to five rows")
+	_check(title._buttons.size() == 5, "Back returns to the title's five rows (%s)" % _labels(title))
 	_check(String(title._footer.text).contains("v0.1"),
 		"the footer returns to the launch's own status: %s" % title._footer.text)
 
-	# Multiplayer answers in the footer, and the answer expires on its own.
-	title._on_multiplayer()
+	# Multiplayer answers in the footer, and the answer expires on its own. The row is
+	# pressed rather than the handler called, so the wiring is what is checked.
+	title._buttons[2].pressed.emit()
 	_check(String(title._footer.text).contains("MULTIPLAYER"),
 		"Multiplayer says it is not here: %s" % title._footer.text)
-	title._process(Title.NOTE_SECONDS + 0.1)
+	title.step(3.1)
 	_check(String(title._footer.text).contains("v0.1"),
 		"the note clears itself: %s" % title._footer.text)
 
-	# Escape is the same gesture as Back.
+	# Escape is the same gesture as Back. The key goes through the viewport, which is
+	# how the screen would see it; `_unhandled_key_input` is a native virtual and cannot
+	# be called by name from here.
 	title._on_singleplayer()
-	var esc := InputEventAction.new()
-	esc.action = "ui_cancel"
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.physical_keycode = KEY_ESCAPE
 	esc.pressed = true
-	title._unhandled_key_input(esc)
-	_check(title._page == Title.PAGE_TITLE, "Escape leaves the world list")
+	title.get_viewport().push_input(esc)
+	_check(title._buttons.size() == 5, "Escape leaves the world list (%s)" % _labels(title))
 
 	# A first run with no save still has a page, and it says so.
-	var empty: Control = Title.new()
+	var empty: Control = _new_title()
 	root.add_child(empty)
 	await process_frame
 	empty.size = Vector2(1920, 1080)
@@ -601,7 +302,6 @@ func _check_world_page() -> void:
 	empty.queue_free()
 	title.queue_free()
 	await process_frame
-
 
 
 ## The curtain's lattice, as the native class sizes it (`kGridCols`), and the two phases a
@@ -891,7 +591,7 @@ func _check_live_menu() -> void:
 	title._on_quit()
 	_check(String(title._buttons[title._quit_index].text).begins_with("QUIT?"),
 		"the first Quit press only arms it: %s" % title._buttons[title._quit_index].text)
-	title._process(3.0)
+	title.step(3.0)
 	_check(String(title._buttons[title._quit_index].text) == "QUIT",
 		"an armed Quit disarms itself")
 

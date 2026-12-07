@@ -15,7 +15,7 @@ class PlayerController;
 // The native HUD crosshair (ported from scripts/crosshair.gd, now deleted).
 //
 // The public surface is the script's, and one part of it is a schema rather than an
-// API: the sixteen property names are what scripts/settings_menu.gd harvests into
+// API: the sixteen property names are what the settings menu harvests into
 // `_crosshair_defaults` and writes to settings.cfg under `gui/<name>`. Renaming or
 // retyping one silently drops every player's saved crosshair, which is what
 // probes/probe_crosshair_props.gd exists to catch.

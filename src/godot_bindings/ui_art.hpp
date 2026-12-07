@@ -20,7 +20,7 @@
 // margins in those texels. The caps then hold their size and only the middle stretches.
 //
 // Every method is static and bound as a static method, because the script's callers are
-// still GDScript (`settings_menu.gd`, `tooltips.gd`, `liquid_texture_lab.gd`) and call it as
+// still GDScript (`tooltips.gd`, `liquid_texture_lab.gd`) and call it as
 // `UIArt.button(scale)`. The one native caller is `wand.cpp`, which loads the script by path
 // and gets a Script back.
 class UIArt : public godot::Object {

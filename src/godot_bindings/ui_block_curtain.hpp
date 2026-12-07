@@ -28,7 +28,7 @@
 // run time: `play_cover()` raises the sheet and sets the transition's own physics rate,
 // `covered` fires once the wall is closed, and `play_reveal()` drops the lattice that
 // takes over from the pile. Everything the menu awaits is unchanged
-// (`scripts/menu_layer.gd` calls `play_cover`, `play_reveal`, `skip` and awaits both
+// (`menu_layer.cpp` calls `play_cover`, `play_reveal`, `skip` and awaits both
 // signals).
 //
 // Three details are physics rather than decoration, and each is explained where it is

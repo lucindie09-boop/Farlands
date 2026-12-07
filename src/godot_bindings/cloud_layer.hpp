@@ -28,7 +28,7 @@
 // together instead of the walls sliding with the player.
 //
 // The public surface is the script's: `day_color`, `night_color`, `cloud_layers` and
-// `cloud_layer_spacing` are properties settings_menu.gd reads and writes, the two
+// `cloud_layer_spacing` are properties the settings menu reads and writes, the two
 // `set_cloud_*` methods are what the sliders call, and the `_cloud_values`-family
 // methods are what probes/probe_cloud_boot.gd times and hashes. `step` is the frame
 // body, bound for probes because a native `_process` is not callable by name.

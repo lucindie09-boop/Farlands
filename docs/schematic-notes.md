@@ -225,7 +225,7 @@ table, the planning/writing split, the in-game wand, and the probes that pin it.
   `--headless` on purpose: the dummy renderer keeps no instance data, so there is nothing to
   compare and any "failure" there would be the harness talking
 - **The wand's menu is the load menu, four times the size**: `wand.cpp`'s middle-click menu is
-  built from the SKIN MAKER'S LOAD MENU (the skin gallery in `settings_menu.gd`) — the same
+  built from the SKIN MAKER'S LOAD MENU (the skin gallery in `src/godot_bindings/settings_menu.cpp`) — the same
   panel colours, the same header with the title on the left and CLOSE on the right, and the same
   square bordered cards in a scrolling grid — and every constant for it is one of that menu's
   (`MENU_UNITS_WIDE` 660, `MENU_TILE_GAP` 12, `MENU_GAP` 8, the panel's 14/10/14 stylebox
@@ -275,7 +275,7 @@ table, the planning/writing split, the in-game wand, and the probes that pin it.
   child's filter is `PARENT_NODE`): the interface art is pixel art and Godot's canvas default is
   LINEAR, so without it the buttons smear as soon as they are scaled up. **Every menu in the
   game sets this on its own root, and a new one that forgets it is a bug nobody sees until they
-  do** — `settings_menu.gd`, `crafting_table_menu.cpp`, `Hotbar`, `inventory.cpp` and now
+  do** — `src/godot_bindings/settings_menu.cpp`, `crafting_table_menu.cpp`, `Hotbar`, `inventory.cpp` and now
   `wand.cpp` and `death_screen.cpp` have it; the layout probe asserts the wand's root filter so it
   cannot be dropped again by accident. Four things about it were each a bug first: it is centred
   by a full-rect `CenterContainer` rather than by anchoring the panel

@@ -148,7 +148,7 @@ copying rather than rediscovering.
 
 One cycled button in the settings menu's **Terrain** group, beside `LOD Distance`:
 "Far Mode: Off / Seed Grid". That group is where the four LOD rows already live
-(`scripts/settings_menu.gd`), and a button row is the pattern the menu already
+(`src/godot_bindings/settings_menu.cpp`), and a button row is the pattern the menu already
 uses for enumerated choices. Two companions, both sliders: `Far Grid Spacing`
 (blocks per sample at the innermost tier, 8–128) and `Far Reach` — how much
 further than the level ladder the horizon goes, in blocks of the OUTERMOST spacing

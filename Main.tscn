@@ -6,7 +6,6 @@
 [ext_resource type="Script" uid="uid://c51n2p71pmdb8" path="res://scripts/inventory.gd" id="6_inventory"]
 [ext_resource type="Script" uid="uid://dpp1manu5wtsx" path="res://scripts/chat.gd" id="7_chat"]
 [ext_resource type="Script" uid="uid://g3lh0j0xb0jf" path="res://scripts/settings_menu.gd" id="8_settings"]
-[ext_resource type="Script" uid="uid://cg56m76b43332" path="res://scripts/crosshair.gd" id="9_crosshair"]
 [ext_resource type="Script" uid="uid://8hp4xpsfyfeh" path="res://scripts/compass_hud.gd" id="10_compass"]
 [ext_resource type="Script" uid="uid://byak67cusfoxc" path="res://scripts/healthbar.gd" id="11_healthbar"]
 [ext_resource type="Script" uid="uid://b3eee8l30k8qd" path="res://scripts/death_screen.gd" id="12_deathscreen"]
@@ -160,14 +159,13 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("8_settings")
 
-[node name="Crosshair" type="Control" parent="HUD" unique_id=135246792]
+[node name="Crosshair" type="Crosshair" parent="HUD" unique_id=135246792]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("9_crosshair")
 
 [node name="Compass" type="Control" parent="HUD" unique_id=84943157]
 layout_mode = 3

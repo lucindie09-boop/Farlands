@@ -32,8 +32,7 @@ using namespace godot;
 // the scene instead of becoming a use-after-free.
 using namespace VoxelEngine;
 
-// Never freed on purpose: its destructor would run after the gdextension table is gone.
-namespace { RenderServices* g_render_services = nullptr; } // see render_services.hpp
+// See render_services.hpp: built on first use, updated on every _enter_tree.
 
 ChunkManager::ChunkManager() {
     controller = std::make_unique<VoxelEngineController>();
@@ -92,11 +91,8 @@ void ChunkManager::_enter_tree() {
     Ref<World3D> world = get_world_3d();
     if (world.is_valid()) {
         RID scenario = world->get_scenario();
-        if (g_render_services == nullptr) {
-            const Viewport* vp = get_viewport();  // the timing the device reports
-            g_render_services = new RenderServices(scenario, vp ? vp->get_viewport_rid() : RID());
-            render::install_device(g_render_services->device());
-        }
+        const Viewport* vp = get_viewport();  // the timing the device reports
+        render::install_device(RenderServices::ensure(scenario, vp ? vp->get_viewport_rid() : RID()).device());
         controller->get_chunk_world().get_chunk_map().for_each([&](uint64_t key, const std::unique_ptr<ChunkRenderData>& render_data) {
             if (render_data->instance_rid().is_valid()) {
                 rs->instance_set_scenario(render_data->instance_rid(), scenario);

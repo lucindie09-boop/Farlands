@@ -11,4 +11,18 @@ RenderServices::RenderServices(godot::RID scenario, godot::RID viewport)
     device_.set_viewport(viewport_);
 }
 
+RenderServices& RenderServices::ensure(godot::RID scenario, godot::RID viewport) {
+    static RenderServices* instance = nullptr;
+    if (instance == nullptr) {
+        instance = new RenderServices(scenario, viewport);
+    } else {
+        // A second _enter_tree: the world or the viewport changed underneath us.
+        instance->device_.set_scenario(scenario);
+        instance->device_.set_viewport(viewport);
+        instance->scenario_ = scenario;
+        instance->viewport_ = viewport;
+    }
+    return *instance;
+}
+
 } // namespace VoxelEngine

@@ -25,6 +25,13 @@ public:
     RenderServices(const RenderServices&) = delete;
     RenderServices& operator=(const RenderServices&) = delete;
 
+    // The process's one instance: built on first use and UPDATED on every later
+    // call. ChunkManager::_enter_tree can run again under a different world or
+    // viewport, and a device that kept the first pair would put every drawable it
+    // made afterwards into a scenario the engine no longer draws. Never destroyed
+    // (see the .cpp): its destructor would run after the gdextension table is gone.
+    static RenderServices& ensure(godot::RID scenario, godot::RID viewport);
+
     [[nodiscard]] render::RenderDevice* device() { return &device_; }
     [[nodiscard]] render::RenderStats* stats() { return &device_; }
     [[nodiscard]] godot::RID scenario() const { return scenario_; }

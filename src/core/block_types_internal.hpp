@@ -10,14 +10,14 @@
 
 #ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
 
-#include <godot_cpp/variant/string.hpp>
+#include <string_view>
 
 #include "core/block_types.hpp"
 
 namespace VoxelEngine {
 
-void apply_shape_to_block(const BlockShape& shape, BlockType& bt, const godot::String& block_name,
-                          const godot::String& shape_name);
+void apply_shape_to_block(const BlockShape& shape, BlockType& bt, std::string_view block_name,
+                          std::string_view shape_name);
 
 } // namespace VoxelEngine
 

@@ -9,6 +9,7 @@
 #ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
 #include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
@@ -20,7 +21,14 @@ namespace {
 
 #ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
 bool default_path_exists(const std::string& path) {
-    return godot::FileAccess::file_exists(godot::String(path.c_str()));
+    const godot::String godot_path(path.c_str());
+    // In an exported build a PNG is not a file at its res:// path: it is a
+    // remapped .ctex inside the .pck, and only ResourceLoader follows that
+    // remap. Asking FileAccess alone reported every built-in block texture
+    // missing and the whole set fell back to stone.png. Pack textures under
+    // user:// live outside the import system and still answer FileAccess.
+    return godot::FileAccess::file_exists(godot_path) ||
+           godot::ResourceLoader::get_singleton()->exists(godot_path);
 }
 
 // pack.json dict -> TexturePack, filling defaults for missing fields. The

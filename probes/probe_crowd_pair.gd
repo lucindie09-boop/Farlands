@@ -139,7 +139,7 @@ func _run() -> void:
 			_fail("the world never came up")
 			quit(1)
 			return
-		tool = load("res://scripts/goblin_spawn.gd").new()
+		tool = GoblinSpawn.new()
 		world["main"].add_child(tool)
 		zombies = int(tool.call("spawn_many", CROWD, "zombie"))
 		if zombies == CROWD:

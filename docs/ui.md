@@ -315,8 +315,8 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
 ### One GUI scale, in units
 Every HUD surface is authored in **units** and multiplied by one integer scale. One unit is one
 logical pixel, so at GUI scale k a widget `n` units across is `n * k` screen pixels: the whole
-HUD grows together and nothing lands between two pixels. `scripts/ui_scale.gd` (the `UIScale`
-autoload) owns the scale and the two origin helpers.
+HUD grows together and nothing lands between two pixels. The native `UIScale`
+autoload owns the scale and the two origin helpers.
 
 - `set_scale()` is the only writer. It rounds and clamps — the menu offers 1x..4x — because a
   fractional scale resamples every texture and every font.
@@ -564,7 +564,7 @@ being resampled by a different fraction at each scale.
 - `skin_preview.cpp` — Transparent-background sub-viewport that orbits the native body scene
   behind the skin maker; the camera orbits the model's AABB center rather than being a child of
   the rotating node
-- `block_manager.gd` — Autoload holding the single persistent 16×16 block texture (one
+- `BlockManager` — Native autoload holding the single persistent 16×16 block texture (one
   `ImageTexture` shared by every cube face), with debounced saves to `user://current_block.png`,
   a restart-recovery noise base (`user://block_noise_base.png`), and a reversible
   grayscale-noise slider living on the singleton so it survives page rebuilds
@@ -581,7 +581,7 @@ being resampled by a different fraction at each scale.
   clip's own 16.8-degree base is measured at load and re-scaled
   to vanilla's 80 degrees of leg and 57 of arm, and its pace to vanilla's 0.4716 s cycle, so the
   motion is the clip's shape on Minecraft's numbers. The loop is closed with a one-cosine fit
-  (`clip_retarget.gd::smooth_cycle`), so the swing crosses the seam at the speed it crosses the
+  (`ClipRetarget::smooth_cycle`), so the swing crosses the seam at the speed it crosses the
   middle of the cycle instead of easing its own ends. The clips play through an `AnimationTree`
   (`Blend2(rest, run)` as the base with `AnimationNodeAdd2` adding the idle over it at a fixed
   amount), so the walk inherits the idle's outward arm hang and its slow drift at the idle's own
@@ -589,7 +589,7 @@ being resampled by a different fraction at each scale.
   so
   stopping never rewinds it. Standing the walk's weight is 0, so the hang is never applied
   twice. Both are re-homed onto this rig's part names at load
-  by `clip_retarget.gd` and forced to loop. Each clip is also given a **rest key for every part
+  by `ClipRetarget` and forced to loop. Each clip is also given a **rest key for every part
   it
   does not move** (`_add_rest_tracks`): a clip animates only the limbs it names and the
   `AnimationPlayer` leaves every other property where the previous clip left it, so `Idle.anim`
@@ -600,7 +600,7 @@ being resampled by a different fraction at each scale.
   controller's world yaw + pitch (`get_aim_direction()`) so the `head` mesh follows the player's
   look in every view, with a camera-follow fallback for scenes without a `PlayerController`
   (skin preview). The head is not a pose channel — its quaternion is the code's alone
-- `clip_retarget.gd` — Re-homes one clip onto another rig by name: maps the source rig's track
+- `ClipRetarget` — Native; re-homes one clip onto another rig by name: maps the source rig's track
   paths onto this body's nodes, carries a rotation track across (a joint rotation is
   joint-relative) and rewrites a position track as the destination node's own rest position plus
   the source's movement away from its first key, scaled — so the bob travels and the pivot does
@@ -618,12 +618,12 @@ being resampled by a different fraction at each scale.
   `tools/rebake_player_pivots.py` because Blockbench's glTF export flattens cube-pivot metadata
 - `PoseCloneDebug` (native, `src/godot_bindings/pose_clone_debug.cpp`) — Debug tool (the `dummy_egg` item): spawns a rigid, punchable physics
   dummy — a frozen
-  copy of the player model (no Idle animation, no head tracking) running `dummy.gd`'s vanilla
+  copy of the player model (no Idle animation, no head tracking) running the native `Dummy`'s vanilla
   1.8.8 gravity/drag/knockback at 20 tps — standing on the aimed block, with a bright
   depth-test-off cube at every mesh's origin (see `assets/shaders/pose_pivot_marker.gdshader`);
   prints
   each part's pivot for marker-vs-transform verification
-- `goblin_spawn.gd` — Debug tool (the Tools page's **Spawn Goblin** and **Spawn Zombie**
+- `GoblinSpawn` — Native debug tool (the Tools page's **Spawn Goblin** and **Spawn Zombie**
   buttons, **G** in the world for a goblin, and `/summon <mob> [n]`): puts the mob's own mesh
   on the block the eye ray is aimed at, standing in the cell `place_position` names — the cell a
   block would
@@ -1111,7 +1111,7 @@ being resampled by a different fraction at each scale.
   its own texture (`Goblin.png`) because the `.mtl` named by the obj is not in the tree, and
   the
   shader samples it `filter_nearest`
-- `dummy.gd` — Combat physics for the K-key pose clone: 20 tps vanilla 1.8.8 gravity/drag,
+- `Dummy` — Native; combat physics for the K-key pose clone: 20 tps vanilla 1.8.8 gravity/drag,
   knockback (`apply_knockback`: base 0.4 + sprint bonus, 10-tick hurt-resistance gate),
   interpolated rendering between ticks
 - `tools/bake_liquid_textures.gd` — Headless baker for a liquid's still block texture: runs the

@@ -62,7 +62,6 @@ extends SceneTree
 ## at 200 is the curve that says whether that layer is shared work or per-body work.
 
 const MODEL_PATH := "res://assets/models/Goblin.obj"
-const NAV_TRACE := "res://scripts/nav_trace.gd"
 const COUNTS := [0, 25, 50, 100, 200]
 const WINDOW_SECONDS := 20.0
 const SETTLE_SECONDS := 2.0
@@ -435,7 +434,7 @@ func _surface(cm: Node, around: Vector3) -> Vector3:
 
 
 ## One goblin, built the way `probes/probe_goblin_drawcalls.gd` builds one (which is the way
-## `scripts/goblin_spawn.gd` does): the entity body -- the native class -- in the two groups, and the
+## `GoblinSpawn` does): the entity body -- the native class -- in the two groups, and the
 ## Model child the model script draws with.
 func _spawn_goblin(parent: Node, at: Vector3, mesh: Mesh, with_model: bool) -> Node3D:
 	var body := Goblin.new()
@@ -1941,10 +1940,8 @@ func _run() -> void:
 
 	# The session's trace, claimed and muted: a hundred bodies writing a line a second each would
 	# be the recorder's cost, not the crowd's.
-	var nav: GDScript = load(NAV_TRACE)
-	if nav != null:
-		nav.set("muted", true)
-		nav.call("claim")
+	NavTrace.set_muted(true)
+	NavTrace.claim()
 
 	var mesh: Mesh = load(MODEL_PATH)
 	var with_model := true

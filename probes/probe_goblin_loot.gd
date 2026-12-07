@@ -230,37 +230,33 @@ func _run() -> void:
 	print("PROBE %d goblins that had kept a tool left %d of them, main hand first"
 		% [tool_kills, tools_left])
 
-	# The 25%, without luck: the dice are `scripts/mob_equipment.gd`'s and they take the roll
+	# The 25%, without luck: the dice are MobEquipment's and they take the roll
 	# instead of making it, so both sides of the boundary and the rate are checked here, in a
 	# world that resolves `torch` at all (a stubbed one cannot). A roll of exactly the chance
 	# is on the EMPTY side -- the interval is [0, chance) -- and a name nothing knows is an
 	# empty hand rather than the -1 the lookup itself answers.
-	var equipment := load("res://scripts/mob_equipment.gd")
-	if equipment == null:
-		_fail("scripts/mob_equipment.gd did not load")
-	else:
-		if int(equipment.roll_offhand("torch", 0.25, 0.0)) != torch:
-			_fail("a roll of 0 does not carry the torch")
-		if int(equipment.roll_offhand("torch", 0.25, 0.2499)) != torch:
-			_fail("a roll just inside the quarter does not carry the torch")
-		if int(equipment.roll_offhand("torch", 0.25, 0.25)) != 0:
-			_fail("a roll exactly on the quarter carries it: the chance must be [0, 0.25)")
-		if int(equipment.roll_offhand("torch", 0.25, 1.0)) != 0:
-			_fail("a roll of 1 carries the torch")
-		if int(equipment.roll_offhand("", 1.0, 0.0)) != 0:
-			_fail("an empty item name still resolves to something")
-		if int(equipment.roll_offhand("torch_that_never_was", 1.0, 0.0)) != 0:
-			_fail("an unknown item name arms a goblin")
-		var draws := 4000
-		var carried := 0
-		for i in draws:
-			if int(equipment.roll_offhand("torch", 0.25, randf())) > 0:
-				carried += 1
-		var dice_rate := float(carried) / float(draws)
-		print("PROBE offhand: %d of %d rolls carried a torch (%.3f)" % [carried, draws, dice_rate])
-		if dice_rate < 0.22 or dice_rate > 0.28:
-			_fail("the offhand rate came out at %.3f over %d rolls, wanted about 0.25"
-				% [dice_rate, draws])
+	if int(MobEquipment.roll_offhand("torch", 0.25, 0.0)) != torch:
+		_fail("a roll of 0 does not carry the torch")
+	if int(MobEquipment.roll_offhand("torch", 0.25, 0.2499)) != torch:
+		_fail("a roll just inside the quarter does not carry the torch")
+	if int(MobEquipment.roll_offhand("torch", 0.25, 0.25)) != 0:
+		_fail("a roll exactly on the quarter carries it: the chance must be [0, 0.25)")
+	if int(MobEquipment.roll_offhand("torch", 0.25, 1.0)) != 0:
+		_fail("a roll of 1 carries the torch")
+	if int(MobEquipment.roll_offhand("", 1.0, 0.0)) != 0:
+		_fail("an empty item name still resolves to something")
+	if int(MobEquipment.roll_offhand("torch_that_never_was", 1.0, 0.0)) != 0:
+		_fail("an unknown item name arms a goblin")
+	var draws := 4000
+	var carried := 0
+	for i in draws:
+		if int(MobEquipment.roll_offhand("torch", 0.25, randf())) > 0:
+			carried += 1
+	var dice_rate := float(carried) / float(draws)
+	print("PROBE offhand: %d of %d rolls carried a torch (%.3f)" % [carried, draws, dice_rate])
+	if dice_rate < 0.22 or dice_rate > 0.28:
+		_fail("the offhand rate came out at %.3f over %d rolls, wanted about 0.25"
+			% [dice_rate, draws])
 
 	var ears := 0
 	for i in ROLLS:

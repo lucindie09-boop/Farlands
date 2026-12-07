@@ -1,7 +1,7 @@
 extends SceneTree
 ## What the session's nav trace costs the FRAME.
 ##
-## `scripts/nav_trace.gd` is installed by the FIRST goblin to wake and then lives for the rest of
+## The native `NavTrace` is installed by the FIRST goblin to wake and then lives for the rest of
 ## the session. Its `_process` keeps the player's step track, whose 3x3 column map is nine columns
 ## of fifteen cells -- 135 block reads through a Variant `call` -- and that map used to be computed
 ## BEFORE the cheap gates, so a game with one goblin in it paid for a player who had not moved a
@@ -19,7 +19,6 @@ extends SceneTree
 ## check never writes over the session's own `user://nav_trace.txt`.
 
 const MODEL_PATH := "res://assets/models/Goblin.obj"
-const NAV_TRACE := "res://scripts/nav_trace.gd"
 const WINDOW_SECONDS := 3.0
 const SETTLE_SECONDS := 2.0
 
@@ -92,9 +91,7 @@ func _run() -> void:
 		if waited > 60 and player.is_on_floor():
 			break
 	# The recorder is muted from the start: this probe never wants the session's trace file.
-	var nav: GDScript = load(NAV_TRACE)
-	if nav != null:
-		nav.set("muted", true)
+	NavTrace.set_muted(true)
 	_spawn(main, player.global_position + Vector3(0.0, 0.0, -3.0))
 	var trace: Node = null
 	for i in 60:

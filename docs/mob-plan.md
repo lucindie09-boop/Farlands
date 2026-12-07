@@ -263,7 +263,7 @@ frame; and a standing body no longer rewrites the tree's two parameters every fr
 instance uniform on a batched body's hidden nodes **stays**: `probe_goblin_drawcalls.gd` reads a
 body's light from it, so removing it removes the only window onto the crowd's lighting.
 
-**The first goblin also cost the frame on its own.** `scripts/nav_trace.gd` is installed by the
+**The first goblin also cost the frame on its own.** the native `NavTrace` is installed by the
 first body to wake and then lives for the session, and its player track asked for a 3×3 column
 map — 135 block reads through a Variant `call` — **every frame**, before the cheap gates, so a
 player standing still paid for it. `probes/probe_nav_trace_cost.gd` prices it at **0.19 ms a

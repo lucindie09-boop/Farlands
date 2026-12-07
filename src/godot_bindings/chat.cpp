@@ -5,6 +5,7 @@
 #include "godot_bindings/chat.hpp"
 
 #include "godot_bindings/chat_internal.hpp"
+#include "godot_bindings/schematic_files.hpp"
 
 #include <godot_cpp/classes/input_event_key.hpp>
 #include <godot_cpp/classes/input_event_mouse_button.hpp>
@@ -22,15 +23,10 @@ namespace detail = chat_detail;
 
 namespace {
 
-Ref<Script> load_script(const char* path) {
-    return Ref<Script>(Object::cast_to<Script>(ResourceLoader::get_singleton()->load(path).ptr()));
-}
-
 }  // namespace
 
 Chat::Chat() {
     font_ = ResourceLoader::get_singleton()->load("res://assets/fonts/munro.ttf");
-    schematic_files_ = load_script("res://scripts/schematic_files.gd");
 }
 
 Chat::~Chat() {

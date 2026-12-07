@@ -19,9 +19,9 @@
 // debug (P asks the planner for a route from the clone to the player, L toggles raw grid /
 // string-pulled waypoints, P again clears).
 //
-// Ported from scripts/pose_clone_debug.gd. The clone host stays a dummy.gd body on purpose: its
-// physics is the simulation the punch and the fall tests are read against, and the host has no
-// movement of its own. What changed is the route: the overlay now drains `NavRouteCache` natively,
+// Ported from the old pose-clone tool script. The clone host stays a native `Dummy` body on
+// purpose: its physics is the simulation the punch and the fall tests are read against, and the
+// host has no movement of its own. What changed is the route: the overlay now drains `NavRouteCache` natively,
 // so the once-per-frame poll is not a GDScript static call through a preloaded script.
 class PoseCloneDebug : public godot::Node {
     GDCLASS(PoseCloneDebug, godot::Node)
@@ -78,7 +78,6 @@ private:
     // are ~40-50 ms of the launch, and this is a debug tool reached with K.
     godot::Ref<godot::PackedScene> player_scene_;
     godot::Ref<godot::Shader> pivot_shader_;
-    godot::Ref<godot::Script> dummy_script_;
 
     godot::Node3D* clone_ = nullptr;
 

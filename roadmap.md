@@ -10,7 +10,7 @@ not tasks; move one in here when it gets picked up.
 since that changes the break-block code path~~
 
 ~~Player model animations - the body plays clips: `assets/animations/Idle.anim` standing and
-`Run.anim` walking (re-homed by `scripts/clip_retarget.gd`); the `Idle_new`/`Walk` pair an
+`Run.anim` walking (re-homed by the native `ClipRetarget`); the `Idle_new`/`Walk` pair an
 earlier attempt used is gone, so those two are the body's only clips~~
 
 ~~First-person viewmodel + items/blocks in hand~~

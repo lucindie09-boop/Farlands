@@ -8,6 +8,7 @@
 #include "godot_bindings/wand_internal.hpp"
 
 #include "godot_bindings/ui_art.hpp"
+#include "godot_bindings/schematic_files.hpp"
 #include "godot_bindings/wand.hpp"
 
 #include <godot_cpp/classes/center_container.hpp>
@@ -242,10 +243,7 @@ void Wand::build_schematic_page() {
     const double m = menu_m_;
     const double gap = kMenuTileGap * m;
     const double tile = kMenuTileUnits * m;
-    if (schematic_files_.is_null()) {
-        return;
-    }
-    const Array names = schematic_files_->call(kSchematicFilesList);
+    const PackedStringArray names = SchematicFiles::list();
     if (names.is_empty()) {
         Label* const none = memnew(Label);
         none->add_theme_font_override("font", font_);
@@ -272,7 +270,7 @@ void Wand::build_schematic_page() {
             // big ones are hundreds of milliseconds. The size appears in the state line
             // once a file is chosen, where it is read once.
             const String entry_name = names[i];
-            const String label = schematic_files_->call(kSchematicFilesDisplayName, entry_name);
+            const String label = SchematicFiles::display_name(entry_name);
             Button* const card = make_tile(label, tile, entry_name);
             if (entry_name == file_name_) {
                 card->set_modulate(chosen_tint());

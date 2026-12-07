@@ -49,7 +49,7 @@ inline constexpr float kPunchReach = 3.0f;
 // to for an item that states no damage of its own.
 inline constexpr float kBareHandDamage = 1.0f;
 // vanilla player collision box: 0.6 wide, 1.8 tall, origin at the feet. Matches
-// dummy.gd's physics size and the dummy host node (position = feet center).
+// the native `Dummy`'s physics size and the dummy host node (position = feet center).
 inline constexpr float kDummyHalfWidth = 0.3f;
 inline constexpr float kDummyHeight = 1.8f;
 // Vanilla attack cadence: while LMB is held the player re-attacks every

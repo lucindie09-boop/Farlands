@@ -11,7 +11,6 @@ extends SceneTree
 ##
 ##   probes/probe_trace_player.gd  (Godot --headless --path <project> --script res://probes/probe_trace_player.gd)
 
-const TRACE_SCRIPT := "res://scripts/nav_trace.gd"
 ## A world with no chunks in it: the cells a probe places, and air everywhere else. `get_block` is
 ## the one call the map makes.
 const WORLD_SCRIPT := """extends Node
@@ -62,13 +61,13 @@ func _run() -> void:
 	player.position = Vector3(0.5, 64.0, 0.5)
 	await process_frame
 
-	var trace: Node = load(TRACE_SCRIPT).new()
+	var trace: Node = NavTrace.new()
 	trace.name = "NavTrace"
 	root.add_child(trace)
 	# Its own 1 Hz sampling is not under test, and a node that samples would write on top of this.
 	trace.set_process(false)
 	# `user://nav_trace.txt` is the live session's file; a check of the lines must not write over it.
-	trace.get_script().set("muted", true)
+	trace.set("muted", true)
 	trace.call("_track_player")
 	var lines: Array = trace.get("_player_lines")
 	print("PROBE first: %s" % (str(lines[lines.size() - 1]) if not lines.is_empty() else "nothing"))

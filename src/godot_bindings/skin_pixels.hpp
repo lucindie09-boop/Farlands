@@ -6,10 +6,10 @@
 #include <godot_cpp/variant/packed_int32_array.hpp>
 
 // Static helpers that push the skin/block-maker pixel & noise math into C++.
-// skin_manager.gd and the settings gallery keep their Godot state in
-// GDScript and call these for the byte work, so the heavy double loops run
-// native while the deterministic engine-exact PCG noise matches the old
-// GDScript output byte for byte.
+// The native `SkinManager`/`BlockManager` and the settings gallery call these
+// for the byte work, so the heavy double loops run native while the
+// deterministic engine-exact PCG noise matches the old GDScript output byte
+// for byte.
 class SkinPixels : public godot::RefCounted {
     // NOLINTBEGIN(bugprone-unhandled-self-assignment) — GDCLASS macro generates operator=
     GDCLASS(SkinPixels, godot::RefCounted)

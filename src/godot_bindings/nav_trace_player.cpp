@@ -121,7 +121,10 @@ String NavTrace::column_map(const Vector3& at) {
         String row;
         for (int32_t dx = -1; dx <= 1; ++dx) {
             int32_t top = 255;
-            for (int32_t dy = kPlayerScanUp; dy >= -kPlayerScanDown; --dy) {
+            // Strictly greater: the band is +6 .. -7, which is the range the script scanned
+            // and the range every recorded trace was written at. `>=` probes one cell deeper
+            // and prints a floor the player never had.
+            for (int32_t dy = kPlayerScanUp; dy > -kPlayerScanDown; --dy) {
                 if (int64_t(space->call("get_block", x + dx, y + dy, z + dz)) != 0) {
                     top = dy;
                     break;

@@ -9,7 +9,7 @@ Swept on 2026-10-03 while fixing the shatter's floors. What shaped the list, che
 the tree at the time: **there is no audio anywhere** (`AudioStream`/`AudioServer` — zero
 hits in `scripts/` or `src/`); inventory items set no tooltips, though the mechanism is
 already used on buttons (`settings_menu.gd:632`, `wand.gd:356`); and hurt resistance is
-simulated in `dummy.gd:63-66` with **no screen feedback at all**. Already present and
+simulated in the native `Dummy` with **no screen feedback at all**. Already present and
 worth building on: stack counts (`inventory.gd:235`), ten real crack textures
 (`src/godot_bindings/block_break_overlay.cpp`, `kCrackCount = 10`), a configurable crosshair with a contrast
 shader (`src/godot_bindings/crosshair.cpp`), the pixel-recolor hover/selection highlights, and the whole

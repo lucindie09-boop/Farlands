@@ -3,6 +3,7 @@
 
 #include "godot_bindings/player_model.hpp"
 
+#include "godot_bindings/clip_retarget.hpp"
 #include "godot_bindings/player_model_internal.hpp"
 
 #include <godot_cpp/classes/animation_node_add2.hpp>
@@ -104,10 +105,7 @@ Ref<Animation> PlayerModel::run_clip_halved() const {
     const String arm_name = held_arm_name();
     Dictionary rest;
     rest[part_path(arm_name)] = PlayerModelDetail::rest_of(clip_rest_, arm_name);
-    if (clip_retarget_script_.is_valid()) {
-        clip_retarget_script_->call("scale_stride", half, rest,
-                                    PlayerModelDetail::kHeldArmSwing);
-    }
+    ClipRetarget::scale_stride(half, rest, PlayerModelDetail::kHeldArmSwing);
     found->second.run_half = half;
     return half;
 }
@@ -191,12 +189,10 @@ Ref<Animation> PlayerModel::clip_for_rig(const Ref<Animation>& source,
     map["head"] = part_path("head");
     PackedStringArray owned;
     owned.push_back("head");
-    if (clip_retarget_script_.is_null() || source.is_null()) {
+    if (source.is_null()) {
         return source;
     }
-    const Variant result = clip_retarget_script_->call(
-        "retarget", source, map, owner_, 1.0, Quaternion(), owned);
-    Ref<Animation> clip = result;
+    const Ref<Animation> clip = ClipRetarget::retarget(source, map, owner_, 1.0, Quaternion(), owned);
     if (clip.is_null()) {
         return source;
     }
@@ -211,9 +207,7 @@ void PlayerModel::prepare_run_clip() {
         return;
     }
     const Dictionary rest = rest_by_path();
-    if (clip_retarget_script_.is_valid()) {
-        clip_retarget_script_->call("smooth_cycle", run_clip_, rest);
-    }
+    ClipRetarget::smooth_cycle(run_clip_, rest);
     Dictionary gains;
     const int32_t count = run_clip_->get_track_count();
     for (int32_t track = 0; track < count; ++track) {
@@ -240,8 +234,8 @@ void PlayerModel::prepare_run_clip() {
             gains[path] = swing / peak;
         }
     }
-    if (!gains.is_empty() && clip_retarget_script_.is_valid()) {
-        clip_retarget_script_->call("scale_stride", run_clip_, rest, 1.0, gains);
+    if (!gains.is_empty()) {
+        ClipRetarget::scale_stride(run_clip_, rest, 1.0, gains);
     }
 }
 

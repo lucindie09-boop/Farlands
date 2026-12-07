@@ -141,9 +141,6 @@ private:
     godot::LineEdit* input_edit_ = nullptr;
     godot::Label* ghost_label_ = nullptr;
     godot::Ref<godot::Font> font_;
-    // The build-file lookup is still GDScript (schematic_files.gd), shared with the wand's
-    // menu; this holds the Script and calls resolve()/list() on it.
-    godot::Ref<godot::Script> schematic_files_;
 
     godot::Array messages_;
     // Where each clickable line was drawn last, in this Control's coordinates.

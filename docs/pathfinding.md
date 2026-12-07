@@ -247,7 +247,7 @@ how it is wired into the game and to the tests.
   always on its way. Without it a goblin stood at the frontier under a target it could not reach
   — a
   pillar, a sealed pit — for the whole of its anger window (up to forty seconds)
-- **A session's plan history is written when the game closes** — `scripts/nav_trace.gd` records
+- **A session's plan history is written when the game closes** — the native `NavTrace` records
   what build produced it (the engine, a hash and timestamp of `src/godot_bindings/goblin.cpp`, every extension
   library's stamp), a tally of why routes were dropped, every ask and every answer (found,
   truncated, the cell the route ends on, expansions, ms) plus

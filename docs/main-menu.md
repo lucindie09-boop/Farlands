@@ -78,7 +78,7 @@ and there are only a handful of actions. The precedent is the point — the art 
 
 ### Geometry to start from
 
-Sizes are in **units**, the same unit `scripts/ui_scale.gd` owns (one unit is one GUI-scale pixel,
+Sizes are in **units**, the same unit the native `UIScale` owns (one unit is one GUI-scale pixel,
 so a 32-unit row is 64 px at scale 2). All of it is a hypothesis to test, not a measurement.
 
 | Element | Starting value | Why |

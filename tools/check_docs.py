@@ -372,43 +372,117 @@ def suite_assertions():
     return _SUITE_ASSERTIONS
 
 
-def check_counts(path, text, problems, notes):
-    cases = count_test_cases()
-    for m in re.finditer(r"(\d[\d,]*)\s+test cases", text):
-        stated = int(m.group(1).replace(",", ""))
-        if stated != cases:
-            problems.append(
-                f"{path}: says {stated} test cases, tests/ declares {cases}"
-            )
-    for m in re.finditer(r"across the (\d+) `\.cpp` files in `tests/`", text):
-        stated = int(m.group(1))
-        if stated != count_test_files():
-            problems.append(
-                f"{path}: says {stated} .cpp files in tests/, there are {count_test_files()}"
-            )
-    for m in re.finditer(r"`find src -name '\*\.cpp'`\s*\((\d+)\s*file", text):
-        stated = int(m.group(1))
-        if stated != count_src_cpp():
-            problems.append(
-                f"{path}: says find src gives {stated} files, it gives {count_src_cpp()}"
-            )
-    for m in re.finditer(r"(\d+) C\+\+ files, none above", text):
-        stated = int(m.group(1))
-        if stated != count_sized_files():
-            problems.append(
-                f"{path}: says {stated} C++ files, the size guard sees {count_sized_files()}"
-            )
+def count_declaring_files():
+    """Test files that actually declare a case; some docs count that instead."""
+    tests_dir = os.path.join(ROOT, "tests")
+    total = 0
+    for name in os.listdir(tests_dir):
+        if not name.endswith(".cpp"):
+            continue
+        with open(os.path.join(tests_dir, name), encoding="utf-8", errors="replace") as fh:
+            if re.search(r"^\s*TEST_CASE", fh.read(), re.M):
+                total += 1
+    return total
+
+
+def count_facts():
+    """Every number the docs state about the tree, as the tree says it now.
+
+    `bin/run_tests` supplies the assertion count, so it is None until the suite has
+    been built; the rest are read from the files. Counted once per run, because the
+    suite alone takes seconds.
+    """
     entries, cap = registry_facts()
-    for m in re.finditer(r"(\d+) of `MAX_BLOCK_TYPES` = (\d+)", text):
-        stated_entries, stated_cap = int(m.group(1)), int(m.group(2))
-        if entries is not None and stated_entries != entries:
-            problems.append(
-                f"{path}: says {stated_entries} block entries, the JSON holds {entries}"
-            )
-        if cap is not None and stated_cap != cap:
-            problems.append(
-                f"{path}: says MAX_BLOCK_TYPES = {stated_cap}, the header says {cap}"
-            )
+    return {
+        "cases": count_test_cases(),
+        "assertions": suite_assertions(),
+        "test_files": count_test_files(),
+        "declaring_files": count_declaring_files(),
+        "src_cpp": count_src_cpp(),
+        "sized_files": count_sized_files(),
+        "block_entries": entries,
+        "block_cap": cap,
+    }
+
+
+def _counted(value):
+    """A count as the documents write it: 417,286 rather than 417286."""
+    return f"{value:,}" if value >= 1000 else str(value)
+
+
+def count_rules(facts):
+    """(pattern, rewrite, verify) for every counted number a document may state.
+
+    One table serves both the gate and `--fix`, so what is checked and what is
+    rewritten cannot drift apart. `rewrite(match)` returns the replacement for the
+    whole match; `verify(match, path)` returns the sentences it gets wrong and an
+    empty list when it is right.
+    """
+    rules = []
+
+    def rule(pattern, rewrite, verify):
+        rules.append((re.compile(pattern), rewrite, verify))
+
+    def stated(match, group="n"):
+        return int(match.group(group).replace(",", ""))
+
+    def mismatch(fact, text):
+        def verify(match, path):
+            value = facts[fact]
+            if value is None or stated(match) == value:
+                return []
+            return [path + ": " + text.format(stated=stated(match), value=_counted(value))]
+        return verify
+
+    rule(r"(?P<n>\d[\d,]*)(?P<tail>\s+test cases)",
+         lambda m: _counted(facts["cases"]) + m.group("tail"),
+         mismatch("cases", "says {stated} test cases, tests/ declares {value}"))
+    rule(r"(?P<n>\d[\d,]*)(?P<tail>\s+assertions)",
+         lambda m: (m.group(0) if facts["assertions"] is None
+                    else _counted(facts["assertions"]) + m.group("tail")),
+         mismatch("assertions", "says {stated} assertions, the suite reports {value}"))
+    rule(r"(?P<head>across the )(?P<n>\d+)(?P<tail> `\.cpp` files in `tests/`)",
+         lambda m: m.group("head") + str(facts["test_files"]) + m.group("tail"),
+         mismatch("test_files", "says {stated} .cpp files in tests/, there are {value}"))
+    rule(r"(?P<head>declared across )(?P<n>\d+)(?P<tail>\s+of them)",
+         lambda m: m.group("head") + str(facts["declaring_files"]) + m.group("tail"),
+         mismatch("declaring_files", "says {stated} .cpp files declare cases, {value} do"))
+    rule(r"(?P<head>declared across )(?P<n>\d+)(?P<mid>\s+of the )(?P<m>\d+)(?P<tail> `\.cpp`)",
+         lambda m: (m.group("head") + str(facts["declaring_files"]) + m.group("mid")
+                    + str(facts["test_files"]) + m.group("tail")),
+         mismatch("declaring_files",
+                  "says {stated} of the .cpp files declare cases, {value} do"))
+    rule(r"(?P<head>`find src -name '\*\.cpp'`\s*\()(?P<n>\d+)(?P<tail>\s*file)",
+         lambda m: m.group("head") + str(facts["src_cpp"]) + m.group("tail"),
+         mismatch("src_cpp", "says find src gives {stated} files, it gives {value}"))
+    rule(r"(?P<n>\d+)(?P<tail> C\+\+ files, none above)",
+         lambda m: str(facts["sized_files"]) + m.group("tail"),
+         mismatch("sized_files", "says {stated} C++ files, the size guard sees {value}"))
+
+    def verify_block(match, path):
+        out = []
+        if facts["block_entries"] is not None and stated(match) != facts["block_entries"]:
+            out.append(f"{path}: says {stated(match)} block entries, the JSON holds "
+                       f"{facts['block_entries']}")
+        if facts["block_cap"] is not None and stated(match, "cap") != facts["block_cap"]:
+            out.append(f"{path}: says MAX_BLOCK_TYPES = {stated(match, 'cap')}, the header "
+                       f"says {facts['block_cap']}")
+        return out
+
+    rule(r"(?P<n>\d+)(?P<mid> of `MAX_BLOCK_TYPES` = )(?P<cap>\d+)",
+         lambda m: (m.group(0) if facts["block_entries"] is None or facts["block_cap"] is None
+                    else str(facts["block_entries"]) + m.group("mid")
+                    + str(facts["block_cap"])),
+         verify_block)
+    return rules
+
+
+def check_counts(path, text, problems, notes):
+    facts = count_facts()
+    for pattern, _rewrite, verify in count_rules(facts):
+        for match in pattern.finditer(text):
+            problems.extend(verify(match, path))
+    # Arithmetic, not a count: the three numbers have to agree with each other.
     for m in re.finditer(r"is (\d+) lines \(cap (\d+), (\d+) left\)", text):
         stated, cap_lines, left = (int(g) for g in m.groups())
         if stated + left != cap_lines:
@@ -416,18 +490,37 @@ def check_counts(path, text, problems, notes):
                 f"{path}: line-count claim does not add up ({stated} + {left} != {cap_lines})"
             )
     # Assertions need a real run; only judge it when the suite has been built.
-    actual = suite_assertions()
-    if actual is not None and re.search(r"(\d[\d,]*)\s+assertions", text):
-        for claimed in re.finditer(r"(\d[\d,]*)\s+assertions", text):
-            stated = int(claimed.group(1).replace(",", ""))
-            if stated != actual:
-                problems.append(
-                    f"{path}: says {stated} assertions, the suite reports {actual}"
-                )
-    elif re.search(r"(\d[\d,]*)\s+assertions", text):
+    if facts["assertions"] is None and re.search(r"\d[\d,]*\s+assertions", text):
         notes.append(
             f"{path}: assertion count not verified (no built test binary)"
         )
+
+
+def fix_counts():
+    """Rewrite every counted number to what the tree says now.
+
+    Counted facts only. A path a document cites, a link into a heading, a section's
+    own size and the line-count arithmetic are all judgement calls, and they still
+    fail the check afterwards: this is for the tax every file-adding change pays,
+    not a way to make the gate green.
+    """
+    facts = count_facts()
+    rules = count_rules(facts)
+    rewritten = 0
+    for path in doc_files():
+        full = os.path.join(ROOT, path)
+        # `newline=""` so a document's own line endings survive the round trip.
+        with open(full, encoding="utf-8", newline="") as fh:
+            text = fh.read()
+        fixed = text
+        for pattern, rewrite, _verify in rules:
+            fixed = pattern.sub(rewrite, fixed)
+        if fixed != text:
+            with open(full, "w", encoding="utf-8", newline="") as fh:
+                fh.write(fixed)
+            rewritten += 1
+            print(f"fixed: {path}")
+    print(f"\n{rewritten} document(s) rewritten; run the check again for what is left.")
 
 
 def source_dirs():
@@ -579,6 +672,10 @@ def selftest():
 def main(argv):
     if "--selftest" in argv:
         return selftest()
+    if "--fix" in argv:
+        # Rewrite the counted numbers, then check as usual: the exit status still
+        # means "the documentation is right", never "the fixer ran".
+        fix_counts()
     problems, notes = scan()
     for note in notes:
         print(f"note: {note}")

@@ -24,8 +24,9 @@ subsystem are the file the summary points at, so nothing is written twice.
 config, pathfinding, block files, fluids, testing and CI - each a summary of the page it links
 · [Technical details](#technical-details): locking, LOD, save format · [Notes](#notes)
 
-The five gates this file's constraints describe are `scons sizecheck`, `scons portability`,
-`scons rescheck`, `scons docscheck` and clang-tidy — see [docs/README.md](docs/README.md).
+The six gates this file's constraints describe are `scons sizecheck`, `scons portability`,
+`scons enginefree`, `scons rescheck`, `scons docscheck` and clang-tidy — see
+[docs/README.md](docs/README.md).
 
 ## Constraints & Preferences
 - Bias toward minimal, high-impact changes that reuse existing infrastructure
@@ -80,7 +81,11 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   `scons portability` (and the CI step) fails when a Windows-only include,
   `#pragma comment`/`#pragma warning`, an MSVC intrinsic or a Win32 type sits outside an
   `#ifdef _WIN32` region, or when `[[...]]` is written after a decl-specifier.
-  `python tools/check_portability.py --selftest` proves the checks fire. Two more members of
+  `python tools/check_portability.py --selftest` proves the checks fire. `scons enginefree` holds
+  the neighbouring line for the six directories the test binary and the fuzz harnesses build with
+  no Godot in the link (`src/ui`, `src/fluids`, `src/pathfinding`, `src/schematic`, `src/worldgen`,
+  `src/lighting`): a `godot::` name or a `godot_cpp` include there compiles on this machine and
+  breaks those legs. Two more members of
   that class, worth knowing before a change that creates files: a strict second opinion is one
   command away — `clang-cl -fsyntax-only` with the flags from `compile_commands.json`, since
   clang diagnoses what MSVC waves through — and a helper local to one `.cpp` belongs in an
@@ -105,10 +110,10 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   Windows-only regions are outside the gate's reach either way, so their idioms (an address cast
   into `GetModuleHandleExW`, walking `CONTEXT::Rsp`) carry a scoped
   `// NOLINTNEXTLINE(check) - reason` in the house form rather than being restructured
-- **The four structural gates are CI's, and the counts are `--fix`'s.** `build.yml` runs the
-  file-size, portability, `res://`-case, documentation and clang-tidy checks on every push and
-  pull request, so a change does not need them after every file: `scons gates` runs the four
-  cheap scripts in one invocation before a batch's commit, and clang-tidy waits for CI (minutes
+- **The five structural gates are CI's, and the counts are `--fix`'s.** `build.yml` runs the
+  file-size, portability, engine-free, `res://`-case, documentation and clang-tidy checks on
+  every push and pull request, so a change does not need them after every file: `scons gates`
+  runs the five cheap scripts in one invocation before a batch's commit, and clang-tidy waits for CI (minutes
   locally, the same checks on `ubuntu-latest`; a finding it reports there is the one to fix).
   `python tools/check_docs.py --fix` rewrites the numbers every file-adding change invalidates —
   test cases, assertions, the `.cpp` counts, the declaring-file count and the registry sizes —

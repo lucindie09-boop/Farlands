@@ -379,7 +379,16 @@ rescheck = env.Command("bin/.rescheck_stamp", [], '"{}" tools/check_res_paths.py
 AlwaysBuild(rescheck)
 Alias("rescheck", rescheck)
 
-# The four cheap structural gates in one invocation, for the end of a batch: CI runs
+# Engine-free guard: the six directories the test binary and the fuzz harnesses
+# build with no Godot in the link may not name a `godot::` type or include a
+# godot_cpp header. MSVC resolves the include and the extension build has the
+# engine anyway, so the break lands on the Linux fuzz legs and nowhere else.
+# Same always-runs treatment as the gates above.
+enginefree = env.Command("bin/.enginefree_stamp", [], '"{0}" tools/check_engine_free.py'.format(sys.executable))
+AlwaysBuild(enginefree)
+Alias("enginefree", enginefree)
+
+# The five cheap structural gates in one invocation, for the end of a batch: CI runs
 # these same scripts on every push, so running them once per batch rather than after
 # every file is enough. clang-tidy is deliberately not here - it is minutes long and
 # the static-analysis job owns it - and neither is the build or the test suite, which
@@ -390,6 +399,7 @@ gates = env.Command(
     " && ".join('"{}" {}'.format(sys.executable, script) for script in (
         "tools/check_file_sizes.py",
         "tools/check_portability.py",
+        "tools/check_engine_free.py",
         "tools/check_res_paths.py",
         "tools/check_docs.py",
     )),

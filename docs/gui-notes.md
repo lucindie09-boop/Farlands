@@ -1238,7 +1238,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   same block and the outline sits under the crosshair. `Main.tscn` centers the PlayerModel
   (+0.0844 z origin; pose clone mirrors it) so the head's rotation axis lands on the player's
   x/z and the eye lies on the head axis like `vanilla model`
-- **Punchable combat dummy (dummy egg)**: `pose_clone_debug.gd` spawns a **rigid** copy of the player
+- **Punchable combat dummy (dummy egg)**: the native `PoseCloneDebug`
+  (`src/godot_bindings/pose_clone_debug.cpp`) spawns a **rigid** copy of the player
   model (no Idle animation, no head tracking) as a physics body standing on the aimed block,
   with a bright depth-test-off cube at every mesh's origin (`pose_pivot_marker.gdshader`);
   because the glb pivots are baked, those origins are the real joints. `dummy.gd` runs vanilla
@@ -1258,12 +1259,13 @@ first-person viewmodel - what each one owns and the decisions behind it.
   same dummy from the hotbar where the crosshair is aimed, through `spawn()` and ToolLoader
 - **Goblin spawn egg**: `goblin_egg` (use kind `goblin`) is the dummy egg's shape for the other
   entity the game spawns. The item puts no voxel in the world: PlayerController emits
-  `goblin_spawn`, `tool_loader.gd` connects it to the same `goblin` tool the Tools page's button
+  `goblin_spawn`, the native `ToolLoader` connects it to the same `goblin` tool the Tools page's button
   and the G key open, and `spawn()` builds the body — so an egg cannot make a different goblin
   than the tool does. Both eggs also emit `block_placed`, which is the viewmodel's place swing:
   a spawn is a USE, and a spawn with no motion reads as the click having done nothing until the
   thing appears
-- **Chunk border overlay (F3+B)**: `chunk_borders.gd` (deferred tool, `toggle_chunk_borders`
+- **Chunk border overlay (F3+B)**: the native `ChunkBorders`
+  (`src/godot_bindings/chunk_borders.cpp`; deferred tool, `toggle_chunk_borders`
   on B with F3 held, so a stray B does nothing) draws the world's chunk grid around the player
   as unshaded, depth-test-OFF (X-ray) lines: verticals at
   every chunk corner spanning the player's slice ± 64 blocks, and the floor and ceiling planes
@@ -1279,7 +1281,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   exactly at the chunk's floor and ceiling, the mesh is parented into the loaded scene with an
   unshaded vertex-colour no-depth-test material, and the toggle hides it and redraws the same
   grid
-- **Hitbox overlay (F3+H)**: `hitbox_overlay.gd` (deferred tool, `toggle_hitboxes` on H with F3
+- **Hitbox overlay (F3+H)**: the native `HitboxOverlay` (`src/godot_bindings/hitbox_overlay.cpp`;
+  deferred tool, `toggle_hitboxes` on H with F3
   held, so a stray H does nothing) draws every BODY's collision box as unshaded, depth-test-OFF
   wireframe in its own colour: the player's, and each mob's. The box is the SIM's, not the
   model's — the player's `PlayerSim::STANDING_SIZE` 0.6 x 1.8, 0.6 x 1.5 while `is_sneaking()`,

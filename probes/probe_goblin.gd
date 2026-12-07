@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless check for the "Spawn Goblin" tool (scripts/goblin_spawn.gd, registered
-## in tool_loader.gd's TOOLS and reached by the Tools page's button and the G key).
+## in ToolLoader's TOOLS and reached by the Tools page's button and the G key).
 ##
 ## The world is stubbed rather than streamed: what the tool owes is an ENTITY, not
 ## terrain. A goblin has to be the native body in the `pose_clone` group (the
@@ -81,9 +81,9 @@ func _run() -> void:
 	await process_frame
 
 	# The button's path: the loader knows the name, and the tool loads by it.
-	var loader := load("res://scripts/tool_loader.gd")
+	var loader := root.get_node_or_null("ToolLoader")
 	if loader == null:
-		_fail("tool_loader.gd did not load")
+		_fail("the ToolLoader autoload is missing")
 		quit(1)
 		return
 	if String(loader.TOOLS.get("goblin", "")) != TOOL_PATH:

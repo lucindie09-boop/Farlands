@@ -2,6 +2,11 @@
 
 #include "godot_bindings/tool_loader.hpp"
 
+#include "godot_bindings/chunk_borders.hpp"
+#include "godot_bindings/hitbox_overlay.hpp"
+#include "godot_bindings/liquid_texture_lab.hpp"
+#include "godot_bindings/pose_clone_debug.hpp"
+
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/script.hpp>
@@ -12,18 +17,40 @@ using namespace godot;
 
 namespace {
 
+// A tool is either one of this extension's own classes or a script: `klass` names the
+// native node, `path` the script. Every tool that has been ported is a native node now,
+// because its script was the same tool twice -- one dead copy beside the live one.
 struct ToolEntry {
     const char* name;
+    const char* klass;
     const char* path;
 };
 
+// `liquid_lab` is still the script: its native class carries the panel, the settings and
+// the generator, but not the playback and the live preview the tool has (its bound
+// properties were also never wired up, which is fixed; see `probe_liquid_lab.gd`).
 constexpr ToolEntry kTools[] = {
-    {"liquid_lab", "res://scripts/liquid_texture_lab.gd"},
-    {"pose_clone", "res://scripts/pose_clone_debug.gd"},
-    {"goblin", "res://scripts/goblin_spawn.gd"},
-    {"chunk_borders", "res://scripts/chunk_borders.gd"},
-    {"hitboxes", "res://scripts/hitbox_overlay.gd"},
+    {"liquid_lab", nullptr, "res://scripts/liquid_texture_lab.gd"},
+    {"pose_clone", "PoseCloneDebug", nullptr},
+    {"goblin", nullptr, "res://scripts/goblin_spawn.gd"},
+    {"chunk_borders", "ChunkBorders", nullptr},
+    {"hitboxes", "HitboxOverlay", nullptr},
 };
+
+// The native tool for `tool_name`, or null when the tool is still a script. `memnew`
+// rather than a script's `new`: a ported tool is a Node subclass like any other.
+Node* make_native_tool(const String& tool_name) {
+    if (tool_name == String("pose_clone")) {
+        return memnew(PoseCloneDebug);
+    }
+    if (tool_name == String("chunk_borders")) {
+        return memnew(ChunkBorders);
+    }
+    if (tool_name == String("hitboxes")) {
+        return memnew(HitboxOverlay);
+    }
+    return nullptr;
+}
 
 struct ActionTool {
     const char* action;
@@ -72,10 +99,13 @@ void ToolLoader::_bind_methods() {
     ClassDB::bind_method(D_METHOD("_world_is_driven"), &ToolLoader::world_is_driven);
 }
 
+// What each tool IS, by name: its script's path for a tool still written in GDScript,
+// its class name for one that has been ported. `probe_goblin` reads the goblin's path
+// through this, so a ported tool answers its class rather than an empty string.
 Dictionary ToolLoader::get_tools() const {
     Dictionary out;
     for (const ToolEntry& entry : kTools) {
-        out[entry.name] = String(entry.path);
+        out[entry.name] = String(entry.path != nullptr ? entry.path : entry.klass);
     }
     return out;
 }
@@ -183,31 +213,34 @@ Node* ToolLoader::open_tool(const String& tool_name, const Ref<InputEvent>& even
     Node* tool = Object::cast_to<Node>(found);
     const bool made = tool == nullptr;
     if (made) {
-        const char* path = nullptr;
-        for (const ToolEntry& entry : kTools) {
-            if (tool_name == String(entry.name)) {
-                path = entry.path;
-                break;
-            }
-        }
-        if (path == nullptr) {
-            UtilityFunctions::push_error(String("ToolLoader: ") + tool_name +
-                                         String(" is not a tool"));
-            return nullptr;
-        }
-        Ref<Script> script =
-            Ref<Script>(Object::cast_to<Script>(ResourceLoader::get_singleton()->load(path).ptr()));
-        if (script.is_null()) {
-            UtilityFunctions::push_error(String("ToolLoader: ") + String(path) +
-                                         String(" did not load"));
-            return nullptr;
-        }
-        Variant instance = script->call("new");
-        tool = Object::cast_to<Node>(instance);
+        tool = make_native_tool(tool_name);
         if (tool == nullptr) {
-            UtilityFunctions::push_error(String("ToolLoader: ") + String(path) +
-                                         String(" is not a Node"));
-            return nullptr;
+            const char* path = nullptr;
+            for (const ToolEntry& entry : kTools) {
+                if (tool_name == String(entry.name)) {
+                    path = entry.path;
+                    break;
+                }
+            }
+            if (path == nullptr) {
+                UtilityFunctions::push_error(String("ToolLoader: ") + tool_name +
+                                             String(" is not a tool"));
+                return nullptr;
+            }
+            Ref<Script> script = Ref<Script>(
+                Object::cast_to<Script>(ResourceLoader::get_singleton()->load(path).ptr()));
+            if (script.is_null()) {
+                UtilityFunctions::push_error(String("ToolLoader: ") + String(path) +
+                                             String(" did not load"));
+                return nullptr;
+            }
+            Variant instance = script->call("new");
+            tool = Object::cast_to<Node>(instance);
+            if (tool == nullptr) {
+                UtilityFunctions::push_error(String("ToolLoader: ") + String(path) +
+                                             String(" is not a Node"));
+                return nullptr;
+            }
         }
         // Input off until after this press has been handed over: one event must not reach
         // the tool twice and toggle it back shut.

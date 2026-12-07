@@ -615,7 +615,7 @@ being resampled by a different fraction at each scale.
 - `player.glb` — Voxel-style player model with a tightly-packed 64×64 skin-texture atlas; node
   pivots re-baked onto the true Blockbench joints (limb tops, head neck) by
   `tools/rebake_player_pivots.py` because Blockbench's glTF export flattens cube-pivot metadata
-- `pose_clone_debug.gd` — Debug tool (the `dummy_egg` item): spawns a rigid, punchable physics
+- `PoseCloneDebug` (native, `src/godot_bindings/pose_clone_debug.cpp`) — Debug tool (the `dummy_egg` item): spawns a rigid, punchable physics
   dummy — a frozen
   copy of the player model (no Idle animation, no head tracking) running `dummy.gd`'s vanilla
   1.8.8 gravity/drag/knockback at 20 tps — standing on the aimed block, with a bright

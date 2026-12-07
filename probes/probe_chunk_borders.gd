@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless check for the chunk border overlay (chunk_borders.gd).
+## Headless check for the chunk border overlay (the native `ChunkBorders`).
 ##
 ## What it pins, and why each one is worth a probe rather than a look:
 ##
@@ -17,7 +17,6 @@ extends SceneTree
 ## Run: Godot --headless --path <project> --script res://probes/probe_chunk_borders.gd
 
 const CHUNK_SIZE := 32
-const SCRIPT_PATH := "res://scripts/chunk_borders.gd"
 const TOGGLE_ACTION := "toggle_chunk_borders"
 
 var ok := true
@@ -50,7 +49,7 @@ func _run() -> void:
 	if not ProjectSettings.has_setting("autoload/ToolLoader"):
 		_fail("tool_loader.gd is not registered as an autoload")
 	else:
-		_ok("chunk_borders.gd is created by ToolLoader on '%s'" % TOGGLE_ACTION)
+		_ok("a ChunkBorders is created by ToolLoader on '%s'" % TOGGLE_ACTION)
 
 	# 2. The scene, so the overlay has a current_scene to attach to.
 	var scene: PackedScene = load("res://Main.tscn")
@@ -74,7 +73,7 @@ func _run() -> void:
 	# expectation has to come from the player's own position.
 	await process_frame
 
-	var overlay: Node = (load(SCRIPT_PATH) as GDScript).new()
+	var overlay: Node = ChunkBorders.new()
 	overlay.name = "ChunkBordersProbe"
 	root.add_child(overlay)
 	await process_frame

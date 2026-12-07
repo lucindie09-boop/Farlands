@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless check for the hitbox overlay (hitbox_overlay.gd, F3+H).
+## Headless check for the hitbox overlay (the native `HitboxOverlay`, F3+H).
 ##
 ## What it pins, and why each one is worth a probe rather than a look:
 ##
@@ -17,7 +17,6 @@ extends SceneTree
 ##
 ## Run: Godot --headless --path <project> --script res://probes/probe_hitboxes.gd
 
-const SCRIPT_PATH := "res://scripts/hitbox_overlay.gd"
 const TOGGLE_ACTION := "toggle_hitboxes"
 const STANDING_SIZE := Vector3(0.6, 1.8, 0.6)
 
@@ -51,7 +50,7 @@ func _run() -> void:
 	if not ProjectSettings.has_setting("autoload/ToolLoader"):
 		_fail("tool_loader.gd is not registered as an autoload")
 	else:
-		_ok("hitbox_overlay.gd is created by ToolLoader on '%s'" % TOGGLE_ACTION)
+		_ok("a HitboxOverlay is created by ToolLoader on '%s'" % TOGGLE_ACTION)
 
 	# 2. The scene, so the overlay has a current_scene to attach to and a player to box.
 	var scene: PackedScene = load("res://Main.tscn")
@@ -71,7 +70,7 @@ func _run() -> void:
 		return
 	await process_frame
 
-	var overlay: Node = (load(SCRIPT_PATH) as GDScript).new()
+	var overlay: Node = HitboxOverlay.new()
 	overlay.name = "HitboxProbe"
 	root.add_child(overlay)
 	await process_frame

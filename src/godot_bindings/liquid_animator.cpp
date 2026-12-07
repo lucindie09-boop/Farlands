@@ -38,6 +38,10 @@ void LiquidAnimator::_bind_methods() {
     ClassDB::bind_method(D_METHOD("resume", "liquid"), &LiquidAnimator::resume);
     ClassDB::bind_method(D_METHOD("bound_name", "liquid"), &LiquidAnimator::bound_name);
     ClassDB::bind_method(D_METHOD("get_status"), &LiquidAnimator::get_status);
+    ClassDB::bind_method(D_METHOD("set_allow_compression_flip", "value"),
+                         &LiquidAnimator::set_allow_compression_flip);
+    ClassDB::bind_method(D_METHOD("get_allow_compression_flip"),
+                         &LiquidAnimator::get_allow_compression_flip);
 
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "enabled"), "set_enabled", "is_enabled");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "allow_compression_flip"),

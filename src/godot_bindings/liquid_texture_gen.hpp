@@ -8,7 +8,7 @@
 #include <godot_cpp/variant/string.hpp>
 
 // GDScript face of render/liquid_texture.hpp — the procedural generator behind
-// the Liquid Texture Lab (liquid_texture_lab.gd). Every setting travels as a
+// the Liquid Texture Lab. Every setting travels as a
 // Dictionary so the lab can build its widgets, save them to JSON and hand them
 // back without a second copy of the schema in GDScript; the keys are exactly
 // the LiquidSettings field names. Static-only, like BlockTextures and

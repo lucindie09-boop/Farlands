@@ -487,7 +487,7 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   produced its still-water and still-lava sprites before textures were image files; the field
   names, kernels, presets and colours here are ours. `src/render/liquid_texture.hpp` is pure (no
   Godot types) so the lab, the animator and the tests run identical code; `LiquidTextureGen` is
-  the GDScript face and `liquid_texture_lab.gd` (the pause menu's Tools page) is the tool: style presets, every
+  the GDScript face and the native `LiquidTextureLab` (the pause menu's Tools page) is the tool: style presets, every
   automaton/ramp knob as a slider, live animated preview + a 3×3 tiled seam check + frame
   thumbnails, save/load as a vertical strip PNG plus a settings JSON in `user://liquids/`, a
   **Live** mode that pushes frames straight into the running world's texture-array layer
@@ -535,7 +535,7 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   frame" while simply moving the pop one frame earlier — the suite asserts the morphed seam is
   *smaller than every step inside the strip*, which a bare duplicate fails. Playback rule that
   goes with it: a looping strip advances from the last frame to **index 1**, because index 0
-  already played as the last frame (`Strip::looped` says so, `liquid_texture_lab.gd::_advance()`
+  already played as the last frame (`Strip::looped` says so, `LiquidTextureLab::advance()`
   does it)
 - **The automaton's divisor is a stability knob, not a taste knob.** The neighbourhood sum must
   be divided by more than the number of cells the kernel sums (row → 3.3, box → 9.9) or the

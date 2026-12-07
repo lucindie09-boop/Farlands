@@ -84,6 +84,9 @@ void LiquidTextureLab::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_live_toggle_p"), &LiquidTextureLab::get_live_toggle_p);
     ClassDB::bind_method(D_METHOD("get_load_pick_p"), &LiquidTextureLab::get_load_pick_p);
     ClassDB::bind_method(D_METHOD("get_looped_p"), &LiquidTextureLab::get_looped_p);
+    ClassDB::bind_method(D_METHOD("is_open"), &LiquidTextureLab::is_open);
+    ClassDB::bind_method(D_METHOD("is_live"), &LiquidTextureLab::is_live);
+    ClassDB::bind_method(D_METHOD("is_playing"), &LiquidTextureLab::is_playing);
     ClassDB::bind_method(D_METHOD("get_name_edit_p"), &LiquidTextureLab::get_name_edit_p);
     ClassDB::bind_method(D_METHOD("get_play_button_p"), &LiquidTextureLab::get_play_button_p);
     ClassDB::bind_method(D_METHOD("get_ramp_buttons_p"), &LiquidTextureLab::get_ramp_buttons_p);

@@ -524,7 +524,7 @@ being resampled by a different fraction at each scale.
 
 ## Liquid texture tools
 
-- `liquid_texture_lab.gd` — Liquid Texture Lab (the pause menu's Tools → Liquid Texture Lab;
+- `LiquidTextureLab` (native, `src/godot_bindings/liquid_texture_lab.cpp`) — Liquid Texture Lab (the pause menu's Tools → Liquid Texture Lab;
   Escape
   closes it): procedural animated-texture
   authoring for water/lava/acid — style presets, every automaton and ramp knob as a slider, live

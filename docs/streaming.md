@@ -2300,9 +2300,9 @@ Two more things moved off the boot path to get there, both because they are only
 reachable after a key press:
 
 - The creator/debug tools are no longer autoloads. The native `ToolLoader` creates
-  each on first use: the overlays and the pose clone are this extension's own classes
-  (`ChunkBorders`, `HitboxOverlay`, `PoseCloneDebug`), made with `memnew`, and the lab
-  is still `scripts/liquid_texture_lab.gd`. The two overlays have the keys left
+  each on first use: the overlays, the pose clone and the lab are this extension's own
+  classes (`ChunkBorders`, `HitboxOverlay`, `PoseCloneDebug`, `LiquidTextureLab`), made
+  with `memnew` -- none of them is a script any more. The two overlays have the keys left
   (`toggle_chunk_borders` F3+B, `toggle_hitboxes` F3+H) and are handed that same press
   (with input briefly switched off so one event cannot toggle it twice), while the lab
   and the dummy -- opened from the pause menu's Tools page and by the dummy's spawn

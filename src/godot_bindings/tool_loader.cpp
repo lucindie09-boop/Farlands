@@ -26,11 +26,11 @@ struct ToolEntry {
     const char* path;
 };
 
-// `liquid_lab` is still the script: its native class carries the panel, the settings and
-// the generator, but not the playback and the live preview the tool has (its bound
-// properties were also never wired up, which is fixed; see `probe_liquid_lab.gd`).
+// The lab was the last of these to be ported: its panel's sliders wrote their range
+// minimum straight back into the settings while they were being filled, which is why a
+// native lab used to come up 4x4 and unlooped (see `probe_liquid_lab.gd`).
 constexpr ToolEntry kTools[] = {
-    {"liquid_lab", nullptr, "res://scripts/liquid_texture_lab.gd"},
+    {"liquid_lab", "LiquidTextureLab", nullptr},
     {"pose_clone", "PoseCloneDebug", nullptr},
     {"goblin", nullptr, "res://scripts/goblin_spawn.gd"},
     {"chunk_borders", "ChunkBorders", nullptr},
@@ -40,6 +40,9 @@ constexpr ToolEntry kTools[] = {
 // The native tool for `tool_name`, or null when the tool is still a script. `memnew`
 // rather than a script's `new`: a ported tool is a Node subclass like any other.
 Node* make_native_tool(const String& tool_name) {
+    if (tool_name == String("liquid_lab")) {
+        return memnew(LiquidTextureLab);
+    }
     if (tool_name == String("pose_clone")) {
         return memnew(PoseCloneDebug);
     }

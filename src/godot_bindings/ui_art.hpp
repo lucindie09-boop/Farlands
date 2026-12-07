@@ -21,8 +21,7 @@
 //
 // Every method is static and bound as a static method: the native callers use them
 // directly (`tooltips.cpp`, `wand_menu.cpp`, the liquid lab's panel and control styling),
-// and `scripts/liquid_texture_lab.gd`, the one GDScript caller left, calls the same statics
-// as `UIArt.panel(...)`.
+// and a probe can still reach them from GDScript as `UIArt.panel(...)`.
 class UIArt : public godot::Object {
     // NOLINTBEGIN(bugprone-unhandled-self-assignment) — GDCLASS macro generates one
     GDCLASS(UIArt, godot::Object)

@@ -89,7 +89,7 @@ func _run() -> void:
 		_check(int(described.get("frames", 0)) == 1, "describe clamps frames")
 
 	# --- the tool: panel, regenerate, save, load, live ---------------------
-	lab = load("res://scripts/liquid_texture_lab.gd").new()
+	lab = LiquidTextureLab.new()
 	root.add_child(lab)
 	await process_frame
 	_check(lab.get("settings") != null and not lab.get("settings").is_empty(), "lab has settings after _ready")
@@ -305,7 +305,10 @@ func _run() -> void:
 	var esc := InputEventAction.new()
 	esc.action = "ui_cancel"
 	esc.pressed = true
-	lab.call("_input", esc)
+	# The native class answers the engine's `_input` callback, which is not a method
+	# `call()` can reach, so the press goes through the engine the way a key does.
+	Input.parse_input_event(esc)
+	await process_frame
 	await process_frame
 	_check(not lab.get("_open") and not lab.get("_layer").visible, "Escape closes the panel")
 

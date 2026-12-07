@@ -349,11 +349,7 @@ func _check_bind() -> bool:
 	# makes one.
 	var lab := root.get_node_or_null("LiquidTextureLab")
 	if lab == null:
-		var lab_script: GDScript = load("res://scripts/liquid_texture_lab.gd")
-		if lab_script == null:
-			_fail("liquid_texture_lab.gd did not load")
-			return false
-		lab = lab_script.new()
+		lab = LiquidTextureLab.new()
 		lab.name = "LiquidTextureLab"
 		root.add_child(lab)
 	if not lab.has_method("_bind_to_world"):

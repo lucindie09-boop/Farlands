@@ -1,8 +1,8 @@
 extends SceneTree
 ## The debug tools are no longer autoloads: `ToolLoader` makes each on first use.
-## Four of them are native classes now, made with `memnew`; the goblin spawner is
-## still a script (it is a body builder, not one of this extension's classes) and
-## the lab is asked for as a script as well while its port is finished.
+## All four are native classes now, made with `memnew`; the goblin spawner, which this
+## probe does not open, is still a script (it is a body builder, not one of this
+## extension's classes).
 ##
 ## The chunk-border overlay is the one with a key left (`toggle_chunk_borders`,
 ## pressed here the way the engine would); the lab and the pose clone are asked for
@@ -13,12 +13,10 @@ extends SceneTree
 ##   probes/probe_tool_loader.gd
 
 const NATIVE := {
+	"liquid_lab": &"LiquidTextureLab",
 	"pose_clone": &"PoseCloneDebug",
 	"chunk_borders": &"ChunkBorders",
 	"hitboxes": &"HitboxOverlay",
-}
-const SCRIPTED := {
-	"liquid_lab": "res://scripts/liquid_texture_lab.gd",
 }
 const KEYED := "chunk_borders"
 const KEY_ACTION := "toggle_chunk_borders"
@@ -37,11 +35,6 @@ func _right_native(tool: Node, klass: StringName, label: String) -> void:
 	_check(is_instance_valid(tool) and tool.is_inside_tree(), "%s's node is in the tree" % label)
 	_check(tool.get_script() == null and tool.is_class(klass),
 		"%s's node is the native %s" % [label, klass])
-
-func _right_scripted(tool: Node, path: String, label: String) -> void:
-	_check(is_instance_valid(tool) and tool.is_inside_tree(), "%s's node is in the tree" % label)
-	_check(tool.get_script() != null and tool.get_script().resource_path == path,
-		"%s's node carries the right script" % label)
 
 func _run() -> void:
 	var loader := root.get_node_or_null("ToolLoader")
@@ -63,15 +56,6 @@ func _run() -> void:
 		_check(loader.call("open_tool", tool_name) == created.get(tool_name),
 			"%s answers the same node twice, and makes no second one" % tool_name)
 
-	for tool_name in SCRIPTED:
-		loader.call("open_tool", tool_name)
-		await process_frame
-		await process_frame
-		var created: Dictionary = loader.get("_created")
-		_check(created.has(tool_name), "%s was made by open_tool" % tool_name)
-		if created.has(tool_name):
-			_right_scripted(created[tool_name], SCRIPTED[tool_name], tool_name)
-
 	# The keyed tool: the engine's own press, which the loader hands over.
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var event := InputEventAction.new()
@@ -89,6 +73,6 @@ func _run() -> void:
 	_check((loader.get("_created") as Dictionary).size() == after_key.size(),
 		"%s does not spawn twice" % KEYED)
 
-	_check(loader.get_child_count() == NATIVE.size() + SCRIPTED.size(),
+	_check(loader.get_child_count() == NATIVE.size(),
 		"one node per tool under ToolLoader (%d)" % loader.get_child_count())
 	quit(0 if ok else 1)

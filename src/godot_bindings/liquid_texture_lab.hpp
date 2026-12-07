@@ -29,7 +29,7 @@
 #include <unordered_map>
 #include <vector>
 
-// The Liquid Texture Lab, native. Replaces scripts/liquid_texture_lab.gd.
+// The Liquid Texture Lab, native: the port of the GDScript lab the tool ran on before.
 //
 // An authoring tool for procedural animated liquid textures, opened from the pause
 // menu's Tools page and closed with Escape or its Close button. The strip itself is

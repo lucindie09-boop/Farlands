@@ -209,6 +209,12 @@ void LiquidTextureLab::build_footer(VBoxContainer* parent) {
 // --------------------------------------------------------------------------
 
 void LiquidTextureLab::on_slider_changed(double value, const String& key) {
+    // `refresh_widgets` writes the settings into the widgets; a widget that answers back
+    // would overwrite what it was just told (a slider clamps to its min the moment the
+    // row's range is set, and that min was the whole strip: 4x4, one frame, no loop).
+    if (refreshing_) {
+        return;
+    }
     // The tables say which rows are whole numbers; asking the slider's step would call
     // `Scroll rows` (-16..16, step 1) a float because its range runs negative.
     bool is_int = false;
@@ -229,6 +235,9 @@ void LiquidTextureLab::on_slider_changed(double value, const String& key) {
 }
 
 void LiquidTextureLab::on_check_toggled(bool pressed, const String& key) {
+    if (refreshing_) {
+        return;
+    }
     settings_[key] = pressed;
     mark_dirty();
 }

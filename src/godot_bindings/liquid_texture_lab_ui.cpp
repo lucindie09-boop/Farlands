@@ -190,11 +190,13 @@ void LiquidTextureLab::add_slider_row(Node* parent, const char* key, const char*
     HBoxContainer* row = row_shell(parent, label);
     slider_stack(row, key);
     HSlider* const slider = sliders_[key];
-    slider->connect("value_changed",
-                    callable_mp(this, &LiquidTextureLab::on_slider_changed).bind(String(key)));
+    // The range first: a `Range` clamps its value as the bounds move, and connecting
+    // before that would hand the lab the clamped number instead of the setting.
     slider->set_min(low);
     slider->set_max(high);
     slider->set_step(step);
+    slider->connect("value_changed",
+                    callable_mp(this, &LiquidTextureLab::on_slider_changed).bind(String(key)));
 }
 
 void LiquidTextureLab::add_int_row(Node* parent, const char* key, const char* label, double low,

@@ -661,8 +661,8 @@ being resampled by a different fraction at each scale.
   a hill rather than red dots over the terrain. Damage and knockback share one gate: a hit the
   hurt
   window resists takes nothing. At zero health the body is freed. **A quarter of goblins carry
-  a torch in the offhand** — rolled once at spawn (`scripts/mob_equipment.gd`'s dice,
-  `OFFHAND_CHANCE` in `src/godot_bindings/goblin.cpp`) and kept on the body, never re-rolled. There is no
+  a torch in the offhand** — rolled once at spawn (`Goblin::roll_offhand`,
+  `kOffhandChance` in `src/godot_bindings/goblin.cpp`) and kept on the body, never re-rolled. There is no
   offhand slot and no equipment UI: it cannot be swapped, put down or used, and it changes
   nothing about the goblin's blows or its numbers. It can be GAINED, though: a torchless goblin
   that loots a dropped torch puts it in that hand rather than its main one
@@ -1110,7 +1110,7 @@ being resampled by a different fraction at each scale.
   its own texture (`Goblin.png`) because the `.mtl` named by the obj is not in the tree, and
   the
   shader samples it `filter_nearest`
-- `nav_routes.gd` — One drain of the planner's finished routes, shared by everything that asks
+- `NavRoutes` (native, `src/godot_bindings/nav_routes.cpp`) — One drain of the planner's finished routes, shared by everything that asks
   for
   one: `ChunkManager.poll_paths()` empties its queue as it hands results back, so two pollers in
   one frame would take each other's routes. The table is keyed by job id, filled once per

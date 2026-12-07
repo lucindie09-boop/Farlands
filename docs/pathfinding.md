@@ -78,7 +78,7 @@ how it is wired into the game and to the tests.
   at again. The body is left with no route at all, which is the point: what it walks next is a
   chase's patience or a stroll's roll, a path it can take instead of the wall it cannot. This is the planner's
   first use as behaviour rather than as a debug picture (both collect results through
-  `scripts/nav_routes.gd`,
+  `NavRoutes`,
   since `poll_paths()` empties its queue as it answers)
 - **In-game test harness**: the dummy egg spawns the rigid dummy, P plans a route from it to the
   player and

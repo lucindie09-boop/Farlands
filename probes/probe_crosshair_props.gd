@@ -173,10 +173,12 @@ func _run() -> void:
 	elif arity != 18:
 		_fail("draw_crosshair takes %d arguments, the card passes 18" % arity)
 	else:
-		var card_source := _read("res://scripts/crosshair_preview.gd")
-		var passed := _call_arity(card_source, "Crosshair.draw_crosshair(")
+		# The card is the native `CrosshairPreview` now, so its call is in the extension's
+		# own source: the same eighteen values, in the same order, still have to line up.
+		var card_source := _read("res://src/godot_bindings/crosshair_preview.cpp")
+		var passed := _call_arity(card_source, "Crosshair::draw_crosshair(")
 		if passed != 18:
-			_fail("crosshair_preview.gd calls draw_crosshair with %d arguments" % passed)
+			_fail("CrosshairPreview calls draw_crosshair with %d arguments" % passed)
 		else:
 			print("PROBE crosshair props draw_crosshair bound with %d arguments, card passes %d" % [arity, passed])
 

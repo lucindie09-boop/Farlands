@@ -2,6 +2,7 @@
 
 #include "core/thread_pool.hpp"
 #include "godot_bindings/biome_search.hpp"
+#include "godot_bindings/render_services.hpp"
 #include "godot_bindings/cached_node.hpp"
 // Complete here, not forward-declared as in the header: binding a method that returns
 // godot::Ref<MobBody> needs the type's own metadata.
@@ -30,6 +31,9 @@ using namespace godot;
 // use, so a freed or replaced node degrades to "not found" and re-resolves from
 // the scene instead of becoming a use-after-free.
 using namespace VoxelEngine;
+
+// Never freed on purpose: its destructor would run after the gdextension table is gone.
+namespace { RenderServices* g_render_services = nullptr; } // see render_services.hpp
 
 ChunkManager::ChunkManager() {
     controller = std::make_unique<VoxelEngineController>();
@@ -88,6 +92,11 @@ void ChunkManager::_enter_tree() {
     Ref<World3D> world = get_world_3d();
     if (world.is_valid()) {
         RID scenario = world->get_scenario();
+        if (g_render_services == nullptr) {
+            const Viewport* vp = get_viewport();  // the timing the device reports
+            g_render_services = new RenderServices(scenario, vp ? vp->get_viewport_rid() : RID());
+            render::install_device(g_render_services->device());
+        }
         controller->get_chunk_world().get_chunk_map().for_each([&](uint64_t key, const std::unique_ptr<ChunkRenderData>& render_data) {
             if (render_data->instance_rid().is_valid()) {
                 rs->instance_set_scenario(render_data->instance_rid(), scenario);

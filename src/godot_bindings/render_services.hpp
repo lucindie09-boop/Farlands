@@ -1,0 +1,40 @@
+#pragma once
+
+// The one place a render device is constructed.
+//
+// A backend needs three things that only the live world has: the scenario its
+// instances belong to, the viewport whose timing it reports, and a thread to be
+// created on. Collecting them here means neither MeshManager nor LodGrid has to
+// know any of that -- they hold a `render::RenderDevice*` and a
+// `render::RenderStats*`, which is the whole of their interface to rendering.
+//
+// Constructed by the node that owns the world (ChunkManager::_enter_tree), once,
+// and handed out; it is not a singleton and does not install itself.
+
+#include "render/render_device.hpp"
+#include "render_device_godot.hpp"
+
+#include <godot_cpp/variant/rid.hpp>
+
+namespace VoxelEngine {
+
+class RenderServices {
+public:
+    RenderServices(godot::RID scenario, godot::RID viewport);
+
+    RenderServices(const RenderServices&) = delete;
+    RenderServices& operator=(const RenderServices&) = delete;
+
+    [[nodiscard]] render::RenderDevice* device() { return &device_; }
+    [[nodiscard]] render::RenderStats* stats() { return &device_; }
+    [[nodiscard]] godot::RID scenario() const { return scenario_; }
+    [[nodiscard]] godot::RID viewport() const { return viewport_; }
+
+private:
+    godot::RID scenario_;
+    godot::RID viewport_;
+    // Declared last so the members above are already valid when it is built.
+    GodotRenderDevice device_;
+};
+
+} // namespace VoxelEngine

@@ -331,6 +331,16 @@ public:
     virtual DeviceInfo device_info() const = 0;
 };
 
+// ---------------------------------------------------------------------------
+// The process's device
+// ---------------------------------------------------------------------------
+// Set once by the node that owns the world, read by the call sites as they move
+// onto the seam. Null before the world exists, so every reader checks. It lives
+// here rather than being threaded as a parameter because the three headers that
+// would carry it are at their size cap; see render_device_global.cpp.
+void install_device(RenderDevice* device);
+[[nodiscard]] RenderDevice* installed_device();
+
 } // namespace render
 } // namespace VoxelEngine
 

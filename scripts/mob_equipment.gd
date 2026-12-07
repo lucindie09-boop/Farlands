@@ -6,7 +6,9 @@ extends RefCounted
 ## can hold both sides of the boundary (0.2499 carries, 0.25 does not) and read the rate
 ## off a few thousand calls, which is the same shape `tests/test_loot_table.cpp` gives the
 ## loot tables. The body still rolls `randf()` ONCE and keeps the answer -- the helper has
-## no memory and no state.
+## no memory and no state. The runtime dice are native now (`Goblin::roll_offhand`, which
+## draws its own roll); this file is the pure form of that rule, which is what lets a probe
+## hold both sides of the boundary, so it is kept as the probes' oracle rather than deleted.
 ##
 ## Ids are resolved through `BlockTextures.get_block_id_by_name`, the registry the rest of
 ## the game asks for an id by name, and the answer is cached: names do not change while the

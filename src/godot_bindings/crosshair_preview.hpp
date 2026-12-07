@@ -5,7 +5,7 @@
 #include <godot_cpp/classes/shader.hpp>
 #include <godot_cpp/classes/shader_material.hpp>
 
-// The settings menu's reticle preview, native. Replaces scripts/crosshair_preview.gd.
+// The settings menu's reticle preview, native: the port of the GDScript card it replaced.
 //
 // It draws the live `HUD/Crosshair` node's state into a card, through the same
 // `draw_crosshair` static that node draws itself with -- one renderer for both, so

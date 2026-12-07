@@ -28,9 +28,9 @@ class PlayerController;
 //  - the redraw is gated on a signature of the drawn state, so a still reticle
 //    queues nothing.
 //
-// `draw_crosshair` is the script's own static and is still the single renderer for
-// both call sites: this node's `_draw` and the settings menu's preview card
-// (scripts/crosshair_preview.gd), which draws itself through it.
+// `draw_crosshair` is this class's own static and is still the single renderer for
+// both call sites: this node's `_draw` and the settings menu's preview card (the
+// native `CrosshairPreview`), which draws itself through it.
 class Crosshair : public godot::Control {
     // NOLINTBEGIN(bugprone-unhandled-self-assignment) — GDCLASS macro generates operator=
     GDCLASS(Crosshair, godot::Control)

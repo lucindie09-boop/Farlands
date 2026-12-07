@@ -31,8 +31,9 @@ reachable by name (`body.set("_wet_target", true)`) through generated accessors 
 five probes hand the body is accepted too (`goblin_sim_view.hpp`): the field is a `Ref<RefCounted>`
 that calls the engine's `MobBody` directly when it is one and duck-calls otherwise.
 
-The route table that lived in `scripts/nav_routes.gd` moved with it (`NavRouteCache`, a static
-`poll`/`take` pair over function-local statics); the script is now a two-function delegate.
+The route table moved with it (`NavRouteCache`, a static `poll`/`take` pair over
+function-local statics), and the GDScript delegate over it is gone: `NavRoutes` is the class a
+GDScript caller names, the bodies call `NavRouteCache` directly.
 
 **Measured on one body in one world and one state, 4,000 calls a round, best of five rounds, the
 GDScript and C++ arms interleaved twice before the script was deleted. `probes/probe_goblin_tick_cost.gd`

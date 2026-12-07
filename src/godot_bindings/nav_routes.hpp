@@ -9,10 +9,10 @@
 // The planner's finished routes, for the debug tools that ask for one (`PoseCloneDebug`'s path
 // overlay, and any script that still wants the table by name).
 //
-// This is the two-function delegate `scripts/nav_routes.gd` was, and it delegates to the same
-// table the bodies drain (`NavRouteCache`): one drain per physics frame, keyed by job id, so the
-// walking goblins and the overlay cannot take each other's results. The class exists so a caller
-// can name it from GDScript without a script resource; the C++ callers use NavRouteCache directly.
+// The two-function delegate the GDScript overlay used to be: it delegates to the same table the
+// bodies drain (`NavRouteCache`): one drain per physics frame, keyed by job id, so the walking
+// goblins and the overlay cannot take each other's results. The class exists so a caller can
+// reach the table from GDScript; the C++ callers use NavRouteCache directly.
 class NavRoutes : public godot::RefCounted {
     GDCLASS(NavRoutes, godot::RefCounted)
 

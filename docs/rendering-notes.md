@@ -1065,7 +1065,9 @@ motion or strength (the restore still runs).
 
   - **Screen Blur** (`assets/shaders/blur.gdshader`, `assets/shaders/blur_downsample.gdshader`) is
     the registry's eleventh entry and its fourth *screen* pass, and the only effect in the file
-    built to be pressed on and off mid-play: `N` toggles it (`scripts/shader_overlay_keys.gd`,     the script on `HUD/ShaderOverlay`), which calls the registry's own `set_enabled`, so the Shaders
+    built to be pressed on and off mid-play: `N` toggles it (the native `ShaderOverlay`'s
+    `_unhandled_input`, in `src/godot_bindings/shader_overlay.cpp`, which also installs the chain), which
+    calls the registry's own `set_enabled`, so the Shaders
     page's row and the saved `blur_enabled` follow the key rather than a private blur state
     existing beside them. Opening the inventory turns the same entry on at Strength 0.6 and Offset
     1.4 and puts back the state it found when the screen closes. It starts only while the screen

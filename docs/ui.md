@@ -1132,7 +1132,8 @@ being resampled by a different fraction at each scale.
 - `Viewmodel` — the first-person hand + held item/block, native (`src/godot_bindings/viewmodel*.cpp`,
   child of `Camera3D`): node tree, `_input`, F12 HUD, and peak-pose constants. Per-frame animation
   math lives in `ViewmodelPose` and held-mesh geometry in `ViewmodelMeshes` (both native C++)
-- `block_break_overlay.gd` — Draws the 10-stage crack overlay
+- `BlockBreakOverlay` — the native crack overlay (`src/godot_bindings/block_break_overlay.cpp`)
+  draws the 10-stage overlay
   (`assets/textures/animated/l0_sprite_01..10.png`) on the mined block, one cube per selection
   box
   of its resolved shape, driven by `get_break_state()`, with the boxes re-resolved when the

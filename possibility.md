@@ -11,7 +11,7 @@ hits in `scripts/` or `src/`); inventory items set no tooltips, though the mecha
 already used on buttons (`settings_menu.gd:632`, `wand.gd:356`); and hurt resistance is
 simulated in `dummy.gd:63-66` with **no screen feedback at all**. Already present and
 worth building on: stack counts (`inventory.gd:235`), ten real crack textures
-(`block_break_overlay.gd`, `CRACK_COUNT = 10`), a configurable crosshair with a contrast
+(`src/godot_bindings/block_break_overlay.cpp`, `kCrackCount = 10`), a configurable crosshair with a contrast
 shader (`src/godot_bindings/crosshair.cpp`), the pixel-recolor hover/selection highlights, and the whole
 `UIShatter` effect.
 

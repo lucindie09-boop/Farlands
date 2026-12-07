@@ -2,10 +2,10 @@ extends SceneTree
 ## Screen Blur's dual-Kawase chain, as nodes and pixels.
 ##
 ## WINDOWED: the second half reads the rendered frame back, and the dummy renderer
-## of --headless has no frame to read. The overlay is the scene's scripted class
-## (`scripts/shader_overlay_keys.gd`), not the native one, because the chain is
-## built by the script the scene attaches; the registry and the native passes it
-## hangs off are still the real registry.
+## of --headless has no frame to read. The overlay is the scene's own class
+## (ShaderOverlay, native): it owns the N key and installs the chain that key
+## toggles, so this builds the same node the scene does. The registry and the
+## passes it hangs off are still the real registry.
 ##
 ## What it pins:
 ##   - the registry's blur pass is still one entry with one rect and one copy,
@@ -84,25 +84,20 @@ func _run() -> void:
 	ground.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_viewport.add_child(ground)
 
-	var script := load("res://scripts/shader_overlay_keys.gd")
-	if script == null:
-		print("PROBE FAIL: no scripts/shader_overlay_keys.gd")
-		_finish(1)
-		return
-	_overlay = script.new() as Control
+	_overlay = ShaderOverlay.new()
 	if _overlay == null:
-		print("PROBE FAIL: the script does not build a Control")
+		print("PROBE FAIL: the ShaderOverlay class is not registered")
 		_finish(1)
 		return
 	_viewport.add_child(_overlay)
 	await _step_wait(6)
 
-	# The registry's pass and the five the script adds, in draw order.
+	# The registry's pass and the five the chain adds, in draw order.
 	var order: Array = []
 	for child in _overlay.get_children():
 		if child is ColorRect and String(child.name) in CHAIN:
 			order.append(String(child.name))
-	_ok("chain: the five scripted passes and the registry's, in draw order",
+	_ok("chain: the five chain passes and the registry's, in draw order",
 		order == CHAIN, str(order))
 
 	var copies_ok := true

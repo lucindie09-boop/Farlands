@@ -1,8 +1,6 @@
 [gd_scene format=3 uid="uid://d0f2kff4camjn"]
 
-[ext_resource type="Script" uid="uid://dgq4fssxi3fg3" path="res://scripts/fps_counter.gd" id="2_uu6xs"]
 [ext_resource type="Sky" uid="uid://dphoxdyf7wmx0" path="res://assets/materials/sky.tres" id="3_sky"]
-[ext_resource type="Script" uid="uid://rqwoe0qfwptc" path="res://scripts/godrays_overlay.gd" id="4_godrays"]
 [ext_resource type="Script" uid="uid://c51n2p71pmdb8" path="res://scripts/inventory.gd" id="6_inventory"]
 [ext_resource type="Script" uid="uid://dpp1manu5wtsx" path="res://scripts/chat.gd" id="7_chat"]
 [ext_resource type="Script" uid="uid://g3lh0j0xb0jf" path="res://scripts/settings_menu.gd" id="8_settings"]
@@ -11,13 +9,10 @@
 [ext_resource type="Script" uid="uid://b3eee8l30k8qd" path="res://scripts/death_screen.gd" id="12_deathscreen"]
 [ext_resource type="Script" uid="uid://csimhtsb21lnr" path="res://scripts/crafting_table_menu.gd" id="13_tablemenu"]
 [ext_resource type="PackedScene" path="res://assets/models/player_model.tscn" id="14_playermodel"]
-[ext_resource type="Script" uid="uid://ceyf2rk1ue46s" path="res://scripts/block_break_overlay.gd" id="16_breakoverlay"]
 [ext_resource type="Script" uid="uid://c0wgpq0dxpukx" path="res://scripts/wand.gd" id="19_wand"]
 [ext_resource type="Script" uid="uid://crc4bnynbq6yk" path="res://scripts/airbar.gd" id="22_airbar"]
 [ext_resource type="Script" uid="uid://s02lq0mwsy4m" path="res://scripts/block_break_particles.gd" id="23_breakchips"]
-[ext_resource type="Script" uid="uid://bkh0fnhk5jxms" path="res://scripts/hurt_overlay.gd" id="24_hurtoverlay"]
 [ext_resource type="Script" uid="uid://bfal6306sghuy" path="res://scripts/debug_screen.gd" id="26_debugscreen"]
-[ext_resource type="Script" path="res://scripts/shader_overlay_keys.gd" id="27_overlaykeys"]
 
 [sub_resource type="Environment" id="Environment_uu6xs"]
 background_mode = 2
@@ -57,13 +52,12 @@ visible = false
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=386916972]
 
-[node name="GodRaysOverlay" type="ColorRect" parent="HUD" unique_id=439470144]
+[node name="GodRaysOverlay" type="GodRaysOverlay" parent="HUD" unique_id=439470144]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 color = Color(0, 0, 0, 0)
-script = ExtResource("4_godrays")
 
 [node name="DebugScreen" type="Control" parent="HUD" unique_id=1927509288]
 layout_mode = 3
@@ -75,11 +69,9 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("26_debugscreen")
 
-[node name="FPSCounter" type="Label" parent="HUD" unique_id=572272974]
+[node name="FPSCounter" type="FpsCounter" parent="HUD" unique_id=572272974]
 offset_right = 40.0
 offset_bottom = 23.0
-theme_override_font_sizes/font_size = 30
-script = ExtResource("2_uu6xs")
 
 [node name="Hotbar" type="Hotbar" parent="HUD" unique_id=175168676]
 layout_mode = 3
@@ -148,7 +140,6 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-script = ExtResource("27_overlaykeys")
 
 [node name="SettingsMenu" type="Control" parent="HUD" unique_id=135246791]
 layout_mode = 3
@@ -176,13 +167,12 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("10_compass")
 
-[node name="HurtOverlay" type="ColorRect" parent="HUD" unique_id=1570586959]
+[node name="HurtOverlay" type="HurtOverlay" parent="HUD" unique_id=1570586959]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 color = Color(0, 0, 0, 0)
-script = ExtResource("24_hurtoverlay")
 
 [node name="DeathScreen" type="Control" parent="HUD" unique_id=1526793449]
 layout_mode = 3
@@ -195,8 +185,7 @@ script = ExtResource("12_deathscreen")
 
 [node name="BlockOutline" type="BlockOutline" parent="." unique_id=135246793]
 
-[node name="BlockBreakOverlay" type="Node3D" parent="." unique_id=135246794]
-script = ExtResource("16_breakoverlay")
+[node name="BlockBreakOverlay" type="BlockBreakOverlay" parent="." unique_id=135246794]
 
 [node name="BlockBreakParticles" type="Node3D" parent="." unique_id=1873902061]
 script = ExtResource("23_breakchips")

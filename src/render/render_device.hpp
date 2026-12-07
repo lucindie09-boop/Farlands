@@ -25,10 +25,17 @@
 //     two commits, not the first. Stage one routes the existing calls through the
 //     device with threading untouched, so a regression is attributable to the
 //     indirection alone; stage two moves the creates, uploads, binds and frees to
-//     the frame thread. Today three upload files call
-//     mesh_add_surface_from_arrays and mesh_surface_set_material from inside
-//     thread_pool->fire_and_forget with their own `worker_rs`, so an adapter that
-//     took the frame-thread rule at face value would deadlock or race today.
+//     the frame thread. Measured, not assumed: of the 82 calls behind this seam,
+//     78 are already made on the frame thread ("mesh_manager_upload.cpp" has no
+//     worker at all and carries its own comment about not stalling the frame,
+//     "lod_grid_upload.cpp" uses plain `rs`, and the rest are the same shape).
+//     ONE file is the exception: "mesh_manager_region_upload.cpp" runs its
+//     merged-LOD region upload inside thread_pool->fire_and_forget with a
+//     `worker_rs`, and makes 4 of the 82 (two add_surface, two set_material).
+//     So stage two is a small change in one place, and that one place -- region
+//     meshes, which are larger than chunk meshes -- is where the measurement
+//     belongs. An earlier draft of this comment claimed three upload files were
+//     on workers and that was wrong.
 //  3. A surface is raw bytes plus a layout, never Godot's Array. The chunk
 //     surface is already 24 bytes per vertex in four attributes, and the mesher's
 //     own CPU vertex carries fixed-point positions; a backend should be told the
@@ -203,23 +210,27 @@ inline SurfaceView make_chunk_surface(VertexStream (&streams)[kChunkStreamCount]
 // Threading rule, in two stages, because the two are not the same risk.
 //
 // Stage one -- the behaviour-neutral commit -- lets any thread call the
-// interface and leaves the engine's own behaviour alone: the three upload files
-// keep calling from inside thread_pool->fire_and_forget, exactly as they do now,
-// and the adapter forwards each call to the server where it is made. The only
-// change is the indirection, so a regression belongs to the indirection.
+// interface and leaves the engine's own behaviour alone: region upload keeps
+// calling from inside thread_pool->fire_and_forget, exactly as it does now, and
+// the adapter forwards each call to the server where it is made. The only change
+// is the indirection, so a regression belongs to the indirection.
 //
 // Stage two moves creates, uploads, binds and frees onto the frame thread, which
 // is the shape a Vulkan backend wants: one submit point, flush() below, and no
-// server call from a worker. The cost is NOT "a frame of latency" -- that is the
-// smaller half. The larger one is that add_surface then lands in the frame
-// thread's per-frame budget, so while the world streams, upload throughput is
-// capped by whatever that budget is, where today the workers absorb it in
-// parallel. That commit is measured against the benchmark and the frame-slice
-// table before it is kept, and a backend that would rather keep the old shape
-// can put its own submit thread behind flush().
+// server call from a worker. It is a small change -- region upload's four calls
+// are the only ones not already on the frame thread -- but it is the one that
+// touches where the streaming cost is, because a region surface is larger than a
+// chunk surface and today a worker pays for it. If it lands in the frame
+// thread's budget instead, the cost is NOT "a frame of latency": it is that the
+// add_surface work competes for that budget, and while the world streams, upload
+// throughput is capped by whatever that budget is. That commit is measured
+// against the benchmark and the frame-slice table with a large region before it
+// is kept, and a backend that would rather keep the old shape can put its own
+// submit thread behind flush().
 //
 // Handles are freed by whoever created them; in this tree that is the mesh
-// manager, through release_mesh_resources.
+// manager, through release_mesh_resources. All of those frees are on the frame
+// thread today, except the ones region upload does for its own temporary mesh.
 class RenderDevice {
 public:
     virtual ~RenderDevice() = default;

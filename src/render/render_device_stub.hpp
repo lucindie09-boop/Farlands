@@ -88,12 +88,19 @@ public:
         return drawable.is_valid() && drawable.index < drawable_generations_.size() &&
                drawable_generations_[drawable.index] == drawable.generation;
     }
+    // Leaks. Every test that drives a device should end with these two at zero,
+    // because the interface frees explicitly and nothing else will notice a
+    // forgotten handle: there is no owning wrapper to free it on the way out.
+    uint32_t live_meshes() const { return live_meshes_; }
+    uint32_t live_drawables() const { return live_drawables_; }
+    bool no_live_handles() const { return live_meshes_ == 0 && live_drawables_ == 0; }
 
     // -- RenderDevice -----------------------------------------------------
     MeshHandle create_mesh() override {
         const uint32_t slot = acquire(mesh_generations_, mesh_free_);
         surface_counts_.resize(mesh_generations_.size(), 0);
         const MeshHandle handle{slot, mesh_generations_[slot]};
+        ++live_meshes_;
         push(StubOp::kCreateMesh).mesh = handle;
         return handle;
     }
@@ -101,6 +108,7 @@ public:
     DrawableHandle create_drawable() override {
         const uint32_t slot = acquire(drawable_generations_, drawable_free_);
         const DrawableHandle handle{slot, drawable_generations_[slot]};
+        ++live_drawables_;
         push(StubOp::kCreateDrawable).drawable = handle;
         return handle;
     }
@@ -112,6 +120,7 @@ public:
         ++mesh_generations_[mesh.index];
         mesh_free_.push_back(mesh.index);
         surface_counts_[mesh.index] = 0;
+        --live_meshes_;
     }
 
     void destroy_drawable(DrawableHandle drawable) override {
@@ -120,15 +129,17 @@ public:
         if (!drawable_alive(drawable)) return;
         ++drawable_generations_[drawable.index];
         drawable_free_.push_back(drawable.index);
+        --live_drawables_;
     }
 
     uint32_t add_surface(MeshHandle mesh, const SurfaceView& surface) override {
         StubCall& call = push(StubOp::kAddSurface);
         call.mesh = mesh;
-        call.vertex_count = surface.vertex_count;
-        call.vertex_stride = surface.vertex_stride;
+        const bool has_stream = surface.streams != nullptr && surface.stream_count > 0;
+        call.vertex_count = has_stream ? surface.streams[0].count : 0;
+        call.vertex_stride = has_stream ? surface.streams[0].stride : 0;
         call.index_count = surface.index_count;
-        call.attribute_count = surface.attribute_count;
+        call.attribute_count = surface.stream_count;
         if (!mesh_alive(mesh)) return UINT32_MAX;
         return surface_counts_[mesh.index]++;
     }
@@ -222,6 +233,10 @@ private:
     std::vector<uint32_t> surface_counts_{0};
     std::vector<uint32_t> drawable_generations_{0};
     std::vector<uint32_t> drawable_free_;
+    // Live handle counts, so a test can prove nothing was forgotten. Explicit
+    // free means nothing else would notice: there is no owner to run a destructor.
+    uint32_t live_meshes_ = 0;
+    uint32_t live_drawables_ = 0;
     FrameTiming timing_;
     DeviceInfo info_;
 };

@@ -21,11 +21,14 @@
 //     and compared against what the GPU holds; an owning RAII type would free on
 //     a copy, which is the bug this tree already fixed once by making
 //     release_mesh_resources take an explicit free function.
-//  2. Workers build CPU bytes and nothing else. Today three upload files call
+//  2. Workers build CPU bytes and nothing else -- but that move is the SECOND of
+//     two commits, not the first. Stage one routes the existing calls through the
+//     device with threading untouched, so a regression is attributable to the
+//     indirection alone; stage two moves the creates, uploads, binds and frees to
+//     the frame thread. Today three upload files call
 //     mesh_add_surface_from_arrays and mesh_surface_set_material from inside
-//     thread_pool->fire_and_forget with their own `worker_rs`; a Vulkan backend
-//     wants one submit thread, so the shape chosen here is "workers pack, the
-//     frame thread creates, uploads, binds and frees".
+//     thread_pool->fire_and_forget with their own `worker_rs`, so an adapter that
+//     took the frame-thread rule at face value would deadlock or race today.
 //  3. A surface is raw bytes plus a layout, never Godot's Array. The chunk
 //     surface is already 24 bytes per vertex in four attributes, and the mesher's
 //     own CPU vertex carries fixed-point positions; a backend should be told the
@@ -103,14 +106,18 @@ struct Bounds {
 // ---------------------------------------------------------------------------
 // Surface format
 // ---------------------------------------------------------------------------
-// A surface arrives as bytes the caller owns for the duration of the call. The
-// backend copies what it needs before returning; nothing keeps the pointer.
+// A surface arrives as streams of bytes the caller owns for the duration of the
+// call. The backend copies what it needs before returning; nothing keeps a
+// pointer.
 //
-// The chunk surface is 24 bytes per vertex, and has to stay 24: the vertex
-// compression work took it there (-40% VRAM) and the mesher's own Vertex struct
-// is built on it. What reaches the GPU today is four separate engine arrays whose
-// sizes sum to the same 24 bytes; interleaved is the natural form for a backend
-// and the adapter is a strided copy.
+// SEPARATE STREAMS, not one interleaved buffer, and that is measured rather than
+// preferred. The mesher already fills four separate arrays -- positions (12 B),
+// light (4 B), material (4 B) and uv (4 B), 24 bytes per vertex in total -- and
+// Godot's add_surface_from_arrays takes exactly that shape. An interleaved view
+// would make the adapter re-pack every vertex of every uploaded surface, a copy
+// on the very path whose throughput this seam exists to bound. Vulkan binds
+// several vertex buffers per draw, so nothing is given up by keeping them apart,
+// and a backend that wants one buffer can merge them where it already copies.
 enum class AttributeFormat : uint8_t {
     kFloat32x3,  // position
     kFloat32x2,
@@ -126,8 +133,13 @@ enum class AttributeUsage : uint8_t {
     kColor,
 };
 
-struct VertexAttribute {
-    uint32_t offset = 0;
+// One attribute's own array. `stride` is the distance between elements in THAT
+// array -- its element size today -- and is kept separate from the others so a
+// backend that pads one stream is expressible without redescribing the rest.
+struct VertexStream {
+    const void* data = nullptr;
+    uint32_t count = 0;   // elements, one per vertex
+    uint32_t stride = 0;  // bytes between elements
     AttributeFormat format = AttributeFormat::kFloat32x3;
     AttributeUsage usage = AttributeUsage::kPosition;
 };
@@ -137,42 +149,77 @@ enum class IndexFormat : uint8_t { kUint16, kUint32 };
 // One surface to add to a mesh. `index_bytes` may be null for a non-indexed
 // surface (nothing in this tree builds one, but the type has to allow it).
 struct SurfaceView {
-    const void* vertex_bytes = nullptr;
-    uint32_t vertex_count = 0;
-    uint32_t vertex_stride = 0;
-    const VertexAttribute* attributes = nullptr;
-    uint32_t attribute_count = 0;
+    const VertexStream* streams = nullptr;
+    uint32_t stream_count = 0;
     const void* index_bytes = nullptr;
     uint32_t index_count = 0;
     IndexFormat index_format = IndexFormat::kUint32;
 };
 
 // What the chunk mesher emits, written down once so the adapter and the stub
-// cannot disagree about it. The four attributes are the four engine arrays the
-// upload builds today (ARRAY_VERTEX, CUSTOM0, CUSTOM1, CUSTOM2) in one stride.
-inline constexpr uint32_t kChunkVertexStride = 24;
-inline constexpr VertexAttribute kChunkSurfaceAttributes[] = {
-    {0, AttributeFormat::kFloat32x3, AttributeUsage::kPosition},
-    {12, AttributeFormat::kUnorm8x4, AttributeUsage::kLight},
-    {16, AttributeFormat::kUnorm8x4, AttributeUsage::kMaterial},
-    {20, AttributeFormat::kHalf2, AttributeUsage::kUv},
-};
-inline constexpr uint32_t kChunkSurfaceAttributeCount =
-    sizeof(kChunkSurfaceAttributes) / sizeof(kChunkSurfaceAttributes[0]);
+// cannot disagree about it. Four streams totalling 24 bytes per vertex -- the
+// same 24 the vertex compression work bought (-40% VRAM) -- which is why the
+// device test asserts the sum instead of trusting the folklore.
+inline constexpr uint32_t kChunkVertexBytes = 24;
+inline constexpr uint32_t kChunkStreamCount = 4;
+// Element size per stream, in the order the mesher fills them: position, light,
+// material, uv.
+inline constexpr uint32_t kChunkStreamStrides[kChunkStreamCount] = {12, 4, 4, 4};
+inline constexpr AttributeFormat kChunkStreamFormats[kChunkStreamCount] = {
+    AttributeFormat::kFloat32x3, AttributeFormat::kUnorm8x4,
+    AttributeFormat::kUnorm8x4, AttributeFormat::kHalf2};
+inline constexpr AttributeUsage kChunkStreamUsages[kChunkStreamCount] = {
+    AttributeUsage::kPosition, AttributeUsage::kLight, AttributeUsage::kMaterial,
+    AttributeUsage::kUv};
+
+// Describes the chunk's four streams and its indices in one call, so the adapter
+// and anything else that builds a surface do not each restate the layout. The
+// caller keeps every buffer alive for the call; this only points at them.
+inline SurfaceView make_chunk_surface(VertexStream (&streams)[kChunkStreamCount],
+                                      const void* positions, const void* light,
+                                      const void* material, const void* uv,
+                                      uint32_t vertex_count, const void* indices,
+                                      uint32_t index_count, IndexFormat index_format) {
+    const void* data[kChunkStreamCount] = {positions, light, material, uv};
+    for (uint32_t i = 0; i < kChunkStreamCount; ++i) {
+        streams[i].data = data[i];
+        streams[i].count = vertex_count;
+        streams[i].stride = kChunkStreamStrides[i];
+        streams[i].format = kChunkStreamFormats[i];
+        streams[i].usage = kChunkStreamUsages[i];
+    }
+    SurfaceView view{};
+    view.streams = streams;
+    view.stream_count = kChunkStreamCount;
+    view.index_bytes = indices;
+    view.index_count = index_count;
+    view.index_format = index_format;
+    return view;
+}
 
 // ---------------------------------------------------------------------------
 // The draw interface
 // ---------------------------------------------------------------------------
-// Threading rule, and it is a rule rather than a note: every method below is
-// called on the frame thread. The three upload files that call the engine from
-// workers are the exception this header is built to remove -- they already build
-// their bytes on the worker, and only the surface call goes to the server from
-// there. Moving that call to the frame thread costs one frame of latency on an
-// upload and buys a single submit point, which is the shape a Vulkan backend
-// needs and the reason to choose it before one exists.
+// Threading rule, in two stages, because the two are not the same risk.
+//
+// Stage one -- the behaviour-neutral commit -- lets any thread call the
+// interface and leaves the engine's own behaviour alone: the three upload files
+// keep calling from inside thread_pool->fire_and_forget, exactly as they do now,
+// and the adapter forwards each call to the server where it is made. The only
+// change is the indirection, so a regression belongs to the indirection.
+//
+// Stage two moves creates, uploads, binds and frees onto the frame thread, which
+// is the shape a Vulkan backend wants: one submit point, flush() below, and no
+// server call from a worker. The cost is NOT "a frame of latency" -- that is the
+// smaller half. The larger one is that add_surface then lands in the frame
+// thread's per-frame budget, so while the world streams, upload throughput is
+// capped by whatever that budget is, where today the workers absorb it in
+// parallel. That commit is measured against the benchmark and the frame-slice
+// table before it is kept, and a backend that would rather keep the old shape
+// can put its own submit thread behind flush().
 //
 // Handles are freed by whoever created them; in this tree that is the mesh
-// manager, on the frame thread, through release_mesh_resources.
+// manager, through release_mesh_resources.
 class RenderDevice {
 public:
     virtual ~RenderDevice() = default;
@@ -180,10 +227,12 @@ public:
     // -- lifetime ---------------------------------------------------------
     virtual MeshHandle create_mesh() = 0;
     virtual DrawableHandle create_drawable() = 0;
-    // Frees immediately on the frame thread. Destroying a mesh a drawable still
-    // refers to is the caller's error; the Godot backend tolerates it (the
-    // instance keeps a dangling base until it is rebound) and a stricter backend
-    // may not, so callers rebind before destroying.
+    // Frees immediately, on whichever thread calls it: in stage one that is still
+    // a worker for some call sites, and the frame-thread-only rule is what stage
+    // two makes true. Destroying a mesh a drawable still refers to is the
+    // caller's error; the Godot adapter tolerates it (the instance keeps a
+    // dangling base until it is rebound) and a stricter backend may not, so
+    // callers rebind before destroying.
     virtual void destroy_mesh(MeshHandle mesh) = 0;
     virtual void destroy_drawable(DrawableHandle drawable) = 0;
 
@@ -203,6 +252,10 @@ public:
     // -- drawable ---------------------------------------------------------
     virtual void set_drawable_mesh(DrawableHandle drawable, MeshHandle mesh) = 0;
     virtual void set_drawable_visible(DrawableHandle drawable, bool visible) = 0;
+    // Deliberately one drawable at a time, and deliberately with no view/camera in
+    // this interface: nothing culls through the seam yet, and a batch visibility
+    // call plus a view object are what occlusion culling needs. They are added
+    // when that work starts, rather than maintained unused until then.
     // Column-major 4x4, so a backend takes it without a transpose and the
     // adapter does one copy out of the engine's Transform3D.
     virtual void set_drawable_transform(DrawableHandle drawable, const float transform[16]) = 0;

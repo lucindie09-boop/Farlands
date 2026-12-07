@@ -19,10 +19,10 @@
 // (one texel becomes one unit, so the pixel art keeps its hard edges) and measure the
 // margins in those texels. The caps then hold their size and only the middle stretches.
 //
-// Every method is static and bound as a static method, because the script's callers are
-// still GDScript (`tooltips.gd`, `liquid_texture_lab.gd`) and call it as
-// `UIArt.button(scale)`. The one native caller is `wand.cpp`, which loads the script by path
-// and gets a Script back.
+// Every method is static and bound as a static method: the native callers use them
+// directly (`tooltips.cpp`, `wand_menu.cpp`, the liquid lab's panel and control styling),
+// and `scripts/liquid_texture_lab.gd`, the one GDScript caller left, calls the same statics
+// as `UIArt.panel(...)`.
 class UIArt : public godot::Object {
     // NOLINTBEGIN(bugprone-unhandled-self-assignment) — GDCLASS macro generates one
     GDCLASS(UIArt, godot::Object)

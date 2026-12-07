@@ -9,10 +9,6 @@ namespace VoxelEngine::liquid_lab {
 
 inline constexpr const char* kSaveDir = "user://liquids";
 inline constexpr const char* kFontPath = "res://assets/fonts/munro.ttf";
-// UIArt stays GDScript: its 9-slice art is shared with the makers and the settings
-// menu, and a second copy of the slicing is what would drift. Called through the
-// Script resource, exactly as the script's `preload` did.
-inline constexpr const char* kUiArtPath = "res://scripts/ui_art.gd";
 inline constexpr const char* kSettingsMenuPath = "/root/Main/HUD/SettingsMenu";
 inline constexpr const char* kPlayerPath = "/root/Main/Player";
 inline constexpr const char* kChunkManagerPath = "/root/Main/ChunkManager";

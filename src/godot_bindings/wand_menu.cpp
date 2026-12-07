@@ -6,6 +6,8 @@
 // the panel it sits in cannot disagree about a size.
 
 #include "godot_bindings/wand_internal.hpp"
+
+#include "godot_bindings/ui_art.hpp"
 #include "godot_bindings/wand.hpp"
 
 #include <godot_cpp/classes/center_container.hpp>
@@ -382,16 +384,11 @@ Button* Wand::make_button_px(const String& text, const Vector2& size_px) {
     // The tabs are narrower than the art's own 200 units (kMenuTabW is 130), so the box
     // is 9-sliced: the bevel keeps its 4 units and the flat middle takes the loss,
     // instead of the whole frame squeezing to two thirds of its size.
-    Ref<StyleBoxTexture> normal;
-    Ref<StyleBoxTexture> hover;
-    Ref<StyleBoxTexture> pressed;
-    if (ui_art_.is_valid()) {
-        normal = ui_art_->call("nine_slice", button_tex_, kButtonCap, menu_m_);
-        hover = ui_art_->call("nine_slice", button_tex_, kButtonCap, menu_m_,
-                              button_hover_tint());
-        pressed = ui_art_->call("nine_slice", button_tex_, kButtonCap, menu_m_,
-                                tab_press_tint());
-    }
+    const Ref<StyleBoxTexture> normal = UIArt::nine_slice(button_tex_, kButtonCap, menu_m_);
+    const Ref<StyleBoxTexture> hover =
+        UIArt::nine_slice(button_tex_, kButtonCap, menu_m_, button_hover_tint());
+    const Ref<StyleBoxTexture> pressed =
+        UIArt::nine_slice(button_tex_, kButtonCap, menu_m_, tab_press_tint());
     btn->add_theme_stylebox_override("normal", normal);
     btn->add_theme_stylebox_override("hover", hover);
     btn->add_theme_stylebox_override("pressed", pressed);

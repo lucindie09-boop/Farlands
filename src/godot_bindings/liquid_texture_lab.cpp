@@ -152,12 +152,10 @@ void LiquidTextureLab::_bind_methods() {
 
 void LiquidTextureLab::_ready() {
     set_process_mode(Node::PROCESS_MODE_ALWAYS);
-    // `load` hands back a Resource; a Ref<Resource> does not convert down to Ref<Font> or
-    // Ref<Script>, so the cast is explicit (the same route hotbar.cpp takes for its art).
+    // `load` hands back a Resource; a Ref<Resource> does not convert down to Ref<Font>,
+    // so the cast is explicit (the same route hotbar.cpp takes for its art).
     font_ = Ref<Font>(
         Object::cast_to<Font>(ResourceLoader::get_singleton()->load(lab::kFontPath).ptr()));
-    ui_art_ = Ref<Script>(
-        Object::cast_to<Script>(ResourceLoader::get_singleton()->load(lab::kUiArtPath).ptr()));
     ensure_settings();
 }
 

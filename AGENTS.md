@@ -683,8 +683,12 @@ Full notes: [docs/testing.md](docs/testing.md).
   (`src/godot_bindings/ui_shatter.cpp`, `src/godot_bindings/ui_icon_throw.cpp`) the two GDScript RefCounted helpers became, handed
   the same pixels, rects and CanvasItem: the hotbar, the healthbar and the crafting grid all
   burst through the native class now, so the two GDScript files
-  are gone and `scripts/` is 549 lines shorter. The split is `hotbar.cpp` (bindings, frame body,
-  redraw gate, input, drop), `hotbar_draw.cpp` (drawing) and `hotbar_internal.hpp` (shared
+  are gone. The interface's 9-slice art (`UIArt`) followed the same route in the round after:
+  the tooltips, the wand menu's tabs and the liquid lab's panel and controls call the native
+  statics, and the script is gone too — which also un-parsed the liquid lab's own script, whose
+  `const UIArt := preload(<the script>)` had come to shadow the native class, so the Tools page's
+  Liquid Lab button did nothing at all. The split is `hotbar.cpp` (bindings, frame
+  body, redraw gate, input, drop), `hotbar_draw.cpp` (drawing) and `hotbar_internal.hpp` (shared
   geometry/clock constants).
 - **Mob lights native**: the 344-line torch gather script (now deleted) walked
   the carrier list, tested a nine-block sphere against the camera frustum and handed the nearest

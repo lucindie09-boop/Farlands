@@ -244,7 +244,6 @@ private:
     // The panel.
     godot::CanvasLayer* layer_ = nullptr;
     godot::Ref<godot::Font> font_;
-    godot::Ref<godot::Script> ui_art_;
     godot::Label* status_ = nullptr;
     godot::LineEdit* name_edit_ = nullptr;
     godot::OptionButton* load_pick_ = nullptr;

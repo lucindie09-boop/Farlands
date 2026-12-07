@@ -49,9 +49,9 @@ LodGrid::~LodGrid() {
     RenderingServer* rs = RenderingServer::get_singleton();
     if (rs) {
         for (Bucket& bucket : buckets) {
-            if (bucket.instance_rid.is_valid()) {
+            if (bucket.instance_rid().is_valid()) {
                 rs->free_rid(bucket.instance_rid);
-                bucket.instance_rid = RID();
+                bucket.set_instance_rid(RID());
             }
         }
     }
@@ -214,11 +214,11 @@ void LodGrid::free_all_tiles() {
     // setting that turned it off.
     RenderingServer* rs = RenderingServer::get_singleton();
     for (Bucket& bucket : buckets) {
-        if (bucket.instance_rid.is_valid()) {
-            rs->instance_set_visible(bucket.instance_rid, false);
+        if (bucket.instance_rid().is_valid()) {
+            rs->instance_set_visible(bucket.instance_rid(), false);
         }
         bucket.mesh = Ref<ArrayMesh>();
-        bucket.mesh_rid = RID();
+        bucket.set_mesh_rid(RID());
         bucket.dirty = false;
         bucket.tiles = 0;
         bucket.quads = 0;

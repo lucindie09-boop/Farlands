@@ -27,48 +27,48 @@ void MeshManager::hide_chunk_instance(ChunkRenderData* render_data) {
         return;
     }
     render_data->instance_visible = false;
-    if (!render_data->instance_rid.is_valid()) {
+    if (!render_data->instance_rid().is_valid()) {
         return;
     }
-    RenderingServer::get_singleton()->instance_set_visible(render_data->instance_rid, false);
+    RenderingServer::get_singleton()->instance_set_visible(render_data->instance_rid(), false);
 }
 
 void MeshManager::show_chunk_instance(ChunkRenderData* render_data, int32_t cx, int32_t cy, int32_t cz) {
-    if (!render_data || !render_data->mesh_rid.is_valid()) {
+    if (!render_data || !render_data->mesh_rid().is_valid()) {
         return;
     }
 
     RenderingServer* rs = RenderingServer::get_singleton();
-    if (!render_data->instance_rid.is_valid()) {
-        render_data->instance_rid = rs->instance_create();
-        rs->instance_set_base(render_data->instance_rid, render_data->mesh_rid);
+    if (!render_data->instance_rid().is_valid()) {
+        render_data->set_instance_rid(rs->instance_create());
+        rs->instance_set_base(render_data->instance_rid(), render_data->mesh_rid);
         rs->instance_geometry_set_cast_shadows_setting(
-            render_data->instance_rid,
+            render_data->instance_rid(),
             RenderingServer::SHADOW_CASTING_SETTING_OFF);
         const Vector3 origin(cx * CHUNK_WIDTH, cy * CHUNK_HEIGHT, cz * CHUNK_DEPTH);
         // The chunk's own box, grown by whichever of the world effects is on: a
         // new instance has to be right the moment it appears, or a chunk
         // uploaded while the player stands still would be culled against where
         // it no longer is until they happen to move a block.
-        cull_apply(render_data->instance_rid, render_data->cull_growth,
+        cull_apply(render_data->instance_rid(), render_data->cull_growth,
                    AABB(Vector3(0, 0, 0), Vector3(CHUNK_WIDTH, CHUNK_HEIGHT, CHUNK_DEPTH)),
                    origin);
         Transform3D transform;
         transform.origin = origin;
-        rs->instance_set_transform(render_data->instance_rid, transform);
+        rs->instance_set_transform(render_data->instance_rid(), transform);
         if (owner) {
             Node3D* owner3d = Object::cast_to<Node3D>(owner);
             if (owner3d) {
                 Ref<World3D> world = owner3d->get_world_3d();
                 if (world.is_valid()) {
-                    rs->instance_set_scenario(render_data->instance_rid, world->get_scenario());
+                    rs->instance_set_scenario(render_data->instance_rid(), world->get_scenario());
                 }
             }
         }
     } else {
-        rs->instance_set_base(render_data->instance_rid, render_data->mesh_rid);
+        rs->instance_set_base(render_data->instance_rid(), render_data->mesh_rid);
     }
-    rs->instance_set_visible(render_data->instance_rid, true);
+    rs->instance_set_visible(render_data->instance_rid(), true);
     render_data->instance_visible = true;
 }
 
@@ -396,7 +396,7 @@ void MeshManager::cull_apply(const RID& instance, Vector2& remembered, const AAB
 }
 
 void MeshManager::refresh_world_cull_region(FarRegionRenderData& region, uint64_t region_key) {
-    if (!region.instance_rid.is_valid()) return;
+    if (!region.instance_rid().is_valid()) return;
     int32_t rx, ry, rz;
     ChunkMap::decode_chunk_key(region_key, rx, ry, rz);
     const Vector3 origin(
@@ -411,7 +411,7 @@ void MeshManager::refresh_world_cull_region(FarRegionRenderData& region, uint64_
     if (world_cull_growth_unchanged(region.cull_growth, growth, kCullEpsilon)) {
         return;
     }
-    RenderingServer::get_singleton()->instance_set_custom_aabb(region.instance_rid, grown);
+    RenderingServer::get_singleton()->instance_set_custom_aabb(region.instance_rid(), grown);
     region.cull_growth = growth;
 }
 
@@ -441,7 +441,7 @@ void MeshManager::update_world_cull(const Vector3& camera_position) {
     cull_on = active;
 
     chunk_map->for_each([&](uint64_t key, const std::unique_ptr<ChunkRenderData>& render_data) {
-        if (!render_data || !render_data->instance_rid.is_valid()) return;
+        if (!render_data || !render_data->instance_rid().is_valid()) return;
         int32_t cx, cy, cz;
         ChunkMap::decode_chunk_key(key, cx, cy, cz);
         const Vector3 origin(cx * CHUNK_WIDTH, cy * CHUNK_HEIGHT, cz * CHUNK_DEPTH);
@@ -460,12 +460,12 @@ void MeshManager::update_world_cull(const Vector3& camera_position) {
         if (world_cull_growth_unchanged(render_data->cull_growth, growth, kCullEpsilon)) {
             return;
         }
-        rs->instance_set_custom_aabb(render_data->instance_rid, grown);
+        rs->instance_set_custom_aabb(render_data->instance_rid(), grown);
         render_data->cull_growth = growth;
     });
 
     for (auto& [region_key, region] : far_regions) {
-        if (region.instance_rid.is_valid()) {
+        if (region.instance_rid().is_valid()) {
             refresh_world_cull_region(region, region_key);
         }
     }

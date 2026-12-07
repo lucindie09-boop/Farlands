@@ -59,7 +59,7 @@ using namespace VoxelEngine;
 void ChunkManager::set_chunk_scenario(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z) {
     ChunkRenderData* render_data = controller->get_chunk_world().get_chunk_render_data(chunk_x, chunk_y, chunk_z);
     if (!render_data) return;
-    if (!render_data->instance_rid.is_valid()) return;
+    if (!render_data->instance_rid().is_valid()) return;
 
     RenderingServer* rs = RenderingServer::get_singleton();
     Node3D* owner3d = Object::cast_to<Node3D>(this);
@@ -71,8 +71,8 @@ void ChunkManager::set_chunk_scenario(int32_t chunk_x, int32_t chunk_y, int32_t 
         return;
     }
     RID scenario = world->get_scenario();
-    rs->instance_set_scenario(render_data->instance_rid, scenario);
-    rs->instance_set_visible(render_data->instance_rid, true);
+    rs->instance_set_scenario(render_data->instance_rid(), scenario);
+    rs->instance_set_visible(render_data->instance_rid(), true);
 }
 
 void ChunkManager::clear_editor_chunks() {

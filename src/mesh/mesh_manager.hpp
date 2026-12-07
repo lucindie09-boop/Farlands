@@ -251,8 +251,8 @@ private:
     };
 
     struct FarRegionRenderData {
-        godot::RID mesh_rid;
-        godot::RID instance_rid;
+        godot::RID mesh_rid_;
+        godot::RID instance_rid_;
         // As on ChunkRenderData: how far the compensation has grown this
         // region's cull box, so an unchanged margin costs no RenderingServer
         // call. Negative = never touched.
@@ -289,14 +289,22 @@ private:
         int32_t pending_uploads = 0;
         std::chrono::steady_clock::time_point last_dirty_at{};
         int32_t region_size_xz = 4; // 4 for mid LOD, 8 for far LOD
-    };
+    
+        // Only reader: swapping what is stored is a change to these lines.
+        [[nodiscard]] godot::RID mesh_rid() const { return mesh_rid_; }
+        void set_mesh_rid(godot::RID rid) { mesh_rid_ = rid; }
+
+        // Only reader: swapping what is stored is a change to these lines.
+        [[nodiscard]] godot::RID instance_rid() const { return instance_rid_; }
+        void set_instance_rid(godot::RID rid) { instance_rid_ = rid; }
+};
 
     struct CompletedRegionUpload {
         uint64_t region_key = 0;
         uint64_t epoch = 0;
         uint64_t revision = 0;
         uint64_t content_hash = 0;
-        godot::RID mesh_rid;
+        godot::RID mesh_rid_;
         std::vector<uint64_t> member_chunk_keys;
         std::vector<uint64_t> previous_members;
         // False when the worker could not touch the RenderingServer (shutdown).
@@ -305,7 +313,11 @@ private:
         // Frames spent waiting for the server to apply the worker's surface
         // command. Publishing before that is the loading flash.
         int32_t publish_retries = 0;
-    };
+    
+        // Only reader: swapping what is stored is a change to these lines.
+        [[nodiscard]] godot::RID mesh_rid() const { return mesh_rid_; }
+        void set_mesh_rid(godot::RID rid) { mesh_rid_ = rid; }
+};
 
     struct RegionUploadChannel {
         std::mutex mutex;

@@ -114,7 +114,7 @@ bool MeshManager::queue_far_region_upload(FarRegionRenderData& region, Completed
             done.epoch = epoch;
             done.revision = revision;
             done.content_hash = content_hash;
-            done.mesh_rid = upload_mesh_rid;
+            done.set_mesh_rid(upload_mesh_rid);
             done.member_chunk_keys = std::move(members);
             done.previous_members = std::move(previous);
             done.surfaces_added = surfaces_added;
@@ -162,20 +162,20 @@ void MeshManager::process_completed_region_uploads(uint64_t epoch, int32_t max_u
 
         auto it = far_regions.find(done.region_key);
         if (it == far_regions.end()) {
-            if (rs != nullptr && done.mesh_rid.is_valid()) {
+            if (rs != nullptr && done.mesh_rid().is_valid()) {
                 rs->free_rid(done.mesh_rid);
             }
             continue;
         }
 
         FarRegionRenderData& region = it->second;
-        const bool usable = done.surfaces_added && done.mesh_rid.is_valid() && done.epoch == epoch &&
+        const bool usable = done.surfaces_added && done.mesh_rid().is_valid() && done.epoch == epoch &&
                             done.revision == region.revision;
         if (!usable) {
             if (region.pending_uploads > 0) {
                 --region.pending_uploads;
             }
-            if (done.mesh_rid.is_valid()) {
+            if (done.mesh_rid().is_valid()) {
                 rs->free_rid(done.mesh_rid);
             }
             continue;
@@ -206,13 +206,13 @@ void MeshManager::process_completed_region_uploads(uint64_t epoch, int32_t max_u
 
         // Swap only now: the old mesh keeps the region drawn until this point,
         // so there is never a frame where the instance points at an empty RID.
-        const RID old_mesh = region.mesh_rid;
-        region.mesh_rid = done.mesh_rid;
+        const RID old_mesh = region.mesh_rid();
+        region.set_mesh_rid(done.mesh_rid());
         region.uploaded_content_hash = done.content_hash;
         region.active_chunk_keys = std::move(done.member_chunk_keys);
         ensure_far_region_instance(region, done.region_key, true);
-        if (region.instance_rid.is_valid()) {
-            rs->instance_set_base(region.instance_rid, region.mesh_rid);
+        if (region.instance_rid().is_valid()) {
+            rs->instance_set_base(region.instance_rid(), region.mesh_rid);
         }
         if (old_mesh.is_valid() && old_mesh != region.mesh_rid) {
             rs->free_rid(old_mesh);
@@ -241,7 +241,7 @@ void MeshManager::discard_region_upload_completions() {
     RenderingServer* rs = RenderingServer::get_singleton();
     CompletedRegionUpload done;
     while (pop_completed_region_upload(done)) {
-        if (rs != nullptr && done.mesh_rid.is_valid()) {
+        if (rs != nullptr && done.mesh_rid().is_valid()) {
             rs->free_rid(done.mesh_rid);
         }
     }

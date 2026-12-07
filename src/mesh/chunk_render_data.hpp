@@ -24,8 +24,8 @@ struct CachedFarChunkMesh {
 
 struct ChunkRenderData {
     std::unique_ptr<ChunkData> data;
-    godot::RID mesh_rid;
-    godot::RID instance_rid;
+    godot::RID mesh_rid_;
+    godot::RID instance_rid_;
     bool is_mesh_dirty = true;
     std::atomic<int> pending_mesh_builds{0};
     std::atomic<int> pending_mesh_uploads{0};
@@ -124,6 +124,14 @@ struct ChunkRenderData {
 
     // Cached packed mesh for merged far-field region rendering.
     std::shared_ptr<CachedFarChunkMesh> far_mesh_cache;
+
+        // Only reader: swapping what is stored is a change to these lines.
+        [[nodiscard]] godot::RID mesh_rid() const { return mesh_rid_; }
+        void set_mesh_rid(godot::RID rid) { mesh_rid_ = rid; }
+
+        // Only reader: swapping what is stored is a change to these lines.
+        [[nodiscard]] godot::RID instance_rid() const { return instance_rid_; }
+        void set_instance_rid(godot::RID rid) { instance_rid_ = rid; }
 };
 
 // -------------------------------------------------------------------------

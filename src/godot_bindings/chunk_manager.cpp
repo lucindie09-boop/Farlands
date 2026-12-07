@@ -89,8 +89,8 @@ void ChunkManager::_enter_tree() {
     if (world.is_valid()) {
         RID scenario = world->get_scenario();
         controller->get_chunk_world().get_chunk_map().for_each([&](uint64_t key, const std::unique_ptr<ChunkRenderData>& render_data) {
-            if (render_data->instance_rid.is_valid()) {
-                rs->instance_set_scenario(render_data->instance_rid, scenario);
+            if (render_data->instance_rid().is_valid()) {
+                rs->instance_set_scenario(render_data->instance_rid(), scenario);
             }
         });
     }

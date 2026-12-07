@@ -180,8 +180,8 @@ private:
     // world coordinates, so merging them is an append -- which is exactly what the
     // world-coordinate convention was for.
     struct Bucket {
-        godot::RID instance_rid;
-        godot::RID mesh_rid;
+        godot::RID instance_rid_;
+        godot::RID mesh_rid_;
         godot::Ref<godot::ArrayMesh> mesh;
         bool dirty = true;
         // Frames left before this level may be merged again (see kMergeIntervalFrames).
@@ -189,7 +189,15 @@ private:
         int32_t tiles = 0;
         int32_t quads = 0;
         int32_t vertices = 0;
-    };
+    
+        // Only reader: swapping what is stored is a change to these lines.
+        [[nodiscard]] godot::RID mesh_rid() const { return mesh_rid_; }
+        void set_mesh_rid(godot::RID rid) { mesh_rid_ = rid; }
+
+        // Only reader: swapping what is stored is a change to these lines.
+        [[nodiscard]] godot::RID instance_rid() const { return instance_rid_; }
+        void set_instance_rid(godot::RID rid) { instance_rid_ = rid; }
+};
 
     struct CompletedTile {
         int32_t tx = 0;

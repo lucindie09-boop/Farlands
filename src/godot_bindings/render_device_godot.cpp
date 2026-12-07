@@ -171,7 +171,12 @@ uint32_t GodotRenderDevice::add_surface(render::MeshHandle mesh, const render::S
     }
     if (!has_vertices) return UINT32_MAX;
 
+    // Full width before any slot is written: godot-cpp's Array::operator[] on an
+    // out-of-range index hands back a null and the write faults at 0x0. This was
+    // unreached until probes/probe_seam_compare.gd called add_surface, because the
+    // stub is what the tests build against.
     Array arrays;
+    arrays.resize(Mesh::ARRAY_MAX);
     int64_t fmt = surface_format();
 
     for (uint32_t i = 0; i < surface.stream_count; ++i) {

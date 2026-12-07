@@ -41,7 +41,7 @@ void MeshManager::show_chunk_instance(ChunkRenderData* render_data, int32_t cx, 
     RenderingServer* rs = RenderingServer::get_singleton();
     if (!render_data->instance_rid().is_valid()) {
         render_data->set_instance_rid(rs->instance_create());
-        rs->instance_set_base(render_data->instance_rid(), render_data->mesh_rid);
+        rs->instance_set_base(render_data->instance_rid(), render_data->mesh_rid());
         rs->instance_geometry_set_cast_shadows_setting(
             render_data->instance_rid(),
             RenderingServer::SHADOW_CASTING_SETTING_OFF);
@@ -66,7 +66,7 @@ void MeshManager::show_chunk_instance(ChunkRenderData* render_data, int32_t cx, 
             }
         }
     } else {
-        rs->instance_set_base(render_data->instance_rid(), render_data->mesh_rid);
+        rs->instance_set_base(render_data->instance_rid(), render_data->mesh_rid());
     }
     rs->instance_set_visible(render_data->instance_rid(), true);
     render_data->instance_visible = true;

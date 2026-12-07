@@ -163,7 +163,7 @@ void MeshManager::process_completed_region_uploads(uint64_t epoch, int32_t max_u
         auto it = far_regions.find(done.region_key);
         if (it == far_regions.end()) {
             if (rs != nullptr && done.mesh_rid().is_valid()) {
-                rs->free_rid(done.mesh_rid);
+                rs->free_rid(done.mesh_rid());
             }
             continue;
         }
@@ -176,7 +176,7 @@ void MeshManager::process_completed_region_uploads(uint64_t epoch, int32_t max_u
                 --region.pending_uploads;
             }
             if (done.mesh_rid().is_valid()) {
-                rs->free_rid(done.mesh_rid);
+                rs->free_rid(done.mesh_rid());
             }
             continue;
         }
@@ -185,7 +185,7 @@ void MeshManager::process_completed_region_uploads(uint64_t epoch, int32_t max_u
         // reports done. Making the instance visible now points it at a mesh
         // with no surface and hides the members behind it. Keep the previous
         // mesh on screen and retry after the renderer has applied the command.
-        if (rs->mesh_get_surface_count(done.mesh_rid) == 0) {
+        if (rs->mesh_get_surface_count(done.mesh_rid()) == 0) {
             if (!channel->stopping.load(std::memory_order_acquire) && done.publish_retries < 30) {
                 ++done.publish_retries;
                 {
@@ -197,7 +197,7 @@ void MeshManager::process_completed_region_uploads(uint64_t epoch, int32_t max_u
             if (region.pending_uploads > 0) {
                 --region.pending_uploads;
             }
-            rs->free_rid(done.mesh_rid);
+            rs->free_rid(done.mesh_rid());
             continue;
         }
         if (region.pending_uploads > 0) {
@@ -212,9 +212,9 @@ void MeshManager::process_completed_region_uploads(uint64_t epoch, int32_t max_u
         region.active_chunk_keys = std::move(done.member_chunk_keys);
         ensure_far_region_instance(region, done.region_key, true);
         if (region.instance_rid().is_valid()) {
-            rs->instance_set_base(region.instance_rid(), region.mesh_rid);
+            rs->instance_set_base(region.instance_rid(), region.mesh_rid());
         }
-        if (old_mesh.is_valid() && old_mesh != region.mesh_rid) {
+        if (old_mesh.is_valid() && old_mesh != region.mesh_rid()) {
             rs->free_rid(old_mesh);
         }
 
@@ -242,7 +242,7 @@ void MeshManager::discard_region_upload_completions() {
     CompletedRegionUpload done;
     while (pop_completed_region_upload(done)) {
         if (rs != nullptr && done.mesh_rid().is_valid()) {
-            rs->free_rid(done.mesh_rid);
+            rs->free_rid(done.mesh_rid());
         }
     }
 }

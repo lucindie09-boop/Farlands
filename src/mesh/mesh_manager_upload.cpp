@@ -163,7 +163,7 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
                 AABB chunk_aabb(Vector3(0, 0, 0), Vector3(CHUNK_WIDTH, CHUNK_HEIGHT, CHUNK_DEPTH));
                 rs->mesh_set_custom_aabb(render_data->mesh_rid(), chunk_aabb);
             } else {
-                rs->mesh_clear(render_data->mesh_rid);
+                rs->mesh_clear(render_data->mesh_rid());
                 render_data->material_set = false;
             }
 
@@ -259,7 +259,7 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
             rs->instance_set_visible(render_data->instance_rid(), show_instance);
         } else if (show_instance) {
             render_data->set_instance_rid(rs->instance_create());
-            rs->instance_set_base(render_data->instance_rid(), render_data->mesh_rid);
+            rs->instance_set_base(render_data->instance_rid(), render_data->mesh_rid());
             rs->instance_geometry_set_cast_shadows_setting(
                 render_data->instance_rid(),
                 RenderingServer::SHADOW_CASTING_SETTING_OFF);

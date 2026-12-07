@@ -1,6 +1,5 @@
 extends Control
 
-const Crosshair := preload("res://scripts/crosshair.gd")
 const CONTRAST_SHADER := preload("res://assets/shaders/crosshair_contrast.gdshader")
 const SRC_PATH := "/root/Main/HUD/Crosshair"
 

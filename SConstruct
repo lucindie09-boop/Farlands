@@ -333,12 +333,17 @@ test_light_propagator_object = test_env.Object("src/lighting/light_propagator_te
 # reference, so it is compiled the same way.
 test_light_propagator_sky_object = test_env.Object("src/lighting/light_propagator_sky_test", source="src/lighting/light_propagator_sky.cpp")
 # Note: edit_map.cpp and block_light_region.cpp are already in shared_sources via library build
+# The crosshair's geometry is pure (no godot types), so it is compiled into the
+# test executable like the codecs above.
+test_crosshair_shape_object = test_env.Object(
+    "src/render/crosshair_shape_test", source="src/render/crosshair_shape.cpp")
 test_prog = test_env.Program("bin/run_tests", Glob("tests/*.cpp") + shared_objects +
                              [test_chunk_data_object, test_terrain_cache_object,
                               test_terrain_cache_key_object, test_terrain_cache_manifest_object,
                               test_terrain_cache_reader_object,
                               test_terrain_cache_writer_object,
-                              test_light_propagator_object, test_light_propagator_sky_object])
+                              test_light_propagator_object, test_light_propagator_sky_object,
+                              test_crosshair_shape_object])
 Alias("test", test_prog)
 
 # File-size guard: no C++ file under src/, tests/ or tools/ may exceed 500 lines.

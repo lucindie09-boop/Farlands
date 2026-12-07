@@ -328,6 +328,20 @@ first-person viewmodel - what each one owns and the decisions behind it.
   cannot disagree, but its values are literal screen pixels. The reticle marks where the aim ray
   lands, so a GUI scale that grew the HUD around it also grew the crosshair over the block it was
   pointing at; the preview therefore shows the live size at every scale.
+- **The crosshair is native now** (`src/godot_bindings/crosshair.cpp`, `crosshair_draw.cpp`,
+  `crosshair_bindings.cpp`, `render/crosshair_shape.cpp`; `Main.tscn` carries
+  `type="Crosshair"` and the GDScript node is gone). Its sixteen property names are the
+  settings schema — `scripts/settings_menu.gd` harvests them into `_crosshair_defaults` and saves
+  them under `gui/<name>` — so they did not move, and `draw_crosshair` is still the one renderer,
+  now a static on the class that the preview card calls exactly as it called the script's. The
+  frame body went from **2.98 / 3.16 us** to **0.85 / 0.86 us** (min/median, 3,000 calls,
+  contrast material on) and **0.23 / 0.24 us** with that material off, a **3.7x** saving on the
+  common path. The redraw gate is the script's own hash term for term, so a still reticle queues
+  nothing: `probe_crosshair_gate.gd` sees 0 redraws over 30 still frames and exactly 1 for a
+  change. The drawn reticle is byte-identical — `probe_crosshair_shot.gd` hashes seventeen
+  settings states plus three viewport sizes at the script's own values, the last three the same
+  hash at 320x180, 1280x720 and 1920x1080, which is the screen-pixel rule above tested rather
+  than asserted.
 
 ## Chat and the settings menu
 

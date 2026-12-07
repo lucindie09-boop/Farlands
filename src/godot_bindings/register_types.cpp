@@ -5,6 +5,7 @@
 #include "godot_bindings/block_textures.hpp"
 #include "godot_bindings/chunk_manager.hpp"
 #include "godot_bindings/cloud_layer.hpp"
+#include "godot_bindings/crosshair.hpp"
 #include "godot_bindings/dropped_items.hpp"
 #include "godot_bindings/goblin.hpp"
 #include "godot_bindings/hotbar.hpp"
@@ -80,6 +81,7 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::ShaderOverlay>();
     ClassDB::register_class<::CloudLayer>();
     ClassDB::register_class<::Hotbar>();
+    ClassDB::register_class<::Crosshair>();
     ClassDB::register_class<::MobLights>();
     ClassDB::register_class<::NavRouteCache>();
     ClassDB::register_class<::MobSleep>();

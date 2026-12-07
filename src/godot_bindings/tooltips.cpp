@@ -1,9 +1,11 @@
 // The native tooltip layer: one box above every other surface, reading the hovered
-// control's own `tooltip_text`. The box's art is still `scripts/ui_art.gd`'s nine
-// slice, called through the script because every other screen's panel is the same
-// one and there is exactly one copy of that style math.
+// control's own `tooltip_text`. The box's art is the native `UIArt`'s nine slice, the
+// same class every other screen's panel goes through, so there is one copy of that
+// style math and it is compiled.
 
 #include "godot_bindings/tooltips.hpp"
+
+#include "godot_bindings/ui_art.hpp"
 
 #include <godot_cpp/classes/canvas_layer.hpp>
 #include <godot_cpp/classes/input.hpp>
@@ -30,9 +32,9 @@ bool approx_equal(double a, double b) { return std::abs(a - b) < 0.01; }
 
 constexpr double kFallbackScale = 2.0;
 
-Ref<Script> load_script(const char* path) {
-    return Ref<Script>(Object::cast_to<Script>(ResourceLoader::get_singleton()->load(path).ptr()));
-}
+// The tooltip's text, in units: 7 art texels of Munro is 14 px at scale 2, whose line is
+// 16 px, so a one-line box is 32 px tall. It was the script's `TOOLTIP_FONT_UNITS`.
+constexpr double kTooltipFontUnits = 7.0;
 
 // Blank the engine's own tooltip: it is fed by the same `tooltip_text` this layer
 // reads, so leaving it alone would draw a second, default box over this one wherever
@@ -52,7 +54,6 @@ void blank_engine_tooltip() {
 }  // namespace
 
 Tooltips::Tooltips() {
-    ui_art_script_ = load_script("res://scripts/ui_art.gd");
     font_ = ResourceLoader::get_singleton()->load("res://assets/fonts/munro.ttf");
 }
 
@@ -128,15 +129,9 @@ void Tooltips::style() {
         return;
     }
     built_scale_ = scale;
-    if (ui_art_script_.is_valid()) {
-        Object* box = ui_art_script_->call("tooltip_panel", scale);
-        Ref<StyleBox> panel_style = Object::cast_to<StyleBox>(box);
-        panel_->add_theme_stylebox_override("panel", panel_style);
-        const Dictionary constants = ui_art_script_->get_script_constant_map();
-        const double units = constants.get("TOOLTIP_FONT_UNITS", 7.0);
-        label_->add_theme_font_size_override("normal_font_size",
-                                             static_cast<int32_t>(std::round(units * scale)));
-    }
+    panel_->add_theme_stylebox_override("panel", UIArt::tooltip_panel(scale));
+    label_->add_theme_font_size_override(
+        "normal_font_size", static_cast<int32_t>(std::round(kTooltipFontUnits * scale)));
 }
 
 void Tooltips::_process(double delta) {

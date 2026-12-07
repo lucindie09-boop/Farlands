@@ -25,7 +25,6 @@ constexpr const char* kCloseTexturePath = "res://assets/textures/gui/close_butto
 // The 50x50 square button art, not the close button's 20x20: a card is 144 px across,
 // so the larger source is stretched less and its bevel draws in ~4 px blocks.
 constexpr const char* kCardTexturePath = "res://assets/textures/gui/button_square_large.png";
-constexpr const char* kUiArtPath = "res://scripts/ui_art.gd";
 constexpr const char* kSchematicFilesPath = "res://scripts/schematic_files.gd";
 constexpr const char* kPlayerPath = "/root/Main/Player";
 constexpr const char* kChunkManagerPath = "/root/Main/ChunkManager";
@@ -47,7 +46,6 @@ void Wand::_ready() {
     button_tex_ = ResourceLoader::get_singleton()->load(kButtonTexturePath);
     close_tex_ = ResourceLoader::get_singleton()->load(kCloseTexturePath);
     card_tex_ = ResourceLoader::get_singleton()->load(kCardTexturePath);
-    ui_art_ = ResourceLoader::get_singleton()->load(kUiArtPath);
     schematic_files_ = ResourceLoader::get_singleton()->load(kSchematicFilesPath);
 
     player_ = get_node_or_null(kPlayerPath);

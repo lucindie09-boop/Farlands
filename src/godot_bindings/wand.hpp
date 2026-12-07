@@ -44,11 +44,10 @@
 // are the same Dictionary from one place (`options`), because a preview that does not
 // match what the click does is worse than no preview.
 //
-// The two helpers the menu draws with stay GDScript and are called through their
-// Script resources (`scripts/ui_art.gd` for the 9-slice button art,
-// `scripts/schematic_files.gd` for where build files live), exactly as the script
-// preloaded them: they are shared with the settings menu and the chat commands, and a
-// second copy of either is what would drift.
+// The menu's 9-slice button art comes from the native `UIArt` (the class every other
+// screen's bevel goes through, so there is one copy of that slicing), and
+// `scripts/schematic_files.gd` — where build files live — stays a script shared with the
+// chat commands, called through its Script resource as the script preloaded it.
 class Wand : public godot::Node {
     // NOLINTBEGIN(bugprone-unhandled-self-assignment) — GDCLASS macro generates operator=
     GDCLASS(Wand, godot::Node)
@@ -178,7 +177,6 @@ private:
     godot::Ref<godot::Texture2D> button_tex_;
     godot::Ref<godot::Texture2D> close_tex_;
     godot::Ref<godot::Texture2D> card_tex_;
-    godot::Ref<godot::Script> ui_art_;
     godot::Ref<godot::Script> schematic_files_;
 };
 

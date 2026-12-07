@@ -1,6 +1,7 @@
 #include "godot_bindings/liquid_texture_lab.hpp"
 
 #include "godot_bindings/liquid_texture_lab_internal.hpp"
+#include "godot_bindings/ui_art.hpp"
 
 #include <godot_cpp/classes/box_container.hpp>
 #include <godot_cpp/classes/button.hpp>
@@ -32,9 +33,6 @@ using namespace godot;
 namespace lab = VoxelEngine::liquid_lab;
 
 namespace {
-Ref<StyleBox> style_of(const Variant& value) {
-    return Ref<StyleBox>(Object::cast_to<StyleBox>(value.operator Object*()));
-}
 }  // namespace
 
 Label* LiquidTextureLab::make_label(const String& text, double size, const Color& color) {
@@ -99,10 +97,7 @@ void LiquidTextureLab::build_ui() {
     // same framed box the menus use, filling the window, so the rows and the previews have
     // the room they were being squeezed out of.
     PanelContainer* shell = memnew(PanelContainer);
-    if (ui_art_.is_valid()) {
-        shell->add_theme_stylebox_override(
-            "panel", style_of(ui_art_->call("panel", 1.0, Color(1, 1, 1, 1), 10.0)));
-    }
+    shell->add_theme_stylebox_override("panel", UIArt::panel(1.0, Color(1, 1, 1, 1), 10.0));
     margin->add_child(shell);
 
     VBoxContainer* column = memnew(VBoxContainer);
@@ -133,9 +128,6 @@ void LiquidTextureLab::build_ui() {
 // art. They are found by walking the tree once after it is built rather than at each of
 // the two dozen places a control is made, so a control added later is styled too.
 void LiquidTextureLab::style_house_controls(Node* node) {
-    if (ui_art_.is_null()) {
-        return;
-    }
     const Array children = node->get_children();
     for (int64_t i = 0; i < children.size(); ++i) {
         Node* const child = Object::cast_to<Node>(children[i]);
@@ -143,11 +135,11 @@ void LiquidTextureLab::style_house_controls(Node* node) {
             continue;
         }
         if (HSlider* const slider = Object::cast_to<HSlider>(child); slider != nullptr) {
-            ui_art_->call("style_slider", slider, 1.0);
+            UIArt::style_slider(slider, 1.0);
         } else if (LineEdit* const edit = Object::cast_to<LineEdit>(child); edit != nullptr) {
-            ui_art_->call("style_line_edit", edit, 1.0, Color(1, 1, 1, 1), true);
+            UIArt::style_line_edit(edit, 1.0, Color(1, 1, 1, 1), true);
         } else if (Button* const button = Object::cast_to<Button>(child); button != nullptr) {
-            ui_art_->call("style_button", button, 1.0, Color(1, 1, 1, 1), 3.0);
+            UIArt::style_button(button, 1.0, Color(1, 1, 1, 1), 3.0);
             // The bevel art carries no content margin, so a button sized by its label
             // alone sat 28 px tall beside a 40-px slider. Every control in a row is one
             // row tall.

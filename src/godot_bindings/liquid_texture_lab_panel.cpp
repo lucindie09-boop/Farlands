@@ -1,6 +1,7 @@
 #include "godot_bindings/liquid_texture_lab.hpp"
 
 #include "godot_bindings/liquid_texture_lab_internal.hpp"
+#include "godot_bindings/ui_art.hpp"
 
 #include <godot_cpp/classes/box_container.hpp>
 #include <godot_cpp/classes/button.hpp>
@@ -27,13 +28,9 @@ using namespace godot;
 namespace lab = VoxelEngine::liquid_lab;
 
 namespace {
-PanelContainer* make_framed_panel(const Ref<Script>& ui_art, const Color& tint, double content) {
+PanelContainer* make_framed_panel(const Color& tint, double content) {
     PanelContainer* panel = memnew(PanelContainer);
-    if (ui_art.is_valid()) {
-        const Variant box = ui_art->call("panel", 1.0, tint, content);
-        panel->add_theme_stylebox_override(
-            "panel", Ref<StyleBox>(Object::cast_to<StyleBox>(box.operator Object*())));
-    }
+    panel->add_theme_stylebox_override("panel", UIArt::panel(1.0, tint, content));
     return panel;
 }
 
@@ -64,7 +61,7 @@ void LiquidTextureLab::build_preview_column(Control* body) {
 
     // The two preview rows share whatever height the panel has left, so the previews grow
     // with the window instead of sitting in a corner of it.
-    PanelContainer* live_panel = make_framed_panel(ui_art_, Color(0.05, 0.06, 0.08, 0.9), 8.0);
+    PanelContainer* live_panel = make_framed_panel(Color(0.05, 0.06, 0.08, 0.9), 8.0);
     live_panel->set_v_size_flags(Control::SIZE_EXPAND_FILL);
     VBoxContainer* live_box = memnew(VBoxContainer);
     live_panel->add_child(live_box);

@@ -488,7 +488,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   its centre 192 columns are identical, which is what makes its rounded cap 4 texels: a widget
   whose width is not the art's 200 units used to squeeze the whole frame with it, so the 60- and
   180-unit widgets, `UNIT_OPTION_W + 20` and the wand's 130-unit tabs drew a 1.2-texel bevel
-  beside a 20-unit edge that had kept its own. `scripts/ui_art.gd` (`UIArt`) slices the art the
+  beside a 20-unit edge that had kept its own. The native `UIArt`
+  (`src/godot_bindings/ui_art.cpp`) slices the art the
   way `_slider_track_style` already did for the slider: resampled to the GUI scale with NEAREST
   (one texel one unit, so the pixel art keeps its hard edges), the four margins are the cap -
   Godot draws a `StyleBoxTexture` corner at the margin's own SCREEN size, not scale-multiplied,
@@ -606,7 +607,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
 - **The tooltip's size comes from its own text.** `assets/textures/gui/tooltip.png` is a
   100 x 100 frame - a gold line outside a darker one - so its caps are **2 texels** and only the
   fill stretches (`UIArt.tooltip_panel`, sliced at the GUI scale like the buttons). The box is
-  the text plus `UIArt.TOOLTIP_PAD` (4 units = 8 px a side at the default scale of 2) and there
+  the text plus the tooltip's own 4 units of padding (8 px a side at the default scale of
+  2, in `src/godot_bindings/ui_art.cpp`) and there
   is no minimum on either axis, so the box changes from one slot to the next: a short name is
   small, a long one is wide. An ITEM's tooltip is several lines — its name, a "When in main
   hand:" header and the attack damage it states, all of it read from `items.json` by
@@ -619,7 +621,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   vanilla draws a tooltip's whole block, its name included, from a single margin. **What is
   held across names is the padding**, taken from the
   reference pair - a 66 x 16 text in an 82 x 32 box. The text is Munro at
-  `UIArt.TOOLTIP_FONT_UNITS` = 7 units = 14 px, whose line is 16 px, so a one-line box is 32 px
+  `kTooltipFontUnits` = 7 units = 14 px (in `src/godot_bindings/tooltips.cpp`), whose line is 16 px, so a one-line box is 32 px
   tall; "Gravel" is 37 px wide in that font, which is why its box is **53 x 32** and not 82 - a
   box of 82 would need a font whose six letters are 66 px wide, and Munro's are 37 at a height
   that fits 32. Measured, not guessed (`font.get_string_size` at every candidate size);

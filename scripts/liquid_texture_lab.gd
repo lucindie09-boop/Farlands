@@ -42,7 +42,6 @@ extends Node
 
 const SAVE_DIR := "user://liquids"
 const MUNRO_FONT: Font = preload("res://assets/fonts/munro.ttf")
-const UIArt := preload("res://scripts/ui_art.gd")
 const TICK_RATE := 20.0  # frames are held for `frame_time` game ticks
 
 # Setting rows: [key, label, min, max, step]. Ints are whole numbers.

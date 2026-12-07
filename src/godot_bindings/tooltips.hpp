@@ -62,7 +62,6 @@ public:
 private:
     double ui_scale_now() const;
 
-    godot::Ref<godot::Script> ui_art_script_;
     godot::Ref<godot::Font> font_;
     godot::PanelContainer* panel_ = nullptr;
     godot::RichTextLabel* label_ = nullptr;

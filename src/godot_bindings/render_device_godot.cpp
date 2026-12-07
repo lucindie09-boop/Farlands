@@ -10,6 +10,7 @@
 #include <godot_cpp/variant/transform3d.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
+#include <cassert>
 #include <cstdio>
 #include <cstring>
 
@@ -28,20 +29,6 @@ using godot::Vector3;
 namespace VoxelEngine {
 namespace {
 
-// A MaterialId is the ShaderMaterial's RID, opaque to the interface. RID is an
-// 8-byte opaque blob and MaterialId is 8 bytes, so the conversion is a copy of
-// those bytes -- no lookup table, no registration step at the call site, and
-// nothing that can go stale. Zero means "no material" on both sides.
-static_assert(sizeof(render::MaterialId) == 8, "MaterialId must match the engine RID's size");
-
-RID rid_from_material(render::MaterialId id) {
-    RID rid;
-    if (id != render::kInvalidMaterial) {
-        std::memcpy(rid._native_ptr(), &id, sizeof(id));
-    }
-    return rid;
-}
-
 godot::AABB box_from(const render::Bounds& bounds) {
     const Vector3 center(bounds.center[0], bounds.center[1], bounds.center[2]);
     const Vector3 half(bounds.half_extents[0], bounds.half_extents[1], bounds.half_extents[2]);
@@ -59,7 +46,8 @@ int64_t surface_format() {
 
 } // namespace
 
-GodotRenderDevice::GodotRenderDevice(RID scenario) : scenario_(scenario) {
+GodotRenderDevice::GodotRenderDevice(RID scenario)
+    : scenario_(scenario), frame_thread_(std::this_thread::get_id()) {
     // Slot 0 is never handed out, so an all-zero handle is invalid and an
     // all-zero ChunkRenderData means "nothing on the GPU" without a second flag.
     meshes_.push_back(Slot{});
@@ -85,6 +73,7 @@ GodotRenderDevice::~GodotRenderDevice() {
 // Lifetime
 // ---------------------------------------------------------------------------
 render::MeshHandle GodotRenderDevice::create_mesh() {
+    check_thread();
     RenderingServer* rs = RenderingServer::get_singleton();
     if (rs == nullptr) return render::MeshHandle{};
 
@@ -93,6 +82,7 @@ render::MeshHandle GodotRenderDevice::create_mesh() {
         index = mesh_free_.back();
         mesh_free_.pop_back();
         meshes_[index].rid = rs->mesh_create();
+        meshes_[index].surfaces = 0;
         ++meshes_[index].generation;
         meshes_[index].live = true;
     } else {
@@ -107,6 +97,7 @@ render::MeshHandle GodotRenderDevice::create_mesh() {
 }
 
 render::DrawableHandle GodotRenderDevice::create_drawable() {
+    check_thread();
     RenderingServer* rs = RenderingServer::get_singleton();
     if (rs == nullptr) return render::DrawableHandle{};
 
@@ -232,15 +223,13 @@ uint32_t GodotRenderDevice::add_surface(render::MeshHandle mesh, const render::S
         fmt |= RenderingServer::ARRAY_FORMAT_INDEX;
     }
 
-    const int before = rs->mesh_get_surface_count(slot->rid);
     rs->mesh_add_surface_from_arrays(slot->rid, RenderingServer::PRIMITIVE_TRIANGLES, arrays, Array(),
                                      Dictionary(), BitField<RenderingServer::ArrayFormat>(fmt));
-    // The surface index the caller needs for set_surface_material, taken from the
-    // engine rather than counted here: a backend that rejected the surface must
-    // not be reported as having added one.
-    const int after = rs->mesh_get_surface_count(slot->rid);
-    if (after <= before) return UINT32_MAX;
-    return static_cast<uint32_t>(after - 1);
+    // The index comes from the slot's own count, not from two engine queries: this
+    // is the chunk-upload hot path, and `mesh_get_surface_count` before and after
+    // every surface is two server calls the old code never made (and can block
+    // under a threaded renderer).
+    return meshes_[mesh.index].surfaces++;
 }
 
 void GodotRenderDevice::set_surface_material(render::MeshHandle mesh, uint32_t surface,
@@ -248,7 +237,8 @@ void GodotRenderDevice::set_surface_material(render::MeshHandle mesh, uint32_t s
     const Slot* slot = find_mesh(mesh);
     RenderingServer* rs = RenderingServer::get_singleton();
     if (slot == nullptr || rs == nullptr) return;
-    const RID material_rid = rid_from_material(material);
+    if (material == render::kInvalidMaterial || material > materials_.size()) return;
+    const RID& material_rid = materials_[material - 1];
     if (!material_rid.is_valid()) return;
     rs->mesh_surface_set_material(slot->rid, static_cast<int32_t>(surface), material_rid);
 }
@@ -262,9 +252,7 @@ void GodotRenderDevice::set_mesh_bounds(render::MeshHandle mesh, const render::B
 
 uint32_t GodotRenderDevice::surface_count(render::MeshHandle mesh) const {
     const Slot* slot = find_mesh(mesh);
-    RenderingServer* rs = RenderingServer::get_singleton();
-    if (slot == nullptr || rs == nullptr) return 0;
-    return static_cast<uint32_t>(rs->mesh_get_surface_count(slot->rid));
+    return slot != nullptr ? slot->surfaces : 0;
 }
 
 void GodotRenderDevice::clear_mesh(render::MeshHandle mesh) {
@@ -272,6 +260,7 @@ void GodotRenderDevice::clear_mesh(render::MeshHandle mesh) {
     RenderingServer* rs = RenderingServer::get_singleton();
     if (slot == nullptr || rs == nullptr) return;
     rs->mesh_clear(slot->rid);
+    meshes_[mesh.index].surfaces = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -332,12 +321,16 @@ void GodotRenderDevice::set_drawable_cast_shadows(render::DrawableHandle drawabl
 void GodotRenderDevice::set_timing_enabled(bool enabled) { timing_.enabled = enabled; }
 
 render::FrameTiming GodotRenderDevice::frame_timing() const {
-    // The engine's own measured render time is a PER-VIEWPORT figure, and this
-    // backend is not handed a viewport (the debug screen owns one). Reporting a
-    // number read from an invalid viewport would be a zero dressed as a
-    // measurement, so the timing struct is returned as the debug screen sets it
-    // and the viewport query stays where the viewport is.
-    return timing_;
+    render::FrameTiming timing = timing_;
+    RenderingServer* rs = RenderingServer::get_singleton();
+    // With no viewport there is nothing to measure, and a zero would look like a
+    // measurement: the caller gets the struct it set, zeroes and all, and
+    // `set_viewport` is how it gets real numbers.
+    if (rs == nullptr || !timing.enabled || !viewport_.is_valid()) return timing;
+    timing.frame_setup_cpu_ms = rs->get_frame_setup_time_cpu();
+    timing.render_cpu_ms = rs->viewport_get_measured_render_time_cpu(viewport_);
+    timing.render_gpu_ms = rs->viewport_get_measured_render_time_gpu(viewport_);
+    return timing;
 }
 
 render::DeviceInfo GodotRenderDevice::device_info() const {
@@ -380,7 +373,26 @@ uint32_t GodotRenderDevice::live_drawables() const {
     return live;
 }
 
+render::MaterialId GodotRenderDevice::material_id(const RID& material) {
+    check_thread();
+    if (!material.is_valid()) return render::kInvalidMaterial;
+    for (size_t i = 0; i < materials_.size(); ++i) {
+        if (materials_[i] == material) return static_cast<render::MaterialId>(i + 1);
+    }
+    materials_.push_back(material);
+    return static_cast<render::MaterialId>(materials_.size());
+}
+
+void GodotRenderDevice::check_thread() const {
+    // Debug builds only: a release build should not pay for a thread id compare
+    // per call, and NDEBUG turns this into nothing.
+    assert(std::this_thread::get_id() == frame_thread_ &&
+           "the render device is frame-thread only: resolve the RID on the frame thread "
+           "before dispatching, or move the call to the frame thread");
+}
+
 const GodotRenderDevice::Slot* GodotRenderDevice::find_mesh(render::MeshHandle mesh) const {
+    check_thread();
     if (!mesh.is_valid() || mesh.index >= meshes_.size()) return nullptr;
     const Slot& slot = meshes_[mesh.index];
     if (!slot.live || slot.generation != mesh.generation) return nullptr;
@@ -388,6 +400,7 @@ const GodotRenderDevice::Slot* GodotRenderDevice::find_mesh(render::MeshHandle m
 }
 
 const GodotRenderDevice::Slot* GodotRenderDevice::find_drawable(render::DrawableHandle drawable) const {
+    check_thread();
     if (!drawable.is_valid() || drawable.index >= drawables_.size()) return nullptr;
     const Slot& slot = drawables_[drawable.index];
     if (!slot.live || slot.generation != drawable.generation) return nullptr;

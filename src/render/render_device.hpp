@@ -99,11 +99,14 @@ struct DrawableHandle {
 // into its own descriptor set. 0 means "no material", which is what a surface with
 // no ShaderMaterial gets today.
 //
-// Writing the backend showed what "opaque" has to mean: the Godot one copies the
-// RID's own 8 bytes, so a call site hands over `material->get_rid()` bit for bit
-// with no registration and nothing to keep alive. A backend that wanted an index
-// can use the same number for it; the type is wide enough on both sides and
-// nothing in the seam inspects the value.
+// Writing the backend settled what "opaque" has to mean, and it is NOT "the
+// engine's RID in a wider box". godot-cpp exposes `get_id()` out of an RID and
+// nothing back in, so carrying an RID's bytes in a uint64 and rebuilding it means
+// reaching into the type's layout -- which is exactly the kind of dependency a
+// seam exists to avoid. The Godot backend therefore keeps a small registry of
+// materials and a MaterialId is an index into it (see `material_id()` in
+// render_device_godot.hpp); a call site that has a ShaderMaterial registers it
+// once. A backend with a native descriptor set uses the same index shape.
 using MaterialId = uint64_t;
 inline constexpr MaterialId kInvalidMaterial = 0;
 
@@ -215,24 +218,27 @@ inline SurfaceView make_chunk_surface(VertexStream (&streams)[kChunkStreamCount]
 // ---------------------------------------------------------------------------
 // Threading rule, in two stages, because the two are not the same risk.
 //
-// Stage one -- the behaviour-neutral commit -- lets any thread call the
-// interface and leaves the engine's own behaviour alone: region upload keeps
-// calling from inside thread_pool->fire_and_forget, exactly as it does now, and
-// the adapter forwards each call to the server where it is made. The only change
-// is the indirection, so a regression belongs to the indirection.
+// THE DEVICE IS FRAME-THREAD ONLY. Every method on it, reads included. This is
+// not a preference: the backend's slot table is a plain std::vector that the frame
+// thread push_backs into, so a worker calling find_mesh would read a reallocating
+// vector while the frame thread grows it, and a `Slot*` it resolved could dangle
+// before it was used. Resolving an RID on the frame thread before dispatch is the
+// other legal shape, and it is only legal because the RID then outlives the
+// dispatch on its own.
 //
-// Stage two moves creates, uploads, binds and frees onto the frame thread, which
-// is the shape a Vulkan backend wants: one submit point, flush() below, and no
-// server call from a worker. It is a small change -- region upload's four calls
-// are the only ones not already on the frame thread -- but it is the one that
-// touches where the streaming cost is, because a region surface is larger than a
-// chunk surface and today a worker pays for it. If it lands in the frame
-// thread's budget instead, the cost is NOT "a frame of latency": it is that the
-// add_surface work competes for that budget, and while the world streams, upload
-// throughput is capped by whatever that budget is. That commit is measured
-// against the benchmark and the frame-slice table with a large region before it
-// is kept, and a backend that would rather keep the old shape can put its own
-// submit thread behind flush().
+// That makes region upload the one call site that CANNOT go through the device
+// as it stands: its four calls run inside thread_pool->fire_and_forget, so until
+// it moves to the frame thread -- its own commit, measured -- it keeps its direct
+// `rs` calls. Every other site is already on the frame thread, which is what makes
+// that split honest rather than convenient.
+//
+// Moving region upload IS the work then, and it is the one real behaviour change
+// on the list: a region surface is larger than a chunk surface and today a worker
+// pays for it, so landing it in the frame thread's budget costs -- not "a frame of
+// latency", but upload throughput while the world streams, capped by whatever that
+// budget is. That commit is measured against the benchmark and the frame-slice
+// table with a large region before it is kept, and a backend that would rather
+// keep the old shape can put its own submit thread behind flush().
 //
 // Handles are freed by whoever created them; in this tree that is the mesh
 // manager, through release_mesh_resources. All of those frees are on the frame

@@ -14,17 +14,20 @@
 // job internally; keeping index+generation means the seam does not depend on the
 // engine to do it, which is what lets the stub obey the same contract.
 //
-// Threading: every method may be called from any thread today, because the
-// interface says so (see its threading note) and region upload still calls the
-// server from a worker. The table itself is only touched from the frame thread in
-// that arrangement -- creation, binding and freeing are all frame-thread -- and
-// `flush()` is empty because the engine submits when it draws.
+// Threading: FRAME THREAD ONLY, and the device enforces it. The table is a plain
+// vector the frame thread grows, so a worker reading it would race a reallocation;
+// an earlier draft of this comment claimed the table was frame-thread-only while
+// the interface allowed any thread, and a worker would have hit exactly that. A
+// debug build aborts on a call from another thread (`check_thread`). Region upload
+// keeps its direct server calls, from its worker, until it moves to the frame
+// thread in its own commit.
 
 #include "render/render_device.hpp"
 
 #include <godot_cpp/variant/rid.hpp>
 
 #include <cstdint>
+#include <thread>
 #include <vector>
 
 namespace VoxelEngine {
@@ -70,6 +73,19 @@ public:
     [[nodiscard]] render::FrameTiming frame_timing() const override;
     [[nodiscard]] render::DeviceInfo device_info() const override;
 
+    // The engine measures render time PER VIEWPORT, so the backend needs one. A
+    // debug screen that owns a viewport hands it over and gets real numbers; with
+    // none set, frame_timing reports the struct it was given rather than a zero
+    // that looks like a measurement.
+    void set_viewport(godot::RID viewport) { viewport_ = viewport; }
+
+    // -- materials ---------------------------------------------------------
+    // A MaterialId is an index into this registry, not an RID: godot-cpp's `get_id()`
+    // goes out and there is no public way back in, so rebuilding an RID from a
+    // uint64 means depending on the type's layout. Registration is idempotent per
+    // RID, so a call site registers its ShaderMaterial once and keeps the id.
+    [[nodiscard]] render::MaterialId material_id(const godot::RID& material);
+
     // -- migration bridge ---------------------------------------------------
     // Call sites that have not moved yet hold the engine's RID in structures the
     // rest of the tree shares. These two let a migrated creation feed an
@@ -94,17 +110,26 @@ private:
     struct Slot {
         godot::RID rid;
         uint32_t generation = 0;
+        // The surface count is kept here, not asked of the server twice per
+        // surface: add_surface's return value is the caller's surface index, and
+        // two extra engine queries on the chunk-upload path are two queries too
+        // many (and can block under a threaded renderer).
+        uint32_t surfaces = 0;
         bool live = false;
     };
 
     [[nodiscard]] const Slot* find_mesh(render::MeshHandle mesh) const;
     [[nodiscard]] const Slot* find_drawable(render::DrawableHandle drawable) const;
+    void check_thread() const;
 
     std::vector<Slot> meshes_;
     std::vector<Slot> drawables_;
     std::vector<uint32_t> mesh_free_;
     std::vector<uint32_t> drawable_free_;
+    std::vector<godot::RID> materials_;
     godot::RID scenario_;
+    godot::RID viewport_;
+    std::thread::id frame_thread_;
     render::FrameTiming timing_;
 };
 

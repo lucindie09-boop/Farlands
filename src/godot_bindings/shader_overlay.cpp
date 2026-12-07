@@ -6,6 +6,8 @@
 
 #include "godot_bindings/shader_overlay.hpp"
 
+#include "godot_bindings/blur_chain.hpp"
+
 #include "godot_bindings/cached_node.hpp"
 
 #include <godot_cpp/classes/file_access.hpp>
@@ -128,16 +130,9 @@ void ShaderOverlay::install_blur_chain() {
     if (get_node_or_null("BlurChain") != nullptr) {
         return;
     }
-    const Ref<Resource> loaded =
-        ResourceLoader::get_singleton()->load("res://scripts/blur_chain.gd");
-    const Ref<Script> script = loaded;
-    if (!script.is_valid()) {
-        return;
-    }
-    Node* chain = Object::cast_to<Node>(script->call("new"));
-    if (chain == nullptr) {
-        return;
-    }
+    // The chain is the native class of that name now: it builds itself around this overlay's own
+    // blur entry in `_ready`, and follows the registry from there.
+    BlurChain* chain = memnew(BlurChain);
     chain->set_name("BlurChain");
     add_child(chain);
 }

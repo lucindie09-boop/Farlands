@@ -6,7 +6,7 @@ extends SceneTree
 ## material, so no two bodies shared anything and Forward+ had nothing to instance: eleven
 ## draws per goblin (the head was six surfaces of one mesh), a hundred of them eleven hundred.
 ## The body is now six shared meshes on one opaque material, each part's source surfaces merged
-## into one, drawn through ONE MultiMesh per part (scripts/body_batch.gd) -- because the
+## into one, drawn through ONE MultiMesh per part (the native `BodyBatch`) -- because the
 ## engine's own instancing batches only up to a limit, past which a hundred bodies cost thirty
 ## draws instead of six (both numbers are measured below). The crowd's cost is therefore a
 ## constant rather than a count, and that is what this probe requires.
@@ -34,7 +34,7 @@ extends SceneTree
 const MODEL_PATH := "res://assets/models/Goblin.obj"
 const TEXTURE_PATH := "res://assets/models/Goblin.png"
 const NAV_TRACE := "res://scripts/nav_trace.gd"
-## Where scripts/body_batch.gd puts the crowd's MultiMeshes.
+## Where `BodyBatch` puts the crowd's MultiMeshes (a node per rig, under the root).
 const BATCH_NAME := "BodyBatch"
 ## The spawn tool's own centring of the mesh on the body's box.
 const BODY_OFFSET := Vector3(0.031, 0.0, 0.094)

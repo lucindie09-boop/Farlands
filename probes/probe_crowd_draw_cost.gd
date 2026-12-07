@@ -1,7 +1,7 @@
 extends SceneTree
 ## What the crowd's DRAW PATH costs a frame: one call for the whole crowd, or six a body.
 ##
-## A body used to write its own parts (`scripts/body_batch.gd`'s `write_parts`): six GDScript-to-
+## A body used to write its own parts (`BodyBatch::write_parts`' script): six GDScript-to-
 ## native calls and the script loop around them, a hundred bodies a frame. `Bodies.draw_crowd`
 ## (`src/godot_bindings/bodies.cpp`) does the same work in one call -- a MultiMesh buffer is per
 ## PART, so the crowd is six uploads however many bodies there are.

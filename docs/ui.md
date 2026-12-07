@@ -70,7 +70,8 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   longer fits is stepped down one font pixel at a time (a few ms a step) rather than searched
   for from the top. Its first line is the build time.
   The page's last section is **Mobs** (`_mob_block`), the rows F3 used to carry. `Mob draw` is the
-  crowd's own body pass — the batch's pose call and its draw, timed in `body_batch.gd` and diffed
+  crowd's own body pass — the batch's pose call and its draw, timed in the native `BodyBatch`
+  and diffed
   here the same way; it is the one number that separates a crowd's per-mob cost into its body and
   the mobs' own AI, and it carries the bodies it drew (`2.130 ms (21.3 us a body)`). `Mob update`
   is the other half of a render frame: every drawn body's own `_process` — the position

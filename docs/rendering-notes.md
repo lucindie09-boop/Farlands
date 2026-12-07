@@ -416,8 +416,8 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   draws, 10 goblins ~11, 32 ~13, 100 ~28-35. Packing the grid tightly changed nothing, so the cap
   is not a spatial split, and there is no project setting behind it. A count that grows with the
   crowd is a floor, not a fix, so it was measured and then replaced.
-- **The body is drawn by one `MultiMesh` per part** (`scripts/body_batch.gd`, a `/root/BodyBatch`
-  node — one node per model class and source mesh, so a second mob's crowd gets one of its own
+- **The body is drawn by one `MultiMesh` per part** (the native `BodyBatch`,
+  `src/godot_bindings/body_batch.cpp`, a `/root/BodyBatch` node — one node per model class and source mesh, so a second mob's crowd gets one of its own
   (named `BodyBatch2` when the goblin's branch was made first; the order is whoever spawned
   first), and every batch is found by the `body_batch` group rather than by name). Six
   `MultiMeshInstance3D`s — one per part,
@@ -1073,7 +1073,7 @@ motion or strength (the restore still runs).
     1.4 and puts back the state it found when the screen closes. It starts only while the screen
     is actually open - a plain HUD show from the title menu must not blur the world - and any hide
     ends it, including one that does not go through the toggle (the title menu, the chat tools),
-    because the screen it was opened for is gone. While it is up, `blur_chain.gd`
+    because the screen it was opened for is gone. While it is up, the native `BlurChain`
     (`set_under_hud`) drops the six blur passes and their copies to the world pass's own
     depth, so the copies capture the world without the HUD art and the inventory, hotbar
     and every other panel stay crisp over it; closing puts them back on their layer. A
@@ -1108,8 +1108,8 @@ motion or strength (the restore still runs).
     offset (default 1.8 px) and the taps sit at half a screen pixel times it, level by level.
 
     The registry's entry is the chain's last upsample; the five passes in front of it are added by
-    `scripts/blur_chain.gd`, a child node the overlay's script installs once the native `_ready`
-    has built the stack. The registry is still one row and one switch, which is the whole point:
+    the native `BlurChain` (`src/godot_bindings/blur_chain.cpp`), a child node the overlay installs
+    once its own `_ready` has built the stack. The registry is still one row and one switch, which is the whole point:
     one switch whose effect needs six rects is still one effect, and the menu, the saved state and
     the N key never learn there are six. The chain is full-frame rather than half-resolution: a
     CanvasItem screen texture is the only copy of the frame a pass can read, and it cannot be

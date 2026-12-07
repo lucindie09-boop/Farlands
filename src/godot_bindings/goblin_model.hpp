@@ -117,6 +117,10 @@ public:
     void set_main_drawn(int64_t value) { main_drawn_ = value; }
     [[nodiscard]] bool get_node_free() const { return node_free_; }
     [[nodiscard]] godot::Node* get_batch() const { return batch_; }
+    // The branch's material and this body's part nodes, under the script's own names: two probes
+    // read them to check what the crowd wears and to re-run the per-body write.
+    [[nodiscard]] godot::Ref<godot::ShaderMaterial> get_batch_material_p() const { return batch_material_; }
+    [[nodiscard]] godot::Array get_batch_nodes_p() const { return batch_nodes_; }
     [[nodiscard]] int64_t get_batch_node_count() const { return batch_nodes_.size(); }
     // How often the crowd's own passes run; the probe measures another rate by setting
     // FARLANDS_POSE_SECONDS / FARLANDS_BODY_SECONDS in the environment.

@@ -2,12 +2,13 @@
 // transforms, and taking its parts out of the tree and the renderer once the crowd draws
 // them instead.
 //
-// BodyBatch stays GDScript: it owns the MultiMeshes and the slots. What the port moved is
-// the body's side of it -- the branch (one node and one material per class and source mesh,
-// so a second mob cannot ride the first mob's picture), the slot's part order resolved once,
-// and the freeing that keeps a hundred bodies from holding a hundred copies of the same
-// scene nodes.
+// `BodyBatch` owns the MultiMeshes and the slots, and it is the native class of that name now
+// (src/godot_bindings/body_batch.cpp); this file is the body's side of it -- the branch (one
+// node and one material per class and source mesh, so a second mob cannot ride the first mob's
+// picture), the slot's part order resolved once, and the freeing that keeps a hundred bodies
+// from holding a hundred copies of the same scene nodes.
 
+#include "godot_bindings/body_batch.hpp"
 #include "godot_bindings/goblin_model.hpp"
 #include "godot_bindings/variant_util.hpp"
 
@@ -89,12 +90,8 @@ void GoblinModel::init_batch() {
         }
         // Under the ROOT at identity: the transforms it is handed are world transforms, and
         // a batch under any node with a transform would draw the crowd somewhere else.
-        Node3D* const node = memnew(Node3D);
+        BodyBatch* const node = memnew(BodyBatch);
         node->set_name("BodyBatch");
-        const Ref<Script> script = body_batch_script();
-        if (script.is_valid()) {
-            node->set_script(script);
-        }
         tree->get_root()->add_child(node);
         // One batch per source mesh, so the debug screen and the probes find them all by
         // group rather than by name (the second one is auto-renamed BodyBatch2).

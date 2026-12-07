@@ -9,6 +9,7 @@
 // agree on, and they do it through the same SkinPixels noise map.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/settings_menu_internal.hpp"
 #include "godot_bindings/skin_pixels.hpp"
@@ -87,7 +88,7 @@ Ref<StyleBoxFlat> card_state(const Color& bg, const Color& border, int32_t width
 // The spinning holder a card's viewport turns: a Node3D the timer rotates, so a
 // card is a turntable rather than a still.
 void add_spin(Array& spins, Node3D* holder) {
-    spins.append(holder);
+    spins.append(as_variant(holder));
 }
 
 }  // namespace

@@ -3,6 +3,7 @@
 // owns the toggles and the dependency dimming every page shares.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/chunk_manager.hpp"
 #include "godot_bindings/godrays_overlay.hpp"
@@ -22,7 +23,7 @@ namespace {
 Array make_row(const String& label, Control* control, const Callable& reset) {
     Array row;
     row.push_back(label);
-    row.push_back(control);
+    row.push_back(as_variant(control));
     row.push_back(reset);
     return row;
 }

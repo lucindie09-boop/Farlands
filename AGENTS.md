@@ -116,6 +116,15 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   is still what decides. What stays local on every change is the build and the test suite
   (seconds, and the change's own proof) and the probes, which CI cannot run at all: they need a
   window and a frame to hash
+- **A node put into a Variant goes through `as_variant()`** (`src/godot_bindings/variant_util.hpp`).
+  godot-cpp has both `Variant(const Object*)` and `Variant(bool)`, and a pointer converts to
+  `bool`; when the pointee type is **incomplete in that translation unit** the derived-to-base
+  conversion cannot be formed, the bool overload is the only candidate, and the node silently
+  becomes `true` -- in a Dictionary, an Array, `set_meta`, a `Callable::bind`, a `.call` or a
+  `Variant` parameter of our own helpers -- with no error and no warning. That is what made every
+  row's control in the settings page `true` (the first tagged one was a `ColorPickerButton` whose
+  header was missing) and crashed the crosshair area. `as_variant()` takes a `const Object*`, so
+  it also fails to compile where the class is not included, which is the check worth having
 - Block targeting must cast from the player's **eye along the look direction**
   (`PlayerController::get_aim_origin`/`get_aim_direction`), never from the `Camera3D` — the
   third-person camera sits off the eye, so camera rays diverge at close range and first/third

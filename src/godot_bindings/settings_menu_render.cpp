@@ -3,6 +3,7 @@
 // `_build_lighting_sections` and the callbacks its rows closed over.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/chunk_manager.hpp"
 #include "godot_bindings/settings_menu_internal.hpp"
@@ -21,7 +22,7 @@ namespace {
 Array light_row(const String& label, Control* control, const Callable& reset) {
     Array row;
     row.push_back(label);
-    row.push_back(control);
+    row.push_back(as_variant(control));
     row.push_back(reset);
     return row;
 }
@@ -412,7 +413,7 @@ Array SettingsMenu::build_lighting_sections() {
     codec["export"] = callable_mp(this, &SettingsMenu::export_lighting_code);
     codec["import"] = callable_mp(this, &SettingsMenu::import_lighting_code);
     codec["refresh"] = callable_mp(this, &SettingsMenu::refresh_lighting_rows);
-    codec["hint"] = hint;
+    codec["hint"] = as_variant(hint);
 
     Array light_rows;
     light_rows.push_back(light_row("Day Ground Light", day_ground, day_ground_reset));
@@ -456,7 +457,7 @@ Array SettingsMenu::build_lighting_sections() {
 
     Array span;
     span.push_back(String(""));
-    span.push_back(hint);
+    span.push_back(as_variant(hint));
     span.push_back(Variant());
     span.push_back(String("span"));
     Array span_rows;

@@ -4,6 +4,7 @@
 // these widgets go into.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/settings_menu_internal.hpp"
 #include "godot_bindings/ui_art.hpp"
@@ -89,7 +90,7 @@ void SettingsMenu::expire_hint(Label* hint) {
         return;
     }
     Ref<SceneTreeTimer> timer = tree->create_timer(3.0);
-    timer->connect("timeout", callable_mp(this, &SettingsMenu::on_hint_expired).bind(hint));
+    timer->connect("timeout", callable_mp(this, &SettingsMenu::on_hint_expired).bind(as_variant(hint)));
 }
 
 void SettingsMenu::on_hint_expired(Label* hint) {

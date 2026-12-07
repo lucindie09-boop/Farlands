@@ -6,6 +6,7 @@
 // every page.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/settings_menu_internal.hpp"
 #include "godot_bindings/ui_art.hpp"
@@ -347,7 +348,7 @@ Control* SettingsMenu::make_span_row(const Array& row, double grid_w, double u) 
         holder->set_visible(control->is_visible());
         control->connect("visibility_changed",
                          callable_mp(this, &SettingsMenu::on_span_visibility_changed)
-                             .bind(holder, control));
+                             .bind(as_variant(holder), as_variant(control)));
     }
     return holder;
 }

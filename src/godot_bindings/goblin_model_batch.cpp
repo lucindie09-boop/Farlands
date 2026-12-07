@@ -9,6 +9,7 @@
 // scene nodes.
 
 #include "godot_bindings/goblin_model.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/goblin_model_internal.hpp"
 
@@ -131,7 +132,7 @@ void GoblinModel::init_batch() {
     for (int64_t i = 0; i < body.size(); ++i) {
         MeshInstance3D* const mi = mesh_of(body, i);
         if (mi != nullptr) {
-            by_name[String(mi->get_name())] = Variant(mi);
+            by_name[String(mi->get_name())] = as_variant(mi);
         }
     }
     const Array order = batch_->call("part_order");
@@ -143,13 +144,13 @@ void GoblinModel::init_batch() {
         }
         Object* const object = found_node;
         if (Node3D* const node_part = Object::cast_to<Node3D>(object); node_part != nullptr) {
-            batch_nodes_.push_back(Variant(node_part));
+            batch_nodes_.push_back(as_variant(node_part));
         }
     }
     // The batch reads this body's parts and its light off these once a frame, in one call
     // for the whole crowd; it cannot be handed them at `register`, because the part order it
     // is written in exists only from that first registration on.
-    batch_->call("set_slot_body", batch_slot_, Variant(this), batch_nodes_);
+    batch_->call("set_slot_body", batch_slot_, as_variant(this), batch_nodes_);
     // The crowd's pose, baked once per rig and composed natively every frame after that: the
     // tables are in the BATCH's part order, because the pass writes node `p` from table
     // part `p`, and the batch is what calls it.
@@ -159,7 +160,7 @@ void GoblinModel::init_batch() {
         Node* const owner = resolve_speed_owner();
         set_speed_owner(owner);
         set_speed_owner_resolved(true);
-        batch_->call("set_slot_owner", batch_slot_, Variant(owner));
+        batch_->call("set_slot_owner", batch_slot_, as_variant(owner));
         // Every number the frame pass uses: the walk's four, the light's three and the feed
         // interval come from the native body itself, so there is one copy of them; the
         // neck's five and the two hand field names are this mob's own.

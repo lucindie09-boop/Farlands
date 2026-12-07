@@ -2,6 +2,7 @@
 // the block's own side texture and the cell's own light.
 
 #include "godot_bindings/block_break_particles.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/block_textures.hpp"
 
@@ -118,7 +119,7 @@ void BlockBreakParticles::burst(int32_t block_id, const Vector3i& block) {
     }
 
     add_child(chips);
-    chips->connect("finished", Callable(this, "_on_burst_finished").bind(static_cast<Object*>(chips)));
+    chips->connect("finished", Callable(this, "_on_burst_finished").bind(as_variant(chips)));
     bursts_.push_back(chips);
     while (static_cast<int32_t>(bursts_.size()) > kMaxBursts) {
         Node* oldest = bursts_.front();

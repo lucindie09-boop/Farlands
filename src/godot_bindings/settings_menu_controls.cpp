@@ -3,6 +3,7 @@
 // cancels), and every row resets to its pristine project.godot binding.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/settings_menu_internal.hpp"
 
@@ -52,7 +53,7 @@ const std::vector<std::pair<const char*, const char*>>& control_bindings() {
 Array action_row_cell(const String& label, Control* control, const Callable& reset) {
     Array row;
     row.push_back(label);
-    row.push_back(control);
+    row.push_back(as_variant(control));
     row.push_back(reset);
     return row;
 }
@@ -90,7 +91,7 @@ Array SettingsMenu::build_controls_sections() {
 
     Array span;
     span.push_back(String(""));
-    span.push_back(hint);
+    span.push_back(as_variant(hint));
     span.push_back(Variant());
     span.push_back(String("span"));
     Array span_rows;

@@ -4,6 +4,7 @@
 // pane and there is no second copy of the page's contents to drift from them.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/settings_menu_internal.hpp"
 #include "godot_bindings/ui_art.hpp"
@@ -64,7 +65,8 @@ void SettingsMenu::build_search_bar(Control* page, Panel* box, VBoxContainer* bo
     // the plates have to refit what the rows now cover, and the lit button has to be
     // read again because every section above it got shorter.
     search->connect("text_changed",
-                    callable_mp(this, &SettingsMenu::on_search_changed).bind(box, body, jump_col));
+                    callable_mp(this, &SettingsMenu::on_search_changed)
+                        .bind(as_variant(box), as_variant(body), as_variant(jump_col)));
     page->add_child(search);
 }
 
@@ -106,13 +108,13 @@ void SettingsMenu::apply_search(Panel* box, VBoxContainer* body, const String& n
             fresh["rows"] = visible_search_rows(child);
             pending.clear();
             Array fresh_nodes = fresh["nodes"];
-            fresh_nodes.append(child);
+            fresh_nodes.append(as_variant(child));
             fresh["nodes"] = fresh_nodes;
             groups.append(fresh);
             continue;
         }
         if (child->has_meta("section_gap")) {
-            pending.append(child);
+            pending.append(as_variant(child));
             continue;
         }
         if (groups.is_empty()) {

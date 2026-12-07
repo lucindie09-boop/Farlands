@@ -2,6 +2,7 @@
 // scripts/settings_menu.gd's `_build_render_sections` and its row callbacks.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/chunk_manager.hpp"
 #include "godot_bindings/settings_menu_internal.hpp"
@@ -20,7 +21,7 @@ namespace {
 Array render_row(const String& label, Control* control, const Callable& reset) {
     Array row;
     row.push_back(label);
-    row.push_back(control);
+    row.push_back(as_variant(control));
     row.push_back(reset);
     return row;
 }
@@ -283,7 +284,7 @@ Array SettingsMenu::build_render_sections() {
     codec["export"] = callable_mp(this, &SettingsMenu::export_render_code);
     codec["import"] = callable_mp(this, &SettingsMenu::import_render_code);
     codec["refresh"] = callable_mp(this, &SettingsMenu::refresh_render_rows);
-    codec["hint"] = hint;
+    codec["hint"] = as_variant(hint);
 
     Array atmosphere;
     atmosphere.push_back(render_row("Fog Mode", fog_mode_btn, fog_mode_reset));
@@ -310,7 +311,7 @@ Array SettingsMenu::build_render_sections() {
 
     Array span;
     span.push_back(String(""));
-    span.push_back(hint);
+    span.push_back(as_variant(hint));
     span.push_back(Variant());
     span.push_back(String("span"));
     Array span_rows;

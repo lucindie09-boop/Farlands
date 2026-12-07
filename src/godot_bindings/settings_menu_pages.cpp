@@ -4,6 +4,7 @@
 // by `build_page`; nothing here owns state of its own.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/chunk_manager.hpp"
 #include "godot_bindings/crosshair_preview.hpp"
@@ -180,11 +181,11 @@ Control* SettingsMenu::build_tools_page() {
     zombie_btn->connect("pressed", callable_mp(this, &SettingsMenu::on_spawn_zombie));
 
     Array rows;
-    rows.append(menu_row("", skin_btn, Variant()));
-    rows.append(menu_row("", block_btn, Variant()));
-    rows.append(menu_row("", lab_btn, Variant()));
-    rows.append(menu_row("", goblin_btn, Variant()));
-    rows.append(menu_row("", zombie_btn, Variant()));
+    rows.append(menu_row("", as_variant(skin_btn), Variant()));
+    rows.append(menu_row("", as_variant(block_btn), Variant()));
+    rows.append(menu_row("", as_variant(lab_btn), Variant()));
+    rows.append(menu_row("", as_variant(goblin_btn), Variant()));
+    rows.append(menu_row("", as_variant(zombie_btn), Variant()));
     Array section;
     section.append(String(""));
     section.append(rows);

@@ -1,4 +1,5 @@
 #include "godot_bindings/liquid_texture_lab.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/liquid_texture_lab_internal.hpp"
 
@@ -39,7 +40,7 @@ Array LiquidTextureLab::get_frames_p() const {
 Dictionary LiquidTextureLab::get_sliders_p() const {
     Dictionary out;
     for (const auto& [key, slider] : sliders_) {
-        out[String(key.c_str())] = slider;
+        out[String(key.c_str())] = as_variant(slider);
     }
     return out;
 }
@@ -47,7 +48,7 @@ Dictionary LiquidTextureLab::get_sliders_p() const {
 Dictionary LiquidTextureLab::get_checks_p() const {
     Dictionary out;
     for (const auto& [key, check] : checks_) {
-        out[String(key.c_str())] = check;
+        out[String(key.c_str())] = as_variant(check);
     }
     return out;
 }
@@ -55,7 +56,7 @@ Dictionary LiquidTextureLab::get_checks_p() const {
 Array LiquidTextureLab::get_ramp_buttons_p() const {
     Array out;
     for (ColorPickerButton* const picker : ramp_buttons_) {
-        out.push_back(picker);
+        out.push_back(as_variant(picker));
     }
     return out;
 }
@@ -63,7 +64,7 @@ Array LiquidTextureLab::get_ramp_buttons_p() const {
 Array LiquidTextureLab::get_thumbs_p() const {
     Array out;
     for (TextureRect* const thumb : thumbs_) {
-        out.push_back(thumb);
+        out.push_back(as_variant(thumb));
     }
     return out;
 }

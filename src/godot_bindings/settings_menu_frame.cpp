@@ -4,6 +4,7 @@
 // section plates, the jump column and the search field all hang off this file.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/settings_menu_internal.hpp"
 
@@ -233,7 +234,7 @@ Control* SettingsMenu::build_scrolling_page(const String& title_text, const Arra
     // Rebuilt only when the pane's size really changes: assigning the texture from its
     // own resize signal must not feed itself another resize.
     fade->set_meta("fade_size", Vector2i());
-    fade->connect("resized", callable_mp(this, &SettingsMenu::on_pane_fade_resized).bind(fade, u));
+    fade->connect("resized", callable_mp(this, &SettingsMenu::on_pane_fade_resized).bind(as_variant(fade), u));
     box->add_child(fade);
 
     const double shadow_pad = (kUnitBoxPad + kUnitSectionShadowBlur) * u;

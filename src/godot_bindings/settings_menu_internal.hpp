@@ -9,6 +9,8 @@
 #include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/variant/color.hpp>
 
+#include "godot_bindings/variant_util.hpp"
+
 // The settings menu's shared resources and colours, in one place because every
 // page file of the class draws with them. A constant that is a godot-cpp type
 // cannot be a namespace-scope static (its constructor runs before the extension
@@ -40,16 +42,6 @@ inline godot::Color scroll_track_color() { return {0.0F, 0.0F, 0.0F, 0.45F}; }
 inline godot::Color scroll_grabber_color() { return {0.78F, 0.8F, 0.85F, 0.9F}; }
 inline godot::Color hint_color() { return {1.0F, 0.7F, 0.3F}; }
 
-// A node as a Variant. `Variant(node)` is a trap: godot-cpp also has a bool
-// overload and a `T*` converts to `bool` more cheaply than to `const Object*`,
-// so a raw node pointer stored that way becomes `true` -- every row's control in
-// the settings page was one. This takes a `const Object*` exactly, so the
-// pointer overload is the only candidate.
-template <typename T>
-inline godot::Variant as_variant(T* object) {
-    return godot::Variant(static_cast<const godot::Object*>(object));
-}
-
 // Whether `object` still exists. `UtilityFunctions::is_instance_valid` is not in
 // godot-cpp, so every "is this node still alive" test goes through the instance id.
 inline bool object_valid(const godot::Object* object) {
@@ -62,7 +54,6 @@ const char* const* day_horizon_variants(int32_t* out_count);
 
 }  // namespace settings_menu_detail
 
-using settings_menu_detail::as_variant;
 using settings_menu_detail::object_valid;
 
 #endif  // FARLANDS_GODOT_BINDINGS_SETTINGS_MENU_INTERNAL_HPP

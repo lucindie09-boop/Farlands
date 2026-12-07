@@ -4,6 +4,7 @@
 // off are tagged so they can be dimmed.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/settings_menu_internal.hpp"
 
@@ -123,10 +124,10 @@ Array SettingsMenu::build_crosshair_sections() {
     codec["export"] = callable_mp(this, &SettingsMenu::export_crosshair_code);
     codec["import"] = callable_mp(this, &SettingsMenu::import_crosshair_code);
     codec["refresh"] = callable_mp(this, &SettingsMenu::cross_refresh_controls).bind(controls);
-    codec["hint"] = crosshair_hint;
+    codec["hint"] = as_variant(crosshair_hint);
 
     Array preview_rows;
-    preview_rows.append(span_row(preview));
+    preview_rows.append(span_row(as_variant(preview)));
     Array preview_section;
     preview_section.append(String(""));
     preview_section.append(preview_rows);
@@ -144,7 +145,7 @@ Array SettingsMenu::build_crosshair_sections() {
     Array hint_section;
     hint_section.append(String(""));
     Array hint_rows;
-    hint_rows.append(span_row(crosshair_hint));
+    hint_rows.append(span_row(as_variant(crosshair_hint)));
     hint_section.append(hint_rows);
 
     Array sections;
@@ -298,7 +299,7 @@ Array SettingsMenu::build_block_outline_sections() {
     codec["export"] = callable_mp(this, &SettingsMenu::export_block_outline_code);
     codec["import"] = callable_mp(this, &SettingsMenu::import_block_outline_code);
     codec["refresh"] = callable_mp(this, &SettingsMenu::block_outline_refresh_controls).bind(controls);
-    codec["hint"] = outline_hint;
+    codec["hint"] = as_variant(outline_hint);
 
     Array option_section;
     option_section.append(String(""));
@@ -313,7 +314,7 @@ Array SettingsMenu::build_block_outline_sections() {
     Array hint_section;
     hint_section.append(String(""));
     Array hint_rows;
-    hint_rows.append(span_row(outline_hint));
+    hint_rows.append(span_row(as_variant(outline_hint)));
     hint_section.append(hint_rows);
 
     Array sections;

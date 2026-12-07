@@ -5,6 +5,7 @@
 // pages write values through those keys and never through the widget type.
 
 #include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/variant_util.hpp"
 
 #include "godot_bindings/settings_menu_internal.hpp"
 #include "godot_bindings/ui_art.hpp"
@@ -101,8 +102,8 @@ Control* SettingsMenu::make_slider(double value, double min_value, double max_va
 
     box->add_child(slider);
     box->add_child(label);
-    box->set_meta("slider", slider);
-    box->set_meta("value_label", label);
+    box->set_meta("slider", as_variant(slider));
+    box->set_meta("value_label", as_variant(label));
     box->set_custom_minimum_size(Vector2(0.0, kUnitButtonH * s));
     // The text is the row's label plus the value on the track, exactly like a
     // vanilla slider, and row_value keeps the label on when the value changes.
@@ -110,7 +111,7 @@ Control* SettingsMenu::make_slider(double value, double min_value, double max_va
 
     slider->connect("value_changed",
                     callable_mp(this, &SettingsMenu::on_slider_value)
-                        .bind(box, step, suffix, setter));
+                        .bind(as_variant(box), step, suffix, setter));
     return box;
 }
 
@@ -190,7 +191,7 @@ void SettingsMenu::add_color_caption(ColorPickerButton* picker) {
                                         std::max(1, static_cast<int32_t>(std::lround(2.0 * u))));
     caption->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
     picker->add_child(caption);
-    picker->set_meta("caption_label", caption);
+    picker->set_meta("caption_label", as_variant(caption));
 }
 
 void SettingsMenu::on_slider_value(double value, Control* box, double step, String suffix,

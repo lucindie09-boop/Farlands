@@ -76,6 +76,19 @@ inline Vec3& operator+=(Vec3& a, Vec3 b) {
 
 // Same field order and the same 21-operation convention as godot::Quaternion:
 // (x, y, z) is the axis times sin(angle/2), w is cos(angle/2).
+struct Vec2 {
+    float x = 0.0f;
+    float y = 0.0f;
+
+    constexpr Vec2() = default;
+    constexpr Vec2(float px, float py) : x(px), y(py) {}
+
+    [[nodiscard]] float dot(Vec2 other) const { return x * other.x + y * other.y; }
+    [[nodiscard]] float length_squared() const { return dot(*this); }
+
+    [[nodiscard]] Vec2 operator-(Vec2 other) const { return Vec2{x - other.x, y - other.y}; }
+};
+
 struct Quat {
     float x = 0.0f;
     float y = 0.0f;

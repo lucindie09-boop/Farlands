@@ -147,6 +147,19 @@ TEST_CASE("base types: the log sink is never null and can be replaced") {
     CHECK(farlands::active_log_sink() != &sink);
 }
 
+TEST_CASE("base types: vec2 carries the two-component maths the cull needs") {
+    const farlands::Vec2 a{3.0f, 4.0f};
+    const farlands::Vec2 b{1.0f, 2.0f};
+
+    CHECK(close(a.dot(b), 11.0f));
+    CHECK(close(a.length_squared(), 25.0f));
+
+    // The cull's own use: a growth is `grown.size - local.size`, componentwise.
+    const farlands::Vec2 growth = a - b;
+    CHECK(close(growth.x, 2.0f));
+    CHECK(close(growth.y, 2.0f));
+}
+
 TEST_CASE("base types: rgb8 unpacks channels in r,g,b order") {
     const Color c = Color::rgb8(0x336699);
     CHECK(close(c.r, 0.2f));

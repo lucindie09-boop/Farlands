@@ -39,6 +39,9 @@ struct Vec3 {
     float y = 0.0f;
     float z = 0.0f;
 
+    constexpr Vec3() = default;
+    constexpr Vec3(float px, float py, float pz) : x(px), y(py), z(pz) {}
+
     [[nodiscard]] float dot(Vec3 other) const { return x * other.x + y * other.y + z * other.z; }
 
     [[nodiscard]] Vec3 cross(Vec3 other) const {
@@ -129,6 +132,34 @@ struct Color {
         return Color{float((packed >> 16) & 0xFF) / 255.0f, float((packed >> 8) & 0xFF) / 255.0f,
                      float(packed & 0xFF) / 255.0f, alpha};
     }
+};
+
+// A plane and an axis-aligned box: what frustum culling needs, in the engine's own
+// field names (a plane's distance is `d`, as godot::Plane has it). The constructors
+// exist so a caller converting from the engine writes `Plane(normal, d)` in place
+// of `godot::Plane(normal, d)` and nothing else moves.
+struct Plane {
+    Vec3 normal{0.0f, 1.0f, 0.0f};
+    float d = 0.0f;
+
+    constexpr Plane() = default;
+    constexpr Plane(Vec3 n, float distance) : normal(n), d(distance) {}
+
+    [[nodiscard]] float distance_to(Vec3 point) const { return normal.dot(point) - d; }
+
+    // godot::Plane's unary minus negates both halves, which is what turns an
+    // outward-facing camera plane into the inward one this tree tests against.
+    [[nodiscard]] Plane operator-() const { return Plane{-normal, -d}; }
+};
+
+struct Aabb {
+    Vec3 position;
+    Vec3 size;
+
+    constexpr Aabb() = default;
+    constexpr Aabb(Vec3 origin, Vec3 extent) : position(origin), size(extent) {}
+
+    [[nodiscard]] Vec3 get_center() const { return position + size * 0.5f; }
 };
 
 // ---------------------------------------------------------------------------

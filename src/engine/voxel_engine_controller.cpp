@@ -250,9 +250,11 @@ void VoxelEngineController::update(double delta, bool is_editor, const godot::Ve
 }
 
 void VoxelEngineController::update_frustum(const std::array<godot::Plane, 6>& planes) {
+    std::array<farlands::Plane, 6> converted{};  // Frustum::update flips the sign
+    for (size_t i = 0; i < 6; ++i)
+        converted[i] = farlands::Plane(farlands::Vec3(planes[i].normal.x, planes[i].normal.y, planes[i].normal.z), planes[i].d);
     Frustum f;
-    f.update(planes);
-    world_updater.set_frustum(f);
+    f.update(converted); world_updater.set_frustum(f);
 }
 
 void VoxelEngineController::set_world_bend(bool enabled, double amount, double radius, double rise) {

@@ -15,10 +15,10 @@ void ChunkWorld::mark_chunk_dirty(int32_t chunk_x, int32_t chunk_y, int32_t chun
 void ChunkWorld::free_loaded_chunks() {
     RenderingServer* rs = RenderingServer::get_singleton();
     chunk_map.for_each([&](uint64_t key, const std::unique_ptr<ChunkRenderData>& render_data) {
-        if (render_data->instance_rid.is_valid()) {
+        if (render_data->instance_rid().is_valid()) {
             rs->free_rid(render_data->instance_rid);
         }
-        if (render_data->mesh_rid.is_valid()) {
+        if (render_data->mesh_rid().is_valid()) {
             rs->free_rid(render_data->mesh_rid);
         }
     });
@@ -78,10 +78,10 @@ bool ChunkWorld::try_unload_chunk(uint64_t key, MeshManager* mesh_mgr) {
         pending_block_placements.erase(key);
     }
     RenderingServer* rs = RenderingServer::get_singleton();
-    if (render_data->instance_rid.is_valid()) {
+    if (render_data->instance_rid().is_valid()) {
         rs->free_rid(render_data->instance_rid);
     }
-    if (render_data->mesh_rid.is_valid()) {
+    if (render_data->mesh_rid().is_valid()) {
         rs->free_rid(render_data->mesh_rid);
     }
     return true;

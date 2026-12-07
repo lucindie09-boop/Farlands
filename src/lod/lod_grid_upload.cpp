@@ -112,8 +112,8 @@ void LodGrid::rebuild_bucket(int32_t level) {
     if (count == 0) {
         // Nothing of this level is wanted: the instance stays, hidden, because the
         // clip and the light are pushed to the material rather than to each tile.
-        if (bucket.instance_rid.is_valid()) {
-            rs->instance_set_visible(bucket.instance_rid, false);
+        if (bucket.instance_rid().is_valid()) {
+            rs->instance_set_visible(bucket.instance_rid(), false);
         }
         bucket.tiles = 0;
         bucket.quads = 0;
@@ -163,20 +163,20 @@ void LodGrid::rebuild_bucket(int32_t level) {
     if (material.is_valid()) {
         bucket.mesh->surface_set_material(0, material);
     }
-    bucket.mesh_rid = bucket.mesh->get_rid();
+    bucket.set_mesh_rid(bucket.mesh->get_rid());
 
-    if (!bucket.instance_rid.is_valid()) {
-        bucket.instance_rid = rs->instance_create();
-        rs->instance_set_scenario(bucket.instance_rid, scenario());
+    if (!bucket.instance_rid().is_valid()) {
+        bucket.set_instance_rid(rs->instance_create());
+        rs->instance_set_scenario(bucket.instance_rid(), scenario());
         rs->instance_geometry_set_cast_shadows_setting(
-            bucket.instance_rid, RenderingServer::SHADOW_CASTING_SETTING_OFF);
+            bucket.instance_rid(), RenderingServer::SHADOW_CASTING_SETTING_OFF);
         // The vertices are WORLD coordinates (see lod/lod_surface.hpp), so the
         // transform must stay identity. It was set to a tile origin here once, when
         // there was an instance per tile, which drew every tile but the first at
         // double its offset: a ring of tiles and exactly one of them visible.
-        rs->instance_set_transform(bucket.instance_rid, Transform3D());
+        rs->instance_set_transform(bucket.instance_rid(), Transform3D());
     }
-    rs->instance_set_base(bucket.instance_rid, bucket.mesh_rid);
+    rs->instance_set_base(bucket.instance_rid(), bucket.mesh_rid);
     // The cull box is the union of the geometry merged in, taken from the meshes
     // themselves rather than derived from the tile indices, so it cannot describe
     // somewhere the geometry is not.
@@ -184,8 +184,8 @@ void LodGrid::rebuild_bucket(int32_t level) {
     box.position = Vector3(min_x, min_y - 1.0f, min_z);
     box.size = Vector3(std::max(max_x - min_x, 1.0f), std::max(max_y - min_y, 2.0f),
                        std::max(max_z - min_z, 1.0f));
-    rs->instance_set_custom_aabb(bucket.instance_rid, box);
-    rs->instance_set_visible(bucket.instance_rid, true);
+    rs->instance_set_custom_aabb(bucket.instance_rid(), box);
+    rs->instance_set_visible(bucket.instance_rid(), true);
 
     bucket.tiles = tiles_in_bucket;
     bucket.quads = quads;

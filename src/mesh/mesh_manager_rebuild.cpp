@@ -77,9 +77,9 @@ void MeshManager::rebuild_rendering_server_mesh(int32_t chunk_x, int32_t chunk_y
     // Occlusion culling: skip mesh generation for completely invisible chunks
     if (!render_data->data || render_data->data->is_all_air()) {
         ++mesh_pop_outcomes_.air;
-        if (render_data->mesh_rid.is_valid() || render_data->instance_rid.is_valid()) {
+        if (render_data->mesh_rid().is_valid() || render_data->instance_rid().is_valid()) {
             RenderingServer* rs = RenderingServer::get_singleton();
-            release_mesh_resources(render_data->mesh_rid, render_data->instance_rid,
+            release_mesh_resources(render_data->mesh_rid(), render_data->instance_rid(),
                                    [rs](const RID& rid) { rs->free_rid(rid); });
         }
         render_data->is_mesh_dirty = false;
@@ -148,9 +148,9 @@ void MeshManager::rebuild_rendering_server_mesh(int32_t chunk_x, int32_t chunk_y
             ++mesh_pop_outcomes_.buried;
             {
                 ScopedTimer frees_timer(*perf_timer, TimerID::MeshPopBuriedFrees);
-                if (render_data->mesh_rid.is_valid() || render_data->instance_rid.is_valid()) {
+                if (render_data->mesh_rid().is_valid() || render_data->instance_rid().is_valid()) {
                     RenderingServer* rs = RenderingServer::get_singleton();
-                    release_mesh_resources(render_data->mesh_rid, render_data->instance_rid,
+                    release_mesh_resources(render_data->mesh_rid(), render_data->instance_rid(),
                                            [rs](const RID& rid) { rs->free_rid(rid); });
                 }
             }
@@ -302,7 +302,7 @@ void MeshManager::rebuild_rendering_server_mesh(int32_t chunk_x, int32_t chunk_y
     // A first build has no GPU mesh to replace; every later build is a remesh
     // (a neighbour version, an edit, or an LOD transition). Region uploads are
     // a separate task class entirely.
-    const bool first_mesh = !render_data->mesh_rid.is_valid() &&
+    const bool first_mesh = !render_data->mesh_rid().is_valid() &&
                             render_data->uploaded_solid_vertices == 0 &&
                             render_data->uploaded_water_vertices == 0;
     mesh_task->task_class = first_mesh ? PoolTaskClass::MeshFirst : PoolTaskClass::MeshRemesh;

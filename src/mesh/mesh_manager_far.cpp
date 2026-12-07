@@ -53,13 +53,13 @@ bool MeshManager::is_far_region_active_for_chunk(int32_t cx, int32_t cy, int32_t
 void MeshManager::free_far_region_resources(FarRegionRenderData& region) {
     RenderingServer* rs = RenderingServer::get_singleton();
     if (rs != nullptr) {
-        if (region.instance_rid.is_valid()) {
+        if (region.instance_rid().is_valid()) {
             rs->free_rid(region.instance_rid);
-            region.instance_rid = RID();
+            region.set_instance_rid(RID());
         }
-        if (region.mesh_rid.is_valid()) {
+        if (region.mesh_rid().is_valid()) {
             rs->free_rid(region.mesh_rid);
-            region.mesh_rid = RID();
+            region.set_mesh_rid(RID());
         }
     }
     // Invalidate any upload still in flight: it must not publish its mesh into
@@ -77,22 +77,22 @@ void MeshManager::free_far_region_resources(FarRegionRenderData& region) {
 
 void MeshManager::ensure_far_region_instance(FarRegionRenderData& region, uint64_t region_key, bool visible) {
     RenderingServer* rs = RenderingServer::get_singleton();
-    if (!visible || !region.mesh_rid.is_valid()) {
-        if (region.instance_rid.is_valid()) {
-            rs->instance_set_visible(region.instance_rid, false);
+    if (!visible || !region.mesh_rid().is_valid()) {
+        if (region.instance_rid().is_valid()) {
+            rs->instance_set_visible(region.instance_rid(), false);
         }
         region.active = false;
         return;
     }
 
-    if (!region.instance_rid.is_valid()) {
+    if (!region.instance_rid().is_valid()) {
         int32_t rx, ry, rz;
         ChunkMap::decode_chunk_key(region_key, rx, ry, rz);
 
-        region.instance_rid = rs->instance_create();
-        rs->instance_set_base(region.instance_rid, region.mesh_rid);
+        region.set_instance_rid(rs->instance_create());
+        rs->instance_set_base(region.instance_rid(), region.mesh_rid);
         rs->instance_geometry_set_cast_shadows_setting(
-            region.instance_rid,
+            region.instance_rid(),
             RenderingServer::SHADOW_CASTING_SETTING_OFF);
         AABB region_aabb(
             Vector3(0, 0, 0),
@@ -103,24 +103,24 @@ void MeshManager::ensure_far_region_instance(FarRegionRenderData& region, uint64
             rz * region.region_size_xz * CHUNK_DEPTH);
         // A far region is one instance covering a block of chunks, so it has the
         // same culling problem over a much wider box - and the same fix.
-        cull_apply(region.instance_rid, region.cull_growth, region_aabb, region_origin);
+        cull_apply(region.instance_rid(), region.cull_growth, region_aabb, region_origin);
 
         Transform3D transform;
         transform.origin = region_origin;
-        rs->instance_set_transform(region.instance_rid, transform);
+        rs->instance_set_transform(region.instance_rid(), transform);
 
         if (owner) {
             Node3D* owner3d = Object::cast_to<Node3D>(owner);
             if (owner3d) {
                 Ref<World3D> world = owner3d->get_world_3d();
                 if (world.is_valid()) {
-                    rs->instance_set_scenario(region.instance_rid, world->get_scenario());
+                    rs->instance_set_scenario(region.instance_rid(), world->get_scenario());
                 }
             }
         }
     }
 
-    rs->instance_set_visible(region.instance_rid, true);
+    rs->instance_set_visible(region.instance_rid(), true);
     region.active = true;
 }
 
@@ -129,7 +129,7 @@ void MeshManager::sync_far_region_member(FarRegionRenderData& region, uint64_t c
     int32_t cx, cy, cz;
     ChunkMap::decode_chunk_key(chunk_key, cx, cy, cz);
     ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
-    if (!render_data || !render_data->instance_rid.is_valid()) {
+    if (!render_data || !render_data->instance_rid().is_valid()) {
         return;
     }
     // What the region DRAWS decides, not what the chunk would like to be. A
@@ -159,7 +159,7 @@ void MeshManager::sync_visibility_extra_member(uint64_t chunk_key) {
     int32_t cx, cy, cz;
     ChunkMap::decode_chunk_key(chunk_key, cx, cy, cz);
     ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
-    if (!render_data || !render_data->instance_rid.is_valid()) return;
+    if (!render_data || !render_data->instance_rid().is_valid()) return;
     if (is_chunk_within_render_distance(cx, cy, cz)) {
         show_chunk_instance(render_data, cx, cy, cz);
     } else {

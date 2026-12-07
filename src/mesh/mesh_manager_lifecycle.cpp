@@ -188,7 +188,7 @@ void MeshManager::accumulate_render_stats(uint64_t key, const ChunkRenderData& r
     // does so as a member of an active region — so this should be 0 too.
     if (is_chunk_within_render_distance(cx, cy, cz) &&
         !is_far_region_active_for_chunk(cx, cy, cz) &&
-        !render_data.instance_rid.is_valid() &&
+        !render_data.instance_rid().is_valid() &&
         (render_data.uploaded_solid_vertices > 0 || render_data.uploaded_water_vertices > 0)) {
         ++stats.chunks_with_geometry_but_no_instance;
     }
@@ -233,18 +233,18 @@ void MeshManager::accumulate_render_stats(uint64_t key, const ChunkRenderData& r
         }
     }
 
-    if (render_data.mesh_rid.is_valid()) {
-        ++stats.mesh_rids;
+    if (render_data.mesh_rid().is_valid()) {
+        ++stats.mesh_rid()s;
         ++stats.chunk_mesh_rids;
     }
-    if (!render_data.instance_rid.is_valid()) {
+    if (!render_data.instance_rid().is_valid()) {
         return;
     }
     if (!is_chunk_within_render_distance(cx, cy, cz) ||
         is_far_region_active_for_chunk(cx, cy, cz)) {
         return;
     }
-    if (render_data.mesh_rid.is_valid()) {
+    if (render_data.mesh_rid().is_valid()) {
         ++stats.visible_instances;
         ++stats.chunk_instances;
     }
@@ -271,14 +271,14 @@ void MeshManager::apply_render_stats_tail(WorldRenderStats& stats,
     RenderingServer* rs = RenderingServer::get_singleton();
     for (const auto& entry : far_regions) {
         const FarRegionRenderData& region = entry.second;
-        if (region.mesh_rid.is_valid()) {
-            ++stats.mesh_rids;
+        if (region.mesh_rid().is_valid()) {
+            ++stats.mesh_rid()s;
             ++stats.far_region_mesh_rids;
             if (region.active && rs != nullptr && rs->mesh_get_surface_count(region.mesh_rid) == 0) {
                 ++stats.far_region_meshes_without_surfaces;
             }
         }
-        if (region.instance_rid.is_valid() && region.active) {
+        if (region.instance_rid().is_valid() && region.active) {
             ++stats.visible_instances;
             ++stats.far_region_instances;
             stats.active_region_member_chunks += static_cast<int32_t>(region.active_chunk_keys.size());

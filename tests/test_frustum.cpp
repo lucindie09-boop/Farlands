@@ -20,17 +20,17 @@ using VoxelEngine::Frustum;
 namespace {
 
 // Verbatim from the camera probe.
-godot::Plane near_plane()  { return godot::Plane(godot::Vector3(0.0f, 0.0f, 1.0f), 499.95f); }
-godot::Plane far_plane()   { return godot::Plane(godot::Vector3(-0.0f, -0.0f, -1.0f), 1546.05f); }
-godot::Plane left()        { return godot::Plane(godot::Vector3(-0.82f, 0.0f, 0.57f), -122.79f); }
-godot::Plane top()         { return godot::Plane(godot::Vector3(0.0f, 0.82f, 0.57f), 368.70f); }
-godot::Plane right()       { return godot::Plane(godot::Vector3(0.82f, 0.0f, 0.57f), 696.36f); }
-godot::Plane bottom()      { return godot::Plane(godot::Vector3(0.0f, -0.82f, 0.57f), 204.87f); }
+farlands::Plane near_plane()  { return farlands::Plane(farlands::Vec3(0.0f, 0.0f, 1.0f), 499.95f); }
+farlands::Plane far_plane()   { return farlands::Plane(farlands::Vec3(-0.0f, -0.0f, -1.0f), 1546.05f); }
+farlands::Plane left()        { return farlands::Plane(farlands::Vec3(-0.82f, 0.0f, 0.57f), -122.79f); }
+farlands::Plane top()         { return farlands::Plane(farlands::Vec3(0.0f, 0.82f, 0.57f), 368.70f); }
+farlands::Plane right()       { return farlands::Plane(farlands::Vec3(0.82f, 0.0f, 0.57f), 696.36f); }
+farlands::Plane bottom()      { return farlands::Plane(farlands::Vec3(0.0f, -0.82f, 0.57f), 204.87f); }
 
 Frustum camera_frustum() {
     // In the order `Camera3D::get_frustum()` documents: near, far, left, top,
     // right, bottom.
-    std::array<godot::Plane, 6> planes{ near_plane(), far_plane(), left(), top(), right(), bottom() };
+    std::array<farlands::Plane, 6> planes{ near_plane(), far_plane(), left(), top(), right(), bottom() };
     Frustum f;
     f.update(planes);
     return f;
@@ -38,9 +38,9 @@ Frustum camera_frustum() {
 
 constexpr float kHalf = 16.0f;  // half a chunk, the half-extent callers use
 
-bool visible(const Frustum& f, godot::Vector3 center) {
-    return f.is_aabb_visible(godot::AABB(center - godot::Vector3(kHalf, kHalf, kHalf),
-                                         godot::Vector3(kHalf * 2.0f, kHalf * 2.0f, kHalf * 2.0f)));
+bool visible(const Frustum& f, farlands::Vec3 center) {
+    return f.is_aabb_visible(farlands::Aabb(center - farlands::Vec3(kHalf, kHalf, kHalf),
+                                         farlands::Vec3(kHalf * 2.0f, kHalf * 2.0f, kHalf * 2.0f)));
 }
 
 } // namespace
@@ -53,20 +53,20 @@ TEST_CASE("the camera's outward planes become inward ones") {
     // The engine's own words for the same plane: `is_position_in_frustum` says a
     // box three chunks in front of the camera is visible, so with the class's
     // convention that box must have a POSITIVE distance — which needs d == -499.95.
-    CHECK(near_plane().distance_to(godot::Vector3(500.0f, 100.0f, 404.0f)) < 0.0f);
-    CHECK(visible(f, godot::Vector3(500.0f, 100.0f, 404.0f)));
+    CHECK(near_plane().distance_to(farlands::Vec3(500.0f, 100.0f, 404.0f)) < 0.0f);
+    CHECK(visible(f, farlands::Vec3(500.0f, 100.0f, 404.0f)));
 }
 
 TEST_CASE("a box in front of the camera is visible and one behind it is not") {
     Frustum f = camera_frustum();
     // Three chunks in front (the camera looks down -Z).
-    CHECK(visible(f, godot::Vector3(500.0f, 100.0f, 500.0f - 3.0f * 32.0f)));
+    CHECK(visible(f, farlands::Vec3(500.0f, 100.0f, 500.0f - 3.0f * 32.0f)));
     // Forty chunks in front: still inside (far plane is 2048 away).
-    CHECK(visible(f, godot::Vector3(500.0f, 100.0f, 500.0f - 40.0f * 32.0f)));
+    CHECK(visible(f, farlands::Vec3(500.0f, 100.0f, 500.0f - 40.0f * 32.0f)));
     // Three chunks behind the eye.
-    CHECK_FALSE(visible(f, godot::Vector3(500.0f, 100.0f, 500.0f + 3.0f * 32.0f)));
+    CHECK_FALSE(visible(f, farlands::Vec3(500.0f, 100.0f, 500.0f + 3.0f * 32.0f)));
     // Beyond the far plane.
-    CHECK_FALSE(visible(f, godot::Vector3(500.0f, 100.0f, 500.0f - 90.0f * 32.0f)));
+    CHECK_FALSE(visible(f, farlands::Vec3(500.0f, 100.0f, 500.0f - 90.0f * 32.0f)));
 }
 
 TEST_CASE("a box the camera is standing in is visible") {
@@ -85,5 +85,5 @@ TEST_CASE("an unset frustum treats everything as visible") {
     Frustum f;
     CHECK_FALSE(f.is_initialized());
     CHECK(f.is_chunk_visible(0, 0, 0));
-    CHECK(f.is_aabb_visible(godot::AABB(godot::Vector3(), godot::Vector3(1.0f, 1.0f, 1.0f))));
+    CHECK(f.is_aabb_visible(farlands::Aabb(farlands::Vec3(), farlands::Vec3(1.0f, 1.0f, 1.0f))));
 }

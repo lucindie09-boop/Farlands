@@ -50,13 +50,13 @@ bool key_of_round_trips(int32_t x, int32_t y, int32_t z) {
 // The other five planes are the zero plane, which passes everything.
 Frustum frustum_looking_negative_z() {
     Frustum f;
-    std::array<godot::Plane, 6> planes{
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 1.0f), 16.0f),  // keeps z < 0
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
+    std::array<farlands::Plane, 6> planes{
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 1.0f), 16.0f),  // keeps z < 0
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
     };
     f.update(planes);
     return f;
@@ -64,13 +64,13 @@ Frustum frustum_looking_negative_z() {
 
 Frustum frustum_looking_positive_z() {
     Frustum f;
-    std::array<godot::Plane, 6> planes{
-        godot::Plane(godot::Vector3(0.0f, 0.0f, -1.0f), 16.0f),  // keeps z > 0
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
+    std::array<farlands::Plane, 6> planes{
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, -1.0f), 16.0f),  // keeps z > 0
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
     };
     f.update(planes);
     return f;
@@ -170,13 +170,13 @@ TEST_CASE("the visible pending count follows the current frustum, not the heap r
 TEST_CASE("the visible split counts LOD tiers and distance bands") {
     MeshQueue queue;
     Frustum all;
-    std::array<godot::Plane, 6> planes{
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
-        godot::Plane(godot::Vector3(0.0f, 0.0f, 0.0f), 0.0f),
+    std::array<farlands::Plane, 6> planes{
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
+        farlands::Plane(farlands::Vec3(0.0f, 0.0f, 0.0f), 0.0f),
     };
     all.update(planes);
     queue.reprioritize(kPlayerCx, kPlayerCy, kPlayerCz, &all);

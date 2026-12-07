@@ -1,15 +1,17 @@
 #ifndef FARLANDS_FRUSTUM_HPP
 #define FARLANDS_FRUSTUM_HPP
 
-#include <godot_cpp/variant/plane.hpp>
-#include <godot_cpp/variant/aabb.hpp>
-#include <godot_cpp/variant/vector3.hpp>
+#include "core/base_types.hpp"
+
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 namespace VoxelEngine {
 
+// Godot-free: the planes and boxes come from farlands::, so this culls in the
+// test binary and the fuzz harnesses as well as in the extension.
 class Frustum {
 public:
     // Godot's `Camera3D::get_frustum()` hands back planes whose normals point
@@ -29,7 +31,7 @@ public:
     // queue carried `in_frustum = false`. Flipping them once here keeps a single
     // convention in this class (inside = positive distance) and fixes every
     // caller at the same time.
-    void update(const std::array<godot::Plane, 6>& planes) {
+    void update(const std::array<farlands::Plane, 6>& planes) {
         for (size_t i = 0; i < 6; ++i) {
             planes_[i] = -planes[i];
         }
@@ -40,15 +42,15 @@ public:
 
     bool is_initialized() const { return count > 0; }
 
-    bool is_aabb_visible(const godot::AABB& aabb) const {
+    bool is_aabb_visible(const farlands::Aabb& aabb) const {
         if (count == 0) return true;
-        godot::Vector3 center = aabb.get_center();
-        godot::Vector3 half_size = aabb.size * 0.5;
+        const farlands::Vec3 center = aabb.get_center();
+        const farlands::Vec3 half_size = aabb.size * 0.5f;
         for (size_t i = 0; i < count; ++i) {
             const auto& p = planes_[i];
-            float r = half_size.x * std::abs(p.normal.x)
-                    + half_size.y * std::abs(p.normal.y)
-                    + half_size.z * std::abs(p.normal.z);
+            const float r = half_size.x * std::abs(p.normal.x)
+                          + half_size.y * std::abs(p.normal.y)
+                          + half_size.z * std::abs(p.normal.z);
             if (p.distance_to(center) < -r) return false;
         }
         return true;
@@ -56,17 +58,17 @@ public:
 
     bool is_chunk_visible(int32_t cx, int32_t cy, int32_t cz) const {
         if (count == 0) return true;
-        godot::Vector3 min(
+        const farlands::Vec3 min(
             static_cast<float>(cx * 32),
             static_cast<float>(cy * 32),
             static_cast<float>(cz * 32)
         );
-        godot::AABB aabb(min, godot::Vector3(32.0f, 32.0f, 32.0f));
+        const farlands::Aabb aabb(min, farlands::Vec3(32.0f, 32.0f, 32.0f));
         return is_aabb_visible(aabb);
     }
 
 private:
-    std::array<godot::Plane, 6> planes_{};
+    std::array<farlands::Plane, 6> planes_{};
     size_t count = 0;
 };
 

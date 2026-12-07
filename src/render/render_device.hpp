@@ -98,6 +98,12 @@ struct DrawableHandle {
 // ShaderMaterial's RID straight through, and a future backend can pass an index
 // into its own descriptor set. 0 means "no material", which is what a surface with
 // no ShaderMaterial gets today.
+//
+// Writing the backend showed what "opaque" has to mean: the Godot one copies the
+// RID's own 8 bytes, so a call site hands over `material->get_rid()` bit for bit
+// with no registration and nothing to keep alive. A backend that wanted an index
+// can use the same number for it; the type is wide enough on both sides and
+// nothing in the seam inspects the value.
 using MaterialId = uint64_t;
 inline constexpr MaterialId kInvalidMaterial = 0;
 
@@ -261,6 +267,11 @@ public:
     virtual void clear_mesh(MeshHandle mesh) = 0;
 
     // -- drawable ---------------------------------------------------------
+    // Binding an INVALID mesh is the detach form, and it is what "rebind before
+    // destroy" means in practice: call it with a default-constructed handle, then
+    // destroy the mesh. The Godot backend implements it as instance_set_base with
+    // an empty RID; a backend that cannot detach has to be given a mesh that is
+    // still alive instead.
     virtual void set_drawable_mesh(DrawableHandle drawable, MeshHandle mesh) = 0;
     virtual void set_drawable_visible(DrawableHandle drawable, bool visible) = 0;
     // Deliberately one drawable at a time, and deliberately with no view/camera in

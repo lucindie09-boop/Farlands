@@ -51,30 +51,24 @@ so a silent hash-of-air cannot become the baseline.
 Godot writes `probes/probe_worldgen_config_digest.gd.uid` on first import; the
 file is not in this change.
 
-## Harness 2 (compiled out until the refactor): `tests/worldgen_loader_baseline.cpp`
+## Harness 2 (live, in CI): `tests/test_worldgen_loader.cpp`
 
-`BiomeConfig::load` and `VegetationConfig::load` go through `FileAccess` and
-`godot::JSON`, so they cannot run in `bin/run_tests`: that binary never initialises
-the gdextension interface table and the first `FileAccess::open` would die on a
-null function pointer. The harness therefore sits behind
-`FARLANDS_WORLDGEN_LOADER_BASELINE` and is an empty translation unit today.
+Both loaders now split into `load_from_text(...)` over `schematic::minimal_json` and a
+`load(path)` that reads the file and hands the text over, so the whole table runs in
+`bin/run_tests` with no engine. It is two doctest cases: the table below with its digests
+as goldens, and the shipped `data/biomes.json` and `data/vegetation.json` loaded through
+both paths, which must agree -- that pair is what proves the engine-free reader reads the
+real files the way the game's own path does.
 
-Each case is fed to **both** loaders from one file, and both are recorded as
-accepted or rejected plus a canonical digest of every field the loader can set
-(floats hashed by bit pattern, so a read that differs in the last mantissa bit is a
-different loader). 13 cases: `valid`, `bad_json`, `truncated`, `root_is_array`,
-`empty_file`, `missing_required_field`, `wrong_type_number`, `unknown_biome_name`,
-`duplicate_name`, `duplicate_key_root`, `out_of_range`, `biome_not_object`,
-`tree_variants_not_object`.
+Each case is fed to **both** loaders from one text, and both are recorded as accepted or
+rejected plus a canonical digest of every field the loader can set (floats hashed by bit
+pattern, so a read that differs in the last mantissa bit is a different loader). 13 cases:
+`valid`, `bad_json`, `truncated`, `root_is_array`, `empty_file`, `missing_required_field`,
+`wrong_type_number`, `unknown_biome_name`, `duplicate_name`, `duplicate_key_root`,
+`out_of_range`, `biome_not_object`, `tree_variants_not_object`.
 
-To enable, once the loaders take a `std::string` path:
-
-    // in an existing test translation unit
-    #include "worldgen_loader_baseline.hpp"
-    TEST_CASE("worldgen loaders: config digests and rejections") {
-        CHECK(run_worldgen_loader_baseline(stdout));
-    }
-    python tools/check_docs.py --fix    # it adds a case to the counted suite
+The probe still owns the worldgen output; this owns the configuration. A change to a
+loader now fails a case here instead of only moving a probe digest that nobody diffs.
 
 ## What the loaders do today, read from source (not executed)
 
@@ -136,9 +130,8 @@ a deliberate improvement for a hand-edited file.
 
 ## Measured AFTER (MSVC, `scons test`, harness enabled for one run)
 
-The harness is compiled out; it was enabled with `#define
-FARLANDS_WORLDGEN_LOADER_BASELINE 1` plus one `TEST_CASE`, run, and restored.
-13 cases, **6 rejected** (the four parse failures plus both duplicate-key
+13 cases, **6 rejected**, run on every `scons test` by
+`tests/test_worldgen_loader.cpp` (the four parse failures plus both duplicate-key
 cases). Defaults digest `8919932067122727321` (biomes) and
 `14062750761250855446` (vegetation) is what a rejected load leaves behind.
 

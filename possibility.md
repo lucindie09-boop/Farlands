@@ -27,7 +27,7 @@ shader (`src/godot_bindings/crosshair.cpp`), the pixel-recolor hover/selection h
 2. **Item name popup above the hotbar on scroll.** The selected item's name fades in over
    the bar for ~2s when the wheel moves the selection, then out. The most-loved UI tell
    in the genre, entirely absent, and roughly twenty lines. Reuses the same art and the
-   same fade curve as `scripts/ui_shatter.gd`, so it reads as part of the same effect
+   same fade curve as the native `UIShatter` (`src/godot_bindings/ui_shatter.cpp`), so it reads as part of the same effect
    rather than a new one bolted on.
 
 3. **Tooltips on inventory items.** Name and count on hover, in both grids and on the

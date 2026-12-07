@@ -1,6 +1,5 @@
-// The native health row: redraw gate, poll, and the damage shatter. The shards
-// themselves are still `scripts/ui_shatter.gd`'s, called through its Script exactly
-// as the native Hotbar calls it.
+// The native health row: redraw gate, poll, and the damage shatter. The shards are
+// the native `UIShatter`'s, the same class the native Hotbar bursts through.
 
 #include "godot_bindings/healthbar.hpp"
 
@@ -24,11 +23,6 @@ namespace {
 // hundredth is the same scale, and comparing doubles for equality is not.
 bool approx_equal(double a, double b) { return std::abs(a - b) < 0.01; }
 
-
-Ref<Script> load_script(const char* path) {
-    return Ref<Script>(Object::cast_to<Script>(ResourceLoader::get_singleton()->load(path).ptr()));
-}
-
 // `UIScale` is still the GDScript autoload every HUD surface reads its grid from,
 // so the arithmetic is asked of it rather than copied: two implementations of
 // "what the scale is" are two things to keep in step.
@@ -42,15 +36,7 @@ Healthbar::Healthbar() {
     heart_half_ = loader->load("res://assets/textures/gui/heart_half.png");
     heart_empty_ = loader->load("res://assets/textures/gui/heart_empty.png");
     hotbar_texture_ = loader->load("res://assets/textures/gui/hotbar.png");
-    shatter_script_ = load_script("res://scripts/ui_shatter.gd");
-    if (shatter_script_.is_valid()) {
-        shards_ = Ref<RefCounted>(Object::cast_to<RefCounted>(shatter_script_->call("new")));
-        // The `Surface` the burst lands on is the script's inner class, so the one
-        // instance this node needs is built by the class itself.
-        Dictionary constants = shatter_script_->get_script_constant_map();
-        Object* surface_class = constants.get("Surface", Variant());
-        surface_class_ = Ref<Script>(Object::cast_to<Script>(surface_class));
-    }
+    shards_ = Ref<UIShatter>(memnew(UIShatter));
 }
 
 void Healthbar::_bind_methods() {
@@ -70,8 +56,6 @@ void Healthbar::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_shards"), &Healthbar::get_shards);
     ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "_shards", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE),
                  "", "get_shards");
-    ClassDB::bind_method(D_METHOD("get_shatter_script"), &Healthbar::get_shatter_script);
-    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "_shatter_script"), "", "get_shatter_script");
 }
 
 void Healthbar::_ready() {
@@ -145,7 +129,7 @@ void Healthbar::_process(double delta) {
     }
     // The pixels are moving for as long as they exist, so their fall alone keeps the
     // redraw gate open.
-    if (shards_.is_valid() && static_cast<bool>(shards_->call("advance", delta))) {
+    if (shards_.is_valid() && shards_->advance(delta)) {
         redraw = true;
     }
     if (redraw) {
@@ -165,22 +149,19 @@ void Healthbar::_draw() {
                           Rect2(heart_origin(i, ui_scale), Vector2(heart_size, heart_size)), false);
     }
     if (shards_.is_valid()) {
-        shards_->call("draw", this);
+        shards_->draw(this);
     }
 }
 
 void Healthbar::build_red_masks() {
-    if (shatter_script_.is_null()) {
+    if (shards_.is_null()) {
         return;
     }
     const Ref<Texture2D> order[3] = {heart_empty_, heart_half_, heart_full_};
     const Callable keep(this, "_is_red");
     for (int32_t i = 0; i < 3; ++i) {
-        Variant mask = shatter_script_->call("mask_from_texture", order[i],
-                                             Vector2i(kHeartTexels, kHeartTexels), keep);
-        if (mask.get_type() == Variant::PACKED_BYTE_ARRAY) {
-            red_masks_[i] = PackedByteArray(mask);
-        }
+        red_masks_[i] = UIShatter::mask_from_texture(order[i], Vector2i(kHeartTexels, kHeartTexels),
+                                                     keep);
     }
 }
 
@@ -203,11 +184,11 @@ int32_t Healthbar::heart_state(int32_t half_hearts_left) const {
 // for the whole hit, and the damage rides on `intensity` rather than on the strength
 // so a bigger hit throws further AND lives longer.
 void Healthbar::shatter(int32_t old_health, int32_t new_health) {
-    if (hotbar_texture_.is_null() || shatter_script_.is_null() || shards_.is_null()) {
+    if (hotbar_texture_.is_null() || shards_.is_null()) {
         return;
     }
     const double ui_scale = ui_scale_now();
-    const double strength = shatter_script_->call("roll_strength");
+    const double strength = UIShatter::roll_strength();
     const int32_t intensity = std::max(old_health - new_health, 1);
     for (int32_t i = 0; i < kHeartCount; ++i) {
         const int32_t before = heart_state(old_health - i * 2);
@@ -215,10 +196,10 @@ void Healthbar::shatter(int32_t old_health, int32_t new_health) {
         if (after >= before) {
             continue;
         }
-        PackedByteArray lost = shatter_script_->call("freed", red_masks_[before], red_masks_[after]);
-        shards_->call("burst", lost, Vector2i(kHeartTexels, kHeartTexels), heart_origin(i, ui_scale),
-                      ui_scale, Color(1.0, 0.0, 0.0), strength, PackedColorArray(), intensity,
-                      hotbar_floor(ui_scale));
+        const PackedByteArray lost = UIShatter::freed(red_masks_[before], red_masks_[after]);
+        shards_->burst(lost, Vector2i(kHeartTexels, kHeartTexels), heart_origin(i, ui_scale),
+                       ui_scale, Color(1.0, 0.0, 0.0), strength, PackedColorArray(), intensity,
+                       hotbar_floor(ui_scale));
     }
 }
 
@@ -226,11 +207,11 @@ void Healthbar::shatter(int32_t old_health, int32_t new_health) {
 // the Surface carries the origin and texel size it was read at.
 Variant Healthbar::hotbar_floor(double ui_scale) {
     if (floor_surface_.get_type() == Variant::NIL || !approx_equal(floor_scale_, ui_scale)) {
-        if (surface_class_.is_valid() && hotbar_texture_.is_valid()) {
+        if (hotbar_texture_.is_valid()) {
             const Vector2 at(
                 centered_origin(get_size().x, hotbar_texture_->get_width()),
                 edge_origin(get_size().y, hotbar_texture_->get_height(), 0.0));
-            floor_surface_ = surface_class_->call("from_top_edge", hotbar_texture_, at, ui_scale);
+            floor_surface_ = UIShatterSurface::from_top_edge(hotbar_texture_, at, ui_scale);
             floor_scale_ = ui_scale;
         }
     }

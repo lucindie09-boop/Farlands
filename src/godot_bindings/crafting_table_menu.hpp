@@ -1,11 +1,12 @@
 #ifndef FARLANDS_GODOT_BINDINGS_CRAFTING_TABLE_MENU_HPP
 #define FARLANDS_GODOT_BINDINGS_CRAFTING_TABLE_MENU_HPP
 
+#include "godot_bindings/ui_shatter.hpp"
+
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/input_event.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
-#include <godot_cpp/classes/script.hpp>
 #include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/color.hpp>
@@ -36,10 +37,10 @@ class PlayerController;
 // the 3x3 grid holds its items across an open/close so nothing is ever lost with a full
 // inventory.
 //
-// The shatter is still scripts/ui_shatter.gd, the GDScript RefCounted helper the script
-// used: it is handed the same pixels, rects and surfaces, so an icon coming apart here
-// looks exactly as it did. BlockIconArt, BlockTextures and every inventory and crafting
-// call are the native classes the rest of the UI already uses.
+// The shatter is the native `UIShatter` the script's helper became: it is handed the
+// same pixels, rects and surfaces, so an icon coming apart here looks exactly as it
+// did. BlockIconArt, BlockTextures and every inventory and crafting call are the native
+// classes the rest of the UI already uses.
 //
 // The public surface is the script's: the state properties probes read, `open_menu`,
 // `close_menu`, `_on_died`, and `step`/`handle_input`/`handle_gui_input` because a native
@@ -88,7 +89,7 @@ public:
     bool get_drag_shift() const { return drag_shift_; }
     godot::Ref<godot::Texture2D> get_menu_texture() const { return menu_texture_; }
     void set_menu_texture(const godot::Ref<godot::Texture2D>& value) { menu_texture_ = value; }
-    godot::Ref<godot::RefCounted> get_shards() const { return shards_; }
+    godot::Ref<UIShatter> get_shards() const { return shards_; }
     godot::Array get_craft_ids() const;
     void set_craft_ids(const godot::Array& value);
     godot::Array get_craft_counts() const;
@@ -149,8 +150,8 @@ private:
     void spend_slot(int32_t slot, int32_t block_id);
     void spend_craft_cell(int32_t cell, int32_t block_id);
     void burst_from(const godot::Dictionary& pixels, const godot::Rect2& icon, double scale,
-                    double intensity, const godot::Variant& surface);
-    godot::Variant box_surface(const godot::Rect2& rect);
+                    double intensity, const godot::Ref<UIShatterSurface>& surface);
+    godot::Ref<UIShatterSurface> box_surface(const godot::Rect2& rect);
 
     // --- drawing ------------------------------------------------------------
     void draw_slot(double x, double y, double width, double height, int32_t slot);
@@ -173,8 +174,7 @@ private:
     godot::Ref<godot::Texture2D> craft_hover_texture_;
     godot::Ref<godot::Texture2D> out_hover_texture_;
     godot::Ref<godot::Font> font_;
-    godot::Ref<godot::Script> ui_shatter_script_;
-    godot::Ref<godot::RefCounted> shards_;
+    godot::Ref<UIShatter> shards_;
 
     int32_t selected_slot_ = -1;
     bool is_open_ = false;

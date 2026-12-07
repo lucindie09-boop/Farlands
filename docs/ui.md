@@ -1110,13 +1110,6 @@ being resampled by a different fraction at each scale.
   its own texture (`Goblin.png`) because the `.mtl` named by the obj is not in the tree, and
   the
   shader samples it `filter_nearest`
-- `NavRoutes` (native, `src/godot_bindings/nav_routes.cpp`) — One drain of the planner's finished routes, shared by everything that asks
-  for
-  one: `ChunkManager.poll_paths()` empties its queue as it hands results back, so two pollers in
-  one frame would take each other's routes. The table is keyed by job id, filled once per
-  physics
-  frame, and each caller takes only its own (the strolling goblins and the dummy egg's path
-  overlay)
 - `dummy.gd` — Combat physics for the K-key pose clone: 20 tps vanilla 1.8.8 gravity/drag,
   knockback (`apply_knockback`: base 0.4 + sprint bonus, 10-tick hurt-resistance gate),
   interpolated rendering between ticks

@@ -13,9 +13,10 @@
 // goblin would lose its route to the debug overlay, or the overlay its route to the goblin. One
 // drain per frame fills this table instead, keyed by job id, and each caller takes only its own.
 //
-// This was `scripts/nav_routes.gd`. It moved here with the goblin port so the body's own claim of a
-// finished plan costs no GDScript at all; `NavRoutes` is a two-function delegate over this table,
-// so a GDScript caller and a C++ body still share one drain.
+// This was `scripts/nav_routes.gd`, and then a bound `NavRoutes` delegate over it; both are gone.
+// It moved here with the goblin port so the body's own claim of a finished plan costs no GDScript
+// at all, and the class is bound itself, so a GDScript caller still shares the one drain rather
+// than polling the engine's queue a second time.
 //
 // The table is static state and it holds only std types -- the plan's own numbers and cells. The
 // Godot `Dictionary` is built when a caller takes an entry, because a `Dictionary` at static scope

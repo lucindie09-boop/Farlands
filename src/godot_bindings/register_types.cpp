@@ -48,7 +48,6 @@
 #include "godot_bindings/inventory.hpp"
 #include "godot_bindings/liquid_animator.hpp"
 #include "godot_bindings/liquid_texture_lab.hpp"
-#include "godot_bindings/nav_routes.hpp"
 #include "godot_bindings/nav_trace.hpp"
 #include "godot_bindings/pose_clone_debug.hpp"
 #include "godot_bindings/skin_pixels.hpp"
@@ -154,7 +153,6 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::SpikeLogger>();
     ClassDB::register_class<::DebugTickMarker>();
     ClassDB::register_class<::NavTrace>();
-    ClassDB::register_class<::NavRoutes>();
     ClassDB::register_class<::HitboxOverlay>();
     ClassDB::register_class<::ChunkBorders>();
     ClassDB::register_class<::PoseCloneDebug>();

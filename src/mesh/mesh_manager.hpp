@@ -10,6 +10,7 @@
 #include "core/thread_pool.hpp"
 #include "core/performance_timer.hpp"
 #include "render/world_render_stats.hpp"
+#include "render/render_device.hpp"
 #include <godot_cpp/classes/shader_material.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/projection.hpp>
@@ -60,6 +61,14 @@ struct VisibleFarHoles {
 
 class MeshManager {
 public:
+    // The device every render call will go through once the call sites move. The
+    // mesh manager does not own it: the node that owns the scenario creates it and
+    // injects it, because a backend cannot exist without a world and this class has
+    // no business inventing one. Nothing calls through it yet -- the migration
+    // moves one call site at a time -- but the pointer is what lets that happen
+    // without a second owner appearing later.
+    void set_render_device(render::RenderDevice* device) { device_ = device; }
+    [[nodiscard]] render::RenderDevice* render_device() const { return device_; }
     void set_chunk_map(ChunkMap* cm) { chunk_map = cm; }
     void set_chunk_scheduler(ChunkScheduler* cs) { chunk_scheduler = cs; }
     void set_thread_pool(ThreadPool* tp) { thread_pool = tp; }
@@ -228,6 +237,7 @@ public:
     float get_far_lod_detail_level() const { return far_lod_detail_level; }
 
 private:
+    render::RenderDevice* device_ = nullptr;
     struct CompletedRegionMesh {
         uint64_t region_key = 0;
         uint64_t epoch = 0;

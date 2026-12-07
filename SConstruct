@@ -337,13 +337,17 @@ test_light_propagator_sky_object = test_env.Object("src/lighting/light_propagato
 # test executable like the codecs above.
 test_crosshair_shape_object = test_env.Object(
     "src/render/crosshair_shape_test", source="src/render/crosshair_shape.cpp")
+# The item-name rules are pure as well; they read items.json through the schematic
+# JSON reader, which this executable already links.
+test_item_names_object = test_env.Object(
+    "src/ui/item_names_test", source="src/ui/item_names.cpp")
 test_prog = test_env.Program("bin/run_tests", Glob("tests/*.cpp") + shared_objects +
                              [test_chunk_data_object, test_terrain_cache_object,
                               test_terrain_cache_key_object, test_terrain_cache_manifest_object,
                               test_terrain_cache_reader_object,
                               test_terrain_cache_writer_object,
                               test_light_propagator_object, test_light_propagator_sky_object,
-                              test_crosshair_shape_object])
+                              test_crosshair_shape_object, test_item_names_object])
 Alias("test", test_prog)
 
 # File-size guard: no C++ file under src/, tests/ or tools/ may exceed 500 lines.
@@ -374,6 +378,24 @@ Alias("docscheck", docscheck)
 rescheck = env.Command("bin/.rescheck_stamp", [], '"{}" tools/check_res_paths.py'.format(sys.executable))
 AlwaysBuild(rescheck)
 Alias("rescheck", rescheck)
+
+# The four cheap structural gates in one invocation, for the end of a batch: CI runs
+# these same scripts on every push, so running them once per batch rather than after
+# every file is enough. clang-tidy is deliberately not here - it is minutes long and
+# the static-analysis job owns it - and neither is the build or the test suite, which
+# are the change's own proof and take seconds.
+gates = env.Command(
+    "bin/.gates_stamp",
+    [],
+    " && ".join('"{}" {}'.format(sys.executable, script) for script in (
+        "tools/check_file_sizes.py",
+        "tools/check_portability.py",
+        "tools/check_res_paths.py",
+        "tools/check_docs.py",
+    )),
+)
+AlwaysBuild(gates)
+Alias("gates", gates)
 
 # Wall-clock gate for the player-facing timings (boot, fill, fps settle). It is
 # local-only by design: it needs a window and a GPU, which CI runners have not.

@@ -4,6 +4,8 @@
 
 #include "godot_bindings/hotbar.hpp"
 
+#include "godot_bindings/block_icon_art.hpp"
+#include "godot_bindings/item_names.hpp"
 #include "godot_bindings/player_controller.hpp"
 
 #include <godot_cpp/classes/camera3d.hpp>
@@ -40,10 +42,8 @@ Hotbar::Hotbar() {
     last_ids_.fill(-1);
     last_counts_.fill(-1);
     slot_pop_.resize(HotbarDetail::kHotbarSize);
-    item_names_script_ = load_script("res://scripts/item_names.gd");
     ui_shatter_script_ = load_script("res://scripts/ui_shatter.gd");
     ui_icon_throw_script_ = load_script("res://scripts/ui_icon_throw.gd");
-    block_icon_script_ = load_script("res://scripts/block_icon_art.gd");
     font_ = ResourceLoader::get_singleton()->load("res://assets/fonts/munro.ttf");
     if (ui_shatter_script_.is_valid()) {
         shards_ = Ref<RefCounted>(
@@ -358,10 +358,10 @@ void Hotbar::throw_icon(int32_t slot, int32_t block_id) {
 }
 
 void Hotbar::spend_icon(int32_t slot, int32_t block_id) {
-    if (hotbar_texture_.is_null() || block_icon_script_.is_null() || shards_.is_null()) {
+    if (hotbar_texture_.is_null() || shards_.is_null()) {
         return;
     }
-    const Dictionary pixels = block_icon_script_->call("pixels", block_id);
+    const Dictionary pixels = BlockIconArt::pixels(block_id);
     const PackedByteArray mask = pixels.get("mask", PackedByteArray());
     if (mask.is_empty()) {
         return;
@@ -387,9 +387,7 @@ void Hotbar::announce_selection(int32_t slot) {
         name_text_ = String();
     } else {
         const int32_t block_id = slot_block_id(slot);
-        name_text_ = item_names_script_.is_valid()
-                         ? String(item_names_script_->call("display_name", this, block_id))
-                         : String();
+        name_text_ = ItemNames::display_name(this, block_id);
     }
     name_time_ = name_text_.is_empty() ? 0.0 : HotbarDetail::kNameHold;
 }

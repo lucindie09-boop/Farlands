@@ -20,7 +20,7 @@ extends SceneTree
 ##
 ## Run: Godot --headless --path <project> --script res://probes/probe_drop_icon.gd
 
-const BlockIconArt := preload("res://scripts/block_icon_art.gd")
+# BlockIconArt is the native class now, so the calls below resolve to it.
 
 var ok := true
 var _hotbar: Control = null

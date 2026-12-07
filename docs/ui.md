@@ -17,7 +17,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   heart breaks into); a slot whose count goes UP plays the arrival pop instead (a 22% swell of
   its icon about its centre, settling over 0.18 s), which is the receiving half of
   `ui_icon_throw.gd` and lands a pickup in the bar. Changing the selection says what you took
-  hold of: the item's name (`item_names.gd`) centred over the bar in 10-unit text - 20 px at the
+  hold of: the item's name (`src/ui/item_names.hpp`) centred over the bar in 10-unit text - 20 px at the
   default scale of 2, where Munro's letters rasterise **14 px tall** (the size is chosen by the
   ink, not the font's line box: 14 px of font is 10 px of ink); drawn uniformly, never stretched
   - its top 30 units (60 px at that scale) above the bar's own top edge, held for 2.5 s and fading
@@ -29,7 +29,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   (built by `mask_from_texture`, or a `freed` difference of two masks for what one hit took
   away), where the art is drawn and in what colour, and the helper throws one shard per texel up
   and out, drops them by gravity and draws them from the caller's `_draw()`
-- `block_icon_art.gd` — Block icons as pixels, for every surface that shatters one: the
+- `src/godot_bindings/block_icon_art.cpp` — Block icons as pixels, for every surface that shatters one: the
   isometric
   render (or the block's own texture) sampled down to the 16 units an icon is actually drawn at,
   so a shard is a whole block of the icon rather than a piece of a 300-unit render, cached per

@@ -15,7 +15,7 @@ const INVENTORY_SIZE = 27
 const TOTAL_SLOTS = HOTBAR_SIZE + INVENTORY_SIZE
 const MUNRO_FONT: Font = preload("res://assets/fonts/munro.ttf")
 const UIShatter := preload("res://scripts/ui_shatter.gd")
-const BlockIconArt := preload("res://scripts/block_icon_art.gd")
+# BlockIconArt is the native class now: one way an icon comes apart on every surface.
 
 # Slot grid geometry, measured from the #7e7d7d slot-background color.
 # Same layout as inventory.png except the rows sit 2px higher in this atlas.

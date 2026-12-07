@@ -561,7 +561,7 @@ The pass is borrowed, and what the settings file keeps is the player's. A save c
 while a screen is up — the menu saves half a second after a row changes, and again on exit
 — and it used to record whatever the pass held at that moment, which was the panel's
 0.6 / 1.4. That is what made opening the menu or the inventory change the Screen Blur the
-player had set. `scripts/blur_chain.gd` now records the entry's own state when a screen
+player had set. The native `BlurChain` now records the entry's own state when a screen
 borrows it (`begin_panel_blur`, released by `end_panel_blur`) and answers
 `player_blur_state()`; `_save_settings` writes that for `blur_enabled`, `blur_blur_amount`
 and `blur_blur_radius` instead of the live numbers (the key is the registry's id plus the

@@ -118,15 +118,6 @@ inline std::unordered_map<std::string, BatchBranch>& branch_cache() {
     return cache;
 }
 
-inline godot::Ref<godot::Script> body_batch_script() {
-    static const godot::Ref<godot::Script> script = []() {
-        const godot::Ref<godot::Resource> loaded =
-            godot::ResourceLoader::get_singleton()->load("res://scripts/body_batch.gd");
-        return godot::Ref<godot::Script>(godot::Object::cast_to<godot::Script>(loaded.ptr()));
-    }();
-    return script;
-}
-
 inline godot::Ref<godot::Shader> batch_shader() {
     static const godot::Ref<godot::Shader> shader = []() {
         const godot::Ref<godot::Resource> loaded = godot::ResourceLoader::get_singleton()->load(

@@ -251,6 +251,8 @@ void GoblinModel::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_source_mesh"), &GoblinModel::get_source_mesh);
     ClassDB::bind_method(D_METHOD("set_batch_slot", "value"), &GoblinModel::set_batch_slot);
     ClassDB::bind_method(D_METHOD("get_batch_slot"), &GoblinModel::get_batch_slot);
+    ClassDB::bind_method(D_METHOD("get_batch_material_p"), &GoblinModel::get_batch_material_p);
+    ClassDB::bind_method(D_METHOD("get_batch_nodes_p"), &GoblinModel::get_batch_nodes_p);
     ClassDB::bind_method(D_METHOD("set_step_q", "value"), &GoblinModel::set_step_q);
     ClassDB::bind_method(D_METHOD("get_step_q"), &GoblinModel::get_step_q);
     ClassDB::bind_method(D_METHOD("set_head_delta", "value"), &GoblinModel::set_head_delta);
@@ -271,6 +273,15 @@ void GoblinModel::_bind_methods() {
     // The `_`-named members are bound under the script's own names because probes read and
     // write them.
     ADD_PROPERTY(PropertyInfo(Variant::INT, "_batch_slot"), "set_batch_slot", "get_batch_slot");
+    // The crowd this model is drawn by. A probe reads it to key `Bodies.pose_written`/`pose_quat`
+    // by the batch it is really in, so the binding is the probe's own accessor, not a copy of state.
+    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "_batch", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE), "",
+                 "get_batch");
+    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "_batch_material", PROPERTY_HINT_NONE, "",
+                              PROPERTY_USAGE_NONE),
+                 "", "get_batch_material_p");
+    ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "_batch_nodes", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE),
+                 "", "get_batch_nodes_p");
     ADD_PROPERTY(PropertyInfo(Variant::QUATERNION, "_step_q"), "set_step_q", "get_step_q");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "_head_delta"), "set_head_delta", "get_head_delta");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "_has_look"), "set_has_look", "get_has_look");

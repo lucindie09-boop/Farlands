@@ -24,6 +24,8 @@
 #include "godot_bindings/liquid_texture_gen.hpp"
 #include "godot_bindings/mob_lights.hpp"
 #include "godot_bindings/loot_tables.hpp"
+#include "godot_bindings/blur_chain.hpp"
+#include "godot_bindings/body_batch.hpp"
 #include "godot_bindings/mob_body.hpp"
 #include "godot_bindings/mob_crowd.hpp"
 #include "godot_bindings/bodies.hpp"
@@ -114,6 +116,8 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::Mobs>();
     ClassDB::register_class<::MobBehaviors>();
     ClassDB::register_class<::Bodies>();
+    ClassDB::register_class<::BodyBatch>();
+    ClassDB::register_class<::BlurChain>();
     ClassDB::register_class<::SystemStats>();
     ClassDB::register_class<::BiomeSearch>();
     ClassDB::register_class<::MobBody>();

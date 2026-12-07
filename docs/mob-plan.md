@@ -254,7 +254,7 @@ n=0 row:
   20 s window at n=100 (1.9 cores), 37 s at n=189.
 
 **Landed from that** (no behaviour change): a body's six batch writes became one call
-(`body_batch.write_parts`, the part order resolved once at register) instead of six named
+(`BodyBatch::write_parts`, the part order resolved once at register) instead of six named
 lookups — and that one call has since moved out of the bodies altogether (the last paragraph
 here); a hand's id is read as the body's own field instead of `has_method` + `call` per hand
 per frame; `MobLights` (native) keeps the group list and rebuilds it on `node_added`/
@@ -1267,7 +1267,7 @@ throttling moved work into a different column instead of removing it.
 Item 31's rows are on two clocks and the plan had been reading them as one. `project.godot` sets no
 `physics_ticks_per_second`, so physics is 60 Hz, and vsync is off: `Goblins` and its `Split` are per
 PHYSICS frame, so at 390 fps that `1036 us` is paid on one frame in six and averages ~0.15 ms.
-`Crowd time` is per RENDER frame (`body_batch._process`, its `Bodies.crowd_frame` and
+`Crowd time` is per RENDER frame (`BodyBatch::_process`, its `Bodies::crowd_frame` and
 `Bodies.draw_crowd`), and so is every body's own `_process` -- the position lerp and `_turn`'s
 `pow`, `lerp_angle` and `rotation.y` write -- for every drawn body, the parked ones included: their
 pose is held and their two ends are equal, but the lerp and the turn still run.

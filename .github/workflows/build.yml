@@ -52,6 +52,13 @@ jobs:
       - name: Check C++ portability
         run: python tools/check_portability.py
 
+      - name: Check the engine-free cores
+        # src/ui, src/fluids, src/pathfinding, src/schematic, src/worldgen and
+        # src/lighting are built by the test binary and the fuzz harnesses with no
+        # Godot in the link, so a godot:: name there breaks those legs and nowhere
+        # else. The five files that still reach the engine are named in the script.
+        run: python tools/check_engine_free.py
+
       - name: Check documentation
         # Every path the markdown cites must exist, the counts it states must match
         # the tree, and no doc line may exceed the review budget. The assertion count

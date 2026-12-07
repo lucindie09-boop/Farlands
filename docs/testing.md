@@ -110,7 +110,8 @@ jobs that run on every push.
 - **Cross-platform CI**: 5-leg matrix (ubuntu plain/TSan/ASan+UBSan, macos plain, windows plain)
   plus fuzz, static-analysis, and coverage jobs. Every job that builds first runs
   `tools/check_file_sizes.py` (500-line cap, warning at 480), the build job also runs
-  `tools/check_portability.py`, and the static-analysis job is clang-tidy (the constraint
+  `tools/check_portability.py` and `tools/check_engine_free.py`, and the static-analysis job is
+  clang-tidy (the constraint
   above). The Linux legs are the only place GCC/clang and the sanitizers ever see this code,
   which is what makes those three checks a class of their own
 - **Concurrency tests**: 27 tests for shard locking, deadlock prevention, PaletteStorage,

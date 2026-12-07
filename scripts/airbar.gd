@@ -28,6 +28,12 @@ var _hotbar_texture: Texture2D = preload("res://assets/textures/gui/hotbar.png")
 var air := 0
 var max_air := 1
 
+# Breath drains a tick at a time while the eye is under a liquid and not at all
+# above it, so reading it ten times a second draws the same row as reading it
+# every frame, at a tenth of the calls into the player.
+const POLL_INTERVAL := 0.1
+var _poll := 0.0
+
 # Redraw gate, same pattern as healthbar.gd: only repaint on real state changes.
 var _last_size := Vector2.ZERO
 var _last_ui_scale := -1.0
@@ -37,7 +43,11 @@ func _ready():
 	# whole-unit size, so linear filtering can only blur them.
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
-func _process(_delta):
+func _process(delta):
+	_poll += delta
+	if _poll < POLL_INTERVAL:
+		return
+	_poll = 0.0
 	var new_air := 0
 	var new_max := 1
 	if player_controller:

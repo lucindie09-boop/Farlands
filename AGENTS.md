@@ -87,7 +87,7 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (286 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (322 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -281,7 +281,7 @@ Full notes: [docs/light.md](docs/light.md).
   is a SOURCE, kept for re-extraction and loaded by nothing). The head's
   rotation stays the code's. The `Idle_new`/`Walk` pair an earlier attempt used has been
   removed, so `Idle.anim` and `Run.anim` are the body's only clips.
-- The title screen (`scripts/menu_layer.gd` over the live world, `title_screen.gd` drawing it)
+- The title screen (`src/godot_bindings/menu_layer.cpp` over the live world, `src/godot_bindings/title_screen.cpp` drawing it)
   offers five rows, starting 22 units under the wordmark's rule — a steel beam 14 units under
   the
   word's own baseline, the column's full width, tapering to a point at both ends: CONTINUE (PLAY

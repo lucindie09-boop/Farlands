@@ -2261,7 +2261,7 @@ The remaining wait was ordering, not work: `Main.tscn` (611-638 ms to load
 on the old sub-threaded path, 120-134 ms to instantiate, then its own first
 frames) was the engine's main scene, so the title could not appear until all of
 it was in. The main scene is now `Boot.tscn`
--- one node with `scripts/boot_scene.gd` -- which starts the world with
+-- one node with `src/godot_bindings/boot_scene.cpp` -- which starts the world with
 `load_threaded_request(..., use_sub_threads = false)` and `MenuLayer` opens the
 title the first frame it sees that scene (`boot_scene` group). The request
 deliberately uses one loader thread: Godot 4.7's sub-threaded loader can
@@ -2311,7 +2311,7 @@ reachable after a key press:
   opens all three and checks one node each, the right script, and no double
   spawn; `probes/probe_lava_acid.gd` instantiates the lab itself where it needs
   it.
-- `menu_layer.gd` loads the 983-line block curtain on the first transition
+- `src/godot_bindings/menu_layer.cpp` loads the 983-line block curtain on the first transition
   instead of at boot. The start press that needs it is covered by the curtain
   anyway, so its ~20 ms of parse lands where nothing can see it.
 

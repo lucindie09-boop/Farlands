@@ -57,6 +57,11 @@
 #include "godot_bindings/tool_loader.hpp"
 #include "godot_bindings/tooltips.hpp"
 #include "godot_bindings/ui_art.hpp"
+#include "godot_bindings/settings_menu.hpp"
+#include "godot_bindings/title_screen.hpp"
+#include "godot_bindings/ui_sheen.hpp"
+#include "godot_bindings/menu_layer.hpp"
+#include "godot_bindings/boot_scene.hpp"
 #include "godot_bindings/ui_icon_throw.hpp"
 #include "godot_bindings/ui_shatter.hpp"
 #include "godot_bindings/ui_block_curtain.hpp"
@@ -162,6 +167,11 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::UIShatterSurface>();
     ClassDB::register_class<::UIIconThrow>();
     ClassDB::register_class<::UIArt>();
+    ClassDB::register_class<::SettingsMenu>();
+    ClassDB::register_class<::TitleScreen>();
+    ClassDB::register_class<::UISheen>();
+    ClassDB::register_class<::MenuLayer>();
+    ClassDB::register_class<::BootScene>();
 }
 
 void terminate_chunk_module(ModuleInitializationLevel p_level) {

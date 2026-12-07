@@ -1,5 +1,5 @@
 // The native ShaderOverlay node (scripts/shader_overlay.gd): the bindings and the
-// registry, the public API settings_menu.gd calls, and the walk that hands a vertex
+// registry, the public API the settings menu calls, and the walk that hands a vertex
 // effect's knobs to the engine. The layer builders are in shader_overlay_layers.cpp
 // and the frame body -- histories, camera effects, frame size -- in
 // shader_overlay_process.cpp.

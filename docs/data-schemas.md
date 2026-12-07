@@ -300,7 +300,7 @@ approximate.
 ## data/shaders.json
 
 Read by the native `ShaderOverlay`, which builds one effect per entry, and by
-`settings_menu.gd`, which persists each param. The file declares both the kinds
+`src/godot_bindings/settings_menu.cpp`, which persists each param. The file declares both the kinds
 that exist and what the menu calls each one, so a new kind is a registry entry
 rather than a page of menu code.
 
@@ -332,7 +332,7 @@ the world: it is the world.
 
 ## data/changelog.json
 
-Read by `title_screen.gd` for the update-log card at the bottom of the title
+Read by `src/godot_bindings/title_screen.cpp` for the update-log card at the bottom of the title
 screen's right-hand rail. Read-only, once per open; a missing or broken file leaves the card off and
 logs an error rather than taking the screen down with it.
 

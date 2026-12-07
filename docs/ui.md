@@ -176,14 +176,14 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   the HUD
 - `death_screen.cpp` — Death overlay: "You died!" + Respawn button, shown on the
   `PlayerController.died` signal and hidden on `respawned`
-- `menu_layer.gd` — The title screen and the transition, as one autoload `CanvasLayer` above
+- `src/godot_bindings/menu_layer.cpp` — The title screen and the transition, as one autoload `CanvasLayer` above
   the HUD. It arms itself only when `SceneTree.current_scene` is the world (so a probe's
   hand-made fixture never gets a menu), hides the gameplay HUD, freezes the player through the
   existing `set_settings_open` gate, and drifts the body slowly so the backdrop is not a still
   frame. CONTINUE / PLAY is decided by whether `world.meta` existed *before* this launch, since
   the world behind the title is already running and writes it. It also owns the world list
   (`_worlds()`): one entry today, because the engine keeps a single save at a fixed path
-- `title_screen.gd` — Wordmark, the five-row action list, the update log and the footer, in
+- `src/godot_bindings/title_screen.cpp` — Wordmark, the five-row action list, the update log and the footer, in
   units: a scrim of squares, each its own flat tone — one plate darkening only the left column,
   0.58 at the edge easing to nothing just past the buttons, every square ±0.06 of its own noise
   — with squares lifting off it at random and blowing to the right while the holes fade back in
@@ -268,7 +268,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   expanded at load into one concrete recipe per combination (per symbol, so all cells of a
   symbol are the same ingredient) — the matcher, the preview gate and the consumption path stay
   id-exact
-- `settings_menu.gd` — Adjustable settings with persistence (render, lighting, crosshair,
+- `src/godot_bindings/settings_menu.cpp` — Adjustable settings with persistence (render, lighting, crosshair,
   controls) opened with Escape key; includes a **Skin Maker** page (color wheel, hex readout,
   orbitable preview) with a dark-mode toggle and a **Block Maker** page (16×16 cube painter)
   with paint tools, noise slider, and gallery. Escape opens a bare pause menu (Resume / Settings
@@ -389,7 +389,7 @@ being resampled by a different fraction at each scale.
   impact shake — and takes only its own writes back off, so the player's own steering of the
   camera is never overwritten. Owns the live state (switch + one value per uniform) and pushes
   the `frame_size` the passes count their patterns in, re-pushed on `size_changed`;
-  `settings_menu.gd` is the one that persists it. Sits in the HUD *below* `SettingsMenu` so the
+  `src/godot_bindings/settings_menu.cpp` is the one that persists it. Sits in the HUD *below* `SettingsMenu` so the
   world and gameplay HUD wear the effect while the menus over them stay readable.
   `assets/shaders/crt.gdshader` is the registry's fourth entry and one of its two *screen*
   passes: a

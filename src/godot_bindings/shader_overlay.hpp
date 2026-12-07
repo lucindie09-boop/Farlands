@@ -37,7 +37,7 @@
 //
 // The class keeps the script's public surface exactly -- get_definitions,
 // get_shader_ids, get_kinds, get_shader_name, is_enabled, set_enabled, get_value,
-// set_value -- because settings_menu.gd is the only writer of the saved settings and
+// set_value -- because the settings menu is the only writer of the saved settings and
 // calls them by these names. `step` is the frame body, bound for the probes (a native
 // `_process` is a virtual, not callable by name).
 class ShaderOverlay : public godot::Control {

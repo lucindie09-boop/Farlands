@@ -1,19 +1,19 @@
 extends SceneTree
 ## The crosshair's sixteen properties, as the settings file sees them.
 ##
-## They are not an API, they are the schema: scripts/settings_menu.gd harvests the
-## node's values into `_crosshair_defaults`, saves them under `gui/<name>` and
-## restores them by name. A rename, a retype or a moved default silently resets
-## every player's reticle, so each one is checked three ways here — the name exists
-## in the settings menu's own default list, the node's default matches it, and a
-## written value reads back with the same type.
+## They are not an API, they are the schema: the settings menu keeps them in
+## `crosshair_defaults_` (src/godot_bindings/settings_menu.cpp), saves them under
+## `gui/<name>` and restores them by name. A rename, a retype or a moved default
+## silently resets every player's reticle, so each one is checked three ways here —
+## the name exists in the settings menu's own default list, the node's default
+## matches it, and a written value reads back with the same type.
 ##
 ## It also checks that the preview card's static call is still bound with the
 ## eighteen arguments the card passes.
 ##
 ##   probes/run_probe_shot.sh probes/probe_crosshair_props.gd
 
-# name: [default from scripts/settings_menu.gd `_crosshair_defaults`, Variant type]
+# name: [default from the settings menu's `crosshair_defaults_`, Variant type]
 const SCHEMA := {
 	"cross_enabled": [true, TYPE_BOOL],
 	"cross_length": [9.0, TYPE_FLOAT],
@@ -127,9 +127,11 @@ func _run() -> void:
 		quit(1)
 		return
 
-	var menu_source := _read("res://scripts/settings_menu.gd")
+	# The menu's default list is the C++ side now: the same 16 names seed
+	# `crosshair_defaults_`, and the menu reads them back from the node on `_ready`.
+	var menu_source := _read("res://src/godot_bindings/settings_menu.cpp")
 	if menu_source.is_empty():
-		_fail("scripts/settings_menu.gd is unreadable")
+		_fail("src/godot_bindings/settings_menu.cpp is unreadable")
 
 	var checked := 0
 	for name in SCHEMA:
@@ -145,8 +147,8 @@ func _run() -> void:
 		if live != default_value:
 			_fail("%s defaults to %s, the settings menu says %s" % [name, str(live), str(default_value)])
 		# The menu both reads and writes it, so both sides have to answer.
-		if menu_source.find("\"%s\":" % name) < 0:
-			_fail("%s is missing from settings_menu.gd's _crosshair_defaults" % name)
+		if menu_source.find("crosshair_defaults_[\"%s\"]" % name) < 0:
+			_fail("%s is missing from the settings menu's crosshair_defaults_" % name)
 		fresh.set(name, DISTINCT[name])
 		var back: Variant = fresh.get(name)
 		if typeof(back) != kind:

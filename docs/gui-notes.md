@@ -331,7 +331,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
 - **The crosshair is native now** (`src/godot_bindings/crosshair.cpp`, `crosshair_draw.cpp`,
   `crosshair_bindings.cpp`, `render/crosshair_shape.cpp`; `Main.tscn` carries
   `type="Crosshair"` and the GDScript node is gone). Its sixteen property names are the
-  settings schema — `scripts/settings_menu.gd` harvests them into `_crosshair_defaults` and saves
+  settings schema — `src/godot_bindings/settings_menu.cpp` harvests them into `_crosshair_defaults` and saves
   them under `gui/<name>` — so they did not move, and `draw_crosshair` is still the one renderer,
   now a static on the class that the preview card calls exactly as it called the script's. The
   frame body went from **2.98 / 3.16 us** to **0.85 / 0.86 us** (min/median, 3,000 calls,
@@ -423,7 +423,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   Night Ground Light. The day horizon defaults to `#2652a6`; the saved variants
   `#ff1212 #1b9131 #1b7b91 #28de0e #5beac5` are listed on its
   tooltip, and the night horizon defaults to black.
-- **Settings menu**: `settings_menu.gd` with adjustable settings (render — including an MSAA 3D
+- **Settings menu**: `src/godot_bindings/settings_menu.cpp` with adjustable settings (render — including an MSAA 3D
   Off/2x/4x/8x cycle button that sets the root viewport's `msaa_3d` live — plus lighting,
   crosshair; Controls and Shaders are their own Escape-menu pages) opened with Escape key, all
   settings persist across sessions
@@ -1302,7 +1302,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
 - **Block outline system**: Adjustable block outline with pulse effects, thickness control
   (0.0-0.99), fill box with separate color/opacity controls. **Fully native**: the
   `BlockOutline` Node3D class (src/godot_bindings/block_outline.*) replaces block_outline.gd —
-  all 16 settings are exposed properties (read/written by settings_menu.gd), raycast throttling,
+  all 16 settings are exposed properties (read/written by the settings menu), raycast throttling,
   pulse animation, and material/geometry management all run in C++; mesh building lives in the
   tested `BlockOutlineBuilder`/`block_outline_mesh.cpp` core
 - **Crosshair customization**: Adjustable crosshair with rotation, spacing, dot, and
@@ -1351,7 +1351,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
 
 - **The title is an autoload layer, not a node in `Main.tscn`.** Seventeen probes instantiate
   `Main.tscn` by hand and then drive the player; a title screen living in that scene would freeze
-  every one of them. `menu_layer.gd` arms itself only when `SceneTree.current_scene` is that
+  every one of them. `src/godot_bindings/menu_layer.cpp` arms itself only when `SceneTree.current_scene` is that
   scene, which is the one property a normal boot has and a hand-made fixture does not.
 - **A title button is still a button.** The rows were designed at 240x28 units with 12-unit
   labels, against the 200x20 and 8-unit rows the death screen and the settings menu draw from
@@ -1388,7 +1388,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   black, 240 px square, 128 frames): the dominant bands there are 85 to 170 px apart, i.e. a
   third to two thirds of the frame, and what separates them is BLACK - it is mostly lit field with
   voids in it, not thin lines on nothing.  Ours is `assets/shaders/ui_sheen.gdshader`, driven by
-  `scripts/ui_sheen.gd`: a 240-unit period along a -42 degree axis, 28% of it lit, the edges pushed
+  `src/godot_bindings/ui_sheen.cpp`: a 240-unit period along a -42 degree axis, 28% of it lit, the edges pushed
   in and out by a slow 2-D noise (the warp is what stops a band being a straight stripe) and the
   inside mottled by a finer one in 7-unit cells, from `#421780` through `#8C54DB`. The period is
   deliberately longer than the surface it is drawn on, so **only one band is ever on a surface**:
@@ -1550,9 +1550,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   beside the dot, and the three flat row labels over the icons (the labels are the `Button`s' own
   text, so hover and focus still come from the engine). `assets/textures/gui/PlayerCardGuide.png` is the
   authoring copy - a red box on the head and a red bar on each label's left edge and cap band - and
-  the constants in `title_screen.gd` are those numbers. `probe_menu.gd` holds the card to the art's
-  own geometry: the 240 x 100 rect, the square HEAD box, and each row centred on its icon with its
-  label on the guide's mark.
+  the constants in `src/godot_bindings/title_screen_internal.hpp` are those numbers, and the card
+  is drawn from them.
 - **The three cards are their artwork's size.** All three are right-aligned to the margin at
   their own 240-unit width, so they share both edges and the rail reads as one stack; none of
   them is snapped to the scrim's cells, because they are images rather than cell fills and
@@ -1574,7 +1573,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   because the field's rect is one unit taller than that frame - the extra unit is what lands its
   baseline on y 36. `assets/textures/gui/Friendscardguide.png` is the authoring copy, its red bars
   marking the header label and the search text, and `friendscardconnectedtextfuide.png` marks
-  the state text's right edge; the constants in `title_screen.gd` are those numbers. The state in
+  the state text's right edge; the constants in `src/godot_bindings/title_screen.cpp` are those numbers. The state in
   the header is `Not connected` rather than a number, because there is no service to count. The
   tabs and the search field are wired rather than decorative: a tab is
   state on the card, and the field filters the list, so the empty state changes to "nothing
@@ -1748,9 +1747,9 @@ first-person viewmodel - what each one owns and the decisions behind it.
   calls `set_process(false)` — the bodies still fall under physics, so it looks alive while the
   phase machine never advances. One `await process_frame` before sizing is the fix, and the
   give-away was a settle that never happened with every body at exactly zero velocity.
-- **Reduce Motion looked dead because it was read once, at the wrong time.** `settings_menu.gd`
-  owned the switch and wrote it to `settings.cfg`; `menu_layer.gd` read that file when the title
+- **Reduce Motion looked dead because it was read once, at the wrong time.** `src/godot_bindings/settings_menu.cpp`
+  owned the switch and wrote it to `settings.cfg`; `src/godot_bindings/menu_layer.cpp` read that file when the title
   opened or the transition started, so a press in the open menu could not change either - the row
   was honest only after a relaunch. Removing the switch was the answer rather than making it live,
-  which takes the still-plate paths in `title_screen.gd` and `ui_block_curtain.cpp` out of reach;
+  which takes the still-plate paths in `src/godot_bindings/title_screen.cpp` and `ui_block_curtain.cpp` out of reach;
   they remain each module's own API and the probe drives them directly.

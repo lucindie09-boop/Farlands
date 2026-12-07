@@ -461,7 +461,7 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   fitted the walk's clips (19.7 ms), and the `NavTrace` recorder built its header on the frame
   after it (33 ms; it is `FileAccess.get_sha256` and an `_exit_tree` build now). None of that
   depends on the body and all of it is cached (`_rig_cache`, the clip cache, the material cache),
-  so `scripts/boot_scene.gd` builds a goblin's MODEL on no body one frame after the world is
+  so `src/godot_bindings/boot_scene.cpp` builds a goblin's MODEL on no body one frame after the world is
   added — the title has had its own frame by then — and frees it the next frame. Measured on the
   real `Boot.tscn` with vsync off, five runs each way against the same boot with the prewarm
   skipped: the prewarm is **187–208 ms (median 194)**, and the frame it lands on is **386 ms
@@ -589,7 +589,7 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   alone, which is why the overlay warns when a param is on *none* of them rather than on any),
   every material that declares `frame_size` is handed the frame its patterns are counted in
   (re-pushed on `size_changed`), and its switch is pushed as `enable_key` = 1 or 0 rather than
-  hiding anything. The node owns the live state; `settings_menu.gd` owns the file, saving
+  hiding anything. The node owns the live state; `src/godot_bindings/settings_menu.cpp` owns the file, saving
   `<id>_enabled` and `<id>_<key>` under a `[shaders]` section of `user://settings.cfg` and
   giving the page's category a `FS-` share code holding the whole stack. The Shaders page is
   built from the registry and never hard-codes a knob, and it is a list of effects *grouped by

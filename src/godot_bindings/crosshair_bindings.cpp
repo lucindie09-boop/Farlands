@@ -1,5 +1,5 @@
 // The crosshair's bindings. The sixteen property names below are load-bearing: they
-// are the keys scripts/settings_menu.gd harvests and saves under `gui/<name>`, so
+// are the keys the settings menu harvests and saves under `gui/<name>`, so
 // this list is the player's settings file, not just an API. probes/probe_crosshair_props.gd
 // round-trips every one of them through the node to catch a rename or a retype.
 

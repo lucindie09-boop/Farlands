@@ -1,7 +1,6 @@
 [gd_scene format=3 uid="uid://d0f2kff4camjn"]
 
 [ext_resource type="Sky" uid="uid://dphoxdyf7wmx0" path="res://assets/materials/sky.tres" id="3_sky"]
-[ext_resource type="Script" uid="uid://g3lh0j0xb0jf" path="res://scripts/settings_menu.gd" id="8_settings"]
 [ext_resource type="PackedScene" path="res://assets/models/player_model.tscn" id="14_playermodel"]
 
 [sub_resource type="Environment" id="Environment_uu6xs"]
@@ -124,14 +123,13 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="SettingsMenu" type="Control" parent="HUD" unique_id=135246791]
+[node name="SettingsMenu" type="SettingsMenu" parent="HUD" unique_id=135246791]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("8_settings")
 
 [node name="Crosshair" type="Crosshair" parent="HUD" unique_id=135246792]
 layout_mode = 3

@@ -60,14 +60,17 @@ modes, the settings toggle, the seam and the staged order are worked out in
 changes no engine code.
 
 GDScript is the remaining long-file problem: the C++ side is now capped at 500 lines
-(`scons sizecheck`, CI-gated), while `settings_menu.gd` is **4,394** lines and
-`liquid_texture_lab.gd`, `inventory.cpp`, `chat.cpp` and `crafting_table_menu.cpp` are each near or
+(`scons sizecheck`, CI-gated), while `liquid_texture_lab.gd` is the longest script left at
+1,193 lines and `inventory.cpp`, `chat.cpp` and `crafting_table_menu.cpp` are each near or
 past 900. The first-person hand has been ported end to end since this list was written
 (`Viewmodel`, 1,214 lines of GDScript to native; 18.9 -> 10.2-11.8 us a step, 1.6-1.9x), and
 the shader-effect stack after it (`ShaderOverlay`, 745 lines; 8.53/11.71 -> 1.48/3.23 us a
 frame off/on), so both are off this list; and the cloud layer after that (`CloudLayer`, 414
-lines; three-layer attach 1,246-1,252 -> 135.4-135.9 ms, scene step 1.74/1.77 -> 1.24-1.26 us). The body's
+lines; three-layer attach 1,246-1,252 -> 135.4-135.9 ms, scene step 1.74/1.77 -> 1.24-1.26 us). The settings
+menu and the title screen went the same way after that (`SettingsMenu`, 5,444 lines of GDScript to
+native `src/godot_bindings/settings_menu.cpp`; `TitleScreen`, 1,436 to `src/godot_bindings/title_screen.cpp`, with `src/godot_bindings/menu_layer.cpp`,
+`src/godot_bindings/boot_scene.cpp` and `src/godot_bindings/ui_sheen.cpp` beside them), which is where the last 4,000-line script was. The
+body's
 scripted frames and the small UI scripts (hotbar) are what remain. Moving more of it into C++ for interaction performance is the old item; the cheaper
-half is to give the guard a GDScript root so a 4,000-line script at least has to be split
-deliberately - the menu is already sectioned by `_build_*_sections()` builders, so the split is
-mechanical
+half is to give the guard a GDScript root so a 1,000-line script at least has to be split
+deliberately

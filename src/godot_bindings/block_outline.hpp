@@ -31,8 +31,11 @@ public:
 protected:
     static void _bind_methods();
 
-private:
-    // --- Exposed properties (settings_menu.gd reads/writes via get/set) ---
+public:
+    // --- Exposed properties (the settings menu reads/writes them via get/set) ---
+    // Public so the settings menu's codecs can read them directly, the way
+    // crosshair_preview.cpp reads the reticle's.
+
     bool outline_enabled_ = true;
     godot::Color outline_color_ = godot::Color(0, 0, 0, 1);
     float outline_opacity_ = 1.0f;
@@ -51,6 +54,7 @@ private:
     float fill_pulse_min_opacity_ = 0.05f;
     float fill_pulse_max_opacity_ = 0.1f;
 
+private:
     // --- Internal state ---
     godot::MeshInstance3D* outline_mesh_ = nullptr;
     godot::MeshInstance3D* fill_mesh_ = nullptr;
@@ -89,6 +93,7 @@ private:
     void create_materials();
     void update_materials();
 
+public:
     // Getter/setter pairs for exposed properties
     bool get_outline_enabled() const { return outline_enabled_; }
     void set_outline_enabled(bool v) { outline_enabled_ = v; }
@@ -123,6 +128,8 @@ private:
     void set_fill_pulse_min_opacity(float v) { fill_pulse_min_opacity_ = v; }
     float get_fill_pulse_max_opacity() const { return fill_pulse_max_opacity_; }
     void set_fill_pulse_max_opacity(float v) { fill_pulse_max_opacity_ = v; }
+
+private:
 };
 
 #endif // FARLANDS_GODOT_BINDINGS_BLOCK_OUTLINE_HPP

@@ -26,7 +26,7 @@ UIScale="*res://scripts/ui_scale.gd"
 BlockIconRenderer="*res://assets/scenes/block_icon_renderer.tscn"
 LiquidAnimator="*res://assets/scenes/liquid_animator.tscn"
 ToolLoader="*res://assets/scenes/tool_loader.tscn"
-MenuLayer="*res://scripts/menu_layer.gd"
+MenuLayer="*res://assets/scenes/menu_layer.tscn"
 Tooltips="*res://assets/scenes/tooltips.tscn"
 
 [display]

@@ -106,7 +106,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   `scripts/ui_shatter.gd` the hearts use. It is in five places: the hotbar, the inventory (any
   slot emptied, including by a `/clearinv`), and the two crafting grids, where a craft comes
   apart into the cells it drained *and* the output preview once the ingredients no longer support
-  it. The art comes from `scripts/block_icon_art.gd`, which samples an icon down to the 16 units
+  it. The art comes from `src/godot_bindings/block_icon_art.cpp`, which samples an icon down to the 16 units
   it is actually drawn at, so a shard is the block the hearts break into rather than a piece of a
   300-unit render, and carries the colour the art had there (the iso render, or the block texture
   where a shape has no icon)
@@ -342,6 +342,18 @@ first-person viewmodel - what each one owns and the decisions behind it.
   settings states plus three viewport sizes at the script's own values, the last three the same
   hash at 320x180, 1280x720 and 1920x1080, which is the screen-pixel rule above tested rather
   than asserted.
+- **The hotbar's two helpers are native now** (`src/godot_bindings/item_names.cpp`,
+  `block_icon_art.cpp`, with the rules themselves in `ui/item_names.cpp` and
+  `ui/block_icon_art.hpp`). The two GDScript helpers are deleted, and the Hotbar no longer
+  loads a script by path: it used to `ResourceLoader::load` both and go
+  through `Object::call` for every held item and every spent stack, while the inventory and the
+  crafting table preloaded the same files for their tooltips and their shatter. The answers are
+  identical — `probe_hud_helpers.gd` holds the names of eighteen ids, six title cases, eight
+  icons' mask and colour hashes and three icon rects, all recorded from the scripts before they
+  were deleted — and the hotbar's own panel and held-name hashes (3846896669 / 2606350468) are
+  unchanged, so the label it draws is the label the tooltip reads. The icon cache went with the
+  script: `pixels()` builds its 16x16 mask and colours per call (256 texel reads, once per
+  spend), so a fresh process and a long session cannot hash differently.
 
 ## Chat and the settings menu
 
@@ -559,7 +571,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   its texture's own size, so the sheet preview (16x512) asked for 512 px of height and
   pushed the footer off the bottom of the window - the previews set
   `expand_mode = EXPAND_IGNORE_SIZE` and take their size from the layout instead.
-- **An item's name is one string, from one place.** `scripts/item_names.gd` turns a block id
+- **An item's name is one string, from one place.** `src/godot_bindings/item_names.cpp` turns a block id
   into what a player reads - the registry's `oak_planks` title-cased to "Oak Planks", or
   "block 42" for an id the registry does not know - and the inventory's tooltip and the hotbar's
   held-item label both call it, so the two can never disagree about a word. The lookup is a node

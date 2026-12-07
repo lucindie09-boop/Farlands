@@ -149,13 +149,13 @@ Rect2 Hotbar::panel_rect(double scale) {
 
 void Hotbar::draw_shards() {
     if (shards_.is_valid()) {
-        shards_->call("draw", this);
+        shards_->draw(this);
     }
 }
 
 void Hotbar::draw_thrown() {
     if (thrown_.is_valid()) {
-        thrown_->call("draw", this);
+        thrown_->draw(this);
     }
 }
 

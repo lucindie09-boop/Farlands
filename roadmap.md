@@ -37,7 +37,7 @@ the entity that proves it: the player's own fixed-tick body, the planner, combat
 
 ~~Dropped items want their own animation, not the shatter - built in two halves:
 the native `DroppedItems` node is the item itself (a rigid body in the world, solved against the
-voxels) and `scripts/ui_icon_throw.gd` is the slot's art leaving the HUD whole, thrown, tumbling
+voxels) and the native `UIIconThrow` (`src/godot_bindings/ui_icon_throw.cpp`) is the slot's art leaving the HUD whole, thrown, tumbling
 and falling out of frame. `UIShatter` stayed the destruction effect and a thrown slot does not
 also shatter (`Hotbar`, `_thrown_out`). Notes: [docs/gui-notes.md](docs/gui-notes.md), under
 "A dropped item is NOT a shatter"~~

@@ -2,11 +2,12 @@
 #define FARLANDS_GODOT_BINDINGS_HOTBAR_HPP
 
 #include "godot_bindings/hotbar_internal.hpp"
+#include "godot_bindings/ui_icon_throw.hpp"
+#include "godot_bindings/ui_shatter.hpp"
 
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/input_event.hpp>
-#include <godot_cpp/classes/script.hpp>
 #include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/color.hpp>
@@ -26,8 +27,8 @@
 // `_announce_selection` (the real calls the scene and probes make), and `step`
 // because a native `_process` is not callable by name from GDScript.
 //
-// The shatter and whole-icon throw are still the two GDScript RefCounted helpers
-// the script used (`ui_shatter.gd`, `ui_icon_throw.gd`): they are handed the same
+// The shatter and the whole-icon throw are the native `UIShatter` and `UIIconThrow`
+// that replaced the two GDScript RefCounted helpers: they are handed the same
 // pixels, rects and CanvasItem, so their output is unchanged. BlockIconArt and
 // ItemNames are called as the same static scripts for the same reason. What this
 // node owns is the per-frame redraw gate, the inventory reads, the input, and
@@ -59,8 +60,8 @@ public:
     void set_player_controller(godot::Node* player);
     godot::Ref<godot::Texture2D> get_hotbar_texture() const { return hotbar_texture_; }
     void set_hotbar_texture(const godot::Ref<godot::Texture2D>& texture);
-    godot::Ref<godot::RefCounted> get_shards() const { return shards_; }
-    godot::Ref<godot::RefCounted> get_thrown() const { return thrown_; }
+    godot::Ref<UIShatter> get_shards() const { return shards_; }
+    godot::Ref<UIIconThrow> get_thrown() const { return thrown_; }
 
     // Probe surface: the script's own state fields.
     godot::String get_name_text() const { return name_text_; }
@@ -118,10 +119,8 @@ private:
     godot::Ref<godot::Texture2D> hotbar_texture_;
     godot::Ref<godot::Texture2D> highlight_texture_;
     godot::Ref<godot::Font> font_;
-    godot::Ref<godot::Script> ui_shatter_script_;
-    godot::Ref<godot::Script> ui_icon_throw_script_;
-    godot::Ref<godot::RefCounted> shards_;
-    godot::Ref<godot::RefCounted> thrown_;
+    godot::Ref<UIShatter> shards_;
+    godot::Ref<UIIconThrow> thrown_;
 
     std::array<int32_t, HotbarDetail::kHotbarSize> last_ids_{};
     std::array<int32_t, HotbarDetail::kHotbarSize> last_counts_{};

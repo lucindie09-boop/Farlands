@@ -678,9 +678,12 @@ Full notes: [docs/testing.md](docs/testing.md).
   `Main.tscn` carries `type="Hotbar"`; the properties, probe fields (`_thrown`, `_shards`,
   `_last_ids`, `_last_counts`, `_slot_pop`, `_name_text`, `_name_time`, `_last_selected`),
   `_drop_selected`, `_slot_icon_rect`, `_panel_rect`, `_announce_selection` and the
-  `item_swapped` connection are unchanged. The shatter and throw helpers stay the same
-  GDScript RefCounted objects, handed the same pixels, rects and CanvasItem; `BlockIconArt`
-  and `ItemNames` are the same static scripts. The split is `hotbar.cpp` (bindings, frame body,
+  `item_swapped` connection are unchanged. `BlockIconArt` and `ItemNames` are the same static
+  scripts. The shatter and the whole-icon throw are the native `UIShatter` and `UIIconThrow`
+  (`src/godot_bindings/ui_shatter.cpp`, `src/godot_bindings/ui_icon_throw.cpp`) the two GDScript RefCounted helpers became, handed
+  the same pixels, rects and CanvasItem: the hotbar, the healthbar and the crafting grid all
+  burst through the native class now, so the two GDScript files
+  are gone and `scripts/` is 549 lines shorter. The split is `hotbar.cpp` (bindings, frame body,
   redraw gate, input, drop), `hotbar_draw.cpp` (drawing) and `hotbar_internal.hpp` (shared
   geometry/clock constants).
 - **Mob lights native**: the 344-line torch gather script (now deleted) walked

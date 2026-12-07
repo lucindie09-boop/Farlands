@@ -82,9 +82,10 @@ first-person viewmodel - what each one owns and the decisions behind it.
   UI guards. `probe_drop_icon.gd` and `probe_drop_swing.gd` call `_drop_selected` directly and
   still clone one whole icon, leave a thrown-empty slot un-shattered, and kick the full punch;
   a spend still shatters.
-  The two effects remain the GDScript RefCounted helpers (`ui_shatter.gd`,
-  `ui_icon_throw.gd`) and are handed the same pixels, rects and CanvasItem; `BlockIconArt` and
-  `ItemNames` are still called as the same static scripts. The review kept the script's
+  The two effects are the native `UIShatter` and `UIIconThrow`
+  (`src/godot_bindings/ui_shatter.cpp`, `src/godot_bindings/ui_icon_throw.cpp`) the GDScript helpers became, handed
+  the same pixels, rects and CanvasItem; `BlockIconArt` and `ItemNames` are still called as the same
+  static scripts. The review kept the script's
   ordering and early returns (name clock, both effects advancing every frame with no
   short-circuit, the first look never announcing or popping, the state-swap slot taking the
   quiet path), its 64-bit arithmetic with float32 storage in `Vector2`/`Rect2` and the pop
@@ -103,7 +104,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   strength once the pile is already at its largest, where a merge adds no size to show).
 - **A spent stack comes apart**: when the last item of a stack is used, the icon is no longer
   just gone — its own pixels are thrown up and out of the slot and fall away, through the same
-  `scripts/ui_shatter.gd` the hearts use. It is in five places: the hotbar, the inventory (any
+  native `UIShatter` the hearts use. It is in five places: the hotbar, the inventory (any
   slot emptied, including by a `/clearinv`), and the two crafting grids, where a craft comes
   apart into the cells it drained *and* the output preview once the ingredients no longer support
   it. The art comes from `src/godot_bindings/block_icon_art.cpp`, which samples an icon down to the 16 units
@@ -201,7 +202,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   because it is not one thing any more.
   It is built that way, in two halves: the native `DroppedItems` node
   (`src/godot_bindings/dropped_items*.cpp`) is the item itself (a rigid body in the world, solved
-  against the voxels) and `scripts/ui_icon_throw.gd` is the slot's own art
+  against the voxels) and `ui_icon_throw.cpp` is the slot's own art
   leaving the HUD whole. The node was a GDScript file of the same name until it was ported; the same
   scene with 34-41 piles on the ground costs 66-141 us a frame natively against the script's
   362-422 us (both headless, `probes/probe_dropped_items_cost.gd`; the two arms are a
@@ -272,7 +273,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   heart's old state, not in its new one — 14 for a full → half drain, 20 for half → empty, 34
   for a heart lost whole). Each of them leaves as a shard of its own, drawn at its own texel
   size and place — so the frame at the instant of the hit is the frame it was. The motion lives
-  in `scripts/ui_shatter.gd`, shared with any other surface whose art comes apart. A hit throws
+  in the native `UIShatter` (`src/godot_bindings/ui_shatter.cpp`), shared with any other surface
+  whose art comes apart. A hit throws
   the freed red up and out: a lift every shard gets carries the sheet up, and the pulse from the
   heart's middle fans it outward — only a share of that pulse acts vertically (`PULSE_RISE`), or
   it would sling the top of the heart up and the bottom down and the lift would be lost in it.

@@ -1,6 +1,6 @@
 // The native hotbar's bindings, frame body, redraw gate and input. The drawing
-// lives in hotbar_draw.cpp; the two effects are the same GDScript helpers the
-// script called, handed the same arguments through Object::call.
+// lives in hotbar_draw.cpp; the two effects are the native `UIShatter` and
+// `UIIconThrow` nodes.
 
 #include "godot_bindings/hotbar.hpp"
 
@@ -32,27 +32,15 @@ namespace {
 // FILL_HIGHLIGHT; everything else is copied untouched.
 constexpr double kFillTolerance = 0.012;
 
-Ref<Script> load_script(const char* path) {
-    return Ref<Script>(Object::cast_to<Script>(ResourceLoader::get_singleton()->load(path).ptr()));
-}
-
 }  // namespace
 
 Hotbar::Hotbar() {
     last_ids_.fill(-1);
     last_counts_.fill(-1);
     slot_pop_.resize(HotbarDetail::kHotbarSize);
-    ui_shatter_script_ = load_script("res://scripts/ui_shatter.gd");
-    ui_icon_throw_script_ = load_script("res://scripts/ui_icon_throw.gd");
     font_ = ResourceLoader::get_singleton()->load("res://assets/fonts/munro.ttf");
-    if (ui_shatter_script_.is_valid()) {
-        shards_ = Ref<RefCounted>(
-            Object::cast_to<RefCounted>(ui_shatter_script_->call("new")));
-    }
-    if (ui_icon_throw_script_.is_valid()) {
-        thrown_ = Ref<RefCounted>(
-            Object::cast_to<RefCounted>(ui_icon_throw_script_->call("new")));
-    }
+    shards_ = Ref<UIShatter>(memnew(UIShatter));
+    thrown_ = Ref<UIIconThrow>(memnew(UIIconThrow));
 }
 
 void Hotbar::_bind_methods() {
@@ -192,14 +180,14 @@ bool Hotbar::advance_shards(double delta) {
     if (shards_.is_null()) {
         return false;
     }
-    return static_cast<bool>(shards_->call("advance", delta));
+    return shards_->advance(delta);
 }
 
 bool Hotbar::advance_thrown(double delta) {
     if (thrown_.is_null()) {
         return false;
     }
-    return static_cast<bool>(thrown_->call("advance", delta));
+    return thrown_->advance(delta);
 }
 
 bool Hotbar::needs_redraw() {
@@ -353,8 +341,8 @@ void Hotbar::throw_icon(int32_t slot, int32_t block_id) {
     if (art.is_null() || thrown_.is_null()) {
         return;
     }
-    thrown_->call("launch", art, slot_icon_rect(slot, ui_scale()),
-                  UtilityFunctions::randf_range(-1.0, 1.0), get_size().y, ui_scale());
+    thrown_->launch(art, slot_icon_rect(slot, ui_scale()),
+                    UtilityFunctions::randf_range(-1.0, 1.0), get_size().y, ui_scale());
 }
 
 void Hotbar::spend_icon(int32_t slot, int32_t block_id) {
@@ -367,14 +355,10 @@ void Hotbar::spend_icon(int32_t slot, int32_t block_id) {
         return;
     }
     const double scale = ui_scale();
-    // The script wrote `UIShatter.Surface.box(...)`. The inner class is a
-    // constant on the same script, so get it as an object and call its static
-    // box() -- the helper sees exactly the surface type it saw before.
-    Variant surface_type = ui_shatter_script_->get("Surface");
-    const Variant surface = surface_type.call("box", slot_rect(slot, scale));
-    shards_->call("burst", mask, pixels.get("art", Vector2i()),
-                  slot_icon_rect(slot, scale).position, scale, Color(1, 1, 1, 1), 0.0,
-                  pixels.get("colours", PackedColorArray()), 1.0, surface);
+    const Ref<UIShatterSurface> surface = UIShatterSurface::box(slot_rect(slot, scale));
+    shards_->burst(mask, Vector2i(pixels.get("art", Vector2i())),
+                   slot_icon_rect(slot, scale).position, scale, Color(1, 1, 1, 1), 0.0,
+                   PackedColorArray(pixels.get("colours", PackedColorArray())), 1.0, surface);
 }
 
 Node* Hotbar::find_dropped_items() {

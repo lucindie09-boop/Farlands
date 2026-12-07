@@ -13,10 +13,10 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   wrapped messages with proper input box anchoring
 - `Hotbar` (native, `src/godot_bindings/hotbar*.cpp`) — Hotbar UI with mouse wheel cycling, click-to-hold block selection; when the
   last of a stack is spent, the icon it was drawn as comes apart into its own pixels through
-  `ui_shatter.gd` (sampled down to the 16 units it is drawn at, so a shard is the same block a
-  heart breaks into); a slot whose count goes UP plays the arrival pop instead (a 22% swell of
-  its icon about its centre, settling over 0.18 s), which is the receiving half of
-  `ui_icon_throw.gd` and lands a pickup in the bar. Changing the selection says what you took
+  the native `UIShatter` (sampled down to the 16 units it is drawn at, so a shard is the same
+  block a heart breaks into); a slot whose count goes UP plays the arrival pop instead (a 22%
+  swell of its icon about its centre, settling over 0.18 s), which is the receiving half of the
+  native `UIIconThrow` and lands a pickup in the bar. Changing the selection says what you took
   hold of: the item's name (`src/ui/item_names.hpp`) centred over the bar in 10-unit text - 20 px at the
   default scale of 2, where Munro's letters rasterise **14 px tall** (the size is chosen by the
   ink, not the font's line box: 14 px of font is 10 px of ink); drawn uniformly, never stretched
@@ -24,8 +24,8 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   out over its last half second. The slot the game starts on says nothing, but both a selection
   change and something ARRIVING in the slot already selected (a pickup, a craft) raise the name,
   and the stack leaving that slot - dropped or spent - clears it in the same frame
-- `ui_shatter.gd` — The shatter's motion, shared: a caller hands over a piece of art's texel
-  mask
+- `UIShatter` (native, `src/godot_bindings/ui_shatter.cpp`) — The shatter's motion, shared: a
+  caller hands over a piece of art's texel mask
   (built by `mask_from_texture`, or a `freed` difference of two masks for what one hit took
   away), where the art is drawn and in what colour, and the helper throws one shard per texel up
   and out, drops them by gravity and draws them from the caller's `_draw()`
@@ -39,8 +39,8 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   from the half-heart count polled
   off `PlayerController.get_health()`. A hit that takes red off a heart drops it: every red
   texel
-  the old state had and the new one doesn't leaves as a shard of its own through `ui_shatter.gd`
-  (see [gui-notes.md](gui-notes.md))
+  the old state had and the new one doesn't leaves as a shard of its own through the native
+  `UIShatter` (see [gui-notes.md](gui-notes.md))
 - `airbar.cpp` — Air bubbles: 10 bubbles above the hotbar's right edge, drawn only while the
   breath is not full (the eye under a liquid), the same 9-unit sprite on an 8-unit pitch as the
   hearts, right-aligned in the hotbar's 81-unit row. Each bubble is one tenth of
@@ -252,7 +252,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   gather; live 2×2 crafting grid + output preview (click/drag/shift/scroll interactions mirrored
   on the crafting cells; shift-click output crafts as many as possible). Icons are tracked per
   slot, and one that is spent -- a stack emptied, a cell drained by a craft, a preview the
-  ingredients no longer support -- comes apart through `ui_shatter.gd` (see
+  ingredients no longer support -- comes apart through the native `UIShatter` (see
   [gui-notes.md](gui-notes.md)).
   The whole grid is one control, so the hovered slot's **tooltip** is that control's own
   `tooltip_text` (`_update_tooltip`): the item's name, title-cased, then what it states about

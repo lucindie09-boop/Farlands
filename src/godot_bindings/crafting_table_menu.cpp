@@ -41,18 +41,11 @@ Color out_fill_base() {
     return Color(0.501961, 0.325490, 0.172549); // #80532c
 }
 
-Ref<Script> load_script(const char* path) {
-    return Ref<Script>(Object::cast_to<Script>(ResourceLoader::get_singleton()->load(path).ptr()));
-}
-
 } // namespace
 
 CraftingTableMenu::CraftingTableMenu() {
-    ui_shatter_script_ = load_script("res://scripts/ui_shatter.gd");
     font_ = ResourceLoader::get_singleton()->load("res://assets/fonts/munro.ttf");
-    if (ui_shatter_script_.is_valid()) {
-        shards_ = Ref<RefCounted>(Object::cast_to<RefCounted>(ui_shatter_script_->call("new")));
-    }
+    shards_ = Ref<UIShatter>(memnew(UIShatter));
 }
 
 void CraftingTableMenu::_bind_methods() {
@@ -268,7 +261,7 @@ void CraftingTableMenu::_process(double delta) {
         // Nothing is drawn while the menu is shut, so a stack spent in the meantime is
         // only remembered, not thrown.
         if (shards_.is_valid()) {
-            shards_->call("clear");
+            shards_->clear();
         }
         track_slots(false);
         return;
@@ -278,7 +271,7 @@ void CraftingTableMenu::_process(double delta) {
     }
     // The shards are moving for as long as they exist, so their fall alone keeps the
     // redraw gate open.
-    if (shards_.is_valid() && static_cast<bool>(shards_->call("advance", delta))) {
+    if (shards_.is_valid() && shards_->advance(delta)) {
         queue_redraw();
     }
 }
@@ -341,24 +334,19 @@ void CraftingTableMenu::spend_craft_cell(int32_t cell, int32_t block_id) {
 }
 
 void CraftingTableMenu::burst_from(const Dictionary& pixels, const Rect2& icon, double scale,
-                                   double intensity, const Variant& surface) {
+                                   double intensity, const Ref<UIShatterSurface>& surface) {
     if (shards_.is_null()) {
         return;
     }
-    shards_->call("burst", pixels.get("mask", PackedByteArray()),
-                  pixels.get("art", Vector2i()), icon.position, scale, Color(1, 1, 1, 1), 0.0,
-                  pixels.get("colours", PackedColorArray()), intensity, surface);
+    shards_->burst(PackedByteArray(pixels.get("mask", PackedByteArray())),
+                   Vector2i(pixels.get("art", Vector2i())), icon.position, scale,
+                   Color(1, 1, 1, 1), 0.0,
+                   PackedColorArray(pixels.get("colours", PackedColorArray())), intensity, surface);
 }
 
-// The script wrote `UIShatter.Surface.box(...)`. The inner class is a constant on the
-// same script, so it is fetched as an object and its static box() called: the helper
-// sees exactly the surface type it saw before.
-Variant CraftingTableMenu::box_surface(const Rect2& rect) {
-    if (ui_shatter_script_.is_null()) {
-        return Variant();
-    }
-    Variant surface_type = ui_shatter_script_->get("Surface");
-    return surface_type.call("box", rect);
+// A flat box for the debris to land on, in the shatter's own surface type.
+Ref<UIShatterSurface> CraftingTableMenu::box_surface(const Rect2& rect) {
+    return UIShatterSurface::box(rect);
 }
 
 Array CraftingTableMenu::get_craft_ids() const {

@@ -1,9 +1,10 @@
 #ifndef FARLANDS_GODOT_BINDINGS_HEALTHBAR_HPP
 #define FARLANDS_GODOT_BINDINGS_HEALTHBAR_HPP
 
+#include "godot_bindings/ui_shatter.hpp"
+
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
-#include <godot_cpp/classes/script.hpp>
 #include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/rect2.hpp>
@@ -19,10 +20,10 @@
 // only changes when a hit lands or the player respawns.
 //
 // Damage shatters: the red a hit takes off a heart leaves as one shard per freed
-// texel. The motion is still `scripts/ui_shatter.gd`'s, called through its Script
-// exactly as the native Hotbar calls it -- one implementation of the throw, the
-// floor and the fade for every surface whose art comes apart. What this class owns
-// is which texels were freed and where they were drawn.
+// texel. The motion is the native `UIShatter`'s, the same class the native Hotbar
+// bursts through -- one implementation of the throw, the floor and the fade for
+// every surface whose art comes apart. What this class owns is which texels were
+// freed and where they were drawn.
 class Healthbar : public godot::Control {
     // NOLINTBEGIN(bugprone-unhandled-self-assignment) — GDCLASS macro generates operator=
     GDCLASS(Healthbar, godot::Control)
@@ -63,14 +64,13 @@ public:
     // "Bright red" against the art's black outline, rather than a sampled texel.
     bool is_red(const godot::Color& px) const;
     int32_t heart_state(int32_t half_hearts_left) const;
-    // The hotbar's top edge as a `UIShatter.Surface`, built once per UI scale.
+    // The hotbar's top edge as a `UIShatterSurface`, built once per UI scale.
     godot::Variant hotbar_floor(double ui_scale);
 
     int32_t get_health() const { return health_; }
     void set_health(int32_t value) { health_ = value; }
 
-    godot::Ref<godot::RefCounted> get_shards() const { return shards_; }
-    godot::Ref<godot::Script> get_shatter_script() const { return shatter_script_; }
+    godot::Ref<UIShatter> get_shards() const { return shards_; }
 
 private:
     void shatter(int32_t old_health, int32_t new_health);
@@ -87,7 +87,7 @@ private:
     godot::Ref<godot::Texture2D> hotbar_texture_;
     // The art's red per state, in the order empty, half, full.
     std::array<godot::PackedByteArray, 3> red_masks_;
-    // A `UIShatter.Surface` for the hotbar's top edge, and the scale it was read at.
+    // A `UIShatterSurface` for the hotbar's top edge, and the scale it was read at.
     godot::Variant floor_surface_;
     double floor_scale_ = 0.0;
     int32_t health_ = kMaxHealth;
@@ -95,9 +95,7 @@ private:
     // Redraw gate, same pattern as the native Hotbar: repaint only on real changes.
     godot::Vector2 last_size_;
     double last_ui_scale_ = -1.0;
-    godot::Ref<godot::Script> shatter_script_;
-    godot::Ref<godot::Script> surface_class_;
-    godot::Ref<godot::RefCounted> shards_;
+    godot::Ref<UIShatter> shards_;
 };
 
 #endif // FARLANDS_GODOT_BINDINGS_HEALTHBAR_HPP

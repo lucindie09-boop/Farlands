@@ -234,7 +234,7 @@ void MeshManager::accumulate_render_stats(uint64_t key, const ChunkRenderData& r
     }
 
     if (render_data.mesh_rid().is_valid()) {
-        ++stats.mesh_rid()s;
+        ++stats.mesh_rids;
         ++stats.chunk_mesh_rids;
     }
     if (!render_data.instance_rid().is_valid()) {
@@ -272,7 +272,7 @@ void MeshManager::apply_render_stats_tail(WorldRenderStats& stats,
     for (const auto& entry : far_regions) {
         const FarRegionRenderData& region = entry.second;
         if (region.mesh_rid().is_valid()) {
-            ++stats.mesh_rid()s;
+            ++stats.mesh_rids;
             ++stats.far_region_mesh_rids;
             if (region.active && rs != nullptr && rs->mesh_get_surface_count(region.mesh_rid()) == 0) {
                 ++stats.far_region_meshes_without_surfaces;

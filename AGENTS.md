@@ -19,7 +19,8 @@ For the tasks, schemas, vocabulary and instruments, [docs/](docs/README.md).
 Every heading under *Major completed work* is a summary with a link; the full notes for a
 subsystem are the file the summary points at, so nothing is written twice.
 
-**Contents** — [Goal](#goal) · [Constraints & preferences](#constraints--preferences) ·
+**Contents** — [Goal](#goal) · [Working with subagents](#working-with-subagents) ·
+[Constraints & preferences](#constraints--preferences) ·
 [Major completed work](#major-completed-work): core engine, terrain generation, worldgen
 config, pathfinding, block files, fluids, testing and CI - each a summary of the page it links
 · [Technical details](#technical-details): locking, LOD, save format · [Notes](#notes)
@@ -27,6 +28,34 @@ config, pathfinding, block files, fluids, testing and CI - each a summary of the
 The six gates this file's constraints describe are `scons sizecheck`, `scons portability`,
 `scons enginefree`, `scons rescheck`, `scons docscheck` and clang-tidy — see
 [docs/README.md](docs/README.md).
+
+## Working with subagents
+- **Parallel edits, one build.** Subagents go in parallel across **disjoint files**; the *build*
+is the only thing that has to be serial, so it happens **once, after every agent has finished**.
+Do not shrink a batch or serialise the agents because "they would fight over the build" — forbid
+mid-way builds instead. Instruction to give every agent, verbatim: **no `scons`, no
+`bin/run_tests`, no Godot run, no git command**; write the edits for a single build that the
+parent runs afterwards. The one exception is a probe that needs no build (a `.gd` under
+`probes/`): one agent may run the engine, and only while no `scons` is running, because a
+running Godot holds the extension DLL.
+- **Give each agent its files and its exclusions by name.** A disjoint set plus "do not touch
+X, Y, Z, `SConstruct`, `base_types.hpp`, `assets/`, `prototypes/`, `.freebuff/`". If the work
+needs a file outside its set, it **reports that** rather than editing it — a signature change
+that ripples into a sibling's file is how a green tree becomes a broken one at merge time.
+- **Verify the footprint before believing the report.** A batch of four reported two agents
+with no edits; one had added 140 lines (over the 500 cap, and the file had to be reverted) and
+its test did not compile at all. `git status --short`, `git diff --stat` and the build are the
+record; the summary is a claim.
+- **Hand them the recipe that is already proven, not the problem.** Strings cross into a
+converted file as `std::string_view` and are materialised **once** as the engine's own
+`godot::String` at the top of the function (`const godot::String name_gd(std::string(name).c_str());`
+— there is no `(pointer, length)` constructor), leaving every diagnostic as it was: that fixed
+eleven messages at once, while rewriting them one at a time was six failed builds. Types come
+from `core/base_types.hpp`, whose field names match the engine's so the swap is mechanical.
+- **What a build-less agent can still deliver:** the analysis that changes the plan. That is
+worth the run — the last batch established that `data/block_definitions.json` has an **array**
+root so `read_json_dictionary` is not its reader, and that `read_json_dictionary`'s real callers
+are the strings batch, before any of it was converted blind.
 
 ## Constraints & Preferences
 - Bias toward minimal, high-impact changes that reuse existing infrastructure

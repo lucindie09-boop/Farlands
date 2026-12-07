@@ -1,11 +1,9 @@
 #ifndef FARLANDS_VEGETATION_CONFIG_HPP
 #define FARLANDS_VEGETATION_CONFIG_HPP
 
+#include <cstddef>
 #include <cstdint>
-
-namespace godot {
-class String;
-}
+#include <string>
 
 namespace VoxelEngine {
 
@@ -29,8 +27,11 @@ struct VegetationConfig {
 
     HillsVegConfig hills;
 
-    // Applies defaults first, then overrides from the JSON file.
-    bool load(const godot::String& json_path);
+    // Applies defaults first, then overrides from the JSON document. Pure: no
+    // files and no engine (see BiomeConfig::load_from_text).
+    bool load_from_text(const char* text, size_t length);
+    // Reads `json_path` from disk, then load_from_text.
+    bool load(const std::string& json_path);
 };
 
 } // namespace VoxelEngine

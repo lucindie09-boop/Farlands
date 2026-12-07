@@ -1,46 +1,65 @@
 #include "worldgen/vegetation_config.hpp"
-#include "core/json_config.hpp"
 
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-#include <godot_cpp/variant/string.hpp>
-#include <godot_cpp/variant/dictionary.hpp>
-#endif
+#include "core/json_file.hpp"
+
+#include <cstdio>
+#include <string>
 
 namespace VoxelEngine {
 
 namespace {
 
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-// Optional int read with a fallback (defaults already applied).
-int32_t read_int(const godot::Dictionary& d, const char* key, int32_t fallback) {
-    if (!d.has(godot::String(key))) return fallback;
-    return static_cast<int32_t>(static_cast<int64_t>(d[godot::String(key)]));
+using schematic::JsonValue;
+
+// Optional int read with a fallback (defaults already applied). A quoted int is
+// accepted, because the engine's Variant coerced one and a hand-edited file with
+// "25" used to load.
+int32_t read_int(const JsonValue* parent, const char* key, int32_t fallback) {
+    if (parent == nullptr) {
+        return fallback;
+    }
+    const JsonValue* value = parent->member(std::string(key));
+    if (value == nullptr) {
+        return fallback;
+    }
+    if (value->is_number()) {
+        return static_cast<int32_t>(value->as_integer());
+    }
+    if (value->is_string()) {
+        char* end = nullptr;
+        const long parsed = std::strtol(value->as_string().c_str(), &end, 10);
+        if (end != value->as_string().c_str() && *end == '\0') {
+            return static_cast<int32_t>(parsed);
+        }
+    }
+    return fallback;
 }
-#endif
 
 } // namespace
 
-bool VegetationConfig::load(const godot::String& json_path) {
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-    std::optional<godot::Dictionary> root_opt = read_json_dictionary(json_path);
-    if (!root_opt.has_value()) {
+bool VegetationConfig::load(const std::string& json_path) {
+    std::string text;
+    if (!json_detail::read_text_file(json_path, text)) {
         return false;
     }
-    const godot::Dictionary& root = *root_opt;
+    return load_from_text(text.data(), text.size());
+}
 
-    tree_trunk_height = read_int(root, "tree_trunk_height", tree_trunk_height);
+bool VegetationConfig::load_from_text(const char* text, size_t length) {
+    JsonValue root;
+    if (!json_detail::parse_object(text, length, root)) {
+        return false;
+    }
 
-    if (root.has("hills")) {
-        godot::Dictionary h = root["hills"];
-        hills.chunk_chance_pct = read_int(h, "chunk_chance_pct", hills.chunk_chance_pct);
-        hills.spacing_radius   = read_int(h, "spacing_radius", hills.spacing_radius);
+    tree_trunk_height = read_int(&root, "tree_trunk_height", tree_trunk_height);
+
+    const JsonValue* hills_value = root.member("hills");
+    if (hills_value != nullptr && hills_value->is_object()) {
+        hills.chunk_chance_pct = read_int(hills_value, "chunk_chance_pct", hills.chunk_chance_pct);
+        hills.spacing_radius   = read_int(hills_value, "spacing_radius", hills.spacing_radius);
     }
 
     return true;
-#else
-    (void)json_path;
-    return false;
-#endif
 }
 
 } // namespace VoxelEngine

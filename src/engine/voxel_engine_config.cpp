@@ -11,7 +11,10 @@
 #include "worldgen/biome_config.hpp"
 #include "worldgen/vegetation_config.hpp"
 
+#include <godot_cpp/classes/file_access.hpp>
+
 #include <cmath>
+#include <cstring>
 
 namespace VoxelEngine {
 using namespace godot;
@@ -21,8 +24,13 @@ void VoxelEngineController::load_world_configs() {
     params.load_from_json("res://data/terrain_config.json");
     world_updater.set_terrain_params(params);
 
+    // Read through FileAccess and parse with the loader's own pure reader: the
+    // file may live inside the exported .pck, where a plain disk read cannot
+    // reach it, and the loader itself must not know that.
     BiomeConfig biomes;
-    if (!BiomeConfig::load("res://data/biomes.json", biomes)) {
+    const CharString biome_json = FileAccess::get_file_as_string("res://data/biomes.json").utf8();
+    if (!BiomeConfig::load_from_text(biome_json.get_data(),
+                                     std::strlen(biome_json.get_data()), biomes)) {
         biomes.reset_defaults();
     }
     world_updater.set_biome_config(biomes);
@@ -31,7 +39,10 @@ void VoxelEngineController::load_world_configs() {
     lod_grid_biomes = biomes;
 
     VegetationConfig vegetation;
-    vegetation.load("res://data/vegetation.json");
+    const CharString vegetation_json =
+        FileAccess::get_file_as_string("res://data/vegetation.json").utf8();
+    vegetation.load_from_text(vegetation_json.get_data(),
+                              std::strlen(vegetation_json.get_data()));
     world_updater.set_vegetation_config(vegetation);
 
     if (!ItemRegistry::get_instance().load_from_json("res://data/items.json")) {

@@ -2,13 +2,11 @@
 #define FARLANDS_BIOME_CONFIG_HPP
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <string>
 
 #include "core/block_types.hpp"
-
-namespace godot {
-class String;
-}
 
 namespace VoxelEngine {
 
@@ -110,8 +108,14 @@ struct BiomeConfig {
     BiomeConfig();
 
     void reset_defaults();
-    // Fills defaults first, then applies overrides from the JSON file.
-    static bool load(const godot::String& json_path, BiomeConfig& out);
+    // Fills defaults first, then applies overrides from the JSON document. Pure:
+    // no files and no engine, so the tools and the test binary read the same
+    // bytes the game does. `text` does not have to be null-terminated.
+    static bool load_from_text(const char* text, size_t length, BiomeConfig& out);
+    // Reads `json_path` from disk, then load_from_text. The tools' and tests'
+    // entry point; the game reads data/*.json through `FileAccess` instead,
+    // which still works from inside an exported .pck.
+    static bool load(const std::string& json_path, BiomeConfig& out);
 };
 
 // Canonical biome name (index == static_cast<int>(BiomeType)), matching the

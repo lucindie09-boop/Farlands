@@ -1,19 +1,17 @@
 #include "worldgen/biome_config.hpp"
-#include "core/json_config.hpp"
 
+#include "core/json_file.hpp"
+
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
-
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-#include <godot_cpp/core/error_macros.hpp>
-#include <godot_cpp/variant/string.hpp>
-#include <godot_cpp/variant/variant.hpp>
-#include <godot_cpp/variant/array.hpp>
-#include <godot_cpp/variant/dictionary.hpp>
-#endif
+#include <string>
 
 namespace VoxelEngine {
 
 namespace {
+
+using schematic::JsonValue;
 
 // Resolve a block name from block_definitions.json. Unresolvable names (or
 // air, which is never a valid terrain material) fall back to `fallback`.
@@ -35,6 +33,47 @@ bool iequals(const char* a, const char* b) {
         ++b;
     }
     return *a == *b;
+}
+
+// A member that has to be an object. A non-object is treated as absent, which is
+// what the engine's Dictionary conversion gave us: an empty dictionary applies
+// no overrides, so the net effect is the same as skipping.
+const JsonValue* object_member(const JsonValue& parent, const char* key) {
+    const JsonValue* member = parent.member(std::string(key));
+    return (member != nullptr && member->is_object()) ? member : nullptr;
+}
+
+// The engine's Variant coerced a quoted number into a double, so a hand-edited
+// file with "0.5" instead of 0.5 loaded; keep that tolerance rather than
+// silently ignoring a field someone quoted. Anything that is not a number or a
+// whole numeric string is still a miss, and leaves the default in place.
+bool as_number(const JsonValue* value, float& out) {
+    if (value == nullptr) {
+        return false;
+    }
+    if (value->is_number()) {
+        out = static_cast<float>(value->as_number());
+        return true;
+    }
+    if (!value->is_string()) {
+        return false;
+    }
+    const char* text = value->as_string().c_str();
+    char* end = nullptr;
+    const double parsed = std::strtod(text, &end);
+    if (end == text || *end != '\0') {
+        return false;
+    }
+    out = static_cast<float>(parsed);
+    return true;
+}
+
+bool as_text(const JsonValue* value, std::string& out) {
+    if (value == nullptr || !value->is_string()) {
+        return false;
+    }
+    out = value->as_string();
+    return true;
 }
 
 } // namespace
@@ -98,118 +137,133 @@ void BiomeConfig::reset_defaults() {
     }
 }
 
-bool BiomeConfig::load(const godot::String& json_path, BiomeConfig& out) {
+bool BiomeConfig::load(const std::string& json_path, BiomeConfig& out) {
     out.reset_defaults();
-
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-    std::optional<godot::Dictionary> root_opt = read_json_dictionary(json_path);
-    if (!root_opt.has_value()) {
+    std::string text;
+    if (!json_detail::read_text_file(json_path, text)) {
         return false;
     }
-    const godot::Dictionary& root = *root_opt;
+    return load_from_text(text.data(), text.size(), out);
+}
 
-    if (root.has("underwater_surface")) {
-        godot::String name = root["underwater_surface"];
-        out.underwater_surface = resolve_block(name.utf8().get_data(), out.underwater_surface);
+bool BiomeConfig::load_from_text(const char* text, size_t length, BiomeConfig& out) {
+    out.reset_defaults();
+
+    JsonValue root;
+    if (!json_detail::parse_object(text, length, root)) {
+        return false;
+    }
+
+    std::string value_text;
+    if (as_text(root.member("underwater_surface"), value_text)) {
+        out.underwater_surface = resolve_block(value_text.c_str(), out.underwater_surface);
     }
 
     // Climate-grid thresholds splitting the sampled temperature/humidity
     // distributions into cold/neutral/hot and dry/neutral/humid bands.
-    if (root.has("climate")) {
-        godot::Dictionary c = root["climate"];
-        if (c.has("temp_cold_max")) out.temp_cold_max = static_cast<float>(static_cast<double>(c["temp_cold_max"]));
-        if (c.has("temp_hot_min"))  out.temp_hot_min  = static_cast<float>(static_cast<double>(c["temp_hot_min"]));
-        if (c.has("hum_dry_max"))   out.hum_dry_max   = static_cast<float>(static_cast<double>(c["hum_dry_max"]));
-        if (c.has("hum_humid_min")) out.hum_humid_min = static_cast<float>(static_cast<double>(c["hum_humid_min"]));
+    if (const JsonValue* climate = object_member(root, "climate")) {
+        float value = 0.0f;
+        if (as_number(climate->member("temp_cold_max"), value)) out.temp_cold_max = value;
+        if (as_number(climate->member("temp_hot_min"), value)) out.temp_hot_min = value;
+        if (as_number(climate->member("hum_dry_max"), value)) out.hum_dry_max = value;
+        if (as_number(climate->member("hum_humid_min"), value)) out.hum_humid_min = value;
     }
 
-    if (root.has("biomes")) {
-        // Keyed by biome name (see biome_name) — the name IS the identity, so
-        // there is no index to keep in sync with the BiomeType enum.
-        godot::Dictionary biomes = root["biomes"];
-        godot::Array names = biomes.keys();
-        for (int i = 0; i < static_cast<int>(names.size()); ++i) {
-            godot::String name = names[i];
-            BiomeType biome;
-            if (!biome_from_name(name.utf8().get_data(), biome)) {
-                WARN_PRINT("biomes.json: skipping unknown biome name \"" + name + "\"");
-                continue;
-            }
-            const size_t ix = static_cast<size_t>(biome);
-            godot::Dictionary b = biomes[name];
+    const JsonValue* biomes = object_member(root, "biomes");
+    if (biomes == nullptr) {
+        return true;
+    }
+    // Keyed by biome name (see biome_name) -- the name IS the identity, so there
+    // is no index to keep in sync with the BiomeType enum. Members are read in
+    // document order, as the engine's Dictionary keys were.
+    for (const auto& entry : biomes->members()) {
+        const std::string& name = entry.first;
+        BiomeType biome;
+        if (!biome_from_name(name.c_str(), biome)) {
+            std::fprintf(stderr, "WARNING: biomes.json: skipping unknown biome name \"%s\"\n",
+                         name.c_str());
+            continue;
+        }
+        if (!entry.second.is_object()) {
+            continue;
+        }
+        const JsonValue& b = entry.second;
+        const size_t ix = static_cast<size_t>(biome);
 
-            if (b.has("surface")) {
-                godot::String name = b["surface"];
-                out.surfaces[ix].surface = resolve_block(name.utf8().get_data(), out.surfaces[ix].surface);
+        if (as_text(b.member("surface"), value_text)) {
+            out.surfaces[ix].surface = resolve_block(value_text.c_str(), out.surfaces[ix].surface);
+        }
+        if (as_text(b.member("subsurface"), value_text)) {
+            out.surfaces[ix].subsurface =
+                resolve_block(value_text.c_str(), out.surfaces[ix].subsurface);
+        }
+        if (as_text(b.member("near_water_surface"), value_text)) {
+            out.surfaces[ix].near_water_surface =
+                resolve_block(value_text.c_str(), out.surfaces[ix].near_water_surface);
+        }
+        if (as_text(b.member("near_water_subsurface"), value_text)) {
+            out.surfaces[ix].near_water_subsurface =
+                resolve_block(value_text.c_str(), out.surfaces[ix].near_water_subsurface);
+        }
+
+        float value = 0.0f;
+        if (as_number(b.member("height_amplification"), value)) {
+            out.amplification[ix].height = value;
+        }
+        if (as_number(b.member("weirdness_amplification"), value)) {
+            out.amplification[ix].weirdness = value;
+        }
+        if (as_number(b.member("min_weirdness_amplification"), value)) {
+            out.amplification[ix].min_weirdness = value;
+        }
+        if (as_number(b.member("weirdness_size_amplification"), value)) {
+            float size = value;
+            // Clamped to [0, 2]: the density margin the chunk scheduler pads by
+            // scales with the widest band in the config, so an unbounded value
+            // would inflate every height range.
+            if (!(size >= 0.0f)) size = 0.0f;  // also catches NaN
+            if (size > 2.0f) {
+                std::fprintf(stderr,
+                             "WARNING: biomes.json: weirdness_size_amplification above 2.0 is "
+                             "clamped (biome \"%s\")\n",
+                             name.c_str());
+                size = 2.0f;
             }
-            if (b.has("subsurface")) {
-                godot::String name = b["subsurface"];
-                out.surfaces[ix].subsurface = resolve_block(name.utf8().get_data(), out.surfaces[ix].subsurface);
-            }
-            if (b.has("near_water_surface")) {
-                godot::String name = b["near_water_surface"];
-                out.surfaces[ix].near_water_surface = resolve_block(name.utf8().get_data(), out.surfaces[ix].near_water_surface);
-            }
-            if (b.has("near_water_subsurface")) {
-                godot::String name = b["near_water_subsurface"];
-                out.surfaces[ix].near_water_subsurface = resolve_block(name.utf8().get_data(), out.surfaces[ix].near_water_subsurface);
-            }
-            if (b.has("height_amplification")) {
-                out.amplification[ix].height = static_cast<float>(static_cast<double>(b["height_amplification"]));
-            }
-            if (b.has("weirdness_amplification")) {
-                out.amplification[ix].weirdness = static_cast<float>(static_cast<double>(b["weirdness_amplification"]));
-            }
-            if (b.has("min_weirdness_amplification")) {
-                out.amplification[ix].min_weirdness = static_cast<float>(static_cast<double>(b["min_weirdness_amplification"]));
-            }
-            if (b.has("weirdness_size_amplification")) {
-                float size = static_cast<float>(static_cast<double>(b["weirdness_size_amplification"]));
-                // Clamped to [0, 2]: the density margin the chunk scheduler
-                // pads by scales with the widest band in the config, so an
-                // unbounded value would inflate every height range.
-                if (!(size >= 0.0f)) size = 0.0f;  // also catches NaN
-                if (size > 2.0f) {
-                    WARN_PRINT("biomes.json: weirdness_size_amplification above 2.0 is clamped (biome \"" + name + "\")");
-                    size = 2.0f;
+            out.amplification[ix].weirdness_size = size;
+        }
+
+        if (as_number(b.member("preferred_continentalness"), value)) {
+            out.preferred_continentalness[ix] = value;
+        }
+        if (as_number(b.member("preferred_temperature"), value)) {
+            out.preferred_temperature[ix] = value;
+        }
+        if (as_number(b.member("preferred_humidity"), value)) {
+            out.preferred_humidity[ix] = value;
+        }
+
+        if (as_number(b.member("tree_density"), value)) {
+            out.vegetation[ix].tree_density = value;
+        }
+        if (const JsonValue* tv = object_member(b, "tree_variants")) {
+            // Fixed-size contract: exactly 2 weights, order-fixed (index 0 =
+            // oak, index 1 = spruce). Extra keys (e.g. "birch") are ignored;
+            // warn so they are not silently dead config.
+            const char* keys[2] = {"oak", "spruce"};
+            for (int v = 0; v < 2; ++v) {
+                float weight = 0.0f;
+                if (as_number(tv->member(keys[v]), weight)) {
+                    out.vegetation[ix].tree_variants[static_cast<size_t>(v)] = weight;
                 }
-                out.amplification[ix].weirdness_size = size;
             }
-            if (b.has("preferred_continentalness")) {
-                out.preferred_continentalness[ix] = static_cast<float>(static_cast<double>(b["preferred_continentalness"]));
-            }
-            if (b.has("preferred_temperature")) {
-                out.preferred_temperature[ix] = static_cast<float>(static_cast<double>(b["preferred_temperature"]));
-            }
-            if (b.has("preferred_humidity")) {
-                out.preferred_humidity[ix] = static_cast<float>(static_cast<double>(b["preferred_humidity"]));
-            }
-            if (b.has("tree_density")) {
-                out.vegetation[ix].tree_density = static_cast<float>(static_cast<double>(b["tree_density"]));
-            }
-            if (b.has("tree_variants")) {
-                godot::Dictionary tv = b["tree_variants"];
-                // Fixed-size contract: exactly 2 weights, order-fixed
-                // (index 0 = oak, index 1 = spruce). Extra keys (e.g. "birch")
-                // are ignored; warn so they are not silently dead config.
-                const char* keys[2] = {"oak", "spruce"};
-                for (int v = 0; v < 2; ++v) {
-                    if (tv.has(godot::String(keys[v]))) {
-                        out.vegetation[ix].tree_variants[static_cast<size_t>(v)] =
-                            static_cast<float>(static_cast<double>(tv[godot::String(keys[v])]));
-                    }
-                }
-                if (tv.size() > 2) {
-                    WARN_PRINT("biomes.json tree_variants has more than 2 entries; extras are ignored (exactly 2: oak, spruce)");
-                }
+            if (tv->members().size() > 2) {
+                std::fprintf(stderr,
+                             "WARNING: biomes.json tree_variants has more than 2 entries; extras "
+                             "are ignored (exactly 2: oak, spruce)\n");
             }
         }
     }
     return true;
-#else
-    (void)json_path;
-    return false;
-#endif
 }
 
 } // namespace VoxelEngine

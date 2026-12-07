@@ -667,7 +667,8 @@ first-person viewmodel - what each one owns and the decisions behind it.
   target, where `tool_speed` is `mining_speed_multiplier(block, held)` from the selected hotbar
   slot (1.0 for a bare hand or a non-matching tool) (mouse captured, no UI open, inventory gate
   matching `break_block`), then performs the existing instant-break logic. `get_break_state()`
-  exposes {active, x/y/z, stage 0-9} to `block_break_overlay.gd`, a `BlockBreakOverlay` node
+  exposes {active, x/y/z, stage 0-9} to `BlockBreakOverlay`
+  (`src/godot_bindings/block_break_overlay.cpp`), a native node
   that draws ONE slightly-enlarged transparent cube per **selection box** of the mined block's
   resolved shape (`ChunkManager.get_selection_boxes_at`, the same boxes the outline uses, so a
   stair cracks on both of its boxes and a pole on its post rather than on the whole cell) and
@@ -767,7 +768,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   `src/core/viewmodel_meshes.*`) carries the geometry for the held-block cube, shaped-block
   (slab/stair/wall/pole selection boxes), and extruded-sprite item meshes that the native
   `Viewmodel` builds through it. The cube builder (texture-top = world-top on every face) is also used by
-  `block_break_overlay.gd`, `block_preview.gd`, and the settings_menu block gallery — all four
+  `BlockBreakOverlay`, `block_preview.gd`, and the settings_menu block gallery — all three
   byte-for-byte copies now call the one C++ builder. Shaped meshes wind every quad inward-facing
   with its normal named for the wall it sits on (the +X face used to mirror -X and left a hole
   in the right side of every dropped/held shape) and sample the per-face texture slice a placed

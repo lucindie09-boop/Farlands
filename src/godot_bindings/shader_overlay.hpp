@@ -4,6 +4,7 @@
 #include <godot_cpp/classes/back_buffer_copy.hpp>
 #include <godot_cpp/classes/color_rect.hpp>
 #include <godot_cpp/classes/control.hpp>
+#include <godot_cpp/classes/input_event.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/shader.hpp>
 #include <godot_cpp/classes/shader_material.hpp>
@@ -49,6 +50,15 @@ public:
 
     void _ready() override;
     void _process(double delta) override;
+    // N toggles the Screen Blur pass and installs the dual-Kawase chain that entry is
+    // the end of. It used to be a script on this node (scripts/shader_overlay_keys.gd);
+    // a script here cannot override a bound native method without the engine's own
+    // warning turning it into a parse error, so the node owns both.
+    void _unhandled_input(const godot::Ref<godot::InputEvent>& event) override;
+    // The key handling itself, bound for probes: an injected event through the real
+    // input pipeline needs a window and a frame, and what is worth pinning is which
+    // presses count. Returns whether the press was the overlay's.
+    bool handle_input(const godot::Ref<godot::InputEvent>& event);
     void step(double delta) { _process(delta); }
 
     godot::Array get_definitions() const;
@@ -100,6 +110,8 @@ public:
     };
 
 private:
+    // The chain the blur pass is the end of, added once the registry's passes exist.
+    void install_blur_chain();
     void load_definitions();
     void build_layer(const godot::Dictionary& definition);
     bool build_pass(const godot::Dictionary& definition, const godot::String& kind,

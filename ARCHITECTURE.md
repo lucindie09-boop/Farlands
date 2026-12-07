@@ -706,7 +706,7 @@ Two layers mirroring the ChunkManager/VoxelEngineController pattern:
   (`step_sway`), punch/place swing + equip pose (`compute_swing_pose`), held item/block swing
   transform (`compute_swing_transform`), and `smoothstep_01`. `ViewmodelMeshes`
   (`src/core/viewmodel_meshes.*`) builds the held-block cube, shaped-block selection boxes, and
-  extruded-sprite item meshes (also reused by `block_break_overlay.gd`, `block_preview.gd`, and
+  extruded-sprite item meshes (also reused by `BlockBreakOverlay`, `block_preview.gd`, and
   the block gallery). The punch (0.225s) drives an arm depth curve reshaped by a cubic
   smoothstep plus a two-sided circular arc sweep; it **loops while breaking**
   (`get_break_state()["active"]`) and is gated on captured mouse so UI clicks never swing. A
@@ -721,7 +721,8 @@ Two layers mirroring the ChunkManager/VoxelEngineController pattern:
   `preferred_tool`/`min_tier` (plus a `hammer` against any block carrying a `crush_result`);
   releasing LMB or losing the target resets `break_progress_`/`break_target_valid_` (so the
   crack and looping punch stop). `get_break_state()` exposes `{active, x/y/z, stage 0-9}` to
-  `block_break_overlay.gd`, which draws one crack cube per selection box of the block's
+  `BlockBreakOverlay` (`src/godot_bindings/block_break_overlay.cpp`), which draws one crack cube
+  per selection box of the block's
   RESOLVED shape (`get_selection_boxes_at`, so a slab, stair or fence cracks on its own
   geometry and the boxes follow a world-dependent shape) and rebuilds only when the set
   changes. The same pass resolves the drop through `resolve_block_drop()`, so
@@ -734,8 +735,10 @@ Two layers mirroring the ChunkManager/VoxelEngineController pattern:
 - **Block drops** — a block's optional `drops` names what it yields when broken, whatever the
   tool; it is separate from `crush_result` (a crush wins) and both resolve in the same
   post-pass. Stone → cobblestone, so stone blocks themselves are no longer obtainable by mining.
-- **Hurt overlay** — `scripts/hurt_overlay.gd` (`HUD/HurtOverlay`, a full-rect `ColorRect`
-  with `assets/shaders/hurt_vignette.gdshader`) is the screen's half of taking damage: the
+- **Hurt overlay** — the native `HurtOverlay` (`src/godot_bindings/hurt_overlay.cpp`, the
+  `HUD/HurtOverlay` full-rect `ColorRect` with `assets/shaders/hurt_vignette.gdshader`; its beat
+  and flash arithmetic is the pure `src/ui/hurt_beat.hpp`) is the screen's half of taking
+  damage: the
   `damaged`
   signal flashes a red edge that fades over `FLASH_SECONDS`, and health at or below
   `LOW_HEALTH` (two hearts) runs a two-thump heartbeat that beats harder the closer to zero.
@@ -1173,7 +1176,7 @@ Every file, with what it owns: [docs/ui.md](docs/ui.md).
   - `assets/textures/Archive (Unused)/` — Archived/deprecated textures (old versions kept for reference)
 
 ### Testing
-- `tests/` — 132 `.cpp` files (897 test cases / 417,286 assertions, declared across 130 of them:
+- `tests/` — 132 `.cpp` files (905 test cases / 417,544 assertions, declared across 131 of them:
   `test_main.cpp` is the doctest entry point and `mesh_manager_stub.cpp` supplies link stubs),
   auto-discovered via `Glob("tests/*.cpp")`. A split test file keeps the original name for its
   main subject and takes `_<topic>` files beside it, with the fixtures they share in a
@@ -1221,7 +1224,7 @@ Every file, with what it owns: [docs/ui.md](docs/ui.md).
   region, and on a standard attribute placed after a decl-specifier. Both compile on MSVC and
   are fatal on GCC/clang, which is exactly why the tree is compiled by something other than MSVC
   before it is accepted
-- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (213 files)
+- **clang-tidy** — the static-analysis job's gate, over `find src -name '*.cpp'` (217 files)
   with `bugprone-*`, `concurrency-*` and `performance-*` minus the four documented exceptions
   (`.github/workflows/build.yml`: `bugprone-easily-swappable-parameters`,
   `bugprone-narrowing-conversions`, `clang-analyzer-optin.core.EnumCastOutOfRange`,

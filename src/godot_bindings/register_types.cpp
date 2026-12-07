@@ -1,4 +1,5 @@
 #include "godot_bindings/register_types.hpp"
+#include "godot_bindings/block_break_overlay.hpp"
 #include "godot_bindings/block_outline.hpp"
 #include "godot_bindings/block_outline_builder.hpp"
 #include "godot_bindings/biome_search.hpp"
@@ -8,7 +9,10 @@
 #include "godot_bindings/cloud_layer.hpp"
 #include "godot_bindings/crosshair.hpp"
 #include "godot_bindings/dropped_items.hpp"
+#include "godot_bindings/fps_counter.hpp"
 #include "godot_bindings/goblin.hpp"
+#include "godot_bindings/godrays_overlay.hpp"
+#include "godot_bindings/hurt_overlay.hpp"
 #include "godot_bindings/hotbar.hpp"
 #include "debug/crash_dump.hpp"
 #include "debug/system_stats_binding.hpp"
@@ -83,6 +87,10 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<::DroppedItems>();
     ClassDB::register_class<::Viewmodel>();
     ClassDB::register_class<::ShaderOverlay>();
+    ClassDB::register_class<::FpsCounter>();
+    ClassDB::register_class<::GodRaysOverlay>();
+    ClassDB::register_class<::HurtOverlay>();
+    ClassDB::register_class<::BlockBreakOverlay>();
     ClassDB::register_class<::CloudLayer>();
     ClassDB::register_class<::Hotbar>();
     ClassDB::register_class<::Crosshair>();

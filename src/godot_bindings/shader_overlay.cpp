@@ -9,8 +9,11 @@
 #include "godot_bindings/cached_node.hpp"
 
 #include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/classes/input.hpp>
+#include <godot_cpp/classes/input_event_key.hpp>
 #include <godot_cpp/classes/json.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
+#include <godot_cpp/classes/script.hpp>
 #include <godot_cpp/classes/texture_rect.hpp>
 #include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
@@ -60,6 +63,8 @@ void ShaderOverlay::_bind_methods() {
     // The frame body, bound for the probes: a native `_process` is a virtual and
     // cannot be called from GDScript.
     ClassDB::bind_method(D_METHOD("step", "delta"), &ShaderOverlay::step);
+    ClassDB::bind_method(D_METHOD("install_blur_chain"), &ShaderOverlay::install_blur_chain);
+    ClassDB::bind_method(D_METHOD("handle_input", "event"), &ShaderOverlay::handle_input);
 }
 
 void ShaderOverlay::_ready() {
@@ -85,6 +90,56 @@ void ShaderOverlay::_ready() {
     // sibling. Pushed once even though nothing has changed: the engine starts with the
     // vertex effects off and has to be told that they exist at all.
     callable_mp(this, &ShaderOverlay::push_vertex_effects).call_deferred();
+    // The Screen Blur key and the chain it feeds. The node takes the press itself
+    // because it belongs to gameplay: with the mouse released the keyboard belongs to
+    // whatever is open.
+    set_process_unhandled_input(true);
+    // Deferred for the registry's sake: the blur pass has to exist before the chain can
+    // be inserted in front of it.
+    callable_mp(this, &ShaderOverlay::install_blur_chain).call_deferred();
+}
+
+void ShaderOverlay::_unhandled_input(const Ref<InputEvent>& event) {
+    if (handle_input(event)) {
+        get_viewport()->set_input_as_handled();
+    }
+}
+
+bool ShaderOverlay::handle_input(const Ref<InputEvent>& event) {
+    const Ref<InputEventKey> key = event;
+    if (!key.is_valid() || !key->is_pressed() || key->is_echo()) {
+        return false;
+    }
+    // The physical key first, so N stays under the same finger on a layout that moves
+    // the letter; the printed key is the fallback for layouts that do not report one.
+    if (key->get_physical_keycode() != Key::KEY_N && key->get_keycode() != Key::KEY_N) {
+        return false;
+    }
+    if (Input::get_singleton()->get_mouse_mode() != Input::MOUSE_MODE_CAPTURED) {
+        return false;
+    }
+    // Presses the same switch the Shaders page's row calls, so what is on screen and
+    // what the menu shows cannot disagree.
+    set_enabled("blur", !is_enabled("blur"));
+    return true;
+}
+
+void ShaderOverlay::install_blur_chain() {
+    if (get_node_or_null("BlurChain") != nullptr) {
+        return;
+    }
+    const Ref<Resource> loaded =
+        ResourceLoader::get_singleton()->load("res://scripts/blur_chain.gd");
+    const Ref<Script> script = loaded;
+    if (!script.is_valid()) {
+        return;
+    }
+    Node* chain = Object::cast_to<Node>(script->call("new"));
+    if (chain == nullptr) {
+        return;
+    }
+    chain->set_name("BlurChain");
+    add_child(chain);
 }
 
 Array ShaderOverlay::get_definitions() const { return definitions_; }

@@ -28,6 +28,7 @@
 
 #include <cstdint>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace VoxelEngine {
@@ -77,7 +78,7 @@ public:
     // debug screen that owns a viewport hands it over and gets real numbers; with
     // none set, frame_timing reports the struct it was given rather than a zero
     // that looks like a measurement.
-    void set_viewport(godot::RID viewport) { viewport_ = viewport; }
+    void set_viewport(godot::RID viewport);
 
     // -- materials ---------------------------------------------------------
     // A MaterialId is an index into this registry, not an RID: godot-cpp's `get_id()`
@@ -121,12 +122,17 @@ private:
     [[nodiscard]] const Slot* find_mesh(render::MeshHandle mesh) const;
     [[nodiscard]] const Slot* find_drawable(render::DrawableHandle drawable) const;
     void check_thread() const;
+    // Tells the engine whether to measure this viewport. Called when the flag
+    // changes and when a viewport is first handed over, because either order has
+    // to end with the engine measuring.
+    void apply_timing_measurement();
 
     std::vector<Slot> meshes_;
     std::vector<Slot> drawables_;
     std::vector<uint32_t> mesh_free_;
     std::vector<uint32_t> drawable_free_;
     std::vector<godot::RID> materials_;
+    std::unordered_map<int64_t, render::MaterialId> material_ids_;
     godot::RID scenario_;
     godot::RID viewport_;
     std::thread::id frame_thread_;

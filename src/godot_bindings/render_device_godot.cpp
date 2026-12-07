@@ -157,6 +157,20 @@ uint32_t GodotRenderDevice::add_surface(render::MeshHandle mesh, const render::S
     RenderingServer* rs = RenderingServer::get_singleton();
     if (slot == nullptr || rs == nullptr) return UINT32_MAX;
 
+    // A surface with no position stream is not a surface. The server accepts the
+    // call and draws nothing, so the slot's count would advance and every later
+    // material would land on the wrong index -- the old code had the same parity,
+    // and this is the guard that stops it being inherited.
+    bool has_vertices = false;
+    for (uint32_t i = 0; i < surface.stream_count; ++i) {
+        if (surface.streams[i].usage == render::AttributeUsage::kPosition &&
+            surface.streams[i].data != nullptr && surface.streams[i].count > 0) {
+            has_vertices = true;
+            break;
+        }
+    }
+    if (!has_vertices) return UINT32_MAX;
+
     Array arrays;
     int64_t fmt = surface_format();
 
@@ -318,7 +332,14 @@ void GodotRenderDevice::set_drawable_cast_shadows(render::DrawableHandle drawabl
 // ---------------------------------------------------------------------------
 // Stats
 // ---------------------------------------------------------------------------
-void GodotRenderDevice::set_timing_enabled(bool enabled) { timing_.enabled = enabled; }
+void GodotRenderDevice::set_timing_enabled(bool enabled) {
+    timing_.enabled = enabled;
+    // The flag alone is not a switch: the ENGINE has to be told to measure, or the
+    // queries below report zero once per frame and look like an idle renderer.
+    // The two direct `viewport_set_measure_render_time` calls (the report and the
+    // debug screen) are what a device-owned viewport replaces.
+    apply_timing_measurement();
+}
 
 render::FrameTiming GodotRenderDevice::frame_timing() const {
     render::FrameTiming timing = timing_;
@@ -376,11 +397,30 @@ uint32_t GodotRenderDevice::live_drawables() const {
 render::MaterialId GodotRenderDevice::material_id(const RID& material) {
     check_thread();
     if (!material.is_valid()) return render::kInvalidMaterial;
-    for (size_t i = 0; i < materials_.size(); ++i) {
-        if (materials_[i] == material) return static_cast<render::MaterialId>(i + 1);
-    }
+    // Keyed by the engine's own RID id, so this is a hash lookup rather than a
+    // scan. The registry holds two or three materials, which is exactly why a
+    // linear scan is the sort of thing that survives review and then gets called
+    // once per surface upload; the map costs nothing and removes the question.
+    const int64_t key = material.get_id();
+    const auto found = material_ids_.find(key);
+    if (found != material_ids_.end()) return found->second;
     materials_.push_back(material);
-    return static_cast<render::MaterialId>(materials_.size());
+    const render::MaterialId id = static_cast<render::MaterialId>(materials_.size());
+    material_ids_.emplace(key, id);
+    return id;
+}
+
+void GodotRenderDevice::set_viewport(RID viewport) {
+    viewport_ = viewport;
+    // Either order has to end with the engine measuring: a viewport handed over
+    // after the flag was set must still switch the measurement on.
+    apply_timing_measurement();
+}
+
+void GodotRenderDevice::apply_timing_measurement() {
+    RenderingServer* rs = RenderingServer::get_singleton();
+    if (rs == nullptr || !viewport_.is_valid()) return;
+    rs->viewport_set_measure_render_time(viewport_, timing_.enabled);
 }
 
 void GodotRenderDevice::check_thread() const {

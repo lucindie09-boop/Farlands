@@ -123,18 +123,21 @@ The knob is the define behind those constants:
 
 ```
 scons CHUNK=16    # a test build with 16×16×16 chunks and 64 slices
+scons CHUNK=64    # 64×64×64 chunks and 16 slices
 scons             # rebuild at 32 (the default) when the test is over
 ```
 
 `scons CHUNK=<n>` passes `-DFARLANDS_CHUNK_SIZE=<n>`; editing the `#define` default does
 the same. Four `static_assert`s are the contract: the three dims are one number (both
 indices assume a cube), the size is a multiple of 16 (whole palette sections), it divides
-`WORLD_HEIGHT_Y` (whole slices), and it is at most 32 (a saved edit packs a local coord in
-5 bits per axis, `core/edit_map.hpp`). 16 and 32 pass; 24 fails the cube.
+`WORLD_HEIGHT_Y` (whole slices), and it is at most 64 (a saved edit packs a local coord in
+6 bits per axis, `core/edit_map.hpp`). 16, 32 and 64 pass; 24 fails the cube.
 
-What it buys: the same 1024-block world in 64 slices instead of 32, 4× the mesh work per
-block volume, and a world whose terrain is genuinely different — the cheapest lever on
-chunk count and on the fixed per-chunk overhead in `/genstats` and the performance report.
+What it buys: the same 1024-block world split differently — 64 slices at 16-block chunks, 16
+at 64 — a world whose terrain is genuinely different, and the cheapest lever on chunk count
+and on the fixed per-chunk overhead in `/genstats` and the performance report. The cost is
+cubic either way: 16 quadruples the chunk count and that overhead, 64 cuts it eightfold and
+makes every chunk's generation and mesh eight times the work.
 The scripts read the numbers from the engine (`get_chunk_size()` / `get_world_slices()`), so
 `/squish`'s slice range, the F3 chunk grid and the `RD:` readout stay true at any size;
 the fog's chunk and the far-hole probe take their own 32 from the same constant.
@@ -147,9 +150,12 @@ in a 1-section palette and dereferenced garbage, and the game died on its first 
 32 belongs in the same class of bug.
 
 Two traps of its own. **Data does not cross sizes**: an edit map written at 32 has local
-coordinates a 16-block chunk may not have, so those edits are skipped on load (and cannot
-be stored at all above 32), and a world or cache written at another size is not the same
-world — clear `user://chunks/` when you switch, so the terrain you measure is fresh. And
+coordinates a 16-block chunk may not have, so those edits are skipped on load; above 32 the
+file itself changes — a 6-bit coordinate field no longer fits its u16 slot, so the entry
+widens and the version becomes 2, which a 32 build rejects rather than read as v1's 5-bit
+layout and silence-place every edit in the wrong cell. And a world or cache written at
+another size is not the same world — clear `user://chunks/` when you switch, so the terrain
+you measure is fresh. And
 **a test build is not a shipping build**: the tests, the probes and the benchmarks all
 assume 32, so run them on the default build only.
 

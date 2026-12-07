@@ -9,8 +9,9 @@ namespace VoxelEngine {
 void serialize_edit_map(const EditMap& edit_map, std::vector<uint8_t>& out) {
     out.clear();
     
-    // Calculate body size: 4 bytes per edit (2 bytes coord + 2 bytes block_id)
-    size_t body_size = edit_map.size() * 4;
+    // Body: the packed key (EDIT_COORD_FIELD_BYTES) then the block id (2 bytes).
+    const size_t entry_size = static_cast<size_t>(EDIT_COORD_FIELD_BYTES) + 2;
+    size_t body_size = edit_map.size() * entry_size;
     
     // Reserve space for header (12 bytes) + body
     out.reserve(12 + body_size);
@@ -20,13 +21,14 @@ void serialize_edit_map(const EditMap& edit_map, std::vector<uint8_t>& out) {
     
     // Write body
     for (const auto& entry : edit_map.edits) {
-        uint32_t packed_coord = entry.first;
-        uint16_t block_id = static_cast<uint16_t>(entry.second);
-        
-        // Packed coordinate (lower 16 bits, only 15 used)
-        out.push_back(packed_coord & 0xFF);
-        out.push_back((packed_coord >> 8) & 0xFF);
-        
+        const uint32_t packed_coord = entry.first;
+        const uint16_t block_id = static_cast<uint16_t>(entry.second);
+
+        // Packed coordinate: 2 bytes at a 32 chunk, 4 at 64
+        for (int32_t byte = 0; byte < EDIT_COORD_FIELD_BYTES; ++byte) {
+            out.push_back(static_cast<uint8_t>((packed_coord >> (8 * byte)) & 0xFF));
+        }
+
         // Block ID
         out.push_back(block_id & 0xFF);
         out.push_back((block_id >> 8) & 0xFF);
@@ -77,7 +79,7 @@ bool deserialize_edit_map(const uint8_t* data, size_t size, EditMap& out_edit_ma
     pos += 4;
 
     // Validate body size
-    size_t expected_body_size = static_cast<size_t>(count) * 4;
+    size_t expected_body_size = static_cast<size_t>(count) * (EDIT_COORD_FIELD_BYTES + 2);
     if (size != 12 + expected_body_size) return false;
 
     // Validate CRC32
@@ -88,17 +90,22 @@ bool deserialize_edit_map(const uint8_t* data, size_t size, EditMap& out_edit_ma
     size_t registered_count = registry.get_count();
 
     // Read body
+    const size_t entry_size = static_cast<size_t>(EDIT_COORD_FIELD_BYTES) + 2;
     for (uint32_t i = 0; i < count; i++) {
-        if (pos + 4 > size) return false;
+        if (pos + entry_size > size) return false;
 
-        uint16_t packed_coord = data[pos] | (data[pos + 1] << 8);
-        pos += 2;
+        uint32_t packed_coord = 0;
+        for (int32_t byte = 0; byte < EDIT_COORD_FIELD_BYTES; ++byte) {
+            packed_coord |= static_cast<uint32_t>(data[pos]) << (8 * byte);
+            ++pos;
+        }
 
         uint16_t block_id = data[pos] | (data[pos + 1] << 8);
         pos += 2;
 
-        // Validate packed coordinate (should only use 15 bits)
-        if (packed_coord & 0x8000) return false; // Bit 15 should be 0
+        // The key is 3 * EDIT_COORD_BITS wide; a bit above that is a cell this
+        // build does not have, and reading it as one would move the edit.
+        if (packed_coord >> (3 * EDIT_COORD_BITS)) return false;
 
         // Validate block ID against actual registered count (cross-version save safety)
         // Rejects IDs from newer builds that have more block types than current build

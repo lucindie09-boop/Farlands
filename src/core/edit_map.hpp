@@ -13,25 +13,38 @@ namespace VoxelEngine {
 class BlockRegistry;
 
 // Edit map format: sparse per-chunk block edits
-// Key: packed local coordinate (15 bits: 5 for x, 5 for y, 5 for z)
+// Key: packed local coordinate (EDIT_COORD_BITS an axis) in one uint32_t
 // Value: block ID (uint16_t)
-// Each entry serializes to 4 bytes total
+//
+// The key is packed in the chunk's own width, and the file follows it: 32 needs
+// five bits an axis (15, which fits the v1 entry's u16 coordinate field), 64
+// needs six (18, which does not), so the field widens to u32 and the version
+// goes to 2. A build reads the version it writes and rejects the other, which is
+// the same rule as the world itself: edits do not cross chunk sizes
+// (docs/debugging.md section 2c). A v2 file read as v1 would put every edit in
+// the wrong cell, so the version check is what makes the wider layout safe.
+constexpr int32_t EDIT_COORD_BITS = (CHUNK_WIDTH <= 32) ? 5 : 6;
+static_assert(CHUNK_WIDTH <= (1 << EDIT_COORD_BITS),
+              "a local coordinate must fit the bits this file packs it in");
+constexpr uint32_t EDIT_COORD_MASK = (uint32_t{1} << EDIT_COORD_BITS) - 1;
+constexpr int32_t EDIT_COORD_FIELD_BYTES = (EDIT_COORD_BITS <= 5) ? 2 : 4;
+constexpr uint32_t EDIT_MAP_VERSION = (EDIT_COORD_FIELD_BYTES == 2) ? 1 : 2;
 
 struct EditMap {
     std::unordered_map<uint32_t, BlockID> edits;
 
-    // Pack local coordinates into a 15-bit key
+    // Pack local coordinates into the chunk's key
     static inline uint32_t pack_coord(int32_t local_x, int32_t local_y, int32_t local_z) {
-        return (static_cast<uint32_t>(local_x) & 0x1F) |
-               ((static_cast<uint32_t>(local_y) & 0x1F) << 5) |
-               ((static_cast<uint32_t>(local_z) & 0x1F) << 10);
+        return (static_cast<uint32_t>(local_x) & EDIT_COORD_MASK) |
+               ((static_cast<uint32_t>(local_y) & EDIT_COORD_MASK) << EDIT_COORD_BITS) |
+               ((static_cast<uint32_t>(local_z) & EDIT_COORD_MASK) << (2 * EDIT_COORD_BITS));
     }
 
-    // Unpack local coordinates from a 15-bit key
+    // Unpack local coordinates from a key
     static inline void unpack_coord(uint32_t key, int32_t& local_x, int32_t& local_y, int32_t& local_z) {
-        local_x = static_cast<int32_t>(key & 0x1F);
-        local_y = static_cast<int32_t>((key >> 5) & 0x1F);
-        local_z = static_cast<int32_t>((key >> 10) & 0x1F);
+        local_x = static_cast<int32_t>(key & EDIT_COORD_MASK);
+        local_y = static_cast<int32_t>((key >> EDIT_COORD_BITS) & EDIT_COORD_MASK);
+        local_z = static_cast<int32_t>((key >> (2 * EDIT_COORD_BITS)) & EDIT_COORD_MASK);
     }
 
     // Add or update an edit at the given local coordinates (last-write-wins)
@@ -80,9 +93,7 @@ struct EditMap {
 
 // Serialization format for edit maps:
 // Header: [version:u32][count:u32][crc32:u32]
-// Body: [coord_packed:u16][block_id:u16] repeated count times
-
-constexpr uint32_t EDIT_MAP_VERSION = 1;
+// Body: [coord_packed:u16|u32][block_id:u16] repeated count times
 
 // Serialize an edit map to a byte buffer
 void serialize_edit_map(const EditMap& edit_map, std::vector<uint8_t>& out);

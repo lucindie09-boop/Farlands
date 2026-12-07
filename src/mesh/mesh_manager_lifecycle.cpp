@@ -274,7 +274,7 @@ void MeshManager::apply_render_stats_tail(WorldRenderStats& stats,
         if (region.mesh_rid().is_valid()) {
             ++stats.mesh_rid()s;
             ++stats.far_region_mesh_rids;
-            if (region.active && rs != nullptr && rs->mesh_get_surface_count(region.mesh_rid) == 0) {
+            if (region.active && rs != nullptr && rs->mesh_get_surface_count(region.mesh_rid()) == 0) {
                 ++stats.far_region_meshes_without_surfaces;
             }
         }

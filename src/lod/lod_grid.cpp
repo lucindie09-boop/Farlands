@@ -50,7 +50,7 @@ LodGrid::~LodGrid() {
     if (rs) {
         for (Bucket& bucket : buckets) {
             if (bucket.instance_rid().is_valid()) {
-                rs->free_rid(bucket.instance_rid);
+                rs->free_rid(bucket.instance_rid());
                 bucket.set_instance_rid(RID());
             }
         }

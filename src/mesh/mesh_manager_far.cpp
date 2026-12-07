@@ -54,11 +54,11 @@ void MeshManager::free_far_region_resources(FarRegionRenderData& region) {
     RenderingServer* rs = RenderingServer::get_singleton();
     if (rs != nullptr) {
         if (region.instance_rid().is_valid()) {
-            rs->free_rid(region.instance_rid);
+            rs->free_rid(region.instance_rid());
             region.set_instance_rid(RID());
         }
         if (region.mesh_rid().is_valid()) {
-            rs->free_rid(region.mesh_rid);
+            rs->free_rid(region.mesh_rid());
             region.set_mesh_rid(RID());
         }
     }
@@ -90,7 +90,7 @@ void MeshManager::ensure_far_region_instance(FarRegionRenderData& region, uint64
         ChunkMap::decode_chunk_key(region_key, rx, ry, rz);
 
         region.set_instance_rid(rs->instance_create());
-        rs->instance_set_base(region.instance_rid(), region.mesh_rid);
+        rs->instance_set_base(region.instance_rid(), region.mesh_rid());
         rs->instance_geometry_set_cast_shadows_setting(
             region.instance_rid(),
             RenderingServer::SHADOW_CASTING_SETTING_OFF);

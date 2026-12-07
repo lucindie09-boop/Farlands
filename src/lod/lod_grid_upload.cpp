@@ -176,7 +176,7 @@ void LodGrid::rebuild_bucket(int32_t level) {
         // double its offset: a ring of tiles and exactly one of them visible.
         rs->instance_set_transform(bucket.instance_rid(), Transform3D());
     }
-    rs->instance_set_base(bucket.instance_rid(), bucket.mesh_rid);
+    rs->instance_set_base(bucket.instance_rid(), bucket.mesh_rid());
     // The cull box is the union of the geometry merged in, taken from the meshes
     // themselves rather than derived from the tile indices, so it cannot describe
     // somewhere the geometry is not.

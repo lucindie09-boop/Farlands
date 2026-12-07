@@ -5,6 +5,7 @@
 #include "lod/lod_surface.hpp"
 #include "lod/lod_tile_policy.hpp"
 #include "worldgen/biome_config.hpp"
+#include "render/render_device.hpp"
 
 #include <godot_cpp/classes/array_mesh.hpp>
 #include <godot_cpp/classes/shader_material.hpp>
@@ -137,11 +138,17 @@ public:
     [[nodiscard]] godot::Dictionary debug_column(int32_t x, int32_t z) const;
     [[nodiscard]] godot::Dictionary debug_water_heights() const;
     // The scenario every tile instance is registered in (the owner's world).
+    // The seam's device, for when the bucket uploads move onto it. Not owned:
+    // RenderServices holds it and outlives this grid.
+    void set_render_device(render::RenderDevice* device) { device_ = device; }
+    [[nodiscard]] render::RenderDevice* render_device() const { return device_; }
+
     [[nodiscard]] godot::RID scenario() const;
     // Per-frame ceilings, injected from FrameBudgets by the engine controller.
     void set_budgets(int32_t max_builds_in_flight, int32_t max_uploads_per_frame);
 
 private:
+    render::RenderDevice* device_ = nullptr;
     struct Tile {
         int32_t tx = 0;
         int32_t tz = 0;

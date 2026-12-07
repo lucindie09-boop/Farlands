@@ -2299,17 +2299,16 @@ scene, the title's construction and the autoloads it cannot do without.
 Two more things moved off the boot path to get there, both because they are only
 reachable after a key press:
 
-- The creator/debug tools (`liquid_texture_lab.gd`, `chunk_borders.gd`,
-  `pose_clone_debug.gd`) are no longer autoloads. `scripts/tool_loader.gd`
-  creates each on first use: the two overlays have the keys left
-  (`toggle_chunk_borders` F3+B, and the later `hitbox_overlay.gd` on F3+H) and are
-  handed that same press (with input
-  briefly switched off so one event cannot toggle it twice), while the lab and
-  the dummy -- opened from the pause menu's Tools page and by the dummy's spawn
-  egg -- are made by `open_tool()` with no press to hand over; the lab's 29
-  ms and the others' parse time leave the launch. `probes/probe_tool_loader.gd`
-  opens all three and checks one node each, the right script, and no double
-  spawn; `probes/probe_lava_acid.gd` instantiates the lab itself where it needs
+- The creator/debug tools are no longer autoloads. The native `ToolLoader` creates
+  each on first use: the overlays and the pose clone are this extension's own classes
+  (`ChunkBorders`, `HitboxOverlay`, `PoseCloneDebug`), made with `memnew`, and the lab
+  is still `scripts/liquid_texture_lab.gd`. The two overlays have the keys left
+  (`toggle_chunk_borders` F3+B, `toggle_hitboxes` F3+H) and are handed that same press
+  (with input briefly switched off so one event cannot toggle it twice), while the lab
+  and the dummy -- opened from the pause menu's Tools page and by the dummy's spawn
+  egg -- are made by `open_tool()` with no press to hand over; the lab's 29 ms and the
+  others' script parse time leave the launch. `probes/probe_tool_loader.gd` opens all
+  four and checks one node each, the right class or script, and no double spawn; `probes/probe_lava_acid.gd` instantiates the lab itself where it needs
   it.
 - `src/godot_bindings/menu_layer.cpp` loads the 983-line block curtain on the first transition
   instead of at boot. The start press that needs it is covered by the curtain

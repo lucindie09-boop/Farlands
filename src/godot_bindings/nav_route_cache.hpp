@@ -15,7 +15,7 @@
 //
 // This was `scripts/nav_routes.gd`. It moved here with the goblin port so the body's own claim of a
 // finished plan costs no GDScript at all; the script is now a two-function delegate over this table
-// (`scripts/nav_routes.gd`), so `scripts/pose_clone_debug.gd` and a C++ body still share one drain.
+// (`scripts/nav_routes.gd`), so a GDScript caller and a C++ body still share one drain.
 //
 // The table is static state and it holds only std types -- the plan's own numbers and cells. The
 // Godot `Dictionary` is built when a caller takes an entry, because a `Dictionary` at static scope

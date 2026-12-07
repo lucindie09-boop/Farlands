@@ -212,8 +212,9 @@ void PlayerController::use_item() {
             emit_signal("wand_use");
             return;
         }
-        // A spawn egg is a signal too: the thing it makes is an entity built in
-        // GDScript (pose_clone_debug.gd, which owns the model and the physics).
+        // A spawn egg is a signal too: the thing it makes is an entity built by
+        // ToolLoader's tool (the native PoseCloneDebug, which owns the model and the
+        // physics).
         if (use->is_dummy()) {
             emit_signal("dummy_spawn");
             // A spawn is a use, and a use moves the arm: the same `block_placed` a landed block

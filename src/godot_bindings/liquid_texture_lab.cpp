@@ -69,6 +69,37 @@ void LiquidTextureLab::_bind_methods() {
     ClassDB::bind_method(D_METHOD("_report_world"), &LiquidTextureLab::report_world);
     ClassDB::bind_method(D_METHOD("_report_live_target"), &LiquidTextureLab::report_live_target);
 
+    ClassDB::bind_method(D_METHOD("get_settings"), &LiquidTextureLab::get_settings);
+    ClassDB::bind_method(D_METHOD("set_settings", "value"), &LiquidTextureLab::set_settings);
+    // The probe-facing fields' accessors. `ADD_PROPERTY` needs a bound method to call:
+    // without these the properties below exist but answer nothing, which is what
+    // `ClassDB::add_property` was reporting at every start-up.
+    ClassDB::bind_method(D_METHOD("get_checks_p"), &LiquidTextureLab::get_checks_p);
+    ClassDB::bind_method(D_METHOD("get_frame_p"), &LiquidTextureLab::get_frame_p);
+    ClassDB::bind_method(D_METHOD("get_frames_p"), &LiquidTextureLab::get_frames_p);
+    ClassDB::bind_method(D_METHOD("get_kernel_pick_p"), &LiquidTextureLab::get_kernel_pick_p);
+    ClassDB::bind_method(D_METHOD("get_layer_p"), &LiquidTextureLab::get_layer_p);
+    ClassDB::bind_method(D_METHOD("get_live_label_p"), &LiquidTextureLab::get_live_label_p);
+    ClassDB::bind_method(D_METHOD("get_live_preview_p"), &LiquidTextureLab::get_live_preview_p);
+    ClassDB::bind_method(D_METHOD("get_live_toggle_p"), &LiquidTextureLab::get_live_toggle_p);
+    ClassDB::bind_method(D_METHOD("get_load_pick_p"), &LiquidTextureLab::get_load_pick_p);
+    ClassDB::bind_method(D_METHOD("get_looped_p"), &LiquidTextureLab::get_looped_p);
+    ClassDB::bind_method(D_METHOD("get_name_edit_p"), &LiquidTextureLab::get_name_edit_p);
+    ClassDB::bind_method(D_METHOD("get_play_button_p"), &LiquidTextureLab::get_play_button_p);
+    ClassDB::bind_method(D_METHOD("get_ramp_buttons_p"), &LiquidTextureLab::get_ramp_buttons_p);
+    ClassDB::bind_method(D_METHOD("get_seed_edit_p"), &LiquidTextureLab::get_seed_edit_p);
+    ClassDB::bind_method(D_METHOD("get_sheet_preview_p"), &LiquidTextureLab::get_sheet_preview_p);
+    ClassDB::bind_method(D_METHOD("get_sliders_p"), &LiquidTextureLab::get_sliders_p);
+    ClassDB::bind_method(D_METHOD("get_status_label_p"), &LiquidTextureLab::get_status_label_p);
+    ClassDB::bind_method(D_METHOD("get_strip_p"), &LiquidTextureLab::get_strip_p);
+    ClassDB::bind_method(D_METHOD("get_target_pick_p"), &LiquidTextureLab::get_target_pick_p);
+    ClassDB::bind_method(D_METHOD("get_thumbs_p"), &LiquidTextureLab::get_thumbs_p);
+    ClassDB::bind_method(D_METHOD("get_tiled_preview_p"), &LiquidTextureLab::get_tiled_preview_p);
+    ClassDB::bind_method(D_METHOD("get_world_label_p"), &LiquidTextureLab::get_world_label_p);
+    ClassDB::bind_method(D_METHOD("get_world_toggle_p"), &LiquidTextureLab::get_world_toggle_p);
+    ClassDB::bind_method(D_METHOD("set_frame_p", "value"), &LiquidTextureLab::set_frame_p);
+    ClassDB::bind_method(D_METHOD("set_name_edit_p", "value"), &LiquidTextureLab::set_name_edit_p);
+
     // The script's own fields. A probe can only see what is bound, and these are the
     // handles it holds the panel to, so the underscore names are the property names.
     ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "settings"), "set_settings", "get_settings");

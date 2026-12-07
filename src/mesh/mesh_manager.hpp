@@ -351,6 +351,11 @@ private:
     // Last time a caller asked for the report; the sweep stops shortly after, so a
     // closed panel costs nothing.
     uint64_t render_stats_request_ms_ = 0;
+    // The request stamp the last completed pass answered. A pass is not started
+    // again for a request it already covers: restarting inside the idle window is
+    // what made an open panel pay a sweep's walk (1200 chunks) on every frame for
+    // three seconds instead of the three frames the walk takes.
+    uint64_t render_stats_sweep_done_ms_ = 0;
     static constexpr size_t kRenderStatsSweepChunks = 1200;
     static constexpr uint64_t kRenderStatsSweepIdleMs = 3000;
     uint64_t get_far_region_key(int32_t cx, int32_t cy, int32_t cz) const;

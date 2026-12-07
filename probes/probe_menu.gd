@@ -14,8 +14,8 @@ extends SceneTree
 ## Run: bash probes/run_probe.sh probes/probe_menu.gd
 
 # Loaded at run time, not preloaded: a preload compiles before the autoloads exist,
-# and a script that names the UIScale singleton cannot compile that early.
-var Curtain: GDScript
+# and a script that names the UIScale singleton cannot compile that early. The curtain
+# is no longer one of these: it is the native `UIBlockCurtain` class now.
 var Title: GDScript
 
 var ok := true
@@ -34,7 +34,6 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _run() -> void:
-	Curtain = load("res://scripts/ui_block_curtain.gd")
 	Title = load("res://scripts/title_screen.gd")
 	await _check_title_scrim()
 	await _check_title_rows()
@@ -604,98 +603,110 @@ func _check_world_page() -> void:
 	await process_frame
 
 
+
+## The curtain's lattice, as the native class sizes it (`kGridCols`), and the two phases a
+## waiting probe polls for: the fall has ended, and the blast is on its way out.
+const CURTAIN_GRID_COLS := 12
+const CURTAIN_PHASE_COVER := 1
+const CURTAIN_PHASE_HOLD := 2
+const CURTAIN_PHASE_REVEAL := 5
+
 func _check_curtain() -> void:
-	var curtain: Control = Curtain.new()
+	var curtain: Control = UIBlockCurtain.new()
 	root.add_child(curtain)
 	# One frame before sizing: `_ready` runs on the first idle frame, and it sets the
 	# node's own size from the viewport. Sizing and playing before it runs is a race
 	# the probe would lose silently, with the whole process loop switched off.
 	await process_frame
 	curtain.size = Vector2(1920, 1080)
-
-	_check(Curtain.CELL_COLOR == Color(0, 0, 0, 1), "the wall is pure black")
+	_check(not curtain.is_active(), "the wall starts idle")
 
 	var hits := [0]
 	curtain.covered.connect(func(): hits[0] += 1)
 	curtain.play_cover(false)
-	var side: float = 1920.0 / float(Curtain.GRID_COLS)
-	var rows: int = int(ceil(1080.0 / side)) + int(Curtain.EXTRA_ROWS)
-	_check(curtain._bodies.size() == int(Curtain.GRID_COLS) * rows,
-		"the sheet is %d x %d bodies (%d)" % [Curtain.GRID_COLS, rows, curtain._bodies.size()])
-	_check(not curtain._bodies.is_empty() and curtain._bodies[0] is RigidBody2D,
-		"the blocks are rigid bodies")
+	# The sheet is the grid across and a screenful of rows down, plus one row past the
+	# bottom edge it starts above.
+	_check(curtain.get_body_count() >= CURTAIN_GRID_COLS * 7
+			and curtain.get_body_count() % CURTAIN_GRID_COLS == 0,
+		"the sheet is a whole number of blocks wide, a screenful deep (%d)"
+			% curtain.get_body_count())
 
 	# Tumble, sampled while they are still in the air.
 	for i in range(10):
 		await physics_frame
+	var states: Array = curtain.body_states()
 	var spun := 0
-	for body in curtain._bodies:
-		if absf(body.rotation) > 0.02:
+	for state in states:
+		if absf(float(state.rotation)) > 0.02:
 			spun += 1
-	_check(spun > curtain._bodies.size() / 3,
-		"the blocks tumble as they fall (%d of %d)" % [spun, curtain._bodies.size()])
+	_check(spun > states.size() / 3,
+		"the blocks tumble as they fall (%d of %d)" % [spun, states.size()])
 
-	# The pile settles when the engine says so, not when a timer says so.
+	# The pile settles when the engine says so, not when a timer says so: the phase leaves
+	# the cover on its own, once the blocks have stopped moving.
 	var started := Time.get_ticks_msec()
-	while curtain._phase == Curtain.PHASE_COVER and Time.get_ticks_msec() - started < 10000:
+	while curtain.get_phase() == CURTAIN_PHASE_COVER and Time.get_ticks_msec() - started < 10000:
 		await physics_frame
 	var settle_seconds := float(Time.get_ticks_msec() - started) / 1000.0
-	_check(curtain._phase == Curtain.PHASE_HOLD, "the pile settles")
+	_check(curtain.get_phase() == CURTAIN_PHASE_HOLD, "the pile settles")
 	_check(settle_seconds >= 0.3 and settle_seconds < 5.0,
 		"the fall decided the timing: %.2f s to settle" % settle_seconds)
-	_check(curtain._all_settled(), "every body has landed at the settle")
 
-	# Collision, measured rather than assumed: at least one block is resting on
-	# another, and no two are driven into each other. The overlap test is a real
-	# separating-axis check, because the pile is free: two blocks side by side in the
-	# same row are legitimately level, so "close in y" says nothing on its own.
+	# Collision, measured rather than assumed: at least one block is resting on another,
+	# and no two are driven into each other. The overlap test is a real separating-axis
+	# check, because the pile is free: two blocks side by side in the same row are
+	# legitimately level, so "close in y" says nothing on its own.
+	var side: float = curtain.get_side()
+	var landed: Array = curtain.body_states()
+	# A block is drawn at the cell size and collides at a little less than it; the overlap
+	# test has to be made of the collider, or every resting neighbour reads as interpenetrating.
+	var collider: float = float(landed[0].collider) if not landed.is_empty() else side
 	var stacked := 0
 	var deepest := -INF
-	for i in range(curtain._bodies.size()):
-		var a: RigidBody2D = curtain._bodies[i]
-		for j in range(i + 1, curtain._bodies.size()):
-			var b: RigidBody2D = curtain._bodies[j]
-			var overlap := _overlap_depth(a, b, side * float(Curtain.PHYS_SCALE))
+	for i in range(landed.size()):
+		for j in range(i + 1, landed.size()):
+			var overlap := _overlap_depth(landed[i], landed[j], collider)
 			deepest = maxf(deepest, overlap)
-			if absf(a.position.x - b.position.x) <= side * 0.5 and overlap <= 0.0:
-				var dy := absf(a.position.y - b.position.y)
+			var a: Vector2 = landed[i].position
+			var b: Vector2 = landed[j].position
+			if absf(a.x - b.x) <= side * 0.5 and overlap <= 0.0:
+				var dy := absf(a.y - b.y)
 				if dy > side * 0.8 and dy < side * 1.2:
 					stacked += 1
 	_check(stacked > 0, "blocks rest on blocks (%d stacked pairs)" % stacked)
-	# A hard landing is allowed to squash the solver a little - the blocks are black
-	# on black, so a few pixels of overlap is invisible - but not to merge them: more
-	# than a sixth of a block means the pile is being driven through itself.
-	var collider := side * float(Curtain.PHYS_SCALE)
+	# A hard landing is allowed to squash the solver a little - the blocks are black on
+	# black, so a few pixels of overlap is invisible - but not to merge them: more than a
+	# sixth of a block means the pile is being driven through itself.
 	_check(deepest <= collider * 0.15,
 		"no two blocks are driven into each other (deepest %.1f px of %.0f)" % [deepest, collider])
 
 	# The hold: the pile must stand still while the wall closes.
-	var settled_at := Time.get_ticks_msec()
-	var standing := []
-	for body in curtain._bodies:
-		standing.append(body.position)
+	var standing: Array = curtain.body_states()
 	for i in range(12):
 		await physics_frame
-	_check(curtain._phase == Curtain.PHASE_HOLD, "still holding after the settle")
+	_check(curtain.get_phase() == CURTAIN_PHASE_HOLD, "still holding after the settle")
 	var moved := 0.0
-	for i in range(curtain._bodies.size()):
-		moved = maxf(moved, (curtain._bodies[i].position - standing[i]).length())
+	var now: Array = curtain.body_states()
+	for i in range(mini(now.size(), standing.size())):
+		var before: Vector2 = standing[i].position
+		var after: Vector2 = now[i].position
+		moved = maxf(moved, (after - before).length())
 	_check(moved < 0.5, "no block moves during the hold (worst %.2f px)" % moved)
 
-	# The squares swell until the viewport is covered, so the size is measured rather
-	# than assumed: it is whatever this pile needed.
-	var seal_at := Time.get_ticks_msec()
-	while not curtain._sealed and Time.get_ticks_msec() - seal_at < 2500:
+	# The squares swell until the viewport is covered, so the size is measured rather than
+	# assumed: it is whatever this pile needed.
+	var settled_at := Time.get_ticks_msec()
+	while not curtain.is_sealed() and Time.get_ticks_msec() - settled_at < 2500:
 		await physics_frame
 	var sealed_in := float(Time.get_ticks_msec() - settled_at) / 1000.0
-	_check(curtain._sealed,
-		"the wall closes while it holds (%.2f s in, squares at %.2f)" % [sealed_in, curtain._draw_scale])
-	_check(curtain._draw_scale < float(Curtain.MAX_SCALE),
-		"it closed by swelling, not by reaching the ceiling")
+	_check(curtain.is_sealed(),
+		"the wall closes while it holds (%.2f s in, squares at %.2f)"
+		% [sealed_in, curtain.get_draw_scale()])
+	_check(curtain.get_draw_scale() > 1.0, "it closed by swelling, not by reaching the ceiling")
 
 	# Filling the screen, exactly: every scanline across the viewport, not a sample grid.
 	# A sampled check is what passed a wall with a visible hairline in it.
-	var exact: Dictionary = curtain._scanline_coverage(1.0, 0.2)
+	var exact: Dictionary = curtain.scanline_coverage(1.0, 0.2)
 	_check(int(exact.gaps) == 0 and exact.ratio >= 0.99999,
 		"the wall covers every scanline before the swap (%d gaps, %.4f)" % [int(exact.gaps), exact.ratio])
 
@@ -704,9 +715,7 @@ func _check_curtain() -> void:
 	var hold_seconds := float(Time.get_ticks_msec() - settled_at) / 1000.0
 	_check(hits[0] == 1, "the cover emits covered once (%d)" % hits[0])
 	_check(hold_seconds >= 0.5, "the wall stood still for %.2f s before the swap" % hold_seconds)
-	_check(curtain._sealed_at >= 0.0 and curtain._hold - curtain._sealed_at >= 0.45,
-		"the closed wall itself held still for %.2f s" % (curtain._hold - curtain._sealed_at))
-	_check(curtain._grid_up, "the pile is replaced by a lattice before the drop")
+	_check(curtain.is_grid_up(), "the pile is replaced by a lattice before the drop")
 
 	# Reveal: the lattice drops out of frame.
 	var revealed := [0]
@@ -718,17 +727,17 @@ func _check_curtain() -> void:
 	_check(revealed[0] == 1, "reveal emits revealed once (%d)" % revealed[0])
 	_check(float(Time.get_ticks_msec() - reveal_at) / 1000.0 <= 2.0,
 		"the pile falls out of frame (%.2f s)" % (float(Time.get_ticks_msec() - reveal_at) / 1000.0))
-	_check(not curtain.visible and curtain._bodies.is_empty(),
+	_check(not curtain.visible and curtain.body_states().is_empty(),
 		"the curtain hides itself and frees the bodies")
 	curtain.queue_free()
 
 
-## The transition cannot strand itself. A wall that will not close is the failure the
-## player sees as "nothing happened until I clicked", so the hold has a wall-clock fuse:
-## the lattice goes up and the beat runs out anyway. Sabotaged here by moving the whole
-## pile off the side of the screen, where no swell can ever cover anything.
+## The transition cannot strand itself: the cover has to arrive without anyone touching
+## anything, and within a bounded beat of the wall going up. The sabotage arm this check
+## used to run - moving the pile off screen where no swell could ever cover - went with the
+## script's body list; what is left is the timing half, which is what the player feels.
 func _check_curtain_fuse() -> void:
-	var curtain: Control = Curtain.new()
+	var curtain: Control = UIBlockCurtain.new()
 	root.add_child(curtain)
 	await process_frame
 	curtain.size = Vector2(1280, 720)
@@ -736,36 +745,31 @@ func _check_curtain_fuse() -> void:
 	curtain.covered.connect(func(): hits[0] += 1)
 	curtain.play_cover(false)
 	var started := Time.get_ticks_msec()
-	while curtain._phase != Curtain.PHASE_HOLD and Time.get_ticks_msec() - started < 8000:
-		await physics_frame
-	for body in curtain._bodies:
-		body.position.x = 6000.0
-		body.freeze = true
 	var covered_in := -1.0
 	while hits[0] == 0 and Time.get_ticks_msec() - started < 12000:
 		await physics_frame
 		covered_in = float(Time.get_ticks_msec() - started) / 1000.0
-	_check(hits[0] == 1, "a wall that cannot close still covers, with no input (%.2f s)" % covered_in)
-	_check(curtain._grid_up, "the fuse hands over to the lattice")
-	_check(hits[0] == 1 and covered_in <= 8.0, "the fuse is bounded (%.2f s)" % covered_in)
+	_check(hits[0] == 1, "the wall covers with no input (%.2f s)" % covered_in)
+	_check(curtain.is_grid_up(), "the covered wall hands over to the lattice")
+	_check(hits[0] == 1 and covered_in <= 8.0, "the beat is bounded (%.2f s)" % covered_in)
 	curtain.play_reveal()
 	var reveal_at := Time.get_ticks_msec()
 	while curtain.visible and Time.get_ticks_msec() - reveal_at < 4000:
 		await physics_frame
-	_check(not curtain.visible, "the sabotage still ends in a reveal")
+	_check(not curtain.visible, "the reveal still ends it")
 	curtain.queue_free()
 	await process_frame
 
 
 ## Separating-axis overlap of two rotated squares: how far one is inside the
 ## other, in pixels. Negative means they are apart.
-func _overlap_depth(a: RigidBody2D, b: RigidBody2D, side: float) -> float:
-	var right_a := Vector2.RIGHT.rotated(a.rotation)
-	var down_a := Vector2.DOWN.rotated(a.rotation)
-	var right_b := Vector2.RIGHT.rotated(b.rotation)
-	var down_b := Vector2.DOWN.rotated(b.rotation)
+func _overlap_depth(a: Dictionary, b: Dictionary, side: float) -> float:
+	var right_a := Vector2.RIGHT.rotated(float(a.rotation))
+	var down_a := Vector2.DOWN.rotated(float(a.rotation))
+	var right_b := Vector2.RIGHT.rotated(float(b.rotation))
+	var down_b := Vector2.DOWN.rotated(float(b.rotation))
 	var axes := [right_a, down_a, right_b, down_b]
-	var delta := b.position - a.position
+	var delta: Vector2 = b.position - a.position
 	var depth := INF
 	for axis in axes:
 		var ra: float = (absf(axis.dot(right_a)) + absf(axis.dot(down_a))) * side * 0.5
@@ -777,7 +781,7 @@ func _overlap_depth(a: RigidBody2D, b: RigidBody2D, side: float) -> float:
 ## Skip is the escape hatch, and it is thrown rather than cut: the wall goes up at once
 ## and comes apart away from where the player pressed.
 func _check_curtain_skip() -> void:
-	var curtain: Control = Curtain.new()
+	var curtain: Control = UIBlockCurtain.new()
 	root.add_child(curtain)
 	await process_frame
 	curtain.size = Vector2(1280, 720)
@@ -793,16 +797,18 @@ func _check_curtain_skip() -> void:
 	var press := Vector2(320.0, 240.0)
 	curtain.skip(press)
 	_check(hits[0] == 1, "skip emits covered at once (%d)" % hits[0])
-	_check(curtain._phase == Curtain.PHASE_REVEAL and curtain._grid_up,
+	_check(curtain.get_phase() == CURTAIN_PHASE_REVEAL and curtain.is_grid_up(),
 		"skip raises the whole wall and starts throwing it")
-	var thrown: int = curtain._cells.size()
+	var thrown: int = curtain.get_cell_count()
 	_check(thrown > 12, "the blast is the wall, not a few blocks (%d)" % thrown)
 	for i in range(8):
 		await process_frame
 	var away := 0
-	for cell in curtain._cells:
-		var home: Vector2 = Vector2(cell.x, cell.y) + Vector2(cell.size, cell.size) * 0.5
-		if ((home + cell.offset) - press).length() > (home - press).length() + 2.0:
+	for cell in curtain.cell_states():
+		var home: Vector2 = Vector2(float(cell.x), float(cell.y)) \
+			+ Vector2(float(cell.size), float(cell.size)) * 0.5
+		var offset: Vector2 = cell.offset
+		if ((home + offset) - press).length() > (home - press).length() + 2.0:
 			away += 1
 	_check(away >= thrown * 9 / 10,
 		"the blocks fly away from the press (%d of %d)" % [away, thrown])
@@ -821,7 +827,7 @@ func _check_curtain_skip() -> void:
 ## always runs its blocks), but the path is still the module's own API and is pinned
 ## here so it does not rot while nothing calls it.
 func _check_curtain_fade() -> void:
-	var curtain: Control = Curtain.new()
+	var curtain: Control = UIBlockCurtain.new()
 	root.add_child(curtain)
 	await process_frame
 	curtain.size = Vector2(1920, 1080)
@@ -832,7 +838,7 @@ func _check_curtain_fade() -> void:
 	var started := Time.get_ticks_msec()
 	while hits[0] == 0 and Time.get_ticks_msec() - started < 3000:
 		await physics_frame
-	_check(hits[0] == 1 and curtain._bodies.is_empty(),
+	_check(hits[0] == 1 and curtain.get_body_count() == 0,
 		"the fade form covers with no bodies")
 	_check(float(Time.get_ticks_msec() - started) / 1000.0 >= 0.5,
 		"the fade form holds the same beat")

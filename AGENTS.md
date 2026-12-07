@@ -87,7 +87,7 @@ The five gates this file's constraints describe are `scons sizecheck`, `scons po
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (217 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (238 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -304,7 +304,7 @@ Full notes: [docs/light.md](docs/light.md).
   sheet of violet over a 40-unit row fought the row's own colour signal, and a band moving
   through
   the title's letters is motion in the middle of the thing being read. Entering the
-  world is covered by `ui_block_curtain.gd` — 12 columns of pure-black rigid
+  world is covered by `ui_block_curtain.cpp` — 12 columns of pure-black rigid
   bodies, let go at rest, that fall, collide and pile on the engine's own physics; each square
   then
   swells until a scanline pass proves the viewport is covered with no gap, and the pile is

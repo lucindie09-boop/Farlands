@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+; The icon renderer is a native node now, and an autoload entry can only name a
+; script or a scene, so this one-node scene is what the entry points at. Its name
+; is the autoload's (`/root/BlockIconRenderer`, which the inventory's drag ghost
+; asks for).
+[node name="BlockIconRenderer" type="BlockIconRenderer"]

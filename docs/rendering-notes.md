@@ -278,7 +278,7 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   14.50/16.12 us cost for one body. Its rig contract is now explicit (`rig_parts()` names
   the six parts, and a frozen body's clip parts are reset to rest) and its probes are green. It
   was deferred over its price -- a 2,412-line port for about 15 us a frame, with
-  `scripts/goblin_model.gd` extending it and scenes attaching it by path -- and then taken: the
+  `src/godot_bindings/goblin_model.cpp` extending it and scenes attaching it by path -- and then taken: the
   body is the native `PlayerModel` now, with no GDScript wrapper left at all. The paragraphs below
   are the earlier comparison that set the price. The cloud layer was the remaining per-frame script with a measured startup
   stall (1.25 s for all three layers); the 537-line hotbar then measured 5.42/5.45 us a frame
@@ -381,7 +381,7 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
 
 ## The mob body: one opaque material, six shared meshes, one batch per mob
 
-- **A mob is six boxes and used to be eleven draw calls.** `scripts/goblin_model.gd` cuts
+- **A mob is six boxes and used to be eleven draw calls.** `src/godot_bindings/goblin_model.cpp` cuts
   the mob's `.obj` into six parts (`_part_surfaces()`) and `_part_mesh` used to write one surface per
   SOURCE surface, so the head alone was six of them — a body was eleven. Every body also built
   its own six `ArrayMesh`es and its own `ShaderMaterial`, so no two goblins shared a mesh RID or
@@ -457,7 +457,7 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
   turning over thirty frames (the pose itself, not only the invariant behind it), and takes a freed
   slot again to hold that it clears once and starts once.
 - **The first goblin paid a one-time cost, and it has been moved behind the title.** A first
-  spawn parsed the goblin script (76 ms) and `goblin_model.gd` (72 ms), built the rig (11.5 ms) and
+  spawn parsed the goblin script (76 ms) and `goblin_model.cpp` (72 ms), built the rig (11.5 ms) and
   fitted the walk's clips (19.7 ms), and the `NavTrace` recorder built its header on the frame
   after it (33 ms; it is `FileAccess.get_sha256` and an `_exit_tree` build now). None of that
   depends on the body and all of it is cached (`_rig_cache`, the clip cache, the material cache),
@@ -743,14 +743,14 @@ The choice of this file is recorded too: of the four named candidates the goblin
 and the dropped-items scripts are already native (`src/godot_bindings/goblin.cpp`,
 `src/godot_bindings/viewmodel.cpp`, `src/godot_bindings/dropped_items.cpp`), and
 the retired player-model script (2,412 lines, recorded 14.50/16.12 us) was not a one-file port
-because `scripts/goblin_model.gd` extends it, overrides 16 methods, reads 16 base fields, and
+because `src/godot_bindings/goblin_model.cpp` extends it, overrides 16 methods, reads 16 base fields, and
 scenes and probes attach the script by path. Its rig contract was repaired on this tree:
 `rig_parts()` names the six parts, a frozen body's six clip parts are reset to the rest pose in
 the same branch that deactivates its tree (the scripted hand and swing pivots stay where they were
 written), and `probe_player_model`, `probe_player_anim`, `probe_held_pose`,
 `probe_third_person_swing` and `probe_pose_semantics` are green. It was subsequently taken
 anyway: the body is the native `PlayerModel` now, split across
-`src/godot_bindings/player_model*.cpp`, with `goblin_model.gd` extending it directly and
+`src/godot_bindings/player_model*.cpp`, with `goblin_model.cpp` extending it directly and
 `assets/models/player_model.tscn` supplying the native root plus glb child. The other per-frame scripts measured 5.42/5.45 us
 (hotbar, 5.43/5.61 in the first pass; since ported to 1.26-1.41 us) and 2.32/2.33 us (cloud layer,
 since ported to 1.24-1.26 us). The largest self-contained per-frame script was the shader overlay

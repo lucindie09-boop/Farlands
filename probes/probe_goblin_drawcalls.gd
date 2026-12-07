@@ -31,7 +31,6 @@ extends SceneTree
 ## world, and a goblin's first act is to install a recorder that would write over the player's
 ## last session at exit.
 
-const MODEL_SCRIPT := "res://scripts/goblin_model.gd"
 const MODEL_PATH := "res://assets/models/Goblin.obj"
 const TEXTURE_PATH := "res://assets/models/Goblin.png"
 const NAV_TRACE := "res://scripts/nav_trace.gd"
@@ -135,16 +134,15 @@ func _surface(cm: Node, around: Vector3) -> Vector3:
 ## the native body in the two groups, and the Model child the player's own body script draws with.
 ## The spawn TOOL is not used -- it aims a ray and rolls dice -- but nothing here invents a
 ## shape the game does not have.
-func _spawn_goblin(parent: Node, at: Vector3, mesh: Mesh, model_script: Script) -> Node3D:
+func _spawn_goblin(parent: Node, at: Vector3, mesh: Mesh, with_model: bool) -> Node3D:
 	var body := Goblin.new()
 	body.name = "Goblin"
 	body.add_to_group("pose_clone")
 	body.add_to_group("goblin")
 	body.position = at
 	parent.add_child(body)
-	var model := PlayerModel.new()
+	var model := GoblinModel.new()
 	model.name = "Model"
-	model.set_script(model_script)
 	model.set("source_mesh", mesh)
 	model.position = BODY_OFFSET
 	body.add_child(model)
@@ -153,7 +151,7 @@ func _spawn_goblin(parent: Node, at: Vector3, mesh: Mesh, model_script: Script) 
 
 
 ## `count` goblins in a grid centred on `origin`, all in front of the camera.
-func _spawn_grid(parent: Node, origin: Vector3, count: int, mesh: Mesh, model_script: Script) -> Array[Node3D]:
+func _spawn_grid(parent: Node, origin: Vector3, count: int, mesh: Mesh, with_model: bool) -> Array[Node3D]:
 	var bodies: Array[Node3D] = []
 	if count <= 0:
 		return bodies
@@ -164,7 +162,7 @@ func _spawn_grid(parent: Node, origin: Vector3, count: int, mesh: Mesh, model_sc
 		var row := floori(float(i) / float(COLUMNS))
 		var at := origin + Vector3((float(col) - float(columns - 1) * 0.5) * SPACING, 0.0,
 			(float(row) - float(rows - 1) * 0.5) * SPACING)
-		bodies.append(_spawn_goblin(parent, at, mesh, model_script))
+		bodies.append(_spawn_goblin(parent, at, mesh , with_model))
 	return bodies
 
 
@@ -278,15 +276,15 @@ func _run() -> void:
 
 	# --- the pieces the spawn loads -------------------------------------------
 	var mesh: Mesh = load(MODEL_PATH)
-	var model_script: Script = load(MODEL_SCRIPT)
+	var with_model := true
 	var texture: Texture2D = load(TEXTURE_PATH)
-	if mesh == null or model_script == null or texture == null:
+	if mesh == null or texture == null:
 		print("PROBE FAIL: a goblin asset or script did not load")
 		quit(1)
 		return
 
 	# --- one body's shape, the instancing's preconditions, and the batch -------
-	var pair := _spawn_grid(main, origin, 2, mesh, model_script)
+	var pair := _spawn_grid(main, origin, 2, mesh, with_model)
 	# ...and let them LAND: the grid starts six blocks up, and a body still falling has a
 	# different transform every frame, which is not what these checks are about.
 	await _seconds(1.6)
@@ -390,7 +388,7 @@ func _run() -> void:
 		for body in _goblins(main):
 			body.queue_free()
 		await _settle(2)
-		var bodies := _spawn_grid(main, origin, count, mesh, model_script)
+		var bodies := _spawn_grid(main, origin, count, mesh, with_model)
 		var shown: Dictionary = await _stable_counts()
 		# The crowd is drawn by the batch, not by the bodies' own nodes: hiding what is DRAWN
 		# is the only way to measure it.
@@ -443,8 +441,8 @@ func _run() -> void:
 	else:
 		var base_a := Vector3i(floori(feet_a.x), floori(feet_a.y), floori(feet_a.z))
 		var base_b := Vector3i(floori(feet_b.x), floori(feet_b.y), floori(feet_b.z))
-		var lit := _spawn_goblin(main, feet_a, mesh, model_script)
-		var dark := _spawn_goblin(main, feet_b, mesh, model_script)
+		var lit := _spawn_goblin(main, feet_a, mesh, with_model)
+		var dark := _spawn_goblin(main, feet_b, mesh, with_model)
 		await _seconds(0.6)
 		var lit_model := lit.get_node("Model")
 		var dark_model := dark.get_node("Model")
@@ -506,7 +504,7 @@ func _run() -> void:
 	# --- the parts still turn, and the crowd follows them ----------------------
 	# Batching is a property of how the bodies are SUBMITTED, not of what they are: the clip
 	# still writes each body's own part transforms every frame, and the batch reads them.
-	var walkers := _spawn_grid(main, origin, 1, mesh, model_script)
+	var walkers := _spawn_grid(main, origin, 1, mesh, with_model)
 	await _settle(2)
 	var walker := walkers[0].get_node_or_null("Model") as Node3D
 	var leg := walker.find_child("leg", true, false) as Node3D

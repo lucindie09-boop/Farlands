@@ -7,9 +7,7 @@
 [ext_resource type="Script" uid="uid://8hp4xpsfyfeh" path="res://scripts/compass_hud.gd" id="10_compass"]
 [ext_resource type="Script" uid="uid://byak67cusfoxc" path="res://scripts/healthbar.gd" id="11_healthbar"]
 [ext_resource type="Script" uid="uid://b3eee8l30k8qd" path="res://scripts/death_screen.gd" id="12_deathscreen"]
-[ext_resource type="Script" uid="uid://csimhtsb21lnr" path="res://scripts/crafting_table_menu.gd" id="13_tablemenu"]
 [ext_resource type="PackedScene" path="res://assets/models/player_model.tscn" id="14_playermodel"]
-[ext_resource type="Script" uid="uid://c0wgpq0dxpukx" path="res://scripts/wand.gd" id="19_wand"]
 [ext_resource type="Script" uid="uid://crc4bnynbq6yk" path="res://scripts/airbar.gd" id="22_airbar"]
 [ext_resource type="Script" uid="uid://s02lq0mwsy4m" path="res://scripts/block_break_particles.gd" id="23_breakchips"]
 [ext_resource type="Script" uid="uid://bfal6306sghuy" path="res://scripts/debug_screen.gd" id="26_debugscreen"]
@@ -111,14 +109,13 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("6_inventory")
 
-[node name="CraftingTableMenu" type="Control" parent="HUD" unique_id=226253676]
+[node name="CraftingTableMenu" type="CraftingTableMenu" parent="HUD" unique_id=226253676]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("13_tablemenu")
 
 [node name="Chat" type="Control" parent="HUD" unique_id=135246790]
 layout_mode = 3
@@ -129,8 +126,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("7_chat")
 
-[node name="Wand" type="Node" parent="HUD" unique_id=135246795]
-script = ExtResource("19_wand")
+[node name="Wand" type="Wand" parent="HUD" unique_id=135246795]
 
 [node name="ShaderOverlay" type="ShaderOverlay" parent="HUD" unique_id=135246797]
 layout_mode = 3

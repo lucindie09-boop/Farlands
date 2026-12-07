@@ -82,12 +82,17 @@ public:
     void apply_rest_pose();
     void bake_pose_tables(const godot::Array& parts);
     godot::Ref<godot::ShaderMaterial> make_body_material();
-    [[nodiscard]] godot::String held_arm_name() const;
-    [[nodiscard]] godot::String inspect_arm() const;
-    [[nodiscard]] double inspect_sign() const;
-    void track_head_look();
-    [[nodiscard]] bool arms_are_batched() const;
-    void push_batch_hands();
+    // Virtual so a native subclass (GoblinModel and its own subclasses) is reached
+    // the way the script's overrides were: the base body asks these questions, and a
+    // mob's answers are its own. A script attached to a plain PlayerModel still wins
+    // through `script_string`, because the engine does not deliver a native virtual to
+    // a script override.
+    [[nodiscard]] virtual godot::String held_arm_name() const;
+    [[nodiscard]] virtual godot::String inspect_arm() const;
+    [[nodiscard]] virtual double inspect_sign() const;
+    virtual void track_head_look();
+    [[nodiscard]] virtual bool arms_are_batched() const;
+    virtual void push_batch_hands();
     void feed_hands();
     void hold_offhand(const godot::String& arm_name, int64_t id, double facing = 1.0);
     void hold_main(const godot::String& arm_name, int64_t id, double facing = 1.0);

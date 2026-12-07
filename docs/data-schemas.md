@@ -171,7 +171,7 @@ body's own fields from it at spawn, and the body's constants of the same names a
 fallback — a body whose entry is missing keeps the goblin's numbers rather than none. `goblin`
 and `zombie` are the two entries the game ships; the second is a full entry (ten hearts, 2
 blocks tall, a slower walk) with its own `behavior` and table, and no body code of its own —
-its model is the small split-and-skin subclass `scripts/zombie_model.gd`.
+its model is the small split-and-skin subclass `src/godot_bindings/zombie_model.cpp`.
 
 | Key | Type | Unit | Meaning |
 |---|---|---|---|

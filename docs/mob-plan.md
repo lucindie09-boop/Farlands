@@ -900,7 +900,7 @@ released on the first waking tick, when the glance clock finally runs down. The 
 world as it was when the body parked, so it can point at nothing at all by the time it is released.
 
 Three changes. `_set_asleep(true)` clears the look and its clocks (`_look_ticks`, `_gazing`), so a
-body parks looking straight ahead and wakes with nothing to snap back from. `goblin_model.gd`'s
+body parks looking straight ahead and wakes with nothing to snap back from. `goblin_model.cpp`'s
 return to rest gets its own ease, `HEAD_REST_EASE` (0.12 s) against the 0.02 s a tracked look uses:
 a 40 degree return was landing in two frames at the tracking rate, which is the "snap" itself. And
 the trace (`--head`) stays in the probe, because it is the only way to see a head whose owner is

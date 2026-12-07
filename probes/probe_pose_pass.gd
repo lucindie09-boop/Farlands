@@ -11,7 +11,6 @@ extends SceneTree
 ##
 ## Progress goes to stderr, which is unbuffered: a hang still says how far it got.
 
-const MODEL_SCRIPT := "res://scripts/goblin_model.gd"
 const MODEL_PATH := "res://assets/models/Goblin.obj"
 
 
@@ -36,9 +35,8 @@ func _goblin(main: Node, at: Vector3) -> Node3D:
 	body.add_to_group("goblin")
 	body.position = at
 	main.add_child(body)
-	var model := PlayerModel.new()
+	var model := GoblinModel.new()
 	model.name = "Model"
-	model.set_script(load(MODEL_SCRIPT))
 	model.set("source_mesh", load(MODEL_PATH) as Mesh)
 	body.add_child(model)
 	body.set("_max_health", 1000000.0)

@@ -224,7 +224,7 @@ table, the planning/writing split, the in-game wand, and the probes that pin it.
   without a scene or a crash (`probes/probe_layout_check.gd`). It stays silent under
   `--headless` on purpose: the dummy renderer keeps no instance data, so there is nothing to
   compare and any "failure" there would be the harness talking
-- **The wand's menu is the load menu, four times the size**: `wand.gd`'s middle-click menu is
+- **The wand's menu is the load menu, four times the size**: `wand.cpp`'s middle-click menu is
   built from the SKIN MAKER'S LOAD MENU (the skin gallery in `settings_menu.gd`) — the same
   panel colours, the same header with the title on the left and CLOSE on the right, and the same
   square bordered cards in a scrolling grid — and every constant for it is one of that menu's
@@ -275,8 +275,8 @@ table, the planning/writing split, the in-game wand, and the probes that pin it.
   child's filter is `PARENT_NODE`): the interface art is pixel art and Godot's canvas default is
   LINEAR, so without it the buttons smear as soon as they are scaled up. **Every menu in the
   game sets this on its own root, and a new one that forgets it is a bug nobody sees until they
-  do** — `settings_menu.gd`, `crafting_table_menu.gd`, `Hotbar`, `inventory.gd` and now
-  `wand.gd` and `death_screen.gd` have it; the layout probe asserts the wand's root filter so it
+  do** — `settings_menu.gd`, `crafting_table_menu.cpp`, `Hotbar`, `inventory.gd` and now
+  `wand.cpp` and `death_screen.gd` have it; the layout probe asserts the wand's root filter so it
   cannot be dropped again by accident. Four things about it were each a bug first: it is centred
   by a full-rect `CenterContainer` rather than by anchoring the panel
   (`set_anchors_preset(PRESET_CENTER)` on the panel puts its TOP-LEFT CORNER on the middle of

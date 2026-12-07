@@ -118,7 +118,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
     - an inventory slot's debris stays in **its own slot rect**, in both inventory grids
     - a **hotbar** slot's debris stays in **its own slot rect**, for the reason below
     - a crafting cell's debris lands on **the whole grid it is drawn in** — the 2×2 in
-      `inventory.gd`, the 3×3 in `crafting_table_menu.gd` — via a `_craft_grid_bounds()` that
+      `inventory.gd`, the 3×3 in `crafting_table_menu.cpp` — via a `_craft_grid_bounds()` that
       merges the input cells
     - a crafting **output preview** is outside its grid, so its own cell is its floor
   - **`Surface.from_top_edge(tex, origin, texel)`** — the floor measured **off the art**, for a
@@ -179,7 +179,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   a nick, so a big hit threw further and hung around no longer than a scratch.
 
   **Debris draws UNDER the stack following the cursor.** `_shards.draw(self)` sits before the
-  held-stack block in both `inventory.gd` and `crafting_table_menu.gd`. The stack is the thing
+  held-stack block in both `inventory.gd` and `crafting_table_menu.cpp`. The stack is the thing
   being dragged, so debris painting over it hides the very item the player is moving — which is
   what picking an item up and dragging it out of a slot always looked like. The hotbar draws no
   cursor item, so it has no such order.
@@ -248,7 +248,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   once, it is what the player was reaching for, and its cells coming apart is the confirmation it
   worked.
   **There are two inventory grids, and both take the quiet throw.** `inventory.gd` draws its own,
-  and `crafting_table_menu.gd` draws a second one inside itself, each with its own `_spend_slot()`;
+  and `crafting_table_menu.cpp` draws a second one inside itself, each with its own `_spend_slot()`;
   a pickup while the crafting table is open is handled by the *menu's* copy, so quieting only
   `inventory.gd` left that case at full strength. The constant therefore lives on `UIShatter`
   rather than in either file, and the quiet is passed at the `_spend_slot` call sites — not inside
@@ -289,7 +289,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   and descending frame to frame), and the frame is the new state alone once the effect is over.
   Healing drops nothing at all.
 - **2×2 inventory crafting menu** (the crafting table's 3×3 grid is a separate
-  `crafting_table_menu.gd` menu): The atlas' color-coded slots (`#7e7d7e` inputs / `#7e7d7f`
+  `crafting_table_menu.cpp` menu): The atlas' color-coded slots (`#7e7d7e` inputs / `#7e7d7f`
   output vs. `#7e7d7d` regular) are located by their fill colors and wired to the C++ RecipeBook
   via `match_recipe(grid_ids, grid_counts)` (availability-gated preview — no ghost results after
   ingredients run out) and `craft_recipe` (atomic verify + deduct). Grid state lives GUI-side
@@ -518,7 +518,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
 - **Skin Maker**: Settings → Skin Maker page — a MUNRO-font restyled ColorPicker (custom `Theme`
   on the picker plus per-node overrides via `_tint_picker_internals`, applied to its internal
   `get_children(true)` controls — bare `get_children()` returns 0 for internals in 4.7), live
-  hex readout, and `skin_preview.gd`, a transparent-background sub-viewport that drag-orbits
+  hex readout, and `skin_preview.cpp`, a transparent-background sub-viewport that drag-orbits
   `player.glb` around its AABB center (the camera must NOT be a child of the rotating pivot, and
   4.7's `own_world_3d` leaves `world_3d` null so the viewport environment has to be built
   manually). The internal picker headers (Swatches / Recent Colors) default to `font_pressed`
@@ -546,7 +546,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   track only 100 units wide, and the number in a label past the end - so the wider row and the
   on-track number fix both complaints at once. The value label is deliberately not tinted with
   the page: it sits on the track, which is the house grey in either mode, so it stays white.
-- **The skin preview is a still.** `skin_preview.gd` sets `skip_head_look` on its model, which
+- **The skin preview is a still.** `skin_preview.cpp` sets `skip_head_look` on its model, which
   (see the native `PlayerModel`) stops both the idle sway and the head tracking in one flag and
   writes the captured rest pose over the six body parts: the window exists to show a texture, so
   the body stands exactly as it was authored. Escape out of a page
@@ -632,7 +632,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
 
 - **Block Maker**: Settings → Block Maker page — `block_manager.gd` (created behind the
   title, not an autoload) +
-  `block_preview.gd`, mirrors the Skin Maker for one 16×16 cube texture. BlockManager owns a
+  `block_preview.cpp`, mirrors the Skin Maker for one 16×16 cube texture. BlockManager owns a
   single persistent `ImageTexture` shared by every cube face (all 6 faces use the one 16×16
   atlas), debounced saves to `user://current_block.png` plus a restart-recovery snapshot
   `user://block_noise_base.png`, and a reversible grayscale-noise slider whose value/base
@@ -651,7 +651,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   builder rotated 4 of 6 faces 90° and read as a diagonal texture stretch); card buttons are
   pinned square (`SIZE_SHRINK_CENTER`) so the fixed 96×96 viewport is never squished into a
   wider-than-tall rect, and the viewport resizes to match the button via a `resized` signal
-- **Input-guard parity**: `_can_start_drag` in both `block_preview.gd` and `skin_preview.gd`
+- **Input-guard parity**: `_can_start_drag` in both `block_preview.cpp` and `skin_preview.cpp`
   uses a geometry fallback — `gui_get_hovered_control()` lags one event right after a button
   press, so if the pointer is inside the preview rect but the claimed control isn't under it the
   press belongs to the preview (otherwise the first paint/orbit click after pressing a button
@@ -768,7 +768,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   `src/core/viewmodel_meshes.*`) carries the geometry for the held-block cube, shaped-block
   (slab/stair/wall/pole selection boxes), and extruded-sprite item meshes that the native
   `Viewmodel` builds through it. The cube builder (texture-top = world-top on every face) is also used by
-  `BlockBreakOverlay`, `block_preview.gd`, and the settings_menu block gallery — all three
+  `BlockBreakOverlay`, `block_preview.cpp`, and the settings_menu block gallery — all three
   byte-for-byte copies now call the one C++ builder. Shaped meshes wind every quad inward-facing
   with its normal named for the wall it sits on (the +X face used to mirror -X and left a hole
   in the right side of every dropped/held shape) and sample the per-face texture slice a placed
@@ -1212,7 +1212,7 @@ first-person viewmodel - what each one owns and the decisions behind it.
   go to zero as it lowers, instead of rising to 18 and snapping off on the last frame. The sign
   belongs to the MESH: the player's rig faces +Z and comes forward on -18 degrees
   (`_inspect_sign` = -1), a goblin's faces -Z and comes forward on the same "forward" with the
-  opposite turn (`goblin_model.gd`'s `INSPECT_SIGN` = 1), and the pitch is the caller's number
+  opposite turn (`goblin_model.cpp`'s `INSPECT_SIGN` = 1), and the pitch is the caller's number
   rather than a shared constant. `probes/probe_goblin.gd` holds the raised hand in FRONT of the
   mesh and above its resting place, inside the neck's own `HEAD_PITCH_LIMIT`, and
   `probes/probe_entity_light.gd` holds a real torch there.
@@ -1752,5 +1752,5 @@ first-person viewmodel - what each one owns and the decisions behind it.
   owned the switch and wrote it to `settings.cfg`; `menu_layer.gd` read that file when the title
   opened or the transition started, so a press in the open menu could not change either - the row
   was honest only after a relaunch. Removing the switch was the answer rather than making it live,
-  which takes the still-plate paths in `title_screen.gd` and `ui_block_curtain.gd` out of reach;
+  which takes the still-plate paths in `title_screen.gd` and `ui_block_curtain.cpp` out of reach;
   they remain each module's own API and the probe drives them directly.

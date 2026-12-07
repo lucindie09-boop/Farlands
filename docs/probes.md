@@ -879,7 +879,7 @@ second body class and no per-mob branch. What has to hold:
 - **The model** is the zombie's own six-surface obj split into the six rig parts the player's
   clips turn, wearing `assets/models/zombie.png`, with its head on top at 2.0 blocks. The rig,
   the clips and the batch are the goblin's; only the surface table and the skin are the
-  zombie's (`scripts/zombie_model.gd`).
+  zombie's (`src/godot_bindings/zombie_model.cpp`).
 - **The drops** are its own `zombie` table, and the body comes empty-handed: equipment is the
   mob's entry too, so the goblin's quarter-chance torch is not inherited. The item ids and the
   dropped-item node come up with the world, so this half runs on the real `Main.tscn`: three

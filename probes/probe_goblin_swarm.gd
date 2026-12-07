@@ -61,7 +61,6 @@ extends SceneTree
 ## (`baseline` and `ticks off`), on every count given: the difference at 25 against the difference
 ## at 200 is the curve that says whether that layer is shared work or per-body work.
 
-const MODEL_SCRIPT := "res://scripts/goblin_model.gd"
 const MODEL_PATH := "res://assets/models/Goblin.obj"
 const NAV_TRACE := "res://scripts/nav_trace.gd"
 const COUNTS := [0, 25, 50, 100, 200]
@@ -438,17 +437,16 @@ func _surface(cm: Node, around: Vector3) -> Vector3:
 ## One goblin, built the way `probes/probe_goblin_drawcalls.gd` builds one (which is the way
 ## `scripts/goblin_spawn.gd` does): the entity body -- the native class -- in the two groups, and the
 ## Model child the model script draws with.
-func _spawn_goblin(parent: Node, at: Vector3, mesh: Mesh, model_script: Script) -> Node3D:
+func _spawn_goblin(parent: Node, at: Vector3, mesh: Mesh, with_model: bool) -> Node3D:
 	var body := Goblin.new()
 	body.name = "Goblin"
 	body.add_to_group("pose_clone")
 	body.add_to_group("goblin")
 	body.position = at
 	parent.add_child(body)
-	if model_script != null and mesh != null:
-		var model := PlayerModel.new()
+	if with_model and mesh != null:
+		var model := GoblinModel.new()
 		model.name = "Model"
-		model.set_script(model_script)
 		model.set("source_mesh", mesh)
 		body.add_child(model)
 	# IMMORTAL, and only because this is a benchmark: a body that falls four blocks takes a
@@ -462,7 +460,7 @@ func _spawn_goblin(parent: Node, at: Vector3, mesh: Mesh, model_script: Script) 
 
 ## `count` goblins in a grid centred on `origin`, packed at SPACING so they are always touching.
 func _spawn_grid(cm: Node, parent: Node, origin: Vector3, count: int, mesh: Mesh,
-		model_script: Script) -> Array[Node3D]:
+		with_model: bool) -> Array[Node3D]:
 	var bodies: Array[Node3D] = []
 	if count <= 0:
 		return bodies
@@ -481,7 +479,7 @@ func _spawn_grid(cm: Node, parent: Node, origin: Vector3, count: int, mesh: Mesh
 			continue
 		if absf(ground.y - origin.y) > float(STAND_SLACK):
 			continue
-		bodies.append(_spawn_goblin(parent, ground + Vector3(0.0, 0.5, 0.0), mesh, model_script))
+		bodies.append(_spawn_goblin(parent, ground + Vector3(0.0, 0.5, 0.0), mesh , with_model))
 	return bodies
 
 
@@ -760,8 +758,8 @@ func _run_support() -> void:
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	var scene: PackedScene = load("res://Main.tscn")
 	var mesh: Mesh = load(MODEL_PATH)
-	var model_script: Script = load(MODEL_SCRIPT)
-	if scene == null or mesh == null or model_script == null:
+	var with_model := true
+	if scene == null or mesh == null:
 		print("PROBE FAIL: Main.tscn or a goblin asset did not load")
 		quit(1)
 		return
@@ -791,7 +789,7 @@ func _run_support() -> void:
 		quit(1)
 		return
 	var count: int = counts[0] if not counts.is_empty() else 12
-	var bodies := _spawn_grid(cm, main, feet, count, mesh, model_script)
+	var bodies := _spawn_grid(cm, main, feet, count, mesh, with_model)
 	await _seconds(1.5)
 	await _settle_world(cm, 30.0)
 	# Parking needs nothing to do for `SLEEP_WAKE_EVERY` (20 s) and then survives a 5 s wake window of
@@ -1051,13 +1049,13 @@ func _run_shove() -> void:
 	var player: Node3D = boot["player"]
 	var cm: Node = boot["cm"]
 	var mesh: Mesh = load(MODEL_PATH)
-	var model_script: Script = load(MODEL_SCRIPT)
+	var with_model := true
 	var spot := _surface(cm, player.global_position + Vector3(0.0, 0.0, -crowd_distance))
 	if spot == Vector3.INF:
 		print("PROBE FAIL: no ground for the crowd")
 		quit(1)
 		return
-	var bodies := _spawn_grid(cm, main, spot, 6, mesh, model_script)
+	var bodies := _spawn_grid(cm, main, spot, 6, mesh, with_model)
 	if bodies.size() < 4:
 		print("PROBE FAIL: fewer than four bodies")
 		quit(1)
@@ -1248,7 +1246,7 @@ func _run_wake() -> void:
 	var player: Node3D = boot["player"]
 	var cm: Node = boot["cm"]
 	var mesh: Mesh = load(MODEL_PATH)
-	var model_script: Script = load(MODEL_SCRIPT)
+	var with_model := true
 	var near_at: float = tier_distances[0] if not tier_distances.is_empty() else 4.0
 	var count: int = counts[0] if not counts.is_empty() else 20
 	var spot := _surface(cm, player.global_position + Vector3(0.0, 0.0, -crowd_distance))
@@ -1256,7 +1254,7 @@ func _run_wake() -> void:
 		print("PROBE FAIL: no ground for the crowd")
 		quit(1)
 		return
-	var bodies := _spawn_grid(cm, main, spot, count, mesh, model_script)
+	var bodies := _spawn_grid(cm, main, spot, count, mesh, with_model)
 	await _seconds(1.5)
 	await _settle_world(cm, 30.0)
 	# Out past the line and inside the freeze radius, so they park and stay parked until the player
@@ -1450,8 +1448,8 @@ func _run_world() -> void:
 
 func _run_tiers() -> void:
 	var mesh: Mesh = load(MODEL_PATH)
-	var model_script: Script = load(MODEL_SCRIPT)
-	if mesh == null or model_script == null:
+	var with_model := true
+	if mesh == null:
 		print("PROBE FAIL: a goblin asset did not load")
 		quit(1)
 		return
@@ -1478,7 +1476,7 @@ func _run_tiers() -> void:
 		quit(1)
 		return
 	var count: int = counts[0] if not counts.is_empty() else 100
-	var bodies := _spawn_grid(cm, main, feet, count, mesh, model_script)
+	var bodies := _spawn_grid(cm, main, feet, count, mesh, with_model)
 	await _seconds(1.5)
 	await _settle_world(cm, 30.0)
 	var centre := Vector3.ZERO
@@ -1789,8 +1787,8 @@ func _ladder_row(spot: String, name: String, row: Dictionary, step: float) -> vo
 ## same walk with nobody in it, for the denominator.
 func _run_session() -> void:
 	var mesh: Mesh = load(MODEL_PATH)
-	var model_script: Script = null if bare_hosts else load(MODEL_SCRIPT)
-	if mesh == null or (model_script == null and not bare_hosts):
+	var with_model := not bare_hosts
+	if mesh == null or (not with_model and not bare_hosts):
 		print("PROBE FAIL: a goblin asset did not load")
 		quit(1)
 		return
@@ -1814,7 +1812,7 @@ func _run_session() -> void:
 		print("PROBE FAIL: no ground for the crowd")
 		quit(1)
 		return
-	var bodies := _spawn_grid(cm, main, anchor, counts[0], mesh, model_script)
+	var bodies := _spawn_grid(cm, main, anchor, counts[0], mesh, with_model)
 	await _seconds(2.0)
 	await _settle_world(cm, 90.0)
 	# The batch's OWN clock: pose and draw together, one pass over the crowd, the same counter the
@@ -1949,8 +1947,8 @@ func _run() -> void:
 		nav.call("claim")
 
 	var mesh: Mesh = load(MODEL_PATH)
-	var model_script: Script = load(MODEL_SCRIPT)
-	if mesh == null or model_script == null:
+	var with_model := true
+	if mesh == null:
 		print("PROBE FAIL: a goblin asset or script did not load")
 		quit(1)
 		return
@@ -1969,7 +1967,7 @@ func _run() -> void:
 			if is_instance_valid(body):
 				body.queue_free()
 		await _seconds(0.5)
-		var bodies := _spawn_grid(cm, main, origin, count, mesh, model_script)
+		var bodies := _spawn_grid(cm, main, origin, count, mesh, with_model)
 		# Let them land, and let the chunks the grid woke finish installing: a body still falling
 		# is the sim's, not the scenario's, and an install is the world's.
 		await _seconds(1.5)

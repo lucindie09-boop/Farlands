@@ -301,7 +301,6 @@ func _run() -> void:
 	if arm2 == null or arm2.mesh == null:
 		_fail("the rig has no arm2 to raise")
 	else:
-		var model_script: GDScript = load("res://scripts/goblin_model.gd")
 		var rest := _hand_local(model, arm2)
 		body.call("_set_inspect_pose", true)
 		await process_frame
@@ -334,7 +333,8 @@ func _run() -> void:
 			var to_hand := raised - neck
 			var pitch := rad_to_deg(atan2(absf(to_hand.y),
 				Vector2(to_hand.x, to_hand.z).length()))
-			var limit := rad_to_deg(float(model_script.HEAD_PITCH_LIMIT))
+			# The goblin model's own neck limit (src/godot_bindings/goblin_model_internal.hpp).
+			var limit := rad_to_deg(0.698)
 			if pitch > limit:
 				_fail("the raised hand is %.1f degrees below the head, past the neck's %.1f"
 					% [pitch, limit])

@@ -854,7 +854,7 @@ worth paying for.
 
 Every probe state measured 15-20 us a body, and a real game was costing ~43 us, which no synthetic
 crowd could reproduce. The F3 screen now reads the number itself: `MobCrowd.profiling` (switched on
-by `debug_screen.gd` while it is open and off again when it closes) makes each body add the wall
+by `debug_screen.cpp` while it is open and off again when it closes) makes each body add the wall
 clock its `_physics_process` took, the first body of a new physics frame rolls the finished total
 into `profile_usec`, and the screen draws `Goblins: N us (X us x M awake)` under the `Asleep` row.
 The reading is high by the two clock reads it costs itself, ~0.2 us a body, and nothing pays for it
@@ -914,7 +914,7 @@ tick layer stops), which is what keeps a parked body from freezing as a statue m
 `TIME_PHYSICS_PROCESS` over-reported by 2.4x (1.68 ms against a 689 us wall clock on the same tick
 at 69 goblins, 0.03 ms against 3 us with none), which is why a dozen passes over the crowd never
 moved the number: it was not measuring them. It is retired the way `TIME_PROCESS` was, and the row
-now reads what it always claimed to. `debug_screen.gd` owns two marker nodes -- `TickClock` at
+now reads what it always claimed to. `debug_screen.cpp` owns two marker nodes -- `TickClock` at
 `process_physics_priority` -2000 and `TickEnd` at +2000 -- so the difference between them is one
 physics tick's script callbacks: every goblin, the player, the crowd node and the engine's dispatch.
 They are added when the screen opens and freed when it closes, so a closed screen costs nothing, and

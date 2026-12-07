@@ -5,7 +5,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
 
 ## HUD, chat and menus
 
-- `chat.gd` — Chat system with autocomplete: ghost text suggestions with pulsing effect, tab
+- `chat.cpp` — Chat system with autocomplete: ghost text suggestions with pulsing effect, tab
   cycling through completions, up/down arrow navigation, hold-to-cycle, parameter hints for
   commands, command execution (`/help`, `/give` with unlimited count, `/tp`, `/fly`,
   `/time set` and `/time speed`, `/clearchat`, `/clearinv`, `/version`), mouse wheel scrolling
@@ -34,21 +34,21 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   render (or the block's own texture) sampled down to the 16 units an icon is actually drawn at,
   so a shard is a whole block of the icon rather than a piece of a 300-unit render, cached per
   block id and carrying each texel's own colour
-- `healthbar.gd` — Health bar UI: 10 hearts above the hotbar's left edge, each its own 9 units
+- `healthbar.cpp` — Health bar UI: 10 hearts above the hotbar's left edge, each its own 9 units
   on an 8-unit pitch (neighbours share their outline column), full/half/empty sprites resolved
   from the half-heart count polled
   off `PlayerController.get_health()`. A hit that takes red off a heart drops it: every red
   texel
   the old state had and the new one doesn't leaves as a shard of its own through `ui_shatter.gd`
   (see [gui-notes.md](gui-notes.md))
-- `airbar.gd` — Air bubbles: 10 bubbles above the hotbar's right edge, drawn only while the
+- `airbar.cpp` — Air bubbles: 10 bubbles above the hotbar's right edge, drawn only while the
   breath is not full (the eye under a liquid), the same 9-unit sprite on an 8-unit pitch as the
   hearts, right-aligned in the hotbar's 81-unit row. Each bubble is one tenth of
   `get_max_air()`,
   polled from `PlayerController.get_air()`; a depleted slot is the same `bubble.png` under a
   dark
   modulate
-- `debug_screen.gd` — The F3 debug screen, in three sections. **P**, while it is up, replaces
+- `debug_screen.cpp` — The F3 debug screen, in three sections. **P**, while it is up, replaces
   the whole readout with the engine's own performance report
   (`ChunkManager.get_performance_report`): GENERAL, PERFORMANCE and SPECS all step aside,
   because the report is the only thing being read while it is up, and P again or F3 puts them
@@ -174,7 +174,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   mouse must be captured, like the other debug keys), and it hides `FPSCounter` while it is up
   because the counter sits in the same corner; the node is hidden at the title with the rest of
   the HUD
-- `death_screen.gd` — Death overlay: "You died!" + Respawn button, shown on the
+- `death_screen.cpp` — Death overlay: "You died!" + Respawn button, shown on the
   `PlayerController.died` signal and hidden on `respawned`
 - `menu_layer.gd` — The title screen and the transition, as one autoload `CanvasLayer` above
   the HUD. It arms itself only when `SceneTree.current_scene` is the world (so a probe's
@@ -247,7 +247,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   is
   **thrown outward from `from`** (the press point) in under a second. `play_cover(true)` is the
   fade form the removed Reduce Motion setting used: no bodies and no lattice at all
-- `inventory.gd` - Full inventory screen with drag-drop stack movement, shift-click
+- `inventory.cpp` - Full inventory screen with drag-drop stack movement, shift-click
   quick-transfer, RMB drag-place, LMB drag-collect, scroll wheel quick-transfer, double-click
   gather; live 2×2 crafting grid + output preview (click/drag/shift/scroll interactions mirrored
   on the crafting cells; shift-click output crafts as many as possible). Icons are tracked per
@@ -260,7 +260,7 @@ screen (the shader-effect stack, the animated-liquid tools, the model previews).
   it states in the attribute blue `#447FFF`, every number read from `items.json`
   (`_tooltip_for`) - and nothing while a stack rides the cursor. One line is centred; a
   multi-line tooltip is left-aligned, the way vanilla draws its whole block from one margin.
-  The box itself is drawn by the `Tooltips` autoload (`tooltips.gd`), which
+  The box itself is drawn by the `Tooltips` autoload (`tooltips.cpp`), which
   sits above every canvas layer - an engine tooltip is a popup and lands under the HUD's layer,
   see [gui-notes.md](gui-notes.md)
 - `data/recipes.json` — Crafting recipes (shaped/shapeless), resolved by block name; loaded into
@@ -547,7 +547,7 @@ being resampled by a different fraction at each scale.
   that cycles, and the previews take the wider share of the panel and fill it in both
   directions (their boxes share the row, not just the row's minimum). The whole thing sits in
   the same framed box the menus use.
-- `liquid_animator.gd` — LiquidAnimator (autoload, always on): animates water, lava and acid in
+- `liquid_animator.cpp` — LiquidAnimator (autoload, always on): animates water, lava and acid in
   the running world with no panel open. Per liquid it takes `user://liquids/<liquid>.json` if
   the Lab bound one and the built-in preset otherwise, regenerates the strip in C++
   (deterministic, so the saved settings are the whole source), slices it, and pushes a frame

@@ -89,7 +89,7 @@ tool is one wood type throughout rather than a mix.
 
 ## Add a chat command
 
-Two places in `chat.gd`, plus the help text:
+Two places in `chat.cpp`, plus the help text:
 
 1. `COMMANDS` — the autocomplete list.
 2. The dispatch `match cmd:` blocks. There are two of them: one for execution and

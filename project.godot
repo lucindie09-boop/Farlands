@@ -24,10 +24,10 @@ config/icon="res://icon.svg"
 
 UIScale="*res://scripts/ui_scale.gd"
 BlockIconRenderer="*res://assets/scenes/block_icon_renderer.tscn"
-LiquidAnimator="*res://scripts/liquid_animator.gd"
-ToolLoader="*res://scripts/tool_loader.gd"
+LiquidAnimator="*res://assets/scenes/liquid_animator.tscn"
+ToolLoader="*res://assets/scenes/tool_loader.tscn"
 MenuLayer="*res://scripts/menu_layer.gd"
-Tooltips="*res://scripts/tooltips.gd"
+Tooltips="*res://assets/scenes/tooltips.tscn"
 
 [display]
 

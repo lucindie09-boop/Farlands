@@ -77,13 +77,13 @@ and a wildcard like `src/mesh/mesh_manager*.cpp` means the family a split produc
 | Inventory | `src/core/inventory.hpp/cpp` | 9-slot hotbar + 27-slot storage, 64 per stack, persisted to `user://chunks/inventory.bin` |
 | Crafting | `src/core/crafting.hpp/cpp` + `data/recipes.json` | Shaped (trim + mirror) and shapeless matching over any NxN grid, atomic craft |
 | Items & tool stats | `src/core/item_registry.hpp/cpp`, `mining.hpp` + `data/items.json` | Tool class/tier speed, hammer crushing, block `drops`, held light, bucket use - [notes](docs/gui-notes.md) |
-| Inventory UI | `inventory.gd`, native `Hotbar`, `crafting_table_menu.cpp` | E toggles the full screen, drag/drop and shift-click transfer, 3x3 table from `crafting_table_used`, live 2x2 grid |
+| Inventory UI | `inventory.cpp`, native `Hotbar`, `crafting_table_menu.cpp` | E toggles the full screen, drag/drop and shift-click transfer, 3x3 table from `crafting_table_used`, live 2x2 grid |
 | Block icons | `block_icon_renderer.cpp` | Isometric 300x300 icons built from each shape's selection boxes, pre-rendered and cached; `/testicons` |
-| Health, death, chat | `healthbar.gd`, `airbar.gd`, `death_screen.gd`, `chat.gd` | 10 hearts, the breath bubbles, the respawn overlay, autocomplete and the command set |
+| Health, death, chat | `healthbar.cpp`, `airbar.cpp`, `death_screen.cpp`, `chat.cpp` | 10 hearts, the breath bubbles, the respawn overlay, autocomplete and the command set |
 | Settings, Skin Maker, Block Maker | `settings_menu.gd` | Render/lighting/crosshair/controls pages, the two in-game editors, the liquid lab and the goblin spawner on the Tools page, one share code per category - [notes](docs/gui-notes.md) |
 | Testing & CI | `tests/`, `tools/`, `.github/workflows/build.yml` | 897 cases / 417,544 assertions, four static gates, the soak and fuzz jobs - [notes](docs/testing.md), [contributing](CONTRIBUTING.md) |
 | Shader effects | `ShaderOverlay` (`src/godot_bindings/shader_overlay*.cpp`) + `data/shaders.json` | The effect stack (Hand Drawn, CRT Screen, Phosphor Trail, filters, camera and vertex effects), built from the registry - [rendering](docs/rendering-notes.md) |
-| Liquid texture lab | `liquid_texture_lab.gd`, `liquid_animator.gd` | Generates and animates the water/lava/acid sprites instead of shipping them (Tools → Liquid Texture Lab on the pause menu opens the lab) - [rendering](docs/rendering-notes.md) |
+| Liquid texture lab | `liquid_texture_lab.gd`, `liquid_animator.cpp` | Generates and animates the water/lava/acid sprites instead of shipping them (Tools → Liquid Texture Lab on the pause menu opens the lab) - [rendering](docs/rendering-notes.md) |
 | Texture packs | `src/render/texture_pack_manager.hpp`, `tools/pack_converter.py` | Per-block texture overrides loaded from `user://packs/` |
 | Block outline & crosshair | in `settings_menu.gd` | Pulse/thickness/fill outline, rotatable crosshair, CS-style base32 share codes |
 | Chunk persistence | `src/world/chunk_world*.cpp` | Dirty chunks snapshotted under their shard lock, RLE + atomic write on the pool, generation-gated, blocking flush on quit |

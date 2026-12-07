@@ -8,7 +8,7 @@ const EXPORT_TEX: Texture2D = preload("res://assets/textures/gui/export_button.p
 const IMPORT_TEX: Texture2D = preload("res://assets/textures/gui/import_button.png")
 const SETTINGS_TEX: Texture2D = preload("res://assets/textures/gui/settings_button.png")
 const SLIDER_TRACK_TEX: Texture2D = preload("res://assets/textures/gui/slider_button.png")
-const UIArt := preload("res://scripts/ui_art.gd")
+const UIArtScript := preload("res://scripts/ui_art.gd")
 const SLIDER_THUMB_TEX: Texture2D = preload("res://assets/textures/gui/slider.png")
 const SETTINGS_PATH := "user://settings.cfg"
 # The preview page's switch: unset (the default) builds today's page exactly.
@@ -56,7 +56,7 @@ const UNIT_CARD_VALUE_W := 48.0   # a slider's value, beside the track
 const UNIT_CARD_BORDER := 1.0     # a card's outline, in units, before the GUI scale
 
 # The soft plate behind every section, on the inventory screen's own three
-# numbers (scripts/inventory.gd): the same alpha, the same 10-unit falloff and the
+# numbers (the inventory script): the same alpha, the same 10-unit falloff and the
 # same 2-unit drop. A section has no opaque panel of its own, so the plate's
 # interior is what separates it from the world - see section_shadow.gdshader.
 const SECTION_SHADOW_SHADER: Shader = preload("res://assets/shaders/section_shadow.gdshader")
@@ -95,7 +95,7 @@ const CATEGORY_COLOR := Color(0.92, 0.94, 0.97)
 # black wash: the world blurred by the screen-blur registry entry, one 35% black
 # scrim over it, and the inventory's soft vignette above that, so the two
 # full-screen menus read as one family. The numbers are the inventory's
-# (scripts/inventory.gd); they are repeated rather than shared because the two
+# (the inventory script); they are repeated rather than shared because the two
 # screens are the same surface at different moments, and a third file they both
 # had to import would be a worse coupling than two constants that must agree.
 const PANEL_BLUR_ID := "blur"
@@ -1102,7 +1102,7 @@ func _build_crosshair_sections() -> Array:
 	var u := _ui_scale()
 	# A live preview spanning the content column, above the options. It draws
 	# from its own `size`, so a container has to be told how big it is.
-	var preview: Control = (preload("res://scripts/crosshair_preview.gd") as GDScript).new()
+	var preview: Control = CrosshairPreview.new()
 	preview.custom_minimum_size = Vector2(140.0, 120.0) * u
 	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -1381,10 +1381,10 @@ func _style_slider_thumb(slider: HSlider) -> void:
 # pre-scaling and the margins (see the note there about the 20 px source and the
 # black seam a raw margin draws).
 func _slider_track_style() -> StyleBoxTexture:
-	return UIArt.slider_track(_ui_scale())
+	return UIArtScript.slider_track(_ui_scale())
 
 func _scaled_thumb_tex(tint := 1.0) -> Texture2D:
-	return UIArt.slider_thumb(_ui_scale(), tint)
+	return UIArtScript.slider_thumb(_ui_scale(), tint)
 
 func _format_slider_value(v: float, step: float) -> String:
 	var decimals := 0
@@ -2780,7 +2780,7 @@ func _apply_block_palette() -> void:
 	if _block_noise_label:
 		_block_noise_label.add_theme_color_override("font_color", hint_col)
 	if _block_name_edit:
-		UIArt.style_line_edit(_block_name_edit, s, fg_col, true)
+		UIArtScript.style_line_edit(_block_name_edit, s, fg_col, true)
 		_block_name_edit.add_theme_color_override("placeholder_font_color", hint_col)
 	
 	# Update button colors
@@ -3075,7 +3075,7 @@ func _build_skin_gallery(s: float) -> Control:
 	# The gallery is a dialog of the interface, not of the page: the house panel
 	# art, the same one the tool screens and the lab sit on.
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UIArt.panel(s, Color.WHITE, 12.0))
+	panel.add_theme_stylebox_override("panel", UIArtScript.panel(s, Color.WHITE, 12.0))
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -330.0 * s
 	panel.offset_right = 330.0 * s
@@ -3383,7 +3383,7 @@ func _build_block_gallery(s: float) -> Control:
 	# The gallery is a dialog of the interface, not of the page: the house panel
 	# art, the same one the tool screens and the lab sit on.
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UIArt.panel(s, Color.WHITE, 12.0))
+	panel.add_theme_stylebox_override("panel", UIArtScript.panel(s, Color.WHITE, 12.0))
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -330.0 * s
 	panel.offset_right = 330.0 * s
@@ -3482,21 +3482,21 @@ func _apply_skin_palette() -> void:
 		_skin_name_edit.add_theme_color_override("font_color", fg_col)
 		_skin_name_edit.add_theme_color_override("caret_color", fg_col)
 		_skin_name_edit.add_theme_color_override("placeholder_font_color", hint_col)
-		UIArt.style_line_edit(_skin_name_edit, s, fg_col, true)
+		UIArtScript.style_line_edit(_skin_name_edit, s, fg_col, true)
 		_skin_name_edit.add_theme_color_override("placeholder_font_color", hint_col)
 
 # The maker pages' buttons wear the same art as every other screen's - the
 # button.png bevel, 9-sliced - while their LABEL keeps the page's own light/dark
 # ink, because the art is a neutral grey the text has to carry the contrast on.
 func _style_skin_button(btn: Button, fg_col: Color, _dark: bool) -> void:
-	UIArt.style_button(btn, _ui_scale(), fg_col)
+	UIArtScript.style_button(btn, _ui_scale(), fg_col)
 	btn.add_theme_color_override("font_disabled_color",
 			fg_col.lerp(Color(0.5, 0.5, 0.5), 0.6))
 	# A toggle is ON or OFF, not held down: a switch that wears the pressed dim
 	# just because it is on reads as a different colour from the buttons beside
 	# it. The mode's own name (DARK MODE / LIGHT MODE) is what says which it is.
 	if btn.toggle_mode:
-		btn.add_theme_stylebox_override("pressed", UIArt.button(_ui_scale()))
+		btn.add_theme_stylebox_override("pressed", UIArtScript.button(_ui_scale()))
 
 func _make_picker_theme(s: float, dark: bool) -> Theme:
 	var th := Theme.new()
@@ -3596,7 +3596,7 @@ func _build_scrolling_page(title_text: String, sections: Array, actions: Array,
 	for jump_name in jump_names:
 		var name_w := MUNRO_FONT.get_string_size(String(jump_name),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, int(UNIT_FONT * u)).x / u
-		jump_w = maxf(jump_w, name_w + UIArt.BUTTON_CAP * 4.0)
+		jump_w = maxf(jump_w, name_w + UIArtScript.BUTTON_CAP * 4.0)
 	var jump_h := 0.0
 	if not jump_names.is_empty():
 		jump_h = UNIT_BUTTON_H * float(jump_names.size()) \
@@ -4094,7 +4094,7 @@ func _build_search_bar(page: Control, box: Panel, body: VBoxContainer,
 	# Centred, so the field reads as a control with one thing in it rather than a
 	# left-aligned entry in a form - there is no label column beside it to start after.
 	search.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UIArt.style_line_edit(search, u, Color.WHITE, true)
+	UIArtScript.style_line_edit(search, u, Color.WHITE, true)
 	search.anchor_left = 0.5
 	search.anchor_right = 0.5
 	# A slider's row plus a sixth, so it reads as one of the page's own controls rather
@@ -4676,9 +4676,9 @@ func _style_button(btn: Button, width: float):
 	# 9-sliced, because a row is not always the art's own 200 units wide: the
 	# 60- and 180-unit widgets and UNIT_OPTION_W + 20 would otherwise squeeze the
 	# bevel to a fraction of its size while the row stays 20 units tall.
-	var normal := UIArt.nine_slice(BUTTON_TEX, UIArt.BUTTON_CAP, s)
-	var hover := UIArt.nine_slice(BUTTON_TEX, UIArt.BUTTON_CAP, s, Color(1.2, 1.2, 1.2))
-	var pressed := UIArt.nine_slice(BUTTON_TEX, UIArt.BUTTON_CAP, s, Color(0.75, 0.75, 0.75))
+	var normal := UIArtScript.nine_slice(BUTTON_TEX, UIArtScript.BUTTON_CAP, s)
+	var hover := UIArtScript.nine_slice(BUTTON_TEX, UIArtScript.BUTTON_CAP, s, Color(1.2, 1.2, 1.2))
+	var pressed := UIArtScript.nine_slice(BUTTON_TEX, UIArtScript.BUTTON_CAP, s, Color(0.75, 0.75, 0.75))
 	btn.add_theme_stylebox_override("normal", normal)
 	btn.add_theme_stylebox_override("hover", hover)
 	btn.add_theme_stylebox_override("pressed", pressed)

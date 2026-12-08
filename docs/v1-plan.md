@@ -34,6 +34,7 @@ project decides to leave Godot, and that decision is not mine to make. The reaso
 | 4a | `--shot` / `--shot-alt`, the same frame twice from one process | `tools/bmp_diff.py`, 16.66% of pixels differ between two different scenes |
 | 4b | `--cam yaw,pitch[,x[,z[,y]]]` and `tools/v1_cull_sweep.py` | 20 poses: horizons, both poles, four diagonals each way, chunk boundary, chunk corner, low over a corner |
 | 4c | Lock and mesh instrumentation | `[lock-holds]` per kind, `[slow-rebuild]` with `frame=`/`at=`/`end=` |
+| 5 | Headless simulation parity: `bin/parity_sim` (no renderer, no engine in the link) against `ChunkManager::sim_parity` inside the extension | 100 ticks: 48 chunks / 1,572,864 cells, the pond settles by tick 40 at 30 cells (depths 6,4,8,8,4), and `tools/check_parity.py` reports **7 lines identical**. The two processes number their blocks differently (the extension's controller has loaded `data/block_definitions.json`), so the compared hash is over block *names*; `[parity-registry]` prints the id numbering that is expected to differ |
 
 ## Left, as a renderer
 
@@ -55,9 +56,9 @@ project decides to leave Godot, and that decision is not mine to make. The reaso
 Only worth starting if the project decides to leave Godot. In order, because each step tests the
 previous one:
 
-1. **Headless parity first.** A binary that steps the simulation with no renderer and asserts the
-   same block hashes the extension produces. Without this, "playable V1" is a renderer with a
-   player in it and nothing is proved.
+1. **Headless parity first.** Done for terrain, blocks and fluid (row 5 above). Still open: the
+   streaming, the player, mobs and items, which the extension drives from its own frame loop and
+   worker pool and which no headless run has compared yet.
 2. **Player body and collision**, reusing `src/world`'s block queries; no engine types cross.
 3. **Block raycast and edit**, from the eye along the look direction (the same rule the game
    follows -- see `PlayerController::get_aim_origin`).

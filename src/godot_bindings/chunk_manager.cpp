@@ -420,8 +420,7 @@ BIND_PROP(Variant::BOOL, smooth_lighting, "enabled");
     ClassDB::bind_method(D_METHOD("get_visible_pending_lod_split"), &ChunkManager::get_visible_pending_lod_split);
     ClassDB::bind_method(D_METHOD("get_pending_far_geometry"), &ChunkManager::get_pending_far_geometry);
     ClassDB::bind_method(D_METHOD("get_visible_far_holes", "eye"), &ChunkManager::get_visible_far_holes);
-    ClassDB::bind_method(D_METHOD("get_visible_far_holes_screen", "camera", "projection", "viewport"),
-                         &ChunkManager::get_visible_far_holes_screen);
+    ClassDB::bind_method(D_METHOD("get_visible_far_holes_screen", "camera", "projection", "viewport"), &ChunkManager::get_visible_far_holes_screen);
     ClassDB::bind_method(D_METHOD("get_pending_mesh_reasons"), &ChunkManager::get_pending_mesh_reasons);
     ClassDB::bind_method(D_METHOD("get_mesh_pop_outcomes"), &ChunkManager::get_mesh_pop_outcomes);
     ClassDB::bind_method(D_METHOD("get_mesh_rebuild_budget"), &ChunkManager::get_mesh_rebuild_budget);
@@ -430,6 +429,7 @@ BIND_PROP(Variant::BOOL, smooth_lighting, "enabled");
     ClassDB::bind_method(D_METHOD("get_mesh_queue_builds"), &ChunkManager::get_mesh_queue_builds);
     ClassDB::bind_method(D_METHOD("get_mesh_queue_rejects"), &ChunkManager::get_mesh_queue_rejects);
     ClassDB::bind_method(D_METHOD("get_region_spike_stats"), &ChunkManager::get_region_spike_stats);
+    ClassDB::bind_method(D_METHOD("sim_parity", "ticks"), &ChunkManager::sim_parity);
     ClassDB::bind_method(D_METHOD("set_lod_distance", "distance"), &ChunkManager::set_lod_distance);
     ClassDB::bind_method(D_METHOD("get_lod_distance"), &ChunkManager::get_lod_distance);
     ADD_PROPERTY(PropertyInfo(Variant::INT, "lod_distance", PROPERTY_HINT_RANGE, "0,64,1"), "set_lod_distance", "get_lod_distance");

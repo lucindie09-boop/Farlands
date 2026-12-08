@@ -297,9 +297,8 @@ public:
     // for a settled world rather than guessing a number of frames.
     bool has_pending_mesh_work() const;
     bool is_fill_settled() const;
-    // Cheap per-frame view of the generation/install tail: loaded chunks, the
-    // worker and completed queues, and the two main-thread stage queues. Used by
-    // the fill probe to see which queue is holding the last installs.
+    // Cheap per-frame view of the generation/install tail: loaded chunks, the worker
+    // and completed queues, the two main-thread stage queues (used by the fill probe).
     godot::Dictionary get_stream_snapshot() const;
     int32_t get_pending_chunk_mesh_count() const;
     int32_t get_visible_pending_chunk_mesh_count() const;
@@ -317,9 +316,10 @@ public:
     int64_t get_mesh_queue_builds() const;
     int64_t get_mesh_queue_rejects() const;
     godot::Dictionary get_region_spike_stats() const;
+    // The headless parity run inside the extension: prints `bin/parity_sim`'s lines.
+    godot::String sim_parity(int32_t ticks) const;
 
-    // The seed-grid far mode (docs/lod-modes.md): terrain beyond the loaded
-    // world, sampled from the seed rather than generated.
+    // The seed-grid far mode (docs/lod-modes.md): terrain beyond the loaded world.
     void set_lod_grid_enabled(bool enabled);
     bool get_lod_grid_enabled() const;
     void set_lod_grid_spacing(int32_t blocks);

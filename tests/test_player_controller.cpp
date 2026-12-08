@@ -11,7 +11,6 @@
 #include <cstring>
 
 using namespace VoxelEngine;
-using namespace godot;
 using namespace player_controller_test;
 
 TEST_CASE("A body's box is the height its data gives it") {
@@ -40,7 +39,7 @@ TEST_CASE("Player walk steady state") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
 
     auto input = make_forward_input(false, false);
     for (int i = 0; i < 100; ++i) {
@@ -60,7 +59,7 @@ TEST_CASE("Player sprint steady state") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
 
     auto input = make_forward_input(true, false);
     for (int i = 0; i < 100; ++i) {
@@ -80,7 +79,7 @@ TEST_CASE("Player sneak steady state") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
 
     auto input = make_forward_input(false, true);
     for (int i = 0; i < 100; ++i) {
@@ -112,7 +111,7 @@ TEST_CASE("Player sneak edge-guard prevents falling off") {
 
     // Place player near the cliff edge (chunk boundary at world x=32)
     PlayerSim pc;
-    pc.reset(Vector3(30.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{30.5f, 1.0f, 0.5f});
 
     // Settle on floor
     PlayerInput idle;
@@ -123,7 +122,7 @@ TEST_CASE("Player sneak edge-guard prevents falling off") {
 
     // Sneak toward the +X cliff — edge-guard should stop us before x=32
     PlayerInput sneak_forward;
-    sneak_forward.wish_direction = Vector3(1.0f, 0.0f, 0.0f);
+    sneak_forward.wish_direction = farlands::Vec3{1.0f, 0.0f, 0.0f};
     sneak_forward.sneak_held = true;
 
     for (int i = 0; i < 100; ++i) {
@@ -142,7 +141,7 @@ TEST_CASE("Player jump height") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
 
     // Stand still, then jump
     PlayerInput idle;
@@ -183,7 +182,7 @@ TEST_CASE("Player sprint-jump horizontal boost") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
 
     // Settle
     PlayerInput idle;
@@ -194,7 +193,7 @@ TEST_CASE("Player sprint-jump horizontal boost") {
 
     // Sprint forward + jump
     PlayerInput sprint_jump;
-    sprint_jump.wish_direction = Vector3(0.0f, 0.0f, -1.0f);
+    sprint_jump.wish_direction = farlands::Vec3{0.0f, 0.0f, -1.0f};
     sprint_jump.sprint_held = true;
     sprint_jump.move_forward_held = true;
     sprint_jump.jump_pressed = true;

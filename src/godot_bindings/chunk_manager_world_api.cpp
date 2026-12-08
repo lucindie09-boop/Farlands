@@ -447,7 +447,7 @@ Ref<MobBody> ChunkManager::make_mob_body() {
 Dictionary ChunkManager::resolve_voxel_collision(const godot::Vector3& position, const godot::Vector3& motion, const godot::Vector3& size) {
     auto result = controller->resolve_voxel_collision(position, motion, size);
     Dictionary dict;
-    dict["position"] = result.position;
+    dict["position"] = convert::to_godot(result.position);  // core Vec3 -> GDScript's
     dict["collided_x"] = result.collided_x;
     dict["collided_y"] = result.collided_y;
     dict["collided_z"] = result.collided_z;
@@ -458,15 +458,15 @@ Dictionary ChunkManager::resolve_voxel_collision(const godot::Vector3& position,
 Array ChunkManager::contacts_for_points(const godot::PackedVector3Array& points, float radius) {
     Array out;
     if (points.is_empty()) return out;
-    std::vector<godot::Vector3> flat;
+    std::vector<farlands::Vec3> flat;  // core vectors: the resolver takes no engine type
     flat.reserve(static_cast<size_t>(points.size()));
-    for (int64_t i = 0; i < points.size(); ++i) flat.push_back(points[i]);
+    for (int64_t i = 0; i < points.size(); ++i) flat.push_back(convert::to_farlands(points[i]));
     const auto contacts = controller->get_collision_resolver().contacts_for_points(
         flat.data(), flat.size(), radius);
     for (const auto& c : contacts) {
         Dictionary contact;
-        contact["point"] = c.point;
-        contact["normal"] = c.normal;
+        contact["point"] = convert::to_godot(c.point);
+        contact["normal"] = convert::to_godot(c.normal);
         contact["depth"] = c.depth;
         out.push_back(contact);
     }
@@ -477,20 +477,20 @@ Dictionary ChunkManager::turned_boxes_contact(const godot::Vector3& centre,
                                              const godot::PackedVector3Array& offsets,
                                              const godot::PackedVector3Array& halves,
                                              const godot::Basis& basis) {
-    std::vector<godot::Vector3> off;
-    std::vector<godot::Vector3> hal;
+    std::vector<farlands::Vec3> off;
+    std::vector<farlands::Vec3> hal;
     const int64_t n = std::min(offsets.size(), halves.size());
     off.reserve(static_cast<size_t>(n));
     hal.reserve(static_cast<size_t>(n));
     for (int64_t i = 0; i < n; ++i) {
-        off.push_back(offsets[i]);
-        hal.push_back(halves[i]);
+        off.push_back(convert::to_farlands(offsets[i]));
+        hal.push_back(convert::to_farlands(halves[i]));
     }
     const auto contact = controller->get_collision_resolver().turned_boxes_contact(
-        centre, off, hal, basis);
+        convert::to_farlands(centre), off, hal, convert::to_farlands(basis));
     Dictionary out;
     out["into"] = contact.into;
-    out["normal"] = contact.normal;
+    out["normal"] = convert::to_godot(contact.normal);
     out["depth"] = contact.depth;
     return out;
 }

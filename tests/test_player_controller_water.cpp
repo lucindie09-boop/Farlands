@@ -11,7 +11,6 @@
 #include <cstring>
 
 using namespace VoxelEngine;
-using namespace godot;
 using namespace player_controller_test;
 
 TEST_CASE("Player falls through water and sinks slowly") {
@@ -20,7 +19,7 @@ TEST_CASE("Player falls through water and sinks slowly") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 22.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 22.0f, 0.5f});
 
     // A liquid is passable, so the body drops in rather than stopping on it.
     PlayerInput idle;
@@ -103,7 +102,7 @@ TEST_CASE("Standing on a submerged half block still counts as being in water") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.5f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.5f, 0.5f});
     PlayerInput idle;
     for (int i = 0; i < 10; ++i) {
         pc.accumulate_and_tick(1.0 / 20.0, idle, cr);
@@ -125,7 +124,7 @@ TEST_CASE("Player swims up to the surface while holding jump") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 3.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 3.0f, 0.5f});
 
     PlayerInput idle;
     for (int i = 0; i < 5; ++i) {
@@ -140,7 +139,7 @@ TEST_CASE("Player swims up to the surface while holding jump") {
     CHECK(pc.get_position().y < start_y);
 
     PlayerSim swimmer;
-    swimmer.reset(Vector3(0.5f, 3.0f, 0.5f));
+    swimmer.reset(farlands::Vec3{0.5f, 3.0f, 0.5f});
     PlayerInput swim;
     swim.jump_pressed = true;
     float max_y = start_y;
@@ -160,7 +159,7 @@ TEST_CASE("Water breaks a fall, stone does not") {
     fill_water_pool(cm, 12);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 25.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 25.0f, 0.5f});
     for (int i = 0; i < 800 && !pc.is_on_floor(); ++i) {
         pc.accumulate_and_tick(1.0 / 20.0, idle, cr);
     }
@@ -174,7 +173,7 @@ TEST_CASE("Water breaks a fall, stone does not") {
     fill_flat_floor(flat);
     CollisionResolver cr_flat(&flat);
     PlayerSim pc_flat;
-    pc_flat.reset(Vector3(0.5f, 25.0f, 0.5f));
+    pc_flat.reset(farlands::Vec3{0.5f, 25.0f, 0.5f});
     for (int i = 0; i < 800 && !pc_flat.is_on_floor(); ++i) {
         pc_flat.accumulate_and_tick(1.0 / 20.0, idle, cr_flat);
     }
@@ -188,11 +187,11 @@ TEST_CASE("Swimming into a bank lifts the body out of the water") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(3.0f, 3.0f, 0.5f));
+    pc.reset(farlands::Vec3{3.0f, 3.0f, 0.5f});
 
     PlayerInput idle;
     PlayerInput swim_toward_bank;
-    swim_toward_bank.wish_direction = Vector3(1.0f, 0.0f, 0.0f);
+    swim_toward_bank.wish_direction = farlands::Vec3{1.0f, 0.0f, 0.0f};
     swim_toward_bank.jump_pressed = true;
 
     for (int i = 0; i < 200; ++i) {
@@ -219,15 +218,15 @@ TEST_CASE("Swimming against a wall gains height that open water does not") {
     // shore sits fractionally above the water line: a body that can only reach
     // the surface can never get out of the pool.
     PlayerSim into_wall;
-    into_wall.reset(Vector3(4.0f, 3.0f, 0.5f));
+    into_wall.reset(farlands::Vec3{4.0f, 3.0f, 0.5f});
     PlayerSim open_water;
-    open_water.reset(Vector3(4.0f, 3.0f, 0.5f));
+    open_water.reset(farlands::Vec3{4.0f, 3.0f, 0.5f});
 
     PlayerInput inward;
-    inward.wish_direction = Vector3(1.0f, 0.0f, 0.0f);   // into the bank
+    inward.wish_direction = farlands::Vec3{1.0f, 0.0f, 0.0f};   // into the bank
     inward.jump_pressed = true;
     PlayerInput outward;
-    outward.wish_direction = Vector3(-1.0f, 0.0f, 0.0f);  // away, open water
+    outward.wish_direction = farlands::Vec3{-1.0f, 0.0f, 0.0f};  // away, open water
     outward.jump_pressed = true;
 
     float into_wall_peak = into_wall.get_position().y;
@@ -270,10 +269,10 @@ TEST_CASE("A body in water cannot climb a lip a full block above the surface") {
     }
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 33.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 33.5f});
 
     PlayerInput into_lip;
-    into_lip.wish_direction = Vector3(1.0f, 0.0f, 0.0f);
+    into_lip.wish_direction = farlands::Vec3{1.0f, 0.0f, 0.0f};
     into_lip.jump_pressed = true;
 
     float highest = 0.0f;

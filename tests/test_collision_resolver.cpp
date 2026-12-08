@@ -7,7 +7,6 @@
 #include <cstring>
 
 using namespace VoxelEngine;
-using namespace godot;
 
 using chunktest::make_test_chunk;
 
@@ -16,9 +15,9 @@ TEST_CASE("CollisionResolver empty world") {
     ChunkMap cm;
     CollisionResolver cr(&cm);
 
-    Vector3 pos(0.5f, 100.0f, 0.5f);
-    Vector3 motion(0.0f, -1.0f, 0.0f);
-    Vector3 size(0.6f, 1.8f, 0.6f);
+    farlands::Vec3 pos(0.5f, 100.0f, 0.5f);
+    farlands::Vec3 motion(0.0f, -1.0f, 0.0f);
+    farlands::Vec3 size(0.6f, 1.8f, 0.6f);
 
     auto result = cr.resolve(pos, motion, size);
     CHECK(result.position.y == doctest::Approx(99.0f).epsilon(0.01f));
@@ -51,10 +50,10 @@ TEST_CASE("CollisionResolver is_aabb_solid basic") {
               }()));
     CollisionResolver cr(&cm);
 
-    AABB solid_aabb(Vector3(0.0f, 0.0f, 0.0f), Vector3(0.5f, 0.5f, 0.5f));
+    farlands::Aabb solid_aabb(farlands::Vec3{0.0f, 0.0f, 0.0f}, farlands::Vec3{0.5f, 0.5f, 0.5f});
     CHECK(cr.is_aabb_solid(solid_aabb) == true);
 
-    AABB air_aabb(Vector3(2.0f, 2.0f, 2.0f), Vector3(0.5f, 0.5f, 0.5f));
+    farlands::Aabb air_aabb(farlands::Vec3{2.0f, 2.0f, 2.0f}, farlands::Vec3{0.5f, 0.5f, 0.5f});
     CHECK(cr.is_aabb_solid(air_aabb) == false);
 }
 
@@ -70,9 +69,9 @@ TEST_CASE("CollisionResolver flat floor stop") {
     }
     CollisionResolver cr(&cm);
 
-    Vector3 pos(0.5f, 1.0f, 0.5f);
-    Vector3 motion(0.0f, -1.0f, 0.0f);
-    Vector3 size(0.6f, 1.8f, 0.6f);
+    farlands::Vec3 pos(0.5f, 1.0f, 0.5f);
+    farlands::Vec3 motion(0.0f, -1.0f, 0.0f);
+    farlands::Vec3 size(0.6f, 1.8f, 0.6f);
 
     auto result = cr.resolve(pos, motion, size);
     CHECK(result.on_floor == true);
@@ -92,9 +91,9 @@ TEST_CASE("CollisionResolver wall stop X") {
     }
     CollisionResolver cr(&cm);
 
-    Vector3 pos(3.0f, 1.0f, 0.5f);
-    Vector3 motion(5.0f, 0.0f, 0.0f);
-    Vector3 size(0.6f, 1.8f, 0.6f);
+    farlands::Vec3 pos(3.0f, 1.0f, 0.5f);
+    farlands::Vec3 motion(5.0f, 0.0f, 0.0f);
+    farlands::Vec3 size(0.6f, 1.8f, 0.6f);
 
     auto result = cr.resolve(pos, motion, size);
     CHECK(result.collided_x == true);
@@ -195,9 +194,9 @@ TEST_CASE("a body stands INSIDE a hollow block, on its inner floor") {
 
     // Dropped straight down the open mouth, centred on the cell so the body
     // (0.6 wide) fits the 14/16-wide cavity without touching a wall.
-    Vector3 pos(3.5f, 5.0f, 3.5f);
-    Vector3 motion(0.0f, -4.0f, 0.0f);
-    Vector3 size(0.6f, 1.8f, 0.6f);
+    farlands::Vec3 pos(3.5f, 5.0f, 3.5f);
+    farlands::Vec3 motion(0.0f, -4.0f, 0.0f);
+    farlands::Vec3 size(0.6f, 1.8f, 0.6f);
 
     auto result = cr.resolve(pos, motion, size);
     CHECK(result.collided_y == true);
@@ -215,7 +214,7 @@ TEST_CASE("a body stands INSIDE a hollow block, on its inner floor") {
 
     // Standing there is stable: a second tick with no motion neither sinks nor
     // gets ejected, and the floor probe still reports ground under the feet.
-    auto again = cr.resolve(result.position, Vector3(0.0f, 0.0f, 0.0f), size);
+    auto again = cr.resolve(result.position, farlands::Vec3{0.0f, 0.0f, 0.0f}, size);
     CHECK(again.position.y == doctest::Approx(result.position.y).epsilon(0.01f));
     CHECK(again.on_floor == true);
 
@@ -237,9 +236,9 @@ TEST_CASE("a body cannot walk into a hollow block from the side") {
     // Standing on the ground outside the pot, walking in +X at it. The legs sit
     // in the cells' outer 1/16 columns only, but the full-footprint floor plate
     // crosses the body's whole height span, so the approach is blocked.
-    Vector3 pos(1.5f, 1.0f, 3.5f);
-    Vector3 motion(6.0f, 0.0f, 0.0f);
-    Vector3 size(0.6f, 1.8f, 0.6f);
+    farlands::Vec3 pos(1.5f, 1.0f, 3.5f);
+    farlands::Vec3 motion(6.0f, 0.0f, 0.0f);
+    farlands::Vec3 size(0.6f, 1.8f, 0.6f);
 
     auto result = cr.resolve(pos, motion, size, 0.6f);
     CHECK(result.collided_x == true);
@@ -247,7 +246,7 @@ TEST_CASE("a body cannot walk into a hollow block from the side") {
     CHECK(result.stepped_up == false);                   // 3/16 + wall is too tall to step
 
     // The same walk in -Z is blocked too: no gap between the legs at body height.
-    auto sideways = cr.resolve(Vector3(3.5f, 1.0f, 1.5f), Vector3(0.0f, 0.0f, 6.0f), size, 0.6f);
+    auto sideways = cr.resolve(farlands::Vec3{3.5f, 1.0f, 1.5f}, farlands::Vec3{0.0f, 0.0f, 6.0f}, size, 0.6f);
     CHECK(sideways.collided_z == true);
     CHECK(sideways.position.z + size.z * 0.5f <= 3.01f);
 }
@@ -308,11 +307,11 @@ TEST_CASE("a block without Solid stops no body, however it is shaped") {
     make_post_fixture(cm, torch);
     CollisionResolver cr(&cm);
 
-    // The AABB path the player and the item guard both ask through.
-    CHECK(cr.is_aabb_solid(AABB(Vector3(3.0f, 1.0f, 3.0f), Vector3(1.0f, 1.0f, 1.0f))) == false);
+    // The farlands::Aabb path the player and the item guard both ask through.
+    CHECK(cr.is_aabb_solid(farlands::Aabb{farlands::Vec3{3.0f, 1.0f, 3.0f}, farlands::Vec3{1.0f, 1.0f, 1.0f}}) == false);
     // ...and the point contacts a dropped item solves with, even at a point
     // inside the shape's own box.
-    const Vector3 p(3.5f, 1.3f, 3.5f);
+    const farlands::Vec3 p(3.5f, 1.3f, 3.5f);
     CHECK(cr.contacts_for_points(&p, 1, 0.02f).empty());
 }
 
@@ -329,14 +328,14 @@ TEST_CASE("point contacts read a block's own shape, not the cell around it") {
     make_post_fixture(cm, post);
     CollisionResolver cr(&cm);
 
-    // The AABB path agrees: a body at the cell's corner misses the post, one over
+    // The farlands::Aabb path agrees: a body at the cell's corner misses the post, one over
     // the post hits it.
-    CHECK(cr.is_aabb_solid(AABB(Vector3(3.0f, 1.05f, 3.0f), Vector3(0.1f, 0.1f, 0.1f))) == false);
-    CHECK(cr.is_aabb_solid(AABB(Vector3(3.44f, 1.20f, 3.44f), Vector3(0.1f, 0.1f, 0.1f))) == true);
+    CHECK(cr.is_aabb_solid(farlands::Aabb{farlands::Vec3{3.0f, 1.05f, 3.0f}, farlands::Vec3{0.1f, 0.1f, 0.1f}}) == false);
+    CHECK(cr.is_aabb_solid(farlands::Aabb{farlands::Vec3{3.44f, 1.20f, 3.44f}, farlands::Vec3{0.1f, 0.1f, 0.1f}}) == true);
 
     // Against the post's side: one contact, pushing out of the post's own face.
     {
-        const Vector3 p(3.45f, 1.3f, 3.5f);
+        const farlands::Vec3 p(3.45f, 1.3f, 3.5f);
         const auto contacts = cr.contacts_for_points(&p, 1, 0.02f);
         CHECK(contacts.size() == 1);
         if (contacts.size() == 1) {
@@ -347,12 +346,12 @@ TEST_CASE("point contacts read a block's own shape, not the cell around it") {
     }
     // Above the post, still inside its cell: nothing there to touch.
     {
-        const Vector3 p(3.5f, 1.9f, 3.5f);
+        const farlands::Vec3 p(3.5f, 1.9f, 3.5f);
         CHECK(cr.contacts_for_points(&p, 1, 0.02f).empty());
     }
     // A full block still answers across the whole cell -- the fast path stays.
     {
-        const Vector3 p(2.2f, 0.5f, 3.5f);  // inside the stone floor at (2,0,3)
+        const farlands::Vec3 p(2.2f, 0.5f, 3.5f);  // inside the stone floor at (2,0,3)
         const auto contacts = cr.contacts_for_points(&p, 1, 0.02f);
         CHECK(contacts.size() == 1);
         if (contacts.size() == 1) {
@@ -389,13 +388,13 @@ TEST_CASE("liquids do not stop bodies") {
     // first (worldgen, terrain queries) keep asking it.
     CHECK(cm.is_block_solid(2, 3, 2) == true);
 
-    // Same for the AABB path, which is what the swept collision actually uses.
-    CHECK(cr.is_aabb_solid(AABB(Vector3(2.2f, 2.2f, 2.2f), Vector3(0.6f, 0.6f, 0.6f))) == false);
-    CHECK(cr.is_aabb_solid(AABB(Vector3(2.2f, 0.2f, 2.2f), Vector3(0.6f, 0.6f, 0.6f))) == true);
+    // Same for the farlands::Aabb path, which is what the swept collision actually uses.
+    CHECK(cr.is_aabb_solid(farlands::Aabb{farlands::Vec3{2.2f, 2.2f, 2.2f}, farlands::Vec3{0.6f, 0.6f, 0.6f}}) == false);
+    CHECK(cr.is_aabb_solid(farlands::Aabb{farlands::Vec3{2.2f, 0.2f, 2.2f}, farlands::Vec3{0.6f, 0.6f, 0.6f}}) == true);
 
     // A body dropped in falls through the water and lands on the floor beneath.
-    auto result = cr.resolve(Vector3(2.5f, 8.0f, 2.5f), Vector3(0.0f, -10.0f, 0.0f),
-                             Vector3(0.6f, 1.8f, 0.6f));
+    auto result = cr.resolve(farlands::Vec3{2.5f, 8.0f, 2.5f}, farlands::Vec3{0.0f, -10.0f, 0.0f},
+                             farlands::Vec3{0.6f, 1.8f, 0.6f});
     CHECK(result.collided_y == true);
     CHECK(result.position.y == doctest::Approx(1.0f).epsilon(0.01f));
     CHECK(result.on_floor == true);
@@ -406,9 +405,9 @@ TEST_CASE("CollisionResolver no collision in open air") {
     ChunkMap cm;
     CollisionResolver cr(&cm);
 
-    Vector3 pos(10.0f, 100.0f, 10.0f);
-    Vector3 motion(1.0f, -2.0f, 1.0f);
-    Vector3 size(0.6f, 1.8f, 0.6f);
+    farlands::Vec3 pos(10.0f, 100.0f, 10.0f);
+    farlands::Vec3 motion(1.0f, -2.0f, 1.0f);
+    farlands::Vec3 size(0.6f, 1.8f, 0.6f);
 
     auto result = cr.resolve(pos, motion, size);
     CHECK(result.position.x == doctest::Approx(pos.x + motion.x).epsilon(0.01f));
@@ -442,9 +441,9 @@ TEST_CASE("CollisionResolver step too tall") {
 
     // 1-block step with step_height=0.6 (vanilla max): the raised body still
     // overlaps the wall, so stepping must be rejected and the player blocked.
-    Vector3 pos(0.5f, 1.0f, 0.5f);
-    Vector3 motion(2.0f, 0.0f, 0.0f);
-    Vector3 size(0.6f, 1.8f, 0.6f);
+    farlands::Vec3 pos(0.5f, 1.0f, 0.5f);
+    farlands::Vec3 motion(2.0f, 0.0f, 0.0f);
+    farlands::Vec3 size(0.6f, 1.8f, 0.6f);
 
     auto result = cr.resolve(pos, motion, size, 0.6f);
     CHECK(result.stepped_up == false);
@@ -463,9 +462,9 @@ TEST_CASE("CollisionResolver step within height") {
     // <1 tall, so proving the mechanism needs a step_height >= the full cube).
     // The raised body clears the wall, horizontal travel succeeds, and the
     // player settles on top of the step (feet at y=2.0).
-    Vector3 pos(0.5f, 1.0f, 0.5f);
-    Vector3 motion(2.0f, 0.0f, 0.0f);
-    Vector3 size(0.6f, 1.8f, 0.6f);
+    farlands::Vec3 pos(0.5f, 1.0f, 0.5f);
+    farlands::Vec3 motion(2.0f, 0.0f, 0.0f);
+    farlands::Vec3 size(0.6f, 1.8f, 0.6f);
 
     auto result = cr.resolve(pos, motion, size, 1.0f);
     CHECK(result.stepped_up == true);

@@ -32,7 +32,7 @@ void PlayerController::_process(double delta) {
             if (chunk_manager_->get_block(0, y, 0) != 0) {
                 Vector3 spawn(0, y + 1, 0);
                 set_global_position(spawn);
-                sim_.reset(spawn);
+                sim_.reset(convert::to_farlands(spawn));
                 spawn_point_ = spawn;
                 needs_spawn_calc_ = false;
                 break;
@@ -72,7 +72,7 @@ void PlayerController::_process(double delta) {
         Vector3 pos = get_global_position();
         pos += input_dir * fly_speed_ * speed_multiplier * static_cast<float>(delta);
         set_global_position(pos);
-        sim_.reset(pos);
+        sim_.reset(convert::to_farlands(pos));
         rendered_eye_height_ = 1.62f;
         update_camera_transform(1.62f, static_cast<float>(delta));
         return;
@@ -86,14 +86,19 @@ void PlayerController::_process(double delta) {
         !wand_menu_open_) {
         Basis basis = get_basis();
         pi.move_forward_held = input->is_action_pressed("move_forward");
-        if (input->is_action_pressed("move_forward")) pi.wish_direction -= basis.get_column(2);
-        if (input->is_action_pressed("move_back"))    pi.wish_direction += basis.get_column(2);
-        if (input->is_action_pressed("move_left"))    pi.wish_direction -= basis.get_column(0);
-        if (input->is_action_pressed("move_right"))   pi.wish_direction += basis.get_column(0);
-        pi.wish_direction.y = 0.0f;
-        if (pi.wish_direction.length_squared() > 1.0f) {
-            pi.wish_direction.normalize();
+        // Built in the engine's type and converted once: the sim's wish_direction is a
+        // farlands::Vec3, and four basis columns converted separately would be four
+        // edges for one vector.
+        Vector3 wish(0.0f, 0.0f, 0.0f);
+        if (input->is_action_pressed("move_forward")) wish -= basis.get_column(2);
+        if (input->is_action_pressed("move_back"))    wish += basis.get_column(2);
+        if (input->is_action_pressed("move_left"))    wish -= basis.get_column(0);
+        if (input->is_action_pressed("move_right"))   wish += basis.get_column(0);
+        wish.y = 0.0f;
+        if (wish.length_squared() > 1.0f) {
+            wish = wish.normalized();
         }
+        pi.wish_direction = convert::to_farlands(wish);
         if (input->is_action_just_pressed("jump")) sim_.queue_jump();
         pi.jump_pressed = input->is_action_pressed("jump");
         pi.sprint_held = input->is_action_pressed("sprint");
@@ -123,9 +128,10 @@ void PlayerController::_process(double delta) {
         // view rolls about its own axis instead of tipping along the look. (Such a
         // hit does not shove the body at all, so this bearing only drives the lean.)
         if (damage.by_attacker) {
+            // The event's attacker position is already a core vector (the sim's own
+            // DamageEvents); only the node's position crosses here.
             hurt_push_dir_ = convert::to_godot(knockback_direction(
-                convert::to_farlands(get_global_position()),
-                convert::to_farlands(damage.attacker_position)));
+                convert::to_farlands(get_global_position()), damage.attacker_position));
         } else {
             Vector3 side = get_global_transform().basis.get_column(0);
             side.y = 0.0f;
@@ -139,7 +145,7 @@ void PlayerController::_process(double delta) {
     // frame, so there is nothing to push from here.
 
     float partial = sim_.get_accumulator_fraction();
-    set_global_position(sim_.get_render_position(partial));
+    set_global_position(convert::to_godot(sim_.get_render_position(partial)));
 
     // Minecraft-style body yaw (body-yaw): while walking the body eases
     // toward the travel direction; standing still it holds, so the head turns
@@ -156,7 +162,7 @@ void PlayerController::_process(double delta) {
             // from the player's world basis columns above), so it must NOT be
             // rotated by the player's basis again — that double-rotation made
             // the torso face the wrong way whenever the player was turned.
-            const Vector3 world_wish = pi.wish_direction;
+            const Vector3 world_wish = convert::to_godot(pi.wish_direction);
             const float travel_yaw = std::atan2(-world_wish.x, -world_wish.z);
             const float ease = 1.0f - std::pow(1.0f - kBodyTurnPerTick,
                                                static_cast<float>(delta) * 20.0f);

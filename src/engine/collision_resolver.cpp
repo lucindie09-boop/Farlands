@@ -10,49 +10,70 @@
 
 namespace VoxelEngine {
 
-using namespace godot;
-
 // The shape neighbour context, the neighbour reader and the chunk key set live
 // in collision_resolver_internal.hpp: the turned-box translation unit needs them
 // too, so they are inline there rather than file-local here.
 
+namespace {
+
+// farlands::Vec3 has no `operator[]`, and the sweep below is written per axis on
+// purpose (it is the vanilla axis order, not a loop over components). These two
+// read and write the component the index names, so the sweep keeps its shape.
+inline float axis_of(const farlands::Vec3& v, int axis) {
+    return axis == 0 ? v.x : (axis == 1 ? v.y : v.z);
+}
+
+inline void set_axis(farlands::Vec3& v, int axis, float value) {
+    if (axis == 0) {
+        v.x = value;
+    } else if (axis == 1) {
+        v.y = value;
+    } else {
+        v.z = value;
+    }
+}
+
+} // namespace
+
 template<typename Pred>
-static void resolve_axis(const godot::Vector3& position,
-                         const godot::Vector3& motion,
-                         const godot::Vector3& size,
+static void resolve_axis(const farlands::Vec3& position,
+                         const farlands::Vec3& motion,
+                         const farlands::Vec3& size,
                          int axis,
-                         godot::Vector3& result,
+                         farlands::Vec3& result,
                          bool& collided,
                          Pred is_solid) {
-    if (motion[axis] == 0.0f) {
+    const float motion_axis = axis_of(motion, axis);
+    if (motion_axis == 0.0f) {
         collided = false;
         return;
     }
-    float direction = motion[axis] > 0.0f ? 1.0f : -1.0f;
-    float remaining = std::abs(motion[axis]);
+    const float size_axis = axis_of(size, axis);
+    float direction = motion_axis > 0.0f ? 1.0f : -1.0f;
+    float remaining = std::abs(motion_axis);
 
     while (remaining > 0.001f) {
 
-        float leading_edge = result[axis] + (direction > 0.0f ? size[axis] : 0.0f);
+        float leading_edge = axis_of(result, axis) + (direction > 0.0f ? size_axis : 0.0f);
         float next_boundary = (direction > 0.0f) ? (std::floor(leading_edge) + 1.0f) : std::ceil(leading_edge);
         float dist = std::abs(next_boundary - leading_edge);
         if (dist < 0.001f) {
             dist = 1.0f;
         }
         float current_step = std::min(dist, remaining);
-        Vector3 test_pos = result;
-        test_pos[axis] += direction * current_step;
-        AABB test_aabb(test_pos, size);
+        farlands::Vec3 test_pos = result;
+        set_axis(test_pos, axis, axis_of(test_pos, axis) + direction * current_step);
+        farlands::Aabb test_aabb{test_pos, size};
         if (is_solid(test_aabb)) {
             collided = true;
-            float low = result[axis];
-            float high = test_pos[axis];
-            float best = result[axis];
+            float low = axis_of(result, axis);
+            float high = axis_of(test_pos, axis);
+            float best = axis_of(result, axis);
             for (int i = 0; i < 10; ++i) {
                 float mid = (low + high) * 0.5f;
-                Vector3 mid_pos = result;
-                mid_pos[axis] = mid;
-                AABB mid_aabb(mid_pos, size);
+                farlands::Vec3 mid_pos = result;
+                set_axis(mid_pos, axis, mid);
+                farlands::Aabb mid_aabb{mid_pos, size};
                 if (is_solid(mid_aabb)) {
                     high = mid;
                 } else {
@@ -60,16 +81,16 @@ static void resolve_axis(const godot::Vector3& position,
                     low = mid;
                 }
             }
-            result[axis] = best;
+            set_axis(result, axis, best);
             break;
         }
-        result[axis] += direction * current_step;
+        set_axis(result, axis, axis_of(result, axis) + direction * current_step);
         remaining -= current_step;
     }
 }
 
 std::vector<CollisionResolver::PointContact> CollisionResolver::contacts_for_points(
-    const Vector3* points, size_t count, float radius) const {
+    const farlands::Vec3* points, size_t count, float radius) const {
     std::vector<PointContact> out;
     if (!chunk_map_ || count == 0) return out;
 
@@ -78,8 +99,8 @@ std::vector<CollisionResolver::PointContact> CollisionResolver::contacts_for_poi
     // The union of everything any point can touch, read under ONE lock. The
     // visit ring below reaches one cell past a point, and a shape rule reaches
     // one cell past the cell it resolves, so the lock is padded by two.
-    Vector3 lo = points[0];
-    Vector3 hi = points[0];
+    farlands::Vec3 lo = points[0];
+    farlands::Vec3 hi = points[0];
     for (size_t i = 1; i < count; ++i) {
         lo = lo.min(points[i]);
         hi = hi.max(points[i]);
@@ -143,35 +164,36 @@ std::vector<CollisionResolver::PointContact> CollisionResolver::contacts_for_poi
 
     // The point is inside (or within `radius` of) one of these boxes: pushed out
     // of the face it is nearest, which is the shortest way out.
-    auto append = [&out](const Vector3& p, const Vector3& local, const BlockAABB& box) {
+    auto append = [&out](const farlands::Vec3& p, const farlands::Vec3& local,
+                         const BlockAABB& box) {
         const float ox = std::min(local.x - box.min[0], box.max[0] - local.x);
         const float oy = std::min(local.y - box.min[1], box.max[1] - local.y);
         const float oz = std::min(local.z - box.min[2], box.max[2] - local.z);
         PointContact contact;
         contact.point = p;
-        contact.normal = Vector3(0.0f, 1.0f, 0.0f);
+        contact.normal = farlands::Vec3{0.0f, 1.0f, 0.0f};
         contact.depth = oy;
         if (ox <= oy && ox <= oz) {
             const float cx = (box.min[0] + box.max[0]) * 0.5f;
-            contact.normal = Vector3(local.x < cx ? -1.0f : 1.0f, 0.0f, 0.0f);
+            contact.normal = farlands::Vec3{local.x < cx ? -1.0f : 1.0f, 0.0f, 0.0f};
             contact.depth = ox;
         } else if (oz <= oy && oz <= ox) {
             const float cz = (box.min[2] + box.max[2]) * 0.5f;
-            contact.normal = Vector3(0.0f, 0.0f, local.z < cz ? -1.0f : 1.0f);
+            contact.normal = farlands::Vec3{0.0f, 0.0f, local.z < cz ? -1.0f : 1.0f};
             contact.depth = oz;
         } else {
             const float cy = (box.min[1] + box.max[1]) * 0.5f;
-            contact.normal = Vector3(0.0f, local.y < cy ? -1.0f : 1.0f, 0.0f);
+            contact.normal = farlands::Vec3{0.0f, local.y < cy ? -1.0f : 1.0f, 0.0f};
         }
         out.push_back(contact);
     };
 
     for (size_t i = 0; i < count; ++i) {
-        const Vector3 p = points[i];
+        const farlands::Vec3 p = points[i];
         for (const CellBoxes& cell : cells) {
-            const Vector3 local = p - Vector3(static_cast<float>(cell.x),
-                                              static_cast<float>(cell.y),
-                                              static_cast<float>(cell.z));
+            const farlands::Vec3 local = p - farlands::Vec3(static_cast<float>(cell.x),
+                                                            static_cast<float>(cell.y),
+                                                            static_cast<float>(cell.z));
             for (uint8_t bi = 0; bi < cell.boxes.count(); ++bi) {
                 const BlockAABB& box = cell.boxes[bi];
                 if (local.x < box.min[0] - radius || local.x > box.max[0] + radius ||
@@ -186,7 +208,7 @@ std::vector<CollisionResolver::PointContact> CollisionResolver::contacts_for_poi
     return out;
 }
 
-bool CollisionResolver::is_aabb_solid(const AABB& aabb) const {
+bool CollisionResolver::is_aabb_solid(const farlands::Aabb& aabb) const {
     constexpr float kPad = 1.0f;
     auto lock = chunk_map_->lock_keys(chunk_keys_for_box(
         chunk_map_,
@@ -198,17 +220,17 @@ bool CollisionResolver::is_aabb_solid(const AABB& aabb) const {
 }
 
 CollisionResolver::CollisionResult CollisionResolver::resolve(
-    const Vector3& position,
-    const Vector3& motion,
-    const Vector3& size,
+    const farlands::Vec3& position,
+    const farlands::Vec3& motion,
+    const farlands::Vec3& size,
     float step_height
 ) const {
     // `position` is Minecraft-style: X/Z at the CENTER of the footprint,
-    // Y at the feet (min corner). Godot's AABB(origin, size) wants a min-corner
+    // Y at the feet (min corner). An AABB(origin, size) wants a min-corner
     // origin, so shift into "corner space" for the sweep/step math below,
     // then shift back out before returning.
-    const Vector3 half_xz(size.x * 0.5f, 0.0f, size.z * 0.5f);
-    Vector3 result = position - half_xz;
+    const farlands::Vec3 half_xz(size.x * 0.5f, 0.0f, size.z * 0.5f);
+    farlands::Vec3 result = position - half_xz;
     CollisionResult out;
 
     // Conservative swept volume (corner space) that every solid probe below can
@@ -216,8 +238,8 @@ CollisionResolver::CollisionResult CollisionResolver::resolve(
     // step-up assist (raised body + settle down). Shared-lock only the shards of
     // chunks intersecting this box instead of the whole map.
     constexpr float kPad = 1.0f;
-    Vector3 box_lo = result;
-    Vector3 box_hi = result + size;
+    farlands::Vec3 box_lo = result;
+    farlands::Vec3 box_hi = result + size;
     box_lo.x = std::min(box_lo.x, box_lo.x + motion.x) - kPad;
     box_hi.x = std::max(box_hi.x, box_hi.x + motion.x) + kPad;
     box_lo.z = std::min(box_lo.z, box_lo.z + motion.z) - kPad;
@@ -229,7 +251,7 @@ CollisionResolver::CollisionResult CollisionResolver::resolve(
         chunk_map_, farlands::Vec3{box_lo.x, box_lo.y, box_lo.z},
         farlands::Vec3{box_hi.x, box_hi.y, box_hi.z}));
 
-    auto is_solid = [this](const AABB& aabb) { return is_aabb_solid_fast(aabb); };
+    auto is_solid = [this](const farlands::Aabb& aabb) { return is_aabb_solid_fast(aabb); };
 
     // Vanilla: Y first, then whichever horizontal axis has the LARGER motion magnitude.
     int axis_order[3] = {1, 0, 2};
@@ -237,7 +259,7 @@ CollisionResolver::CollisionResult CollisionResolver::resolve(
         axis_order[1] = 2;
         axis_order[2] = 0;
     }
-    Vector3 result_after_y;
+    farlands::Vec3 result_after_y;
 
     for (int i = 0; i < 3; ++i) {
         int axis = axis_order[i];
@@ -254,7 +276,7 @@ CollisionResolver::CollisionResult CollisionResolver::resolve(
     }
 
     // Floor probe: check final resolved position only (matches the vanilla grounded state)
-    AABB floor_aabb(result, size);
+    farlands::Aabb floor_aabb{result, size};
     floor_aabb.position.y -= 0.05f;
     out.on_floor = is_solid(floor_aabb);
 
@@ -267,12 +289,12 @@ CollisionResolver::CollisionResult CollisionResolver::resolve(
         // clear. (The old probe of just [feet, feet+step_height) always contained the
         // obstruction being stepped onto — and the floor beneath — so step-up could
         // never succeed; the raised body clears both once the feet pass the top.)
-        Vector3 stepped_pos = result_after_y;
+        farlands::Vec3 stepped_pos = result_after_y;
         stepped_pos.y += step_height;
-        AABB raised(stepped_pos, size);
+        farlands::Aabb raised{stepped_pos, size};
 
         if (!is_solid(raised)) {
-            Vector3 stepped_result = stepped_pos;
+            farlands::Vec3 stepped_result = stepped_pos;
             bool sx = false, sz = false;
             resolve_axis(result_after_y, motion, size, 0, stepped_result, sx, is_solid);
             resolve_axis(result_after_y, motion, size, 2, stepped_result, sz, is_solid);
@@ -284,18 +306,18 @@ CollisionResolver::CollisionResult CollisionResolver::resolve(
             bool made_progress = stepped_d2 > unstepped_d2 + 0.0001f;
 
             if (made_progress) {
-                AABB player_at_stepped(stepped_result, size);
+                farlands::Aabb player_at_stepped{stepped_result, size};
                 if (!is_solid(player_at_stepped)) {
-                    Vector3 settle_result = stepped_result;
+                    farlands::Vec3 settle_result = stepped_result;
                     bool settled = false;
-                    resolve_axis(stepped_result, Vector3(0.0f, -step_height, 0.0f), size, 1,
+                    resolve_axis(stepped_result, farlands::Vec3(0.0f, -step_height, 0.0f), size, 1,
                                  settle_result, settled, is_solid);
 
                     out.position = settle_result + half_xz;
                     out.collided_x = sx;
                     out.collided_z = sz;
                     out.stepped_up = true;
-                    AABB stepped_floor(settle_result, size);
+                    farlands::Aabb stepped_floor{settle_result, size};
                     stepped_floor.position.y -= 0.05f;
                     out.on_floor = is_solid(stepped_floor);
                     return out;
@@ -308,7 +330,7 @@ CollisionResolver::CollisionResult CollisionResolver::resolve(
     return out;
 }
 
-bool CollisionResolver::is_aabb_solid_fast(const AABB& aabb) const {
+bool CollisionResolver::is_aabb_solid_fast(const farlands::Aabb& aabb) const {
     if (!chunk_map_) return false;
     const BlockRegistry& registry = BlockRegistry::get_instance();
     int32_t min_x = static_cast<int32_t>(std::floor(aabb.position.x));
@@ -341,9 +363,9 @@ bool CollisionResolver::is_aabb_solid_fast(const AABB& aabb) const {
                                     ShapeBoxKind::Collision, collision_boxes);
                 for (uint8_t bi = 0; bi < collision_boxes.count(); ++bi) {
                     const BlockAABB& box = collision_boxes[bi];
-                    AABB cell_aabb(
-                        Vector3(x + box.min[0], y + box.min[1], z + box.min[2]),
-                        Vector3(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]));
+                    farlands::Aabb cell_aabb(
+                        farlands::Vec3(x + box.min[0], y + box.min[1], z + box.min[2]),
+                        farlands::Vec3(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]));
                     if (aabb.intersects(cell_aabb)) return true;
                 }
             }
@@ -373,10 +395,10 @@ bool CollisionResolver::is_suffocating_at(int32_t wx, int32_t wy, int32_t wz) co
     return bt.stops_bodies() && bt.is_full_cube();
 }
 
-// Reads the cells the box spans under the caller-held lock. Godot's AABB test is
-// strict, so a box resting exactly on a cell's top face does not count as
+// Reads the cells the box spans under the caller-held lock. farlands::Aabb's test
+// is strict, so a box resting exactly on a cell's top face does not count as
 // overlapping it.
-int CollisionResolver::contact_damage_for_aabb_fast(const godot::AABB& aabb) const {
+int CollisionResolver::contact_damage_for_aabb_fast(const farlands::Aabb& aabb) const {
     if (!chunk_map_) return 0;
     const BlockRegistry& registry = BlockRegistry::get_instance();
     const int32_t min_x = static_cast<int32_t>(std::floor(aabb.position.x));
@@ -393,8 +415,9 @@ int CollisionResolver::contact_damage_for_aabb_fast(const godot::AABB& aabb) con
                 if (id == BlockIDs::AIR) continue;
                 const BlockType& bt = registry.get_block_fast(id);
                 if (bt.contact_damage <= worst) continue;
-                const AABB cell(Vector3(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)),
-                                Vector3(1.0f, 1.0f, 1.0f));
+                const farlands::Aabb cell(
+                    farlands::Vec3(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)),
+                    farlands::Vec3(1.0f, 1.0f, 1.0f));
                 if (aabb.intersects(cell)) worst = bt.contact_damage;
             }
         }
@@ -402,7 +425,7 @@ int CollisionResolver::contact_damage_for_aabb_fast(const godot::AABB& aabb) con
     return worst;
 }
 
-int CollisionResolver::contact_damage_for_aabb(const godot::AABB& aabb) const {
+int CollisionResolver::contact_damage_for_aabb(const farlands::Aabb& aabb) const {
     if (!chunk_map_) return 0;
     constexpr float kPad = 1.0f;
     auto lock = chunk_map_->lock_keys(chunk_keys_for_box(

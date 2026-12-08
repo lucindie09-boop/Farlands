@@ -14,16 +14,21 @@
 
 namespace VoxelEngine {
 
-using namespace godot;
-
 namespace {
 
+// farlands::Mat3 keeps its BASES as the columns x, y and z, where the engine's
+// Basis needed `get_column(i)`. The separating axis test walks all three, so this
+// is the one place that indexing happens.
+inline farlands::Vec3 column(const farlands::Mat3& basis, int index) {
+    return index == 0 ? basis.x : (index == 1 ? basis.y : basis.z);
+}
+
 // How far a turned box reaches along each world axis.
-Vector3 turned_reach(const Basis& basis, const Vector3& half) {
-    const Vector3 r0 = basis[0];
-    const Vector3 r1 = basis[1];
-    const Vector3 r2 = basis[2];
-    return Vector3(
+farlands::Vec3 turned_reach(const farlands::Mat3& basis, const farlands::Vec3& half) {
+    const farlands::Vec3 r0 = basis.x;
+    const farlands::Vec3 r1 = basis.y;
+    const farlands::Vec3 r2 = basis.z;
+    return farlands::Vec3(
         std::abs(r0.x) * half.x + std::abs(r0.y) * half.y + std::abs(r0.z) * half.z,
         std::abs(r1.x) * half.x + std::abs(r1.y) * half.y + std::abs(r1.z) * half.z,
         std::abs(r2.x) * half.x + std::abs(r2.y) * half.y + std::abs(r2.z) * half.z);
@@ -34,27 +39,28 @@ Vector3 turned_reach(const Basis& basis, const Vector3& half) {
 // normal that pushes them apart. `a_*` is the turned box, `b_*` the cell.
 struct BoxOverlap {
     bool overlap = false;
-    Vector3 normal;
+    farlands::Vec3 normal;
     float depth = 0.0f;
 };
 
-BoxOverlap turned_vs_upright(const Vector3& a_centre, const Vector3& a_half, const Basis& a_basis,
-                             const Vector3& b_centre, const Vector3& b_half) {
+BoxOverlap turned_vs_upright(const farlands::Vec3& a_centre, const farlands::Vec3& a_half,
+                             const farlands::Mat3& a_basis, const farlands::Vec3& b_centre,
+                             const farlands::Vec3& b_half) {
     BoxOverlap out;
-    const Vector3 d = b_centre - a_centre;
-    const Basis& a = a_basis;
-    const Basis b;
+    const farlands::Vec3 d = b_centre - a_centre;
+    const farlands::Mat3& a = a_basis;
+    const farlands::Mat3 b;
     const float eps = 1e-6f;
 
-    auto overlap_on = [&](const Vector3& axis) {
+    auto overlap_on = [&](const farlands::Vec3& axis) {
         if (axis.length_squared() < eps) return true;
-        const Vector3 n = axis.normalized();
-        const float ra = std::abs(n.dot(a.get_column(0))) * a_half.x
-                       + std::abs(n.dot(a.get_column(1))) * a_half.y
-                       + std::abs(n.dot(a.get_column(2))) * a_half.z;
-        const float rb = std::abs(n.dot(b.get_column(0))) * b_half.x
-                       + std::abs(n.dot(b.get_column(1))) * b_half.y
-                       + std::abs(n.dot(b.get_column(2))) * b_half.z;
+        const farlands::Vec3 n = axis.normalized();
+        const float ra = std::abs(n.dot(column(a, 0))) * a_half.x
+                       + std::abs(n.dot(column(a, 1))) * a_half.y
+                       + std::abs(n.dot(column(a, 2))) * a_half.z;
+        const float rb = std::abs(n.dot(column(b, 0))) * b_half.x
+                       + std::abs(n.dot(column(b, 1))) * b_half.y
+                       + std::abs(n.dot(column(b, 2))) * b_half.z;
         const float overlap = ra + rb - std::abs(n.dot(d));
         if (overlap <= 0.0f) {
             out.overlap = false;
@@ -71,10 +77,10 @@ BoxOverlap turned_vs_upright(const Vector3& a_centre, const Vector3& a_half, con
 
     out.overlap = true;
     for (int i = 0; i < 3; ++i) {
-        if (!overlap_on(a.get_column(i))) return out;
-        if (!overlap_on(b.get_column(i))) return out;
+        if (!overlap_on(column(a, i))) return out;
+        if (!overlap_on(column(b, i))) return out;
         for (int j = 0; j < 3; ++j) {
-            if (!overlap_on(a.get_column(i).cross(b.get_column(j)))) return out;
+            if (!overlap_on(column(a, i).cross(column(b, j)))) return out;
         }
     }
     return out;
@@ -83,14 +89,14 @@ BoxOverlap turned_vs_upright(const Vector3& a_centre, const Vector3& a_half, con
 } // namespace
 
 CollisionResolver::TurnedContact CollisionResolver::turned_boxes_contact_fast(
-    const Vector3& centre, const std::vector<Vector3>& offsets,
-    const std::vector<Vector3>& halves, const Basis& basis) const {
+    const farlands::Vec3& centre, const std::vector<farlands::Vec3>& offsets,
+    const std::vector<farlands::Vec3>& halves, const farlands::Mat3& basis) const {
     TurnedContact best;
     if (!chunk_map_ || offsets.empty()) return best;
     const BlockRegistry& registry = BlockRegistry::get_instance();
 
     // The whole body's reach, so the cells to visit are known once.
-    Vector3 reach(0.0f, 0.0f, 0.0f);
+    farlands::Vec3 reach(0.0f, 0.0f, 0.0f);
     for (size_t i = 0; i < offsets.size(); ++i) {
         reach = reach.max(turned_reach(basis, halves[i]) + (basis.xform(offsets[i])).abs());
     }
@@ -109,10 +115,10 @@ CollisionResolver::TurnedContact CollisionResolver::turned_boxes_contact_fast(
                 const BlockType& bt = registry.get_block_fast(bid);
                 if (!bt.stops_bodies()) continue;
                 if (bt.is_full_cube()) {
-                    const Vector3 cell_centre(x + 0.5f, y + 0.5f, z + 0.5f);
-                    const Vector3 cell_half(0.5f, 0.5f, 0.5f);
+                    const farlands::Vec3 cell_centre(x + 0.5f, y + 0.5f, z + 0.5f);
+                    const farlands::Vec3 cell_half(0.5f, 0.5f, 0.5f);
                     for (size_t i = 0; i < offsets.size(); ++i) {
-                        const Vector3 box_centre = centre + basis.xform(offsets[i]);
+                        const farlands::Vec3 box_centre = centre + basis.xform(offsets[i]);
                         const BoxOverlap hit = turned_vs_upright(
                             box_centre, halves[i], basis, cell_centre, cell_half);
                         if (hit.overlap && hit.depth > best.depth) {
@@ -130,14 +136,14 @@ CollisionResolver::TurnedContact CollisionResolver::turned_boxes_contact_fast(
                                     ShapeBoxKind::Collision, collision_boxes);
                 for (uint8_t bi = 0; bi < collision_boxes.count(); ++bi) {
                     const BlockAABB& box = collision_boxes[bi];
-                    const Vector3 cell_centre(x + (box.min[0] + box.max[0]) * 0.5f,
-                                              y + (box.min[1] + box.max[1]) * 0.5f,
-                                              z + (box.min[2] + box.max[2]) * 0.5f);
-                    const Vector3 cell_half((box.max[0] - box.min[0]) * 0.5f,
-                                            (box.max[1] - box.min[1]) * 0.5f,
-                                            (box.max[2] - box.min[2]) * 0.5f);
+                    const farlands::Vec3 cell_centre(x + (box.min[0] + box.max[0]) * 0.5f,
+                                                     y + (box.min[1] + box.max[1]) * 0.5f,
+                                                     z + (box.min[2] + box.max[2]) * 0.5f);
+                    const farlands::Vec3 cell_half((box.max[0] - box.min[0]) * 0.5f,
+                                                   (box.max[1] - box.min[1]) * 0.5f,
+                                                   (box.max[2] - box.min[2]) * 0.5f);
                     for (size_t i = 0; i < offsets.size(); ++i) {
-                        const Vector3 box_centre = centre + basis.xform(offsets[i]);
+                        const farlands::Vec3 box_centre = centre + basis.xform(offsets[i]);
                         const BoxOverlap hit = turned_vs_upright(
                             box_centre, halves[i], basis, cell_centre, cell_half);
                         if (hit.overlap && hit.depth > best.depth) {
@@ -154,10 +160,10 @@ CollisionResolver::TurnedContact CollisionResolver::turned_boxes_contact_fast(
 }
 
 CollisionResolver::TurnedContact CollisionResolver::turned_boxes_contact(
-    const Vector3& centre, const std::vector<Vector3>& offsets,
-    const std::vector<Vector3>& halves, const Basis& basis) const {
+    const farlands::Vec3& centre, const std::vector<farlands::Vec3>& offsets,
+    const std::vector<farlands::Vec3>& halves, const farlands::Mat3& basis) const {
     constexpr float kPad = 1.0f;
-    Vector3 reach(0.0f, 0.0f, 0.0f);
+    farlands::Vec3 reach(0.0f, 0.0f, 0.0f);
     for (size_t i = 0; i < offsets.size(); ++i) {
         reach = reach.max(turned_reach(basis, halves[i]) + (basis.xform(offsets[i])).abs());
     }

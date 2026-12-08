@@ -4,6 +4,7 @@
 
 #include "engine/collision_resolver.hpp"
 #include "engine/player_damage.hpp"
+#include "godot_bindings/convert.hpp"
 
 using namespace godot;
 using namespace VoxelEngine;
@@ -53,7 +54,7 @@ void MobBody::_bind_methods() {
 }
 
 void MobBody::reset(const Vector3& position) {
-    sim_.reset(position);
+    sim_.reset(convert::to_farlands(position));
 }
 
 void MobBody::step(double delta, const Vector3& wish, bool jump, bool sprint, bool sneak,
@@ -62,7 +63,7 @@ void MobBody::step(double delta, const Vector3& wish, bool jump, bool sprint, bo
     PlayerInput input;
     // The sim wants a flat, normalized wish direction: it is the same field the player
     // node fills from the movement keys, with a route's heading in place of keys.
-    input.wish_direction = Vector3(wish.x, 0.0f, wish.z);
+    input.wish_direction = farlands::Vec3{wish.x, 0.0f, wish.z};
     if (input.wish_direction.length_squared() > 1.0f) {
         input.wish_direction = input.wish_direction.normalized();
     }
@@ -83,15 +84,15 @@ void MobBody::step(double delta, const Vector3& wish, bool jump, bool sprint, bo
 }
 
 Vector3 MobBody::get_position() const {
-    return sim_.get_render_position(sim_.get_accumulator_fraction());
+    return convert::to_godot(sim_.get_render_position(sim_.get_accumulator_fraction()));
 }
 
 Vector3 MobBody::get_tick_position() const {
-    return sim_.get_position();
+    return convert::to_godot(sim_.get_position());
 }
 
 Vector3 MobBody::get_velocity() const {
-    return sim_.get_velocity();
+    return convert::to_godot(sim_.get_velocity());
 }
 
 bool MobBody::is_on_ground() const {
@@ -140,11 +141,12 @@ int64_t MobBody::get_tick_count() const {
 }
 
 bool MobBody::shove(const Vector3& attacker_position, const Vector3& extra_velocity) {
-    return sim_.shove(attacker_position, extra_velocity);
+    return sim_.shove(convert::to_farlands(attacker_position),
+                      convert::to_farlands(extra_velocity));
 }
 
 void MobBody::push(const Vector3& velocity) {
-    sim_.push(velocity);
+    sim_.push(convert::to_farlands(velocity));
 }
 
 float MobBody::consume_damage() {

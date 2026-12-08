@@ -12,7 +12,6 @@
 #include <cstring>
 
 using namespace VoxelEngine;
-using namespace godot;
 using namespace player_controller_test;
 
 namespace {
@@ -39,9 +38,9 @@ bool clears_gap(float mult, float lead) {
     fill_gap_world(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, static_cast<float>(kHopLaunchTop), 0.5f));
+    pc.reset(farlands::Vec3(0.5f, static_cast<float>(kHopLaunchTop), 0.5f));
     PlayerInput in;
-    in.wish_direction = Vector3(1.0f, 0.0f, 0.0f);
+    in.wish_direction = farlands::Vec3{1.0f, 0.0f, 0.0f};
     bool jumped = false;
     for (int i = 0; i < 40; ++i) {
         in.jump_pressed = false;
@@ -85,9 +84,9 @@ TEST_CASE("Player step-up disabled while airborne or jumping") {
 
     // Test 1: Airborne player should not step up
     PlayerSim pc_airborne;
-    pc_airborne.reset(Vector3(0.5f, 2.0f, 0.5f));  // Start in air above the block
+    pc_airborne.reset(farlands::Vec3{0.5f, 2.0f, 0.5f});  // Start in air above the block
     PlayerInput move_toward;
-    move_toward.wish_direction = Vector3(0.0f, 0.0f, -0.5f);  // Move toward block
+    move_toward.wish_direction = farlands::Vec3{0.0f, 0.0f, -0.5f};  // Move toward block
 
     // Simulate falling into the block — should NOT step up
     for (int i = 0; i < 10; ++i) {
@@ -109,7 +108,7 @@ TEST_CASE("Player step-up disabled while airborne or jumping") {
     CollisionResolver cr2(&cm2);
 
     PlayerSim pc_jump;
-    pc_jump.reset(Vector3(0.5f, 1.0f, 0.5f));  // On floor at y=0
+    pc_jump.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});  // On floor at y=0
 
     // Settle
     PlayerInput idle;
@@ -121,7 +120,7 @@ TEST_CASE("Player step-up disabled while airborne or jumping") {
     // Jump while moving toward a step — should NOT step up on the jump tick
     // because velocity_.y > 0 after jump impulse
     PlayerInput jump_and_move;
-    jump_and_move.wish_direction = Vector3(0.5f, 0.0f, 0.0f);  // Move toward step at x=1
+    jump_and_move.wish_direction = farlands::Vec3{0.5f, 0.0f, 0.0f};  // Move toward step at x=1
     jump_and_move.jump_pressed = true;
 
     pc_jump.accumulate_and_tick(1.0 / 20.0, jump_and_move, cr2, 0.6f);
@@ -138,7 +137,7 @@ TEST_CASE("Fall damage: vanilla jump lands safely") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
 
     // Settle on floor
     PlayerInput idle;
@@ -168,7 +167,7 @@ TEST_CASE("Fall damage: 7.5-block drop deals 4 half-hearts") {
     // assertion away from a damage boundary where fp noise could flip the
     // floor() (e.g. an exact 5-block fall accumulating as 4.9999996).
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 8.5f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 8.5f, 0.5f});
 
     PlayerInput idle;
     for (int i = 0; i < 60 && !pc.is_on_floor(); ++i) {
@@ -193,7 +192,7 @@ TEST_CASE("Fall damage: the threshold and the price are the body's own") {
     PlayerSim pc;
     pc.set_safe_fall_distance(5.0f);
     pc.set_fall_damage_multiplier(0.5f);
-    pc.reset(Vector3(0.5f, 8.5f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 8.5f, 0.5f});
 
     PlayerInput idle;
     for (int i = 0; i < 60 && !pc.is_on_floor(); ++i) {
@@ -206,7 +205,7 @@ TEST_CASE("Fall damage: the threshold and the price are the body's own") {
     // three-block line would have charged it four.
     PlayerSim hardy;
     hardy.set_safe_fall_distance(8.0f);
-    hardy.reset(Vector3(0.5f, 8.5f, 0.5f));
+    hardy.reset(farlands::Vec3{0.5f, 8.5f, 0.5f});
     for (int i = 0; i < 60 && !hardy.is_on_floor(); ++i) {
         hardy.accumulate_and_tick(1.0 / 20.0, idle, cr);
     }
@@ -220,8 +219,8 @@ TEST_CASE("Fall damage: teleport reset clears pending damage") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 8.5f, 0.5f));
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));  // mid-fall teleport
+    pc.reset(farlands::Vec3{0.5f, 8.5f, 0.5f});
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});  // mid-fall teleport
 
     PlayerInput idle;
     for (int i = 0; i < 10; ++i) {

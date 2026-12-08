@@ -6,6 +6,10 @@
 #include <godot_cpp/variant/vector3.hpp>
 
 #include "engine/player_controller.hpp"
+// The sim's positions are `farlands::Vec3` since `src/engine` was converted; the
+// methods below are bound to GDScript and keep their godot:: types, so each one
+// converts once at the return.
+#include "godot_bindings/convert.hpp"
 
 namespace VoxelEngine {
 class CollisionResolver;
@@ -71,7 +75,9 @@ public:
     // does the eye's place below the top of the head.
     void set_body_height(float blocks) { sim_.set_body_height(blocks); }
     [[nodiscard]] float get_body_height() const { return sim_.get_body_height(); }
-    [[nodiscard]] godot::Vector3 body_size() const { return sim_.body_size(); }
+    [[nodiscard]] godot::Vector3 body_size() const {
+        return VoxelEngine::convert::to_godot(sim_.body_size());
+    }
     void set_safe_fall_distance(float blocks) { sim_.set_safe_fall_distance(blocks); }
     [[nodiscard]] float get_safe_fall_distance() const { return sim_.get_safe_fall_distance(); }
     void set_fall_damage_multiplier(float multiplier) {

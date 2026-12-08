@@ -198,6 +198,18 @@ void VoxelEngineController::reset_runtime_state(bool restart_thread_pool) {
     }
 }
 
+// The two wrappers the header declares: the engine's types convert here, once, and
+// the resolver underneath them is engine-free.
+bool VoxelEngineController::is_aabb_solid(const godot::AABB& aabb) {
+    return collision_resolver.is_aabb_solid(convert::to_farlands(aabb));
+}
+
+CollisionResolver::CollisionResult VoxelEngineController::resolve_voxel_collision(
+    const godot::Vector3& position, const godot::Vector3& motion, const godot::Vector3& size) {
+    return collision_resolver.resolve(convert::to_farlands(position),
+                                      convert::to_farlands(motion), convert::to_farlands(size));
+}
+
 void VoxelEngineController::update(double delta, bool is_editor, const godot::Vector3& player_pos) {
     if (!auto_update) return;
     if (is_editor && !editor_enabled) return;

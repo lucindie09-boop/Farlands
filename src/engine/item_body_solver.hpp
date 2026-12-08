@@ -57,9 +57,9 @@ private:
     const CollisionResolver* resolver_ = nullptr;
     ItemPairSolver pairs_;
 
-    // The engine-typed staging the collision resolver is asked through, defined
-    // in the .cpp so this header names no godot type: the state stays core and
-    // only the one call that crosses back into the engine materialises it.
+    // The staging the collision resolver is asked through (one body's points and
+    // boxes, in the core's types), defined in the .cpp so this header carries no
+    // definition of it and a pile allocates nothing a body at a time.
     struct EngineScratch;
     std::unique_ptr<EngineScratch> scratch_;
 

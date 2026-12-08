@@ -1,10 +1,6 @@
 #include "engine/item_body_solver.hpp"
 
 #include "engine/collision_resolver.hpp"
-#include "godot_bindings/convert.hpp"
-
-#include <godot_cpp/variant/quaternion.hpp>
-#include <godot_cpp/variant/vector3.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -14,27 +10,23 @@
 // the comments that explain WHY each step is what it is are on that history and
 // in item_body_solver.hpp. What is here is the order and the numbers.
 //
-// The vectors are the core's (core/base_types.hpp): a body's state is read into
-// farlands:: types once per body per substep and written back once, so the
-// contact solve is core arithmetic. Two things stay on the engine's types, and
-// both are boundaries rather than conveniences:
-//   * the rotation, because base_types' Quat carries a rotation and its inverse
-//     but no product, so composing two of them is not expressible yet (that
-//     header is frozen for this wave);
-//   * the collision resolver's contacts, whose types live in
-//     engine/collision_resolver.hpp (another package owns that header).
+// Everything here is the core's arithmetic (core/base_types.hpp): a body's state
+// is read into farlands:: types once per body per substep and written back once,
+// and the collision resolver answers in the same types. The one operation the
+// core's Quat does not carry yet is a product, so `turn * current` is written out
+// in `quat_product` below -- same Hamilton product, same normalisation, in this
+// file rather than in base_types.hpp, which is frozen for this wave.
 
 namespace VoxelEngine {
 
-// The engine-typed staging the world half is asked through: the collision
-// resolver takes godot::Vector3 and a godot::Basis, so the arrays it is handed
-// are materialised here -- and reused across bodies and substeps, so a pile
-// still allocates nothing a body at a time. Defined in this .cpp so the header
-// names no engine type.
+// The staging the world half is asked through: the points and boxes of one body,
+// gathered per body and reused across bodies and substeps, so a pile still
+// allocates nothing a body at a time. Defined in this .cpp so the header carries
+// no definition of it.
 struct ItemBodySolver::EngineScratch {
-    std::vector<godot::Vector3> points;
-    std::vector<godot::Vector3> box_offsets;
-    std::vector<godot::Vector3> box_halves;
+    std::vector<farlands::Vec3> points;
+    std::vector<farlands::Vec3> box_offsets;
+    std::vector<farlands::Vec3> box_halves;
 };
 
 ItemBodySolver::ItemBodySolver(const CollisionResolver* resolver)
@@ -43,6 +35,25 @@ ItemBodySolver::ItemBodySolver(const CollisionResolver* resolver)
 ItemBodySolver::~ItemBodySolver() = default;
 
 namespace {
+
+// The quaternion product the core's Quat does not have yet: `a * b`, the same
+// Hamilton product the engine's quaternion multiplication applies, with (x, y, z)
+// the axis times sin(half) and w cos(half). Written here rather than in
+// base_types.hpp, which is frozen for this wave.
+[[nodiscard]] inline farlands::Quat quat_product(const farlands::Quat& a, const farlands::Quat& b) {
+    return farlands::Quat{
+        a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+        a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+        a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+        a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z};
+}
+
+// Normalise: divide all four by the length, and leave a zero quaternion alone
+// rather than divide by zero -- the same rule the engine's normalise applied.
+[[nodiscard]] inline farlands::Quat quat_normalized(const farlands::Quat& q) {
+    const float len = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    return len > 0.0f ? farlands::Quat{q.x / len, q.y / len, q.z / len, q.w / len} : q;
+}
 
 // The item physics, in blocks and seconds, exactly as the script had it. These
 // are the GRAVITY / *_DAMPING / BOUNCE / FRICTION / REST_* constants: they live
@@ -133,25 +144,22 @@ void ItemBodySolver::step_body(const ItemShapeTable& shapes, ItemBodies& bodies,
     // body turns into the world every substep with nothing solving it, which is
     // what a block resting on its edge clips through the floor with.
     //
-    // The turn itself stays on the engine's quaternion: the core's Quat has no
-    // product, so `turn * current` is not expressible in core types yet. Both
-    // sides of that one line are converted, so nothing else here sees them.
+    // The turn is the axis-angle rotation the spin asks for, composed on the
+    // left of the body's own rotation -- the same order the engine's quaternion
+    // product applied -- and renormalised, because a float product drifts off the
+    // unit sphere and `item_basis_of` turns a drifting one into a stretched basis.
     if (spin.length_squared() > 0.000001f) {
-        const godot::Vector3 spin_gd = convert::to_godot(spin);
-        const godot::Quaternion turn(spin_gd.normalized(), spin_gd.length() * delta);
-        const godot::Quaternion current(bodies.rotations[index].x, bodies.rotations[index].y,
-                                        bodies.rotations[index].z, bodies.rotations[index].w);
-        bodies.rotations[index] = item_rotation_of(convert::to_farlands((turn * current).normalized()));
+        const farlands::Quat turn = farlands::Quat::from_axis_angle(spin, spin.length() * delta);
+        const farlands::Vec4& stored = bodies.rotations[index];
+        const farlands::Quat current{stored.x, stored.y, stored.z, stored.w};
+        bodies.rotations[index] = item_rotation_of(quat_normalized(quat_product(turn, current)));
     }
     bodies.velocities[index] = velocity;
     bodies.spins[index] = spin;
     farlands::Vec3 position = bodies.positions[index] + velocity * delta;
     bodies.positions[index] = position;
 
-    // The basis is the core's; the resolver is the one call left in this file that
-    // is still the engine's, so the engine's copy of it is made here and nowhere else.
     const farlands::Mat3 basis = item_basis_of(bodies.rotations[index]);
-    const godot::Basis basis_gd = convert::to_godot(basis);
     const farlands::Mat3 transposed = basis.transposed();
     const farlands::Vec3 inertia = bodies.inertia[index];
     const int32_t shape = bodies.shapes[index];
@@ -162,8 +170,7 @@ void ItemBodySolver::step_body(const ItemShapeTable& shapes, ItemBodies& bodies,
     EngineScratch& scratch = *scratch_;
     scratch.points.clear();
     for (int32_t p = 0; p < shapes.point_count[shape]; ++p) {
-        scratch.points.push_back(convert::to_godot(
-            position + basis.xform(shapes.points[shapes.point_start[shape] + p])));
+        scratch.points.push_back(position + basis.xform(shapes.points[shapes.point_start[shape] + p]));
     }
     const std::vector<CollisionResolver::PointContact> contacts =
         resolver_->contacts_for_points(scratch.points.data(), scratch.points.size(),
@@ -176,13 +183,12 @@ void ItemBodySolver::step_body(const ItemShapeTable& shapes, ItemBodies& bodies,
     scratch.box_halves.clear();
     for (int32_t b = 0; b < shapes.box_count[shape]; ++b) {
         const int32_t box = shapes.box_start[shape] + b;
-        scratch.box_offsets.push_back(convert::to_godot(shapes.box_offsets[box]));
-        scratch.box_halves.push_back(convert::to_godot(shapes.box_halves[box]));
+        scratch.box_offsets.push_back(shapes.box_offsets[box]);
+        scratch.box_halves.push_back(shapes.box_halves[box]);
     }
     const CollisionResolver::TurnedContact guard = resolver_->turned_boxes_contact(
-        convert::to_godot(bodies.positions[index]), scratch.box_offsets, scratch.box_halves,
-        basis_gd);
-    const farlands::Vec3 guard_normal = convert::to_farlands(guard.normal);
+        bodies.positions[index], scratch.box_offsets, scratch.box_halves, basis);
+    const farlands::Vec3 guard_normal = guard.normal;
 
     // The points answer MOTION and nothing else, several times over, so the ones
     // that touch agree on one motion instead of fighting. The penetration is not
@@ -203,8 +209,8 @@ void ItemBodySolver::step_body(const ItemShapeTable& shapes, ItemBodies& bodies,
         for (size_t pass = 0; pass < contacts.size(); ++pass) {
             const size_t ci = reverse ? contacts.size() - 1 - pass : pass;
             const CollisionResolver::PointContact& contact = contacts[ci];
-            const farlands::Vec3 point = convert::to_farlands(contact.point);
-            const farlands::Vec3 normal = convert::to_farlands(contact.normal);
+            const farlands::Vec3 point = contact.point;
+            const farlands::Vec3 normal = contact.normal;
             // A contact is only useful while it pushes the way the whole body has
             // to go: a point sunk past the middle of a thin cell reports the face
             // it is NEAREST, which can be the one it came in through, and an

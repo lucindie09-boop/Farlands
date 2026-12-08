@@ -150,10 +150,11 @@ private:
 // reads they block (one per completed chunk, one per drained fluid wake), so this
 // is not a measurable addition to a section that costs microseconds anyway.
 //
-// What is NOT covered: the single-shard writes (insert/erase/find_and_erase*)
-// take their unique_lock through shard_lock_detail::lock_excl_timed, which times
-// the wait and not the hold -- see the note there; they run millions of times a
-// session and their sections are a map insert.
+// The single-shard writes (insert/erase/find_and_erase*) take their unique_lock
+// through shard_lock_detail::lock_excl_timed, which times the wait and not the
+// hold, so they report their hold through ScopedHold below: two clock reads and
+// one record per write, which is tens of nanoseconds against a map insert and is
+// what makes this tally complete rather than skewed towards the rare bands.
 namespace shard_hold {
 struct Tally {
     std::atomic<uint64_t> count{0};
@@ -173,6 +174,42 @@ inline void record(uint8_t kind, uint64_t hold_ns) {
     uint64_t m = t.max_ns.load(std::memory_order_relaxed);
     while (hold_ns > m && !t.max_ns.compare_exchange_weak(m, hold_ns, std::memory_order_relaxed)) {}
 }
+
+// A hold for one single-shard write. Construct it BEFORE the lock and call
+// start() once the lock is actually held, not before: locals die in reverse, so
+// this records after the lock is released, and starting late keeps the time spent
+// queueing out of it -- that time is the wait tally's, and counting it twice would
+// report a section as long as the stall it caused.
+//
+// Scoped and not a pair of calls, for the same reason shard_writer::Mark is: the
+// writes in chunk_map_inline.hpp return early on a miss, and a bare record at the
+// bottom of each would miss exactly those paths.
+class [[nodiscard]] ScopedHold {
+public:
+    explicit ScopedHold(uint8_t kind) noexcept : kind_(kind) {}
+    ~ScopedHold() { stop(); }
+    // Call with the lock held. Called twice, the first window is recorded and the
+    // second starts fresh rather than being folded into it.
+    void start() noexcept {
+        stop();
+        began_ = std::chrono::steady_clock::now();
+        begun_ = true;
+    }
+    void stop() noexcept {
+        if (!begun_) return;
+        begun_ = false;
+        const uint64_t ns = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now() - began_).count());
+        record(kind_, ns);
+    }
+    ScopedHold(const ScopedHold&) = delete;
+    ScopedHold& operator=(const ScopedHold&) = delete;
+
+private:
+    uint8_t kind_;
+    bool begun_ = false;
+    std::chrono::steady_clock::time_point began_{};
+};
 
 // out is 3 * kKindCount, as (count, total_ns, max_ns) triples in kind order.
 // Drains, so each caller measures its own interval, matching ShardLockStats.

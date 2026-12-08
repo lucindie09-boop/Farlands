@@ -1,0 +1,34 @@
+#ifndef FARLANDS_VK_CAPTURE_HPP
+#define FARLANDS_VK_CAPTURE_HPP
+
+// -----------------------------------------------------------------------------
+// `--shot`: the frame V1 just presented, written to a file.
+//
+// Culling, the far field's edge and the horizon water have all been argued about
+// from counters, because nobody can see V1's window. This is the missing piece: one
+// presented swapchain image copied back and written as a 32-bit BMP, which every
+// image viewer, `cmp` and a pixel diff can read without a dependency.
+//
+// BMP rather than PNG on purpose: the format needs no compressor, and the tool
+// links nothing it does not already have. The cost is a file 3x the frame's size,
+// which for a 1152x648 capture is 3 MB.
+// -----------------------------------------------------------------------------
+
+namespace vk1 {
+
+class Context;
+
+// Copies the image the last frame presented into `path`, bottom-up rows as BMP
+// requires, and prints one `[v1] shot: <path> <w>x<h> <format>` line so a script
+// can find what it got. Returns false and says why on stderr when the frame cannot
+// be read back or the swapchain's format has no BMP byte order.
+//
+// Call it after the frame's submit has completed (the driver calls it after
+// `Context::wait_idle()`): the image it reads is the one still sitting in the
+// swapchain, and a capture written while a frame is in flight would read whatever
+// the GPU had finished writing at the moment the copy landed.
+bool capture_last_frame(Context& context, const char* path);
+
+} // namespace vk1
+
+#endif // FARLANDS_VK_CAPTURE_HPP

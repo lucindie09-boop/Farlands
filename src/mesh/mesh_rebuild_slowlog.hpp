@@ -39,7 +39,8 @@ public:
           int32_t cx, int32_t cy, int32_t cz)
         : timer_(timer), outcomes_(outcomes), before_(outcomes), data_(data),
           neighbours_(neighbours), cx_(cx), cy_(cy), cz_(cz), serial_(next_serial()),
-          start_(std::chrono::steady_clock::now()), waits_before_(shard_wait::snapshot()) {
+          start_(std::chrono::steady_clock::now()), waits_before_(shard_wait::snapshot()),
+          tick_(rebuild_timing::frame_tick()), at_ms_(rebuild_timing::offset_ms()) {
         for (int32_t i = 0; i < kRebuildStageCount; ++i) {
             stages_[i] = timer_ != nullptr ? timer_->get_total_ms(kRebuildStages[i].id) : 0.0;
         }
@@ -59,6 +60,11 @@ private:
     std::chrono::steady_clock::time_point start_;
     double stages_[kRebuildStageCount];
     shard_wait::Snapshot waits_before_;
+    // Where in the frame's mesh phase this rebuild began: the queue pass it belongs to
+    // and how far into that pass it was called. `end_` is read on the way out so a
+    // rebuild that spans two passes is visible as `frame=N->M` rather than hidden.
+    int64_t tick_;
+    double at_ms_;
 };
 
 inline Guard::~Guard() {
@@ -98,12 +104,26 @@ inline Guard::~Guard() {
     // name — a writer that released before the reader sampled, or one that entered
     // through a path this tree does not mark.
     const shard_wait::Delta waits = shard_wait::delta(waits_before_, shard_wait::snapshot());
+    const int64_t end_tick = rebuild_timing::frame_tick();
+    const double end_ms = rebuild_timing::offset_ms();
     std::fprintf(stderr,
                  "[slow-rebuild] #%lld %.2f ms chunk %d,%d,%d path=%s neighbours=%d/6 "
                  "last_quads=%zu waits=%llu waited=%.2f wait_kind=%s",
                  static_cast<long long>(serial_), total, cx_, cy_, cz_, path, present, quads,
                  static_cast<unsigned long long>(waits.waits),
                  static_cast<double>(waits.ns) / 1'000'000.0, shard_writer::name(waits.kind));
+    // Where in the frame's mesh phase it ran. A rebuild belongs to the pass that called
+    // it; if the pass changed while it ran (a rebuild that spans the boundary, or one
+    // reached from the rebuild-all lap rather than the queue), the ticks differ and the
+    // line says so instead of pretending the start tick still describes it.
+    if (end_tick == tick_) {
+        std::fprintf(stderr, " frame=%lld at=+%.2fms end=+%.2fms",
+                     static_cast<long long>(tick_), at_ms_, end_ms);
+    } else {
+        std::fprintf(stderr, " frame=%lld->%lld at=+%.2fms end=+%.2fms",
+                     static_cast<long long>(tick_), static_cast<long long>(end_tick),
+                     at_ms_, end_ms);
+    }
     for (int32_t i = 0; i < kRebuildStageCount; ++i) {
         if (timer_ == nullptr) break;
         const double spent = timer_->get_total_ms(kRebuildStages[i].id) - stages_[i];

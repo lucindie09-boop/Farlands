@@ -86,6 +86,15 @@ public:
     VkRenderPass render_pass() const { return render_pass_; }
     VkExtent2D extent() const { return extent_; }
     VkFormat color_format() const { return color_format_; }
+    // The image the last presented frame wrote. `--shot` reads it back after the run
+    // has gone idle; nothing else needs it, and it is empty-handed before the first
+    // acquire so a caller cannot accidentally copy an uninitialised image.
+    VkImage current_swapchain_image() const {
+        return current_image_ < images_.size() ? images_[current_image_] : VK_NULL_HANDLE;
+    }
+    // The family graphics work is submitted on, for a caller that has to make its own
+    // one-shot command pool rather than borrow the frame's.
+    uint32_t graphics_queue_family() const { return graphics_family_; }
     double last_frame_ms() const { return last_frame_ms_; }
 
 private:

@@ -69,7 +69,7 @@ godot-cpp stores the basis transposed in `rows` and offers `get_column`, `get_ro
 `Basis::from_scale`. It is fixed against the real API, and `to_godot(Transform)` now builds
 `rotation * from_scale(scale)`, which is the engine's basis order.
 
-Proof: plain `scons`, `scons test`, 948 cases / 418,308 assertions, all five gates but `docscheck` (the
+Proof: plain `scons`, `scons test`, 948 cases / 418,313 assertions, all five gates but `docscheck` (the
 seven pre-existing cardguide citations from an uncommitted texture move), and `probes/run_baseline.sh`
 -- digest `5008077255956043704`, benchmark within baseline.
 
@@ -99,7 +99,7 @@ Four things worth knowing:
   collapses to "point the device at this world, show the chunk". The `drawable_rid()` bridge is left in
   the adapter, unused by the chunk path.
 
-Proof: plain `scons`, `scons test`, 948 cases / 418,308 assertions, the five gates but `docscheck` (the
+Proof: plain `scons`, `scons test`, 948 cases / 418,313 assertions, the five gates but `docscheck` (the
 same seven pre-existing cardguide citations), `scons` sizecheck clean at 800 files, and
 `probes/run_baseline.sh` -- digest `5008077255956043704`, benchmark within baseline. Not proven: anything
 about how the chunks look, and `no_live_handles()` at shutdown -- both need a run in the editor.
@@ -128,7 +128,7 @@ entry. The same commit made `CachedFarChunkMesh` take `completed.mesh_data`/`wat
 `std::move`: the completion had been duplicating every chunk's whole mesh on the frame thread for streams
 nothing read afterwards.
 
-Proof: plain `scons`, `scons test`, 980 cases / 418,308 assertions, the five gates but `docscheck` (the same
+Proof: plain `scons`, `scons test`, 980 cases / 418,313 assertions, the five gates but `docscheck` (the same
 seven pre-existing cardguide citations), 809 C++ files none above 500 lines, and `probes/run_baseline.sh`
 -- digest `5008077255956043704` as recorded then, benchmark within baseline.
 

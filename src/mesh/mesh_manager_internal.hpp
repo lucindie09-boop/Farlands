@@ -107,6 +107,41 @@ inline constexpr double kSlowRebuildStageMs = 0.05;
 // More than a run's outliers, and far short of one line per rebuild.
 inline constexpr int64_t kSlowRebuildPrintCap = 200;
 
+// Where a rebuild sat inside the frame's mesh work.
+//
+// The slow log could say what a rebuild waited for but not *when* it ran, and that was
+// the open question between the two engines: the same rebuild costs a V1 frame 23 ms and
+// the game's nothing, and one reading of that is that V1 drifts the queue pass into the
+// part of the frame where a stall is felt. Evidence only, main thread only -- the queue
+// is drained from WorldUpdater::update, and nothing in the engine reads these back.
+//
+// "Frame start" here means the start of the frame's mesh phase, not the start of the
+// frame: the mesh phase sits at a fixed offset from the present in each engine, so the
+// comparison between them stays valid, while an absolute offset from present would need a
+// hook in each engine's frame loop.
+namespace rebuild_timing {
+
+inline std::chrono::steady_clock::time_point g_frame_start{};
+inline int64_t g_frame_tick = 0;
+
+// Called once per queue pass, before the early return: a pass that spends nothing still
+// begins a frame, and the next rebuild's offset has to be measured from it.
+inline void frame_begin() {
+    g_frame_start = std::chrono::steady_clock::now();
+    ++g_frame_tick;
+}
+
+// Milliseconds from the last frame_begin(); 0 before the first pass of the run.
+[[nodiscard]] inline double offset_ms() {
+    if (g_frame_tick == 0) return 0.0;
+    return std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - g_frame_start).count();
+}
+
+[[nodiscard]] inline int64_t frame_tick() { return g_frame_tick; }
+
+} // namespace rebuild_timing
+
 // Floor division (rounds toward negative infinity).
 inline int32_t floor_div(int32_t value, int32_t divisor) {
     int32_t q = value / divisor;

@@ -103,7 +103,14 @@ void WorldUpdater::set_vegetation_enabled(bool enabled) {
 void WorldUpdater::update(bool is_editor, uint64_t epoch, uint64_t& chunks_processed_total, double delta) {
     last_frame_ms = delta * 1000.0;
     int32_t player_chunk_x = 0, player_chunk_y = 0, player_chunk_z = 0;
-    chunk_world->get_chunk_map().get_chunk_coords(player_position, player_chunk_x, player_chunk_y, player_chunk_z);
+    // The chunk map is engine-free, so the position crosses into farlands::Vec3 here
+    // and nowhere else in the updater. `player_position` stays a godot::Vector3
+    // because the node that sets it lives on the Godot side of the boundary.
+    chunk_world->get_chunk_map().get_chunk_coords(
+        farlands::Vec3(static_cast<float>(player_position.x),
+                       static_cast<float>(player_position.y),
+                       static_cast<float>(player_position.z)),
+        player_chunk_x, player_chunk_y, player_chunk_z);
 
     int32_t active_render_distance = is_editor ? editor_render_distance : render_distance;
 

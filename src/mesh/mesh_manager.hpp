@@ -15,6 +15,7 @@
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/projection.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
+#include <godot_cpp/variant/vector3.hpp>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -212,8 +213,7 @@ public:
     // Keeps that walk out of the report's 2 s refresh: while something is asking
     // for the report, each frame walks at most kRenderStatsSweepChunks chunks with
     // the cursor-resumable map walk and publishes the finished sweep, so no single
-    // frame pays for all 20k chunks. gather_render_stats() then returns the last
-    // completed sweep.
+    // frame pays for all 20k chunks. gather_render_stats() then returns the last completed sweep.
     void advance_render_stats_sweep();
 
     // Optional predicate: "would the chunk at (cx, cy, cz) be entirely solid

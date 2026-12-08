@@ -110,6 +110,9 @@ are the strings batch, before any of it was converted blind.
   [the record](docs/engineering-record.md#constraints-and-preferences-in-full).
 
 ### Godot extension rules
+- **New logic goes in an engine-free directory; the bindings stay thin.** The Godot layer is the part
+  being replaced, so a feature starts in one of the directories `scons enginefree` already holds and
+  crosses into the engine only through a thin `src/godot_bindings/` call, never as a new file there.
 - **Never declare `static` (including `static inline` members) variables of godot-cpp types**
   (`String`, `Array`, `Dictionary`, `Packed*Array`, `Image`, ...) at namespace or class scope. Their
   constructors call the gdextension interface table, a null pointer until `gdextension_init`, so

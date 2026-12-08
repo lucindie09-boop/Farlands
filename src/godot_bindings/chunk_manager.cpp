@@ -87,17 +87,13 @@ void ChunkManager::_ready() {
 void ChunkManager::_enter_tree() {
     controller->set_owner(this);
     set_process(true);
-    RenderingServer* rs = RenderingServer::get_singleton();
     Ref<World3D> world = get_world_3d();
     if (world.is_valid()) {
-        RID scenario = world->get_scenario();
         const Viewport* vp = get_viewport();  // the timing the device reports
-        render::install_device(RenderServices::ensure(scenario, vp ? vp->get_viewport_rid() : RID()).device());
-        controller->get_chunk_world().get_chunk_map().for_each([&](uint64_t key, const std::unique_ptr<ChunkRenderData>& render_data) {
-            if (render_data->instance_rid().is_valid()) {
-                rs->instance_set_scenario(render_data->instance_rid(), scenario);
-            }
-        });
+        // ensure() points the device at this world, and the device re-points the
+        // drawables it already holds: a chunk carried across a scene reload needs
+        // nothing more here.
+        render::install_device(RenderServices::ensure(world->get_scenario(), vp ? vp->get_viewport_rid() : RID()).device());
     }
 }
 

@@ -110,6 +110,14 @@ struct DrawableHandle {
 using MaterialId = uint64_t;
 inline constexpr MaterialId kInvalidMaterial = 0;
 
+// The way back in: a call site that holds the backend's own material object
+// hands it over once and passes the id it gets for every surface after. The
+// pointer is opaque here on purpose -- the Godot backend reads it as a
+// `const godot::RID*`, a future backend as whatever it registers -- and a
+// backend with no materials answers kInvalidMaterial, which is also what a null
+// key answers everywhere. Registering the same material twice returns the same
+// id, so a per-frame upload does no more than a hash lookup.
+
 // Culling box, in the drawable's or the mesh's own space. Center plus half
 // extents because that is the form the frustum test and the vertex-shader
 // compensation both work in; the adapter converts to the engine's
@@ -258,6 +266,13 @@ public:
     // callers rebind before destroying.
     virtual void destroy_mesh(MeshHandle mesh) = 0;
     virtual void destroy_drawable(DrawableHandle drawable) = 0;
+
+    // Not pure: a backend that draws with no materials (the stub) has nothing to
+    // register, and only the backend that has them can interpret the key.
+    virtual MaterialId register_material(const void* backend_material) {
+        (void)backend_material;
+        return kInvalidMaterial;
+    }
 
     // -- mesh -------------------------------------------------------------
     // Adds a surface and returns its index, so a caller with two surfaces (the

@@ -186,6 +186,54 @@ public:
         index_count_ += static_cast<uint32_t>(count);
     }
 
+    // Appends another surface's geometry, moved by (ox, oy, oz) blocks.
+    //
+    // This is the far region's merge: a merged region surface is its children's
+    // vertices at their chunk offsets and their indices re-based onto the end of
+    // the surface so far. The packed arrays did the same thing vertex by vertex
+    // in `append_packed_mesh_data`; the arithmetic is identical, the offset is a
+    // float add in the same order, so the merged bytes are the same bytes.
+    void append_stream(const ChunkSurfaceStreams& src, int32_t ox, int32_t oy, int32_t oz) {
+        if (src.empty()) return;
+        const uint32_t base = vertex_count_;
+        const uint32_t added = src.vertex_count_;
+        const size_t base_position = static_cast<size_t>(base) * render::kChunkStreamStrides[0];
+        positions_.resize(base_position + static_cast<size_t>(added) * render::kChunkStreamStrides[0]);
+        light_.resize(static_cast<size_t>(base + added) * render::kChunkStreamStrides[1]);
+        material_.resize(static_cast<size_t>(base + added) * render::kChunkStreamStrides[2]);
+        uv_.resize(static_cast<size_t>(base + added) * render::kChunkStreamStrides[3]);
+
+        const float offset[3] = {static_cast<float>(ox), static_cast<float>(oy),
+                                 static_cast<float>(oz)};
+        for (uint32_t i = 0; i < added; ++i) {
+            float xyz[3];
+            std::memcpy(xyz, src.positions_.data() + static_cast<size_t>(i) * render::kChunkStreamStrides[0],
+                        sizeof(xyz));
+            xyz[0] += offset[0];
+            xyz[1] += offset[1];
+            xyz[2] += offset[2];
+            std::memcpy(positions_.data() + base_position +
+                            static_cast<size_t>(i) * render::kChunkStreamStrides[0],
+                        xyz, sizeof(xyz));
+            std::memcpy(light_.data() + static_cast<size_t>(base + i) * render::kChunkStreamStrides[1],
+                        src.light_.data() + static_cast<size_t>(i) * render::kChunkStreamStrides[1],
+                        render::kChunkStreamStrides[1]);
+            std::memcpy(material_.data() + static_cast<size_t>(base + i) * render::kChunkStreamStrides[2],
+                        src.material_.data() + static_cast<size_t>(i) * render::kChunkStreamStrides[2],
+                        render::kChunkStreamStrides[2]);
+            std::memcpy(uv_.data() + static_cast<size_t>(base + i) * render::kChunkStreamStrides[3],
+                        src.uv_.data() + static_cast<size_t>(i) * render::kChunkStreamStrides[3],
+                        render::kChunkStreamStrides[3]);
+        }
+        vertex_count_ += added;
+
+        indices_.reserve(indices_.size() + src.indices_.size());
+        for (uint32_t index : src.indices_) {
+            indices_.push_back(index + base);
+        }
+        index_count_ += src.index_count_;
+    }
+
     [[nodiscard]] const uint8_t* position_bytes() const { return positions_.data(); }
     [[nodiscard]] const uint8_t* light_bytes() const { return light_.data(); }
     [[nodiscard]] const uint8_t* material_bytes() const { return material_.data(); }
@@ -228,7 +276,7 @@ static_assert(render::kChunkVertexBytes ==
               "the four chunk streams no longer add up to kChunkVertexBytes");
 
 // A whole built mesh, streamed. Empty in, empty out -- the same rule the packed
-// fill applies, so a caller cannot get a surface with vertices and no indices.
+// fill applied, so a caller cannot get a surface with vertices and no indices.
 template <typename VertexLike>
 [[nodiscard]] ChunkSurfaceStreams pack_chunk_streams(const std::vector<VertexLike>& vertices,
                                                      const std::vector<uint32_t>& indices) {

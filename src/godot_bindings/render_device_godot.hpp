@@ -86,6 +86,13 @@ public:
     // uint64 means depending on the type's layout. Registration is idempotent per
     // RID, so a call site registers its ShaderMaterial once and keeps the id.
     [[nodiscard]] render::MaterialId material_id(const godot::RID& material);
+    // The seam's opaque form of the same call: `backend_material` is a
+    // `const godot::RID*`, which is what a call site inside the mesh path has
+    // (it holds a ShaderMaterial, not a MaterialId).
+    render::MaterialId register_material(const void* backend_material) override {
+        if (backend_material == nullptr) return render::kInvalidMaterial;
+        return material_id(*static_cast<const godot::RID*>(backend_material));
+    }
 
     // -- migration bridge ---------------------------------------------------
     // Call sites that have not moved yet hold the engine's RID in structures the
@@ -96,7 +103,10 @@ public:
     [[nodiscard]] godot::RID mesh_rid(render::MeshHandle mesh) const;
     [[nodiscard]] godot::RID drawable_rid(render::DrawableHandle drawable) const;
 
-    void set_scenario(godot::RID scenario) { scenario_ = scenario; }
+    // Points the device at a world. Every drawable it already holds is re-pointed
+    // too, so no caller has to hold an RID just to move an instance to a new
+    // scenario (a scene reload carries chunks over).
+    void set_scenario(godot::RID scenario);
 
     // -- leak check --------------------------------------------------------
     // The engine side's answer to the stub's counter: a live handle that was

@@ -1,15 +1,68 @@
 #include "mesh/mesh_manager_internal.hpp"
 
+#include "mesh/mesh_streams.hpp"
+
 #include <algorithm>
+#include <cstring>
 
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/array_mesh.hpp>
 #include <godot_cpp/variant/aabb.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
 namespace VoxelEngine {
 
 using namespace godot;
+
+namespace {
+
+// Region upload is the one path still on the engine's arrays, because it is the
+// one path still on a WORKER: the render device is frame-thread only, and moving
+// this upload to the frame thread is its own measured change (R2). So the streams
+// the region build now produces are turned back into arrays here, at the worker's
+// own boundary, and nothing above this function names an engine array.
+struct EngineSurface {
+    PackedVector3Array vertices;
+    PackedByteArray custom0;  // RGBA8: light_r, light_g, light_b, sky_light
+    PackedByteArray custom1;  // RGBA8: texture_index, ao, encoded normal, emissive
+    PackedByteArray custom2;  // RG_HALF: u, v
+    PackedInt32Array indices;
+    bool empty = true;
+};
+
+EngineSurface engine_surface(const ChunkSurfaceStreams& streams) {
+    EngineSurface out;
+    if (streams.empty()) return out;
+    const size_t n = streams.vertex_count();
+    out.vertices.resize(static_cast<int64_t>(n));
+    out.custom0.resize(static_cast<int64_t>(n) * 4);
+    out.custom1.resize(static_cast<int64_t>(n) * 4);
+    out.custom2.resize(static_cast<int64_t>(n) * 4);
+    out.indices.resize(static_cast<int64_t>(streams.index_count()));
+
+    // Element by element rather than a memcpy of 12 bytes per vertex, because the
+    // packed vector array stores real_t and a double-precision build would not be
+    // the float stream that was written.
+    Vector3* vertex_out = out.vertices.ptrw();
+    const uint8_t* positions = streams.position_bytes();
+    for (size_t i = 0; i < n; ++i) {
+        float xyz[3];
+        std::memcpy(xyz, positions + i * render::kChunkStreamStrides[0], sizeof(xyz));
+        vertex_out[i] = Vector3(xyz[0], xyz[1], xyz[2]);
+    }
+    std::memcpy(out.custom0.ptrw(), streams.light_bytes(), n * 4);
+    std::memcpy(out.custom1.ptrw(), streams.material_bytes(), n * 4);
+    std::memcpy(out.custom2.ptrw(), streams.uv_bytes(), n * 4);
+    std::memcpy(out.indices.ptrw(), streams.index_data(),
+                static_cast<size_t>(streams.index_count()) * sizeof(int32_t));
+    out.empty = false;
+    return out;
+}
+
+} // namespace
 
 // ---------------------------------------------------------------------------
 // Region uploads are built on a fresh mesh and swapped in when the worker is
@@ -26,7 +79,7 @@ bool MeshManager::queue_far_region_upload(FarRegionRenderData& region, Completed
     if (rs == nullptr || thread_pool == nullptr || !region_upload_channel) {
         return false;
     }
-    if (completed.mesh_data.empty && completed.water_mesh_data.empty) {
+    if (completed.mesh_data.empty() && completed.water_mesh_data.empty()) {
         return false;
     }
 
@@ -35,8 +88,8 @@ bool MeshManager::queue_far_region_upload(FarRegionRenderData& region, Completed
         return false;
     }
     ++far_region_uploads_total;
-    far_region_upload_vertices_total += completed.mesh_data.vertices.size() +
-                                        completed.water_mesh_data.vertices.size();
+    far_region_upload_vertices_total += completed.mesh_data.vertex_count() +
+                                        completed.water_mesh_data.vertex_count();
     rs->mesh_set_custom_aabb(
         upload_mesh_rid,
         AABB(Vector3(0, 0, 0),
@@ -44,8 +97,8 @@ bool MeshManager::queue_far_region_upload(FarRegionRenderData& region, Completed
 
     const RID solid_material = material.is_valid() ? material->get_rid() : RID();
     const RID water_material_rid = water_material.is_valid() ? water_material->get_rid() : RID();
-    PackedBuiltMeshData solid = std::move(completed.mesh_data);
-    PackedBuiltMeshData water = std::move(completed.water_mesh_data);
+    ChunkSurfaceStreams solid = std::move(completed.mesh_data);
+    ChunkSurfaceStreams water = std::move(completed.water_mesh_data);
     std::vector<uint64_t> members = std::move(completed.member_chunk_keys);
     const uint64_t epoch = completed.epoch;
     const uint64_t revision = completed.revision;
@@ -79,12 +132,13 @@ bool MeshManager::queue_far_region_upload(FarRegionRenderData& region, Completed
                 fmt |= RenderingServer::ARRAY_FLAG_COMPRESS_ATTRIBUTES;
 
                 int surface_index = 0;
-                if (!solid.empty) {
-                    arrays[Mesh::ARRAY_VERTEX] = solid.vertices;
-                    arrays[Mesh::ARRAY_INDEX] = solid.indices;
-                    arrays[Mesh::ARRAY_CUSTOM0] = solid.custom0;
-                    arrays[Mesh::ARRAY_CUSTOM1] = solid.custom1;
-                    arrays[Mesh::ARRAY_CUSTOM2] = solid.custom2;
+                const EngineSurface solid_arrays = engine_surface(solid);
+                if (!solid_arrays.empty) {
+                    arrays[Mesh::ARRAY_VERTEX] = solid_arrays.vertices;
+                    arrays[Mesh::ARRAY_INDEX] = solid_arrays.indices;
+                    arrays[Mesh::ARRAY_CUSTOM0] = solid_arrays.custom0;
+                    arrays[Mesh::ARRAY_CUSTOM1] = solid_arrays.custom1;
+                    arrays[Mesh::ARRAY_CUSTOM2] = solid_arrays.custom2;
                     worker_rs->mesh_add_surface_from_arrays(
                         upload_mesh_rid, RenderingServer::PRIMITIVE_TRIANGLES, arrays, Array(), Dictionary(),
                         BitField<RenderingServer::ArrayFormat>(fmt));
@@ -93,12 +147,13 @@ bool MeshManager::queue_far_region_upload(FarRegionRenderData& region, Completed
                     }
                     ++surface_index;
                 }
-                if (!water.empty) {
-                    arrays[Mesh::ARRAY_VERTEX] = water.vertices;
-                    arrays[Mesh::ARRAY_INDEX] = water.indices;
-                    arrays[Mesh::ARRAY_CUSTOM0] = water.custom0;
-                    arrays[Mesh::ARRAY_CUSTOM1] = water.custom1;
-                    arrays[Mesh::ARRAY_CUSTOM2] = water.custom2;
+                const EngineSurface water_arrays = engine_surface(water);
+                if (!water_arrays.empty) {
+                    arrays[Mesh::ARRAY_VERTEX] = water_arrays.vertices;
+                    arrays[Mesh::ARRAY_INDEX] = water_arrays.indices;
+                    arrays[Mesh::ARRAY_CUSTOM0] = water_arrays.custom0;
+                    arrays[Mesh::ARRAY_CUSTOM1] = water_arrays.custom1;
+                    arrays[Mesh::ARRAY_CUSTOM2] = water_arrays.custom2;
                     worker_rs->mesh_add_surface_from_arrays(
                         upload_mesh_rid, RenderingServer::PRIMITIVE_TRIANGLES, arrays, Array(), Dictionary(),
                         BitField<RenderingServer::ArrayFormat>(fmt));

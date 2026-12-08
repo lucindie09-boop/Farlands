@@ -18,6 +18,7 @@
 #include "pathfinding/path_service.hpp"
 #include "render/entity_lights.hpp"
 #include "render/multimesh_instance_layout.hpp"
+#include "godot_bindings/render_device_godot.hpp"
 #include "world/block_editor.hpp"
 
 #include <godot_cpp/core/object.hpp>
@@ -59,9 +60,7 @@ using namespace VoxelEngine;
 void ChunkManager::set_chunk_scenario(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z) {
     ChunkRenderData* render_data = controller->get_chunk_world().get_chunk_render_data(chunk_x, chunk_y, chunk_z);
     if (!render_data) return;
-    if (!render_data->instance_rid().is_valid()) return;
-
-    RenderingServer* rs = RenderingServer::get_singleton();
+    if (!render_data->instance().is_valid()) return;
     Node3D* owner3d = Object::cast_to<Node3D>(this);
     Ref<World3D> world = owner3d ? owner3d->get_world_3d() : Ref<World3D>();
     if (!world.is_valid()) {
@@ -70,9 +69,11 @@ void ChunkManager::set_chunk_scenario(int32_t chunk_x, int32_t chunk_y, int32_t 
         }
         return;
     }
-    RID scenario = world->get_scenario();
-    rs->instance_set_scenario(render_data->instance_rid(), scenario);
-    rs->instance_set_visible(render_data->instance_rid(), true);
+    // The device owns scenario membership: pointing it at this world re-points it.
+    auto* device = static_cast<GodotRenderDevice*>(render::installed_device());
+    if (device == nullptr) return;
+    device->set_scenario(world->get_scenario());
+    device->set_drawable_visible(render_data->instance(), true);
 }
 
 void ChunkManager::clear_editor_chunks() {

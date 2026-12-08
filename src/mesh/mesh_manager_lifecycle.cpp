@@ -188,7 +188,7 @@ void MeshManager::accumulate_render_stats(uint64_t key, const ChunkRenderData& r
     // does so as a member of an active region — so this should be 0 too.
     if (is_chunk_within_render_distance(cx, cy, cz) &&
         !is_far_region_active_for_chunk(cx, cy, cz) &&
-        !render_data.instance_rid().is_valid() &&
+        !render_data.instance().is_valid() &&
         (render_data.uploaded_solid_vertices > 0 || render_data.uploaded_water_vertices > 0)) {
         ++stats.chunks_with_geometry_but_no_instance;
     }
@@ -233,18 +233,18 @@ void MeshManager::accumulate_render_stats(uint64_t key, const ChunkRenderData& r
         }
     }
 
-    if (render_data.mesh_rid().is_valid()) {
+    if (render_data.mesh().is_valid()) {
         ++stats.mesh_rids;
         ++stats.chunk_mesh_rids;
     }
-    if (!render_data.instance_rid().is_valid()) {
+    if (!render_data.instance().is_valid()) {
         return;
     }
     if (!is_chunk_within_render_distance(cx, cy, cz) ||
         is_far_region_active_for_chunk(cx, cy, cz)) {
         return;
     }
-    if (render_data.mesh_rid().is_valid()) {
+    if (render_data.mesh().is_valid()) {
         ++stats.visible_instances;
         ++stats.chunk_instances;
     }

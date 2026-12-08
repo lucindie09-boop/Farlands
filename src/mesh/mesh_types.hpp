@@ -5,12 +5,6 @@
 #include <array>
 #include <vector>
 #include "core/chunk_coords.hpp"
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-#include <godot_cpp/variant/packed_vector3_array.hpp>
-#include <godot_cpp/variant/packed_vector2_array.hpp>
-#include <godot_cpp/variant/packed_byte_array.hpp>
-#include <godot_cpp/variant/packed_int32_array.hpp>
-#endif
 
 namespace VoxelEngine {
 
@@ -89,16 +83,11 @@ struct MeshLightChecksums {
         columns{};
 };
 
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-struct PackedBuiltMeshData {
-    godot::PackedVector3Array vertices;
-    godot::PackedByteArray custom0;  // RGBA8_UNORM: light_r, light_g, light_b, sky_light
-    godot::PackedByteArray custom1;  // RGBA8_UNORM: R=texture_index, G=ao, B=normal_encoded, A=emissive_index
-    godot::PackedByteArray custom2;  // RG_HALF: u, v
-    godot::PackedInt32Array indices;
-    bool empty = true;
-};
-#endif
+// The built surface itself is `ChunkSurfaceStreams` (mesh/mesh_streams.hpp):
+// four byte streams and the indices, no engine type in sight. It used to be a
+// `PackedBuiltMeshData` of engine arrays here, and the adapter that filled them
+// lived beside the mesher; the render handle swap removed both, so this header
+// is engine-free and the fuzz harness that builds meshes links it as it is.
 
 } // namespace VoxelEngine
 

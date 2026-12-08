@@ -3,94 +3,17 @@
 #include "core/hash_utils.hpp"
 #include "mesh/mesh_content_hash.hpp"
 #include "mesh/mesh_streams.hpp"
-#include <godot_cpp/variant/vector3.hpp>
-#include <godot_cpp/variant/packed_vector3_array.hpp>
-#include <godot_cpp/variant/packed_byte_array.hpp>
-#include <godot_cpp/variant/packed_int32_array.hpp>
-#include <cstring>
 #include <optional>
 
 namespace VoxelEngine {
 
-using namespace godot;
-
-// The CPU half of a build is bytes now (mesh/mesh_streams.hpp, engine-free); this
-// function is the adapter that hands those bytes to the engine's arrays. It is
-// the half the render handle swap (M2) replaces, and it is kept to a resize and
-// four copies so there is nothing here to double-check against the stream.
-PackedBuiltMeshData pack_vertex_array(const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices) {
-    PackedBuiltMeshData packed;
-    if (vertices.empty() || indices.empty()) {
-        packed.empty = true;
-        return packed;
-    }
-    const ChunkSurfaceStreams streams = pack_chunk_streams(vertices, indices);
-    packed.empty = false;
-    const size_t n = streams.vertex_count();
-    packed.vertices.resize(n);
-    packed.custom0.resize(n * 4);
-    packed.custom1.resize(n * 4);
-    packed.custom2.resize(n * 4);
-    packed.indices.resize(streams.index_count());
-
-    // Element by element rather than a memcpy of 12 bytes per vertex, because
-    // PackedVector3Array stores real_t and a double-precision build would not be
-    // the float array the stream holds.
-    Vector3* v_ptr = packed.vertices.ptrw();
-    const uint8_t* positions = streams.position_bytes();
-    for (size_t i = 0; i < n; i++) {
-        float xyz[3];
-        std::memcpy(xyz, positions + i * render::kChunkStreamStrides[0], sizeof(xyz));
-        v_ptr[i] = Vector3(xyz[0], xyz[1], xyz[2]);
-    }
-    std::memcpy(packed.custom0.ptrw(), streams.light_bytes(), n * 4);
-    std::memcpy(packed.custom1.ptrw(), streams.material_bytes(), n * 4);
-    std::memcpy(packed.custom2.ptrw(), streams.uv_bytes(), n * 4);
-    std::memcpy(packed.indices.ptrw(), streams.index_data(),
-                static_cast<size_t>(streams.index_count()) * sizeof(int32_t));
-    return packed;
-}
-
-void append_packed_mesh_data(PackedBuiltMeshData& dst, const PackedBuiltMeshData& src,
-                             int32_t offset_x, int32_t offset_y, int32_t offset_z) {
-    if (src.empty) {
-        return;
-    }
-
-    const int32_t dst_vertex_offset = dst.vertices.size();
-    const int32_t src_vertex_count = src.vertices.size();
-    const int32_t src_index_count = src.indices.size();
-    const int32_t old_index_count = dst.indices.size();
-
-    dst.vertices.resize(dst_vertex_offset + src_vertex_count);
-    dst.custom0.resize(static_cast<size_t>(dst_vertex_offset + src_vertex_count) * 4);
-    dst.custom1.resize(static_cast<size_t>(dst_vertex_offset + src_vertex_count) * 4);
-    dst.custom2.resize(static_cast<size_t>(dst_vertex_offset + src_vertex_count) * 4);
-    dst.indices.resize(old_index_count + src_index_count);
-
-    const Vector3* src_vertices = src.vertices.ptr();
-    Vector3* dst_vertices = dst.vertices.ptrw();
-    for (int32_t i = 0; i < src_vertex_count; ++i) {
-        const Vector3& v = src_vertices[i];
-        dst_vertices[dst_vertex_offset + i] = Vector3(
-            v.x + static_cast<float>(offset_x),
-            v.y + static_cast<float>(offset_y),
-            v.z + static_cast<float>(offset_z));
-    }
-
-    if (src_vertex_count > 0) {
-        std::memcpy(dst.custom0.ptrw() + static_cast<size_t>(dst_vertex_offset) * 4, src.custom0.ptr(), static_cast<size_t>(src_vertex_count) * 4);
-        std::memcpy(dst.custom1.ptrw() + static_cast<size_t>(dst_vertex_offset) * 4, src.custom1.ptr(), static_cast<size_t>(src_vertex_count) * 4);
-        std::memcpy(dst.custom2.ptrw() + static_cast<size_t>(dst_vertex_offset) * 4, src.custom2.ptr(), static_cast<size_t>(src_vertex_count) * 4);
-    }
-
-    const int32_t* src_indices = src.indices.ptr();
-    int32_t* dst_indices = dst.indices.ptrw();
-    for (int32_t i = 0; i < src_index_count; ++i) {
-        dst_indices[old_index_count + i] = src_indices[i] + dst_vertex_offset;
-    }
-
-    dst.empty = false;
+// The CPU half of a build is bytes (mesh/mesh_streams.hpp, engine-free), and since
+// the render handle swap that is the only form a built mesh takes: the device is
+// handed these streams directly, and nothing copies them into engine arrays on
+// the build path any more.
+ChunkSurfaceStreams pack_vertex_array(const std::vector<Vertex>& vertices,
+                                      const std::vector<uint32_t>& indices) {
+    return pack_chunk_streams(vertices, indices);
 }
 
 
@@ -244,8 +167,8 @@ void MeshBuildTask::execute() {
             );
         }
 
-        PackedBuiltMeshData packed_mesh = pack_vertex_array(builder.get_vertices(), builder.get_indices());
-        PackedBuiltMeshData water_mesh = pack_vertex_array(builder.get_water_vertices(), builder.get_water_indices());
+        ChunkSurfaceStreams packed_mesh = pack_vertex_array(builder.get_vertices(), builder.get_indices());
+        ChunkSurfaceStreams water_mesh = pack_vertex_array(builder.get_water_vertices(), builder.get_water_indices());
 
         // Content hash for upload deduplication. Both surfaces go into it: the
         // upload adds them together, so hashing the opaque mesh alone skipped the

@@ -6,8 +6,39 @@
 // mesh_manager_far.cpp, mesh_manager_lifecycle.cpp). Not for public use.
 
 #include "mesh/mesh_manager.hpp"
+#include "mesh/mesh_streams.hpp"
+
+#include <godot_cpp/variant/aabb.hpp>
+#include <godot_cpp/variant/vector3.hpp>
 
 namespace VoxelEngine {
+
+// A cull box in the form the device speaks (center + half extents), which is the
+// one conversion every drawable-bounds call makes.
+[[nodiscard]] inline render::Bounds device_bounds(const godot::AABB& box) {
+    const godot::Vector3 center = box.position + box.size * 0.5f;
+    const godot::Vector3 half = box.size * 0.5f;
+    render::Bounds out;
+    out.center[0] = center.x;
+    out.center[1] = center.y;
+    out.center[2] = center.z;
+    out.half_extents[0] = half.x;
+    out.half_extents[1] = half.y;
+    out.half_extents[2] = half.z;
+    return out;
+}
+
+// An untransformed drawable at `origin`, column-major as the device takes it.
+inline void drawable_transform(float out[16], const godot::Vector3& origin) {
+    for (int i = 0; i < 16; ++i) out[i] = 0.0f;
+    out[0] = 1.0f;
+    out[5] = 1.0f;
+    out[10] = 1.0f;
+    out[15] = 1.0f;
+    out[12] = origin.x;
+    out[13] = origin.y;
+    out[14] = origin.z;
+}
 
 inline constexpr int32_t kGreedyDisableBlockRadius = 16;
 // A far-region surface is far larger than a chunk surface. Eight per frame
@@ -36,10 +67,9 @@ inline int32_t floor_div(int32_t value, int32_t divisor) {
     return q;
 }
 
-// Pack a built mesh into the GPU-friendly packed representation.
-PackedBuiltMeshData pack_vertex_array(const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices);
-void append_packed_mesh_data(PackedBuiltMeshData& dst, const PackedBuiltMeshData& src,
-                             int32_t offset_x, int32_t offset_y, int32_t offset_z);
+// Pack a built mesh into the device's four streams.
+ChunkSurfaceStreams pack_vertex_array(const std::vector<Vertex>& vertices,
+                                      const std::vector<uint32_t>& indices);
 
 // Worker task: builds a chunk mesh (or partial remesh) on a thread-pool worker
 // and pushes the result into the completed-mesh queue. Constructed on the main

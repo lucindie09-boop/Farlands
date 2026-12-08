@@ -123,6 +123,18 @@ render::DrawableHandle GodotRenderDevice::create_drawable() {
     return render::DrawableHandle{index, drawables_[index].generation};
 }
 
+void GodotRenderDevice::set_scenario(RID scenario) {
+    if (scenario == scenario_) return;
+    scenario_ = scenario;
+    // A drawable takes the scenario when it is created, so the ones already out
+    // are still in the old world. This is the only place that has to know it.
+    RenderingServer* rs = RenderingServer::get_singleton();
+    if (rs == nullptr) return;
+    for (const Slot& slot : drawables_) {
+        if (slot.live) rs->instance_set_scenario(slot.rid, scenario_);
+    }
+}
+
 void GodotRenderDevice::destroy_mesh(render::MeshHandle mesh) {
     const Slot* slot = find_mesh(mesh);
     if (slot == nullptr) return;  // stale generation: dropped, not freed

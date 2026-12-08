@@ -129,7 +129,7 @@ void MeshManager::sync_far_region_member(FarRegionRenderData& region, uint64_t c
     int32_t cx, cy, cz;
     ChunkMap::decode_chunk_key(chunk_key, cx, cy, cz);
     ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
-    if (!render_data || !render_data->instance_rid().is_valid()) {
+    if (!render_data || !render_data->instance().is_valid()) {
         return;
     }
     // What the region DRAWS decides, not what the chunk would like to be. A
@@ -159,7 +159,7 @@ void MeshManager::sync_visibility_extra_member(uint64_t chunk_key) {
     int32_t cx, cy, cz;
     ChunkMap::decode_chunk_key(chunk_key, cx, cy, cz);
     ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
-    if (!render_data || !render_data->instance_rid().is_valid()) return;
+    if (!render_data || !render_data->instance().is_valid()) return;
     if (is_chunk_within_render_distance(cx, cy, cz)) {
         show_chunk_instance(render_data, cx, cy, cz);
     } else {
@@ -426,8 +426,8 @@ void MeshManager::process_far_region_queue(int32_t max_rebuilds, double budget_m
             for (const BuildSource& source : sources) {
                 const int32_t offset_x = source.local_chunk_x * CHUNK_WIDTH;
                 const int32_t offset_z = source.local_chunk_z * CHUNK_DEPTH;
-                append_packed_mesh_data(completed.mesh_data, source.cache->mesh_data, offset_x, 0, offset_z);
-                append_packed_mesh_data(completed.water_mesh_data, source.cache->water_mesh_data, offset_x, 0, offset_z);
+                completed.mesh_data.append_stream(source.cache->mesh_data, offset_x, 0, offset_z);
+                completed.water_mesh_data.append_stream(source.cache->water_mesh_data, offset_x, 0, offset_z);
                 // Order-independent: the source map is unordered and the merged
                 // geometry does not depend on the append order.
                 uint64_t child = source.cache->content_hash;

@@ -1,8 +1,10 @@
 #ifndef FARLANDS_CHUNK_RENDER_DATA_HPP
 #define FARLANDS_CHUNK_RENDER_DATA_HPP
 #include "core/chunk_data.hpp"
+#include "mesh/mesh_streams.hpp"
 #include "mesh/mesh_types.hpp"
-#include <godot_cpp/variant/rid.hpp>
+#include "render/render_device.hpp"
+#include <godot_cpp/variant/vector2.hpp>
 #include <memory>
 #include <atomic>
 #include <limits>
@@ -14,8 +16,8 @@ namespace VoxelEngine {
 // Per-chunk render data (stored in the chunk map)
 // -------------------------------------------------------------------------
 struct CachedFarChunkMesh {
-    PackedBuiltMeshData mesh_data;
-    PackedBuiltMeshData water_mesh_data;
+    ChunkSurfaceStreams mesh_data;
+    ChunkSurfaceStreams water_mesh_data;
     // The chunk upload's content hash (covers both surfaces). The far-region
     // upload combines these so a region rebuild with identical child geometry
     // does not repeat the whole 8x8 GPU upload.
@@ -24,8 +26,12 @@ struct CachedFarChunkMesh {
 
 struct ChunkRenderData {
     std::unique_ptr<ChunkData> data;
-    godot::RID mesh_rid_;
-    godot::RID instance_rid_;
+    // What the GPU holds for this chunk, as the render seam's handles rather
+    // than the engine's RIDs: index + generation, freed explicitly on the frame
+    // thread. A default-constructed handle is invalid, so "nothing on the GPU"
+    // is still one check with no second flag.
+    render::MeshHandle mesh_;
+    render::DrawableHandle instance_;
     bool is_mesh_dirty = true;
     std::atomic<int> pending_mesh_builds{0};
     std::atomic<int> pending_mesh_uploads{0};
@@ -126,12 +132,12 @@ struct ChunkRenderData {
     std::shared_ptr<CachedFarChunkMesh> far_mesh_cache;
 
         // Only reader: swapping what is stored is a change to these lines.
-        [[nodiscard]] godot::RID mesh_rid() const { return mesh_rid_; }
-        void set_mesh_rid(godot::RID rid) { mesh_rid_ = rid; }
+        [[nodiscard]] render::MeshHandle mesh() const { return mesh_; }
+        void set_mesh(render::MeshHandle mesh) { mesh_ = mesh; }
 
         // Only reader: swapping what is stored is a change to these lines.
-        [[nodiscard]] godot::RID instance_rid() const { return instance_rid_; }
-        void set_instance_rid(godot::RID rid) { instance_rid_ = rid; }
+        [[nodiscard]] render::DrawableHandle instance() const { return instance_; }
+        void set_instance(render::DrawableHandle instance) { instance_ = instance; }
 };
 
 // -------------------------------------------------------------------------
@@ -144,8 +150,8 @@ struct CompletedMesh {
     uint64_t epoch = 0;
     uint64_t mesh_job_serial = 0;
     ChunkRenderData* source_chunk = nullptr;
-    PackedBuiltMeshData mesh_data;
-    PackedBuiltMeshData water_mesh_data;
+    ChunkSurfaceStreams mesh_data;
+    ChunkSurfaceStreams water_mesh_data;
     uint64_t mesh_content_hash = 0;
     float detail_level = 1.0f;
     // Quad cache + light checksums for partial remeshing of the next edit.

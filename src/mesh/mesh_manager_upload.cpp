@@ -219,8 +219,13 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
         const bool cache_for_far_region = completed.detail_level < 1.0f;
         if (cache_for_far_region) {
             auto far_cache = std::make_shared<CachedFarChunkMesh>();
-            far_cache->mesh_data = completed.mesh_data;
-            far_cache->water_mesh_data = completed.water_mesh_data;
+            // Moved, not copied: the surface above was already handed to the GPU
+            // and this is the only owner the completion still needs to hand the
+            // streams to. A copy here duplicated every chunk's whole mesh on the
+            // frame thread, which is the cost this caching exists to avoid paying
+            // a second time.
+            far_cache->mesh_data = std::move(completed.mesh_data);
+            far_cache->water_mesh_data = std::move(completed.water_mesh_data);
             far_cache->content_hash = completed.mesh_content_hash;
             render_data->far_mesh_cache = std::move(far_cache);
             mark_far_region_dirty_for_chunk(completed.chunk_x, completed.chunk_y, completed.chunk_z,
@@ -279,7 +284,7 @@ void MeshManager::process_completed_region_meshes(uint64_t epoch, int32_t max_up
                                                   const Ref<ShaderMaterial>& water_material) {
     // Finished uploads first: this is the only point at which a region mesh is
     // allowed to replace the one on screen.
-    process_completed_region_uploads(epoch, max_uploads > 0 ? max_uploads : 1);
+    process_completed_region_uploads(epoch, max_uploads > 0 ? max_uploads : 1, budget_ms);
     if (max_uploads <= 0) {
         return;
     }

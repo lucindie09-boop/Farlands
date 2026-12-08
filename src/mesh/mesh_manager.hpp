@@ -333,7 +333,11 @@ private:
                                  uint64_t region_key, std::vector<uint64_t> previous_members,
                                  const godot::Ref<godot::ShaderMaterial>& material,
                                  const godot::Ref<godot::ShaderMaterial>& water_material);
-    void process_completed_region_uploads(uint64_t epoch, int32_t max_uploads);
+    // `budget_ms` is a wall-clock ceiling on this frame's part of the work, and it
+    // is the same one the region *builds* are given (kFarRegionUploadBudgetMs):
+    // since the upload runs on the frame thread, a count alone would let a
+    // backlog of merged 8x8 surfaces land in one frame's critical path.
+    void process_completed_region_uploads(uint64_t epoch, int32_t max_uploads, double budget_ms);
     bool pop_completed_region_upload(CompletedRegionUpload& out);
     void discard_region_upload_completions();
 

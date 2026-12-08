@@ -21,10 +21,13 @@ using namespace godot;
 // filled on the frame thread has its surfaces the moment add_surface returns, so
 // the swap below happens on the same frame as the upload and nothing waits.
 //
-// The cost that moved is the four-array build plus the upload itself, and it is
-// now frame time; a far-region build is one upload per region per revision,
-// budgeted by `process_completed_region_uploads`'s count and deadline rather than
-// by a thread.
+// The cost that moved is the stream-to-surface upload itself, and it is now frame
+// time: a merged region surface is many times a chunk's, so this loop is bounded
+// the same way the chunk loop is -- by a count AND by a wall-clock deadline
+// (kFarRegionUploadBudgetMs, handed in by the caller) -- and whatever is left
+// stays queued for the next frame rather than landing in one frame's critical
+// path. The count alone was not enough once the work stopped being someone else's
+// thread.
 // ---------------------------------------------------------------------------
 
 bool MeshManager::queue_far_region_upload(FarRegionRenderData& region, CompletedRegionMesh& completed,
@@ -78,7 +81,8 @@ bool MeshManager::pop_completed_region_upload(CompletedRegionUpload& out) {
     return true;
 }
 
-void MeshManager::process_completed_region_uploads(uint64_t epoch, int32_t max_uploads) {
+void MeshManager::process_completed_region_uploads(uint64_t epoch, int32_t max_uploads,
+                                                   double budget_ms) {
     if (max_uploads <= 0) {
         return;
     }
@@ -88,8 +92,18 @@ void MeshManager::process_completed_region_uploads(uint64_t epoch, int32_t max_u
     }
     render::RenderDevice* device = render_device();
     bool published = false;
+    const auto start_time = std::chrono::high_resolution_clock::now();
 
     for (int32_t processed = 0; processed < max_uploads; ++processed) {
+        // The deadline is checked before taking the next completion, exactly as the
+        // chunk loop checks its own: the frame is allowed to overshoot by one
+        // region, never by the backlog. A completion left on the queue keeps its
+        // `pending_uploads` count, so the region is not rebuilt on top of it.
+        const double elapsed_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::high_resolution_clock::now() - start_time).count();
+        if (elapsed_ms >= budget_ms) {
+            break;
+        }
         CompletedRegionUpload done;
         if (!pop_completed_region_upload(done)) {
             break;

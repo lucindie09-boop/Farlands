@@ -2,10 +2,10 @@
 #define FARLANDS_PLAYER_CONTROLLER_HPP
 
 #include <algorithm>
-#include <godot_cpp/variant/vector3.hpp>
 #include <cstdint>
 #include <vector>
 
+#include "core/base_types.hpp"
 #include "engine/player_damage.hpp"
 
 namespace VoxelEngine {
@@ -20,7 +20,7 @@ enum class MoveState : uint8_t {
 };
 
 struct PlayerInput {
-    godot::Vector3 wish_direction;  // camera-relative, XZ-normalized
+    farlands::Vec3 wish_direction;  // camera-relative, XZ-normalized
     bool jump_pressed = false;
     bool sprint_held = false;
     bool sneak_held = false;
@@ -45,7 +45,7 @@ struct DamageEvents {
     float amount = 0.0f;
     bool hurt = false;
     bool by_attacker = false;
-    godot::Vector3 attacker_position;
+    farlands::Vec3 attacker_position;
 };
 
 class PlayerSim {
@@ -91,9 +91,10 @@ public:
     static constexpr float SPRINT_MULT = 1.3f;
     static constexpr float SNEAK_MULT = 0.3f;
 
-    // Hitboxes (non-constexpr: godot::Vector3 constructor is not constexpr in godot-cpp)
-    static const godot::Vector3 STANDING_SIZE;
-    static const godot::Vector3 SNEAKING_SIZE;
+    // Hitboxes. `static const` rather than `constexpr` because the class declares them here
+    // and defines them in the .cpp, where the reference's own values are written down once.
+    static const farlands::Vec3 STANDING_SIZE;
+    static const farlands::Vec3 SNEAKING_SIZE;
     static constexpr float STANDING_EYE = 1.62f;
     static constexpr float SNEAKING_EYE = 1.27f;
 
@@ -106,9 +107,9 @@ public:
     [[nodiscard]] float get_body_height() const {
         return body_height_ > 0.0f ? body_height_ : STANDING_SIZE.y;
     }
-    [[nodiscard]] godot::Vector3 body_size() const;
+    [[nodiscard]] farlands::Vec3 body_size() const;
 
-    void reset(const godot::Vector3& initial_pos);
+    void reset(const farlands::Vec3& initial_pos);
     void accumulate_and_tick(double frame_delta, const PlayerInput& input,
                              CollisionResolver& cr, float step_height = STEP_HEIGHT,
                              float speed_multiplier = 1.0f);
@@ -119,8 +120,8 @@ public:
     void set_tick_phase(float fraction) {
         accumulator_ = std::clamp(fraction, 0.0f, 0.999f) * TICK_DT;
     }
-    godot::Vector3 get_render_position(float partial_tick) const;
-    godot::Vector3 get_camera_position(float partial_tick) const;
+    farlands::Vec3 get_render_position(float partial_tick) const;
+    farlands::Vec3 get_camera_position(float partial_tick) const;
     // The visible hurt, sampled between sim ticks for the render rate. The clock
     // falls one per tick, so it is sampled forward to the next tick: full the
     // instant the hit lands, then falling immediately with no fixed-step lag.
@@ -140,8 +141,8 @@ public:
     // by letting go or by hitting a wall, and one tick stale while airborne.
     bool is_sprinting() const { return sprint_active_; }
     float get_eye_height() const;
-    godot::Vector3 get_velocity() const { return velocity_; }
-    godot::Vector3 get_position() const { return position_; }
+    farlands::Vec3 get_velocity() const { return velocity_; }
+    farlands::Vec3 get_position() const { return position_; }
     float get_fall_distance() const { return fall_distance_; }
     // Per-body fall numbers: how far this body may drop before a landing hurts, and what
     // that landing costs relative to the reference's one half-heart a block. A mob sets
@@ -189,13 +190,13 @@ public:
     // reference's base knockback and the same hurt window a queued hit opens, so one
     // gate paces both the shove and the caller's damage. False while the window resists
     // the hit, in which case nothing moves at all.
-    bool shove(const godot::Vector3& attacker_position,
-               const godot::Vector3& extra_velocity = godot::Vector3());
+    bool shove(const farlands::Vec3& attacker_position,
+               const farlands::Vec3& extra_velocity = farlands::Vec3());
 
     // Add velocity, the way the reference's `Entity::push` does: the ENTITY half of a body's
     // motion, which is what push-apart between two bodies applies (src/engine/entity_push.hpp).
     // Nothing here touches the hurt state or the hurt window -- being leaned on is not a blow.
-    void push(const godot::Vector3& velocity);
+    void push(const farlands::Vec3& velocity);
 
     // Sim ticks taken since reset. A caller driving the body at the frame rate (an
     // entity deciding on a route) can measure its own timers in the ticks the body
@@ -215,7 +216,7 @@ private:
     // this is unconditional. Only an attacker hit calls it, with the direction
     // away from the attacker; natural damage (a landing, a drown, a cactus, fire)
     // has no attacker to be shoved away from and does not shove at all.
-    void apply_knockback(const godot::Vector3& direction);
+    void apply_knockback(const farlands::Vec3& direction);
     // Queue this tick's environmental sources: drowning once the breath is gone
     // with the eye under a liquid, suffocation with the head inside a full solid,
     // and contact damage for a body touching a block that deals it (cactus). They
@@ -224,9 +225,9 @@ private:
     // after the move, right before the queue is resolved.
     void apply_environmental_hazards(CollisionResolver& cr);
 
-    godot::Vector3 position_;
-    godot::Vector3 prev_position_;
-    godot::Vector3 velocity_;
+    farlands::Vec3 position_;
+    farlands::Vec3 prev_position_;
+    farlands::Vec3 velocity_;
     MoveState state_ = MoveState::AIRBORNE;
     bool on_floor_ = false;
     bool in_water_ = false;
@@ -260,7 +261,7 @@ private:
     float pending_hit_amount_ = 0.0f;     // this frame's hit size for feedback, all sources
     bool pending_hurt_ = false;       // a full hit registered this frame
     bool pending_hit_by_attacker_ = false;   // ...and whether an attacker caused it
-    godot::Vector3 pending_hit_attacker_;    // ...and where that attacker was
+    farlands::Vec3 pending_hit_attacker_;    // ...and where that attacker was
 };
 
 } // namespace VoxelEngine

@@ -1,20 +1,17 @@
 #include "engine/player_controller.hpp"
 #include "engine/collision_resolver.hpp"
-#include "godot_bindings/convert.hpp"
 #include <cmath>
 #include <algorithm>
 
 namespace VoxelEngine {
 
-using namespace godot;
+const farlands::Vec3 PlayerSim::STANDING_SIZE = farlands::Vec3(0.6f, 1.8f, 0.6f);
+const farlands::Vec3 PlayerSim::SNEAKING_SIZE = farlands::Vec3(0.6f, 1.5f, 0.6f);
 
-const Vector3 PlayerSim::STANDING_SIZE = Vector3(0.6f, 1.8f, 0.6f);
-const Vector3 PlayerSim::SNEAKING_SIZE = Vector3(0.6f, 1.5f, 0.6f);
-
-void PlayerSim::reset(const Vector3& initial_pos) {
+void PlayerSim::reset(const farlands::Vec3& initial_pos) {
     position_ = initial_pos;
     prev_position_ = initial_pos;
-    velocity_ = Vector3();
+    velocity_ = farlands::Vec3();
     state_ = MoveState::AIRBORNE;
     on_floor_ = false;
     in_water_ = false;
@@ -37,7 +34,7 @@ void PlayerSim::reset(const Vector3& initial_pos) {
     pending_hit_amount_ = 0.0f;
     pending_hurt_ = false;
     pending_hit_by_attacker_ = false;
-    pending_hit_attacker_ = Vector3();
+    pending_hit_attacker_ = farlands::Vec3();
 }
 
 float PlayerSim::get_accumulator_fraction() const {
@@ -67,7 +64,7 @@ DamageEvents PlayerSim::consume_damage_events() {
     pending_hit_amount_ = 0.0f;
     pending_hurt_ = false;
     pending_hit_by_attacker_ = false;
-    pending_hit_attacker_ = Vector3();
+    pending_hit_attacker_ = farlands::Vec3();
     // The fall-specific view is a slice of the same events, so draining the
     // unified events drains it too: the node reads this one path and no
     // accumulator is left growing unwatched.
@@ -123,22 +120,21 @@ void PlayerSim::resolve_incoming_damage() {
             hurt_anim_ticks_ = kHurtAnimTime;
             pending_hurt_ = true;
             pending_hit_by_attacker_ = source.by_attacker;
-            pending_hit_attacker_ = convert::to_godot(source.attacker_position);
+            pending_hit_attacker_ = source.attacker_position;
             // A registered hit shoves the body only when it has an attacker: the
             // shove rides on a hit even when absorption ate all of it, and points
             // directly away from the attacker. Every source with no attacker -- a
             // landing, a drown, a cactus, fire -- is natural damage: it trips the
             // screen tilt but does not shove.
             if (source.by_attacker) {
-                apply_knockback(convert::to_godot(knockback_direction(
-                    convert::to_farlands(position_), source.attacker_position)));
+                apply_knockback(knockback_direction(position_, source.attacker_position));
             }
         }
     }
     incoming_damage_.clear();
 }
 
-void PlayerSim::apply_knockback(const godot::Vector3& direction) {
+void PlayerSim::apply_knockback(const farlands::Vec3& direction) {
     // Only the horizontal push is what a body's weight resists. The vertical hop is not
     // scaled: a body with full resistance still leaves the ground, it just does not travel,
     // which is where the reference draws the line too.
@@ -149,19 +145,18 @@ void PlayerSim::apply_knockback(const godot::Vector3& direction) {
     velocity_.y = std::min(velocity_.y, KNOCKBACK_SPEED);
 }
 
-void PlayerSim::push(const Vector3& velocity) {
+void PlayerSim::push(const farlands::Vec3& velocity) {
     velocity_ += velocity;
 }
 
-bool PlayerSim::shove(const Vector3& attacker_position, const Vector3& extra_velocity) {
+bool PlayerSim::shove(const farlands::Vec3& attacker_position, const farlands::Vec3& extra_velocity) {
     // The gate a queued hit passes: inside the first half of the window the hit is
     // resisted outright, so a resisted shove neither moves the body nor opens
     // anything -- the same reason hold-clicking a dummy cannot stack knockback.
     if (hurt_resist_ticks_ > kHurtResistWindow) return false;
     hurt_resist_ticks_ = kHurtResistTime;
     hurt_anim_ticks_ = kHurtAnimTime;
-    apply_knockback(convert::to_godot(knockback_direction(
-        convert::to_farlands(position_), convert::to_farlands(attacker_position))));
+    apply_knockback(knockback_direction(position_, attacker_position));
     // The sprint bonus rides after the base knockback and its vertical cap, so the
     // victim inherits the attacker's forward momentum -- the same order the combat
     // dummy applies it in.
@@ -199,9 +194,9 @@ void PlayerSim::apply_environmental_hazards(CollisionResolver& cr) {
 
     // Contact hazards (cactus): the body's own box, so a mere touch of a side
     // counts while standing on the top face does not.
-    const godot::Vector3 size = body_size();
-    const AABB body(godot::Vector3(position_.x - size.x * 0.5f, position_.y, position_.z - size.z * 0.5f),
-                    size);
+    const farlands::Vec3 size = body_size();
+    const farlands::Aabb body(
+        farlands::Vec3(position_.x - size.x * 0.5f, position_.y, position_.z - size.z * 0.5f), size);
     const int contact = cr.contact_damage_for_aabb(body);
     if (contact > 0) {
         DamageSource touch;
@@ -211,7 +206,7 @@ void PlayerSim::apply_environmental_hazards(CollisionResolver& cr) {
     }
 }
 
-Vector3 PlayerSim::get_render_position(float partial_tick) const {
+farlands::Vec3 PlayerSim::get_render_position(float partial_tick) const {
     return prev_position_.lerp(position_, partial_tick);
 }
 
@@ -226,8 +221,8 @@ float PlayerSim::get_render_hurt_anim_ticks(float partial_tick) const {
     return cur + (next - cur) * partial_tick;
 }
 
-Vector3 PlayerSim::get_camera_position(float partial_tick) const {
-    Vector3 render_pos = get_render_position(partial_tick);
+farlands::Vec3 PlayerSim::get_camera_position(float partial_tick) const {
+    farlands::Vec3 render_pos = get_render_position(partial_tick);
     render_pos.y += get_eye_height();
     return render_pos;
 }
@@ -414,7 +409,7 @@ void PlayerSim::tick(const PlayerInput& input, CollisionResolver& cr, float step
     }
 
     // --- Collision resolution ---
-    Vector3 size = body_size();
+    farlands::Vec3 size = body_size();
     // velocity_ IS the per-tick motion vector — no TICK_DT multiplication
 
     // Step-up must never engage while airborne. Gate on "grounded before this

@@ -1,10 +1,14 @@
 #ifndef FARLANDS_COLLISION_RESOLVER_HPP
 #define FARLANDS_COLLISION_RESOLVER_HPP
 
-#include <godot_cpp/variant/vector3.hpp>
-#include <godot_cpp/variant/aabb.hpp>
-#include <godot_cpp/variant/basis.hpp>
+// Engine-free: the vectors, boxes and the rotation matrix come from
+// `core/base_types.hpp`, so the resolver builds and is tested without Godot. The
+// conversion from the engine's types happens in the binding, not here.
 
+#include "core/base_types.hpp"
+
+#include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace VoxelEngine {
@@ -14,7 +18,7 @@ class ChunkMap;
 class CollisionResolver {
 public:
     struct CollisionResult {
-        godot::Vector3 position;
+        farlands::Vec3 position;
         bool collided_x = false;
         bool collided_y = false;
         bool collided_z = false;
@@ -24,18 +28,18 @@ public:
 
     explicit CollisionResolver(ChunkMap* cm) : chunk_map_(cm) {}
 
-    CollisionResult resolve(const godot::Vector3& position,
-                            const godot::Vector3& motion,
-                            const godot::Vector3& size,
+    CollisionResult resolve(const farlands::Vec3& position,
+                            const farlands::Vec3& motion,
+                            const farlands::Vec3& size,
                             float step_height = 0.0f) const;
-    bool is_aabb_solid(const godot::AABB& aabb) const;
-    bool is_aabb_solid_fast(const godot::AABB& aabb) const;
+    bool is_aabb_solid(const farlands::Aabb& aabb) const;
+    bool is_aabb_solid_fast(const farlands::Aabb& aabb) const;
 
     // A point of a TURNED body's contact with the world: where it touches, which
     // way that cell pushes it, and how deep it is.
     struct PointContact {
-        godot::Vector3 point;
-        godot::Vector3 normal;
+        farlands::Vec3 point;
+        farlands::Vec3 normal;
         float depth = 0.0f;
     };
 
@@ -43,7 +47,7 @@ public:
     // These are the points a solver takes its torque from -- the velocity of the
     // material point that touched is what makes a body turn, and a sweep's "which
     // axis hit" cannot say that.
-    std::vector<PointContact> contacts_for_points(const godot::Vector3* points, size_t count,
+    std::vector<PointContact> contacts_for_points(const farlands::Vec3* points, size_t count,
                                                   float radius) const;
 
     // How deep a turned body is inside the world, with the normal that pushes it
@@ -58,17 +62,17 @@ public:
     // origin, and the rotation is shared.
     struct TurnedContact {
         bool into = false;
-        godot::Vector3 normal;
+        farlands::Vec3 normal;
         float depth = 0.0f;
     };
-    TurnedContact turned_boxes_contact(const godot::Vector3& centre,
-                                       const std::vector<godot::Vector3>& offsets,
-                                       const std::vector<godot::Vector3>& halves,
-                                       const godot::Basis& basis) const;
-    TurnedContact turned_boxes_contact_fast(const godot::Vector3& centre,
-                                            const std::vector<godot::Vector3>& offsets,
-                                            const std::vector<godot::Vector3>& halves,
-                                            const godot::Basis& basis) const;
+    TurnedContact turned_boxes_contact(const farlands::Vec3& centre,
+                                       const std::vector<farlands::Vec3>& offsets,
+                                       const std::vector<farlands::Vec3>& halves,
+                                       const farlands::Mat3& basis) const;
+    TurnedContact turned_boxes_contact_fast(const farlands::Vec3& centre,
+                                            const std::vector<farlands::Vec3>& offsets,
+                                            const std::vector<farlands::Vec3>& halves,
+                                            const farlands::Mat3& basis) const;
 
     // True when the cell stops a body. Liquids are NOT solid (see BlockType::stops_bodies).
     bool is_solid_at(int32_t wx, int32_t wy, int32_t wz) const;
@@ -84,10 +88,10 @@ public:
     // per contact tick (block_definitions.json "contact_damage"; 0 = harmless).
     // A body only touching a cell's face does not overlap it, so standing on top
     // of a cactus is safe while pressing into its side is not.
-    int contact_damage_for_aabb(const godot::AABB& aabb) const;
+    int contact_damage_for_aabb(const farlands::Aabb& aabb) const;
 
 private:
-    int contact_damage_for_aabb_fast(const godot::AABB& aabb) const;
+    int contact_damage_for_aabb_fast(const farlands::Aabb& aabb) const;
     ChunkMap* chunk_map_;
 };
 

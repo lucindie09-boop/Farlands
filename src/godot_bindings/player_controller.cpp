@@ -183,7 +183,8 @@ void PlayerController::set_difficulty(int value) {
 }
 
 void PlayerController::push(const godot::Vector3& velocity) {
-    sim_.push(velocity);
+    // The binding's argument is the engine's vector; the sim keeps core ones.
+    sim_.push(convert::to_farlands(velocity));
 }
 
 void PlayerController::take_mob_hit(float half_hearts, const godot::Vector3& attacker_position) {
@@ -280,7 +281,7 @@ void PlayerController::_ready() {
         }
     }
 
-    sim_.reset(get_global_position());
+    sim_.reset(convert::to_farlands(get_global_position()));
     spawn_point_ = get_global_position();
     set_difficulty(difficulty_);  // seed the sim's DamageInputs with the difficulty
 
@@ -332,7 +333,7 @@ void PlayerController::toggle_fly_mode() {
 void PlayerController::set_fly_mode(bool on) {
     if (fly_mode_ == on) return;
     fly_mode_ = on;
-    sim_.reset(get_global_position());
+    sim_.reset(convert::to_farlands(get_global_position()));
     rendered_eye_height_ = 1.62f;
 }
 
@@ -460,10 +461,12 @@ bool PlayerController::is_sneaking() const { return sim_.is_sneaking(); }
 
 bool PlayerController::is_sprinting() const { return sim_.is_sprinting(); }
 
-godot::Vector3 PlayerController::get_velocity() const { return sim_.get_velocity(); }
+godot::Vector3 PlayerController::get_velocity() const {
+    return convert::to_godot(sim_.get_velocity());
+}
 
 void PlayerController::teleport_to(const Vector3& pos) {
     set_global_position(pos);
-    sim_.reset(pos);
+    sim_.reset(convert::to_farlands(pos));
     rendered_eye_height_ = 1.62f;
 }

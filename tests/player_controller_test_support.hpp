@@ -24,7 +24,6 @@
 #include <memory>
 
 using namespace VoxelEngine;
-using namespace godot;
 
 namespace player_controller_test {
 
@@ -85,7 +84,7 @@ inline void fill_pool_with_bank(ChunkMap& cm) {
 
 inline PlayerInput make_forward_input(bool sprint = false, bool sneak = false) {
     PlayerInput input;
-    input.wish_direction = Vector3(0.0f, 0.0f, -1.0f); // forward = -Z
+    input.wish_direction = farlands::Vec3{0.0f, 0.0f, -1.0f}; // forward = -Z
     input.sprint_held = sprint;
     input.sneak_held = sneak;
     input.move_forward_held = true;

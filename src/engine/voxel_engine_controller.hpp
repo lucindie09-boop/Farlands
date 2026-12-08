@@ -14,6 +14,7 @@
 #include <godot_cpp/variant/string.hpp>
 
 #include "core/chunk_types.hpp"
+#include "godot_bindings/convert.hpp"
 #include "core/inventory.hpp"
 #include "fluids/fluid_state_table.hpp"
 #include "core/crafting.hpp"
@@ -166,13 +167,12 @@ public:
     godot::Dictionary take_paste_completion();
     void tick_pending_paste(double delta);
 
-    bool is_aabb_solid(const godot::AABB& aabb) {
-        return collision_resolver.is_aabb_solid(aabb);
-    }
-
-    CollisionResolver::CollisionResult resolve_voxel_collision(const godot::Vector3& position, const godot::Vector3& motion, const godot::Vector3& size) {
-        return collision_resolver.resolve(position, motion, size);
-    }
+    // Defined in the .cpp: this header still faces the engine, so they convert at
+    // their edge while the resolver underneath is engine-free.
+    bool is_aabb_solid(const godot::AABB& aabb);
+    CollisionResolver::CollisionResult resolve_voxel_collision(const godot::Vector3& position,
+                                                               const godot::Vector3& motion,
+                                                               const godot::Vector3& size);
 
     void unload_chunk(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z);
     void clear_editor_chunks();

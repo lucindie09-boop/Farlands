@@ -11,7 +11,6 @@
 #include <cstring>
 
 using namespace VoxelEngine;
-using namespace godot;
 using namespace player_controller_test;
 
 TEST_CASE("Player gravity application order") {
@@ -20,7 +19,7 @@ TEST_CASE("Player gravity application order") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 5.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 5.0f, 0.5f});
 
     PlayerInput idle;
     // Drop from height with no input
@@ -37,7 +36,7 @@ TEST_CASE("Player accumulator correctness") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     PlayerInput idle;
 
     // Feed exactly 0.05s (one tick at 20Hz)
@@ -56,7 +55,7 @@ TEST_CASE("Player accumulator does not re-fire edge-triggered inputs") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
 
     // Settle on floor
     PlayerInput idle;
@@ -77,11 +76,11 @@ TEST_CASE("Player accumulator does not re-fire edge-triggered inputs") {
 
 TEST_CASE("Player reset teleport") {
     PlayerSim pc;
-    pc.reset(Vector3(100.0f, 200.0f, 300.0f));
+    pc.reset(farlands::Vec3{100.0f, 200.0f, 300.0f});
 
     // render_position at partial=0 should be exactly the reset position
-    // (prev_position_ == position_ after reset, no glide from default Vector3(0,0,0))
-    Vector3 render_pos = pc.get_render_position(0.0f);
+    // (prev_position_ == position_ after reset, no glide from default farlands::Vec3{0,0,0})
+    farlands::Vec3 render_pos = pc.get_render_position(0.0f);
     CHECK(render_pos.x == doctest::Approx(100.0f));
     CHECK(render_pos.y == doctest::Approx(200.0f));
     CHECK(render_pos.z == doctest::Approx(300.0f));
@@ -93,7 +92,7 @@ TEST_CASE("Player jump latches across non-tick frames at 60fps") {
     CollisionResolver cr(&cm);
 
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
 
     // Settle on floor
     PlayerInput idle;
@@ -103,7 +102,7 @@ TEST_CASE("Player jump latches across non-tick frames at 60fps") {
     CHECK(pc.is_on_floor());
 
     // Reset to a known accumulator state
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     for (int i = 0; i < 10; ++i) {
         pc.accumulate_and_tick(1.0 / 20.0, idle, cr);
     }
@@ -147,7 +146,7 @@ TEST_CASE("Tick phase deals bodies onto different physics frames") {
 
     PlayerSim bodies[3];
     for (int k = 0; k < 3; ++k) {
-        bodies[k].reset(Vector3(0.5f, 1.0f, 0.5f));
+        bodies[k].reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
         bodies[k].set_tick_phase((static_cast<float>(k) + 0.5f) / 3.0f);
     }
 
@@ -165,6 +164,6 @@ TEST_CASE("Tick phase deals bodies onto different physics frames") {
     CHECK(uneven_frames == 0);
     for (const PlayerSim& body : bodies) CHECK(body.get_tick_count() == 12000);
 
-    bodies[0].reset(Vector3(0.5f, 1.0f, 0.5f));
+    bodies[0].reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     CHECK(bodies[0].get_accumulator_fraction() == 0.0f);
 }

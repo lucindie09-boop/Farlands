@@ -10,7 +10,6 @@
 #include <cmath>
 
 using namespace VoxelEngine;
-using namespace godot;
 using namespace player_controller_test;
 
 // The hurt window lives in the sim and needs a tick, so these stand on a flat
@@ -35,7 +34,7 @@ TEST_CASE("Damage window: a queued hit lands fully and opens both windows") {
     fill_flat_floor(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     settle(pc, cr);
 
     // Nothing lands until a tick resolves the queue.
@@ -62,7 +61,7 @@ TEST_CASE("Damage window: an equal repeat inside the first half is resisted") {
     fill_flat_floor(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     settle(pc, cr);
     PlayerInput idle;
 
@@ -88,7 +87,7 @@ TEST_CASE("Damage window: a bigger repeat applies only its excess, no feedback")
     fill_flat_floor(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     settle(pc, cr);
     PlayerInput idle;
 
@@ -113,7 +112,7 @@ TEST_CASE("Damage window: once the first half passes, a hit lands fully again") 
     fill_flat_floor(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     settle(pc, cr);
     PlayerInput idle;
 
@@ -142,7 +141,7 @@ TEST_CASE("Damage window: absorption soaks the hit before health") {
     fill_flat_floor(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     settle(pc, cr);
     pc.set_absorption(3.0f);
     PlayerInput idle;
@@ -161,7 +160,7 @@ TEST_CASE("Damage window: peaceful drops the hit and opens nothing") {
     fill_flat_floor(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     settle(pc, cr);
     DamageInputs inputs;
     inputs.difficulty = 0;
@@ -184,7 +183,7 @@ TEST_CASE("Damage window: a landing enters the same queue and window") {
     CollisionResolver cr(&cm);
     PlayerSim pc;
     // Floor top sits at y=1, so starting at 8.5 is a 7.5-block drop -> 4.
-    pc.reset(Vector3(0.5f, 8.5f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 8.5f, 0.5f});
     PlayerInput idle;
     for (int i = 0; i < 60 && !pc.is_on_floor(); ++i) {
         pc.accumulate_and_tick(1.0 / 20.0, idle, cr);
@@ -204,7 +203,7 @@ TEST_CASE("Damage window: an attacker hit shoves the body away and up") {
     fill_flat_floor(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     settle(pc, cr);
     // Resting: no horizontal motion (vertical is only this tick's gravity).
     CHECK(pc.get_velocity().x == doctest::Approx(0.0f));
@@ -219,7 +218,7 @@ TEST_CASE("Damage window: an attacker hit shoves the body away and up") {
     pc.accumulate_and_tick(1.0 / 20.0, idle, cr);
 
     // Pushed away from the attacker (-z) by the full base speed, and lifted.
-    const Vector3 v = pc.get_velocity();
+    const farlands::Vec3 v = pc.get_velocity();
     CHECK(v.x == doctest::Approx(0.0f));
     CHECK(v.z == doctest::Approx(-PlayerSim::KNOCKBACK_SPEED));
     CHECK(v.y > 0.0f);
@@ -232,7 +231,7 @@ TEST_CASE("Damage window: a landing does not shove") {
     fill_flat_floor(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     settle(pc, cr);
     // Resting: no horizontal motion (vertical is only this tick's gravity).
     CHECK(pc.get_velocity().x == doctest::Approx(0.0f));
@@ -249,7 +248,7 @@ TEST_CASE("Damage window: a landing does not shove") {
     // The fall is registered (4 half-hearts) yet the body keeps only its resting
     // gravity -- no horizontal impulse and no vertical lift.
     CHECK(pc.consume_pending_fall_damage() == 4);
-    const Vector3 v = pc.get_velocity();
+    const farlands::Vec3 v = pc.get_velocity();
     CHECK(v.x == doctest::Approx(0.0f));
     CHECK(v.z == doctest::Approx(0.0f));
     CHECK(v.y <= 0.0f);
@@ -260,7 +259,7 @@ TEST_CASE("Damage window: a resisted repeat does not shove again") {
     fill_flat_floor(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     settle(pc, cr);
     PlayerInput idle;
 
@@ -276,7 +275,7 @@ TEST_CASE("Damage window: a resisted repeat does not shove again") {
     for (int i = 0; i < 6; ++i) {
         pc.accumulate_and_tick(1.0 / 20.0, idle, cr);
     }
-    const Vector3 before = pc.get_velocity();
+    const farlands::Vec3 before = pc.get_velocity();
     pc.queue_damage(hit);
     pc.accumulate_and_tick(1.0 / 20.0, idle, cr);
 
@@ -286,7 +285,7 @@ TEST_CASE("Damage window: a resisted repeat does not shove again") {
     const DamageEvents e = pc.consume_damage_events();
     CHECK(e.health_delta == doctest::Approx(0.0f));
     CHECK_FALSE(e.hurt);
-    const Vector3 after = pc.get_velocity();
+    const farlands::Vec3 after = pc.get_velocity();
     CHECK(std::abs(after.x - before.x) < PlayerSim::KNOCKBACK_SPEED);
     CHECK(std::abs(after.z - before.z) < PlayerSim::KNOCKBACK_SPEED);
 }
@@ -296,7 +295,7 @@ TEST_CASE("Damage window: a non-fall environmental hit never shoves") {
     fill_flat_floor(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     settle(pc, cr);
     PlayerInput idle;
 
@@ -309,7 +308,7 @@ TEST_CASE("Damage window: a non-fall environmental hit never shoves") {
     pc.accumulate_and_tick(1.0 / 20.0, idle, cr);
 
     CHECK(pc.consume_damage_events().health_delta == doctest::Approx(4.0f));
-    const Vector3 v = pc.get_velocity();
+    const farlands::Vec3 v = pc.get_velocity();
     CHECK(v.x == doctest::Approx(0.0f));
     CHECK(v.z == doctest::Approx(0.0f));
     CHECK(v.y <= 0.0f);  // only the resting gravity, no lift
@@ -320,7 +319,7 @@ TEST_CASE("Damage window: an absorbed hit still reports its full weight") {
     fill_flat_floor(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     settle(pc, cr);
     pc.set_absorption(4.0f);
     PlayerInput idle;
@@ -341,7 +340,7 @@ TEST_CASE("Damage window: a repeat that lands only excess reports that excess") 
     fill_flat_floor(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     settle(pc, cr);
     PlayerInput idle;
 
@@ -367,7 +366,7 @@ TEST_CASE("Damage window: the hurt view samples the clock forward, with no lag")
     fill_flat_floor(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     settle(pc, cr);
     PlayerInput idle;
 
@@ -412,14 +411,14 @@ TEST_CASE("Shove: knockback resistance takes the travel, not the hop") {
     auto shoved_from_behind = [&cr](float resistance) {
         PlayerSim pc;
         pc.set_knockback_resistance(resistance);
-        pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+        pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
         settle(pc, cr);
-        CHECK(pc.shove(Vector3(-1.5f, 1.0f, 0.5f)));
+        CHECK(pc.shove(farlands::Vec3{-1.5f, 1.0f, 0.5f}));
         return pc.get_velocity();
     };
-    const Vector3 plain = shoved_from_behind(0.0f);
-    const Vector3 half = shoved_from_behind(0.5f);
-    const Vector3 locked = shoved_from_behind(1.0f);
+    const farlands::Vec3 plain = shoved_from_behind(0.0f);
+    const farlands::Vec3 half = shoved_from_behind(0.5f);
+    const farlands::Vec3 locked = shoved_from_behind(1.0f);
 
     CHECK(plain.x > 0.3f);
     CHECK(half.x == doctest::Approx(plain.x * 0.5f));
@@ -432,15 +431,15 @@ TEST_CASE("Shove: the base knockback is gated by the same window a queued hit op
     fill_flat_floor(cm);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     settle(pc, cr);
     const uint64_t ticks = pc.get_tick_count();
     CHECK(ticks >= 4);
 
     // Shoved from behind at -x: the body is pushed away along +x and lifted, with
     // whatever velocity it had halved -- the base the combat dummy applies too.
-    CHECK(pc.shove(Vector3(-1.5f, 1.0f, 0.5f)));
-    const Vector3 shoved = pc.get_velocity();
+    CHECK(pc.shove(farlands::Vec3{-1.5f, 1.0f, 0.5f}));
+    const farlands::Vec3 shoved = pc.get_velocity();
     CHECK(shoved.x > 0.3f);
     CHECK(shoved.y > 0.3f);
     // The hit opened both windows, exactly as a queued hit does.
@@ -450,7 +449,7 @@ TEST_CASE("Shove: the base knockback is gated by the same window a queued hit op
     // Inside the first half of the window the same shove is resisted outright: it
     // says so, and nothing about the body moves -- which is one gate for the shove
     // and the caller's damage.
-    CHECK_FALSE(pc.shove(Vector3(-1.5f, 1.0f, 0.5f)));
+    CHECK_FALSE(pc.shove(farlands::Vec3{-1.5f, 1.0f, 0.5f}));
     CHECK(pc.get_velocity().x == doctest::Approx(shoved.x));
     CHECK(pc.get_velocity().y == doctest::Approx(shoved.y));
 }

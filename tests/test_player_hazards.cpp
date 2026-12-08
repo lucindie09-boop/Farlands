@@ -11,7 +11,6 @@
 #include <memory>
 
 using namespace VoxelEngine;
-using namespace godot;
 using namespace player_controller_test;
 
 // A flat stone floor across the surrounding chunks with one extra cell of `id`
@@ -54,9 +53,9 @@ TEST_CASE("contact_damage_for_aabb reports a touching cactus cell") {
     CollisionResolver cr(&cm);
 
     // A box inside the cactus cell reports its damage...
-    CHECK(cr.contact_damage_for_aabb(AABB(Vector3(1.1f, 1.1f, 0.1f), Vector3(0.2f, 0.2f, 0.2f))) == 1);
+    CHECK(cr.contact_damage_for_aabb(farlands::Aabb{farlands::Vec3{1.1f, 1.1f, 0.1f}, farlands::Vec3{0.2f, 0.2f, 0.2f}}) == 1);
     // ...and a box clear of it reports none.
-    CHECK(cr.contact_damage_for_aabb(AABB(Vector3(5.0f, 1.1f, 5.0f), Vector3(0.2f, 0.2f, 0.2f))) == 0);
+    CHECK(cr.contact_damage_for_aabb(farlands::Aabb{farlands::Vec3{5.0f, 1.1f, 5.0f}, farlands::Vec3{0.2f, 0.2f, 0.2f}}) == 0);
 }
 
 TEST_CASE("Player drowns after the breath runs out under water") {
@@ -64,7 +63,7 @@ TEST_CASE("Player drowns after the breath runs out under water") {
     fill_water_pool(cm, 4);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 2.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 2.0f, 0.5f});
     PlayerInput idle;
 
     // Submerged well short of the breath limit: no damage yet.
@@ -90,7 +89,7 @@ TEST_CASE("A body with its eye above the water does not drown") {
     fill_water_pool(cm, 1);  // only the feet cell is water; the eye is in air
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     PlayerInput idle;
 
     for (int i = 0; i < 400; ++i) {
@@ -106,7 +105,7 @@ TEST_CASE("A body overlapping a cactus takes its contact damage") {
     fill_floor_with_block(cm, BlockIDs::CACTUS, 0, 1, 0);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     PlayerInput idle;
 
     pc.accumulate_and_tick(1.0 / 20.0, idle, cr);
@@ -120,7 +119,7 @@ TEST_CASE("A body clear of a cactus takes no contact damage") {
     fill_floor_with_block(cm, BlockIDs::CACTUS, 3, 1, 0);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     PlayerInput idle;
 
     for (int i = 0; i < 5; ++i) {
@@ -135,7 +134,7 @@ TEST_CASE("A head inside a full solid block suffocates") {
     fill_floor_with_block(cm, BlockIDs::STONE, 0, 2, 0);
     CollisionResolver cr(&cm);
     PlayerSim pc;
-    pc.reset(Vector3(0.5f, 1.0f, 0.5f));
+    pc.reset(farlands::Vec3{0.5f, 1.0f, 0.5f});
     PlayerInput idle;
 
     pc.accumulate_and_tick(1.0 / 20.0, idle, cr);

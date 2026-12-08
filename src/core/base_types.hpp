@@ -59,6 +59,24 @@ struct Vec3 {
         const float len = length();
         return len > 0.0f ? Vec3{x / len, y / len, z / len} : *this;
     }
+
+    // The three member operations `src/engine` used from godot::Vector3 by name
+    // (`.lerp`, `.abs`, `.max`). Written here once rather than as local helpers in
+    // each converted file, because a lerp in two places is a lerp that will drift.
+    [[nodiscard]] Vec3 lerp(Vec3 to, float weight) const {
+        return Vec3{x + (to.x - x) * weight, y + (to.y - y) * weight, z + (to.z - z) * weight};
+    }
+    [[nodiscard]] Vec3 abs() const {
+        return Vec3{x < 0.0f ? -x : x, y < 0.0f ? -y : y, z < 0.0f ? -z : z};
+    }
+    [[nodiscard]] Vec3 max(Vec3 other) const {
+        return Vec3{x > other.x ? x : other.x, y > other.y ? y : other.y,
+                    z > other.z ? z : other.z};
+    }
+    [[nodiscard]] Vec3 min(Vec3 other) const {
+        return Vec3{x < other.x ? x : other.x, y < other.y ? y : other.y,
+                    z < other.z ? z : other.z};
+    }
 };
 
 [[nodiscard]] inline Vec3 operator+(Vec3 a, Vec3 b) { return Vec3{a.x + b.x, a.y + b.y, a.z + b.z}; }

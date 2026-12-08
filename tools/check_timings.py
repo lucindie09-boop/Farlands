@@ -63,6 +63,9 @@ EXTENSION = ROOT / "bin" / (
     if os.name == "nt"
     else "libgdextension.linux.template_release.x86_64.so"
 )
+GEXTENSION = ROOT / "voxel_engine.gdextension"
+DEBUG_ENTRY = b'windows.debug.x86_64 = "res://bin/libgdextension.windows.template_debug.x86_64.dll"'
+RELEASE_ENTRY = b'windows.debug.x86_64 = "res://bin/libgdextension.windows.template_release.x86_64.dll"'
 # Ceilings sit this far above what the run measured: the spread between two
 # consecutive launches on this desktop is already tens of milliseconds.
 CEILING_FACTOR = 1.5
@@ -153,6 +156,34 @@ def describe_extension():
     return stat.st_mtime
 
 
+def select_release_extension():
+    """Points the entry Godot actually asks for at the release library.
+
+    Godot's editor binary is a debug-enabled build, so its feature tags make
+    `windows.debug.x86_64` the entry it opens even when the project is merely being
+    run as a script -- the `windows.release` entry is never reached, which is how the
+    first baseline ended up recorded from the unoptimised build. The release library
+    loads into the same slots, so for the length of a measurement the debug key is
+    pointed at it, and `confirm_loaded_extension` proves from Godot's own --verbose
+    output that the release file is what was opened. The file is restored afterwards,
+    including after a failure: a developer's editor and the game they run from it
+    should keep loading the debug build.
+
+    Returns the original bytes to put back, or None when there was nothing to change.
+    """
+    data = GEXTENSION.read_bytes()
+    if DEBUG_ENTRY not in data:
+        return None
+    GEXTENSION.write_bytes(data.replace(DEBUG_ENTRY, RELEASE_ENTRY))
+    print("extension: the debug key points at the release library for this run")
+    return data
+
+
+def restore_extension(original):
+    if original is not None:
+        GEXTENSION.write_bytes(original)
+
+
 def confirm_loaded_extension(godot, window):
     """Asks the engine which library it opened, instead of assuming.
 
@@ -232,7 +263,11 @@ def measure(godot, runs, rd, window):
     out = run_probe(godot, "probe_fly.gd",
                     {"RD": str(rd), "FLY_SECS": str(FLY_SECS)}, 420, window)[0]
     require_rd(out, rd, "probe_fly.gd")
-    flown = re.search(r"PROBE fly summary blocks=([\d.]+) seconds=([\d.]+) bps=([\d.]+) "
+    # Elided fields are skipped rather than enumerated: the probe prints `fps=`
+    # between the flown speed and the frame count, and a parser that names every
+    # field in order breaks the day one is added -- which is how this line silently
+    # stopped matching the summary it was written against.
+    flown = re.search(r"PROBE fly summary blocks=([\d.]+) seconds=([\d.]+) bps=([\d.]+) .*?"
                       r"frames=(\d+) mean=([\d.]+)ms worst=([\d.]+)ms over16=(\d+) "
                       r"over33=(\d+) loaded=(-?\d+)", out)
     if not flown:
@@ -302,8 +337,12 @@ def main():
 
     godot = find_godot(args.godot)
     describe_extension()
-    confirm_loaded_extension(godot, args.window)
-    values = measure(godot, max(1, args.runs), args.rd, args.window)
+    original = select_release_extension()
+    try:
+        confirm_loaded_extension(godot, args.window)
+        values = measure(godot, max(1, args.runs), args.rd, args.window)
+    finally:
+        restore_extension(original)
     # Repeated with the results: the numbers belong to this library, and one line
     # at the top of a long log is easy to scroll past when the numbers are quoted.
     stat = EXTENSION.stat()

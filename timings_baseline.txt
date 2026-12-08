@@ -3,35 +3,41 @@
 # Format: metric_name max_value
 # If a timing exceeds max_value, `scons timings` fails.
 #
-# Ceilings are 1.5x the 2026-11-13 run on the RTX 5060 Ti desktop, measured with
-# an isolated APPDATA: boot engine 1032 ms, title 1200 ms, world 2174 ms, fill
-# 2.15 s, fps settle 5.0 s. The isolation is deliberate — the gate must not read
-# or write the player's save, and every run must start from the same fresh
+# Ceilings are 1.5x the 2026-12-08 run on the RTX 5060 Ti desktop, measured with an
+# isolated APPDATA: boot engine 931 ms, title 1035 ms, world 1648 ms, fill 1.91 s,
+# fps settle 4.00 s, flight 3.71 ms mean. The isolation is deliberate — the gate must
+# not read or write the player's save, and every run must start from the same fresh
 # world. It also means these are FIRST-run numbers: Godot keeps the shader and
-# pipeline caches under user://, so an isolated run pays the cold cache. The fill
-# and settle probes run at a pinned RD=32 (tools/check_timings.py --rd).
+# pipeline caches under user://, so an isolated run pays the cold cache. The fill,
+# settle and flight probes run at a pinned RD=32 (tools/check_timings.py --rd).
 #
-# Wall-clock is machine-specific and noisy (two consecutive launches on this
-# desktop differ by tens of ms, and a fresh world can be an ocean or a
-# mountain), which is why the ceilings are 1.5x rather than the C++ benchmark's
-# 4x: this is a local gate for regressions the size of the cloud-layer stall,
-# not a benchmark. Re-run `python tools/check_timings.py --write` on another
-# machine and replace the numbers there.
-boot_engine_ms 1550
-boot_title_ms 1800
-boot_world_ms 3300
-fill_settle_s 3.3
-fps_settle_s 7.5
+# Wall-clock is machine-specific and noisy (two consecutive launches on this desktop
+# differ by tens of ms, and a fresh world can be an ocean or a mountain), which is why
+# the ceilings are 1.5x rather than the C++ benchmark's 4x: this is a local gate for
+# regressions the size of the cloud-layer stall, not a benchmark. Re-run
+# `python tools/check_timings.py --write` on another machine and replace the numbers
+# there.
+boot_engine_ms 1400
+boot_title_ms 1550
+boot_world_ms 2470
+fill_settle_s 2.9
+fps_settle_s 6.0
+fly_mean_ms 5.6
 
-# 2026-12-08: the numbers above are being re-taken for the V1 comparison, which
-# needs a fair bar rather than a convenient one. The re-taken run differs in
-# three ways, so it replaces every ceiling above from its own `--write`:
-#   - the template_release extension (`scons target=template_release`), not debug;
-#   - a 1152x648 window on every probe launch (`--resolution`, tools/check_timings.py);
-#   - `fps_settle_s` uses probe_fps_settle.gd's measured steady state rather than
-#     the unreachable 1.15 ms/870 fps threshold, and requires the stream to have
-#     drained as well as the frame time to be flat.
-# probe_fly.gd adds `fly_mean_ms` (the mean frame during a 20 s flight at 32
-# blocks/s; the frames over 16.7 ms and 33.3 ms are printed beside it). It is not
-# listed above yet, so `check_timings.py` reports it as SKIP rather than failing:
-# a ceiling may only come from a measurement.
+# Why this run is a fair bar and not the convenient one it replaced (the 2026-11-13
+# numbers stay in this file's history):
+#   - the extension is the release build. Godot's editor binary asks for the debug
+#     entry even when it is only running a script, so tools/check_timings.py points
+#     that key at bin/libgdextension.windows.template_release.x86_64.dll for the
+#     length of a measurement and restores the file afterwards, and it fails if
+#     Godot's --verbose output names the debug library. Without both halves a run
+#     silently records the unoptimised build, which is what the first baseline did.
+#   - every probe renders at 1152x648 (`--resolution`), the pixel count V1 renders;
+#     docs/godot-baseline.md has both sides' numbers side by side.
+#   - fps_settle_s comes from the measured steady state (3.1 ms mean, 4-5 ms worst,
+#     settled at 4.0 s) instead of an unreachable 1.15 ms / 870 fps threshold, and it
+#     also requires the stream to have drained: a tail that never drains still fails,
+#     however fast its frames are.
+#   - fly_mean_ms is new: the mean frame during probe_fly.gd's 20 s flight along +X at
+#     32 blocks/s, rd 32. Measured 3.71 ms; 1.0% of frames over 16.7 ms, none over
+#     33.3 ms and a 28.5 ms worst are printed beside it and quoted in the doc.

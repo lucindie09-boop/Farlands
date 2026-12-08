@@ -67,10 +67,11 @@ void VulkanRenderDevice::flush() {
         return;  // an empty frame still presents; it just records nothing
     }
 
-    // No pipeline is bound here any more. A frame can hold both of V1's -- the chunk
-    // one and the far field's -- and the choice is the surface's material, which only
-    // `record_drawable` knows. The texture set is bound there too, because a
-    // descriptor set is bound against the layout of the pipeline that was just bound.
+    // No pipeline is bound here. A frame can hold both of V1's -- the chunk one and the
+    // far field's -- and the choice is the surface's material, which only
+    // `record_drawable` knows. It binds on a CHANGE rather than per surface, so a frame
+    // of chunk surfaces binds once; this is the state that makes that a compare.
+    bound_layout_ = VK_NULL_HANDLE;
     for (const DrawableSlot& drawable : drawables_) {
         if (!drawable.live || !drawable.visible || !drawable.mesh.is_valid()) {
             continue;
@@ -98,8 +99,21 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
         // Vulkan guarantees only 128 bytes of push constant.
         const bool far_field = lod_pipeline_ != nullptr && surface.material == lod_material_;
         const VkPipelineLayout layout = far_field ? lod_pipeline_->layout() : pipeline_->layout();
+        // The bind and the set, together, only when the pipeline changes: the set is the
+        // same object for both layouts (set 0 is the texture array) and a bind against a
+        // layout already bound would be the same call again, 5,000 times a frame.
+        const bool rebind = layout != bound_layout_;
+        if (rebind) {
+            bound_layout_ = layout;
+            if (textures != VK_NULL_HANDLE) {
+                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1,
+                                        &textures, 0, nullptr);
+            }
+        }
         if (far_field) {
-            lod_pipeline_->bind(cmd);
+            if (rebind) {
+                lod_pipeline_->bind(cmd);
+            }
             struct Push {
                 float model_view_projection[16];
                 LodDrawParams params;
@@ -113,16 +127,12 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
                                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                                static_cast<uint32_t>(sizeof(push)), &push);
         } else {
-            pipeline_->bind(cmd);
+            if (rebind) {
+                pipeline_->bind(cmd);
+            }
             vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0,
                                static_cast<uint32_t>(sizeof(model_view_projection)),
                                model_view_projection);
-        }
-        // Set 0 is the texture array for both pipelines, and it is bound after the
-        // pipeline because that is what its layout belongs to.
-        if (textures != VK_NULL_HANDLE) {
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1,
-                                    &textures, 0, nullptr);
         }
         // Four bindings into one buffer: the streams were packed into it in order by
         // the upload, which is why the offsets are stored rather than recomputed here.

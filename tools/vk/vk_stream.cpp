@@ -15,7 +15,6 @@
 #include "tools/vk/vk_render_device.hpp"
 
 #include "core/block_types.hpp"
-#include "core/chunk_coords.hpp"
 #include "core/chunk_data.hpp"
 #include "core/chunk_map.hpp"
 #include "core/performance_timer.hpp"
@@ -222,11 +221,17 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, b
         s.far_grid.set_thread_pool(&s.pool);
         s.far_grid.set_render_device(&device);
         s.far_grid.set_presenter(s.lod_presenter.get());
-        // The inner edge is the loaded world's own drawn radius, so the mode owns the
-        // ring beyond it and nothing inside: generation, lighting, fluids and the save
-        // never see a far tile. `CHUNK_SIZE` rather than 32, because the chunk size is
-        // a build knob and a mismatch here would overlap the two surfaces.
-        s.far_grid.set_inner_radius_blocks(render_distance * VoxelEngine::CHUNK_WIDTH);
+        // The inner edge is the radius the loaded world actually DRAWS, not its
+        // streaming one. `world_drawn_radius_blocks` is render distance plus the
+        // retention rings plus one, in chunks -- 1,120 blocks at render distance 32,
+        // where the streaming radius is 1,024. Those extra rings are kept loaded and
+        // still drawn, so a disc cut at 1,024 leaves 96 blocks of overlap in which the
+        // far field's ground and the real terrain both draw and cut through each
+        // other, right at the world's edge where a player looks. The game starts the
+        // mode here for exactly this reason, and the clip disc is a fragment test
+        // against this radius, so this is a call to that rule rather than the same
+        // arithmetic written out a second time.
+        s.far_grid.set_inner_radius_blocks(world_drawn_radius_blocks(render_distance));
         // 12345 is the controller's default seed, so a far horizon and the world under
         // it are generated from the same numbers (the game does the same at startup).
         constexpr int32_t kFarFieldSeed = 12345;

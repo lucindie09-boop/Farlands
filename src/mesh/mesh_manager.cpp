@@ -272,9 +272,15 @@ void MeshManager::process_queue(int32_t max_immediate, int32_t max_rebuilds, dou
     int32_t pcx = last_player_chunk_x;
     int32_t pcz = last_player_chunk_z;
     const auto queue_start = std::chrono::steady_clock::now();
+    // What the budget is spent on, so a frame that overruns it names its own cause: the
+    // rebuilds are already timed (`MeshPopCallback`), and the difference between that and
+    // this call's own wall time is the loop's bookkeeping -- heap pops, the re-route of
+    // every entry whose priority revision moved, and the frustum test each of those does.
+    const double child_before = perf_timer ? perf_timer->get_total_ms(TimerID::MeshPopCallback) : 0.0;
+    int32_t processed = 0;
     {
     ScopedTimer chunk_timer(*perf_timer, TimerID::MeshQueueChunks);
-    mesh_queue.process(
+    processed = mesh_queue.process(
         [this, mesh_rd_sq, pcx, pcz](int32_t cx, int32_t cy, int32_t cz) -> bool {
             int32_t dx = cx - pcx;
             int32_t dz = cz - pcz;
@@ -295,6 +301,21 @@ void MeshManager::process_queue(int32_t max_immediate, int32_t max_rebuilds, dou
     // difference between a 0.35 ms phase and two 0.75 ms phases in a row.
     const double queue_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - queue_start).count();
+    if (perf_timer) {
+        const double rebuilt = perf_timer->get_total_ms(TimerID::MeshPopCallback) - child_before;
+        perf_timer->add_sample(TimerID::MeshQueueOverhead, std::max(0.0, queue_ms - rebuilt));
+        perf_timer->add_sample(TimerID::MeshQueueBuilds, processed);
+        perf_timer->add_sample(TimerID::MeshQueuePops, static_cast<double>(mesh_queue.pops_last_frame()));
+        // Averages cannot answer "what overran" -- one bad frame in three thousand is
+        // exactly what a max hides. A frame past ten times the budget names itself.
+        if (queue_ms > 3.5) {
+            std::fprintf(stderr,
+                         "[slow-queue] %.2f ms this frame: %d rebuilds, %lld pops, %.2f ms "
+                         "rebuilding, %.2f ms per rebuild\n",
+                         queue_ms, processed, static_cast<long long>(mesh_queue.pops_last_frame()),
+                         rebuilt, processed > 0 ? rebuilt / static_cast<double>(processed) : 0.0);
+        }
+    }
     { ScopedTimer far_timer(*perf_timer, TimerID::MeshQueueFar); process_far_region_queue(far_region_budget, std::max(0.0, budget_ms - queue_ms)); }
 }
 

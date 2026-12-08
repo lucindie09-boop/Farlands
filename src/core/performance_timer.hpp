@@ -65,7 +65,17 @@ X(GroupMeshUpload) \
 X(PaletteWrite) \
 X(LightPropagation) \
 X(FluidMesh) \
-X(FarGridUpdate)
+    X(FarGridUpdate) \
+    X(MeshQueueOverhead) \
+    X(MeshQueuePops) \
+    X(MeshQueueBuilds)
+
+// `MeshQueueOverhead`, `MeshQueuePops` and `MeshQueueBuilds` split the mesh queue's
+// own budget: how much of `DirtyMeshQueue` was NOT inside a rebuild (`MeshPopCallback`
+// times that), how many heap pops the drains took and how many rebuilds they did. The
+// queue is only checked between rebuilds, so a frame that overruns its 0.35 ms budget
+// is either one expensive rebuild or time spent somewhere that is not a rebuild -- and
+// those want different fixes.
 
 enum class TimerID : uint8_t {
 #define X(name) name,

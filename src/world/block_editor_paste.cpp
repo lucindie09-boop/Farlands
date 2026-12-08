@@ -16,7 +16,6 @@
 #include <vector>
 
 namespace VoxelEngine {
-using namespace godot;
 
 // -------------------------------------------------------------------------
 // Bulk paste

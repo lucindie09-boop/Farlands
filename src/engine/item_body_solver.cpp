@@ -1,6 +1,7 @@
 #include "engine/item_body_solver.hpp"
 
 #include "engine/collision_resolver.hpp"
+#include "godot_bindings/convert.hpp"
 
 #include <godot_cpp/variant/quaternion.hpp>
 
@@ -11,10 +12,18 @@
 // _substep / _settle / _solve_item_pairs (the pair half is now its own class):
 // the comments that explain WHY each step is what it is are on that history and
 // in item_body_solver.hpp. What is here is the order and the numbers.
+//
+// The vectors are the core's (core/base_types.hpp): a body's state is read into
+// farlands:: types once per body per substep and written back once, so the
+// contact solve is core arithmetic. Two things stay on the engine's types, and
+// both are boundaries rather than conveniences:
+//   * the rotation, because base_types' Quat carries a rotation and its inverse
+//     but no product, so composing two of them is not expressible yet (that
+//     header is frozen for this wave);
+//   * the collision resolver's contacts, whose types live in
+//     engine/collision_resolver.hpp (another package owns that header).
 
 namespace VoxelEngine {
-
-using namespace godot;
 
 namespace {
 
@@ -86,8 +95,8 @@ void ItemBodySolver::step(const ItemShapeTable& shapes, ItemBodies& bodies, floa
         }
         if (bodies.rest[i] >= kRestTime) {
             bodies.asleep[i] = 1;
-            bodies.velocities[i] = Vector3();
-            bodies.spins[i] = Vector3();
+            bodies.velocities[i] = godot::Vector3();
+            bodies.spins[i] = godot::Vector3();
         }
     }
 }
@@ -95,29 +104,37 @@ void ItemBodySolver::step(const ItemShapeTable& shapes, ItemBodies& bodies, floa
 void ItemBodySolver::step_body(const ItemShapeTable& shapes, ItemBodies& bodies, int32_t index,
                                float delta) {
     // Gravity and damping, then the turn and the move.
-    Vector3 velocity = bodies.velocities[index];
+    farlands::Vec3 velocity = convert::to_farlands(bodies.velocities[index]);
     velocity.y -= kGravity * delta;
-    velocity *= std::max(0.0f, 1.0f - kLinearDamping * delta);
+    velocity = velocity * std::max(0.0f, 1.0f - kLinearDamping * delta);
     if (velocity.length() > kMaxSpeed) {
         velocity = velocity.normalized() * kMaxSpeed;
     }
-    Vector3 spin = bodies.spins[index] * std::max(0.0f, 1.0f - kAngularDamping * delta);
+    farlands::Vec3 spin =
+        convert::to_farlands(bodies.spins[index]) * std::max(0.0f, 1.0f - kAngularDamping * delta);
     // The rotation is integrated BEFORE the contacts are found: done after, the
     // body turns into the world every substep with nothing solving it, which is
     // what a block resting on its edge clips through the floor with.
+    //
+    // The turn itself stays on the engine's quaternion: the core's Quat has no
+    // product, so `turn * current` is not expressible in core types yet. Both
+    // sides of that one line are converted, so nothing else here sees them.
     if (spin.length_squared() > 0.000001f) {
-        const Quaternion turn(spin.normalized(), spin.length() * delta);
-        const Quaternion current = Quaternion(bodies.rotations[index].x, bodies.rotations[index].y,
-                                              bodies.rotations[index].z, bodies.rotations[index].w);
+        const godot::Vector3 spin_gd = convert::to_godot(spin);
+        const godot::Quaternion turn(spin_gd.normalized(), spin_gd.length() * delta);
+        const godot::Quaternion current(bodies.rotations[index].x, bodies.rotations[index].y,
+                                        bodies.rotations[index].z, bodies.rotations[index].w);
         bodies.rotations[index] = item_rotation_of((turn * current).normalized());
     }
-    bodies.velocities[index] = velocity;
-    bodies.spins[index] = spin;
-    bodies.positions[index] += velocity * delta;
+    bodies.velocities[index] = convert::to_godot(velocity);
+    bodies.spins[index] = convert::to_godot(spin);
+    farlands::Vec3 position = convert::to_farlands(bodies.positions[index]) + velocity * delta;
+    bodies.positions[index] = convert::to_godot(position);
 
-    const Basis basis = item_basis_of(bodies.rotations[index]);
-    const Basis transposed = basis.transposed();
-    const Vector3 inertia = bodies.inertia[index];
+    const godot::Basis basis_gd = item_basis_of(bodies.rotations[index]);
+    const farlands::Mat3 basis = convert::to_farlands(basis_gd);
+    const farlands::Mat3 transposed = basis.transposed();
+    const farlands::Vec3 inertia = convert::to_farlands(bodies.inertia[index]);
     const int32_t shape = bodies.shapes[index];
 
     // The body's own points, in world space: what the world is asked about. The
@@ -125,8 +142,9 @@ void ItemBodySolver::step_body(const ItemShapeTable& shapes, ItemBodies& bodies,
     // and not as the corners of the block around them.
     points_.clear();
     for (int32_t p = 0; p < shapes.point_count[shape]; ++p) {
-        points_.push_back(bodies.positions[index]
-            + basis.xform(shapes.points[shapes.point_start[shape] + p]));
+        points_.push_back(convert::to_godot(
+            position
+            + basis.xform(convert::to_farlands(shapes.points[shapes.point_start[shape] + p]))));
     }
     const std::vector<CollisionResolver::PointContact> contacts =
         resolver_->contacts_for_points(points_.data(), points_.size(), kContactRadius);
@@ -141,13 +159,16 @@ void ItemBodySolver::step_body(const ItemShapeTable& shapes, ItemBodies& bodies,
         box_halves_.push_back(shapes.box_halves[shapes.box_start[shape] + b]);
     }
     const CollisionResolver::TurnedContact guard = resolver_->turned_boxes_contact(
-        bodies.positions[index], box_offsets_, box_halves_, basis);
+        bodies.positions[index], box_offsets_, box_halves_, basis_gd);
+    const farlands::Vec3 guard_normal = convert::to_farlands(guard.normal);
 
     // The points answer MOTION and nothing else, several times over, so the ones
     // that touch agree on one motion instead of fighting. The penetration is not
     // pushed out here -- a face lying on the floor reports nine points at once,
     // and moving the body out of each would move it out nine times over. One
     // overlap, one correction: the guard is that correction.
+    farlands::Vec3 linear = velocity;
+    farlands::Vec3 angular = spin;
     bool touching = false;
     for (int32_t iteration = 0; iteration < kIterations; ++iteration) {
         // The sweep changes ends every pass. One pass over a landing face turns the
@@ -160,18 +181,19 @@ void ItemBodySolver::step_body(const ItemShapeTable& shapes, ItemBodies& bodies,
         for (size_t pass = 0; pass < contacts.size(); ++pass) {
             const size_t ci = reverse ? contacts.size() - 1 - pass : pass;
             const CollisionResolver::PointContact& contact = contacts[ci];
+            const farlands::Vec3 point = convert::to_farlands(contact.point);
+            const farlands::Vec3 normal = convert::to_farlands(contact.normal);
             // A contact is only useful while it pushes the way the whole body has
             // to go: a point sunk past the middle of a thin cell reports the face
             // it is NEAREST, which can be the one it came in through, and an
             // impulse along that face would fight the push-out.
-            if (guard.into && contact.normal.dot(guard.normal) < 0.0f) {
+            if (guard.into && normal.dot(guard_normal) < 0.0f) {
                 continue;
             }
-            const Vector3 r = contact.point - bodies.positions[index];
-            const Vector3& normal = contact.normal;
+            const farlands::Vec3 r = point - position;
             // Answer the motion this point actually sees, at the point itself:
             // the difference between a box that slides and a body that turns.
-            const Vector3 point_velocity = bodies.velocities[index] + bodies.spins[index].cross(r);
+            const farlands::Vec3 point_velocity = linear + angular.cross(r);
             const float approach = point_velocity.dot(normal);
             if (approach >= 0.0f) {
                 continue;
@@ -181,45 +203,51 @@ void ItemBodySolver::step_body(const ItemShapeTable& shapes, ItemBodies& bodies,
             // absorbed, which is what lets a body lie still instead of riding
             // gravity's own tickle up and down forever.
             const float restitution = std::abs(approach) > kRestingApproach ? kBounce : 0.0f;
-            const Vector3 rn = r.cross(normal);
+            const farlands::Vec3 rn = r.cross(normal);
             const float denom = 1.0f
                 + rn.dot(item_inertia_xform(basis, transposed, inertia, rn));
             const float impulse = -(1.0f + restitution) * approach / std::max(denom, 0.0001f);
-            bodies.velocities[index] += normal * impulse;
-            bodies.spins[index] += item_inertia_xform(basis, transposed, inertia,
-                                                     r.cross(normal * impulse));
+            linear = linear + normal * impulse;
+            angular = angular + item_inertia_xform(basis, transposed, inertia,
+                                                   r.cross(normal * impulse));
             // Friction, the tangential part of the same contact, through the same
             // effective mass: what stops a body sliding, and what stops it
             // turning when it is set down on a face.
-            const Vector3 tangent = point_velocity - normal * approach;
+            const farlands::Vec3 tangent = point_velocity - normal * approach;
             if (tangent.length_squared() <= 0.000001f) {
                 continue;
             }
-            const Vector3 t = tangent.normalized();
-            const Vector3 rt = r.cross(t);
+            const farlands::Vec3 t = tangent.normalized();
+            const farlands::Vec3 rt = r.cross(t);
             const float t_denom = 1.0f
                 + rt.dot(item_inertia_xform(basis, transposed, inertia, rt));
             const float t_impulse = -std::min(tangent.length() * kFriction,
                                               kFriction * std::abs(impulse))
                 / std::max(t_denom, 0.0001f);
-            bodies.velocities[index] += t * t_impulse;
-            bodies.spins[index] += item_inertia_xform(basis, transposed, inertia,
-                                                     r.cross(t * t_impulse));
+            linear = linear + t * t_impulse;
+            angular = angular + item_inertia_xform(basis, transposed, inertia,
+                                                   r.cross(t * t_impulse));
         }
     }
 
     if (guard.into) {
         touching = true;
         if (guard.depth > kPushSlop) {
-            bodies.positions[index] += guard.normal * ((guard.depth - kPushSlop) * kPushFraction);
+            position = position + guard_normal * ((guard.depth - kPushSlop) * kPushFraction);
         }
         // Take the motion into the surface out too, or the body keeps its speed
         // into the world and is pushed out again every substep.
-        const float closing = bodies.velocities[index].dot(guard.normal);
+        const float closing = linear.dot(guard_normal);
         if (closing < 0.0f) {
-            bodies.velocities[index] -= guard.normal * closing;
+            linear = linear - guard_normal * closing;
         }
     }
+
+    // One write per array slot for the whole substep: everything above worked on
+    // the body, not on the caller's buffers.
+    bodies.positions[index] = convert::to_godot(position);
+    bodies.velocities[index] = convert::to_godot(linear);
+    bodies.spins[index] = convert::to_godot(angular);
 
     // Whether the WORLD is holding this body this substep, and how long it has
     // been still while the world holds it. The pair half may add motion on top
@@ -236,8 +264,8 @@ void ItemBodySolver::step_body(const ItemShapeTable& shapes, ItemBodies& bodies,
 }
 
 bool ItemBodySolver::at_rest(const ItemBodies& bodies, int32_t index) const {
-    return bodies.velocities[index].length() < kRestSpeed
-        && bodies.spins[index].length() < kRestSpin;
+    return convert::to_farlands(bodies.velocities[index]).length() < kRestSpeed
+        && convert::to_farlands(bodies.spins[index]).length() < kRestSpin;
 }
 
 } // namespace VoxelEngine

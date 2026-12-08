@@ -8,6 +8,7 @@
 // anonymous namespace. Two translation units need them now, so they are `inline`
 // in a named namespace rather than duplicated.
 
+#include "core/base_types.hpp"
 #include "core/block_types.hpp"
 #include "core/chunk_coords.hpp"
 #include "core/chunk_map.hpp"
@@ -47,8 +48,8 @@ inline BlockID collision_shape_neighbor(void* ctx, ShapeFace face) {
 // instead of the whole map. Collision probes only ever touch the swept volume of
 // the body asking, so the key set is tiny (usually 1-8 chunks).
 inline std::vector<uint64_t> chunk_keys_for_box(const ChunkMap* chunk_map,
-                                                const godot::Vector3& box_lo,
-                                                const godot::Vector3& box_hi) {
+                                                const farlands::Vec3& box_lo,
+                                                const farlands::Vec3& box_hi) {
     int32_t min_cx, min_cy, min_cz, max_cx, max_cy, max_cz;
     int32_t dummy;
     world_to_chunk_local(static_cast<int32_t>(std::floor(box_lo.x)),

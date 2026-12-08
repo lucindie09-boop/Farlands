@@ -2,12 +2,9 @@
 
 #include "world/terrain_cache_internal.hpp"
 
+#include "core/platform.hpp"
 #include "core/terrain_cache_manifest.hpp"
 #include "core/thread_pool.hpp"
-
-#include <godot_cpp/classes/dir_access.hpp>
-#include <godot_cpp/classes/file_access.hpp>
-#include <godot_cpp/variant/string.hpp>
 
 #include <chrono>
 #include <utility>
@@ -16,10 +13,6 @@
 namespace VoxelEngine {
 
 namespace {
-
-using godot::DirAccess;
-using godot::FileAccess;
-using godot::String;
 
 double monotonic_seconds() {
     return std::chrono::duration<double>(
@@ -32,20 +25,11 @@ uint64_t elapsed_us(std::chrono::steady_clock::time_point start) {
 }
 
 bool write_whole_file(const std::string& path, const std::vector<uint8_t>& bytes) {
-    const godot::Ref<FileAccess> file =
-        FileAccess::open(String(path.c_str()), FileAccess::WRITE);
-    if (!file.is_valid()) return false;
-    if (!bytes.empty()) {
-        file->store_buffer(bytes.data(), static_cast<int64_t>(bytes.size()));
-    }
-    file->close();
-    return true;
+    return farlands::active_platform().write_bytes(path, bytes.data(), bytes.size());
 }
 
 bool rename_in_root(const std::string& root, const std::string& from, const std::string& to) {
-    const godot::Ref<DirAccess> dir = DirAccess::open(String(root.c_str()));
-    if (!dir.is_valid()) return false;
-    return dir->rename(String(from.c_str()), String(to.c_str())) == godot::Error::OK;
+    return farlands::active_platform().rename_file(root + "/" + from, root + "/" + to);
 }
 
 } // namespace
@@ -167,18 +151,7 @@ void terrain_cache_write_region(const std::shared_ptr<TerrainCacheWriterState>& 
     }
     std::vector<uint8_t> existing;
     if (!existing_path.empty()) {
-        const godot::Ref<FileAccess> file =
-            FileAccess::open(String(existing_path.c_str()), FileAccess::READ);
-        if (file.is_valid()) {
-            const int64_t length = file->get_length();
-            if (length > 0) {
-                existing.resize(static_cast<size_t>(length));
-                if (file->get_buffer(existing.data(), static_cast<uint64_t>(length)) !=
-                    static_cast<uint64_t>(length)) {
-                    existing.clear();
-                }
-            }
-        }
+        if (!farlands::active_platform().read_bytes(existing_path, existing)) existing.clear();
     }
 
     std::vector<uint8_t> pack;

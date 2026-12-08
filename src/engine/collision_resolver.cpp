@@ -84,8 +84,10 @@ std::vector<CollisionResolver::PointContact> CollisionResolver::contacts_for_poi
         lo = lo.min(points[i]);
         hi = hi.max(points[i]);
     }
-    const Vector3 pad(2.0f + radius, 2.0f + radius, 2.0f + radius);
-    auto lock = chunk_map_->lock_keys(chunk_keys_for_box(chunk_map_, lo - pad, hi + pad));
+    const float pad = 2.0f + radius;
+    auto lock = chunk_map_->lock_keys(chunk_keys_for_box(
+        chunk_map_, farlands::Vec3{lo.x - pad, lo.y - pad, lo.z - pad},
+        farlands::Vec3{hi.x + pad, hi.y + pad, hi.z + pad}));
 
     // Every solid cell a point could touch, resolved ONCE to the boxes it really
     // collides as. The contact a point makes is with the block's own shape -- a
@@ -187,8 +189,11 @@ std::vector<CollisionResolver::PointContact> CollisionResolver::contacts_for_poi
 bool CollisionResolver::is_aabb_solid(const AABB& aabb) const {
     constexpr float kPad = 1.0f;
     auto lock = chunk_map_->lock_keys(chunk_keys_for_box(
-        chunk_map_, aabb.position - Vector3(kPad, kPad, kPad),
-        aabb.position + aabb.size + Vector3(kPad, kPad, kPad)));
+        chunk_map_,
+        farlands::Vec3{aabb.position.x - kPad, aabb.position.y - kPad, aabb.position.z - kPad},
+        farlands::Vec3{aabb.position.x + aabb.size.x + kPad,
+                       aabb.position.y + aabb.size.y + kPad,
+                       aabb.position.z + aabb.size.z + kPad}));
     return is_aabb_solid_fast(aabb);
 }
 
@@ -220,7 +225,9 @@ CollisionResolver::CollisionResult CollisionResolver::resolve(
     box_lo.y = std::min(box_lo.y, box_lo.y + motion.y) - 0.05f - kPad;
     box_hi.y = std::max(box_hi.y, box_hi.y + motion.y) + step_height + kPad;
 
-    auto lock = chunk_map_->lock_keys(chunk_keys_for_box(chunk_map_, box_lo, box_hi));
+    auto lock = chunk_map_->lock_keys(chunk_keys_for_box(
+        chunk_map_, farlands::Vec3{box_lo.x, box_lo.y, box_lo.z},
+        farlands::Vec3{box_hi.x, box_hi.y, box_hi.z}));
 
     auto is_solid = [this](const AABB& aabb) { return is_aabb_solid_fast(aabb); };
 
@@ -399,8 +406,11 @@ int CollisionResolver::contact_damage_for_aabb(const godot::AABB& aabb) const {
     if (!chunk_map_) return 0;
     constexpr float kPad = 1.0f;
     auto lock = chunk_map_->lock_keys(chunk_keys_for_box(
-        chunk_map_, aabb.position - Vector3(kPad, kPad, kPad),
-        aabb.position + aabb.size + Vector3(kPad, kPad, kPad)));
+        chunk_map_,
+        farlands::Vec3{aabb.position.x - kPad, aabb.position.y - kPad, aabb.position.z - kPad},
+        farlands::Vec3{aabb.position.x + aabb.size.x + kPad,
+                       aabb.position.y + aabb.size.y + kPad,
+                       aabb.position.z + aabb.size.z + kPad}));
     return contact_damage_for_aabb_fast(aabb);
 }
 

@@ -10,7 +10,6 @@
 #include <cstdlib>
 
 namespace VoxelEngine {
-using namespace godot;
 
 WorldUpdater::WorldUpdater()
     : initial_loading_latch_(

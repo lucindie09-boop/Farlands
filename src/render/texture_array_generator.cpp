@@ -15,6 +15,8 @@
 #include "render/texture_array_generator_internal.hpp"
 
 #include "core/block_types.hpp"
+#include "render/texture_array_names.hpp"
+#include "render/texture_array_pixels.hpp"
 #include "render/texture_pack_manager.hpp"
 
 #include <godot_cpp/classes/file_access.hpp>
@@ -27,9 +29,12 @@
 #include <godot_cpp/variant/string.hpp>
 
 #include <cstdint>
+#include <cstring>
 #include <map>
 #include <optional>
 #include <set>
+#include <string>
+#include <vector>
 
 namespace VoxelEngine {
 
@@ -75,42 +80,44 @@ void apply_compression(godot::Ref<godot::Image>& image, bool enabled) {
     image->compress(godot::Image::COMPRESS_S3TC);
 }
 
+// Copies an RGBA8 byte block into the Image both synthetic layers are made from.
+// The bytes themselves come from render/texture_array_pixels.hpp, which is where
+// the checker and the black layer are defined now; this is only the Image wrapper.
+// File-local: only the two builders below make an image from bytes.
+namespace {
+
+godot::Ref<godot::Image> image_from_rgba8(int width, int height,
+                                         const std::vector<uint8_t>& pixels) {
+    godot::PackedByteArray data;
+    data.resize(static_cast<int64_t>(pixels.size()));
+    std::memcpy(data.ptrw(), pixels.data(), pixels.size());
+    return godot::Image::create_from_data(width, height, false, godot::Image::FORMAT_RGBA8, data);
+}
+
+} // namespace
+
 // Magenta/black checker placeholder used when textures are disabled.
 godot::Ref<godot::Image> build_checker_image(int width, int height) {
-    if (width <= 0 || height <= 0) {
+    std::vector<uint8_t> pixels;
+    if (!render::checker_rgba8(width, height, pixels)) {
         ERR_PRINT("Invalid checker image dimensions");
         width = 16;
         height = 16;
-    }
-    
-    const int cell = 4;
-    godot::PackedByteArray data;
-    const int64_t expected_size = static_cast<int64_t>(width) * height * 4;
-    data.resize(expected_size);
-    
-    if (data.size() != expected_size) {
-        ERR_PRINT("Failed to allocate checker image data");
-        return godot::Image::create(width, height, false, godot::Image::FORMAT_RGBA8);
-    }
-    
-    for (int y = 0; y < height; ++y) {
-        for (int x = 0; x < width; ++x) {
-            const int64_t idx = (static_cast<int64_t>(y) * width + x) * 4;
-            if (idx + 3 >= data.size()) continue; // Safety check
-            const bool magenta = ((x / cell + y / cell) % 2) == 0;
-            if (magenta) {
-                data[idx] = 255;
-                data[idx + 1] = 0;
-                data[idx + 2] = 255;
-            } else {
-                data[idx] = 0;
-                data[idx + 1] = 0;
-                data[idx + 2] = 0;
-            }
-            data[idx + 3] = 255;
+        if (!render::checker_rgba8(width, height, pixels)) {
+            ERR_PRINT("Failed to allocate checker image data");
+            return godot::Image::create(width, height, false, godot::Image::FORMAT_RGBA8);
         }
     }
-    return godot::Image::create_from_data(width, height, false, godot::Image::FORMAT_RGBA8, data);
+    return image_from_rgba8(width, height, pixels);
+}
+
+// Solid black with a live alpha: the emissive array's "no glow" layer.
+godot::Ref<godot::Image> build_black_image(int width, int height) {
+    std::vector<uint8_t> pixels;
+    if (!render::emissive_black_rgba8(width, height, pixels)) {
+        return godot::Ref<godot::Image>();
+    }
+    return image_from_rgba8(width, height, pixels);
 }
 
 } // namespace texture_array_detail
@@ -135,22 +142,14 @@ godot::String TextureArrayGenerator::get_safe_texture_path(const godot::String& 
 
 godot::Ref<godot::Texture2DArray> TextureArrayGenerator::generate_texture_array() {
     BlockRegistry& registry = BlockRegistry::get_instance();
-    const size_t block_count = registry.get_count();
 
-    // Collect unique texture names from all registered blocks
-    std::set<godot::String> unique_textures;
-    for (size_t i = 0; i < block_count; ++i) {
-        const BlockType& bt = registry.get_block_fast(static_cast<BlockID>(i));
-        for (int f = 0; f < 6; ++f) {
-            if (!bt.texture_names[f].empty()) {
-                unique_textures.insert(godot::String(bt.texture_names[f].c_str()));
-            }
-        }
-    }
-    
+    // Collect unique texture names from all registered blocks, in the order the
+    // array's layers are laid out (render/texture_array_names.hpp owns the walk).
+    const std::set<std::string> unique_textures = render::unique_texture_names(registry, false);
+
     godot::PackedStringArray texture_paths;
-    for (const godot::String& texture_name : unique_textures) {
-        texture_paths.append(get_safe_texture_path(texture_name));
+    for (const std::string& texture_name : unique_textures) {
+        texture_paths.append(get_safe_texture_path(godot::String(texture_name.c_str())));
     }
 
     s_global_texture_array.instantiate();

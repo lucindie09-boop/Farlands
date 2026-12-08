@@ -43,11 +43,12 @@ inline farlands::Vec4 to_farlands(const godot::Vector4& v) {
 inline farlands::Quat to_farlands(const godot::Quaternion& q) {
     return farlands::Quat{q.x, q.y, q.z, q.w};
 }
-// Columns as the engine stores them, which is the whole of a Basis.
+// Columns as the engine stores them, which is the whole of a Basis. godot-cpp keeps
+// the basis TRANSPOSED, in `rows`, so a column is read out through `get_column`
+// rather than as a field.
 inline farlands::Mat3 to_farlands(const godot::Basis& b) {
-    return farlands::Mat3{farlands::Vec3{b.x.x, b.x.y, b.x.z},
-                          farlands::Vec3{b.y.x, b.y.y, b.y.z},
-                          farlands::Vec3{b.z.x, b.z.y, b.z.z}};
+    return farlands::Mat3{to_farlands(b.get_column(0)), to_farlands(b.get_column(1)),
+                          to_farlands(b.get_column(2))};
 }
 // A Transform3D is basis + origin; the core's Transform keeps the rotation and the
 // scale apart, so the scale is taken out of the basis here rather than silently
@@ -55,7 +56,8 @@ inline farlands::Mat3 to_farlands(const godot::Basis& b) {
 inline farlands::Transform to_farlands(const godot::Transform3D& t) {
     const godot::Vector3 scale = t.basis.get_scale();
     const godot::Basis rotation = t.basis.orthonormalized();
-    return farlands::Transform{to_farlands(t.origin), to_farlands(rotation.get_rotation()),
+    return farlands::Transform{to_farlands(t.origin),
+                               to_farlands(rotation.get_rotation_quaternion()),
                                farlands::Vec3{scale.x, scale.y, scale.z}};
 }
 inline farlands::Aabb to_farlands(const godot::AABB& a) {
@@ -83,13 +85,16 @@ inline godot::Vector4 to_godot(const farlands::Vec4& v) {
 inline godot::Quaternion to_godot(const farlands::Quat& q) {
     return godot::Quaternion(q.x, q.y, q.z, q.w);
 }
+// The three-column constructor, so the core's columns land as the engine's columns.
 inline godot::Basis to_godot(const farlands::Mat3& m) {
     return godot::Basis(to_godot(m.x), to_godot(m.y), to_godot(m.z));
 }
+// A Transform3D's basis is rotation * scale, and its xform is basis * v + origin --
+// which is the core Transform's scale, then rotate, then translate in one product.
 inline godot::Transform3D to_godot(const farlands::Transform& t) {
-    godot::Basis basis = godot::Basis(to_godot(t.rotation));
-    basis.set_scale(to_godot(t.scale));
-    return godot::Transform3D(basis, to_godot(t.origin));
+    const godot::Basis rotation(to_godot(t.rotation));
+    return godot::Transform3D(rotation * godot::Basis::from_scale(to_godot(t.scale)),
+                              to_godot(t.origin));
 }
 inline godot::AABB to_godot(const farlands::Aabb& a) {
     return godot::AABB(to_godot(a.position), to_godot(a.size));

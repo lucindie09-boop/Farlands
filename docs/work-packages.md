@@ -48,6 +48,29 @@ Wave 0 is done (see the end). Wave 1 starts after Wave 0's merge, which has happ
 | R1 | Split `render/` (12 files) into pure logic (texture pixel packing, emissive, sky and day maths) and adapters moved under `godot_bindings/` | Medium |
 | M2 | The render handle swap: `ChunkRenderData` and the mesh_manager files not owned by M1, plus `chunk_world_edits`. A compile-driven type change | High: gated on the baseline, `no_live_handles()` and a visual check |
 
+## Wave 1, done (2026-12-08)
+
+Six packages edited in parallel across disjoint files, built once, integrated here. M2 still to come.
+
+| ID | Result |
+|---|---|
+| E1 | `collision_resolver_internal.hpp` is engine-free (`chunk_keys_for_box` takes `farlands::Vec3`); both resolver TUs build their padded key sets from the same float expressions, so the key set is unchanged. The public headers stay Godot-typed: `voxel_engine_controller.hpp`, `godot_bindings/player_controller*`, `mob_body`, `bodies`, `dummy` and the tests include them, and the controller is E3's. Finding for that commit: `farlands::Aabb::intersects` is INCLUSIVE at the boundary while `godot::AABB::intersects` is strict, and `contact_damage_for_aabb_fast` relies on the strict form -- a mechanical swap would silently change contact damage. |
+| E2 | Both solvers compute in `farlands::` types; `item_pair_solver`'s private `Contact`/`Guard` vectors and `item_inertia_xform` gained core-typed forms. `item_body_state.hpp` stays the boundary `chunk_manager_item_physics.cpp` fills. `godot::Quaternion` is kept for the rotation product only: `base_types.hpp`'s `Quat` has no product and no `normalized()`. |
+| W1 | `chunk_world_persistence.cpp` and `terrain_cache_write.cpp` are engine-free; every read, write, rename, stat and listing goes through `core/platform.hpp`. `chunk_world.hpp` lost five unused godot includes and keeps only `godot::Node`. Two deliberate deltas: a truncated `world.meta` now returns false, and `list_directory` also returns directory names (no path creates one with a matching suffix). Still engine-side in `terrain_cache.cpp`: the shared per-pack handle and `get_modified_time`, because `Platform` has no range read and its Godot `stat().mtime_unix` is 0. A `read_range` would finish it. |
+| W2 | Seven TUs lost a dead `using namespace godot`; `block_editor_raycast.cpp`'s slab test and DDA run in `farlands::Vec3` with one convert at each end. `world_updater.hpp`, `block_editor.hpp`, `day_night_cycle.hpp` and `player_light.hpp` keep their API for the controller and R1's `environment_controller`. |
+| M1 | `src/mesh/mesh_streams.hpp` (engine-free): `ChunkSurfaceStreams` holds the four streams as `std::vector<uint8_t>` plus `uint32_t` indices, sizes every stride from `render::kChunkStreamStrides` with a static_assert pinning them to `kChunkVertexBytes`, and produces a `render::SurfaceView`. `mesh_manager_worker.cpp` packs through it. The packed-array switch in `mesh_types.hpp`/`ChunkRenderData` is M2's. |
+| R1 | Four new engine-free units in `src/render/`: `sky_math.hpp` (palette + `lerp_rgb`), `fog_math.hpp` (`fog_end`/`fog_scatter`), `texture_array_pixels.hpp` (checker/black RGBA8), `texture_array_names.hpp` (the layer-order walk). `sky_controller`, `fog_controller` and both texture-array generators are thin adapters over them. The physical move into `godot_bindings/` waits on E3: the controller, `chunk_manager*` and `mesh_manager*` include these paths. |
+
+`godot_bindings/convert.hpp` had never been compiled -- F1 added it and nothing included it until now.
+The first build found it written against a `Basis` with public `x/y/z` columns and `get_rotation()`; this
+godot-cpp stores the basis transposed in `rows` and offers `get_column`, `get_rotation_quaternion`,
+`Basis::from_scale`. It is fixed against the real API, and `to_godot(Transform)` now builds
+`rotation * from_scale(scale)`, which is the engine's basis order.
+
+Proof: plain `scons`, `scons test`, 948 cases / 417,896 assertions, all five gates but `docscheck` (the
+seven pre-existing cardguide citations from an uncommitted texture move), and `probes/run_baseline.sh`
+-- digest `5008077255956043704`, benchmark within baseline.
+
 ## Wave 2: the hub and the proof (6 packages)
 
 | ID | Scope |

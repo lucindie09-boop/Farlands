@@ -162,8 +162,11 @@ CollisionResolver::TurnedContact CollisionResolver::turned_boxes_contact(
         reach = reach.max(turned_reach(basis, halves[i]) + (basis.xform(offsets[i])).abs());
     }
     auto lock = chunk_map_->lock_keys(chunk_keys_for_box(
-        chunk_map_, centre - reach - Vector3(kPad, kPad, kPad),
-        centre + reach + Vector3(kPad, kPad, kPad)));
+        chunk_map_,
+        farlands::Vec3{centre.x - reach.x - kPad, centre.y - reach.y - kPad,
+                       centre.z - reach.z - kPad},
+        farlands::Vec3{centre.x + reach.x + kPad, centre.y + reach.y + kPad,
+                       centre.z + reach.z + kPad}));
     return turned_boxes_contact_fast(centre, offsets, halves, basis);
 }
 

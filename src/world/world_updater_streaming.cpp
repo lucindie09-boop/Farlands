@@ -13,7 +13,6 @@
 #include <cmath>
 
 namespace VoxelEngine {
-using namespace godot;
 
 int32_t WorldUpdater::drain_chain_queue(uint64_t epoch, int32_t budget, int32_t pcy,
                                         double budget_ms) {

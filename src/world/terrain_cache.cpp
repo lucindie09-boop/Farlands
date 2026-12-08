@@ -2,12 +2,15 @@
 
 #include "world/terrain_cache_internal.hpp"
 
+#include "core/platform.hpp"
 #include "core/terrain_cache_manifest.hpp"
 
-#include <godot_cpp/classes/dir_access.hpp>
+// The pack handle is the one thing the platform cannot express: it serves random
+// reads from a whole pack (a pack is megabytes, and the reader asks for one chunk
+// at a time), and the Windows replace path has to close the engine's shared handle
+// around the rename. Everything else -- listings, sizes, removals, the manifest
+// read and write -- goes through farlands::active_platform().
 #include <godot_cpp/classes/file_access.hpp>
-#include <godot_cpp/variant/packed_byte_array.hpp>
-#include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 #include <algorithm>
@@ -27,10 +30,7 @@ namespace VoxelEngine {
 
 namespace {
 
-using godot::DirAccess;
 using godot::FileAccess;
-using godot::PackedByteArray;
-using godot::PackedStringArray;
 using godot::String;
 
 // The cache is disposable, and a second world doubles its size. Eviction only
@@ -52,11 +52,8 @@ bool terrain_cache_environment_enabled() {
 
 bool read_data_file(const char* path, std::vector<uint8_t>& out) {
     out.clear();
-    if (!FileAccess::file_exists(String(path))) return false;
-    const PackedByteArray bytes = FileAccess::get_file_as_bytes(String(path));
-    if (bytes.size() == 0) return false;
-    out.assign(bytes.ptr(), bytes.ptr() + bytes.size());
-    return true;
+    if (!farlands::active_platform().read_bytes(path, out)) return false;
+    return !out.empty();
 }
 
 std::string key_directory(uint64_t key) {
@@ -140,39 +137,33 @@ bool read_pack_bytes(const std::string& path, uint64_t offset, size_t size,
 }
 
 uint64_t file_size_bytes(const std::string& path) {
-    const godot::Ref<FileAccess> file = FileAccess::open(String(path.c_str()), FileAccess::READ);
-    if (!file.is_valid()) return 0;
-    return static_cast<uint64_t>(file->get_length());
+    return farlands::active_platform().stat(path).size;
 }
 
 uint64_t directory_size(const std::string& path) {
-    const godot::Ref<DirAccess> dir = DirAccess::open(String(path.c_str()));
-    if (!dir.is_valid()) return 0;
+    std::vector<std::string> files;
+    if (!farlands::active_platform().list_directory(path, files)) return 0;
     uint64_t total = 0;
-    const PackedStringArray files = dir->get_files();
-    for (int64_t i = 0; i < files.size(); ++i) {
-        total += file_size_bytes(path + "/" + std::string(files[i].utf8().get_data()));
-    }
+    for (const std::string& file : files) total += file_size_bytes(path + "/" + file);
     return total;
 }
 
 bool remove_world_cache(const std::string& path, const std::string& name) {
-    const godot::Ref<DirAccess> dir = DirAccess::open(String(path.c_str()));
-    if (dir.is_valid()) {
-        const PackedStringArray files = dir->get_files();
-        for (int64_t i = 0; i < files.size(); ++i) dir->remove(files[i]);
+    std::vector<std::string> files;
+    if (farlands::active_platform().list_directory(path, files)) {
+        for (const std::string& file : files) {
+            farlands::active_platform().remove_file(path + "/" + file);
+        }
     }
-    const godot::Ref<DirAccess> parent = DirAccess::open("user://chunks/cache");
-    if (!parent.is_valid()) return false;
-    return parent->remove(String(name.c_str())) == godot::Error::OK;
+    return farlands::active_platform().remove_directory("user://chunks/cache/" + name);
 }
 
 // Least recently used world cache directories go first. The current world is
 // never a candidate, and a directory without a cache.meta sorts oldest. A
 // failed delete just means the cap may still be exceeded; it is a cache.
 void enforce_cache_cap(const std::string& current_root, uint64_t current_bytes) {
-    const godot::Ref<DirAccess> cache_dir = DirAccess::open("user://chunks/cache");
-    if (!cache_dir.is_valid()) return;
+    std::vector<std::string> names;
+    if (!farlands::active_platform().list_directory("user://chunks/cache", names)) return;
 
     struct Candidate {
         std::string name;
@@ -183,20 +174,21 @@ void enforce_cache_cap(const std::string& current_root, uint64_t current_bytes) 
     std::vector<Candidate> candidates;
     uint64_t total = current_bytes;
 
-    cache_dir->list_dir_begin();
-    for (String name = cache_dir->get_next(); !name.is_empty(); name = cache_dir->get_next()) {
-        if (!cache_dir->current_is_dir()) continue;
+    for (const std::string& name : names) {
         Candidate candidate;
-        candidate.name = name.utf8().get_data();
+        candidate.name = name;
         candidate.path = "user://chunks/cache/" + candidate.name;
         if (candidate.path == current_root) continue;
+        if (!farlands::active_platform().stat(candidate.path).is_dir) continue;
         candidate.bytes = directory_size(candidate.path);
-        candidate.mtime = FileAccess::get_modified_time(
-            String((candidate.path + "/cache.meta").c_str()));
+        // The platform's stat reports no mtime under the engine (FileAccess does
+        // not expose one), and this ordering is the whole point of the sweep, so
+        // the engine's own call stays for it.
+        candidate.mtime = static_cast<uint64_t>(FileAccess::get_modified_time(
+            String((candidate.path + "/cache.meta").c_str())));
         total += candidate.bytes;
         candidates.push_back(std::move(candidate));
     }
-    cache_dir->list_dir_end();
     if (total <= kTerrainCacheCapBytes) return;
 
     std::sort(candidates.begin(), candidates.end(),
@@ -269,10 +261,10 @@ bool TerrainCache::ensure_open(const TerrainParams& params) {
     key_ = terrain_cache_key(params, terrain_config, biomes, vegetation,
                              block_definitions);
     root_ = "user://chunks/cache/" + key_directory(key_);
-    DirAccess::make_dir_recursive_absolute(String(root_.c_str()));
+    farlands::active_platform().create_directories(root_);
 
-    const godot::Ref<DirAccess> dir = DirAccess::open(String(root_.c_str()));
-    if (!dir.is_valid()) {
+    std::vector<std::string> names;
+    if (!farlands::active_platform().list_directory(root_, names)) {
         key_ = 0;
         root_.clear();
         return false;
@@ -286,14 +278,11 @@ bool TerrainCache::ensure_open(const TerrainParams& params) {
     std::unordered_set<uint64_t> pack_regions;
     std::unordered_map<uint64_t, uint64_t> pack_bytes;
     uint64_t total_bytes = 0;
-    const PackedStringArray names = dir->get_files();
-    for (int64_t i = 0; i < names.size(); ++i) {
-        const String& name = names[i];
-        if (name.ends_with(".tmp")) {
-            dir->remove(name);
+    for (const std::string& filename : names) {
+        if (filename.size() >= 4 && filename.compare(filename.size() - 4, 4, ".tmp") == 0) {
+            farlands::active_platform().remove_file(root_ + "/" + filename);
             continue;
         }
-        const std::string filename = name.utf8().get_data();
         int32_t region_x = 0;
         int32_t region_z = 0;
         if (!parse_terrain_cache_pack_filename(filename, region_x, region_z)) continue;
@@ -317,21 +306,15 @@ bool TerrainCache::ensure_open(const TerrainParams& params) {
     {
         std::vector<uint8_t> manifest_bytes;
         const std::string manifest_path = terrain_cache_manifest_path(root_);
-        const godot::Ref<FileAccess> file =
-            FileAccess::open(String(manifest_path.c_str()), FileAccess::READ);
-        if (file.is_valid() && file->get_length() ==
-                                    static_cast<int64_t>(kTerrainCacheManifestSize)) {
-            manifest_bytes.resize(kTerrainCacheManifestSize);
-            if (file->get_buffer(manifest_bytes.data(), kTerrainCacheManifestSize) ==
-                kTerrainCacheManifestSize) {
-                TerrainCacheManifest manifest;
-                if (decode_terrain_cache_manifest(manifest_bytes.data(),
-                                                  manifest_bytes.size(), manifest) &&
-                    manifest.key == key_ && manifest.pack_count == pack_paths.size() &&
-                    manifest.total_bytes == total_bytes) {
-                    manifest_ok = true;
-                    created_unix = manifest.created_unix;
-                }
+        if (farlands::active_platform().read_bytes(manifest_path, manifest_bytes) &&
+            manifest_bytes.size() == kTerrainCacheManifestSize) {
+            TerrainCacheManifest manifest;
+            if (decode_terrain_cache_manifest(manifest_bytes.data(),
+                                              manifest_bytes.size(), manifest) &&
+                manifest.key == key_ && manifest.pack_count == pack_paths.size() &&
+                manifest.total_bytes == total_bytes) {
+                manifest_ok = true;
+                created_unix = manifest.created_unix;
             }
         }
     }

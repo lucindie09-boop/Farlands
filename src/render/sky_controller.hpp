@@ -11,6 +11,10 @@
 #include <godot_cpp/classes/texture2d.hpp>
 #include <algorithm>
 
+#include "core/base_types.hpp"
+#include "godot_bindings/convert.hpp"
+#include "render/sky_math.hpp"
+
 namespace VoxelEngine {
 
 static const char* SKY_SHADER_SRC = R"(
@@ -170,23 +174,24 @@ void sky() {
 
 class SkyController {
 private:
-    godot::Vector3 compute_zenith_color(float blend) const {
-        return night_zenith_color.lerp(day_zenith_color, blend);
+    farlands::Vec3 compute_zenith_color(float blend) const {
+        return render::lerp_rgb(night_zenith_color, day_zenith_color, blend);
     }
 
 public:
     // The horizon the sky, fog and water share: the day/night picker colours at
     // this instant, with no sunset or haze term.
     [[nodiscard]] godot::Vector3 get_raw_horizon_color(float blend) const {
-        return night_horizon_color.lerp(day_horizon_color, blend);
+        return convert::to_godot(render::lerp_rgb(night_horizon_color, day_horizon_color, blend));
     }
 
     [[nodiscard]] godot::Vector3 get_zenith_color(float blend) const {
-        return compute_zenith_color(blend);
+        return convert::to_godot(compute_zenith_color(blend));
     }
 
     void set_day_horizon_color(const godot::Color& color) {
-        day_horizon_color = godot::Vector3(color.r, color.g, color.b);
+        const farlands::Color rgb = convert::to_farlands(color);
+        day_horizon_color = farlands::Vec3{rgb.r, rgb.g, rgb.b};
     }
 
     [[nodiscard]] godot::Color get_day_horizon_color() const {
@@ -194,7 +199,8 @@ public:
     }
 
     void set_night_horizon_color(const godot::Color& color) {
-        night_horizon_color = godot::Vector3(color.r, color.g, color.b);
+        const farlands::Color rgb = convert::to_farlands(color);
+        night_horizon_color = farlands::Vec3{rgb.r, rgb.g, rgb.b};
     }
 
     [[nodiscard]] godot::Color get_night_horizon_color() const {
@@ -204,7 +210,8 @@ public:
     // The zenith is the colour directly overhead; the horizon colours above only
     // grade toward it. These are the live settings behind Sky -> Day/Night Sky Color.
     void set_day_zenith_color(const godot::Color& color) {
-        day_zenith_color = godot::Vector3(color.r, color.g, color.b);
+        const farlands::Color rgb = convert::to_farlands(color);
+        day_zenith_color = farlands::Vec3{rgb.r, rgb.g, rgb.b};
     }
 
     [[nodiscard]] godot::Color get_day_zenith_color() const {
@@ -212,7 +219,8 @@ public:
     }
 
     void set_night_zenith_color(const godot::Color& color) {
-        night_zenith_color = godot::Vector3(color.r, color.g, color.b);
+        const farlands::Color rgb = convert::to_farlands(color);
+        night_zenith_color = farlands::Vec3{rgb.r, rgb.g, rgb.b};
     }
 
     [[nodiscard]] godot::Color get_night_zenith_color() const {
@@ -270,9 +278,11 @@ public:
         cached_mat->set_shader_parameter(p_exposure, exposure);
         cached_mat->set_shader_parameter(p_moon_phase, moon_phase);
 
-        cached_mat->set_shader_parameter(p_day_horizon_color, day_horizon_color);
-        cached_mat->set_shader_parameter(p_night_horizon_color, night_horizon_color);
-        cached_mat->set_shader_parameter(p_zenith_color, compute_zenith_color(blend));
+        cached_mat->set_shader_parameter(p_day_horizon_color, convert::to_godot(day_horizon_color));
+        cached_mat->set_shader_parameter(p_night_horizon_color,
+                                         convert::to_godot(night_horizon_color));
+        cached_mat->set_shader_parameter(p_zenith_color,
+                                         convert::to_godot(compute_zenith_color(blend)));
         cached_mat->set_shader_parameter("sky_turbidity", sky_turbidity);
     }
 
@@ -281,11 +291,13 @@ private:
     bool sun_texture_loaded = false;
     bool star_texture_loaded = false;
     godot::Ref<godot::ShaderMaterial> cached_mat;
-    // The default day horizon is #2652a6; the zenith keeps the sky's blue.
-    godot::Vector3 day_horizon_color = godot::Vector3(0.1490196f, 0.3215686f, 0.6509804f);
-    godot::Vector3 night_horizon_color = godot::Vector3(0.0f, 0.0f, 0.0f);
-    godot::Vector3 day_zenith_color = godot::Vector3(0.06f, 0.20f, 0.85f);
-    godot::Vector3 night_zenith_color = godot::Vector3(0.001f, 0.004f, 0.015f);
+    // The default day horizon is #2652a6; the zenith keeps the sky's blue. The
+    // palette and the ramps live in render/sky_math.hpp, so these hold no Godot
+    // type and the defaults have one definition.
+    farlands::Vec3 day_horizon_color = render::kDefaultDayHorizon;
+    farlands::Vec3 night_horizon_color = render::kDefaultNightHorizon;
+    farlands::Vec3 day_zenith_color = render::kDefaultDayZenith;
+    farlands::Vec3 night_zenith_color = render::kDefaultNightZenith;
     godot::StringName p_blend = godot::StringName("blend");
     godot::StringName p_sun_dir = godot::StringName("sun_direction");
     godot::StringName p_sun_color = godot::StringName("sun_color");

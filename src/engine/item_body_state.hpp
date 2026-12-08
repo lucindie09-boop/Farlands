@@ -6,6 +6,8 @@
 #include <godot_cpp/variant/vector3.hpp>
 #include <godot_cpp/variant/vector4.hpp>
 
+#include "core/base_types.hpp"
+
 #include <cstdint>
 
 // The rigid bodies of the dropped items, as the native physics reads and writes
@@ -83,6 +85,21 @@ inline godot::Vector3 item_inertia_xform(const godot::Basis& basis, const godot:
     const godot::Vector3 local = transposed.xform(v);
     return basis.xform(godot::Vector3(local.x / inertia.x, local.y / inertia.y,
                                       local.z / inertia.z));
+}
+
+// The same tensor, in the core's own types, which is what the two solvers work
+// in. A Mat3's x/y/z are its columns, so `transposed.xform` is the same pair of
+// transforms as the engine form above; the division is per axis in the body's
+// space, exactly as before. The godot-typed form stays because
+// chunk_manager_item_physics.cpp fills ItemBodies and ItemShapeTable straight
+// from PackedVector3Array buffers and hands them over through this header.
+inline farlands::Vec3 item_inertia_xform(const farlands::Mat3& basis,
+                                         const farlands::Mat3& transposed,
+                                         const farlands::Vec3& inertia,
+                                         const farlands::Vec3& v) {
+    const farlands::Vec3 local = transposed.xform(v);
+    return basis.xform(farlands::Vec3{local.x / inertia.x, local.y / inertia.y,
+                                      local.z / inertia.z});
 }
 
 } // namespace VoxelEngine

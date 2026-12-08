@@ -12,7 +12,6 @@
 #include <chrono>
 
 namespace VoxelEngine {
-using namespace godot;
 
 WorldUpdater::ColumnSurfaceBounds WorldUpdater::get_column_surface_bounds(int32_t cx, int32_t cz) {
     if (!height_estimator) {

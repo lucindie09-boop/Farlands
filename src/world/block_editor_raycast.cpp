@@ -2,17 +2,25 @@
 // ray-AABB slab test it is built on. Kept apart from world/block_editor.cpp so a
 // change to how a block is aimed at does not mean editing the file that owns the
 // write path.
+//
+// The maths here is the core's (farlands::Vec3); only the two parameters and the
+// result still speak the engine's Vector3, because RaycastResult is what the
+// player bindings hand back and this file is the boundary that converts. Every
+// operation is the one godot::Vector3 would have done at the same width -- the
+// start point is float, the slab distances are double, and the ray-scale is
+// narrowed to float exactly where the engine's operator* narrowed it.
 
 #include "world/block_editor.hpp"
 #include "world/chunk_world.hpp"
 #include "core/block_types.hpp"
 #include "core/shape_resolver.hpp"
+#include "godot_bindings/convert.hpp"
 #include <algorithm>
 #include <vector>
 #include <cmath>
 
 namespace VoxelEngine {
-using namespace godot;
+using farlands::Vec3;
 
 namespace {
 
@@ -41,12 +49,12 @@ BlockID raycast_shape_neighbor(void* ctx, ShapeFace face) {
 
 // Ray-AABB intersection using the slab method. Returns true if the ray hits
 // the box, with the parametric distance t and the outward face normal.
-bool ray_aabb_intersect(const Vector3& origin, const Vector3& dir,
-                        const Vector3& box_min, const Vector3& box_max,
-                        double& t_out, Vector3& normal_out) {
+bool ray_aabb_intersect(const Vec3& origin, const Vec3& dir,
+                        const Vec3& box_min, const Vec3& box_max,
+                        double& t_out, Vec3& normal_out) {
     double tmin = -1e30;
     double tmax = 1e30;
-    Vector3 normal(0, 0, 0);
+    Vec3 normal(0.0f, 0.0f, 0.0f);
 
     for (int i = 0; i < 3; ++i) {
         double o = (i == 0) ? origin.x : (i == 1) ? origin.y : origin.z;
@@ -69,10 +77,10 @@ bool ray_aabb_intersect(const Vector3& origin, const Vector3& dir,
 
             // Track which axis/face was hit at tmin
             if (tmin == t1) {
-                normal = Vector3(0, 0, 0);
-                if (i == 0) normal.x = (dir.x > 0) ? -1.0 : 1.0;
-                else if (i == 1) normal.y = (dir.y > 0) ? -1.0 : 1.0;
-                else normal.z = (dir.z > 0) ? -1.0 : 1.0;
+                normal = Vec3(0.0f, 0.0f, 0.0f);
+                if (i == 0) normal.x = (dir.x > 0) ? -1.0f : 1.0f;
+                else if (i == 1) normal.y = (dir.y > 0) ? -1.0f : 1.0f;
+                else normal.z = (dir.z > 0) ? -1.0f : 1.0f;
             }
         }
     }
@@ -84,29 +92,31 @@ bool ray_aabb_intersect(const Vector3& origin, const Vector3& dir,
 }
 } // namespace
 
-RaycastResult BlockEditor::raycast_from_ray(const Vector3& ray_origin,
-                                              const Vector3& ray_dir,
+RaycastResult BlockEditor::raycast_from_ray(const godot::Vector3& ray_origin,
+                                              const godot::Vector3& ray_dir,
                                               double max_distance) const {
+    const Vec3 origin = convert::to_farlands(ray_origin);
+    const Vec3 dir = convert::to_farlands(ray_dir);
     RaycastResult result;
 
-    int32_t current_x = static_cast<int32_t>(std::floor(ray_origin.x));
-    int32_t current_y = static_cast<int32_t>(std::floor(ray_origin.y));
-    int32_t current_z = static_cast<int32_t>(std::floor(ray_origin.z));
+    int32_t current_x = static_cast<int32_t>(std::floor(origin.x));
+    int32_t current_y = static_cast<int32_t>(std::floor(origin.y));
+    int32_t current_z = static_cast<int32_t>(std::floor(origin.z));
 
-    int32_t step_x = ray_dir.x > 0 ? 1 : (ray_dir.x < 0 ? -1 : 0);
-    int32_t step_y = ray_dir.y > 0 ? 1 : (ray_dir.y < 0 ? -1 : 0);
-    int32_t step_z = ray_dir.z > 0 ? 1 : (ray_dir.z < 0 ? -1 : 0);
+    int32_t step_x = dir.x > 0 ? 1 : (dir.x < 0 ? -1 : 0);
+    int32_t step_y = dir.y > 0 ? 1 : (dir.y < 0 ? -1 : 0);
+    int32_t step_z = dir.z > 0 ? 1 : (dir.z < 0 ? -1 : 0);
 
     double t_max_x = step_x != 0 ?
-        ((step_x > 0 ? (current_x + 1) : current_x) - ray_origin.x) / ray_dir.x : max_distance;
+        ((step_x > 0 ? (current_x + 1) : current_x) - origin.x) / dir.x : max_distance;
     double t_max_y = step_y != 0 ?
-        ((step_y > 0 ? (current_y + 1) : current_y) - ray_origin.y) / ray_dir.y : max_distance;
+        ((step_y > 0 ? (current_y + 1) : current_y) - origin.y) / dir.y : max_distance;
     double t_max_z = step_z != 0 ?
-        ((step_z > 0 ? (current_z + 1) : current_z) - ray_origin.z) / ray_dir.z : max_distance;
+        ((step_z > 0 ? (current_z + 1) : current_z) - origin.z) / dir.z : max_distance;
 
-    double t_delta_x = step_x != 0 ? std::abs(1.0 / ray_dir.x) : max_distance;
-    double t_delta_y = step_y != 0 ? std::abs(1.0 / ray_dir.y) : max_distance;
-    double t_delta_z = step_z != 0 ? std::abs(1.0 / ray_dir.z) : max_distance;
+    double t_delta_x = step_x != 0 ? std::abs(1.0 / dir.x) : max_distance;
+    double t_delta_y = step_y != 0 ? std::abs(1.0 / dir.y) : max_distance;
+    double t_delta_z = step_z != 0 ? std::abs(1.0 / dir.z) : max_distance;
 
     int32_t prev_x = current_x;
     int32_t prev_y = current_y;
@@ -124,9 +134,9 @@ RaycastResult BlockEditor::raycast_from_ray(const Vector3& ray_origin,
     // The box is grown by one block on every side because a neighbour-dependent
     // shape (a fence's arms) is resolved against the cells around each candidate
     // block, and those must be inside the lock too.
-    const int32_t end_x = static_cast<int32_t>(std::floor(ray_origin.x + ray_dir.x * (max_distance * 3.0 + 2.0)));
-    const int32_t end_y = static_cast<int32_t>(std::floor(ray_origin.y + ray_dir.y * (max_distance * 3.0 + 2.0)));
-    const int32_t end_z = static_cast<int32_t>(std::floor(ray_origin.z + ray_dir.z * (max_distance * 3.0 + 2.0)));
+    const int32_t end_x = static_cast<int32_t>(std::floor(origin.x + dir.x * (max_distance * 3.0 + 2.0)));
+    const int32_t end_y = static_cast<int32_t>(std::floor(origin.y + dir.y * (max_distance * 3.0 + 2.0)));
+    const int32_t end_z = static_cast<int32_t>(std::floor(origin.z + dir.z * (max_distance * 3.0 + 2.0)));
 
     std::vector<uint64_t> keys;
     {
@@ -150,10 +160,10 @@ RaycastResult BlockEditor::raycast_from_ray(const Vector3& ray_origin,
             BlockID bid = static_cast<BlockID>(block);
             const BlockType& bt = registry.get_block_fast(bid);
             if (bt.is_full_cube()) {
-                Vector3 face_normal(
-                    static_cast<double>(prev_x - current_x),
-                    static_cast<double>(prev_y - current_y),
-                    static_cast<double>(prev_z - current_z));
+                Vec3 face_normal(
+                    static_cast<float>(prev_x - current_x),
+                    static_cast<float>(prev_y - current_y),
+                    static_cast<float>(prev_z - current_z));
                 // The camera can sit inside a solid block (a head-height block,
                 // a flipped view), and then prev == current and there is no entry
                 // face at all. Entering the chain below with a zero normal would
@@ -166,26 +176,30 @@ RaycastResult BlockEditor::raycast_from_ray(const Vector3& ray_origin,
                 double t_face = 0.0;
                 if (face_normal.x != 0.0) {
                     double fx = (face_normal.x > 0) ? current_x + 1 : current_x;
-                    t_face = (fx - ray_origin.x) / ray_dir.x;
+                    t_face = (fx - origin.x) / dir.x;
                 } else if (face_normal.y != 0.0) {
                     double fy = (face_normal.y > 0) ? current_y + 1 : current_y;
-                    t_face = (fy - ray_origin.y) / ray_dir.y;
+                    t_face = (fy - origin.y) / dir.y;
                 } else if (face_normal.z != 0.0) {
                     double fz = (face_normal.z > 0) ? current_z + 1 : current_z;
-                    t_face = (fz - ray_origin.z) / ray_dir.z;
+                    t_face = (fz - origin.z) / dir.z;
                 }
                 result.success = true;
-                result.position = Vector3(current_x, current_y, current_z);
-                result.place_position = Vector3(prev_x, prev_y, prev_z);
+                result.position = convert::to_godot(
+                    Vec3(static_cast<float>(current_x), static_cast<float>(current_y),
+                         static_cast<float>(current_z)));
+                result.place_position = convert::to_godot(
+                    Vec3(static_cast<float>(prev_x), static_cast<float>(prev_y),
+                         static_cast<float>(prev_z)));
                 result.block_id = static_cast<int>(bid);
-                result.hit_normal = face_normal;
-                result.hit_point = ray_origin + ray_dir * t_face;
+                result.hit_normal = convert::to_godot(face_normal);
+                result.hit_point = convert::to_godot(origin + dir * static_cast<float>(t_face));
                 return result;
             }
             // Non-full block: test ray against each selection_box
             bool hit_any = false;
             double closest_t = max_distance;
-            Vector3 hit_normal;
+            Vec3 hit_normal;
             // Neighbour-dependent parts resolve here too, so a fence is only
             // aimed at where it is actually drawn — the arms are missing from an
             // isolated post, and the ray must not hit a phantom one.
@@ -195,11 +209,11 @@ RaycastResult BlockEditor::raycast_from_ray(const Vector3& ray_origin,
                                 ShapeBoxKind::Selection, shape);
             for (uint8_t bi = 0; bi < shape.count(); ++bi) {
                 const BlockAABB& box = shape[bi];
-                Vector3 box_min(current_x + box.min[0], current_y + box.min[1], current_z + box.min[2]);
-                Vector3 box_max(current_x + box.max[0], current_y + box.max[1], current_z + box.max[2]);
+                Vec3 box_min(current_x + box.min[0], current_y + box.min[1], current_z + box.min[2]);
+                Vec3 box_max(current_x + box.max[0], current_y + box.max[1], current_z + box.max[2]);
                 double t;
-                Vector3 n;
-                if (ray_aabb_intersect(ray_origin, ray_dir, box_min, box_max, t, n) && t < closest_t) {
+                Vec3 n;
+                if (ray_aabb_intersect(origin, dir, box_min, box_max, t, n) && t < closest_t) {
                     closest_t = t;
                     hit_normal = n;
                     hit_any = true;
@@ -207,11 +221,15 @@ RaycastResult BlockEditor::raycast_from_ray(const Vector3& ray_origin,
             }
             if (hit_any) {
                 result.success = true;
-                result.position = Vector3(current_x, current_y, current_z);
-                result.place_position = Vector3(current_x, current_y, current_z) + hit_normal;
+                result.position = convert::to_godot(
+                    Vec3(static_cast<float>(current_x), static_cast<float>(current_y),
+                         static_cast<float>(current_z)));
+                result.place_position = convert::to_godot(
+                    Vec3(static_cast<float>(current_x), static_cast<float>(current_y),
+                         static_cast<float>(current_z)) + hit_normal);
                 result.block_id = static_cast<int>(bid);
-                result.hit_normal = hit_normal;
-                result.hit_point = ray_origin + ray_dir * closest_t;
+                result.hit_normal = convert::to_godot(hit_normal);
+                result.hit_point = convert::to_godot(origin + dir * static_cast<float>(closest_t));
                 return result;
             }
             // No AABB hit — continue DDA to find next block

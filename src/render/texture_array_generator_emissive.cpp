@@ -7,6 +7,8 @@
 #include "render/texture_array_generator_internal.hpp"
 
 #include "core/block_types.hpp"
+#include "render/texture_array_names.hpp"
+#include "render/texture_array_pixels.hpp"
 #include "render/texture_pack_manager.hpp"
 
 #include <godot_cpp/classes/image.hpp>
@@ -20,6 +22,7 @@
 #include <cstdint>
 #include <optional>
 #include <set>
+#include <string>
 
 namespace VoxelEngine {
 
@@ -27,18 +30,11 @@ using namespace texture_array_detail;
 
 godot::Ref<godot::Texture2DArray> TextureArrayGenerator::generate_emissive_texture_array() {
     BlockRegistry& registry = BlockRegistry::get_instance();
-    const size_t block_count = registry.get_count();
 
-    // Collect unique emissive texture names (excluding empty)
-    std::set<godot::String> unique_emissive;
-    for (size_t i = 0; i < block_count; ++i) {
-        const BlockType& bt = registry.get_block_fast(static_cast<BlockID>(i));
-        for (int f = 0; f < 6; ++f) {
-            if (!bt.emissive_texture_names[f].empty()) {
-                unique_emissive.insert(godot::String(bt.emissive_texture_names[f].c_str()));
-            }
-        }
-    }
+    // Collect unique emissive texture names (excluding empty). The walk is
+    // render/texture_array_names.hpp's: the albedo array makes the same one with
+    // the albedo names, and the layer order has to agree between the two.
+    const std::set<std::string> unique_emissive = render::unique_texture_names(registry, true);
 
     s_global_emissive_array.instantiate();
     s_global_emissive_name_to_index.clear();
@@ -54,22 +50,15 @@ godot::Ref<godot::Texture2DArray> TextureArrayGenerator::generate_emissive_textu
         }
     }
 
-    // Layer 0 = solid black (no emissive contribution)
-    godot::PackedByteArray black_data;
-    const int64_t black_size = static_cast<int64_t>(target_width) * target_height * 4;
-    black_data.resize(black_size);
-    if (black_data.size() != black_size) {
+    // Layer 0 = solid black (no emissive contribution). Alpha 255 so
+    // emissive.rgb * emissive.a does not hit a zero-alpha edge case.
+    godot::Ref<godot::Image> black_image = build_black_image(target_width, target_height);
+    if (black_image.is_null()) {
         ERR_PRINT("Failed to allocate emissive black layer");
         target_width = 16;
         target_height = 16;
-        black_data.resize(static_cast<int64_t>(16) * 16 * 4);
+        black_image = build_black_image(target_width, target_height);
     }
-    black_data.fill(0);
-    // Alpha = 255 so emissive.rgb * emissive.a doesn't multiply by zero-alpha edge cases
-    for (int i = 3; i < static_cast<int>(black_data.size()); i += 4) {
-        black_data[i] = 255;
-    }
-    godot::Ref<godot::Image> black_image = godot::Image::create_from_data(target_width, target_height, false, godot::Image::FORMAT_RGBA8, black_data);
     normalize_format(black_image);
     normalize_mipmaps(black_image, mipmaps_enabled_);
     apply_compression(black_image, compression_enabled_);
@@ -85,10 +74,12 @@ godot::Ref<godot::Texture2DArray> TextureArrayGenerator::generate_emissive_textu
 
     godot::ResourceLoader* loader = godot::ResourceLoader::get_singleton();
 
-    for (const godot::String& tex_name : unique_emissive) {
+    for (const std::string& tex_name : unique_emissive) {
+        // Materialised once: the diagnostics below spell the name the engine's way.
+        const godot::String tex_name_gd(tex_name.c_str());
         // Packs may override emissive textures too, but a missing emissive is
         // NOT a stone fallback — it means "no glow" (black below).
-        std::optional<godot::String> path = TexturePackManager::get_instance().resolve_optional(tex_name);
+        std::optional<godot::String> path = TexturePackManager::get_instance().resolve_optional(tex_name_gd);
         godot::Ref<godot::Image> emissive_image;
 
         if (textures_enabled_ && path.has_value()) {
@@ -104,37 +95,23 @@ godot::Ref<godot::Texture2DArray> TextureArrayGenerator::generate_emissive_textu
 
         if (!emissive_image.is_valid()) {
             // Missing emissive texture → fall back to black (no glow)
-            godot::PackedByteArray fb_data;
-            const int64_t fb_size = static_cast<int64_t>(target_width) * target_height * 4;
-            fb_data.resize(fb_size);
-            if (fb_data.size() != fb_size) {
+            emissive_image = build_black_image(target_width, target_height);
+            if (emissive_image.is_null()) {
                 ERR_PRINT("Failed to allocate emissive fallback layer");
                 continue;
             }
-            fb_data.fill(0);
-            for (int i = 3; i < static_cast<int>(fb_data.size()); i += 4) {
-                fb_data[i] = 255;
-            }
-            emissive_image = godot::Image::create_from_data(target_width, target_height, false, godot::Image::FORMAT_RGBA8, fb_data);
         } else {
             // Validate image dimensions before resize
             if (emissive_image->get_width() <= 0 || emissive_image->get_height() <= 0) {
-                WARN_PRINT("Invalid emissive image dimensions for: " + tex_name + ", using fallback");
-                godot::PackedByteArray fb_data;
-                const int64_t fb_size = static_cast<int64_t>(target_width) * target_height * 4;
-                fb_data.resize(fb_size);
-                fb_data.fill(0);
-                for (int i = 3; i < static_cast<int>(fb_data.size()); i += 4) {
-                    fb_data[i] = 255;
-                }
-                emissive_image = godot::Image::create_from_data(target_width, target_height, false, godot::Image::FORMAT_RGBA8, fb_data);
+                WARN_PRINT("Invalid emissive image dimensions for: " + tex_name_gd + ", using fallback");
+                emissive_image = build_black_image(target_width, target_height);
             } else if (emissive_image->get_width() != target_width || emissive_image->get_height() != target_height) {
                 emissive_image->resize(target_width, target_height, godot::Image::INTERPOLATE_NEAREST);
             }
         }
 
         if (!emissive_image.is_valid()) {
-            WARN_PRINT("Emissive image became invalid during processing: " + tex_name + ", skipping layer");
+            WARN_PRINT("Emissive image became invalid during processing: " + tex_name_gd + ", skipping layer");
             continue;
         }
 
@@ -145,7 +122,7 @@ godot::Ref<godot::Texture2DArray> TextureArrayGenerator::generate_emissive_textu
         const int layer_index = static_cast<int>(images.size());
         images.append(emissive_image);
 
-        const godot::String& file_name = tex_name;
+        const godot::String& file_name = tex_name_gd;
         s_global_emissive_name_to_index[file_name] = layer_index;
     }
 

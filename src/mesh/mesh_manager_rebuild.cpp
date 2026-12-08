@@ -2,11 +2,11 @@
 #include "mesh/mesh_resource_release.hpp"
 #include "core/performance_timer.hpp"
 
-#include <godot_cpp/classes/rendering_server.hpp>
-
 namespace VoxelEngine {
 
-using namespace godot;
+// Still called `rebuild_rendering_server_mesh` for the name its call sites and
+// the perf report use, but nothing in it reaches the RenderingServer: the upload
+// goes through render::RenderDevice like every other draw call in this tree.
 void MeshManager::rebuild_rendering_server_mesh(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z, uint64_t epoch,
                                                    ChunkRenderData* render_data,
                                                    ChunkRenderData* d_x_neg,
@@ -81,7 +81,7 @@ void MeshManager::rebuild_rendering_server_mesh(int32_t chunk_x, int32_t chunk_y
             render::RenderDevice* device = render_device();
             if (device != nullptr) {
                 release_mesh_resources(
-                    render_data->mesh(), render_data->instance(),
+                    *render_data,
                     [device](render::MeshHandle handle) { device->destroy_mesh(handle); },
                     [device](render::DrawableHandle handle) { device->destroy_drawable(handle); });
             }
@@ -156,7 +156,7 @@ void MeshManager::rebuild_rendering_server_mesh(int32_t chunk_x, int32_t chunk_y
                     render::RenderDevice* device = render_device();
                     if (device != nullptr) {
                         release_mesh_resources(
-                            render_data->mesh(), render_data->instance(),
+                            *render_data,
                             [device](render::MeshHandle handle) { device->destroy_mesh(handle); },
                             [device](render::DrawableHandle handle) { device->destroy_drawable(handle); });
                     }

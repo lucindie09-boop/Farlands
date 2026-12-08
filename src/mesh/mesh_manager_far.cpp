@@ -1,16 +1,8 @@
 ﻿#include "mesh/mesh_manager_internal.hpp"
 
-#include <godot_cpp/classes/rendering_server.hpp>
-#include <godot_cpp/classes/node3d.hpp>
-#include <godot_cpp/classes/world3d.hpp>
-#include <godot_cpp/variant/transform3d.hpp>
-#include <godot_cpp/variant/aabb.hpp>
-#include <godot_cpp/variant/vector3.hpp>
 #include <algorithm>
 
 namespace VoxelEngine {
-
-using namespace godot;
 bool MeshManager::is_chunk_within_render_distance(int32_t cx, int32_t cy, int32_t cz) const {
     if (mesh_render_distance <= 0 || last_player_chunk_x == INT32_MIN) {
         return true;
@@ -95,13 +87,14 @@ void MeshManager::ensure_far_region_instance(FarRegionRenderData& region, uint64
         region.set_instance(device->create_drawable());
         device->set_drawable_mesh(region.instance(), region.mesh());
         device->set_drawable_cast_shadows(region.instance(), false);
-        const AABB region_aabb(
-            Vector3(0, 0, 0),
-            Vector3(region.region_size_xz * CHUNK_WIDTH, CHUNK_HEIGHT, region.region_size_xz * CHUNK_DEPTH));
-        const Vector3 region_origin(
-            rx * region.region_size_xz * CHUNK_WIDTH,
-            ry * CHUNK_HEIGHT,
-            rz * region.region_size_xz * CHUNK_DEPTH);
+        const farlands::Aabb region_aabb{{0.0f, 0.0f, 0.0f},
+                                         {static_cast<float>(region.region_size_xz * CHUNK_WIDTH),
+                                          static_cast<float>(CHUNK_HEIGHT),
+                                          static_cast<float>(region.region_size_xz * CHUNK_DEPTH)}};
+        const farlands::Vec3 region_origin(
+            static_cast<float>(rx * region.region_size_xz * CHUNK_WIDTH),
+            static_cast<float>(ry * CHUNK_HEIGHT),
+            static_cast<float>(rz * region.region_size_xz * CHUNK_DEPTH));
         // A far region is one instance covering a block of chunks, so it has the
         // same culling problem over a much wider box - and the same fix.
         cull_apply_drawable(region.instance(), region.cull_growth, region_aabb, region_origin);

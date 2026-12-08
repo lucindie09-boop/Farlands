@@ -26,6 +26,14 @@ namespace VoxelEngine {
 // may make instance-first cheaper, since the mesh would then have no dependents
 // to notify, but that is unmeasured; do not change the order without an arm of
 // the release measurement, and do not let a unit test pin it as an optimum.
+// The handles are taken by non-const reference, so the caller's copies really are
+// cleared: freeing the GPU resource and forgetting the handle are one step, and a
+// branch that runs twice cannot free the same handle twice. The chunk's accessors
+// return by value, so a production caller uses the overload below, which reads
+// the handles into locals, releases them, and writes the cleared ones back.
+// (A `const&` parameter cannot clear anything, and a by-value one silently leaves
+// the chunk thinking it still has geometry -- `test_mesh_resource_release` is
+// what caught that.)
 template <typename MeshHandle, typename DrawableHandle, typename FreeMesh,
           typename FreeDrawable>
 inline int release_mesh_resources(MeshHandle& mesh, DrawableHandle& instance,
@@ -41,6 +49,19 @@ inline int release_mesh_resources(MeshHandle& mesh, DrawableHandle& instance,
         instance = DrawableHandle();
         ++freed;
     }
+    return freed;
+}
+
+// The form every production caller uses: `ChunkRenderData` exposes `mesh()` and
+// `instance()` by value and `set_mesh()` / `set_instance()`, so releasing its
+// handles means reading them out, releasing, and writing the cleared pair back.
+template <typename RenderData, typename FreeMesh, typename FreeDrawable>
+inline int release_mesh_resources(RenderData& data, FreeMesh&& free_mesh, FreeDrawable&& free_instance) {
+    auto mesh = data.mesh();
+    auto instance = data.instance();
+    const int freed = release_mesh_resources(mesh, instance, free_mesh, free_instance);
+    data.set_mesh(mesh);
+    data.set_instance(instance);
     return freed;
 }
 

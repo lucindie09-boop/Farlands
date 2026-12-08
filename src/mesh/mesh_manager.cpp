@@ -2,19 +2,8 @@
 #include "mesh/lod_shell.hpp"
 #include "core/performance_timer.hpp"
 
-#include <godot_cpp/classes/rendering_server.hpp>
-#include <godot_cpp/classes/node3d.hpp>
-#include <godot_cpp/classes/world3d.hpp>
-#include <godot_cpp/classes/node.hpp>
-#include <godot_cpp/variant/transform3d.hpp>
-#include <godot_cpp/variant/aabb.hpp>
-#include <godot_cpp/variant/vector3.hpp>
-#include <godot_cpp/variant/vector2.hpp>
-#include <godot_cpp/variant/rid.hpp>
-
 namespace VoxelEngine {
 
-using namespace godot;
 void MeshManager::set_player_chunk(int32_t cx, int32_t cy, int32_t cz) {
     last_player_chunk_x = cx;
     last_player_chunk_y = cy;
@@ -48,14 +37,15 @@ void MeshManager::show_chunk_instance(ChunkRenderData* render_data, int32_t cx, 
         render_data->set_instance(device->create_drawable());
         device->set_drawable_mesh(render_data->instance(), render_data->mesh());
         device->set_drawable_cast_shadows(render_data->instance(), false);
-        const Vector3 origin(cx * CHUNK_WIDTH, cy * CHUNK_HEIGHT, cz * CHUNK_DEPTH);
+        const farlands::Vec3 origin(static_cast<float>(cx * CHUNK_WIDTH),
+                                    static_cast<float>(cy * CHUNK_HEIGHT),
+                                    static_cast<float>(cz * CHUNK_DEPTH));
         // The chunk's own box, grown by whichever of the world effects is on: a
         // new instance has to be right the moment it appears, or a chunk
         // uploaded while the player stands still would be culled against where
         // it no longer is until they happen to move a block.
         cull_apply_drawable(render_data->instance(), render_data->cull_growth,
-                            AABB(Vector3(0, 0, 0), Vector3(CHUNK_WIDTH, CHUNK_HEIGHT, CHUNK_DEPTH)),
-                            origin);
+                            chunk_local_aabb(), origin);
         // The scenario belongs to the device (RenderServices::ensure keeps it
         // current), so the only thing left is where the chunk sits.
         float transform[16];
@@ -376,8 +366,7 @@ void MeshManager::set_world_horizon(bool enabled, float radius) {
 }
 
 farlands::Aabb MeshManager::cull_for(const farlands::Aabb& local_aabb, const farlands::Vec3& origin) const {
-    return world_cull_aabb(local_aabb, origin, convert::to_farlands(cull_camera), world_bend, world_horizon,
-                           kCullSlack);
+    return world_cull_aabb(local_aabb, origin, cull_camera, world_bend, world_horizon, kCullSlack);
 }
 
 // Pushes an instance's cull box and remembers how far it was grown, so the next
@@ -389,12 +378,11 @@ farlands::Aabb MeshManager::cull_for(const farlands::Aabb& local_aabb, const far
 // The same call serves a chunk and a far region: both are drawables on the seam
 // now, and the box differs only in how wide the local mesh is.
 void MeshManager::cull_apply_drawable(render::DrawableHandle instance, farlands::Vec2& remembered,
-                                      const AABB& local_aabb, const Vector3& origin) {
+                                      const farlands::Aabb& local_aabb, const farlands::Vec3& origin) {
     render::RenderDevice* device = render_device();
     if (device == nullptr || !instance.is_valid()) return;
-    const farlands::Aabb local = convert::to_farlands(local_aabb);
-    const farlands::Aabb box = cull_for(local, convert::to_farlands(origin));
-    remembered = world_cull_growth(local, box);
+    const farlands::Aabb box = cull_for(local_aabb, origin);
+    remembered = world_cull_growth(local_aabb, box);
     device->set_drawable_bounds(instance, device_bounds(box));
 }
 
@@ -402,18 +390,17 @@ void MeshManager::refresh_world_cull_region(FarRegionRenderData& region, uint64_
     if (!region.instance().is_valid()) return;
     int32_t rx, ry, rz;
     ChunkMap::decode_chunk_key(region_key, rx, ry, rz);
-    const Vector3 origin(
-        rx * region.region_size_xz * CHUNK_WIDTH,
-        ry * CHUNK_HEIGHT,
-        rz * region.region_size_xz * CHUNK_DEPTH);
-    const AABB local(
-        Vector3(0, 0, 0),
-        Vector3(region.region_size_xz * CHUNK_WIDTH, CHUNK_HEIGHT, region.region_size_xz * CHUNK_DEPTH));
-    const farlands::Aabb local_core = convert::to_farlands(local);
-    const farlands::Aabb grown = world_cull_aabb(local_core, convert::to_farlands(origin),
-                                                 convert::to_farlands(cull_camera), world_bend, world_horizon,
+    const farlands::Vec3 origin(
+        static_cast<float>(rx * region.region_size_xz * CHUNK_WIDTH),
+        static_cast<float>(ry * CHUNK_HEIGHT),
+        static_cast<float>(rz * region.region_size_xz * CHUNK_DEPTH));
+    const farlands::Aabb local{{0.0f, 0.0f, 0.0f},
+                               {static_cast<float>(region.region_size_xz * CHUNK_WIDTH),
+                                static_cast<float>(CHUNK_HEIGHT),
+                                static_cast<float>(region.region_size_xz * CHUNK_DEPTH)}};
+    const farlands::Aabb grown = world_cull_aabb(local, origin, cull_camera, world_bend, world_horizon,
                                                  kCullSlack);
-    const farlands::Vec2 growth = world_cull_growth(local_core, grown);
+    const farlands::Vec2 growth = world_cull_growth(local, grown);
     if (world_cull_growth_unchanged(region.cull_growth, growth, kCullEpsilon)) {
         return;
     }
@@ -423,7 +410,7 @@ void MeshManager::refresh_world_cull_region(FarRegionRenderData& region, uint64_
     region.cull_growth = growth;
 }
 
-void MeshManager::update_world_cull(const Vector3& camera_position) {
+void MeshManager::update_world_cull(const farlands::Vec3& camera_position) {
     if (!chunk_map) return;
 
     // Nothing has changed since the last refresh but the camera, and it has not

@@ -55,7 +55,6 @@ VoxelEngineController::VoxelEngineController()
     mesh_manager.set_thread_pool(thread_pool.get());
     mesh_manager.set_performance_timer(&perf_timer);
     mesh_manager.set_async_epoch(chunk_world.get_epoch_ptr());
-    mesh_manager.set_owner(nullptr);
     light_propagator.set_chunk_map(chunk_world.get_chunk_map_ptr());
     light_propagator.set_mesh_manager(&mesh_manager);
     chunk_world.set_mesh_manager(&mesh_manager);
@@ -109,7 +108,8 @@ void VoxelEngineController::shutdown() {
 }
 
 void VoxelEngineController::set_owner(godot::Node* node) {
-    mesh_manager.set_owner(node);
+    // The mesh manager no longer keeps the node: it stored one and never read it,
+    // which is what put an engine type in a layer that is otherwise engine-free.
     // The far mode's instances live in the same scenario as the chunks, and its
     // material is loaded here (on the main thread, once) rather than at first
     // enable, so switching the mode on never loads a resource mid-frame.
@@ -261,7 +261,9 @@ void VoxelEngineController::set_world_horizon(bool enabled, double radius) {
 }
 
 void VoxelEngineController::update_world_cull(const godot::Vector3& camera_position) {
-    mesh_manager.update_world_cull(camera_position);
+    // The cull arithmetic is core-typed, so the engine vector is converted here at
+    // the boundary and the mesh layer never sees it.
+    mesh_manager.update_world_cull(convert::to_farlands(camera_position));
 }
 
 void VoxelEngineController::update_chunks(bool is_editor) {

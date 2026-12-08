@@ -98,7 +98,10 @@ func _run() -> void:
 			title.hide()
 		if curtain != null:
 			curtain.hide()
-		if bool(menu.get("_booted")):
+		# `bool(null)` is not callable, and `_booted` is absent until the menu has
+		# booted -- which is what killed this probe silently before it printed
+		# anything, leaving it to be killed at the 120 s and 420 s timeouts.
+		if menu.get("_booted") == true:
 			menu.call("_release")
 			menu.set_process(false)
 

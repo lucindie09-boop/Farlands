@@ -54,6 +54,13 @@ void transform_at(float out[16], float x, float y, float z) {
     out[14] = z;
 }
 
+// Milliseconds between two readings, the same `duration<double, milli>` idiom the
+// whole-region total below uses.
+double ms_between(std::chrono::steady_clock::time_point from,
+                  std::chrono::steady_clock::time_point to) {
+    return std::chrono::duration<double, std::milli>(to - from).count();
+}
+
 // The highest solid block in one chunk, in world units. Scans from the top and
 // stops at the first hit, so a chunk of air costs one layer and not 32 of them.
 void note_highest_solid(const ChunkData& chunk, int32_t cy, SceneBounds& bounds) {
@@ -90,27 +97,47 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
 
                 // A fresh chunk per position: generation fills what its column
                 // needs, and a reused buffer would carry the previous chunk's
-                // blocks into this one.
+                // blocks into this one. Only the generator is timed as generation:
+                // the passes below are the install work the world runs afterwards
+                // and are timed as light.
                 ChunkData chunk;
+                auto stage_start = std::chrono::steady_clock::now();
                 generator.generate_chunk(chunk, cx, cy, cz, nullptr, false);
+                auto stage_end = std::chrono::steady_clock::now();
+                bounds.generate_ms += ms_between(stage_start, stage_end);
+
+                stage_start = stage_end;
                 chunk.compute_section_flags();
                 chunk.compute_fully_solid();
                 // The install pass the world runs after generation, for one chunk
                 // with nothing above it.
                 chunk.propagate_sky_light(nullptr);
+                // A read of the chunk for the camera's start height, not GPU work;
+                // it is charged here because it is part of the same install pass.
                 note_highest_solid(chunk, cy, bounds);
+                stage_end = std::chrono::steady_clock::now();
+                bounds.light_ms += ms_between(stage_start, stage_end);
 
+                // The mesher and the stream packing: the part the game also pays
+                // per chunk, and the reason this number is worth separating.
+                stage_start = stage_end;
                 builder.build_mesh(chunk);
                 ChunkSurfaceStreams solid =
                     pack_chunk_streams(builder.get_vertices(), builder.get_indices());
                 ChunkSurfaceStreams water = pack_chunk_streams(builder.get_water_vertices(),
                                                                builder.get_water_indices());
+                stage_end = std::chrono::steady_clock::now();
+                bounds.mesh_ms += ms_between(stage_start, stage_end);
 
                 // The rule the upload path relies on: a chunk with no geometry is
                 // not uploaded at all, rather than uploaded empty.
                 if (solid.empty() && water.empty()) continue;
                 ++bounds.chunks_with_geometry;
 
+                // The upload stage is the whole path -- create, add_surface,
+                // create_drawable, transform, visible -- so that the four stages add
+                // up to what the caller's clock sees.
+                stage_start = stage_end;
                 const render::MeshHandle mesh = device.create_mesh();
                 render::VertexStream streams[render::kChunkStreamCount];
                 if (!solid.empty()) {
@@ -130,6 +157,8 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
                 device.set_drawable_mesh(drawable, mesh);
                 device.set_drawable_transform(drawable, transform);
                 device.set_drawable_visible(drawable, true);
+                stage_end = std::chrono::steady_clock::now();
+                bounds.upload_ms += ms_between(stage_start, stage_end);
             }
         }
     }
@@ -144,6 +173,8 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
                 "highest solid y %.1f\n",
                 bounds.chunks, bounds.chunks_with_geometry, bounds.surfaces, elapsed_ms,
                 static_cast<double>(bounds.surface_y));
+    std::printf("[v1] stages: generate %.0f ms, light %.0f ms, mesh %.0f ms, upload %.0f ms\n",
+                bounds.generate_ms, bounds.light_ms, bounds.mesh_ms, bounds.upload_ms);
     return bounds;
 }
 

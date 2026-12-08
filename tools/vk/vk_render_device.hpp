@@ -74,6 +74,16 @@ public:
     // Draws recorded in the frame that was last flushed: one per surface, so the
     // driver can print the number the GPU was actually asked for.
     uint32_t drawn_surfaces() const { return drawn_surfaces_; }
+    // Vertices and triangles the last flush asked the GPU for, so a frame's cost can
+    // be read against the geometry it was given rather than against the draw count
+    // alone.
+    uint32_t drawn_vertices() const { return drawn_vertices_; }
+    uint32_t drawn_triangles() const { return drawn_triangles_; }
+    // Record three indices per surface instead of its geometry: the same draw calls
+    // with almost nothing to rasterise. A run with this on and a run with it off
+    // differ only in triangles, which is what separates draw-call cost from
+    // geometry cost.
+    void set_draw_tiny(bool tiny) { draw_tiny_ = tiny; }
 
 private:
     // One surface's GPU bytes: the streams and the indices packed into ONE
@@ -146,6 +156,9 @@ private:
     std::vector<const void*> materials_;
     uint32_t skipped_surfaces_ = 0;
     uint32_t drawn_surfaces_ = 0;
+    uint32_t drawn_vertices_ = 0;
+    uint32_t drawn_triangles_ = 0;
+    bool draw_tiny_ = false;
 };
 
 } // namespace vk1

@@ -117,15 +117,20 @@ bool Context::create_instance(const char* const* required, uint32_t required_cou
 
 #ifndef NDEBUG
     // Validation turns every mistake the other three files can make into a named
-    // line instead of a black window, so a debug build asks for it.
-    extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
-    if (try_create(true)) {
-        return create_debug_messenger();
+    // line instead of a black window, so a debug build asks for it -- unless the
+    // run is a measurement and the layer's own cost would be in the wall time.
+    // With the extension out of the list, `try_create(false)` is the path below and
+    // no messenger is made either.
+    if (validation_enabled_) {
+        extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        if (try_create(true)) {
+            return create_debug_messenger();
+        }
+        // The LOADER can be present without the validation layer installed.
+        std::fprintf(stderr, "vulkan_v1: no validation layer available, continuing without it\n");
+        instance_ = VK_NULL_HANDLE;
+        extensions.pop_back();
     }
-    // The LOADER can be present without the validation layer installed.
-    std::fprintf(stderr, "vulkan_v1: no validation layer available, continuing without it\n");
-    instance_ = VK_NULL_HANDLE;
-    extensions.pop_back();
 #endif
     if (try_create(false)) {
         return true;

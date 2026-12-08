@@ -49,17 +49,6 @@ void Context::log_failure(const char* what) const {
     std::fprintf(stderr, "vulkan_v1: %s failed\n", what);
 }
 
-uint32_t Context::find_memory_type(uint32_t type_bits, VkMemoryPropertyFlags wanted) const {
-    VkPhysicalDeviceMemoryProperties properties{};
-    vkGetPhysicalDeviceMemoryProperties(physical_device_, &properties);
-    for (uint32_t i = 0; i < properties.memoryTypeCount; ++i) {
-        if ((type_bits & (1u << i)) != 0
-            && (properties.memoryTypes[i].propertyFlags & wanted) == wanted) {
-            return i;
-        }
-    }
-    return ~0u;
-}
 
 bool Context::create(GLFWwindow* window, uint32_t width, uint32_t height) {
     uint32_t required_count = 0;
@@ -79,6 +68,9 @@ bool Context::create(GLFWwindow* window, uint32_t width, uint32_t height) {
     pending_width_ = width;
     pending_height_ = height;
     if (!pick_device() || !create_device()) {
+        return false;
+    }
+    if (!create_allocator(instance_, physical_device_, device_, allocator_)) {
         return false;
     }
     if (!create_swapchain() || !create_render_pass() || !create_depth_resources()
@@ -352,6 +344,9 @@ void Context::destroy() {
         if (query_pool_ != VK_NULL_HANDLE) vkDestroyQueryPool(device_, query_pool_, nullptr);
         destroy_swapchain_views();
         if (render_pass_ != VK_NULL_HANDLE) vkDestroyRenderPass(device_, render_pass_, nullptr);
+        // After every buffer and image taken from it, before the device it belongs
+        // to. VMA reports anything still allocated at this point.
+        destroy_allocator(allocator_);
         vkDestroyDevice(device_, nullptr);
     }
     in_flight_ = VK_NULL_HANDLE;

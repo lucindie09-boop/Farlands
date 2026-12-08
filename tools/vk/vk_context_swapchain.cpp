@@ -184,29 +184,14 @@ bool Context::create_depth_resources() {
     image.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
     image.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     image.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    if (vkCreateImage(device_, &image, nullptr, &depth_image_) != VK_SUCCESS) {
-        log_failure("vkCreateImage (depth)");
-        return false;
-    }
-
-    VkMemoryRequirements requirements{};
-    vkGetImageMemoryRequirements(device_, depth_image_, &requirements);
-    const uint32_t type = find_memory_type(requirements.memoryTypeBits,
-                                           VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    if (type == ~0u) {
-        std::fprintf(stderr, "vulkan_v1: no device-local memory for the depth image\n");
-        return false;
-    }
-    VkMemoryAllocateInfo allocation{};
-    allocation.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocation.allocationSize = requirements.size;
-    allocation.memoryTypeIndex = type;
-    if (vkAllocateMemory(device_, &allocation, nullptr, &depth_memory_) != VK_SUCCESS) {
-        log_failure("vkAllocateMemory (depth)");
-        return false;
-    }
-    if (vkBindImageMemory(device_, depth_image_, depth_memory_, 0) != VK_SUCCESS) {
-        log_failure("vkBindImageMemory (depth)");
+    // Created through VMA so the depth image is a suballocation like everything else:
+    // this runs on every resize, and a device memory object per resize is the same
+    // 4096-allocation ceiling the surfaces had.
+    VmaAllocationCreateInfo allocation_info{};
+    allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
+    if (vmaCreateImage(allocator_, &image, &allocation_info, &depth_image_,
+                       &depth_allocation_, nullptr) != VK_SUCCESS) {
+        log_failure("vmaCreateImage (depth)");
         return false;
     }
 
@@ -324,12 +309,11 @@ void Context::destroy_swapchain_views() {
         depth_view_ = VK_NULL_HANDLE;
     }
     if (depth_image_ != VK_NULL_HANDLE) {
-        vkDestroyImage(device_, depth_image_, nullptr);
+        // Destroys the image and frees its suballocation in one call; a separate
+        // vkDestroyImage here would be a double destroy.
+        vmaDestroyImage(allocator_, depth_image_, depth_allocation_);
         depth_image_ = VK_NULL_HANDLE;
-    }
-    if (depth_memory_ != VK_NULL_HANDLE) {
-        vkFreeMemory(device_, depth_memory_, nullptr);
-        depth_memory_ = VK_NULL_HANDLE;
+        depth_allocation_ = VK_NULL_HANDLE;
     }
     for (VkImageView view : image_views_) {
         if (view != VK_NULL_HANDLE) {

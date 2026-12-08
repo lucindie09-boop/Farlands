@@ -15,7 +15,6 @@
 #include "worldgen/generation_slice_profile.hpp"
 #include "core/thread_pool.hpp"
 #include "worldgen/chunk_generator.hpp"
-#include <godot_cpp/classes/node.hpp>
 #include <cmath>
 #include <deque>
 #include <functional>
@@ -34,8 +33,6 @@ class LightPropagator;
 
 class ChunkWorld {
 public:
-    void set_owner(godot::Node* node) { owner = node; }
-    godot::Node* get_owner() const { return owner; }
     void set_mesh_manager(MeshManager* mm) { mesh_manager = mm; }
     void set_light_propagator(LightPropagator* lp) { light_propagator = lp; }
     void set_thread_pool(ThreadPool* tp) { thread_pool = tp; }
@@ -239,7 +236,6 @@ private:
     // the placement-queue prune. Split out so that TU stays under the size cap.
     void drain_cross_boundary_and_prune(int32_t player_cx, int32_t player_cy, int32_t player_cz, int32_t render_distance);
 
-    godot::Node* owner = nullptr;
     MeshManager* mesh_manager = nullptr;
     LightPropagator* light_propagator = nullptr;
     ThreadPool* thread_pool = nullptr;

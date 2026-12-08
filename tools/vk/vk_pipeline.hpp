@@ -15,6 +15,7 @@
 
 #include "render/render_device.hpp"
 
+#include "tools/vk/vk_allocator.hpp"
 #include <vulkan/vulkan.h>
 
 namespace vk1 {
@@ -63,7 +64,7 @@ private:
     VkDescriptorSet set_ = VK_NULL_HANDLE;
     VkSampler sampler_ = VK_NULL_HANDLE;
     VkImage image_ = VK_NULL_HANDLE;
-    VkDeviceMemory memory_ = VK_NULL_HANDLE;
+    VmaAllocation allocation_ = VK_NULL_HANDLE;
     VkImageView view_ = VK_NULL_HANDLE;
 };
 

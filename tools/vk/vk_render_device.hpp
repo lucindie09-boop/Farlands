@@ -104,7 +104,10 @@ private:
     // index binding.
     struct Surface {
         VkBuffer buffer = VK_NULL_HANDLE;
-        VkDeviceMemory memory = VK_NULL_HANDLE;
+        // A VMA suballocation, not a device memory object: 182 surfaces is fine
+        // either way, and the 4096-allocation ceiling Vulkan guarantees is not
+        // something a render distance should have to think about.
+        VmaAllocation allocation = VK_NULL_HANDLE;
         uint32_t vertex_count = 0;
         uint32_t index_count = 0;
         bool indexed = false;
@@ -148,10 +151,11 @@ private:
 
     Surface stage_surface(const render::SurfaceView& view);
     void destroy_surface(Surface& surface);
-    bool create_buffer(VkDeviceSize size, VkBufferUsageFlags usage,
-                       VkMemoryPropertyFlags wanted, VkBuffer& buffer,
-                       VkDeviceMemory& memory) const;
-    uint32_t memory_type(uint32_t type_bits, VkMemoryPropertyFlags wanted) const;
+    // `host_visible` asks VMA for a host-writable type instead of a device-local
+    // one; there is no third case in this tool and a flags argument would invite
+    // callers to pick a memory type VMA is better at choosing.
+    bool create_buffer(VkDeviceSize size, VkBufferUsageFlags usage, bool host_visible,
+                       VkBuffer& buffer, VmaAllocation& allocation) const;
     uint32_t upload_queue_family() const;
 
     // The draw half (vk_render_device_draw.cpp). Non-const because it counts the

@@ -60,7 +60,6 @@ VoxelEngineController::VoxelEngineController()
     light_propagator.set_mesh_manager(&mesh_manager);
     chunk_world.set_mesh_manager(&mesh_manager);
     chunk_world.set_light_propagator(&light_propagator);
-    chunk_world.set_owner(nullptr);
     world_updater.set_chunk_world(&chunk_world);
     world_updater.set_mesh_manager(&mesh_manager);
     world_updater.set_fluid_state_table(&fluid_state_table);
@@ -80,7 +79,6 @@ VoxelEngineController::VoxelEngineController()
     world_updater.set_thread_pool(thread_pool.get());
     world_updater.set_performance_timer(&perf_timer);
     world_updater.set_material_manager(&environment_controller.get_material_manager());
-    world_updater.set_owner(nullptr);
     world_updater.set_seed(seed);
     world_updater.set_sea_level(sea_level);
     world_updater.set_render_distance(render_distance);
@@ -112,8 +110,6 @@ void VoxelEngineController::shutdown() {
 
 void VoxelEngineController::set_owner(godot::Node* node) {
     mesh_manager.set_owner(node);
-    chunk_world.set_owner(node);
-    world_updater.set_owner(node);
     // The far mode's instances live in the same scenario as the chunks, and its
     // material is loaded here (on the main thread, once) rather than at first
     // enable, so switching the mode on never loads a resource mid-frame.

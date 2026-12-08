@@ -26,17 +26,6 @@ namespace {
 constexpr uint32_t kLayerSize = 16;
 constexpr uint32_t kLayerCount = 256;
 
-uint32_t find_memory_type(const VkPhysicalDeviceMemoryProperties& memory, uint32_t type_bits,
-                          VkMemoryPropertyFlags wanted) {
-    for (uint32_t i = 0; i < memory.memoryTypeCount; ++i) {
-        if ((type_bits & (1u << i)) != 0u
-            && (memory.memoryTypes[i].propertyFlags & wanted) == wanted) {
-            return i;
-        }
-    }
-    return UINT32_MAX;
-}
-
 // A graphics queue family. `Context` does not publish the one its queue came
 // from, so this picks the first family with the graphics bit -- the one the
 // context must have picked too on any single-graphics-family device. More than
@@ -201,63 +190,40 @@ bool TextureArray::create(Context& context) {
     image_info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    if (vkCreateImage(device, &image_info, nullptr, &image_) != VK_SUCCESS) {
-        std::fprintf(stderr, "texture array: vkCreateImage failed\n");
+    // One image, one VMA suballocation: the array is a quarter of a megabyte and
+    // lives for the whole run, so it is exactly what a pool is for.
+    VmaAllocationCreateInfo image_allocation{};
+    image_allocation.usage = VMA_MEMORY_USAGE_AUTO;
+    if (vmaCreateImage(context.allocator(), &image_info, &image_allocation, &image_,
+                       &allocation_, nullptr) != VK_SUCCESS) {
+        std::fprintf(stderr, "texture array: vmaCreateImage failed\n");
         return false;
     }
 
-    VkMemoryRequirements requirements{};
-    vkGetImageMemoryRequirements(device, image_, &requirements);
-    VkPhysicalDeviceMemoryProperties memory{};
-    vkGetPhysicalDeviceMemoryProperties(physical, &memory);
-    const uint32_t image_type =
-        find_memory_type(memory, requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    if (image_type == UINT32_MAX) {
-        std::fprintf(stderr, "texture array: no device-local memory for the image\n");
-        return false;
-    }
-    VkMemoryAllocateInfo allocate_image{};
-    allocate_image.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocate_image.allocationSize = requirements.size;
-    allocate_image.memoryTypeIndex = image_type;
-    if (vkAllocateMemory(device, &allocate_image, nullptr, &memory_) != VK_SUCCESS) {
-        std::fprintf(stderr, "texture array: vkAllocateMemory (image) failed\n");
-        return false;
-    }
-    vkBindImageMemory(device, image_, memory_, 0);
-
-    // The staging buffer is as large as the whole image: one upload, one copy.
+    // The staging buffer is as large as the whole image: one upload, one copy. VMA
+    // picks a host-visible, host-coherent type for it because the flag below says
+    // the host writes it sequentially and never reads it back.
     VkBufferCreateInfo buffer_info{};
     buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     buffer_info.size = image_bytes;
     buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     VkBuffer staging = VK_NULL_HANDLE;
-    if (vkCreateBuffer(device, &buffer_info, nullptr, &staging) != VK_SUCCESS) {
-        std::fprintf(stderr, "texture array: vkCreateBuffer (staging) failed\n");
+    VmaAllocation staging_allocation = VK_NULL_HANDLE;
+    VmaAllocationCreateInfo staging_info{};
+    staging_info.usage = VMA_MEMORY_USAGE_AUTO;
+    staging_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+    bool staged = false;
+    if (vmaCreateBuffer(context.allocator(), &buffer_info, &staging_info, &staging,
+                        &staging_allocation, nullptr) != VK_SUCCESS) {
+        std::fprintf(stderr, "texture array: vmaCreateBuffer (staging) failed\n");
         return false;
     }
-    VkMemoryRequirements buffer_requirements{};
-    vkGetBufferMemoryRequirements(device, staging, &buffer_requirements);
-    const uint32_t buffer_type = find_memory_type(memory, buffer_requirements.memoryTypeBits,
-                                                  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
-                                                      | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    VkDeviceMemory staging_memory = VK_NULL_HANDLE;
-    bool staged = false;
-    if (buffer_type != UINT32_MAX) {
-        VkMemoryAllocateInfo allocate_buffer{};
-        allocate_buffer.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-        allocate_buffer.allocationSize = buffer_requirements.size;
-        allocate_buffer.memoryTypeIndex = buffer_type;
-        if (vkAllocateMemory(device, &allocate_buffer, nullptr, &staging_memory) == VK_SUCCESS) {
-            vkBindBufferMemory(device, staging, staging_memory, 0);
-            void* mapped = nullptr;
-            if (vkMapMemory(device, staging_memory, 0, image_bytes, 0, &mapped) == VK_SUCCESS) {
-                std::memcpy(mapped, pixels.data(), static_cast<std::size_t>(image_bytes));
-                vkUnmapMemory(device, staging_memory);
-                staged = true;
-            }
-        }
+    void* mapped = nullptr;
+    if (vmaMapMemory(context.allocator(), staging_allocation, &mapped) == VK_SUCCESS) {
+        std::memcpy(mapped, pixels.data(), static_cast<std::size_t>(image_bytes));
+        vmaUnmapMemory(context.allocator(), staging_allocation);
+        staged = true;
     }
     if (!staged) {
         std::fprintf(stderr, "texture array: the staging buffer could not be filled\n");
@@ -269,10 +235,7 @@ bool TextureArray::create(Context& context) {
             staged = false;
         }
     }
-    vkDestroyBuffer(device, staging, nullptr);
-    if (staging_memory != VK_NULL_HANDLE) {
-        vkFreeMemory(device, staging_memory, nullptr);
-    }
+    vmaDestroyBuffer(context.allocator(), staging, staging_allocation);
     if (!staged) {
         return false;
     }
@@ -379,12 +342,9 @@ void TextureArray::destroy() {
         view_ = VK_NULL_HANDLE;
     }
     if (image_ != VK_NULL_HANDLE) {
-        vkDestroyImage(device, image_, nullptr);
+        vmaDestroyImage(context_->allocator(), image_, allocation_);
         image_ = VK_NULL_HANDLE;
-    }
-    if (memory_ != VK_NULL_HANDLE) {
-        vkFreeMemory(device, memory_, nullptr);
-        memory_ = VK_NULL_HANDLE;
+        allocation_ = VK_NULL_HANDLE;
     }
     context_ = nullptr;
 }

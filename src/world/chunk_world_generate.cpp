@@ -15,7 +15,8 @@
 
 namespace VoxelEngine {
 
-using namespace godot;
+// No `using namespace godot;`: it only compiled because `chunk_world.hpp` pulled the
+// engine in for a node pointer nothing read, and this file names no godot type.
 
 namespace {
 

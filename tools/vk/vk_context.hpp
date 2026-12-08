@@ -11,6 +11,7 @@
 // second frame buys nothing while the scene is one thread doing everything.
 // -----------------------------------------------------------------------------
 
+#include "tools/vk/vk_allocator.hpp"
 #include <vulkan/vulkan.h>
 
 #include <chrono>
@@ -78,6 +79,9 @@ public:
 
     VkPhysicalDevice physical_device() const { return physical_device_; }
     VkDevice device() const { return device_; }
+    // Every buffer and image in the tool comes from this, not from
+    // `vkAllocateMemory`: see vk_allocator.hpp for why.
+    VmaAllocator allocator() const { return allocator_; }
     VkQueue queue() const { return queue_; }
     VkRenderPass render_pass() const { return render_pass_; }
     VkExtent2D extent() const { return extent_; }
@@ -99,7 +103,6 @@ private:
     void read_gpu_time();
     void destroy_swapchain_views();
     bool recreate_swapchain();
-    uint32_t find_memory_type(uint32_t type_bits, VkMemoryPropertyFlags wanted) const;
     void log_failure(const char* what) const;
 
     VkInstance instance_ = VK_NULL_HANDLE;
@@ -107,6 +110,7 @@ private:
     VkSurfaceKHR surface_ = VK_NULL_HANDLE;
     VkPhysicalDevice physical_device_ = VK_NULL_HANDLE;
     VkDevice device_ = VK_NULL_HANDLE;
+    VmaAllocator allocator_ = VK_NULL_HANDLE;
     VkQueue queue_ = VK_NULL_HANDLE;
     VkQueue present_queue_ = VK_NULL_HANDLE;
     uint32_t graphics_family_ = ~0u;
@@ -120,7 +124,10 @@ private:
 
     VkFormat depth_format_ = VK_FORMAT_UNDEFINED;
     VkImage depth_image_ = VK_NULL_HANDLE;
-    VkDeviceMemory depth_memory_ = VK_NULL_HANDLE;
+    // A VMA suballocation, not a device memory object of its own: the depth image
+    // is rebuilt on every resize, and one allocation per resize is the same leak of
+    // the device's 4096 that the surfaces had.
+    VmaAllocation depth_allocation_ = VK_NULL_HANDLE;
     VkImageView depth_view_ = VK_NULL_HANDLE;
 
     VkRenderPass render_pass_ = VK_NULL_HANDLE;

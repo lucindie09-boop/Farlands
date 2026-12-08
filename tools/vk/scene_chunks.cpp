@@ -246,8 +246,8 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
     // lateral spread in it at all, so on its own it leaves every cell that is not
     // under open sky at 0 however much sky sits beside it -- which is exactly why
     // the world runs a second, sideways pass over each arriving chunk
-    // (`chunk_world.cpp`, `scatter_sky_light_region`). V1 cannot run that pass yet;
-    // see pass three below for the one include that blocks it.
+    // (`chunk_world.cpp`, `scatter_sky_light_region`), which is pass three below: it
+    // runs after every chunk's columns are done, because it reads its neighbours.
     //
     // The boundary is the real one: the world's generate path passes the chunk above
     // (`chunk_world_generate.cpp`) and so does this, top-down, with only the region's

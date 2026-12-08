@@ -156,6 +156,10 @@ func _run() -> void:
 	settle_mean_ms = _env_float("SETTLE_MEAN_MS", SETTLE_MEAN_MS_DEFAULT)
 	settle_worst_ms = _env_float("SETTLE_WORST_MS", SETTLE_WORST_MS_DEFAULT)
 	cm.set("render_distance", rd)
+	# The far field, when a comparison needs it held constant across engines: the same
+	# property the game's menu sets, and off unless the run asks for it.
+	if OS.get_environment("FARLANDS_PROBE_FAR") == "1":
+		cm.set("lod_grid_enabled", true)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	# NO_RENDER=1 stops the render loop: a tail frame that still costs what it did

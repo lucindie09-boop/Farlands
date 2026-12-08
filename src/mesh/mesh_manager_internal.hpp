@@ -74,6 +74,39 @@ inline constexpr double kFarRegionUploadBudgetMs = 1.0;
 // are batched into a single rebuild instead of one rebuild per arrival.
 inline constexpr double kFarRegionDebounceMs = 250.0;
 
+// The stages a rebuild's slow-log can blame, in the order the perf report lists them.
+// Evidence only: a run already says a frame overran its mesh budget inside rebuilds
+// (V1's `[slow-queue]` line, `MeshQueueOverhead`), and every one of these is timed
+// inside a rebuild already, so naming the one that took the time costs nothing new.
+struct RebuildStage {
+    TimerID id;
+    const char* name;
+};
+inline constexpr RebuildStage kRebuildStages[] = {
+    {TimerID::MeshPopLookup, "lookup"},
+    {TimerID::MeshPopEarly, "early"},
+    {TimerID::MeshPopBuried, "buried"},
+    {TimerID::MeshPopBuriedProbes, "probes"},
+    {TimerID::MeshPopBuriedFrees, "frees"},
+    {TimerID::MeshPopBuriedRest, "buried-rest"},
+    {TimerID::MeshPopRequeue, "requeue"},
+    {TimerID::MeshPopDetail, "detail"},
+    {TimerID::MeshPopConstruct, "construct"},
+    {TimerID::MeshPopFarMark, "far-mark"},
+    {TimerID::MeshPopBuriedFarMark, "buried-far-mark"},
+};
+inline constexpr int32_t kRebuildStageCount =
+    static_cast<int32_t>(sizeof(kRebuildStages) / sizeof(kRebuildStages[0]));
+
+// A rebuild slower than this is one a frame felt: eight times the 0.0094 ms mean the
+// slow-frame run measured, and inside the 0.2 to 1.06 ms band that run's outlier
+// frames showed, so it catches the outliers without printing the ordinary ones.
+inline constexpr double kSlowRebuildMs = 0.5;
+// A stage under this is noise inside a total of a millisecond.
+inline constexpr double kSlowRebuildStageMs = 0.05;
+// More than a run's outliers, and far short of one line per rebuild.
+inline constexpr int64_t kSlowRebuildPrintCap = 200;
+
 // Floor division (rounds toward negative infinity).
 inline int32_t floor_div(int32_t value, int32_t divisor) {
     int32_t q = value / divisor;

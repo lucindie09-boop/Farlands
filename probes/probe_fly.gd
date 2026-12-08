@@ -112,6 +112,10 @@ func _run() -> void:
 	var fly_secs := maxf(0.5, _env_float("FLY_SECS", DEFAULT_FLY_SECS))
 	var ready_secs := maxf(10.0, _env_float("PROBE_READY_SECS", DEFAULT_READY_SECS))
 	cm.set("render_distance", rd)
+	# The far field, when a comparison needs it held constant across engines: the same
+	# property the game's menu sets, and off unless the run asks for it.
+	if OS.get_environment("FARLANDS_PROBE_FAR") == "1":
+		cm.set("lod_grid_enabled", true)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	# V1 holds yaw 0 while it travels +X, i.e. it looks down -Z; printing the

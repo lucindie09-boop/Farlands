@@ -382,6 +382,10 @@ func _run() -> void:
 	var probe_timeout_secs := float(_env_int("PROBE_TIMEOUT_SECS", int(TIMEOUT_SECS)))
 	var latch_flight_secs := _env_int("LATCH_FLIGHT", 0)
 	cm.set("render_distance", rd)
+	# The far field, when a comparison needs it held constant across engines: the same
+	# property the game's menu sets, and off unless the run asks for it.
+	if OS.get_environment("FARLANDS_PROBE_FAR") == "1":
+		cm.set("lod_grid_enabled", true)
 	# The constrained-hardware arm keeps the display's vsync; every other probe
 	# disables it so a frame measures the engine, not the refresh rate. The
 	# project setting is off, so this is the switch that turns it on.

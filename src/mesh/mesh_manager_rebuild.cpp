@@ -2,7 +2,18 @@
 #include "mesh/mesh_resource_release.hpp"
 #include "core/performance_timer.hpp"
 
+#include <cstdio>
+
 namespace VoxelEngine {
+
+namespace {
+// Evidence-only counters for the slow-rebuild log below. A rebuild runs on the main
+// thread (the mesh queue and the rebuild-all pass are its only callers), so neither
+// needs to be atomic and nothing here is read by the engine.
+int64_t g_rebuilds_seen = 0;
+int64_t g_slow_rebuild_lines = 0;
+bool g_slow_rebuild_capped = false;
+} // namespace
 
 // Still called `rebuild_rendering_server_mesh` for the name its call sites and
 // the perf report use, but nothing in it reaches the RenderingServer: the upload
@@ -360,11 +371,85 @@ void MeshManager::rebuild_rendering_server_mesh(int32_t chunk_x, int32_t chunk_y
 }
 
 void MeshManager::rebuild_chunk_mesh(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z, uint64_t epoch) {
+    // EVIDENCE ONLY: this block reports what the call already did; delete it and the
+    // function is what it was. The only structural difference is that `neighbors` is
+    // declared here rather than after the lookup, so the report can say which of the
+    // six existed. A local class, because the early returns below have to be logged
+    // too and only a member function's own scope may read the manager's counters.
+    ChunkRenderData* neighbors[6] = {};
+    ChunkRenderData* chunk_render_data = nullptr;
+    struct SlowRebuild {
+        MeshManager& manager;
+        ChunkRenderData** data;
+        ChunkRenderData* const* neighbours;
+        int32_t cx, cy, cz;
+        int64_t serial;
+        std::chrono::steady_clock::time_point start;
+        double stages[kRebuildStageCount];
+        MeshPopOutcomes outcomes;
+
+        SlowRebuild(MeshManager& m, ChunkRenderData** d, ChunkRenderData* const (&n)[6],
+                    int32_t x, int32_t y, int32_t z)
+            : manager(m), data(d), neighbours(n), cx(x), cy(y), cz(z), serial(++g_rebuilds_seen),
+              start(std::chrono::steady_clock::now()), outcomes(m.mesh_pop_outcomes_) {
+            for (int32_t i = 0; i < kRebuildStageCount; ++i) {
+                stages[i] = m.perf_timer != nullptr ? m.perf_timer->get_total_ms(kRebuildStages[i].id)
+                                                    : 0.0;
+            }
+        }
+        ~SlowRebuild() {
+            const double total = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - start).count();
+            if (total < kSlowRebuildMs) {
+                return;
+            }
+            if (g_slow_rebuild_lines >= kSlowRebuildPrintCap) {
+                if (!g_slow_rebuild_capped) {
+                    g_slow_rebuild_capped = true;
+                    std::fprintf(stderr, "[slow-rebuild] print cap of %lld reached, no more lines\n",
+                                 static_cast<long long>(kSlowRebuildPrintCap));
+                }
+                return;
+            }
+            ++g_slow_rebuild_lines;
+            // Which single outcome moved is the path the call took: exactly one of them
+            // increments per entry, and none of them means the manager's own first gate
+            // (no map) turned this call away.
+            const MeshPopOutcomes& now = manager.mesh_pop_outcomes_;
+            const char* path = "early";
+            if (now.built != outcomes.built) path = "built";
+            else if (now.clean != outcomes.clean) path = "clean";
+            else if (now.distance != outcomes.distance) path = "distance";
+            else if (now.air != outcomes.air) path = "air";
+            else if (now.buried != outcomes.buried) path = "buried";
+            else if (now.in_flight != outcomes.in_flight) path = "in-flight";
+            else if (now.missing != outcomes.missing) path = "missing";
+            else if (now.no_pipeline != outcomes.no_pipeline) path = "no-pipeline";
+            int32_t present = 0;
+            for (int32_t i = 0; i < 6; ++i) {
+                if (neighbours[i] != nullptr) ++present;
+            }
+            const size_t quads = (*data) != nullptr ? (*data)->cached_quads.size() : 0;
+            std::fprintf(stderr,
+                         "[slow-rebuild] #%lld %.2f ms chunk %d,%d,%d path=%s neighbours=%d/6 "
+                         "last_quads=%zu",
+                         static_cast<long long>(serial), total, cx, cy, cz, path, present, quads);
+            for (int32_t i = 0; i < kRebuildStageCount; ++i) {
+                if (manager.perf_timer == nullptr) break;
+                const double spent =
+                    manager.perf_timer->get_total_ms(kRebuildStages[i].id) - stages[i];
+                if (spent >= kSlowRebuildStageMs) {
+                    std::fprintf(stderr, " %s=%.2f", kRebuildStages[i].name, spent);
+                }
+            }
+            std::fprintf(stderr, "\n");
+        }
+    };
+    SlowRebuild slow(*this, &chunk_render_data, neighbors, chunk_x, chunk_y, chunk_z);
+
     ScopedTimer pop_timer(*perf_timer, TimerID::MeshPopCallback);
     ++mesh_pop_outcomes_.callbacks;
     if (!chunk_map) return;
-    ChunkRenderData* chunk_render_data = nullptr;
-    ChunkRenderData* neighbors[6] = {};
     {
         ScopedTimer lookup_timer(*perf_timer, TimerID::MeshPopLookup);
         chunk_render_data = chunk_map->get_chunk_render_data(chunk_x, chunk_y, chunk_z);

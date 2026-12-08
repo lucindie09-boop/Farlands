@@ -724,8 +724,23 @@ test on them could only remove the horizon.
 Read the two culled rows as a range, not a number: the count depends on where the camera is
 pointing when the measurement is taken, and the fill was still finishing in the first one.
 
-The fraction is the check that the plane signs are right -- a wrong near plane culls
-everything and reads as an empty frame, a wrong far plane culls nothing -- but nothing here
-has seen the picture. What to look at is the same as before: the far field's inner edge, and
-whether terrain is missing at the sides of the view, which is what an over-eager box test
-would look like.
+### Looking at it, mechanically
+
+`--shot out.bmp` reads the last presented swapchain image back after the run and writes it
+(32-bit BMP, from the swapchain's own format, `[v1] shot: <path> <w>x<h> <format>`), so the
+same binary can be asked for a culled and an unculled frame at the same camera and the two
+compared pixel by pixel.
+
+At 1,500 frames the pair differs in **0.87% of pixels** (6,527 of 746,496), in a thin band
+near the top of the frame -- the horizon -- with a worst channel delta of 129. 99.1% of both
+images is one colour, because the streaming camera sits at y = 300 looking 20 degrees down,
+so most of the view is near ground.
+
+That band is not explained yet, and there is a second, clearer anomaly at **300 frames**:
+there the culled run tested 632 surfaces and drew **none**, while the unculled run of the
+same length drew 1,056. Both runs are before the fill has uploaded its geometry, so the
+counts are small either way -- but a 100% cull rate cannot be right, and the likeliest cause
+is the view-projection not yet being installed when the first frames record, which would
+extract six planes from a zero matrix and cull the world. The fix shape is to fail open:
+without a view, draw everything. Until that is settled, the culling numbers above stand as
+draw counts and not as a verified picture.

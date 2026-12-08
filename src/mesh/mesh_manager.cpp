@@ -259,6 +259,9 @@ void MeshManager::reprioritize(int32_t player_cx, int32_t player_cy, int32_t pla
 }
 
 void MeshManager::process_queue(int32_t max_immediate, int32_t max_rebuilds, double budget_ms) {
+    // Before the early return: a pass that spends nothing still begins a frame, and every
+    // rebuild's `at=` is measured from the most recent call, not the last one that did work.
+    rebuild_timing::frame_begin();
     last_rebuild_budget_ = max_rebuilds;
     if (max_rebuilds <= 0) return;
     int32_t far_region_budget = max_rebuilds / kFarRegionBuildDivisor;
@@ -271,7 +274,8 @@ void MeshManager::process_queue(int32_t max_immediate, int32_t max_rebuilds, dou
     int32_t mesh_rd_sq = mesh_render_distance ? mesh_render_distance * mesh_render_distance : INT32_MAX;
     int32_t pcx = last_player_chunk_x;
     int32_t pcz = last_player_chunk_z;
-    const auto queue_start = std::chrono::steady_clock::now();
+    // The instant every rebuild's `at=` is measured from, so the two agree by construction.
+    const auto queue_start = rebuild_timing::g_frame_start;
     // What the budget is spent on, so a frame that overruns it names its own cause: the
     // rebuilds are already timed (`MeshPopCallback`), and the difference between that and
     // this call's own wall time is the loop's bookkeeping -- heap pops, the re-route of

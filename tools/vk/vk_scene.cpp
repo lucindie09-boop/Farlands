@@ -8,6 +8,7 @@
 #include "tools/vk/vk_scene.hpp"
 
 #include "core/shard_lock.hpp"
+#include "tools/vk/vk_capture.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_render_device.hpp"
@@ -44,6 +45,9 @@ struct Options {
     // mode continues a loaded world, and the fixed-region run has no ring to continue.
     bool far = false;
     bool cull = true;        // frustum-cull the chunk surfaces; --nocull is the A/B
+    // Write the frame the run ends on to this path (`--shot out.bmp`). Null means no
+    // capture, which is every run that does not ask: the read-back is a stall.
+    const char* shot = nullptr;
     // A scripted straight-line flight: a still camera never asks the updater for a
     // new ring, so a hitch count taken without it would be a count of nothing.
     bool fly = false;
@@ -73,6 +77,8 @@ Options parse_options(int argc, char** argv) {
             options.far = true;
         } else if (std::strcmp(arg, "--nocull") == 0) {
             options.cull = false;
+        } else if (std::strcmp(arg, "--shot") == 0 && i + 1 < argc) {
+            options.shot = argv[++i];
         } else if (arg[0] != '-') {
             options.shader_dir = arg;
         }
@@ -305,6 +311,9 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // (that one and the pipeline's first use) keeps a 5.8 s upload out of the
         // average and out of the worst case.
         int32_t warmup_frames = 2;
+        // Frames the swapchain actually presented. `--shot` reads the image one of them
+        // wrote, so a run that closed before its first frame has nothing to capture.
+        uint32_t presented_frames = 0;
         while (have_world && !glfwWindowShouldClose(window)) {
             glfwPollEvents();
             if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
@@ -354,6 +363,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 continue;
             }
 
+            ++presented_frames;
             // The first frame has no previous frame to measure, and the first few
             // after it are still paying for pipeline and shader warm-up. A streamed
             // run waits for the fill as well: those frames are terrain arriving, not
@@ -381,6 +391,16 @@ int run(GLFWwindow* window, int argc, char** argv) {
         }
 
         context.wait_idle();
+        // After the idle wait, so the image it reads is the one the last frame presented
+        // and finished writing; before the summaries, so the shot line comes first in a
+        // log a script is scanning.
+        if (options.shot != nullptr) {
+            if (presented_frames > 0) {
+                capture_last_frame(context, options.shot);
+            } else {
+                std::fprintf(stderr, "vulkan_v1: --shot asked for a frame that never presented\n");
+            }
+        }
         if (streamed) {
             streamed->print_summary();
         }

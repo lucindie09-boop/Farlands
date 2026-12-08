@@ -83,6 +83,14 @@ V1 -- and both start it at the world's drawn radius, 1,120 blocks at rd 32.
 | Standing still | 3.1 ms (earlier session, see below) | -- | 2.45 ms mean, 22.7 ms worst | 2.70 ms mean, 53.4 ms worst |
 | Flying, 32 blocks/s | **3.51 ms mean**, 26.5 ms worst, 47 of 5680 frames over 16.7 ms (0.83%), none over 33.3 | **3.56 ms mean**, 27.3 ms worst, 50 of 5613 (0.89%), none over 33.3 | **2.97 ms mean**, 76.0 ms worst, 17 of 2000 (0.8%), 4 over 33.3 (0.2%) | **2.85 ms mean**, 61.7 ms worst, 18 of 2000 (0.9%), 3 over 33.3 (0.1%) |
 
+**These tail figures are provisional.** The worst-frame and over-33.3 ms numbers were taken
+before this desktop went noisy: the same probe on the same code that measured 3.1 ms mean
+and 4-5 ms worst frames when this table was written now reports 300 ms worst frames, and
+`7a3a0b7c`, which predates every change here, fails the settle probe at 208.97 ms. Do not
+quote the tail until it is re-taken on a quiet machine -- `py -3 tools/check_timings.py
+--compare` runs both engines alternately and refuses to start until the settle probe is back
+in band, which is the guard this table needed.
+
 Read to one significant figure. Three things are true of it, and only the last is a gap:
 
 - **The fill rate is V1's**, with or without the far field: 14,453 against 11,679, and

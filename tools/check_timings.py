@@ -35,6 +35,12 @@ than left to the desktop:
     python tools/check_timings.py --write         # print ceilings from this run
     python tools/check_timings.py --runs 3        # median of three launches
     python tools/check_timings.py --godot /path/to/godot
+    python tools/check_timings.py --compare       # Godot against V1, behind a noise gate
+
+`--compare` exists because a tail measured on a busy desktop is noise with a decimal
+point. It runs the noise check first and refuses to continue when the machine is not
+quiet, then flies the two engines alternately and says in words whether what it found
+is bigger than the spread between two runs of the same binary.
 """
 
 import argparse
@@ -315,6 +321,260 @@ def compare(values, ceilings):
     return lines, regressions
 
 
+# --- compare mode: Godot against V1, alternating, behind a noise gate ---------
+#
+# The frame tail is the question this exists for, and a tail measured on a busy
+# desktop is noise with a decimal point: on this machine the same unchanged
+# commit has reported 4-5 ms worst frames and 208.97 ms worst frames an hour
+# apart. So the noise check runs FIRST and refuses to go on, and the two engines
+# then alternate (A/B, then B/A) so a drift over the session lands on both.
+
+V1_DEFAULT = ROOT / "bin" / (
+    "vulkan_v1_release.exe" if os.name == "nt" else "vulkan_v1_release"
+)
+# What the settle probe's worst frame should be when this desktop is quiet: the
+# baseline recorded 4 to 5 ms (docs/godot-baseline.md, timings_baseline.txt), and
+# the probe's own ceiling is 8 ms (probes/probe_fps_settle.gd, worst_ceiling).
+SETTLE_WORST_EXPECTED_MS = (4.0, 5.0)
+SETTLE_WORST_CEILING_MS = 8.0
+# V1 has no --seconds, so the two flights are matched on DISTANCE: it is first
+# flown at this many frames, its blocks are read, and the count that covers the
+# game's flight is computed from them.
+V1_PROBE_FRAMES = 2000
+
+
+def run_v1(binary, frames, log_dir, tag):
+    """One V1 flight, stdout and stderr kept under `log_dir`."""
+    if not Path(binary).exists():
+        sys.exit("check_timings: %s is missing; build it with: scons v1release" % binary)
+    command = [str(binary), "--novsync", "--novalidation", "--stream",
+               "--chunks", "32", "--fly", "--frames", str(frames)]
+    print("  v1: %d frames" % frames, flush=True)
+    done = subprocess.run(command, capture_output=True, text=True, errors="replace",
+                          timeout=max(300, frames // 4), cwd=str(ROOT))
+    log = Path(log_dir) / ("v1-%s.log" % tag)
+    log.write_text(done.stdout + "\n--- stderr ---\n" + done.stderr, encoding="utf-8")
+    if done.returncode != 0:
+        sys.exit("check_timings: V1 exited %d (log: %s)" % (done.returncode, log))
+    return done.stdout
+
+
+def parse_godot_fly(out):
+    found = re.search(r"PROBE fly summary blocks=([\d.]+) seconds=([\d.]+) .*?"
+                      r"frames=(\d+) mean=([\d.]+)ms worst=([\d.]+)ms over16=(\d+) "
+                      r"over33=(\d+)", out)
+    if not found:
+        sys.exit("check_timings: probe_fly printed no summary\n" + out[-1500:])
+    return {
+        "engine": "godot",
+        "blocks": float(found.group(1)),
+        "seconds": float(found.group(2)),
+        "frames": int(found.group(3)),
+        "mean": float(found.group(4)),
+        "worst": float(found.group(5)),
+        "over33": int(found.group(7)),
+    }
+
+
+def parse_v1(out):
+    """V1 prints the run and the hitch line separately; the hitch line's worst is
+    the same number as the run line's and is taken from it, because that is the
+    line the tail is read from."""
+    # `[v1] hitches:` also prints once per interval while a run is going, so the
+    # LAST one is the run's own line -- taking the first quietly reports the first
+    # interval's count (usually zero) as the whole run's.
+    ran = re.findall(r"\[v1\] ran (\d+) frames: ([\d.]+) ms avg, ([\d.]+) ms worst", out)
+    hitches = re.findall(r"\[v1\] hitches: (\d+) of (\d+) frames over 16\.7 ms \([\d.]+%\), "
+                         r"(\d+) over 33\.3 ms", out)
+    flew = re.search(r"\[v1\] flew ([\d.]+) blocks in ([\d.]+) s", out)
+    if not (ran and hitches and flew):
+        sys.exit("check_timings: V1 printed no run summary\n" + out[-1500:])
+    frames = int(ran[-1][0])
+    # The interval lines outnumber the run's, so prefer the one that counts the
+    # same frames the run reported, and fall back to the last line.
+    hitch = next((h for h in reversed(hitches) if int(h[1]) == frames), hitches[-1])
+    return {
+        "engine": "v1",
+        "blocks": float(flew.group(1)),
+        "seconds": float(flew.group(2)),
+        "frames": frames,
+        "mean": float(ran[-1][1]),
+        "worst": float(ran[-1][2]),
+        "over33": int(hitch[2]),
+    }
+
+
+def noise_report(godot, rd, window, ceilings):
+    """Runs the settle and fill probes and says whether the machine is quiet.
+
+    Returns (quiet, fill_settle_s, settle_worst_ms, notes). A probe that refuses
+    the run outright (`PROBE ... FAILED`, which run_probe turns into SystemExit)
+    is a failed gate with its own reason rather than a crash of this script.
+    """
+    notes = []
+    quiet = True
+
+    fill_settle = None
+    try:
+        out = run_probe(godot, "probe_start_fill.gd",
+                        {"PROBE_TIMEOUT_SECS": "120", "RD": str(rd)}, 180, window)[0]
+        found = re.search(r"PROBE fill settle t=([\d.]+)s", out)
+        if found:
+            fill_settle = float(found.group(1))
+    except SystemExit as exc:
+        quiet = False
+        notes.append("fill probe did not finish: %s" % exc.code)
+    fill_ceiling = ceilings.get(FILL)
+    if fill_settle is not None:
+        if fill_ceiling is not None and fill_settle > fill_ceiling:
+            quiet = False
+            notes.append("fill settled at %.2f s, over the %.2f s ceiling" %
+                         (fill_settle, fill_ceiling))
+        else:
+            notes.append("fill settled at %.2fs%s" % (
+                fill_settle, "" if fill_ceiling is None else " (ceiling %.2f s)" % fill_ceiling))
+
+    settle_worst = None
+    try:
+        out = run_probe(godot, "probe_fps_settle.gd", {"SECS": "12", "RD": str(rd)},
+                        420, window)[0]
+        found = re.search(r"PROBE fps summary .*?worst=([\d.]+)ms", out)
+        if found:
+            settle_worst = float(found.group(1))
+    except SystemExit as exc:
+        quiet = False
+        notes.append("settle probe refused the run (the frame rate never settled): %s" % exc.code)
+    if settle_worst is not None:
+        low, high = SETTLE_WORST_EXPECTED_MS
+        if settle_worst > SETTLE_WORST_CEILING_MS:
+            quiet = False
+            notes.append("settle worst frame %.2f ms, over the %.1f ms ceiling the probe "
+                         "itself uses; this desktop is not quiet" %
+                         (settle_worst, SETTLE_WORST_CEILING_MS))
+        elif settle_worst > high:
+            notes.append("settle worst frame %.2f ms, above the %.0f-%.0f ms a quiet run "
+                         "records -- treat the tail as provisional" % (settle_worst, low, high))
+        else:
+            notes.append("settle worst frame %.2f ms (a quiet run records %.0f-%.0f ms)" %
+                         (settle_worst, low, high))
+    return quiet, fill_settle, settle_worst, notes
+
+
+def matched_frames(godot_blocks, v1_probe):
+    """The V1 frame count that covers the game's flight distance.
+
+    V1 moves at the same 32 blocks/s but takes a fixed number of frames, so its
+    distance is a function of its rate: at ~280 fps 2000 frames is 230 blocks, and
+    at ~100 fps it is 640. Matching distance rather than frame count is what keeps
+    the two flights meeting the same number of chunks.
+    """
+    if v1_probe["blocks"] <= 0.0:
+        sys.exit("check_timings: V1 flew no blocks, so the flights cannot be matched")
+    frames = int(round(V1_PROBE_FRAMES * godot_blocks / v1_probe["blocks"]))
+    return max(200, min(40000, frames))
+
+
+def spread(values):
+    return (max(values) - min(values)) if len(values) > 1 else 0.0
+
+
+def verdict(label, a_name, b_name, a_values, b_values, unit):
+    """Is the difference between the engines bigger than a run of one engine?"""
+    a_median = statistics.median(a_values)
+    b_median = statistics.median(b_values)
+    difference = abs(a_median - b_median)
+    a_spread = spread(a_values)
+    b_spread = spread(b_values)
+    louder = a_name if a_spread >= b_spread else b_name
+    worst_spread = max(a_spread, b_spread)
+    if worst_spread >= difference:
+        return ("  %s: %s %.2f %s against %s %.2f %s is INSIDE THE NOISE "
+                "(%s's own runs spread %.2f %s, wider than the difference) -- do not "
+                "quote it as a result" %
+                (label, a_name, a_median, unit, b_name, b_median, unit, louder,
+                 worst_spread, unit))
+    return ("  %s: %s %.2f %s against %s %.2f %s is outside the noise "
+            "(difference %.2f %s, widest spread %.2f %s)" %
+            (label, a_name, a_median, unit, b_name, b_median, unit, difference,
+             unit, worst_spread, unit))
+
+
+def compare_engines(args, godot, ceilings):
+    log_dir = tempfile.mkdtemp(prefix="farlands-compare-")
+    print("raw logs: %s" % log_dir)
+
+    print("\n--- noise check (first: an A/B on a busy desktop is a lie) ---")
+    quiet, fill_settle, settle_worst, notes = noise_report(godot, args.rd, args.window, ceilings)
+    for note in notes:
+        print("  " + note)
+    if not quiet:
+        message = ("check_timings: this desktop is not quiet enough for an A/B, so the "
+                   "comparison would measure the machine and not the engines. "
+                   "Re-run with --force only if you mean to record noise.")
+        if not args.force:
+            sys.exit(message)
+        print("  --force: continuing anyway; every number below is provisional")
+
+    print("\n--- flight length (matched on distance, not on frames) ---")
+    game_probe = parse_godot_fly(run_probe(
+        godot, "probe_fly.gd", {"RD": str(args.rd), "FLY_SECS": str(FLY_SECS)},
+        420, args.window)[0])
+    v1_probe = parse_v1(run_v1(args.v1, V1_PROBE_FRAMES, log_dir, "probe"))
+    frames = matched_frames(game_probe["blocks"], v1_probe)
+    print("  game: %.1f blocks in %.1f s at 32 blocks/s (%d frames)" %
+          (game_probe["blocks"], game_probe["seconds"], game_probe["frames"]))
+    print("  v1:   %.1f blocks at %d frames, so %d frames covers the same %.1f blocks" %
+          (v1_probe["blocks"], V1_PROBE_FRAMES, frames, game_probe["blocks"]))
+    print("  (V1 has no --seconds flag, so frames are the only knob it has; at a fixed "
+          "32 blocks/s the distance is what makes the two flights comparable)")
+
+    game_runs, v1_runs = [], []
+    print("\n--- %d pair(s), alternating the order so a drift lands on both ---" % args.pairs)
+    for pair in range(args.pairs):
+        tag = "pair%d" % (pair + 1)
+        if pair % 2 == 0:
+            order = (("godot", tag), ("v1", tag))
+        else:
+            order = (("v1", tag), ("godot", tag))
+        for engine, run_tag in order:
+            if engine == "godot":
+                out = run_probe(godot, "probe_fly.gd",
+                                {"RD": str(args.rd), "FLY_SECS": str(FLY_SECS)},
+                                420, args.window)[0]
+                (Path(log_dir) / ("godot-%s.log" % run_tag)).write_text(out, encoding="utf-8")
+                run = parse_godot_fly(out)
+                game_runs.append(run)
+            else:
+                run = parse_v1(run_v1(args.v1, frames, log_dir, run_tag))
+                v1_runs.append(run)
+            print("  %s %-5s mean %6.2f ms  worst %7.2f ms  over 33.3 ms %d" %
+                  (tag, engine, run["mean"], run["worst"], run["over33"]))
+
+    print("\n--- medians ---")
+    for name, runs in (("game", game_runs), ("v1", v1_runs)):
+        print("  %-5s mean %.2f ms  worst %.2f ms  frames %d  blocks %.1f" %
+              (name, statistics.median([r["mean"] for r in runs]),
+               statistics.median([r["worst"] for r in runs]),
+               int(statistics.median([r["frames"] for r in runs])),
+               statistics.median([r["blocks"] for r in runs])))
+
+    print("\n--- is it real? ---")
+    lines = [
+        verdict("mean", "game", "v1", [r["mean"] for r in game_runs],
+                [r["mean"] for r in v1_runs], "ms"),
+        verdict("worst", "game", "v1", [r["worst"] for r in game_runs],
+                [r["worst"] for r in v1_runs], "ms"),
+        verdict("over 33.3 ms", "game", "v1", [float(r["over33"]) for r in game_runs],
+                [float(r["over33"]) for r in v1_runs], "frames"),
+    ]
+    print("\n".join(lines))
+    if not quiet:
+        print("\nNOTE: the noise gate failed and --force was given; none of the above "
+              "should be recorded as a baseline.")
+    print("\nraw logs kept in %s" % log_dir)
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", help="path to the Godot binary")
@@ -323,6 +583,14 @@ def main():
     parser.add_argument("--window", default=WINDOW, help="window size for every probe (default %s)" % WINDOW)
     parser.add_argument("--write", action="store_true", help="print baseline lines, do not check")
     parser.add_argument("--selftest", action="store_true", help="prove the comparison fires")
+    parser.add_argument("--compare", action="store_true",
+                        help="Godot against V1, alternating, after a noise check")
+    parser.add_argument("--pairs", type=int, default=3,
+                        help="A/B pairs in --compare mode (default 3); --runs is ignored there")
+    parser.add_argument("--force", action="store_true",
+                        help="--compare only: go on even when the noise check fails")
+    parser.add_argument("--v1", default=str(V1_DEFAULT),
+                        help="V1 binary for --compare (default %s)" % V1_DEFAULT)
     args = parser.parse_args()
 
     if args.selftest:
@@ -332,7 +600,29 @@ def main():
         if ok != 0 or bad != 1 or skipped != 0 or "SKIP" not in missing[0]:
             print("FAILED: pass=%d fail=%d skip=%d" % (ok, bad, skipped))
             return 1
-        print("check_timings selftest OK: pass, fail and missing-entry paths fire")
+        # The compare mode's two decisions, with numbers small enough to read: a
+        # difference inside the engines' own spread must be called noise, and one
+        # outside it must not be.
+        noisy = verdict("mean", "game", "v1", [3.5, 3.6, 3.4], [5.7, 3.3, 6.0], "ms")
+        clean = verdict("mean", "game", "v1", [3.50, 3.51, 3.50], [5.10, 5.11, 5.10], "ms")
+        if "INSIDE THE NOISE" not in noisy:
+            print("FAILED: a spread wider than the difference was not called noise\n" + noisy)
+            return 1
+        if "outside the noise" not in clean:
+            print("FAILED: a difference wider than the spread was called noise\n" + clean)
+            return 1
+        if matched_frames(640.0, {"blocks": 230.0}) != 5565:
+            print("FAILED: distance matching did not scale the frame count")
+            return 1
+        try:
+            matched_frames(640.0, {"blocks": 0.0})
+        except SystemExit:
+            pass
+        else:
+            print("FAILED: matching against zero blocks should have exited")
+            return 1
+        print("check_timings selftest OK: pass, fail and missing-entry paths fire, "
+              "and the compare verdict calls noise noise")
         return 0
 
     godot = find_godot(args.godot)
@@ -340,6 +630,8 @@ def main():
     original = select_release_extension()
     try:
         confirm_loaded_extension(godot, args.window)
+        if args.compare:
+            return compare_engines(args, godot, load_baseline(BASELINE))
         values = measure(godot, max(1, args.runs), args.rd, args.window)
     finally:
         restore_extension(original)

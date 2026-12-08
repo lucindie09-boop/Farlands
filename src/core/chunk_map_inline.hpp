@@ -323,8 +323,12 @@ inline void ChunkMap::clear() {
 
 inline void ChunkMap::erase(uint64_t key) {
     const shard_writer::Mark write_section(shard_writer::kErase);
+    // Declared before the lock so it outlives it: the hold ends when the lock is
+    // released, and starts when it is taken (see shard_hold::ScopedHold).
+    shard_hold::ScopedHold hold(shard_writer::kErase);
     auto& s = shards_[key_to_shard(key)];
     auto lock = shard_lock_detail::lock_excl_timed(s.mutex, s.stats);
+    hold.start();
     if (s.chunks.erase(key) > 0) {
         chunk_count_.fetch_sub(1, std::memory_order_relaxed);
     }
@@ -332,8 +336,10 @@ inline void ChunkMap::erase(uint64_t key) {
 
 inline void ChunkMap::insert(uint64_t key, std::unique_ptr<ChunkRenderData> render_data) {
     const shard_writer::Mark write_section(shard_writer::kInsert);
+    shard_hold::ScopedHold hold(shard_writer::kInsert);
     auto& s = shards_[key_to_shard(key)];
     auto lock = shard_lock_detail::lock_excl_timed(s.mutex, s.stats);
+    hold.start();
     auto [it, inserted] = s.chunks.insert_or_assign(key, std::move(render_data));
     (void)it;
     if (inserted) {
@@ -355,8 +361,10 @@ inline void ChunkMap::reserve(size_t n) {
 
 inline std::unique_ptr<ChunkRenderData> ChunkMap::find_and_erase(uint64_t key) {
     const shard_writer::Mark write_section(shard_writer::kErase);
+    shard_hold::ScopedHold hold(shard_writer::kErase);  // see erase()
     auto& s = shards_[key_to_shard(key)];
     auto lock = shard_lock_detail::lock_excl_timed(s.mutex, s.stats);
+    hold.start();
     auto it = s.chunks.find(key);
     if (it == s.chunks.end()) return nullptr;
     auto result = std::move(it->second);
@@ -368,8 +376,10 @@ inline std::unique_ptr<ChunkRenderData> ChunkMap::find_and_erase(uint64_t key) {
 template<typename Pred>
 std::unique_ptr<ChunkRenderData> ChunkMap::find_and_erase_if(uint64_t key, Pred&& predicate) {
     const shard_writer::Mark write_section(shard_writer::kErase);
+    shard_hold::ScopedHold hold(shard_writer::kErase);  // see erase()
     auto& s = shards_[key_to_shard(key)];
     auto lock = shard_lock_detail::lock_excl_timed(s.mutex, s.stats);
+    hold.start();
     auto it = s.chunks.find(key);
     if (it == s.chunks.end()) return nullptr;
     if (!predicate(*it->second)) return nullptr;

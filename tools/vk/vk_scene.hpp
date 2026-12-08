@@ -5,10 +5,13 @@
 // The V1 driver: a window, a fly camera, and chunks uploaded through
 // `vk1::VulkanRenderDevice`. Agent D's file, with main.cpp.
 //
-// No culling and no streaming: V1 draws a fixed neighbourhood whose chunks are
-// generated, lit and meshed by the same code the game uses, once, before the
-// loop. That is enough to answer the only question V1 asks -- can the core's
-// data be drawn with no engine in the link -- and small enough to read.
+// Two shapes of run, chosen with `--stream`. Without it V1 draws a fixed
+// neighbourhood whose chunks are generated, lit and meshed once, before the loop
+// -- the run that answered whether the core's data can be drawn with no engine in
+// the link. With it the world is the game's: `ChunkWorld`, `WorldUpdater` and
+// `MeshManager` keep a ring of chunks around the camera, generate and mesh it on
+// the worker pool and upload it as it arrives (vk_stream.cpp). Neither shape culls
+// and neither has a far field yet.
 //
 // The window is main's: it is created with GLFW_NO_API because a Vulkan surface
 // needs no graphics context, and `run` borrows it and does not destroy it. The

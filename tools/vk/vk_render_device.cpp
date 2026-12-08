@@ -20,8 +20,27 @@
 namespace vk1 {
 
 VulkanRenderDevice::VulkanRenderDevice(Context& context, const ChunkPipeline& pipeline,
-                                       const TextureArray& textures)
-    : context_(&context), pipeline_(&pipeline), textures_(&textures) {}
+                                       const TextureArray& textures,
+                                       const LodPipeline* lod_pipeline)
+    : context_(&context), pipeline_(&pipeline), textures_(&textures) {
+    set_lod_pipeline(lod_pipeline);
+}
+
+void VulkanRenderDevice::set_lod_pipeline(const LodPipeline* lod_pipeline) {
+    lod_pipeline_ = lod_pipeline;
+    // The far field's material is registered ONCE, here, and its id is what the
+    // presenter hands the grid: a surface wearing it is recorded with the far field's
+    // pipeline, every other surface with the chunk one. The key is a function-local
+    // static so its address is stable for the life of the process, which is what makes
+    // a second call a lookup rather than a second registration.
+    static const int kFarFieldMaterialKey = 0;
+    lod_material_ = lod_pipeline != nullptr ? register_material(&kFarFieldMaterialKey)
+                                            : render::kInvalidMaterial;
+}
+
+VkDescriptorSetLayout VulkanRenderDevice::texture_layout() const {
+    return textures_ != nullptr ? textures_->descriptor_set_layout() : VK_NULL_HANDLE;
+}
 
 VulkanRenderDevice::~VulkanRenderDevice() {
     // Destroying the device with handles still live is a caller bug, and it is
@@ -146,13 +165,16 @@ render::MaterialId VulkanRenderDevice::register_material(const void* backend_mat
 
 void VulkanRenderDevice::set_surface_material(render::MeshHandle mesh, uint32_t surface,
                                               render::MaterialId material) {
-    // Accepted and ignored, deliberately: V1 has exactly one texture array, which
-    // the draw binds for every surface. A second material would be a second
-    // descriptor set, and the interface's MaterialId is already the index a backend
-    // with one would use, so nothing about the call has to change later.
-    (void)mesh;
-    (void)surface;
-    (void)material;
+    // Stored, and it now picks a pipeline: V1 has two of them (the chunk one and the
+    // far field's), and the id is how a recorded surface says which. It used to be
+    // accepted and ignored, which was true while there was one pipeline to draw with.
+    // Every id but the far field's records with the chunk pipeline, including the
+    // invalid one, so a call site that never sets a material keeps what it had.
+    MeshSlot* slot = find_mesh(mesh);
+    if (slot == nullptr || surface >= slot->surfaces.size()) {
+        return;
+    }
+    slot->surfaces[surface].material = material;
 }
 
 void VulkanRenderDevice::set_mesh_bounds(render::MeshHandle mesh, const render::Bounds& bounds) {

@@ -56,9 +56,16 @@ public:
     // Installs the device through `render::install_device` (the mesh manager's
     // fallback and the place its material ids come from), registers V1's single
     // material, and wires the five objects together the way the engine's
-    // controller does. False with a reason when the device will not take a
-    // material, which is the only way this can fail.
-    bool start(VulkanRenderDevice& device, int32_t render_distance, std::string& why);
+    // controller does.
+    //
+    // `far_field` adds the game's own far field beyond the loaded world
+    // (`src/lod/lod_grid.hpp`): its second pipeline, the presenter that carries its
+    // clip disc and the camera's far plane, and the grid itself. It needs the camera,
+    // because the far plane the mode raises is the camera's, and `shader_dir` because
+    // its pipeline loads its own SPIR-V. False with a reason when the device will not
+    // take a material or the far field's pipeline will not build.
+    bool start(VulkanRenderDevice& device, int32_t render_distance, bool far_field,
+               Camera& camera, const char* shader_dir, std::string& why);
 
     // One frame: move the world's idea of the player to the camera, then run the
     // game's own update -- generation, installs, light, mesh queue, uploads. The

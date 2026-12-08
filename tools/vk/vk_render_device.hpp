@@ -16,6 +16,7 @@
 
 #include "render/render_device.hpp"
 #include "tools/vk/vk_context.hpp"
+#include "tools/vk/vk_lod_pipeline.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -31,9 +32,26 @@ class TextureArray;
 
 class VulkanRenderDevice final : public render::RenderDevice {
 public:
+    // `lod_pipeline` is the far field's second pipeline, or null for a run that does
+    // not draw one. It is installed through `set_lod_pipeline` in practice -- the
+    // streaming world builds it after this device exists -- so both are supported.
     VulkanRenderDevice(Context& context, const ChunkPipeline& pipeline,
-                       const TextureArray& textures);
+                       const TextureArray& textures, const LodPipeline* lod_pipeline = nullptr);
     ~VulkanRenderDevice() override;
+
+    // Installs (or clears) the far field's pipeline and registers its material, whose
+    // id `lod_material` reports. Registering twice is a lookup, so a second call with
+    // the same pipeline is free; clearing it invalidates the id.
+    void set_lod_pipeline(const LodPipeline* lod_pipeline);
+    [[nodiscard]] render::MaterialId lod_material() const { return lod_material_; }
+    // The values the far field's shader takes beyond the vertex data (clip disc, water
+    // layer, fog band). The presenter writes them; the draw pushes them, because a
+    // draw is the only place that knows which pipeline it is recording.
+    void set_lod_params(const LodDrawParams& params) { lod_params_ = params; }
+    // What the streaming world needs to build the far field's pipeline: the device's
+    // context and the texture array's layout, which is set 0 of both pipelines.
+    [[nodiscard]] Context& context() const { return *context_; }
+    [[nodiscard]] VkDescriptorSetLayout texture_layout() const;
 
     // Where to record this frame, from Context::begin_frame. The render pass is
     // already open: this device records draws into `cmd` and nothing else.
@@ -120,6 +138,11 @@ private:
         VkIndexType index_type = VK_INDEX_TYPE_UINT32;
         uint64_t stream_offsets[render::kChunkStreamCount] = {0, 0, 0, 0};
         uint64_t index_offset = 0;
+        // Which pipeline records this surface. The default is the chunk one; the far
+        // field's surfaces wear `lod_material_` instead. It has to live per surface
+        // because a mesh's material is set per surface in the seam, and V1 records a
+        // draw per surface.
+        render::MaterialId material = render::kInvalidMaterial;
     };
 
     struct MeshSlot {
@@ -175,6 +198,9 @@ private:
     Context* context_ = nullptr;
     const ChunkPipeline* pipeline_ = nullptr;
     const TextureArray* textures_ = nullptr;
+    const LodPipeline* lod_pipeline_ = nullptr;
+    render::MaterialId lod_material_ = render::kInvalidMaterial;
+    LodDrawParams lod_params_{};
 
     FrameTarget frame_{};
     bool frame_open_ = false;

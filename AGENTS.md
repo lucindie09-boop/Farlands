@@ -93,9 +93,11 @@ are the strings batch, before any of it was converted blind.
   behind that define: it links on no machine but the CI runner. A file is in a list because a
   harness needs it, not because it is nearby.
 - **Engine-free directories** -- `src/ui`, `src/fluids`, `src/pathfinding`, `src/schematic`,
-  `src/worldgen`, `src/lighting` -- build into the test binary and the fuzz harnesses with no Godot
-  in the link: no `godot::` name, no `godot_cpp` include, no `using namespace godot`
+  `src/worldgen`, `src/lighting`, `src/lod` -- build into the test binary and the fuzz harnesses
+  with no Godot in the link: no `godot::` name, no `godot_cpp` include, no `using namespace godot`
   (`scons enginefree`). A leak compiles on this machine and breaks the Linux fuzz and coverage legs.
+  The far field's engine half is the presenter (`src/lod/lod_presenter.hpp`, implemented in
+  `src/godot_bindings/`) rather than code in `src/lod`.
 - **`_WIN32` is the only gate for Windows-only code, and standard attributes come first**
   (`[[nodiscard]] inline bool f()`). MSVC accepts the other order and finds `dbghelp.h`; GCC and
   clang reject both, and the Linux jobs run only in CI. `scons portability` catches these. A strict

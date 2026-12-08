@@ -24,8 +24,6 @@
 
 namespace VoxelEngine {
 
-using namespace godot;
-
 namespace {
 
 struct ColumnContext {

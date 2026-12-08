@@ -8,15 +8,11 @@
 // the class declared it, so any translation unit can define it.
 #include "lod/lod_grid.hpp"
 
-#include <godot_cpp/classes/shader_material.hpp>
-
 #include <algorithm>
 #include <queue>
 #include <vector>
 
 namespace VoxelEngine {
-
-using namespace godot;
 
 void LodGrid::drain_completed(int32_t max_uploads) {
     std::queue<CompletedTile> ready;
@@ -175,12 +171,15 @@ void LodGrid::rebuild_bucket(int32_t level) {
         streams, points.data(), colors.data(), uvs.data(), layers.data(),
         static_cast<uint32_t>(count));
     const uint32_t surface = device->add_surface(bucket.mesh(), surface_view);
-    if (material.is_valid()) {
-        // The device owns materials as ids; a call site that has the engine's own
-        // material registers it and passes the id (one map lookup per merge).
-        RID material_rid = material->get_rid();
-        device->set_surface_material(bucket.mesh(), surface,
-                                     device->register_material(&material_rid));
+    if (presenter != nullptr) {
+        // The device owns materials as ids; the presenter registers the engine's own
+        // material with it and hands the id back (one map lookup per merge). An invalid
+        // id means the scene has no material to register, and then the surface is drawn
+        // with the device's own default rather than with something made up here.
+        const render::MaterialId id = presenter->material_id(*device);
+        if (id != render::kInvalidMaterial) {
+            device->set_surface_material(bucket.mesh(), surface, id);
+        }
     }
 
     // The cull box is the union of the geometry merged in, taken from the meshes

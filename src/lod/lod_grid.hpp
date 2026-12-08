@@ -1,16 +1,14 @@
 #ifndef FARLANDS_LOD_GRID_HPP
 #define FARLANDS_LOD_GRID_HPP
+#include "core/base_types.hpp"
 #include "core/terrain_params.hpp"
+#include "lod/lod_debug_types.hpp"
 #include "lod/lod_node_cache.hpp"
+#include "lod/lod_presenter.hpp"
 #include "lod/lod_surface.hpp"
 #include "lod/lod_tile_policy.hpp"
 #include "worldgen/biome_config.hpp"
 #include "render/render_device.hpp"
-
-#include <godot_cpp/classes/shader_material.hpp>
-#include <godot_cpp/variant/dictionary.hpp>
-#include <godot_cpp/variant/rid.hpp>
-#include <godot_cpp/variant/vector3.hpp>
 
 #include <atomic>
 #include <cstdint>
@@ -20,11 +18,6 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-
-namespace godot {
-class Camera3D;
-class Node;
-}
 
 namespace VoxelEngine {
 
@@ -98,8 +91,10 @@ public:
 
     void set_config(int32_t seed, const TerrainParams& params, const BiomeConfig& biomes);
     void set_thread_pool(ThreadPool* pool) { thread_pool = pool; }
-    void set_owner(godot::Node* node) { owner = node; }
-    void set_material(const godot::Ref<godot::ShaderMaterial>& mat) { material = mat; }
+    // The scene the far field draws into: the material its levels are drawn with and
+    // the camera its horizon has to be visible from (lod/lod_presenter.hpp). Null is a
+    // far field that can draw nothing, which is what a build with no engine hands it.
+    void set_presenter(lod::Presenter* host) { presenter = host; }
     void set_enabled(bool value);
     [[nodiscard]] bool is_enabled() const { return enabled; }
     // Blocks between samples in the innermost ring. Every level out from it doubles
@@ -122,7 +117,7 @@ public:
     [[nodiscard]] int32_t get_outer_rings() const { return outer_rings; }
     // Where the far field starts: the loaded world's own radius in blocks.
     void set_inner_radius_blocks(int32_t blocks);
-    void set_player_position(const godot::Vector3& position) { player_position = position; }
+    void set_player_position(const farlands::Vec3& position) { player_position = position; }
     void set_epoch(uint64_t value);
     void update(double delta);
     // Drops every tile and every in-flight result: a world change. In-flight
@@ -133,13 +128,15 @@ public:
     // The two probe readouts (lod/lod_grid_debug.cpp), for the questions a frame
     // cannot answer: what the sampler gives one column, and where the water quads
     // that have been built actually are. probes/probe_lod_grid_water.gd is the
-    // caller; neither is on a path the mode itself runs.
-    [[nodiscard]] godot::Dictionary debug_column(int32_t x, int32_t z) const;
-    [[nodiscard]] godot::Dictionary debug_water_heights() const;
-    // The scenario every tile instance is registered in (the owner's world). The
-    // device owns it for anything it creates, so this is only for a reader that
-    // has to name the world (and for the probe). Not owned: RenderServices holds
-    // the device and outlives this grid.
+    // caller; neither is on a path the mode itself runs. They answer in plain data
+    // (lod/lod_debug_types.hpp), and the engine adapter renders that as the
+    // dictionary the probe reads.
+    [[nodiscard]] lod::ColumnDebug debug_column(int32_t x, int32_t z) const;
+    [[nodiscard]] lod::WaterHeightsDebug debug_water_heights() const;
+    // The scenario every tile instance is registered in (the world the device was
+    // given). The device keeps it for anything it creates, so this setter is only for
+    // a caller that hands over a device it did not install itself. Not owned:
+    // RenderServices holds the device and outlives this grid.
     void set_render_device(render::RenderDevice* device) { device_ = device; }
     // The seam's device. Installed device as the fallback rather than a hard null:
     // the world's node installs the one real backend, and the grid draws into the
@@ -148,7 +145,6 @@ public:
         return device_ != nullptr ? device_ : render::installed_device();
     }
 
-    [[nodiscard]] godot::RID scenario() const;
     // Per-frame ceilings, injected from FrameBudgets by the engine controller.
     void set_budgets(int32_t max_builds_in_flight, int32_t max_uploads_per_frame);
 
@@ -277,21 +273,18 @@ private:
     std::array<int32_t, 4> neighbour_spacing_for(int32_t tx, int32_t tz, int32_t ptx,
                                                  int32_t ptz) const;
     // Pushes the disc the far field is clipped against (the loaded world's own
-    // radius) into the material. Cheap and idempotent: it only writes when the
+    // radius) through the presenter. Cheap and idempotent: it only writes when the
     // centre or the radius moved.
     void push_clip_uniforms();
     // The camera's far plane has to reach the horizon, or the horizon is not there:
-    // Godot's default is 4000 blocks, and the outer rings past it would be clipped
-    // away -- geometry the mode spent quads on, invisible, with the reach slider's
-    // top half doing nothing. The plane is raised to the mode's own horizon while it
-    // is on (never lowered: a shorter reach leaves it where it was, which costs
-    // nothing but a wider depth range) and the value found before the first raise is
-    // put back when the mode goes off.
+    // the engine's default is 4000 blocks, and the outer rings past it would be
+    // clipped away -- geometry the mode spent quads on, invisible, with the reach
+    // slider's top half doing nothing. The presenter raises the plane to the mode's
+    // own horizon while it is on (never lowering it: a shorter reach costs nothing
+    // but a wider depth range) and puts back the value it found when the mode goes
+    // off, because only the scene can read the plane it starts on.
     void push_camera_far();
     void restore_camera_far();
-    // The viewport's active camera, or null outside a world: the far-plane pair
-    // above is a no-op without one.
-    [[nodiscard]] godot::Camera3D* find_camera() const;
     // The tile's texture layers, resolved once per configuration change: the
     // biome's surface block for terrain and the water block for the liquid plane.
     void refresh_layers();
@@ -312,9 +305,8 @@ private:
     BiomeConfig biome_config;
     int32_t seed = 0;
     ThreadPool* thread_pool = nullptr;
-    godot::Node* owner = nullptr;
-    godot::Ref<godot::ShaderMaterial> material;
-    godot::Vector3 player_position;
+    lod::Presenter* presenter = nullptr;
+    farlands::Vec3 player_position;
 
     bool enabled = false;
     int32_t base_spacing = 32;
@@ -379,12 +371,9 @@ private:
     int32_t last_player_tile_x = INT32_MIN;
     int32_t last_player_tile_z = INT32_MIN;
     int32_t last_inner_blocks = INT32_MIN;
-    // The clip the material currently carries, so the per-frame push is a compare.
-    godot::Vector3 last_clip_center;
+    // The clip the presenter currently carries, so the per-frame push is a compare.
+    farlands::Vec3 last_clip_center;
     int32_t last_clip_radius = INT32_MIN;
-    // The far plane the camera had before the mode raised it, and whether it did.
-    float camera_far_original = 0.0f;
-    bool camera_far_raised = false;
     bool tiles_dirty = true;
 
     std::unordered_map<uint64_t, Tile> tiles;

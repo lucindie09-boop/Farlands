@@ -10,6 +10,7 @@
 #include "engine/voxel_engine_controller.hpp"
 
 #include "core/chunk_coords.hpp"
+#include "lod/lod_debug_types.hpp"
 
 namespace VoxelEngine {
 using namespace godot;
@@ -17,7 +18,9 @@ using namespace godot;
 void VoxelEngineController::set_lod_grid_enabled(bool enabled) {
     // The material is fetched every time rather than cached: it is the far mode's
     // only render state and it is valid to ask for it whether or not the mode is on.
-    lod_grid.set_material(environment_controller.get_material_manager().get_lod_grid_material());
+    // It is set on the presenter, which is what the grid asks for its material id.
+    lod_presenter.set_material(
+        environment_controller.get_material_manager().get_lod_grid_material());
     // The far mode owns the ring beyond the loaded world and nothing inside it -- the
     // world's DRAWN edge, retained rings included (see world_drawn_radius_blocks).
     lod_grid.set_inner_radius_blocks(world_drawn_radius_blocks(render_distance));
@@ -102,12 +105,74 @@ godot::Dictionary VoxelEngineController::get_lod_grid_stats() const {
 // mode's own data rather than anything the frame shows, which is the point of them
 // -- a light blue over far land is either the water sheet in the wrong place or the
 // land's quads wearing the water's layer, and no picture separates the two.
+//
+// The grid answers in plain structs now (lod/lod_debug_types.hpp) and the dictionaries
+// are built here: the keys are the probe's (probes/probe_lod_grid_water.gd reads every
+// one of them), and the struct's field names are the keys, so the two cannot drift
+// apart without this file failing to compile.
 godot::Dictionary VoxelEngineController::debug_lod_grid_column(int32_t x, int32_t z) const {
-    return lod_grid.debug_column(x, z);
+    const lod::ColumnDebug column = lod_grid.debug_column(x, z);
+    Dictionary out;
+    out["x"] = column.x;
+    out["z"] = column.z;
+    out["biome"] = column.biome;
+    out["column_height"] = column.column_height;
+    out["water_level"] = column.water_level;
+    out["flooded"] = column.flooded;
+    out["surface_y"] = column.surface_y;
+    out["sample_height"] = column.sample_height;
+    out["sample_water"] = column.sample_water;
+    out["sample_layer"] = column.sample_layer;
+    // The three numbers that decide the water level above, side by side with the
+    // answer they produced: the configured level, whether the squish is mapping it,
+    // and what those two come to (worldgen/terrain_squish.hpp::sea_level).
+    out["sea_level"] = column.sea_level;
+    out["effective_sea_level"] = column.effective_sea_level;
+    out["squish_enabled"] = column.squish_enabled;
+    out["squish_slice"] = column.squish_slice;
+    out["squish_span"] = column.squish_span;
+    return out;
 }
 
 godot::Dictionary VoxelEngineController::debug_lod_grid_water() const {
-    return lod_grid.debug_water_heights();
+    const lod::WaterHeightsDebug water = lod_grid.debug_water_heights();
+    Dictionary out;
+    out["tiles_with_geometry"] = water.tiles_with_geometry;
+    out["tiles_with_water"] = water.tiles_with_water;
+    out["water_vertices"] = water.water_vertices;
+    out["terrain_vertices"] = water.terrain_vertices;
+    out["water_min_y"] = water.water_min_y;
+    out["water_max_y"] = water.water_max_y;
+    out["terrain_min_y"] = water.terrain_min_y;
+    out["terrain_max_y"] = water.terrain_max_y;
+    // A sheet at one level is one bar, and a sheet that has taken the terrain's own
+    // heights is a spread as wide as the terrain.
+    Dictionary bars;
+    for (const auto& [y, count] : water.histogram) {
+        bars[y] = count;
+    }
+    out["histogram"] = bars;
+    Dictionary per_level;
+    for (const auto& [level, figure] : water.levels) {
+        Dictionary entry;
+        entry["water_quads"] = figure.water_quads;
+        entry["min_y"] = figure.min_y;
+        entry["max_y"] = figure.max_y;
+        per_level[level] = entry;
+    }
+    out["levels"] = per_level;
+    // The world's own side of the comparison: the sea level the sampler answers with,
+    // the eye the frame would be read from, and the two layers the mode resolved for
+    // terrain (underwater) and for the liquid sheet.
+    out["sea_level"] = water.sea_level;
+    out["effective_sea_level"] = water.effective_sea_level;
+    out["squish_enabled"] = water.squish_enabled;
+    out["underwater_layer"] = water.underwater_layer;
+    out["water_layer"] = water.water_layer;
+    out["player_y"] = water.player_y;
+    out["inner_radius_blocks"] = water.inner_radius_blocks;
+    out["outer_radius_blocks"] = water.outer_radius_blocks;
+    return out;
 }
 
 } // namespace VoxelEngine

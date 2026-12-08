@@ -118,11 +118,15 @@ void VoxelEngineController::shutdown() {
 void VoxelEngineController::set_owner(godot::Node* node) {
     // The mesh manager no longer keeps the node: it stored one and never read it,
     // which is what put an engine type in a layer that is otherwise engine-free.
-    // The far mode's instances live in the same scenario as the chunks, and its
-    // material is loaded here (on the main thread, once) rather than at first
-    // enable, so switching the mode on never loads a resource mid-frame.
-    lod_grid.set_owner(node);
-    lod_grid.set_material(environment_controller.get_material_manager().get_lod_grid_material());
+    // What still needs the node is the far field's VIEW of the scene -- its material,
+    // the clip it pushes and the camera far plane its horizon needs -- and that is the
+    // presenter, so the grid itself now holds no engine type at all. The material is
+    // loaded here (on the main thread, once) rather than at first enable, so switching
+    // the mode on never loads a resource mid-frame.
+    lod_presenter.set_owner(node);
+    lod_presenter.set_material(
+        environment_controller.get_material_manager().get_lod_grid_material());
+    lod_grid.set_presenter(&lod_presenter);
     bind_render_viewport(node);
 }
 
@@ -238,7 +242,7 @@ void VoxelEngineController::update(double delta, bool is_editor, const godot::Ve
         // The world's own drawn edge, for the same reason as set_render_distance: the
         // far field owns the ring beyond it and nothing inside it.
         const int32_t inner_blocks = world_drawn_radius_blocks(render_distance);
-        lod_grid.set_player_position(player_position);
+        lod_grid.set_player_position(convert::to_farlands(player_position));  // boundary: Vector3 -> Vec3
         lod_grid.set_inner_radius_blocks(inner_blocks);
         lod_grid.update(delta);
         environment_controller.set_lod_grid_fog_range(

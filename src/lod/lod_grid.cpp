@@ -5,20 +5,11 @@
 #include "core/thread_pool.hpp"
 #include "lod/lod_tile_policy.hpp"
 
-#include <godot_cpp/core/object.hpp>
-#include <godot_cpp/classes/camera3d.hpp>
-#include <godot_cpp/classes/node3d.hpp>
-#include <godot_cpp/classes/viewport.hpp>
-#include <godot_cpp/classes/world3d.hpp>
-#include <godot_cpp/variant/vector2.hpp>
-
 #include <algorithm>
 #include <chrono>
 #include <vector>
 
 namespace VoxelEngine {
-
-using namespace godot;
 
 namespace {
 
@@ -103,7 +94,7 @@ void LodGrid::refresh_layers() {
     underwater_layer = static_cast<uint8_t>(
         registry.get_block_fast(biome_config.underwater_surface).texture_indices[2]);
     water_layer = static_cast<uint8_t>(registry.get_block_fast(BlockIDs::WATER).texture_indices[2]);
-    // ...and the material is told again: the indices above are the array's, and a new
+    // ...and the presenter is told again: the indices above are the array's, and a new
     // registry (another texture pack) renumbers them.
     last_water_layer = -1;
 }
@@ -314,7 +305,10 @@ std::array<int32_t, 4> LodGrid::neighbour_spacing_for(int32_t tx, int32_t tz, in
 // push_clip_uniforms() lives in lod_grid_uniforms.cpp: what the mode tells the shader is
 // a subject of its own, and this file is at the size cap.
 void LodGrid::schedule_builds(double /*delta*/) {
-    if (!thread_pool || !owner) return;
+    // No pool to build on, or no scene to draw into. The second is what a build with no
+    // engine hands the grid (lod/lod_presenter.hpp), and there is no point spending a
+    // pool task on a tile whose geometry nothing could draw.
+    if (!thread_pool || presenter == nullptr) return;
     // Nearest first, and only up to the in-flight ceiling: the mode is background
     // work on a pool the world is already using, so it never takes more than its
     // share and never queues a burst it cannot drain.

@@ -251,12 +251,16 @@ TEST_CASE("lod shader: a biome boundary is a blend, and both halves agree on the
     CHECK(shade_push < mix_push);
 
     // ...and the third end of that contract: the layer the mesh was built with is what
-    // the material is told, once per change (lod/lod_grid_uniforms.cpp, where the mode's
-    // material pushes live).
+    // the material is told, once per change. The push itself is engine-side: `src/lod`
+    // decides WHEN the value changed and calls the presenter, and the presenter
+    // (`godot_bindings/lod_grid_presenter.cpp`) is the only place a shader parameter is
+    // written, because a shader parameter belongs to the engine's material and not to
+    // the mode's data.
     std::string grid;
-    if (!read_text("src/lod/lod_grid_uniforms.cpp", grid) &&
-        !read_text("../src/lod/lod_grid_uniforms.cpp", grid)) {
-        MESSAGE("src/lod/lod_grid_uniforms.cpp not found; the flag was checked on one side only");
+    if (!read_text("src/godot_bindings/lod_grid_presenter.cpp", grid) &&
+        !read_text("../src/godot_bindings/lod_grid_presenter.cpp", grid)) {
+        MESSAGE("src/godot_bindings/lod_grid_presenter.cpp not found; the flag was "
+                "checked on one side only");
         return;
     }
     CHECK(grid.find("set_shader_parameter(\"water_layer\"") != std::string::npos);

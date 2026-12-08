@@ -1,4 +1,4 @@
-// What LodGrid tells its material, once per frame and only when it changed.
+// What LodGrid tells its presenter, once per frame and only when it changed.
 //
 // Split out of lod/lod_grid.cpp, which is at the file-size cap (scons sizecheck): the
 // pushes are a subject of their own -- the state the shader is told about, as opposed to
@@ -7,19 +7,16 @@
 //
 // Both are pushed on a CHANGE rather than every frame: a shader parameter write dirties
 // the material, and the clip moves with the player, so a per-frame write would be a
-// per-frame material update for a value that changed by nothing.
+// per-frame material update for a value that changed by nothing. The compare stays here
+// rather than behind the seam because it is the grid that knows when its own inputs moved.
 #include "lod/lod_grid.hpp"
-
-#include <godot_cpp/variant/vector2.hpp>
 
 #include <algorithm>
 
 namespace VoxelEngine {
 
-using namespace godot;
-
 void LodGrid::push_clip_uniforms() {
-    if (material.is_null()) return;
+    if (presenter == nullptr) return;
     // The liquid quad's texture-array layer, which the shader uses as its water flag
     // (see assets/shaders/lod_grid.gdshader). It cannot be a constant in the shader: the layer
     // is an index into an array built from the loaded TEXTURE PACK, so the same block
@@ -27,7 +24,7 @@ void LodGrid::push_clip_uniforms() {
     // for one pack and wrong for the next. Pushed before the clip's early return, so a
     // pack that changed under a standing player still reaches the material.
     if (static_cast<int32_t>(water_layer) != last_water_layer) {
-        material->set_shader_parameter("water_layer", static_cast<float>(water_layer));
+        presenter->set_water_layer(static_cast<int32_t>(water_layer));
         last_water_layer = static_cast<int32_t>(water_layer);
     }
     // The far field's inner boundary is the loaded world's DISC, and the disc is
@@ -53,10 +50,8 @@ void LodGrid::push_clip_uniforms() {
     // sliver neither side draws (which is what the last few missing spots along the
     // world's edge were). Sixteen blocks is the whole of the overlap on purpose -- the
     // grid's cells are drawn over the world's outermost point and nowhere else.
-    const float clip = static_cast<float>(std::max(inner_radius_blocks - 16, 0));
-    material->set_shader_parameter("clip_center",
-                                   Vector2(player_position.x, player_position.z));
-    material->set_shader_parameter("clip_radius", clip);
+    const int32_t clip = std::max(inner_radius_blocks - 16, 0);
+    presenter->set_clip(lod::ClipDisc{player_position.x, player_position.z, clip});
 }
 
 } // namespace VoxelEngine

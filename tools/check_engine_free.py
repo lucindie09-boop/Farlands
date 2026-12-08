@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Keep the directories that build without the engine free of the engine.
 
-`src/ui`, `src/fluids`, `src/pathfinding`, `src/schematic`, `src/worldgen` and
-`src/lighting` are the tree's engine-free cores: the test binary, the fuzz
+`src/ui`, `src/fluids`, `src/pathfinding`, `src/schematic`, `src/worldgen`,
+`src/lighting` and `src/lod` are the tree's engine-free cores: the test binary, the fuzz
 harnesses and the tools compile them with no Godot in the link.  A `godot::` name
 or a `godot_cpp` include in one of them does not fail where it is written -- the
 extension build has the engine anyway, and MSVC resolves the include -- but it
@@ -35,12 +35,13 @@ DIRS = [
     "src/schematic",
     "src/worldgen",
     "src/lighting",
+    "src/lod",
 ]
 EXTS = (".cpp", ".hpp")
 
 # The residue, file by file: what still reaches the engine and why. Deleting a
 # line is the last step of cleaning that file, and the gate then holds it. It is
-# empty, so every file in the six directories is engine-free and the gate holds
+# empty, so every file in the seven directories is engine-free and the gate holds
 # all of them; an entry here is a debt with a reason, not a way past the check.
 ALLOWED = {}
 

@@ -128,8 +128,10 @@ copying rather than rediscovering.
 - **A new subsystem under `src/lod/`, pure and Godot-free** — a sampler, a tile
   builder and a manager that owns tiles and their build state. Keeping the
   arithmetic out of the Godot half is what lets the suite test it the way
-  `src/pathfinding/` and `src/schematic/` are tested, and it keeps the engine side
-  in `src/mesh/`.
+  `src/pathfinding/` and `src/schematic/` are tested, and the engine side is one
+  thin presenter (`src/lod/lod_presenter.hpp`, implemented in `src/godot_bindings/`)
+  that owns the material, the shader pushes and the camera's far plane -- `src/lod`
+  itself is in the engine-free set.
 - **Tiles, not chunks.** A tile is a fixed square of blocks (512 is a reasonable
   start) sampled at a spacing chosen by distance — 4 near the seam, then 8, 16,
   32 — so vertex count and draw calls stay bounded as the radius grows. Spacing

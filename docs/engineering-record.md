@@ -68,17 +68,17 @@ the 500-line recipe, the godot-cpp static rule and the `as_variant()` story.
   `#pragma comment`/`#pragma warning`, an MSVC intrinsic or a Win32 type sits outside an
   `#ifdef _WIN32` region, or when `[[...]]` is written after a decl-specifier.
   `python tools/check_portability.py --selftest` proves the checks fire. `scons enginefree` holds
-  the neighbouring line for the six directories the test binary and the fuzz harnesses build with
+  the neighbouring line for the seven directories the test binary and the fuzz harnesses build with
   no Godot in the link (`src/ui`, `src/fluids`, `src/pathfinding`, `src/schematic`, `src/worldgen`,
-  `src/lighting`): a `godot::` name or a `godot_cpp` include there compiles on this machine and
-  breaks those legs. Two more members of
-  that class, worth knowing before a change that creates files: a strict second opinion is one
-  command away — `clang-cl -fsyntax-only` with the flags from `compile_commands.json`, since
+  `src/lighting`, `src/lod`): a `godot::` name or a `godot_cpp` include there compiles on this
+  machine and breaks those legs. Two more members of that class, worth knowing before a change
+  that creates files: a strict second opinion is one command away — `clang-cl -fsyntax-only` with
+  the flags from `compile_commands.json`, since
   clang diagnoses what MSVC waves through — and a helper local to one `.cpp` belongs in an
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (342 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (343 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -190,6 +190,15 @@ Full notes: [docs/shapes-notes.md](shapes-notes.md).
   plane, which puts the coast wherever the samples' own crossing is -- no gap, no two
   surfaces over one ground, and no sea floor a block under the sheet for the depth
   buffer to pick between.
+- The far mode's engine half is a seam and nothing else: `src/lod/lod_presenter.hpp` carries the four
+  things that are the scene's rather than the grid's -- the material id the device mints from the
+  ShaderMaterial, the clip disc and the liquid layer pushed to the shader on a change, and the
+  camera's far plane with the raise/restore policy only the scene can read -- and
+  `src/godot_bindings/` implements it over the node and the material. The two probe readouts
+  return `src/lod/lod_debug_types.hpp` structs whose field names are the old Dictionary keys, and
+  `engine/voxel_engine_lod_grid.cpp` converts them to the same Dictionaries the probes already
+  read. That is what puts `src/lod` in the engine-free set `scons enginefree` holds; what stays
+  engine-side is the presenter and that conversion, and nothing else in the grid.
 
 Full notes, effect by effect: [docs/rendering-notes.md](rendering-notes.md).
 

@@ -12,7 +12,8 @@ void EnvironmentController::update(double delta, const godot::Vector3& player_po
     // owns both the level and the tint (see PlayerController::update_held_light),
     // so the glow around the player matches the item being carried.
     const float player_light_intensity = player_light.get_enabled() ? player_light.get_level() / 15.0f : 0.0f;
-    const godot::Color player_light_color = player_light.get_color();
+    // The light owns a farlands::Color; the shader takes the engine's, converted once.
+    const godot::Color player_light_color = convert::to_godot(player_light.get_color());
     // Half the light's level, and the same rule the goblin's torch follows
     // (render/entity_lights.hpp): 6 blocks for the scene's own glow, 7 for a torch in either
     // hand. The two halves are one number in two places -- a torch has to light the same pool
@@ -145,16 +146,16 @@ bool EnvironmentController::get_compression_enabled() const {
 void EnvironmentController::update_shader_parameters() {
     const float blend = day_night.get_blend();
     const float sky_intensity = day_night.get_sky_intensity();
-    const godot::Color sky_color = day_night.get_sky_color();
-    const godot::Vector3 sun_dir = day_night.get_sun_direction();
+    const godot::Color sky_color = convert::to_godot(day_night.get_sky_color());
+    const godot::Vector3 sun_dir = convert::to_godot(day_night.get_sun_direction());
 
     const float elevation = day_night.get_sun_elevation();
-    const godot::Color sun_color = day_night.get_sun_color();
+    const godot::Color sun_color = convert::to_godot(day_night.get_sun_color());
     // The ground's sky-light tint is white at every hour: the sun's height no
     // longer multiplies the surfaces toward orange at sunrise and sunset (see
     // DayNightCycle::get_sun_color_neutral). The sky, the sun's disc and the fog's
     // glow keep the warm get_sun_color().
-    const godot::Color sky_warmth = day_night.get_sun_color_neutral();
+    const godot::Color sky_warmth = convert::to_godot(day_night.get_sun_color_neutral());
     const float sky_turbidity = day_night.get_sky_turbidity();
 
     // Item materials are fed from these every frame, independent of the dirty

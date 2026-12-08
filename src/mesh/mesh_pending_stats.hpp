@@ -1,12 +1,14 @@
 #pragma once
 
-// The two reports the mesh queue publishes about what it has not drawn yet.
+// The two reports the mesh queue publishes about what it has not drawn yet, and
+// the numbers the far-region spike accumulates.
 //
 // They were defined inside mesh_manager.hpp, which is at the 500-line cap; they
 // are pure data with no members and no engine types, so they are the part that
 // moves out rather than the declarations that cannot leave the class.
 
 #include <cstddef>
+#include <cstdint>
 
 namespace VoxelEngine {
 
@@ -38,6 +40,26 @@ struct VisibleFarHoles {
     // they cover (4x4 blocks), so overlapping holes merge instead of adding up.
     size_t screen_visible = 0;
     double screen_pixels = 0.0;
+};
+
+// What the FARLANDS_REGION_SPIKE hook measured, in the shape the engine turns
+// into its Dictionary. Counts stay integers and the six timings are already in
+// milliseconds, converted where they are accumulated rather than at the seam, so
+// the seam has only one kind of thing to do (wrap each field).
+struct RegionSpikeStats {
+    uint64_t regions = 0;
+    uint64_t regions_seen = 0;
+    uint64_t max_members = 0;
+    uint64_t chunks = 0;
+    uint64_t bytes = 0;
+    uint64_t vertices = 0;
+    double snapshot_ms = 0.0;
+    double wait_total_ms = 0.0;
+    double wait_max_ms = 0.0;
+    double hold_total_ms = 0.0;
+    double hold_max_ms = 0.0;
+    double mesh_ms = 0.0;
+    double mesh_max_ms = 0.0;
 };
 
 } // namespace VoxelEngine

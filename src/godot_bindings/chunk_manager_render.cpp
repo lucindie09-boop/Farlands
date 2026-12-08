@@ -7,6 +7,7 @@
 
 #include "godot_bindings/cached_node.hpp"
 #include "engine/voxel_engine_controller.hpp"
+#include "godot_bindings/convert.hpp"
 #include "render/texture_array_generator.hpp"
 #include "render/texture_pack_manager.hpp"
 
@@ -187,9 +188,11 @@ void ChunkManager::update_environment() {
     const auto& day_night = ec.get_day_night_cycle();
     const float blend = day_night.get_blend();
     const float elevation = day_night.get_sun_elevation();
-    const Color horizon_color = day_night.get_horizon_color();
-    const Color sun_color = day_night.get_sun_color();
-    const Vector3 sun_dir = day_night.get_sun_direction();
+    // The cycle holds farlands:: types; the sky, the fog and the environment take
+    // the engine's, so each crosses here, once, at the push.
+    const Color horizon_color = convert::to_godot(day_night.get_horizon_color());
+    const Color sun_color = convert::to_godot(day_night.get_sun_color());
+    const Vector3 sun_dir = convert::to_godot(day_night.get_sun_direction());
 
     ec.get_sky_controller().update(env.ptr(), blend, static_cast<float>(day_night.get_raw_time()),
                                    sun_color, sun_dir,
@@ -200,7 +203,7 @@ void ChunkManager::update_environment() {
                                    ec.get_fog_controller().get_fog_scatter(blend, elevation));
 
     env->set_ambient_source(Environment::AMBIENT_SOURCE_SKY);
-    env->set_ambient_light_color(day_night.get_ambient_color());
+    env->set_ambient_light_color(convert::to_godot(day_night.get_ambient_color()));
     env->set_ambient_light_energy(day_night.get_ambient_intensity());
 
     // The sun is re-acquired on its own, not only inside the guard above: a

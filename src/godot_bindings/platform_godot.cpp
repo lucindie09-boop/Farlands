@@ -11,6 +11,12 @@
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+
 using namespace godot;  // the file is engine-facing; Ref/String/DirAccess are unqualified
 
 namespace VoxelEngine {
@@ -23,6 +29,30 @@ using godot::PackedByteArray;
 using godot::ProjectSettings;
 using godot::String;
 using godot::Time;
+
+// One open handle per file, shared by every worker and guarded by that file's own
+// mutex. FileAccess's seek position is per instance, so the lock is what makes a
+// shared handle safe; keeping the handle is what keeps the terrain cache's fill from
+// opening (and cold-seeking) the same pack for every chunk it reads. Function-local
+// static, never namespace scope: these are godot-cpp types, and constructing one
+// before gdextension_init crashes the DLL load.
+struct OpenFile {
+    Ref<FileAccess> file;
+    std::mutex mutex;
+};
+
+struct OpenFiles {
+    std::mutex mutex;
+    std::unordered_map<std::string, std::unique_ptr<OpenFile>> files;
+    // Paths whose handle was dropped for a replace and which must not be served
+    // from the old bytes until the replace reports what happened.
+    std::unordered_set<std::string> frozen;
+};
+
+OpenFiles& open_files() {
+    static OpenFiles state;
+    return state;
+}
 
 // Everything here goes through the engine, not the OS, because a res:// path
 // inside a .pck does not exist on disk: FileAccess is the only reader that can
@@ -44,6 +74,69 @@ public:
         const PackedByteArray bytes = file->get_buffer(file->get_length());
         out.assign(bytes.ptr(), bytes.ptr() + bytes.size());
         return true;
+    }
+
+    // A seek on a shared handle: the lock covers both the seek and the read, because
+    // a second thread sharing this handle would otherwise move the position between
+    // them.
+    [[nodiscard]] bool read_bytes_at(std::string_view path, uint64_t offset, size_t size,
+                                     std::vector<uint8_t>& out) override {
+        const std::string key(path);
+        OpenFile* open = nullptr;
+        {
+            OpenFiles& state = open_files();
+            const std::lock_guard<std::mutex> lock(state.mutex);
+            if (state.frozen.count(key) != 0) return false;
+            std::unique_ptr<OpenFile>& slot = state.files[key];
+            if (!slot) slot = std::make_unique<OpenFile>();
+            open = slot.get();
+            if (open->file.is_null()) {
+                open->file = FileAccess::open(godot_string(path), FileAccess::READ);
+            }
+            if (open->file.is_null()) return false;
+        }
+
+        const std::lock_guard<std::mutex> lock(open->mutex);
+        if (open->file.is_null()) return false;
+        open->file->seek(static_cast<int64_t>(offset));
+        out.resize(size);
+        if (size == 0) return true;
+        return open->file->get_buffer(out.data(), static_cast<int64_t>(size)) == size;
+    }
+
+    // Closes whatever is held for this path and refuses to serve it until thaw_file.
+    // Windows will not rename over a file another handle has open, so a pack replace
+    // needs this first, and after a successful replace the reader's in-RAM offsets
+    // describe bytes that are no longer there.
+    void freeze_file(std::string_view path) override {
+        const std::string key(path);
+        OpenFiles& state = open_files();
+        const std::lock_guard<std::mutex> lock(state.mutex);
+        state.frozen.insert(key);
+        const auto found = state.files.find(key);
+        if (found == state.files.end()) return;
+        OpenFile& open = *found->second;
+        const std::lock_guard<std::mutex> file_lock(open.mutex);
+        if (open.file.is_valid()) {
+            open.file->close();
+            // Drop the Ref too: close() leaves it valid, and read_bytes_at uses
+            // is_null() to decide whether the handle has to be reopened.
+            open.file = Ref<FileAccess>();
+        }
+    }
+
+    void thaw_file(std::string_view path) override {
+        const std::string key(path);
+        OpenFiles& state = open_files();
+        const std::lock_guard<std::mutex> lock(state.mutex);
+        state.frozen.erase(key);
+        const auto found = state.files.find(key);
+        if (found == state.files.end()) return;
+        OpenFile& open = *found->second;
+        const std::lock_guard<std::mutex> file_lock(open.mutex);
+        if (open.file.is_null()) {
+            open.file = FileAccess::open(godot_string(path), FileAccess::READ);
+        }
     }
 
     [[nodiscard]] bool write_text(std::string_view path, std::string_view text) override {
@@ -93,10 +186,10 @@ public:
         out.exists = out.is_dir || file.is_valid();
         if (file.is_valid()) {
             out.size = static_cast<uint64_t>(file->get_length());
-            // FileAccess exposes no mtime; the file's own modified time is not
-            // reachable from godot-cpp, so it stays 0 and callers that need it must
-            // use a path the std implementation can see.
-            out.mtime_unix = 0;
+            // The one mtime FileAccess does expose, as a unix second count. The
+            // terrain cache's least-recently-used sweep is the caller: without it
+            // every cache directory sorted equal and the sweep picked arbitrarily.
+            out.mtime_unix = static_cast<int64_t>(FileAccess::get_modified_time(godot_string(path)));
         }
         return out;
     }

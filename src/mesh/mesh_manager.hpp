@@ -13,6 +13,7 @@
 #include "render/world_render_stats.hpp"
 #include "render/render_device.hpp"
 #include "mesh/mesh_pending_stats.hpp"
+#include "mesh/mesh_far_holes.hpp"
 #include "mesh/mesh_surface_materials.hpp"
 #include "core/base_types.hpp"
 #include <atomic>
@@ -30,12 +31,12 @@
 // The engine types this header still names are named, not included. Everything
 // below is declared with a const reference, a pointer or a return value, so an
 // incomplete type is enough and no `godot_cpp` header enters the build of this
-// header: the queue, the worker dispatch, the rebuild decision and the upload all
-// compile and link with no engine in the link. The calls on these objects -- the
-// material resolution, the camera/projection the far-hole diagnostic projects
-// with, the dictionary the region spike publishes -- happen in the three files
-// that are the seam: mesh_manager_binding.cpp, mesh_manager_pending.cpp and
-// mesh_manager_region_spike.cpp.
+// header: the queue, the worker dispatch, the rebuild decision, the far-hole
+// diagnostic and the region spike all compile and link with no engine in the
+// link. Every one of those calls happens in one file, mesh_manager_binding.cpp:
+// it resolves the materials, converts the camera into `FarHoleCamera` and turns
+// the spike's `RegionSpikeStats` into a Dictionary. No other file in this family
+// names the engine.
 namespace godot {
 class Dictionary;
 class ShaderMaterial;
@@ -77,6 +78,9 @@ public:
     // region-source rewrite. Never uploads or touches the visible mesh.
     void region_snapshot_spike(const std::vector<uint64_t>& chunk_keys, float detail_level,
                                bool smooth_lighting);
+    // The numbers the spike accumulated, engine-free; the engine's Dictionary of
+    // them is built in mesh_manager_binding.cpp with the same keys as before.
+    RegionSpikeStats region_spike_stats() const;
     godot::Dictionary get_region_spike_stats() const;
 
     void set_player_block(int32_t bx, int32_t by, int32_t bz) {
@@ -152,6 +156,9 @@ public:
         return mesh_queue.visible_pending_split(lod_distance, far_lod_distance);
     }
     PendingFarGeometry pending_far_geometry() const;
+    // The camera engine-free (mesh/mesh_far_holes.hpp): the two overloads below
+    // convert and forward, and are the only ones that name an engine type.
+    VisibleFarHoles visible_far_holes(const FarHoleCamera& camera) const;
     VisibleFarHoles visible_far_holes(const godot::Vector3& eye) const;
     VisibleFarHoles visible_far_holes(const godot::Transform3D& camera,
                                       const godot::Projection& projection,

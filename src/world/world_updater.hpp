@@ -8,7 +8,7 @@
 #include "fluids/fluid_sim.hpp"
 #include "worldgen/biome_config.hpp"
 #include "worldgen/vegetation_config.hpp"
-#include <godot_cpp/variant/vector3.hpp>
+#include "core/base_types.hpp"
 
 namespace VoxelEngine { class ChunkGenerator; }
 // The fluid sink batches its writes per chunk, so it needs the real EditCell type
@@ -85,7 +85,7 @@ public:
     void set_render_distance(int32_t rd) { render_distance = rd; }
     int32_t get_render_distance() const { return render_distance; }
     void set_editor_render_distance(int32_t rd) { editor_render_distance = rd; }
-    void set_player_position(const godot::Vector3& pos) { player_position = pos; }
+    void set_player_position(const farlands::Vec3& pos) { player_position = pos; }
     void set_lod_distance(int32_t d) { lod_distance = d; }
     int32_t get_lod_distance() const { return lod_distance; }
     void set_lod_detail_level(float l) { lod_detail_level = l; }
@@ -215,7 +215,7 @@ private:
     TerrainParams terrain_params;
     BiomeConfig biome_config;
     VegetationConfig vegetation_config;
-    godot::Vector3 player_position;
+    farlands::Vec3 player_position;
     int32_t render_distance = 8;
     int32_t editor_render_distance = 4;
     int32_t lod_distance = 0;

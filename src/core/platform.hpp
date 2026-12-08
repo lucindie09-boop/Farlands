@@ -54,6 +54,29 @@ public:
     [[nodiscard]] virtual bool atomic_write_text(std::string_view path,
                                                  std::string_view text) = 0;
 
+    // A random-access read: the terrain cache serves one chunk out of a
+    // multi-megabyte pack, so it must not reload the file to reach an offset. The
+    // default reads the whole file and slices it -- correct and O(file), which is
+    // why both implementations below override it with a seek.
+    [[nodiscard]] virtual bool read_bytes_at(std::string_view path, uint64_t offset, size_t size,
+                                             std::vector<uint8_t>& out) {
+        std::vector<uint8_t> whole;
+        if (!read_bytes(path, whole)) return false;
+        if (offset > whole.size() || size > whole.size() - offset) return false;
+        out.assign(whole.begin() + static_cast<std::ptrdiff_t>(offset),
+                   whole.begin() + static_cast<std::ptrdiff_t>(offset + size));
+        return true;
+    }
+
+    // A file replaced in place must not stay readable through whatever handle an
+    // implementation is holding open: the terrain cache closes a pack before it
+    // renames over it, and after a successful replace the old payload's offsets
+    // must not resolve. `freeze_file` drops the handle and refuses reads until
+    // `thaw_file` reopens it; an implementation that holds nothing (and so keeps
+    // the old file alive by descriptor) leaves both at their defaults.
+    virtual void freeze_file(std::string_view /*path*/) {}
+    virtual void thaw_file(std::string_view /*path*/) {}
+
     [[nodiscard]] virtual bool remove_file(std::string_view path) = 0;
     [[nodiscard]] virtual bool rename_file(std::string_view from, std::string_view to) = 0;
     [[nodiscard]] virtual FileStat stat(std::string_view path) = 0;
@@ -121,6 +144,18 @@ public:
             return false;
         }
         return true;
+    }
+
+    [[nodiscard]] bool read_bytes_at(std::string_view path, uint64_t offset, size_t size,
+                                     std::vector<uint8_t>& out) override {
+        std::ifstream in(std::string(path), std::ios::binary);
+        if (!in) return false;
+        in.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
+        if (!in) return false;
+        out.resize(size);
+        if (size == 0) return true;
+        in.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(size));
+        return static_cast<size_t>(in.gcount()) == size;
     }
 
     [[nodiscard]] bool remove_file(std::string_view path) override {

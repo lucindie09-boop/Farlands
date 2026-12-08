@@ -3,18 +3,18 @@
 // change to how a block is aimed at does not mean editing the file that owns the
 // write path.
 //
-// The maths here is the core's (farlands::Vec3); only the two parameters and the
-// result still speak the engine's Vector3, because RaycastResult is what the
-// player bindings hand back and this file is the boundary that converts. Every
-// operation is the one godot::Vector3 would have done at the same width -- the
-// start point is float, the slab distances are double, and the ray-scale is
-// narrowed to float exactly where the engine's operator* narrowed it.
+// The maths here is the core's (farlands::Vec3), and since the last conversion so
+// are the parameters and the result: RaycastResult holds farlands::Vec3 and the
+// binding turns it into a Dictionary of godot::Vector3 once, in
+// chunk_manager_world_api.cpp. Every operation is the one godot::Vector3 would
+// have done at the same width -- the start point is float, the slab distances are
+// double, and the ray-scale is narrowed to float exactly where the engine's
+// operator* narrowed it.
 
 #include "world/block_editor.hpp"
 #include "world/chunk_world.hpp"
 #include "core/block_types.hpp"
 #include "core/shape_resolver.hpp"
-#include "godot_bindings/convert.hpp"
 #include <algorithm>
 #include <vector>
 #include <cmath>
@@ -92,11 +92,11 @@ bool ray_aabb_intersect(const Vec3& origin, const Vec3& dir,
 }
 } // namespace
 
-RaycastResult BlockEditor::raycast_from_ray(const godot::Vector3& ray_origin,
-                                              const godot::Vector3& ray_dir,
+RaycastResult BlockEditor::raycast_from_ray(const farlands::Vec3& ray_origin,
+                                              const farlands::Vec3& ray_dir,
                                               double max_distance) const {
-    const Vec3 origin = convert::to_farlands(ray_origin);
-    const Vec3 dir = convert::to_farlands(ray_dir);
+    const Vec3 origin = ray_origin;
+    const Vec3 dir = ray_dir;
     RaycastResult result;
 
     int32_t current_x = static_cast<int32_t>(std::floor(origin.x));
@@ -185,15 +185,13 @@ RaycastResult BlockEditor::raycast_from_ray(const godot::Vector3& ray_origin,
                     t_face = (fz - origin.z) / dir.z;
                 }
                 result.success = true;
-                result.position = convert::to_godot(
-                    Vec3(static_cast<float>(current_x), static_cast<float>(current_y),
-                         static_cast<float>(current_z)));
-                result.place_position = convert::to_godot(
-                    Vec3(static_cast<float>(prev_x), static_cast<float>(prev_y),
-                         static_cast<float>(prev_z)));
+                result.position = Vec3(static_cast<float>(current_x), static_cast<float>(current_y),
+                                       static_cast<float>(current_z));
+                result.place_position = Vec3(static_cast<float>(prev_x), static_cast<float>(prev_y),
+                                             static_cast<float>(prev_z));
                 result.block_id = static_cast<int>(bid);
-                result.hit_normal = convert::to_godot(face_normal);
-                result.hit_point = convert::to_godot(origin + dir * static_cast<float>(t_face));
+                result.hit_normal = face_normal;
+                result.hit_point = origin + dir * static_cast<float>(t_face);
                 return result;
             }
             // Non-full block: test ray against each selection_box
@@ -221,15 +219,14 @@ RaycastResult BlockEditor::raycast_from_ray(const godot::Vector3& ray_origin,
             }
             if (hit_any) {
                 result.success = true;
-                result.position = convert::to_godot(
+                result.position = Vec3(static_cast<float>(current_x), static_cast<float>(current_y),
+                                       static_cast<float>(current_z));
+                result.place_position =
                     Vec3(static_cast<float>(current_x), static_cast<float>(current_y),
-                         static_cast<float>(current_z)));
-                result.place_position = convert::to_godot(
-                    Vec3(static_cast<float>(current_x), static_cast<float>(current_y),
-                         static_cast<float>(current_z)) + hit_normal);
+                         static_cast<float>(current_z)) + hit_normal;
                 result.block_id = static_cast<int>(bid);
-                result.hit_normal = convert::to_godot(hit_normal);
-                result.hit_point = convert::to_godot(origin + dir * static_cast<float>(closest_t));
+                result.hit_normal = hit_normal;
+                result.hit_point = origin + dir * static_cast<float>(closest_t);
                 return result;
             }
             // No AABB hit — continue DDA to find next block

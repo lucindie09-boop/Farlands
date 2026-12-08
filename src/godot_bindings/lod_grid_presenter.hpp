@@ -12,6 +12,7 @@
 // camera had before the mode raised it, so the mode can put it back.
 
 #include "lod/lod_presenter.hpp"
+#include "render/material_manager.hpp"
 
 #include <godot_cpp/classes/shader_material.hpp>
 
@@ -30,6 +31,11 @@ public:
     // materials, and the controller is the thing that has both.
     void set_owner(godot::Node* node) { owner = node; }
     void set_material(const godot::Ref<godot::ShaderMaterial>& mat) { material = mat; }
+    // Loads the far field's own material once, from the same path the material manager
+    // uses, and hands it the albedo array. Owned here rather than asked of the world's
+    // material manager because the controller no longer holds a material of any kind:
+    // the presenter is where the far field's render state lives now.
+    void ensure_material();
 
     [[nodiscard]] render::MaterialId material_id(render::RenderDevice& device) override;
     void set_clip(const lod::ClipDisc& disc) override;
@@ -44,6 +50,9 @@ private:
 
     godot::Node* owner = nullptr;
     godot::Ref<godot::ShaderMaterial> material;
+    // Its own loader, not the world's: ResourceLoader caches by path, so this is the same
+    // material the rest of the tree draws with.
+    MaterialManager material_manager;
     // The far plane the camera had before the mode raised it, and whether it did. The
     // plane is never lowered while the mode is on (a shorter reach costs nothing but a
     // wider depth range), so the value to put back is the one the raise found.

@@ -10,6 +10,7 @@
 #include "engine/item_body_solver.hpp"
 #include "engine/item_pair_solver.hpp"
 #include "engine/voxel_engine_controller.hpp"
+#include "godot_bindings/lod_grid_presenter.hpp"
 #include "pathfinding/nav_field_service.hpp"
 #include "pathfinding/path_service.hpp"
 #include "render/multimesh_instance_layout.hpp"
@@ -85,6 +86,13 @@ void ChunkManager::_ready() {
 }
 
 void ChunkManager::_enter_tree() {
+    // The far field's presenter is an engine object, so the binding makes it here -- this
+    // runs before any frame can switch the mode on, so the material loads once on the
+    // main thread rather than mid-frame -- and the controller receives only the interface.
+    auto far_presenter = std::make_unique<LodGridPresenter>();
+    far_presenter->set_owner(this);
+    far_presenter->ensure_material();
+    controller->set_far_presenter(std::move(far_presenter));
     controller->set_owner(this);
     set_process(true);
     Ref<World3D> world = get_world_3d();

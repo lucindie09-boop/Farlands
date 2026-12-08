@@ -8,8 +8,13 @@
 #include "godot_bindings/cached_node.hpp"
 #include "engine/voxel_engine_controller.hpp"
 #include "godot_bindings/convert.hpp"
+#include "godot_bindings/environment_shader_lighting.hpp"
 #include "render/texture_array_generator.hpp"
 #include "render/texture_pack_manager.hpp"
+// The environment controller holds these behind unique_ptr now, so the
+// forward declarations its header carries are not enough to call them.
+#include "render/fog_controller.hpp"
+#include "render/sky_controller.hpp"
 
 #include <godot_cpp/core/object.hpp>
 #include <godot_cpp/classes/directional_light3d.hpp>
@@ -239,4 +244,12 @@ void ChunkManager::update_environment() {
             sun_light->set_shadow(false);
         }
     }
+}
+
+// The item shader lighting is the environment controller's values pushed onto the material
+// by the binding-side free function (godot_bindings/environment_shader_lighting.hpp); the
+// controller itself holds no engine type for that any more. It lives here, beside the rest
+// of the render-side adapter, rather than in chunk_manager_world_api.cpp.
+void ChunkManager::apply_item_lighting(const Ref<ShaderMaterial>& material) {
+    apply_item_shader_lighting(controller->get_environment_controller(), material);
 }

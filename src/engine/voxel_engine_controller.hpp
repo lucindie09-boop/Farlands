@@ -10,6 +10,7 @@
 #include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/aabb.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/variant.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
@@ -25,7 +26,7 @@
 #include "world/chunk_world.hpp"
 #include "world/block_editor.hpp"
 #include "render/environment_controller.hpp"
-#include "godot_bindings/lod_grid_presenter.hpp"
+#include "lod/lod_presenter.hpp"
 #include "lod/lod_grid.hpp"
 #include "mesh/mesh_manager.hpp"
 #include "lighting/light_propagator.hpp"
@@ -56,6 +57,7 @@ public:
     void shutdown_mesh_uploads() { mesh_manager.shutdown_region_uploads(); }
     void reset_runtime_state(bool restart_thread_pool);
     void set_owner(godot::Node* node);
+    void set_far_presenter(std::unique_ptr<lod::Presenter> presenter);
 
     void update(double delta, bool is_editor, const godot::Vector3& player_position);
     void update_frustum(const std::array<godot::Plane, 6>& planes);
@@ -167,8 +169,6 @@ public:
     godot::Dictionary take_paste_completion();
     void tick_pending_paste(double delta);
 
-    // Defined in the .cpp: this header still faces the engine, so they convert at
-    // their edge while the resolver underneath is engine-free.
     bool is_aabb_solid(const godot::AABB& aabb);
     CollisionResolver::CollisionResult resolve_voxel_collision(const godot::Vector3& position,
                                                                const godot::Vector3& motion,
@@ -361,8 +361,8 @@ private:
     // Subsystems
     ChunkWorld chunk_world;
     MeshManager mesh_manager;
-    // The far mode's tiles and their scene: presenter first, so it outlives the grid.
-    LodGridPresenter lod_presenter;
+    // The far mode's scene, core-typed and owned by the binding; first, so it outlives the grid.
+    std::unique_ptr<lod::Presenter> far_presenter_;
     LodGrid lod_grid;
     LightPropagator light_propagator;
     // The part of a paste that is still waiting for chunks. One at a time: a

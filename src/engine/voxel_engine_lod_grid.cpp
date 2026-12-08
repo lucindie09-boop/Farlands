@@ -16,11 +16,6 @@ namespace VoxelEngine {
 using namespace godot;
 
 void VoxelEngineController::set_lod_grid_enabled(bool enabled) {
-    // The material is fetched every time rather than cached: it is the far mode's
-    // only render state and it is valid to ask for it whether or not the mode is on.
-    // It is set on the presenter, which is what the grid asks for its material id.
-    lod_presenter.set_material(
-        environment_controller.get_material_manager().get_lod_grid_material());
     // The far mode owns the ring beyond the loaded world and nothing inside it -- the
     // world's DRAWN edge, retained rings included (see world_drawn_radius_blocks).
     lod_grid.set_inner_radius_blocks(world_drawn_radius_blocks(render_distance));

@@ -13,13 +13,6 @@
 #include "core/block_types.hpp"
 #include "core/chunk_coords.hpp"
 
-#include <godot_cpp/variant/aabb.hpp>
-#include <godot_cpp/variant/projection.hpp>
-#include <godot_cpp/variant/transform3d.hpp>
-#include <godot_cpp/variant/vector2.hpp>
-#include <godot_cpp/variant/vector3.hpp>
-#include <godot_cpp/variant/vector4.hpp>
-
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -28,6 +21,16 @@
 
 namespace VoxelEngine {
 namespace {
+
+// The camera arrives as `FarHoleCamera` (mesh/mesh_far_holes.hpp), so the names
+// below are read out of the core's types rather than the engine's.
+using farlands::Vec2;
+using farlands::Vec3;
+using farlands::Vec4;
+
+[[nodiscard]] bool is_finite(Vec3 v) {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
 
 // The buried test's decision, with the six neighbour answers supplied by the
 // caller (the queue report and the visibility pass resolve missing neighbours
@@ -55,8 +58,8 @@ bool is_opaque_occluder(const BlockType& type) {
 
 // The entry distance of a ray into an AABB. `t` is zero when the origin is
 // inside; false when the ray misses or the box is entirely behind it.
-bool ray_aabb_entry(const godot::Vector3& origin, const godot::Vector3& dir,
-                    const godot::Vector3& lo, const godot::Vector3& hi, float& t) {
+bool ray_aabb_entry(const Vec3& origin, const Vec3& dir, const Vec3& lo, const Vec3& hi,
+                    float& t) {
     float t_min = 0.0f;
     float t_max = std::numeric_limits<float>::infinity();
     const float o[3] = {static_cast<float>(origin.x), static_cast<float>(origin.y),
@@ -150,19 +153,12 @@ PendingFarGeometry MeshManager::pending_far_geometry() const {
     return out;
 }
 
-VisibleFarHoles MeshManager::visible_far_holes(const godot::Vector3& eye) const {
-    godot::Transform3D camera;
-    camera.origin = eye;
-    return visible_far_holes(camera, godot::Projection(), godot::Vector2());
-}
-
-VisibleFarHoles MeshManager::visible_far_holes(const godot::Transform3D& camera,
-                                               const godot::Projection& projection,
-                                               const godot::Vector2& viewport) const {
+VisibleFarHoles MeshManager::visible_far_holes(const FarHoleCamera& camera) const {
     VisibleFarHoles out;
     if (!chunk_map) return out;
-    const godot::Vector3 eye = camera.origin;
-    if (!std::isfinite(eye.x) || !std::isfinite(eye.y) || !std::isfinite(eye.z)) return out;
+    const Vec3 eye = camera.eye;
+    if (!is_finite(eye)) return out;
+    const Vec2 viewport = camera.viewport;
     const bool screen_enabled = viewport.x >= 1.0f && viewport.y >= 1.0f;
 
     const std::vector<uint64_t> keys =
@@ -238,8 +234,7 @@ VisibleFarHoles MeshManager::visible_far_holes(const godot::Transform3D& camera,
         return drawn_fast(cx, cy, cz);
     };
 
-    const auto ray_blocked = [&](const godot::Vector3& origin,
-                                 const godot::Vector3& dir, float max_t) -> bool {
+    const auto ray_blocked = [&](const Vec3& origin, const Vec3& dir, float max_t) -> bool {
         int32_t x = static_cast<int32_t>(std::floor(origin.x));
         int32_t y = static_cast<int32_t>(std::floor(origin.y));
         int32_t z = static_cast<int32_t>(std::floor(origin.z));
@@ -287,24 +282,24 @@ VisibleFarHoles MeshManager::visible_far_holes(const godot::Transform3D& camera,
     constexpr int32_t kChunkSize = CHUNK_WIDTH;
     constexpr float kFractions[3] = {0.25f, 0.5f, 0.75f};
     for (Hole& hole : holes) {
-        const godot::Vector3 lo(static_cast<float>(hole.cx * kChunkSize),
-                                static_cast<float>(hole.cy * kChunkSize),
-                                static_cast<float>(hole.cz * kChunkSize));
-        const godot::Vector3 hi(lo.x + kChunkSize, lo.y + kChunkSize, lo.z + kChunkSize);
+        const Vec3 lo(static_cast<float>(hole.cx * kChunkSize),
+                      static_cast<float>(hole.cy * kChunkSize),
+                      static_cast<float>(hole.cz * kChunkSize));
+        const Vec3 hi(lo.x + kChunkSize, lo.y + kChunkSize, lo.z + kChunkSize);
         bool visible = false;
         for (int sx = 0; sx < 3 && !visible; ++sx) {
             for (int sy = 0; sy < 3 && !visible; ++sy) {
                 for (int sz = 0; sz < 3 && !visible; ++sz) {
-                    const godot::Vector3 sample(lo.x + kFractions[sx] * kChunkSize,
-                                                lo.y + kFractions[sy] * kChunkSize,
-                                                lo.z + kFractions[sz] * kChunkSize);
-                    godot::Vector3 dir = sample - eye;
-                    const float distance = static_cast<float>(dir.length());
+                    const Vec3 sample(lo.x + kFractions[sx] * kChunkSize,
+                                      lo.y + kFractions[sy] * kChunkSize,
+                                      lo.z + kFractions[sz] * kChunkSize);
+                    Vec3 dir = sample - eye;
+                    const float distance = dir.length();
                     if (distance < 1e-4f) {
                         visible = true;
                         break;
                     }
-                    dir = dir / distance;
+                    dir = dir * (1.0f / distance);
                     float entry = 0.0f;
                     if (!ray_aabb_entry(eye, dir, lo, hi, entry)) continue;
                     if (entry <= 0.01f) {
@@ -333,14 +328,12 @@ VisibleFarHoles MeshManager::visible_far_holes(const godot::Transform3D& camera,
         const int mask_height =
             std::max(1, static_cast<int>(std::ceil(viewport.y / kScreenCell)));
         std::vector<uint8_t> covered(static_cast<size_t>(mask_width) * mask_height, 0);
-        const godot::Transform3D camera_inv = camera.affine_inverse();
-        const godot::Projection projection_inv = projection.inverse();
         for (const Hole& hole : holes) {
             if (!hole.visible) continue;
-            const godot::Vector3 lo(static_cast<float>(hole.cx * kChunkSize),
-                                    static_cast<float>(hole.cy * kChunkSize),
-                                    static_cast<float>(hole.cz * kChunkSize));
-            const godot::Vector3 hi(lo.x + kChunkSize, lo.y + kChunkSize, lo.z + kChunkSize);
+            const Vec3 lo(static_cast<float>(hole.cx * kChunkSize),
+                          static_cast<float>(hole.cy * kChunkSize),
+                          static_cast<float>(hole.cz * kChunkSize));
+            const Vec3 hi(lo.x + kChunkSize, lo.y + kChunkSize, lo.z + kChunkSize);
 
             // Project the eight corners. A hole straddling the near plane has
             // no usable bounds from the corners that are behind it, so use the
@@ -352,12 +345,10 @@ VisibleFarHoles MeshManager::visible_far_holes(const godot::Transform3D& camera,
             bool any_front = false;
             bool all_front = true;
             for (int corner = 0; corner < 8; ++corner) {
-                const godot::Vector3 world((corner & 1) ? hi.x : lo.x,
-                                           (corner & 2) ? hi.y : lo.y,
-                                           (corner & 4) ? hi.z : lo.z);
-                const godot::Vector3 view = camera_inv.xform(world);
-                const godot::Vector4 clip =
-                    projection.xform(godot::Vector4(view.x, view.y, view.z, 1.0f));
+                const Vec3 world((corner & 1) ? hi.x : lo.x, (corner & 2) ? hi.y : lo.y,
+                                 (corner & 4) ? hi.z : lo.z);
+                const Vec3 view = camera.view_basis.xform(world) + camera.view_origin;
+                const Vec4 clip = camera.projection.xform(Vec4(view.x, view.y, view.z, 1.0f));
                 if (!std::isfinite(clip.w) || clip.w <= 1e-5f) {
                     all_front = false;
                     continue;
@@ -405,24 +396,22 @@ VisibleFarHoles MeshManager::visible_far_holes(const godot::Transform3D& camera,
                                                    static_cast<float>(ny);
                     const float px = (cell_x0 + cell_x1) * 0.5f;
                     const float py = (cell_y0 + cell_y1) * 0.5f;
-                    const godot::Vector2 ndc(2.0f * px / viewport.x - 1.0f,
-                                             1.0f - 2.0f * py / viewport.y);
-                    const godot::Vector4 view4 = projection_inv.xform(
-                        godot::Vector4(ndc.x, ndc.y, -1.0f, 1.0f));
+                    const Vec2 ndc(2.0f * px / viewport.x - 1.0f, 1.0f - 2.0f * py / viewport.y);
+                    const Vec4 view4 =
+                        camera.projection_inverse.xform(Vec4(ndc.x, ndc.y, -1.0f, 1.0f));
                     if (!std::isfinite(view4.w) || std::fabs(view4.w) < 1e-6f) continue;
-                    const godot::Vector3 view_point(view4.x / view4.w, view4.y / view4.w,
-                                                    view4.z / view4.w);
-                    godot::Vector3 origin;
-                    godot::Vector3 dir;
-                    if (projection.is_orthogonal()) {
-                        origin = camera.xform(
-                            godot::Vector3(view_point.x, view_point.y, 0.0f));
-                        dir = camera.basis.xform(godot::Vector3(0.0f, 0.0f, -1.0f));
+                    const Vec3 view_point(view4.x / view4.w, view4.y / view4.w, view4.z / view4.w);
+                    Vec3 origin;
+                    Vec3 dir;
+                    if (camera.orthogonal) {
+                        origin = camera.origin +
+                                 camera.basis.xform(Vec3(view_point.x, view_point.y, 0.0f));
+                        dir = camera.basis.xform(Vec3(0.0f, 0.0f, -1.0f));
                     } else {
                         origin = eye;
                         dir = camera.basis.xform(view_point);
                     }
-                    if (!dir.is_finite() || dir.length_squared() < 1e-8f) continue;
+                    if (!is_finite(dir) || dir.length_squared() < 1e-8f) continue;
                     dir = dir.normalized();
                     float entry = 0.0f;
                     if (!ray_aabb_entry(origin, dir, lo, hi, entry)) continue;

@@ -2,13 +2,18 @@
 #define FARLANDS_PLAYER_LIGHT_HPP
 #include <cstdint>
 
-#include <godot_cpp/variant/color.hpp>
+#include "core/base_types.hpp"
 
 namespace VoxelEngine {
 
 // -------------------------------------------------------------------------
 // Player light — the level, the colour and the on/off switch of the glow that
 // follows the player. It is a set of values and nothing else.
+//
+// The colour is farlands::Color, not godot::Color: this is a value the shader
+// eventually receives, not a thing the engine owns, and a file that stores it as
+// the engine's type cannot be built without the engine. The boundary converts
+// once (src/godot_bindings/convert.hpp).
 //
 // The light the player actually sees is the shader-uniform glow pushed by
 // MaterialManager::update_player_light (see EnvironmentController::update), and
@@ -27,7 +32,7 @@ public:
     // that handing the light back after a torch is put away restores exactly the
     // state the scene started with rather than a copied guess.
     static constexpr uint8_t DEFAULT_LEVEL = 12;
-    static godot::Color default_color() { return godot::Color(1.0f, 0.9f, 0.7f); }
+    static farlands::Color default_color() { return farlands::Color{1.0f, 0.9f, 0.7f, 1.0f}; }
 
     void set_enabled(bool e) { enabled = e; }
     bool get_enabled() const { return enabled; }
@@ -36,13 +41,13 @@ public:
     // Colour of the light as pushed to the world shaders. Warm white by
     // default — the value the shader uniforms used before this was settable —
     // so a held item that lights nothing changes no pixels.
-    void set_color(const godot::Color& c) { color = c; }
-    godot::Color get_color() const { return color; }
+    void set_color(const farlands::Color& c) { color = c; }
+    farlands::Color get_color() const { return color; }
 
 private:
     bool enabled = true;
     uint8_t level = DEFAULT_LEVEL;
-    godot::Color color = default_color();
+    farlands::Color color = default_color();
 };
 
 } // namespace VoxelEngine

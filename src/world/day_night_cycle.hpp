@@ -1,11 +1,23 @@
 #ifndef FARLANDS_DAY_NIGHT_CYCLE_HPP
 #define FARLANDS_DAY_NIGHT_CYCLE_HPP
-#include <godot_cpp/variant/color.hpp>
-#include <godot_cpp/variant/vector3.hpp>
 #include <cmath>
 #include <algorithm>
 
+#include "core/base_types.hpp"
+
 namespace VoxelEngine {
+
+// godot::Color::lerp, written out once: linear per channel, alpha included, no
+// clamp on the weight. The colour type in core/base_types.hpp is a POD with no
+// methods (it is the shape the boundary converts), so the blend lives here where
+// the only caller is.
+[[nodiscard]] inline farlands::Color lerp_color(farlands::Color from, farlands::Color to,
+                                                float weight) {
+    return farlands::Color{from.r + (to.r - from.r) * weight,
+                           from.g + (to.g - from.g) * weight,
+                           from.b + (to.b - from.b) * weight,
+                           from.a + (to.a - from.a) * weight};
+}
 
 #ifndef FARLANDS_SMOOTHSTEP_DEFINED
 #define FARLANDS_SMOOTHSTEP_DEFINED
@@ -15,6 +27,10 @@ inline float smoothstep(float edge0, float edge1, float x) {
 }
 #endif
 
+// The hour of the world: two clocks, a blend, and the colours the sky, the sun
+// and the ground light are drawn with. Every colour and vector here is
+// farlands::, so the cycle can be built, read and tested without the engine;
+// EnvironmentController converts once at the boundary.
 class DayNightCycle {
 public:
     void update(double delta) {
@@ -52,7 +68,7 @@ public:
         return night_intensity + (day_intensity - night_intensity) * blend;
     }
 
-    [[nodiscard]] godot::Color get_sky_color() const {
+    [[nodiscard]] farlands::Color get_sky_color() const {
         if (!enabled) return day_color;
         const float blend = get_blend();
         const float elevation = get_sun_elevation();
@@ -65,32 +81,32 @@ public:
         if (is_dawn_dusk) {
             float dawn_dusk_t = std::clamp(1.0f - abs_el / 0.15f, 0.0f, 1.0f);
             if (is_sunrise) {
-                return night_color.lerp(dawn_color, dawn_dusk_t).lerp(day_color, blend);
+                return lerp_color(lerp_color(night_color, dawn_color, dawn_dusk_t), day_color, blend);
             } else {
-                return night_color.lerp(dusk_color, dawn_dusk_t).lerp(day_color, blend);
+                return lerp_color(lerp_color(night_color, dusk_color, dawn_dusk_t), day_color, blend);
             }
         }
-        return night_color.lerp(day_color, blend);
+        return lerp_color(night_color, day_color, blend);
     }
 
     // The same raw horizon the sky and fog use. There is deliberately no
     // dawn/dusk override: the fog edge cannot pick a colour the sky is not drawing.
-    [[nodiscard]] godot::Color get_horizon_color() const {
+    [[nodiscard]] farlands::Color get_horizon_color() const {
         if (!enabled) return day_horizon_color;
-        return night_horizon_color.lerp(day_horizon_color, get_blend());
+        return lerp_color(night_horizon_color, day_horizon_color, get_blend());
     }
 
     // The sun's own warm light, used for the sun light, the fog edge and the
     // scatter: a warm CREAM even at the zenith (1.0, 0.85, 0.60), warming to
     // orange as the sun drops, and exactly orange by the horizon. The world's
     // sky-lit tint is the neutral curve below, not this one.
-    [[nodiscard]] godot::Color get_sun_color() const {
+    [[nodiscard]] farlands::Color get_sun_color() const {
         if (!enabled) return day_color;
         const float elevation = get_sun_elevation();
         float horizon_factor = std::clamp(1.0f - std::abs(elevation) * 2.0f, 0.0f, 1.0f);
-        godot::Color warm_sun = godot::Color(1.0f, 0.60f, 0.18f, 1.0f);
-        godot::Color zenith_sun = godot::Color(1.0f, 0.85f, 0.60f, 1.0f);
-        return zenith_sun.lerp(warm_sun, horizon_factor * horizon_factor);
+        const farlands::Color warm_sun{1.0f, 0.60f, 0.18f, 1.0f};
+        const farlands::Color zenith_sun{1.0f, 0.85f, 0.60f, 1.0f};
+        return lerp_color(zenith_sun, warm_sun, horizon_factor * horizon_factor);
     }
 
     // The world's sky-light tint, and it is WHITE at every hour. This used to
@@ -102,16 +118,16 @@ public:
     // EnvironmentController hands this to the terrain, water and every item (the
     // body included) as `sky_light_warmth`, and probes/probe_body_light.gd reads
     // it off both materials, at noon and at the horizon.
-    [[nodiscard]] godot::Color get_sun_color_neutral() const {
-        return godot::Color(1.0f, 1.0f, 1.0f, 1.0f);
+    [[nodiscard]] farlands::Color get_sun_color_neutral() const {
+        return farlands::Color{1.0f, 1.0f, 1.0f, 1.0f};
     }
 
-    [[nodiscard]] godot::Vector3 get_sun_direction() const {
+    [[nodiscard]] farlands::Vec3 get_sun_direction() const {
         float angle = static_cast<float>(time - 0.25) * 3.14159265f * 2.0f;
-        return godot::Vector3(std::cos(angle), std::sin(angle), 0.0f);
+        return farlands::Vec3{std::cos(angle), std::sin(angle), 0.0f};
     }
 
-    [[nodiscard]] godot::Vector3 get_moon_direction() const {
+    [[nodiscard]] farlands::Vec3 get_moon_direction() const {
         return -get_sun_direction();
     }
 
@@ -123,18 +139,19 @@ public:
         return night_ambient + (day_ambient - night_ambient) * blend;
     }
 
-    [[nodiscard]] godot::Color get_ambient_color() const {
-        if (!enabled) return godot::Color(1.0f, 1.0f, 1.0f, 1.0f);
+    [[nodiscard]] farlands::Color get_ambient_color() const {
+        if (!enabled) return farlands::Color{1.0f, 1.0f, 1.0f, 1.0f};
         const float elevation = get_sun_elevation();
         const float blend = get_blend();
-        godot::Color sky_ambient_day = godot::Color(1.0f, 1.0f, 1.0f, 1.0f);
-        godot::Color sky_ambient_night = godot::Color(0.0f, 0.0f, 0.0f, 1.0f);
-        godot::Color sky_ambient = sky_ambient_night.lerp(sky_ambient_day, blend);
-        godot::Color ground_ambient_day = godot::Color(1.0f, 1.0f, 1.0f, 1.0f);
-        godot::Color ground_ambient_night = godot::Color(0.0f, 0.0f, 0.0f, 1.0f);
-        godot::Color ground_ambient = ground_ambient_night.lerp(ground_ambient_day, blend);
+        const farlands::Color sky_ambient_day{1.0f, 1.0f, 1.0f, 1.0f};
+        const farlands::Color sky_ambient_night{0.0f, 0.0f, 0.0f, 1.0f};
+        const farlands::Color sky_ambient = lerp_color(sky_ambient_night, sky_ambient_day, blend);
+        const farlands::Color ground_ambient_day{1.0f, 1.0f, 1.0f, 1.0f};
+        const farlands::Color ground_ambient_night{0.0f, 0.0f, 0.0f, 1.0f};
+        const farlands::Color ground_ambient =
+            lerp_color(ground_ambient_night, ground_ambient_day, blend);
         float ground_factor = std::clamp(elevation * 0.5f + 0.5f, 0.0f, 1.0f);
-        return sky_ambient.lerp(ground_ambient, ground_factor * 0.3f);
+        return lerp_color(sky_ambient, ground_ambient, ground_factor * 0.3f);
     }
 
     [[nodiscard]] float get_sky_turbidity() const {
@@ -175,23 +192,23 @@ public:
     void set_night_intensity(float v) { night_intensity = std::clamp(v, 0.0f, 1.0f); }
     [[nodiscard]] float get_night_intensity() const { return night_intensity; }
 
-    void set_day_color(const godot::Color& c) { day_color = c; }
-    [[nodiscard]] godot::Color get_day_color() const { return day_color; }
+    void set_day_color(const farlands::Color& c) { day_color = c; }
+    [[nodiscard]] farlands::Color get_day_color() const { return day_color; }
 
-    void set_night_color(const godot::Color& c) { night_color = c; }
-    [[nodiscard]] godot::Color get_night_color() const { return night_color; }
+    void set_night_color(const farlands::Color& c) { night_color = c; }
+    [[nodiscard]] farlands::Color get_night_color() const { return night_color; }
 
-    void set_dawn_color(const godot::Color& c) { dawn_color = c; }
-    [[nodiscard]] godot::Color get_dawn_color() const { return dawn_color; }
+    void set_dawn_color(const farlands::Color& c) { dawn_color = c; }
+    [[nodiscard]] farlands::Color get_dawn_color() const { return dawn_color; }
 
-    void set_dusk_color(const godot::Color& c) { dusk_color = c; }
-    [[nodiscard]] godot::Color get_dusk_color() const { return dusk_color; }
+    void set_dusk_color(const farlands::Color& c) { dusk_color = c; }
+    [[nodiscard]] farlands::Color get_dusk_color() const { return dusk_color; }
 
-    void set_day_horizon_color(const godot::Color& c) { day_horizon_color = c; }
-    [[nodiscard]] godot::Color get_day_horizon_color() const { return day_horizon_color; }
+    void set_day_horizon_color(const farlands::Color& c) { day_horizon_color = c; }
+    [[nodiscard]] farlands::Color get_day_horizon_color() const { return day_horizon_color; }
 
-    void set_night_horizon_color(const godot::Color& c) { night_horizon_color = c; }
-    [[nodiscard]] godot::Color get_night_horizon_color() const { return night_horizon_color; }
+    void set_night_horizon_color(const farlands::Color& c) { night_horizon_color = c; }
+    [[nodiscard]] farlands::Color get_night_horizon_color() const { return night_horizon_color; }
 
 private:
     // A world opens in the morning, not at midnight: 0 is midnight, 0.25 sunrise,
@@ -203,13 +220,13 @@ private:
     bool enabled = true;
     float day_intensity = 1.0f;
     float night_intensity = 0.18f;
-    godot::Color day_color = godot::Color(1.0f, 1.0f, 1.0f, 1.0f);
-    godot::Color night_color = godot::Color(0.0f, 0.0f, 0.0f, 1.0f);
-    godot::Color dawn_color = godot::Color(1.0f, 1.0f, 1.0f, 1.0f);
-    godot::Color dusk_color = godot::Color(1.0f, 1.0f, 1.0f, 1.0f);
+    farlands::Color day_color{1.0f, 1.0f, 1.0f, 1.0f};
+    farlands::Color night_color{0.0f, 0.0f, 0.0f, 1.0f};
+    farlands::Color dawn_color{1.0f, 1.0f, 1.0f, 1.0f};
+    farlands::Color dusk_color{1.0f, 1.0f, 1.0f, 1.0f};
     // Default day horizon: #2652a6.
-    godot::Color day_horizon_color = godot::Color(0.1490196f, 0.3215686f, 0.6509804f, 1.0f);
-    godot::Color night_horizon_color = godot::Color(0.0f, 0.0f, 0.0f, 1.0f);
+    farlands::Color day_horizon_color{0.1490196f, 0.3215686f, 0.6509804f, 1.0f};
+    farlands::Color night_horizon_color{0.0f, 0.0f, 0.0f, 1.0f};
 };
 
 } // namespace VoxelEngine

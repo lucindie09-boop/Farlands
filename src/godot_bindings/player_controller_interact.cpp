@@ -5,6 +5,7 @@
 #include "godot_bindings/player_controller.hpp"
 
 #include "godot_bindings/chunk_manager.hpp"
+#include "godot_bindings/convert.hpp"
 #include "godot_bindings/player_controller_internal.hpp"
 #include "core/item_registry.hpp"
 #include "core/mining.hpp"
@@ -296,7 +297,10 @@ void PlayerController::update_held_light() {
         light_item_ = VoxelEngine::BlockIDs::AIR;
         chunk_manager_->set_player_light_enabled(light_manual_enabled_);
         chunk_manager_->set_player_light_level(VoxelEngine::PlayerLight::DEFAULT_LEVEL);
-        chunk_manager_->set_player_light_color(VoxelEngine::PlayerLight::default_color());
+        // The light's default is a core colour now; ChunkManager's setter is the
+        // GDScript-facing one and takes the engine's, so it converts here.
+        chunk_manager_->set_player_light_color(
+            VoxelEngine::convert::to_godot(VoxelEngine::PlayerLight::default_color()));
     }
 }
 

@@ -8,6 +8,11 @@
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
+// The cycle and the player light are core-typed values now; this header is the
+// boundary that converts them for the engine (sky shader uniforms, environment
+// colours, GDScript-facing accessors). `convert.hpp` is engine-side only, which is
+// why it is included here and never under src/core.
+#include "godot_bindings/convert.hpp"
 #include "world/day_night_cycle.hpp"
 #include "world/player_light.hpp"
 #include "render/entity_lights.hpp"
@@ -48,14 +53,16 @@ public:
 
     void set_day_time(double t) { day_night.set_time(t); update_shader_parameters(); }
     double get_day_time() const { return day_night.get_time(); }
-    godot::Vector3 get_sun_direction() const { return day_night.get_sun_direction(); }
+    godot::Vector3 get_sun_direction() const { return convert::to_godot(day_night.get_sun_direction()); }
 
     void set_player_light_enabled(bool enabled) { player_light.set_enabled(enabled); }
     bool get_player_light_enabled() const { return player_light.get_enabled(); }
     void set_player_light_level(int32_t level) { player_light.set_level(static_cast<uint8_t>(std::clamp(level, 0, 15))); }
     int32_t get_player_light_level() const { return static_cast<int32_t>(player_light.get_level()); }
-    void set_player_light_color(const godot::Color& color) { player_light.set_color(color); }
-    godot::Color get_player_light_color() const { return player_light.get_color(); }
+    void set_player_light_color(const godot::Color& color) {
+        player_light.set_color(convert::to_farlands(color));
+    }
+    godot::Color get_player_light_color() const { return convert::to_godot(player_light.get_color()); }
 
     // The moving entity lights drawn this frame (the goblin's offhand torch). Resolved
     // from item ids by ChunkManager::set_entity_lights, then pushed to the world here
@@ -75,10 +82,16 @@ public:
     double get_night_sky_intensity() const { return day_night.get_night_intensity(); }
     // The ground's own sky-light colour, not the sky overhead. These are the
     // Day/Night Ground Light rows: they tint the terrain, water and items together.
-    void set_day_sky_color(const godot::Color& color) { day_night.set_day_color(color); update_shader_parameters(); }
-    godot::Color get_day_sky_color() const { return day_night.get_day_color(); }
-    void set_night_sky_color(const godot::Color& color) { day_night.set_night_color(color); update_shader_parameters(); }
-    godot::Color get_night_sky_color() const { return day_night.get_night_color(); }
+    void set_day_sky_color(const godot::Color& color) {
+        day_night.set_day_color(convert::to_farlands(color));
+        update_shader_parameters();
+    }
+    godot::Color get_day_sky_color() const { return convert::to_godot(day_night.get_day_color()); }
+    void set_night_sky_color(const godot::Color& color) {
+        day_night.set_night_color(convert::to_farlands(color));
+        update_shader_parameters();
+    }
+    godot::Color get_night_sky_color() const { return convert::to_godot(day_night.get_night_color()); }
 
     // The actual sky zenith, as editable day and night colours. The sky shader
     // blends these by the same day/night blend as the horizons.
@@ -99,14 +112,14 @@ public:
     // fog uses, so the two horizons cannot disagree about the same instant.
     void set_day_horizon_color(const godot::Color& color) {
         sky_controller.set_day_horizon_color(color);
-        day_night.set_day_horizon_color(color);
+        day_night.set_day_horizon_color(convert::to_farlands(color));
         update_shader_parameters();
     }
     godot::Color get_day_horizon_color() const { return sky_controller.get_day_horizon_color(); }
 
     void set_night_horizon_color(const godot::Color& color) {
         sky_controller.set_night_horizon_color(color);
-        day_night.set_night_horizon_color(color);
+        day_night.set_night_horizon_color(convert::to_farlands(color));
         update_shader_parameters();
     }
     godot::Color get_night_horizon_color() const { return sky_controller.get_night_horizon_color(); }
@@ -173,7 +186,7 @@ private:
     godot::Vector3 item_player_light_position;
     float item_player_light_radius = 8.0f;
     float item_player_light_intensity = 0.0f;
-    godot::Color item_player_light_color = PlayerLight::default_color();
+    godot::Color item_player_light_color = convert::to_godot(PlayerLight::default_color());
     // The entity lights, already padded to the shader's array length: one pair of arrays
     // rebuilt only when the set changes, so the per-material push every item and body
     // does each frame costs four uniform writes and no packing.

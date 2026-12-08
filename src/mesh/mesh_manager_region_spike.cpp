@@ -1,10 +1,5 @@
 #include "mesh/mesh_manager.hpp"
 
-#include <godot_cpp/variant/dictionary.hpp>
-#include <godot_cpp/variant/string.hpp>
-#include <godot_cpp/variant/string_name.hpp>
-#include <godot_cpp/variant/variant.hpp>
-
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -12,8 +7,6 @@
 #include <vector>
 
 namespace VoxelEngine {
-
-using namespace godot;
 
 namespace {
 
@@ -191,22 +184,24 @@ void MeshManager::region_snapshot_spike(const std::vector<uint64_t>& chunk_keys,
     }
 }
 
-Dictionary MeshManager::get_region_spike_stats() const {
+RegionSpikeStats MeshManager::region_spike_stats() const {
     const RegionSpikeTotals& totals = spike_totals();
-    Dictionary out;
-    out["regions"] = static_cast<int64_t>(totals.regions.load(std::memory_order_relaxed));
-    out["regions_seen"] = static_cast<int64_t>(totals.regions_seen.load(std::memory_order_relaxed));
-    out["max_members"] = static_cast<int64_t>(totals.max_members.load(std::memory_order_relaxed));
-    out["chunks"] = static_cast<int64_t>(totals.chunks.load(std::memory_order_relaxed));
-    out["bytes"] = static_cast<int64_t>(totals.bytes.load(std::memory_order_relaxed));
-    out["vertices"] = static_cast<int64_t>(totals.vertices.load(std::memory_order_relaxed));
-    out["snapshot_ms"] = to_ms(totals.snapshot_us.load(std::memory_order_relaxed));
-    out["wait_total_ms"] = to_ms(totals.wait_total_us.load(std::memory_order_relaxed));
-    out["wait_max_ms"] = to_ms(totals.wait_max_us.load(std::memory_order_relaxed));
-    out["hold_total_ms"] = to_ms(totals.hold_total_us.load(std::memory_order_relaxed));
-    out["hold_max_ms"] = to_ms(totals.hold_max_us.load(std::memory_order_relaxed));
-    out["mesh_ms"] = to_ms(totals.mesh_total_us.load(std::memory_order_relaxed));
-    out["mesh_max_ms"] = to_ms(totals.mesh_max_us.load(std::memory_order_relaxed));
+    // The counters are read relaxed on purpose: this is a report of a running
+    // measurement, and a value that is one region stale is still a true value.
+    RegionSpikeStats out;
+    out.regions = totals.regions.load(std::memory_order_relaxed);
+    out.regions_seen = totals.regions_seen.load(std::memory_order_relaxed);
+    out.max_members = totals.max_members.load(std::memory_order_relaxed);
+    out.chunks = totals.chunks.load(std::memory_order_relaxed);
+    out.bytes = totals.bytes.load(std::memory_order_relaxed);
+    out.vertices = totals.vertices.load(std::memory_order_relaxed);
+    out.snapshot_ms = to_ms(totals.snapshot_us.load(std::memory_order_relaxed));
+    out.wait_total_ms = to_ms(totals.wait_total_us.load(std::memory_order_relaxed));
+    out.wait_max_ms = to_ms(totals.wait_max_us.load(std::memory_order_relaxed));
+    out.hold_total_ms = to_ms(totals.hold_total_us.load(std::memory_order_relaxed));
+    out.hold_max_ms = to_ms(totals.hold_max_us.load(std::memory_order_relaxed));
+    out.mesh_ms = to_ms(totals.mesh_total_us.load(std::memory_order_relaxed));
+    out.mesh_max_ms = to_ms(totals.mesh_max_us.load(std::memory_order_relaxed));
     return out;
 }
 

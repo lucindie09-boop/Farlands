@@ -1,11 +1,11 @@
 #ifndef FARLANDS_BLOCK_EDITOR_HPP
 #define FARLANDS_BLOCK_EDITOR_HPP
-#include <godot_cpp/variant/vector3.hpp>
 #include <cstdint>
 #include <cmath>
 #include <string>
 #include <vector>
 
+#include "core/base_types.hpp"
 #include "core/chunk_types.hpp"
 #include "schematic/paste_plan.hpp"
 
@@ -15,13 +15,16 @@ class ChunkWorld;
 class MeshManager;
 class LightPropagator;
 
+// farlands::Vec3, not godot::Vector3: the ray walk is core maths and the result is a
+// value the binding turns into a Dictionary once (see chunk_manager_world_api.cpp),
+// so the editor does not carry the engine's vector type through its own header.
 struct RaycastResult {
     bool success = false;
-    godot::Vector3 position;
-    godot::Vector3 place_position;
+    farlands::Vec3 position;
+    farlands::Vec3 place_position;
     int block_id = 0;
-    godot::Vector3 hit_normal;
-    godot::Vector3 hit_point;
+    farlands::Vec3 hit_normal;
+    farlands::Vec3 hit_point;
 };
 
 // What a bulk paste did, and what it declined. `skipped_covered` is the one the
@@ -88,8 +91,8 @@ public:
     // Size of the volume the last paste displaced (0 when there is no undo).
     [[nodiscard]] size_t paste_undo_cells() const noexcept { return paste_undo_.cells.size(); }
 
-    RaycastResult raycast_from_ray(const godot::Vector3& origin,
-                                    const godot::Vector3& direction,
+    RaycastResult raycast_from_ray(const farlands::Vec3& origin,
+                                    const farlands::Vec3& direction,
                                     double max_distance) const;
 
 private:

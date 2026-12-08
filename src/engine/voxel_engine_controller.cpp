@@ -202,7 +202,7 @@ void VoxelEngineController::update(double delta, bool is_editor, const godot::Ve
 
     {
         ScopedTimer t(perf_timer, TimerID::PlayerPosUpdate);
-        world_updater.set_player_position(player_position);
+        world_updater.set_player_position(convert::to_farlands(player_position));  // boundary: Vector3 -> Vec3
     }
 
     {
@@ -346,7 +346,10 @@ int32_t VoxelEngineController::get_render_distance() const { return render_dista
 void VoxelEngineController::set_editor_render_distance(int32_t rd) { editor_render_distance = rd; world_updater.set_editor_render_distance(editor_render_distance); }
 int32_t VoxelEngineController::get_editor_render_distance() const { return editor_render_distance; }
 
-void VoxelEngineController::set_player_position(const godot::Vector3& pos) { player_position = pos; world_updater.set_player_position(player_position); }
+void VoxelEngineController::set_player_position(const godot::Vector3& pos) {
+    player_position = pos;
+    world_updater.set_player_position(convert::to_farlands(pos));
+}
 godot::Vector3 VoxelEngineController::get_player_position() const { return player_position; }
 
 void VoxelEngineController::set_sea_level(float level) { sea_level = level; world_updater.set_sea_level(sea_level); }

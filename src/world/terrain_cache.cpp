@@ -5,14 +5,12 @@
 #include "core/platform.hpp"
 #include "core/terrain_cache_manifest.hpp"
 
-// The pack handle is the one thing the platform cannot express: it serves random
-// reads from a whole pack (a pack is megabytes, and the reader asks for one chunk
-// at a time), and the Windows replace path has to close the engine's shared handle
-// around the rename. Everything else -- listings, sizes, removals, the manifest
-// read and write -- goes through farlands::active_platform().
-#include <godot_cpp/classes/file_access.hpp>
-#include <godot_cpp/variant/string.hpp>
-
+// Everything here goes through farlands::active_platform(): listings, sizes,
+// removals, the manifest, and the pack reads. A pack is megabytes and the reader
+// asks for one chunk at a time, which is what Platform::read_bytes_at exists for --
+// the platform owns whatever handle it keeps open, and its freeze_file/thaw_file
+// pair is the Windows replace path (a rename over an open pack fails there). No
+// engine header is included here.
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -29,9 +27,6 @@
 namespace VoxelEngine {
 
 namespace {
-
-using godot::FileAccess;
-using godot::String;
 
 // The cache is disposable, and a second world doubles its size. Eviction only
 // ever touches directories directly under user://chunks/cache.
@@ -50,6 +45,19 @@ bool terrain_cache_environment_enabled() {
     return value == "1" || value == "true" || value == "on" || value == "yes";
 }
 
+// One chunk out of a pack, at an offset, without reloading it.
+bool read_pack_bytes(const std::string& path, uint64_t offset, size_t size,
+                     std::vector<uint8_t>& out) {
+    return farlands::active_platform().read_bytes_at(path, offset, size, out);
+}
+
+// A pack is usable if it is there and is not a directory. The platform opens it on
+// the first read, so this is the only "can it open" test the cache needs.
+bool pack_present(const std::string& path) {
+    const farlands::FileStat st = farlands::active_platform().stat(path);
+    return st.exists && !st.is_dir;
+}
+
 bool read_data_file(const char* path, std::vector<uint8_t>& out) {
     out.clear();
     if (!farlands::active_platform().read_bytes(path, out)) return false;
@@ -61,81 +69,6 @@ std::string key_directory(uint64_t key) {
     std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(key));
     return text;
 }
-
-// One FileAccess handle per pack, shared by every worker and guarded by that
-// pack's mutex. Godot's FileAccess seek position is per instance, so the lock
-// makes a shared handle safe; it also keeps the engine's CRT at 62 open files
-// instead of 15 workers x 51 packs. The fill walks ~51 packs in a nearest-first
-// spiral, so a per-thread handle cache reopened most reads and paid a handle
-// allocation and cold seek each time. The function-local static keeps the
-// godot-cpp Refs out of namespace scope, where constructing them before
-// gdextension_init would crash the DLL load.
-struct PackFile {
-    godot::Ref<FileAccess> file;
-    std::mutex mutex;
-};
-
-struct PackFiles {
-    std::mutex mutex;
-    std::unordered_map<std::string, std::unique_ptr<PackFile>> files;
-};
-
-PackFiles& pack_files() {
-    static PackFiles state;
-    return state;
-}
-
-void clear_pack_files() {
-    PackFiles& state = pack_files();
-    const std::lock_guard<std::mutex> lock(state.mutex);
-    state.files.clear();
-}
-
-bool open_pack_files(const std::vector<std::string>& paths) {
-    PackFiles& state = pack_files();
-    const std::lock_guard<std::mutex> lock(state.mutex);
-    state.files.clear();
-    for (const std::string& path : paths) {
-        auto pack = std::make_unique<PackFile>();
-        pack->file = FileAccess::open(String(path.c_str()), FileAccess::READ);
-        if (!pack->file.is_valid()) {
-            state.files.clear();
-            return false;
-        }
-        state.files.emplace(path, std::move(pack));
-    }
-    return true;
-}
-
-bool read_pack_bytes(const std::string& path, uint64_t offset, size_t size,
-                     std::vector<uint8_t>& out) {
-    PackFile* pack = nullptr;
-    {
-        PackFiles& state = pack_files();
-        const std::lock_guard<std::mutex> lock(state.mutex);
-        const auto found = state.files.find(path);
-        if (found != state.files.end()) pack = found->second.get();
-    }
-
-    if (pack == nullptr) {
-        // `cache.meta` is read before the pack indexes; it is not a pack, so
-        // serve that one file with a temporary handle.
-        const godot::Ref<FileAccess> file = FileAccess::open(String(path.c_str()), FileAccess::READ);
-        if (!file.is_valid()) return false;
-        file->seek(offset);
-        out.resize(size);
-        if (size == 0) return true;
-        return file->get_buffer(out.data(), static_cast<uint64_t>(size)) == size;
-    }
-
-    const std::lock_guard<std::mutex> lock(pack->mutex);
-    if (!pack->file.is_valid()) return false;
-    pack->file->seek(offset);
-    out.resize(size);
-    if (size == 0) return true;
-    return pack->file->get_buffer(out.data(), static_cast<uint64_t>(size)) == size;
-}
-
 uint64_t file_size_bytes(const std::string& path) {
     return farlands::active_platform().stat(path).size;
 }
@@ -181,11 +114,11 @@ void enforce_cache_cap(const std::string& current_root, uint64_t current_bytes) 
         if (candidate.path == current_root) continue;
         if (!farlands::active_platform().stat(candidate.path).is_dir) continue;
         candidate.bytes = directory_size(candidate.path);
-        // The platform's stat reports no mtime under the engine (FileAccess does
-        // not expose one), and this ordering is the whole point of the sweep, so
-        // the engine's own call stays for it.
-        candidate.mtime = static_cast<uint64_t>(FileAccess::get_modified_time(
-            String((candidate.path + "/cache.meta").c_str())));
+        // The mtime of the manifest is the entry's age, and this ordering is the
+        // whole point of the sweep. The platform reports it for both implementations
+        // (the Godot one asks FileAccess::get_modified_time itself).
+        candidate.mtime = static_cast<uint64_t>(
+            farlands::active_platform().stat(candidate.path + "/cache.meta").mtime_unix);
         total += candidate.bytes;
         candidates.push_back(std::move(candidate));
     }
@@ -206,35 +139,25 @@ bool terrain_cache_replace_pack_file(const std::string& path,
                                      const std::function<bool()>& replace) {
     if (!replace) return false;
 
-#ifdef _WIN32
-    PackFiles& state = pack_files();
-    const std::lock_guard<std::mutex> files_lock(state.mutex);
-    const auto found = state.files.find(path);
-    if (found == state.files.end()) return replace();
-
-    PackFile& pack = *found->second;
-    const std::lock_guard<std::mutex> pack_lock(pack.mutex);
-    if (pack.file.is_valid()) {
-        pack.file->close();
-        // Drop the Ref too: close() leaves it valid, and read_pack_bytes uses
-        // is_valid() to decide whether this pack is still readable.
-        pack.file = godot::Ref<godot::FileAccess>();
-    }
+    // The platform holds whatever read handle it keeps open for this pack: freeze
+    // drops it, which is what lets Windows rename over the file at all. On success
+    // it stays frozen, because the reader's in-RAM index still holds the old payload
+    // offsets and a reopened handle could serve the wrong chunk; the next launch
+    // reloads the new index. A failed replace thaws it, since the old bytes are still
+    // the ones the offsets describe. Where nothing is held (the std platform, and
+    // POSIX, whose open descriptor keeps the old file alive) both are no-ops.
+#if defined(_WIN32)
+    // Windows refuses the rename while another handle has the pack open, so the
+    // platform's cached handle is dropped first. On POSIX the open descriptor keeps
+    // the old inode alive and a reader keeps seeing the bytes its offsets describe,
+    // so nothing is dropped there -- closing would only make a later merge read fail.
+    farlands::active_platform().freeze_file(path);
+#endif
     const bool replaced = replace();
     if (!replaced) {
-        // The old pack is still the one the reader's offsets describe.
-        pack.file = godot::FileAccess::open(godot::String(path.c_str()),
-                                            godot::FileAccess::READ);
+        farlands::active_platform().thaw_file(path);
     }
-    // On success the pack stays closed: the reader's in-RAM index still holds
-    // the old payload offsets, so reopening could serve the wrong chunk. The
-    // next launch reloads the new index.
     return replaced;
-#else
-    // POSIX keeps the old inode alive through the open descriptor, so a reader
-    // still sees the pack its offsets came from; no close is needed.
-    return replace();
-#endif
 }
 
 bool TerrainCache::ensure_open(const TerrainParams& params) {
@@ -295,10 +218,15 @@ bool TerrainCache::ensure_open(const TerrainParams& params) {
         total_bytes += bytes;
     }
     std::sort(pack_paths.begin(), pack_paths.end());
-    if (!open_pack_files(pack_paths)) {
-        key_ = 0;
-        root_.clear();
-        return false;
+    // A pack that cannot be opened makes the whole cache unusable (a missing region
+    // would read as empty world). The platform opens on first read, so presence is
+    // the test here.
+    for (const std::string& path : pack_paths) {
+        if (!pack_present(path)) {
+            key_ = 0;
+            root_.clear();
+            return false;
+        }
     }
 
     bool manifest_ok = false;
@@ -330,9 +258,7 @@ bool TerrainCache::ensure_open(const TerrainParams& params) {
 
     enforce_cache_cap(root_, total_bytes);
 
-    const bool opened = reader_.open(root_, key_, pack_paths, read_pack_bytes);
-    if (!opened) clear_pack_files();
-    return opened;
+    return reader_.open(root_, key_, pack_paths, read_pack_bytes);
 }
 
 void TerrainCache::close() {
@@ -342,7 +268,8 @@ void TerrainCache::close() {
     }
     reader_.close();
     reader_.reset_stats();
-    clear_pack_files();
+    // No handles to drop: they belong to the platform, which keeps them for the
+    // process. A closed cache simply stops asking.
     key_ = 0;
     root_.clear();
     attempted_ = false;

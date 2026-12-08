@@ -545,9 +545,20 @@ else:
     vk_env.Append(CPPDEFINES=["_GLFW_WIN32"])
     vk_env.Append(LIBPATH=[os.path.join(vk_sdk, "Lib")])
     vk_env.Append(LIBS=["vulkan-1", "user32", "gdi32", "shell32"])
+    # The lighting pass is engine-free (`scons enginefree` holds `src/lighting`) and V1
+    # runs the game's own sky settle rather than a second copy of it, so the two files
+    # link here. They compile into V1's own object directory because the extension
+    # builds the same sources and one source cannot have two targets in one place.
+    vk_light_sources = ["src/lighting/light_propagator.cpp",
+                        "src/lighting/light_propagator_sky.cpp"]
+    vk_light_sources = [s for s in vk_light_sources if os.path.exists(s)]
+    vk_light_objects = [
+        vk_env.Object("build/v1/" + os.path.splitext(os.path.basename(s))[0] + ".obj", s)
+        for s in vk_light_sources]
     vk_prog = vk_env.Program(
         "bin/vulkan_v1",
-        Glob("tools/vk/*.cpp") + vk_glfw_sources + shared_objects + [chunk_data_object])
+        Glob("tools/vk/*.cpp") + vk_glfw_sources + shared_objects + vk_light_objects
+        + [chunk_data_object])
     vk_env.Depends(vk_prog, vk_shaders)
     Alias("v1", vk_prog)
 
@@ -564,6 +575,7 @@ else:
         return vk_rel.Object("build/v1rel/" + base + ".obj", source)
 
     vk_rel_sources = (list(Glob("tools/vk/*.cpp")) + list(shared_sources)
+                      + [File(s) for s in vk_light_sources]
                       + [File("src/core/chunk_data.cpp")]
                       + [File(name) for name in vk_glfw_sources])
     vk_rel_prog = vk_rel.Program("bin/vulkan_v1_release",

@@ -1,6 +1,7 @@
 #ifndef FARLANDS_LIGHT_PROPAGATOR_HPP
 #define FARLANDS_LIGHT_PROPAGATOR_HPP
 #include "lighting/light_propagation.hpp"
+#include "lighting/light_remesh_target.hpp"
 #include "core/chunk_map.hpp"
 #include "core/block_types.hpp"
 #include <vector>
@@ -9,12 +10,14 @@
 
 namespace VoxelEngine {
 
-class MeshManager;
-
 class LightPropagator {
 public:
     void set_chunk_map(ChunkMap* cm) { chunk_map = cm; }
-    void set_mesh_manager(MeshManager* mm) { mesh_manager = mm; }
+    // A remesh sink, not a mesh manager: all this header needs is "these chunks'
+    // vertices are stale", and asking for that through the manager is what used to
+    // drag Godot into `src/lighting`. The concrete MeshManager derives from
+    // LightRemeshTarget, so the engine's call site passes the same pointer it did.
+    void set_mesh_manager(LightRemeshTarget* target) { remesh_target = target; }
 
     // Public wrappers: acquire exclusive lock, call _locked, release lock, then dirty-mark.
     // The pipeline reaches light through exactly three entries — the region pass,
@@ -102,7 +105,7 @@ private:
                                             uint32_t* modified_out = nullptr);
 
     ChunkMap* chunk_map = nullptr;
-    MeshManager* mesh_manager = nullptr;
+    LightRemeshTarget* remesh_target = nullptr;
     mutable std::mutex pending_light_removals_mutex_;
     std::unordered_set<uint64_t> pending_light_removals_;
     // Fast-path mirror of the set above; an over-count costs the mutex, never a

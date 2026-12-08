@@ -8,17 +8,25 @@
 // runs it, and the upload goes through the same `render::RenderDevice` calls the
 // chunk path makes. Nothing here is a stand-in for engine data.
 //
-// The build is three passes, not one loop, because a chunk has to see its
-// neighbours: the game's worker hands the mesher up to 26 of them
-// (mesh_manager_worker.cpp), and a chunk meshed alone treats every missing
-// neighbour as air and emits a wall of faces on all six borders. So the region is
-// generated in full first, then lit top-down (a column's light arrives from the
-// chunk above, so that chunk has to be lit first), then each chunk is meshed
-// against the chunks that exist. A neighbour OUTSIDE the region is still
-// `nullptr`: V1 has no streaming, so the region's own outer wall is real and its
-// triangles are in these numbers.
+// The build is passes, not one loop, because a chunk has to see its neighbours:
+// the game's worker hands the mesher up to 26 of them (mesh_manager_worker.cpp),
+// and a chunk meshed alone treats every missing neighbour as air and emits a wall
+// of faces on all six borders. So the region is generated in full first, lit
+// top-down (a column's light arrives from the chunk above, so that chunk has to be
+// lit first), then each chunk is meshed against the chunks that exist. A neighbour
+// OUTSIDE the region is still `nullptr`: V1 has no streaming, so the region's own
+// outer wall is real and its triangles are in these numbers.
+//
+// Every pass the world runs is here, including the sideways light settle: it reads
+// neighbours through a `ChunkMap`, so the region is held in that map rather than in
+// a vector of the same chunks. That is also the first place V1 stores its world the
+// way the game does instead of keeping a second copy of it.
 
 #include "tools/vk/vk_scene.hpp"
+#include "core/chunk_map.hpp"
+#include "lighting/light_propagator.hpp"
+#include "mesh/chunk_render_data.hpp"
+#include <memory>
 
 #include "tools/vk/vk_render_device.hpp"
 
@@ -32,6 +40,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <vector>
@@ -158,14 +167,36 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
     // neighbour's blocks after the generate pass is over. Slabs are laid out layer
     // by layer, so a chunk's 26 neighbours are a handful of additions away.
     const int32_t layers = kChunkYLast - kChunkYFirst + 1;
-    std::vector<ChunkData> region(
-        static_cast<size_t>(kColumns) * static_cast<size_t>(kColumns) * static_cast<size_t>(layers));
+    // The region is held in the core's own `ChunkMap` rather than a vector, because
+    // the sideways sky settle is the game's pass and it reaches for neighbours
+    // through a map (`sky_propagate_add_locked` -> `chunk_map->get_chunk_data_fast`).
+    // A map is also what the world streams into, so this is the storage the game
+    // uses: the first place V1 stops keeping a second copy of something.
+    ChunkMap map;
+    map.reserve(static_cast<size_t>(kColumns) * static_cast<size_t>(kColumns)
+                * static_cast<size_t>(layers));
+    size_t held_bytes = 0;
+
+    const auto inside = [&](int32_t cx, int32_t cy, int32_t cz) {
+        return cx >= 0 && cx < kColumns && cz >= 0 && cz < kColumns && cy >= kChunkYFirst
+               && cy <= kChunkYLast;
+    };
+    // Out of the region is `nullptr`, never a lookup the map would answer: a chunk
+    // V1 did not generate must not be meshed against, and the mesh pass depends on
+    // that to keep the outer wall honest.
     const auto at = [&](int32_t cx, int32_t cy, int32_t cz) -> ChunkData* {
-        if (cx < 0 || cx >= kColumns || cz < 0 || cz >= kColumns) return nullptr;
-        if (cy < kChunkYFirst || cy > kChunkYLast) return nullptr;
-        const size_t index = (static_cast<size_t>(cy - kChunkYFirst) * kColumns + cz) * kColumns
-                             + static_cast<size_t>(cx);
-        return &region[index];
+        if (!inside(cx, cy, cz)) return nullptr;
+        return map.get_chunk_data(cx, cy, cz);
+    };
+    // The same insertion the world's stream path uses (`chunk_world.cpp`): a chunk
+    // reaches the map as the payload of a `ChunkRenderData`, which is why this is
+    // two allocations and not one.
+    const auto create = [&](int32_t cx, int32_t cy, int32_t cz) -> ChunkData* {
+        auto render_data = std::make_unique<ChunkRenderData>();
+        render_data->data = std::make_unique<ChunkData>();
+        ChunkData* data = render_data->data.get();
+        map.insert(map.get_chunk_key(cx, cy, cz), std::move(render_data));
+        return data;
     };
 
     // Pass one: every chunk the region needs, generated and installed. Only the
@@ -175,7 +206,7 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
     for (int32_t cy = kChunkYFirst; cy <= kChunkYLast; ++cy) {
         for (int32_t cz = 0; cz < kColumns; ++cz) {
             for (int32_t cx = 0; cx < kColumns; ++cx) {
-                ChunkData& chunk = *at(cx, cy, cz);
+                ChunkData& chunk = *create(cx, cy, cz);
                 ++bounds.chunks;
 
                 auto stage_start = std::chrono::steady_clock::now();
@@ -192,6 +223,7 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
                 // A read of the chunk for the camera's start height, not GPU work;
                 // it is charged here because it is part of the same install pass.
                 note_highest_solid(chunk, cy, bounds);
+                held_bytes += chunk.memory_usage();
                 stage_end = std::chrono::steady_clock::now();
                 bounds.light_ms += ms_between(stage_start, stage_end);
             }
@@ -211,31 +243,19 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
     // starts at the light arriving from the chunk above (`chunk_above == nullptr`
     // means 15, open sky), steps down through non-opaque blocks by
     // `sky_column_step` and writes 0 below the first opaque block. There is no
-    // lateral spread in it at all, so a cell that is not under open sky -- the
-    // underside of an overhang, a cave mouth, the inside of a rock mass -- reads 0
-    // and its face renders black. That is where V1's dark geometry comes from, and
-    // it is the game's dark geometry too: nothing runs the lateral sky BFS on chunk
-    // load, only the edit path does (`light_propagator_sky.cpp`), so freshly
-    // generated overhangs are dark in the game until an edit touches them. V1 has
-    // no edit, so it shows the generator's light as the generator leaves it.
+    // lateral spread in it at all, so on its own it leaves every cell that is not
+    // under open sky at 0 however much sky sits beside it -- which is exactly why
+    // the world runs a second, sideways pass over each arriving chunk
+    // (`chunk_world.cpp`, `scatter_sky_light_region`). V1 cannot run that pass yet;
+    // see pass three below for the one include that blocks it.
     //
-    // What was wrong here is the boundary, not the pass. The world's own generate
-    // path passes the real chunk above (`chunk_world_generate.cpp`:
-    // `chunk_map.get_chunk_data(cx, cy + 1, cz)`), while this file passed `nullptr`
-    // for every chunk -- which tells every column that open sky sits directly above
-    // it. The region is held in full, so the pass can run top-down and hand each
-    // chunk what is actually above it. Only the region's own top layer has nothing
-    // above, and the run reports how many chunks that is rather than letting the
-    // assumption pass silently. Where the region's top layer is buried in rock, that
-    // boundary is wrong in the same way the world's is when it loads a chunk before
-    // the one above it; the highest-solid line says whether that is the case here.
+    // The boundary is the real one: the world's generate path passes the chunk above
+    // (`chunk_world_generate.cpp`) and so does this, top-down, with only the region's
+    // top layer left assuming open sky -- which the run reports rather than hiding.
     //
-    // Cost warning for whoever quotes the light number: a chunk with a real chunk
-    // above is always scanned, so this pass pays the full 32,768 cells for all of
-    // them, air included. The world usually calls this from a generation worker
-    // with the above chunk not yet generated, so it takes the `nullptr` early-out
-    // and starts each column at 15 -- cheaper and slightly different. V1's number is
-    // the thorough end of that range.
+    // Cost warning: a chunk with a real chunk above is always scanned, so this pays
+    // the full 32,768 cells; the world's worker usually takes the `nullptr` early-out
+    // and starts each column at 15, so V1's number is the thorough end of that range.
     int32_t light_open_sky_boundary = 0;
     int32_t light_filled_sky = 0;
     int32_t light_filled_dark = 0;
@@ -270,8 +290,40 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
         }
     }
 
-    size_t held_bytes = 0;
-    for (const ChunkData& chunk : region) held_bytes += chunk.memory_usage();
+    // Pass three: the sideways settle the world runs as each chunk is installed. The
+    // column pass leaves every cell that is not under open sky at zero, so without
+    // this a cell beside a cliff edge stays dark however much sky is next to it.
+    //
+    // The public form, which takes its own 3x3x3 band lock and marks meshes through
+    // `LightRemeshTarget`; nothing is meshed yet, so the target below is a no-op. The
+    // `_locked` form with a hand-built grid was tried first and segfaulted on the
+    // first chunk with shade, because the BFS under it still asks the map.
+    class NoRemeshTarget final : public LightRemeshTarget {
+    public:
+        void mark_chunk_dirty_for_light(int32_t, int32_t, int32_t) override {}
+        void mark_chunks_dirty_for_light(int32_t, int32_t, int32_t) override {}
+    } no_remesh;
+
+    LightPropagator propagator;
+    propagator.set_chunk_map(&map);
+    propagator.set_mesh_manager(&no_remesh);
+    int32_t shaded_chunks = 0;
+    int32_t lateral_changed = 0;
+    double lateral_ms = 0.0;
+    for (int32_t cy = kChunkYFirst; cy <= kChunkYLast; ++cy) {
+        for (int32_t cz = 0; cz < kColumns; ++cz) {
+            for (int32_t cx = 0; cx < kColumns; ++cx) {
+                if (!at(cx, cy, cz)->has_sky_shade()) continue;
+                ++shaded_chunks;
+                const auto lateral_start = std::chrono::steady_clock::now();
+                const uint32_t modified = propagator.scatter_sky_light_region(cx, cy, cz);
+                const double pass_ms = ms_between(lateral_start, std::chrono::steady_clock::now());
+                lateral_ms += pass_ms;
+                bounds.light_ms += pass_ms;
+                if (modified != 0) ++lateral_changed;
+            }
+        }
+    }
 
     int32_t empty_chunks = 0;
     int32_t counted_chunks = 0;
@@ -282,7 +334,7 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
     int64_t indices_total = 0;
     LightStats light_stats;
 
-    // Pass two: mesh each chunk against its neighbours, then upload it. The 26
+    // Pass four: mesh each chunk against its neighbours, then upload it. The 26
     // pointers are in the order `MeshBuilder::build_mesh` takes them, which is the
     // order mesh_manager_worker.cpp fills them in.
     for (int32_t cy = kChunkYFirst; cy <= kChunkYLast; ++cy) {
@@ -377,6 +429,20 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
         }
     }
 
+    // One batch for the whole region: the copies were staged inside the loop above,
+    // and this is the single submit and wait that moves them. Its clock goes into the
+    // upload stage, because that is where a caller has to pay it -- a batch counted
+    // outside the stage would make the stage look cheaper than the work is.
+    {
+        const auto flush_start = std::chrono::steady_clock::now();
+        const bool flushed = device.flush_uploads();
+        bounds.upload_ms += ms_between(flush_start, std::chrono::steady_clock::now());
+        if (!flushed) {
+            std::fprintf(stderr, "[v1] upload batch failed, %u surfaces went nowhere\n",
+                         device.failed_uploads());
+        }
+    }
+
     bounds.columns = kColumns;
     bounds.centre_x = static_cast<float>(kColumns * CHUNK_WIDTH) * 0.5f;
     bounds.centre_z = static_cast<float>(kColumns * CHUNK_DEPTH) * 0.5f;
@@ -391,17 +457,19 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
                 bounds.generate_ms, bounds.light_ms, bounds.mesh_ms, bounds.upload_ms);
     // The light line answers "is the picture dark because of light, and if so
     // where". `install` is the whole stage in the line above (flags, fully-solid,
-    // surface scan and this pass); `pass` is the light pass alone, which is the
-    // number to quote for the pass itself. A chunk on the open-sky boundary had no
-    // chunk above to read, so its columns started at 15.
+    // surface scan and both light passes); the next two numbers split it: the
+    // column pass, which is the one that runs for every chunk, and the lateral
+    // settle, which only runs for shaded ones. A chunk on the open-sky boundary had
+    // no chunk above to read, so its columns started at 15.
     if (light_stats.vertices > 0) {
         const double vertices = static_cast<double>(light_stats.vertices);
-        std::printf("[v1] light: install %.0f ms of which pass %.0f ms; boundary %d chunks assume "
-                    "open sky; paths %d filled 15, %d filled 0, %d scanned; "
+        std::printf("[v1] light: install %.0f ms of which column pass %.0f ms, lateral %.0f ms "
+                    "over %d shaded chunks (%d changed light); boundary %d chunks "
+                    "assume open sky; paths %d filled 15, %d filled 0, %d scanned; "
                     "sky min %d avg %.1f max %d (zero %llu); "
                     "max(block,sky) min %d avg %.1f max %d (zero %llu) over %llu vertices\n",
-                    bounds.light_ms, light_pass_ms, light_open_sky_boundary,
-                    light_filled_sky, light_filled_dark, light_scanned,
+                    bounds.light_ms, light_pass_ms, lateral_ms, shaded_chunks, lateral_changed,
+                    light_open_sky_boundary, light_filled_sky, light_filled_dark, light_scanned,
                     light_stats.sky_min, light_stats.sky_sum / vertices, light_stats.sky_max,
                     static_cast<unsigned long long>(light_stats.zero_sky),
                     light_stats.lit_min, light_stats.lit_sum / vertices, light_stats.lit_max,

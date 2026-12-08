@@ -5,7 +5,11 @@
 #include "mesh/mesh_streams.hpp"
 #include "mesh/mesh_types.hpp"
 #include "render/render_device.hpp"
-#include <godot_cpp/variant/vector2.hpp>
+// No godot include: this header held one for a `Vector2` that is now
+// `farlands::Vec2 cull_growth`, and nothing here names a godot type any more. It
+// was the single line keeping anything outside the engine from constructing the
+// render data a chunk is stored with -- so `ChunkMap`, which is engine-free, could
+// not be included from a Godot-free build.
 #include <memory>
 #include <atomic>
 #include <limits>

@@ -1,0 +1,232 @@
+// The V1 player body: input in, the game's `PlayerSim` in the middle, an eye out.
+//
+// See vk_player.hpp for why this is not a second implementation of the movement.
+
+#include "tools/vk/vk_player.hpp"
+
+#include "core/block_types.hpp"
+#include "engine/collision_resolver.hpp"
+
+#include <GLFW/glfw3.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace vk1 {
+namespace detail {
+namespace {
+
+// The camera's forward on the ground plane, from yaw alone.
+//
+// The same convention `camera_axes` uses (yaw 0 looks down -Z, yaw grows toward +X),
+// repeated here because only its two XZ terms are wanted and the pitch must not
+// shorten a walk: looking at the sky does not slow you down in the game either.
+farlands::Vec3 forward_xz(float yaw) {
+    return farlands::Vec3{std::sin(yaw), 0.0f, -std::cos(yaw)};
+}
+
+// Right is the camera's right, on the ground plane.
+farlands::Vec3 right_xz(float yaw) {
+    return farlands::Vec3{std::cos(yaw), 0.0f, std::sin(yaw)};
+}
+
+} // namespace
+
+PlayerBody::PlayerBody() = default;
+
+void PlayerBody::spawn(const farlands::Vec3& feet) {
+    sim_.reset(feet);
+    spawned_ = true;
+}
+
+bool PlayerBody::spawn_on_ground(const VoxelEngine::ChunkMap& map,
+                                 VoxelEngine::CollisionResolver& resolver, float x, float z) {
+    // Down one block at a time from the top of the world: the highest solid cell in the
+    // column is the ground, and anything below it is fill. A chunk that has not arrived
+    // reads as AIR, so a column in a world that is still filling finds no ground -- the
+    // caller asks again next frame rather than dropping the body in.
+    const int32_t block_x = static_cast<int32_t>(std::floor(x));
+    const int32_t block_z = static_cast<int32_t>(std::floor(z));
+    constexpr int32_t kTop = VoxelEngine::WORLD_HEIGHT_Y - 1;
+    for (int32_t y = kTop; y > 0; --y) {
+        const auto id =
+            static_cast<VoxelEngine::BlockID>(map.get_block_world(block_x, y, block_z));
+        if (id == VoxelEngine::BlockIDs::AIR) continue;
+        // Up from the cell the scan named until the standing box is clear. Four tries
+        // covers a one-block ledge; past that the body is under a cave roof, so it
+        // starts anyway and the resolver pushes it out the way a landing would.
+        for (int32_t lift = 1; lift <= 4; ++lift) {
+            // A hair above the block's top face: feet exactly at the surface touch the
+            // cell below on all three axes, and the resolver calls that a collision in
+            // X and Z as well as Y -- which left the body unable to walk at all.
+            const farlands::Vec3 feet{std::floor(x) + 0.5f,
+                                      static_cast<float>(y + lift) + 0.02f,
+                                      std::floor(z) + 0.5f};
+            const farlands::Aabb box(feet, VoxelEngine::PlayerSim::STANDING_SIZE);
+            if (lift == 4 || !resolver.is_aabb_solid(box)) {
+                sim_.reset(feet);
+                spawned_ = true;
+                return true;
+            }
+        }
+    }
+    // No ground yet: the caller asks again next frame. Dropping the body in at
+    // `from_y` here instead is what made the first version fall 300 blocks through a
+    // world that had not arrived.
+    return false;
+}
+
+const char* PlayerBody::state_name() const {
+    switch (sim_.get_state()) {
+        case VoxelEngine::MoveState::WALKING: return "walking";
+        case VoxelEngine::MoveState::SPRINTING: return "sprinting";
+        case VoxelEngine::MoveState::SNEAKING: return "sneaking";
+        case VoxelEngine::MoveState::AIRBORNE: return "airborne";
+    }
+    return "unknown";
+}
+
+void PlayerBody::step(GLFWwindow* window, float yaw, double delta, Camera& camera,
+                      VoxelEngine::CollisionResolver& resolver) {
+    // A body with no ground under it yet has nowhere to be: it waits rather than
+    // falls through the world that is still filling.
+    if (!spawned_) return;
+    const auto held = [window](int key) { return glfwGetKey(window, key) == GLFW_PRESS; };
+
+    const farlands::Vec3 forward = forward_xz(yaw);
+    const farlands::Vec3 right = right_xz(yaw);
+
+    // The wish direction is the camera-relative one the sim expects already
+    // normalised, so a diagonal is not faster than a straight line. Both axes at
+    // once would be 1.41 blocks of input otherwise.
+    farlands::Vec3 wish;
+    const float ahead = (held(GLFW_KEY_W) ? 1.0f : 0.0f) - (held(GLFW_KEY_S) ? 1.0f : 0.0f);
+    const float side = (held(GLFW_KEY_D) ? 1.0f : 0.0f) - (held(GLFW_KEY_A) ? 1.0f : 0.0f);
+    wish.x = forward.x * ahead + right.x * side;
+    wish.z = forward.z * ahead + right.z * side;
+    const float length = std::sqrt(wish.x * wish.x + wish.z * wish.z);
+    if (length > 0.0f) {
+        wish.x /= length;
+        wish.z /= length;
+    }
+
+    VoxelEngine::PlayerInput input;
+    input.wish_direction = wish;
+    input.jump_pressed = held(GLFW_KEY_SPACE);
+    input.sprint_held = held(GLFW_KEY_LEFT_SHIFT);
+    input.sneak_held = held(GLFW_KEY_LEFT_CONTROL);
+    input.move_forward_held = held(GLFW_KEY_W);
+    input.yaw = yaw;
+
+    step_with_input(input, delta, camera, resolver);
+}
+
+void PlayerBody::step_with_input(const VoxelEngine::PlayerInput& input, double delta,
+                                 Camera& camera, VoxelEngine::CollisionResolver& resolver) {
+    if (!spawned_) return;
+    // The fixed 20 Hz tick and however many of them this frame is worth. The sim
+    // also reports how far into the next tick the frame sits, which is what makes
+    // the eye smooth at a frame rate that is not the tick rate.
+    sim_.accumulate_and_tick(delta, input, resolver, VoxelEngine::PlayerSim::STEP_HEIGHT);
+
+    const farlands::Vec3 eye = sim_.get_camera_position(sim_.get_accumulator_fraction());
+    camera.x = eye.x;
+    camera.y = eye.y;
+    camera.z = eye.z;
+}
+
+void PlayerBody::drive(GLFWwindow* window, double now, double delta, Camera& camera,
+                       const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
+                       const DriveOptions& options) {
+    // Spawn on the first frame whose ring holds ground under the start column. Before
+    // that the scan finds nothing and the body waits, unspawned.
+    if (!spawned_) {
+        if (!options.world_settled) return;
+        if (!spawn_on_ground(map, resolver, camera.x, camera.z)) return;
+    }
+    if (!spawned_reported_) {
+        spawned_reported_ = true;
+        demo_start_ = now;
+        const farlands::Vec3 feet = position();
+        run_start_ = feet;
+        jump_started_ = false;
+        std::printf("[v1] player: PlayerSim spawned on the ground at %.2f,%.2f,%.2f "
+                    "(eye %.2f above the feet)\n",
+                    static_cast<double>(feet.x), static_cast<double>(feet.y),
+                    static_cast<double>(feet.z),
+                    static_cast<double>(VoxelEngine::PlayerSim::STANDING_EYE));
+        std::fflush(stdout);
+    }
+
+    if (options.demo) {
+        // A scripted walk: forward for four seconds, sprinting for the middle two,
+        // with one jump just before the sprint. Numbers, not pixels, are what say the
+        // body moved and left the ground.
+        const double elapsed = now - demo_start_;
+        camera.yaw = options.demo_yaw;
+        VoxelEngine::PlayerInput demo;
+        demo.yaw = camera.yaw;
+        // Two seconds of walk, one of walk with a jump in it, then two sprinting.
+        // The jump is offered to the sim on every tick of its window: a press the
+        // tick the body is still falling from the spawn would be swallowed by the
+        // sim's own floor check, and the demo would then claim a jump it never made.
+        if (elapsed < 5.0) {
+            demo.wish_direction =
+                farlands::Vec3{std::sin(camera.yaw), 0.0f, -std::cos(camera.yaw)};
+        }
+        demo.move_forward_held = elapsed < 5.0;
+        demo.sprint_held = elapsed >= 3.2 && elapsed < 5.0;
+        demo.jump_pressed = elapsed >= 3.0 && elapsed < 3.4 && on_floor();
+        // The jump's number is measured from the feet as the jump was offered, not from
+        // the spawn: downhill walking makes the whole run's highest point useless.
+        if (demo.jump_pressed && !jump_started_) {
+            jump_started_ = true;
+            jump_start_y_ = position().y;
+            jump_peak_y_ = position().y;
+        }
+        if (jump_started_ && position().y > jump_peak_y_) jump_peak_y_ = position().y;
+        step_with_input(demo, delta, camera, resolver);
+        const uint64_t tick_now = ticks();
+        if (tick_now != demo_printed_tick_ && tick_now % 20 == 0) {
+            demo_printed_tick_ = tick_now;
+            const farlands::Vec3 at = position();
+            const farlands::Vec3 speed = velocity();
+            std::printf("[v1] demo: tick %llu, at %.2f,%.2f,%.2f, %s, on_floor=%d, "
+                        "velocity %.3f,%.3f,%.3f\n",
+                        static_cast<unsigned long long>(tick_now), static_cast<double>(at.x),
+                        static_cast<double>(at.y), static_cast<double>(at.z), state_name(),
+                        on_floor() ? 1 : 0, static_cast<double>(speed.x),
+                        static_cast<double>(speed.y), static_cast<double>(speed.z));
+            std::fflush(stdout);
+        }
+        return;
+    }
+
+    // Keyboard: look first, so the wish direction is the yaw this frame ends on.
+    update_look(window, camera, delta);
+    step(window, camera.yaw, delta, camera, resolver);
+}
+
+void PlayerBody::print_summary() const {
+    const farlands::Vec3 at = position();
+    if (spawned_reported_) {
+        const float walked = std::sqrt((at.x - run_start_.x) * (at.x - run_start_.x) +
+                                       (at.z - run_start_.z) * (at.z - run_start_.z));
+        std::printf("[v1] player: walked %.2f blocks, jump from y %.2f rising %.2f\n",
+                    static_cast<double>(walked), static_cast<double>(jump_start_y_),
+                    static_cast<double>(jump_peak_y_ - jump_start_y_));
+    }
+    const farlands::Vec3 speed = velocity();
+    std::printf("[v1] player: %s at %.2f,%.2f,%.2f, on_floor=%d in_water=%d sneaking=%d, "
+                "velocity %.3f,%.3f,%.3f, %llu sim ticks\n",
+                state_name(), static_cast<double>(at.x), static_cast<double>(at.y),
+                static_cast<double>(at.z), on_floor() ? 1 : 0, in_water() ? 1 : 0,
+                sneaking() ? 1 : 0, static_cast<double>(speed.x),
+                static_cast<double>(speed.y), static_cast<double>(speed.z),
+                static_cast<unsigned long long>(ticks()));
+    std::fflush(stdout);
+}
+
+} // namespace detail
+} // namespace vk1

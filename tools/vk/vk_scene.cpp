@@ -12,6 +12,7 @@
 #include "tools/vk/vk_capture.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_pipeline.hpp"
+#include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_stream.hpp"
 
@@ -63,6 +64,18 @@ struct Options {
     // A scripted straight-line flight: a still camera never asks the updater for a
     // new ring, so a hitch count taken without it would be a count of nothing.
     bool fly = false;
+    // `--player`: the camera becomes the eye of the game's own `PlayerSim` body,
+    // which walks, falls, jumps and swims against the world this run streams. It
+    // needs `--stream` (the body collides with the streamed map). F toggles back to
+    // the free-fly camera, which is what `--cam` and the cull sweeps still use.
+    bool player = false;
+    // `--player-demo`: the body walks, sprints and jumps on a scripted input instead
+    // of the keyboard, and prints where it got to. A body nobody drives proves only
+    // that it stands still.
+    bool player_demo = false;
+    // Which way the demo walks, in degrees. Terrain can wall a body in on one side
+    // (a cliff at its feet), so the direction is a knob rather than an assumption.
+    float demo_yaw = 0.0f;
 };
 
 // The flags are the measurement harness, so they are parsed here rather than in
@@ -85,6 +98,13 @@ Options parse_options(int argc, char** argv) {
             options.stream = true;
         } else if (std::strcmp(arg, "--fly") == 0) {
             options.fly = true;
+        } else if (std::strcmp(arg, "--player") == 0) {
+            options.player = true;
+        } else if (std::strcmp(arg, "--player-demo") == 0) {
+            options.player = true;
+            options.player_demo = true;
+        } else if (std::strcmp(arg, "--demo-yaw") == 0 && i + 1 < argc) {
+            options.demo_yaw = static_cast<float>(std::atof(argv[++i]));
         } else if (std::strcmp(arg, "--far") == 0) {
             options.far = true;
         } else if (std::strcmp(arg, "--nocull") == 0) {
@@ -284,6 +304,22 @@ int run(GLFWwindow* window, int argc, char** argv) {
         if (options.cam_fields >= 3) camera.x = options.cam[2];
         if (options.cam_fields >= 4) camera.z = options.cam[3];
         if (options.cam_fields >= 5) camera.y = options.cam[4];
+        // The player body, when asked for. `--fly`'s scripted flight owns the camera
+        // outright, so the two cannot both drive it; the fly run wins and says so.
+        std::unique_ptr<detail::PlayerBody> body;
+        if (options.player && streamed && !options.fly) {
+            body = std::make_unique<detail::PlayerBody>();
+        } else if (options.player) {
+            std::fprintf(stderr, "vulkan_v1: --player needs --stream and cannot be combined with --fly\n");
+        }
+        // F hands the camera back to the fly rig and back to the body, without losing
+        // either position: the body keeps walking from where it stood.
+        bool free_fly = body == nullptr;
+        bool f_was_down = false;
+        detail::PlayerBody::DriveOptions player_drive;
+        player_drive.demo = options.player_demo;
+        player_drive.demo_yaw = options.demo_yaw * detail::kDegreesToRadians;
+
         // A fixed distance per second, not per frame: a per-frame step covers more
         // ground on a faster build, so the two engines' hitch counts would describe
         // different loads. 32 blocks/s is what probes/probe_fly.gd flies at too.
@@ -315,7 +351,21 @@ int run(GLFWwindow* window, int argc, char** argv) {
             // step keeps the camera from teleporting when it resumes.
             const double dt = std::min(now - last_time, 0.1);
             last_time = now;
-            detail::update_camera(window, camera, dt);
+            if (body != nullptr) {
+                const bool f_down = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS;
+                if (f_down && !f_was_down) free_fly = !free_fly;
+                f_was_down = f_down;
+            }
+            if (body != nullptr && !free_fly) {
+
+                // Spawn, drive and report are the body's own (vk_player.cpp); the
+                // driver hands it the world it collides in and the camera it fills.
+                player_drive.world_settled = streamed->totals().settled;
+                body->drive(window, now, dt, camera, streamed->chunk_map(),
+                            streamed->collision_resolver(), player_drive);
+            } else {
+                detail::update_camera(window, camera, dt);
+            }
             if (options.fly) {
                 // Straight along +X, only as far as this frame's own dt allows.
                 camera.x += kFlyBlocksPerSecond * static_cast<float>(dt);
@@ -424,6 +474,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
         if (streamed) {
             streamed->print_summary();
         }
+        if (body) body->print_summary();
         if (options.fly) {
             // Two counting bases, named: every loop iteration, and the frames `ran` measured.
             const double blocks = static_cast<double>(camera.x - flew_start_x);

@@ -110,6 +110,20 @@ void view_projection(float out[16], const Camera& camera, float aspect) {
     multiply(out, projection, view);
 }
 
+void update_look(GLFWwindow* window, Camera& camera, double dt) {
+    const auto held = [window](int key) { return glfwGetKey(window, key) == GLFW_PRESS; };
+    // Looking with the arrow keys rather than a captured mouse: keyboard-only is
+    // the smaller surface and needs no cursor state on any platform. Shared by the
+    // fly camera and the player body, because where you look is not a physics
+    // question and the two modes should not answer it differently.
+    const float look = static_cast<float>(dt) * 1.5f;
+    if (held(GLFW_KEY_LEFT)) camera.yaw -= look;
+    if (held(GLFW_KEY_RIGHT)) camera.yaw += look;
+    if (held(GLFW_KEY_UP)) camera.pitch += look;
+    if (held(GLFW_KEY_DOWN)) camera.pitch -= look;
+    camera.pitch = std::clamp(camera.pitch, -89.0f * kDegreesToRadians, 89.0f * kDegreesToRadians);
+}
+
 void update_camera(GLFWwindow* window, Camera& camera, double dt) {
     const auto held = [window](int key) { return glfwGetKey(window, key) == GLFW_PRESS; };
     const float step = static_cast<float>(dt) * (held(GLFW_KEY_LEFT_SHIFT) ? 120.0f : 24.0f);
@@ -140,14 +154,7 @@ void update_camera(GLFWwindow* window, Camera& camera, double dt) {
     if (held(GLFW_KEY_SPACE)) camera.y += step;
     if (held(GLFW_KEY_LEFT_CONTROL)) camera.y -= step;
 
-    // Looking with the arrow keys rather than a captured mouse: keyboard-only is
-    // the smaller surface and needs no cursor state on any platform.
-    const float look = static_cast<float>(dt) * 1.5f;
-    if (held(GLFW_KEY_LEFT)) camera.yaw -= look;
-    if (held(GLFW_KEY_RIGHT)) camera.yaw += look;
-    if (held(GLFW_KEY_UP)) camera.pitch += look;
-    if (held(GLFW_KEY_DOWN)) camera.pitch -= look;
-    camera.pitch = std::clamp(camera.pitch, -89.0f * kDegreesToRadians, 89.0f * kDegreesToRadians);
+    update_look(window, camera, dt);
 }
 
 } // namespace detail

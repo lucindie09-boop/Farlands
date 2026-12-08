@@ -724,6 +724,21 @@ test on them could only remove the horizon.
 Read the two culled rows as a range, not a number: the count depends on where the camera is
 pointing when the measurement is taken, and the fill was still finishing in the first one.
 
+### What the far field fills
+
+The far field is never frustum-tested, so the cull sweep says nothing about it. A capture pair
+does: the same camera (140 blocks up, 8 degrees down, 3,000 frames), once with `--far` and once
+without, differs in **21.35% of the frame** (159,366 of 746,496 pixels), and the difference is
+one band between the horizon and the sky. Without `--far` that band is the clear colour -- at
+this height the streamed world's 1,120-block ring ends before the ground the camera can see --
+and with `--far` it is land, shading from (161,189,125) near the seam to (191,208,180) at its
+far edge and back to the sky through (113,125,130). That is the far field covering exactly the
+gap the loaded world leaves, and its outer edge is a haze, not a hard line.
+
+Whether that haze and the water are *right* is still not proved: nobody has looked at the
+frames with an eye, and the seam is 1,120 blocks from the camera where one screen row is tens
+of blocks of world.
+
 ### Looking at it, mechanically
 
 `--shot out.bmp` reads the last presented swapchain image back after the run and writes it

@@ -1,0 +1,81 @@
+#ifndef FARLANDS_VK_STREAM_HPP
+#define FARLANDS_VK_STREAM_HPP
+
+// -----------------------------------------------------------------------------
+// A streamed world for V1, built from the game's own pieces.
+//
+// The fixed-region driver (scene_chunks.cpp) generates, lights and meshes one
+// neighbourhood once, before the loop, because that was enough to prove the core
+// could draw with no engine in the link. This is the next question: can the same
+// code STREAM -- keep a ring of chunks around a moving camera, generate what
+// enters it on the worker pool, mesh it there and upload it as it arrives.
+//
+// Nothing here re-implements the game's policy. `ChunkWorld` generates and
+// installs, `LightPropagator` runs both light passes, `MeshManager` owns the dirty
+// queue, the workers and the upload, and `WorldUpdater::update` is the ring walk,
+// the per-frame budgets and the unload pass. V1 supplies three things and no more:
+// a render device, a thread pool and a material id.
+// -----------------------------------------------------------------------------
+
+#include "tools/vk/vk_scene.hpp"
+
+#include <cstdint>
+#include <memory>
+#include <string>
+
+namespace vk1 {
+
+class VulkanRenderDevice;
+
+namespace detail {
+
+// What the streaming half built, for the summary lines. Counts are read at the
+// moment the question is asked, not accumulated, because a streamed world shrinks
+// as well as grows when the camera leaves a ring.
+struct StreamTotals {
+    int32_t resident_chunks = 0;
+    int32_t surfaces = 0;
+    // Milliseconds from the first tick until the updater first reported the fill
+    // settled (its sweep spent and its queues empty), and the resident count then.
+    // Zero and unsettled when the run ended before that happened.
+    double fill_ms = 0.0;
+    int32_t fill_chunks = 0;
+    bool settled = false;
+    double elapsed_ms = 0.0;
+};
+
+// Owns the world, the mesh manager, the light pass and the updater for one V1 run.
+// Construction is cheap; `start` wires them and bootstraps the registry.
+class StreamedWorld {
+public:
+    StreamedWorld();
+    ~StreamedWorld();
+    StreamedWorld(const StreamedWorld&) = delete;
+    StreamedWorld& operator=(const StreamedWorld&) = delete;
+
+    // Installs the device through `render::install_device` (the mesh manager's
+    // fallback and the place its material ids come from), registers V1's single
+    // material, and wires the five objects together the way the engine's
+    // controller does. False with a reason when the device will not take a
+    // material, which is the only way this can fail.
+    bool start(VulkanRenderDevice& device, int32_t render_distance, std::string& why);
+
+    // One frame: move the world's idea of the player to the camera, then run the
+    // game's own update -- generation, installs, light, mesh queue, uploads. The
+    // uploads reach the device here, on the frame thread, which is the known cost
+    // of this shape (see the report in vk_scene.cpp).
+    void tick(const Camera& camera, double delta);
+
+    [[nodiscard]] StreamTotals totals();
+    // The one line a run leaves about the fill, in the existing style.
+    void print_summary();
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace detail
+} // namespace vk1
+
+#endif // FARLANDS_VK_STREAM_HPP

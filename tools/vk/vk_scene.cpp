@@ -10,6 +10,7 @@
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_render_device.hpp"
+#include "tools/vk/vk_stream.hpp"
 
 #include <GLFW/glfw3.h>
 
@@ -18,6 +19,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
+#include <string>
 
 namespace vk1 {
 namespace detail {
@@ -170,6 +173,13 @@ struct Options {
     bool vsync = true;
     bool validation = true;  // a measurement turns the layer's own cost off
     bool draw_tiny = false;  // same draw calls, three indices each
+    // Stream through the game's ChunkWorld/WorldUpdater/MeshManager instead of
+    // building the fixed region once. `columns` becomes the render distance in
+    // chunks, which is the same knob the game's RD setting turns.
+    bool stream = false;
+    // A scripted straight-line flight: a still camera never asks the updater for a
+    // new ring, so a hitch count taken without it would be a count of nothing.
+    bool fly = false;
 };
 
 // The flags are the measurement harness, so they are parsed here rather than in
@@ -188,6 +198,10 @@ Options parse_options(int argc, char** argv) {
             options.validation = false;
         } else if (std::strcmp(arg, "--draw-tiny") == 0) {
             options.draw_tiny = true;
+        } else if (std::strcmp(arg, "--stream") == 0) {
+            options.stream = true;
+        } else if (std::strcmp(arg, "--fly") == 0) {
+            options.fly = true;
         } else if (arg[0] != '-') {
             options.shader_dir = arg;
         }
@@ -331,13 +345,49 @@ int run(GLFWwindow* window, int argc, char** argv) {
         if (options.draw_tiny) {
             device.set_draw_tiny(true);
         }
-        const detail::SceneBounds bounds = detail::build_chunks(device, options.columns);
+        // Two shapes of run. The region mode is the original one: build a fixed
+        // neighbourhood once, then draw it. The streaming mode hands the work to
+        // the game's own world and mesh code and keeps the ring around the camera.
+        std::unique_ptr<detail::StreamedWorld> streamed;
+        detail::SceneBounds bounds;
+        bool have_world = true;
+        const int32_t stream_rd = options.columns > 0 ? options.columns : 4;
+        if (options.stream) {
+            streamed = std::make_unique<detail::StreamedWorld>();
+            std::string why;
+            if (!streamed->start(device, stream_rd, why)) {
+                std::fprintf(stderr, "vulkan_v1: %s\n", why.c_str());
+                have_world = false;
+                code = 5;
+            } else {
+                std::printf("[v1] stream: render distance %d chunks, 4 worker threads\n",
+                            stream_rd);
+                std::fflush(stdout);
+            }
+        } else {
+            bounds = detail::build_chunks(device, options.columns);
+        }
 
         detail::Camera camera;
-        camera.x = bounds.centre_x;
-        camera.z = bounds.centre_z + 40.0f;
-        camera.y = bounds.surface_y + 20.0f;
-        camera.pitch = -20.0f * detail::kDegreesToRadians;
+        if (options.stream) {
+            // Above the terrain and looking down the flight line. The ring the
+            // updater fills comes from the terrain's own surface band, not from
+            // this height, so the camera only has to be clear of the ground.
+            camera.x = 0.0f;
+            camera.y = 300.0f;
+            camera.z = 0.0f;
+            camera.pitch = -20.0f * detail::kDegreesToRadians;
+        } else {
+            camera.x = bounds.centre_x;
+            camera.z = bounds.centre_z + 40.0f;
+            camera.y = bounds.surface_y + 20.0f;
+            camera.pitch = -20.0f * detail::kDegreesToRadians;
+        }
+        // The scripted flight moves a fixed distance every frame, so two runs cover
+        // the same ground and differ only in what the machine did with the frames.
+        constexpr float kFlyBlocksPerFrame = 1.5f;
+        const float flew_start_x = camera.x;
+        uint32_t flew_frames = 0;
 
         FrameTarget frame;
         // The camera's timestep comes from the wall clock, not from the device's
@@ -350,7 +400,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // (that one and the pipeline's first use) keeps a 5.8 s upload out of the
         // average and out of the worst case.
         int32_t warmup_frames = 2;
-        while (!glfwWindowShouldClose(window)) {
+        while (have_world && !glfwWindowShouldClose(window)) {
             glfwPollEvents();
             if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
                 glfwSetWindowShouldClose(window, GLFW_TRUE);
@@ -361,6 +411,20 @@ int run(GLFWwindow* window, int argc, char** argv) {
             const double dt = std::min(now - last_time, 0.1);
             last_time = now;
             detail::update_camera(window, camera, dt);
+            if (options.fly) {
+                // Straight along +X, the same distance every frame: two runs cover the
+                // same ground, so a difference between their numbers is the machine.
+                camera.x += kFlyBlocksPerFrame;
+                ++flew_frames;
+            }
+            if (streamed) {
+                // The game's own update, for this frame, at this camera position.
+                streamed->tick(camera, dt);
+                const detail::StreamTotals totals = streamed->totals();
+                bounds.columns = stream_rd * 2 + 1;
+                bounds.chunks = totals.resident_chunks;
+                bounds.surfaces = totals.surfaces;
+            }
 
             if (!context.begin_frame(frame)) {
                 glfwGetFramebufferSize(window, &width, &height);
@@ -387,9 +451,13 @@ int run(GLFWwindow* window, int argc, char** argv) {
             }
 
             // The first frame has no previous frame to measure, and the first few
-            // after it are still paying for pipeline and shader warm-up.
-            if (warmup_frames > 0) {
-                --warmup_frames;
+            // after it are still paying for pipeline and shader warm-up. A streamed
+            // run waits for the fill as well: those frames are terrain arriving, not
+            // frames a player would call stutters, and counting them would put a
+            // 300 ms boot frame in the flight's worst case.
+            const bool measuring = streamed ? streamed->totals().settled : warmup_frames <= 0;
+            if (!measuring) {
+                if (!streamed && warmup_frames > 0) --warmup_frames;
             } else if (frame.delta_ms > 0.0) {
                 const uint32_t draws = device.drawn_surfaces();
                 const uint32_t vertices = device.drawn_vertices();
@@ -407,6 +475,15 @@ int run(GLFWwindow* window, int argc, char** argv) {
         }
 
         context.wait_idle();
+        if (streamed) {
+            streamed->print_summary();
+        }
+        if (options.fly) {
+            std::printf("[v1] flew %.1f blocks in %u frames, x %.1f -> %.1f, y %.1f\n",
+                        camera.x - flew_start_x, flew_frames, static_cast<double>(flew_start_x),
+                        static_cast<double>(camera.x), static_cast<double>(camera.y));
+            std::fflush(stdout);
+        }
         print_stats("ran", total, bounds);
     }
 

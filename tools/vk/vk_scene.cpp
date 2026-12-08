@@ -7,6 +7,7 @@
 
 #include "tools/vk/vk_scene.hpp"
 
+#include "core/shard_lock.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_render_device.hpp"
@@ -141,6 +142,17 @@ void print_stats(const char* label, const FrameStats& stats, const detail::Scene
     std::printf("[v1] hitches: %u of %u frames over 16.7 ms (%.1f%%), %u over 33.3 ms (%.1f%%), "
                 "worst %.2f ms\n",
                 stats.over_60hz, stats.frames, over_60, stats.over_30hz, over_30, stats.worst_ms);
+    // The other half of the shard telemetry: how long the exclusive sections were
+    // HELD, split by the work that held them. A reader's wait is one view of the same
+    // contention; if the holds come back short while readers waited milliseconds, the
+    // section is not the problem and the wait is queueing or scheduling instead.
+    {
+        uint64_t holds[3 * VoxelEngine::shard_writer::kKindCount];
+        VoxelEngine::shard_hold::drain(holds);
+        char line[320];
+        VoxelEngine::shard_hold::format(holds, line, sizeof(line));
+        std::printf("[v1] %s\n", line);
+    }
     std::fflush(stdout);
 }
 

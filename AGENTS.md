@@ -18,6 +18,7 @@ already clean. Use the seams that exist rather than adding another:
 ## Where to look
 - How it works now: [ARCHITECTURE.md](ARCHITECTURE.md). Build and run: [README.md](README.md).
   Conventions: [CONTRIBUTING.md](CONTRIBUTING.md). Plan: [roadmap.md](roadmap.md).
+- The conversion being worked through right now, package by package: [docs/work-packages.md](docs/work-packages.md).
 - Per system, in [docs/](docs/README.md): shapes ([shapes](docs/shapes.md),
   [notes](docs/shapes-notes.md)), [streaming](docs/streaming.md),
   [rendering](docs/rendering-notes.md), inventory and GUI ([gui-notes](docs/gui-notes.md),

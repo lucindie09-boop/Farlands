@@ -1,6 +1,7 @@
 #include "mesh/mesh_manager.hpp"
 
 #include "godot_bindings/convert.hpp"
+#include "mesh/mesh_materials_godot.hpp"
 
 #include <godot_cpp/classes/shader_material.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
@@ -26,9 +27,7 @@ namespace VoxelEngine {
 // so that the coupling is one translation unit that a second renderer can simply
 // not compile, rather than an include buried in the upload path.
 // ---------------------------------------------------------------------------
-namespace {
-
-[[nodiscard]] MeshSurfaceMaterials resolve_materials(
+MeshSurfaceMaterials resolve_surface_materials(
     render::RenderDevice* device, const godot::Ref<godot::ShaderMaterial>& solid,
     const godot::Ref<godot::ShaderMaterial>& water) {
     MeshSurfaceMaterials out;
@@ -46,13 +45,11 @@ namespace {
     return out;
 }
 
-} // namespace
-
 void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int32_t max_uploads,
                                            const godot::Ref<godot::ShaderMaterial>& material,
                                            const godot::Ref<godot::ShaderMaterial>& water_material) {
     process_completed_meshes(epoch, budget_ms, max_uploads,
-                             resolve_materials(render_device(), material, water_material));
+                             resolve_surface_materials(render_device(), material, water_material));
 }
 
 // ---------------------------------------------------------------------------

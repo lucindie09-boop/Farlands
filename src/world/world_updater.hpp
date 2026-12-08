@@ -9,6 +9,7 @@
 #include "worldgen/biome_config.hpp"
 #include "worldgen/vegetation_config.hpp"
 #include "core/base_types.hpp"
+#include "mesh/mesh_surface_materials.hpp"
 
 namespace VoxelEngine { class ChunkGenerator; }
 // The fluid sink batches its writes per chunk, so it needs the real EditCell type
@@ -20,6 +21,7 @@ namespace VoxelEngine { class ChunkGenerator; }
 #include "world/world_updater_types.hpp"
 #include <array>
 #include <deque>
+#include <functional>
 #include <vector>
 #include <unordered_set>
 #include <unordered_map>
@@ -74,8 +76,11 @@ public:
     void set_mesh_manager(MeshManager* mm) { mesh_manager = mm; }
     void set_thread_pool(ThreadPool* tp) { thread_pool = tp; }
     void set_performance_timer(PerformanceTimer* pt) { perf_timer = pt; }
-    void set_material_manager(MaterialManager* mm) { material_manager = mm; }
-
+    // Asked for each frame, not stored: turning a ShaderMaterial into a device id is
+    // the engine's job. At the line cap -- a further member needs a split.
+    void set_surface_materials_source(std::function<MeshSurfaceMaterials()> src) {
+        surface_materials_source = src;
+    }
     void set_seed(int32_t s);
     void set_sea_level(float level);
     void set_biome_size(float size);
@@ -210,7 +215,7 @@ private:
     MeshManager* mesh_manager = nullptr;
     ThreadPool* thread_pool = nullptr;
     PerformanceTimer* perf_timer = nullptr;
-    MaterialManager* material_manager = nullptr;
+    std::function<MeshSurfaceMaterials()> surface_materials_source;
 
     TerrainParams terrain_params;
     BiomeConfig biome_config;

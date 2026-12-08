@@ -5,7 +5,6 @@
 #include "world/chunk_world.hpp"
 #include "mesh/mesh_manager.hpp"
 #include "core/performance_timer.hpp"
-#include "render/material_manager.hpp"
 #include <algorithm>
 #include <cstdlib>
 
@@ -336,8 +335,7 @@ void WorldUpdater::process_mesh_budgets(bool is_editor, uint64_t epoch, uint64_t
                 is_initial_loading ? budgets.mesh_completion_budget_loading_ms
                                    : budgets.mesh_completion_budget_ms,
                 upload_budget,
-                material_manager->get_material(),
-                material_manager->get_water_material()
+                surface_materials_source ? surface_materials_source() : MeshSurfaceMaterials{}
             );
         }
 
@@ -366,8 +364,7 @@ void WorldUpdater::process_mesh_budgets(bool is_editor, uint64_t epoch, uint64_t
                 epoch,
                 budgets.mesh_completion_budget_ms,
                 partial,
-                material_manager->get_material(),
-                material_manager->get_water_material()
+                surface_materials_source ? surface_materials_source() : MeshSurfaceMaterials{}
             );
         }
         {

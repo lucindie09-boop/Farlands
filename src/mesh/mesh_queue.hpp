@@ -145,6 +145,7 @@ template<typename RebuildCallback>
                     double budget_ms) {
         int32_t total_processed = 0;
         int32_t immediate_processed = 0;
+        pops_this_frame_ = 0;
         const auto start_time = std::chrono::high_resolution_clock::now();
         const auto elapsed_ms = [&start_time]() {
             const auto now = std::chrono::high_resolution_clock::now();
@@ -188,6 +189,7 @@ template<typename RebuildCallback>
             drain(backlog_queue, backlog_budget, pops, pop_cap, budget_ms, elapsed_ms, rebuild_callback,
                   stops_backlog_);
         total_processed += view_done + backlog_done;
+        pops_this_frame_ = pops;
 
         return total_processed;
     }
@@ -269,6 +271,11 @@ template<typename RebuildCallback>
     [[nodiscard]] int64_t builds() const { return builds_; }
     [[nodiscard]] int64_t rejects() const { return rejects_; }
     [[nodiscard]] size_t immediate_size() const { return immediate_dirty_mesh_queue.size(); }
+    // Heap pops of the last `process` call, both drains together. With the rebuild count
+    // the call returned it is what says whether a queue that overran its budget did so
+    // rebuilding or popping: `drain` re-routes every entry whose priority revision moved
+    // and those pops do no work, so a frame can spend its whole budget on bookkeeping.
+    [[nodiscard]] int64_t pops_last_frame() const { return pops_this_frame_; }
 
 private:
     using EntryHeap = std::priority_queue<DirtyChunkEntry, std::vector<DirtyChunkEntry>, std::greater<DirtyChunkEntry>>;
@@ -366,6 +373,7 @@ private:
     }
     int64_t builds_ = 0;
     int64_t rejects_ = 0;
+    int64_t pops_this_frame_ = 0;
     int32_t stops_view_[5] = {0, 0, 0, 0, 0};
     int32_t stops_backlog_[5] = {0, 0, 0, 0, 0};
 };

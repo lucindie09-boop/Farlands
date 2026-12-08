@@ -619,11 +619,14 @@ What V1 supplies is exactly what the seam asks for, and nothing else:
   layout, built from `render::kLodStream*` rather than retyped, cull mode off (a saddle
   cell's triangles can tilt past the viewer, and culled they vanish), depth written, no
   index buffer. The device picks it per surface material; it used to accept only the chunk
-  layout and ignore materials, which was true while it had one pipeline to draw with.
+  layout and ignore materials, which was true while it had one pipeline to draw with. The
+  bind happens when the pipeline CHANGES, not per surface: a frame is some five thousand
+  chunk surfaces sharing one material, and binding it for every one of them measured
+  2.41 -> 4.00 ms standing and 3.22 -> 5.26 ms flying, back to back.
 - **A presenter** (`tools/vk/vk_lod_presenter.cpp`) over a `Camera` struct instead of a
   `Camera3D`: the clip disc, the water layer, and the far plane the mode raises to its own
-  horizon -- 3,072 blocks (reach plus the outer tile) where the driver's own plane is
-  2,000, put back when the mode goes off.
+  horizon -- 3,328 blocks (the mode's 3,072-block reach plus its outer 256-block tile)
+  where the driver's own plane is 2,000, put back when the mode goes off.
 - **An 88-byte push block** where the game has material uniforms: the model-view-projection
   at 0, then the clip centre, radius, water layer and the fog band. Vulkan guarantees only
   128 bytes of push constant, so the far field's block is 88 and the chunk pipeline keeps
@@ -645,14 +648,17 @@ without `--far`:
 
 | | Without | With the far field |
 |---|---|---|
-| Standing still | 3.93 ms mean, 16.5 ms worst | 3.85 ms mean, 29.1 ms worst |
-| Flying, 32 blocks/s | 4.71 ms mean, 68.3 ms worst, 29 of 2000 over 16.7 ms | 4.66 ms mean, 52.8 ms worst, 30 of 2000 over 16.7 ms |
+| Standing still | 2.42 ms mean (a second run: 2.49), 20.2 ms worst | 2.54 ms mean, 35.3 ms worst |
+| Flying, 32 blocks/s | 3.24 ms mean, 56.2 ms worst, 20 of 2000 over 16.7 ms | 3.04 ms mean, 44.8 ms worst, 15 of 2000 over 16.7 ms |
 
-The means do not separate at this precision; what the horizon costs is one merged mesh per
-spacing level -- 520 tiles became 9,544 quads, four draw calls and 57,264 vertices -- plus
-0.35 to 0.44 ms a frame of merge on the main thread. The 72 tiles that straddle the loaded
-world's edge are clipped at its drawn radius (1,024 blocks) rather than dropped, which is
-the mode's own rule and is unchanged in V1.
+The means do not separate at this precision, and the direction of the small difference is
+not stable: repeated pairs put it inside 0.2 ms in both scenarios and neither run kind
+consistently landed on one side. What the horizon costs is one merged mesh per spacing
+level -- 616 tiles became 12,952 quads, four draw calls and 77,712 vertices -- plus 0.35
+to 0.47 ms a frame of merge on the main thread. The 112 tiles that straddle the loaded
+world's edge are clipped at its drawn radius (1,120 blocks at render distance 32, which is
+the render distance plus the retention rings the world keeps loaded and draws) rather than
+dropped, which is the mode's own rule and is unchanged in V1.
 
 What is not verified is what it looks like: `tools/vk` has no frame-capture path, so the
 counts above are what a run reports, not what a person sees. The geometry is submitted with

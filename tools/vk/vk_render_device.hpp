@@ -195,6 +195,12 @@ private:
     // surfaces it recorded, which is what the driver prints.
     void record_drawable(VkCommandBuffer cmd, const DrawableSlot& drawable, const MeshSlot& mesh);
 
+    // The layout of the pipeline bound by the last recorded surface of this flush, so
+    // the bind and the descriptor-set bind happen when the pipeline CHANGES rather than
+    // per surface. A frame is ~5,000 chunk surfaces wearing one material: binding the
+    // same pipeline 5,000 times measured 2.41 -> 4.00 ms a frame (standing, back to
+    // back at bfa9c6d and after), which is what this field exists to undo.
+    VkPipelineLayout bound_layout_ = VK_NULL_HANDLE;
     Context* context_ = nullptr;
     const ChunkPipeline* pipeline_ = nullptr;
     const TextureArray* textures_ = nullptr;

@@ -7,6 +7,10 @@
 
 #include "engine/voxel_engine_controller.hpp"
 #include "godot_bindings/biome_search.hpp"
+#include "godot_bindings/engine_report_dictionaries.hpp"
+
+#include <optional>
+#include <span>
 
 #include "worldgen/biome_config.hpp" // BiomeType, biome_name
 #include "worldgen/biome_search_config.hpp" // kRadiusBlocks
@@ -22,7 +26,18 @@ using namespace VoxelEngine;
 
 Dictionary ChunkManager::find_biome(const String& biome_name, int32_t center_x,
                                     int32_t center_z, int32_t max_radius) {
-    return controller->find_biome(biome_name, center_x, center_z, max_radius);
+    // The controller answers in an optional now, and "found" is its presence: the
+    // x/y/z keys are still written either way, zeroed when nothing was found, so a
+    // probe that reads them unconditionally keeps working.
+    const CharString name_utf8 = biome_name.utf8();
+    const std::optional<farlands::Vec3i> found = controller->find_biome(
+        farlands::StringView(name_utf8.get_data()), center_x, center_z, max_radius);
+    Dictionary out;
+    out["found"] = found.has_value();
+    out["x"] = found ? found->x : 0;
+    out["y"] = found ? found->y : 0;
+    out["z"] = found ? found->z : 0;
+    return out;
 }
 
 int32_t ChunkManager::get_biome_search_radius() const {
@@ -71,7 +86,9 @@ Dictionary ChunkManager::inspect_schematic(const PackedByteArray& bytes, const D
         out["error"] = String("the engine is not running");
         return out;
     }
-    return controller->inspect_schematic(bytes, options);
+    return report::to_dictionary(controller->inspect_schematic(
+        ByteView(bytes.ptr(), static_cast<std::size_t>(bytes.size())),
+        report::paste_options_from_dictionary(options)));
 }
 
 Dictionary ChunkManager::preview_schematic(const PackedByteArray& bytes, int32_t origin_x,
@@ -83,7 +100,9 @@ Dictionary ChunkManager::preview_schematic(const PackedByteArray& bytes, int32_t
         out["error"] = String("the engine is not running");
         return out;
     }
-    return controller->preview_schematic(bytes, origin_x, origin_y, origin_z, options);
+    return report::to_dictionary(controller->preview_schematic(
+        ByteView(bytes.ptr(), static_cast<std::size_t>(bytes.size())), origin_x,
+        origin_y, origin_z, report::paste_options_from_dictionary(options)));
 }
 
 Dictionary ChunkManager::paste_schematic(const PackedByteArray& bytes, int32_t origin_x,
@@ -95,17 +114,19 @@ Dictionary ChunkManager::paste_schematic(const PackedByteArray& bytes, int32_t o
         out["error"] = String("the engine is not running");
         return out;
     }
-    return controller->paste_schematic_bytes(bytes, origin_x, origin_y, origin_z, options);
+    return report::to_dictionary(controller->paste_schematic_bytes(
+        ByteView(bytes.ptr(), static_cast<std::size_t>(bytes.size())), origin_x,
+        origin_y, origin_z, report::paste_options_from_dictionary(options)));
 }
 
 Dictionary ChunkManager::get_pending_paste() {
     if (!controller) return Dictionary();
-    return controller->get_pending_paste();
+    return report::to_dictionary(controller->get_pending_paste());
 }
 
 Dictionary ChunkManager::take_paste_completion() {
     if (!controller) return Dictionary();
-    return controller->take_paste_completion();
+    return report::to_dictionary(controller->take_paste_completion());
 }
 
 Dictionary ChunkManager::undo_paste() {
@@ -115,7 +136,7 @@ Dictionary ChunkManager::undo_paste() {
         out["error"] = String("the engine is not running");
         return out;
     }
-    return controller->undo_paste();
+    return report::to_dictionary(controller->undo_paste());
 }
 
 int64_t ChunkManager::paste_undo_cells() {

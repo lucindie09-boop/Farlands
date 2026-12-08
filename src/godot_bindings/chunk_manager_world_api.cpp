@@ -441,7 +441,9 @@ Ref<MobBody> ChunkManager::make_mob_body() {
 }
 
 Dictionary ChunkManager::resolve_voxel_collision(const godot::Vector3& position, const godot::Vector3& motion, const godot::Vector3& size) {
-    auto result = controller->resolve_voxel_collision(position, motion, size);
+    auto result = controller->resolve_voxel_collision(convert::to_farlands(position),
+                                                     convert::to_farlands(motion),
+                                                     convert::to_farlands(size));
     Dictionary dict;
     dict["position"] = convert::to_godot(result.position);  // core Vec3 -> GDScript's
     dict["collided_x"] = result.collided_x;

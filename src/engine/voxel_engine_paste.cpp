@@ -1,27 +1,29 @@
 // Pasting: the plan applied to the world, the one-level undo behind it, and the job
 // that streams a paste in when the chunks it needs are not resident yet. Kept apart
 // from engine/voxel_engine_schematic.cpp, which only decodes and describes.
+//
+// Engine-free: every answer is a struct from engine/engine_report_types.hpp, and the
+// bytes arrive as a span rather than the engine's packed array.
 
 #include "engine/voxel_engine_controller.hpp"
+#include "engine/engine_report_types.hpp"
 
 #include "schematic/paste_plan.hpp"
 #include "schematic/schematic_reader.hpp"
 #include "world/block_editor.hpp"
 
-#include <godot_cpp/variant/vector3i.hpp>
-
 #include <algorithm>
+#include <span>
 #include <unordered_set>
 
 namespace VoxelEngine {
-using namespace godot;
 
-Dictionary VoxelEngineController::paste_schematic_bytes(const PackedByteArray& bytes,
-                                                        int32_t origin_x, int32_t origin_y,
-                                                        int32_t origin_z,
-                                                        const Dictionary& options) {
-    Dictionary result;
-    result["ok"] = false;
+PasteReport VoxelEngineController::paste_schematic_bytes(ByteView bytes,
+                                                         int32_t origin_x, int32_t origin_y,
+                                                         int32_t origin_z,
+                                                         const PasteOptions& options) {
+    PasteReport result;
+    result.ok = false;
 
     schematic::PasteOptions paste_options;
     const schematic::SchematicData* file = nullptr;
@@ -29,7 +31,7 @@ Dictionary VoxelEngineController::paste_schematic_bytes(const PackedByteArray& b
     std::string error;
     if (!decode_and_plan(bytes, options, origin_x, origin_y, origin_z, paste_options, file, plan,
                          error)) {
-        result["error"] = String(error.c_str());
+        result.error = error;
         return result;
     }
 
@@ -68,39 +70,43 @@ Dictionary VoxelEngineController::paste_schematic_bytes(const PackedByteArray& b
     // Both halves are reported, because they can disagree in a way the player
     // needs to see: the plan counts what the file implies, the write counts what
     // the world actually took.
-    result["ok"] = true;
-    result["file_width"] = file->width;
-    result["file_height"] = file->height;
-    result["file_length"] = file->length;
-    result["format"] = String(schematic::block_file_format_name(file->format));
-    result["format_version"] = file->format_version;
+    result.ok = true;
+    result.file_width = file->width;
+    result.file_height = file->height;
+    result.file_length = file->length;
+    result.format = schematic::block_file_format_name(file->format);
+    result.format_version = file->format_version;
     // The file's own numbers as well as the world's, so a caller can tell "the
     // table could not map this" from "the world would not take it".
-    const Dictionary counters = plan_counters(plan);
-    for (const Variant& key : counters.keys()) result[key] = counters[key];
-    result["cells"] = static_cast<int64_t>(written.written);
-    result["replaced"] = static_cast<int64_t>(written.written - written.skipped_unchanged);
-    result["covered"] = static_cast<int64_t>(written.skipped_covered);
-    result["unchanged"] = static_cast<int64_t>(written.skipped_unchanged);
-    result["unloaded_chunks"] = static_cast<int64_t>(written.skipped_unloaded);
-    result["chunks"] = static_cast<int64_t>(written.chunks_touched);
-    result["undo_cells"] = static_cast<int64_t>(block_editor.paste_undo_cells());
+    result.counters = plan_counters(plan);
+    result.cells = static_cast<int64_t>(written.written);
+    result.replaced = static_cast<int64_t>(written.written - written.skipped_unchanged);
+    result.covered = static_cast<int64_t>(written.skipped_covered);
+    result.unchanged = static_cast<int64_t>(written.skipped_unchanged);
+    result.unloaded_chunks = static_cast<int64_t>(written.skipped_unloaded);
+    result.chunks = static_cast<int64_t>(written.chunks_touched);
+    result.undo_cells = static_cast<int64_t>(block_editor.paste_undo_cells());
     // Cells still waiting for their chunks. The paste is not finished, but it is
     // not lost either: what did land is real, and the rest is queued.
-    result["pending_cells"] = static_cast<int64_t>(pending_cells);
-    result["pending"] = has_pending_paste;
+    result.pending_cells = static_cast<int64_t>(pending_cells);
+    result.pending = has_pending_paste;
     if (has_pending_paste) {
-        result["queued_chunks"] = static_cast<int64_t>(pending_paste_storage.requested.size());
+        result.queued_chunks = static_cast<int64_t>(pending_paste_storage.requested.size());
     }
     if (written.max_x >= written.min_x) {
-        result["min"] = Vector3i(written.min_x, written.min_y, written.min_z);
-        result["max"] = Vector3i(written.max_x, written.max_y, written.max_z);
+        result.box.valid = true;
+        result.box.min_x = written.min_x;
+        result.box.min_y = written.min_y;
+        result.box.min_z = written.min_z;
+        result.box.max_x = written.max_x;
+        result.box.max_y = written.max_y;
+        result.box.max_z = written.max_z;
     }
     return result;
 }
 
-Dictionary VoxelEngineController::undo_paste() {
-    Dictionary result;
+PasteUndoReport VoxelEngineController::undo_paste() {
+    PasteUndoReport result;
     // A paste still waiting on chunks is abandoned first: the undo record covers
     // what did land (the wait-batches appended to it), and cells that were never
     // written have nothing to revert.
@@ -111,9 +117,9 @@ Dictionary VoxelEngineController::undo_paste() {
     // cells streamed out since the paste: the record keeps those cells, so this
     // is a partial undo to report (and to continue), not a failure.
     const bool stuck_only = !undone && written.unloaded > 0;
-    result["ok"] = undone || stuck_only;
+    result.ok = undone || stuck_only;
     if (!undone && !stuck_only) {
-        result["error"] = String("nothing to undo (no paste this session)");
+        result.error = "nothing to undo (no paste this session)";
         return result;
     }
     // The breakdown adds up to the record the paste left: a cell is restored,
@@ -121,12 +127,12 @@ Dictionary VoxelEngineController::undo_paste() {
     // regenerated since, which puts the pre-paste block back on its own), out of
     // the world, or still queued because its chunk is not resident. Anything
     // else is a cell the revert dropped on the floor.
-    result["cells"] = static_cast<int64_t>(written.restored);
-    result["chunks"] = static_cast<int64_t>(written.chunks_touched);
-    result["unchanged"] = static_cast<int64_t>(written.skipped_unchanged);
-    result["out_of_bounds"] = static_cast<int64_t>(written.skipped_out_of_bounds);
-    result["unloaded"] = static_cast<int64_t>(written.unloaded);
-    result["remaining"] = static_cast<int64_t>(block_editor.paste_undo_cells());
+    result.cells = static_cast<int64_t>(written.restored);
+    result.chunks = static_cast<int64_t>(written.chunks_touched);
+    result.unchanged = static_cast<int64_t>(written.skipped_unchanged);
+    result.out_of_bounds = static_cast<int64_t>(written.skipped_out_of_bounds);
+    result.unloaded = static_cast<int64_t>(written.unloaded);
+    result.remaining = static_cast<int64_t>(block_editor.paste_undo_cells());
     return result;
 }
 
@@ -317,32 +323,33 @@ void VoxelEngineController::tick_pending_paste(double delta) {
     }
 }
 
-godot::Dictionary VoxelEngineController::get_pending_paste() {
-    godot::Dictionary out;
-    out["active"] = has_pending_paste;
+PendingPasteReport VoxelEngineController::get_pending_paste() {
+    PendingPasteReport out;
+    out.active = has_pending_paste;
     if (!has_pending_paste) return out;
     const PendingPaste& job = pending_paste_storage;
-    out["remaining_cells"] = static_cast<int64_t>(job.remaining.size());
-    out["requested_chunks"] = static_cast<int64_t>(job.requested.size());
-    out["cells_written"] = static_cast<int64_t>(job.totals.written);
-    out["planned"] = static_cast<int64_t>(job.planned);
-    out["chunks_touched"] = static_cast<int64_t>(job.totals.chunks_touched);
-    out["waited_ms"] = job.waited_ms;
+    out.remaining_cells = static_cast<int64_t>(job.remaining.size());
+    out.requested_chunks = static_cast<int64_t>(job.requested.size());
+    out.cells_written = static_cast<int64_t>(job.totals.written);
+    out.planned = static_cast<int64_t>(job.planned);
+    out.chunks_touched = static_cast<int64_t>(job.totals.chunks_touched);
+    out.waited_ms = job.waited_ms;
     return out;
 }
 
-godot::Dictionary VoxelEngineController::take_paste_completion() {
-    godot::Dictionary out;
+PasteCompletionReport VoxelEngineController::take_paste_completion() {
+    PasteCompletionReport out;
     if (!paste_report_ready) return out;
-    out["cells"] = static_cast<int64_t>(paste_report_cells);
-    out["chunks"] = static_cast<int64_t>(paste_report_chunks);
-    out["waiting_ms"] = paste_report_waited_ms;
-    out["abandoned"] = paste_report_abandoned;
-    out["leftover_cells"] = static_cast<int64_t>(paste_report_leftover);
-    out["unchanged"] = static_cast<int64_t>(paste_report_unchanged);
-    out["covered"] = static_cast<int64_t>(paste_report_covered);
-    out["out_of_bounds"] = static_cast<int64_t>(paste_report_out_of_bounds);
-    out["planned"] = static_cast<int64_t>(paste_report_planned);
+    out.ready = true;
+    out.cells = static_cast<int64_t>(paste_report_cells);
+    out.chunks = static_cast<int64_t>(paste_report_chunks);
+    out.waiting_ms = paste_report_waited_ms;
+    out.abandoned = paste_report_abandoned;
+    out.leftover_cells = static_cast<int64_t>(paste_report_leftover);
+    out.unchanged = static_cast<int64_t>(paste_report_unchanged);
+    out.covered = static_cast<int64_t>(paste_report_covered);
+    out.out_of_bounds = static_cast<int64_t>(paste_report_out_of_bounds);
+    out.planned = static_cast<int64_t>(paste_report_planned);
     paste_report_ready = false;
     paste_report_abandoned = false;
     paste_report_cells = 0;

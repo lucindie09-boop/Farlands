@@ -13,7 +13,6 @@
 #include "engine/voxel_engine_internal.hpp"
 #include "core/thread_pool.hpp"
 #include "debug/perf_report.hpp"
-#include "godot_bindings/convert.hpp"
 #include "mesh/mesh_builder.hpp"
 #include "mesh/mesh_materials_godot.hpp"
 #include "render/texture_pack_manager.hpp"
@@ -26,7 +25,6 @@
 #include <string>
 
 namespace VoxelEngine {
-using namespace godot;
 
 PerformanceTimer VoxelEngineController::perf_timer;
 
@@ -117,13 +115,13 @@ void VoxelEngineController::shutdown() {
     reset_runtime_state(false);
 }
 
-void VoxelEngineController::set_owner(godot::Node* node) {
-    // The far field's view of the scene -- its material, the clip it pushes and the
-    // camera far plane its horizon needs -- is the presenter, and the presenter is the
-    // binding's object: ChunkManager makes it, loads the material on the main thread
-    // once, and hands it over through set_far_presenter. What is left here is the other
-    // half of owning a node, the viewport the perf report measures.
-    bind_render_viewport(node);
+void VoxelEngineController::set_render_stats_source(RenderStatsSource* source) {
+    // The viewport the perf report measures is the binding's object, handed over here;
+    // `attach` is the one call it needs to start measuring its render time.
+    render_stats_source_ = source;
+    if (render_stats_source_ != nullptr) {
+        render_stats_source_->attach();
+    }
 }
 
 void VoxelEngineController::set_far_presenter(std::unique_ptr<lod::Presenter> presenter) {
@@ -201,19 +199,18 @@ void VoxelEngineController::reset_runtime_state(bool restart_thread_pool) {
     }
 }
 
-// The two wrappers the header declares: the engine's types convert here, once, and
-// the resolver underneath them is engine-free.
-bool VoxelEngineController::is_aabb_solid(const godot::AABB& aabb) {
-    return collision_resolver.is_aabb_solid(convert::to_farlands(aabb));
+// The two wrappers the header declares. Both sides are core types now, so there is
+// nothing left to convert between them.
+bool VoxelEngineController::is_aabb_solid(const farlands::Aabb& aabb) {
+    return collision_resolver.is_aabb_solid(aabb);
 }
 
 CollisionResolver::CollisionResult VoxelEngineController::resolve_voxel_collision(
-    const godot::Vector3& position, const godot::Vector3& motion, const godot::Vector3& size) {
-    return collision_resolver.resolve(convert::to_farlands(position),
-                                      convert::to_farlands(motion), convert::to_farlands(size));
+    const farlands::Vec3& position, const farlands::Vec3& motion, const farlands::Vec3& size) {
+    return collision_resolver.resolve(position, motion, size);
 }
 
-void VoxelEngineController::update(double delta, bool is_editor, const godot::Vector3& player_pos) {
+void VoxelEngineController::update(double delta, bool is_editor, const farlands::Vec3& player_pos) {
     if (!auto_update) return;
     if (is_editor && !editor_enabled) return;
 
@@ -225,11 +222,11 @@ void VoxelEngineController::update(double delta, bool is_editor, const godot::Ve
 
     player_position = player_pos;
 
-    environment_controller.update(delta, convert::to_farlands(player_position));
+    environment_controller.update(delta, player_position);
 
     {
         ScopedTimer t(perf_timer, TimerID::PlayerPosUpdate);
-        world_updater.set_player_position(convert::to_farlands(player_position));  // boundary: Vector3 -> Vec3
+        world_updater.set_player_position(player_position);
     }
 
     {
@@ -257,7 +254,7 @@ void VoxelEngineController::update(double delta, bool is_editor, const godot::Ve
         // The world's own drawn edge, for the same reason as set_render_distance: the
         // far field owns the ring beyond it and nothing inside it.
         const int32_t inner_blocks = world_drawn_radius_blocks(render_distance);
-        lod_grid.set_player_position(convert::to_farlands(player_position));  // boundary: Vector3 -> Vec3
+        lod_grid.set_player_position(player_position);
         lod_grid.set_inner_radius_blocks(inner_blocks);
         lod_grid.update(delta);
         environment_controller.set_lod_grid_fog_range(
@@ -270,12 +267,9 @@ void VoxelEngineController::update(double delta, bool is_editor, const godot::Ve
     }
 }
 
-void VoxelEngineController::update_frustum(const std::array<godot::Plane, 6>& planes) {
-    std::array<farlands::Plane, 6> converted{};  // Frustum::update flips the sign
-    for (size_t i = 0; i < 6; ++i)
-        converted[i] = convert::to_farlands(planes[i]);
+void VoxelEngineController::update_frustum(const std::array<farlands::Plane, 6>& planes) {
     Frustum f;
-    f.update(converted); world_updater.set_frustum(f);
+    f.update(planes); world_updater.set_frustum(f);  // Frustum::update flips the sign
 }
 
 void VoxelEngineController::set_world_bend(bool enabled, double amount, double radius, double rise) {
@@ -287,10 +281,8 @@ void VoxelEngineController::set_world_horizon(bool enabled, double radius) {
     mesh_manager.set_world_horizon(enabled, static_cast<float>(radius));
 }
 
-void VoxelEngineController::update_world_cull(const godot::Vector3& camera_position) {
-    // The cull arithmetic is core-typed, so the engine vector is converted here at
-    // the boundary and the mesh layer never sees it.
-    mesh_manager.update_world_cull(convert::to_farlands(camera_position));
+void VoxelEngineController::update_world_cull(const farlands::Vec3& camera_position) {
+    mesh_manager.update_world_cull(camera_position);
 }
 
 void VoxelEngineController::update_chunks(bool is_editor) {
@@ -373,11 +365,11 @@ int32_t VoxelEngineController::get_render_distance() const { return render_dista
 void VoxelEngineController::set_editor_render_distance(int32_t rd) { editor_render_distance = rd; world_updater.set_editor_render_distance(editor_render_distance); }
 int32_t VoxelEngineController::get_editor_render_distance() const { return editor_render_distance; }
 
-void VoxelEngineController::set_player_position(const godot::Vector3& pos) {
+void VoxelEngineController::set_player_position(const farlands::Vec3& pos) {
     player_position = pos;
-    world_updater.set_player_position(convert::to_farlands(pos));
+    world_updater.set_player_position(pos);
 }
-godot::Vector3 VoxelEngineController::get_player_position() const { return player_position; }
+farlands::Vec3 VoxelEngineController::get_player_position() const { return player_position; }
 
 void VoxelEngineController::set_sea_level(float level) { sea_level = level; world_updater.set_sea_level(sea_level); }
 float VoxelEngineController::get_sea_level() const { return sea_level; }
@@ -456,9 +448,9 @@ bool VoxelEngineController::get_player_light_enabled() const { return environmen
 void VoxelEngineController::set_player_light_level(int32_t level) { environment_controller.set_player_light_level(level); }
 int32_t VoxelEngineController::get_player_light_level() const { return environment_controller.get_player_light_level(); }
 
-void VoxelEngineController::set_player_light_color(const godot::Color& color) { environment_controller.set_player_light_color(convert::to_farlands(color)); }
-godot::Color VoxelEngineController::get_player_light_color() const {
-    return convert::to_godot(environment_controller.get_player_light_color());
+void VoxelEngineController::set_player_light_color(const farlands::Color& color) { environment_controller.set_player_light_color(color); }
+farlands::Color VoxelEngineController::get_player_light_color() const {
+    return environment_controller.get_player_light_color();
 }
 
 void VoxelEngineController::set_day_time(double t) { environment_controller.set_day_time(t); }
@@ -466,7 +458,7 @@ double  VoxelEngineController::get_day_time() const { return environment_control
 
 void VoxelEngineController::set_time(double t) { set_day_time(t); }
 double VoxelEngineController::get_time() const { return get_day_time(); }
-godot::Vector3 VoxelEngineController::get_sun_direction() const { return convert::to_godot(environment_controller.get_sun_direction()); }
+farlands::Vec3 VoxelEngineController::get_sun_direction() const { return environment_controller.get_sun_direction(); }
 
 void VoxelEngineController::set_day_night_cycle_enabled(bool enabled) { environment_controller.set_day_night_cycle_enabled(enabled); }
 bool VoxelEngineController::get_day_night_cycle_enabled() const { return environment_controller.get_day_night_cycle_enabled(); }
@@ -481,9 +473,24 @@ double VoxelEngineController::get_day_sky_intensity() const { return environment
 void VoxelEngineController::set_night_sky_intensity(double intensity) { environment_controller.set_night_sky_intensity(intensity); }
 double VoxelEngineController::get_night_sky_intensity() const { return environment_controller.get_night_sky_intensity(); }
 
-void VoxelEngineController::set_day_sky_color(const godot::Color& color) { environment_controller.set_day_sky_color(convert::to_farlands(color)); }
-godot::Color VoxelEngineController::get_day_sky_color() const {
-    return convert::to_godot(environment_controller.get_day_sky_color());
+// The eye-only far-hole pass. The mesh layer still takes its camera as a struct, so the
+// identity projection is built here -- the same camera the old `Vector3` overload built,
+// whose view translation was undone and whose screen pass was off (a zero viewport).
+VisibleFarHoles VoxelEngineController::visible_far_holes(const farlands::Vec3& eye) const {
+    FarHoleCamera camera;
+    camera.eye = eye;
+    camera.view_origin = farlands::Vec3{-eye.x, -eye.y, -eye.z};
+    camera.projection.columns[0] = farlands::Vec4{1.0f, 0.0f, 0.0f, 0.0f};
+    camera.projection.columns[1] = farlands::Vec4{0.0f, 1.0f, 0.0f, 0.0f};
+    camera.projection.columns[2] = farlands::Vec4{0.0f, 0.0f, 1.0f, 0.0f};
+    camera.projection.columns[3] = farlands::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
+    camera.projection_inverse = camera.projection;
+    return mesh_manager.visible_far_holes(camera);
+}
+
+void VoxelEngineController::set_day_sky_color(const farlands::Color& color) { environment_controller.set_day_sky_color(color); }
+farlands::Color VoxelEngineController::get_day_sky_color() const {
+    return environment_controller.get_day_sky_color();
 }
 
 

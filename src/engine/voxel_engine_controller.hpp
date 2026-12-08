@@ -5,17 +5,15 @@
 #include <string>
 #include <unordered_map>
 
-#include <godot_cpp/variant/vector3.hpp>
-#include <godot_cpp/variant/plane.hpp>
-#include <godot_cpp/variant/color.hpp>
-#include <godot_cpp/variant/aabb.hpp>
-#include <godot_cpp/variant/dictionary.hpp>
-#include <godot_cpp/variant/variant.hpp>
-#include <godot_cpp/variant/packed_byte_array.hpp>
-#include <godot_cpp/variant/string.hpp>
+#include <array>
+#include <optional>
+
+#include "core/base_types.hpp"
+#include "engine/engine_report_types.hpp"
+#include "engine/render_stats_source.hpp"
+#include "lod/lod_debug_types.hpp"
 
 #include "core/chunk_types.hpp"
-#include "godot_bindings/convert.hpp"
 #include "core/inventory.hpp"
 #include "fluids/fluid_state_table.hpp"
 #include "core/crafting.hpp"
@@ -34,8 +32,10 @@
 #include "schematic/mc_palette.hpp"
 
 namespace godot {
-class Node;
-class Viewport;
+// The one engine type left here: the mesh layer's screen query takes a camera.
+class Projection;
+class Transform3D;
+class Vector2;
 }
 
 namespace VoxelEngine {
@@ -56,11 +56,13 @@ public:
     // RenderingServer is alive; called at scene exit and before a world reset.
     void shutdown_mesh_uploads() { mesh_manager.shutdown_region_uploads(); }
     void reset_runtime_state(bool restart_thread_pool);
-    void set_owner(godot::Node* node);
+    // The engine's half of the frame report. The binding implements this over the
+    // viewport, which is why the controller holds no engine pointer of its own.
+    void set_render_stats_source(RenderStatsSource* source);
     void set_far_presenter(std::unique_ptr<lod::Presenter> presenter);
 
-    void update(double delta, bool is_editor, const godot::Vector3& player_position);
-    void update_frustum(const std::array<godot::Plane, 6>& planes);
+    void update(double delta, bool is_editor, const farlands::Vec3& player_position);
+    void update_frustum(const std::array<farlands::Plane, 6>& planes);
     void update_chunks(bool is_editor);
 
     // The Shaders menu's two geometry effects move the world's vertices in a
@@ -71,7 +73,7 @@ public:
     // (see MeshManager::update_world_cull).
     void set_world_bend(bool enabled, double amount, double radius, double rise);
     void set_world_horizon(bool enabled, double radius);
-    void update_world_cull(const godot::Vector3& camera_position);
+    void update_world_cull(const farlands::Vec3& camera_position);
 
     // Whether anything is still waiting to be generated or meshed. A probe that
     // wants to measure what the renderer draws has to wait for the world to stop
@@ -96,9 +98,7 @@ public:
     [[nodiscard]] PendingFarGeometry pending_far_geometry() const {
         return mesh_manager.pending_far_geometry();
     }
-    [[nodiscard]] VisibleFarHoles visible_far_holes(const godot::Vector3& eye) const {
-        return mesh_manager.visible_far_holes(eye);
-    }
+    [[nodiscard]] VisibleFarHoles visible_far_holes(const farlands::Vec3& eye) const;
     [[nodiscard]] VisibleFarHoles visible_far_holes_screen(
         const godot::Transform3D& camera, const godot::Projection& projection,
         const godot::Vector2& viewport) const {
@@ -113,8 +113,8 @@ public:
     [[nodiscard]] int64_t mesh_queue_rejects() const { return mesh_manager.queue_rejects(); }
     // SPIKE counters (env FARLANDS_REGION_SPIKE): see MeshManager's region
     // snapshot hook. Empty unless the spike ran.
-    [[nodiscard]] godot::Dictionary region_spike_stats() const {
-        return mesh_manager.get_region_spike_stats();
+    [[nodiscard]] RegionSpikeStats region_spike_stats() const {
+        return mesh_manager.region_spike_stats();
     }
 
     void set_block_world(int32_t world_x, int32_t world_y, int32_t world_z, int block_id);
@@ -133,14 +133,13 @@ public:
     // caches. The returned Dictionary always has "ok", and on failure "error";
     // on success the counters described in AGENTS.md (cells, replaced,
     // substituted, skipped, unknown, chunks, undo_cells, ...).
-    godot::Dictionary paste_schematic_bytes(const godot::PackedByteArray& bytes,
-                                            int32_t origin_x, int32_t origin_y, int32_t origin_z,
-                                            const godot::Dictionary& options);
+    PasteReport paste_schematic_bytes(ByteView bytes, int32_t origin_x,
+                                      int32_t origin_y, int32_t origin_z,
+                                      const PasteOptions& options);
     // Decodes and plans without writing anything: what the file is, and what it
     // would become. This is what a preview needs before it has an anchor, and
     // what tells a caller the file's size without a throwaway paste.
-    godot::Dictionary inspect_schematic(const godot::PackedByteArray& bytes,
-                                        const godot::Dictionary& options);
+    SchematicInfo inspect_schematic(ByteView bytes, const PasteOptions& options);
     // The same plan, anchored, plus the cells a preview has to draw: a flat
     // PackedByteArray of four int32 per cell (x, y, z, block id), stride-sampled
     // down to `preview_cells` so a 900k-cell build is still one buffer a frame
@@ -148,13 +147,13 @@ public:
     // preview can say "showing 20,000 of 937,143 cells" without lying. Cell
     // sampling is even (every Nth cell in the file's own order), which is what
     // keeps the sampled shape readable as a ghost of the real one.
-    godot::Dictionary preview_schematic(const godot::PackedByteArray& bytes, int32_t origin_x,
-                                        int32_t origin_y, int32_t origin_z,
-                                        const godot::Dictionary& options);
+    SchematicPreview preview_schematic(ByteView bytes, int32_t origin_x,
+                                       int32_t origin_y, int32_t origin_z,
+                                       const PasteOptions& options);
     // Puts the last paste back through the same writer. Answers "ok" false when
     // there is nothing to undo. A paste still waiting on chunks is abandoned
     // first, and whatever did land is reverted with it.
-    godot::Dictionary undo_paste();
+    PasteUndoReport undo_paste();
     // Cells the next undo would restore, 0 when there is no paste to undo.
     int64_t paste_undo_cells() const;
 
@@ -165,29 +164,29 @@ public:
     // is the live state (for a progress line), and `take_paste_completion` hands
     // over the one-shot report of the last job that finished — consumed, so a
     // caller polling every frame announces it once.
-    godot::Dictionary get_pending_paste();
-    godot::Dictionary take_paste_completion();
+    PendingPasteReport get_pending_paste();
+    PasteCompletionReport take_paste_completion();
     void tick_pending_paste(double delta);
 
-    bool is_aabb_solid(const godot::AABB& aabb);
-    CollisionResolver::CollisionResult resolve_voxel_collision(const godot::Vector3& position,
-                                                               const godot::Vector3& motion,
-                                                               const godot::Vector3& size);
+    bool is_aabb_solid(const farlands::Aabb& aabb);
+    CollisionResolver::CollisionResult resolve_voxel_collision(const farlands::Vec3& position,
+                                                               const farlands::Vec3& motion,
+                                                               const farlands::Vec3& size);
 
     void unload_chunk(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z);
     void clear_editor_chunks();
 
     void generate_chunk(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z);
 
-    godot::String get_performance_report();
+    farlands::String get_performance_report();
     // Worker-side light-pass profile; "disabled" unless FARLANDS_LIGHT_PROFILE=1.
-    godot::String get_light_profile_report();
+    farlands::String get_light_profile_report();
     // Per-chunk generation pipeline latency; "disabled" unless FARLANDS_GEN_PROFILE=1.
-    godot::String get_generation_path_report();
+    farlands::String get_generation_path_report();
     // Main-thread install breakdown; "disabled" unless FARLANDS_INSTALL_PROFILE=1.
-    godot::String get_install_profile_report();
+    farlands::String get_install_profile_report();
     // The slowest frame in the FPS label's current sample, as a phase dump.
-    godot::String get_slow_frame_report(int32_t frames, double slow_frame_ms);
+    farlands::String get_slow_frame_report(int32_t frames, double slow_frame_ms);
     // Starts a per-frame capture at the beginning of the main-thread callback;
     // the returned guard records the complete frame when it leaves scope.
     FrameCaptureGuard begin_frame_capture(double delta);
@@ -205,8 +204,8 @@ public:
     int32_t get_render_distance() const;
     void set_editor_render_distance(int32_t rd);
     int32_t get_editor_render_distance() const;
-    void set_player_position(const godot::Vector3& pos);
-    godot::Vector3 get_player_position() const;
+    void set_player_position(const farlands::Vec3& pos);
+    farlands::Vec3 get_player_position() const;
     void set_sea_level(float level);
     float get_sea_level() const;
     void set_biome_size(float size);
@@ -251,24 +250,24 @@ public:
     // 0 for the level ladder's own reach.
     void set_lod_grid_outer_rings(int32_t rings);
     int32_t get_lod_grid_outer_rings() const;
-    godot::Dictionary get_lod_grid_stats() const;
+    LodGridStatsReport get_lod_grid_stats() const;
     // Probe readouts for the far field's own data (lod/lod_grid_debug.cpp): the
     // sampler's answer for one column, and the height every water vertex in the
     // built tiles sits at. Neither is a frame question; see lod_grid.hpp.
-    godot::Dictionary debug_lod_grid_column(int32_t x, int32_t z) const;
-    godot::Dictionary debug_lod_grid_water() const;
+    lod::ColumnDebug debug_lod_grid_column(int32_t x, int32_t z) const;
+    lod::WaterHeightsDebug debug_lod_grid_water() const;
 
     void set_player_light_enabled(bool enabled);
     bool get_player_light_enabled() const;
     void set_player_light_level(int32_t level);
     int32_t get_player_light_level() const;
-    void set_player_light_color(const godot::Color& color);
-    godot::Color get_player_light_color() const;
+    void set_player_light_color(const farlands::Color& color);
+    farlands::Color get_player_light_color() const;
     void set_day_time(double t);
     double get_day_time() const;
     void set_time(double t);
     double get_time() const;
-    godot::Vector3 get_sun_direction() const;
+    farlands::Vec3 get_sun_direction() const;
     void set_day_night_cycle_enabled(bool enabled);
     bool get_day_night_cycle_enabled() const;
     void toggle_day_night_cycle();
@@ -278,28 +277,28 @@ public:
     double get_day_sky_intensity() const;
     void set_night_sky_intensity(double intensity);
     double get_night_sky_intensity() const;
-    void set_day_sky_color(const godot::Color& color);
-    godot::Color get_day_sky_color() const;
-    void set_night_sky_color(const godot::Color& color);
-    godot::Color get_night_sky_color() const;
-    void set_day_zenith_color(const godot::Color& color);
-    godot::Color get_day_zenith_color() const;
-    void set_night_zenith_color(const godot::Color& color);
-    godot::Color get_night_zenith_color() const;
-    void set_day_horizon_color(const godot::Color& color);
-    godot::Color get_day_horizon_color() const;
-    void set_night_horizon_color(const godot::Color& color);
-    godot::Color get_night_horizon_color() const;
+    void set_day_sky_color(const farlands::Color& color);
+    farlands::Color get_day_sky_color() const;
+    void set_night_sky_color(const farlands::Color& color);
+    farlands::Color get_night_sky_color() const;
+    void set_day_zenith_color(const farlands::Color& color);
+    farlands::Color get_day_zenith_color() const;
+    void set_night_zenith_color(const farlands::Color& color);
+    farlands::Color get_night_zenith_color() const;
+    void set_day_horizon_color(const farlands::Color& color);
+    farlands::Color get_day_horizon_color() const;
+    void set_night_horizon_color(const farlands::Color& color);
+    farlands::Color get_night_horizon_color() const;
     void set_contrast(double contrast);
     double get_contrast() const;
     void set_saturation(double saturation);
     double get_saturation() const;
-    void set_ao_color(const godot::Color& color);
-    godot::Color get_ao_color() const;
+    void set_ao_color(const farlands::Color& color);
+    farlands::Color get_ao_color() const;
     void set_ao_strength(double strength);
     double get_ao_strength() const;
-    void set_darkness_color(const godot::Color& color);
-    godot::Color get_darkness_color() const;
+    void set_darkness_color(const farlands::Color& color);
+    farlands::Color get_darkness_color() const;
 
     void set_fog_density(double density);
     double get_fog_density() const;
@@ -340,8 +339,11 @@ public:
     std::unique_ptr<ChunkGenerator> make_search_generator();
     // The nearest column of the named biome (ocean/hills) within max_radius_blocks
     // of (center_x, center_z) as {found, x, y, z}, y its macro surface height.
-    godot::Dictionary find_biome(const godot::String& biome_name, int32_t center_x,
-                                 int32_t center_z, int32_t max_radius_blocks);
+    // std::optional rather than a found-flag struct: "there is no such column in
+    // range" is exactly what an empty optional says, and the three numbers are a
+    // Vec3i already.
+    std::optional<farlands::Vec3i> find_biome(farlands::StringView biome_name, int32_t center_x,
+                                              int32_t center_z, int32_t max_radius_blocks);
 
     // Loaded once at startup from res://data/recipes.json.
     const RecipeBook& get_recipe_book() const { return recipe_book; }
@@ -417,7 +419,7 @@ private:
     int32_t last_player_block_x = INT32_MIN;
     int32_t last_player_block_y = INT32_MIN;
     int32_t last_player_block_z = INT32_MIN;
-    godot::Vector3 player_position;
+    farlands::Vec3 player_position;
 
     int32_t seed = 12345;
     int32_t render_distance = 8;
@@ -461,8 +463,7 @@ bool smooth_lighting = false;
     // `out_file` is borrowed rather than copied: the decoded build is held by the
     // cache below, and copying a half-million-cell file per preview would put back
     // the cost the cache exists to remove.
-    bool decode_and_plan(const godot::PackedByteArray& bytes,
-                         const godot::Dictionary& options,
+    bool decode_and_plan(ByteView bytes, const PasteOptions& options,
                          int32_t origin_x, int32_t origin_y, int32_t origin_z,
                          schematic::PasteOptions& out_options,
                          const schematic::SchematicData*& out_file,
@@ -482,16 +483,13 @@ bool smooth_lighting = false;
     bool have_decoded_build_ = false;
     // The counters both entry points report, from the plan and (when there was a
     // write) what the world actually took.
-    static godot::Dictionary plan_counters(const schematic::PastePlan& plan);
+    static PlanCounters plan_counters(const schematic::PastePlan& plan);
 
     // Per-frame phase history behind the FPS counter's slow-sample dump.
     FrameCapture frame_capture;
-    // The viewport the dump reads measured render times from; bind it from the
-    // owner node, and sample the last completed frame at the start of update().
-    godot::Viewport* render_viewport_ = nullptr;
-    void bind_render_viewport(godot::Node* node);
-    FrameRenderStats sample_render_stats();
-    FrameEngineStats sample_engine_stats();
+    // The engine's frame numbers, sampled through the binding's implementation; null
+    // until the owner attaches, and the report is zeroed while it is.
+    RenderStatsSource* render_stats_source_ = nullptr;
     static PerformanceTimer perf_timer;
 };
 

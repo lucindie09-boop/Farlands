@@ -13,7 +13,6 @@
 #include "lod/lod_debug_types.hpp"
 
 namespace VoxelEngine {
-using namespace godot;
 
 void VoxelEngineController::set_lod_grid_enabled(bool enabled) {
     // The far mode owns the ring beyond the loaded world and nothing inside it -- the
@@ -52,46 +51,46 @@ int32_t VoxelEngineController::get_lod_grid_outer_rings() const {
     return lod_grid.get_outer_rings();
 }
 
-godot::Dictionary VoxelEngineController::get_lod_grid_stats() const {
+LodGridStatsReport VoxelEngineController::get_lod_grid_stats() const {
     // Gather is what refreshes the live counts, so the caller asking for the
     // numbers is the right moment to count them.
     const LodGrid::Stats stats = const_cast<LodGrid&>(lod_grid).gather_stats();
-    Dictionary out;
-    out["enabled"] = stats.enabled;
-    out["tiles"] = stats.tiles_live;
-    out["built"] = stats.tiles_built;
-    out["dropped"] = stats.tiles_dropped;
-    out["failed"] = stats.tiles_failed;
-    out["uploads"] = stats.uploads;
-    out["quads"] = stats.quads;
+    LodGridStatsReport out;
+    out.enabled = stats.enabled;
+    out.tiles = static_cast<int64_t>(stats.tiles_live);
+    out.built = static_cast<int64_t>(stats.tiles_built);
+    out.dropped = static_cast<int64_t>(stats.tiles_dropped);
+    out.failed = static_cast<int64_t>(stats.tiles_failed);
+    out.uploads = static_cast<int64_t>(stats.uploads);
+    out.quads = static_cast<int64_t>(stats.quads);
     // The sampler's cost model, in the one unit that scales it: a column -- and the
     // asks the shared table answered instead of running the sampler again, which is
     // what says whether sharing is working at all.
-    out["columns_sampled"] = stats.columns_sampled;
-    out["cache_hits"] = stats.cache_hits;
+    out.columns_sampled = static_cast<int64_t>(stats.columns_sampled);
+    out.cache_hits = static_cast<int64_t>(stats.cache_hits);
     // What one frame of merging costs, averaged since the last ask: the far field's
     // only main-thread work, and the reason a fill can cost frames while a settled
     // reach costs none.
-    out["merge_ms"] = stats.merge_ms_per_frame;
-    out["spacing"] = stats.spacing_blocks;
+    out.merge_ms = static_cast<double>(stats.merge_ms_per_frame);
+    out.spacing = static_cast<int32_t>(stats.spacing_blocks);
     // What the outer level samples at, and where the horizon is: the two numbers a
     // caller checks to see that the reach is a DISTANCE (the same at every spacing)
     // rather than a quality the spacing knob scales.
-    out["outer_spacing"] = stats.outer_spacing_blocks;
-    out["outer_radius"] = stats.outer_radius_blocks;
+    out.outer_spacing = static_cast<int32_t>(stats.outer_spacing_blocks);
+    out.outer_radius = static_cast<float>(stats.outer_radius_blocks);
     // The seam with the loaded world, as two numbers a caller can check: tiles
     // that straddle the world's edge (the corners of the tile lattice its disc
     // cannot reach), and the radius those tiles are clipped against in the
     // fragment stage.
-    out["straddling_tiles"] = stats.straddling_tiles;
-    out["clip_radius"] = stats.clip_radius_blocks;
+    out.straddling_tiles = static_cast<int32_t>(stats.straddling_tiles);
+    out.clip_radius = static_cast<float>(stats.clip_radius_blocks);
     // What the far field costs to DRAW: one call per spacing level with geometry,
     // not one per tile. Tiles and vertices are reported beside it because a count
     // of either says nothing about the number that matters in this engine.
-    out["draw_calls"] = stats.draw_calls;
-    out["vertices"] = stats.vertices;
-    out["last_build_ms"] = stats.last_build_ms;
-    out["last_schedule_ms"] = stats.last_schedule_ms;
+    out.draw_calls = static_cast<int64_t>(stats.draw_calls);
+    out.vertices = static_cast<int64_t>(stats.vertices);
+    out.last_build_ms = static_cast<double>(stats.last_build_ms);
+    out.last_schedule_ms = static_cast<double>(stats.last_schedule_ms);
     return out;
 }
 
@@ -101,73 +100,15 @@ godot::Dictionary VoxelEngineController::get_lod_grid_stats() const {
 // -- a light blue over far land is either the water sheet in the wrong place or the
 // land's quads wearing the water's layer, and no picture separates the two.
 //
-// The grid answers in plain structs now (lod/lod_debug_types.hpp) and the dictionaries
-// are built here: the keys are the probe's (probes/probe_lod_grid_water.gd reads every
-// one of them), and the struct's field names are the keys, so the two cannot drift
-// apart without this file failing to compile.
-godot::Dictionary VoxelEngineController::debug_lod_grid_column(int32_t x, int32_t z) const {
-    const lod::ColumnDebug column = lod_grid.debug_column(x, z);
-    Dictionary out;
-    out["x"] = column.x;
-    out["z"] = column.z;
-    out["biome"] = column.biome;
-    out["column_height"] = column.column_height;
-    out["water_level"] = column.water_level;
-    out["flooded"] = column.flooded;
-    out["surface_y"] = column.surface_y;
-    out["sample_height"] = column.sample_height;
-    out["sample_water"] = column.sample_water;
-    out["sample_layer"] = column.sample_layer;
-    // The three numbers that decide the water level above, side by side with the
-    // answer they produced: the configured level, whether the squish is mapping it,
-    // and what those two come to (worldgen/terrain_squish.hpp::sea_level).
-    out["sea_level"] = column.sea_level;
-    out["effective_sea_level"] = column.effective_sea_level;
-    out["squish_enabled"] = column.squish_enabled;
-    out["squish_slice"] = column.squish_slice;
-    out["squish_span"] = column.squish_span;
-    return out;
+// The grid answers in plain structs (lod/lod_debug_types.hpp) and so does this: the
+// struct's field names are the probe's keys, so the binding that builds the
+// Dictionaries cannot drop one without failing to compile.
+lod::ColumnDebug VoxelEngineController::debug_lod_grid_column(int32_t x, int32_t z) const {
+    return lod_grid.debug_column(x, z);
 }
 
-godot::Dictionary VoxelEngineController::debug_lod_grid_water() const {
-    const lod::WaterHeightsDebug water = lod_grid.debug_water_heights();
-    Dictionary out;
-    out["tiles_with_geometry"] = water.tiles_with_geometry;
-    out["tiles_with_water"] = water.tiles_with_water;
-    out["water_vertices"] = water.water_vertices;
-    out["terrain_vertices"] = water.terrain_vertices;
-    out["water_min_y"] = water.water_min_y;
-    out["water_max_y"] = water.water_max_y;
-    out["terrain_min_y"] = water.terrain_min_y;
-    out["terrain_max_y"] = water.terrain_max_y;
-    // A sheet at one level is one bar, and a sheet that has taken the terrain's own
-    // heights is a spread as wide as the terrain.
-    Dictionary bars;
-    for (const auto& [y, count] : water.histogram) {
-        bars[y] = count;
-    }
-    out["histogram"] = bars;
-    Dictionary per_level;
-    for (const auto& [level, figure] : water.levels) {
-        Dictionary entry;
-        entry["water_quads"] = figure.water_quads;
-        entry["min_y"] = figure.min_y;
-        entry["max_y"] = figure.max_y;
-        per_level[level] = entry;
-    }
-    out["levels"] = per_level;
-    // The world's own side of the comparison: the sea level the sampler answers with,
-    // the eye the frame would be read from, and the two layers the mode resolved for
-    // terrain (underwater) and for the liquid sheet.
-    out["sea_level"] = water.sea_level;
-    out["effective_sea_level"] = water.effective_sea_level;
-    out["squish_enabled"] = water.squish_enabled;
-    out["underwater_layer"] = water.underwater_layer;
-    out["water_layer"] = water.water_layer;
-    out["player_y"] = water.player_y;
-    out["inner_radius_blocks"] = water.inner_radius_blocks;
-    out["outer_radius_blocks"] = water.outer_radius_blocks;
-    return out;
+lod::WaterHeightsDebug VoxelEngineController::debug_lod_grid_water() const {
+    return lod_grid.debug_water_heights();
 }
 
 } // namespace VoxelEngine

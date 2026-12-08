@@ -71,6 +71,9 @@ public:
     // for. A non-zero count means the driver offered this device something it
     // cannot draw, which is worth printing rather than hiding.
     uint32_t skipped_surfaces() const { return skipped_surfaces_; }
+    // Draws recorded in the frame that was last flushed: one per surface, so the
+    // driver can print the number the GPU was actually asked for.
+    uint32_t drawn_surfaces() const { return drawn_surfaces_; }
 
 private:
     // One surface's GPU bytes: the streams and the indices packed into ONE

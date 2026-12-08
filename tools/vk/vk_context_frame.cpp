@@ -37,6 +37,10 @@ bool Context::begin_frame(FrameTarget& out) {
         log_failure("vkWaitForFences");
         return false;
     }
+    // The previous frame's timestamps are only readable once its fence has
+    // signalled, which is exactly here. One frame in flight means one pending
+    // pair, so this never races with the pair the frame below is about to write.
+    read_gpu_time();
     // Before the acquire, never after: a signalled image_available_ that nothing
     // waits on would have to be reused, and a rebuild must not abandon one.
     if (rebuild_wanted_) {
@@ -75,6 +79,12 @@ bool Context::begin_frame(FrameTarget& out) {
         log_failure("vkBeginCommandBuffer");
         return false;
     }
+    // Slot 0: the moment the GPU reaches this frame. Slot 1 is written at the end,
+    // so the difference is the frame's GPU time and not the CPU's recording time.
+    if (query_pool_ != VK_NULL_HANDLE) {
+        vkCmdResetQueryPool(command_buffer_, query_pool_, 0, 2);
+        vkCmdWriteTimestamp(command_buffer_, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, query_pool_, 0);
+    }
 
     VkClearValue clears[2] = {clear_color(), VkClearValue{}};
     clears[1].depthStencil = {1.0f, 0};  // far plane, so nothing is occluded by nothing
@@ -102,6 +112,7 @@ bool Context::begin_frame(FrameTarget& out) {
     out.image_index = current_image_;
     out.extent = extent_;
     out.delta_ms = last_frame_ms_;
+    out.gpu_ms = last_frame_gpu_ms_;
     return true;
 }
 
@@ -110,6 +121,10 @@ bool Context::end_frame() {
         return false;
     }
     vkCmdEndRenderPass(command_buffer_);
+    if (query_pool_ != VK_NULL_HANDLE) {
+        vkCmdWriteTimestamp(command_buffer_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, query_pool_, 1);
+        gpu_time_pending_ = true;
+    }
     if (vkEndCommandBuffer(command_buffer_) != VK_SUCCESS) {
         log_failure("vkEndCommandBuffer");
         return false;
@@ -149,6 +164,22 @@ bool Context::end_frame() {
     last_frame_ms_ = std::chrono::duration<double, std::milli>(now - last_frame_time_).count();
     last_frame_time_ = now;
     return true;
+}
+
+// Reads the pair written by the frame whose fence just signalled. WAIT_BIT is not
+// needed and would stall on a driver that retired the fence slightly ahead of the
+// writes; a failed read leaves the last value alone and is not fatal.
+void Context::read_gpu_time() {
+    if (query_pool_ == VK_NULL_HANDLE || !gpu_time_pending_) {
+        return;
+    }
+    uint64_t stamps[2] = {0, 0};
+    const VkResult result = vkGetQueryPoolResults(device_, query_pool_, 0, 2, sizeof(stamps), stamps,
+                                                  sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
+    if (result == VK_SUCCESS && stamps[1] > stamps[0]) {
+        last_frame_gpu_ms_ = static_cast<double>(stamps[1] - stamps[0]) * timestamp_period_ms_;
+    }
+    gpu_time_pending_ = false;
 }
 
 } // namespace vk1

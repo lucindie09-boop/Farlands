@@ -550,3 +550,23 @@ else:
         Glob("tools/vk/*.cpp") + vk_glfw_sources + shared_objects + [chunk_data_object])
     vk_env.Depends(vk_prog, vk_shaders)
     Alias("v1", vk_prog)
+
+    # A release build, because a frame time from an unoptimised binary is not a
+    # number to write down. Everything V1 links is recompiled at /O2 into its own
+    # object directory: reusing the debug objects would leave the engine-side
+    # generation and meshing unoptimised, and both the build time and part of the
+    # frame time are made of exactly that code.
+    vk_rel = vk_env.Clone()
+    vk_rel.Append(CCFLAGS=["/O2", "/DNDEBUG"], LINKFLAGS=["/OPT:REF", "/OPT:ICF"])
+
+    def _vk_rel_object(source):
+        base = os.path.splitext(os.path.basename(str(source)))[0]
+        return vk_rel.Object("build/v1rel/" + base + ".obj", source)
+
+    vk_rel_sources = (list(Glob("tools/vk/*.cpp")) + list(shared_sources)
+                      + [File("src/core/chunk_data.cpp")]
+                      + [File(name) for name in vk_glfw_sources])
+    vk_rel_prog = vk_rel.Program("bin/vulkan_v1_release",
+                                 [_vk_rel_object(source) for source in vk_rel_sources])
+    vk_rel.Depends(vk_rel_prog, vk_shaders)
+    Alias("v1release", vk_rel_prog)

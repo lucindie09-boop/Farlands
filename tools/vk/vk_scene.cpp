@@ -16,6 +16,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 namespace vk1 {
 namespace detail {
@@ -159,6 +161,75 @@ void update_camera(GLFWwindow* window, Camera& camera, double dt) {
 
 namespace {
 
+// What the command line can ask for. Defaults are the shipped behaviour: vsync on
+// (a swapchain a user never sees tear), the driver's own region, no frame limit.
+struct Options {
+    const char* shader_dir = "bin/vk";
+    int32_t columns = 0;  // 0 = the driver's default
+    int32_t frames = 0;   // 0 = until the window closes
+    bool vsync = true;
+};
+
+// The flags are the measurement harness, so they are parsed here rather than in
+// main: `main` owns the window and nothing else.
+Options parse_options(int argc, char** argv) {
+    Options options;
+    for (int i = 1; i < argc; ++i) {
+        const char* arg = argv[i];
+        if (std::strcmp(arg, "--novsync") == 0) {
+            options.vsync = false;
+        } else if (std::strcmp(arg, "--chunks") == 0 && i + 1 < argc) {
+            options.columns = std::atoi(argv[++i]);
+        } else if (std::strcmp(arg, "--frames") == 0 && i + 1 < argc) {
+            options.frames = std::atoi(argv[++i]);
+        } else if (arg[0] != '-') {
+            options.shader_dir = arg;
+        }
+    }
+    return options;
+}
+
+const char* present_mode_name(VkPresentModeKHR mode) {
+    switch (mode) {
+        case VK_PRESENT_MODE_IMMEDIATE_KHR: return "immediate";
+        case VK_PRESENT_MODE_MAILBOX_KHR: return "mailbox";
+        case VK_PRESENT_MODE_FIFO_RELAXED_KHR: return "fifo-relaxed";
+        default: return "fifo";
+    }
+}
+
+// One run's frame times. Wall time is what the loop saw; GPU time is the frame's
+// own timestamps, so the two together say whether a frame is waiting on the GPU or
+// on the display.
+struct FrameStats {
+    uint32_t frames = 0;
+    double wall_ms = 0.0;
+    double worst_ms = 0.0;
+    double gpu_ms = 0.0;
+    double gpu_worst_ms = 0.0;
+    uint32_t draws = 0;
+
+    void add(double frame_ms, double frame_gpu_ms, uint32_t frame_draws) {
+        ++frames;
+        wall_ms += frame_ms;
+        worst_ms = std::max(worst_ms, frame_ms);
+        gpu_ms += frame_gpu_ms;
+        gpu_worst_ms = std::max(gpu_worst_ms, frame_gpu_ms);
+        draws = frame_draws;
+    }
+
+    double average() const { return frames > 0 ? wall_ms / static_cast<double>(frames) : 0.0; }
+    double gpu_average() const { return frames > 0 ? gpu_ms / static_cast<double>(frames) : 0.0; }
+};
+
+void print_stats(const char* label, const FrameStats& stats, const detail::SceneBounds& bounds) {
+    std::printf("[v1] %s %u frames: %.2f ms avg, %.2f ms worst, gpu %.2f ms avg, gpu %.2f ms "
+                "worst; %d columns, %d chunks, %d surfaces, %u draw calls\n",
+                label, stats.frames, stats.average(), stats.worst_ms, stats.gpu_average(),
+                stats.gpu_worst_ms, bounds.columns, bounds.chunks, bounds.surfaces, stats.draws);
+    std::fflush(stdout);
+}
+
 // The window's user pointer is the context, so the resize callback can reach it
 // without a global.
 void on_framebuffer_resized(GLFWwindow* window, int width, int height) {
@@ -171,13 +242,19 @@ void on_framebuffer_resized(GLFWwindow* window, int width, int height) {
 } // namespace
 
 int run(GLFWwindow* window, int argc, char** argv) {
-    const char* shader_dir = argc > 1 ? argv[1] : "bin/vk";
+    const Options options = parse_options(argc, argv);
+    const char* shader_dir = options.shader_dir;
 
     int width = 0;
     int height = 0;
     glfwGetFramebufferSize(window, &width, &height);
 
     Context context;
+    // Before create(): the swapchain is built inside it, so the mode has to be
+    // chosen by then.
+    if (!options.vsync) {
+        context.prefer_present_mode(VK_PRESENT_MODE_MAILBOX_KHR);
+    }
     if (!context.create(window, static_cast<uint32_t>(width), static_cast<uint32_t>(height))) {
         std::fprintf(stderr, "vulkan_v1: no usable Vulkan device or swapchain\n");
         context.destroy();
@@ -185,6 +262,12 @@ int run(GLFWwindow* window, int argc, char** argv) {
     }
     glfwSetWindowUserPointer(window, &context);
     glfwSetFramebufferSizeCallback(window, on_framebuffer_resized);
+    // Which mode was actually created, not which one was asked for: a surface that
+    // does not offer mailbox silently stays on fifo, and a frame time reported
+    // without that line would be blamed on the wrong thing.
+    std::printf("[v1] present %s, gpu timestamps %s\n", present_mode_name(context.present_mode()),
+                context.has_gpu_timestamps() ? "on" : "off");
+    std::fflush(stdout);
 
     TextureArray textures;
     if (!textures.create(context)) {
@@ -206,7 +289,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // The device is scoped: it holds pipelines and buffers owned by the
         // objects above it, so it has to die before them, not at the end of run().
         VulkanRenderDevice device(context, pipeline, textures);
-        const detail::SceneBounds bounds = detail::build_chunks(device);
+        const detail::SceneBounds bounds = detail::build_chunks(device, options.columns);
 
         detail::Camera camera;
         camera.x = bounds.centre_x;
@@ -218,8 +301,13 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // The camera's timestep comes from the wall clock, not from the device's
         // frame timer: on the first frame there is no previous one to measure.
         double last_time = glfwGetTime();
-        double printed_ms = 0.0;
-        int printed_frames = 0;
+        FrameStats second;
+        FrameStats total;
+        // The context's frame timer is reset before the region is built, so the
+        // first frame's delta is the BUILD time, not a frame. Skipping two frames
+        // (that one and the pipeline's first use) keeps a 5.8 s upload out of the
+        // average and out of the worst case.
+        int32_t warmup_frames = 2;
         while (!glfwWindowShouldClose(window)) {
             glfwPollEvents();
             if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
@@ -256,22 +344,25 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 continue;
             }
 
-            printed_ms += frame.delta_ms;
-            ++printed_frames;
-            if (printed_ms >= 1000.0) {
-                const double per_frame = printed_ms / static_cast<double>(printed_frames);
-                std::printf("[v1] %d frames in %.0f ms: %.2f ms/frame (%.0f fps), %d chunks, "
-                            "%d surfaces\n",
-                            printed_frames, printed_ms, per_frame,
-                            per_frame > 0.0 ? 1000.0 / per_frame : 0.0, bounds.chunks,
-                            bounds.surfaces);
-                std::fflush(stdout);
-                printed_ms = 0.0;
-                printed_frames = 0;
+            // The first frame has no previous frame to measure, and the first few
+            // after it are still paying for pipeline and shader warm-up.
+            if (warmup_frames > 0) {
+                --warmup_frames;
+            } else if (frame.delta_ms > 0.0) {
+                second.add(frame.delta_ms, frame.gpu_ms, device.drawn_surfaces());
+                total.add(frame.delta_ms, frame.gpu_ms, device.drawn_surfaces());
+            }
+            if (second.wall_ms >= 1000.0) {
+                print_stats("1s:", second, bounds);
+                second = FrameStats{};
+            }
+            if (options.frames > 0 && static_cast<int32_t>(total.frames) >= options.frames) {
+                glfwSetWindowShouldClose(window, GLFW_TRUE);
             }
         }
 
         context.wait_idle();
+        print_stats("ran", total, bounds);
     }
 
     pipeline.destroy();

@@ -82,7 +82,7 @@ bool Context::create(GLFWwindow* window, uint32_t width, uint32_t height) {
         return false;
     }
     if (!create_swapchain() || !create_render_pass() || !create_depth_resources()
-        || !create_framebuffers() || !create_frame_objects()) {
+        || !create_framebuffers() || !create_frame_objects() || !create_query_pool()) {
         return false;
     }
     last_frame_time_ = std::chrono::steady_clock::now();
@@ -309,6 +309,34 @@ void Context::wait_idle() {
     }
 }
 
+// Two timestamp slots, one frame's worth. A device without timestamp support is
+// not an error: the driver then reports wall time only, which is still enough to
+// see whether --novsync moved anything.
+bool Context::create_query_pool() {
+    if (device_ == VK_NULL_HANDLE || physical_device_ == VK_NULL_HANDLE) {
+        return true;
+    }
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(physical_device_, &properties);
+    if (properties.limits.timestampComputeAndGraphics == VK_FALSE
+        || properties.limits.timestampPeriod == 0.0f) {
+        std::fprintf(stderr, "vulkan_v1: no GPU timestamps on this device; reporting wall time only\n");
+        return true;
+    }
+    VkQueryPoolCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+    info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    info.queryCount = 2;
+    if (vkCreateQueryPool(device_, &info, nullptr, &query_pool_) != VK_SUCCESS) {
+        query_pool_ = VK_NULL_HANDLE;
+        log_failure("vkCreateQueryPool");
+        return true;  // timing is a report, not a reason to have no window
+    }
+    // timestampPeriod is nanoseconds per tick.
+    timestamp_period_ms_ = static_cast<double>(properties.limits.timestampPeriod) / 1.0e6;
+    return true;
+}
+
 void Context::destroy() {
     if (device_ != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(device_);
@@ -316,6 +344,7 @@ void Context::destroy() {
         if (render_finished_ != VK_NULL_HANDLE) vkDestroySemaphore(device_, render_finished_, nullptr);
         if (image_available_ != VK_NULL_HANDLE) vkDestroySemaphore(device_, image_available_, nullptr);
         if (command_pool_ != VK_NULL_HANDLE) vkDestroyCommandPool(device_, command_pool_, nullptr);
+        if (query_pool_ != VK_NULL_HANDLE) vkDestroyQueryPool(device_, query_pool_, nullptr);
         destroy_swapchain_views();
         if (render_pass_ != VK_NULL_HANDLE) vkDestroyRenderPass(device_, render_pass_, nullptr);
         vkDestroyDevice(device_, nullptr);
@@ -324,6 +353,7 @@ void Context::destroy() {
     render_finished_ = VK_NULL_HANDLE;
     image_available_ = VK_NULL_HANDLE;
     command_pool_ = VK_NULL_HANDLE;
+    query_pool_ = VK_NULL_HANDLE;
     command_buffer_ = VK_NULL_HANDLE;
     render_pass_ = VK_NULL_HANDLE;
     device_ = VK_NULL_HANDLE;

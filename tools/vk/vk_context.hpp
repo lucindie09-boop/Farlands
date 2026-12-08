@@ -28,8 +28,13 @@ struct FrameTarget {
     VkCommandBuffer cmd = VK_NULL_HANDLE;
     uint32_t image_index = 0;
     VkExtent2D extent{0, 0};
-    // Milliseconds the previous frame took, as the timer readout.
+    // Milliseconds the previous frame took, as the timer readout. With vsync on
+    // this is the display's period, not the render cost; run with --novsync to
+    // make it mean the latter.
     double delta_ms = 0.0;
+    // Milliseconds the GPU spent in the previous frame, from timestamp queries.
+    // Zero when the device offers no timestamps.
+    double gpu_ms = 0.0;
 };
 
 class Context {
@@ -48,6 +53,17 @@ public:
     bool begin_frame(FrameTarget& out);
     // Ends the command buffer, submits, presents, and updates `last_frame_ms`.
     bool end_frame();
+
+    // The present mode to ASK for when the swapchain is (re)built. FIFO is the
+    // default because it is the one mode every surface must support; `--novsync`
+    // asks for mailbox (newest frame wins) and falls back to immediate, then fifo.
+    void prefer_present_mode(VkPresentModeKHR mode) { preferred_present_mode_ = mode; }
+    // The mode actually created, which is not the preferred one when the surface
+    // does not offer it.
+    VkPresentModeKHR present_mode() const { return present_mode_; }
+    // Timestamp queries are created when the device supports them; when they are
+    // not, `FrameTarget::gpu_ms` stays zero rather than lying.
+    bool has_gpu_timestamps() const { return query_pool_ != VK_NULL_HANDLE; }
 
     // Recreates the swapchain for a new window size. A no-op when the extent is
     // unchanged, so a driver that calls it every frame is fine.
@@ -72,6 +88,8 @@ private:
     bool create_render_pass();
     bool create_framebuffers();
     bool create_frame_objects();
+    bool create_query_pool();
+    void read_gpu_time();
     void destroy_swapchain_views();
     bool recreate_swapchain();
     uint32_t find_memory_type(uint32_t type_bits, VkMemoryPropertyFlags wanted) const;
@@ -118,6 +136,17 @@ private:
 
     std::chrono::steady_clock::time_point last_frame_time_{};
     double last_frame_ms_ = 0.0;
+
+    // GPU timing: two timestamps per frame (top of pipe, bottom of pipe), read
+    // back after the frame's fence has signalled. One frame in flight makes that
+    // a single pair, not a ring.
+    VkQueryPool query_pool_ = VK_NULL_HANDLE;
+    double timestamp_period_ms_ = 0.0;
+    double last_frame_gpu_ms_ = 0.0;
+    bool gpu_time_pending_ = false;
+
+    VkPresentModeKHR preferred_present_mode_ = VK_PRESENT_MODE_FIFO_KHR;
+    VkPresentModeKHR present_mode_ = VK_PRESENT_MODE_FIFO_KHR;
 };
 
 } // namespace vk1

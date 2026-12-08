@@ -209,19 +209,48 @@ separate: `sources` globs `src/*/*.cpp` and nothing under `tools/` is in it.
 
 | Part | Files | Result |
 |---|---|---|
-| A | `vk_context.cpp`, `vk_context_swapchain.cpp`, `vk_context_frame.cpp` | instance, surface, device, swapchain (FIFO, sRGB preferred, depth `D32_SFLOAT` with a `D32_SFLOAT_S8_UINT` fallback), one frame in flight; the render pass begins in `begin_frame` and a rebuild happens before the acquire |
+| A | `vk_context.cpp`, `vk_context_swapchain.cpp`, `vk_context_frame.cpp` | instance, surface, device, swapchain (FIFO by default, mailbox or immediate behind `--novsync`, sRGB preferred, depth `D32_SFLOAT` with a `D32_SFLOAT_S8_UINT` fallback), one frame in flight with timestamp-query GPU timing; the render pass begins in `begin_frame` and a rebuild happens before the acquire |
 | B | `vk_render_device.cpp`, `vk_render_device_upload.cpp`, `vk_render_device_draw.cpp` | the fifteen `render::RenderDevice` pure virtuals plus `register_material`; chunk-layout surfaces only, any other stream layout refused and counted; one-shot staging upload per surface |
 | C | `vk_pipeline.cpp`, `vk_texture.cpp`, `shaders/chunk.{vert,frag}` | vertex input generated from `kChunkStream*` (four bindings at 12/4/4/4), a 256-layer checker array, and the material channel mapping taken from `mesh_streams.hpp` and `voxel_shader.gdshader` |
 | D | `main.cpp`, `vk_scene.cpp`, `scene_chunks.cpp` | GLFW window (`GLFW_NO_API`), fly camera with a hand-written column-major perspective (Y flipped for Vulkan's clip space), 4x4 chunk columns x 5 sections generated, lit, meshed and uploaded once |
 
-Measured here (template debug build, 1280x720): **80 chunks built and uploaded in 365 ms, then 80 surfaces
-drawn per frame at 6.06 ms/frame (165 fps)**, steady over five seconds, with `VK_LAYER_KHRONOS_validation`
-loaded and silent.
+Measured at 1280x720 on the RTX 5060 Ti, with `VK_LAYER_KHRONOS_validation` loaded and silent. The wall
+time is the loop's clock; the GPU time is the frame's own timestamp pair. `--novsync` asks for mailbox,
+`--chunks N` sets the region, `--frames N` stops after N frames, and `scons v1release` builds the same
+program at `/O2`.
 
-Not verified: **the picture.** No screenshot was taken, so the winding (`VK_FRONT_FACE_CLOCKWISE`, chosen
-from the mesher's corner order, and the first thing to flip if faces vanish), the face-shade table, the
-texture layer choice and the sky colour are unlooked-at. Culling and streaming are absent by design, and
-the camera is a matrix rather than the engine's `Camera3D`.
+| Build | Columns | Chunks / surfaces / draws | Wall avg | Wall worst | GPU avg | GPU worst | Build + upload |
+|---|---|---|---|---|---|---|---|
+| debug, vsync (fifo) | 4 | 80 / 80 / 80 | 6.05 ms | 15.81 ms | 0.27 ms | 0.61 ms | 386 ms |
+| debug, `--novsync` (mailbox) | 4 | 80 / 80 / 80 | 0.30 ms | 0.64 ms | 0.16 ms | 0.48 ms | 387 ms |
+| release, `--novsync` | 4 | 80 / 80 / 80 | 0.32 ms | 0.94 ms | 0.17 ms | 0.64 ms | 388 ms |
+| debug, `--novsync` | 16 | 1280 / 1280 / 1280 | 2.80 ms | 5.13 ms | 2.48 ms | 4.41 ms | 6.25 s |
+| release, `--novsync` | 16 | 1280 / 1280 / 1280 | 2.75-2.86 ms | 4.92-5.18 ms | 2.45-2.55 ms | 4.50-4.71 ms | 6.23-6.30 s |
+
+What these numbers do and do not say:
+
+- **The earlier 6.06 ms / 165 fps was the monitor.** FIFO present, one frame per vsync, on a 165 Hz display:
+  it measured the refresh rate and not the render cost, and it should not be quoted as a frame cost. The
+  row above that still shows it is there as the control it always was.
+- **The frame is draw-call bound, not geometry bound.** 80 draws cost 0.17 ms of GPU time and 1280 cost
+  2.5 ms: about 1.9 us per draw-call submission, and almost nothing per chunk of the real terrain. A
+  streaming renderer's draw budget is the thing to plan around, not the vertex count.
+- **Debug and release are within noise in the loop**, because the loop only records draws; the interesting
+  build is the upload. `build_chunks` costs 4.8 ms per chunk at 80 chunks and at 1280 alike, so it is a
+  per-surface `vkQueueSubmit` plus fence wait, not bandwidth. That is V1's upload design showing through,
+  and it is the first thing to change before streaming: one submit for the whole batch would remove it.
+- These are V1's costs (no culling, no water, no lighting shader, no streaming), so they price a second
+  renderer's frame and upload, **not** the game's F3 line. V1 is not a Godot comparison.
+
+Verified by a captured frame (`PrintWindow` on the window, since a background process cannot raise itself):
+the sky is exactly the clear colour after the sRGB swapchain format, the ground is the magenta/black
+checker at the expected 50/50, the horizon is continuous, and the black wedges in it are dim checker (light
+bytes near zero), not missing geometry. So the winding is right -- `VK_FRONT_FACE_CLOCKWISE` stays -- and the
+four-stream decode, the UV stream and the material-layer byte all work.
+
+Not verified: **texture content and lighting.** All 256 layers are the same checker and the light bytes are
+the driver's stub, so the picture is a checker surface with unlit patches rather than blocks. Culling and
+streaming are absent by design, and the camera is a matrix rather than the engine's `Camera3D`.
 
 ## Expected movement
 

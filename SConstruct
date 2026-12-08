@@ -555,10 +555,31 @@ else:
     vk_light_objects = [
         vk_env.Object("build/v1/" + os.path.splitext(os.path.basename(s))[0] + ".obj", s)
         for s in vk_light_sources]
+
+    # The world and mesh code the game streams with, so V1 runs the engine's own
+    # pipeline instead of a second copy of it. What `shared_sources` already links
+    # is skipped by path, and `mesh_manager_binding.cpp` is left out on purpose: it
+    # is the one mesh file that resolves Godot materials, and nothing below the
+    # seam calls it.
+    _vk_shared = set(os.path.normpath(str(s)) for s in shared_sources)
+    # `render_device_global.cpp` is the installed-device pointer the mesh upload asks
+    # for; the terrain cache and the water wake live in `core` and `fluids` but are
+    # the pieces the world code calls out to, so they come along.
+    vk_stream_groups = (Glob("src/world/*.cpp") + Glob("src/mesh/*.cpp")
+                        + ["src/render/render_device_global.cpp"]
+                        + Glob("src/core/terrain_cache*.cpp")
+                        + Glob("src/fluids/*.cpp"))
+    vk_world_sources = [s for s in vk_stream_groups
+                        if os.path.exists(str(s))
+                        and os.path.basename(str(s)) != "mesh_manager_binding.cpp"
+                        and os.path.normpath(str(s)) not in _vk_shared]
+    vk_world_objects = [
+        vk_env.Object("build/v1/stream_" + os.path.splitext(os.path.basename(s))[0] + ".obj", s)
+        for s in vk_world_sources]
     vk_prog = vk_env.Program(
         "bin/vulkan_v1",
         Glob("tools/vk/*.cpp") + vk_glfw_sources + shared_objects + vk_light_objects
-        + [chunk_data_object])
+        + vk_world_objects + [chunk_data_object])
     vk_env.Depends(vk_prog, vk_shaders)
     Alias("v1", vk_prog)
 
@@ -576,6 +597,7 @@ else:
 
     vk_rel_sources = (list(Glob("tools/vk/*.cpp")) + list(shared_sources)
                       + [File(s) for s in vk_light_sources]
+                      + [File(str(s)) for s in vk_world_sources]
                       + [File("src/core/chunk_data.cpp")]
                       + [File(name) for name in vk_glfw_sources])
     vk_rel_prog = vk_rel.Program("bin/vulkan_v1_release",

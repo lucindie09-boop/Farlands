@@ -2,6 +2,7 @@
 
 #include "core/hash_utils.hpp"
 #include "mesh/mesh_content_hash.hpp"
+#include "mesh/mesh_streams.hpp"
 #include <godot_cpp/variant/vector3.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
@@ -12,54 +13,41 @@
 namespace VoxelEngine {
 
 using namespace godot;
-static uint8_t encode_normal_dir(int8_t nx, int8_t ny, int8_t nz) {
-    if (ny > 0) return 0;
-    if (ny < 0) return 1;
-    if (nx > 0) return 2;
-    if (nx < 0) return 3;
-    if (nz > 0) return 4;
-    return 5;
-}
 
+// The CPU half of a build is bytes now (mesh/mesh_streams.hpp, engine-free); this
+// function is the adapter that hands those bytes to the engine's arrays. It is
+// the half the render handle swap (M2) replaces, and it is kept to a resize and
+// four copies so there is nothing here to double-check against the stream.
 PackedBuiltMeshData pack_vertex_array(const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices) {
     PackedBuiltMeshData packed;
     if (vertices.empty() || indices.empty()) {
         packed.empty = true;
         return packed;
     }
+    const ChunkSurfaceStreams streams = pack_chunk_streams(vertices, indices);
     packed.empty = false;
-    const size_t n = vertices.size();
+    const size_t n = streams.vertex_count();
     packed.vertices.resize(n);
     packed.custom0.resize(n * 4);
     packed.custom1.resize(n * 4);
     packed.custom2.resize(n * 4);
-    packed.indices.resize(indices.size());
+    packed.indices.resize(streams.index_count());
 
+    // Element by element rather than a memcpy of 12 bytes per vertex, because
+    // PackedVector3Array stores real_t and a double-precision build would not be
+    // the float array the stream holds.
     Vector3* v_ptr = packed.vertices.ptrw();
-    uint8_t* c0_ptr = packed.custom0.ptrw();
-    uint8_t* c1_ptr = packed.custom1.ptrw();
-    int32_t* idx_ptr = packed.indices.ptrw();
-
+    const uint8_t* positions = streams.position_bytes();
     for (size_t i = 0; i < n; i++) {
-        const Vertex& v = vertices[i];
-        // Convert fixed-point positions back to float for Godot's PackedVector3Array
-        // x/y/z are all Q8.8 fixed-point
-        float fx = static_cast<float>(v.x) / 256.0f;
-        float fy = static_cast<float>(v.y) / 256.0f;
-        float fz = static_cast<float>(v.z) / 256.0f;
-        v_ptr[i] = Vector3(fx, fy, fz);
-        c0_ptr[i * 4 + 0] = v.light_r;
-        c0_ptr[i * 4 + 1] = v.light_g;
-        c0_ptr[i * 4 + 2] = v.light_b;
-        c0_ptr[i * 4 + 3] = v.sky_light;
-        c1_ptr[i * 4 + 0] = static_cast<uint8_t>(v.texture_index);
-        c1_ptr[i * 4 + 1] = v.ao;
-        c1_ptr[i * 4 + 2] = encode_normal_dir(v.nx, v.ny, v.nz);
-        c1_ptr[i * 4 + 3] = v.emissive_index;
-        packed.custom2.encode_half(static_cast<int64_t>(i * 4), static_cast<double>(v.u));
-        packed.custom2.encode_half(static_cast<int64_t>(i * 4 + 2), static_cast<double>(v.v));
+        float xyz[3];
+        std::memcpy(xyz, positions + i * render::kChunkStreamStrides[0], sizeof(xyz));
+        v_ptr[i] = Vector3(xyz[0], xyz[1], xyz[2]);
     }
-    std::memcpy(idx_ptr, indices.data(), indices.size() * sizeof(int32_t));
+    std::memcpy(packed.custom0.ptrw(), streams.light_bytes(), n * 4);
+    std::memcpy(packed.custom1.ptrw(), streams.material_bytes(), n * 4);
+    std::memcpy(packed.custom2.ptrw(), streams.uv_bytes(), n * 4);
+    std::memcpy(packed.indices.ptrw(), streams.index_data(),
+                static_cast<size_t>(streams.index_count()) * sizeof(int32_t));
     return packed;
 }
 

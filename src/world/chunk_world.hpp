@@ -16,11 +16,6 @@
 #include "core/thread_pool.hpp"
 #include "worldgen/chunk_generator.hpp"
 #include <godot_cpp/classes/node.hpp>
-#include <godot_cpp/classes/file_access.hpp>
-#include <godot_cpp/classes/dir_access.hpp>
-#include <godot_cpp/variant/transform3d.hpp>
-#include <godot_cpp/variant/aabb.hpp>
-#include <godot_cpp/variant/string.hpp>
 #include <cmath>
 #include <deque>
 #include <functional>

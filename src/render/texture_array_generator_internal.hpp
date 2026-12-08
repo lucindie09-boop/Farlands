@@ -29,5 +29,10 @@ void apply_compression(godot::Ref<godot::Image>& image, bool enabled);
 // The magenta/black checker used for every layer when textures are disabled.
 godot::Ref<godot::Image> build_checker_image(int width, int height);
 
+// Solid black with a live alpha: the emissive array's layer 0, and what a missing
+// or unreadable emissive texture degrades to ("no glow"). Returns a null Ref when
+// the size is not positive, so the caller keeps its own diagnostic.
+godot::Ref<godot::Image> build_black_image(int width, int height);
+
 } // namespace texture_array_detail
 } // namespace VoxelEngine

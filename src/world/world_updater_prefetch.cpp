@@ -13,7 +13,6 @@
 #include <cmath>
 
 namespace VoxelEngine {
-using namespace godot;
 
 void WorldUpdater::refresh_prefetch_config() {
     if (!column_prefetch) return;

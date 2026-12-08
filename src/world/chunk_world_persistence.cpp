@@ -1,10 +1,118 @@
 #include "world/chunk_world.hpp"
+#include "core/base_types.hpp"
 #include "core/edit_map.hpp"
 #include "core/block_types.hpp"
+#include "core/platform.hpp"
+
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace VoxelEngine {
 
-using namespace godot;
+namespace {
+
+// All file access goes through the platform seam (core/platform.hpp): the Godot
+// implementation resolves `user://`, the std one takes an OS path. The save layout is
+// unchanged -- the engine's little-endian store order is written down explicitly.
+constexpr const char* kChunksDir = "user://chunks";
+constexpr const char* kWorldMetaPath = "user://chunks/world.meta";
+constexpr const char* kInventoryPath = "user://chunks/inventory.bin";
+
+void put_u32(std::vector<uint8_t>& out, uint32_t value) {
+    for (int shift = 0; shift < 32; shift += 8) {
+        out.push_back(static_cast<uint8_t>((value >> shift) & 0xFFu));
+    }
+}
+
+void put_float(std::vector<uint8_t>& out, float value) {
+    static_assert(sizeof(uint32_t) == sizeof(float), "float is not 32 bits");
+    uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    put_u32(out, bits);
+}
+
+class ByteReader {
+public:
+    explicit ByteReader(const std::vector<uint8_t>& bytes)
+        : data_(bytes.data()), size_(bytes.size()) {}
+    bool read_u32(uint32_t& value) {
+        if (size_ - pos_ < 4) return false;
+        value = 0;
+        for (int i = 0; i < 4; ++i) value |= static_cast<uint32_t>(data_[pos_ + i]) << (i * 8);
+        pos_ += 4;
+        return true;
+    }
+    bool read_float(float& value) {
+        uint32_t bits = 0;
+        if (!read_u32(bits)) return false;
+        std::memcpy(&value, &bits, sizeof(value));
+        return true;
+    }
+    bool skip_floats(int count) {
+        for (int i = 0; i < count; ++i) {
+            float ignored = 0.0f;
+            if (!read_float(ignored)) return false;
+        }
+        return true;
+    }
+private:
+    const uint8_t* data_;
+    size_t size_;
+    size_t pos_ = 0;
+};
+
+std::string edit_map_path(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z) {
+    return farlands::format("%s/chunk_%d_%d_%d.edit", kChunksDir, static_cast<int>(chunk_x),
+                            static_cast<int>(chunk_y), static_cast<int>(chunk_z));
+}
+
+// godot::String's two name helpers, over std::string, so the edit-file scan reads
+// the same names the same way it did before the platform took over the listing.
+bool contains(const std::string& text, std::string_view needle) {
+    return text.find(needle.data(), 0, needle.size()) != std::string::npos;
+}
+
+std::string slice(const std::string& text, char separator, size_t index) {
+    size_t start = 0;
+    for (size_t i = 0; i < index; ++i) {
+        const size_t next = text.find(separator, start);
+        if (next == std::string::npos) return std::string();
+        start = next + 1;
+    }
+    const size_t end = text.find(separator, start);
+    return text.substr(start, end == std::string::npos ? std::string::npos : end - start);
+}
+
+// godot::String::to_int: an optional sign and leading digits, 0 when there are
+// none (a chunk file whose name does not parse maps to chunk 0, which is what the
+// old parser did too).
+int32_t to_int(const std::string& text) {
+    size_t i = 0;
+    while (i < text.size() && (text[i] == ' ' || text[i] == '\t' || text[i] == '\n' ||
+                               text[i] == '\r')) {
+        ++i;
+    }
+    bool negative = false;
+    if (i < text.size() && (text[i] == '+' || text[i] == '-')) {
+        negative = text[i] == '-';
+        ++i;
+    }
+    int64_t value = 0;
+    bool any = false;
+    while (i < text.size() && text[i] >= '0' && text[i] <= '9') {
+        value = value * 10 + (text[i] - '0');
+        ++i;
+        any = true;
+    }
+    if (!any) return 0;
+    return static_cast<int32_t>(negative ? -value : value);
+}
+
+} // namespace
 
 void ChunkWorld::flush_dirty_chunks(bool wait_for_completion, double timeout_sec) {
     std::vector<uint64_t> keys;
@@ -149,142 +257,103 @@ void ChunkWorld::save_chunk_to_disk(int32_t chunk_x, int32_t chunk_y, int32_t ch
 }
 
 void ChunkWorld::save_world_metadata(const TerrainParams& params) {
-    String filename = "user://chunks/world.meta";
-
-    std::lock_guard<std::mutex> lock(file_access_mutex);
-
-    Ref<DirAccess> dir = DirAccess::open("user://");
-    if (dir.is_valid()) {
-        dir->make_dir_recursive("chunks");
-    }
-
-    Ref<FileAccess> file = FileAccess::open(filename, FileAccess::WRITE);
-    if (!file.is_valid()) return;
+    std::vector<uint8_t> data;
+    data.reserve(44);
 
     // Header: magic + version
-    file->store_32(0x574F524C); // "WORL" magic
-    file->store_32(3);           // metadata version (v3: dormant continentalness/ocean params removed)
+    put_u32(data, 0x574F524C); // "WORL" magic
+    put_u32(data, 3);          // metadata version (v3: dormant continentalness/ocean params removed)
 
     // Terrain params
-    file->store_32(params.seed);
-    file->store_float(params.sea_level);
-    file->store_32(params.bedrock_height);
-    file->store_float(params.cave_threshold);
-    file->store_float(params.cave_scale);
-    file->store_32(params.subsurface_cover_depth);
-    file->store_float(params.climate_temp_scale);
-    file->store_float(params.climate_humidity_scale);
-    file->store_float(params.biome_size);
+    put_u32(data, static_cast<uint32_t>(params.seed));
+    put_float(data, params.sea_level);
+    put_u32(data, static_cast<uint32_t>(params.bedrock_height));
+    put_float(data, params.cave_threshold);
+    put_float(data, params.cave_scale);
+    put_u32(data, static_cast<uint32_t>(params.subsurface_cover_depth));
+    put_float(data, params.climate_temp_scale);
+    put_float(data, params.climate_humidity_scale);
+    put_float(data, params.biome_size);
 
     // Chunk save format version (for future compatibility)
-    file->store_32(3); // current chunk format version
+    put_u32(data, 3); // current chunk format version
 
-    file->close();
+    std::lock_guard<std::mutex> lock(file_access_mutex);
+    farlands::active_platform().create_directories(kChunksDir);
+    farlands::active_platform().write_bytes(kWorldMetaPath, data.data(), data.size());
 }
 
 bool ChunkWorld::load_world_metadata(TerrainParams& out_params, int32_t& out_version) {
-    String filename = "user://chunks/world.meta";
-
     std::lock_guard<std::mutex> lock(file_access_mutex);
 
-    if (!FileAccess::file_exists(filename)) return false;
-
-    Ref<FileAccess> file = FileAccess::open(filename, FileAccess::READ);
-    if (!file.is_valid()) return false;
+    std::vector<uint8_t> data;
+    if (!farlands::active_platform().read_bytes(kWorldMetaPath, data)) return false;
+    ByteReader reader(data);
 
     // Header: magic + version
-    uint32_t magic = file->get_32();
-    if (magic != 0x574F524C) { // "WORL"
-        file->close();
-        return false;
-    }
-
-    int32_t meta_version = file->get_32();
-    if (meta_version < 1 || meta_version > 3) {
-        file->close();
-        return false;
-    }
+    uint32_t magic = 0;
+    if (!reader.read_u32(magic) || magic != 0x574F524C) return false; // "WORL"
+    uint32_t meta_version = 0;
+    if (!reader.read_u32(meta_version) || meta_version < 1 || meta_version > 3) return false;
 
     // Terrain params
-    out_params.seed = file->get_32();
-    out_params.sea_level = file->get_float();
+    uint32_t seed = 0;
+    if (!reader.read_u32(seed)) return false;
+    out_params.seed = static_cast<int32_t>(seed);
+    if (!reader.read_float(out_params.sea_level)) return false;
     if (meta_version == 1) {
         // Skip old fields for backward compatibility
-        file->get_float(); // base_height
-        file->get_float(); // height_scale
-        file->get_float(); // mountain_scale
+        if (!reader.skip_floats(3)) return false; // base_height, height_scale, mountain_scale
     }
-    out_params.bedrock_height = file->get_32();
-    out_params.cave_threshold = file->get_float();
-    out_params.cave_scale = file->get_float();
+    uint32_t bedrock_height = 0;
+    if (!reader.read_u32(bedrock_height)) return false;
+    out_params.bedrock_height = static_cast<int32_t>(bedrock_height);
+    if (!reader.read_float(out_params.cave_threshold)) return false;
+    if (!reader.read_float(out_params.cave_scale)) return false;
     if (meta_version <= 2) {
         // Dormant continentalness/ocean params, removed in metadata v3:
         // continentalness_scale, ocean_threshold, land_threshold, shelf_width,
         // shelf_depth, deep_ocean_depth, beach_width.
-        for (int i = 0; i < 7; i++) {
-            file->get_float();
-        }
+        if (!reader.skip_floats(7)) return false;
     }
-    out_params.subsurface_cover_depth = file->get_32();
-    out_params.climate_temp_scale = file->get_float();
-    out_params.climate_humidity_scale = file->get_float();
-    out_params.biome_size = file->get_float();
+    uint32_t subsurface_cover_depth = 0;
+    if (!reader.read_u32(subsurface_cover_depth)) return false;
+    out_params.subsurface_cover_depth = static_cast<int32_t>(subsurface_cover_depth);
+    if (!reader.read_float(out_params.climate_temp_scale)) return false;
+    if (!reader.read_float(out_params.climate_humidity_scale)) return false;
+    if (!reader.read_float(out_params.biome_size)) return false;
 
     // Chunk save format version
-    out_version = file->get_32();
-
-    file->close();
+    uint32_t version = 0;
+    if (!reader.read_u32(version)) return false;
+    out_version = static_cast<int32_t>(version);
     return true;
 }
 
 void ChunkWorld::save_inventory(const Inventory& inventory) {
-    String filename = "user://chunks/inventory.bin";
-    
-    std::lock_guard<std::mutex> lock(file_access_mutex);
-    
-    Ref<DirAccess> dir = DirAccess::open("user://");
-    if (dir.is_valid()) {
-        dir->make_dir_recursive("chunks");
-    }
-    
-    Ref<FileAccess> file = FileAccess::open(filename, FileAccess::WRITE);
-    if (!file.is_valid()) return;
-    
     // Pure INVE format encode (shared with tests)
     std::vector<uint8_t> data;
     serialize_inventory(inventory, data);
-    file->store_buffer(data.data(), static_cast<int64_t>(data.size()));
-    
-    file->close();
+
+    std::lock_guard<std::mutex> lock(file_access_mutex);
+
+    farlands::active_platform().create_directories(kChunksDir);
+    farlands::active_platform().write_bytes(kInventoryPath, data.data(), data.size());
 }
 
 bool ChunkWorld::load_inventory(Inventory& inventory) {
-    String filename = "user://chunks/inventory.bin";
-    
     std::lock_guard<std::mutex> lock(file_access_mutex);
-    
-    if (!FileAccess::file_exists(filename)) return false;
-    
-    Ref<FileAccess> file = FileAccess::open(filename, FileAccess::READ);
-    if (!file.is_valid()) return false;
-    
-    int64_t file_size = file->get_length();
-    if (file_size <= 0) {
-        file->close();
-        return false;
-    }
-    
-    std::vector<uint8_t> data(static_cast<size_t>(file_size));
-    file->get_buffer(data.data(), file_size);
-    file->close();
-    
+
+    std::vector<uint8_t> data;
+    if (!farlands::active_platform().read_bytes(kInventoryPath, data)) return false;
+    if (data.empty()) return false;
+
     // Pure INVE format decode (shared with tests)
     return deserialize_inventory(data.data(), data.size(), inventory);
 }
 
 bool ChunkWorld::world_metadata_exists() const {
-    String filename = "user://chunks/world.meta";
-    return FileAccess::file_exists(filename);
+    return farlands::active_platform().stat(kWorldMetaPath).exists;
 }
 
 // A world with no saved edits should not pay for the question once per chunk.
@@ -300,26 +369,26 @@ bool ChunkWorld::edit_file_exists_on_disk(uint64_t key) {
         std::lock_guard<std::mutex> lock(file_access_mutex);
         if (edit_scan_.load(std::memory_order_relaxed) == 0) {
             std::lock_guard<std::mutex> keys_lock(edit_keys_mutex);
-            Ref<DirAccess> dir = DirAccess::open("user://chunks/");
-            if (dir.is_valid() && dir->list_dir_begin() == OK) {
-                for (String name = dir->get_next(); !name.is_empty(); name = dir->get_next()) {
-                    if (dir->current_is_dir()) continue;
-                    if (!name.contains(".edit") || !name.begins_with("chunk_")) continue;
+            std::vector<std::string> names;
+            if (farlands::active_platform().list_directory(kChunksDir, names)) {
+                for (const std::string& name : names) {
+                    if (!contains(name, ".edit") || name.rfind("chunk_", 0) != 0) continue;
                     // chunk_<x>_<y>_<z>.edit[.bak]: the tail after the last
                     // underscore still carries the extensions.
-                    const String base = name.substr(6);
-                    const String sx = base.get_slice("_", 0);
-                    const String sy = base.get_slice("_", 1);
-                    const String sz = base.get_slice("_", 2).get_slice(".", 0);
-                    if (sz.is_empty()) continue;
-                    edit_file_keys.insert(chunk_map.get_chunk_key(sx.to_int(), sy.to_int(), sz.to_int()));
+                    const std::string base = name.substr(6);
+                    const std::string sx = slice(base, '_', 0);
+                    const std::string sy = slice(base, '_', 1);
+                    const std::string sz = slice(slice(base, '_', 2), '.', 0);
+                    if (sz.empty()) continue;
+                    edit_file_keys.insert(chunk_map.get_chunk_key(to_int(sx), to_int(sy), to_int(sz)));
                 }
-                dir->list_dir_end();
             }
             edit_scan_.store(edit_file_keys.empty() ? 1 : 2, std::memory_order_release);
             if (GenerationPathProfile::enabled()) {
-                print_line(vformat("gen edit scan: saved edit chunks %d",
-                                   static_cast<int64_t>(edit_file_keys.size())));
+                farlands::active_log_sink()->write(
+                    farlands::LogLevel::kInfo,
+                    farlands::format("gen edit scan: saved edit chunks %lld",
+                                     static_cast<long long>(edit_file_keys.size())));
             }
         }
     }
@@ -329,40 +398,26 @@ bool ChunkWorld::edit_file_exists_on_disk(uint64_t key) {
 }
 
 bool ChunkWorld::load_edit_map_from_disk(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z, EditMap& out_edit_map, const BlockRegistry& registry) {
-    String save_dir = "user://chunks/";
-    String filename = save_dir + "chunk_" + String::num_int64(chunk_x) + "_" + String::num_int64(chunk_y) + "_" + String::num_int64(chunk_z) + ".edit";
-    String backup_filename = filename + ".bak";
+    const std::string filename = edit_map_path(chunk_x, chunk_y, chunk_z);
+    const std::string backup_filename = filename + ".bak";
 
     // Probe for the file BEFORE taking the global file lock. Every generated
     // chunk used to queue on file_access_mutex just to learn there is no edit
     // file, and that lock is held across every chunk save: 15 workers on one
     // mutex is the shape of the 0.48 ms this slice measured. Only a chunk that
-    // HAS edits needs the lock, and read_file re-checks under it, so a save that
+    // HAS edits needs the lock, and the read re-checks under it, so a save that
     // lands between probe and lock is still read correctly.
-    if (!FileAccess::file_exists(filename) && !FileAccess::file_exists(backup_filename)) {
+    if (!farlands::active_platform().stat(filename).exists &&
+        !farlands::active_platform().stat(backup_filename).exists) {
         return false;
     }
 
     std::lock_guard<std::mutex> lock(file_access_mutex);
 
-    // Read a file's raw bytes into a buffer; returns empty for missing/empty files.
-    auto read_file = [](const String& path) -> std::vector<uint8_t> {
-        if (!FileAccess::file_exists(path)) return {};
-        Ref<FileAccess> file = FileAccess::open(path, FileAccess::READ);
-        if (!file.is_valid()) return {};
-        int64_t file_size = file->get_length();
-        if (file_size <= 0) {
-            file->close();
-            return {};
-        }
-        std::vector<uint8_t> data(static_cast<size_t>(file_size));
-        file->get_buffer(data.data(), file_size);
-        file->close();
-        return data;
-    };
-
-    std::vector<uint8_t> primary = read_file(filename);
-    std::vector<uint8_t> backup = read_file(backup_filename);
+    std::vector<uint8_t> primary;
+    std::vector<uint8_t> backup;
+    farlands::active_platform().read_bytes(filename, primary);
+    farlands::active_platform().read_bytes(backup_filename, backup);
 
     if (primary.empty() && backup.empty()) {
         return false;
@@ -387,15 +442,11 @@ void ChunkWorld::save_edit_map_to_disk(int32_t chunk_x, int32_t chunk_y, int32_t
 }
 
 void ChunkWorld::write_edit_map_file_locked(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z, const EditMap& edit_map) {
-    String save_dir = "user://chunks/";
-    String filename = save_dir + "chunk_" + String::num_int64(chunk_x) + "_" + String::num_int64(chunk_y) + "_" + String::num_int64(chunk_z) + ".edit";
-    String temp_filename = filename + ".tmp";
-    String backup_filename = filename + ".bak";
+    const std::string filename = edit_map_path(chunk_x, chunk_y, chunk_z);
+    const std::string temp_filename = filename + ".tmp";
+    const std::string backup_filename = filename + ".bak";
 
-    Ref<DirAccess> dir = DirAccess::open("user://");
-    if (dir.is_valid()) {
-        dir->make_dir_recursive("chunks");
-    }
+    farlands::active_platform().create_directories(kChunksDir);
 
     // Serialize edit map to byte buffer
     std::vector<uint8_t> data;
@@ -403,36 +454,30 @@ void ChunkWorld::write_edit_map_file_locked(int32_t chunk_x, int32_t chunk_y, in
 
     // If edit map is empty, delete the file instead of writing an empty one
     if (edit_map.empty()) {
-        if (FileAccess::file_exists(filename)) {
-            dir->remove(filename);
+        if (farlands::active_platform().stat(filename).exists) {
+            farlands::active_platform().remove_file(filename);
         }
-        if (FileAccess::file_exists(backup_filename)) {
-            dir->remove(backup_filename);
+        if (farlands::active_platform().stat(backup_filename).exists) {
+            farlands::active_platform().remove_file(backup_filename);
         }
         return;
     }
 
     // Write to temporary file first (atomic write pattern)
-    Ref<FileAccess> file = FileAccess::open(temp_filename, FileAccess::WRITE);
-    if (!file.is_valid()) return;
-
-    file->store_buffer(data.data(), data.size());
-    file->close();
+    if (!farlands::active_platform().write_bytes(temp_filename, data.data(), data.size())) return;
 
     // Create backup of existing file before overwriting
-    if (dir.is_valid() && FileAccess::file_exists(filename)) {
+    if (farlands::active_platform().stat(filename).exists) {
         // Remove old backup if it exists
-        if (FileAccess::file_exists(backup_filename)) {
-            dir->remove(backup_filename);
+        if (farlands::active_platform().stat(backup_filename).exists) {
+            farlands::active_platform().remove_file(backup_filename);
         }
         // Move current file to backup
-        dir->rename(filename, backup_filename);
+        farlands::active_platform().rename_file(filename, backup_filename);
     }
 
     // Atomic rename: temp -> target
-    if (dir.is_valid()) {
-        dir->rename(temp_filename, filename);
-    }
+    farlands::active_platform().rename_file(temp_filename, filename);
 }
 
 } // namespace VoxelEngine

@@ -3,7 +3,7 @@
 
 #include "engine/item_body_state.hpp"
 
-#include <godot_cpp/variant/vector3.hpp>
+#include "core/base_types.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -49,8 +49,8 @@ private:
     struct Contact {
         int32_t mover = 0;
         int32_t other = 0;
-        godot::Vector3 point;
-        godot::Vector3 normal;
+        farlands::Vec3 point;
+        farlands::Vec3 normal;
         float side = 0.0f;
     };
 
@@ -59,7 +59,7 @@ private:
     // +normal separates them.
     struct Guard {
         bool overlap = false;
-        godot::Vector3 normal;
+        farlands::Vec3 normal;
         float depth = 0.0f;
     };
 

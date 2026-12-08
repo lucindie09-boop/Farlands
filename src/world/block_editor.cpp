@@ -7,7 +7,6 @@
 #include <vector>
 
 namespace VoxelEngine {
-using namespace godot;
 
 BlockEditor::BlockEditor(ChunkWorld* cw, MeshManager* mm, LightPropagator* lp)
     : chunk_world(cw), mesh_manager(mm), light_propagator(lp) {}

@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "core/chunk_coords.hpp"
+#include "render/fog_math.hpp"
 
 namespace VoxelEngine {
 
@@ -36,16 +37,9 @@ public:
         return 0.0f;
     }
 
+    // The curve itself is render/fog_math.hpp's: this is the settings half.
     [[nodiscard]] float get_fog_end() const {
-        if (fog_density <= 0.0f) return 0.0f;
-        // One chunk, in blocks. The fog's reach is measured in chunks, so a build at
-        // another chunk size keeps "one chunk before the edge" meaning that.
-        static constexpr float chunk_size = static_cast<float>(CHUNK_WIDTH);
-        // density 0.1 → full fog at rd_blocks - chunk_size  (one chunk before edge)
-        // density 1.0 → full fog at chunk_size              (one chunk from camera)
-        float t = std::max((fog_density - 0.1f) / 0.9f, 0.0f);
-        float end = (render_distance_blocks - chunk_size) - t * (render_distance_blocks - chunk_size - chunk_size);
-        return std::max(end, chunk_size);
+        return render::fog_end(fog_density, render_distance_blocks);
     }
 
     [[nodiscard]] float get_fog_density() const {
@@ -64,9 +58,8 @@ public:
     }
 
     [[nodiscard]] float get_fog_scatter(float blend, float sun_elevation) const {
-        if (!enabled || fog_density <= 0.0f) return 0.0f;
-        float horizon_factor = 1.0f - smoothstep(0.0f, 0.35f, std::abs(sun_elevation));
-        return horizon_factor * blend * fog_scatter_intensity * fog_density;
+        return render::fog_scatter(blend, sun_elevation, enabled, fog_density,
+                                   fog_scatter_intensity);
     }
 
     void set_depth_begin_day(float v) { depth_begin_day = v; }
@@ -75,7 +68,9 @@ public:
     void set_depth_end_night(float v) { depth_end_night = v; }
     void set_fog_scatter_intensity(float v) { fog_scatter_intensity = v; }
     void set_fog_density(float v) { fog_density = std::clamp(v, 0.0f, 1.0f); }
-    void set_render_distance_blocks(float v) { render_distance_blocks = std::max(v, 16.0f); }
+    void set_render_distance_blocks(float v) {
+        render_distance_blocks = std::max(v, render::kMinRenderDistanceBlocks);
+    }
     float get_render_distance_blocks() const { return render_distance_blocks; }
 
     void set_enabled(bool v) { enabled = v; }

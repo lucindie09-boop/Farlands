@@ -104,6 +104,13 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
     BlockRegistry::get_instance().initialize_default_blocks();
     ChunkGenerator generator; // default TerrainParams: seeded, reads no file
     MeshBuilder builder;
+    // Greedy meshing on, which is the game's setting everywhere except within 16
+    // blocks of the player (`mesh_manager_rebuild.cpp`, kGreedyDisableBlockRadius):
+    // near chunks are not merged so that an edit only re-emits a small region. V1
+    // has no player and edits nothing, so every chunk here takes the merged form.
+    // Without this the mesher emits one quad per block face and the triangle count
+    // is an upper bound the game never pays.
+    builder.set_greedy_enabled(true);
 
     SceneBounds bounds;
 

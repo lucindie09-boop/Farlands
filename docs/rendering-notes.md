@@ -1170,5 +1170,33 @@ it measured **worse** -- 6.0 ms mean against 5.3, and 25 of 3,600 frames over 33
 against 20 -- because a deferred rebuild costs another queue pass and another frame's
 budget. The main thread does not get the frame back that way.
 
-What is left is the exclusive hold itself. A 25 ms band under the light pass is the thing
-to shorten, and that is a lighting change, not a locking one.
+### The hold is short; the wait is queueing
+
+The obvious next guess was that the band is held for a long time, so the hold was measured
+too: `shard_hold` in `core/shard_lock.hpp` times each exclusive section from the moment its
+last shard is taken to the moment the lock dies, split by the work that took it, and
+`ExclusiveShardLock` now carries the kind so the mark outlives the acquiring function. V1
+prints the drained tally next to its run summary and the game's perf report prints it next
+to the shard contention block.
+
+3,000 flying frames, per roughly one-second interval:
+
+```
+[v1] [lock-holds] keys-exclusive: 150 holds, 8.232 ms total, 0.780 ms max;
+```
+
+So a `keys-exclusive` band is held **0.78 ms at the very worst**, 8 ms of every second in
+total -- under 1% of wall time -- while a mesh rebuild in the same run waited **23 ms** to
+take one. The section is not the problem, and shortening it would buy nothing.
+
+The wait is queueing, and the shape is a convoy: fifteen workers hold shared bands over
+their 27-key region for a whole build (`MeshBuildTask::execute`), a light pass queues
+behind one, and Windows SRW then refuses every new reader -- including the main thread's
+rebuild -- until the queued writer gets in. The reader's 23 ms is the writer's own wait
+for the workers, seen from the other side. That points the fix at the *worker's* shared
+hold (take it, copy what the build needs, release it) rather than at the light pass or at
+the reader.
+
+One gap in the tallies: `insert` and `erase` take their shard through `lock_excl_timed`,
+which times the wait and not the hold, so their hold figures read 0. That is the path
+being untimed, not the section being short.

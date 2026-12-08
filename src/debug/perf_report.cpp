@@ -235,6 +235,14 @@ String PerfReport::build(
         report += "  excl waits:   " + String::num_int64(ls[3]) +
                   "  total=" + ms(ls[4]) + "ms  worst=" + ms(ls[5]) + "ms\n";
         report += "  excl holds:   total=" + ms(ls[6]) + "ms  worst=" + ms(ls[7]) + "ms\n";
+        // The same holds split by the work that took them: the light pass and the fluid
+        // drain are different sections with different fixes, and the undivided total
+        // above cannot tell them apart.
+        uint64_t holds[3 * VoxelEngine::shard_writer::kKindCount];
+        VoxelEngine::shard_hold::drain(holds);
+        char hold_line[320];
+        VoxelEngine::shard_hold::format(holds, hold_line, sizeof(hold_line));
+        report += String("  ") + String(hold_line) + "\n";
     }
 
     report += "--- per-chunk (amortised) ---\n";

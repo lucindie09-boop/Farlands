@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -134,6 +135,75 @@ private:
     uint8_t previous_;
 };
 } // namespace shard_writer
+
+// Writer holds, sliced by writer kind: the counterpart to shard_wait below, and
+// the number that says whether a reader's stall came from a long section or from
+// a short one it happened to land on.
+//
+// Global atomics rather than thread-local, unlike shard_wait: a hold belongs to
+// the writer, and the writer is not always the thread that reports. The sky-light
+// pass on a freshly installed chunk and the fluid drain both run on the main
+// thread today, but the tally must not depend on that staying true.
+//
+// Cost: three relaxed atomics on release of an exclusive section, and none on
+// acquire or anywhere in the shared path. Exclusive sections are rare next to the
+// reads they block (one per completed chunk, one per drained fluid wake), so this
+// is not a measurable addition to a section that costs microseconds anyway.
+//
+// What is NOT covered: the single-shard writes (insert/erase/find_and_erase*)
+// take their unique_lock through shard_lock_detail::lock_excl_timed, which times
+// the wait and not the hold -- see the note there; they run millions of times a
+// session and their sections are a map insert.
+namespace shard_hold {
+struct Tally {
+    std::atomic<uint64_t> count{0};
+    std::atomic<uint64_t> total_ns{0};
+    std::atomic<uint64_t> max_ns{0};
+};
+
+// Constant-initialised atomics: safe to touch from any thread at any time, with
+// no static-construction-order question.
+inline Tally g_by_kind[shard_writer::kKindCount];
+
+inline void record(uint8_t kind, uint64_t hold_ns) {
+    if (kind >= shard_writer::kKindCount) return;
+    Tally& t = g_by_kind[kind];
+    t.count.fetch_add(1, std::memory_order_relaxed);
+    t.total_ns.fetch_add(hold_ns, std::memory_order_relaxed);
+    uint64_t m = t.max_ns.load(std::memory_order_relaxed);
+    while (hold_ns > m && !t.max_ns.compare_exchange_weak(m, hold_ns, std::memory_order_relaxed)) {}
+}
+
+// out is 3 * kKindCount, as (count, total_ns, max_ns) triples in kind order.
+// Drains, so each caller measures its own interval, matching ShardLockStats.
+inline void drain(uint64_t* out) {
+    for (uint8_t k = 0; k < shard_writer::kKindCount; ++k) {
+        Tally& t = g_by_kind[k];
+        out[3 * k + 0] = t.count.exchange(0, std::memory_order_relaxed);
+        out[3 * k + 1] = t.total_ns.exchange(0, std::memory_order_relaxed);
+        out[3 * k + 2] = t.max_ns.exchange(0, std::memory_order_relaxed);
+    }
+}
+
+// One "[lock-holds]" line from a drained tally, skipping kinds that held nothing
+// so the line stays short in the common case. buf needs ~48 bytes per kind.
+inline void format(const uint64_t* tallies, char* buf, size_t size) {
+    size_t used = 0;
+    const int head = std::snprintf(buf, size, "[lock-holds]");
+    if (head > 0) used = static_cast<size_t>(head);
+    for (uint8_t k = 0; k < shard_writer::kKindCount; ++k) {
+        const uint64_t count = tallies[3 * k + 0];
+        if (count == 0 || used >= size) continue;
+        const int wrote = std::snprintf(buf + used, size - used, " %s: %llu holds, %.3f ms total, %.3f ms max;",
+                                        shard_writer::name(k),
+                                        static_cast<unsigned long long>(count),
+                                        static_cast<double>(tallies[3 * k + 1]) / 1e6,
+                                        static_cast<double>(tallies[3 * k + 2]) / 1e6);
+        if (wrote > 0) used += static_cast<size_t>(wrote);
+    }
+    (void)used;
+}
+} // namespace shard_hold
 
 // This thread's shared-acquisition waits, split by writer kind. Thread-local
 // because a rebuild's figure has to be its own lookups' waits: the pool's workers
@@ -292,6 +362,7 @@ public:
             for (size_t n = 0; n < held_count_; ++n)
                 held_stats_[n] = other.held_stats_[n];
             acquired_at_ = other.acquired_at_;
+            hold_kind_ = other.hold_kind_;
             other.held_count_ = 0;
         }
         return *this;
@@ -313,6 +384,11 @@ public:
             for (size_t n = 0; n < held_count_; ++n) {
                 held_stats_[n]->record_hold(ns);
             }
+            // Per-kind, and once for the section rather than once per shard: the
+            // section is what a reader waits for. The clock starts when the last
+            // shard was taken (see the acquisition helpers), so the time spent
+            // queueing for the lock is the wait telemetry's, not this one's.
+            shard_hold::record(hold_kind_, ns);
         }
     }
 
@@ -324,6 +400,12 @@ private:
     ShardLockStats* held_stats_[kShardCount] = {};
     size_t held_count_ = 0;
     std::chrono::steady_clock::time_point acquired_at_{};
+    // Which writer this section is, for shard_hold above. Set by the acquiring
+    // ChunkMap member (it is a friend): the constructor cannot know, and the lock
+    // is the thing whose lifetime is the hold. Nested exclusive locks of different
+    // kinds would each attribute their own section, which stays honest; nothing in
+    // this tree takes one band exclusive while holding another.
+    uint8_t hold_kind_ = shard_writer::kNone;
 };
 
 } // namespace VoxelEngine

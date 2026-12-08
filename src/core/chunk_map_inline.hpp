@@ -128,6 +128,9 @@ inline ChunkMap::ExclusiveShardLock ChunkMap::lock_keys_exclusive(const std::vec
         }
     }
     sl.acquired_at_ = std::chrono::steady_clock::now();
+    // Names the hold the lock will report when it dies: the mark above covers the
+    // queueing, this covers the section itself.
+    sl.hold_kind_ = shard_writer::kKeysExclusive;
     return sl;
 }
 
@@ -154,17 +157,10 @@ ChunkMap::ExclusiveShardLock ChunkMap::lock_keys_exclusive(const uint64_t (&keys
         }
     }
     sl.acquired_at_ = std::chrono::steady_clock::now();
+    sl.hold_kind_ = shard_writer::kKeysExclusive;
     return sl;
 }
 
-// The same shards as lock_keys(keys, count), refused rather than waited for.
-//
-// This exists because a reader's wait is not a fair share: Windows SRW admits no
-// reader in front of a queued writer, so one light pass taking an exclusive band
-// over its neighbourhood blocks every mesh lookup on those shards until it is done.
-// Measured on the flight trace, a single such wait was 25 ms on a rebuild that then
-// decided it had nothing to build. A caller that can come back next frame should
-// ask here, get `false` while holding nothing, and do something else with the frame.
 // The same shards as lock_keys over the chunk and its six face neighbours, in the
 // same ascending order, followed by lock-free probes -- one acquisition for what the
 // rebuild used to spend two on (the centre, then get_neighbors' band over the rest).
@@ -230,6 +226,7 @@ inline ChunkMap::ExclusiveShardLock ChunkMap::lock_all_exclusive() const {
 #endif
     }
     sl.acquired_at_ = std::chrono::steady_clock::now();
+    sl.hold_kind_ = shard_writer::kAllExclusive;
     return sl;
 }
 

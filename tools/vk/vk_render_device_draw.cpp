@@ -1,13 +1,14 @@
 // The draw half of the Vulkan render device: `flush()`, which is one vkCmdDrawIndexed
-// per surface of every visible drawable.
+// per surface of every visible drawable, minus the surfaces whose box the camera's
+// frustum does not touch.
 //
-// Nothing here culls, sorts or batches: the interface has no view object yet (see
-// render/render_device.hpp -- a batch visibility call and a view are what occlusion
-// culling needs, and they are added when that work starts), and V1 draws a fixed
-// neighbourhood. What this file DOES have to get right is the frozen half of the
-// contract: the push constant is the drawable's model-view-projection as one
-// column-major mat4, and the pipeline's four vertex bindings are the surface's four
-// stream offsets.
+// Frustum culling is per chunk surface and uses the box the seam already carried
+// (`set_mesh_bounds`) and the planes extracted from the frame's own view-projection.
+// Nothing sorts, batches or occludes: the interface still has no view of its own, and
+// this is the one cull a device can do with what it already receives. What this file
+// DOES have to get right is the frozen half of the contract: the push constant is the
+// drawable's model-view-projection as one column-major mat4, and the pipeline's four
+// vertex bindings are the surface's four stream offsets.
 
 #include "tools/vk/vk_render_device.hpp"
 
@@ -45,6 +46,8 @@ void VulkanRenderDevice::flush() {
     drawn_surfaces_ = 0;
     drawn_vertices_ = 0;
     drawn_triangles_ = 0;
+    tested_surfaces_ = 0;
+    culled_surfaces_ = 0;
     // A surface added since the last flush has bytes on no device yet. Draining the
     // batch first is what makes `add_surface` mean the same thing it did when each one
     // submitted and waited: by the time this frame records, the data is there.
@@ -89,6 +92,20 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
     float model_view_projection[16];
     multiply(view_projection_, drawable.transform, model_view_projection);
     const VkDescriptorSet textures = textures_->descriptor_set();
+    // The mesh's box in world space. `set_mesh_bounds` gives it in the mesh's own
+    // space -- for a chunk that is its box at the origin -- and the drawable's
+    // transform places it. Every chunk transform in this tree is a pure translation
+    // (drawable_transform in mesh_manager_internal.hpp), so the box moves and does
+    // not need re-orienting; a rotated drawable would need its corners transformed,
+    // and none exists to get this wrong on.
+    frustum::Aabb world_box{};
+    const bool cullable = culling_enabled_ && mesh.has_bounds;
+    if (cullable) {
+        for (int axis = 0; axis < 3; ++axis) {
+            world_box.center[axis] = mesh.bounds.center[axis] + drawable.transform[12 + axis];
+            world_box.half_extents[axis] = mesh.bounds.half_extents[axis];
+        }
+    }
     static_assert((render::kChunkStreamCount == 4) && (render::kLodStreamCount == 4),
                   "one buffer array serves both layouts below");
 
@@ -98,6 +115,16 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
         // fog band (88 bytes), because V1 has no uniform buffer to put those in and
         // Vulkan guarantees only 128 bytes of push constant.
         const bool far_field = lod_pipeline_ != nullptr && surface.material == lod_material_;
+        // Culled here rather than drawn and discarded: the point is fewer draws, and a
+        // skipped surface records no bind, no push and no draw. The far field's tiles
+        // cover the whole horizon and are four calls; they are never tested.
+        if (cullable && !far_field) {
+            ++tested_surfaces_;
+            if (!frustum::visible(cull_planes_, world_box)) {
+                ++culled_surfaces_;
+                continue;
+            }
+        }
         const VkPipelineLayout layout = far_field ? lod_pipeline_->layout() : pipeline_->layout();
         // The bind and the set, together, only when the pipeline changes: the set is the
         // same object for both layouts (set 0 is the texture array) and a bind against a

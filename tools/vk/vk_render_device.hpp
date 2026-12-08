@@ -16,6 +16,7 @@
 
 #include "render/render_device.hpp"
 #include "tools/vk/vk_context.hpp"
+#include "tools/vk/vk_frustum.hpp"
 #include "tools/vk/vk_lod_pipeline.hpp"
 
 #include <cstdint>
@@ -100,6 +101,15 @@ public:
     // alone.
     uint32_t drawn_vertices() const { return drawn_vertices_; }
     uint32_t drawn_triangles() const { return drawn_triangles_; }
+    // Chunk surfaces the frustum test passed to the driver, and the ones it skipped:
+    // surfaces with no bounds set, and the far field's, are not counted at all, so the
+    // ratio describes the chunks and not the four tiles drawn around them.
+    uint32_t tested_surfaces() const { return tested_surfaces_; }
+    uint32_t culled_surfaces() const { return culled_surfaces_; }
+    // Off draws everything the drawables reference, which is what makes a culled run
+    // and an unculled one a pair measuring the same frame.
+    void set_culling_enabled(bool on) { culling_enabled_ = on; }
+    [[nodiscard]] bool culling_enabled() const { return culling_enabled_; }
     // Record three indices per surface instead of its geometry: the same draw calls
     // with almost nothing to rasterise. A run with this on and a run with it off
     // differ only in triangles, which is what separates draw-call cost from
@@ -149,6 +159,12 @@ private:
         bool live = false;
         uint32_t generation = 1;
         std::vector<Surface> surfaces;
+        // The box the mesh is drawn at, in the mesh's own space -- the seam's
+        // `set_mesh_bounds`, which the mesh manager fills with the chunk's box. The
+        // drawable's transform places it; `has_bounds` is false for a mesh nobody
+        // described, and such a mesh is always drawn.
+        render::Bounds bounds{};
+        bool has_bounds = false;
     };
 
     struct DrawableSlot {
@@ -210,6 +226,12 @@ private:
 
     FrameTarget frame_{};
     bool frame_open_ = false;
+    // Extracted from the view-projection the scene driver set, so the box test is six
+    // dot products against prepare-time planes rather than a matrix per chunk.
+    frustum::Planes cull_planes_{};
+    uint32_t tested_surfaces_ = 0;
+    uint32_t culled_surfaces_ = 0;
+    bool culling_enabled_ = true;
     float view_projection_[16] = {1.0f, 0.0f, 0.0f, 0.0f,
                                   0.0f, 1.0f, 0.0f, 0.0f,
                                   0.0f, 0.0f, 1.0f, 0.0f,

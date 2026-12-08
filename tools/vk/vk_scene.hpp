@@ -12,7 +12,11 @@
 // `MeshManager` keep a ring of chunks around the camera, generate and mesh it on
 // the worker pool and upload it as it arrives (vk_stream.cpp), and, with `--far`,
 // continues it past the loaded world with the game's own far field (`src/lod`) drawn
-// through a second pipeline. Neither shape culls.
+// through a second pipeline. Both shapes now cull: the device tests each chunk
+// surface's box (`set_mesh_bounds`, placed by the drawable's transform) against the
+// planes of the frame's own view-projection and records no draw for the ones wholly
+// outside it. The far field's tiles are never tested -- they are four calls covering
+// the horizon, and a box test on them could only remove the horizon.
 //
 // The window is main's: it is created with GLFW_NO_API because a Vulkan surface
 // needs no graphics context, and `run` borrows it and does not destroy it. The

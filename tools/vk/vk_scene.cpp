@@ -43,6 +43,7 @@ struct Options {
     // Draw the far field beyond the loaded world (`src/lod`). It needs `--stream`: the
     // mode continues a loaded world, and the fixed-region run has no ring to continue.
     bool far = false;
+    bool cull = true;        // frustum-cull the chunk surfaces; --nocull is the A/B
     // A scripted straight-line flight: a still camera never asks the updater for a
     // new ring, so a hitch count taken without it would be a count of nothing.
     bool fly = false;
@@ -70,6 +71,8 @@ Options parse_options(int argc, char** argv) {
             options.fly = true;
         } else if (std::strcmp(arg, "--far") == 0) {
             options.far = true;
+        } else if (std::strcmp(arg, "--nocull") == 0) {
+            options.cull = false;
         } else if (arg[0] != '-') {
             options.shader_dir = arg;
         }
@@ -98,6 +101,10 @@ struct FrameStats {
     uint32_t draws = 0;
     uint32_t vertices = 0;
     uint32_t triangles = 0;
+    // The frustum test's own numbers for the last frame, kept the same way the draw
+    // counts are: what the summary reports is that frame's picture of the world.
+    uint32_t tested = 0;
+    uint32_t culled = 0;
     // The average and the worst frame say nothing about how often a frame is slow, and
     // "fly without hitches" is a question about the count, not the mean. Two fixed
     // thresholds rather than a flag: 16.7 ms is one frame at 60 Hz and 33.3 ms is two,
@@ -106,7 +113,9 @@ struct FrameStats {
     uint32_t over_30hz = 0;
 
     void add(double frame_ms, double frame_gpu_ms, uint32_t frame_draws, uint32_t frame_vertices,
-             uint32_t frame_triangles) {
+             uint32_t frame_triangles, uint32_t frame_tested, uint32_t frame_culled) {
+        tested = frame_tested;
+        culled = frame_culled;
         ++frames;
         wall_ms += frame_ms;
         worst_ms = std::max(worst_ms, frame_ms);
@@ -142,6 +151,15 @@ void print_stats(const char* label, const FrameStats& stats, const detail::Scene
     std::printf("[v1] hitches: %u of %u frames over 16.7 ms (%.1f%%), %u over 33.3 ms (%.1f%%), "
                 "worst %.2f ms\n",
                 stats.over_60hz, stats.frames, over_60, stats.over_30hz, over_30, stats.worst_ms);
+    // What the frustum test did with the chunk surfaces this frame: how many it looked
+    // at and how many it skipped. A separate line rather than new fields on `ran`, so an
+    // existing reader of that line keeps parsing it.
+    if (stats.tested > 0) {
+        const double culled_pct = 100.0 * static_cast<double>(stats.culled)
+                                  / static_cast<double>(stats.tested);
+        std::printf("[v1] cull: %u of %u chunk surfaces culled (%.1f%%), %u drawn\n",
+                    stats.culled, stats.tested, culled_pct, stats.draws);
+    }
     // The other half of the shard telemetry: how long the exclusive sections were
     // HELD, split by the work that held them. A reader's wait is one view of the same
     // contention; if the holds come back short while readers waited milliseconds, the
@@ -223,6 +241,11 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // Before the region is uploaded, so the frames after it are the tiny ones.
         if (options.draw_tiny) {
             device.set_draw_tiny(true);
+        }
+        // Before anything is uploaded, so the whole run is either culled or not and
+        // the two are the same binary: `--nocull` is the A/B pair for the draw count.
+        if (!options.cull) {
+            device.set_culling_enabled(false);
         }
         // Two shapes of run. The region mode is the original one: build a fixed
         // neighbourhood once, then draw it. The streaming mode hands the work to
@@ -343,8 +366,10 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 const uint32_t draws = device.drawn_surfaces();
                 const uint32_t vertices = device.drawn_vertices();
                 const uint32_t triangles = device.drawn_triangles();
-                second.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles);
-                total.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles);
+                const uint32_t tested = device.tested_surfaces();
+                const uint32_t culled = device.culled_surfaces();
+                second.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles, tested, culled);
+                total.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles, tested, culled);
             }
             if (second.wall_ms >= 1000.0) {
                 print_stats("1s:", second, bounds);

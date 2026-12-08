@@ -92,6 +92,10 @@ void VulkanRenderDevice::set_view_projection(const float view_projection[16]) {
     for (int i = 0; i < 16; ++i) {
         view_projection_[i] = view_projection[i];
     }
+    // The culling planes come from the same matrix the frame draws with, at the same
+    // moment it is installed: two cameras would make the cull test disagree with the
+    // picture, and the disagreement shows up as chunks missing at the screen edge.
+    frustum::extract(view_projection_, cull_planes_);
 }
 
 // ---------------------------------------------------------------------------
@@ -178,12 +182,17 @@ void VulkanRenderDevice::set_surface_material(render::MeshHandle mesh, uint32_t 
 }
 
 void VulkanRenderDevice::set_mesh_bounds(render::MeshHandle mesh, const render::Bounds& bounds) {
-    // Nothing culls through this device: V1 draws a fixed neighbourhood and the
-    // seam has no view object yet (see the threading/culling note in
-    // render/render_device.hpp). The bounds are stored by no backend and used by
-    // none, so storing them here would be a lie about what a draw consults.
-    (void)mesh;
-    (void)bounds;
+    // A mesh drawn from one instance per chunk is culled per chunk, so the box is the
+    // mesh's own and the drawable's transform places it. It is captured once, when the
+    // mesh is created, because a chunk's box never changes while the handle lives --
+    // the mesh manager clears the surfaces and refills them, not the box. A mesh with
+    // no box is drawn unconditionally rather than guessed at.
+    MeshSlot* slot = find_mesh(mesh);
+    if (slot == nullptr) {
+        return;
+    }
+    slot->bounds = bounds;
+    slot->has_bounds = true;
 }
 
 uint32_t VulkanRenderDevice::surface_count(render::MeshHandle mesh) const {
@@ -230,7 +239,12 @@ void VulkanRenderDevice::set_drawable_transform(render::DrawableHandle drawable,
 
 void VulkanRenderDevice::set_drawable_bounds(render::DrawableHandle drawable,
                                              const render::Bounds& bounds) {
-    // See set_mesh_bounds: no culling, so no consumer.
+    // The per-instance box, grown by whichever world effect moves the geometry (the
+    // engine's own cull passes use it). V1 culls by the MESH's box instead, because
+    // its chunk shader has no world bend or horizon curve to grow it for: those are
+    // the Godot game's effects, and a box grown for a shader this device does not run
+    // would cull less rather than more. If V1's shaders gain them, this is the box to
+    // test against, not the mesh's.
     (void)drawable;
     (void)bounds;
 }

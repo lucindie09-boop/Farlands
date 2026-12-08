@@ -532,7 +532,7 @@ else:
     vk_glslc = os.path.join(vk_sdk, "Bin", "glslc.exe")
     vk_shader_env = env.Clone()
     vk_shaders = []
-    for shader in ["chunk.vert", "chunk.frag"]:
+    for shader in ["chunk.vert", "chunk.frag", "lod.vert", "lod.frag"]:
         vk_shaders.append(vk_shader_env.Command(
             "bin/vk/" + shader + ".spv", "tools/vk/shaders/" + shader,
             '"{}" -O --target-env=vulkan1.1 -o $TARGET $SOURCE'.format(vk_glslc)))
@@ -565,7 +565,12 @@ else:
     # `render_device_global.cpp` is the installed-device pointer the mesh upload asks
     # for; the terrain cache and the water wake live in `core` and `fluids` but are
     # the pieces the world code calls out to, so they come along.
+    # `src/lod` is engine-free (`scons enginefree` holds it), so V1 links the far
+    # field rather than a second copy of it: the same tiles, the same merge, the same
+    # clip, with the presenter (`tools/vk/vk_lod_presenter.cpp`) answering the three
+    # questions the game answers with a ShaderMaterial and a Camera3D.
     vk_stream_groups = (Glob("src/world/*.cpp") + Glob("src/mesh/*.cpp")
+                        + Glob("src/lod/*.cpp")
                         + ["src/render/render_device_global.cpp"]
                         + Glob("src/core/terrain_cache*.cpp")
                         + Glob("src/fluids/*.cpp"))

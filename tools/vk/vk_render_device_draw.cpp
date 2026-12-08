@@ -11,9 +11,11 @@
 
 #include "tools/vk/vk_render_device.hpp"
 
+#include "tools/vk/vk_lod_pipeline.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 
 #include <algorithm>
+#include <cstring>
 
 namespace vk1 {
 namespace {
@@ -65,17 +67,10 @@ void VulkanRenderDevice::flush() {
         return;  // an empty frame still presents; it just records nothing
     }
 
-    pipeline_->bind(cmd);
-    // The one texture array the pipeline's set 0 was built for. Bound once per
-    // frame because V1 has one material: `set_surface_material` is accepted and
-    // ignored (see vk_render_device.cpp), and a second material would be a second
-    // descriptor set rather than a different call here.
-    const VkDescriptorSet textures = textures_->descriptor_set();
-    if (textures != VK_NULL_HANDLE) {
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_->layout(), 0, 1,
-                                &textures, 0, nullptr);
-    }
-
+    // No pipeline is bound here any more. A frame can hold both of V1's -- the chunk
+    // one and the far field's -- and the choice is the surface's material, which only
+    // `record_drawable` knows. The texture set is bound there too, because a
+    // descriptor set is bound against the layout of the pipeline that was just bound.
     for (const DrawableSlot& drawable : drawables_) {
         if (!drawable.live || !drawable.visible || !drawable.mesh.is_valid()) {
             continue;
@@ -92,16 +87,47 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
                                          const MeshSlot& mesh) {
     float model_view_projection[16];
     multiply(view_projection_, drawable.transform, model_view_projection);
-    // The push-constant block the pipeline layout and the vertex shader both
-    // declare: `layout(push_constant) uniform Push { mat4 model_view_projection; }`.
-    vkCmdPushConstants(cmd, pipeline_->layout(), VK_SHADER_STAGE_VERTEX_BIT, 0,
-                       static_cast<uint32_t>(sizeof(model_view_projection)),
-                       model_view_projection);
+    const VkDescriptorSet textures = textures_->descriptor_set();
+    static_assert((render::kChunkStreamCount == 4) && (render::kLodStreamCount == 4),
+                  "one buffer array serves both layouts below");
 
     for (const Surface& surface : mesh.surfaces) {
-        // Four bindings into one buffer: the streams were packed into it in order
-        // (position, light, material, uv) by the upload, which is why the offsets
-        // are stored rather than recomputed here.
+        // Two pipelines, one per surface material. The chunk block is the mvp alone
+        // (64 bytes); the far field's is the mvp plus its clip disc, water layer and
+        // fog band (88 bytes), because V1 has no uniform buffer to put those in and
+        // Vulkan guarantees only 128 bytes of push constant.
+        const bool far_field = lod_pipeline_ != nullptr && surface.material == lod_material_;
+        const VkPipelineLayout layout = far_field ? lod_pipeline_->layout() : pipeline_->layout();
+        if (far_field) {
+            lod_pipeline_->bind(cmd);
+            struct Push {
+                float model_view_projection[16];
+                LodDrawParams params;
+            } push{};
+            std::memcpy(push.model_view_projection, model_view_projection,
+                        sizeof(push.model_view_projection));
+            push.params = lod_params_;
+            static_assert(sizeof(Push) == kLodPushBytes,
+                          "the far field's push block is the size its pipeline declared");
+            vkCmdPushConstants(cmd, layout,
+                               VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                               static_cast<uint32_t>(sizeof(push)), &push);
+        } else {
+            pipeline_->bind(cmd);
+            vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0,
+                               static_cast<uint32_t>(sizeof(model_view_projection)),
+                               model_view_projection);
+        }
+        // Set 0 is the texture array for both pipelines, and it is bound after the
+        // pipeline because that is what its layout belongs to.
+        if (textures != VK_NULL_HANDLE) {
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1,
+                                    &textures, 0, nullptr);
+        }
+        // Four bindings into one buffer: the streams were packed into it in order by
+        // the upload, which is why the offsets are stored rather than recomputed here.
+        // Both layouts are four streams at their own strides; the pipeline's vertex
+        // input state is what interprets them.
         VkBuffer buffers[render::kChunkStreamCount];
         VkDeviceSize offsets[render::kChunkStreamCount];
         for (uint32_t i = 0; i < render::kChunkStreamCount; ++i) {

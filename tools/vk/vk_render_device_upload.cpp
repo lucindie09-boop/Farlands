@@ -55,15 +55,28 @@
 namespace vk1 {
 namespace {
 
-// The pipeline's vertex input state is frozen to the chunk layout, so only that
-// layout can be drawn. Checking it here rather than at draw time means an
+// Which of V1's two pipelines a surface's layout belongs to, or none. The vertex
+// input state of each pipeline is frozen to its own layout, so a surface is checked
+// against the one it claims. Checking it here rather than at draw time means an
 // unsupported surface is refused once, with a count the driver can print, instead
 // of being recorded into a frame and rendering garbage.
-bool is_chunk_layout(const render::SurfaceView& view) {
-    if (view.streams == nullptr || view.stream_count != render::kChunkStreamCount) {
+//
+// There are two because V1 draws two things: the chunk surface (24 bytes, four
+// streams, indexed) and the far field's (44 bytes, four streams, deindexed triangle
+// soup). Both are declared in render/render_device.hpp, so nothing here is a second
+// source of truth for either.
+enum class SurfaceLayout { kChunk, kLod, kNone };
+
+// One layout's own table, checked against every stream of a view. Both layouts are
+// FOUR streams, so the stream count cannot tell them apart -- the strides, formats
+// and usages can, and each table is checked in full rather than by its first entry.
+bool matches_layout(const render::SurfaceView& view, uint32_t count, const uint32_t* strides,
+                    const render::AttributeFormat* formats,
+                    const render::AttributeUsage* usages) {
+    if (view.streams == nullptr || view.stream_count != count) {
         return false;
     }
-    for (uint32_t i = 0; i < render::kChunkStreamCount; ++i) {
+    for (uint32_t i = 0; i < count; ++i) {
         const render::VertexStream& stream = view.streams[i];
         if (stream.data == nullptr || stream.count == 0) {
             return false;
@@ -71,16 +84,24 @@ bool is_chunk_layout(const render::SurfaceView& view) {
         if (stream.count != view.streams[0].count) {
             return false;  // the streams are one vertex each, in parallel arrays
         }
-        if (stream.stride != render::kChunkStreamStrides[i]
-            || stream.format != render::kChunkStreamFormats[i]
-            || stream.usage != render::kChunkStreamUsages[i]) {
+        if (stream.stride != strides[i] || stream.format != formats[i]
+            || stream.usage != usages[i]) {
             return false;
         }
     }
-    if (view.index_bytes != nullptr && view.index_count == 0) {
-        return false;
+    return view.index_bytes == nullptr || view.index_count != 0;
+}
+
+SurfaceLayout surface_layout(const render::SurfaceView& view) {
+    if (matches_layout(view, render::kChunkStreamCount, render::kChunkStreamStrides,
+                       render::kChunkStreamFormats, render::kChunkStreamUsages)) {
+        return SurfaceLayout::kChunk;
     }
-    return true;
+    if (matches_layout(view, render::kLodStreamCount, render::kLodStreamStrides,
+                       render::kLodStreamFormats, render::kLodStreamUsages)) {
+        return SurfaceLayout::kLod;
+    }
+    return SurfaceLayout::kNone;
 }
 
 uint64_t align_to(uint64_t value, uint64_t alignment) {
@@ -345,11 +366,13 @@ bool VulkanRenderDevice::flush_uploads() {
 
 VulkanRenderDevice::Surface VulkanRenderDevice::stage_surface(const render::SurfaceView& view) {
     Surface surface;
-    if (!is_chunk_layout(view)) {
+    if (surface_layout(view) == SurfaceLayout::kNone) {
         return surface;  // no buffer, and the caller counts it as refused
     }
     const uint32_t vertex_count = view.streams[0].count;
-    const uint32_t stream_count = render::kChunkStreamCount;
+    // Both layouts are four streams, which is why one array size serves them; the
+    // strides come from the view, so the packing below is layout-agnostic.
+    const uint32_t stream_count = view.stream_count;
 
     uint64_t offsets[render::kChunkStreamCount] = {0, 0, 0, 0};
     uint64_t total = 0;
@@ -418,8 +441,8 @@ uint32_t VulkanRenderDevice::add_surface(render::MeshHandle mesh,
     if (staged.buffer == VK_NULL_HANDLE) {
         ++skipped_surfaces_;
         std::fprintf(stderr,
-                     "vulkan_v1: a surface was refused (layout %u streams); only the engine's "
-                     "chunk layout is drawable by this pipeline\n",
+                     "vulkan_v1: a surface was refused (layout %u streams); this device draws "
+                     "the engine's chunk layout and the far field's\n",
                      surface.stream_count);
         return UINT32_MAX;
     }

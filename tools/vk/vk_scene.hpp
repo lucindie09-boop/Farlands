@@ -10,8 +10,9 @@
 // -- the run that answered whether the core's data can be drawn with no engine in
 // the link. With it the world is the game's: `ChunkWorld`, `WorldUpdater` and
 // `MeshManager` keep a ring of chunks around the camera, generate and mesh it on
-// the worker pool and upload it as it arrives (vk_stream.cpp). Neither shape culls
-// and neither has a far field yet.
+// the worker pool and upload it as it arrives (vk_stream.cpp), and, with `--far`,
+// continues it past the loaded world with the game's own far field (`src/lod`) drawn
+// through a second pipeline. Neither shape culls.
 //
 // The window is main's: it is created with GLFW_NO_API because a Vulkan surface
 // needs no graphics context, and `run` borrows it and does not destroy it. The
@@ -31,6 +32,11 @@ class TextureArray;
 class VulkanRenderDevice;
 
 namespace detail {
+
+// Radians per degree, shared by the camera and the driver's default pitch. It lived
+// in vk_scene.cpp's anonymous namespace until the camera moved to vk_camera.cpp and
+// two files needed it.
+inline constexpr float kDegreesToRadians = 3.14159265358979323846f / 180.0f;
 
 // Where the camera starts and how much was built: the driver prints these, so a
 // run leaves evidence rather than just a window.
@@ -67,6 +73,12 @@ struct Camera {
     float z = 0.0f;
     float yaw = 0.0f;
     float pitch = 0.0f;
+    // The projection's far plane, in blocks. 2000 is the plane V1 has always had and
+    // is inside the distance the loaded world reaches. The far field RAISES it while
+    // it is on, through its presenter (`lod::Presenter::ensure_far_plane`), because a
+    // plane short of the horizon clips away geometry the mode spent quads on; the
+    // presenter puts this value back when the mode goes off.
+    float far_plane = 2000.0f;
 };
 
 // Writes the column-major model-view-projection the render device takes.

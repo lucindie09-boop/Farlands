@@ -605,6 +605,60 @@ in a frame:
   attribute had to be added; `tests/test_lod_surface_blend.cpp` pins the arithmetic and
   `tests/test_lod_shader_depth.cpp` the two halves of the packing against each other.
 
+## The far field in V1
+
+V1 is the same engine with no Godot in the link (`tools/vk`), and it now draws this mode
+with the game's own code: `SConstruct` links `src/lod` into both V1 targets, so the tiles,
+the merge, the clip disc and the reach are one implementation with two presenters. That
+was the point of converting `src/lod` to the engine-free set, and it is the first thing in
+the tree whose two renderers are the same far-field code.
+
+What V1 supplies is exactly what the seam asks for, and nothing else:
+
+- **A second pipeline** (`tools/vk/vk_lod_pipeline.cpp`): the far field's 44-byte vertex
+  layout, built from `render::kLodStream*` rather than retyped, cull mode off (a saddle
+  cell's triangles can tilt past the viewer, and culled they vanish), depth written, no
+  index buffer. The device picks it per surface material; it used to accept only the chunk
+  layout and ignore materials, which was true while it had one pipeline to draw with.
+- **A presenter** (`tools/vk/vk_lod_presenter.cpp`) over a `Camera` struct instead of a
+  `Camera3D`: the clip disc, the water layer, and the far plane the mode raises to its own
+  horizon -- 3,072 blocks (reach plus the outer tile) where the driver's own plane is
+  2,000, put back when the mode goes off.
+- **An 88-byte push block** where the game has material uniforms: the model-view-projection
+  at 0, then the clip centre, radius, water layer and the fog band. Vulkan guarantees only
+  128 bytes of push constant, so the far field's block is 88 and the chunk pipeline keeps
+  its 64.
+
+The shader (`tools/vk/shaders/lod.frag`) is a port of `assets/shaders/lod_grid.gdshader`.
+What it keeps is what the mode is: the clip disc, the two-layer biome blend, the detail
+term with its own fade, the water tint, the baked face constant, the ACES finish and the
+fog. What it cannot have yet is everything V1 has no environment to feed it: the sky
+intensity, colour and warmth (their product is 1 in the game's defaults, so the term is the
+identity here), the darkness colour, saturation and contrast (also the identity at their
+defaults), and the water colour and mix, which are named constants at the game's values
+until V1 grows an environment. Fog distance is `1 / gl_FragCoord.w` rather than the game's
+`length(VERTEX)`: exact on the axis, shorter toward the corners, and closable with a camera
+uniform when one exists.
+
+Measured at render distance 32, 15 workers, 2,000 frames, the same build run with and
+without `--far`:
+
+| | Without | With the far field |
+|---|---|---|
+| Standing still | 3.93 ms mean, 16.5 ms worst | 3.85 ms mean, 29.1 ms worst |
+| Flying, 32 blocks/s | 4.71 ms mean, 68.3 ms worst, 29 of 2000 over 16.7 ms | 4.66 ms mean, 52.8 ms worst, 30 of 2000 over 16.7 ms |
+
+The means do not separate at this precision; what the horizon costs is one merged mesh per
+spacing level -- 520 tiles became 9,544 quads, four draw calls and 57,264 vertices -- plus
+0.35 to 0.44 ms a frame of merge on the main thread. The 72 tiles that straddle the loaded
+world's edge are clipped at its drawn radius (1,024 blocks) rather than dropped, which is
+the mode's own rule and is unchanged in V1.
+
+What is not verified is what it looks like: `tools/vk` has no frame-capture path, so the
+counts above are what a run reports, not what a person sees. The geometry is submitted with
+the far plane raised and the clip pushed; whether the horizon reads right on screen is a
+check that needs the window.
+
 ## What this is not
 
 - Not a change to generation, streaming, lighting or the save format: the near

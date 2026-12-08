@@ -99,7 +99,9 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
     // not need re-orienting; a rotated drawable would need its corners transformed,
     // and none exists to get this wrong on.
     frustum::Aabb world_box{};
-    const bool cullable = culling_enabled_ && mesh.has_bounds;
+    // Fail open: no camera installed yet means no culling, rather than six planes
+    // extracted from the identity culling everything in the world.
+    const bool cullable = culling_enabled_ && cull_planes_valid_ && mesh.has_bounds;
     if (cullable) {
         for (int axis = 0; axis < 3; ++axis) {
             world_box.center[axis] = mesh.bounds.center[axis] + drawable.transform[12 + axis];

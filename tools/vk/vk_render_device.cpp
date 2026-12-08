@@ -96,6 +96,7 @@ void VulkanRenderDevice::set_view_projection(const float view_projection[16]) {
     // moment it is installed: two cameras would make the cull test disagree with the
     // picture, and the disagreement shows up as chunks missing at the screen edge.
     frustum::extract(view_projection_, cull_planes_);
+    cull_planes_valid_ = true;
 }
 
 // ---------------------------------------------------------------------------

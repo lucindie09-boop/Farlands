@@ -41,6 +41,15 @@ int32_t px(double units, double ui_scale) {
     return static_cast<int32_t>(std::lround(units * ui_scale));
 }
 
+// The value a row's control was last given, or nil when it has never been given
+// one. Godot 4's get_meta() prints "does not have any 'meta' values with the key
+// 'row_value'" even when a default is supplied, and a row is built and relabelled
+// again on every page open, so the plain form printed that once per open. Asking
+// has_meta() first is the quiet way to read an optional key.
+Variant stored_row_value(Control* control) {
+    return control->has_meta("row_value") ? control->get_meta("row_value") : Variant();
+}
+
 // A live object, not a dangling pointer: the script guards its labels with
 // `is_instance_valid`, and a maker page's hint can outlive its page.
 bool alive(Object* object) {
@@ -220,7 +229,7 @@ HBoxContainer* SettingsMenu::make_card_row(const Array& row, double option_w, do
 void SettingsMenu::split_row_control(Control* control, const String& label_text) {
     apply_row_label(control, label_text);
     control->set_meta("row_label", "");
-    row_value(control, String(control->get_meta("row_value", String())));
+    row_value(control, stored_row_value(control));
     if (control->has_meta("slider")) {
         split_slider_box(control);
     }
@@ -369,10 +378,10 @@ void SettingsMenu::apply_row_label(Control* control, const String& label) {
     // A slider's box is a plain Control: its value lives in a Label drawn over the
     // track, and it has no text of its own to fall back on.
     if (control->has_meta("value_label")) {
-        row_value(control, String(control->get_meta("row_value", String())));
+        row_value(control, stored_row_value(control));
         return;
     }
-    Variant existing = control->get_meta("row_value", Variant());
+    Variant existing = stored_row_value(control);
     if (existing.get_type() == Variant::NIL) {
         existing = control->get("text");
     }

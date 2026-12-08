@@ -48,10 +48,14 @@ void remove_user_file(const char* path) {
 
 } // namespace
 
-SkinManager::SkinManager()
+SkinManager::SkinManager() {
     // The script declared `var image := Image.new()`, i.e. an EMPTY image rather
     // than a null one: a reader before `_ready` gets an empty atlas, not a crash.
-    : image_(Image::create_empty(0, 0, false, Image::FORMAT_RGBA8)) {}
+    // A default-constructed Image is what `Image.new()` is; `Image::create_empty(0,
+    // 0)` initialises its data and makes the engine print an error for the zero
+    // width (see BlockManager's constructor, which had the same one).
+    image_.instantiate();
+}
 
 void SkinManager::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_texture"), &SkinManager::get_texture);

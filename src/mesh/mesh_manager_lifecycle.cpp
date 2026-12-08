@@ -6,12 +6,8 @@
 
 #include "lighting/block_light_region.hpp"
 
-#include <godot_cpp/classes/rendering_server.hpp>
-#include <godot_cpp/classes/time.hpp>
-
 namespace VoxelEngine {
 
-using namespace godot;
 void MeshManager::clear() {
     mesh_queue.clear();
     // The world (or its seed) is going away: the memoised "would be solid"
@@ -314,9 +310,7 @@ void MeshManager::apply_render_stats_tail(WorldRenderStats& stats,
 
 WorldRenderStats MeshManager::gather_render_stats() {
     WorldRenderStats stats;
-    if (const Time* time = Time::get_singleton()) {
-        render_stats_request_ms_ = time->get_ticks_msec();
-    }
+    render_stats_request_ms_ = steady_now_ms();
     if (!chunk_map) {
         return stats;
     }
@@ -345,9 +339,7 @@ void MeshManager::advance_render_stats_sweep() {
     if (!chunk_map || render_stats_request_ms_ == 0) {
         return;
     }
-    const Time* time = Time::get_singleton();
-    if (time == nullptr ||
-        time->get_ticks_msec() - render_stats_request_ms_ > kRenderStatsSweepIdleMs) {
+    if (steady_now_ms() - render_stats_request_ms_ > kRenderStatsSweepIdleMs) {
         return;
     }
     // One pass per request. Once a pass has reached the end of the map it is the

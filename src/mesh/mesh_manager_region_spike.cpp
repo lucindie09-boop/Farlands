@@ -1,5 +1,10 @@
 #include "mesh/mesh_manager.hpp"
 
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/string.hpp>
+#include <godot_cpp/variant/string_name.hpp>
+#include <godot_cpp/variant/variant.hpp>
+
 #include <atomic>
 #include <chrono>
 #include <cstdint>

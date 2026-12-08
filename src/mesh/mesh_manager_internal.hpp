@@ -7,18 +7,15 @@
 
 #include "mesh/mesh_manager.hpp"
 #include "mesh/mesh_streams.hpp"
-// The cull arithmetic is core-typed (core/world_cull.hpp) and the call sites
-// still hold engine boxes, so the boundary conversions live here.
-#include "godot_bindings/convert.hpp"
 
-#include <godot_cpp/variant/aabb.hpp>
-#include <godot_cpp/variant/vector3.hpp>
+#include <chrono>
 
 namespace VoxelEngine {
 
 // A cull box in the form the device speaks (center + half extents), which is the
-// one conversion every drawable-bounds call makes. Two forms because the cull
-// arithmetic is core-typed since X1 and the call sites still hold engine boxes.
+// one conversion every drawable-bounds call makes. Core-typed all the way down:
+// the cull arithmetic (core/world_cull.hpp) is, and so is every caller since the
+// mesh layer stopped holding engine boxes.
 [[nodiscard]] inline render::Bounds device_bounds(const farlands::Aabb& box) {
     const farlands::Vec3 center = box.position + box.size * 0.5f;
     const farlands::Vec3 half = box.size * 0.5f;
@@ -32,13 +29,16 @@ namespace VoxelEngine {
     return out;
 }
 
-[[nodiscard]] inline render::Bounds device_bounds(const godot::AABB& box) {
-    return device_bounds(farlands::Aabb{farlands::Vec3{box.position.x, box.position.y, box.position.z},
-                                        farlands::Vec3{box.size.x, box.size.y, box.size.z}});
+// A chunk's own box in chunk-local coordinates: what its instance is culled
+// against before either world effect grows it.
+[[nodiscard]] inline farlands::Aabb chunk_local_aabb() {
+    return farlands::Aabb{{0.0f, 0.0f, 0.0f},
+                          {static_cast<float>(CHUNK_WIDTH), static_cast<float>(CHUNK_HEIGHT),
+                           static_cast<float>(CHUNK_DEPTH)}};
 }
 
 // An untransformed drawable at `origin`, column-major as the device takes it.
-inline void drawable_transform(float out[16], const godot::Vector3& origin) {
+inline void drawable_transform(float out[16], const farlands::Vec3& origin) {
     for (int i = 0; i < 16; ++i) out[i] = 0.0f;
     out[0] = 1.0f;
     out[5] = 1.0f;
@@ -47,6 +47,14 @@ inline void drawable_transform(float out[16], const godot::Vector3& origin) {
     out[12] = origin.x;
     out[13] = origin.y;
     out[14] = origin.z;
+}
+
+// Milliseconds on the monotonic clock, the form the render-stats sweep stamps
+// requests with. It used to be the engine's `Time` singleton, which was the one
+// engine call left in an otherwise arithmetic-only file.
+inline uint64_t steady_now_ms() {
+    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
 }
 
 inline constexpr int32_t kGreedyDisableBlockRadius = 16;

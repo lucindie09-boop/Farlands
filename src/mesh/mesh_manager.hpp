@@ -12,11 +12,9 @@
 #include "core/performance_timer.hpp"
 #include "render/world_render_stats.hpp"
 #include "render/render_device.hpp"
-#include <godot_cpp/classes/shader_material.hpp>
-#include <godot_cpp/variant/dictionary.hpp>
-#include <godot_cpp/variant/projection.hpp>
-#include <godot_cpp/variant/transform3d.hpp>
-#include <godot_cpp/variant/vector3.hpp>
+#include "mesh/mesh_pending_stats.hpp"
+#include "mesh/mesh_surface_materials.hpp"
+#include "core/base_types.hpp"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -29,37 +27,26 @@
 #include <unordered_set>
 #include <vector>
 
+// The engine types this header still names are named, not included. Everything
+// below is declared with a const reference, a pointer or a return value, so an
+// incomplete type is enough and no `godot_cpp` header enters the build of this
+// header: the queue, the worker dispatch, the rebuild decision and the upload all
+// compile and link with no engine in the link. The calls on these objects -- the
+// material resolution, the camera/projection the far-hole diagnostic projects
+// with, the dictionary the region spike publishes -- happen in the three files
+// that are the seam: mesh_manager_binding.cpp, mesh_manager_pending.cpp and
+// mesh_manager_region_spike.cpp.
+namespace godot {
+class Dictionary;
+class ShaderMaterial;
+struct Projection;
+struct Transform3D;
+struct Vector2;
+struct Vector3;
+template <class T> class Ref;
+} // namespace godot
+
 namespace VoxelEngine {
-
-// What the frame currently draws for the in-frustum far-tier pending set. The
-// categories partition the set: total = no_chunk + empty + no_geometry +
-// hidden + drawn_chunk + drawn_region. `solid` and `enclosed` refine
-// no_geometry; they are not additional categories.
-struct PendingFarGeometry {
-    size_t total = 0;
-    size_t no_chunk = 0;      // the queue entry has no resident chunk
-    size_t empty = 0;         // resident and all air: there is nothing to draw
-    size_t no_geometry = 0;   // resident and non-empty, but no instance and no region
-    size_t solid = 0;         // of no_geometry: the chunk data is fully solid
-    size_t enclosed = 0;      // of solid: the buried test would build no faces
-    size_t hidden = 0;        // geometry exists, but nothing currently draws it
-    size_t drawn_chunk = 0;   // the chunk's own instance is visible
-    size_t drawn_region = 0;  // an active far region lists the chunk
-};
-
-// The potential far-tier holes (not drawn, and not a chunk the mesher would
-// skip as empty) that a camera-ray pass finds visible through the blocks the
-// frame is actually drawing. visible + occluded == total.
-struct VisibleFarHoles {
-    size_t total = 0;
-    size_t visible = 0;
-    size_t occluded = 0;
-    // Of the visible holes, those whose projected AABB contains at least one
-    // unoccluded screen sample. `screen_pixels` is the union of the sample cells
-    // they cover (4x4 blocks), so overlapping holes merge instead of adding up.
-    size_t screen_visible = 0;
-    double screen_pixels = 0.0;
-};
 
 class MeshManager : public LightRemeshTarget {
 public:
@@ -75,7 +62,6 @@ public:
     void set_thread_pool(ThreadPool* tp) { thread_pool = tp; }
     void set_performance_timer(PerformanceTimer* pt) { perf_timer = pt; }
     void set_async_epoch(std::atomic<uint64_t>* ae) { async_epoch = ae; }
-    void set_owner(godot::Node* node) { owner = node; }
 
     void set_player_chunk(int32_t cx, int32_t cy, int32_t cz);
     // Incremental far-region visibility refresh: processes a bounded slice of the
@@ -112,8 +98,15 @@ public:
     // of them could move it. With both off it does nothing at all.
     void set_world_bend(bool enabled, float amount, float radius, float rise);
     void set_world_horizon(bool enabled, float radius);
-    void update_world_cull(const godot::Vector3& camera_position);
+    void update_world_cull(const farlands::Vec3& camera_position);
 
+    // The queue drain and the upload, with the two materials already resolved to
+    // device handles (mesh/mesh_surface_materials.hpp).
+    void process_completed_meshes(uint64_t epoch, double budget_ms, int32_t max_uploads,
+                                   const MeshSurfaceMaterials& materials);
+    // The engine's side of the same call: resolves the two ShaderMaterials into
+    // handles and forwards. mesh_manager_binding.cpp is the only file that touches
+    // a material object.
     void process_completed_meshes(uint64_t epoch, double budget_ms, int32_t max_uploads,
                                    const godot::Ref<godot::ShaderMaterial>& material,
                                    const godot::Ref<godot::ShaderMaterial>& water_material);
@@ -314,8 +307,8 @@ private:
         uint64_t content_hash = 0;
         ChunkSurfaceStreams mesh_data;
         ChunkSurfaceStreams water_mesh_data;
-        godot::RID solid_material;
-        godot::RID water_material;
+        render::MaterialId solid_material = render::kInvalidMaterial;
+        render::MaterialId water_material = render::kInvalidMaterial;
         std::vector<uint64_t> member_chunk_keys;
         std::vector<uint64_t> previous_members;
     };
@@ -331,8 +324,7 @@ private:
 
     bool queue_far_region_upload(FarRegionRenderData& region, CompletedRegionMesh& completed,
                                  uint64_t region_key, std::vector<uint64_t> previous_members,
-                                 const godot::Ref<godot::ShaderMaterial>& material,
-                                 const godot::Ref<godot::ShaderMaterial>& water_material);
+                                 const MeshSurfaceMaterials& materials);
     // `budget_ms` is a wall-clock ceiling on this frame's part of the work, and it
     // is the same one the region *builds* are given (kFarRegionUploadBudgetMs):
     // since the upload runs on the frame thread, a count alone would let a
@@ -344,8 +336,7 @@ private:
     void hide_chunk_instance(ChunkRenderData* render_data);
     void show_chunk_instance(ChunkRenderData* render_data, int32_t cx, int32_t cy, int32_t cz);
     void process_completed_region_meshes(uint64_t epoch, int32_t max_uploads, double budget_ms,
-                                         const godot::Ref<godot::ShaderMaterial>& material,
-                                         const godot::Ref<godot::ShaderMaterial>& water_material);
+                                         const MeshSurfaceMaterials& materials);
 
     // The world's two geometry effects and the frustum.
     // `cull_for` is the box an instance should be culled against; `cull_apply`
@@ -355,7 +346,7 @@ private:
     // The chunk and far-region form: the arithmetic, pushed through the device as
     // a drawable's bounds.
     void cull_apply_drawable(render::DrawableHandle instance, farlands::Vec2& remembered,
-                             const godot::AABB& local_aabb, const godot::Vector3& origin);
+                             const farlands::Aabb& local_aabb, const farlands::Vec3& origin);
     void refresh_world_cull_region(FarRegionRenderData& region, uint64_t region_key);
     void process_far_region_queue(int32_t max_rebuilds, double budget_ms);
     void mark_far_region_dirty_for_chunk(int32_t cx, int32_t cy, int32_t cz,
@@ -403,13 +394,12 @@ private:
     ThreadPool* thread_pool = nullptr;
     PerformanceTimer* perf_timer = nullptr;
     std::atomic<uint64_t>* async_epoch = nullptr;
-    godot::Node* owner = nullptr;
     // The culling state for both of the world's geometry effects: the knobs, the
     // camera they were last worked out at, and whether a refresh is owed
     // regardless (a knob changed, or an effect was just switched off).
     WorldBendParams world_bend;
     WorldHorizonParams world_horizon;
-    godot::Vector3 cull_camera;
+    farlands::Vec3 cull_camera{};
     bool cull_owed = true;
     bool cull_on = false;
     MeshQueue mesh_queue;

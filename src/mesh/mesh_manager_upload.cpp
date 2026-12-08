@@ -3,17 +3,7 @@
 
 #include <algorithm>
 
-#include <godot_cpp/classes/rendering_server.hpp>
-#include <godot_cpp/classes/node3d.hpp>
-#include <godot_cpp/classes/world3d.hpp>
-#include <godot_cpp/classes/array_mesh.hpp>
-#include <godot_cpp/variant/transform3d.hpp>
-#include <godot_cpp/variant/aabb.hpp>
-#include <godot_cpp/variant/vector3.hpp>
-
 namespace VoxelEngine {
-
-using namespace godot;
 
 // ---------------------------------------------------------------------------
 // Liquid geometry invariant
@@ -51,8 +41,7 @@ void MeshManager::note_liquid_geometry(int32_t cx, int32_t cy, int32_t cz, Chunk
 }
 
 void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int32_t max_uploads,
-                                           const Ref<ShaderMaterial>& material,
-                                           const Ref<ShaderMaterial>& water_material) {
+                                           const MeshSurfaceMaterials& materials) {
     if (!chunk_scheduler || !chunk_map) return;
 
     int32_t dynamic_max_uploads = max_uploads;
@@ -65,8 +54,7 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
     const int32_t chunk_upload_budget = std::max(0, dynamic_max_uploads - region_upload_budget);
 
     if (chunk_scheduler->completed_mesh_count() <= 0) {
-        process_completed_region_meshes(epoch, region_upload_budget, kFarRegionUploadBudgetMs,
-                                        material, water_material);
+        process_completed_region_meshes(epoch, region_upload_budget, kFarRegionUploadBudgetMs, materials);
         return;
     }
 
@@ -115,7 +103,7 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
         if (completed.mesh_data.empty() && completed.water_mesh_data.empty()) {
             if (device != nullptr) {
                 release_mesh_resources(
-                    render_data->mesh(), render_data->instance(),
+                    *render_data,
                     [device](render::MeshHandle handle) { device->destroy_mesh(handle); },
                     [device](render::DrawableHandle handle) { device->destroy_drawable(handle); });
             }
@@ -161,9 +149,7 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
             if (!render_data->mesh().is_valid()) {
                 render_data->set_mesh(device->create_mesh());
                 render_data->material_set = false;
-                const AABB chunk_aabb(Vector3(0, 0, 0),
-                                      Vector3(CHUNK_WIDTH, CHUNK_HEIGHT, CHUNK_DEPTH));
-                device->set_mesh_bounds(render_data->mesh(), device_bounds(chunk_aabb));
+                device->set_mesh_bounds(render_data->mesh(), device_bounds(chunk_local_aabb()));
             } else {
                 device->clear_mesh(render_data->mesh());
                 render_data->material_set = false;
@@ -181,10 +167,8 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
                 } else {
                     solid_surface = device->add_surface(render_data->mesh(), view);
                 }
-                if (material.is_valid()) {
-                    const RID material_rid = material->get_rid();
-                    device->set_surface_material(render_data->mesh(), solid_surface,
-                                                 device->register_material(&material_rid));
+                if (materials.solid != render::kInvalidMaterial) {
+                    device->set_surface_material(render_data->mesh(), solid_surface, materials.solid);
                 }
             }
 
@@ -198,10 +182,8 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
                 } else {
                     water_surface = device->add_surface(render_data->mesh(), view);
                 }
-                if (water_material.is_valid()) {
-                    const RID material_rid = water_material->get_rid();
-                    device->set_surface_material(render_data->mesh(), water_surface,
-                                                 device->register_material(&material_rid));
+                if (materials.water != render::kInvalidMaterial) {
+                    device->set_surface_material(render_data->mesh(), water_surface, materials.water);
                 }
             }
 
@@ -248,15 +230,14 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
                 render_data->set_instance(device->create_drawable());
                 device->set_drawable_mesh(render_data->instance(), render_data->mesh());
                 device->set_drawable_cast_shadows(render_data->instance(), false);
-                const Vector3 chunk_origin(completed.chunk_x * CHUNK_WIDTH,
-                                           completed.chunk_y * CHUNK_HEIGHT,
-                                           completed.chunk_z * CHUNK_DEPTH);
+                const farlands::Vec3 chunk_origin(static_cast<float>(completed.chunk_x * CHUNK_WIDTH),
+                                                  static_cast<float>(completed.chunk_y * CHUNK_HEIGHT),
+                                                  static_cast<float>(completed.chunk_z * CHUNK_DEPTH));
                 // The world effects grow the box (see MeshManager::update_world_cull): a chunk
                 // that arrives while one of them is on has to be culled against
                 // where the shader will put it, not against where the mesher put it.
                 cull_apply_drawable(render_data->instance(), render_data->cull_growth,
-                                    AABB(Vector3(0, 0, 0), Vector3(CHUNK_WIDTH, CHUNK_HEIGHT, CHUNK_DEPTH)),
-                                    chunk_origin);
+                                    chunk_local_aabb(), chunk_origin);
                 // The device owns the scenario the instance was created in, so
                 // there is none to set here (RenderServices::ensure keeps it
                 // current); the transform is the chunk's origin.
@@ -275,13 +256,11 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
         uploads_this_frame++;
     }
 
-    process_completed_region_meshes(epoch, region_upload_budget, kFarRegionUploadBudgetMs,
-                                    material, water_material);
+    process_completed_region_meshes(epoch, region_upload_budget, kFarRegionUploadBudgetMs, materials);
 }
 
 void MeshManager::process_completed_region_meshes(uint64_t epoch, int32_t max_uploads, double budget_ms,
-                                                  const Ref<ShaderMaterial>& material,
-                                                  const Ref<ShaderMaterial>& water_material) {
+                                                  const MeshSurfaceMaterials& materials) {
     // Finished uploads first: this is the only point at which a region mesh is
     // allowed to replace the one on screen.
     process_completed_region_uploads(epoch, max_uploads > 0 ? max_uploads : 1, budget_ms);
@@ -350,7 +329,7 @@ void MeshManager::process_completed_region_meshes(uint64_t epoch, int32_t max_up
         // Publishing now is what made chunks flash: the instance pointed at an
         // empty mesh while the members were already hidden.
         if (!queue_far_region_upload(region, completed, completed.region_key,
-                                     std::move(previous_members), material, water_material)) {
+                                     std::move(previous_members), materials)) {
             continue;
         }
         ++uploads;

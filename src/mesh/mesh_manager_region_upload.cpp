@@ -4,8 +4,6 @@
 
 namespace VoxelEngine {
 
-using namespace godot;
-
 // ---------------------------------------------------------------------------
 // Region uploads, on the frame thread.
 //
@@ -32,8 +30,7 @@ using namespace godot;
 
 bool MeshManager::queue_far_region_upload(FarRegionRenderData& region, CompletedRegionMesh& completed,
                                           uint64_t region_key, std::vector<uint64_t> previous_members,
-                                          const Ref<ShaderMaterial>& material,
-                                          const Ref<ShaderMaterial>& water_material) {
+                                          const MeshSurfaceMaterials& materials) {
     const auto channel = region_upload_channel;
     if (channel == nullptr || channel->stopping.load(std::memory_order_acquire)) {
         return false;
@@ -49,8 +46,8 @@ bool MeshManager::queue_far_region_upload(FarRegionRenderData& region, Completed
     pending.content_hash = completed.content_hash;
     pending.mesh_data = std::move(completed.mesh_data);
     pending.water_mesh_data = std::move(completed.water_mesh_data);
-    pending.solid_material = material.is_valid() ? material->get_rid() : RID();
-    pending.water_material = water_material.is_valid() ? water_material->get_rid() : RID();
+    pending.solid_material = materials.solid;
+    pending.water_material = materials.water;
     pending.member_chunk_keys = std::move(completed.member_chunk_keys);
     pending.previous_members = std::move(previous_members);
 
@@ -135,20 +132,21 @@ void MeshManager::process_completed_region_uploads(uint64_t epoch, int32_t max_u
             }
             continue;
         }
-        const AABB region_aabb(
-            Vector3(0, 0, 0),
-            Vector3(region.region_size_xz * CHUNK_WIDTH, CHUNK_HEIGHT, region.region_size_xz * CHUNK_DEPTH));
+        const farlands::Aabb region_aabb{{0.0f, 0.0f, 0.0f},
+                                         {static_cast<float>(region.region_size_xz * CHUNK_WIDTH),
+                                          static_cast<float>(CHUNK_HEIGHT),
+                                          static_cast<float>(region.region_size_xz * CHUNK_DEPTH)}};
         device->set_mesh_bounds(fresh, device_bounds(region_aabb));
 
         render::VertexStream streams[render::kChunkStreamCount];
-        const auto add_surface = [&](ChunkSurfaceStreams& data, const RID& material) {
+        const auto add_surface = [&](ChunkSurfaceStreams& data, render::MaterialId material) {
             if (data.empty()) {
                 return false;
             }
             const render::SurfaceView view = data.surface(streams);
             const uint32_t surface = device->add_surface(fresh, view);
-            if (material.is_valid()) {
-                device->set_surface_material(fresh, surface, device->register_material(&material));
+            if (material != render::kInvalidMaterial) {
+                device->set_surface_material(fresh, surface, material);
             }
             return true;
         };
@@ -195,7 +193,7 @@ void MeshManager::process_completed_region_uploads(uint64_t epoch, int32_t max_u
 }
 
 void MeshManager::discard_region_upload_completions() {
-    // A queued completion holds streams and a material RID and nothing on the
+    // A queued completion holds streams and a material handle and nothing on the
     // GPU, so there is nothing to free: the queue is dropped and the regions it
     // was for keep whatever they already draw.
     const auto channel = region_upload_channel;

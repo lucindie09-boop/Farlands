@@ -4,45 +4,50 @@
 // tail of core/block_types_load.cpp, which owns the reader that calls them; they are
 // members of the registry because each one writes a private table.
 //
-// All four read the block array a second time rather than hanging their work off the
-// parse, because a family groups entries declared apart from each other: a reference
-// normally names a block defined LATER in the file, so its id does not exist yet
-// while its own entry is being parsed.
+// All four read the parsed block array a second time rather than hanging their work
+// off the parse, because a family groups entries declared apart from each other: a
+// reference normally names a block defined LATER in the file, so its id does not
+// exist yet while its own entry is being parsed.
+//
+// The array is the core's own parsed document (`schematic::JsonValue`), the same one
+// the reader walked, so nothing here names an engine type.
 
 #include "core/block_types.hpp"
-
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-#include <godot_cpp/variant/array.hpp>
-#include <godot_cpp/variant/dictionary.hpp>
-#include <godot_cpp/variant/string.hpp>
-#include <godot_cpp/variant/variant.hpp>
+#include "core/block_types_internal.hpp"
 
 #include <string>
 
 namespace VoxelEngine {
 
-void BlockRegistry::resolve_block_references(const godot::Array& blocks_arr) noexcept {
+#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
+
+// The parsed value type, named once at namespace scope: the member declarations
+// (in core/block_types.hpp) spell it the same way.
+using block_json::JsonValue;
+
+void BlockRegistry::resolve_block_references(const JsonValue& blocks) noexcept {
     // Resolve the cross-block references ("drops", "crush_result") to ids. This
     // runs as a pass of its own (like the families below) because a target is
-    // normally defined later in the file than the block naming it, so its id
-    // does not exist yet while that block's own entry is being parsed.
-    for (int i = 0; i < static_cast<int>(blocks_arr.size()); ++i) {
-        godot::Dictionary d = blocks_arr[i];
+    // normally defined later in the file than the block naming it, so its id does
+    // not exist yet while that block's own entry is being parsed.
+    const auto& entries = blocks.items();
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const JsonValue& d = entries[i];
         BlockType* bt = get_block_mutable(static_cast<BlockID>(i));
         if (bt == nullptr) continue;
-        // The message is built inside and printed outside: ERR_PRINT expands to
-        // __FUNCTION__, which inside a lambda names its call operator, so the log
-        // would say "operator()" rather than where this actually went wrong.
-        const auto resolve_ref = [&](const char* field, BlockID& out) -> godot::String {
-            if (!d.has(field)) return godot::String();
-            const godot::String target_name = d[field];
-            const BlockID target = get_block_id_by_name(target_name.utf8().get_data());
+        const std::string block_name = block_json::text(d, "name");
+        // The message is built and returned, then logged by the caller: it names the
+        // field and the target, and an empty answer means the reference resolved.
+        const auto resolve_ref = [&](const char* field, BlockID& out) -> std::string {
+            if (block_json::member(d, field) == nullptr) return std::string();
+            const std::string target_name = block_json::text(d, field);
+            const BlockID target = get_block_id_by_name(target_name.c_str());
             if (target == 0) {
-                return "BlockRegistry: unknown " + godot::String(field) + " \"" + target_name +
-                       "\" for block \"" + godot::String(d["name"]) + "\"";
+                return "BlockRegistry: unknown " + std::string(field) + " \"" + target_name +
+                       "\" for block \"" + block_name + "\"";
             }
             out = target;
-            return godot::String();
+            return std::string();
         };
         // "drops" is the one reference that may name an ITEM (the torch block drops
         // the torch item, so breaking a torch hands back the thing you can place),
@@ -50,30 +55,29 @@ void BlockRegistry::resolve_block_references(const godot::Array& blocks_arr) noe
         // not an error: it waits for resolve_pending_drops(), which the controller
         // calls once items exist. "crush_result" is always a block and still errors
         // here.
-        if (d.has("drops")) {
-            const godot::String target_name = d["drops"];
-            const BlockID target = get_block_id_by_name(target_name.utf8().get_data());
+        if (block_json::member(d, "drops") != nullptr) {
+            const std::string target_name = block_json::text(d, "drops");
+            const BlockID target = get_block_id_by_name(target_name.c_str());
             if (target != 0) {
                 bt->drops = target;
             } else {
-                pending_drops_.emplace_back(static_cast<BlockID>(i),
-                                            target_name.utf8().get_data());
+                pending_drops_.emplace_back(static_cast<BlockID>(i), target_name);
             }
         }
-        const godot::String crush_error = resolve_ref("crush_result", bt->crush_result);
-        if (!crush_error.is_empty()) ERR_PRINT(crush_error);
+        const std::string crush_error = resolve_ref("crush_result", bt->crush_result);
+        if (!crush_error.empty()) block_json::log_error(crush_error);
     }
 }
 
-void BlockRegistry::build_slab_families(const godot::Array& blocks_arr) noexcept {
+void BlockRegistry::build_slab_families(const JsonValue& blocks) noexcept {
     // Build slab families from "slab_family" fields.  Each family name
     // collects three ids (bottom/top/full) so the placement code can work
     // generically without hardcoding any block ids.
-    for (int i = 0; i < static_cast<int>(blocks_arr.size()); ++i) {
-        godot::Dictionary d = blocks_arr[i];
-        if (!d.has("slab_family")) continue;
-        godot::String fam_str = d["slab_family"];
-        std::string fam_name = fam_str.utf8().get_data();
+    const auto& entries = blocks.items();
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const JsonValue& d = entries[i];
+        if (block_json::member(d, "slab_family") == nullptr) continue;
+        const std::string fam_name = block_json::text(d, "slab_family");
         size_t fi;
         auto it = family_index_.find(fam_name);
         if (it == family_index_.end()) {
@@ -87,9 +91,8 @@ void BlockRegistry::build_slab_families(const godot::Array& blocks_arr) noexcept
         SlabFamily& fam = families_[fi];
         const BlockID id = static_cast<BlockID>(i);
         std::string shape;
-        if (d.has("shape")) {
-            godot::String shape_str = d["shape"];
-            shape = shape_str.utf8().get_data();
+        if (block_json::member(d, "shape") != nullptr) {
+            shape = block_json::text(d, "shape");
         }
         if (shape == "slab/bottom")      fam.bottom = id;
         else if (shape == "slab/top")     fam.top    = id;
@@ -98,13 +101,13 @@ void BlockRegistry::build_slab_families(const godot::Array& blocks_arr) noexcept
     }
 }
 
-void BlockRegistry::build_stair_families(const godot::Array& blocks_arr) noexcept {
+void BlockRegistry::build_stair_families(const JsonValue& blocks) noexcept {
     // Build stair families from "stair_family" fields.
-    for (int i = 0; i < static_cast<int>(blocks_arr.size()); ++i) {
-        godot::Dictionary d = blocks_arr[i];
-        if (!d.has("stair_family")) continue;
-        godot::String fam_str = d["stair_family"];
-        std::string fam_name = fam_str.utf8().get_data();
+    const auto& entries = blocks.items();
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const JsonValue& d = entries[i];
+        if (block_json::member(d, "stair_family") == nullptr) continue;
+        const std::string fam_name = block_json::text(d, "stair_family");
         size_t fi;
         auto it = stair_family_index_.find(fam_name);
         if (it == stair_family_index_.end()) {
@@ -118,9 +121,8 @@ void BlockRegistry::build_stair_families(const godot::Array& blocks_arr) noexcep
         StairFamily& fam = stair_families_[fi];
         const BlockID id = static_cast<BlockID>(i);
         std::string shape;
-        if (d.has("shape")) {
-            godot::String shape_str = d["shape"];
-            shape = shape_str.utf8().get_data();
+        if (block_json::member(d, "shape") != nullptr) {
+            shape = block_json::text(d, "shape");
         }
         if      (shape == "stair/n")     fam.base  = id;
         else if (shape == "stair/s")     fam.s     = id;
@@ -134,13 +136,13 @@ void BlockRegistry::build_stair_families(const godot::Array& blocks_arr) noexcep
     }
 }
 
-void BlockRegistry::build_wall_families(const godot::Array& blocks_arr) noexcept {
+void BlockRegistry::build_wall_families(const JsonValue& blocks) noexcept {
     // Build wall families from "wall_family" fields.
-    for (int i = 0; i < static_cast<int>(blocks_arr.size()); ++i) {
-        godot::Dictionary d = blocks_arr[i];
-        if (!d.has("wall_family")) continue;
-        godot::String fam_str = d["wall_family"];
-        std::string fam_name = fam_str.utf8().get_data();
+    const auto& entries = blocks.items();
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const JsonValue& d = entries[i];
+        if (block_json::member(d, "wall_family") == nullptr) continue;
+        const std::string fam_name = block_json::text(d, "wall_family");
         size_t fi;
         auto it = wall_family_index_.find(fam_name);
         if (it == wall_family_index_.end()) {
@@ -154,9 +156,8 @@ void BlockRegistry::build_wall_families(const godot::Array& blocks_arr) noexcept
         WallFamily& fam = wall_families_[fi];
         const BlockID id = static_cast<BlockID>(i);
         std::string shape;
-        if (d.has("shape")) {
-            godot::String shape_str = d["shape"];
-            shape = shape_str.utf8().get_data();
+        if (block_json::member(d, "shape") != nullptr) {
+            shape = block_json::text(d, "shape");
         }
         // Every body entry carries the same connected shape, so a family is not
         // four orientations any more and the id a wall was placed as says nothing
@@ -177,5 +178,6 @@ void BlockRegistry::build_wall_families(const godot::Array& blocks_arr) noexcept
     }
 }
 
-} // namespace VoxelEngine
 #endif  // FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
+
+} // namespace VoxelEngine

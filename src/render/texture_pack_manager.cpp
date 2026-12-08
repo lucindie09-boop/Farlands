@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
 #include <utility>
 
 #ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
@@ -31,60 +32,41 @@ bool default_path_exists(const std::string& path) {
            godot::ResourceLoader::get_singleton()->exists(godot_path);
 }
 
-// pack.json dict -> TexturePack, filling defaults for missing fields. The
-// schema range is validated by the caller via schema_supported().
+// pack.json -> TexturePack, filling defaults for missing fields. The schema
+// range is validated by the caller via schema_supported().
+//
+// The document is a `schematic::JsonValue` like every other data reader's: the
+// engine-free parser is the one that runs, and FileAccess only supplies bytes.
 std::optional<TexturePack> parse_pack(const godot::String& root_dir,
-                                      const godot::Dictionary& json) {
+                                      const schematic::JsonValue& json) {
     TexturePack pack;
     pack.root_dir = std::string(root_dir.utf8().get_data()) + "/";
-    
-    if (json.has("name")) {
-        godot::Variant name_var = json["name"];
-        if (name_var.get_type() == godot::Variant::STRING) {
-            pack.name = std::string(static_cast<godot::String>(name_var).utf8().get_data());
-        }
-    }
+
+    json_config::as_text(json_config::member(json, "name"), pack.name);
     if (pack.name.empty()) {
         pack.name = std::string(root_dir.get_file().utf8().get_data());
     }
-    
-    if (json.has("schema")) {
-        godot::Variant schema_var = json["schema"];
-        if (schema_var.get_type() == godot::Variant::INT) {
-            pack.schema = static_cast<int>(static_cast<int64_t>(schema_var));
+
+    // `variant_int` keeps the engine's reading of these fields: absent keeps the
+    // struct's default, present-but-not-a-number reads as 0.
+    const int64_t schema = json_config::variant_int(json_config::member(json, "schema"),
+                                                    pack.schema);
+    pack.schema = static_cast<int>(schema);
+    pack.min_supported = static_cast<int>(json_config::variant_int(
+        json_config::member(json, "min_supported"), pack.min_supported));
+    pack.max_supported = static_cast<int>(json_config::variant_int(
+        json_config::member(json, "max_supported"), pack.max_supported));
+    if (const schematic::JsonValue* resolution = json_config::member(json, "base_resolution")) {
+        const int res = static_cast<int>(json_config::variant_int(resolution, 0));
+        // Validate base_resolution: must be positive and multiple of 4 for S3TC compression
+        if (res > 0 && res % 4 == 0) {
+            pack.base_resolution = res;
+        } else {
+            WARN_PRINT("Invalid base_resolution in pack.json: " + godot::String::num_int64(res) + " (must be positive and multiple of 4). Using default 16.");
+            pack.base_resolution = 16;
         }
     }
-    if (json.has("min_supported")) {
-        godot::Variant min_var = json["min_supported"];
-        if (min_var.get_type() == godot::Variant::INT) {
-            pack.min_supported = static_cast<int>(static_cast<int64_t>(min_var));
-        }
-    }
-    if (json.has("max_supported")) {
-        godot::Variant max_var = json["max_supported"];
-        if (max_var.get_type() == godot::Variant::INT) {
-            pack.max_supported = static_cast<int>(static_cast<int64_t>(max_var));
-        }
-    }
-    if (json.has("base_resolution")) {
-        godot::Variant res_var = json["base_resolution"];
-        if (res_var.get_type() == godot::Variant::INT) {
-            int res = static_cast<int>(static_cast<int64_t>(res_var));
-            // Validate base_resolution: must be positive and multiple of 4 for S3TC compression
-            if (res > 0 && res % 4 == 0) {
-                pack.base_resolution = res;
-            } else {
-                WARN_PRINT("Invalid base_resolution in pack.json: " + godot::String::num_int64(res) + " (must be positive and multiple of 4). Using default 16.");
-                pack.base_resolution = 16;
-            }
-        }
-    }
-    if (json.has("author")) {
-        godot::Variant author_var = json["author"];
-        if (author_var.get_type() == godot::Variant::STRING) {
-            pack.author = std::string(static_cast<godot::String>(author_var).utf8().get_data());
-        }
-    }
+    json_config::as_text(json_config::member(json, "author"), pack.author);
     if (pack.min_supported > pack.max_supported) {
         std::swap(pack.min_supported, pack.max_supported);
     }
@@ -123,12 +105,22 @@ void TexturePackManager::load_packs(const godot::String& root_dir) {
 
     const auto add_pack_dir = [&loaded](const godot::String& pack_dir) {
         const godot::String pack_json_path = pack_dir.path_join("pack.json");
-        std::optional<godot::Dictionary> root = read_json_dictionary(pack_json_path);
-        if (!root.has_value()) {
+        // The bytes come through FileAccess (a pack can live under res:// or
+        // user://); the parsing is the engine-free reader's, like every data file.
+        godot::Ref<godot::FileAccess> file =
+            godot::FileAccess::open(pack_json_path, godot::FileAccess::READ);
+        if (file.is_null()) {
             godot::UtilityFunctions::print("Texture pack skipped (missing/unparseable pack.json): " + pack_dir);
             return;
         }
-        std::optional<TexturePack> parsed = parse_pack(pack_dir, *root);
+        const std::string text(file->get_as_text().utf8().get_data());
+        file->close();
+        schematic::JsonValue root;
+        if (!json_detail::parse_object_text(text, root)) {
+            godot::UtilityFunctions::print("Texture pack skipped (missing/unparseable pack.json): " + pack_dir);
+            return;
+        }
+        std::optional<TexturePack> parsed = parse_pack(pack_dir, root);
         if (!parsed.has_value()) {
             godot::UtilityFunctions::print("Texture pack skipped (failed to parse pack.json): " + pack_dir);
             return;

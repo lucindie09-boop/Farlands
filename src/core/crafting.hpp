@@ -4,12 +4,10 @@
 #include "core/block_types.hpp"
 #include "core/inventory.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
-
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-#include <godot_cpp/variant/string.hpp>
-#endif
 
 namespace VoxelEngine {
 
@@ -48,12 +46,13 @@ public:
     // nothing matches. Shaped patterns also match mirrored placements.
     [[nodiscard]] const CraftingRecipe* match(const BlockID* grid, int32_t size) const;
 
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-    // Parses res://data/recipes.json. Missing/unparseable file returns false
-    // and leaves current recipes untouched; individual recipes referencing
-    // unknown block names are skipped with a warning.
-    [[nodiscard]] bool load_from_json(const godot::String& json_path) noexcept;
-#endif
+    // Parses a whole recipes.json document. `text` is the file's BYTES: the game
+    // reads them through FileAccess (an exported .pck has no filesystem path for
+    // data/*.json) and the tools and the test binary read the same file off disk.
+    // Missing/unparseable text returns false and leaves the current recipes
+    // untouched; a document with no "recipes" key is an empty book and true.
+    // Individual recipes naming an unknown block are skipped with a warning.
+    [[nodiscard]] bool load_from_json(const std::string& text, std::string* error = nullptr);
 
 private:
     std::vector<CraftingRecipe> recipes_;

@@ -8,6 +8,7 @@
 #include "engine/voxel_engine_controller.hpp"
 
 #include "core/platform.hpp"
+#include "engine/voxel_engine_internal.hpp"
 #include "core/thread_pool.hpp"
 #include "debug/perf_report.hpp"
 #include "godot_bindings/convert.hpp"
@@ -19,6 +20,7 @@
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
+#include <string>
 
 namespace VoxelEngine {
 using namespace godot;
@@ -31,13 +33,9 @@ PerformanceTimer& VoxelEngineController::get_perf_timer() {
 
 VoxelEngineController::VoxelEngineController()
     : block_editor(&chunk_world, &mesh_manager, &light_propagator) {
-    static std::once_flag registry_init_flag;
-    std::call_once(registry_init_flag, []() {
-        auto& registry = BlockRegistry::get_instance();
-        if (!registry.load_from_json("res://data/block_definitions.json")) {
-            registry.initialize_default_blocks();
-        }
-    });
+    // The block table, once per process; the read and the fallback live with the
+    // rest of the file handling, in voxel_engine_config.cpp.
+    bootstrap_block_registry();
     // Fluid states are resolved out of whatever registry just loaded (see
     // fluids/fluid_state_table.hpp), so this has to happen after it and before
     // anything can tick. A registry with no fluid states leaves the simulation

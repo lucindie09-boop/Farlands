@@ -1,16 +1,13 @@
 #include "core/crafting.hpp"
 
-#include <algorithm>
-
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
 #include "core/item_registry.hpp"
 #include "core/json_config.hpp"
-#include <godot_cpp/core/error_macros.hpp>
-#include <godot_cpp/variant/array.hpp>
-#include <godot_cpp/variant/dictionary.hpp>
-#include <godot_cpp/variant/string.hpp>
-#include <godot_cpp/variant/variant.hpp>
-#endif
+
+#include <algorithm>
+#include <cstdio>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace VoxelEngine {
 
@@ -124,23 +121,15 @@ bool craft_item(const CraftingRecipe& recipe, Inventory& inv) {
     return inv.add_block(recipe.result.block_id, recipe.result.count);
 }
 
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
+using schematic::JsonValue;
 
 namespace {
 
-BlockID resolve_name(const godot::String& name) {
-    // utf8() returns an owning temporary, so its bytes have to be kept alive for
-    // BOTH lookups below. Holding `name.utf8().get_data()` in a raw pointer and
-    // reading it on the next statement dereferences freed memory: the CharString
-    // is destroyed at the end of its declaration, and the freed block usually
-    // still holds the old bytes, so the bug reads as working. Converting into a
-    // std::string inside the same expression is the form the rest of the tree
-    // uses, and it is what keeps the buffer alive here.
-    const std::string utf8 = name.utf8().get_data();
-    // Items (sticks, tools, ...) share the recipe namespace with blocks.
-    BlockID id = BlockRegistry::get_instance().get_block_id_by_name(utf8.c_str());
+// Blocks and items share the recipe namespace: a recipe may name a stick.
+BlockID resolve_name(const std::string& name) {
+    BlockID id = BlockRegistry::get_instance().get_block_id_by_name(name.c_str());
     if (id == BlockIDs::AIR) {
-        id = ItemRegistry::get_instance().get_item_id_by_name(utf8.c_str());
+        id = ItemRegistry::get_instance().get_item_id_by_name(name.c_str());
     }
     return id;
 }
@@ -181,182 +170,227 @@ void trim_shaped_borders(CraftingRecipe& recipe) {
     }
 }
 
+// The entry-index prefix the engine's WARN_PRINT produced, on stderr instead:
+// these loaders also run in the test binary and the tools, which have no engine
+// log to write to, and this is the form the worldgen loaders took first.
+void warn_entry(int64_t index, const char* message) {
+    std::fprintf(stderr, "WARNING: recipes.json entry %lld: %s\n", static_cast<long long>(index),
+                 message);
+}
+
 } // namespace
 
-bool RecipeBook::load_from_json(const godot::String& json_path) noexcept {
-    std::optional<godot::Dictionary> root_opt = read_json_dictionary(json_path);
-    if (!root_opt.has_value()) {
+bool RecipeBook::load_from_json(const std::string& text, std::string* error) {
+    schematic::JsonValue root;
+    if (!json_detail::parse_object_text(text, root, error)) {
         return false;
     }
-    const godot::Dictionary& root = *root_opt;
 
-    if (root.has("grid_size")) {
-        const int64_t gs = static_cast<int64_t>(root["grid_size"]);
-        if (gs >= 1 && gs <= 3) grid_size = static_cast<int32_t>(gs);
+    const int64_t requested_grid =
+        json_config::variant_int(json_config::member(root, "grid_size"), 0);
+    if (requested_grid >= 1 && requested_grid <= 3) {
+        grid_size = static_cast<int32_t>(requested_grid);
     }
 
-    if (!root.has("recipes")) {
-        return true;
+    const JsonValue* recipes = json_config::member(root, "recipes");
+    if (recipes == nullptr || !recipes->is_array()) {
+        return true;  // no list at all: an empty book, which is what an empty Array gave
     }
-    const godot::Array entries = root["recipes"];
-    for (int64_t i = 0; i < entries.size(); ++i) {
-        const godot::Dictionary entry = entries[static_cast<int>(i)];
-        const godot::String type_str = entry.get("type", "shapeless");
+    const std::vector<JsonValue>& entries = recipes->items();
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const int64_t index = static_cast<int64_t>(i);
+        const JsonValue& entry = entries[i];
+
+        std::string type_str = "shapeless";
+        json_config::as_text(json_config::member(entry, "type"), type_str);
 
         // Result (required)
-        if (!entry.has("result")) {
-            WARN_PRINT("recipes.json entry " + godot::String::num_int64(i) + ": missing result, skipped");
+        const JsonValue* result = json_config::member(entry, "result");
+        if (result == nullptr) {
+            warn_entry(index, "missing result, skipped");
             continue;
         }
-        const godot::Dictionary result_dict = entry["result"];
         CraftingRecipe recipe;
-        recipe.result.block_id =
-            resolve_name(result_dict.get("block", godot::String()));
+        std::string result_block;
+        json_config::as_text(json_config::member(*result, "block"), result_block);
+        recipe.result.block_id = resolve_name(result_block);
         recipe.result.count =
-            static_cast<int>(static_cast<int64_t>(result_dict.get("count", 1)));
+            static_cast<int>(json_config::variant_int(json_config::member(*result, "count"), 1));
         if (recipe.result.block_id == BlockIDs::AIR || recipe.result.count <= 0) {
-            WARN_PRINT("recipes.json entry " + godot::String::num_int64(i) + ": unknown result block or bad count, skipped");
+            warn_entry(index, "unknown result block or bad count, skipped");
             continue;
         }
 
-        if (type_str == "shaped") {
-            const godot::Array pattern = entry.get("pattern", godot::Array());
-            const godot::Dictionary key = entry.get("key", godot::Dictionary());
-            if (pattern.size() == 0) {
-                WARN_PRINT("recipes.json entry " + godot::String::num_int64(i) + ": empty shaped pattern, skipped");
-                continue;
-            }
-            const int64_t raw_w = static_cast<godot::String>(pattern[0]).length();
-            // The grid is at most 3x3 (the crafting table), so a wider or taller
-            // pattern could never be filled — report it instead of loading a
-            // recipe that silently never matches.
-            if (raw_w <= 0 || raw_w > 3 || pattern.size() > 3) {
-                WARN_PRINT("recipes.json entry " + godot::String::num_int64(i) + ": pattern is not 1..3 cells on a side, skipped");
-                continue;
-            }
-
-            // Pass 1: resolve each DISTINCT key symbol to the list of ids it
-            // accepts, and remember which symbol each cell holds.
-            std::vector<std::pair<char, std::vector<BlockID>>> symbols;
-            std::vector<int32_t> cell_symbol;
-            cell_symbol.reserve(static_cast<size_t>(raw_w * pattern.size()));
+        if (type_str != "shaped") {
+            recipe.type = CraftingRecipe::Type::Shapeless;
             bool ok = true;
-            auto symbol_slot = [&symbols](char ch) {
-                for (size_t s = 0; s < symbols.size(); ++s) {
-                    if (symbols[s].first == ch) return static_cast<int32_t>(s);
-                }
-                symbols.emplace_back(ch, std::vector<BlockID>{});
-                return static_cast<int32_t>(symbols.size() - 1);
-            };
-            for (int64_t r = 0; r < pattern.size() && ok; ++r) {
-                const godot::String row = pattern[static_cast<int>(r)];
-                if (row.length() != raw_w) {
-                    WARN_PRINT("recipes.json entry " + godot::String::num_int64(i) + ": ragged pattern row, skipped");
-                    ok = false;
-                    break;
-                }
-                for (int64_t c = 0; c < raw_w; ++c) {
-                    const char ch = row.utf8().get_data()[c];
-                    if (ch == ' ') {
-                        cell_symbol.push_back(-1);
-                        continue;
+            const JsonValue* ingredients = json_config::member(entry, "ingredients");
+            if (ingredients != nullptr && ingredients->is_array()) {
+                for (const JsonValue& ingredient : ingredients->items()) {
+                    std::string name;
+                    json_config::as_text(&ingredient, name);
+                    const BlockID id = resolve_name(name);
+                    if (id == BlockIDs::AIR) {
+                        warn_entry(index, "unknown ingredient, skipped");
+                        ok = false;
+                        break;
                     }
-                    const int32_t slot = symbol_slot(ch);
-                    if (!symbols[static_cast<size_t>(slot)].second.empty()) {
-                        cell_symbol.push_back(slot);
-                        continue;  // already resolved by an earlier cell
-                    }
-                    const godot::Variant value = key.get(
-                        godot::String::chr(static_cast<char32_t>(ch)), godot::String());
-                    std::vector<BlockID> ids;
-                    if (value.get_type() == godot::Variant::ARRAY) {
-                        const godot::Array names = value;
-                        for (int64_t k = 0; k < names.size() && ok; ++k) {
-                            const godot::String name = names[static_cast<int>(k)];
-                            const BlockID id = resolve_name(name);
-                            if (id == BlockIDs::AIR) {
-                                WARN_PRINT("recipes.json entry " + godot::String::num_int64(i) + ": unknown ingredient '" + name + "', skipped");
-                                ok = false;
-                                break;
-                            }
-                            ids.push_back(id);
-                        }
-                        if (ok && ids.empty()) {
-                            WARN_PRINT("recipes.json entry " + godot::String::num_int64(i) + ": key '" + godot::String::chr(static_cast<char32_t>(ch)) + "' accepts no ingredients, skipped");
-                            ok = false;
-                        }
-                    } else {
-                        const godot::String name = value;
+                    recipe.shapeless_items.push_back(id);
+                }
+            }
+            if (!ok) {
+                continue;
+            }
+            if (recipe.shapeless_items.empty()) {
+                warn_entry(index, "no ingredients, skipped");
+                continue;
+            }
+            add_recipe(std::move(recipe));
+            continue;
+        }
+
+        const JsonValue* pattern = json_config::member(entry, "pattern");
+        const JsonValue* key = json_config::member(entry, "key");
+        const size_t rows =
+            (pattern != nullptr && pattern->is_array()) ? pattern->items().size() : 0;
+        if (rows == 0) {
+            warn_entry(index, "empty shaped pattern, skipped");
+            continue;
+        }
+        std::string first_row;
+        json_config::as_text(&pattern->items()[0], first_row);
+        const int64_t raw_w = static_cast<int64_t>(first_row.size());
+        // The grid is at most 3x3 (the crafting table), so a wider or taller
+        // pattern could never be filled — report it instead of loading a
+        // recipe that silently never matches.
+        if (raw_w <= 0 || raw_w > 3 || rows > 3) {
+            warn_entry(index, "pattern is not 1..3 cells on a side, skipped");
+            continue;
+        }
+
+        // Pass 1: resolve each DISTINCT key symbol to the list of ids it
+        // accepts, and remember which symbol each cell holds.
+        std::vector<std::pair<char, std::vector<BlockID>>> symbols;
+        std::vector<int32_t> cell_symbol;
+        cell_symbol.reserve(static_cast<size_t>(raw_w) * rows);
+        bool ok = true;
+        auto symbol_slot = [&symbols](char ch) {
+            for (size_t s = 0; s < symbols.size(); ++s) {
+                if (symbols[s].first == ch) return static_cast<int32_t>(s);
+            }
+            symbols.emplace_back(ch, std::vector<BlockID>{});
+            return static_cast<int32_t>(symbols.size() - 1);
+        };
+        for (size_t r = 0; r < rows && ok; ++r) {
+            std::string row;
+            if (!json_config::as_text(&pattern->items()[r], row)
+                || static_cast<int64_t>(row.size()) != raw_w) {
+                warn_entry(index, "ragged pattern row, skipped");
+                ok = false;
+                break;
+            }
+            for (int64_t c = 0; c < raw_w; ++c) {
+                const char ch = row[static_cast<size_t>(c)];
+                if (ch == ' ') {
+                    cell_symbol.push_back(-1);
+                    continue;
+                }
+                const int32_t slot = symbol_slot(ch);
+                if (!symbols[static_cast<size_t>(slot)].second.empty()) {
+                    cell_symbol.push_back(slot);
+                    continue;  // already resolved by an earlier cell
+                }
+                const std::string symbol(1, ch);
+                // No "key" object at all is not a crash: every symbol is then
+                // unresolved, which is the warning the engine's empty dictionary
+                // produced for this file.
+                const JsonValue* value = key == nullptr
+                                             ? nullptr
+                                             : json_config::member(*key, symbol.c_str());
+                std::vector<BlockID> ids;
+                if (value != nullptr && value->is_array()) {
+                    const std::vector<JsonValue>& names = value->items();
+                    for (size_t k = 0; k < names.size() && ok; ++k) {
+                        std::string name;
+                        json_config::as_text(&names[k], name);
                         const BlockID id = resolve_name(name);
                         if (id == BlockIDs::AIR) {
-                            WARN_PRINT("recipes.json entry " + godot::String::num_int64(i) + ": unknown ingredient '" + name + "', skipped");
+                            std::fprintf(stderr,
+                                         "WARNING: recipes.json entry %lld: unknown ingredient "
+                                         "'%s', skipped\n",
+                                         static_cast<long long>(index), name.c_str());
                             ok = false;
-                        } else {
-                            ids.push_back(id);
+                            break;
                         }
+                        ids.push_back(id);
                     }
-                    if (!ok) break;
-                    symbols[static_cast<size_t>(slot)].second = std::move(ids);
-                    cell_symbol.push_back(slot);
+                    if (ok && ids.empty()) {
+                        std::fprintf(stderr,
+                                     "WARNING: recipes.json entry %lld: key '%c' accepts no "
+                                     "ingredients, skipped\n",
+                                     static_cast<long long>(index), ch);
+                        ok = false;
+                    }
+                } else {
+                    std::string name;
+                    json_config::as_text(value, name);
+                    const BlockID id = resolve_name(name);
+                    if (id == BlockIDs::AIR) {
+                        std::fprintf(stderr,
+                                     "WARNING: recipes.json entry %lld: unknown ingredient '%s', "
+                                     "skipped\n",
+                                     static_cast<long long>(index), name.c_str());
+                        ok = false;
+                    } else {
+                        ids.push_back(id);
+                    }
                 }
-            }
-            if (!ok) continue;
-
-            // Pass 2: one concrete recipe per combination of symbol choices.
-            int64_t variants = 1;
-            for (const auto& symbol : symbols) {
-                variants *= static_cast<int64_t>(symbol.second.size());
-            }
-            if (variants > kMaxShapedVariants) {
-                WARN_PRINT("recipes.json entry " + godot::String::num_int64(i) + ": " + godot::String::num_int64(variants) + " ingredient combinations exceed the limit, skipped");
-                continue;
-            }
-            std::vector<size_t> pick(symbols.size(), 0);
-            for (int64_t v = 0; v < variants; ++v) {
-                CraftingRecipe variant;
-                variant.type = CraftingRecipe::Type::Shaped;
-                variant.shape_height = static_cast<int32_t>(pattern.size());
-                variant.shape_width = static_cast<int32_t>(raw_w);
-                variant.result = recipe.result;
-                variant.shaped_cells.reserve(cell_symbol.size());
-                for (int32_t slot : cell_symbol) {
-                    variant.shaped_cells.push_back(
-                        slot < 0 ? BlockIDs::AIR : symbols[static_cast<size_t>(slot)].second[pick[static_cast<size_t>(slot)]]);
-                }
-                trim_shaped_borders(variant);
-                add_recipe(std::move(variant));
-                for (size_t s = 0; s < pick.size(); ++s) {
-                    if (++pick[s] < symbols[s].second.size()) break;
-                    pick[s] = 0;
-                }
-            }
-            continue;
-        } else {
-            recipe.type = CraftingRecipe::Type::Shapeless;
-            const godot::Array ingredients = entry.get("ingredients", godot::Array());
-            bool ok = true;
-            for (int64_t k = 0; k < ingredients.size(); ++k) {
-                const BlockID id =
-                    resolve_name(static_cast<godot::String>(ingredients[static_cast<int>(k)]));
-                if (id == BlockIDs::AIR) {
-                    WARN_PRINT("recipes.json entry " + godot::String::num_int64(i) + ": unknown ingredient, skipped");
-                    ok = false;
+                if (!ok) {
                     break;
                 }
-                recipe.shapeless_items.push_back(id);
-            }
-            if (!ok) continue;
-            if (recipe.shapeless_items.empty()) {
-                WARN_PRINT("recipes.json entry " + godot::String::num_int64(i) + ": no ingredients, skipped");
-                continue;
+                symbols[static_cast<size_t>(slot)].second = std::move(ids);
+                cell_symbol.push_back(slot);
             }
         }
+        if (!ok) {
+            continue;
+        }
 
-        add_recipe(std::move(recipe));
+        // Pass 2: one concrete recipe per combination of symbol choices.
+        int64_t variants = 1;
+        for (const auto& choices : symbols) {
+            variants *= static_cast<int64_t>(choices.second.size());
+        }
+        if (variants > kMaxShapedVariants) {
+            std::fprintf(stderr,
+                         "WARNING: recipes.json entry %lld: %lld ingredient combinations exceed "
+                         "the limit, skipped\n",
+                         static_cast<long long>(index), static_cast<long long>(variants));
+            continue;
+        }
+        std::vector<size_t> pick(symbols.size(), 0);
+        for (int64_t v = 0; v < variants; ++v) {
+            CraftingRecipe variant;
+            variant.type = CraftingRecipe::Type::Shaped;
+            variant.shape_height = static_cast<int32_t>(rows);
+            variant.shape_width = static_cast<int32_t>(raw_w);
+            variant.result = recipe.result;
+            variant.shaped_cells.reserve(cell_symbol.size());
+            for (int32_t slot : cell_symbol) {
+                variant.shaped_cells.push_back(
+                    slot < 0 ? BlockIDs::AIR
+                             : symbols[static_cast<size_t>(slot)]
+                                   .second[pick[static_cast<size_t>(slot)]]);
+            }
+            trim_shaped_borders(variant);
+            add_recipe(std::move(variant));
+            for (size_t s = 0; s < pick.size(); ++s) {
+                if (++pick[s] < symbols[s].second.size()) break;
+                pick[s] = 0;
+            }
+        }
     }
     return true;
 }
-
-#endif // !FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
 
 } // namespace VoxelEngine

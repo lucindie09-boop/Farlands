@@ -1,48 +1,139 @@
 #ifndef FARLANDS_JSON_CONFIG_HPP
 #define FARLANDS_JSON_CONFIG_HPP
 
-#include <optional>
+// -----------------------------------------------------------------------------
+// The field reader every data loader shares.
+//
+// A loader here no longer parses with the engine. It is handed the file's BYTES
+// -- the game reads them through `FileAccess`, because an exported build keeps
+// `data/*.json` inside the .pck where a plain file read cannot reach them; the
+// tools and the test binary read the same file off disk and hand over the same
+// bytes -- and walks `schematic::JsonValue`. This header is the part of that
+// walk they all need: is this member here, and give me its number or its text.
+//
+// Two tolerances are deliberate, because the data files were written against the
+// engine's `Variant` conversion and this batch may not change what they mean:
+//   * a NUMBER field also accepts a bool (0/1) and a NUMERIC STRING ("16"), which
+//     `static_cast<int64_t>(Variant)` accepted;
+//   * a member that is present but holds the wrong type reads as zero, not as the
+//     field's default, because `Dictionary::get(key, default)` only fell back when
+//     the key was ABSENT and the cast then produced 0.
+// Text is stricter on purpose: only a JSON string is a name. A number where a name
+// belongs reads as absent rather than being stringified into "5".
+// -----------------------------------------------------------------------------
 
-namespace godot {
-class Dictionary;
-class String;
-}
+#include <cstdint>
+#include <cstdlib>
+#include <string>
 
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-#include <godot_cpp/classes/file_access.hpp>
-#include <godot_cpp/classes/json.hpp>
-#include <godot_cpp/variant/string.hpp>
-#include <godot_cpp/variant/variant.hpp>
-#include <godot_cpp/variant/dictionary.hpp>
-#endif
+#include "core/json_file.hpp"
+#include "schematic/minimal_json.hpp"
 
 namespace VoxelEngine {
+namespace json_config {
 
-// Opens and parses a JSON config file, requiring the root to be a dictionary.
-// Returns std::nullopt when the file is missing/unreadable, unparseable, or
-// the root is not an object. Shared by the worldgen config loaders
-// (terrain_params, biome_config, vegetation_config) so each loader only
-// implements its own field walking.
-inline std::optional<godot::Dictionary> read_json_dictionary(const godot::String& json_path) noexcept {
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-    godot::Ref<godot::FileAccess> file = godot::FileAccess::open(json_path, godot::FileAccess::READ);
-    if (!file.is_valid()) {
-        return std::nullopt;
-    }
-    godot::String text = file->get_as_text();
-    file->close();
+using schematic::JsonValue;
 
-    godot::Variant parsed = godot::JSON::parse_string(text);
-    if (parsed.get_type() != godot::Variant::DICTIONARY) {
-        return std::nullopt;
+// The named member, or nullptr when the parent is not an object or the key is
+// absent. Every loader here treats absent and null the same way.
+[[nodiscard]] inline const JsonValue* member(const JsonValue& parent, const char* key) noexcept {
+    if (key == nullptr || !parent.is_object()) {
+        return nullptr;
     }
-    return static_cast<godot::Dictionary>(parsed);
-#else
-    (void)json_path;
-    return std::nullopt;
-#endif
+    return parent.member(std::string(key));
 }
 
+// A JSON number, a bool (0/1) or a numeric string. False for anything else.
+[[nodiscard]] inline bool as_number(const JsonValue* value, double& out) noexcept {
+    if (value == nullptr) {
+        return false;
+    }
+    if (value->is_number()) {
+        out = value->as_number();
+        return true;
+    }
+    if (value->is_bool()) {
+        out = value->as_bool() ? 1.0 : 0.0;
+        return true;
+    }
+    if (value->is_string()) {
+        const std::string& text = value->as_string();
+        if (text.empty()) {
+            return false;
+        }
+        char* end = nullptr;
+        const double parsed = std::strtod(text.c_str(), &end);
+        if (end == text.c_str()) {
+            return false;
+        }
+        out = parsed;
+        return true;
+    }
+    return false;
+}
+
+// The number as an integer: an int field written as 2.0 is 2, as the Variant cast
+// truncated it. Anything outside int64's range is not a number at all, so a data
+// file writing 1e30 gets the field's default rather than undefined behaviour.
+[[nodiscard]] inline bool as_int(const JsonValue* value, int64_t& out) noexcept {
+    double number = 0.0;
+    if (!as_number(value, number)) {
+        return false;
+    }
+    // 2^63 is exact as a double and out of int64's range, so the upper bound is
+    // exclusive; the lower one is inclusive because -2^63 is a valid int64.
+    if (!(number >= -9223372036854775808.0 && number < 9223372036854775808.0)) {
+        return false;
+    }
+    out = static_cast<int64_t>(number);
+    return true;
+}
+
+// A field the way `Dictionary::get(key, default)` plus a cast read it: the default
+// when the key is absent, 0 when it is present but not a number.
+[[nodiscard]] inline int64_t variant_int(const JsonValue* value, int64_t fallback) noexcept {
+    if (value == nullptr) {
+        return fallback;
+    }
+    int64_t out = 0;
+    as_int(value, out);
+    return out;
+}
+
+[[nodiscard]] inline double variant_double(const JsonValue* value, double fallback) noexcept {
+    if (value == nullptr) {
+        return fallback;
+    }
+    double out = 0.0;
+    as_number(value, out);
+    return out;
+}
+
+// A JSON string, and nothing else. Leaves `out` untouched when the value is absent
+// or another type, which is why a caller seeding `out` with a default gets the
+// default back.
+[[nodiscard]] inline bool as_text(const JsonValue* value, std::string& out) {
+    if (value == nullptr || !value->is_string()) {
+        return false;
+    }
+    out = value->as_string();
+    return true;
+}
+
+// Reads and parses a config file whose root must be an object, off disk. This is
+// the tools' and the test binary's path; the GAME does not use it -- it reads the
+// bytes through FileAccess and hands them to the loader's `load_from_json(text)`,
+// because a file inside an exported .pck has no filesystem path.
+[[nodiscard]] inline bool read_object_file(const std::string& path, JsonValue& out,
+                                           std::string* error = nullptr) {
+    std::string text;
+    if (!json_detail::read_text_file(path, text)) {
+        return false;
+    }
+    return json_detail::parse_object_text(text, out, error);
+}
+
+} // namespace json_config
 } // namespace VoxelEngine
 
 #endif // FARLANDS_JSON_CONFIG_HPP

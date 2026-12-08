@@ -2,6 +2,10 @@
 #include "core/crafting.hpp"
 #include "core/block_types.hpp"
 
+#include <algorithm>
+#include <string>
+#include <vector>
+
 using namespace VoxelEngine;
 
 namespace {
@@ -164,5 +168,93 @@ TEST_CASE("craft_item consumes ingredients and adds result atomically") {
         CHECK_FALSE(craft_item(recipe, inv));
         CHECK(inv.get_total_count(log) == 64);
         CHECK(inv.get_total_count(planks) == 0);
+    }
+}
+TEST_CASE("recipes.json text loads through the engine-free reader") {
+    BlockRegistry::get_instance().initialize_default_blocks();
+    const BlockID stone = id("stone");
+    const BlockID planks = ensure_oak_planks();
+
+    // A shaped pattern and a shapeless one, written the way data/recipes.json
+    // writes them and parsed with no engine in the link: the same text the game
+    // hands in from FileAccess, and the same text the test binary reads.
+    const char* recipes = R"({
+      "grid_size": 3,
+      "recipes": [
+        { "type": "shapeless", "ingredients": ["stone"],
+          "result": { "block": "oak_planks", "count": 4 } },
+        { "type": "shaped", "pattern": ["ss", "ss"], "key": { "s": "stone" },
+          "result": { "block": "stone", "count": 2 } }
+      ]
+    })";
+
+    RecipeBook book;
+    CHECK(book.load_from_json(recipes));
+    CHECK(book.grid_size == 3);
+    CHECK(book.recipes().size() == 2);
+
+    std::vector<BlockID> grid(9, BlockIDs::AIR);
+    grid[0] = stone;
+    const CraftingRecipe* one = book.match(grid.data(), 3);
+    CHECK(one != nullptr);
+    if (one != nullptr) {
+        CHECK(one->result.block_id == planks);
+        CHECK(one->result.count == 4);
+    }
+
+    // Two stones is neither recipe: the shaped one wants a 2x2 of them.
+    grid[1] = stone;
+    CHECK(book.match(grid.data(), 3) == nullptr);
+
+    std::fill(grid.begin(), grid.end(), BlockIDs::AIR);
+    grid[0] = stone;
+    grid[1] = stone;
+    grid[3] = stone;
+    grid[4] = stone;
+    const CraftingRecipe* shaped = book.match(grid.data(), 3);
+    CHECK(shaped != nullptr);
+    if (shaped != nullptr) {
+        CHECK(shaped->result.block_id == stone);
+        CHECK(shaped->result.count == 2);
+        CHECK(shaped->shape_width == 2);
+        CHECK(shaped->shape_height == 2);
+    }
+}
+
+TEST_CASE("recipes.json text is refused or skipped the way the loader always did") {
+    BlockRegistry::get_instance().initialize_default_blocks();
+    const BlockID stone = id("stone");
+
+    RecipeBook book;
+    book.add_recipe(shapeless_recipe({stone}, stone, 1));
+
+    SUBCASE("malformed text is refused and leaves the recipes alone") {
+        std::string error;
+        CHECK_FALSE(book.load_from_json("{\"recipes\": [", &error));
+        CHECK_FALSE(error.empty());
+        CHECK(book.recipes().size() == 1);
+    }
+
+    SUBCASE("an entry naming an unknown ingredient is skipped, not fatal") {
+        const char* text =
+            R"({"recipes":[{"type":"shapeless","ingredients":["not_a_block"],)"
+            R"("result":{"block":"stone","count":1}}]})";
+        RecipeBook other;
+        CHECK(other.load_from_json(text));
+        CHECK(other.recipes().empty());
+    }
+
+    SUBCASE("a numeric string still reads as a number, as the Variant cast did") {
+        const char* text = R"({"grid_size":"2","recipes":[]})";
+        RecipeBook other;
+        CHECK(other.load_from_json(text));
+        CHECK(other.grid_size == 2);
+    }
+
+    SUBCASE("a document with no recipes key is an empty book") {
+        const char* text = R"({"grid_size":2})";
+        RecipeBook other;
+        CHECK(other.load_from_json(text));
+        CHECK(other.recipes().empty());
     }
 }

@@ -3,7 +3,6 @@
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
 #include <algorithm>
-#include <godot_cpp/variant/string.hpp>
 
 namespace VoxelEngine {
 

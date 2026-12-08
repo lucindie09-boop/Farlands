@@ -2,12 +2,11 @@
 
 #include "core/json_config.hpp"
 
+#include <cstdio>
 #include <cstring>
-
-#ifdef _MSC_VER
-#pragma warning(push)
-#pragma warning(disable : 4505) // json_config inline helper unused in fuzz builds
-#endif
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace VoxelEngine {
 
@@ -20,15 +19,14 @@ inline float clamp01(float v) noexcept {
     return v > 1.0f ? 1.0f : v;
 }
 
-// A name that does not resolve is reported through this rather than with ERR_PRINT
-// where it is found, because the resolver below is a lambda and ERR_PRINT expands
-// to __FUNCTION__, which inside a lambda names its call operator: the log would
-// say "operator()" instead of which loader found the problem. Naming the reporter
-// is what gives the message a real function to point at. (The same problem, solved
-// the other way round by BlockRegistry's cross-block reference pass, which builds
-// its message inside the lambda and prints it outside.)
-void report_unresolved_name(const godot::String& message) {
-    ERR_PRINT(message);
+// A name that does not resolve is reported through this rather than where it is
+// found, because the resolver is a lambda: a message built and printed inside it
+// is easy to lose among the entry warnings, and naming the reporter keeps the
+// loader as the thing the line points at. (BlockRegistry's cross-block reference
+// pass solves the same problem the other way round, building the message inside
+// its lambda and printing it outside.)
+void report_unresolved_name(const std::string& message) {
+    std::fprintf(stderr, "ERROR: %s\n", message.c_str());
 }
 
 } // namespace
@@ -101,40 +99,44 @@ const ItemPlace* ItemRegistry::get_item_place(BlockID id) const noexcept {
     return def.has_place ? &def.place : nullptr;
 }
 
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-
-bool ItemRegistry::load_from_json(const godot::String& json_path) noexcept {
-    std::optional<godot::Dictionary> root_opt = read_json_dictionary(json_path);
-    if (!root_opt.has_value()) {
+bool ItemRegistry::load_from_json(const std::string& text, std::string* error) {
+    schematic::JsonValue root;
+    if (!json_detail::parse_object_text(text, root, error)) {
         return false;
     }
-    const godot::Dictionary& root = *root_opt;
 
-    if (!root.has("items")) {
-        return true;
+    const schematic::JsonValue* items = json_config::member(root, "items");
+    if (items == nullptr || !items->is_array()) {
+        return true;  // no list at all: no items, which is what an empty Array gave
     }
 
-    const godot::Array entries = root["items"];
-    for (int64_t i = 0; i < entries.size(); ++i) {
-        const godot::Dictionary entry = entries[static_cast<int>(i)];
-        const godot::String name = entry.get("name", godot::String());
-        if (name.is_empty()) {
-            WARN_PRINT("items.json entry " + godot::String::num_int64(i) + ": missing name, skipped");
+    const std::vector<schematic::JsonValue>& entries = items->items();
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const schematic::JsonValue& entry = entries[i];
+        std::string name;
+        if (!json_config::as_text(json_config::member(entry, "name"), name) || name.empty()) {
+            std::fprintf(stderr, "WARNING: items.json entry %lld: missing name, skipped\n",
+                         static_cast<long long>(i));
             continue;
         }
         ItemDef def;
-        def.name = name.utf8().get_data();
-        def.texture = godot::String(entry.get("texture", name)).utf8().get_data();
+        def.name = name;
+        // The texture defaults to the item's name, but only when items.json does
+        // not state one: an explicitly empty "texture" stays empty, as it did.
+        def.texture = name;
+        json_config::as_text(json_config::member(entry, "texture"), def.texture);
 
         // Optional "tool" stats: {"class": "pickaxe", "tier": 1, "speed": 2.0}.
         // Missing/empty class leaves the item a plain non-tool object.
-        if (entry.has("tool")) {
-            const godot::Dictionary tool = entry["tool"];
-            const godot::String tool_class = tool.get("class", godot::String());
-            if (!tool_class.is_empty()) {
-                def.tool.tool_class = tool_class.utf8().get_data();
-                def.tool.tier = static_cast<int32_t>(static_cast<int64_t>(tool.get("tier", 0)));
-                float speed = static_cast<float>(static_cast<double>(tool.get("speed", 1.0)));
+        if (const schematic::JsonValue* tool = json_config::member(entry, "tool")) {
+            std::string tool_class;
+            json_config::as_text(json_config::member(*tool, "class"), tool_class);
+            if (!tool_class.empty()) {
+                def.tool.tool_class = tool_class;
+                def.tool.tier = static_cast<int32_t>(
+                    json_config::variant_int(json_config::member(*tool, "tier"), 0));
+                float speed = static_cast<float>(
+                    json_config::variant_double(json_config::member(*tool, "speed"), 1.0));
                 if (!(speed >= 1.0f)) speed = 1.0f;  // also catches NaN
                 def.tool.speed = speed;
             }
@@ -142,80 +144,99 @@ bool ItemRegistry::load_from_json(const godot::String& json_path) noexcept {
         // Optional "attack_damage": the damage the item states as its own, in the half-heart
         // units mobs.json "damage" uses. Anything not above zero -- missing, a string, a negative
         // (which would be a heal) -- reads as "states none", and a NaN fails the comparison too.
-        if (entry.has("attack_damage")) {
-            const float damage = static_cast<float>(static_cast<double>(entry["attack_damage"]));
-            def.attack_damage = damage > 0.0f ? damage : 0.0f;
+        if (const schematic::JsonValue* damage = json_config::member(entry, "attack_damage")) {
+            const float amount = static_cast<float>(json_config::variant_double(damage, 0.0));
+            def.attack_damage = amount > 0.0f ? amount : 0.0f;
         }
         // Optional "use" action: {"kind": "pour", "block": "water"}. Missing
         // leaves the item inert in the world (it can still be held and given).
-        if (entry.has("use")) {
-            const godot::Dictionary use = entry["use"];
-            const godot::String kind = use.get("kind", godot::String());
-            if (kind.is_empty()) {
-                WARN_PRINT("items.json entry " + name + ": \"use\" has no kind, ignored");
+        if (const schematic::JsonValue* use = json_config::member(entry, "use")) {
+            std::string kind;
+            json_config::as_text(json_config::member(*use, "kind"), kind);
+            const bool names_block = json_config::member(*use, "block") != nullptr;
+            if (kind.empty()) {
+                std::fprintf(stderr, "WARNING: items.json entry %s: \"use\" has no kind, ignored\n",
+                             name.c_str());
             } else if (kind == "pour") {
                 def.use.kind = "pour";
-                const godot::String target = use.get("block", godot::String());
-                def.use.block_name = target.utf8().get_data();
-                def.use.block = BlockRegistry::get_instance()
-                                    .get_block_id_by_name(def.use.block_name.c_str());
+                std::string target;
+                json_config::as_text(json_config::member(*use, "block"), target);
+                def.use.block_name = target;
+                def.use.block =
+                    BlockRegistry::get_instance().get_block_id_by_name(def.use.block_name.c_str());
                 if (def.use.block == BlockIDs::AIR) {
-                    ERR_PRINT("items.json entry " + name + ": use.block \"" + target
-                              + "\" is not a known block, so right-clicking it does nothing");
+                    std::fprintf(stderr,
+                                 "ERROR: items.json entry %s: use.block \"%s\" is not a known "
+                                 "block, so right-clicking it does nothing\n",
+                                 name.c_str(), target.c_str());
                 }
             } else if (kind == "fill") {
                 // A fill has no target block: it takes what is already in the
                 // world. A "block" alongside it would be ignored, so say so.
                 def.use.kind = "fill";
-                if (use.has("block")) {
-                    WARN_PRINT("items.json entry " + name
-                               + ": \"use\" fills the held container, so its \"block\" is unused");
+                if (names_block) {
+                    std::fprintf(stderr,
+                                 "WARNING: items.json entry %s: \"use\" fills the held container, "
+                                 "so its \"block\" is unused\n",
+                                 name.c_str());
                 }
             } else if (kind == "wand") {
                 // A wand names no block either: it is a tool, and what it places
                 // is chosen in game rather than fixed in the data.
                 def.use.kind = "wand";
-                if (use.has("block")) {
-                    WARN_PRINT("items.json entry " + name
-                               + ": a wand's target is chosen in game, so its \"block\" is unused");
+                if (names_block) {
+                    std::fprintf(stderr,
+                                 "WARNING: items.json entry %s: a wand's target is chosen in "
+                                 "game, so its \"block\" is unused\n",
+                                 name.c_str());
                 }
             } else if (kind == "dummy") {
                 // A spawn egg names no block: what it puts in the world is an
                 // entity, not a voxel.
                 def.use.kind = "dummy";
-                if (use.has("block")) {
-                    WARN_PRINT("items.json entry " + name
-                               + ": a dummy egg spawns an entity, so its \"block\" is unused");
+                if (names_block) {
+                    std::fprintf(stderr,
+                                 "WARNING: items.json entry %s: a dummy egg spawns an entity, so "
+                                 "its \"block\" is unused\n",
+                                 name.c_str());
                 }
             } else if (kind == "goblin") {
                 // The other entity this game builds in GDScript: the item asks the goblin spawn
                 // tool, through PlayerController's `goblin_spawn` signal, for one where the
                 // crosshair is aimed. No block, for the same reason a dummy egg has none.
                 def.use.kind = "goblin";
-                if (use.has("block")) {
-                    WARN_PRINT("items.json entry " + name
-                               + ": a goblin egg spawns an entity, so its \"block\" is unused");
+                if (names_block) {
+                    std::fprintf(stderr,
+                                 "WARNING: items.json entry %s: a goblin egg spawns an entity, so "
+                                 "its \"block\" is unused\n",
+                                 name.c_str());
                 }
             } else if (kind == "swap") {
                 // A swap names another ITEM, not a block, and resolves after the
                 // whole list is read (below): the partner may be an entry further
                 // down the file than this one.
                 def.use.kind = "swap";
-                const godot::String partner = use.get("item", godot::String());
-                if (partner.is_empty()) {
-                    ERR_PRINT("items.json entry " + name
-                              + ": \"use\" kind swap needs an \"item\" naming the partner, ignored");
+                std::string partner;
+                json_config::as_text(json_config::member(*use, "item"), partner);
+                if (partner.empty()) {
+                    std::fprintf(stderr,
+                                 "ERROR: items.json entry %s: \"use\" kind swap needs an \"item\" "
+                                 "naming the partner, ignored\n",
+                                 name.c_str());
                     def.use = ItemUseAction{};
                 } else {
-                    def.use.item_name = partner.utf8().get_data();
+                    def.use.item_name = partner;
                 }
-                if (use.has("block")) {
-                    WARN_PRINT("items.json entry " + name
-                               + ": a swap names an item, so its \"block\" is unused");
+                if (names_block) {
+                    std::fprintf(stderr,
+                                 "WARNING: items.json entry %s: a swap names an item, so its "
+                                 "\"block\" is unused\n",
+                                 name.c_str());
                 }
             } else {
-                ERR_PRINT("items.json entry " + name + ": unknown use kind \"" + kind
-                          + "\", ignored");
+                std::fprintf(stderr,
+                             "ERROR: items.json entry %s: unknown use kind \"%s\", ignored\n",
+                             name.c_str(), kind.c_str());
             }
         }
         // Optional "place" object: an item that itself puts a BLOCK in the world
@@ -226,33 +247,36 @@ bool ItemRegistry::load_from_json(const godot::String& json_path) noexcept {
         // (n = -Z, s = +Z, e = +X, w = -X), the same spelling block_shapes.json
         // uses for the wall-torch shapes. Names resolve here rather than at use for
         // the same reason a pour's does: a typo has to be visible at startup.
-        if (entry.has("place")) {
-            const godot::Dictionary place = entry["place"];
+        if (const schematic::JsonValue* place = json_config::member(entry, "place")) {
             const BlockRegistry& blocks = BlockRegistry::get_instance();
-            const auto resolve_one = [&](const godot::Dictionary& src, const char* key,
+            const auto resolve_one = [&](const schematic::JsonValue& src, const char* key,
                                          BlockID& out) {
-                const godot::String target = src.get(key, godot::String());
-                if (target.is_empty()) return;
-                out = blocks.get_block_id_by_name(target.utf8().get_data());
+                std::string target;
+                if (!json_config::as_text(json_config::member(src, key), target)
+                    || target.empty()) {
+                    return;
+                }
+                out = blocks.get_block_id_by_name(target.c_str());
                 if (out == BlockIDs::AIR) {
-                    report_unresolved_name("items.json entry " + name + ": place \"" +
-                                           godot::String(key) + "\" names unknown block \"" +
-                                           target + "\", ignored");
+                    report_unresolved_name("items.json entry " + name + ": place \"" + key
+                                           + "\" names unknown block \"" + target
+                                           + "\", ignored");
                 }
             };
-            resolve_one(place, "block", def.place.block);
-            if (place.has("wall")) {
+            resolve_one(*place, "block", def.place.block);
+            if (const schematic::JsonValue* wall = json_config::member(*place, "wall")) {
                 // Order is the ItemPlace::resolve index order, not alphabetical.
-                const godot::Dictionary wall = place["wall"];
-                resolve_one(wall, "n", def.place.wall[0]);
-                resolve_one(wall, "s", def.place.wall[1]);
-                resolve_one(wall, "e", def.place.wall[2]);
-                resolve_one(wall, "w", def.place.wall[3]);
+                resolve_one(*wall, "n", def.place.wall[0]);
+                resolve_one(*wall, "s", def.place.wall[1]);
+                resolve_one(*wall, "e", def.place.wall[2]);
+                resolve_one(*wall, "w", def.place.wall[3]);
             }
             def.has_place = def.place.any();
             if (!def.has_place) {
-                WARN_PRINT("items.json entry " + name
-                           + ": \"place\" names no known block, ignored");
+                std::fprintf(stderr,
+                             "WARNING: items.json entry %s: \"place\" names no known block, "
+                             "ignored\n",
+                             name.c_str());
             }
         }
         // Optional held-item light: {"level": 14, "color": [1.0, 0.83, 0.6]}.
@@ -260,28 +284,35 @@ bool ItemRegistry::load_from_json(const godot::String& json_path) noexcept {
         // added with a level alone. Level 0 means "inert": it would force the
         // dynamic light on at zero strength, i.e. a light that lights nothing, so
         // it is treated as no light at all rather than silently disabling it.
-        if (entry.has("light")) {
-            const godot::Dictionary light = entry["light"];
-            const int64_t level = static_cast<int64_t>(light.get("level", 0));
+        if (const schematic::JsonValue* light = json_config::member(entry, "light")) {
+            const int64_t level = json_config::variant_int(json_config::member(*light, "level"), 0);
             if (level <= 0) {
-                WARN_PRINT("items.json entry " + name + ": \"light\" level "
-                           + godot::String::num_int64(level) + " lights nothing, ignored");
+                std::fprintf(stderr,
+                             "WARNING: items.json entry %s: \"light\" level %lld lights nothing, "
+                             "ignored\n",
+                             name.c_str(), static_cast<long long>(level));
             } else {
                 const int64_t clamped = level > 15 ? 15 : level;
                 if (clamped != level) {
-                    WARN_PRINT("items.json entry " + name + ": \"light\" level "
-                               + godot::String::num_int64(level) + " exceeds 15, clamped");
+                    std::fprintf(stderr,
+                                 "WARNING: items.json entry %s: \"light\" level %lld exceeds 15, "
+                                 "clamped\n",
+                                 name.c_str(), static_cast<long long>(level));
                 }
                 def.light.level = static_cast<int32_t>(clamped);
-                if (light.has("color")) {
-                    const godot::Array rgb = light["color"];
-                    if (rgb.size() >= 3) {
-                        def.light.r = clamp01(static_cast<float>(static_cast<double>(rgb[0])));
-                        def.light.g = clamp01(static_cast<float>(static_cast<double>(rgb[1])));
-                        def.light.b = clamp01(static_cast<float>(static_cast<double>(rgb[2])));
+                if (const schematic::JsonValue* rgb = json_config::member(*light, "color")) {
+                    if (rgb->is_array() && rgb->items().size() >= 3) {
+                        def.light.r = clamp01(
+                            static_cast<float>(json_config::variant_double(&rgb->items()[0], 0.0)));
+                        def.light.g = clamp01(
+                            static_cast<float>(json_config::variant_double(&rgb->items()[1], 0.0)));
+                        def.light.b = clamp01(
+                            static_cast<float>(json_config::variant_double(&rgb->items()[2], 0.0)));
                     } else {
-                        WARN_PRINT("items.json entry " + name
-                                   + ": \"light\" color needs 3 components, using the default");
+                        std::fprintf(stderr,
+                                     "WARNING: items.json entry %s: \"light\" color needs 3 "
+                                     "components, using the default\n",
+                                     name.c_str());
                     }
                 }
                 def.has_light = true;
@@ -296,8 +327,8 @@ bool ItemRegistry::load_from_json(const godot::String& json_path) noexcept {
         if (!def.use.is_swap()) continue;
         const BlockID partner = get_item_id_by_name(def.use.item_name.c_str());
         if (partner == BlockIDs::AIR) {
-            report_unresolved_name("items.json entry " + godot::String(def.name.c_str())
-                                   + ": use.item \"" + godot::String(def.use.item_name.c_str())
+            report_unresolved_name("items.json entry " + def.name + ": use.item \""
+                                   + def.use.item_name
                                    + "\" is not a known item, so right-clicking it does nothing");
             def.use = ItemUseAction{};
             continue;
@@ -307,10 +338,5 @@ bool ItemRegistry::load_from_json(const godot::String& json_path) noexcept {
     return true;
 }
 
-#endif // !FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-
 } // namespace VoxelEngine
 
-#ifdef _MSC_VER
-#pragma warning(pop)
-#endif

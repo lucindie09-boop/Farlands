@@ -1,102 +1,75 @@
 #include "core/terrain_params.hpp"
-#include "core/json_config.hpp"
 
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-#include <godot_cpp/core/error_macros.hpp>
-#include <godot_cpp/variant/string.hpp>
-#include <godot_cpp/variant/variant.hpp>
-#endif
+#include "schematic/minimal_json.hpp"
+
+#include <cstddef>
+#include <string>
 
 namespace VoxelEngine {
+namespace {
 
-bool TerrainParams::load_from_json(const godot::String& json_path) noexcept {
+// One row per key the file may carry. A missing key keeps the value that was
+// already there, which is the loader's documented contract, and a key of the
+// wrong type is ignored rather than turned into a zero.
+struct FloatField {
+    const char* name;
+    float TerrainParams::*member;
+};
+
+} // namespace
+
+bool TerrainParams::load_from_text(const char* text, std::size_t length) noexcept {
 #ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-    std::optional<godot::Dictionary> root_opt = read_json_dictionary(json_path);
-    if (!root_opt.has_value()) {
-        return false;
-    }
-    const godot::Dictionary& root = *root_opt;
+    if (text == nullptr) return false;
 
-    if (root.has("height_base_y")) {
-        height_base_y = static_cast<float>(static_cast<double>(root["height_base_y"]));
+    schematic::JsonValue root;
+    std::string error;
+    if (!schematic::parse_json(text, length, root, &error) || !root.is_object()) return false;
+
+    const FloatField floats[] = {
+        {"height_base_y", &TerrainParams::height_base_y},
+        {"macro_warp_amp_x1", &TerrainParams::macro_warp_amp_x1},
+        {"macro_warp_amp_z1", &TerrainParams::macro_warp_amp_z1},
+        {"macro_warp_amp_x2", &TerrainParams::macro_warp_amp_x2},
+        {"macro_warp_amp_z2", &TerrainParams::macro_warp_amp_z2},
+        {"shape_warp_amp_x", &TerrainParams::shape_warp_amp_x},
+        {"shape_warp_amp_z", &TerrainParams::shape_warp_amp_z},
+        {"mid_lattice_spacing", &TerrainParams::mid_lattice_spacing},
+        {"mid_frequency", &TerrainParams::mid_frequency},
+        {"mid_amplitude", &TerrainParams::mid_amplitude},
+        {"small_lattice_spacing", &TerrainParams::small_lattice_spacing},
+        {"small_frequency", &TerrainParams::small_frequency},
+        {"small_amplitude", &TerrainParams::small_amplitude},
+        {"shape_strength_min", &TerrainParams::shape_strength_min},
+        {"shape_strength_max", &TerrainParams::shape_strength_max},
+        {"weirdness_scale", &TerrainParams::weirdness_scale},
+        {"weirdness_low", &TerrainParams::weirdness_low},
+        {"weirdness_high", &TerrainParams::weirdness_high},
+        {"climate_temp_base_scale", &TerrainParams::climate_temp_base_scale},
+        {"climate_humidity_base_scale", &TerrainParams::climate_humidity_base_scale},
+        {"climate_warp_amp_x1", &TerrainParams::climate_warp_amp_x1},
+        {"climate_warp_amp_z1", &TerrainParams::climate_warp_amp_z1},
+        {"climate_warp_amp_x2", &TerrainParams::climate_warp_amp_x2},
+        {"climate_warp_amp_z2", &TerrainParams::climate_warp_amp_z2},
+    };
+    for (const FloatField& field : floats) {
+        const schematic::JsonValue* value = root.member(field.name);
+        if (value != nullptr && value->is_number()) {
+            this->*field.member = static_cast<float>(value->as_number());
+        }
     }
-    if (root.has("macro_warp_amp_x1")) {
-        macro_warp_amp_x1 = static_cast<float>(static_cast<double>(root["macro_warp_amp_x1"]));
-    }
-    if (root.has("macro_warp_amp_z1")) {
-        macro_warp_amp_z1 = static_cast<float>(static_cast<double>(root["macro_warp_amp_z1"]));
-    }
-    if (root.has("macro_warp_amp_x2")) {
-        macro_warp_amp_x2 = static_cast<float>(static_cast<double>(root["macro_warp_amp_x2"]));
-    }
-    if (root.has("macro_warp_amp_z2")) {
-        macro_warp_amp_z2 = static_cast<float>(static_cast<double>(root["macro_warp_amp_z2"]));
-    }
-    if (root.has("shape_warp_amp_x")) {
-        shape_warp_amp_x = static_cast<float>(static_cast<double>(root["shape_warp_amp_x"]));
-    }
-    if (root.has("shape_warp_amp_z")) {
-        shape_warp_amp_z = static_cast<float>(static_cast<double>(root["shape_warp_amp_z"]));
-    }
-    if (root.has("mid_lattice_spacing")) {
-        mid_lattice_spacing = static_cast<float>(static_cast<double>(root["mid_lattice_spacing"]));
-    }
-    if (root.has("mid_frequency")) {
-        mid_frequency = static_cast<float>(static_cast<double>(root["mid_frequency"]));
-    }
-    if (root.has("mid_amplitude")) {
-        mid_amplitude = static_cast<float>(static_cast<double>(root["mid_amplitude"]));
-    }
-    if (root.has("small_lattice_spacing")) {
-        small_lattice_spacing = static_cast<float>(static_cast<double>(root["small_lattice_spacing"]));
-    }
-    if (root.has("small_frequency")) {
-        small_frequency = static_cast<float>(static_cast<double>(root["small_frequency"]));
-    }
-    if (root.has("small_amplitude")) {
-        small_amplitude = static_cast<float>(static_cast<double>(root["small_amplitude"]));
-    }
-    if (root.has("shape_strength_min")) {
-        shape_strength_min = static_cast<float>(static_cast<double>(root["shape_strength_min"]));
-    }
-    if (root.has("shape_strength_max")) {
-        shape_strength_max = static_cast<float>(static_cast<double>(root["shape_strength_max"]));
-    }
-    if (root.has("weirdness_scale")) {
-        weirdness_scale = static_cast<float>(static_cast<double>(root["weirdness_scale"]));
-    }
-    if (root.has("weirdness_low")) {
-        weirdness_low = static_cast<float>(static_cast<double>(root["weirdness_low"]));
-    }
-    if (root.has("weirdness_high")) {
-        weirdness_high = static_cast<float>(static_cast<double>(root["weirdness_high"]));
-    }
-    if (root.has("climate_temp_base_scale")) {
-        climate_temp_base_scale = static_cast<float>(static_cast<double>(root["climate_temp_base_scale"]));
-    }
-    if (root.has("climate_humidity_base_scale")) {
-        climate_humidity_base_scale = static_cast<float>(static_cast<double>(root["climate_humidity_base_scale"]));
-    }
-    if (root.has("climate_warp_amp_x1")) {
-        climate_warp_amp_x1 = static_cast<float>(static_cast<double>(root["climate_warp_amp_x1"]));
-    }
-    if (root.has("climate_warp_amp_z1")) {
-        climate_warp_amp_z1 = static_cast<float>(static_cast<double>(root["climate_warp_amp_z1"]));
-    }
-    if (root.has("climate_warp_amp_x2")) {
-        climate_warp_amp_x2 = static_cast<float>(static_cast<double>(root["climate_warp_amp_x2"]));
-    }
-    if (root.has("climate_warp_amp_z2")) {
-        climate_warp_amp_z2 = static_cast<float>(static_cast<double>(root["climate_warp_amp_z2"]));
-    }
-    if (root.has("climate_blend_radius_nodes")) {
-        climate_blend_radius_nodes =
-            static_cast<int32_t>(static_cast<double>(root["climate_blend_radius_nodes"]));
+
+    // The one integer knob: a string or a bool here is not a radius, so it is left
+    // alone rather than truncated.
+    if (const schematic::JsonValue* blend = root.member("climate_blend_radius_nodes");
+        blend != nullptr && blend->is_number()) {
+        climate_blend_radius_nodes = static_cast<int32_t>(blend->as_integer());
     }
 
     return true;
 #else
-    (void)json_path;
+    (void)text;
+    (void)length;
     return false;
 #endif
 }

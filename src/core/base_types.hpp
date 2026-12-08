@@ -89,6 +89,34 @@ struct Vec2 {
     [[nodiscard]] Vec2 operator-(Vec2 other) const { return Vec2{x - other.x, y - other.y}; }
 };
 
+// Integer vector, for chunk and cell coordinates where a float would be a
+// rounding bug waiting to happen (godot::Vector3i).
+struct Vec3i {
+    int32_t x = 0;
+    int32_t y = 0;
+    int32_t z = 0;
+
+    constexpr Vec3i() = default;
+    constexpr Vec3i(int32_t px, int32_t py, int32_t pz) : x(px), y(py), z(pz) {}
+
+    [[nodiscard]] bool operator==(Vec3i other) const {
+        return x == other.x && y == other.y && z == other.z;
+    }
+    [[nodiscard]] bool operator!=(Vec3i other) const { return !(*this == other); }
+};
+
+// Four-component vector (godot::Vector4): packed colour/plane data and the scratch
+// registers of the mesh math.
+struct Vec4 {
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    float w = 0.0f;
+
+    constexpr Vec4() = default;
+    constexpr Vec4(float px, float py, float pz, float pw) : x(px), y(py), z(pz), w(pw) {}
+};
+
 struct Quat {
     float x = 0.0f;
     float y = 0.0f;
@@ -115,6 +143,44 @@ struct Quat {
         const Vec3 qv{x, y, z};
         const Vec3 t = qv.cross(v) * 2.0f;
         return v + t * w + qv.cross(t);
+    }
+};
+
+// A rotation as a 3x3 matrix, with the BASES as columns named x, y, z exactly as
+// godot::Basis stores them -- so converting one is three field copies and reading
+// a call site stays `basis.x`.
+//
+// Why this and Transform both exist: Transform is origin + rotation + scale, the
+// shape nearly every call site wants, and it carries a Quat. Mat3 is for the places
+// where a rotation has no origin and no scale to speak of -- normal transforms,
+// axis frames read off a camera, the mesh builders' tangent frames -- and where
+// keeping a quaternion would mean a convert-to-matrix at every use. Neither is
+// redundant: a Transform cannot be built from a Mat3 without inventing an origin,
+// and a Mat3 collapses the scale a Transform is supposed to keep.
+struct Mat3 {
+    Vec3 x{1.0f, 0.0f, 0.0f};
+    Vec3 y{0.0f, 1.0f, 0.0f};
+    Vec3 z{0.0f, 0.0f, 1.0f};
+
+    constexpr Mat3() = default;
+    constexpr Mat3(Vec3 cx, Vec3 cy, Vec3 cz) : x(cx), y(cy), z(cz) {}
+
+    // Columns, so `xform` is the sum of the columns scaled by the components of v.
+    [[nodiscard]] Vec3 xform(Vec3 v) const { return x * v.x + y * v.y + z * v.z; }
+
+    [[nodiscard]] Mat3 transposed() const {
+        return Mat3{Vec3{x.x, y.x, z.x}, Vec3{x.y, y.y, z.y}, Vec3{x.z, y.z, z.z}};
+    }
+
+    // The engine's own basis-from-quaternion, by column: the standard rotation
+    // matrix for a unit quaternion, with (x, y, z, w) in this file's order.
+    [[nodiscard]] static Mat3 from_quat(const Quat& q) {
+        const float xx = q.x * q.x, yy = q.y * q.y, zz = q.z * q.z;
+        const float xy = q.x * q.y, xz = q.x * q.z, yz = q.y * q.z;
+        const float wx = q.w * q.x, wy = q.w * q.y, wz = q.w * q.z;
+        return Mat3{Vec3{1.0f - 2.0f * (yy + zz), 2.0f * (xy + wz), 2.0f * (xz - wy)},
+                    Vec3{2.0f * (xy - wz), 1.0f - 2.0f * (xx + zz), 2.0f * (yz + wx)},
+                    Vec3{2.0f * (xz + wy), 2.0f * (yz - wx), 1.0f - 2.0f * (xx + yy)}};
     }
 };
 
@@ -160,6 +226,18 @@ struct Plane {
 
     [[nodiscard]] float distance_to(Vec3 point) const { return normal.dot(point) - d; }
 
+    // Both halves scale: a plane normalised by hand is `distance_to` measured in
+    // world units rather than normal-length units, which is how godot::Plane's
+    // normalized() behaves and what the frustum's radius test assumes.
+    [[nodiscard]] Plane normalized() const {
+        const float len = normal.length();
+        return len > 0.0f ? Plane{Vec3{normal.x / len, normal.y / len, normal.z / len}, d / len}
+                          : *this;
+    }
+
+    // In front of the plane, i.e. on the side the normal points at.
+    [[nodiscard]] bool is_point_over(Vec3 point) const { return distance_to(point) > 0.0f; }
+
     // godot::Plane's unary minus negates both halves, which is what turns an
     // outward-facing camera plane into the inward one this tree tests against.
     [[nodiscard]] Plane operator-() const { return Plane{-normal, -d}; }
@@ -173,6 +251,60 @@ struct Aabb {
     constexpr Aabb(Vec3 origin, Vec3 extent) : position(origin), size(extent) {}
 
     [[nodiscard]] Vec3 get_center() const { return position + size * 0.5f; }
+    [[nodiscard]] Vec3 get_end() const { return position + size; }
+
+    // The union that contains both, which is what a chunk's box is built by: start
+    // from the first surface's box and merge every one after it.
+    [[nodiscard]] Aabb merge(const Aabb& other) const {
+        const Vec3 low{std::fmin(position.x, other.position.x),
+                       std::fmin(position.y, other.position.y),
+                       std::fmin(position.z, other.position.z)};
+        const Vec3 high{std::fmax(get_end().x, other.get_end().x),
+                        std::fmax(get_end().y, other.get_end().y),
+                        std::fmax(get_end().z, other.get_end().z)};
+        return Aabb{low, high - low};
+    }
+
+    // Grown on every side by `by`, which is how the world-bend and horizon culls
+    // keep a slack margin (godot::AABB::grow).
+    [[nodiscard]] Aabb grow(float by) const {
+        return Aabb{Vec3{position.x - by, position.y - by, position.z - by},
+                    Vec3{size.x + by * 2.0f, size.y + by * 2.0f, size.z + by * 2.0f}};
+    }
+
+    [[nodiscard]] bool contains(Vec3 point) const {
+        return point.x >= position.x && point.x <= position.x + size.x &&
+               point.y >= position.y && point.y <= position.y + size.y &&
+               point.z >= position.z && point.z <= position.z + size.z;
+    }
+
+    [[nodiscard]] bool intersects(const Aabb& other) const {
+        return position.x <= other.position.x + other.size.x &&
+               position.x + size.x >= other.position.x &&
+               position.y <= other.position.y + other.size.y &&
+               position.y + size.y >= other.position.y &&
+               position.z <= other.position.z + other.size.z &&
+               position.z + size.z >= other.position.z;
+    }
+
+    // The box around the eight transformed corners, not the transformed box: a
+    // rotated AABB is larger than its corners' extent along one axis, and this is
+    // the conservative direction the culls need.
+    [[nodiscard]] Aabb xform(const Transform& t) const {
+        Vec3 low = t.xform(position);
+        Vec3 high = low;
+        for (int corner = 1; corner < 8; ++corner) {
+            const Vec3 local{(corner & 1) ? position.x + size.x : position.x,
+                             (corner & 2) ? position.y + size.y : position.y,
+                             (corner & 4) ? position.z + size.z : position.z};
+            const Vec3 world = t.xform(local);
+            low = Vec3{std::fmin(low.x, world.x), std::fmin(low.y, world.y),
+                       std::fmin(low.z, world.z)};
+            high = Vec3{std::fmax(high.x, world.x), std::fmax(high.y, world.y),
+                        std::fmax(high.z, world.z)};
+        }
+        return Aabb{low, high - low};
+    }
 };
 
 // ---------------------------------------------------------------------------

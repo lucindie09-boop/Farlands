@@ -1,6 +1,7 @@
 #include "godot_bindings/register_types.hpp"
 #include "godot_bindings/block_break_overlay.hpp"
 #include "godot_bindings/godot_log_sink.hpp"
+#include "godot_bindings/platform_godot.hpp"
 #include "godot_bindings/block_icon_renderer.hpp"
 #include "godot_bindings/block_preview.hpp"
 #include "godot_bindings/block_outline.hpp"
@@ -101,6 +102,10 @@ void initialize_chunk_module(ModuleInitializationLevel p_level) {
     // (src/core/base_types.hpp). Core files that no longer include a Godot header
     // report through farlands::active_log_sink(); this is what that points at.
     install_godot_log_sink();
+    // Same reason, and the same place: core code that reads a file, a clock or the
+    // command line asks farlands::active_platform() rather than reaching for the
+    // engine, and this is what that points at.
+    install_godot_platform();
 
     // Before anything else can fault. The engine's own crash log has been useless
     // for this: the process dies before its handler prints, so the log just stops

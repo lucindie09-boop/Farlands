@@ -1,10 +1,7 @@
 #ifndef FARLANDS_TERRAIN_PARAMS_HPP
 #define FARLANDS_TERRAIN_PARAMS_HPP
+#include <cstddef>
 #include <cstdint>
-
-namespace godot {
-class String;
-}
 
 namespace VoxelEngine {
 
@@ -126,9 +123,12 @@ struct TerrainParams {
     // extremes compress.
     float squish_softness = 300.0f;
 
-    // Loads macro-surface tuning from JSON. Missing file or keys keep the
-    // existing values; returns false only if the file could not load.
-    bool load_from_json(const godot::String& json_path) noexcept;
+    // Loads macro-surface tuning from JSON TEXT. Missing keys keep the existing
+    // values; returns false only if the text did not parse or is not an object.
+    // It takes text rather than a path because the file may live inside an
+    // exported .pck, which only FileAccess can reach -- the caller reads it and
+    // this stays engine-free, the same split BiomeConfig::load_from_text uses.
+    bool load_from_text(const char* text, std::size_t length) noexcept;
 };
 
 } // namespace VoxelEngine

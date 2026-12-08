@@ -61,14 +61,14 @@ struct VisibleFarHoles {
 
 class MeshManager {
 public:
-    // The device every render call will go through once the call sites move. The
-    // mesh manager does not own it: the node that owns the scenario creates it and
-    // injects it, because a backend cannot exist without a world and this class has
-    // no business inventing one. Nothing calls through it yet -- the migration
-    // moves one call site at a time -- but the pointer is what lets that happen
-    // without a second owner appearing later.
+    // The device every chunk render call goes through. The mesh manager does not
+    // own it: the node that owns the scenario creates it and installs it
+    // (`ChunkManager::_enter_tree`), and the install point is the fallback, since
+    // a backend cannot exist without a world and this class must not invent one.
     void set_render_device(render::RenderDevice* device) { device_ = device; }
-    [[nodiscard]] render::RenderDevice* render_device() const { return device_; }
+    [[nodiscard]] render::RenderDevice* render_device() const {
+        return device_ != nullptr ? device_ : render::installed_device();
+    }
     void set_chunk_map(ChunkMap* cm) { chunk_map = cm; }
     void set_chunk_scheduler(ChunkScheduler* cs) { chunk_scheduler = cs; }
     void set_thread_pool(ThreadPool* tp) { thread_pool = tp; }
@@ -242,8 +242,8 @@ private:
         uint64_t region_key = 0;
         uint64_t epoch = 0;
         uint64_t revision = 0;
-        PackedBuiltMeshData mesh_data;
-        PackedBuiltMeshData water_mesh_data;
+        ChunkSurfaceStreams mesh_data;
+        ChunkSurfaceStreams water_mesh_data;
         std::vector<uint64_t> member_chunk_keys;
         // Hash of the source keys and their child content hashes. Equal means
         // the region mesh already on the GPU has the same geometry.
@@ -347,8 +347,14 @@ private:
     // pushes one and remembers how far it was grown. The slack the refresh
     // leaves is what makes a refresh per camera block rather than per frame safe.
     godot::AABB cull_for(const godot::AABB& local_aabb, const godot::Vector3& origin) const;
+    // The far regions still hold engine RIDs (their surface is built on a worker,
+    // which the frame-thread-only device cannot serve; moving that is R2), so
+    // this form survives for them alone.
     void cull_apply(const godot::RID& instance, godot::Vector2& remembered, const godot::AABB& local_aabb,
                     const godot::Vector3& origin);
+    // The chunk form: same arithmetic, as a drawable's bounds.
+    void cull_apply_drawable(render::DrawableHandle instance, godot::Vector2& remembered,
+                             const godot::AABB& local_aabb, const godot::Vector3& origin);
     void refresh_world_cull_region(FarRegionRenderData& region, uint64_t region_key);
     void process_far_region_queue(int32_t max_rebuilds, double budget_ms);
     void mark_far_region_dirty_for_chunk(int32_t cx, int32_t cy, int32_t cz,

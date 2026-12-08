@@ -64,16 +64,13 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
     region_upload_budget = std::min(region_upload_budget, dynamic_max_uploads);
     const int32_t chunk_upload_budget = std::max(0, dynamic_max_uploads - region_upload_budget);
 
-    Array arrays;
-    arrays.resize(Mesh::ARRAY_MAX);
-
     if (chunk_scheduler->completed_mesh_count() <= 0) {
         process_completed_region_meshes(epoch, region_upload_budget, kFarRegionUploadBudgetMs,
                                         material, water_material);
         return;
     }
 
-    RenderingServer* rs = RenderingServer::get_singleton();
+    render::RenderDevice* device = render_device();
     const auto start_time = std::chrono::high_resolution_clock::now();
 
     while (uploads_this_frame < chunk_upload_budget) {
@@ -115,9 +112,13 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
         render_data->last_built_greedy_mode = completed.greedy_mode;
         render_data->dirty_subchunks &= ~completed.dirty_subchunks;
 
-        if (completed.mesh_data.empty && completed.water_mesh_data.empty) {
-            release_mesh_resources(render_data->mesh_rid(), render_data->instance_rid(),
-                                   [rs](const RID& rid) { rs->free_rid(rid); });
+        if (completed.mesh_data.empty() && completed.water_mesh_data.empty()) {
+            if (device != nullptr) {
+                release_mesh_resources(
+                    render_data->mesh(), render_data->instance(),
+                    [device](render::MeshHandle handle) { device->destroy_mesh(handle); },
+                    [device](render::DrawableHandle handle) { device->destroy_drawable(handle); });
+            }
             const bool had_far_cache = static_cast<bool>(render_data->far_mesh_cache);
             render_data->far_mesh_cache.reset();
             if (had_far_cache) {
@@ -149,74 +150,58 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
             // see. Vertex count is enough — the question is only whether the
             // liquid surface changed at all.
             if (render_data->uploaded_water_vertices !=
-                static_cast<uint32_t>(completed.water_mesh_data.vertices.size())) {
+                completed.water_mesh_data.vertex_count()) {
                 ++mesh_upload_swallowed_water_changes;
             }
         }
 
-        if (!content_unchanged) {
+        if (!content_unchanged && device != nullptr) {
             ++mesh_uploads;
-            // Reuse mesh RID instead of creating a new one every frame
-            if (!render_data->mesh_rid().is_valid()) {
-                render_data->set_mesh_rid(rs->mesh_create());
+            // Reuse the device's mesh instead of creating a new one every frame
+            if (!render_data->mesh().is_valid()) {
+                render_data->set_mesh(device->create_mesh());
                 render_data->material_set = false;
-                AABB chunk_aabb(Vector3(0, 0, 0), Vector3(CHUNK_WIDTH, CHUNK_HEIGHT, CHUNK_DEPTH));
-                rs->mesh_set_custom_aabb(render_data->mesh_rid(), chunk_aabb);
+                const AABB chunk_aabb(Vector3(0, 0, 0),
+                                      Vector3(CHUNK_WIDTH, CHUNK_HEIGHT, CHUNK_DEPTH));
+                device->set_mesh_bounds(render_data->mesh(), device_bounds(chunk_aabb));
             } else {
-                rs->mesh_clear(render_data->mesh_rid());
+                device->clear_mesh(render_data->mesh());
                 render_data->material_set = false;
             }
 
-            int64_t fmt = 0;
-            fmt |= RenderingServer::ARRAY_FORMAT_VERTEX;
-            fmt |= RenderingServer::ARRAY_FORMAT_INDEX;
-            fmt |= RenderingServer::ARRAY_FORMAT_CUSTOM0;
-            fmt |= static_cast<int64_t>(RenderingServer::ARRAY_CUSTOM_RGBA8_UNORM) << RenderingServer::ARRAY_FORMAT_CUSTOM0_SHIFT;
-            fmt |= RenderingServer::ARRAY_FORMAT_CUSTOM1;
-            fmt |= static_cast<int64_t>(RenderingServer::ARRAY_CUSTOM_RGBA8_UNORM) << RenderingServer::ARRAY_FORMAT_CUSTOM1_SHIFT;
-            fmt |= RenderingServer::ARRAY_FORMAT_CUSTOM2;
-            fmt |= static_cast<int64_t>(RenderingServer::ARRAY_CUSTOM_RG_HALF) << RenderingServer::ARRAY_FORMAT_CUSTOM2_SHIFT;
-            fmt |= RenderingServer::ARRAY_FLAG_COMPRESS_ATTRIBUTES;
+            render::VertexStream streams[render::kChunkStreamCount];
 
             // Surface 0: opaque
-            int surface_index = 0;
-            if (!completed.mesh_data.empty) {
-                arrays[Mesh::ARRAY_VERTEX] = completed.mesh_data.vertices;
-                arrays[Mesh::ARRAY_INDEX] = completed.mesh_data.indices;
-                arrays[Mesh::ARRAY_CUSTOM0] = completed.mesh_data.custom0;
-                arrays[Mesh::ARRAY_CUSTOM1] = completed.mesh_data.custom1;
-                arrays[Mesh::ARRAY_CUSTOM2] = completed.mesh_data.custom2;
-
+            if (!completed.mesh_data.empty()) {
+                const render::SurfaceView view = completed.mesh_data.surface(streams);
+                uint32_t solid_surface = 0;
                 if (perf_timer) {
                     ScopedTimer t(*perf_timer, TimerID::MeshUploadGpu);
-                    rs->mesh_add_surface_from_arrays(render_data->mesh_rid(), RenderingServer::PRIMITIVE_TRIANGLES, arrays, Array(), Dictionary(), BitField<RenderingServer::ArrayFormat>(fmt));
+                    solid_surface = device->add_surface(render_data->mesh(), view);
                 } else {
-                    rs->mesh_add_surface_from_arrays(render_data->mesh_rid(), RenderingServer::PRIMITIVE_TRIANGLES, arrays, Array(), Dictionary(), BitField<RenderingServer::ArrayFormat>(fmt));
+                    solid_surface = device->add_surface(render_data->mesh(), view);
                 }
-
                 if (material.is_valid()) {
-                    rs->mesh_surface_set_material(render_data->mesh_rid(), surface_index, material->get_rid());
+                    const RID material_rid = material->get_rid();
+                    device->set_surface_material(render_data->mesh(), solid_surface,
+                                                 device->register_material(&material_rid));
                 }
-                surface_index++;
             }
 
             // Surface 1: water (if present)
-            if (!completed.water_mesh_data.empty) {
-                arrays[Mesh::ARRAY_VERTEX] = completed.water_mesh_data.vertices;
-                arrays[Mesh::ARRAY_INDEX] = completed.water_mesh_data.indices;
-                arrays[Mesh::ARRAY_CUSTOM0] = completed.water_mesh_data.custom0;
-                arrays[Mesh::ARRAY_CUSTOM1] = completed.water_mesh_data.custom1;
-                arrays[Mesh::ARRAY_CUSTOM2] = completed.water_mesh_data.custom2;
-
+            if (!completed.water_mesh_data.empty()) {
+                const render::SurfaceView view = completed.water_mesh_data.surface(streams);
+                uint32_t water_surface = 0;
                 if (perf_timer) {
                     ScopedTimer t(*perf_timer, TimerID::MeshUploadGpu);
-                    rs->mesh_add_surface_from_arrays(render_data->mesh_rid(), RenderingServer::PRIMITIVE_TRIANGLES, arrays, Array(), Dictionary(), BitField<RenderingServer::ArrayFormat>(fmt));
+                    water_surface = device->add_surface(render_data->mesh(), view);
                 } else {
-                    rs->mesh_add_surface_from_arrays(render_data->mesh_rid(), RenderingServer::PRIMITIVE_TRIANGLES, arrays, Array(), Dictionary(), BitField<RenderingServer::ArrayFormat>(fmt));
+                    water_surface = device->add_surface(render_data->mesh(), view);
                 }
-
                 if (water_material.is_valid()) {
-                    rs->mesh_surface_set_material(render_data->mesh_rid(), surface_index, water_material->get_rid());
+                    const RID material_rid = water_material->get_rid();
+                    device->set_surface_material(render_data->mesh(), water_surface,
+                                                 device->register_material(&material_rid));
                 }
             }
 
@@ -224,11 +209,9 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
             render_data->mesh_content_hash = completed.mesh_content_hash;
             render_data->uploaded_detail_level = completed.detail_level;
             // The GPU now holds exactly these two surfaces. (A deduplicated
-            // upload leaves both alone, because the RID did not change either.)
-            render_data->uploaded_solid_vertices =
-                static_cast<uint32_t>(completed.mesh_data.vertices.size());
-            render_data->uploaded_water_vertices =
-                static_cast<uint32_t>(completed.water_mesh_data.vertices.size());
+            // upload leaves both alone, because the handle did not change either.)
+            render_data->uploaded_solid_vertices = completed.mesh_data.vertex_count();
+            render_data->uploaded_water_vertices = completed.water_mesh_data.vertex_count();
         }
 
         // 4.4 Instance budget cap: don't create instances for chunks beyond render distance.
@@ -252,39 +235,31 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
             is_chunk_within_render_distance(completed.chunk_x, completed.chunk_y, completed.chunk_z) &&
             !is_far_region_active_for_chunk(completed.chunk_x, completed.chunk_y, completed.chunk_z);
         render_data->instance_visible = show_instance;
-        if (render_data->instance_rid().is_valid()) {
-            rs->instance_geometry_set_cast_shadows_setting(
-                render_data->instance_rid(),
-                RenderingServer::SHADOW_CASTING_SETTING_OFF);
-            rs->instance_set_visible(render_data->instance_rid(), show_instance);
-        } else if (show_instance) {
-            render_data->set_instance_rid(rs->instance_create());
-            rs->instance_set_base(render_data->instance_rid(), render_data->mesh_rid());
-            rs->instance_geometry_set_cast_shadows_setting(
-                render_data->instance_rid(),
-                RenderingServer::SHADOW_CASTING_SETTING_OFF);
-            const Vector3 chunk_origin(completed.chunk_x * CHUNK_WIDTH,
-                                       completed.chunk_y * CHUNK_HEIGHT,
-                                       completed.chunk_z * CHUNK_DEPTH);
-            // The world effects grow the box (see MeshManager::update_world_cull): a chunk
-            // that arrives while one of them is on has to be culled against
-            // where the shader will put it, not against where the mesher put it.
-            cull_apply(render_data->instance_rid(), render_data->cull_growth,
-                       AABB(Vector3(0, 0, 0), Vector3(CHUNK_WIDTH, CHUNK_HEIGHT, CHUNK_DEPTH)),
-                       chunk_origin);
-            Transform3D transform;
-            transform.origin = chunk_origin;
-            rs->instance_set_transform(render_data->instance_rid(), transform);
-            if (owner) {
-                Node3D* owner3d = Object::cast_to<Node3D>(owner);
-                if (owner3d) {
-                    Ref<World3D> world = owner3d->get_world_3d();
-                    if (world.is_valid()) {
-                        rs->instance_set_scenario(render_data->instance_rid(), world->get_scenario());
-                    }
-                }
+        if (device != nullptr) {
+            if (render_data->instance().is_valid()) {
+                device->set_drawable_cast_shadows(render_data->instance(), false);
+                device->set_drawable_visible(render_data->instance(), show_instance);
+            } else if (show_instance) {
+                render_data->set_instance(device->create_drawable());
+                device->set_drawable_mesh(render_data->instance(), render_data->mesh());
+                device->set_drawable_cast_shadows(render_data->instance(), false);
+                const Vector3 chunk_origin(completed.chunk_x * CHUNK_WIDTH,
+                                           completed.chunk_y * CHUNK_HEIGHT,
+                                           completed.chunk_z * CHUNK_DEPTH);
+                // The world effects grow the box (see MeshManager::update_world_cull): a chunk
+                // that arrives while one of them is on has to be culled against
+                // where the shader will put it, not against where the mesher put it.
+                cull_apply_drawable(render_data->instance(), render_data->cull_growth,
+                                    AABB(Vector3(0, 0, 0), Vector3(CHUNK_WIDTH, CHUNK_HEIGHT, CHUNK_DEPTH)),
+                                    chunk_origin);
+                // The device owns the scenario the instance was created in, so
+                // there is none to set here (RenderServices::ensure keeps it
+                // current); the transform is the chunk's origin.
+                float transform[16];
+                drawable_transform(transform, chunk_origin);
+                device->set_drawable_transform(render_data->instance(), transform);
+                device->set_drawable_visible(render_data->instance(), true);
             }
-            rs->instance_set_visible(render_data->instance_rid(), true);
         }
 
         if (completed.chunk_y > 0) {
@@ -341,7 +316,7 @@ void MeshManager::process_completed_region_meshes(uint64_t epoch, int32_t max_up
         std::vector<uint64_t> previous_members = region.active_chunk_keys;
 
         if (completed.member_chunk_keys.size() < 2 ||
-            (completed.mesh_data.empty && completed.water_mesh_data.empty)) {
+            (completed.mesh_data.empty() && completed.water_mesh_data.empty())) {
             ensure_far_region_instance(region, completed.region_key, false);
             region.active_chunk_keys.clear();
             region.visibility_extra_keys.insert(region.visibility_extra_keys.end(),

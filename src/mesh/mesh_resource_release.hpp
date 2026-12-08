@@ -14,24 +14,31 @@ namespace VoxelEngine {
 // the state that opens it. In production the caller passes
 // `[rs](RID rid) { rs->free_rid(rid); }`.
 //
-// A handle must default-construct invalid and expose `is_valid()`; godot::RID
-// satisfies both. Returns how many handles were freed.
+// A handle must default-construct invalid and expose `is_valid()`; both of the
+// render seam's handles do. Returns how many handles were freed.
+//
+// Two free functions, not one: since the render handle swap a chunk's mesh and
+// its instance are DIFFERENT handle types (render::MeshHandle and
+// render::DrawableHandle), so a single `free_one` cannot take both. In production
+// the caller passes a device that destroys each kind.
 //
 // The order is mesh then instance, matching the branches this replaced. Godot
 // may make instance-first cheaper, since the mesh would then have no dependents
 // to notify, but that is unmeasured; do not change the order without an arm of
 // the release measurement, and do not let a unit test pin it as an optimum.
-template <typename Handle, typename FreeFn>
-inline int release_mesh_resources(Handle& mesh, Handle& instance, FreeFn&& free_one) {
+template <typename MeshHandle, typename DrawableHandle, typename FreeMesh,
+          typename FreeDrawable>
+inline int release_mesh_resources(MeshHandle& mesh, DrawableHandle& instance,
+                                  FreeMesh&& free_mesh, FreeDrawable&& free_instance) {
     int freed = 0;
     if (mesh.is_valid()) {
-        free_one(mesh);
-        mesh = Handle();
+        free_mesh(mesh);
+        mesh = MeshHandle();
         ++freed;
     }
     if (instance.is_valid()) {
-        free_one(instance);
-        instance = Handle();
+        free_instance(instance);
+        instance = DrawableHandle();
         ++freed;
     }
     return freed;

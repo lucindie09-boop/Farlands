@@ -1,10 +1,8 @@
 #include "world/chunk_world.hpp"
-#include <godot_cpp/classes/rendering_server.hpp>
 #include "mesh/mesh_manager.hpp"
+#include "render/render_device.hpp"
 
 namespace VoxelEngine {
-
-using namespace godot;
 
 void ChunkWorld::mark_chunk_dirty(int32_t chunk_x, int32_t chunk_y, int32_t chunk_z) {
     uint64_t key = chunk_map.get_chunk_key(chunk_x, chunk_y, chunk_z);
@@ -13,13 +11,14 @@ void ChunkWorld::mark_chunk_dirty(int32_t chunk_x, int32_t chunk_y, int32_t chun
 }
 
 void ChunkWorld::free_loaded_chunks() {
-    RenderingServer* rs = RenderingServer::get_singleton();
+    render::RenderDevice* device = render::installed_device();
     chunk_map.for_each([&](uint64_t key, const std::unique_ptr<ChunkRenderData>& render_data) {
-        if (render_data->instance_rid().is_valid()) {
-            rs->free_rid(render_data->instance_rid());
+        if (device == nullptr) return;
+        if (render_data->instance().is_valid()) {
+            device->destroy_drawable(render_data->instance());
         }
-        if (render_data->mesh_rid().is_valid()) {
-            rs->free_rid(render_data->mesh_rid());
+        if (render_data->mesh().is_valid()) {
+            device->destroy_mesh(render_data->mesh());
         }
     });
     chunk_map.clear();
@@ -77,12 +76,13 @@ bool ChunkWorld::try_unload_chunk(uint64_t key, MeshManager* mesh_mgr) {
         std::lock_guard<std::mutex> lock(pending_placement_mutex);
         pending_block_placements.erase(key);
     }
-    RenderingServer* rs = RenderingServer::get_singleton();
-    if (render_data->instance_rid().is_valid()) {
-        rs->free_rid(render_data->instance_rid());
-    }
-    if (render_data->mesh_rid().is_valid()) {
-        rs->free_rid(render_data->mesh_rid());
+    if (render::RenderDevice* device = render::installed_device()) {
+        if (render_data->instance().is_valid()) {
+            device->destroy_drawable(render_data->instance());
+        }
+        if (render_data->mesh().is_valid()) {
+            device->destroy_mesh(render_data->mesh());
+        }
     }
     return true;
 }

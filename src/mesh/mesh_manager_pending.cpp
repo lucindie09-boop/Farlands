@@ -125,11 +125,11 @@ PendingFarGeometry MeshManager::pending_far_geometry() const {
             const auto& members = region_it->second.active_chunk_keys;
             region_drawn = std::find(members.begin(), members.end(), key) != members.end();
         }
-        if (render_data->instance_rid().is_valid() && render_data->instance_visible) {
+        if (render_data->instance().is_valid() && render_data->instance_visible) {
             ++out.drawn_chunk;
         } else if (region_drawn) {
             ++out.drawn_region;
-        } else if (render_data->instance_rid().is_valid() || render_data->far_mesh_cache) {
+        } else if (render_data->instance().is_valid() || render_data->far_mesh_cache) {
             ++out.hidden;
         } else if (all_air) {
             ++out.empty;
@@ -187,7 +187,7 @@ VisibleFarHoles MeshManager::visible_far_holes(const godot::Transform3D& camera,
         ChunkMap::decode_chunk_key(key, cx, cy, cz);
         const ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
         bool drawn = false;
-        if (render_data && render_data->instance_rid().is_valid() && render_data->instance_visible) {
+        if (render_data && render_data->instance().is_valid() && render_data->instance_visible) {
             drawn = true;
         } else {
             const auto region_it = far_regions.find(get_far_region_key(cx, cy, cz));
@@ -214,7 +214,7 @@ VisibleFarHoles MeshManager::visible_far_holes(const godot::Transform3D& camera,
     auto lock = chunk_map->lock_all();
     const auto drawn_fast = [&](int32_t cx, int32_t cy, int32_t cz) -> bool {
         const ChunkRenderData* rd = chunk_map->get_chunk_render_data_fast(cx, cy, cz);
-        if (rd && rd->instance_rid().is_valid() && rd->instance_visible) return true;
+        if (rd && rd->instance().is_valid() && rd->instance_visible) return true;
         const auto it = far_regions.find(get_far_region_key(cx, cy, cz));
         if (it == far_regions.end() || !it->second.active ||
             !it->second.instance_rid().is_valid()) {

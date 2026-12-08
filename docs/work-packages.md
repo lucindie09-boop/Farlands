@@ -67,9 +67,40 @@ godot-cpp stores the basis transposed in `rows` and offers `get_column`, `get_ro
 `Basis::from_scale`. It is fixed against the real API, and `to_godot(Transform)` now builds
 `rotation * from_scale(scale)`, which is the engine's basis order.
 
-Proof: plain `scons`, `scons test`, 948 cases / 417,896 assertions, all five gates but `docscheck` (the
+Proof: plain `scons`, `scons test`, 948 cases / 417,899 assertions, all five gates but `docscheck` (the
 seven pre-existing cardguide citations from an uncommitted texture move), and `probes/run_baseline.sh`
 -- digest `5008077255956043704`, benchmark within baseline.
+
+## M2, done (2026-12-08)
+
+The chunk render path is on the seam. `ChunkRenderData` holds a `render::MeshHandle` and a
+`render::DrawableHandle` instead of two RIDs, and every engine call that made, filled, positioned,
+culled, hid or freed them now goes through `render::installed_device()`
+(`create_mesh`/`clear_mesh`/`set_mesh_bounds`/`add_surface`/`set_surface_material`/`create_drawable`/
+`set_drawable_mesh`/`set_drawable_transform`/`set_drawable_bounds`/`set_drawable_visible`/
+`set_drawable_cast_shadows`/`destroy_mesh`/`destroy_drawable`). `PackedBuiltMeshData` is gone: a built
+chunk is `ChunkSurfaceStreams` (M1) the whole way to `add_surface`, and `mesh_types.hpp` is engine-free.
+
+Four things worth knowing:
+
+- **The far-region path stays on RIDs and direct RenderingServer calls.** Its surface upload runs in
+  `thread_pool->fire_and_forget`, and `GodotRenderDevice` is frame-thread-only (`check_thread()`). Moving
+  it is R2, gated on measurement, so `mesh_manager_region_upload.cpp` keeps a local `engine_surface()`
+  adapter that turns the streams back into engine arrays at the worker's boundary.
+- **Materials cross the seam opaquely.** `RenderDevice::register_material(const void*)` is non-pure
+  (default `kInvalidMaterial`, so the stub needs nothing); `GodotRenderDevice` reads the pointer as a
+  `const godot::RID*`. That keeps `mesh/` free of `godot_bindings/`.
+- **`release_mesh_resources` takes two frees**, because a mesh and its instance are now different handle
+  types. Its tests use distinct local types so a return to one free function stops compiling.
+- **Scenario membership belongs to the device.** `GodotRenderDevice::set_scenario` re-points every live
+  drawable, so `ChunkManager::_enter_tree` keeps no loop over the chunk map and `set_chunk_scenario`
+  collapses to "point the device at this world, show the chunk". The `drawable_rid()` bridge is left in
+  the adapter, unused by the chunk path.
+
+Proof: plain `scons`, `scons test`, 948 cases / 417,899 assertions, the five gates but `docscheck` (the
+same seven pre-existing cardguide citations), `scons` sizecheck clean at 800 files, and
+`probes/run_baseline.sh` -- digest `5008077255956043704`, benchmark within baseline. Not proven: anything
+about how the chunks look, and `no_live_handles()` at shutdown -- both need a run in the editor.
 
 ## Wave 2: the hub and the proof (6 packages)
 

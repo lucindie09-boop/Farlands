@@ -37,12 +37,24 @@ extends SceneTree
 ## drift. Settling longer moved the count by +1, so the remaining variance is not
 ## time-in-run.
 ##
-## Next lever, if this line is picked up again: hide the far mode and the cloud
-## layer (one node each), then re-run twice. If the counters match, this becomes a
-## near-world geometry check; if they still differ, the probe is not worth the time
-## and the handle swap should be judged by the benchmark and no_live_handles().
+## FINAL, 2026-12-08: the last lever was tried and the line is DROPPED. The probe
+## now hides CloudLayer (Node3D.visible = false; the only node whose name matched
+## "cloud" or "far" -- the far reach's own node is runtime-created and unnamed in
+## Main.tscn) and reports what it hid, then set to eight runs across two settles:
+##   settle=240  objects=215 primitives=443960 draw_calls=127 mesh_nodes=20
+##   settle=240  objects=199 primitives=406068 draw_calls=111 mesh_nodes=20  (x3)
+##   settle=900  objects=200 primitives=406070 draw_calls=111 mesh_nodes=20  (x3)
+##   settle=900  objects=199 primitives=401956 draw_calls=110 mesh_nodes=20
+## Two states, exactly 16 objects and 16 draw calls apart (~37,900 primitives): one
+## far-mode region's tiles are present in one and absent in the other, and which
+## way it lands is not a function of frames, because 240 and 900 both produce both.
+## Hiding the cloud layer did not remove it, so the cloud was never the cause.
+## The handle swap is therefore judged by bin/benchmark --check and the device's own
+## no_live_handles() leak counter, not by a frame check. Do not tune this further.
+##
+## Run it anyway if the far reach changes: SEAM_SETTLE=<frames> overrides the settle.
 
-const SETTLE_FRAMES := 900
+var settle_frames := 900  # SEAM_SETTLE overrides it (the baseline script runs both)
 
 var frames := 0
 var scene: Node = null
@@ -62,8 +74,33 @@ func _initialize() -> void:
 		failed = true
 		quit(1)
 		return
+	if OS.has_environment("SEAM_SETTLE"):
+		settle_frames = int(OS.get_environment("SEAM_SETTLE"))
 	root.add_child(scene)
-	print("PROBE world_counters start settle=", SETTLE_FRAMES)
+	_hide_animating()
+	print("PROBE world_counters start settle=", settle_frames)
+
+
+func _hide_animating() -> void:
+	# One lever, per the MEASURED note: the drift looked like one far-mode region's
+	# worth of tiles (16 objects, 16 draw calls, ~37,900 primitives), so hide the
+	# nodes that fill on their own clock and see whether the counters settle. Names
+	# are matched case-insensitively on "cloud" and "far" rather than guessed from
+	# the scene, because the far reach's node is created at runtime and has no
+	# name in Main.tscn. The list is printed either way: a probe that hides the
+	# wrong thing and then reports a stable number is worse than no probe.
+	var hidden: Array[String] = []
+	for node in scene.find_children("*", "Node", true, false):
+		var lower := String(node.name).to_lower()
+		if not (lower.contains("cloud") or lower.contains("far")):
+			continue
+		if node is Node3D:
+			(node as Node3D).visible = false
+			hidden.append(String(node.name))
+		elif node is CanvasItem:
+			(node as CanvasItem).visible = false
+			hidden.append(String(node.name))
+	print("PROBE world_counters hidden=", hidden)
 
 
 func _mesh_instance_count() -> int:
@@ -79,9 +116,9 @@ func _process(_delta: float) -> bool:
 	if failed:
 		return true
 	frames += 1
-	if frames < SETTLE_FRAMES:
+	if frames < settle_frames:
 		return false
-	if frames > SETTLE_FRAMES:
+	if frames > settle_frames:
 		return true  # already reported: hold the frame until quit lands
 
 	var objects: int = RenderingServer.get_rendering_info(

@@ -55,10 +55,16 @@ Ref<Image> resized_to_atlas(const Ref<Image>& img) {
 
 } // namespace
 
-BlockManager::BlockManager()
+BlockManager::BlockManager() {
     // `var image := Image.new()`: an EMPTY image rather than a null one, so a
-    // reader before `_ready` gets an empty atlas instead of a crash.
-    : image_(Image::create_empty(0, 0, false, Image::FORMAT_RGBA8)) {}
+    // reader before `_ready` gets an empty atlas instead of a crash. This is
+    // `Image.new()` spelled in C++ -- a default-constructed Image -- and not
+    // `Image::create_empty(0, 0)`, which is the obvious one and is wrong: the
+    // engine initialises the data and prints "The Image width specified
+    // (0 pixels) must be greater than 0" for it, on every start-up. A 1x1 image
+    // is wrong too, because `is_empty()` is what says "no atlas yet".
+    image_.instantiate();
+}
 
 void BlockManager::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_texture"), &BlockManager::get_texture);

@@ -59,7 +59,13 @@ previous one:
 1. **Headless parity first.** Done for terrain, blocks and fluid (row 5 above). Still open: the
    streaming, the player, mobs and items, which the extension drives from its own frame loop and
    worker pool and which no headless run has compared yet.
-2. **Player body and collision**, reusing `src/world`'s block queries; no engine types cross.
+2. **Player body and collision.** Body done (`--player`): the V1 loop steps the game's own
+   `PlayerSim` over the streamer's `CollisionResolver`, so gravity, walking, sprint, jump and
+   collision are that class's numbers and not a second implementation. `--player-demo` walks
+   forward for five seconds, jumps at three and sprints at 3.2; measured in one run: 22.91
+   blocks walked, jump rising 1.25 blocks from y 505.00, `airborne` states while it fell off a
+   ledge and `on_floor` after it landed. The eye is the first-person view, and F hands the
+   camera back to free fly. Swim is untested: no run so far spawned near water.
 3. **Block raycast and edit**, from the eye along the look direction (the same rule the game
    follows -- see `PlayerController::get_aim_origin`).
 4. **HUD and inventory**, which is the largest genuinely new surface, and the point at which V1

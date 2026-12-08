@@ -91,6 +91,10 @@ void view_projection(float out[16], const Camera& camera, float aspect);
 // WASD moves, Shift speeds up, Space/Ctrl rise and fall, the arrow keys look.
 void update_camera(GLFWwindow* window, Camera& camera, double dt);
 
+// Only the arrow-key look, for a caller that moves the camera by other means (the
+// player body writes the eye; this turns it).
+void update_look(GLFWwindow* window, Camera& camera, double dt);
+
 } // namespace detail
 
 // Builds the context, the texture array, the pipeline and the device, uploads the

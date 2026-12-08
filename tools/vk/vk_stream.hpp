@@ -17,6 +17,7 @@
 // a render device, a thread pool and a material id.
 // -----------------------------------------------------------------------------
 
+#include "engine/collision_resolver.hpp"
 #include "tools/vk/vk_scene.hpp"
 
 #include <cstdint>
@@ -74,6 +75,13 @@ public:
     void tick(const Camera& camera, double delta);
 
     [[nodiscard]] StreamTotals totals();
+    // The world's collision resolver, for the player body: the game's own resolver
+    // over the same `ChunkMap` the streamer fills, so a body collides with exactly
+    // the world this run is drawing and nothing else.
+    [[nodiscard]] VoxelEngine::CollisionResolver& collision_resolver();
+    // The map itself, for the one question a resolver cannot answer: where the ground
+    // is, so a body can be spawned on it rather than inside it.
+    [[nodiscard]] VoxelEngine::ChunkMap& chunk_map();
     // The pool's live thread count. Printed by the run's own `[v1] stream:` line, because
     // a message that disagrees with the pool it describes is worse than no message: the
     // shared code's budgets come from this number.

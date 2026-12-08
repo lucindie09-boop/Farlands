@@ -101,6 +101,9 @@ struct StreamedWorld::Impl {
     // three, the propagator and the mesh manager go before the world whose map they
     // read.
     ChunkWorld world;
+    // The body's collision resolver, declared right after the world because it holds
+    // a pointer into that world's map. The player body is the only user.
+    VoxelEngine::CollisionResolver resolver{&world.get_chunk_map()};
     MeshManager mesh;
     LightPropagator light;
     WorldUpdater updater;
@@ -272,6 +275,24 @@ void StreamedWorld::tick(const Camera& camera, double delta) {
 
 int32_t StreamedWorld::worker_count() const {
     return impl_ ? static_cast<int32_t>(impl_->pool.get_worker_count()) : 0;
+}
+
+VoxelEngine::ChunkMap& StreamedWorld::chunk_map() {
+    // The same fallback reasoning as `collision_resolver`: only a started run is asked.
+    static VoxelEngine::ChunkMap empty;
+    return impl_ ? impl_->world.get_chunk_map() : empty;
+}
+
+VoxelEngine::CollisionResolver& StreamedWorld::collision_resolver() {
+    // A run that failed to start has no world, and a body that is not being drawn
+    // is not asked to collide: the caller only reaches here after a successful
+    // `start`. The fallback answers every query "nothing is solid", which is the
+    // right answer for a world that was never built rather than a crash.
+    if (!impl_) {
+        static VoxelEngine::CollisionResolver empty{nullptr};
+        return empty;
+    }
+    return impl_->resolver;
 }
 
 void StreamedWorld::print_timings(const char* label) {

@@ -23,6 +23,7 @@
 
 #include "engine/entity_push.hpp"
 #include "godot_bindings/body_pose_internal.hpp"
+#include "godot_bindings/convert.hpp"
 
 using namespace godot;
 using namespace VoxelEngine;
@@ -30,10 +31,13 @@ using namespace VoxelEngine;
 Dictionary Bodies::push_pair(const Vector3& feet_a, const Vector3& size_a,
                             const Vector3& feet_b, const Vector3& size_b) {
     Dictionary out;
-    const PushPair pair = push_apart(PushBody{feet_a, size_a}, PushBody{feet_b, size_b});
+    // The push arithmetic is core-typed: the engine's vectors convert here, once on the way in
+    // and once on the way out, and nothing between the two knows what a Godot vector is.
+    const PushPair pair = push_apart(PushBody{convert::to_farlands(feet_a), convert::to_farlands(size_a)},
+                                     PushBody{convert::to_farlands(feet_b), convert::to_farlands(size_b)});
     if (!pair.touching) return out;
-    out["a"] = pair.a;
-    out["b"] = pair.b;
+    out["a"] = convert::to_godot(pair.a);
+    out["b"] = convert::to_godot(pair.b);
     return out;
 }
 
@@ -48,14 +52,17 @@ PackedVector3Array Bodies::push_pairs(const PackedVector3Array& positions,
 
     std::vector<PushBody> bodies(static_cast<size_t>(count));
     for (int64_t i = 0; i < count; ++i) {
+        const Vector3 size = sizes[sizes.size() == 1 ? 0 : i];
         bodies[static_cast<size_t>(i)] =
-            PushBody{positions[i], sizes[sizes.size() == 1 ? 0 : i]};
+            PushBody{convert::to_farlands(positions[i]), convert::to_farlands(size)};
     }
-    std::vector<Vector3> deltas(static_cast<size_t>(count));
+    std::vector<farlands::Vec3> deltas(static_cast<size_t>(count));
     push_apart_all(bodies.data(), bodies.size(), deltas.data(), deltas.size());
 
     out.resize(count);
-    for (int64_t i = 0; i < count; ++i) out.set(i, deltas[static_cast<size_t>(i)]);
+    for (int64_t i = 0; i < count; ++i) {
+        out.set(i, convert::to_godot(deltas[static_cast<size_t>(i)]));
+    }
     return out;
 }
 

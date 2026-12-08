@@ -14,6 +14,7 @@
 
 #include "godot_bindings/chunk_manager.hpp"
 
+#include "godot_bindings/convert.hpp"
 #include "engine/item_body_solver.hpp"
 #include "engine/item_pair_solver.hpp"
 #include "engine/voxel_engine_controller.hpp"
@@ -26,6 +27,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <vector>
 
 using namespace godot;
 using namespace VoxelEngine;
@@ -70,18 +72,37 @@ struct ShapeTableArrays {
         return true;
     }
 
-    ItemShapeTable pointers() const {
+    ItemShapeTable pointers() {
+        // The solver reads farlands:: types and the dictionary carries
+        // PackedVector3Array, so the table is materialised here -- once per call,
+        // and the pointers below stay valid for the call's length.
+        core_box_offsets.resize(static_cast<size_t>(box_offsets.size()));
+        core_box_halves.resize(static_cast<size_t>(box_halves.size()));
+        core_points.resize(static_cast<size_t>(points.size()));
+        for (size_t i = 0; i < core_box_offsets.size(); ++i) {
+            core_box_offsets[i] = convert::to_farlands(box_offsets[static_cast<int64_t>(i)]);
+        }
+        for (size_t i = 0; i < core_box_halves.size(); ++i) {
+            core_box_halves[i] = convert::to_farlands(box_halves[static_cast<int64_t>(i)]);
+        }
+        for (size_t i = 0; i < core_points.size(); ++i) {
+            core_points[i] = convert::to_farlands(points[static_cast<int64_t>(i)]);
+        }
         ItemShapeTable table;
-        table.box_offsets = box_offsets.ptr();
-        table.box_halves = box_halves.ptr();
+        table.box_offsets = core_box_offsets.data();
+        table.box_halves = core_box_halves.data();
         table.box_start = box_start.ptr();
         table.box_count = box_count.ptr();
-        table.points = points.ptr();
+        table.points = core_points.data();
         table.point_start = point_start.ptr();
         table.point_count = point_count.ptr();
         table.shape_count = static_cast<int32_t>(box_count.size());
         return table;
     }
+
+    std::vector<farlands::Vec3> core_box_offsets;
+    std::vector<farlands::Vec3> core_box_halves;
+    std::vector<farlands::Vec3> core_points;
 };
 
 ShapeTableArrays take_shapes(const Dictionary& state) {
@@ -117,12 +138,13 @@ struct BodyArrays {
     ItemBodies pointers(bool world) {
         touched.resize(count);
         woken.resize(count);
+        gather();
         ItemBodies bodies;
-        bodies.positions = positions.ptrw();
-        bodies.rotations = rotations.ptrw();
-        bodies.velocities = velocities.ptrw();
-        bodies.spins = spins.ptrw();
-        bodies.inertia = inertia.ptr();
+        bodies.positions = core_positions.data();
+        bodies.rotations = core_rotations.data();
+        bodies.velocities = core_velocities.data();
+        bodies.spins = core_spins.data();
+        bodies.inertia = core_inertia.data();
         bodies.reach = reach.ptr();
         bodies.shapes = shape_rows.ptr();
         bodies.asleep = asleep.ptrw();
@@ -135,6 +157,42 @@ struct BodyArrays {
         }
         return bodies;
     }
+
+    // The engine's packed arrays in, the core's arrays out, and the four the
+    // solver WRITES converted back after it has run: the state is the core's for
+    // the length of the solve, and the dictionary is only ever written once.
+    void gather() {
+        const size_t n = static_cast<size_t>(count);
+        core_positions.resize(n);
+        core_rotations.resize(n);
+        core_velocities.resize(n);
+        core_spins.resize(n);
+        core_inertia.resize(n);
+        for (size_t i = 0; i < n; ++i) {
+            const int64_t at = static_cast<int64_t>(i);
+            core_positions[i] = convert::to_farlands(positions[at]);
+            core_rotations[i] = convert::to_farlands(rotations[at]);
+            core_velocities[i] = convert::to_farlands(velocities[at]);
+            core_spins[i] = convert::to_farlands(spins[at]);
+            core_inertia[i] = convert::to_farlands(inertia[at]);
+        }
+    }
+
+    void scatter() {
+        for (size_t i = 0; i < core_positions.size(); ++i) {
+            const int64_t at = static_cast<int64_t>(i);
+            positions.set(at, convert::to_godot(core_positions[i]));
+            rotations.set(at, convert::to_godot(core_rotations[i]));
+            velocities.set(at, convert::to_godot(core_velocities[i]));
+            spins.set(at, convert::to_godot(core_spins[i]));
+        }
+    }
+
+    std::vector<farlands::Vec3> core_positions;
+    std::vector<farlands::Vec4> core_rotations;
+    std::vector<farlands::Vec3> core_velocities;
+    std::vector<farlands::Vec3> core_spins;
+    std::vector<farlands::Vec3> core_inertia;
 };
 
 // Reads the body arrays. The count is what EVERY per-body array can answer for:
@@ -197,6 +255,7 @@ void ChunkManager::solve_item_pairs(Dictionary state, float delta) {
     const ItemShapeTable table = shapes.pointers();
     ItemBodies raw = bodies.pointers(false);
     item_pair_solver->solve(table, raw, delta);
+    bodies.scatter();
     store_bodies(state, bodies, false);
     state["touched"] = bodies.touched;
     state["woken"] = bodies.woken;
@@ -218,6 +277,7 @@ void ChunkManager::solve_item_bodies(Dictionary state, float delta) {
     const ItemShapeTable table = shapes.pointers();
     ItemBodies raw = bodies.pointers(true);
     item_body_solver->step(table, raw, delta);
+    bodies.scatter();
     store_bodies(state, bodies, true);
     state["touched"] = bodies.touched;
     state["woken"] = bodies.woken;

@@ -4,10 +4,10 @@
 #include "engine/item_body_state.hpp"
 #include "engine/item_pair_solver.hpp"
 
-#include <godot_cpp/variant/basis.hpp>
-#include <godot_cpp/variant/vector3.hpp>
+#include "core/base_types.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 // A dropped item's whole substep, natively: everything scripts/dropped_items.gd
@@ -32,7 +32,9 @@ class CollisionResolver;
 
 class ItemBodySolver {
 public:
-    explicit ItemBodySolver(const CollisionResolver* resolver) : resolver_(resolver) {}
+    explicit ItemBodySolver(const CollisionResolver* resolver);
+    // Out of line because `EngineScratch` is complete only in the .cpp.
+    ~ItemBodySolver();
 
     // One substep of every body given: gravity and damping, the turn and the
     // move, the world's contacts and its exact guard, the impulses, the push-out,
@@ -55,13 +57,16 @@ private:
     const CollisionResolver* resolver_ = nullptr;
     ItemPairSolver pairs_;
 
+    // The engine-typed staging the collision resolver is asked through, defined
+    // in the .cpp so this header names no godot type: the state stays core and
+    // only the one call that crosses back into the engine materialises it.
+    struct EngineScratch;
+    std::unique_ptr<EngineScratch> scratch_;
+
     // Per-body scratch, reused across bodies and substeps so a pile allocates
     // nothing a body at a time. `supported_` is the world half's answer to "is
     // this body touching something", kept until the pair half has answered too.
     std::vector<uint8_t> supported_;
-    std::vector<godot::Vector3> points_;
-    std::vector<godot::Vector3> box_offsets_;
-    std::vector<godot::Vector3> box_halves_;
 };
 
 } // namespace VoxelEngine

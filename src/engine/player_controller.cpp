@@ -1,5 +1,6 @@
 #include "engine/player_controller.hpp"
 #include "engine/collision_resolver.hpp"
+#include "godot_bindings/convert.hpp"
 #include <cmath>
 #include <algorithm>
 
@@ -122,14 +123,15 @@ void PlayerSim::resolve_incoming_damage() {
             hurt_anim_ticks_ = kHurtAnimTime;
             pending_hurt_ = true;
             pending_hit_by_attacker_ = source.by_attacker;
-            pending_hit_attacker_ = source.attacker_position;
+            pending_hit_attacker_ = convert::to_godot(source.attacker_position);
             // A registered hit shoves the body only when it has an attacker: the
             // shove rides on a hit even when absorption ate all of it, and points
             // directly away from the attacker. Every source with no attacker -- a
             // landing, a drown, a cactus, fire -- is natural damage: it trips the
             // screen tilt but does not shove.
             if (source.by_attacker) {
-                apply_knockback(knockback_direction(position_, source.attacker_position));
+                apply_knockback(convert::to_godot(knockback_direction(
+                    convert::to_farlands(position_), source.attacker_position)));
             }
         }
     }
@@ -158,7 +160,8 @@ bool PlayerSim::shove(const Vector3& attacker_position, const Vector3& extra_vel
     if (hurt_resist_ticks_ > kHurtResistWindow) return false;
     hurt_resist_ticks_ = kHurtResistTime;
     hurt_anim_ticks_ = kHurtAnimTime;
-    apply_knockback(knockback_direction(position_, attacker_position));
+    apply_knockback(convert::to_godot(knockback_direction(
+        convert::to_farlands(position_), convert::to_farlands(attacker_position))));
     // The sprint bonus rides after the base knockback and its vertical cap, so the
     // victim inherits the attacker's forward momentum -- the same order the combat
     // dummy applies it in.

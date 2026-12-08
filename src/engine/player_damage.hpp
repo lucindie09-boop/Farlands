@@ -3,10 +3,9 @@
 
 #include <cstdint>
 
-#include <godot_cpp/variant/basis.hpp>
-#include <godot_cpp/variant/vector3.hpp>
+#include "core/base_types.hpp"
 
-// The receiving half of combat, with no Godot node and no state: one incoming
+// The receiving half of combat, with no Godot node, no Godot header and no state: one incoming
 // hit (a DamageSource) enters a defensive snapshot (DamageInputs) and leaves as
 // what it cost the player (a DamageResult). Every rule is a small pure function
 // so each is its own test, and the ordering lives in exactly one place
@@ -17,6 +16,11 @@
 // tick; this header only answers "given this hit and these numbers, how much
 // health does it take". Keeping the arithmetic here and the state there is what
 // lets the whole chain be pinned without a world or a frame.
+//
+// The positions and the orientation are core types (`farlands::Vec3`,
+// `farlands::Mat3`); a caller holding engine values converts once at its own
+// boundary (`godot_bindings/convert.hpp`), so this file builds into the test
+// binary with no engine in the link.
 
 namespace VoxelEngine {
 
@@ -50,7 +54,7 @@ struct DamageSource {
     bool unblockable = false;
     bool absolute = false;
     bool by_attacker = false;
-    godot::Vector3 attacker_position;
+    farlands::Vec3 attacker_position;
 };
 
 // The player's defensive numbers at the moment of the hit. Every field is a
@@ -107,8 +111,11 @@ float hurt_lean_angle(float window_fraction);
 // of leaning along a fixed world axis; a push along a side axis is a pure sideways
 // roll (the no-attacker case). At `window_fraction` 0 the base is returned
 // unchanged, so a caller may apply it every frame unconditionally.
-godot::Basis hurt_lean_view(const godot::Basis& base, const godot::Vector3& local_push,
-                            float window_fraction);
+//
+// `base` and the result are core matrices (three columns, `core/base_types.hpp`);
+// the adapter converts its own basis on the way in and on the way back out.
+farlands::Mat3 hurt_lean_view(const farlands::Mat3& base, const farlands::Vec3& local_push,
+                              float window_fraction);
 
 // --- The chain, one pure stage per function ---
 // Each takes the amount leaving the previous stage and returns the amount
@@ -143,8 +150,8 @@ DamageResult compute_damage(const DamageSource& source, const DamageInputs& inpu
 // only reaches that when an attacker and victim are stacked, where any direction
 // reads as a shove. Kept pure so the stateful knockback in PlayerSim has nothing
 // to test but the velocity it writes.
-godot::Vector3 knockback_direction(const godot::Vector3& victim_position,
-                                   const godot::Vector3& attacker_position);
+farlands::Vec3 knockback_direction(const farlands::Vec3& victim_position,
+                                   const farlands::Vec3& attacker_position);
 
 // --- The attacking side ---
 // What a swing lands. Vanilla's melee damage is the attacker's base (1 for a player) plus the

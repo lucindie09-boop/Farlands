@@ -6,6 +6,8 @@
 #include "godot_bindings/player_controller.hpp"
 
 #include "godot_bindings/chunk_manager.hpp"
+
+#include "godot_bindings/convert.hpp"
 #include "godot_bindings/player_controller_internal.hpp"
 #include "engine/collision_resolver.hpp"
 #include "engine/voxel_engine_controller.hpp"
@@ -121,7 +123,9 @@ void PlayerController::_process(double delta) {
         // view rolls about its own axis instead of tipping along the look. (Such a
         // hit does not shove the body at all, so this bearing only drives the lean.)
         if (damage.by_attacker) {
-            hurt_push_dir_ = knockback_direction(get_global_position(), damage.attacker_position);
+            hurt_push_dir_ = convert::to_godot(knockback_direction(
+                convert::to_farlands(get_global_position()),
+                convert::to_farlands(damage.attacker_position)));
         } else {
             Vector3 side = get_global_transform().basis.get_column(0);
             side.y = 0.0f;

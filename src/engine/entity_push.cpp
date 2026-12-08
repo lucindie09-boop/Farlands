@@ -12,21 +12,21 @@ namespace {
 // stacks exactly does not get a random shove here that it would not get in the game.
 constexpr float kMinGap = 0.009999999776482582f;
 
-godot::Vector3 box_min(const PushBody& body) {
-    return godot::Vector3(body.feet.x - body.size.x * 0.5f, body.feet.y,
+farlands::Vec3 box_min(const PushBody& body) {
+    return farlands::Vec3(body.feet.x - body.size.x * 0.5f, body.feet.y,
                           body.feet.z - body.size.z * 0.5f);
 }
 
-godot::Vector3 box_max(const PushBody& body) {
-    return godot::Vector3(body.feet.x + body.size.x * 0.5f, body.feet.y + body.size.y,
+farlands::Vec3 box_max(const PushBody& body) {
+    return farlands::Vec3(body.feet.x + body.size.x * 0.5f, body.feet.y + body.size.y,
                           body.feet.z + body.size.z * 0.5f);
 }
 
 bool boxes_intersect(const PushBody& a, const PushBody& b) {
-    const godot::Vector3 a_min = box_min(a);
-    const godot::Vector3 a_max = box_max(a);
-    const godot::Vector3 b_min = box_min(b);
-    const godot::Vector3 b_max = box_max(b);
+    const farlands::Vec3 a_min = box_min(a);
+    const farlands::Vec3 a_max = box_max(a);
+    const farlands::Vec3 b_min = box_min(b);
+    const farlands::Vec3 b_max = box_max(b);
     if (a_max.x <= b_min.x || b_max.x <= a_min.x) return false;
     if (a_max.y <= b_min.y || b_max.y <= a_min.y) return false;
     if (a_max.z <= b_min.z || b_max.z <= a_min.z) return false;
@@ -58,15 +58,15 @@ PushPair push_apart(const PushBody& a, const PushBody& b, float strength) {
     const float push_x = (dx / root) * scale * strength;
     const float push_z = (dz / root) * scale * strength;
 
-    out.a = godot::Vector3(-push_x, 0.0f, -push_z);
-    out.b = godot::Vector3(push_x, 0.0f, push_z);
+    out.a = farlands::Vec3(-push_x, 0.0f, -push_z);
+    out.b = farlands::Vec3(push_x, 0.0f, push_z);
     return out;
 }
 
-void push_apart_all(const PushBody* bodies, std::size_t count, godot::Vector3* out,
+void push_apart_all(const PushBody* bodies, std::size_t count, farlands::Vec3* out,
                     std::size_t out_count, float strength) {
     const std::size_t written = std::min(count, out_count);
-    for (std::size_t i = 0; i < written; ++i) out[i] = godot::Vector3(0.0f, 0.0f, 0.0f);
+    for (std::size_t i = 0; i < written; ++i) out[i] = farlands::Vec3(0.0f, 0.0f, 0.0f);
     if (bodies == nullptr || count < 2) return;
 
     for (std::size_t i = 0; i < count; ++i) {

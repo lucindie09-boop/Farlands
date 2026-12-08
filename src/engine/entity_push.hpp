@@ -24,11 +24,14 @@
 //     movement) and the world then stops it at terrain, which is what makes a pack
 //     spread out instead of stacking up.
 //
-// Godot's Vector3 only: no scene, no registry, no resolver, so the test binary reads
-// the numbers.
+// Core types only: no scene, no registry, no resolver and no engine header, so the test
+// binary reads the numbers. `farlands::Vec3` from core/base_types.hpp is the same three
+// floats the engine's Vector3 holds, so the arithmetic below is unchanged to the bit; the
+// binding converts a Vector3 in and the delta out once, at the boundary
+// (godot_bindings/bodies.cpp), instead of this file carrying the engine with it.
 // -----------------------------------------------------------------------------
 
-#include <godot_cpp/variant/vector3.hpp>
+#include "core/base_types.hpp"
 
 #include <cstddef>
 
@@ -41,16 +44,16 @@ inline constexpr float kEntityPush = 0.05f;
 // A body as the collision resolver sees it: feet at the BOTTOM CENTRE and the size of the box
 // above them, which is 0.6 x 1.8 x 0.6 for both the player and a goblin.
 struct PushBody {
-    godot::Vector3 feet;
-    godot::Vector3 size;
+    farlands::Vec3 feet;
+    farlands::Vec3 size;
 };
 
 struct PushPair {
     bool touching = false;  // the two boxes intersect at all
     // Velocity to add to each body, horizontal only. `b` is the exact negation of `a`: one push
     // shared, so the pair separates by twice the delta no matter which side asks.
-    godot::Vector3 a;
-    godot::Vector3 b;
+    farlands::Vec3 a;
+    farlands::Vec3 b;
 };
 
 // The push for one pair, or `touching == false` when the boxes do not intersect (and both
@@ -70,7 +73,7 @@ struct PushPair {
 //
 // The player is a body in the list rather than a special case: their own summed delta is simply
 // theirs. `out_count` entries are written (missing ones are skipped rather than computed).
-void push_apart_all(const PushBody* bodies, std::size_t count, godot::Vector3* out,
+void push_apart_all(const PushBody* bodies, std::size_t count, farlands::Vec3* out,
                     std::size_t out_count, float strength = kEntityPush);
 
 } // namespace VoxelEngine

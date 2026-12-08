@@ -95,16 +95,16 @@ DamageResult compute_damage(const DamageSource& source, const DamageInputs& inpu
     return reduce_damage(scale_by_difficulty(source.amount, inputs.difficulty), source, inputs);
 }
 
-godot::Vector3 knockback_direction(const godot::Vector3& victim_position,
-                                   const godot::Vector3& attacker_position) {
+farlands::Vec3 knockback_direction(const farlands::Vec3& victim_position,
+                                   const farlands::Vec3& attacker_position) {
     const float dx = victim_position.x - attacker_position.x;
     const float dz = victim_position.z - attacker_position.z;
     const float len_sq = dx * dx + dz * dz;
     if (len_sq < 1e-8f) {
-        return godot::Vector3(1.0f, 0.0f, 0.0f);
+        return farlands::Vec3{1.0f, 0.0f, 0.0f};
     }
     const float inv = 1.0f / std::sqrt(len_sq);
-    return godot::Vector3(dx * inv, 0.0f, dz * inv);
+    return farlands::Vec3{dx * inv, 0.0f, dz * inv};
 }
 
 float hurt_lean_angle(float window_fraction) {
@@ -113,13 +113,13 @@ float hurt_lean_angle(float window_fraction) {
     return kHurtLeanMaxRadians * std::sin(f4 * 3.14159265358979f);
 }
 
-godot::Basis hurt_lean_view(const godot::Basis& base, const godot::Vector3& local_push,
-                            float window_fraction) {
+farlands::Mat3 hurt_lean_view(const farlands::Mat3& base, const farlands::Vec3& local_push,
+                              float window_fraction) {
     const float angle = hurt_lean_angle(window_fraction);
     if (angle == 0.0f) {
         return base;
     }
-    godot::Vector3 push(local_push.x, 0.0f, local_push.z);
+    farlands::Vec3 push{local_push.x, 0.0f, local_push.z};
     if (push.length_squared() < 1e-8f) {
         return base;
     }
@@ -132,10 +132,23 @@ godot::Basis hurt_lean_view(const godot::Basis& base, const godot::Vector3& loca
     // is where the body was shoved; the roll's sign is `angle`, and carrying the
     // axis by that bearing is what makes a hit from the left tip the view left.
     const float bearing = std::atan2(push.z, push.x);
-    const godot::Basis to_shove(godot::Vector3(0.0f, 1.0f, 0.0f), -bearing);
-    const godot::Basis roll(godot::Vector3(0.0f, 0.0f, 1.0f), angle);
-    const godot::Basis from_shove(godot::Vector3(0.0f, 1.0f, 0.0f), bearing);
-    return base * (to_shove * roll * from_shove);
+    // The three rotations are composed the way the engine's basis product composed
+    // them, by carrying each of the frame's axes through the chain -- a core Mat3 is
+    // three columns, so what a product does to a vector is what it does to all three.
+    const farlands::Quat to_shove =
+        farlands::Quat::from_axis_angle(farlands::Vec3{0.0f, 1.0f, 0.0f}, -bearing);
+    const farlands::Quat roll =
+        farlands::Quat::from_axis_angle(farlands::Vec3{0.0f, 0.0f, 1.0f}, angle);
+    const farlands::Quat from_shove =
+        farlands::Quat::from_axis_angle(farlands::Vec3{0.0f, 1.0f, 0.0f}, bearing);
+    const auto carry = [&](farlands::Vec3 axis) {
+        return to_shove.rotate(roll.rotate(from_shove.rotate(axis)));
+    };
+    const farlands::Mat3 lean{carry(farlands::Vec3{1.0f, 0.0f, 0.0f}),
+                              carry(farlands::Vec3{0.0f, 1.0f, 0.0f}),
+                              carry(farlands::Vec3{0.0f, 0.0f, 1.0f})};
+    // base * lean, column by column: (base * lean) e_i == base * (lean e_i).
+    return farlands::Mat3{base.xform(lean.x), base.xform(lean.y), base.xform(lean.z)};
 }
 
 float swing_damage(float item_damage, float bare_hand) {

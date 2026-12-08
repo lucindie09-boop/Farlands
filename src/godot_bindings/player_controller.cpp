@@ -7,6 +7,8 @@
 
 #include "godot_bindings/player_controller.hpp"
 
+#include "godot_bindings/convert.hpp"
+
 #include "godot_bindings/cached_node.hpp"
 #include "godot_bindings/chunk_manager.hpp"
 #include "godot_bindings/player_controller_internal.hpp"
@@ -192,7 +194,7 @@ void PlayerController::take_mob_hit(float half_hearts, const godot::Vector3& att
     source.kind = DamageKind::Generic;
     source.amount = half_hearts;
     source.by_attacker = true;
-    source.attacker_position = attacker_position;
+    source.attacker_position = convert::to_farlands(attacker_position);
     sim_.queue_damage(source);
 }
 
@@ -408,7 +410,8 @@ void PlayerController::update_camera_transform(float eye_height, float delta) {
         rendered_eye_height_ += (target - rendered_eye_height_)
             * static_cast<float>(1.0 - std::pow(0.0001, delta));
         const Basis base = Basis(Vector3(1, 0, 0), pitch_);
-        camera_->set_basis(hurt_lean_view(base, local_push, window_fraction));
+        camera_->set_basis(convert::to_godot(hurt_lean_view(
+            convert::to_farlands(base), convert::to_farlands(local_push), window_fraction)));
         camera_->set_position(Vector3(0, rendered_eye_height_, 0));
         return;
     }
@@ -432,7 +435,8 @@ void PlayerController::update_camera_transform(float eye_height, float delta) {
     const Basis base = (third_person_view_ == 1)
         ? Basis(Vector3(1, 0, 0), pitch_)
         : Basis::from_euler(Vector3(-pitch_, kPi, 0.0f));
-    camera_->set_basis(hurt_lean_view(base, local_push, window_fraction));
+    camera_->set_basis(convert::to_godot(hurt_lean_view(
+        convert::to_farlands(base), convert::to_farlands(local_push), window_fraction)));
     camera_->set_global_position(eye_world + dir_world * dist);
 }
 

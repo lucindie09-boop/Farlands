@@ -6,6 +6,7 @@
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
 #include <cassert>
@@ -40,6 +41,29 @@ GodotRenderDevice::GodotRenderDevice(RID scenario)
 }
 
 GodotRenderDevice::~GodotRenderDevice() {
+    // The shutdown check. A slot still live here is a mesh or an instance the
+    // engine still holds at teardown: a handle a shutdown path dropped. No test
+    // drives that path (a scene reload, a world swap, the editor quitting), which
+    // is why it is one line at the one moment the counts are still exact, rather
+    // than a probe. Both tables are named because both are freed below: the two
+    // numbers say whether it was one straggler or a whole traversal's worth.
+    //
+    // Checked before the server guard, deliberately: if the server is already gone
+    // there is nothing below to free, so the leak is the only thing left to say.
+    // `materials_` is not counted. It is a registry of RIDs the call sites' own
+    // ShaderMaterials hold, so a populated one at shutdown is normal and would
+    // make this line fire on every clean exit.
+    const uint32_t mesh_count = live_meshes();
+    const uint32_t drawable_count = live_drawables();
+    if (mesh_count != 0 || drawable_count != 0) {
+        char message[192];
+        std::snprintf(message, sizeof(message),
+                      "GodotRenderDevice destroyed with %u live meshes and %u live drawables: a "
+                      "handle was leaked and is being freed at teardown",
+                      mesh_count, drawable_count);
+        godot::UtilityFunctions::push_error(godot::String(message));
+    }
+
     // Freeing here is the last resort for a shutdown path that dropped a handle.
     // It is not a substitute for the explicit frees (the interface has no owner
     // to run this), and a test that asserts no_live_handles() catches the leak

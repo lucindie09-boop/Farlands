@@ -1,0 +1,178 @@
+// The block-texture half of V1's texture array: which layer holds which picture,
+// and the pixels for it. The Vulkan side stays in vk_texture.cpp; this file never
+// touches a device.
+
+#include "tools/vk/vk_texture_sources.hpp"
+
+#include "core/block_types.hpp"
+#include "core/json_file.hpp"
+#include "render/texture_array_names.hpp"
+#include "render/texture_array_pixels.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace vk1 {
+
+namespace {
+
+// The two files the mapping and the pixels come from, resolved against the
+// working directory: V1 is run from the repository root, the same assumption the
+// shader directory makes in vk_scene.cpp.
+constexpr const char* kBlockDefinitionsPath = "data/block_definitions.json";
+constexpr const char* kTextureRoot = "assets/textures/blocks/";
+constexpr int kFaces = 6;
+
+// The texture name per face every block entry in data/block_definitions.json
+// declares, keyed by block name. Objects here are small and the file is read once.
+[[nodiscard]] std::map<std::string, std::array<std::string, kFaces>> read_json_texture_names() {
+    std::map<std::string, std::array<std::string, kFaces>> names;
+
+    VoxelEngine::schematic::JsonValue document;
+    std::string error;
+    if (!VoxelEngine::json_detail::read_json_document(kBlockDefinitionsPath, document, &error)) {
+        return names;
+    }
+    if (!document.is_array()) return names;
+
+    for (const VoxelEngine::schematic::JsonValue& entry : document.items()) {
+        if (!entry.is_object()) continue;
+        const VoxelEngine::schematic::JsonValue* name = entry.member("name");
+        const VoxelEngine::schematic::JsonValue* textures = entry.member("textures");
+        if (name == nullptr || !name->is_string()) continue;
+        if (textures == nullptr || !textures->is_array()) continue;
+
+        std::array<std::string, kFaces> faces{};
+        const auto& items = textures->items();
+        for (int face = 0; face < kFaces && face < static_cast<int>(items.size()); ++face) {
+            if (items[face].is_string()) faces[static_cast<std::size_t>(face)] = items[face].as_string();
+        }
+        // First entry wins: the ids are positional and a second entry of the same
+        // name would be the one the game also never reaches.
+        names.emplace(name->as_string(), faces);
+    }
+    return names;
+}
+
+// Nearest-neighbour, deliberately: block art is pixel art, and a smooth filter
+// would blur the edges the game's own nearest sampler keeps sharp. Only an image
+// that is not already layer_size square gets here.
+void fit_nearest(const std::vector<uint8_t>& source, int width, int height, uint32_t size,
+                 std::vector<uint8_t>& out) {
+    const std::size_t side = size;
+    if (width <= 0 || height <= 0
+        || source.size() < static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u) {
+        return;
+    }
+    for (std::size_t y = 0; y < side; ++y) {
+        const std::size_t sy = y * static_cast<std::size_t>(height) / side;
+        for (std::size_t x = 0; x < side; ++x) {
+            const std::size_t sx = x * static_cast<std::size_t>(width) / side;
+            const std::size_t from =
+                (sy * static_cast<std::size_t>(width) + sx) * 4u;
+            const std::size_t to = (y * side + x) * 4u;
+            std::memcpy(out.data() + to, source.data() + from, 4u);
+        }
+    }
+}
+
+} // namespace
+
+bool load_block_textures(uint32_t layer_size, uint32_t layer_count, BlockTextures& out) {
+    out = BlockTextures{};
+    if (layer_size == 0 || layer_count == 0) return false;
+
+    std::vector<uint8_t> checker;
+    if (!VoxelEngine::render::checker_rgba8(static_cast<int>(layer_size),
+                                            static_cast<int>(layer_size), checker)) {
+        return false;
+    }
+
+    const std::size_t layer_bytes =
+        static_cast<std::size_t>(layer_size) * static_cast<std::size_t>(layer_size) * 4u;
+    out.layer_size = layer_size;
+    out.names.assign(layer_count, std::string());
+    out.layers.assign(layer_count, checker);
+
+    VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
+    // Idempotent, and the driver calls it again on its own: its internal flag keeps
+    // the second call a no-op, so doing it here only fixes the order -- the texture
+    // mapping has to know the blocks before the array is uploaded.
+    registry.initialize_default_blocks();
+
+    // The names, block by block, by name. A block the JSON does not describe keeps
+    // empty names and therefore layer 0, which is what the game's registry does for
+    // an unresolved name too.
+    const auto json_names = read_json_texture_names();
+    const size_t block_count = registry.get_count();
+    for (size_t id = 0; id < block_count; ++id) {
+        VoxelEngine::BlockType* block =
+            registry.get_block_mutable(static_cast<VoxelEngine::BlockID>(id));
+        if (block == nullptr || block->name == nullptr) continue;
+        const auto it = json_names.find(block->name);
+        if (it == json_names.end()) continue;
+        block->texture_names = it->second;
+        ++out.named_blocks;
+    }
+
+    // Layer index = position in the sorted name set, silently skipping a name the
+    // layer count cannot hold -- the same walk `generate_texture_array` makes, and
+    // the reason the array is one layer per possible index byte rather than a
+    // hand-made table.
+    std::map<std::string, int> layer_of;
+    int next_layer = 0;
+    for (const std::string& name : VoxelEngine::render::unique_texture_names(registry, false)) {
+        if (next_layer >= static_cast<int>(layer_count)) break;
+        layer_of.emplace(name, next_layer);
+        out.names[static_cast<std::size_t>(next_layer)] = name;
+        ++next_layer;
+    }
+
+    // The index the mesher writes into a vertex. `populate_block_registry` in the
+    // game sets 0 for an empty name and `get_texture_index` answers 0 for a name the
+    // array does not hold, so both cases land on layer 0 here as well.
+    for (size_t id = 0; id < block_count; ++id) {
+        VoxelEngine::BlockType* block =
+            registry.get_block_mutable(static_cast<VoxelEngine::BlockID>(id));
+        if (block == nullptr) continue;
+        for (int face = 0; face < kFaces; ++face) {
+            const std::string& name = block->texture_names[static_cast<std::size_t>(face)];
+            const auto it = name.empty() ? layer_of.end() : layer_of.find(name);
+            if (it == layer_of.end()) {
+                block->texture_indices[static_cast<std::size_t>(face)] = 0;
+                ++out.unnamed_faces;
+                continue;
+            }
+            block->texture_indices[static_cast<std::size_t>(face)] = it->second;
+        }
+    }
+
+    // The pixels, one decode per named layer. A failure keeps the checker, so a file
+    // the user moved shows up as a loud layer rather than a black face.
+    for (int layer = 0; layer < next_layer; ++layer) {
+        const std::string& name = out.names[static_cast<std::size_t>(layer)];
+        std::vector<uint8_t> image;
+        int width = 0;
+        int height = 0;
+        if (!decode_image_rgba8(std::string(kTextureRoot) + name + ".png", width, height, image)) {
+            continue;
+        }
+
+        std::vector<uint8_t>& destination = out.layers[static_cast<std::size_t>(layer)];
+        if (width == static_cast<int>(layer_size) && height == static_cast<int>(layer_size)
+            && image.size() == layer_bytes) {
+            destination = image;
+        } else {
+            fit_nearest(image, width, height, layer_size, destination);
+        }
+        ++out.real_layers;
+    }
+
+    return true;
+}
+
+} // namespace vk1

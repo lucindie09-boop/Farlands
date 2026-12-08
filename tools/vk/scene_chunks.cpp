@@ -4,17 +4,19 @@
 // streaming.
 //
 // What a reader should know about faithfulness: the terrain and the meshes are
-// the game's own, the light is the game's sky-light pass, and the upload goes
-// through the same `render::RenderDevice` calls the chunk path makes. Nothing
-// here is a stand-in for engine data.
+// the game's own, the light is the game's sky-light pass run the way the world
+// runs it, and the upload goes through the same `render::RenderDevice` calls the
+// chunk path makes. Nothing here is a stand-in for engine data.
 //
 // The build is three passes, not one loop, because a chunk has to see its
 // neighbours: the game's worker hands the mesher up to 26 of them
 // (mesh_manager_worker.cpp), and a chunk meshed alone treats every missing
 // neighbour as air and emits a wall of faces on all six borders. So the region is
-// generated in full first, then each chunk is meshed against the chunks that
-// exist. A neighbour OUTSIDE the region is still `nullptr`: V1 has no streaming,
-// so the region's own outer wall is real and its triangles are in these numbers.
+// generated in full first, then lit top-down (a column's light arrives from the
+// chunk above, so that chunk has to be lit first), then each chunk is meshed
+// against the chunks that exist. A neighbour OUTSIDE the region is still
+// `nullptr`: V1 has no streaming, so the region's own outer wall is real and its
+// triangles are in these numbers.
 
 #include "tools/vk/vk_scene.hpp"
 
@@ -48,14 +50,18 @@ using namespace VoxelEngine;
 constexpr int32_t kDefaultColumns = 4;
 constexpr int32_t kMaxColumns = 32;
 
-// Four chunk layers straddling the terrain surface, which the generator puts near
-// world y 319: layers 8..11 are y 256..383, so the region holds solid chunks
-// below the ground, chunks the surface cuts through, and air above it. The span
-// used to be 5..9 (y 160..319), which is entirely underground -- every chunk was
-// solid and every chunk reported the same triangle count, which is what gave the
-// old numbers away.
-constexpr int32_t kChunkYFirst = 8;
-constexpr int32_t kChunkYLast = 11;
+// Four chunk layers straddling the terrain surface: layers 16..19 are y 512..639,
+// and the seeded terrain under this 16-column window peaks at y 612, so the region
+// holds solid chunks below the ground, chunks the surface cuts through, and air
+// above it. Two earlier spans were wrong in the same way and both looked right in
+// the run log: 5..9 (y 160..319) is entirely underground, and 8..11 (y 256..383)
+// reported `highest solid 383`, which was not the terrain's height but the
+// region's own ceiling -- the ground was cut off inside the mesh, so its top faces
+// were not faces the game has, and the light pass's "open sky above" for the top
+// layer was false. The check on any span is `highest solid y` strictly inside it,
+// which this one passes: 612 against a 639 ceiling.
+constexpr int32_t kChunkYFirst = 16;
+constexpr int32_t kChunkYLast = 19;
 
 // Identity rotation at `origin`, column-major -- the form both
 // `set_drawable_transform` and the push constant use.
@@ -75,6 +81,40 @@ void transform_at(float out[16], float x, float y, float z) {
 double ms_between(std::chrono::steady_clock::time_point from,
                   std::chrono::steady_clock::time_point to) {
     return std::chrono::duration<double, std::milli>(to - from).count();
+}
+
+// The light bytes the mesher actually emitted, over every vertex it produced.
+// `sky` is the a channel of the light stream; `lit` is what the fragment shader
+// uses, `max(block_light.rgb, sky_light)`, so a vertex can be bright with a sky
+// byte of 0 (a torch) or 0 with both 0 (a face inside the rock). The run prints
+// both because they answer different questions: sky says whether the sky pass
+// reached the cell, lit says whether the face will be black.
+struct LightStats {
+    uint64_t vertices = 0;
+    uint64_t zero_sky = 0;
+    uint64_t zero_lit = 0;
+    int sky_min = 255;
+    int sky_max = 0;
+    double sky_sum = 0.0;
+    int lit_min = 255;
+    int lit_max = 0;
+    double lit_sum = 0.0;
+};
+
+void accumulate_light(const std::vector<Vertex>& vertices, LightStats& stats) {
+    for (const Vertex& v : vertices) {
+        const int sky = v.sky_light;
+        const int lit = std::max<int>(sky, std::max<int>(v.light_r, std::max<int>(v.light_g, v.light_b)));
+        ++stats.vertices;
+        stats.sky_min = std::min(stats.sky_min, sky);
+        stats.sky_max = std::max(stats.sky_max, sky);
+        stats.sky_sum += sky;
+        stats.lit_min = std::min(stats.lit_min, lit);
+        stats.lit_max = std::max(stats.lit_max, lit);
+        stats.lit_sum += lit;
+        if (sky == 0) ++stats.zero_sky;
+        if (lit == 0) ++stats.zero_lit;
+    }
 }
 
 // The highest solid block in one chunk, in world units. Scans from the top and
@@ -146,15 +186,86 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
                 stage_start = stage_end;
                 chunk.compute_section_flags();
                 chunk.compute_fully_solid();
-                // The install pass the world runs after generation. It still gets
-                // no world to spread light through, so sky light does not cross a
-                // chunk border here; geometry is what this build is fixing.
-                chunk.propagate_sky_light(nullptr);
+                // Light is not here: it needs the chunk above, which needs its own
+                // light, so it is its own top-down pass below. `light_ms` covers
+                // this install pass plus that one (see the stages line).
                 // A read of the chunk for the camera's start height, not GPU work;
                 // it is charged here because it is part of the same install pass.
                 note_highest_solid(chunk, cy, bounds);
                 stage_end = std::chrono::steady_clock::now();
                 bounds.light_ms += ms_between(stage_start, stage_end);
+            }
+        }
+    }
+
+    // Pass two: sky light, top-down, every chunk handed the region's own chunk
+    // above it.
+    //
+    // What a face is lit by is the cell it points INTO, not the block it belongs
+    // to: `mesh_builder_faces.cpp` samples `accessor.get_light_packed(x + dx,
+    // y + dy, z + dz)` for the face's direction (the smooth path then averages the
+    // four diagonal corners around that cell). So a face is lit by the air in
+    // front of it, and air with no light makes a black face whatever the texture.
+    //
+    // `propagate_sky_light` is a vertical column pass and nothing more: each column
+    // starts at the light arriving from the chunk above (`chunk_above == nullptr`
+    // means 15, open sky), steps down through non-opaque blocks by
+    // `sky_column_step` and writes 0 below the first opaque block. There is no
+    // lateral spread in it at all, so a cell that is not under open sky -- the
+    // underside of an overhang, a cave mouth, the inside of a rock mass -- reads 0
+    // and its face renders black. That is where V1's dark geometry comes from, and
+    // it is the game's dark geometry too: nothing runs the lateral sky BFS on chunk
+    // load, only the edit path does (`light_propagator_sky.cpp`), so freshly
+    // generated overhangs are dark in the game until an edit touches them. V1 has
+    // no edit, so it shows the generator's light as the generator leaves it.
+    //
+    // What was wrong here is the boundary, not the pass. The world's own generate
+    // path passes the real chunk above (`chunk_world_generate.cpp`:
+    // `chunk_map.get_chunk_data(cx, cy + 1, cz)`), while this file passed `nullptr`
+    // for every chunk -- which tells every column that open sky sits directly above
+    // it. The region is held in full, so the pass can run top-down and hand each
+    // chunk what is actually above it. Only the region's own top layer has nothing
+    // above, and the run reports how many chunks that is rather than letting the
+    // assumption pass silently. Where the region's top layer is buried in rock, that
+    // boundary is wrong in the same way the world's is when it loads a chunk before
+    // the one above it; the highest-solid line says whether that is the case here.
+    //
+    // Cost warning for whoever quotes the light number: a chunk with a real chunk
+    // above is always scanned, so this pass pays the full 32,768 cells for all of
+    // them, air included. The world usually calls this from a generation worker
+    // with the above chunk not yet generated, so it takes the `nullptr` early-out
+    // and starts each column at 15 -- cheaper and slightly different. V1's number is
+    // the thorough end of that range.
+    int32_t light_open_sky_boundary = 0;
+    int32_t light_filled_sky = 0;
+    int32_t light_filled_dark = 0;
+    int32_t light_scanned = 0;
+    double light_pass_ms = 0.0;
+    for (int32_t cy = kChunkYLast; cy >= kChunkYFirst; --cy) {
+        for (int32_t cz = 0; cz < kColumns; ++cz) {
+            for (int32_t cx = 0; cx < kColumns; ++cx) {
+                ChunkData& chunk = *at(cx, cy, cz);
+                const ChunkData* above = at(cx, cy + 1, cz);
+                if (above == nullptr) ++light_open_sky_boundary;
+                // Which early-out the pass will take, counted by the same
+                // conditions it decides with: an all-air chunk under open sky is
+                // filled with 15 wholesale, a fully solid one under open sky with
+                // 0, and anything else is scanned column by column. A chunk with a
+                // real chunk above is always scanned, because that chunk's bottom
+                // light can shade this one's top layer.
+                if (chunk.is_all_air() && above == nullptr) {
+                    ++light_filled_sky;
+                } else if (above == nullptr && chunk.fully_solid()) {
+                    ++light_filled_dark;
+                } else {
+                    ++light_scanned;
+                }
+                const auto light_start = std::chrono::steady_clock::now();
+                chunk.propagate_sky_light(above);
+                const auto light_end = std::chrono::steady_clock::now();
+                const double pass_ms = ms_between(light_start, light_end);
+                light_pass_ms += pass_ms;
+                bounds.light_ms += pass_ms;
             }
         }
     }
@@ -169,6 +280,7 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
     int64_t triangles_total = 0;
     int64_t vertices_total = 0;
     int64_t indices_total = 0;
+    LightStats light_stats;
 
     // Pass two: mesh each chunk against its neighbours, then upload it. The 26
     // pointers are in the order `MeshBuilder::build_mesh` takes them, which is the
@@ -218,6 +330,8 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
                                                       + builder.get_water_vertices().size());
                 indices_total += static_cast<int64_t>(builder.get_indices().size()
                                                      + builder.get_water_indices().size());
+                accumulate_light(builder.get_vertices(), light_stats);
+                accumulate_light(builder.get_water_vertices(), light_stats);
 
                 // The rule the upload path relies on: a chunk with no geometry is
                 // not uploaded at all, rather than uploaded empty.
@@ -275,6 +389,27 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
                 static_cast<double>(bounds.surface_y));
     std::printf("[v1] stages: generate %.0f ms, light %.0f ms, mesh %.0f ms, upload %.0f ms\n",
                 bounds.generate_ms, bounds.light_ms, bounds.mesh_ms, bounds.upload_ms);
+    // The light line answers "is the picture dark because of light, and if so
+    // where". `install` is the whole stage in the line above (flags, fully-solid,
+    // surface scan and this pass); `pass` is the light pass alone, which is the
+    // number to quote for the pass itself. A chunk on the open-sky boundary had no
+    // chunk above to read, so its columns started at 15.
+    if (light_stats.vertices > 0) {
+        const double vertices = static_cast<double>(light_stats.vertices);
+        std::printf("[v1] light: install %.0f ms of which pass %.0f ms; boundary %d chunks assume "
+                    "open sky; paths %d filled 15, %d filled 0, %d scanned; "
+                    "sky min %d avg %.1f max %d (zero %llu); "
+                    "max(block,sky) min %d avg %.1f max %d (zero %llu) over %llu vertices\n",
+                    bounds.light_ms, light_pass_ms, light_open_sky_boundary,
+                    light_filled_sky, light_filled_dark, light_scanned,
+                    light_stats.sky_min, light_stats.sky_sum / vertices, light_stats.sky_max,
+                    static_cast<unsigned long long>(light_stats.zero_sky),
+                    light_stats.lit_min, light_stats.lit_sum / vertices, light_stats.lit_max,
+                    static_cast<unsigned long long>(light_stats.zero_lit),
+                    static_cast<unsigned long long>(light_stats.vertices));
+    } else {
+        std::printf("[v1] light: no vertices to read; every chunk in the region was empty\n");
+    }
     std::printf("[v1] region: %d chunks held at once, %.1f MB of palette storage\n",
                 bounds.chunks, static_cast<double>(held_bytes) / (1024.0 * 1024.0));
     std::printf("[v1] mesh: %lld vertices, %lld indices, %lld triangles\n",

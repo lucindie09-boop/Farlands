@@ -35,9 +35,9 @@
 #include "core/block_types.hpp"
 #include "core/chunk_data.hpp"
 // The public install entry marks the meshes of what it changed, the same way
-// propagate_block_light_region does, so MeshManager is complete here (the test
-// build links tests/mesh_manager_stub.cpp for it).
-#include "mesh/mesh_manager.hpp"
+// propagate_block_light_region does -- through LightRemeshTarget, so this file no
+// longer needs the mesh manager to be a complete type. The test build links
+// tests/mesh_manager_stub.cpp, which supplies the two marks the real manager has.
 
 #include <algorithm>
 #include <cstddef>
@@ -362,12 +362,12 @@ uint32_t LightPropagator::scatter_sky_light_region(int32_t cx, int32_t cy, int32
                     region[dx + 1][dy + 1][dz + 1] = chunk_map->get_chunk_data_fast(cx + dx, cy + dy, cz + dz);
         modified = scatter_sky_light_region_locked(cx, cy, cz, region);
     }
-    if (mesh_manager != nullptr && modified != 0) {
+    if (remesh_target != nullptr && modified != 0) {
         for (int32_t dz = -1; dz <= 1; ++dz)
             for (int32_t dy = -1; dy <= 1; ++dy)
                 for (int32_t dx = -1; dx <= 1; ++dx)
                     if ((modified & sky_slot_bit(dx, dy, dz)) != 0)
-                        mesh_manager->mark_chunk_dirty_for_light(cx + dx, cy + dy, cz + dz);
+                        remesh_target->mark_chunk_dirty_for_light(cx + dx, cy + dy, cz + dz);
     }
     return modified;
 }

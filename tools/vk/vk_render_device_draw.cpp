@@ -43,6 +43,12 @@ void VulkanRenderDevice::flush() {
     drawn_surfaces_ = 0;
     drawn_vertices_ = 0;
     drawn_triangles_ = 0;
+    // A surface added since the last flush has bytes on no device yet. Draining the
+    // batch first is what makes `add_surface` mean the same thing it did when each one
+    // submitted and waited: by the time this frame records, the data is there.
+    if (!flush_uploads()) {
+        return;
+    }
     if (!frame_open_ || frame_.cmd == VK_NULL_HANDLE) {
         return;
     }

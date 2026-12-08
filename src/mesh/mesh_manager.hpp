@@ -4,6 +4,7 @@
 #include "mesh/chunk_render_data.hpp"
 #include "core/frustum.hpp"
 #include "core/world_cull.hpp"
+#include "lighting/light_remesh_target.hpp"  // the light pass's remesh sink: keeps Godot out of src/lighting
 #include "world/chunk_scheduler.hpp"
 #include "mesh/mesh_queue.hpp"
 #include "mesh/mesh_builder.hpp"
@@ -60,12 +61,11 @@ struct VisibleFarHoles {
     double screen_pixels = 0.0;
 };
 
-class MeshManager {
+class MeshManager : public LightRemeshTarget {
 public:
-    // The device every chunk render call goes through. The mesh manager does not
-    // own it: the node that owns the scenario creates it and installs it
-    // (`ChunkManager::_enter_tree`), and the install point is the fallback, since
-    // a backend cannot exist without a world and this class must not invent one.
+    // The device every chunk render call goes through. The mesh manager does not own
+    // it: the node that owns the scenario creates and installs it (`ChunkManager::_enter_tree`),
+    // which is the fallback -- a backend cannot exist without a world to draw.
     void set_render_device(render::RenderDevice* device) { device_ = device; }
     [[nodiscard]] render::RenderDevice* render_device() const {
         return device_ != nullptr ? device_ : render::installed_device();
@@ -139,9 +139,9 @@ public:
     void note_liquid_geometry(int32_t cx, int32_t cy, int32_t cz, ChunkRenderData& render_data);
     void mark_chunk_urgent(int32_t cx, int32_t cy, int32_t cz);
     void reprioritize(int32_t player_cx, int32_t player_cy, int32_t player_cz, const Frustum* frustum = nullptr);
-    void mark_chunks_dirty_for_light(int32_t center_cx, int32_t center_cy, int32_t center_cz);
+    void mark_chunks_dirty_for_light(int32_t center_cx, int32_t center_cy, int32_t center_cz) override;
     // One chunk, for a light pass that reports exactly which chunks it wrote.
-    void mark_chunk_dirty_for_light(int32_t cx, int32_t cy, int32_t cz);
+    void mark_chunk_dirty_for_light(int32_t cx, int32_t cy, int32_t cz) override;
     // A light pass's 27-bit modified mask (BlockLightRegion::slot_bit layout,
     // relative to the center): only the chunks it wrote, one chunk-map lookup
     // each instead of the two the per-chunk form spends.

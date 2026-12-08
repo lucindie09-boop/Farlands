@@ -1,7 +1,6 @@
 #include "lighting/light_propagator.hpp"
 #include "lighting/block_light_region.hpp"
 
-#include "mesh/mesh_manager.hpp"
 #include "core/chunk_data.hpp"
 #include <algorithm>
 #include <unordered_set>
@@ -55,7 +54,7 @@ void LightPropagator::propagate_block_light_region(int32_t cx, int32_t cy, int32
         auto lock = chunk_map->lock_keys_exclusive(keys);
         propagate_block_light_region_locked(cx, cy, cz, &modified);
     }
-    if (mesh_manager) {
+    if (remesh_target) {
         // Only the chunks the pass actually wrote. Marking all 27 unconditionally
         // queued 27 remeshes per chunk a paste touched (and per chunk that arrived
         // during streaming) for light that, in the common case, had not moved at
@@ -65,7 +64,7 @@ void LightPropagator::propagate_block_light_region(int32_t cx, int32_t cy, int32
             for (int dy = -1; dy <= 1; ++dy) {
                 for (int dx = -1; dx <= 1; ++dx) {
                     if ((modified & BlockLightRegion::slot_bit(dx, dy, dz)) != 0) {
-                        mesh_manager->mark_chunk_dirty_for_light(cx + dx, cy + dy, cz + dz);
+                        remesh_target->mark_chunk_dirty_for_light(cx + dx, cy + dy, cz + dz);
                     }
                 }
             }
@@ -279,8 +278,8 @@ void LightPropagator::try_fixup_chunk(uint64_t key, int32_t cx, int32_t cy, int3
         pending_light_removal_count_.fetch_sub(1);
     }
     propagate_block_light_region(cx, cy, cz);
-    if (mesh_manager) {
-        mesh_manager->mark_chunks_dirty_for_light(cx, cy, cz);
+    if (remesh_target) {
+        remesh_target->mark_chunks_dirty_for_light(cx, cy, cz);
     }
 }
 
@@ -307,8 +306,8 @@ void LightPropagator::update_block_light_incremental(int32_t origin_cx, int32_t 
         update_block_light_incremental_locked(origin_cx, origin_cy, origin_cz, cx, cy, cz, x, y, z, old_block, new_block, old_cell_r, old_cell_g, old_cell_b);
     }
 
-    if (mesh_manager) {
-        mesh_manager->mark_chunks_dirty_for_light(origin_cx, origin_cy, origin_cz);
+    if (remesh_target) {
+        remesh_target->mark_chunks_dirty_for_light(origin_cx, origin_cy, origin_cz);
     }
 }
 

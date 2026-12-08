@@ -71,6 +71,9 @@ public:
     // for. A non-zero count means the driver offered this device something it
     // cannot draw, which is worth printing rather than hiding.
     uint32_t skipped_surfaces() const { return skipped_surfaces_; }
+    // Batches that failed to reach the GPU. Non-zero means those surfaces' buffers hold
+    // nothing, which is worth a line in the driver's summary rather than silence.
+    uint32_t failed_uploads() const { return failed_uploads_; }
     // Draws recorded in the frame that was last flushed: one per surface, so the
     // driver can print the number the GPU was actually asked for.
     uint32_t drawn_surfaces() const { return drawn_surfaces_; }
@@ -84,6 +87,14 @@ public:
     // differ only in triangles, which is what separates draw-call cost from
     // geometry cost.
     void set_draw_tiny(bool tiny) { draw_tiny_ = tiny; }
+
+    // Move every staged surface to the GPU: one staging buffer, one command buffer,
+    // one submit, one wait. `flush()` calls this before it records any draw, so a
+    // caller that never calls it still gets correct frames; a caller that uploads in
+    // bulk (the V1 driver's region pass) should call it itself at the end of that
+    // loop, or the transfer's cost is counted in the first frame instead of in the
+    // upload stage it belongs to.
+    bool flush_uploads();
 
 private:
     // One surface's GPU bytes: the streams and the indices packed into ONE
@@ -126,13 +137,20 @@ private:
     void release_surfaces(MeshSlot& slot);
 
     // The upload half (vk_render_device_upload.cpp): the layout check, the packed
-    // buffer, and the one-shot submit that fills it.
-    Surface upload_surface(const render::SurfaceView& view);
+    // bytes and the batched submit that moves them.
+    // One copy still to be recorded: the destination buffer exists already (an
+    // allocation only), the bytes sit in `pending_bytes_` at `offset`.
+    struct PendingCopy {
+        VkBuffer destination = VK_NULL_HANDLE;
+        VkDeviceSize offset = 0;
+        VkDeviceSize size = 0;
+    };
+
+    Surface stage_surface(const render::SurfaceView& view);
     void destroy_surface(Surface& surface);
     bool create_buffer(VkDeviceSize size, VkBufferUsageFlags usage,
                        VkMemoryPropertyFlags wanted, VkBuffer& buffer,
                        VkDeviceMemory& memory) const;
-    bool copy_buffer(VkBuffer destination, VkDeviceSize size, const void* bytes) const;
     uint32_t memory_type(uint32_t type_bits, VkMemoryPropertyFlags wanted) const;
     uint32_t upload_queue_family() const;
 
@@ -154,6 +172,11 @@ private:
     std::vector<MeshSlot> meshes_;
     std::vector<DrawableSlot> drawables_;
     std::vector<const void*> materials_;
+    // The upload batch: every staged surface's bytes in one host buffer, and the
+    // copies that will move them. Appended per surface, drained by `flush_uploads`.
+    std::vector<uint8_t> pending_bytes_;
+    std::vector<PendingCopy> pending_copies_;
+    uint32_t failed_uploads_ = 0;
     uint32_t skipped_surfaces_ = 0;
     uint32_t drawn_surfaces_ = 0;
     uint32_t drawn_vertices_ = 0;

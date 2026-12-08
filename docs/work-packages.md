@@ -237,8 +237,8 @@ with the whole surface inside the region, the check being `highest solid y` stri
 
 | Region, release | Chunks | Draws | Vertices | Triangles | GPU avg | Wall avg |
 |---|---|---|---|---|---|---|
-| 16 columns, full geometry | 1024 (182 drawn) | 182 | 733,924 | 366,962 | 0.21 ms | 0.71 ms |
-| 16 columns, `--draw-tiny` | 1024 (182 drawn) | 182 | 546 | 182 | 0.02 ms | 0.51 ms |
+| 16 columns, full geometry | 1024 (182 drawn) | 182 | 733,924 | 366,962 | 0.08 ms | 0.27 ms |
+| 16 columns, `--draw-tiny` | 1024 (182 drawn) | 182 | 546 | 182 | 0.02 ms | 0.24 ms |
 | 4 columns, full geometry | 64 (15 drawn) | 15 | 64,028 | 32,014 | 0.03 ms | 0.47 ms |
 | 4 columns, `--draw-tiny` | 64 (15 drawn) | 15 | 45 | 15 | 0.01 ms | 0.51 ms |
 
@@ -252,12 +252,12 @@ What these numbers do and do not say:
   it measured the refresh rate and not the render cost, and it should not be quoted as a frame cost. It
   remains in the harness as the FIFO control, and as the reason `--novsync` exists.
 - **The frame is geometry bound, not draw-call bound** -- the opposite of what this section first claimed.
-  Holding the 182 draws fixed and removing the geometry takes the GPU from 0.21 ms to 0.02 ms, so a draw
+  Holding the 182 draws fixed and removing the geometry takes the GPU from 0.08 ms to 0.02 ms, so a draw
   call costs a few hundredths of a microsecond and the 367k triangles cost the rest. The magnitude was the
   error: a 1024-chunk region of real terrain is a few hundred thousand triangles, not thirteen million, and
   **drawing terrain is not what a second renderer would struggle with** -- about 0.2 ms of GPU time for 16
-  columns with no culling at all. The debug and release builds of this same region read 0.14 and 0.21 ms, so
-  the last digit is run-to-run noise; do not quote it.
+  columns with no culling at all. Runs of this same region have read 0.08, 0.14 and 0.21 ms across builds
+  and batches, so the hundredths are run-to-run noise; do not quote the last digit.
 - **Triangles per chunk are not uniform.** min 2, average 2,016, max 5,116 across the 182 chunks that
   produced geometry with greedy on (an earlier span with greedy off: 2,048 / 2,405 / 6,144; the minimum 2 is
   a chunk whose entire surface merged into one quad). 733,924 vertices for 1,100,886 indices is two indices
@@ -268,23 +268,33 @@ What these numbers do and do not say:
 
   | Region | generate | light | mesh | upload | Per chunk (mesh / upload) |
   |---|---|---|---|---|---|
-  | 1024 chunks, 182 uploaded | 339 ms | 344 ms | 372 ms | 205 ms | 0.36 ms / 1.1 ms |
-  | 64 chunks, 15 uploaded | 21 ms | 22 ms | 23 ms | 17 ms | 0.36 ms / 1.1 ms |
+  | 1024 chunks, 182 uploaded | 279 ms | 288 ms | 333 ms | 38 ms | 0.33 ms / 0.2 ms |
+  | 64 chunks, 15 uploaded | 19 ms | 18 ms | 22 ms | 4 ms | 0.34 ms / 0.3 ms |
 
   Mesh is quoted per generated chunk (0.36 ms); per chunk that actually had geometry it is 2.0 ms. That is
   lower than the 5.0 ms the clipped span measured, and the reason is the span, not the code: this region is
   almost all air with a thin slab of surface through it, so quote the mesher only with the region beside it.
-  Upload is 1.1 ms per surface. The game also mixes the greedy modes, with near-player chunks unmerged, so
-  none of these three numbers is the game's.
-- **Light is real, and the pass is the game's.** `propagate_sky_light` is a vertical column pass with no
-  lateral spread; V1 runs it top-down over the held region and hands each chunk the region's own chunk above
-  (`chunk_world_generate.cpp` passes the same thing from the chunk map), so the boundary is the real one
-  except at the region's top layer. The mesher takes a face's light from the cell the face points *into*, not
-  from the block itself. Over 733,924 vertices,   `max(block, sky)` is min 1, average 245, max 255, with no zero-light vertex: the black patches in the captured frame are interior surfaces under overhangs,
-  which is what a column pass leaves and what the game leaves too, since nothing but an edit path recomputes
-  sky light laterally. The pass costs 277 ms of the 344 in the light stage for 1024 chunks, and that is the
-  thorough end: the world calls it with `nullptr` when the chunk above is not generated yet and takes the
-  all-air early-out instead.
+  Upload is 0.2 ms per surface, one batch for the region: the earlier 1.1 ms per surface was one staging
+  buffer, one submit and one queue wait per surface, and batching them took the stage from 205 ms to 38. The
+  batch is one staging buffer sized from what is being uploaded, one command buffer of copies, one submit,
+  one wait, and one barrier from `TRANSFER_WRITE` to the vertex/index fetch -- a fence orders the transfer
+  against the host but does not make it visible to the next submission. The game also mixes the greedy modes,
+  with near-player chunks unmerged, so none of these three numbers is the game's.
+- **Light is real, and it takes both of the game's passes.** `propagate_sky_light` is a vertical column
+  pass with no lateral spread, so a cell that is not under open sky reads zero however much sky is beside
+  it. V1 runs that pass top-down over the held region and hands each chunk the region's own chunk above
+  (`chunk_world_generate.cpp` passes the same thing from the chunk map), which makes the boundary the real
+  one except at the region's top layer. The lateral settle then runs over the same region, which is the pass
+  whose whole job is the cells the column pass cannot reach: 5 ms over the 31 chunks that recorded shade, 29
+  of them changing light. It is the game's public entry point, so it takes the 3x3x3 band lock and marks
+  meshes through `LightRemeshTarget` -- V1 passes a no-op target, because nothing is meshed yet when it runs.
+  For that to work the region lives in the core's `ChunkMap` rather than a vector, which is also the first
+  place V1 stops keeping its own copy of the world's storage. The mesher takes a face's light from the cell
+  the face points *into*, not from the block itself. Over 733,924 vertices, `max(block, sky)` is min 1,
+  average 248, max 255, with no zero-light vertex. The column pass costs 232 ms of the 288 in the light stage
+  for
+  1024 chunks, and that is the thorough end: the world calls it with `nullptr` when the chunk above is not
+  generated yet and takes the all-air early-out instead.
 - **Two things V1 still cannot price.** Chunks outside the region are `nullptr` neighbours, so the region's
   outer wall emits faces the game would not draw, which keeps these totals an upper bound on the geometry.
   And there is no far field: no LOD, no distance culling, no streaming, which is where the game spends its
@@ -308,19 +318,16 @@ Verified by a captured frame (`PrintWindow` on the window, since a background pr
 the terrain shows grass on top and dirt on the sides at the atlas' own resolution, the tops are bright and
 the side faces carry the directional shade, the sky is exactly the clear colour, and the horizon is
 continuous. So the winding is right -- `VK_FRONT_FACE_CLOCKWISE` stays -- and the four-stream decode, the UV
-stream, the material-layer byte and the light bytes all reach the shader. The black patches in the surface
-are interior faces with almost no sky light, not missing geometry: they are at the mouths of the openings
-in the terrain, where a column pass cannot reach.
+stream, the material-layer byte and the light bytes all reach the shader. The dark patches in the surface
+are faces the column pass leaves near zero, not missing geometry.
 
-Not verified: **texture content and lighting.** All 256 layers are the same checker and the light bytes are
-the driver's stub, so the picture is a checker surface with unlit patches rather than blocks. Culling and
-streaming are absent by design, and the camera is a matrix rather than the engine's `Camera3D`.
+Not verified: **culling and streaming.** Both are absent by design, and the camera is a matrix rather than
+the engine's `Camera3D`.
 
 ## Expected movement
 
-Coupled files, 83 at the time of writing: about 73 after Wave 0 (with the core gate extended),
-about 40 after Wave 1, about 20 after Wave 2, with those remaining being legitimate adapters.
-These are estimates.
+Coupled files: about 73 after Wave 0 (with the core gate extended), about 40 after Wave 1, about 20
+after Wave 2, with those remaining being legitimate adapters. These are estimates.
 
 ## Wave 0, done (2026-12-07)
 

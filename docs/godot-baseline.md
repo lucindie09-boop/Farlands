@@ -91,6 +91,14 @@ quote the tail until it is re-taken on a quiet machine -- `py -3 tools/check_tim
 --compare` runs both engines alternately and refuses to start until the settle probe is back
 in band, which is the guard this table needed.
 
+The guard has now refused twice more, with the numbers it saw: settle worst **113.43 ms** and
+**116.92 ms** against its own 8 ms ceiling, while the fill stayed in band at 1.95 s and 1.72 s
+against 2.90 s. The fill is behaving; it is this desktop's occasional multi-frame stall that
+makes an A/B meaningless. Nothing in this table has been re-taken since, and **V1's `--nocull`
+row -- the run that draws everything, which is the row that would say what culling is worth
+end to end -- has not been recorded at all.** It is one `--compare` run away, and it stays
+unrecorded until that gate passes.
+
 Read to one significant figure. Three things are true of it, and only the last is a gap:
 
 - **The fill rate is V1's**, with or without the far field: 14,453 against 11,679, and

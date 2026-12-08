@@ -760,6 +760,26 @@ Three pairs, all 0 pixels different:
 | the same with `--far` | 687 | 5,010 | **0** |
 | the same with `--fly`, 182 blocks flown | 780 | 5,120 | **0** |
 
+**Twenty viewpoints.** One pose is not a cull test: a bug that needs to look straight up, or
+stand on a chunk boundary, does not appear at the horizon. `--cam yaw,pitch[,x[,z[,y]]]` sets
+the camera in degrees and absolute blocks, and `tools/v1_cull_sweep.py` runs the pair at
+twenty of them -- four horizons, both poles at two yaws, four diagonals up and four down, a
+chunk boundary in each axis, a chunk corner, and one low over the corner at 140 blocks. All
+twenty: **0 pixels different**, and every one of them skipped work (the script prints
+`no-test` instead of `ok` when it did not). The one pose re-run with its counts printed,
+looking straight up and turned, drew 1,024 surfaces culled against 5,006 with the test off:
+3,982 skipped, no pixel moved. The script
+prints `no-test` rather than `ok` when culling skipped nothing, because two pictures of an
+empty frame agree for the wrong reason. One caveat on the run itself: pose 6 hung once (a V1
+process at 1 GB that had to be killed, the known intermittent fill hang) and completed
+normally on a repeat, so the sweep treats a killed run as `RUN FAILED` rather than a pass.
+
+**Surfaces with no bounds.** A mesh that never got a box is drawn without being tested, so it
+is inside the draw count and outside the tested count -- the cull percentage is a percentage
+of the tests run. The summary now prints `[v1] no-bounds: <n> chunk surfaces drawn without a
+cull test` when the count is non-zero; every run above printed no such line, so all 5,006
+surfaces carry a box and the 86.4% covers the frame.
+
 So culling removes 85-87% of the draw calls and changes nothing on screen. The 0.12% band
 that looked like a cull bug was the world drifting between two runs: 884 pixels in one
 horizon row is about one chunk of terrain that existed in one run and not the other. The

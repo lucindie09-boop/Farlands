@@ -30,7 +30,7 @@ def read_bmp(path):
     return width, abs(height), data[offset:]
 
 
-def compare(first, second):
+def compare(first, second, quiet=False):
     w1, h1, p1 = read_bmp(first)
     w2, h2, p2 = read_bmp(second)
     if (w1, h1) != (w2, h2):
@@ -53,6 +53,8 @@ def compare(first, second):
         key = (((i // 4) % w1) // 64, ((i // 4) // w1) // 64)
         blocks[key] = blocks.get(key, 0) + 1
     total = w1 * h1
+    if quiet:
+        return differing
     print("%dx%d, %d pixels, %d differ (%.2f%%), max channel delta %d"
           % (w1, h1, total, differing, 100.0 * differing / total, max_delta))
     if worst is not None:

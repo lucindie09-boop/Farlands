@@ -16,6 +16,7 @@
 #include <memory>
 
 #include "core/performance_timer.hpp"
+#include "godot_bindings/render_stats_source_godot.hpp"
 #include "core/block_types.hpp"
 #include "core/shape_resolver.hpp"
 
@@ -479,13 +480,12 @@ private:
     std::unique_ptr<VoxelEngine::ItemPairSolver> item_pair_solver;
     std::unique_ptr<VoxelEngine::ItemBodySolver> item_body_solver;
     godot::NodePath player_path = godot::NodePath("../Player");
-    // Cached scene nodes are held as ObjectIDs and re-resolved through
-    // ObjectDB::get_instance on every use, never as raw pointers: a node this
-    // caches can be freed while this manager stays alive (a scene rebuild, a
-    // camera swap, the editor reloading the 3D viewport), and a raw pointer
-    // would then be a use-after-free on the next frame. An ID of a freed object
-    // resolves to nullptr, which every use site already handles as "not found
-    // this frame". 0 is the invalid ID.
+    // The frame report's engine half (the viewport's timings and the monitors); it
+    // holds this node, so the controller sees only the seam.
+    GodotRenderStatsSource render_stats_source{this};
+    // Cached scene nodes are ObjectIDs re-resolved through ObjectDB, never raw pointers: a
+    // cached node can be freed while this manager lives, and a raw pointer would then be a
+    // use-after-free. An ID of a freed object resolves to nullptr. 0 is invalid.
     uint64_t cached_player_id = 0;
     uint64_t cached_camera_id = 0;
     uint64_t cached_world_env_id = 0;

@@ -1,11 +1,12 @@
 #include "godot_bindings/chunk_manager.hpp"
 
 #include "core/thread_pool.hpp"
+#include "godot_bindings/convert.hpp"
 #include "godot_bindings/biome_search.hpp"
 #include "godot_bindings/render_services.hpp"
 #include "godot_bindings/cached_node.hpp"
 // Complete here, not forward-declared as in the header: binding a method that returns
-// godot::Ref<MobBody> needs the type's own metadata.
+// godot::Ref<MobBody> needs its metadata definition.
 #include "godot_bindings/mob_body.hpp"
 #include "engine/item_body_solver.hpp"
 #include "engine/item_pair_solver.hpp"
@@ -62,13 +63,13 @@ void ChunkManager::_ready() {
         }
     }
 #endif
-    controller->set_owner(this);
+    controller->set_render_stats_source(&render_stats_source);
     if (!player_path.is_empty()) {
         Node* player_node = get_node_or_null(player_path);
         Node3D* player = Object::cast_to<Node3D>(player_node);
         cache_object(cached_player_id, player);
         if (player) {
-            controller->set_player_position(player->get_global_position());
+            controller->set_player_position(convert::to_farlands(player->get_global_position()));
         }
     }
     update_environment();
@@ -86,14 +87,14 @@ void ChunkManager::_ready() {
 }
 
 void ChunkManager::_enter_tree() {
-    // The far field's presenter is an engine object, so the binding makes it here -- this
-    // runs before any frame can switch the mode on, so the material loads once on the
-    // main thread rather than mid-frame -- and the controller receives only the interface.
+    // The far field's presenter is an engine object, made here before any frame can switch
+    // the mode on, so the material loads once on the main thread; the controller gets an
+    // interface.
     auto far_presenter = std::make_unique<LodGridPresenter>();
     far_presenter->set_owner(this);
     far_presenter->ensure_material();
     controller->set_far_presenter(std::move(far_presenter));
-    controller->set_owner(this);
+    controller->set_render_stats_source(&render_stats_source);
     set_process(true);
     Ref<World3D> world = get_world_3d();
     if (world.is_valid()) {
@@ -137,7 +138,7 @@ void ChunkManager::_process(double delta) {
             // No editor camera available (e.g. 2D view focused): fall back to
             // the player_position property (set in the scene, e.g. 0/280/0).
             cached_camera_id = 0;
-            player_pos = controller->get_player_position();
+            player_pos = convert::to_godot(controller->get_player_position());
         }
     } else {
         cam = Object::cast_to<godot::Camera3D>(get_viewport()->get_camera_3d());
@@ -164,9 +165,9 @@ void ChunkManager::_process(double delta) {
     if (cached_camera) {
         godot::TypedArray<godot::Plane> frustum_planes = cached_camera->get_frustum();
         if (frustum_planes.size() >= 6) {
-            std::array<godot::Plane, 6> planes;
+            std::array<farlands::Plane, 6> planes;
             for (int i = 0; i < 6; ++i) {
-                planes[i] = frustum_planes[i];
+                planes[i] = convert::to_farlands(static_cast<godot::Plane>(frustum_planes[i]));
             }
             controller->update_frustum(planes);
         }
@@ -178,9 +179,9 @@ void ChunkManager::_process(double delta) {
                 cache_object(cached_camera_id, cam);
                 godot::TypedArray<godot::Plane> frustum_planes = cam->get_frustum();
                 if (frustum_planes.size() >= 6) {
-                    std::array<godot::Plane, 6> planes;
+                    std::array<farlands::Plane, 6> planes;
                     for (int i = 0; i < 6; ++i) {
-                        planes[i] = frustum_planes[i];
+                        planes[i] = convert::to_farlands(static_cast<godot::Plane>(frustum_planes[i]));
                     }
                     controller->update_frustum(planes);
                 }
@@ -188,15 +189,14 @@ void ChunkManager::_process(double delta) {
         }
     }
 
-    // Both world effects are measured from the camera, so the boxes the chunks
-    // are culled against depend on where it is. This is a no-op unless one of
-    // them is on or the camera has moved a whole block since the last refresh.
+    // Both world effects are measured from the camera, so the chunk cull boxes depend on
+    // where it is. A no-op unless one is on or the camera moved a whole block since.
     {
         ScopedTimer world_cull_timer(get_perf_timer(), TimerID::WorldCull);
-        controller->update_world_cull(player_pos);
+        controller->update_world_cull(convert::to_farlands(player_pos));
     }
 
-    controller->update(delta, is_editor, player_pos);
+    controller->update(delta, is_editor, convert::to_farlands(player_pos));
     {
         ScopedTimer environment_timer(get_perf_timer(), TimerID::EnvironmentUpdate);
         update_environment();

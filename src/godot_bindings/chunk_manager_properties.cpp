@@ -7,6 +7,8 @@
 #include "godot_bindings/chunk_manager.hpp"
 
 #include "engine/voxel_engine_controller.hpp"
+#include "godot_bindings/convert.hpp"
+#include "godot_bindings/engine_report_dictionaries.hpp"
 #include "world/day_night_cycle.hpp"
 
 #include <godot_cpp/classes/engine.hpp>
@@ -41,12 +43,14 @@ void ChunkManager::set_render_distance(int32_t distance) { controller->set_rende
 int32_t ChunkManager::get_render_distance() const { return controller->get_render_distance(); }
 
 void ChunkManager::set_player_position(const godot::Vector3& position) {
-    controller->set_player_position(position);
+    controller->set_player_position(convert::to_farlands(position));
     if (ready_for_auto_update && controller->get_auto_update()) {
         update_chunks();
     }
 }
-godot::Vector3 ChunkManager::get_player_position() const { return controller->get_player_position(); }
+godot::Vector3 ChunkManager::get_player_position() const {
+    return convert::to_godot(controller->get_player_position());
+}
 
 void ChunkManager::set_player_path(const godot::NodePath& path) { player_path = path; }
 godot::NodePath ChunkManager::get_player_path() const { return player_path; }
@@ -77,7 +81,9 @@ int32_t ChunkManager::get_squish_slice() const { return controller->get_squish_s
 void ChunkManager::set_squish_span(int32_t span) { controller->set_squish_span(span); }
 int32_t ChunkManager::get_squish_span() const { return controller->get_squish_span(); }
 
-String ChunkManager::get_performance_report() { return controller->get_performance_report(); }
+String ChunkManager::get_performance_report() {
+    return String(controller->get_performance_report().c_str());
+}
 
 Dictionary ChunkManager::get_chunk_storage_histogram() const {
     int64_t all_air = 0;
@@ -106,14 +112,20 @@ Dictionary ChunkManager::get_chunk_storage_histogram() const {
     return out;
 }
 
-String ChunkManager::get_light_profile_report() { return controller->get_light_profile_report(); }
+String ChunkManager::get_light_profile_report() {
+    return String(controller->get_light_profile_report().c_str());
+}
 
-String ChunkManager::get_generation_path_report() { return controller->get_generation_path_report(); }
+String ChunkManager::get_generation_path_report() {
+    return String(controller->get_generation_path_report().c_str());
+}
 
-String ChunkManager::get_install_profile_report() { return controller->get_install_profile_report(); }
+String ChunkManager::get_install_profile_report() {
+    return String(controller->get_install_profile_report().c_str());
+}
 
 String ChunkManager::get_slow_frame_report(int32_t frames, double slow_frame_ms) {
-    return controller->get_slow_frame_report(frames, slow_frame_ms);
+    return String(controller->get_slow_frame_report(frames, slow_frame_ms).c_str());
 }
 
 void ChunkManager::set_smooth_lighting(bool enabled) { controller->set_smooth_lighting(enabled); }
@@ -133,12 +145,14 @@ void ChunkManager::set_lod_grid_outer_rings(int32_t rings) {
 int32_t ChunkManager::get_lod_grid_outer_rings() const {
     return controller->get_lod_grid_outer_rings();
 }
-godot::Dictionary ChunkManager::get_lod_grid_stats() const { return controller->get_lod_grid_stats(); }
+godot::Dictionary ChunkManager::get_lod_grid_stats() const {
+    return report::to_dictionary(controller->get_lod_grid_stats());
+}
 godot::Dictionary ChunkManager::debug_lod_grid_column(int32_t x, int32_t z) const {
-    return controller->debug_lod_grid_column(x, z);
+    return report::to_dictionary(controller->debug_lod_grid_column(x, z));
 }
 godot::Dictionary ChunkManager::debug_lod_grid_water() const {
-    return controller->debug_lod_grid_water();
+    return report::to_dictionary(controller->debug_lod_grid_water());
 }
 
 void ChunkManager::set_world_bend(bool enabled, double amount, double radius, double rise) {
@@ -199,7 +213,7 @@ godot::Dictionary ChunkManager::get_pending_far_geometry() const {
     return out;
 }
 godot::Dictionary ChunkManager::get_visible_far_holes(const godot::Vector3& eye) const {
-    const VisibleFarHoles holes = controller->visible_far_holes(eye);
+    const VisibleFarHoles holes = controller->visible_far_holes(convert::to_farlands(eye));
     godot::Dictionary out;
     out["total"] = static_cast<int32_t>(holes.total);
     out["visible"] = static_cast<int32_t>(holes.visible);
@@ -222,7 +236,7 @@ godot::Dictionary ChunkManager::get_visible_far_holes_screen(
     return out;
 }
 Dictionary ChunkManager::get_region_spike_stats() const {
-    return controller->region_spike_stats();
+    return report::to_dictionary(controller->region_spike_stats());
 }
 int32_t ChunkManager::get_mesh_rebuild_budget() const { return controller->mesh_rebuild_budget(); }
 int32_t ChunkManager::get_pending_mesh_reasons() const {
@@ -265,14 +279,18 @@ bool ChunkManager::get_player_light_enabled() const { return controller->get_pla
 void ChunkManager::set_player_light_level(int32_t level) { controller->set_player_light_level(level); }
 int32_t ChunkManager::get_player_light_level() const { return controller->get_player_light_level(); }
 
-void ChunkManager::set_player_light_color(const Color& color) { controller->set_player_light_color(color); }
-Color ChunkManager::get_player_light_color() const { return controller->get_player_light_color(); }
+void ChunkManager::set_player_light_color(const Color& color) {
+    controller->set_player_light_color(convert::to_farlands(color));
+}
+Color ChunkManager::get_player_light_color() const {
+    return convert::to_godot(controller->get_player_light_color());
+}
 
 void ChunkManager::set_day_time(double t) { controller->set_day_time(t); }
 double ChunkManager::get_day_time() const { return controller->get_day_time(); }
 void ChunkManager::set_time(double t) { controller->set_time(t); }
 double ChunkManager::get_time() const { return controller->get_time(); }
-Vector3 ChunkManager::get_sun_direction() const { return controller->get_sun_direction(); }
+Vector3 ChunkManager::get_sun_direction() const { return convert::to_godot(controller->get_sun_direction()); }
 
 void ChunkManager::set_day_night_cycle_enabled(bool enabled) { controller->set_day_night_cycle_enabled(enabled); }
 bool ChunkManager::get_day_night_cycle_enabled() const { return controller->get_day_night_cycle_enabled(); }
@@ -291,23 +309,47 @@ double ChunkManager::get_day_sky_intensity() const { return controller->get_day_
 void ChunkManager::set_night_sky_intensity(double intensity) { controller->set_night_sky_intensity(intensity); }
 double ChunkManager::get_night_sky_intensity() const { return controller->get_night_sky_intensity(); }
 
-void ChunkManager::set_day_sky_color(const godot::Color& color) { controller->set_day_sky_color(color); }
-godot::Color ChunkManager::get_day_sky_color() const { return controller->get_day_sky_color(); }
+void ChunkManager::set_day_sky_color(const godot::Color& color) {
+    controller->set_day_sky_color(convert::to_farlands(color));
+}
+godot::Color ChunkManager::get_day_sky_color() const {
+    return convert::to_godot(controller->get_day_sky_color());
+}
 
-void ChunkManager::set_night_sky_color(const godot::Color& color) { controller->set_night_sky_color(color); }
-godot::Color ChunkManager::get_night_sky_color() const { return controller->get_night_sky_color(); }
+void ChunkManager::set_night_sky_color(const godot::Color& color) {
+    controller->set_night_sky_color(convert::to_farlands(color));
+}
+godot::Color ChunkManager::get_night_sky_color() const {
+    return convert::to_godot(controller->get_night_sky_color());
+}
 
-void ChunkManager::set_day_zenith_color(const godot::Color& color) { controller->set_day_zenith_color(color); }
-godot::Color ChunkManager::get_day_zenith_color() const { return controller->get_day_zenith_color(); }
+void ChunkManager::set_day_zenith_color(const godot::Color& color) {
+    controller->set_day_zenith_color(convert::to_farlands(color));
+}
+godot::Color ChunkManager::get_day_zenith_color() const {
+    return convert::to_godot(controller->get_day_zenith_color());
+}
 
-void ChunkManager::set_night_zenith_color(const godot::Color& color) { controller->set_night_zenith_color(color); }
-godot::Color ChunkManager::get_night_zenith_color() const { return controller->get_night_zenith_color(); }
+void ChunkManager::set_night_zenith_color(const godot::Color& color) {
+    controller->set_night_zenith_color(convert::to_farlands(color));
+}
+godot::Color ChunkManager::get_night_zenith_color() const {
+    return convert::to_godot(controller->get_night_zenith_color());
+}
 
-void ChunkManager::set_day_horizon_color(const godot::Color& color) { controller->set_day_horizon_color(color); }
-godot::Color ChunkManager::get_day_horizon_color() const { return controller->get_day_horizon_color(); }
+void ChunkManager::set_day_horizon_color(const godot::Color& color) {
+    controller->set_day_horizon_color(convert::to_farlands(color));
+}
+godot::Color ChunkManager::get_day_horizon_color() const {
+    return convert::to_godot(controller->get_day_horizon_color());
+}
 
-void ChunkManager::set_night_horizon_color(const godot::Color& color) { controller->set_night_horizon_color(color); }
-godot::Color ChunkManager::get_night_horizon_color() const { return controller->get_night_horizon_color(); }
+void ChunkManager::set_night_horizon_color(const godot::Color& color) {
+    controller->set_night_horizon_color(convert::to_farlands(color));
+}
+godot::Color ChunkManager::get_night_horizon_color() const {
+    return convert::to_godot(controller->get_night_horizon_color());
+}
 
 void ChunkManager::set_contrast(double contrast) { controller->set_contrast(contrast); }
 double ChunkManager::get_contrast() const { return controller->get_contrast(); }
@@ -315,14 +357,22 @@ double ChunkManager::get_contrast() const { return controller->get_contrast(); }
 void ChunkManager::set_saturation(double saturation) { controller->set_saturation(saturation); }
 double ChunkManager::get_saturation() const { return controller->get_saturation(); }
 
-void ChunkManager::set_ao_color(const godot::Color& color) { controller->set_ao_color(color); }
-godot::Color ChunkManager::get_ao_color() const { return controller->get_ao_color(); }
+void ChunkManager::set_ao_color(const godot::Color& color) {
+    controller->set_ao_color(convert::to_farlands(color));
+}
+godot::Color ChunkManager::get_ao_color() const {
+    return convert::to_godot(controller->get_ao_color());
+}
 
 void ChunkManager::set_ao_strength(double strength) { controller->set_ao_strength(strength); }
 double ChunkManager::get_ao_strength() const { return controller->get_ao_strength(); }
 
-void ChunkManager::set_darkness_color(const godot::Color& color) { controller->set_darkness_color(color); }
-godot::Color ChunkManager::get_darkness_color() const { return controller->get_darkness_color(); }
+void ChunkManager::set_darkness_color(const godot::Color& color) {
+    controller->set_darkness_color(convert::to_farlands(color));
+}
+godot::Color ChunkManager::get_darkness_color() const {
+    return convert::to_godot(controller->get_darkness_color());
+}
 
 void ChunkManager::set_fog_density(double density) { controller->set_fog_density(density); }
 double ChunkManager::get_fog_density() const { return controller->get_fog_density(); }

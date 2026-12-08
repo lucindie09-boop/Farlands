@@ -131,24 +131,25 @@ std::unique_ptr<ChunkGenerator> VoxelEngineController::make_search_generator() {
     return world_updater.make_search_generator();
 }
 
-Dictionary VoxelEngineController::find_biome(const String& biome_name, int32_t center_x,
-                                            int32_t center_z, int32_t max_radius_blocks) {
-    Dictionary result;
+// An empty optional is "not found", which the binding still reports as found = false
+// with the coordinates zeroed -- the same four keys it always wrote.
+std::optional<farlands::Vec3i> VoxelEngineController::find_biome(farlands::StringView biome_name,
+                                                               int32_t center_x, int32_t center_z,
+                                                               int32_t max_radius_blocks) {
+    // The name lookup wants a C string and a view is not one, so it is copied once here.
+    const std::string name(biome_name);
     BiomeType target;
-    if (!biome_from_name(biome_name.utf8().get_data(), target)) {
-        result["found"] = false;
-        return result;
+    if (!biome_from_name(name.c_str(), target)) {
+        return std::nullopt;
     }
     int32_t out_x = 0;
     int32_t out_z = 0;
     float out_height = 0.0f;
-    const bool found = world_updater.find_nearest_biome(
-        target, center_x, center_z, max_radius_blocks, out_x, out_z, out_height);
-    result["found"] = found;
-    result["x"] = out_x;
-    result["y"] = static_cast<int32_t>(std::round(out_height));
-    result["z"] = out_z;
-    return result;
+    if (!world_updater.find_nearest_biome(target, center_x, center_z, max_radius_blocks, out_x,
+                                          out_z, out_height)) {
+        return std::nullopt;
+    }
+    return farlands::Vec3i{out_x, static_cast<int32_t>(std::round(out_height)), out_z};
 }
 
 void bootstrap_block_registry() {

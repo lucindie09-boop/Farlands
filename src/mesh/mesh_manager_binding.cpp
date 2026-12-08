@@ -1,6 +1,7 @@
 #include "mesh/mesh_manager.hpp"
 
 #include "godot_bindings/convert.hpp"
+#include "godot_bindings/far_hole_camera.hpp"
 #include "mesh/mesh_materials_godot.hpp"
 
 #include <godot_cpp/classes/shader_material.hpp>
@@ -76,23 +77,9 @@ VisibleFarHoles MeshManager::visible_far_holes(const godot::Vector3& eye) const 
 VisibleFarHoles MeshManager::visible_far_holes(const godot::Transform3D& camera,
                                                const godot::Projection& projection,
                                                const godot::Vector2& viewport) const {
-    FarHoleCamera out;
-    out.eye = convert::to_farlands(camera.origin);
-    out.origin = convert::to_farlands(camera.origin);
-    out.basis = convert::to_farlands(camera.basis);
-    // The inverse is the engine's: it is what the reported numbers were measured
-    // against, and `Mat4` deliberately holds the result rather than computing it.
-    const godot::Transform3D view = camera.affine_inverse();
-    out.view_basis = convert::to_farlands(view.basis);
-    out.view_origin = convert::to_farlands(view.origin);
-    const godot::Projection inverse = projection.inverse();
-    for (int column = 0; column < 4; ++column) {
-        out.projection.columns[column] = convert::to_farlands(projection.columns[column]);
-        out.projection_inverse.columns[column] = convert::to_farlands(inverse.columns[column]);
-    }
-    out.orthogonal = projection.is_orthogonal();
-    out.viewport = convert::to_farlands(viewport);
-    return visible_far_holes(out);
+    // The conversion is shared with the controller's screen pass; see
+    // godot_bindings/far_hole_camera.hpp.
+    return visible_far_holes(far_hole_camera_from(camera, projection, viewport));
 }
 
 godot::Dictionary MeshManager::get_region_spike_stats() const {

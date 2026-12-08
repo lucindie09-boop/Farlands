@@ -8,6 +8,7 @@
 
 #include "engine/voxel_engine_controller.hpp"
 #include "godot_bindings/convert.hpp"
+#include "godot_bindings/far_hole_camera.hpp"
 #include "godot_bindings/engine_report_dictionaries.hpp"
 #include "world/day_night_cycle.hpp"
 
@@ -223,8 +224,8 @@ godot::Dictionary ChunkManager::get_visible_far_holes(const godot::Vector3& eye)
 godot::Dictionary ChunkManager::get_visible_far_holes_screen(
     const godot::Transform3D& camera, const godot::Projection& projection,
     const godot::Vector2& viewport) const {
-    const VisibleFarHoles holes = controller->visible_far_holes_screen(
-        camera, projection, viewport);
+    const VisibleFarHoles holes =
+        controller->visible_far_holes(far_hole_camera_from(camera, projection, viewport));
     godot::Dictionary out;
     out["total"] = static_cast<int32_t>(holes.total);
     out["visible"] = static_cast<int32_t>(holes.visible);

@@ -130,8 +130,8 @@ void ItemPairSolver::solve_pair(const ItemShapeTable& shapes, ItemBodies& bodies
     // the pairs that could possibly touch. Squared, so no square root is spent
     // on the pairs that do not.
     const float reach_sum = bodies.reach[a] + bodies.reach[b];
-    const farlands::Vec3 a_position = convert::to_farlands(bodies.positions[a]);
-    const farlands::Vec3 b_position = convert::to_farlands(bodies.positions[b]);
+    const farlands::Vec3 a_position = bodies.positions[a];
+    const farlands::Vec3 b_position = bodies.positions[b];
     if ((a_position - b_position).length_squared() > reach_sum * reach_sum) {
         return;
     }
@@ -145,14 +145,14 @@ void ItemPairSolver::solve_pair(const ItemShapeTable& shapes, ItemBodies& bodies
     // between substeps is well under the threshold, which is what lets a stack
     // settle instead of being jogged awake by the weight above it.
     if (bodies.asleep[a] != 0
-        && convert::to_farlands(bodies.velocities[b]).length() > kWakeSpeed) {
+        && bodies.velocities[b].length() > kWakeSpeed) {
         bodies.asleep[a] = 0;
         if (bodies.woken != nullptr) {
             bodies.woken[a] = 1;
         }
     }
     if (bodies.asleep[b] != 0
-        && convert::to_farlands(bodies.velocities[a]).length() > kWakeSpeed) {
+        && bodies.velocities[a].length() > kWakeSpeed) {
         bodies.asleep[b] = 0;
         if (bodies.woken != nullptr) {
             bodies.woken[b] = 1;
@@ -189,13 +189,13 @@ void ItemPairSolver::solve_pair(const ItemShapeTable& shapes, ItemBodies& bodies
         const bool b_free = bodies.asleep[b] == 0;
         if (a_free && b_free) {
             bodies.positions[a] =
-                convert::to_godot(a_position - guard.normal * (correction * 0.5f));
+                a_position - guard.normal * (correction * 0.5f);
             bodies.positions[b] =
-                convert::to_godot(b_position + guard.normal * (correction * 0.5f));
+                b_position + guard.normal * (correction * 0.5f);
         } else if (a_free) {
-            bodies.positions[a] = convert::to_godot(a_position - guard.normal * correction);
+            bodies.positions[a] = a_position - guard.normal * correction;
         } else if (b_free) {
-            bodies.positions[b] = convert::to_godot(b_position + guard.normal * correction);
+            bodies.positions[b] = b_position + guard.normal * correction;
         }
     }
 
@@ -209,12 +209,12 @@ void ItemPairSolver::solve_pair(const ItemShapeTable& shapes, ItemBodies& bodies
 
 ItemPairSolver::Guard ItemPairSolver::pair_guard(const ItemShapeTable& shapes, const ItemBodies& bodies,
                                                  int32_t a, int32_t b) const {
-    const farlands::Mat3 a_basis = convert::to_farlands(item_basis_of(bodies.rotations[a]));
-    const farlands::Mat3 b_basis = convert::to_farlands(item_basis_of(bodies.rotations[b]));
+    const farlands::Mat3 a_basis = item_basis_of(bodies.rotations[a]);
+    const farlands::Mat3 b_basis = item_basis_of(bodies.rotations[b]);
     const int32_t a_shape = bodies.shapes[a];
     const int32_t b_shape = bodies.shapes[b];
-    const farlands::Vec3 a_position = convert::to_farlands(bodies.positions[a]);
-    const farlands::Vec3 b_position = convert::to_farlands(bodies.positions[b]);
+    const farlands::Vec3 a_position = bodies.positions[a];
+    const farlands::Vec3 b_position = bodies.positions[b];
     // The deepest overlap over every pair of the bodies' boxes. A body is a SET
     // of boxes -- a stair is two -- so the pair is not one box each but all of
     // their boxes against all of the other's.
@@ -222,15 +222,15 @@ ItemPairSolver::Guard ItemPairSolver::pair_guard(const ItemShapeTable& shapes, c
     for (int32_t i = 0; i < shapes.box_count[a_shape]; ++i) {
         const int32_t a_box = shapes.box_start[a_shape] + i;
         const farlands::Vec3 a_centre =
-            a_position + a_basis.xform(convert::to_farlands(shapes.box_offsets[a_box]));
+            a_position + a_basis.xform(shapes.box_offsets[a_box]);
         for (int32_t j = 0; j < shapes.box_count[b_shape]; ++j) {
             const int32_t b_box = shapes.box_start[b_shape] + j;
             const farlands::Vec3 b_centre =
-                b_position + b_basis.xform(convert::to_farlands(shapes.box_offsets[b_box]));
+                b_position + b_basis.xform(shapes.box_offsets[b_box]);
             const BoxOverlap hit = box_pair_overlap(a_centre,
-                                                    convert::to_farlands(shapes.box_halves[a_box]),
+                                                    shapes.box_halves[a_box],
                                                     a_basis, b_centre,
-                                                    convert::to_farlands(shapes.box_halves[b_box]),
+                                                    shapes.box_halves[b_box],
                                                     b_basis);
             if (hit.overlap && hit.depth > best.depth) {
                 best.overlap = true;
@@ -244,11 +244,11 @@ ItemPairSolver::Guard ItemPairSolver::pair_guard(const ItemShapeTable& shapes, c
 
 void ItemPairSolver::points_into_boxes(const ItemShapeTable& shapes, const ItemBodies& bodies,
                                        int32_t mover, int32_t other, float side) {
-    const farlands::Mat3 mover_basis = convert::to_farlands(item_basis_of(bodies.rotations[mover]));
-    const farlands::Mat3 other_basis = convert::to_farlands(item_basis_of(bodies.rotations[other]));
+    const farlands::Mat3 mover_basis = item_basis_of(bodies.rotations[mover]);
+    const farlands::Mat3 other_basis = item_basis_of(bodies.rotations[other]);
     const farlands::Mat3 other_transposed = other_basis.transposed();
-    const farlands::Vec3 mover_position = convert::to_farlands(bodies.positions[mover]);
-    const farlands::Vec3 other_position = convert::to_farlands(bodies.positions[other]);
+    const farlands::Vec3 mover_position = bodies.positions[mover];
+    const farlands::Vec3 other_position = bodies.positions[other];
     const int32_t mover_shape = bodies.shapes[mover];
     const int32_t other_shape = bodies.shapes[other];
     const int32_t mover_points = shapes.point_count[mover_shape];
@@ -257,12 +257,12 @@ void ItemPairSolver::points_into_boxes(const ItemShapeTable& shapes, const ItemB
         const farlands::Vec3 point =
             mover_position
             + mover_basis.xform(
-                  convert::to_farlands(shapes.points[shapes.point_start[mover_shape] + pi]));
+                  shapes.points[shapes.point_start[mover_shape] + pi]);
         for (int32_t bi = 0; bi < other_boxes; ++bi) {
             const int32_t box = shapes.box_start[other_shape] + bi;
             const farlands::Vec3 centre =
-                other_position + other_basis.xform(convert::to_farlands(shapes.box_offsets[box]));
-            const farlands::Vec3 half = convert::to_farlands(shapes.box_halves[box]);
+                other_position + other_basis.xform(shapes.box_offsets[box]);
+            const farlands::Vec3 half = shapes.box_halves[box];
             const farlands::Vec3 local = other_transposed.xform(point - centre);
             if (std::abs(local.x) > half.x + kContactRadius
                 || std::abs(local.y) > half.y + kContactRadius
@@ -304,20 +304,20 @@ void ItemPairSolver::apply_impulse(ItemBodies& bodies, const Contact& contact) c
     if (mover_free == 0.0f && other_free == 0.0f) {
         return;
     }
-    const farlands::Mat3 mover_basis = convert::to_farlands(item_basis_of(bodies.rotations[mover]));
-    const farlands::Mat3 other_basis = convert::to_farlands(item_basis_of(bodies.rotations[other]));
+    const farlands::Mat3 mover_basis = item_basis_of(bodies.rotations[mover]);
+    const farlands::Mat3 other_basis = item_basis_of(bodies.rotations[other]);
     const farlands::Mat3 mover_transposed = mover_basis.transposed();
     const farlands::Mat3 other_transposed = other_basis.transposed();
     const farlands::Vec3 r_mover =
-        contact.point - convert::to_farlands(bodies.positions[mover]);
+        contact.point - bodies.positions[mover];
     const farlands::Vec3 r_other =
-        contact.point - convert::to_farlands(bodies.positions[other]);
-    const farlands::Vec3 mover_inertia = convert::to_farlands(bodies.inertia[mover]);
-    const farlands::Vec3 other_inertia = convert::to_farlands(bodies.inertia[other]);
-    farlands::Vec3 mover_velocity = convert::to_farlands(bodies.velocities[mover]);
-    farlands::Vec3 other_velocity = convert::to_farlands(bodies.velocities[other]);
-    farlands::Vec3 mover_spin = convert::to_farlands(bodies.spins[mover]);
-    farlands::Vec3 other_spin = convert::to_farlands(bodies.spins[other]);
+        contact.point - bodies.positions[other];
+    const farlands::Vec3 mover_inertia = bodies.inertia[mover];
+    const farlands::Vec3 other_inertia = bodies.inertia[other];
+    farlands::Vec3 mover_velocity = bodies.velocities[mover];
+    farlands::Vec3 other_velocity = bodies.velocities[other];
+    farlands::Vec3 mover_spin = bodies.spins[mover];
+    farlands::Vec3 other_spin = bodies.spins[other];
     // Where the point is moving NOW, at the point itself and not at the body's
     // centre: this is the difference between a box that slides and a body that
     // turns, and it is what makes a corner catch and topple instead of being
@@ -372,10 +372,10 @@ void ItemPairSolver::apply_impulse(ItemBodies& bodies, const Contact& contact) c
 
     // One write per array slot for the whole contact, which is also what the
     // scratch above is for: the two bodies' state leaves this function once.
-    bodies.velocities[mover] = convert::to_godot(mover_velocity);
-    bodies.velocities[other] = convert::to_godot(other_velocity);
-    bodies.spins[mover] = convert::to_godot(mover_spin);
-    bodies.spins[other] = convert::to_godot(other_spin);
+    bodies.velocities[mover] = mover_velocity;
+    bodies.velocities[other] = other_velocity;
+    bodies.spins[mover] = mover_spin;
+    bodies.spins[other] = other_spin;
 }
 
 } // namespace VoxelEngine

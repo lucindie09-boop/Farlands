@@ -4,6 +4,7 @@
 #include "core/chunk_map.hpp"
 #include "core/chunk_types.hpp"
 #include "engine/collision_resolver.hpp"
+#include "core/base_types.hpp"
 #include "engine/item_body_solver.hpp"
 
 #include <algorithm>
@@ -19,8 +20,6 @@
 // is tests/test_item_pair_solver.cpp's.
 
 using namespace VoxelEngine;
-using namespace godot;
-
 using chunktest::make_test_chunk;
 
 namespace {
@@ -31,8 +30,8 @@ namespace {
 class Drop {
 public:
     Drop() {
-        box_offsets.push_back(Vector3(0.0f, 0.0f, 0.0f));
-        box_halves.push_back(Vector3(0.5f, 0.5f, 0.5f));
+        box_offsets.push_back(farlands::Vec3{0.0f, 0.0f, 0.0f});
+        box_halves.push_back(farlands::Vec3{0.5f, 0.5f, 0.5f});
         box_start.push_back(0);
         box_count.push_back(1);
         point_start.push_back(0);
@@ -43,9 +42,9 @@ public:
                     if (ix != 0 && ix != 2 && iy != 0 && iy != 2 && iz != 0 && iz != 2) {
                         continue;
                     }
-                    points.push_back(Vector3((static_cast<float>(ix) - 1.0f) * 0.5f,
+                    points.push_back(farlands::Vec3{(static_cast<float>(ix) - 1.0f) * 0.5f,
                                              (static_cast<float>(iy) - 1.0f) * 0.5f,
-                                             (static_cast<float>(iz) - 1.0f) * 0.5f));
+                                             (static_cast<float>(iz) - 1.0f) * 0.5f});
                     ++count;
                 }
             }
@@ -54,12 +53,12 @@ public:
         tables.push_back(0);
     }
 
-    void add(const Vector3& at) {
+    void add(const farlands::Vec3& at) {
         positions.push_back(at);
-        rotations.push_back(Vector4(0.0f, 0.0f, 0.0f, 1.0f));
-        velocities.push_back(Vector3());
-        spins.push_back(Vector3());
-        inertia.push_back(Vector3(0.166f, 0.166f, 0.166f));
+        rotations.push_back(farlands::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
+        velocities.push_back(farlands::Vec3{});
+        spins.push_back(farlands::Vec3{});
+        inertia.push_back(farlands::Vec3{0.166f, 0.166f, 0.166f});
         reach.push_back(0.866f);
         shapes.push_back(0);
         asleep.push_back(0);
@@ -108,11 +107,11 @@ public:
         }
     }
 
-    std::vector<Vector3> positions;
-    std::vector<Vector4> rotations;
-    std::vector<Vector3> velocities;
-    std::vector<Vector3> spins;
-    std::vector<Vector3> inertia;
+    std::vector<farlands::Vec3> positions;
+    std::vector<farlands::Vec4> rotations;
+    std::vector<farlands::Vec3> velocities;
+    std::vector<farlands::Vec3> spins;
+    std::vector<farlands::Vec3> inertia;
     std::vector<float> reach;
     std::vector<int32_t> shapes;
     std::vector<uint8_t> asleep;
@@ -122,11 +121,11 @@ public:
     std::vector<uint8_t> grounded;
 
 private:
-    std::vector<Vector3> box_offsets;
-    std::vector<Vector3> box_halves;
+    std::vector<farlands::Vec3> box_offsets;
+    std::vector<farlands::Vec3> box_halves;
     std::vector<int32_t> box_start;
     std::vector<int32_t> box_count;
-    std::vector<Vector3> points;
+    std::vector<farlands::Vec3> points;
     std::vector<int32_t> point_start;
     std::vector<int32_t> point_count;
     std::vector<int32_t> tables;
@@ -154,7 +153,7 @@ TEST_CASE("ItemBodySolver drops a body onto the world's floor") {
     ItemBodySolver solver(&cr);
 
     Drop drop;
-    drop.add(Vector3(1.5f, 3.5f, 1.5f));
+    drop.add(farlands::Vec3{1.5f, 3.5f, 1.5f});
     drop.step(solver, 300);
 
     // It fell, it did not pass through, and it is lying on the floor's top: the
@@ -186,7 +185,7 @@ TEST_CASE("ItemBodySolver falls through what the world does not stop") {
     ItemBodySolver solver(&cr);
 
     Drop drop;
-    drop.add(Vector3(1.5f, 4.5f, 1.5f));
+    drop.add(farlands::Vec3{1.5f, 4.5f, 1.5f});
     drop.step(solver, 300);
 
     CHECK(drop.asleep[0] == 1);
@@ -213,7 +212,7 @@ TEST_CASE("ItemBodySolver lands a seam drop in its own column") {
     ItemBodySolver solver(&cr);
 
     Drop drop;
-    drop.add(Vector3(1.5f, 3.5f, 1.5f));  // the seams at x=1,2 and z=1,2 run under it
+    drop.add(farlands::Vec3{1.5f, 3.5f, 1.5f});  // the seams at x=1,2 and z=1,2 run under it
     drop.step(solver, 600);
 
     CHECK(drop.asleep[0] == 1);
@@ -244,22 +243,22 @@ TEST_CASE("ItemBodySolver settles a dense pile in place") {
     CollisionResolver cr(&cm);
     ItemBodySolver solver(&cr);
 
-    const Vector3 centre(6.0f, 4.5f, 6.0f);
+    const farlands::Vec3 centre(6.0f, 4.5f, 6.0f);
     Drop drop;
     for (int i = 0; i < 9; ++i) {
         const float gx = static_cast<float>(i % 3) - 1.0f;
         const float gz = static_cast<float>(i / 3) - 1.0f;
-        drop.add(centre + Vector3(gx * 1.02f, 0.0f, gz * 1.02f));
+        drop.add(centre + farlands::Vec3{gx * 1.02f, 0.0f, gz * 1.02f});
     }
     drop.step(solver, 900);
-    const std::vector<Vector3> settled = drop.positions;
+    const std::vector<farlands::Vec3> settled = drop.positions;
     drop.step(solver, 120);  // one more second of solving
 
     float worst = 0.0f;
     int32_t awake = 0;
     int32_t stray = 0;
     for (size_t i = 0; i < drop.positions.size(); ++i) {
-        const Vector3 at = drop.positions[i];
+        const farlands::Vec3 at = drop.positions[i];
         // Off the floor's own top, or outside its footprint: it did not land.
         if (at.y < 1.0f - 0.05f || at.x < 0.0f || at.x > 12.0f || at.z < 0.0f || at.z > 12.0f) {
             ++stray;
@@ -283,8 +282,8 @@ TEST_CASE("ItemBodySolver stacks one body on another") {
     ItemBodySolver solver(&cr);
 
     Drop drop;
-    drop.add(Vector3(1.5f, 1.5f, 1.5f));  // resting on the floor already
-    drop.add(Vector3(1.5f, 2.9f, 1.5f));  // a drop above it
+    drop.add(farlands::Vec3{1.5f, 1.5f, 1.5f});  // resting on the floor already
+    drop.add(farlands::Vec3{1.5f, 2.9f, 1.5f});  // a drop above it
     drop.step(solver, 400);
 
 

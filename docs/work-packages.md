@@ -26,8 +26,10 @@ Wave 0 is done (see the end). Wave 1 starts after Wave 0's merge, which has happ
   `ARCHITECTURE.md` / `README.md` / `CONTRIBUTING.md`, and `voxel_engine_controller.*` (498/500
   lines, E3 only). The orchestrator runs `check_docs.py --fix` once per merge.
 - **Definition of done for every package:** plain `scons` (not only `scons test`) when it touches an
-  extension-only file; `scons test`; all gates; `probes/run_baseline.sh` (benchmark `--check` and
-  the worldgen digest `5008077255956043704`); no file over 500 lines; the agent reports files
+  extension-only file; `scons test`; all gates; `probes/run_baseline.sh` (benchmark `--check`, and
+  the worldgen digest before and after -- the constant it compares against is stale, see
+  [the baseline digest](#the-baseline-digest-no-longer-reproduces-on-this-machine)); no file over 500
+  lines; the agent reports files
   changed, gates run and the coupled-file delta; a fresh reviewer agent reads the diff with no
   context from the author before merge.
 - **Convert at the boundary.** The bindings convert Godot types to the core types at the edges
@@ -113,16 +115,39 @@ because both own `mesh_manager.hpp`, built once.
 | L1 | The LOD grid draws through the seam: no `RenderingServer` call is left in `src/lod`. Its surface is not a chunk's, so `render_device.hpp` gained the honestly different layout (`kLod*`, 44 bytes per vertex -- 12 position, 16 float colour, 8 UV, 8 UV2, no index buffer), `make_lod_surface`, `AttributeUsage::kUv2`, `AttributeFormat::kFloat32x4`, and `SurfaceView::compress_attributes` (false for LOD, true for chunks, so the chunk upload is byte-for-byte what it was). The float colour exists so `shade`/`mix` interpolate instead of banding; the shader's contract is unchanged (`COLOR.rgb` shade, `COLOR.a` mix), which is what `test_lod_shader_depth` now pins at the four pushes. The array building moved to `render_device_godot_surface.*` to keep the device under the cap (377 lines). |
 | X1 | `core/world_cull.hpp` is engine-free: `farlands::Aabb`/`Vec3`/`Vec2`, no godot include, so the two parity tests (`test_world_bend`, `test_world_horizon`) and `tests/world_effect_warp.hpp` now build the shader's arithmetic on the same core types culling uses -- still 980 cases, so the numbers agree to the bit. `ChunkRenderData::cull_growth` and `FarRegionRenderData::cull_growth` are `farlands::Vec2`, `cull_for` returns `farlands::Aabb`, and the engine boxes are converted once at `cull_apply_drawable`/`refresh_world_cull_region`. `device_bounds` takes either box so the call sites did not have to move. |
 | U3 | Three engine-free units with tests: `ui/inventory_layout.hpp` (slot grid and crafting geometry, hit tests with `Rect2::has_point`'s edges, atlas cells, debris union), `ui/craft_cells.hpp` (the click rules both crafting surfaces had written twice: pick up, place, merge with the clamped cell, half-rounded-up, swap, and the "nothing moved" answers), `ui/debug_readout.hpp` (day-clock minutes with the midnight wrap, whole percents). `inventory_internal.hpp` now aliases the atlas constants so they exist once; `inventory_slots`, `inventory_craft`, `crafting_table_menu_craft` and `debug_screen_readings` are adapters over them. Left in the nodes: anything that writes through `set_slot`/the player controller, the recipe lookup, the table's own art geometry, and the title screen (its layout is measured off the font and the nodes it positions). |
-| R2 | The far-region upload runs on the frame thread through the device: `queue_far_region_upload` now only queues streams and two material RIDs, and `process_completed_region_uploads` creates the mesh, adds the surfaces, sets the materials and swaps it in -- so `publish_retries` (a thirty-frame wait for the server to apply a worker's command) and `engine_surface()` are gone, and `RenderingServer` is out of the region path. `FarRegionRenderData` holds a `render::MeshHandle` and a `render::DrawableHandle`, `cull_apply(RID)` is deleted, `wait_for_region_uploads`/`in_flight`/`idle_cv` went with the worker (a queued build owns no GPU resource, so shutdown just drops the queue). |
+| R2 | The far-region upload runs on the frame thread through the device: `queue_far_region_upload` now only queues streams and two material RIDs, and `process_completed_region_uploads` creates the mesh, adds the surfaces, sets the materials and swaps it in -- so `publish_retries` (a thirty-frame wait for the server to apply a worker's command) and `engine_surface()` are gone, and `RenderingServer` is out of the region path. `FarRegionRenderData` holds a `render::MeshHandle` and a `render::DrawableHandle`, `cull_apply(RID)` is deleted, `wait_for_region_uploads`/`in_flight`/`idle_cv` went with the worker (a queued build owns no GPU resource, so shutdown just drops the queue). Its one loose end -- frame time bounded by a count alone -- is closed by `9b8abf8a`, below. |
 | P1 | `tests/test_pipeline_headless.cpp` drives generate -> light -> mesh -> `ChunkSurfaceStreams` -> `render::RecordingRenderDevice` with no Godot in the link, asserts structure only (27 chunks, surfaces >= chunks with geometry, bytes == vertices*24 + indices*4, stream strides, stub counters, `no_live_handles()`), and prints the numbers. Measured here: 27 chunks in 102.6 ms (263 chunks/s), 552,960 vertices, 829,440 indices, 16,588,800 stream bytes; generate 3.1 ms, light 0.0 ms, mesh+pack 99.4 ms, upload 0.1 ms. The mesh builder is the pipeline; upload against the stub is free by construction. |
+
+The `9b8abf8a` follow-up to R2. The upload ran on the frame thread but only a count bounded it, and the
+comment at the top of `mesh_manager_region_upload.cpp` claimed a deadline that did not exist.
+`process_completed_region_uploads(epoch, max_uploads, budget_ms)` now takes a wall-clock ceiling from the
+caller and checks elapsed time before taking the next completion, exactly as the chunk loop does;
+`process_completed_region_meshes` passes `kFarRegionUploadBudgetMs` (1.0 ms, `mesh_manager_internal.hpp`),
+so uploads and builds share one ceiling, and a completion left on the queue keeps its `pending_uploads`
+entry. The same commit made `CachedFarChunkMesh` take `completed.mesh_data`/`water_mesh_data` by
+`std::move`: the completion had been duplicating every chunk's whole mesh on the frame thread for streams
+nothing read afterwards.
 
 Proof: plain `scons`, `scons test`, 980 cases / 418,287 assertions, the five gates but `docscheck` (the same
 seven pre-existing cardguide citations), 809 C++ files none above 500 lines, and `probes/run_baseline.sh`
--- digest `5008077255956043704`, benchmark within baseline.
+-- digest `5008077255956043704` as recorded then, benchmark within baseline.
 
 Not proven: the region upload's real cost, because it is now frame time and the only harness that
-would show it is the game (P1 measures the chunk path against the stub); and anything about how the
-far field, the cull boxes or the LOD tiles look -- all of that needs a run in the editor.
+would show it is the game (P1 measures the chunk path against the stub), and whether the 1 ms ceiling
+actually bites on a frame that has a region backlog; and anything about how the far field, the cull boxes
+or the LOD tiles look -- all of that needs a run in the editor.
+
+### The baseline digest no longer reproduces on this machine
+
+`probes/run_baseline.sh` prints `4624910998774373393` and fails against the constant
+`5008077255956043704` that Wave 1, M2 and Wave 2 were recorded with. No source in the tree produces the
+old number: reverting `40ad1eba`'s `Image` constructors, then its settings-row read, and rebuilding
+reproduced `4624910998774373393` every time. Terrain did not move (`ground y range 248..381` in both
+runs, about 625 transect columns each); what differs is the set of surface block ids -- 6 distinct
+before, 30 now -- which is the block mix decided by `user://` save and settings state, not by the tree.
+So the expected constant is stale relative to this machine's user data, and the probe is not
+machine-independent once a save exists. The check that still holds is the digest a change prints before
+against the one it prints after: for the region-budget commit `9b8abf8a` those are identical.
 
 ## Wave 2: the hub and the proof (6 packages)
 
@@ -137,8 +162,41 @@ far field, the cull boxes or the LOD tiles look -- all of that needs a run in th
 
 ## Wave 3
 
-V1: a bare Vulkan window drawing through the device, then a short decision memo with the measured
-costs.
+V1: a standalone Vulkan window that draws the engine's own chunk data with no Godot in the link, then a
+short decision memo with the measured costs. V1's goal is to prove the core's data is drawable through
+a second renderer, and to price what replacing Godot costs.
+
+Most of what it needs already exists:
+
+- **Chunk data.** `tests/test_pipeline_headless.cpp` already drives generate -> light -> mesh ->
+  `ChunkSurfaceStreams` with no Godot in the link (P1).
+- **Device interface.** `render::RenderDevice` takes plain bytes; the chunk surface is four streams at 24
+  bytes per vertex, and the layout constants are in `render/render_device.hpp`.
+- **Texture.** `render/texture_array_pixels.hpp` has an engine-free checker texture, so the first window
+  needs no PNG decoder.
+- **Build pattern.** The `tools/*` programs link `shared_objects` with no Godot; V1 follows them.
+
+**The trap, as a constraint:** `SConstruct` globs `src/*/*.cpp` into the extension, so a Vulkan backend
+under `src/` would break the Godot build. V1 lives under `tools/vk/` and is named only in its own
+`Program()`.
+
+**The split**, done only after the orchestrator writes the shared interface header first:
+
+| Part | Scope |
+|---|---|
+| A | Vulkan context, swapchain and frame timer |
+| B | `VulkanRenderDevice`, a `render::RenderDevice` implementation |
+| C | Shaders and texture upload: the GLSL decodes the four streams as position `float3`, light `unorm8x4`, material `unorm8x4` (texture, ao, normal, emissive), uv `half2` -- `kChunkStreamFormats` in `render/render_device.hpp` names those four and the order they arrive in |
+| D | Scene driver: chunks, a fly camera, no culling |
+
+**Window: GLFW 3.4 for V1.** `glfwCreateWindowSurface` and `glfwGetRequiredInstanceExtensions` are the
+whole surface story, it is one small dependency to ship, and no event or audio layer has to be designed
+before the seam is priced. SDL3 remains the better permanent platform layer -- it also covers the audio
+and input the adapter layer carries -- and the decision memo revisits that with V1's numbers.
+
+**The memo's replacement list**, costed against what V1 actually took: the 64k-line adapter layer, the 29
+shaders (26 in `assets/shaders`, 2,664 lines across those 26, plus 3 in `probes/`), audio, input and the
+scene tree.
 
 ## Expected movement
 

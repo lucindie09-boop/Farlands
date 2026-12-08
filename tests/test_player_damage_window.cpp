@@ -214,7 +214,7 @@ TEST_CASE("Damage window: an attacker hit shoves the body away and up") {
     DamageSource hit;
     hit.amount = 4.0f;
     hit.by_attacker = true;
-    hit.attacker_position = Vector3(0.5f, 1.0f, 1.5f);  // attacker at larger z
+    hit.attacker_position = farlands::Vec3{0.5f, 1.0f, 1.5f};  // attacker at larger z
     pc.queue_damage(hit);
     pc.accumulate_and_tick(1.0 / 20.0, idle, cr);
 
@@ -267,7 +267,7 @@ TEST_CASE("Damage window: a resisted repeat does not shove again") {
     DamageSource hit;
     hit.amount = 4.0f;
     hit.by_attacker = true;
-    hit.attacker_position = Vector3(0.5f, 1.0f, 1.5f);
+    hit.attacker_position = farlands::Vec3{0.5f, 1.0f, 1.5f};
     pc.queue_damage(hit);
     pc.accumulate_and_tick(1.0 / 20.0, idle, cr);
     (void)pc.consume_damage_events();

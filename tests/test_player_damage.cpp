@@ -5,9 +5,13 @@
 #include "engine/player_damage.hpp"
 
 using namespace VoxelEngine;
+using farlands::Mat3;
+using farlands::Quat;
+using farlands::Vec3;
 
 // The damage chain is pure arithmetic, so these pin each stage on its own and
-// then the composed order. Nothing here needs a world or a tick.
+// then the composed order. Nothing here needs a world or a tick, and nothing here
+// includes a Godot header: the vectors and the orientation are core types.
 
 TEST_CASE("Damage: a swing's damage") {
     // An item's stated damage IS the swing's: vanilla quotes the sum of the player's base and
@@ -205,9 +209,9 @@ TEST_CASE("Knockback direction: flat, unit, directly away from the attacker") {
     // Victim to one side of the attacker: the direction is the horizontal line
     // between them, ignoring both bodies' y (a hit from above still shoves
     // sideways) and the attacker's facing.
-    const godot::Vector3 victim(5.0f, 3.0f, 5.0f);
-    const godot::Vector3 attacker(5.0f, 1.0f, 1.0f);  // attacker at smaller z
-    const godot::Vector3 dir = knockback_direction(victim, attacker);
+    const Vec3 victim{5.0f, 3.0f, 5.0f};
+    const Vec3 attacker{5.0f, 1.0f, 1.0f};  // attacker at smaller z
+    const Vec3 dir = knockback_direction(victim, attacker);
     CHECK(dir.x == doctest::Approx(0.0f));
     CHECK(dir.y == doctest::Approx(0.0f));
     CHECK(dir.z == doctest::Approx(1.0f));   // pushed to larger z, away
@@ -215,9 +219,9 @@ TEST_CASE("Knockback direction: flat, unit, directly away from the attacker") {
 }
 
 TEST_CASE("Knockback direction: diagonal offsets normalize") {
-    const godot::Vector3 victim(3.0f, 0.0f, 4.0f);
-    const godot::Vector3 attacker(0.0f, 0.0f, 0.0f);
-    const godot::Vector3 dir = knockback_direction(victim, attacker);
+    const Vec3 victim{3.0f, 0.0f, 4.0f};
+    const Vec3 attacker{0.0f, 0.0f, 0.0f};
+    const Vec3 dir = knockback_direction(victim, attacker);
     CHECK(dir.x == doctest::Approx(0.6f));
     CHECK(dir.y == doctest::Approx(0.0f));
     CHECK(dir.z == doctest::Approx(0.8f));
@@ -227,8 +231,8 @@ TEST_CASE("Knockback direction: diagonal offsets normalize") {
 TEST_CASE("Knockback direction: stacked bodies fall back to a fixed axis") {
     // Attacker and victim share an x/z: the true direction is undefined, so the
     // helper returns a unit vector rather than a NaN.
-    const godot::Vector3 p(2.0f, 1.0f, 2.0f);
-    const godot::Vector3 dir = knockback_direction(p, p);
+    const Vec3 p{2.0f, 1.0f, 2.0f};
+    const Vec3 dir = knockback_direction(p, p);
     CHECK(dir.y == doctest::Approx(0.0f));
     CHECK(dir.length() == doctest::Approx(1.0f));
     CHECK(dir.x == doctest::Approx(1.0f));
@@ -252,47 +256,49 @@ TEST_CASE("Hurt lean: the angle is zero at both ends and peaks partway through")
 }
 
 TEST_CASE("Hurt lean: the view recoils toward the hit, opposite the shove") {
-    const godot::Basis upright;  // no pitch, no yaw
+    const Mat3 upright;  // no pitch, no yaw
     const float f = 0.8408964f;  // full lean
     const float angle = hurt_lean_angle(f);
 
     // The body is shoved toward +Z (the attacker is behind, at -Z): the top of
     // the view tips back toward the attacker, i.e., toward -Z.
     {
-        const godot::Basis leaned = hurt_lean_view(upright, godot::Vector3(0, 0, 1), f);
-        const godot::Vector3 up = leaned.get_column(1);
+        const Mat3 leaned = hurt_lean_view(upright, Vec3{0.0f, 0.0f, 1.0f}, f);
+        const Vec3 up = leaned.y;  // the second column
         CHECK(up.z < 0.0f);
         CHECK(up.z == doctest::Approx(-std::sin(angle)));
         CHECK(up.x == doctest::Approx(0.0f));
     }
     // Shoved toward +X (attacker at -X): the view tips toward -X.
     {
-        const godot::Basis leaned = hurt_lean_view(upright, godot::Vector3(1, 0, 0), f);
-        CHECK(leaned.get_column(1).x < 0.0f);
-        CHECK(leaned.get_column(1).x == doctest::Approx(-std::sin(angle)));
+        const Mat3 leaned = hurt_lean_view(upright, Vec3{1.0f, 0.0f, 0.0f}, f);
+        CHECK(leaned.y.x < 0.0f);
+        CHECK(leaned.y.x == doctest::Approx(-std::sin(angle)));
     }
     // A vertical push has no horizontal bearing: the view is left alone.
     {
-        const godot::Basis leaned = hurt_lean_view(upright, godot::Vector3(0, 5, 0), f);
-        CHECK(leaned.get_column(1).y == doctest::Approx(1.0f));
+        const Mat3 leaned = hurt_lean_view(upright, Vec3{0.0f, 5.0f, 0.0f}, f);
+        CHECK(leaned.y.y == doctest::Approx(1.0f));
     }
     // The lean lives in the view's own frame: looking up and taking a side shove
     // is still a pure roll of the view (no twist about the look axis locally),
     // which is what "in frame" means -- the tilt follows the head.
     {
-        const godot::Basis base = godot::Basis(godot::Vector3(1, 0, 0), 0.7f);
-        const godot::Basis leaned = hurt_lean_view(base, godot::Vector3(1, 0, 0), f);
-        const godot::Vector3 up_local = base.inverse().xform(leaned.get_column(1));
+        const Mat3 base = Mat3::from_quat(Quat::from_axis_angle(Vec3{1.0f, 0.0f, 0.0f}, 0.7f));
+        const Mat3 leaned = hurt_lean_view(base, Vec3{1.0f, 0.0f, 0.0f}, f);
+        // A pure rotation's inverse is its transpose, which is what the engine's
+        // inverse() computed for this basis too.
+        const Vec3 up_local = base.transposed().xform(leaned.y);
         CHECK(up_local.z == doctest::Approx(0.0f));
         CHECK(up_local.x == doctest::Approx(-std::sin(angle)));
     }
     // Outside the window the base orientation is returned unchanged, so a caller
     // can apply it every frame.
     {
-        const godot::Basis base = godot::Basis::from_euler(godot::Vector3(0.3f, 0.0f, 0.0f));
-        const godot::Basis leaned = hurt_lean_view(base, godot::Vector3(0, 0, 1), 0.0f);
-        for (int i = 0; i < 3; ++i) {
-            CHECK(leaned.get_column(i).is_equal_approx(base.get_column(i)));
-        }
+        const Mat3 base = Mat3::from_quat(Quat::from_axis_angle(Vec3{1.0f, 0.0f, 0.0f}, 0.3f));
+        const Mat3 leaned = hurt_lean_view(base, Vec3{0.0f, 0.0f, 1.0f}, 0.0f);
+        CHECK(leaned.x == base.x);
+        CHECK(leaned.y == base.y);
+        CHECK(leaned.z == base.z);
     }
 }

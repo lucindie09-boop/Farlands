@@ -7,6 +7,8 @@
 
 #include "engine/voxel_engine_controller.hpp"
 
+#include "render/material_manager.hpp"
+
 #include "core/platform.hpp"
 #include "engine/voxel_engine_internal.hpp"
 #include "core/thread_pool.hpp"
@@ -116,18 +118,19 @@ void VoxelEngineController::shutdown() {
 }
 
 void VoxelEngineController::set_owner(godot::Node* node) {
-    // The mesh manager no longer keeps the node: it stored one and never read it,
-    // which is what put an engine type in a layer that is otherwise engine-free.
-    // What still needs the node is the far field's VIEW of the scene -- its material,
-    // the clip it pushes and the camera far plane its horizon needs -- and that is the
-    // presenter, so the grid itself now holds no engine type at all. The material is
-    // loaded here (on the main thread, once) rather than at first enable, so switching
-    // the mode on never loads a resource mid-frame.
-    lod_presenter.set_owner(node);
-    lod_presenter.set_material(
-        environment_controller.get_material_manager().get_lod_grid_material());
-    lod_grid.set_presenter(&lod_presenter);
+    // The far field's view of the scene -- its material, the clip it pushes and the
+    // camera far plane its horizon needs -- is the presenter, and the presenter is the
+    // binding's object: ChunkManager makes it, loads the material on the main thread
+    // once, and hands it over through set_far_presenter. What is left here is the other
+    // half of owning a node, the viewport the perf report measures.
     bind_render_viewport(node);
+}
+
+void VoxelEngineController::set_far_presenter(std::unique_ptr<lod::Presenter> presenter) {
+    // The grid draws through this, so it is set before the mode can be switched on. The
+    // controller owns the pointer and never learns what is behind it.
+    far_presenter_ = std::move(presenter);
+    lod_grid.set_presenter(far_presenter_.get());
 }
 
 void VoxelEngineController::create_thread_pool() {
@@ -222,7 +225,7 @@ void VoxelEngineController::update(double delta, bool is_editor, const godot::Ve
 
     player_position = player_pos;
 
-    environment_controller.update(delta, player_position);
+    environment_controller.update(delta, convert::to_farlands(player_position));
 
     {
         ScopedTimer t(perf_timer, TimerID::PlayerPosUpdate);
@@ -453,15 +456,17 @@ bool VoxelEngineController::get_player_light_enabled() const { return environmen
 void VoxelEngineController::set_player_light_level(int32_t level) { environment_controller.set_player_light_level(level); }
 int32_t VoxelEngineController::get_player_light_level() const { return environment_controller.get_player_light_level(); }
 
-void VoxelEngineController::set_player_light_color(const godot::Color& color) { environment_controller.set_player_light_color(color); }
-godot::Color VoxelEngineController::get_player_light_color() const { return environment_controller.get_player_light_color(); }
+void VoxelEngineController::set_player_light_color(const godot::Color& color) { environment_controller.set_player_light_color(convert::to_farlands(color)); }
+godot::Color VoxelEngineController::get_player_light_color() const {
+    return convert::to_godot(environment_controller.get_player_light_color());
+}
 
 void VoxelEngineController::set_day_time(double t) { environment_controller.set_day_time(t); }
 double  VoxelEngineController::get_day_time() const { return environment_controller.get_day_time(); }
 
 void VoxelEngineController::set_time(double t) { set_day_time(t); }
 double VoxelEngineController::get_time() const { return get_day_time(); }
-godot::Vector3 VoxelEngineController::get_sun_direction() const { return environment_controller.get_sun_direction(); }
+godot::Vector3 VoxelEngineController::get_sun_direction() const { return convert::to_godot(environment_controller.get_sun_direction()); }
 
 void VoxelEngineController::set_day_night_cycle_enabled(bool enabled) { environment_controller.set_day_night_cycle_enabled(enabled); }
 bool VoxelEngineController::get_day_night_cycle_enabled() const { return environment_controller.get_day_night_cycle_enabled(); }
@@ -476,8 +481,10 @@ double VoxelEngineController::get_day_sky_intensity() const { return environment
 void VoxelEngineController::set_night_sky_intensity(double intensity) { environment_controller.set_night_sky_intensity(intensity); }
 double VoxelEngineController::get_night_sky_intensity() const { return environment_controller.get_night_sky_intensity(); }
 
-void VoxelEngineController::set_day_sky_color(const godot::Color& color) { environment_controller.set_day_sky_color(color); }
-godot::Color VoxelEngineController::get_day_sky_color() const { return environment_controller.get_day_sky_color(); }
+void VoxelEngineController::set_day_sky_color(const godot::Color& color) { environment_controller.set_day_sky_color(convert::to_farlands(color)); }
+godot::Color VoxelEngineController::get_day_sky_color() const {
+    return convert::to_godot(environment_controller.get_day_sky_color());
+}
 
 
 } // namespace VoxelEngine

@@ -9,6 +9,7 @@
 #include "godot_bindings/chunk_manager.hpp"
 #include "core/item_registry.hpp"
 #include "engine/voxel_engine_controller.hpp"
+#include "render/material_manager.hpp"
 #include "render/texture_array_generator.hpp"
 #include "render/texture_pack_manager.hpp"
 

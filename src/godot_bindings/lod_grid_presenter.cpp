@@ -22,7 +22,19 @@ namespace VoxelEngine {
 
 using namespace godot;
 
+void LodGridPresenter::ensure_material() {
+    // The same call the world's material manager makes, through an instance of its own:
+    // ResourceLoader caches by path, so this is the same ShaderMaterial the rest of the
+    // tree uses, and the texture-array parameter it sets is idempotent.
+    set_material(material_manager.get_lod_grid_material());
+}
+
 render::MaterialId LodGridPresenter::material_id(render::RenderDevice& device) {
+    // Asked again here, not only at attach: the texture array the material needs is
+    // built by the render side and may not exist yet when the world first attaches, so
+    // a merge is the moment to catch up. `get_lod_grid_material` caches, so this is a
+    // validity check after the first load.
+    if (material.is_null()) ensure_material();
     if (material.is_null()) return render::kInvalidMaterial;
     // The device owns materials as ids and mints them from whatever the engine calls a
     // material; the RID is that handle. One map lookup per merge is the whole cost, and

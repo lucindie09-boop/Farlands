@@ -175,10 +175,6 @@ Vector4 ChunkManager::get_light_at(int32_t world_x, int32_t world_y, int32_t wor
         kBlockBrightness[unpack_sky(light)]);
 }
 
-void ChunkManager::apply_item_lighting(const Ref<ShaderMaterial>& material) {
-    controller->get_environment_controller().apply_item_shader_lighting(material);
-}
-
 // The moving entity lights the world draws -- a goblin's offhand torch is the only one
 // today -- resolved from item ids and a world position each. The resolution lives here so
 // the shaders never see an id: the item's own `light` entry is the single source of truth
@@ -204,7 +200,7 @@ void ChunkManager::set_entity_lights(const PackedVector3Array& positions, const 
 }
 
 Color ChunkManager::get_body_sky_warmth() {
-    return controller->get_environment_controller().get_body_sky_warmth();
+    return convert::to_godot(controller->get_environment_controller().get_body_sky_warmth());
 }
 
 #ifdef DEBUG_ENABLED
@@ -458,7 +454,7 @@ Dictionary ChunkManager::resolve_voxel_collision(const godot::Vector3& position,
 Array ChunkManager::contacts_for_points(const godot::PackedVector3Array& points, float radius) {
     Array out;
     if (points.is_empty()) return out;
-    std::vector<farlands::Vec3> flat;  // core vectors: the resolver takes no engine type
+    std::vector<farlands::Vec3> flat;
     flat.reserve(static_cast<size_t>(points.size()));
     for (int64_t i = 0; i < points.size(); ++i) flat.push_back(convert::to_farlands(points[i]));
     const auto contacts = controller->get_collision_resolver().contacts_for_points(

@@ -37,6 +37,13 @@ struct SceneBounds {
     int32_t chunks = 0;
     int32_t chunks_with_geometry = 0;
     int32_t surfaces = 0;
+    // Where the build spent its time, in the order the stages run. They account for
+    // the whole `built` total except the block-registry bootstrap, which happens
+    // once before the first chunk.
+    double generate_ms = 0.0;
+    double light_ms = 0.0;
+    double mesh_ms = 0.0;
+    double upload_ms = 0.0;
     // The highest solid block found while scanning the region, so the camera can
     // start above the terrain instead of inside a hill.
     float surface_y = 0.0f;

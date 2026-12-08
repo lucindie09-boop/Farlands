@@ -227,20 +227,47 @@ program at `/O2`.
 | debug, `--novsync` | 16 | 1280 / 1280 / 1280 | 2.80 ms | 5.13 ms | 2.48 ms | 4.41 ms | 6.25 s |
 | release, `--novsync` | 16 | 1280 / 1280 / 1280 | 2.75-2.86 ms | 4.92-5.18 ms | 2.45-2.55 ms | 4.50-4.71 ms | 6.23-6.30 s |
 
+`--draw-tiny` records three indices per surface instead of the surface's own indices: the same number of
+`vkCmdDrawIndexed` calls with almost no geometry behind them. That is the experiment that separates a
+frame's draw-call cost from its triangle cost, and it says which one this frame is made of:
+
+| Region, release, `--novsync --novalidation` | Draws | Vertices | Triangles | GPU avg | Wall avg |
+|---|---|---|---|---|---|
+| 16 columns, full geometry | 1280 | 39,321,600 | 13,107,200 | 2.54 ms | 2.89 ms |
+| 16 columns, `--draw-tiny` | 1280 | 3,840 | 1,280 | 0.08 ms | 0.38 ms |
+| 4 columns, full geometry | 80 | 2,457,600 | 819,200 | 0.17 ms | 0.34 ms |
+| 4 columns, `--draw-tiny` | 80 | 240 | 80 | 0.01 ms | 0.21 ms |
+
 What these numbers do and do not say:
 
 - **The earlier 6.06 ms / 165 fps was the monitor.** FIFO present, one frame per vsync, on a 165 Hz display:
   it measured the refresh rate and not the render cost, and it should not be quoted as a frame cost. The
   row above that still shows it is there as the control it always was.
-- **The frame is draw-call bound, not geometry bound.** 80 draws cost 0.17 ms of GPU time and 1280 cost
-  2.5 ms: about 1.9 us per draw-call submission, and almost nothing per chunk of the real terrain. A
-  streaming renderer's draw budget is the thing to plan around, not the vertex count.
-- **Debug and release are within noise in the loop**, because the loop only records draws; the interesting
-  build is the upload. `build_chunks` costs 4.8 ms per chunk at 80 chunks and at 1280 alike, so it is a
-  per-surface `vkQueueSubmit` plus fence wait, not bandwidth. That is V1's upload design showing through,
-  and it is the first thing to change before streaming: one submit for the whole batch would remove it.
+- **The frame is geometry bound, not draw-call bound** -- the opposite of what this section first claimed.
+  Holding the 1280 draws fixed and removing the geometry takes the GPU from 2.54 ms to 0.08 ms, so a draw
+  call costs about 0.06 us and the triangles cost the other 2.5 ms: 13.1M triangles at roughly 5 Gtri/s on
+  this GPU. What a real renderer needs first is less geometry through culling and LOD, not fewer draws.
+  Each chunk carries ~10,240 triangles (39.3M vertices for 13.1M triangles is 3 per triangle, so the
+  mesher emits no shared vertices).
+- **The build is a mesher cost, not an upload cost.** `build_chunks` scores 1280 chunks in 6.1 s:
+
+  | Region | generate | light | mesh | upload | Per chunk (mesh / upload) |
+  |---|---|---|---|---|---|
+  | 1280 chunks | 145 ms | 0 ms | 4.5 s | 1.35 s | 3.5 ms / 1.06 ms |
+  | 80 chunks | 9 ms | 0 ms | 286 ms | 90 ms | 3.6 ms / 1.1 ms |
+
+  So about 3.5 ms of the 4.8 ms per chunk is the mesher, which costs the same under Godot, and about 1.1 ms
+  is the upload. The light column rounds to zero: `propagate_sky_light` on a freshly generated chunk has
+  nothing to spread, so the pass is either skipped or inside generation, and V1 cannot time it.
+- **Debug and release agree, and that is unresolved.** Mesh time is 4.20 s in the debug build and 4.54 s in
+  the release one, and the frame is 2.50 ms against 2.54 ms. Either the debug build is already optimised, or
+  meshing is memory bound and `/O2` does not move it; this tree cannot tell which from behaviour alone. It
+  does not change the memo, because both readings give the mesher the same cost.
+- `--novalidation` exists because the validation layer is loaded in every other run, which inflates wall
+  time and not GPU time. The 6.05 ms FIFO row and the `--novsync` rows before this batch were measured with
+  it on.
 - These are V1's costs (no culling, no water, no lighting shader, no streaming), so they price a second
-  renderer's frame and upload, **not** the game's F3 line. V1 is not a Godot comparison.
+  renderer's frame and build, **not** the game's F3 line. V1 is not a Godot comparison.
 
 Verified by a captured frame (`PrintWindow` on the window, since a background process cannot raise itself):
 the sky is exactly the clear colour after the sRGB swapchain format, the ground is the magenta/black

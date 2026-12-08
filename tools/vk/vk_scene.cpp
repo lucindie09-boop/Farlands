@@ -165,9 +165,11 @@ namespace {
 // (a swapchain a user never sees tear), the driver's own region, no frame limit.
 struct Options {
     const char* shader_dir = "bin/vk";
-    int32_t columns = 0;  // 0 = the driver's default
-    int32_t frames = 0;   // 0 = until the window closes
+    int32_t columns = 0;    // 0 = the driver's default
+    int32_t frames = 0;     // 0 = until the window closes
     bool vsync = true;
+    bool validation = true;  // a measurement turns the layer's own cost off
+    bool draw_tiny = false;  // same draw calls, three indices each
 };
 
 // The flags are the measurement harness, so they are parsed here rather than in
@@ -182,6 +184,10 @@ Options parse_options(int argc, char** argv) {
             options.columns = std::atoi(argv[++i]);
         } else if (std::strcmp(arg, "--frames") == 0 && i + 1 < argc) {
             options.frames = std::atoi(argv[++i]);
+        } else if (std::strcmp(arg, "--novalidation") == 0) {
+            options.validation = false;
+        } else if (std::strcmp(arg, "--draw-tiny") == 0) {
+            options.draw_tiny = true;
         } else if (arg[0] != '-') {
             options.shader_dir = arg;
         }
@@ -208,14 +214,19 @@ struct FrameStats {
     double gpu_ms = 0.0;
     double gpu_worst_ms = 0.0;
     uint32_t draws = 0;
+    uint32_t vertices = 0;
+    uint32_t triangles = 0;
 
-    void add(double frame_ms, double frame_gpu_ms, uint32_t frame_draws) {
+    void add(double frame_ms, double frame_gpu_ms, uint32_t frame_draws, uint32_t frame_vertices,
+             uint32_t frame_triangles) {
         ++frames;
         wall_ms += frame_ms;
         worst_ms = std::max(worst_ms, frame_ms);
         gpu_ms += frame_gpu_ms;
         gpu_worst_ms = std::max(gpu_worst_ms, frame_gpu_ms);
         draws = frame_draws;
+        vertices = frame_vertices;
+        triangles = frame_triangles;
     }
 
     double average() const { return frames > 0 ? wall_ms / static_cast<double>(frames) : 0.0; }
@@ -224,9 +235,11 @@ struct FrameStats {
 
 void print_stats(const char* label, const FrameStats& stats, const detail::SceneBounds& bounds) {
     std::printf("[v1] %s %u frames: %.2f ms avg, %.2f ms worst, gpu %.2f ms avg, gpu %.2f ms "
-                "worst; %d columns, %d chunks, %d surfaces, %u draw calls\n",
+                "worst; %d columns, %d chunks, %d surfaces, %u draw calls, %u vertices, "
+                "%u triangles\n",
                 label, stats.frames, stats.average(), stats.worst_ms, stats.gpu_average(),
-                stats.gpu_worst_ms, bounds.columns, bounds.chunks, bounds.surfaces, stats.draws);
+                stats.gpu_worst_ms, bounds.columns, bounds.chunks, bounds.surfaces, stats.draws,
+                stats.vertices, stats.triangles);
     std::fflush(stdout);
 }
 
@@ -254,6 +267,11 @@ int run(GLFWwindow* window, int argc, char** argv) {
     // chosen by then.
     if (!options.vsync) {
         context.prefer_present_mode(VK_PRESENT_MODE_MAILBOX_KHR);
+    }
+    // Also before create(): the instance is made there, and the layer is an
+    // instance-level choice.
+    if (!options.validation) {
+        context.set_validation_enabled(false);
     }
     if (!context.create(window, static_cast<uint32_t>(width), static_cast<uint32_t>(height))) {
         std::fprintf(stderr, "vulkan_v1: no usable Vulkan device or swapchain\n");
@@ -289,6 +307,10 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // The device is scoped: it holds pipelines and buffers owned by the
         // objects above it, so it has to die before them, not at the end of run().
         VulkanRenderDevice device(context, pipeline, textures);
+        // Before the region is uploaded, so the frames after it are the tiny ones.
+        if (options.draw_tiny) {
+            device.set_draw_tiny(true);
+        }
         const detail::SceneBounds bounds = detail::build_chunks(device, options.columns);
 
         detail::Camera camera;
@@ -349,8 +371,11 @@ int run(GLFWwindow* window, int argc, char** argv) {
             if (warmup_frames > 0) {
                 --warmup_frames;
             } else if (frame.delta_ms > 0.0) {
-                second.add(frame.delta_ms, frame.gpu_ms, device.drawn_surfaces());
-                total.add(frame.delta_ms, frame.gpu_ms, device.drawn_surfaces());
+                const uint32_t draws = device.drawn_surfaces();
+                const uint32_t vertices = device.drawn_vertices();
+                const uint32_t triangles = device.drawn_triangles();
+                second.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles);
+                total.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles);
             }
             if (second.wall_ms >= 1000.0) {
                 print_stats("1s:", second, bounds);

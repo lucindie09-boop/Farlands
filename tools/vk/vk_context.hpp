@@ -65,6 +65,13 @@ public:
     // not, `FrameTarget::gpu_ms` stays zero rather than lying.
     bool has_gpu_timestamps() const { return query_pool_ != VK_NULL_HANDLE; }
 
+    // Whether the instance asks for the validation layer. On by default in a debug
+    // build, because validation turns a mistake into a named line instead of a
+    // black window; `--novalidation` turns it off for a measurement, since the
+    // layer's cost lands in wall time and a frame time taken with it on is not the
+    // frame time a player would see. Set it before `create()`.
+    void set_validation_enabled(bool enabled) { validation_enabled_ = enabled; }
+
     // Recreates the swapchain for a new window size. A no-op when the extent is
     // unchanged, so a driver that calls it every frame is fine.
     void resize(uint32_t width, uint32_t height);
@@ -147,6 +154,10 @@ private:
 
     VkPresentModeKHR preferred_present_mode_ = VK_PRESENT_MODE_FIFO_KHR;
     VkPresentModeKHR present_mode_ = VK_PRESENT_MODE_FIFO_KHR;
+
+    // Asked for, not guaranteed: a machine without the layer installed falls back
+    // to an instance with no layers, and `create_instance` says so on stderr.
+    bool validation_enabled_ = true;
 };
 
 } // namespace vk1

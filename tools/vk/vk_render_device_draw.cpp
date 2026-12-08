@@ -13,6 +13,8 @@
 
 #include "tools/vk/vk_pipeline.hpp"
 
+#include <algorithm>
+
 namespace vk1 {
 namespace {
 
@@ -35,6 +37,12 @@ void multiply(const float a[16], const float b[16], float out[16]) {
 } // namespace
 
 void VulkanRenderDevice::flush() {
+    // The counters describe the flush that is about to run, so they are cleared
+    // here rather than in begin_frame (which lives in vk_render_device.cpp): the
+    // driver reads them right after flush, and flush is once per frame.
+    drawn_surfaces_ = 0;
+    drawn_vertices_ = 0;
+    drawn_triangles_ = 0;
     if (!frame_open_ || frame_.cmd == VK_NULL_HANDLE) {
         return;
     }
@@ -97,12 +105,22 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
         vkCmdBindVertexBuffers(cmd, 0, render::kChunkStreamCount, buffers, offsets);
         if (surface.indexed) {
             vkCmdBindIndexBuffer(cmd, surface.buffer, surface.index_offset, surface.index_type);
-            vkCmdDrawIndexed(cmd, surface.index_count, 1, 0, 0, 0);
+            // `set_draw_tiny` keeps the draw call and drops the geometry, capped at
+            // the surface's own count so a three-index draw cannot read past it.
+            const uint32_t indices =
+                draw_tiny_ ? std::min<uint32_t>(3u, surface.index_count) : surface.index_count;
+            vkCmdDrawIndexed(cmd, indices, 1, 0, 0, 0);
+            drawn_vertices_ += indices;
+            drawn_triangles_ += indices / 3;
         } else {
             // The interface allows a non-indexed surface (nothing in this tree
             // builds one), and refusing it at the draw would be worse than
             // drawing it: the vertices are already there in stream order.
-            vkCmdDraw(cmd, surface.vertex_count, 1, 0, 0);
+            const uint32_t vertices =
+                draw_tiny_ ? std::min<uint32_t>(3u, surface.vertex_count) : surface.vertex_count;
+            vkCmdDraw(cmd, vertices, 1, 0, 0);
+            drawn_vertices_ += vertices;
+            drawn_triangles_ += vertices / 3;
         }
         ++drawn_surfaces_;
     }

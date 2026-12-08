@@ -5,7 +5,6 @@
 #include "core/chunk_data.hpp"
 #include "core/block_types.hpp"
 #include "core/shard_lock.hpp"
-#include <godot_cpp/variant/vector3.hpp>
 #include <unordered_map>
 #include <memory>
 #include <shared_mutex>
@@ -72,27 +71,15 @@ public:
     // origin wrong by one on the negative side (the player's chunk-change
     // detection is the caller that cares). The integer branch inside
     // world_to_chunk_local is exact; this is the float boundary that was not.
-    // The FLOOR above is the whole point of this pair, so it lives in the
-    // engine-free form: a caller that already holds a farlands::Vec3 takes this
-    // one and nothing downstream of the boundary knows about the engine.
+    // The FLOOR is the whole point, so the header takes farlands::Vec3 and stays
+    // engine-free: a caller holding a godot::Vector3 converts at its own boundary,
+    // and nothing downstream of here knows about the engine.
     void get_chunk_coords(const farlands::Vec3& world_pos, int32_t& chunk_x, int32_t& chunk_y, int32_t& chunk_z) const noexcept {
         const int32_t wx = static_cast<int32_t>(std::floor(world_pos.x));
         const int32_t wy = static_cast<int32_t>(std::floor(world_pos.y));
         const int32_t wz = static_cast<int32_t>(std::floor(world_pos.z));
         int32_t dummy_x, dummy_y, dummy_z;
         world_to_chunk_local(wx, wy, wz, chunk_x, chunk_y, chunk_z, dummy_x, dummy_y, dummy_z);
-    }
-
-    // The last Godot coupling in this header, and it is only the boundary: it
-    // forwards, so the coordinate maths cannot drift between the two forms. It
-    // goes when its one caller (WorldUpdater::update, which passes
-    // WorldUpdater::player_position) carries a farlands::Vec3 instead of a
-    // godot::Vector3 -- one line in a file this batch does not own.
-    void get_chunk_coords(const godot::Vector3& world_pos, int32_t& chunk_x, int32_t& chunk_y, int32_t& chunk_z) const noexcept {
-        get_chunk_coords(farlands::Vec3(static_cast<float>(world_pos.x),
-                                        static_cast<float>(world_pos.y),
-                                        static_cast<float>(world_pos.z)),
-                         chunk_x, chunk_y, chunk_z);
     }
 
     [[nodiscard]] size_t shard_of(uint64_t key) const noexcept { return key_to_shard(key); }

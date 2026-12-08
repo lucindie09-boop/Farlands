@@ -346,7 +346,9 @@ func _run() -> void:
 			title.hide()
 		if curtain != null:
 			curtain.hide()
-		if bool(menu.get("_booted")):
+		# `bool(null)` is not callable in GDScript, and `_booted` is absent until the
+		# menu has booted, so compare instead of constructing.
+		if menu.get("_booted") == true:
 			menu.call("_release")
 			menu.set_process(false)
 

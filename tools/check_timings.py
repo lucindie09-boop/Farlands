@@ -39,6 +39,10 @@ DEFAULT_GODOT = Path(
 # consecutive launches on this desktop is already tens of milliseconds.
 CEILING_FACTOR = 1.5
 
+# 0xC0000005 (access violation) as subprocess reports it on each platform: the
+# unsigned value on Windows, the signed 32-bit equivalent, and SIGSEGV.
+TEARDOWN_CRASH = (0xC0000005, 0xC0000005 - 0x100000000, -11)
+
 BOOT = "boot_engine_ms"
 TITLE = "boot_title_ms"
 WORLD = "boot_world_ms"
@@ -70,9 +74,19 @@ def run_probe(godot, script, env_extra, timeout):
             )
         except subprocess.TimeoutExpired:
             sys.exit("check_timings: %s did not finish in %d s" % (script, timeout))
-        if done.returncode != 0:
+        # Every probe run ends in an access violation at DLL detach, after its
+        # output is complete: the extension's godot-cpp (4.5) destroys a static
+        # `godot::Theme::get_class_static` StringName once Godot 4.7.1 has already
+        # released its string-name table. The numbers are printed before that, and
+        # each caller below still exits if the summary it needs is missing, so the
+        # teardown crash is reported and not treated as the probe's result. Any
+        # other non-zero exit is still fatal.
+        if done.returncode not in TEARDOWN_CRASH:
             print(done.stdout[-2000:])
             sys.exit("check_timings: %s exited %d" % (script, done.returncode))
+        if done.returncode != 0:
+            print("  (teardown crash 0x%X after the summary; known, not the measurement)"
+                  % (done.returncode & 0xFFFFFFFF), flush=True)
         if re.search(r"^PROBE .*FAILED", done.stdout, re.M):
             print(done.stdout[-2000:])
             sys.exit("check_timings: %s reported FAILED" % script)
@@ -112,7 +126,10 @@ def measure(godot, runs, rd):
     values[FILL] = float(settle.group(1))
 
     print("fps settle (rd=%d):" % rd)
-    out = run_probe(godot, "probe_fps_settle.gd", {"SECS": "12", "RD": str(rd)}, 120)
+    # 12 s of sampling, but rd=32 has to load before the sample starts: on this
+    # desktop the load alone runs past two minutes, so 120 s killed the probe
+    # before it printed anything.
+    out = run_probe(godot, "probe_fps_settle.gd", {"SECS": "12", "RD": str(rd)}, 420)
     require_rd(out, rd, "probe_fps_settle.gd")
     settle = re.search(r"settle_1s=([-\d.]+)s", out)
     if not settle or float(settle.group(1)) < 0.0:

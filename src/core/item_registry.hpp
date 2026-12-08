@@ -3,14 +3,11 @@
 
 #include "core/block_types.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <string>
 #include <utility>
-
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-#include <godot_cpp/variant/string.hpp>
-#endif
 
 namespace VoxelEngine {
 
@@ -30,8 +27,8 @@ struct ItemToolStats {
 // of these is in the selected hotbar slot, it drives the player's dynamic light
 // (see PlayerController::update_held_light): level and colour come from here and
 // the light is forced on. `level` is the usual 0-15 light scale; the colour is a
-// plain linear RGB triple rather than a godot::Color so the registry stays
-// usable in fuzz builds, which have no godot dependency.
+// plain linear RGB triple rather than the engine's colour type, so the registry
+// is usable where there is no engine at all (the test binary and the fuzzers).
 struct ItemLight {
     int32_t level = 0;   // 0-15, clamped on read by the light itself
     float r = 1.0f;
@@ -131,11 +128,12 @@ public:
 
     static ItemRegistry& get_instance();
 
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-    // Parses res://data/items.json. Missing/unparseable file returns false and
-    // leaves current items untouched; entries without a name are skipped.
-    [[nodiscard]] bool load_from_json(const godot::String& json_path) noexcept;
-#endif
+    // Parses a whole items.json document. `text` is the file's BYTES: the game
+    // reads them through FileAccess (an exported .pck has no filesystem path for
+    // data/*.json) and the tools and the test binary read the same file off disk.
+    // Missing/unparseable text returns false and leaves the current items
+    // untouched; entries without a name are skipped.
+    [[nodiscard]] bool load_from_json(const std::string& text, std::string* error = nullptr);
 
     // AIR (0) when unknown.
     [[nodiscard]] BlockID get_item_id_by_name(const char* name) const noexcept;

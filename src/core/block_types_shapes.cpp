@@ -1,10 +1,17 @@
 // data/block_shapes.json: the part/AABB vocabulary, the derivation that turns a
-// shape's parts into its two static box lists, and the entry point that reads the
+// shape's parts into its two static box lists, and the entry point that walks the
 // file. The block definitions (data/block_definitions.json) are in
 // core/block_types_load.cpp.
+//
+// The file is handed in as text, not opened here: the engine reads res:// through
+// FileAccess (an exported build keeps the data inside the .pck, where a plain file
+// read cannot reach it) and the tools and tests read it through core/json_file.hpp.
+// Both hand the same bytes to the reader below, which is why this translation unit
+// names no engine type and can be built into the test binary.
 
 #include "core/block_types.hpp"
 #include "core/block_types_internal.hpp"
+#include "core/json_file.hpp"
 #include "core/shape_resolver.hpp"
 
 #include <algorithm>
@@ -14,34 +21,36 @@
 #include <string_view>
 #include <vector>
 
-#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
-#include <godot_cpp/classes/file_access.hpp>
-#include <godot_cpp/classes/json.hpp>
-#include <godot_cpp/variant/string.hpp>
-#include <godot_cpp/variant/variant.hpp>
-#include <godot_cpp/variant/array.hpp>
-#include <godot_cpp/variant/dictionary.hpp>
-#endif
-
 namespace VoxelEngine {
 
 #ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
+
+// The parsed value type, named once at namespace scope: the member declaration
+// (in core/block_types.hpp) spells it the same way.
+using block_json::JsonValue;
+
 namespace {
 
-void parse_aabb_array(const godot::Array& arr, std::vector<BlockAABB>& out) {
-    out.reserve(static_cast<size_t>(arr.size()));
-    for (int b = 0; b < static_cast<int>(arr.size()); ++b) {
-        godot::Array box = arr[b];
-        if (box.size() >= 6) {
-            BlockAABB aabb;
-            aabb.min[0] = static_cast<float>(static_cast<double>(box[0]));
-            aabb.min[1] = static_cast<float>(static_cast<double>(box[1]));
-            aabb.min[2] = static_cast<float>(static_cast<double>(box[2]));
-            aabb.max[0] = static_cast<float>(static_cast<double>(box[3]));
-            aabb.max[1] = static_cast<float>(static_cast<double>(box[4]));
-            aabb.max[2] = static_cast<float>(static_cast<double>(box[5]));
-            out.push_back(aabb);
+void parse_aabb_array(const JsonValue& arr, std::vector<BlockAABB>& out) {
+    out.reserve(arr.items().size());
+    for (const JsonValue& box : arr.items()) {
+        if (!box.is_array() || box.items().size() < 6) {
+            continue;
         }
+        // `static_cast<double>` of a non-number was a zero, which is what this
+        // reads for one too: the six entries are numbers in every shape file.
+        const auto& cell = box.items();
+        const auto component = [&cell](size_t index) {
+            return cell[index].is_number() ? cell[index].as_number() : 0.0;
+        };
+        BlockAABB aabb;
+        aabb.min[0] = static_cast<float>(component(0));
+        aabb.min[1] = static_cast<float>(component(1));
+        aabb.min[2] = static_cast<float>(component(2));
+        aabb.max[0] = static_cast<float>(component(3));
+        aabb.max[1] = static_cast<float>(component(4));
+        aabb.max[2] = static_cast<float>(component(5));
+        out.push_back(aabb);
     }
 }
 
@@ -59,23 +68,26 @@ bool box_lists_equal(const std::vector<BlockAABB>& a, const std::vector<BlockAAB
     return true;
 }
 
-void parse_parts_array(const godot::Array& arr, std::vector<ShapePart>& out,
-                       const godot::String& owner) {
-    out.reserve(static_cast<size_t>(arr.size()));
-    for (int i = 0; i < static_cast<int>(arr.size()); ++i) {
-        if (arr[i].get_type() != godot::Variant::DICTIONARY) continue;
-        godot::Dictionary pd = arr[i];
+void parse_parts_array(const JsonValue& arr, std::vector<ShapePart>& out,
+                       const std::string& owner) {
+    out.reserve(arr.items().size());
+    for (size_t i = 0; i < arr.items().size(); ++i) {
+        const JsonValue& pd = arr.items()[i];
+        if (!pd.is_object()) continue;
         ShapePart part;
-        if (pd.has("boxes")) parse_aabb_array(pd["boxes"], part.boxes);
-        if (pd.has("collision_boxes")) parse_aabb_array(pd["collision_boxes"], part.collision_boxes);
-        if (pd.has("rule")) {
-            godot::String rule_str = pd["rule"];
-            const std::string rule_name = rule_str.utf8().get_data();
+        if (const JsonValue* boxes = block_json::array(pd, "boxes")) {
+            parse_aabb_array(*boxes, part.boxes);
+        }
+        if (const JsonValue* boxes = block_json::array(pd, "collision_boxes")) {
+            parse_aabb_array(*boxes, part.collision_boxes);
+        }
+        if (block_json::member(pd, "rule") != nullptr) {
+            const std::string rule_name = block_json::text(pd, "rule");
             part.rule = shape_rule_from_name(rule_name);
             if (part.rule == ShapeRule::None) {
-                ERR_PRINT("BlockRegistry: unknown shape rule \"" + rule_str + "\" in " + owner +
-                          " part " + godot::String::num_int64(i) +
-                          " — the part stays unconditional");
+                block_json::log_error("BlockRegistry: unknown shape rule \"" + rule_name +
+                                      "\" in " + owner + " part " + std::to_string(i) +
+                                      " — the part stays unconditional");
             }
         }
         // The claim follows the geometry: which cell faces the boxes reach is read
@@ -85,17 +97,16 @@ void parse_parts_array(const godot::Array& arr, std::vector<ShapePart>& out,
         // its guard side are not where its corner boxes are) — that happens in
         // apply_shape_to_block, which is where the block's own orientation is known.
         part.faces = shape_box_faces(part.boxes);
-        if (pd.has("faces")) {
-            godot::Array names = pd["faces"];
+        if (const JsonValue* names = block_json::array(pd, "faces")) {
             uint8_t mask = 0;
-            for (int f = 0; f < static_cast<int>(names.size()); ++f) {
-                const std::string face_name = static_cast<godot::String>(names[f]).utf8().get_data();
+            for (const JsonValue& name : names->items()) {
+                const std::string face_name =
+                    name.is_string() ? name.as_string() : std::string();
                 const uint8_t bit = shape_face_from_name(face_name);
                 if (bit == 0xFF) {
-                    ERR_PRINT("BlockRegistry: unknown face name \"" +
-                              static_cast<godot::String>(names[f]) + "\" in " + owner +
-                              " part " + godot::String::num_int64(i) +
-                              " — expected n, s, e, w, up or down");
+                    block_json::log_error(
+                        "BlockRegistry: unknown face name \"" + face_name + "\" in " + owner +
+                        " part " + std::to_string(i) + " — expected n, s, e, w, up or down");
                     continue;
                 }
                 mask |= static_cast<uint8_t>(1u << bit);
@@ -109,22 +120,21 @@ void parse_parts_array(const godot::Array& arr, std::vector<ShapePart>& out,
     }
 }
 
-void parse_shape_dict(const godot::Dictionary& sd, BlockShape& shape,
-                      const godot::String& owner) {
-    if (sd.has("selection_boxes")) {
-        parse_aabb_array(sd["selection_boxes"], shape.selection_boxes);
+void parse_shape_dict(const JsonValue& sd, BlockShape& shape, const std::string& owner) {
+    if (const JsonValue* boxes = block_json::array(sd, "selection_boxes")) {
+        parse_aabb_array(*boxes, shape.selection_boxes);
     }
-    if (sd.has("collision_boxes")) {
-        parse_aabb_array(sd["collision_boxes"], shape.collision_boxes);
+    if (const JsonValue* boxes = block_json::array(sd, "collision_boxes")) {
+        parse_aabb_array(*boxes, shape.collision_boxes);
     }
-    if (sd.has("parts")) {
-        parse_parts_array(sd["parts"], shape.parts, owner);
+    if (const JsonValue* parts = block_json::array(sd, "parts")) {
+        parse_parts_array(*parts, shape.parts, owner);
     }
     // A plant: two crossed planes instead of the boxes above. Clamped to the cell,
     // because the mesher multiplies corner positions by it.
-    if (sd.has("cross_height")) {
+    if (block_json::member(sd, "cross_height") != nullptr) {
         shape.cross_height = std::clamp(
-            static_cast<float>(static_cast<double>(sd["cross_height"])), 0.0f, 1.0f);
+            static_cast<float>(block_json::number(sd, "cross_height")), 0.0f, 1.0f);
     }
 }
 
@@ -140,10 +150,10 @@ void parse_shape_dict(const godot::Dictionary& sd, BlockShape& shape,
 // drifted and the icon in the hand would show a different model from the world.
 void apply_shape_to_block(const BlockShape& shape, BlockType& bt, std::string_view block_name,
                           std::string_view shape_name) {
-    // `shape_name` arrives as a view now; the messages in here are built the way
-    // they always were, so they get the engine's string once rather than per term.
-    const godot::String shape_name_gd(std::string(shape_name).c_str());
-    const godot::String block_name_gd(std::string(block_name).c_str());
+    // The messages below are built as std::string and handed to the log sink; the
+    // names arrive as views and are materialised by the concatenation.
+    const std::string shape_name_str(shape_name);
+    const std::string block_name_str(block_name);
     bt.selection_boxes = shape.selection_boxes;
     bt.collision_boxes = shape.collision_boxes;
     bt.parts = shape.parts;
@@ -152,9 +162,8 @@ void apply_shape_to_block(const BlockShape& shape, BlockType& bt, std::string_vi
     // A stair's step face is read off its variant name, the same winding the shape
     // file uses: stair/n has its step against the cell's -Z face. It lives on the
     // block so a neighbouring stair's corner rule needs nothing but that block.
-    const const std::string shape_key(shape_name);
-    if (shape_key.rfind("stair/", 0) == 0) {
-        std::string variant = shape_key.substr(6);
+    if (shape_name_str.rfind("stair/", 0) == 0) {
+        std::string variant = shape_name_str.substr(6);
         // A hanging stair is the same five rules on mirrored geometry, so `_up` is
         // the whole of the difference: it names the way up, and the face is read
         // from what is left of the name exactly as for an upright one.
@@ -180,11 +189,12 @@ void apply_shape_to_block(const BlockShape& shape, BlockType& bt, std::string_vi
         const uint8_t from_rule = shape_rule_faces_for(part.rule, bt);
         if (from_rule == 0) continue;
         if (part.faces_declared && part.faces != from_rule) {
-            WARN_PRINT("BlockRegistry: shape \"" + shape_name_gd +
-                       "\" declares faces that are not the ones rule \"" +
-                       godot::String(shape_rule_name(part.rule)) +
-                       "\" reads; the rule wins, because a claim answered from the wrong "
-                       "neighbour draws the part in the wrong place rather than not at all");
+            block_json::log_warning(
+                "BlockRegistry: shape \"" + shape_name_str +
+                "\" declares faces that are not the ones rule \"" +
+                std::string(shape_rule_name(part.rule)) +
+                "\" reads; the rule wins, because a claim answered from the wrong "
+                "neighbour draws the part in the wrong place rather than not at all");
         }
         part.faces = from_rule;
     }
@@ -199,17 +209,19 @@ void apply_shape_to_block(const BlockShape& shape, BlockType& bt, std::string_vi
                 if (bt.connector == ShapeRule::None) {
                     bt.connector = part.rule;
                 } else if (bt.connector != part.rule) {
-                    ERR_PRINT("BlockRegistry: shape \"" + shape_name_gd + "\" mixes rules \"" +
-                              godot::String(shape_rule_name(bt.connector)) + "\" and \"" +
-                              godot::String(shape_rule_name(part.rule)) +
-                              "\"; a neighbour asking \"are you the same kind of thing\" gets "
-                              "one answer, so the first rule wins");
+                    block_json::log_error(
+                        "BlockRegistry: shape \"" + shape_name_str + "\" mixes rules \"" +
+                        std::string(shape_rule_name(bt.connector)) + "\" and \"" +
+                        std::string(shape_rule_name(part.rule)) +
+                        "\"; a neighbour asking \"are you the same kind of thing\" gets "
+                        "one answer, so the first rule wins");
                 }
             }
             if (!shape_rule_self_decided(part.rule) && part.faces == 0) {
-                ERR_PRINT("BlockRegistry: shape \"" + shape_name_gd +
-                          "\" puts a rule on a part that reaches no cell face, so nothing can "
-                          "ever claim it; it is drawn unconditionally");
+                block_json::log_error(
+                    "BlockRegistry: shape \"" + shape_name_str +
+                    "\" puts a rule on a part that reaches no cell face, so nothing can "
+                    "ever claim it; it is drawn unconditionally");
             } else if (!part.faces_declared && shape_rule_faces_for(part.rule, bt) == 0 &&
                        (part.faces & ~shape_box_faces(part.boxes)) != 0) {
                 // A claim on a face the part does not even touch is always false,
@@ -217,9 +229,10 @@ void apply_shape_to_block(const BlockShape& shape, BlockType& bt, std::string_vi
                 // than a quiet no. Only geometry-driven claims are checked this way: a
                 // rule-supplied claim deliberately asks about faces the part's boxes do
                 // not reach, and a declared list is the author's own statement.
-                ERR_PRINT("BlockRegistry: shape \"" + shape_name_gd +
-                          "\" claims a face its part does not reach; the part would never be "
-                          "drawn");
+                block_json::log_error(
+                    "BlockRegistry: shape \"" + shape_name_str +
+                    "\" claims a face its part does not reach; the part would never be "
+                    "drawn");
             }
         }
         if (!part.collision_boxes.empty()) any_collision = true;
@@ -228,16 +241,18 @@ void apply_shape_to_block(const BlockShape& shape, BlockType& bt, std::string_vi
     ShapeBoxes canonical;
     resolve_canonical_boxes(bt, ShapeBoxKind::Selection, canonical);
     if (canonical.overflowed) {
-        ERR_PRINT("BlockRegistry: shape \"" + shape_name_gd + "\" for block \"" + block_name_gd +
-                  "\" resolves to more than " + godot::String::num_int64(ShapeBoxes::kCapacity) +
-                  " boxes, which the resolver cannot carry; raise ShapeBoxes::kCapacity");
+        block_json::log_error(
+            "BlockRegistry: shape \"" + shape_name_str + "\" for block \"" + block_name_str +
+            "\" resolves to more than " + std::to_string(ShapeBoxes::kCapacity) +
+            " boxes, which the resolver cannot carry; raise ShapeBoxes::kCapacity");
     }
     std::vector<BlockAABB> derived(canonical.begin(), canonical.end());
     if (!box_lists_equal(derived, shape.selection_boxes)) {
-        WARN_PRINT("BlockRegistry: shape \"" + shape_name_gd +
-                   "\" is part-based but its \"selection_boxes\" is not the canonical "
-                   "flattening of those parts; block_shapes.json needs updating (the parts win "
-                   "for the world, the file is what the inventory icon draws)");
+        block_json::log_warning(
+            "BlockRegistry: shape \"" + shape_name_str +
+            "\" is part-based but its \"selection_boxes\" is not the canonical "
+            "flattening of those parts; block_shapes.json needs updating (the parts win "
+            "for the world, the file is what the inventory icon draws)");
     }
     bt.selection_boxes = std::move(derived);
 
@@ -247,65 +262,56 @@ void apply_shape_to_block(const BlockShape& shape, BlockType& bt, std::string_vi
         std::vector<BlockAABB> derived_collision(canonical_collision.begin(),
                                                 canonical_collision.end());
         if (!box_lists_equal(derived_collision, shape.collision_boxes)) {
-            WARN_PRINT("BlockRegistry: shape \"" + shape_name_gd +
-                       "\" is part-based but its \"collision_boxes\" is not the canonical "
-                       "flattening of those parts; block_shapes.json needs updating");
+            block_json::log_warning(
+                "BlockRegistry: shape \"" + shape_name_str +
+                "\" is part-based but its \"collision_boxes\" is not the canonical "
+                "flattening of those parts; block_shapes.json needs updating");
         }
         bt.collision_boxes = std::move(derived_collision);
     }
 }
 
-bool BlockRegistry::load_shapes_from_json(const godot::String& json_path) noexcept {
+bool BlockRegistry::load_shapes_from_json(const std::string& text, std::string* error) noexcept {
     if (!shapes.empty()) return true;  // already loaded
 
-    godot::Ref<godot::FileAccess> file = godot::FileAccess::open(json_path, godot::FileAccess::READ);
-    if (!file.is_valid()) {
-        ERR_PRINT("BlockRegistry: failed to open " + json_path);
+    JsonValue document;
+    if (!json_detail::parse_document(text.data(), text.size(), document, error)) {
+        return false;
+    }
+    if (!document.is_object()) {
+        if (error != nullptr) *error = "the root is not an object of shapes";
         return false;
     }
 
-    godot::String text = file->get_as_text();
-    file->close();
+    // Document order, as the Dictionary's key list was: a shape file's order is
+    // part of what its author wrote and the tables below are keyed anyway.
+    for (const auto& [key, val] : document.members()) {
+        if (!val.is_object()) continue;
+        const std::string& prefix = key;
 
-    godot::Variant parsed = godot::JSON::parse_string(text);
-    if (parsed.get_type() != godot::Variant::DICTIONARY) {
-        ERR_PRINT("BlockRegistry: failed to parse " + json_path);
-        return false;
-    }
-
-    godot::Dictionary shapes_dict = parsed;
-    godot::Array keys = shapes_dict.keys();
-    for (int i = 0; i < static_cast<int>(keys.size()); ++i) {
-        godot::String key = keys[i];
-        godot::Variant val = shapes_dict[key];
-        std::string prefix = key.utf8().get_data();
-
-        if (val.get_type() == godot::Variant::DICTIONARY) {
-            godot::Dictionary group = val;
-            // Grouped: check if it's a leaf shape (has "selection_boxes") or a variant group
-            if (group.has("selection_boxes") || group.has("parts")) {
-                // Leaf shape (e.g. "pole")
+        // Grouped: check if it's a leaf shape (has "selection_boxes") or a variant
+        // group.
+        if (block_json::member(val, "selection_boxes") != nullptr ||
+            block_json::member(val, "parts") != nullptr) {
+            // Leaf shape (e.g. "pole")
+            BlockShape shape;
+            parse_shape_dict(val, shape, prefix);
+            shapes[prefix] = std::move(shape);
+        } else {
+            // Variant group (e.g. "stair" -> "n", "s", ...)
+            for (const auto& [sub_key, sub_val] : val.members()) {
+                if (!sub_val.is_object()) continue;
+                const std::string full_name = prefix + "/" + sub_key;
                 BlockShape shape;
-                parse_shape_dict(group, shape, godot::String(prefix.c_str()));
-                shapes[prefix] = std::move(shape);
-            } else {
-                // Variant group (e.g. "stair" -> "n", "s", ...)
-                godot::Array sub_keys = group.keys();
-                for (int j = 0; j < static_cast<int>(sub_keys.size()); ++j) {
-                    godot::String sub_key = sub_keys[j];
-                    godot::Dictionary sub_val = group[sub_key];
-                    std::string full_name = prefix + "/" + sub_key.utf8().get_data();
-
-                    BlockShape shape;
-                    parse_shape_dict(sub_val, shape, godot::String(full_name.c_str()));
-                    shapes[full_name] = std::move(shape);
-                }
+                parse_shape_dict(sub_val, shape, full_name);
+                shapes[full_name] = std::move(shape);
             }
         }
     }
 
     return true;
 }
-#endif
+
+#endif  // FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
 
 } // namespace VoxelEngine

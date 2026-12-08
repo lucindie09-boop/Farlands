@@ -6,6 +6,7 @@
 #include "engine/voxel_engine_controller.hpp"
 
 #include "core/item_registry.hpp"
+#include "engine/voxel_engine_internal.hpp"
 #include "godot_bindings/loot_tables.hpp"
 #include "godot_bindings/mob_behaviors.hpp"
 #include "worldgen/biome_config.hpp"
@@ -16,6 +17,8 @@
 
 #include <cmath>
 #include <cstring>
+#include <mutex>
+#include <string>
 
 namespace VoxelEngine {
 using namespace godot;
@@ -50,7 +53,9 @@ void VoxelEngineController::load_world_configs() {
                               std::strlen(vegetation_json.get_data()));
     world_updater.set_vegetation_config(vegetation);
 
-    if (!ItemRegistry::get_instance().load_from_json("res://data/items.json")) {
+    const CharString items_json = FileAccess::get_file_as_string("res://data/items.json").utf8();
+    if (!ItemRegistry::get_instance().load_from_json(
+            std::string(items_json.get_data(), std::strlen(items_json.get_data())))) {
         WARN_PRINT("items.json missing or unparseable; item recipes will not resolve");
     }
     // Blocks load before items, so a block whose "drops" names an item (the torch
@@ -73,7 +78,9 @@ void VoxelEngineController::load_world_configs() {
     MobBehaviors::load("res://data/mobs.json", "res://data/behaviors.json");
 
     recipe_book.clear();
-    if (!recipe_book.load_from_json("res://data/recipes.json")) {
+    const CharString recipes_json = FileAccess::get_file_as_string("res://data/recipes.json").utf8();
+    if (!recipe_book.load_from_json(
+            std::string(recipes_json.get_data(), std::strlen(recipes_json.get_data())))) {
         WARN_PRINT("recipes.json missing or unparseable; crafting disabled");
     }
 }
@@ -142,6 +149,32 @@ Dictionary VoxelEngineController::find_biome(const String& biome_name, int32_t c
     result["y"] = static_cast<int32_t>(std::round(out_height));
     result["z"] = out_z;
     return result;
+}
+
+void bootstrap_block_registry() {
+    static std::once_flag registry_init_flag;
+    std::call_once(registry_init_flag, []() {
+        // The loaders walk bytes now (core/json_file.hpp), so the engine reads the
+        // file: an exported build keeps data/*.json inside the .pck, where a plain
+        // fopen cannot reach them.
+        const auto read_text = [](const char* path) -> std::string {
+            const CharString text = FileAccess::get_file_as_string(path).utf8();
+            return std::string(text.get_data(), std::strlen(text.get_data()));
+        };
+        auto& registry = BlockRegistry::get_instance();
+        std::string error;
+        // A missing shape file is not fatal: the blocks then load as full cubes,
+        // which is what an absent "shape" key gives them anyway.
+        if (!registry.load_shapes_from_json(read_text("res://data/block_shapes.json"), &error)
+            && !error.empty()) {
+            ERR_PRINT("BlockRegistry: " + String(error.c_str()));
+        }
+        error.clear();
+        if (!registry.load_from_json(read_text("res://data/block_definitions.json"), &error)) {
+            if (!error.empty()) ERR_PRINT("BlockRegistry: " + String(error.c_str()));
+            registry.initialize_default_blocks();
+        }
+    });
 }
 
 } // namespace VoxelEngine

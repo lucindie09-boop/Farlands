@@ -12,9 +12,9 @@
 #include "core/block_properties.hpp"
 #include "core/block_shape_types.hpp"
 
-namespace godot { class Array; class Dictionary; class String; }
-
 namespace VoxelEngine {
+
+namespace schematic { class JsonValue; }
 
 using BlockID = uint16_t;
 
@@ -366,8 +366,8 @@ public:
     void resolve_pending_drops(const std::function<BlockID(const char*)>& item_lookup) noexcept;
 
     void initialize_default_blocks() noexcept;
-    bool load_shapes_from_json(const godot::String& json_path) noexcept;
-    bool load_from_json(const godot::String& json_path) noexcept;
+    bool load_shapes_from_json(const std::string& text, std::string* error = nullptr) noexcept;
+    bool load_from_json(const std::string& text, std::string* error = nullptr) noexcept;
 
 private:
     BlockRegistry() = default;
@@ -375,10 +375,10 @@ private:
     // The passes load_from_json runs once every entry is registered. They are
     // members because each writes one of the private tables below, and they live
     // in core/block_types_families.cpp, next to the comments that explain them.
-    void resolve_block_references(const godot::Array& blocks_arr) noexcept;
-    void build_slab_families(const godot::Array& blocks_arr) noexcept;
-    void build_stair_families(const godot::Array& blocks_arr) noexcept;
-    void build_wall_families(const godot::Array& blocks_arr) noexcept;
+    void resolve_block_references(const schematic::JsonValue& blocks) noexcept;
+    void build_slab_families(const schematic::JsonValue& blocks) noexcept;
+    void build_stair_families(const schematic::JsonValue& blocks) noexcept;
+    void build_wall_families(const schematic::JsonValue& blocks) noexcept;
 
     std::array<BlockType, MAX_BLOCK_TYPES> block_types{};
     size_t count = 0;

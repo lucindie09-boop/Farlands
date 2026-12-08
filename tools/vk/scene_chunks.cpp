@@ -20,6 +20,7 @@
 #include "render/render_device.hpp"
 #include "worldgen/chunk_generator.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 
@@ -29,11 +30,14 @@ namespace {
 
 using namespace VoxelEngine;
 
-// Four columns on a side, five chunk layers. The headless pipeline test generates
-// a 3x3 column region; this is one column wider so the camera has somewhere to
-// fly before it leaves the built region, and the vertical span covers the heights
-// that test found terrain at (world y 160..320).
-constexpr int32_t kColumns = 4;
+// Four columns on a side by default, five chunk layers. The headless pipeline test
+// generates a 3x3 column region; this is one column wider so the camera has
+// somewhere to fly before it leaves the built region, and the vertical span covers
+// the heights that test found terrain at (world y 160..320). `--chunks N` widens
+// it, which is how a near-real-render-distance load is measured; 32 is a sensible
+// ceiling for a one-shot build that uploads every surface before the loop.
+constexpr int32_t kDefaultColumns = 4;
+constexpr int32_t kMaxColumns = 32;
 constexpr int32_t kChunkYFirst = 5;
 constexpr int32_t kChunkYLast = 9;
 
@@ -67,8 +71,9 @@ void note_highest_solid(const ChunkData& chunk, int32_t cy, SceneBounds& bounds)
 
 } // namespace
 
-SceneBounds build_chunks(VulkanRenderDevice& device) {
+SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
     const auto start = std::chrono::steady_clock::now();
+    const int32_t kColumns = std::clamp(columns > 0 ? columns : kDefaultColumns, 1, kMaxColumns);
 
     // The same bootstrap the game does from data/block_definitions.json, minus the
     // file: V1 has no .pck and no Godot FileAccess, and the built-in table is the
@@ -129,6 +134,7 @@ SceneBounds build_chunks(VulkanRenderDevice& device) {
         }
     }
 
+    bounds.columns = kColumns;
     bounds.centre_x = static_cast<float>(kColumns * CHUNK_WIDTH) * 0.5f;
     bounds.centre_z = static_cast<float>(kColumns * CHUNK_DEPTH) * 0.5f;
     const double elapsed_ms =

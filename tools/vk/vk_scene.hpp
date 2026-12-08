@@ -32,6 +32,8 @@ namespace detail {
 // Where the camera starts and how much was built: the driver prints these, so a
 // run leaves evidence rather than just a window.
 struct SceneBounds {
+    // Columns on a side, after clamping: the driver prints what it actually built.
+    int32_t columns = 0;
     int32_t chunks = 0;
     int32_t chunks_with_geometry = 0;
     int32_t surfaces = 0;
@@ -42,9 +44,10 @@ struct SceneBounds {
     float centre_z = 0.0f;
 };
 
-// Generates, lights and meshes the fixed region and uploads every chunk through
-// `device`. Defined in scene_chunks.cpp.
-SceneBounds build_chunks(VulkanRenderDevice& device);
+// Generates, lights and meshes a `columns` x `columns` region and uploads every
+// chunk through `device`. Defined in scene_chunks.cpp. `columns` is clamped to a
+// range the one-shot upload can still finish; zero means the default.
+SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns);
 
 // A fly camera, in world units and radians. Yaw turns about +Y with zero looking
 // down -Z; pitch is positive looking up.

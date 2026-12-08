@@ -56,9 +56,37 @@ bool Context::create_swapchain() {
     }
     color_format_ = chosen.format;
 
-    // FIFO is the one present mode every surface must support, and V1 is
-    // measuring a seam, not a frame rate.
-    const VkPresentModeKHR present_mode = VK_PRESENT_MODE_FIFO_KHR;
+    // FIFO is the one present mode every surface must support, and it is the right
+    // default: a FIFO frame time is the display's period, which is a measurement of
+    // the monitor. `--novsync` asks for mailbox, the newest-frame-wins mode; when
+    // the surface does not list it, immediate is the next best, and fifo is what is
+    // left. `present_mode_` records what was actually created, so the driver prints
+    // the truth rather than the request.
+    present_mode_ = VK_PRESENT_MODE_FIFO_KHR;
+    if (preferred_present_mode_ != VK_PRESENT_MODE_FIFO_KHR) {
+        uint32_t mode_count = 0;
+        vkGetPhysicalDeviceSurfacePresentModesKHR(physical_device_, surface_, &mode_count, nullptr);
+        std::vector<VkPresentModeKHR> modes(mode_count);
+        if (mode_count > 0) {
+            vkGetPhysicalDeviceSurfacePresentModesKHR(physical_device_, surface_, &mode_count,
+                                                      modes.data());
+            for (const VkPresentModeKHR mode : modes) {
+                if (mode == preferred_present_mode_) {
+                    present_mode_ = mode;
+                    break;
+                }
+            }
+            if (present_mode_ == VK_PRESENT_MODE_FIFO_KHR) {
+                for (const VkPresentModeKHR mode : modes) {
+                    if (mode == VK_PRESENT_MODE_IMMEDIATE_KHR) {
+                        present_mode_ = mode;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    const VkPresentModeKHR present_mode = present_mode_;
 
     if (caps.currentExtent.width != 0xFFFFFFFFu) {
         extent_ = caps.currentExtent;

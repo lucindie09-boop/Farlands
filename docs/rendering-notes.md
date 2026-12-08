@@ -1200,3 +1200,25 @@ the reader.
 One gap in the tallies: `insert` and `erase` take their shard through `lock_excl_timed`,
 which times the wait and not the hold, so their hold figures read 0. That is the path
 being untimed, not the section being short.
+
+### Where the wait lands, and whether the frame feels it
+
+The game runs the same code and the same pool, so its own flight was logged the same way:
+the 20 s probe against the release extension, stderr kept. Over 1,690 frames and 640 blocks
+it printed **no** `[slow-rebuild]` line at all, where V1's 4,200-frame flight printed 201
+(166 of them `keys-exclusive`, the worst 28.1 ms). Same rebuild, same queue, same 15
+workers, and the main thread only blocks in one of them.
+
+The likeliest reading is the one that says the wait is real in both but only costs a frame
+in one: the game's frame is dominated by its own render work and its queue gets drained in
+the quiet part of it, while V1's frame visits the queue while the workers are still holding
+their bands. That is a hypothesis with no measurement behind it yet -- what would test it is
+a timestamp per rebuild against the frame's start, in both engines.
+
+None of this can be settled on this desktop today, and that is measured rather than felt:
+`7a3a0b7c`, which predates all of the work above, fails the settle probe with a 208.97 ms
+worst frame (it never settles), where the same probe and the same machine gave 3.1 ms mean
+and 4-5 ms worst frames when the baseline was taken. An old build cannot be slow because of
+new locking code, so the desktop is the variable: every frame-time figure measured across
+this window, including the A/B pair that showed no change, is noise-bound and wants
+re-taking with the machine quiet before anything is concluded from the tail.

@@ -1,0 +1,73 @@
+# V1: what it is for, what is done, what is next
+
+V1 (`tools/vk/`) is a second renderer for Farlands: a standalone Vulkan window that drives the
+game's own `ChunkWorld`, `WorldUpdater`, `MeshManager` and `lod` code with no Godot in the
+process. It exists to measure the parts of the engine that the extension cannot measure on its
+own -- frame time per draw, what the frustum test actually skips, whether the picture is the
+same with and without it -- and to keep that measurement honest by making it diffable.
+
+## The decision: a renderer experiment, with a stopping point
+
+V1 stays a renderer experiment. It does not head toward a playable game unless and until the
+project decides to leave Godot, and that decision is not mine to make. The reasons:
+
+- **The renderer is where V1 pays for itself.** Every number this tree argues from -- 86.4% of
+  chunk draws culled, 0 pixels of difference between culled and unculled frames across twenty
+  viewpoints, the far field's 616 tiles in 4 draw calls -- comes from a renderer whose inputs
+  are a camera struct and a matrix. In Godot the same measurement is a plugin, a scene and a
+  headless run, and the frame time includes a node tree V1 does not have.
+- **A playable V1 re-implements what already works.** Input, HUD, inventory and the GUI are not
+  what is being converted; they are Godot's strong half. Building them again in V1 would not
+  tell anyone whether the simulation is engine-free.
+- **The claim worth proving is smaller than a game.** "The simulation runs without Godot" is
+  settled by a headless binary that steps `src/world` for 10,000 ticks and compares block hashes
+  against the extension -- a fraction of the work of a playable client, and reusable by any
+  future renderer.
+
+## Done
+
+| step | what | the number behind it |
+| --- | --- | --- |
+| 1 | Streaming, mesh queue and LOD through the game's own code | 65 columns / 20,723 chunks resident, 5,006 chunk surfaces |
+| 2 | Far field beyond the loaded world | 616 tiles, 12,952 quads, 4 draw calls, reach 3,072 blocks, inner radius 1,120 |
+| 3 | Frustum culling, verified on screen | 4,323 of 5,006 culled (86.4%); 0 pixels different from the unculled frame at 20 viewpoints |
+| 4a | `--shot` / `--shot-alt`, the same frame twice from one process | `tools/bmp_diff.py`, 16.66% of pixels differ between two different scenes |
+| 4b | `--cam yaw,pitch[,x[,z[,y]]]` and `tools/v1_cull_sweep.py` | 20 poses: horizons, both poles, four diagonals each way, chunk boundary, chunk corner, low over a corner |
+| 4c | Lock and mesh instrumentation | `[lock-holds]` per kind, `[slow-rebuild]` with `frame=`/`at=`/`end=` |
+
+## Left, as a renderer
+
+1. **The far-field edge and the water, on screen.** The far field is never frustum-tested by
+   design, so the sweep above says nothing about it, and nobody has looked at its seam. Water is
+   the same: no test distinguishes its surface from the sky by colour. Both need a capture taken
+   from a viewpoint that puts them in the middle of the frame -- not a new code path.
+2. **The tail: `[slow-rebuild]` 23 ms waits.** This is "step 5" and it is unpaid. A clean rebuild
+   waits 23 ms behind a worker's 27-key shared band, with the writer holding nothing long
+   (`[lock-holds]`: 0.78 ms max). Cut the band before editing the lock: add a mesher-versus-tail
+   split timer, because releasing the band before the pack/hash tail has no number behind it yet.
+3. **A trustworthy A/B against Godot.** `tools/check_timings.py --compare` runs a noise gate
+   first and has never passed it here (settle worst 113-208 ms against its own 8 ms ceiling). The
+   tail figures in [godot-baseline](godot-baseline.md) stay provisional until it does.
+4. **FPS and input polish.** Not started, not promised.
+
+## What a playable V1 would need
+
+Only worth starting if the project decides to leave Godot. In order, because each step tests the
+previous one:
+
+1. **Headless parity first.** A binary that steps the simulation with no renderer and asserts the
+   same block hashes the extension produces. Without this, "playable V1" is a renderer with a
+   player in it and nothing is proved.
+2. **Player body and collision**, reusing `src/world`'s block queries; no engine types cross.
+3. **Block raycast and edit**, from the eye along the look direction (the same rule the game
+   follows -- see `PlayerController::get_aim_origin`).
+4. **HUD and inventory**, which is the largest genuinely new surface, and the point at which V1
+   stops being a measurement tool.
+5. Fluids and pathfinding come along for free only if step 1 held: both are already engine-free
+   directories and are exercised by the test binary today.
+
+## Working rules for this directory
+
+A change here is measured or it is not made: same-session numbers, one significant figure on
+frames, and a diff for anything that claims "the picture is unchanged". `scons v1release` is the
+only build that compiles `tools/vk`; `scons` and `scons test` do not.

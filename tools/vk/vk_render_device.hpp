@@ -106,6 +106,9 @@ public:
     // ratio describes the chunks and not the four tiles drawn around them.
     uint32_t tested_surfaces() const { return tested_surfaces_; }
     uint32_t culled_surfaces() const { return culled_surfaces_; }
+    // Drawn without a test because their mesh never got a box: what the ratio above
+    // does not cover.
+    uint32_t unbounded_surfaces() const { return unbounded_surfaces_; }
     // Off draws everything the drawables reference, which is what makes a culled run
     // and an unculled one a pair measuring the same frame.
     void set_culling_enabled(bool on) { culling_enabled_ = on; }
@@ -237,6 +240,9 @@ private:
     bool cull_planes_valid_ = false;
     uint32_t tested_surfaces_ = 0;
     uint32_t culled_surfaces_ = 0;
+    // Drawn without a test because the mesh has no box. Counted so a run can say what
+    // its cull percentage does not cover: an unbounded chunk surface is silently drawn.
+    uint32_t unbounded_surfaces_ = 0;
     bool culling_enabled_ = true;
     float view_projection_[16] = {1.0f, 0.0f, 0.0f, 0.0f,
                                   0.0f, 1.0f, 0.0f, 0.0f,

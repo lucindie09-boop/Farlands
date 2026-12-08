@@ -48,6 +48,7 @@ void VulkanRenderDevice::flush() {
     drawn_triangles_ = 0;
     tested_surfaces_ = 0;
     culled_surfaces_ = 0;
+    unbounded_surfaces_ = 0;
     // A surface added since the last flush has bytes on no device yet. Draining the
     // batch first is what makes `add_surface` mean the same thing it did when each one
     // submitted and waited: by the time this frame records, the data is there.
@@ -120,6 +121,11 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
         // Culled here rather than drawn and discarded: the point is fewer draws, and a
         // skipped surface records no bind, no push and no draw. The far field's tiles
         // cover the whole horizon and are four calls; they are never tested.
+        // Counted, not culled: a mesh that never got a box shows whatever it has, so it
+        // is drawn and is outside the tested/culled ratio that the summary prints.
+        if (culling_enabled_ && !mesh.has_bounds) {
+            ++unbounded_surfaces_;
+        }
         if (cullable && !far_field) {
             ++tested_surfaces_;
             if (!frustum::visible(cull_planes_, world_box)) {

@@ -6,6 +6,7 @@
 // measuring -- the godot backend reads a Camera3D, this one is handed a matrix.
 
 #include "tools/vk/vk_scene.hpp"
+#include "tools/vk/vk_scene_stats.hpp"
 
 #include "core/shard_lock.hpp"
 #include "tools/vk/vk_capture.hpp"
@@ -47,6 +48,11 @@ struct Options {
     bool cull = true;        // frustum-cull the chunk surfaces; --nocull is the A/B
     // Write the frame the run ends on to this path (`--shot out.bmp`). Null means no
     // capture, which is every run that does not ask: the read-back is a stall.
+    // `--cam yaw,pitch[,x[,z[,y]]]`: degrees and absolute blocks, overriding whatever the
+    // mode picks. `tools/v1_cull_sweep.py` needs to look straight up, straight down and
+    // stand on chunk boundaries; no single still camera covers those.
+    float cam[5] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    int cam_fields = 0;
     const char* shot = nullptr;
     // `--shot-alt other.bmp`: the SAME frame drawn a second time with culling off, from
     // the same camera and the same world. Two runs cannot be compared -- the streamed
@@ -83,6 +89,10 @@ Options parse_options(int argc, char** argv) {
             options.far = true;
         } else if (std::strcmp(arg, "--nocull") == 0) {
             options.cull = false;
+        } else if (std::strcmp(arg, "--cam") == 0 && i + 1 < argc) {
+            options.cam_fields = std::sscanf(argv[++i], "%f,%f,%f,%f,%f", &options.cam[0],
+                                             &options.cam[1], &options.cam[2], &options.cam[3],
+                                             &options.cam[4]);
         } else if (std::strcmp(arg, "--shot") == 0 && i + 1 < argc) {
             options.shot = argv[++i];
         } else if (std::strcmp(arg, "--shot-alt") == 0 && i + 1 < argc) {
@@ -102,49 +112,6 @@ const char* present_mode_name(VkPresentModeKHR mode) {
         default: return "fifo";
     }
 }
-
-// One run's frame times. Wall time is what the loop saw; GPU time is the frame's
-// own timestamps, so the two together say whether a frame is waiting on the GPU or
-// on the display.
-struct FrameStats {
-    uint32_t frames = 0;
-    double wall_ms = 0.0;
-    double worst_ms = 0.0;
-    double gpu_ms = 0.0;
-    double gpu_worst_ms = 0.0;
-    uint32_t draws = 0;
-    uint32_t vertices = 0;
-    uint32_t triangles = 0;
-    // The frustum test's own numbers for the last frame, kept the same way the draw
-    // counts are: what the summary reports is that frame's picture of the world.
-    uint32_t tested = 0;
-    uint32_t culled = 0;
-    // The average and the worst frame say nothing about how often a frame is slow, and
-    // "fly without hitches" is a question about the count, not the mean. Two fixed
-    // thresholds rather than a flag: 16.7 ms is one frame at 60 Hz and 33.3 ms is two,
-    // so a run says how many frames a player would have felt as a stutter.
-    uint32_t over_60hz = 0;
-    uint32_t over_30hz = 0;
-
-    void add(double frame_ms, double frame_gpu_ms, uint32_t frame_draws, uint32_t frame_vertices,
-             uint32_t frame_triangles, uint32_t frame_tested, uint32_t frame_culled) {
-        tested = frame_tested;
-        culled = frame_culled;
-        ++frames;
-        wall_ms += frame_ms;
-        worst_ms = std::max(worst_ms, frame_ms);
-        if (frame_ms > 16.67) ++over_60hz;
-        if (frame_ms > 33.33) ++over_30hz;
-        gpu_ms += frame_gpu_ms;
-        gpu_worst_ms = std::max(gpu_worst_ms, frame_gpu_ms);
-        draws = frame_draws;
-        vertices = frame_vertices;
-        triangles = frame_triangles;
-    }
-
-    double average() const { return frames > 0 ? wall_ms / static_cast<double>(frames) : 0.0; }
-    double gpu_average() const { return frames > 0 ? gpu_ms / static_cast<double>(frames) : 0.0; }
-};
 
 void print_stats(const char* label, const FrameStats& stats, const detail::SceneBounds& bounds) {
     std::printf("[v1] %s %u frames: %.2f ms avg, %.2f ms worst, gpu %.2f ms avg, gpu %.2f ms "
@@ -173,6 +140,13 @@ void print_stats(const char* label, const FrameStats& stats, const detail::Scene
                                   / static_cast<double>(stats.tested);
         std::printf("[v1] cull: %u of %u chunk surfaces culled (%.1f%%), %u drawn\n",
                     stats.culled, stats.tested, culled_pct, stats.draws);
+    }
+    // A mesh with no box is drawn unconditionally: it is never tested, so it is not in
+    // the percentage above. Printed only when there are some -- the line exists to say
+    // what the ratio does not cover, not to add a zero to every run.
+    if (stats.unbounded > 0) {
+        std::printf("[v1] no-bounds: %u chunk surfaces drawn without a cull test\n",
+                    stats.unbounded);
     }
     // The other half of the shard telemetry: how long the exclusive sections were
     // HELD, split by the work that held them. A reader's wait is one view of the same
@@ -287,6 +261,13 @@ int run(GLFWwindow* window, int argc, char** argv) {
             bounds = detail::build_chunks(device, options.columns);
         }
 
+        // Before the modes pick a camera, so `--cam` has the last word: the sweep uses it
+        // to look up, down and along each axis without a second binary.
+        if (options.cam_fields >= 1) camera.yaw = options.cam[0] * detail::kDegreesToRadians;
+        if (options.cam_fields >= 2) camera.pitch = options.cam[1] * detail::kDegreesToRadians;
+        if (options.cam_fields >= 3) camera.x = options.cam[2];
+        if (options.cam_fields >= 4) camera.z = options.cam[3];
+        if (options.cam_fields >= 5) camera.y = options.cam[4];
         if (options.stream) {
             // Above the terrain and looking down the flight line. The ring the
             // updater fills comes from the terrain's own surface band, not from
@@ -386,8 +367,11 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 const uint32_t triangles = device.drawn_triangles();
                 const uint32_t tested = device.tested_surfaces();
                 const uint32_t culled = device.culled_surfaces();
-                second.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles, tested, culled);
-                total.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles, tested, culled);
+                const uint32_t unbounded = device.unbounded_surfaces();
+                second.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles, tested, culled,
+                           unbounded);
+                total.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles, tested, culled,
+                          unbounded);
             }
             if (second.wall_ms >= 1000.0) {
                 print_stats("1s:", second, bounds);

@@ -383,9 +383,10 @@ int run(GLFWwindow* window, int argc, char** argv) {
             camera.y = bounds.surface_y + 20.0f;
             camera.pitch = -20.0f * detail::kDegreesToRadians;
         }
-        // The scripted flight moves a fixed distance every frame, so two runs cover
-        // the same ground and differ only in what the machine did with the frames.
-        constexpr float kFlyBlocksPerFrame = 1.5f;
+        // A fixed distance per second, not per frame: a per-frame step covers more
+        // ground on a faster build, so the two engines' hitch counts would describe
+        // different loads. 32 blocks/s is what probes/probe_fly.gd flies at too.
+        constexpr float kFlyBlocksPerSecond = 32.0f;
         const float flew_start_x = camera.x;
         uint32_t flew_frames = 0;
 
@@ -412,9 +413,8 @@ int run(GLFWwindow* window, int argc, char** argv) {
             last_time = now;
             detail::update_camera(window, camera, dt);
             if (options.fly) {
-                // Straight along +X, the same distance every frame: two runs cover the
-                // same ground, so a difference between their numbers is the machine.
-                camera.x += kFlyBlocksPerFrame;
+                // Straight along +X, only as far as this frame's own dt allows.
+                camera.x += kFlyBlocksPerSecond * static_cast<float>(dt);
                 ++flew_frames;
             }
             if (streamed) {
@@ -479,9 +479,12 @@ int run(GLFWwindow* window, int argc, char** argv) {
             streamed->print_summary();
         }
         if (options.fly) {
-            std::printf("[v1] flew %.1f blocks in %u frames, x %.1f -> %.1f, y %.1f\n",
-                        camera.x - flew_start_x, flew_frames, static_cast<double>(flew_start_x),
-                        static_cast<double>(camera.x), static_cast<double>(camera.y));
+            // Two counting bases, named: every loop iteration, and the frames `ran` measured.
+            const double blocks = static_cast<double>(camera.x - flew_start_x);
+            std::printf("[v1] flew %.1f blocks in %.2f s (%.1f blocks/s), %u frames flown, "
+                        "%u measured, x -> %.1f\n",
+                        blocks, blocks / kFlyBlocksPerSecond, kFlyBlocksPerSecond, flew_frames,
+                        total.frames, static_cast<double>(camera.x));
             std::fflush(stdout);
         }
         print_stats("ran", total, bounds);

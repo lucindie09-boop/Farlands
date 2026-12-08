@@ -430,9 +430,9 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
     }
 
     // One batch for the whole region: the copies were staged inside the loop above,
-    // and this is the single submit and wait that moves them. Its clock goes into the
-    // upload stage, because that is where a caller has to pay it -- a batch counted
-    // outside the stage would make the stage look cheaper than the work is.
+    // and this is the single submit that moves them. The wait comes just below, inside
+    // the same clock, so this stage still means "the bytes are on the GPU" -- a stage
+    // measured without it would look cheaper than the work it reports.
     {
         const auto flush_start = std::chrono::steady_clock::now();
         const bool flushed = device.flush_uploads();
@@ -441,6 +441,7 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
             std::fprintf(stderr, "[v1] upload batch failed, %u surfaces went nowhere\n",
                          device.failed_uploads());
         }
+        device.wait_uploads();  // the stage's clock must include the transfer
     }
 
     bounds.columns = kColumns;

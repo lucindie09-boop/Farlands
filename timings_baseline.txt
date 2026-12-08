@@ -22,3 +22,16 @@ boot_title_ms 1800
 boot_world_ms 3300
 fill_settle_s 3.3
 fps_settle_s 7.5
+
+# 2026-12-08: the numbers above are being re-taken for the V1 comparison, which
+# needs a fair bar rather than a convenient one. The re-taken run differs in
+# three ways, so it replaces every ceiling above from its own `--write`:
+#   - the template_release extension (`scons target=template_release`), not debug;
+#   - a 1152x648 window on every probe launch (`--resolution`, tools/check_timings.py);
+#   - `fps_settle_s` uses probe_fps_settle.gd's measured steady state rather than
+#     the unreachable 1.15 ms/870 fps threshold, and requires the stream to have
+#     drained as well as the frame time to be flat.
+# probe_fly.gd adds `fly_mean_ms` (the mean frame during a 20 s flight at 32
+# blocks/s; the frames over 16.7 ms and 33.3 ms are printed beside it). It is not
+# listed above yet, so `check_timings.py` reports it as SKIP rather than failing:
+# a ceiling may only come from a measurement.

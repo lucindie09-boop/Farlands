@@ -16,7 +16,11 @@ const DEFAULT_SECS := 6.0
 var boot: Node
 
 func _initialize() -> void:
-	print("PROBE launch engine_ms=%d" % Time.get_ticks_msec())
+	# The window size is printed so a run at another resolution (the 1152x648 the
+	# V1 comparison uses) is visible in the output rather than assumed.
+	var window_size := DisplayServer.window_get_size()
+	print("PROBE launch engine_ms=%d window=%dx%d" % [
+		Time.get_ticks_msec(), window_size.x, window_size.y])
 	# KILL_AUTOLOAD=Name,... frees an autoload before the first frame, i.e. before
 	# its `_ready` can run: the arm for "which autoload owns the first frame".
 	for autoload_name in OS.get_environment("KILL_AUTOLOAD").split(",", false):

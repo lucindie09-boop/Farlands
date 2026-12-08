@@ -145,6 +145,7 @@ struct Bounds {
 enum class AttributeFormat : uint8_t {
     kFloat32x3,  // position
     kFloat32x2,
+    kFloat32x4,  // a colour as four floats, for a surface that cannot quantise it
     kUnorm8x4,   // four 8-bit normalised channels
     kHalf2,      // two half floats, exact small integers survive
 };
@@ -155,6 +156,11 @@ enum class AttributeUsage : uint8_t {
     kMaterial,  // RGBA8: texture_index, ao, encoded normal, emissive_index
     kUv,
     kColor,
+    // The second texture coordinate. The chunk surface does not use one, the far
+    // field does (its two layers and the water flag ride there), and it is a
+    // usage of its own because the engine's arrays are: an adapter cannot infer
+    // UV2 from a float pair that is shaped exactly like UV.
+    kUv2,
 };
 
 // One attribute's own array. `stride` is the distance between elements in THAT
@@ -178,6 +184,13 @@ struct SurfaceView {
     const void* index_bytes = nullptr;
     uint32_t index_count = 0;
     IndexFormat index_format = IndexFormat::kUint32;
+    // Whether the backend may store the attributes at a lower precision than
+    // declared. The chunk surface says yes: its mesher already quantised every
+    // attribute into the bytes it hands over, so the flag is what the direct call
+    // passed and dropping it would change what the chunk path uploads. The far
+    // field says no: its shade and blend weight are interpolated across a tile and
+    // 8 bits of them bands a horizon, which is why it declares them as floats.
+    bool compress_attributes = false;
 };
 
 // What the chunk mesher emits, written down once so the adapter and the stub
@@ -218,6 +231,43 @@ inline SurfaceView make_chunk_surface(VertexStream (&streams)[kChunkStreamCount]
     view.index_bytes = indices;
     view.index_count = index_count;
     view.index_format = index_format;
+    view.compress_attributes = true;
+    return view;
+}
+
+// The far field's surface, which is NOT the chunk one and cannot be squeezed into
+// it: 44 bytes per vertex in four streams, no index buffer (its quads are already
+// triangle soup, and the merge is one pass over tiles), and the colour is four
+// floats rather than RGBA8 because `shade` is baked per face and `mix` is blended
+// across a tile -- quantising either bands a horizon. Written down here for the
+// same reason as the chunk layout: so the adapter and the stub cannot disagree.
+inline constexpr uint32_t kLodVertexBytes = 44;
+inline constexpr uint32_t kLodStreamCount = 4;
+inline constexpr uint32_t kLodStreamStrides[kLodStreamCount] = {12, 16, 8, 8};
+inline constexpr AttributeFormat kLodStreamFormats[kLodStreamCount] = {
+    AttributeFormat::kFloat32x3, AttributeFormat::kFloat32x4,
+    AttributeFormat::kFloat32x2, AttributeFormat::kFloat32x2};
+inline constexpr AttributeUsage kLodStreamUsages[kLodStreamCount] = {
+    AttributeUsage::kPosition, AttributeUsage::kColor, AttributeUsage::kUv,
+    AttributeUsage::kUv2};
+
+inline SurfaceView make_lod_surface(VertexStream (&streams)[kLodStreamCount],
+                                    const void* positions, const void* colors,
+                                    const void* uv, const void* uv2, uint32_t vertex_count) {
+    const void* data[kLodStreamCount] = {positions, colors, uv, uv2};
+    for (uint32_t i = 0; i < kLodStreamCount; ++i) {
+        streams[i].data = data[i];
+        streams[i].count = vertex_count;
+        streams[i].stride = kLodStreamStrides[i];
+        streams[i].format = kLodStreamFormats[i];
+        streams[i].usage = kLodStreamUsages[i];
+    }
+    SurfaceView view{};
+    view.streams = streams;
+    view.stream_count = kLodStreamCount;
+    view.index_bytes = nullptr;
+    view.index_count = 0;
+    view.compress_attributes = false;
     return view;
 }
 

@@ -251,12 +251,15 @@ private:
     };
 
     struct FarRegionRenderData {
-        godot::RID mesh_rid_;
-        godot::RID instance_rid_;
+        // The far region is on the seam like a chunk is: the surface is built on
+        // the frame thread now (see mesh_manager_region_upload.cpp), so the
+        // device is the only thing that creates or fills either handle.
+        render::MeshHandle mesh_;
+        render::DrawableHandle instance_;
         // As on ChunkRenderData: how far the compensation has grown this
         // region's cull box, so an unchanged margin costs no RenderingServer
         // call. Negative = never touched.
-        godot::Vector2 cull_growth = godot::Vector2(-1.0f, -1.0f);
+        farlands::Vec2 cull_growth{-1.0f, -1.0f};
         bool dirty = false;
         bool active = false;
         // An active region with a far chunk missing from its current mesh has a
@@ -291,39 +294,38 @@ private:
         int32_t region_size_xz = 4; // 4 for mid LOD, 8 for far LOD
     
         // Only reader: swapping what is stored is a change to these lines.
-        [[nodiscard]] godot::RID mesh_rid() const { return mesh_rid_; }
-        void set_mesh_rid(godot::RID rid) { mesh_rid_ = rid; }
+        [[nodiscard]] render::MeshHandle mesh() const { return mesh_; }
+        void set_mesh(render::MeshHandle mesh) { mesh_ = mesh; }
 
         // Only reader: swapping what is stored is a change to these lines.
-        [[nodiscard]] godot::RID instance_rid() const { return instance_rid_; }
-        void set_instance_rid(godot::RID rid) { instance_rid_ = rid; }
+        [[nodiscard]] render::DrawableHandle instance() const { return instance_; }
+        void set_instance(render::DrawableHandle instance) { instance_ = instance; }
 };
 
+    // A region build waiting for its turn on the frame thread: the streams the
+    // build produced, and the two materials to put on them. It holds no GPU
+    // resource, so discarding one costs nothing -- which is what makes shutdown
+    // safe without waiting for anything (R2: the upload used to run on a worker,
+    // which the frame-thread-only device cannot serve).
     struct CompletedRegionUpload {
         uint64_t region_key = 0;
         uint64_t epoch = 0;
         uint64_t revision = 0;
         uint64_t content_hash = 0;
-        godot::RID mesh_rid_;
+        ChunkSurfaceStreams mesh_data;
+        ChunkSurfaceStreams water_mesh_data;
+        godot::RID solid_material;
+        godot::RID water_material;
         std::vector<uint64_t> member_chunk_keys;
         std::vector<uint64_t> previous_members;
-        // False when the worker could not touch the RenderingServer (shutdown).
-        // The RID still has to come back to main so it can be freed.
-        bool surfaces_added = false;
-        // Frames spent waiting for the server to apply the worker's surface
-        // command. Publishing before that is the loading flash.
-        int32_t publish_retries = 0;
-    
-        // Only reader: swapping what is stored is a change to these lines.
-        [[nodiscard]] godot::RID mesh_rid() const { return mesh_rid_; }
-        void set_mesh_rid(godot::RID rid) { mesh_rid_ = rid; }
-};
+    };
 
     struct RegionUploadChannel {
         std::mutex mutex;
         std::queue<CompletedRegionUpload> completed;
-        std::atomic<int32_t> in_flight{0};
-        std::condition_variable idle_cv;
+        // Set while the manager is tearing down: no new build may be queued, and
+        // whatever is already queued is dropped rather than uploaded into a world
+        // that is going away.
         std::atomic<bool> stopping{false};
     };
 
@@ -334,7 +336,6 @@ private:
     void process_completed_region_uploads(uint64_t epoch, int32_t max_uploads);
     bool pop_completed_region_upload(CompletedRegionUpload& out);
     void discard_region_upload_completions();
-    void wait_for_region_uploads(int32_t timeout_ms);
 
     void hide_chunk_instance(ChunkRenderData* render_data);
     void show_chunk_instance(ChunkRenderData* render_data, int32_t cx, int32_t cy, int32_t cz);
@@ -346,14 +347,10 @@ private:
     // `cull_for` is the box an instance should be culled against; `cull_apply`
     // pushes one and remembers how far it was grown. The slack the refresh
     // leaves is what makes a refresh per camera block rather than per frame safe.
-    godot::AABB cull_for(const godot::AABB& local_aabb, const godot::Vector3& origin) const;
-    // The far regions still hold engine RIDs (their surface is built on a worker,
-    // which the frame-thread-only device cannot serve; moving that is R2), so
-    // this form survives for them alone.
-    void cull_apply(const godot::RID& instance, godot::Vector2& remembered, const godot::AABB& local_aabb,
-                    const godot::Vector3& origin);
-    // The chunk form: same arithmetic, as a drawable's bounds.
-    void cull_apply_drawable(render::DrawableHandle instance, godot::Vector2& remembered,
+    farlands::Aabb cull_for(const farlands::Aabb& local_aabb, const farlands::Vec3& origin) const;
+    // The chunk and far-region form: the arithmetic, pushed through the device as
+    // a drawable's bounds.
+    void cull_apply_drawable(render::DrawableHandle instance, farlands::Vec2& remembered,
                              const godot::AABB& local_aabb, const godot::Vector3& origin);
     void refresh_world_cull_region(FarRegionRenderData& region, uint64_t region_key);
     void process_far_region_queue(int32_t max_rebuilds, double budget_ms);

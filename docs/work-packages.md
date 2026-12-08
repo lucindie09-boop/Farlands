@@ -67,7 +67,7 @@ godot-cpp stores the basis transposed in `rows` and offers `get_column`, `get_ro
 `Basis::from_scale`. It is fixed against the real API, and `to_godot(Transform)` now builds
 `rotation * from_scale(scale)`, which is the engine's basis order.
 
-Proof: plain `scons`, `scons test`, 948 cases / 417,899 assertions, all five gates but `docscheck` (the
+Proof: plain `scons`, `scons test`, 948 cases / 418,287 assertions, all five gates but `docscheck` (the
 seven pre-existing cardguide citations from an uncommitted texture move), and `probes/run_baseline.sh`
 -- digest `5008077255956043704`, benchmark within baseline.
 
@@ -97,10 +97,32 @@ Four things worth knowing:
   collapses to "point the device at this world, show the chunk". The `drawable_rid()` bridge is left in
   the adapter, unused by the chunk path.
 
-Proof: plain `scons`, `scons test`, 948 cases / 417,899 assertions, the five gates but `docscheck` (the
+Proof: plain `scons`, `scons test`, 948 cases / 418,287 assertions, the five gates but `docscheck` (the
 same seven pre-existing cardguide citations), `scons` sizecheck clean at 800 files, and
 `probes/run_baseline.sh` -- digest `5008077255956043704`, benchmark within baseline. Not proven: anything
 about how the chunks look, and `no_live_handles()` at shutdown -- both need a run in the editor.
+
+## Wave 2, done (2026-12-08)
+
+Four packages rewritten in parallel across disjoint files, then X1 and R2 by the orchestrator
+because both own `mesh_manager.hpp`, built once.
+
+| ID | Result |
+|---|---|
+| E3 | Three conversions and four refusals. `create_thread_pool` reads `FARLANDS_WORKER_COUNT` through `core/platform.hpp` (the `NOLINTNEXTLINE(concurrency-mt-unsafe)` is gone); `update_frustum` converts planes with `convert::to_farlands`; `preview_schematic`'s sampling stride and cell count now come from one function instead of a counting loop beside the fill loop. Refused, with reasons: the controller header is the GDScript adapter (`chunk_manager*` and `player_controller*` consume its `Dictionary`/`Vector3`/`Plane` accessors); `voxel_engine_config.cpp` reads `res://` through `FileAccess` because a `.pck` has no disk path; `voxel_engine_paste.cpp`'s nearest-first ordering needs a key codec `core/chunk_coords.hpp` does not have (`core/chunk_map.hpp` includes `godot::Vector3`); `voxel_engine_report.cpp` and `voxel_engine_lod_grid.cpp` hold no godot-typed computation. |
+| L1 | The LOD grid draws through the seam: no `RenderingServer` call is left in `src/lod`. Its surface is not a chunk's, so `render_device.hpp` gained the honestly different layout (`kLod*`, 44 bytes per vertex -- 12 position, 16 float colour, 8 UV, 8 UV2, no index buffer), `make_lod_surface`, `AttributeUsage::kUv2`, `AttributeFormat::kFloat32x4`, and `SurfaceView::compress_attributes` (false for LOD, true for chunks, so the chunk upload is byte-for-byte what it was). The float colour exists so `shade`/`mix` interpolate instead of banding; the shader's contract is unchanged (`COLOR.rgb` shade, `COLOR.a` mix), which is what `test_lod_shader_depth` now pins at the four pushes. The array building moved to `render_device_godot_surface.*` to keep the device under the cap (377 lines). |
+| X1 | `core/world_cull.hpp` is engine-free: `farlands::Aabb`/`Vec3`/`Vec2`, no godot include, so the two parity tests (`test_world_bend`, `test_world_horizon`) and `tests/world_effect_warp.hpp` now build the shader's arithmetic on the same core types culling uses -- still 980 cases, so the numbers agree to the bit. `ChunkRenderData::cull_growth` and `FarRegionRenderData::cull_growth` are `farlands::Vec2`, `cull_for` returns `farlands::Aabb`, and the engine boxes are converted once at `cull_apply_drawable`/`refresh_world_cull_region`. `device_bounds` takes either box so the call sites did not have to move. |
+| U3 | Three engine-free units with tests: `ui/inventory_layout.hpp` (slot grid and crafting geometry, hit tests with `Rect2::has_point`'s edges, atlas cells, debris union), `ui/craft_cells.hpp` (the click rules both crafting surfaces had written twice: pick up, place, merge with the clamped cell, half-rounded-up, swap, and the "nothing moved" answers), `ui/debug_readout.hpp` (day-clock minutes with the midnight wrap, whole percents). `inventory_internal.hpp` now aliases the atlas constants so they exist once; `inventory_slots`, `inventory_craft`, `crafting_table_menu_craft` and `debug_screen_readings` are adapters over them. Left in the nodes: anything that writes through `set_slot`/the player controller, the recipe lookup, the table's own art geometry, and the title screen (its layout is measured off the font and the nodes it positions). |
+| R2 | The far-region upload runs on the frame thread through the device: `queue_far_region_upload` now only queues streams and two material RIDs, and `process_completed_region_uploads` creates the mesh, adds the surfaces, sets the materials and swaps it in -- so `publish_retries` (a thirty-frame wait for the server to apply a worker's command) and `engine_surface()` are gone, and `RenderingServer` is out of the region path. `FarRegionRenderData` holds a `render::MeshHandle` and a `render::DrawableHandle`, `cull_apply(RID)` is deleted, `wait_for_region_uploads`/`in_flight`/`idle_cv` went with the worker (a queued build owns no GPU resource, so shutdown just drops the queue). |
+| P1 | `tests/test_pipeline_headless.cpp` drives generate -> light -> mesh -> `ChunkSurfaceStreams` -> `render::RecordingRenderDevice` with no Godot in the link, asserts structure only (27 chunks, surfaces >= chunks with geometry, bytes == vertices*24 + indices*4, stream strides, stub counters, `no_live_handles()`), and prints the numbers. Measured here: 27 chunks in 102.6 ms (263 chunks/s), 552,960 vertices, 829,440 indices, 16,588,800 stream bytes; generate 3.1 ms, light 0.0 ms, mesh+pack 99.4 ms, upload 0.1 ms. The mesh builder is the pipeline; upload against the stub is free by construction. |
+
+Proof: plain `scons`, `scons test`, 980 cases / 418,287 assertions, the five gates but `docscheck` (the same
+seven pre-existing cardguide citations), 809 C++ files none above 500 lines, and `probes/run_baseline.sh`
+-- digest `5008077255956043704`, benchmark within baseline.
+
+Not proven: the region upload's real cost, because it is now frame time and the only harness that
+would show it is the game (P1 measures the chunk path against the stub); and anything about how the
+far field, the cull boxes or the LOD tiles look -- all of that needs a run in the editor.
 
 ## Wave 2: the hub and the proof (6 packages)
 

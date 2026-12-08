@@ -268,17 +268,17 @@ bool MeshManager::active_region_contains_chunk(int32_t cx, int32_t cy, int32_t c
 // instances, and the drain's own counters. Read once per completed sweep.
 void MeshManager::apply_render_stats_tail(WorldRenderStats& stats,
                                           const std::unordered_set<uint64_t>& visible_far_region_keys) const {
-    RenderingServer* rs = RenderingServer::get_singleton();
+    const render::RenderDevice* device = render_device();
     for (const auto& entry : far_regions) {
         const FarRegionRenderData& region = entry.second;
-        if (region.mesh_rid().is_valid()) {
+        if (region.mesh().is_valid()) {
             ++stats.mesh_rids;
             ++stats.far_region_mesh_rids;
-            if (region.active && rs != nullptr && rs->mesh_get_surface_count(region.mesh_rid()) == 0) {
+            if (region.active && device != nullptr && device->surface_count(region.mesh()) == 0) {
                 ++stats.far_region_meshes_without_surfaces;
             }
         }
-        if (region.instance_rid().is_valid() && region.active) {
+        if (region.instance().is_valid() && region.active) {
             ++stats.visible_instances;
             ++stats.far_region_instances;
             stats.active_region_member_chunks += static_cast<int32_t>(region.active_chunk_keys.size());

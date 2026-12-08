@@ -51,15 +51,14 @@ bool MeshManager::is_far_region_active_for_chunk(int32_t cx, int32_t cy, int32_t
 }
 
 void MeshManager::free_far_region_resources(FarRegionRenderData& region) {
-    RenderingServer* rs = RenderingServer::get_singleton();
-    if (rs != nullptr) {
-        if (region.instance_rid().is_valid()) {
-            rs->free_rid(region.instance_rid());
-            region.set_instance_rid(RID());
+    if (render::RenderDevice* device = render_device()) {
+        if (region.instance().is_valid()) {
+            device->destroy_drawable(region.instance());
+            region.set_instance(render::DrawableHandle());
         }
-        if (region.mesh_rid().is_valid()) {
-            rs->free_rid(region.mesh_rid());
-            region.set_mesh_rid(RID());
+        if (region.mesh().is_valid()) {
+            device->destroy_mesh(region.mesh());
+            region.set_mesh(render::MeshHandle());
         }
     }
     // Invalidate any upload still in flight: it must not publish its mesh into
@@ -76,25 +75,27 @@ void MeshManager::free_far_region_resources(FarRegionRenderData& region) {
 }
 
 void MeshManager::ensure_far_region_instance(FarRegionRenderData& region, uint64_t region_key, bool visible) {
-    RenderingServer* rs = RenderingServer::get_singleton();
-    if (!visible || !region.mesh_rid().is_valid()) {
-        if (region.instance_rid().is_valid()) {
-            rs->instance_set_visible(region.instance_rid(), false);
+    render::RenderDevice* device = render_device();
+    if (device == nullptr) {
+        region.active = false;
+        return;
+    }
+    if (!visible || !region.mesh().is_valid()) {
+        if (region.instance().is_valid()) {
+            device->set_drawable_visible(region.instance(), false);
         }
         region.active = false;
         return;
     }
 
-    if (!region.instance_rid().is_valid()) {
+    if (!region.instance().is_valid()) {
         int32_t rx, ry, rz;
         ChunkMap::decode_chunk_key(region_key, rx, ry, rz);
 
-        region.set_instance_rid(rs->instance_create());
-        rs->instance_set_base(region.instance_rid(), region.mesh_rid());
-        rs->instance_geometry_set_cast_shadows_setting(
-            region.instance_rid(),
-            RenderingServer::SHADOW_CASTING_SETTING_OFF);
-        AABB region_aabb(
+        region.set_instance(device->create_drawable());
+        device->set_drawable_mesh(region.instance(), region.mesh());
+        device->set_drawable_cast_shadows(region.instance(), false);
+        const AABB region_aabb(
             Vector3(0, 0, 0),
             Vector3(region.region_size_xz * CHUNK_WIDTH, CHUNK_HEIGHT, region.region_size_xz * CHUNK_DEPTH));
         const Vector3 region_origin(
@@ -103,24 +104,16 @@ void MeshManager::ensure_far_region_instance(FarRegionRenderData& region, uint64
             rz * region.region_size_xz * CHUNK_DEPTH);
         // A far region is one instance covering a block of chunks, so it has the
         // same culling problem over a much wider box - and the same fix.
-        cull_apply(region.instance_rid(), region.cull_growth, region_aabb, region_origin);
+        cull_apply_drawable(region.instance(), region.cull_growth, region_aabb, region_origin);
 
-        Transform3D transform;
-        transform.origin = region_origin;
-        rs->instance_set_transform(region.instance_rid(), transform);
-
-        if (owner) {
-            Node3D* owner3d = Object::cast_to<Node3D>(owner);
-            if (owner3d) {
-                Ref<World3D> world = owner3d->get_world_3d();
-                if (world.is_valid()) {
-                    rs->instance_set_scenario(region.instance_rid(), world->get_scenario());
-                }
-            }
-        }
+        // The scenario belongs to the device, which sets it when a drawable is
+        // created and re-points the live ones when the world changes.
+        float transform[16];
+        drawable_transform(transform, region_origin);
+        device->set_drawable_transform(region.instance(), transform);
     }
 
-    rs->instance_set_visible(region.instance_rid(), true);
+    device->set_drawable_visible(region.instance(), true);
     region.active = true;
 }
 

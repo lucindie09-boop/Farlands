@@ -1,5 +1,7 @@
 #include "godot_bindings/inventory.hpp"
 
+#include "ui/craft_cells.hpp"
+
 #include <godot_cpp/classes/input.hpp>
 #include <godot_cpp/classes/input_event_mouse_button.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
@@ -10,6 +12,7 @@
 
 using namespace godot;
 namespace inv = VoxelEngine::inventory;
+namespace cells = farlands::ui::craft_cells;
 
 Array Inventory::get_craft_ids() const {
     Array out;
@@ -72,60 +75,27 @@ void Inventory::left_click_craft_input(int32_t cell) {
         shift_craft_input_to_inventory(cell);
         return;
     }
-    int32_t& cell_id = craft_ids_[static_cast<size_t>(cell)];
-    int32_t& cell_count = craft_counts_[static_cast<size_t>(cell)];
-    if (!is_holding()) {
-        // Pick up the whole stack from the cell.
-        if (cell_id > 0 && cell_count > 0) {
-            held_block_id_ = cell_id;
-            held_count_ = cell_count;
-            cell_id = 0;
-            cell_count = 0;
-        }
-    } else if (cell_id == 0) {
-        cell_id = held_block_id_;
-        cell_count = held_count_;
-        clear_held();
-    } else if (cell_id == held_block_id_) {
-        const int32_t merged = held_count_ + cell_count;
-        if (merged <= inv::kMaxStack) {
-            cell_count = merged;
-            clear_held();
-        } else {
-            cell_count = inv::kMaxStack;
-            held_count_ = merged - inv::kMaxStack;
-        }
-    } else {
-        // Different block: swap the two stacks.
-        const int32_t previous_id = cell_id;
-        const int32_t previous_count = cell_count;
-        cell_id = held_block_id_;
-        cell_count = held_count_;
-        held_block_id_ = previous_id;
-        held_count_ = previous_count;
-    }
+    const size_t at = static_cast<size_t>(cell);
+    cells::Stack cell_stack{craft_ids_[at], craft_counts_[at]};
+    cells::Stack held{held_block_id_, held_count_};
+    cells::left_click(cell_stack, held, inv::kMaxStack);
+    craft_ids_[at] = cell_stack.id;
+    craft_counts_[at] = cell_stack.count;
+    held_block_id_ = held.id;
+    held_count_ = held.count;
     refresh_craft_result();
     queue_redraw();
 }
 
 void Inventory::right_click_craft_input(int32_t cell) {
-    int32_t& cell_id = craft_ids_[static_cast<size_t>(cell)];
-    int32_t& cell_count = craft_counts_[static_cast<size_t>(cell)];
-    if (!is_holding()) {
-        // Pick up half the stack (rounded up), leave the rest.
-        if (cell_id > 0 && cell_count > 0) {
-            const int32_t pick = static_cast<int32_t>((cell_count + 1) / 2.0);
-            held_block_id_ = cell_id;
-            held_count_ = pick;
-            const int32_t rest = cell_count - pick;
-            cell_count = rest;
-            if (rest <= 0) {
-                cell_id = 0;
-            }
-        }
-    } else {
-        craft_place_one(cell);
-    }
+    const size_t at = static_cast<size_t>(cell);
+    cells::Stack cell_stack{craft_ids_[at], craft_counts_[at]};
+    cells::Stack held{held_block_id_, held_count_};
+    cells::right_click(cell_stack, held, inv::kMaxStack);
+    craft_ids_[at] = cell_stack.id;
+    craft_counts_[at] = cell_stack.count;
+    held_block_id_ = held.id;
+    held_count_ = held.count;
     refresh_craft_result();
     queue_redraw();
 }
@@ -144,48 +114,34 @@ void Inventory::handle_craft_drag_action(int32_t cell) {
 }
 
 bool Inventory::craft_place_one(int32_t cell) {
-    if (!is_holding()) {
+    const size_t at = static_cast<size_t>(cell);
+    cells::Stack cell_stack{craft_ids_[at], craft_counts_[at]};
+    cells::Stack held{held_block_id_, held_count_};
+    if (!cells::place_one(cell_stack, held, inv::kMaxStack)) {
         return false;
     }
-    int32_t& cell_id = craft_ids_[static_cast<size_t>(cell)];
-    int32_t& cell_count = craft_counts_[static_cast<size_t>(cell)];
-    if (cell_id == 0) {
-        cell_id = held_block_id_;
-        cell_count = 1;
-        held_count_ -= 1;
-    } else if (cell_id == held_block_id_ && cell_count < inv::kMaxStack) {
-        cell_count += 1;
-        held_count_ -= 1;
-    } else {
-        return false;
-    }
-    if (held_count_ <= 0) {
-        clear_held();
-    }
+    craft_ids_[at] = cell_stack.id;
+    craft_counts_[at] = cell_stack.count;
+    held_block_id_ = held.id;
+    held_count_ = held.count;
     refresh_craft_result();
     queue_redraw();
     return true;
 }
 
 void Inventory::craft_collect_from_cell(int32_t cell) {
-    if (!is_holding()) {
+    const size_t at = static_cast<size_t>(cell);
+    cells::Stack cell_stack{craft_ids_[at], craft_counts_[at]};
+    cells::Stack held{held_block_id_, held_count_};
+    if (!cells::collect_from_cell(cell_stack, held, inv::kMaxStack)) {
         return;
     }
-    int32_t& cell_id = craft_ids_[static_cast<size_t>(cell)];
-    int32_t& cell_count = craft_counts_[static_cast<size_t>(cell)];
-    if (cell_id == held_block_id_ && cell_count > 0) {
-        const int32_t space_left = inv::kMaxStack - held_count_;
-        if (space_left > 0) {
-            const int32_t take = std::min(cell_count, space_left);
-            held_count_ += take;
-            cell_count -= take;
-            if (cell_count <= 0) {
-                cell_id = 0;
-            }
-            refresh_craft_result();
-            queue_redraw();
-        }
-    }
+    craft_ids_[at] = cell_stack.id;
+    craft_counts_[at] = cell_stack.count;
+    held_block_id_ = held.id;
+    held_count_ = held.count;
+    refresh_craft_result();
+    queue_redraw();
 }
 
 // Wheel over a crafting cell pushes/pulls 1 unit between it and the inventory zones (hotbar

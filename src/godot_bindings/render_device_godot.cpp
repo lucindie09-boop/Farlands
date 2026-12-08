@@ -1,12 +1,10 @@
 #include "render_device_godot.hpp"
 
-#include <godot_cpp/classes/mesh.hpp>
+#include "render_device_godot_surface.hpp"
+
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
-#include <godot_cpp/variant/packed_byte_array.hpp>
-#include <godot_cpp/variant/packed_int32_array.hpp>
-#include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
@@ -17,10 +15,6 @@
 using godot::Array;
 using godot::BitField;
 using godot::Dictionary;
-using godot::Mesh;
-using godot::PackedByteArray;
-using godot::PackedInt32Array;
-using godot::PackedVector3Array;
 using godot::RID;
 using godot::RenderingServer;
 using godot::Transform3D;
@@ -33,15 +27,6 @@ godot::AABB box_from(const render::Bounds& bounds) {
     const Vector3 center(bounds.center[0], bounds.center[1], bounds.center[2]);
     const Vector3 half(bounds.half_extents[0], bounds.half_extents[1], bounds.half_extents[2]);
     return godot::AABB(center - half, half * 2.0f);
-}
-
-// The format the mesh manager already uploads with, so a surface that goes
-// through here is byte-identical to one that does not: custom0 and custom1 are
-// RGBA8, custom2 is two halves, and the attributes are compressed.
-int64_t surface_format() {
-    int64_t fmt = 0;
-    fmt |= RenderingServer::ARRAY_FLAG_COMPRESS_ATTRIBUTES;
-    return fmt;
 }
 
 } // namespace
@@ -169,90 +154,15 @@ uint32_t GodotRenderDevice::add_surface(render::MeshHandle mesh, const render::S
     RenderingServer* rs = RenderingServer::get_singleton();
     if (slot == nullptr || rs == nullptr) return UINT32_MAX;
 
-    // A surface with no position stream is not a surface. The server accepts the
-    // call and draws nothing, so the slot's count would advance and every later
-    // material would land on the wrong index -- the old code had the same parity,
-    // and this is the guard that stops it being inherited.
-    bool has_vertices = false;
-    for (uint32_t i = 0; i < surface.stream_count; ++i) {
-        if (surface.streams[i].usage == render::AttributeUsage::kPosition &&
-            surface.streams[i].data != nullptr && surface.streams[i].count > 0) {
-            has_vertices = true;
-            break;
-        }
-    }
-    if (!has_vertices) return UINT32_MAX;
-
-    // Full width before any slot is written: godot-cpp's Array::operator[] on an
-    // out-of-range index hands back a null and the write faults at 0x0. This was
-    // unreached until probes/probe_seam_compare.gd called add_surface, because the
-    // stub is what the tests build against.
+    // The arrays and the format bitfield come from render_device_godot_surface.cpp:
+    // they are decided by the SURFACE (a chunk's quantised streams and the far
+    // field's float ones do not agree), and that half is pure translation. The
+    // false return is a surface with no position stream, which the server accepts
+    // and draws nothing for -- advancing the count would put every later material
+    // on the wrong index.
     Array arrays;
-    arrays.resize(Mesh::ARRAY_MAX);
-    int64_t fmt = surface_format();
-
-    for (uint32_t i = 0; i < surface.stream_count; ++i) {
-        const render::VertexStream& stream = surface.streams[i];
-        if (stream.data == nullptr || stream.count == 0) continue;
-        switch (stream.usage) {
-            case render::AttributeUsage::kPosition: {
-                PackedVector3Array positions;
-                positions.resize(static_cast<int64_t>(stream.count));
-                std::memcpy(positions.ptrw(), stream.data,
-                            static_cast<size_t>(stream.count) * sizeof(float) * 3);
-                arrays[Mesh::ARRAY_VERTEX] = positions;
-                fmt |= RenderingServer::ARRAY_FORMAT_VERTEX;
-            } break;
-            case render::AttributeUsage::kLight: {
-                PackedByteArray bytes;
-                bytes.resize(static_cast<int64_t>(stream.count) * 4);
-                std::memcpy(bytes.ptrw(), stream.data, static_cast<size_t>(stream.count) * 4);
-                arrays[Mesh::ARRAY_CUSTOM0] = bytes;
-                fmt |= RenderingServer::ARRAY_FORMAT_CUSTOM0;
-                fmt |= static_cast<int64_t>(RenderingServer::ARRAY_CUSTOM_RGBA8_UNORM)
-                       << RenderingServer::ARRAY_FORMAT_CUSTOM0_SHIFT;
-            } break;
-            case render::AttributeUsage::kMaterial: {
-                PackedByteArray bytes;
-                bytes.resize(static_cast<int64_t>(stream.count) * 4);
-                std::memcpy(bytes.ptrw(), stream.data, static_cast<size_t>(stream.count) * 4);
-                arrays[Mesh::ARRAY_CUSTOM1] = bytes;
-                fmt |= RenderingServer::ARRAY_FORMAT_CUSTOM1;
-                fmt |= static_cast<int64_t>(RenderingServer::ARRAY_CUSTOM_RGBA8_UNORM)
-                       << RenderingServer::ARRAY_FORMAT_CUSTOM1_SHIFT;
-            } break;
-            case render::AttributeUsage::kUv: {
-                PackedByteArray bytes;
-                bytes.resize(static_cast<int64_t>(stream.count) * 4);
-                std::memcpy(bytes.ptrw(), stream.data, static_cast<size_t>(stream.count) * 4);
-                arrays[Mesh::ARRAY_CUSTOM2] = bytes;
-                fmt |= RenderingServer::ARRAY_FORMAT_CUSTOM2;
-                fmt |= static_cast<int64_t>(RenderingServer::ARRAY_CUSTOM_RG_HALF)
-                       << RenderingServer::ARRAY_FORMAT_CUSTOM2_SHIFT;
-            } break;
-            case render::AttributeUsage::kColor:
-                // Nothing in this tree emits a separate colour stream; the light
-                // stream carries it. Saying nothing is better than guessing.
-                break;
-        }
-    }
-
-    if (surface.index_bytes != nullptr && surface.index_count > 0) {
-        PackedInt32Array indices;
-        indices.resize(static_cast<int64_t>(surface.index_count));
-        if (surface.index_format == render::IndexFormat::kUint32) {
-            std::memcpy(indices.ptrw(), surface.index_bytes,
-                        static_cast<size_t>(surface.index_count) * 4);
-        } else {
-            const uint16_t* source = static_cast<const uint16_t*>(surface.index_bytes);
-            int32_t* target = indices.ptrw();
-            for (uint32_t i = 0; i < surface.index_count; ++i) {
-                target[i] = static_cast<int32_t>(source[i]);
-            }
-        }
-        arrays[Mesh::ARRAY_INDEX] = indices;
-        fmt |= RenderingServer::ARRAY_FORMAT_INDEX;
-    }
+    int64_t fmt = 0;
+    if (!build_surface_arrays(surface, arrays, fmt)) return UINT32_MAX;
 
     rs->mesh_add_surface_from_arrays(slot->rid, RenderingServer::PRIMITIVE_TRIANGLES, arrays, Array(),
                                      Dictionary(), BitField<RenderingServer::ArrayFormat>(fmt));

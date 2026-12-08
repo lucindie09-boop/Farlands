@@ -8,17 +8,11 @@
 // the class declared it, so any translation unit can define it.
 #include "lod/lod_grid.hpp"
 
-#include <godot_cpp/classes/mesh.hpp>
-#include <godot_cpp/classes/rendering_server.hpp>
-#include <godot_cpp/variant/aabb.hpp>
-#include <godot_cpp/variant/array.hpp>
-#include <godot_cpp/variant/packed_color_array.hpp>
-#include <godot_cpp/variant/packed_vector2_array.hpp>
-#include <godot_cpp/variant/packed_vector3_array.hpp>
-#include <godot_cpp/variant/transform3d.hpp>
+#include <godot_cpp/classes/shader_material.hpp>
 
 #include <algorithm>
 #include <queue>
+#include <vector>
 
 namespace VoxelEngine {
 
@@ -108,12 +102,20 @@ void LodGrid::rebuild_bucket(int32_t level) {
         max_y = std::max(max_y, tile.raw.max_y);
     }
 
-    RenderingServer* rs = RenderingServer::get_singleton();
+    render::RenderDevice* device = render_device();
+    if (device == nullptr) {
+        // No world installed a device: nothing can be drawn, and inventing a mesh
+        // nobody can free would be worse than drawing nothing.
+        bucket.tiles = tiles_in_bucket;
+        bucket.quads = quads;
+        bucket.vertices = 0;
+        return;
+    }
     if (count == 0) {
         // Nothing of this level is wanted: the instance stays, hidden, because the
         // clip and the light are pushed to the material rather than to each tile.
-        if (bucket.instance_rid().is_valid()) {
-            rs->instance_set_visible(bucket.instance_rid(), false);
+        if (bucket.instance().is_valid()) {
+            device->set_drawable_visible(bucket.instance(), false);
         }
         bucket.tiles = 0;
         bucket.quads = 0;
@@ -121,71 +123,100 @@ void LodGrid::rebuild_bucket(int32_t level) {
         return;
     }
 
-    PackedVector3Array points;
-    PackedColorArray colors;
-    PackedVector2Array uvs;
-    PackedVector2Array layers;
-    points.resize(count);
-    colors.resize(count);
-    uvs.resize(count);
-    layers.resize(count);
-    int32_t w = 0;
+    // Four float streams, in the shape render::make_lod_surface declares, rather
+    // than the engine's packed arrays: the device takes bytes plus a layout, so a
+    // merge writes the same numbers and nothing here names an engine type. 44 bytes
+    // a vertex and no index buffer -- the tiles are already triangle soup.
+    std::vector<float> points;
+    std::vector<float> colors;
+    std::vector<float> uvs;
+    std::vector<float> layers;
+    points.reserve(static_cast<size_t>(count) * 3);
+    colors.reserve(static_cast<size_t>(count) * 4);
+    uvs.reserve(static_cast<size_t>(count) * 2);
+    layers.reserve(static_cast<size_t>(count) * 2);
     for (const auto& [key, tile] : tiles) {
         if (tile.level != level || !tile.has_mesh || tile.raw.vertices.empty()) continue;
         for (const lod::LodVertex& v : tile.raw.vertices) {
-            points.set(w, Vector3(v.x, v.y, v.z));
+            points.push_back(v.x);
+            points.push_back(v.y);
+            points.push_back(v.z);
             // The baked face constant rides in the vertex colour, so the shader has one
             // multiplier to apply and no normal to derive. Its alpha was the water flag
             // that UV2.y already carries, so it was dead -- the biome blend weight goes
             // there instead, and the vertex format does not grow a byte for it.
-            colors.set(w, Color(v.shade, v.shade, v.shade, v.mix));
-            uvs.set(w, Vector2(v.u, v.v));
+            colors.push_back(v.shade);
+            colors.push_back(v.shade);
+            colors.push_back(v.shade);
+            colors.push_back(v.mix);
+            uvs.push_back(v.u);
+            uvs.push_back(v.v);
             // UV2: the pair a cell blends between and the water flag, in two floats.
             //   x = the cell's own layer, y = water + 2 * (the layer it blends toward)
             // Both parts are small exact integers, so a shader can take them apart again
             // and a cell's value survives interpolation -- which it has to, because a
             // layer index interpolated between two different layers would sample a
             // texture that is neither of them.
-            layers.set(w, Vector2(v.layer, v.water + 2.0f * v.layer2));
-            ++w;
+            layers.push_back(v.layer);
+            layers.push_back(v.water + 2.0f * v.layer2);
         }
     }
 
-    Array arrays;
-    arrays.resize(Mesh::ARRAY_MAX);
-    arrays[Mesh::ARRAY_VERTEX] = points;
-    arrays[Mesh::ARRAY_COLOR] = colors;
-    arrays[Mesh::ARRAY_TEX_UV] = uvs;
-    arrays[Mesh::ARRAY_TEX_UV2] = layers;
-    bucket.mesh = Ref<ArrayMesh>();
-    bucket.mesh.instantiate();
-    bucket.mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays);
-    if (material.is_valid()) {
-        bucket.mesh->surface_set_material(0, material);
+    // One mesh per level, cleared and refilled rather than replaced: the level's
+    // whole geometry is merged again each time any of its tiles moves, so a new RID
+    // per merge is churn the engine then has to free on the same frame.
+    if (!bucket.mesh().is_valid()) {
+        bucket.set_mesh(device->create_mesh());
+    } else {
+        device->clear_mesh(bucket.mesh());
     }
-    bucket.set_mesh_rid(bucket.mesh->get_rid());
+    render::VertexStream streams[render::kLodStreamCount];
+    const render::SurfaceView surface_view = render::make_lod_surface(
+        streams, points.data(), colors.data(), uvs.data(), layers.data(),
+        static_cast<uint32_t>(count));
+    const uint32_t surface = device->add_surface(bucket.mesh(), surface_view);
+    if (material.is_valid()) {
+        // The device owns materials as ids; a call site that has the engine's own
+        // material registers it and passes the id (one map lookup per merge).
+        RID material_rid = material->get_rid();
+        device->set_surface_material(bucket.mesh(), surface,
+                                     device->register_material(&material_rid));
+    }
 
-    if (!bucket.instance_rid().is_valid()) {
-        bucket.set_instance_rid(rs->instance_create());
-        rs->instance_set_scenario(bucket.instance_rid(), scenario());
-        rs->instance_geometry_set_cast_shadows_setting(
-            bucket.instance_rid(), RenderingServer::SHADOW_CASTING_SETTING_OFF);
+    // The cull box is the union of the geometry merged in, taken from the meshes
+    // themselves rather than derived from the tile indices, so it cannot describe
+    // somewhere the geometry is not. It goes on the mesh as well as the instance:
+    // the mesh is one level's whole far field, drawn from exactly one drawable.
+    const float box_min_y = min_y - 1.0f;
+    const float box_size_y = std::max(max_y - min_y, 2.0f);
+    const float box_size_x = std::max(max_x - min_x, 1.0f);
+    const float box_size_z = std::max(max_z - min_z, 1.0f);
+    render::Bounds bounds;
+    bounds.center[0] = min_x + box_size_x * 0.5f;
+    bounds.center[1] = box_min_y + box_size_y * 0.5f;
+    bounds.center[2] = min_z + box_size_z * 0.5f;
+    bounds.half_extents[0] = box_size_x * 0.5f;
+    bounds.half_extents[1] = box_size_y * 0.5f;
+    bounds.half_extents[2] = box_size_z * 0.5f;
+    device->set_mesh_bounds(bucket.mesh(), bounds);
+
+    if (!bucket.instance().is_valid()) {
+        bucket.set_instance(device->create_drawable());
+        device->set_drawable_cast_shadows(bucket.instance(), false);
         // The vertices are WORLD coordinates (see lod/lod_surface.hpp), so the
         // transform must stay identity. It was set to a tile origin here once, when
         // there was an instance per tile, which drew every tile but the first at
         // double its offset: a ring of tiles and exactly one of them visible.
-        rs->instance_set_transform(bucket.instance_rid(), Transform3D());
+        static constexpr float kIdentityTransform[16] = {
+            1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
+            0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
+        device->set_drawable_transform(bucket.instance(), kIdentityTransform);
     }
-    rs->instance_set_base(bucket.instance_rid(), bucket.mesh_rid());
-    // The cull box is the union of the geometry merged in, taken from the meshes
-    // themselves rather than derived from the tile indices, so it cannot describe
-    // somewhere the geometry is not.
-    AABB box;
-    box.position = Vector3(min_x, min_y - 1.0f, min_z);
-    box.size = Vector3(std::max(max_x - min_x, 1.0f), std::max(max_y - min_y, 2.0f),
-                       std::max(max_z - min_z, 1.0f));
-    rs->instance_set_custom_aabb(bucket.instance_rid(), box);
-    rs->instance_set_visible(bucket.instance_rid(), true);
+    // The scenario is the device's: it was set when the drawable was created, and a
+    // world change re-points every drawable the device holds.
+    device->set_drawable_mesh(bucket.instance(), bucket.mesh());
+    device->set_drawable_bounds(bucket.instance(), bounds);
+    device->set_drawable_visible(bucket.instance(), true);
 
     bucket.tiles = tiles_in_bucket;
     bucket.quads = quads;

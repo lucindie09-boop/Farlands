@@ -55,12 +55,11 @@
 // same corner. Both terms are monotone increasing in that distance, so one
 // evaluation bounds every point of the box.
 
+#include "core/base_types.hpp"
+
 #include <algorithm>
 #include <cmath>
 
-#include <godot_cpp/variant/aabb.hpp>
-#include <godot_cpp/variant/vector2.hpp>
-#include <godot_cpp/variant/vector3.hpp>
 
 namespace VoxelEngine {
 
@@ -81,8 +80,8 @@ struct WorldBendParams {
 // lift and the horizon's drop are all functions of the distance from that axis
 // that only grow with it, so each of them is largest somewhere the same box
 // evaluation, at this one number, bounds.
-inline float world_cull_reach(const godot::AABB& world_aabb, const godot::Vector3& camera) {
-    const godot::Vector3 far_corner = world_aabb.position + world_aabb.size;
+inline float world_cull_reach(const farlands::Aabb& world_aabb, const farlands::Vec3& camera) {
+    const farlands::Vec3 far_corner = world_aabb.position + world_aabb.size;
     const float dx = std::max(std::fabs(world_aabb.position.x - camera.x),
                               std::fabs(far_corner.x - camera.x));
     const float dz = std::max(std::fabs(world_aabb.position.z - camera.z),
@@ -93,7 +92,7 @@ inline float world_cull_reach(const godot::AABB& world_aabb, const godot::Vector
 // The largest amount the bend can move a point of `world_aabb`, horizontally,
 // which is also the largest amount it can move it at all (the lift is measured
 // separately because it only ever grows the box upward).
-inline float world_bend_pull(const godot::AABB& world_aabb, const godot::Vector3& camera,
+inline float world_bend_pull(const farlands::Aabb& world_aabb, const farlands::Vec3& camera,
                              const WorldBendParams& params) {
     if (!params.active()) return 0.0f;
     const float radius = std::max(params.radius, 1.0f);
@@ -104,7 +103,7 @@ inline float world_bend_pull(const godot::AABB& world_aabb, const godot::Vector3
 
 // How far up the bend can lift a point of `world_aabb` — the include's
 // `amount * rise * radius * (1 - 1/sqrt(1 + ratio^2))` at the far corner.
-inline float world_bend_lift(const godot::AABB& world_aabb, const godot::Vector3& camera,
+inline float world_bend_lift(const farlands::Aabb& world_aabb, const farlands::Vec3& camera,
                              const WorldBendParams& params) {
     if (!params.active()) return 0.0f;
     const float radius = std::max(params.radius, 1.0f);
@@ -115,7 +114,7 @@ inline float world_bend_lift(const godot::AABB& world_aabb, const godot::Vector3
 // The largest amount the bend can move a point of `world_aabb` at all, in any
 // direction: what a single scalar margin has to allow for. The cull box below
 // spends the two terms separately instead, because the lift is only ever upward.
-inline float world_bend_margin(const godot::AABB& world_aabb, const godot::Vector3& camera,
+inline float world_bend_margin(const farlands::Aabb& world_aabb, const farlands::Vec3& camera,
                               const WorldBendParams& params) {
     return world_bend_pull(world_aabb, camera, params) + world_bend_lift(world_aabb, camera, params);
 }
@@ -125,8 +124,8 @@ inline float world_bend_margin(const godot::AABB& world_aabb, const godot::Vecto
 // translation — the chunk's or the far region's corner, the same number the
 // instance transform is built from — and `slack` is the margin the caller wants
 // left over for the camera movement it is going to tolerate before recomputing.
-inline godot::AABB world_bend_cull_aabb(const godot::AABB& local_aabb, const godot::Vector3& origin,
-                                        const godot::Vector3& camera, const WorldBendParams& params,
+inline farlands::Aabb world_bend_cull_aabb(const farlands::Aabb& local_aabb, const farlands::Vec3& origin,
+                                        const farlands::Vec3& camera, const WorldBendParams& params,
                                         float slack) {
     // Inactive is also how a box is put back: the margin is nothing, so the box
     // handed back is the mesh's own and a world that was bent and is now not
@@ -134,11 +133,11 @@ inline godot::AABB world_bend_cull_aabb(const godot::AABB& local_aabb, const god
     if (!params.active()) {
         return local_aabb;
     }
-    const godot::AABB world_aabb(local_aabb.position + origin, local_aabb.size);
+    const farlands::Aabb world_aabb(local_aabb.position + origin, local_aabb.size);
     const float pull = world_bend_pull(world_aabb, camera, params) + slack;
     const float lift = world_bend_lift(world_aabb, camera, params) + slack;
 
-    godot::AABB grown = local_aabb;
+    farlands::Aabb grown = local_aabb;
     grown.position.x -= pull;
     grown.position.z -= pull;
     grown.size.x += pull * 2.0f;
@@ -197,7 +196,7 @@ inline float world_horizon_drop(float reach, const WorldHorizonParams& params) {
 
 // The most the curve can sink any point of `world_aabb`. Never negative, so the
 // top of the box is already a bound and only the bottom has to move.
-inline float world_horizon_sag(const godot::AABB& world_aabb, const godot::Vector3& camera,
+inline float world_horizon_sag(const farlands::Aabb& world_aabb, const farlands::Vec3& camera,
                                const WorldHorizonParams& params) {
     return world_horizon_drop(world_cull_reach(world_aabb, camera), params);
 }
@@ -205,15 +204,15 @@ inline float world_horizon_sag(const godot::AABB& world_aabb, const godot::Vecto
 // The curve on its own: the mesh's own box with its bottom taken down by the sag
 // plus the caller's slack. Separate from `world_cull_aabb` below so that the
 // horizon can be pinned by itself, with the bend out of the picture.
-inline godot::AABB world_horizon_cull_aabb(const godot::AABB& local_aabb, const godot::Vector3& origin,
-                                           const godot::Vector3& camera, const WorldHorizonParams& params,
+inline farlands::Aabb world_horizon_cull_aabb(const farlands::Aabb& local_aabb, const farlands::Vec3& origin,
+                                           const farlands::Vec3& camera, const WorldHorizonParams& params,
                                            float slack) {
     if (!params.active()) {
         return local_aabb;
     }
-    const godot::AABB world_aabb(local_aabb.position + origin, local_aabb.size);
+    const farlands::Aabb world_aabb(local_aabb.position + origin, local_aabb.size);
     const float sag = world_horizon_sag(world_aabb, camera, params) + slack;
-    godot::AABB grown = local_aabb;
+    farlands::Aabb grown = local_aabb;
     grown.position.y -= sag;
     grown.size.y += sag;
     return grown;
@@ -229,15 +228,15 @@ inline godot::AABB world_horizon_cull_aabb(const godot::AABB& local_aabb, const 
 // contains everything the curve can do to a point of it afterwards. Neither
 // effect can move a point of a box outside the box the other one already
 // bounds.
-inline godot::AABB world_cull_aabb(const godot::AABB& local_aabb, const godot::Vector3& origin,
-                                   const godot::Vector3& camera, const WorldBendParams& bend,
+inline farlands::Aabb world_cull_aabb(const farlands::Aabb& local_aabb, const farlands::Vec3& origin,
+                                   const farlands::Vec3& camera, const WorldBendParams& bend,
                                    const WorldHorizonParams& horizon, float slack) {
     if (!bend.active() && !horizon.active()) {
         return local_aabb;
     }
-    godot::AABB box = world_bend_cull_aabb(local_aabb, origin, camera, bend, slack);
+    farlands::Aabb box = world_bend_cull_aabb(local_aabb, origin, camera, bend, slack);
     if (horizon.active()) {
-        const godot::AABB world_aabb(local_aabb.position + origin, local_aabb.size);
+        const farlands::Aabb world_aabb(local_aabb.position + origin, local_aabb.size);
         const float sag = world_horizon_sag(world_aabb, camera, horizon) + slack;
         box.position.y -= sag;
         box.size.y += sag;
@@ -265,8 +264,8 @@ inline godot::AABB world_cull_aabb(const godot::AABB& local_aabb, const godot::V
 // the knobs alone. Both components are zero exactly when the box is the mesh's
 // own, and neither is ever negative, which is what lets a negative remembered
 // value mean "never touched".
-inline godot::Vector2 world_cull_growth(const godot::AABB& local_aabb, const godot::AABB& grown) {
-    return godot::Vector2(grown.size.x - local_aabb.size.x,
+inline farlands::Vec2 world_cull_growth(const farlands::Aabb& local_aabb, const farlands::Aabb& grown) {
+    return farlands::Vec2(grown.size.x - local_aabb.size.x,
                           grown.size.y - local_aabb.size.y);
 }
 
@@ -274,7 +273,7 @@ inline godot::Vector2 world_cull_growth(const godot::AABB& local_aabb, const god
 // that the box it produced does not have to be written to the RenderingServer
 // again. A component that has never been touched is negative, which no real
 // growth is, so it is never close to one - the first box is always written.
-inline bool world_cull_growth_unchanged(const godot::Vector2& was, const godot::Vector2& now,
+inline bool world_cull_growth_unchanged(const farlands::Vec2& was, const farlands::Vec2& now,
                                         float epsilon) {
     return was.x >= 0.0f && was.y >= 0.0f
         && std::fabs(was.x - now.x) < epsilon && std::fabs(was.y - now.y) < epsilon;

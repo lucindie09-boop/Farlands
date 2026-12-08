@@ -42,9 +42,9 @@
 #include "world_effect_warp.hpp"
 
 using namespace VoxelEngine;
-using godot::AABB;
-using godot::Vector2;
-using godot::Vector3;
+using AABB = farlands::Aabb;
+using Vector2 = farlands::Vec2;
+using Vector3 = farlands::Vec3;
 using warptest::contains;
 using warptest::horizon_drop_at;
 using warptest::horizon_warp;

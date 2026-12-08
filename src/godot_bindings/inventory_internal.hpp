@@ -4,12 +4,18 @@
 #include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/vector2i.hpp>
 
+#include "ui/inventory_layout.hpp"
+
 #include <array>
 #include <cstdint>
 
 // The inventory screen's numbers, all measured from the art. Replaces the constants at the
-// head of the inventory script.
+// head of the inventory script. The grid and crafting geometry live in the engine-free unit
+// (ui/inventory_layout.hpp) so its hit tests can be tested; the names below stay because
+// every drawing and input file reads them.
 namespace VoxelEngine::inventory {
+
+namespace layout = farlands::ui::inventory_layout;
 
 inline constexpr const char* kInventoryTexturePath = "res://assets/textures/gui/inventory.png";
 inline constexpr const char* kFontPath = "res://assets/fonts/munro.ttf";
@@ -25,14 +31,14 @@ inline constexpr const char* kScalePath = "/root/UIScale";
 // (hotbar + main inventory) have real data behind them; the flanking decorative slots do
 // nothing.
 inline constexpr int32_t kSlotSize = 48;
-inline constexpr int32_t kHotbarSize = 9;
-inline constexpr int32_t kInventorySize = 27;
-inline constexpr int32_t kTotalSlots = kHotbarSize + kInventorySize;
-inline constexpr double kGridLeft = 16.0;
-inline constexpr double kSlotPitch = 21.0;
-inline constexpr double kSlotSizePx = 18.0;
-inline constexpr double kMainGridTop = 105.0;
-inline constexpr double kHotbarTop = 173.0;
+inline constexpr int32_t kHotbarSize = layout::kHotbarSize;
+inline constexpr int32_t kInventorySize = layout::kInventorySize;
+inline constexpr int32_t kTotalSlots = layout::kTotalSlots;
+inline constexpr double kGridLeft = layout::kGridLeft;
+inline constexpr double kSlotPitch = layout::kSlotPitch;
+inline constexpr double kSlotSizePx = layout::kSlotSizePx;
+inline constexpr double kMainGridTop = layout::kMainGridTop;
+inline constexpr double kHotbarTop = layout::kHotbarTop;
 // An item is 16 units across in every slot, whatever the slot art's inner box measures.
 inline constexpr double kIconSizeUnits = 16.0;
 
@@ -71,19 +77,18 @@ inline constexpr double kPreviewScale = 0.857375;
 // A Vector2i is not a constant expression in godot-cpp, so the four input cells are built on
 // first use rather than at load.
 inline godot::Vector2i craft_grid_tx(int32_t cell) {
-    static const godot::Vector2i cells[4] = {godot::Vector2i(121, 37), godot::Vector2i(142, 37),
-                                             godot::Vector2i(121, 58), godot::Vector2i(142, 58)};
-    return cells[cell < 0 ? 0 : (cell > 3 ? 3 : cell)];
+    const layout::CraftCell at = layout::craft_cell(cell);
+    return godot::Vector2i(at.tx, at.ty);
 }
-inline constexpr int32_t kCraftOutX = 185;
-inline constexpr int32_t kCraftOutY = 48;
-inline constexpr int32_t kCraftOutSize = 17;
-inline constexpr int32_t kCraftCells = 4;
-inline constexpr int32_t kCraftOutput = 4;
+inline constexpr int32_t kCraftOutX = layout::kCraftOutX;
+inline constexpr int32_t kCraftOutY = layout::kCraftOutY;
+inline constexpr int32_t kCraftOutSize = layout::kCraftOutSize;
+inline constexpr int32_t kCraftCells = layout::kCraftCells;
+inline constexpr int32_t kCraftOutput = layout::kCraftOutput;
 
 // Fill-key colours: pixels near FILL_BASE become FILL_HIGHLIGHT; everything else (the frame
 // and the bevel outside the 18x18 box) is copied untouched.
-inline constexpr double kFillTolerance = 0.012;
+inline constexpr double kFillTolerance = layout::kFillTolerance;
 inline constexpr int32_t kMaxStack = 64;
 // The quiet throw a slot emptying gets: it happens repeatedly, so a burst that neither
 // flies nor lingers is what keeps the screen tidy between drags (UIShatter.SPEND).

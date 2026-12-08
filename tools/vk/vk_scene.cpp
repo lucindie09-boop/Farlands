@@ -261,13 +261,6 @@ int run(GLFWwindow* window, int argc, char** argv) {
             bounds = detail::build_chunks(device, options.columns);
         }
 
-        // Before the modes pick a camera, so `--cam` has the last word: the sweep uses it
-        // to look up, down and along each axis without a second binary.
-        if (options.cam_fields >= 1) camera.yaw = options.cam[0] * detail::kDegreesToRadians;
-        if (options.cam_fields >= 2) camera.pitch = options.cam[1] * detail::kDegreesToRadians;
-        if (options.cam_fields >= 3) camera.x = options.cam[2];
-        if (options.cam_fields >= 4) camera.z = options.cam[3];
-        if (options.cam_fields >= 5) camera.y = options.cam[4];
         if (options.stream) {
             // Above the terrain and looking down the flight line. The ring the
             // updater fills comes from the terrain's own surface band, not from
@@ -282,6 +275,15 @@ int run(GLFWwindow* window, int argc, char** argv) {
             camera.y = bounds.surface_y + 20.0f;
             camera.pitch = -20.0f * detail::kDegreesToRadians;
         }
+        // AFTER the modes, so `--cam` has the last word. It was written before them once
+        // and `--stream` overwrote it: an up-look and a down-look from 600 blocks apart
+        // came back as identical frames, which the row profile made obvious and the
+        // sweep did not, because both of its pictures were the same wrong view.
+        if (options.cam_fields >= 1) camera.yaw = options.cam[0] * detail::kDegreesToRadians;
+        if (options.cam_fields >= 2) camera.pitch = options.cam[1] * detail::kDegreesToRadians;
+        if (options.cam_fields >= 3) camera.x = options.cam[2];
+        if (options.cam_fields >= 4) camera.z = options.cam[3];
+        if (options.cam_fields >= 5) camera.y = options.cam[4];
         // A fixed distance per second, not per frame: a per-frame step covers more
         // ground on a faster build, so the two engines' hitch counts would describe
         // different loads. 32 blocks/s is what probes/probe_fly.gd flies at too.

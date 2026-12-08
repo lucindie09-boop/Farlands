@@ -764,15 +764,27 @@ Three pairs, all 0 pixels different:
 stand on a chunk boundary, does not appear at the horizon. `--cam yaw,pitch[,x[,z[,y]]]` sets
 the camera in degrees and absolute blocks, and `tools/v1_cull_sweep.py` runs the pair at
 twenty of them -- four horizons, both poles at two yaws, four diagonals up and four down, a
-chunk boundary in each axis, a chunk corner, and one low over the corner at 140 blocks. All
-twenty: **0 pixels different**, and every one of them skipped work (the script prints
-`no-test` instead of `ok` when it did not). The one pose re-run with its counts printed,
-looking straight up and turned, drew 1,024 surfaces culled against 5,006 with the test off:
-3,982 skipped, no pixel moved. The script
-prints `no-test` rather than `ok` when culling skipped nothing, because two pictures of an
-empty frame agree for the wrong reason. One caveat on the run itself: pose 6 hung once (a V1
-process at 1 GB that had to be killed, the known intermittent fill hang) and completed
-normally on a repeat, so the sweep treats a killed run as `RUN FAILED` rather than a pass.
+chunk boundary in each axis, a chunk corner, and one low over the corner at 140 blocks.
+
+**The first version of `--cam` did nothing, and the sweep passed anyway.** The override was
+applied before the mode defaults, so `--stream` put the camera back at (0, 300, 0) looking
+-20 degrees and only the yaw survived. A capture from 600 blocks up looking 35 degrees down
+and one from 100 blocks up looking 2 degrees down came back **identical in every row**, which
+is how it was caught: the sweep reported twenty `ok` results and had in fact rendered one
+view twenty times. An A/B that agrees with itself is not evidence, and a sweep is only as
+good as the difference between its poses -- so the script now reports the culled and
+unculled draw counts for every pose, and the numbers have to be different.
+
+With the override after the modes, the poses do differ: **0 to 1,021 drawn culled against
+2,045 to 5,006 with the test off**, and **0 pixels different on all twenty**. Seven poses
+(straight down, the four diagonals down, and the low corner view) drew nothing at all culled,
+which is right for a camera pointed at the ground with the world behind it; the other
+thirteen skipped 1,937 to 4,548 surfaces each and no pixel moved.
+
+Two notes on the run. A view where culling skipped nothing prints `no-test`, not `ok`,
+because two pictures of an empty frame agree for the wrong reason. And pose 6 hung once (a
+V1 process at 1 GB, killed by hand -- the known intermittent fill hang) and completed
+normally on a repeat, so a killed run counts as `RUN FAILED`, not a pass.
 
 **Surfaces with no bounds.** A mesh that never got a box is drawn without being tested, so it
 is inside the draw count and outside the tested count -- the cull percentage is a percentage

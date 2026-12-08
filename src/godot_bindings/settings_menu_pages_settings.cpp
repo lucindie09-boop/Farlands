@@ -328,15 +328,21 @@ Array SettingsMenu::build_shader_param_rows(const Dictionary& definition, const 
             Button* button = memnew(Button);
             row_value(button, on_off(static_cast<bool>(overlay->get_value(id, key))));
             style_button(button, 180.0);
+            // `key` is the row's own setting ("phosphor_bright_hold" and the like)
+            // and has to be bound with the button: Callable::bind checks nothing, so
+            // leaving it out compiled and then failed on every click with "Method
+            // expected 3 argument(s), but called with 2".
             button->connect(
-                "pressed", callable_mp(this, &SettingsMenu::on_shader_bool).bind(id, as_variant(button)));
+                "pressed",
+                callable_mp(this, &SettingsMenu::on_shader_bool).bind(id, key, as_variant(button)));
             Array row;
             row.append(label);
             row.append(as_variant(button));
             row.append(callable_mp(this, &SettingsMenu::reset_shader_bool)
                            .bind(id, key, static_cast<bool>(fallback), as_variant(button)));
             rows.append(row);
-            writer.append(callable_mp(this, &SettingsMenu::sync_shader_bool).bind(id, as_variant(button)));
+            writer.append(
+                callable_mp(this, &SettingsMenu::sync_shader_bool).bind(id, key, as_variant(button)));
             continue;
         }
 

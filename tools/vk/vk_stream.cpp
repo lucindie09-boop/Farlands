@@ -18,6 +18,7 @@
 #include "core/chunk_data.hpp"
 #include "core/chunk_map.hpp"
 #include "core/performance_timer.hpp"
+#include "core/platform.hpp"
 #include "core/thread_pool.hpp"
 #include "lighting/light_propagator.hpp"
 #include "mesh/mesh_manager.hpp"
@@ -28,6 +29,9 @@
 
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <thread>
 #include <utility>
 
 namespace vk1 {
@@ -47,6 +51,34 @@ double ms_between(std::chrono::steady_clock::time_point from,
     return std::chrono::duration<double, std::milli>(to - from).count();
 }
 
+// The pool is sized exactly the way the game sizes its own
+// (`VoxelEngineController::create_thread_pool`): one worker fewer than the hardware
+// threads, with `FARLANDS_WORKER_COUNT` as the override, read through
+// `core/platform.hpp` rather than `std::getenv` so V1 and the game agree on where a
+// setting comes from.
+//
+// The number is not cosmetic. The shared update code derives its per-frame generation
+// budgets from the worker count (it only holds early meshing back at twelve or more),
+// so a smaller pool runs a different POLICY and not a lighter copy of the same one --
+// which is what made the first comparison of V1 against the game unfair to V1 while it
+// was being reported as a difference between drivers.
+// Named for the default rather than `worker_count`: `StreamedWorld::Impl` can see the
+// enclosing class's member functions, and a free function with the same name would be
+// shadowed by the accessor that reports the pool's live count.
+std::size_t default_worker_count() {
+    const unsigned int hardware = std::thread::hardware_concurrency();
+    std::size_t count = hardware > 1 ? static_cast<std::size_t>(hardware - 1) : 1;
+    std::string requested;
+    if (farlands::active_platform().environment("FARLANDS_WORKER_COUNT", requested)) {
+        char* end = nullptr;
+        const long value = std::strtol(requested.c_str(), &end, 10);
+        if (end != requested.c_str() && *end == '\0' && value > 0) {
+            count = static_cast<std::size_t>(value);
+        }
+    }
+    return count;
+}
+
 } // namespace
 
 struct StreamedWorld::Impl {
@@ -55,10 +87,11 @@ struct StreamedWorld::Impl {
     // manager that hold pointers into it and may still be finishing work when they
     // go. A pool torn down before its users is a join on threads touching freed
     // memory.
-    // A V1 window does not need the game's fifteen workers to keep a small ring
-    // fed, and a smaller pool makes a hitch easier to attribute to the frame rather
-    // than to a burst of queued work.
-    ThreadPool pool{4};
+    //
+    // Sized like the game's own pool and not smaller: see `default_worker_count()`
+    // above. A four-thread V1 was a different budget policy under the same code, which
+    // is a measurement of the policy rather than of the driver.
+    ThreadPool pool{default_worker_count()};
     PerformanceTimer perf_timer;
     // Then in destruction order: the updater goes first because it calls into all
     // three, the propagator and the mesh manager go before the world whose map they
@@ -173,7 +206,43 @@ void StreamedWorld::tick(const Camera& camera, double delta) {
         s.settled = true;
         s.fill_ms = s.elapsed_ms;
         s.fill_chunks = static_cast<int32_t>(s.world.get_chunk_map().size());
+        // Nothing but the fill has run at this point, so the timer's cumulative
+        // averages ARE the fill's: generation, meshing, the light pass and the upload.
+        print_timings("after the fill");
     }
+}
+
+int32_t StreamedWorld::worker_count() const {
+    return impl_ ? static_cast<int32_t>(impl_->pool.get_worker_count()) : 0;
+}
+
+void StreamedWorld::print_timings(const char* label) {
+    if (!impl_) return;
+    // The performance timer is cumulative and V1 never resets it, so the block printed
+    // when the fill settles describes the fill alone and the one printed at the end is a
+    // superset of it: the same fill plus every measured frame. Both are printed because
+    // the two questions are different ones -- a fill rate asks where the generation and
+    // meshing went, a frame time asks what the frame still pays -- and because the timer
+    // already formats the labelled avg/min/max a reader needs, so nothing here invents a
+    // second format for the same numbers.
+    std::printf("[v1] timings %s\n", label);
+    const std::string report = impl_->perf_timer.get_report();
+    size_t at = 0;
+    bool title_line = true;
+    while (at < report.size()) {
+        const size_t end = report.find('\n', at);
+        const std::string line =
+            report.substr(at, end == std::string::npos ? std::string::npos : end - at);
+        // The report's first line is its own title; the label above says which half of
+        // the run these numbers belong to, so it would only repeat itself.
+        if (!title_line && !line.empty()) {
+            std::printf("  %s\n", line.c_str());
+        }
+        title_line = false;
+        if (end == std::string::npos) break;
+        at = end + 1;
+    }
+    std::fflush(stdout);
 }
 
 StreamTotals StreamedWorld::totals() {
@@ -205,6 +274,9 @@ void StreamedWorld::print_summary() {
     }
     std::printf("[v1] region: %d chunks held at once, uploads on the frame thread\n", resident);
     std::fflush(stdout);
+    // The whole run's numbers, fill included: the fill's own block was printed when it
+    // settled, and this one is its superset.
+    print_timings("for the run");
 }
 
 } // namespace detail

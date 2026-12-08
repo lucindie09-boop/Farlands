@@ -360,8 +360,8 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 have_world = false;
                 code = 5;
             } else {
-                std::printf("[v1] stream: render distance %d chunks, 4 worker threads\n",
-                            stream_rd);
+                std::printf("[v1] stream: render distance %d chunks, %d worker threads\n",
+                            stream_rd, streamed->worker_count());
                 std::fflush(stdout);
             }
         } else {

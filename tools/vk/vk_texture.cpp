@@ -1,15 +1,16 @@
 // V1's texture array. Agent C's file; see vk_pipeline.hpp for the contract.
 //
-// The pixels are the engine-free magenta/black checker from
-// `render/texture_array_pixels.hpp` repeated over every layer, not an atlas read
-// from disk: the first window must not need the asset pipeline, and a chunk's
-// texture index is a byte, so a layer per possible index means no index can fall
-// off the array. The block atlas the game builds replaces this wholesale later.
+// One layer per value a chunk vertex's texture byte can hold, filled with the
+// real block art where the block registry names a picture and with the engine's
+// magenta/black checker where it does not, so no index can fall off the array and
+// a wrong one is loud. Which layer is which picture, and the PNG decode behind
+// it, are `vk_texture_sources.hpp`'s job: this file moves bytes to the device and
+// nothing else.
 
 #include "tools/vk/vk_pipeline.hpp"
 
-#include "render/texture_array_pixels.hpp"
 #include "tools/vk/vk_context.hpp"
+#include "tools/vk/vk_texture_sources.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -159,17 +160,34 @@ bool TextureArray::create(Context& context) {
         static_cast<VkDeviceSize>(kLayerSize) * kLayerSize * 4u;
     const VkDeviceSize image_bytes = layer_bytes * kLayerCount;
 
-    // The pixels: the engine's own checker, repeated over every layer.
-    std::vector<uint8_t> checker;
-    if (!VoxelEngine::render::checker_rgba8(static_cast<int>(kLayerSize),
-                                            static_cast<int>(kLayerSize), checker)) {
-        std::fprintf(stderr, "texture array: the checker texture could not be built\n");
+    // The pixels: the block art at the layer the mesher's index names, the checker
+    // everywhere else. A texture the user moved keeps its checker layer, so the
+    // window still comes up and the gap is visible rather than suspected.
+    BlockTextures block_textures;
+    if (!load_block_textures(kLayerSize, kLayerCount, block_textures)) {
+        std::fprintf(stderr, "texture array: no layer pixels could be built\n");
+        return false;
+    }
+    if (block_textures.layers.size() != kLayerCount) {
+        std::fprintf(stderr, "texture array: %zu layers for %u expected\n",
+                     block_textures.layers.size(), kLayerCount);
         return false;
     }
     std::vector<uint8_t> pixels(image_bytes);
     for (uint32_t layer = 0; layer < kLayerCount; ++layer) {
-        std::memcpy(pixels.data() + layer * layer_bytes, checker.data(), checker.size());
+        const std::vector<uint8_t>& source = block_textures.layers[layer];
+        if (source.size() != layer_bytes) {
+            std::fprintf(stderr, "texture array: layer %u is %zu bytes, not %llu\n", layer,
+                         source.size(), static_cast<unsigned long long>(layer_bytes));
+            return false;
+        }
+        std::memcpy(pixels.data() + layer * layer_bytes, source.data(), layer_bytes);
     }
+    std::printf("[v1] textures: %u layers at %u px, %u from assets/textures/blocks, %u keep the "
+                "checker; %u blocks named, %u faces left on layer 0\n",
+                kLayerCount, block_textures.layer_size, block_textures.real_layers,
+                kLayerCount - block_textures.real_layers, block_textures.named_blocks,
+                block_textures.unnamed_faces);
 
     VkImageCreateInfo image_info{};
     image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;

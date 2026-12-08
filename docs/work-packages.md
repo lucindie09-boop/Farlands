@@ -211,8 +211,8 @@ separate: `sources` globs `src/*/*.cpp` and nothing under `tools/` is in it.
 |---|---|---|
 | A | `vk_context.cpp`, `vk_context_swapchain.cpp`, `vk_context_frame.cpp` | instance, surface, device, swapchain (FIFO by default, mailbox or immediate behind `--novsync`, sRGB preferred, depth `D32_SFLOAT` with a `D32_SFLOAT_S8_UINT` fallback), one frame in flight with timestamp-query GPU timing; the render pass begins in `begin_frame` and a rebuild happens before the acquire |
 | B | `vk_render_device.cpp`, `vk_render_device_upload.cpp`, `vk_render_device_draw.cpp` | the fifteen `render::RenderDevice` pure virtuals plus `register_material`; chunk-layout surfaces only, any other stream layout refused and counted; one-shot staging upload per surface |
-| C | `vk_pipeline.cpp`, `vk_texture.cpp`, `shaders/chunk.{vert,frag}` | vertex input generated from `kChunkStream*` (four bindings at 12/4/4/4), a 256-layer checker array, and the material channel mapping taken from `mesh_streams.hpp` and `voxel_shader.gdshader` |
-| D | `main.cpp`, `vk_scene.cpp`, `scene_chunks.cpp` | GLFW window (`GLFW_NO_API`), fly camera with a hand-written column-major perspective (Y flipped for Vulkan's clip space), a 4-column region spanning y 256..383 generated first, then meshed with the worker's 26 neighbours and uploaded once, with `--chunks`, `--frames`, `--novsync`, `--novalidation` and `--draw-tiny` as the harness |
+| C | `vk_pipeline.cpp`, `vk_texture.cpp`, `vk_texture_sources.cpp`, `vk_texture_wic.cpp`, `shaders/chunk.{vert,frag}` | vertex input generated from `kChunkStream*` (four bindings at 12/4/4/4), a 256-layer array of the game's own block textures (one layer per index byte, decoded by WIC), and the material channel mapping from `mesh_streams.hpp` and `voxel_shader.gdshader` |
+| D | `main.cpp`, `vk_scene.cpp`, `scene_chunks.cpp` | GLFW window (`GLFW_NO_API`), fly camera with a hand-written column-major perspective (Y flipped for Vulkan's clip space), a 4-column region spanning y 512..639 generated first, then lit, meshed with the worker's 26 neighbours and uploaded once, with `--chunks`, `--frames`, `--novsync`, `--novalidation` and `--draw-tiny` as the harness |
 
 Measured at 1280x720 on the RTX 5060 Ti, with `--novsync --novalidation` unless a row says otherwise: no
 vsync, so the frame time is not the display's period, and no validation layer, which inflates wall time and
@@ -220,21 +220,27 @@ not GPU time. The wall time is the loop's clock; the GPU time is the frame's own
 `--chunks N` sets the region, `--frames N` stops after N frames, and `scons v1release` builds the same
 program at `/O2`.
 
-**The region crosses the surface, the mesher sees neighbours, and greedy meshing is on.** 16 columns is
-1024 chunks spanning world y 256..383: 436 with geometry, 588 empty air, each meshed with the same 26
-neighbours the mesh worker passes. Greedy is the game's setting everywhere except within 16 blocks of the
-player (`mesh_manager_rebuild.cpp`); V1 has no player and edits nothing, so it uses the merged form
-throughout. Two earlier runs are the controls that showed what was wrong with the first numbers: a region
-entirely underground (y 160..319, surface at 319) with no neighbours reported exactly 10,240 triangles on
-every chunk -- all six borders' worth of faces -- and that same region with neighbours but greedy off gave
-2,048 to 6,144.
+**The region crosses the surface, lit and textured, and the mesher sees neighbours.** 16 columns is 1024
+chunks spanning world y 512..639: 182 with geometry, 842 with none -- and the 842 are not a bug, because a
+chunk buried behind its neighbours emits no faces at all once the 26 neighbours are passed. Greedy is the
+game's setting everywhere except within 16 blocks of the player (`mesh_manager_rebuild.cpp`); V1 has no
+player and edits nothing, so it uses the merged form throughout.
+
+**Two earlier spans were wrong, and both looked right in the run log.** The first was entirely underground
+(y 160..319) with no neighbours, and reported exactly 10,240 triangles on every chunk -- all six borders'
+worth of faces. The second (y 256..383) passed neighbours and turned greedy on, and reported `highest solid
+y 383`, which is not the terrain's height: it is the region's own ceiling, so the ground was cut off inside
+the mesh and its top faces were faces the game does not have. The seeded terrain under this window peaks at
+y 612, five layers above that ceiling. **The 540,672-triangle / 0.16 ms row this section carried before this
+batch was measured on that clipped mesh and should not be quoted**: the table below is the first one taken
+with the whole surface inside the region, the check being `highest solid y` strictly inside the span.
 
 | Region, release | Chunks | Draws | Vertices | Triangles | GPU avg | Wall avg |
 |---|---|---|---|---|---|---|
-| 16 columns, full geometry | 1024 (436 drawn) | 436 | 1,081,344 | 540,672 | 0.16 ms | 0.44 ms |
-| 16 columns, `--draw-tiny` | 1024 (436 drawn) | 436 | 1,308 | 436 | 0.02 ms | 0.47 ms |
-| 4 columns, full geometry | 64 (52 drawn) | 52 | 73,728 | 36,864 | 0.02 ms | 0.30 ms |
-| 4 columns, `--draw-tiny` | 64 (52 drawn) | 52 | 156 | 52 | 0.02 ms | 0.29 ms |
+| 16 columns, full geometry | 1024 (182 drawn) | 182 | 733,924 | 366,962 | 0.21 ms | 0.71 ms |
+| 16 columns, `--draw-tiny` | 1024 (182 drawn) | 182 | 546 | 182 | 0.02 ms | 0.51 ms |
+| 4 columns, full geometry | 64 (15 drawn) | 15 | 64,028 | 32,014 | 0.03 ms | 0.47 ms |
+| 4 columns, `--draw-tiny` | 64 (15 drawn) | 15 | 45 | 15 | 0.01 ms | 0.51 ms |
 
 `--draw-tiny` records three indices per surface instead of the surface's own indices: the same number of
 `vkCmdDrawIndexed` calls with almost no geometry behind them, which is the experiment that separates a
@@ -246,33 +252,39 @@ What these numbers do and do not say:
   it measured the refresh rate and not the render cost, and it should not be quoted as a frame cost. It
   remains in the harness as the FIFO control, and as the reason `--novsync` exists.
 - **The frame is geometry bound, not draw-call bound** -- the opposite of what this section first claimed.
-  Holding the 436 draws fixed and removing the geometry takes the GPU from 0.16 ms to 0.02 ms, so a draw
-  call costs a few hundredths of a microsecond and the 541k triangles cost the rest, at roughly 3-5 Gtri/s.
-  The magnitude was the error: a 1024-chunk region of real terrain is half a million triangles, not thirteen
-  million, and **drawing terrain is not what a second renderer would struggle with** -- about 0.16 ms of GPU
-  time for 16 columns with no culling at all.
-- **Triangles per chunk are not uniform.** min 64, average 1,240, max 2,176 across the 436 chunks that
-  produced geometry with greedy on (greedy off: 2,048 / 2,405 / 6,144). 1,081,344 vertices for 1,622,016
-  indices is two indices per vertex (four vertices per six), matching the headless pipeline test -- the first
-  version of this section read the index counter as a vertex counter and concluded from it that the mesher
-  shared no vertices.
-- **The build is a mesher cost, not an upload cost.** 1024 chunks score in 2.8 s:
+  Holding the 182 draws fixed and removing the geometry takes the GPU from 0.21 ms to 0.02 ms, so a draw
+  call costs a few hundredths of a microsecond and the 367k triangles cost the rest. The magnitude was the
+  error: a 1024-chunk region of real terrain is a few hundred thousand triangles, not thirteen million, and
+  **drawing terrain is not what a second renderer would struggle with** -- about 0.2 ms of GPU time for 16
+  columns with no culling at all. The debug and release builds of this same region read 0.14 and 0.21 ms, so
+  the last digit is run-to-run noise; do not quote it.
+- **Triangles per chunk are not uniform.** min 2, average 2,016, max 5,116 across the 182 chunks that
+  produced geometry with greedy on (an earlier span with greedy off: 2,048 / 2,405 / 6,144; the minimum 2 is
+  a chunk whose entire surface merged into one quad). 733,924 vertices for 1,100,886 indices is two indices
+  per vertex (four vertices per six), matching the headless pipeline test -- the first version of this
+  section read the index counter as a vertex counter and concluded from it that the mesher shared no
+  vertices.
+- **The build is a mesher cost, not an upload cost.** 1024 chunks score in 1.3 s:
 
   | Region | generate | light | mesh | upload | Per chunk (mesh / upload) |
   |---|---|---|---|---|---|
-  | 1024 chunks, 436 uploaded | 157 ms | 0 ms | 2.2 s | 452 ms | 2.1 ms / 1.0 ms |
-  | 64 chunks, 52 uploaded | 7 ms | 0 ms | 145 ms | 49 ms | 2.2 ms / 0.9 ms |
+  | 1024 chunks, 182 uploaded | 339 ms | 344 ms | 372 ms | 205 ms | 0.36 ms / 1.1 ms |
+  | 64 chunks, 15 uploaded | 21 ms | 22 ms | 23 ms | 17 ms | 0.36 ms / 1.1 ms |
 
-  Mesh is quoted per generated chunk (2.1 ms); per chunk that actually had geometry it is about 5.0 ms. Do
-  not quote that as the game's mesher cost. Greedy halved the output and did not make meshing cheaper (4.8 ms
-  per solid chunk with greedy off, 5.0 ms with it on), which says the work is the block scan and the merging
-  rather than the faces written -- and the game mixes the two modes, with near-player chunks unmerged. Upload
-  stays at 1.0 ms per surface. The light column rounds to zero: `propagate_sky_light` on a freshly generated
-  chunk has nothing to spread, so the pass is skipped or already inside generation, and V1 cannot time it.
-- **Debug and release agree, and that is unresolved.** Mesh time is 2.09 s in the debug build and 2.10 s in
-  the release one, and the frame is 0.21 ms in both. Either the debug build is already optimised, or meshing
-  is memory bound and `/O2` does not move it; this tree cannot tell which from behaviour alone. It does not
-  change the memo, because both readings give the mesher the same cost.
+  Mesh is quoted per generated chunk (0.36 ms); per chunk that actually had geometry it is 2.0 ms. That is
+  lower than the 5.0 ms the clipped span measured, and the reason is the span, not the code: this region is
+  almost all air with a thin slab of surface through it, so quote the mesher only with the region beside it.
+  Upload is 1.1 ms per surface. The game also mixes the greedy modes, with near-player chunks unmerged, so
+  none of these three numbers is the game's.
+- **Light is real, and the pass is the game's.** `propagate_sky_light` is a vertical column pass with no
+  lateral spread; V1 runs it top-down over the held region and hands each chunk the region's own chunk above
+  (`chunk_world_generate.cpp` passes the same thing from the chunk map), so the boundary is the real one
+  except at the region's top layer. The mesher takes a face's light from the cell the face points *into*, not
+  from the block itself. Over 733,924 vertices,   `max(block, sky)` is min 1, average 245, max 255, with no zero-light vertex: the black patches in the captured frame are interior surfaces under overhangs,
+  which is what a column pass leaves and what the game leaves too, since nothing but an edit path recomputes
+  sky light laterally. The pass costs 277 ms of the 344 in the light stage for 1024 chunks, and that is the
+  thorough end: the world calls it with `nullptr` when the chunk above is not generated yet and takes the
+  all-air early-out instead.
 - **Two things V1 still cannot price.** Chunks outside the region are `nullptr` neighbours, so the region's
   outer wall emits faces the game would not draw, which keeps these totals an upper bound on the geometry.
   And there is no far field: no LOD, no distance culling, no streaming, which is where the game spends its
@@ -283,11 +295,22 @@ What these numbers do and do not say:
 - These are V1's costs (no culling, no water, no lighting shader, no streaming), so they price a second
   renderer's frame and build, **not** the game's F3 line. V1 is not a Godot comparison.
 
+- **Textures come from the game's own files, by the game's own indexing.** The layer order is
+  `render::unique_texture_names` -- a sorted set -- walked exactly as `TextureArrayGenerator` walks it, so
+  index `i` in V1 is layer `i` in the game's array. 19 of the 256 layers are decoded from
+  `assets/textures/blocks` (237 keep the checker as the missing-texture signal), 42 blocks got their six face
+  names, and 12 faces still resolve to layer 0 because their texture is absent -- `wood_top` among them, the
+  one the game already warns about since the assets were moved. V1's block table is the seeded default, which
+  carries no texture names, so the names are read from `data/block_definitions.json` without changing the
+  block set: `initialize_default_blocks` is idempotent and V1 still builds the same 22 blocks it measured.
+
 Verified by a captured frame (`PrintWindow` on the window, since a background process cannot raise itself):
-the sky is exactly the clear colour after the sRGB swapchain format, the ground is the magenta/black
-checker at the expected 50/50, the horizon is continuous, and the black wedges in it are dim checker (light
-bytes near zero), not missing geometry. So the winding is right -- `VK_FRONT_FACE_CLOCKWISE` stays -- and the
-four-stream decode, the UV stream and the material-layer byte all work.
+the terrain shows grass on top and dirt on the sides at the atlas' own resolution, the tops are bright and
+the side faces carry the directional shade, the sky is exactly the clear colour, and the horizon is
+continuous. So the winding is right -- `VK_FRONT_FACE_CLOCKWISE` stays -- and the four-stream decode, the UV
+stream, the material-layer byte and the light bytes all reach the shader. The black patches in the surface
+are interior faces with almost no sky light, not missing geometry: they are at the mouths of the openings
+in the terrain, where a column pass cannot reach.
 
 Not verified: **texture content and lighting.** All 256 layers are the same checker and the light bytes are
 the driver's stub, so the picture is a checker surface with unlit patches rather than blocks. Culling and

@@ -1,0 +1,72 @@
+#ifndef FARLANDS_VK_PIPELINE_HPP
+#define FARLANDS_VK_PIPELINE_HPP
+
+// -----------------------------------------------------------------------------
+// V1's chunk pipeline and its texture array. Agent C's file.
+//
+// The pipeline is built for the engine's own chunk surface layout, not for a
+// shape invented here: four streams at 24 bytes a vertex, `render::kChunkStream*`
+// in render/render_device.hpp is the authority, and the shader decodes
+//   position float32x3, light unorm8x4, material unorm8x4 (texture, ao, normal,
+//   emissive), uv half2.
+// A mismatch between that and the vertex input state is the first thing that
+// renders wrong, so the two live next to each other on purpose.
+// -----------------------------------------------------------------------------
+
+#include "render/render_device.hpp"
+
+#include <vulkan/vulkan.h>
+
+namespace vk1 {
+
+// The chunk stream constants this pipeline is built from live in the engine's own
+// seam; the alias keeps `render::kChunkStream*` readable here.
+namespace render = VoxelEngine::render;
+
+class Context;
+
+// The graphics pipeline, its layout, and the shader modules it owns.
+class ChunkPipeline {
+public:
+    // `shader_dir` is where `chunk.vert.spv` and `chunk.frag.spv` are read from
+    // (SConstruct compiles them with the SDK's glslc; the scene driver passes the
+    // directory in). `texture_layout` is the array's set layout, which this
+    // pipeline's layout uses as set 0.
+    bool create(Context& context, VkDescriptorSetLayout texture_layout, const char* shader_dir);
+    void destroy();
+
+    void bind(VkCommandBuffer cmd) const;
+    VkPipeline pipeline() const { return pipeline_; }
+    VkPipelineLayout layout() const { return layout_; }
+
+private:
+    Context* context_ = nullptr;
+    VkPipelineLayout layout_ = VK_NULL_HANDLE;
+    VkPipeline pipeline_ = VK_NULL_HANDLE;
+};
+
+// The texture array the shader samples: the engine-free checker texture from
+// `render/texture_array_pixels.hpp`, uploaded once. No PNG decoder is involved,
+// which is the point -- the first window must not need the asset pipeline.
+class TextureArray {
+public:
+    bool create(Context& context);
+    void destroy();
+
+    VkDescriptorSetLayout descriptor_set_layout() const { return set_layout_; }
+    VkDescriptorSet descriptor_set() const { return set_; }
+
+private:
+    Context* context_ = nullptr;
+    VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
+    VkDescriptorPool pool_ = VK_NULL_HANDLE;
+    VkDescriptorSet set_ = VK_NULL_HANDLE;
+    VkSampler sampler_ = VK_NULL_HANDLE;
+    VkImage image_ = VK_NULL_HANDLE;
+    VkDeviceMemory memory_ = VK_NULL_HANDLE;
+    VkImageView view_ = VK_NULL_HANDLE;
+};
+
+} // namespace vk1
+
+#endif // FARLANDS_VK_PIPELINE_HPP

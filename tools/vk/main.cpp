@@ -1,0 +1,43 @@
+// V1's entry point: the platform half, and nothing else. GLFW is initialised and
+// terminated here because a window is the one object in this program that is not
+// Vulkan's to own; the driver in vk_scene.cpp borrows it.
+//
+// GLFW_NO_API is what makes this a Vulkan window: no OpenGL context is created,
+// so the surface is the only thing linking the window to the renderer.
+
+#include "tools/vk/vk_scene.hpp"
+
+#include <GLFW/glfw3.h>
+
+#include <cstdio>
+
+namespace {
+
+void report_glfw_error(int code, const char* description) {
+    std::fprintf(stderr, "vulkan_v1: GLFW error %d: %s\n", code, description);
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    glfwSetErrorCallback(report_glfw_error);
+    if (glfwInit() != GLFW_TRUE) {
+        std::fprintf(stderr, "vulkan_v1: glfwInit failed (no display?)\n");
+        return 1;
+    }
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+    glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+    GLFWwindow* window =
+        glfwCreateWindow(1280, 720, "Farlands V1 -- Vulkan, no Godot", nullptr, nullptr);
+    if (window == nullptr) {
+        std::fprintf(stderr, "vulkan_v1: glfwCreateWindow failed (no Vulkan-capable display?)\n");
+        glfwTerminate();
+        return 1;
+    }
+
+    const int code = vk1::run(window, argc, argv);
+
+    glfwDestroyWindow(window);
+    glfwTerminate();
+    return code;
+}

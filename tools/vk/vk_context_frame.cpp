@@ -1,0 +1,154 @@
+#include "tools/vk/vk_context.hpp"
+
+#include <chrono>
+#include <cstdio>
+
+// -----------------------------------------------------------------------------
+// V1's context, part three: one frame, recorded, submitted and presented.
+//
+// One frame in flight, so the whole of the synchronisation is: wait the fence,
+// acquire (image_available), record, submit (wait image_available, signal
+// render_finished), present (wait render_finished). Anything cleverer would be a
+// second frame's worth of state for a driver that draws a fixed neighbourhood.
+// -----------------------------------------------------------------------------
+
+namespace vk1 {
+
+namespace {
+
+// A dark sky. A missing chunk then reads as a bug rather than as the background,
+// which is the whole of V1's debugging story.
+VkClearValue clear_color() {
+    VkClearValue value{};
+    value.color.float32[0] = 0.05f;
+    value.color.float32[1] = 0.07f;
+    value.color.float32[2] = 0.10f;
+    value.color.float32[3] = 1.0f;
+    return value;
+}
+
+} // namespace
+
+bool Context::begin_frame(FrameTarget& out) {
+    if (device_ == VK_NULL_HANDLE || swapchain_ == VK_NULL_HANDLE) {
+        return false;
+    }
+    if (vkWaitForFences(device_, 1, &in_flight_, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
+        log_failure("vkWaitForFences");
+        return false;
+    }
+    // Before the acquire, never after: a signalled image_available_ that nothing
+    // waits on would have to be reused, and a rebuild must not abandon one.
+    if (rebuild_wanted_) {
+        recreate_swapchain();
+        return false;
+    }
+
+    uint32_t image_index = 0;
+    const VkResult acquired = vkAcquireNextImageKHR(device_, swapchain_, UINT64_MAX,
+                                                   image_available_, VK_NULL_HANDLE, &image_index);
+    if (acquired == VK_ERROR_OUT_OF_DATE_KHR) {
+        rebuild_wanted_ = true;  // the semaphore was not signalled: nothing waits on it
+        return false;
+    }
+    if (acquired != VK_SUCCESS && acquired != VK_SUBOPTIMAL_KHR) {
+        log_failure("vkAcquireNextImageKHR");
+        return false;
+    }
+    if (acquired == VK_SUBOPTIMAL_KHR) {
+        rebuild_wanted_ = true;  // present this one, rebuild before the next
+    }
+
+    if (vkResetFences(device_, 1, &in_flight_) != VK_SUCCESS) {
+        log_failure("vkResetFences");
+        return false;
+    }
+    if (vkResetCommandBuffer(command_buffer_, 0) != VK_SUCCESS) {
+        log_failure("vkResetCommandBuffer");
+        return false;
+    }
+
+    VkCommandBufferBeginInfo begin{};
+    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    if (vkBeginCommandBuffer(command_buffer_, &begin) != VK_SUCCESS) {
+        log_failure("vkBeginCommandBuffer");
+        return false;
+    }
+
+    VkClearValue clears[2] = {clear_color(), VkClearValue{}};
+    clears[1].depthStencil = {1.0f, 0};  // far plane, so nothing is occluded by nothing
+
+    current_image_ = image_index;
+    VkRenderPassBeginInfo pass{};
+    pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    pass.renderPass = render_pass_;
+    pass.framebuffer = framebuffers_[current_image_];
+    pass.renderArea.extent = extent_;
+    pass.clearValueCount = 2;
+    pass.pClearValues = clears;
+    vkCmdBeginRenderPass(command_buffer_, &pass, VK_SUBPASS_CONTENTS_INLINE);
+
+    VkViewport viewport{};
+    viewport.width = static_cast<float>(extent_.width);
+    viewport.height = static_cast<float>(extent_.height);
+    viewport.maxDepth = 1.0f;
+    vkCmdSetViewport(command_buffer_, 0, 1, &viewport);
+    VkRect2D scissor{};
+    scissor.extent = extent_;
+    vkCmdSetScissor(command_buffer_, 0, 1, &scissor);
+
+    out.cmd = command_buffer_;
+    out.image_index = current_image_;
+    out.extent = extent_;
+    out.delta_ms = last_frame_ms_;
+    return true;
+}
+
+bool Context::end_frame() {
+    if (device_ == VK_NULL_HANDLE || command_buffer_ == VK_NULL_HANDLE) {
+        return false;
+    }
+    vkCmdEndRenderPass(command_buffer_);
+    if (vkEndCommandBuffer(command_buffer_) != VK_SUCCESS) {
+        log_failure("vkEndCommandBuffer");
+        return false;
+    }
+
+    VkSubmitInfo submit{};
+    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    submit.waitSemaphoreCount = 1;
+    submit.pWaitSemaphores = &image_available_;
+    submit.pWaitDstStageMask = &wait_stage;
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &command_buffer_;
+    submit.signalSemaphoreCount = 1;
+    submit.pSignalSemaphores = &render_finished_;
+    if (vkQueueSubmit(queue_, 1, &submit, in_flight_) != VK_SUCCESS) {
+        log_failure("vkQueueSubmit");
+        return false;
+    }
+
+    VkPresentInfoKHR present{};
+    present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+    present.waitSemaphoreCount = 1;
+    present.pWaitSemaphores = &render_finished_;
+    present.swapchainCount = 1;
+    present.pSwapchains = &swapchain_;
+    present.pImageIndices = &current_image_;
+    const VkResult presented = vkQueuePresentKHR(present_queue_, &present);
+    if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR) {
+        rebuild_wanted_ = true;  // the next begin_frame rebuilds before it acquires
+    } else if (presented != VK_SUCCESS) {
+        log_failure("vkQueuePresentKHR");
+        return false;
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    last_frame_ms_ = std::chrono::duration<double, std::milli>(now - last_frame_time_).count();
+    last_frame_time_ = now;
+    return true;
+}
+
+} // namespace vk1

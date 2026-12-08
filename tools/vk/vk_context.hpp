@@ -1,0 +1,125 @@
+#ifndef FARLANDS_VK_CONTEXT_HPP
+#define FARLANDS_VK_CONTEXT_HPP
+
+// -----------------------------------------------------------------------------
+// V1's Vulkan plumbing: instance, surface, device, swapchain, and one frame in
+// flight. This is agent A's file; the rest of tools/vk calls these methods and
+// does not reach behind them.
+//
+// One frame in flight is deliberate: V1 exists to show that the core's chunk
+// data is drawable through a second renderer, not to be a frame-rate demo, and a
+// second frame buys nothing while the scene is one thread doing everything.
+// -----------------------------------------------------------------------------
+
+#include <vulkan/vulkan.h>
+
+#include <chrono>
+#include <cstdint>
+#include <vector>
+
+struct GLFWwindow;
+
+namespace vk1 {
+
+// What one recorded frame needs. Produced by `Context::begin_frame` and consumed
+// by the render device and the scene driver, so this struct is the contract
+// between them.
+struct FrameTarget {
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    uint32_t image_index = 0;
+    VkExtent2D extent{0, 0};
+    // Milliseconds the previous frame took, as the timer readout.
+    double delta_ms = 0.0;
+};
+
+class Context {
+public:
+    // Builds the instance, the surface for `window`, the device, the swapchain,
+    // the depth image, the render pass, the framebuffers, the command pool and
+    // the frame's synchronisation. False means nothing was left half-made:
+    // `destroy()` is still safe to call afterwards.
+    bool create(GLFWwindow* window, uint32_t width, uint32_t height);
+    void destroy();
+    void wait_idle();
+
+    // Waits for the frame's fence, acquires the next image, resets and begins the
+    // command buffer, transitions the image, binds the depth image and viewport.
+    // False means the swapchain is out of date and nothing should be recorded.
+    bool begin_frame(FrameTarget& out);
+    // Ends the command buffer, submits, presents, and updates `last_frame_ms`.
+    bool end_frame();
+
+    // Recreates the swapchain for a new window size. A no-op when the extent is
+    // unchanged, so a driver that calls it every frame is fine.
+    void resize(uint32_t width, uint32_t height);
+
+    VkPhysicalDevice physical_device() const { return physical_device_; }
+    VkDevice device() const { return device_; }
+    VkQueue queue() const { return queue_; }
+    VkRenderPass render_pass() const { return render_pass_; }
+    VkExtent2D extent() const { return extent_; }
+    VkFormat color_format() const { return color_format_; }
+    double last_frame_ms() const { return last_frame_ms_; }
+
+private:
+    // A's own plumbing. The public API above is the part other files depend on.
+    bool create_instance(const char* const* required, uint32_t required_count);
+    bool create_debug_messenger();
+    bool pick_device();
+    bool create_device();
+    bool create_swapchain();
+    bool create_depth_resources();
+    bool create_render_pass();
+    bool create_framebuffers();
+    bool create_frame_objects();
+    void destroy_swapchain_views();
+    bool recreate_swapchain();
+    uint32_t find_memory_type(uint32_t type_bits, VkMemoryPropertyFlags wanted) const;
+    void log_failure(const char* what) const;
+
+    VkInstance instance_ = VK_NULL_HANDLE;
+    VkDebugUtilsMessengerEXT debug_messenger_ = VK_NULL_HANDLE;
+    VkSurfaceKHR surface_ = VK_NULL_HANDLE;
+    VkPhysicalDevice physical_device_ = VK_NULL_HANDLE;
+    VkDevice device_ = VK_NULL_HANDLE;
+    VkQueue queue_ = VK_NULL_HANDLE;
+    VkQueue present_queue_ = VK_NULL_HANDLE;
+    uint32_t graphics_family_ = ~0u;
+    uint32_t present_family_ = ~0u;
+
+    VkSwapchainKHR swapchain_ = VK_NULL_HANDLE;
+    VkFormat color_format_ = VK_FORMAT_UNDEFINED;
+    VkExtent2D extent_{0, 0};
+    std::vector<VkImage> images_;
+    std::vector<VkImageView> image_views_;
+
+    VkFormat depth_format_ = VK_FORMAT_UNDEFINED;
+    VkImage depth_image_ = VK_NULL_HANDLE;
+    VkDeviceMemory depth_memory_ = VK_NULL_HANDLE;
+    VkImageView depth_view_ = VK_NULL_HANDLE;
+
+    VkRenderPass render_pass_ = VK_NULL_HANDLE;
+    std::vector<VkFramebuffer> framebuffers_;
+
+    VkCommandPool command_pool_ = VK_NULL_HANDLE;
+    VkCommandBuffer command_buffer_ = VK_NULL_HANDLE;
+    VkSemaphore image_available_ = VK_NULL_HANDLE;
+    VkSemaphore render_finished_ = VK_NULL_HANDLE;
+    VkFence in_flight_ = VK_NULL_HANDLE;
+    // The image `begin_frame` acquired; `end_frame` presents exactly this one.
+    uint32_t current_image_ = 0;
+
+    // The window size the driver last asked for, and whether the swapchain has to
+    // be rebuilt to match it. Rebuilds happen at `begin_frame`, before anything is
+    // recorded: a rebuild after an acquire would abandon a signalled semaphore.
+    uint32_t pending_width_ = 0;
+    uint32_t pending_height_ = 0;
+    bool rebuild_wanted_ = false;
+
+    std::chrono::steady_clock::time_point last_frame_time_{};
+    double last_frame_ms_ = 0.0;
+};
+
+} // namespace vk1
+
+#endif // FARLANDS_VK_CONTEXT_HPP

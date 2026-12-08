@@ -1,0 +1,73 @@
+#ifndef FARLANDS_VK_SCENE_HPP
+#define FARLANDS_VK_SCENE_HPP
+
+// -----------------------------------------------------------------------------
+// The V1 driver: a window, a fly camera, and chunks uploaded through
+// `vk1::VulkanRenderDevice`. Agent D's file, with main.cpp.
+//
+// No culling and no streaming: V1 draws a fixed neighbourhood whose chunks are
+// generated, lit and meshed by the same code the game uses, once, before the
+// loop. That is enough to answer the only question V1 asks -- can the core's
+// data be drawn with no engine in the link -- and small enough to read.
+//
+// The window is main's: it is created with GLFW_NO_API because a Vulkan surface
+// needs no graphics context, and `run` borrows it and does not destroy it. The
+// frozen declaration this replaces took no window, which left main unable to own
+// the one platform object it should own.
+// -----------------------------------------------------------------------------
+
+#include <cstdint>
+
+struct GLFWwindow;
+
+namespace vk1 {
+
+class ChunkPipeline;
+class Context;
+class TextureArray;
+class VulkanRenderDevice;
+
+namespace detail {
+
+// Where the camera starts and how much was built: the driver prints these, so a
+// run leaves evidence rather than just a window.
+struct SceneBounds {
+    int32_t chunks = 0;
+    int32_t chunks_with_geometry = 0;
+    int32_t surfaces = 0;
+    // The highest solid block found while scanning the region, so the camera can
+    // start above the terrain instead of inside a hill.
+    float surface_y = 0.0f;
+    float centre_x = 0.0f;
+    float centre_z = 0.0f;
+};
+
+// Generates, lights and meshes the fixed region and uploads every chunk through
+// `device`. Defined in scene_chunks.cpp.
+SceneBounds build_chunks(VulkanRenderDevice& device);
+
+// A fly camera, in world units and radians. Yaw turns about +Y with zero looking
+// down -Z; pitch is positive looking up.
+struct Camera {
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    float yaw = 0.0f;
+    float pitch = 0.0f;
+};
+
+// Writes the column-major model-view-projection the render device takes.
+void view_projection(float out[16], const Camera& camera, float aspect);
+
+// WASD moves, Shift speeds up, Space/Ctrl rise and fall, the arrow keys look.
+void update_camera(GLFWwindow* window, Camera& camera, double dt);
+
+} // namespace detail
+
+// Builds the context, the texture array, the pipeline and the device, uploads the
+// region, then runs until the window closes. Returns a process exit code.
+int run(GLFWwindow* window, int argc, char** argv);
+
+} // namespace vk1
+
+#endif // FARLANDS_VK_SCENE_HPP

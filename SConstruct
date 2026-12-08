@@ -478,3 +478,75 @@ if sys.platform != "win32":
                                 ["tools/fuzz_nbt_reader.cpp", "src/schematic/nbt_reader.cpp"])
     Alias("fuzz", [fuzz_palette, fuzz_chunk, fuzz_recovery, fuzz_light, fuzz_mesh,
                    fuzz_inflate, fuzz_nbt])
+
+# ---------------------------------------------------------------------------
+# V1: a standalone Vulkan window that draws the core's own chunk data with no
+# Godot in the link (docs/work-packages.md, Wave 3).
+#
+# It lives under tools/vk/ and is named only here. `sources` above globs
+# src/*/*.cpp into the extension, so a Vulkan backend under src/ would be
+# compiled into the GDExtension and break it -- this Program() is the whole
+# reason that directory exists.
+#
+# Both dependencies are external to the tree, so the target is skipped (with a
+# notice) when either is missing: a missing Vulkan SDK must not break `scons`
+# for everyone else. VULKAN_SDK / GLFW_DIR override the discovery below.
+# ---------------------------------------------------------------------------
+def _find_vulkan_sdk():
+    candidates = []
+    if os.environ.get("VULKAN_SDK"):
+        candidates.append(os.environ["VULKAN_SDK"])
+    root = "C:/VulkanSDK"
+    if os.path.isdir(root):
+        for name in sorted(os.listdir(root), reverse=True):
+            candidates.append(os.path.join(root, name))
+    for cand in candidates:
+        if os.path.exists(os.path.join(cand, "Include", "vulkan", "vulkan.h")) and \
+           os.path.exists(os.path.join(cand, "Lib", "vulkan-1.lib")) and \
+           os.path.exists(os.path.join(cand, "Bin", "glslc.exe")):
+            return cand
+    return None
+
+
+vk_sdk = _find_vulkan_sdk()
+vk_glfw = os.environ.get("GLFW_DIR", "C:/glfw-3.5.1")
+vk_glfw_include = os.path.join(vk_glfw, "include", "GLFW", "glfw3.h")
+
+if vk_sdk is None or not os.path.exists(vk_glfw_include):
+    print("vk: skipping bin/vulkan_v1 -- need the Vulkan SDK (headers, vulkan-1.lib, "
+          "glslc) and GLFW's include/GLFW/glfw3.h; set VULKAN_SDK / GLFW_DIR to point at them")
+else:
+    # GLFW is built from the installed source tree: the precompiled libraries are a
+    # separate download and there is no CMake in this toolchain. Only the Win32
+    # backend and the platform-neutral files are compiled; the X11/Wayland/Cocoa
+    # ones beside them are not this build's business.
+    vk_glfw_sources = [os.path.join(vk_glfw, "src", name) for name in [
+        "context.c", "egl_context.c", "osmesa_context.c", "init.c", "input.c",
+        "monitor.c", "platform.c", "vulkan.c", "window.c",
+        "null_init.c", "null_joystick.c", "null_monitor.c", "null_window.c",
+        "win32_init.c", "win32_joystick.c", "win32_module.c", "win32_monitor.c",
+        "win32_thread.c", "win32_time.c", "win32_window.c", "wgl_context.c",
+    ]]
+    vk_glfw_sources = [s for s in vk_glfw_sources if os.path.exists(s)]
+
+    vk_glslc = os.path.join(vk_sdk, "Bin", "glslc.exe")
+    vk_shader_env = env.Clone()
+    vk_shaders = []
+    for shader in ["chunk.vert", "chunk.frag"]:
+        vk_shaders.append(vk_shader_env.Command(
+            "bin/vk/" + shader + ".spv", "tools/vk/shaders/" + shader,
+            '"{}" -O --target-env=vulkan1.1 -o $TARGET $SOURCE'.format(vk_glslc)))
+
+    vk_env = env.Clone()
+    vk_env.Append(CPPPATH=[Dir(".").abspath, os.path.join(vk_sdk, "Include"),
+                           os.path.join(vk_glfw, "include")])
+    # GLFW compiles as C with the Win32 backend selected; that define is what its
+    # internal headers branch on, and CMake is normally the thing that sets it.
+    vk_env.Append(CPPDEFINES=["_GLFW_WIN32"])
+    vk_env.Append(LIBPATH=[os.path.join(vk_sdk, "Lib")])
+    vk_env.Append(LIBS=["vulkan-1", "user32", "gdi32", "shell32"])
+    vk_prog = vk_env.Program(
+        "bin/vulkan_v1",
+        Glob("tools/vk/*.cpp") + vk_glfw_sources + shared_objects + [chunk_data_object])
+    vk_env.Depends(vk_prog, vk_shaders)
+    Alias("v1", vk_prog)

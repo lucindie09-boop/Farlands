@@ -48,6 +48,12 @@ struct Options {
     // Write the frame the run ends on to this path (`--shot out.bmp`). Null means no
     // capture, which is every run that does not ask: the read-back is a stall.
     const char* shot = nullptr;
+    // `--shot-alt other.bmp`: the SAME frame drawn a second time with culling off, from
+    // the same camera and the same world. Two runs cannot be compared -- the streamed
+    // world differs between them (3,657 surfaces against 5,006 in one such pair, which is
+    // what the first cull diff measured) -- so the A/B a pixel diff can trust has to
+    // happen inside one process.
+    const char* shot_alt = nullptr;
     // A scripted straight-line flight: a still camera never asks the updater for a
     // new ring, so a hitch count taken without it would be a count of nothing.
     bool fly = false;
@@ -79,6 +85,8 @@ Options parse_options(int argc, char** argv) {
             options.cull = false;
         } else if (std::strcmp(arg, "--shot") == 0 && i + 1 < argc) {
             options.shot = argv[++i];
+        } else if (std::strcmp(arg, "--shot-alt") == 0 && i + 1 < argc) {
+            options.shot_alt = argv[++i];
         } else if (arg[0] != '-') {
             options.shader_dir = arg;
         }
@@ -399,6 +407,32 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 capture_last_frame(context, options.shot);
             } else {
                 std::fprintf(stderr, "vulkan_v1: --shot asked for a frame that never presented\n");
+            }
+        }
+        // The same frame again, unculled: `--shot-alt` re-records with the camera and the
+        // world untouched (no `streamed->tick`, so the geometry is the one just drawn) and
+        // only the cull test removed. One frame, no warm-up -- the pipelines are hot.
+        if (options.shot_alt != nullptr) {
+            if (presented_frames > 0 && context.begin_frame(frame)) {
+                device.set_culling_enabled(false);
+                device.begin_frame(frame);
+                float alt_view_projection[16];
+                const float alt_aspect = frame.extent.height > 0
+                                             ? static_cast<float>(frame.extent.width) /
+                                                   static_cast<float>(frame.extent.height)
+                                             : 1.0f;
+                detail::view_projection(alt_view_projection, camera, alt_aspect);
+                device.set_view_projection(alt_view_projection);
+                device.flush();
+                if (context.end_frame()) {
+                    context.wait_idle();
+                    capture_last_frame(context, options.shot_alt);
+                    std::printf("[v1] shot-alt: %s drawn %u surfaces, no cull test\n",
+                                options.shot_alt, device.drawn_surfaces());
+                    std::fflush(stdout);
+                }
+            } else {
+                std::fprintf(stderr, "vulkan_v1: --shot-alt asked for a frame that never presented\n");
             }
         }
         if (streamed) {

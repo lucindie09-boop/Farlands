@@ -729,7 +729,8 @@ pointing when the measurement is taken, and the fill was still finishing in the 
 `--shot out.bmp` reads the last presented swapchain image back after the run and writes it
 (32-bit BMP, from the swapchain's own format, `[v1] shot: <path> <w>x<h> <format>`), so the
 same binary can be asked for a culled and an unculled frame at the same camera and the two
-compared pixel by pixel.
+compared pixel by pixel -- from *one* process, with `--shot-alt`, which is the only way the
+pair shares a world (see below).
 
 **Culling now fails open**: `cull_planes_valid_` is false until `set_view_projection` has run,
 and until then `cullable` is false and every surface draws. Small and safe, and it removes a
@@ -745,9 +746,22 @@ Draw counts on an empty frame prove nothing, and comparing two runs is only mean
 they have the same world: at 1,500 frames one run had 3,657 surfaces and the other 5,006, and
 the 0.87% difference that produced was two different worlds, not two different culls.
 
-**The comparison that means something**, both runs at 3,000 frames and both reporting the
-same 5,006 surfaces: culled 4,323 of 5,006 (86.4%), 683 drawn, and the images differ in
-**884 pixels of 746,496 (0.12%)**, all in a band at the horizon, worst channel delta 107.
-That band is the far-field and horizon edge and it is unexplained; it is also 0.1% of a
-frame whose ground is 300 blocks below the camera. The culling itself is now backed: 86% of
-surfaces skipped, four fifths of a millisecond of GPU per frame saved, 0.12% of pixels moved.
+**One process, one world, two pictures.** `--shot a.bmp --shot-alt b.bmp` writes the frame
+the run ends on, then draws the *same* frame again with `set_culling_enabled(false)` -- no
+`streamed->tick` between them, so the geometry is the one just drawn -- and writes that to
+the second path. `tools/bmp_diff.py` compares the pair. Because nothing but the cull test
+differs, any pixel that moves is geometry culling hid.
+
+Three pairs, all 0 pixels different:
+
+| run | culled draws | draws with the test off | pixels different |
+| --- | --- | --- | --- |
+| `--stream --chunks 32`, 3,000 frames | 683 | 5,006 | **0** |
+| the same with `--far` | 687 | 5,010 | **0** |
+| the same with `--fly`, 182 blocks flown | 780 | 5,120 | **0** |
+
+So culling removes 85-87% of the draw calls and changes nothing on screen. The 0.12% band
+that looked like a cull bug was the world drifting between two runs: 884 pixels in one
+horizon row is about one chunk of terrain that existed in one run and not the other. The
+diff tool is not blind, which is worth knowing before trusting a zero: two different scenes
+compared with it differ in 16.66% of pixels with a worst channel delta of 204.

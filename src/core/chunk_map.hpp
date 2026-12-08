@@ -95,6 +95,13 @@ public:
     ShardLock lock_keys(const uint64_t* keys, size_t count) const;
     template<size_t N>
     ShardLock lock_keys(const uint64_t (&keys)[N]) const;
+    // Centre and its six face neighbours under ONE band. `out` is
+    // { centre, x-, x+, y-, y+, z-, z+ }. The rebuild used to take two: the centre
+    // through get_chunk_render_data, then get_neighbors' own band over the other
+    // six, and the profile showed the second one waiting as long as 25 ms behind an
+    // exclusive light pass. Shards are per COLUMN, so this is five shards and the two
+    // y probes are on the centre's own shard.
+    void lock_neighborhood(int32_t cx, int32_t cy, int32_t cz, ChunkRenderData* out[7]) const;
     ExclusiveShardLock lock_keys_exclusive(const std::vector<uint64_t>& keys) const;
     template<size_t N>
     ExclusiveShardLock lock_keys_exclusive(const uint64_t (&keys)[N]) const;

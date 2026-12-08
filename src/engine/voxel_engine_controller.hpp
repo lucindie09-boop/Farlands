@@ -99,10 +99,10 @@ public:
         return mesh_manager.pending_far_geometry();
     }
     [[nodiscard]] VisibleFarHoles visible_far_holes(const farlands::Vec3& eye) const;
-    [[nodiscard]] VisibleFarHoles visible_far_holes_screen(
-        const godot::Transform3D& camera, const godot::Projection& projection,
-        const godot::Vector2& viewport) const {
-        return mesh_manager.visible_far_holes(camera, projection, viewport);
+    // The camera arrives as the mesh layer's struct: the engine's transform, projection
+    // and viewport are turned into one by the binding (godot_bindings/far_hole_camera.hpp).
+    [[nodiscard]] VisibleFarHoles visible_far_holes(const FarHoleCamera& camera) const {
+        return mesh_manager.visible_far_holes(camera);
     }
     [[nodiscard]] int32_t mesh_rebuild_budget() const { return mesh_manager.last_rebuild_budget(); }
     [[nodiscard]] int64_t mesh_queue_stop_counts_view() const { return mesh_manager.queue_stop_counts_view(); }

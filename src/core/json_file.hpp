@@ -54,6 +54,41 @@ inline bool parse_object(const char* text, size_t length, schematic::JsonValue& 
     return schematic::parse_json(text, length, out) && out.is_object();
 }
 
+// Parses a document with no opinion about the root, because not every one of them
+// is an object: `data/block_definitions.json` is an ARRAY of block entries, which
+// is the reason `parse_object` cannot be its reader and the reason
+// `block_types_load.cpp` reads that file through the engine's JSON today. The
+// caller checks `is_object()` / `is_array()` and says which it wanted.
+//
+// The offset and the reason come back from minimal_json's own error string, so a
+// typo in a hand-edited data file is named by where it is, not by "parse failed".
+inline bool parse_document(const char* text, size_t length, schematic::JsonValue& out,
+                           std::string* error = nullptr) {
+    if (text == nullptr) {
+        return false;
+    }
+    return schematic::parse_json(text, length, out, error);
+}
+
+// The whole job a data reader does: read the bytes, parse them, and hand back the
+// root whatever it is. A missing file and a malformed one are both false; the
+// error string tells them apart, and `error` is left empty for a read failure.
+inline bool read_json_document(const std::string& path, schematic::JsonValue& out,
+                               std::string* error = nullptr) {
+    std::string text;
+    if (!read_text_file(path, text)) {
+        return false;
+    }
+    return parse_document(text.data(), text.size(), out, error);
+}
+
+// The engine-free twin of the game's read: the game hands the same bytes in from
+// `FileAccess`, which is what reaches the files inside an exported .pck.
+inline bool parse_object_text(const std::string& text, schematic::JsonValue& out,
+                              std::string* error = nullptr) {
+    return parse_document(text.data(), text.size(), out, error) && out.is_object();
+}
+
 } // namespace json_detail
 } // namespace VoxelEngine
 

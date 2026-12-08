@@ -12,6 +12,7 @@
 #include "worldgen/vegetation_config.hpp"
 
 #include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/variant/string.hpp>
 
 #include <cmath>
 #include <cstring>
@@ -21,7 +22,11 @@ using namespace godot;
 
 void VoxelEngineController::load_world_configs() {
     TerrainParams params = world_updater.get_terrain_params();
-    params.load_from_json("res://data/terrain_config.json");
+    // Read here and parse in the loader, as biomes and vegetation already do: the
+    // file may live inside the exported .pck.
+    const CharString terrain_json =
+        FileAccess::get_file_as_string("res://data/terrain_config.json").utf8();
+    params.load_from_text(terrain_json.get_data(), std::strlen(terrain_json.get_data()));
     world_updater.set_terrain_params(params);
 
     // Read through FileAccess and parse with the loader's own pure reader: the

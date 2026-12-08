@@ -16,6 +16,7 @@
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/core/object.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
+#include <godot_cpp/variant/string.hpp>
 
 #include <algorithm>
 #include <cmath>

@@ -16,6 +16,7 @@
 #include <godot_cpp/classes/input.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
+#include <godot_cpp/variant/string.hpp>
 
 using namespace godot;
 using namespace VoxelEngine;

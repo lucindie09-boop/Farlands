@@ -160,6 +160,91 @@ TEST_CASE("base types: vec2 carries the two-component maths the cull needs") {
     CHECK(close(growth.y, 2.0f));
 }
 
+TEST_CASE("base types: mat3 is a basis with the same columns and the same rotation") {
+    const farlands::Mat3 identity;
+    const Vec3 v{2.0f, 3.0f, 4.0f};
+    CHECK(identity.xform(v) == v);
+
+    // A 90 degree turn about +Z is the basis from that quaternion, and it must
+    // agree with Quat::rotate to within a float -- they are the same rotation
+    // expressed two ways, and a mismatch would mean the conversion is lying.
+    const Quat quarter = Quat::from_axis_angle(Vec3{0.0f, 0.0f, 1.0f}, 1.5707963f);
+    const farlands::Mat3 m = farlands::Mat3::from_quat(quarter);
+    const Vec3 by_quat = quarter.rotate(Vec3{1.0f, 0.0f, 0.0f});
+    const Vec3 by_matrix = m.xform(Vec3{1.0f, 0.0f, 0.0f});
+    CHECK(close(by_matrix.x, by_quat.x));
+    CHECK(close(by_matrix.y, by_quat.y));
+    CHECK(close(by_matrix.z, by_quat.z));
+
+    // Columns transpose into rows.
+    const farlands::Mat3 t = m.transposed();
+    CHECK(close(t.x.y, m.y.x));
+    CHECK(close(t.y.z, m.z.y));
+    CHECK(close(t.z.x, m.x.z));
+}
+
+TEST_CASE("base types: integer and four-component vectors") {
+    const farlands::Vec3i a{1, 2, 3};
+    const farlands::Vec3i b{1, 2, 3};
+    const farlands::Vec3i c{1, 2, 4};
+    CHECK(a == b);
+    CHECK(a != c);
+
+    const farlands::Vec4 v{1.0f, 2.0f, 3.0f, 4.0f};
+    CHECK(close(v.w, 4.0f));
+    CHECK(close(farlands::Vec4{}.x, 0.0f));
+}
+
+TEST_CASE("base types: aabb merges, grows, tests and transforms") {
+    const farlands::Aabb a{Vec3{0.0f, 0.0f, 0.0f}, Vec3{2.0f, 2.0f, 2.0f}};
+    const farlands::Aabb b{Vec3{1.0f, 1.0f, 1.0f}, Vec3{4.0f, 4.0f, 4.0f}};
+
+    // Merging keeps every corner of both: the union spans 0..5 on each axis.
+    const farlands::Aabb merged = a.merge(b);
+    CHECK(close(merged.position.x, 0.0f));
+    CHECK(close(merged.size.x, 5.0f));
+    CHECK(close(merged.get_end().y, 5.0f));
+
+    // Growing is symmetric and leaves the centre alone.
+    const farlands::Aabb grown = a.grow(1.0f);
+    CHECK(close(grown.position.x, -1.0f));
+    CHECK(close(grown.size.x, 4.0f));
+    CHECK(close(grown.get_center().x, a.get_center().x));
+
+    CHECK(a.intersects(b));
+    CHECK_FALSE(a.intersects(farlands::Aabb{Vec3{3.0f, 3.0f, 3.0f}, Vec3{1.0f, 1.0f, 1.0f}}));
+    CHECK(a.contains(Vec3{1.0f, 1.0f, 1.0f}));
+    CHECK_FALSE(a.contains(Vec3{2.5f, 1.0f, 1.0f}));
+
+    // A rotated box is the box around its corners, so it can only grow.
+    farlands::Transform turn;
+    turn.rotation = Quat::from_axis_angle(Vec3{0.0f, 1.0f, 0.0f}, 0.7853982f);
+    const farlands::Aabb turned = a.xform(turn);
+    CHECK(turned.size.x >= a.size.x - 1e-4f);
+    CHECK(turned.size.z >= a.size.z - 1e-4f);
+    CHECK(turned.contains(Vec3{0.0f, 0.0f, 0.0f}));
+}
+
+TEST_CASE("base types: a plane normalises both halves and knows its side") {
+    // Normal (0,0,2), d=4 is the plane z=2 written longhand.
+    const farlands::Plane p{Vec3{0.0f, 0.0f, 2.0f}, 4.0f};
+    CHECK(close(p.distance_to(Vec3{0.0f, 0.0f, 3.0f}), 2.0f));
+    CHECK(p.is_point_over(Vec3{0.0f, 0.0f, 3.0f}));
+    CHECK_FALSE(p.is_point_over(Vec3{0.0f, 0.0f, 1.0f}));
+
+    // Normalised, the same plane measures world units.
+    const farlands::Plane n = p.normalized();
+    CHECK(close(n.normal.z, 1.0f));
+    CHECK(close(n.d, 2.0f));
+    CHECK(close(n.distance_to(Vec3{0.0f, 0.0f, 3.0f}), 1.0f));
+
+    // The frustum's convention: unary minus flips normal and d together, so a
+    // point in front stays in front.
+    const farlands::Plane flipped = -n;
+    CHECK(close(flipped.distance_to(Vec3{0.0f, 0.0f, 1.0f}), 1.0f));
+    CHECK_FALSE(flipped.is_point_over(Vec3{0.0f, 0.0f, 3.0f}));
+}
+
 TEST_CASE("base types: rgb8 unpacks channels in r,g,b order") {
     const Color c = Color::rgb8(0x336699);
     CHECK(close(c.r, 0.2f));

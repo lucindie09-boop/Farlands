@@ -11,6 +11,7 @@
 #include "world/chunk_world.hpp"
 
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/variant/string.hpp>
 
 #include <cmath>
 #include <string>

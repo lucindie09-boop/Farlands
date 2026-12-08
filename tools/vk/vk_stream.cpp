@@ -82,8 +82,18 @@ struct StreamedWorld::Impl {
 StreamedWorld::StreamedWorld() = default;
 
 StreamedWorld::~StreamedWorld() {
+    // Stop the pool BEFORE the members it fed are destroyed. `ThreadPool` joins in its
+    // own destructor, and that is the LAST member to go, so a run that ends with work
+    // still queued tears the world and the mesh manager down underneath their own
+    // workers -- a 60-frame stream run segfaults in exactly this teardown, while a
+    // 2000-frame one exits cleanly because its queues had drained. `shutdown` is
+    // idempotent, so the pool still joins in its own destructor.
+    if (impl_) {
+        impl_->pool.shutdown();
+    }
     // The installed pointer is process-wide: leaving it aimed at a device that is
     // about to be destroyed would make a later mesh call draw through freed memory.
+    // It is cleared after the join, so no worker can be inside such a call.
     if (impl_ && impl_->device != nullptr && render::installed_device() == impl_->device) {
         render::install_device(nullptr);
     }

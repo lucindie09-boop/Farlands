@@ -67,6 +67,14 @@ public:
     void tick(const Camera& camera, double delta);
 
     [[nodiscard]] StreamTotals totals();
+    // The pool's live thread count. Printed by the run's own `[v1] stream:` line, because
+    // a message that disagrees with the pool it describes is worse than no message: the
+    // shared code's budgets come from this number.
+    [[nodiscard]] int32_t worker_count() const;
+    // The performance timer's own report, printed under `label`. Cumulative and never
+    // reset, so it is called twice: once when the fill settles (the fill's own averages)
+    // and once at the end of the run (that plus every measured frame).
+    void print_timings(const char* label);
     // The one line a run leaves about the fill, in the existing style.
     void print_summary();
 

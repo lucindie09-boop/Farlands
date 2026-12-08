@@ -10,7 +10,7 @@ has the comparison itself, including where V1 is behind.
 
 | | |
 |---|---|
-| Commit | `06e9ee23` (V1 streams through the game's world code) |
+| Commit | `cb65743e` (the flying probe, the release-extension retake, and V1's side of the comparison) |
 | Engine | Godot 4.7.1-stable, `Godot_v4.7.1-stable_win64_console.exe` |
 | Build | `scons target=template_release`: the **release** extension, `bin/libgdextension.windows.template_release.x86_64.dll` (`voxel_engine.gdextension` maps `windows.release.x86_64` at that path) |
 | GPU | NVIDIA GeForce RTX 5060 Ti, Vulkan 1.4.357, Forward+ |
@@ -63,25 +63,75 @@ V1 is the same engine with no Godot in the link: its own Vulkan window driving t
 `ChunkWorld`, lighting and mesh code. Both sides below are `--novsync`, 1152x648, render
 distance 32, a fresh world at seed 12345, and both fly the same 32 blocks per second.
 
-| | Game, release (Godot 4.7.1) | V1, release (`/O2`, no Godot) |
+| | Game, release (Godot 4.7.1) | V1, release (`/O2`, no Godot), 4 workers |
 |---|---|---|
 | Fill at rd 32 | 20,230 chunks in 1.9 s -- **10,563 chunks/s** | 20,723 chunks in 9.9 s -- **2,097 chunks/s** (second run: 20,947 in 10.6 s) |
 | Standing still, rd 32 | 3.1 ms mean, 4-5 ms worst, no frame over 16.7 ms | 2.80 ms mean, 13.1 ms worst, 0 of 2000 frames over 16.7 ms |
 | Flying, 32 blocks/s, rd 32 | **3.71 ms mean**, 28.5 ms worst, 1.0% over 16.7 ms, none over 33.3 ms | **5.01 ms mean**, 60.0 ms worst, 3.4% over 16.7 ms, 0.5% over 33.3 ms (GPU 2.08 ms average) |
 
-Read to one significant figure, and the answer is uncomfortable for the new engine:
-standing still the two are the same number, and under a stream **the game is the faster and
-the steadier of the two** -- about five times V1's fill rate, a mean frame a third shorter,
-and none of V1's 33 ms-plus frames. This page does not say V1 is faster, because it is
-not. It does say where the gap is: V1 runs the game's own generation, lighting and meshing
-code, so the difference is in V1's streaming driver and upload path, not in the code
-either engine shares.
+Read to one significant figure. Standing still the two are the same number. Under a stream,
+at V1's original four threads, **the game was the faster and the steadier of the two** --
+about five times V1's fill rate, a mean frame a third shorter, and none of V1's 33 ms-plus
+frames. That is what the next table tests, and the fill half of it does not survive the
+test. A repeat of that same four-thread configuration came in at 2,168 chunks/s and a
+5.17 ms mean, so the run above is not a lucky one.
 
-Three things to hold against those numbers before quoting them:
+What it cannot yet say is *why*, and the first version of this section said it too early: it
+put the whole gap down to "V1's streaming driver and upload path". The two runs did not
+even agree on their worker count. The shared update code derives its per-frame generation
+budgets from the pool size and only holds early meshing back at twelve workers or more, so
+V1's four threads were running a different policy rather than a smaller copy of the game's.
+The arithmetic also says the pool cannot be the whole story: if four threads scaled
+perfectly to fifteen, 2,097 chunks/s would become about 7,900, and the game is at 10,563.
+So the pool is measured first, and whatever is left after it belongs to V1's own driver.
 
-- The fill rate is not like for like on worker count: the game's `ChunkManager` fills with
-  15 workers, V1's streamed world with 4. The rate is still the number to compare -- it is
-  what a player waits for -- but part of that gap is parallelism, not efficiency.
+V1 now sizes its pool exactly as the game does -- hardware threads minus one, or
+`FARLANDS_WORKER_COUNT` -- so one binary can run both policies and the difference between
+these two rows is the pool and nothing else:
+
+| V1 pool | Fill at rd 32 | Standing still, 2000 frames | Flying, 32 blocks/s |
+|---|---|---|---|
+| 4 workers | 20,723 chunks in 9.6 s -- **2,168 chunks/s** | 3.05 ms mean, 17.7 ms worst, 1 of 2000 frames over 16.7 ms | **5.17 ms mean**, 46.4 ms worst, 3.9% over 16.7 ms, 0.2% over 33.3 ms (19.3 s, 617 blocks) |
+| Full pool, 15 workers on this desktop | 20,723 chunks in 1.66 s -- **12,489 chunks/s** | 3.21 ms mean, 32.5 ms worst, 14 of 2000 over 16.7 ms | **4.00 ms mean**, 77.0 ms worst, 1.4% over 16.7 ms, 0.2% over 33.3 ms (18.4 s, 589 blocks) |
+
+Each row is two runs of the same command, with and without `--fly`:
+
+```text
+FARLANDS_WORKER_COUNT=4 ./bin/vulkan_v1_release.exe --novsync --novalidation --stream --chunks 32 --frames 2000
+FARLANDS_WORKER_COUNT=4 ./bin/vulkan_v1_release.exe --novsync --novalidation --stream --chunks 32 --fly --frames 2000
+./bin/vulkan_v1_release.exe --novsync --novalidation --stream --chunks 32 --frames 2000
+./bin/vulkan_v1_release.exe --novsync --novalidation --stream --chunks 32 --fly --frames 2000
+```
+
+Every run prints its fill line and two `[v1] timings` blocks -- the performance timer's own
+average, minimum and maximum per stage, once when the fill settles and once for the whole
+run -- so a row that still trails the game says which stage it trails in instead of leaving
+it to a guess about which component is at fault.
+
+### What the parity run says
+
+- **The fill gap was the pool.** 2,168 chunks/s to 12,489 is 5.8x on 3.75x the threads, and
+  at parity V1 is level with the game (one significant figure: 13,000 against 11,000). The
+  arithmetic objection above -- perfect scaling from four threads reaching only ~7,900 -- is
+  answered by the budgets rather than by linear scaling: twelve workers is where the shared
+  code stops holding early meshing back, and V1's four were below that line.
+- **Standing still is unchanged.** 3.05 ms at four threads, 3.21 at fifteen, the game at 3.1:
+  one number, and the pool is not what a still frame costs. V1's worst still frame is worse
+  than the game's (17.7 or 32.5 ms against 4-5 ms), on 1 of 2000 frames or 14 of 2000.
+- **The flight mean closes; the flight tail does not.** Mean 5.17 to 4.00 ms against the
+  game's 3.71 -- 4 and 4, to one significant figure -- but V1 still spends 0.2% of frames
+  over 33.3 ms with a 77 ms worst, where the game has none over 33.3 and a 28.5 ms worst.
+  The mean was the pool. The tail is not.
+- **Where the tail is.** The `[v1] timings` blocks name the largest single samples at
+  fifteen workers: `DirtyMeshQueue` 63.0 ms max (0.14 ms average), `ProcessCompletedMeshes`
+  28.0 ms max, `MeshUploadGpu` 26.1 ms max. At four threads `DirtyMeshQueue` maxes at
+  34.8 ms and `ProcessCompletedChunks` averages 1.31 ms a frame against 0.46. So the worst
+  frame is the one that queues the dirty set on the main thread, not the upload path the
+  first version of this section blamed -- and no single timer accounts for the whole 77 ms,
+  which is what to instrument next.
+
+Two things to hold against those numbers before quoting them:
+
 - The flight cameras differ in pitch. Both sit at `y = 300` and travel +X, and both look
   down -Z; V1 looks 20 degrees down and the game's player looks level, so the frusta are
   not identical at the edges.

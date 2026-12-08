@@ -366,6 +366,28 @@ readouts, environment and config), `_environment.cpp`, `_lod_grid.cpp`, `_paste.
 `_report.cpp`. `tools/check_engine_free.py` does not hold `src/engine` yet -- it will when
 those are converted, and the gate is the success condition rather than the build.
 
+### What the controller package needs first, measured
+
+The controller header is 76 lines of engine references, about half of them `godot::String` on
+report getters, and the rest is not a type swap. Two things drag the engine into a header that
+otherwise includes nothing of it:
+
+| blocker | why a type swap does not fix it |
+|---|---|
+| `src/render/environment_controller.hpp` | held by value, and it carries `godot::Ref<godot::ShaderMaterial>`, `godot::Color` and `godot::Vector3` (~38 references). Its shader-lighting call is genuinely engine work, so it needs the `lod::Presenter` treatment: a core class for the values, a thin binding for the material. |
+| `godot_bindings/lod_grid_presenter.hpp` | held by value too. The core seam already exists (`lod::Presenter`); the controller should hold `lod::Presenter*` and let the binding own the object, which is what Wave 4 built it for. |
+
+Three of the controller's own files are engine *classes*, not types -- `voxel_engine_config.cpp`
+reads through `FileAccess`, `voxel_engine_report.cpp` samples `RenderingServer` and
+`bind_render_viewport` keeps a `Viewport*` -- so they belong in `src/godot_bindings/` as the
+adapter, with `core/platform.hpp` (which already reads files) taking the config side. The
+ten `Dictionary` readouts (paste, LOD grid, region spike) need structs in a core header with
+one field per key, converted to `Dictionary` where the binding already builds it.
+
+The order that keeps the tree green, because each step's callers move with it: environment
+controller and its callers, then the presenter seam, then the controller's types and readouts
+with `chunk_manager*` in the same batch, then `src/engine` added to the gate's `DIRS`.
+
 ## Expected movement
 
 Coupled files, counted today rather than forecast: `grep -l godot src/*/*.cpp src/*/*.hpp` matches 395 files,

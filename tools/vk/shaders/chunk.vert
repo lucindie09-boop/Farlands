@@ -1,0 +1,44 @@
+#version 450
+
+// -----------------------------------------------------------------------------
+// V1's chunk vertex shader: the engine's four streams, straight through.
+//
+// The layout is `render/render_device.hpp`'s, not this file's invention:
+//   location 0  float32x3   position
+//   location 1  unorm8x4    light:      r, g, b = block light, a = sky light
+//   location 2  unorm8x4    material:   r = texture layer, g = ao,
+//                                       b = face direction, a = emissive layer
+//   location 3  half2       uv
+// The bytes were written by `mesh_streams.hpp`'s `append_vertex`, and the
+// channels mean exactly what `assets/shaders/voxel_shader.gdshader` reads out of
+// CUSTOM0/CUSTOM1/CUSTOM2 -- the same data through a second renderer is the whole
+// point of V1.
+//
+// `unorm8x4` arrives as a normalized float, not as `uvec4`: the engine declares
+// the stream `kUnorm8x4`, so the pipeline's vertex format is
+// R8G8B8A8_UNORM and Vulkan converts to [0,1] before the shader sees it.
+// Multiplying by 255 in the fragment shader recovers the byte, which is what the
+// engine's shader does too.
+// -----------------------------------------------------------------------------
+
+layout(location = 0) in vec3 in_position;
+layout(location = 1) in vec4 in_light;
+layout(location = 2) in vec4 in_material;
+layout(location = 3) in vec2 in_uv;
+
+// The one push constant, shared with the render device and the scene driver:
+// 64 bytes, vertex stage, column-major.
+layout(push_constant) uniform Push {
+    mat4 model_view_projection;
+} pc;
+
+layout(location = 0) out vec4 v_light;
+layout(location = 1) out vec4 v_material;
+layout(location = 2) out vec2 v_uv;
+
+void main() {
+    v_light = in_light;
+    v_material = in_material;
+    v_uv = in_uv;
+    gl_Position = pc.model_view_projection * vec4(in_position, 1.0);
+}

@@ -1,0 +1,256 @@
+// The Vulkan `render::RenderDevice`: handles, the frame's camera, and the two
+// tables a drawable is looked up in. The upload half is
+// vk_render_device_upload.cpp and the draw half vk_render_device_draw.cpp.
+//
+// The handles are the interface's own (index + generation, index 0 never live), so
+// a stale copy of a destroyed handle is harmless here for the same reason it is in
+// the Godot backend: the generation is compared before the slot is touched.
+//
+// Everything in this file is frame-thread only, like every other implementation of
+// the interface: the tables are plain vectors and a worker would race the
+// push_back that grows them.
+
+#include "tools/vk/vk_render_device.hpp"
+
+#include "tools/vk/vk_pipeline.hpp"
+
+#include <cstdio>
+#include <utility>
+
+namespace vk1 {
+
+VulkanRenderDevice::VulkanRenderDevice(Context& context, const ChunkPipeline& pipeline,
+                                       const TextureArray& textures)
+    : context_(&context), pipeline_(&pipeline), textures_(&textures) {}
+
+VulkanRenderDevice::~VulkanRenderDevice() {
+    // Destroying the device with handles still live is a caller bug, and it is
+    // exactly the leak the shutdown log is supposed to name, so say so rather than
+    // exit quietly. The buffers are still freed below: the context is destroyed
+    // after this object by the driver.
+    uint32_t live_meshes = 0;
+    uint32_t live_drawables = 0;
+    for (MeshSlot& slot : meshes_) {
+        if (slot.live) {
+            ++live_meshes;
+            release_surfaces(slot);
+            slot.live = false;
+        }
+    }
+    for (DrawableSlot& slot : drawables_) {
+        if (slot.live) {
+            ++live_drawables;
+            slot.live = false;
+        }
+    }
+    if (live_meshes != 0 || live_drawables != 0) {
+        std::fprintf(stderr,
+                     "vulkan_v1: device destroyed with %u live meshes and %u live drawables\n",
+                     live_meshes, live_drawables);
+    }
+}
+
+bool VulkanRenderDevice::no_live_handles() const {
+    for (const MeshSlot& slot : meshes_) {
+        if (slot.live) return false;
+    }
+    for (const DrawableSlot& slot : drawables_) {
+        if (slot.live) return false;
+    }
+    return true;
+}
+
+void VulkanRenderDevice::begin_frame(const FrameTarget& target) {
+    frame_ = target;
+    frame_open_ = true;
+    drawn_surfaces_ = 0;
+}
+
+void VulkanRenderDevice::set_view_projection(const float view_projection[16]) {
+    for (int i = 0; i < 16; ++i) {
+        view_projection_[i] = view_projection[i];
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Handles
+// ---------------------------------------------------------------------------
+render::MeshHandle VulkanRenderDevice::create_mesh() {
+    for (size_t i = 0; i < meshes_.size(); ++i) {
+        MeshSlot& slot = meshes_[i];
+        if (!slot.live) {
+            slot.live = true;
+            slot.surfaces.clear();
+            return render::MeshHandle{static_cast<uint32_t>(i + 1), slot.generation};
+        }
+    }
+    MeshSlot slot;
+    slot.live = true;
+    meshes_.push_back(std::move(slot));
+    const MeshSlot& added = meshes_.back();
+    return render::MeshHandle{static_cast<uint32_t>(meshes_.size()), added.generation};
+}
+
+render::DrawableHandle VulkanRenderDevice::create_drawable() {
+    for (size_t i = 0; i < drawables_.size(); ++i) {
+        DrawableSlot& slot = drawables_[i];
+        if (!slot.live) {
+            slot.live = true;
+            slot.visible = true;
+            slot.mesh = render::MeshHandle{};
+            return render::DrawableHandle{static_cast<uint32_t>(i + 1), slot.generation};
+        }
+    }
+    DrawableSlot slot;
+    slot.live = true;
+    drawables_.push_back(std::move(slot));
+    const DrawableSlot& added = drawables_.back();
+    return render::DrawableHandle{static_cast<uint32_t>(drawables_.size()), added.generation};
+}
+
+void VulkanRenderDevice::destroy_mesh(render::MeshHandle mesh) {
+    MeshSlot* slot = find_mesh(mesh);
+    if (slot == nullptr) {
+        return;  // already destroyed, or a stale generation: dropping it is right
+    }
+    release_surfaces(*slot);
+    slot->live = false;
+    ++slot->generation;  // a copy of the old handle stops resolving here
+}
+
+void VulkanRenderDevice::destroy_drawable(render::DrawableHandle drawable) {
+    DrawableSlot* slot = find_drawable(drawable);
+    if (slot == nullptr) {
+        return;
+    }
+    slot->live = false;
+    slot->mesh = render::MeshHandle{};
+    ++slot->generation;
+}
+
+render::MaterialId VulkanRenderDevice::register_material(const void* backend_material) {
+    if (backend_material == nullptr) {
+        return render::kInvalidMaterial;
+    }
+    for (size_t i = 0; i < materials_.size(); ++i) {
+        if (materials_[i] == backend_material) {
+            return static_cast<render::MaterialId>(i + 1);
+        }
+    }
+    materials_.push_back(backend_material);
+    return static_cast<render::MaterialId>(materials_.size());
+}
+
+void VulkanRenderDevice::set_surface_material(render::MeshHandle mesh, uint32_t surface,
+                                              render::MaterialId material) {
+    // Accepted and ignored, deliberately: V1 has exactly one texture array, which
+    // the draw binds for every surface. A second material would be a second
+    // descriptor set, and the interface's MaterialId is already the index a backend
+    // with one would use, so nothing about the call has to change later.
+    (void)mesh;
+    (void)surface;
+    (void)material;
+}
+
+void VulkanRenderDevice::set_mesh_bounds(render::MeshHandle mesh, const render::Bounds& bounds) {
+    // Nothing culls through this device: V1 draws a fixed neighbourhood and the
+    // seam has no view object yet (see the threading/culling note in
+    // render/render_device.hpp). The bounds are stored by no backend and used by
+    // none, so storing them here would be a lie about what a draw consults.
+    (void)mesh;
+    (void)bounds;
+}
+
+uint32_t VulkanRenderDevice::surface_count(render::MeshHandle mesh) const {
+    const MeshSlot* slot = find_mesh(mesh);
+    return slot == nullptr ? 0u : static_cast<uint32_t>(slot->surfaces.size());
+}
+
+void VulkanRenderDevice::clear_mesh(render::MeshHandle mesh) {
+    MeshSlot* slot = find_mesh(mesh);
+    if (slot == nullptr) {
+        return;
+    }
+    release_surfaces(*slot);
+}
+
+void VulkanRenderDevice::set_drawable_mesh(render::DrawableHandle drawable,
+                                           render::MeshHandle mesh) {
+    DrawableSlot* slot = find_drawable(drawable);
+    if (slot == nullptr) {
+        return;
+    }
+    // An invalid mesh is the detach form, and it is what "rebind before destroy"
+    // means: the drawable stops referring to the mesh before the mesh is freed.
+    slot->mesh = mesh;
+}
+
+void VulkanRenderDevice::set_drawable_visible(render::DrawableHandle drawable, bool visible) {
+    DrawableSlot* slot = find_drawable(drawable);
+    if (slot != nullptr) {
+        slot->visible = visible;
+    }
+}
+
+void VulkanRenderDevice::set_drawable_transform(render::DrawableHandle drawable,
+                                                const float transform[16]) {
+    DrawableSlot* slot = find_drawable(drawable);
+    if (slot == nullptr) {
+        return;
+    }
+    for (int i = 0; i < 16; ++i) {
+        slot->transform[i] = transform[i];
+    }
+}
+
+void VulkanRenderDevice::set_drawable_bounds(render::DrawableHandle drawable,
+                                             const render::Bounds& bounds) {
+    // See set_mesh_bounds: no culling, so no consumer.
+    (void)drawable;
+    (void)bounds;
+}
+
+void VulkanRenderDevice::set_drawable_cast_shadows(render::DrawableHandle drawable, bool cast) {
+    // V1 has no shadow pass at all, and every call site in the tree turns casting
+    // off, which is why the interface makes it one bool rather than an engine enum.
+    // Recorded nowhere on purpose: a flag nothing reads is worse than a comment.
+    (void)drawable;
+    (void)cast;
+}
+
+// ---------------------------------------------------------------------------
+// Lookup
+// ---------------------------------------------------------------------------
+VulkanRenderDevice::MeshSlot* VulkanRenderDevice::find_mesh(render::MeshHandle handle) {
+    if (!handle.is_valid() || handle.index > meshes_.size()) {
+        return nullptr;
+    }
+    MeshSlot& slot = meshes_[handle.index - 1];
+    return (slot.live && slot.generation == handle.generation) ? &slot : nullptr;
+}
+
+const VulkanRenderDevice::MeshSlot* VulkanRenderDevice::find_mesh(render::MeshHandle handle) const {
+    if (!handle.is_valid() || handle.index > meshes_.size()) {
+        return nullptr;
+    }
+    const MeshSlot& slot = meshes_[handle.index - 1];
+    return (slot.live && slot.generation == handle.generation) ? &slot : nullptr;
+}
+
+VulkanRenderDevice::DrawableSlot* VulkanRenderDevice::find_drawable(
+    render::DrawableHandle handle) {
+    if (!handle.is_valid() || handle.index > drawables_.size()) {
+        return nullptr;
+    }
+    DrawableSlot& slot = drawables_[handle.index - 1];
+    return (slot.live && slot.generation == handle.generation) ? &slot : nullptr;
+}
+
+void VulkanRenderDevice::release_surfaces(MeshSlot& slot) {
+    for (Surface& surface : slot.surfaces) {
+        destroy_surface(surface);
+    }
+    slot.surfaces.clear();
+}
+
+} // namespace vk1

@@ -198,6 +198,31 @@ and input the adapter layer carries -- and the decision memo revisits that with 
 shaders (26 in `assets/shaders`, 2,664 lines across those 26, plus 3 in `probes/`), audio, input and the
 scene tree.
 
+## Wave 3, V1 done (2026-12-08)
+
+`tools/vk/` builds `bin/vulkan_v1.exe` against the installed Vulkan SDK (1.4.363.1: headers,
+`vulkan-1.lib`, `glslc`) and **GLFW 3.5.1's own sources** -- the source tree is what is installed, there is
+no prebuilt library and no CMake in this toolchain, so `SConstruct` compiles its Win32 backend and the
+platform-neutral files directly. Both dependencies are external, so the target is skipped with a notice
+when either is missing, and `VULKAN_SDK` / `GLFW_DIR` override the discovery. The extension and the tool stay
+separate: `sources` globs `src/*/*.cpp` and nothing under `tools/` is in it.
+
+| Part | Files | Result |
+|---|---|---|
+| A | `vk_context.cpp`, `vk_context_swapchain.cpp`, `vk_context_frame.cpp` | instance, surface, device, swapchain (FIFO, sRGB preferred, depth `D32_SFLOAT` with a `D32_SFLOAT_S8_UINT` fallback), one frame in flight; the render pass begins in `begin_frame` and a rebuild happens before the acquire |
+| B | `vk_render_device.cpp`, `vk_render_device_upload.cpp`, `vk_render_device_draw.cpp` | the fifteen `render::RenderDevice` pure virtuals plus `register_material`; chunk-layout surfaces only, any other stream layout refused and counted; one-shot staging upload per surface |
+| C | `vk_pipeline.cpp`, `vk_texture.cpp`, `shaders/chunk.{vert,frag}` | vertex input generated from `kChunkStream*` (four bindings at 12/4/4/4), a 256-layer checker array, and the material channel mapping taken from `mesh_streams.hpp` and `voxel_shader.gdshader` |
+| D | `main.cpp`, `vk_scene.cpp`, `scene_chunks.cpp` | GLFW window (`GLFW_NO_API`), fly camera with a hand-written column-major perspective (Y flipped for Vulkan's clip space), 4x4 chunk columns x 5 sections generated, lit, meshed and uploaded once |
+
+Measured here (template debug build, 1280x720): **80 chunks built and uploaded in 365 ms, then 80 surfaces
+drawn per frame at 6.06 ms/frame (165 fps)**, steady over five seconds, with `VK_LAYER_KHRONOS_validation`
+loaded and silent.
+
+Not verified: **the picture.** No screenshot was taken, so the winding (`VK_FRONT_FACE_CLOCKWISE`, chosen
+from the mesher's corner order, and the first thing to flip if faces vanish), the face-shade table, the
+texture layer choice and the sky colour are unlooked-at. Culling and streaming are absent by design, and
+the camera is a matrix rather than the engine's `Camera3D`.
+
 ## Expected movement
 
 Coupled files, 83 at the time of writing: about 73 after Wave 0 (with the core gate extended),

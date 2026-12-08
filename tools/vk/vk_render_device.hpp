@@ -1,0 +1,150 @@
+#ifndef FARLANDS_VK_RENDER_DEVICE_HPP
+#define FARLANDS_VK_RENDER_DEVICE_HPP
+
+// -----------------------------------------------------------------------------
+// A `render::RenderDevice` over the Vulkan context. Agent B's file.
+//
+// This is the whole point of V1: the chunk path already draws through this
+// interface (src/render/render_device.hpp), so a second implementation is
+// evidence about the seam rather than a bespoke demo. The handles are the
+// interface's handles; the streams are the interface's four streams; nothing
+// here knows what a chunk is.
+//
+// The two extra entry points are what a Vulkan backend needs that the Godot one
+// gets for free: which command buffer to record into, and the camera.
+// -----------------------------------------------------------------------------
+
+#include "render/render_device.hpp"
+#include "tools/vk/vk_context.hpp"
+
+#include <cstdint>
+#include <vector>
+
+namespace vk1 {
+
+// The engine's render seam lives in VoxelEngine::render; the alias keeps the
+// `render::` spellings in this file the same ones the engine's own code uses.
+namespace render = VoxelEngine::render;
+
+class ChunkPipeline;
+class TextureArray;
+
+class VulkanRenderDevice final : public render::RenderDevice {
+public:
+    VulkanRenderDevice(Context& context, const ChunkPipeline& pipeline,
+                       const TextureArray& textures);
+    ~VulkanRenderDevice() override;
+
+    // Where to record this frame, from Context::begin_frame. The render pass is
+    // already open: this device records draws into `cmd` and nothing else.
+    void begin_frame(const FrameTarget& target);
+    // Column-major model-view-projection for the drawables of this frame. The
+    // scene driver sets it once per frame; the godot backend would take it from
+    // the camera node instead.
+    void set_view_projection(const float view_projection[16]);
+
+    // The render::RenderDevice surface.
+    render::MeshHandle create_mesh() override;
+    render::DrawableHandle create_drawable() override;
+    void destroy_mesh(render::MeshHandle mesh) override;
+    void destroy_drawable(render::DrawableHandle drawable) override;
+    render::MaterialId register_material(const void* backend_material) override;
+    uint32_t add_surface(render::MeshHandle mesh, const render::SurfaceView& surface) override;
+    void set_surface_material(render::MeshHandle mesh, uint32_t surface,
+                              render::MaterialId material) override;
+    void set_mesh_bounds(render::MeshHandle mesh, const render::Bounds& bounds) override;
+    uint32_t surface_count(render::MeshHandle mesh) const override;
+    void clear_mesh(render::MeshHandle mesh) override;
+    void set_drawable_mesh(render::DrawableHandle drawable, render::MeshHandle mesh) override;
+    void set_drawable_visible(render::DrawableHandle drawable, bool visible) override;
+    void set_drawable_transform(render::DrawableHandle drawable,
+                               const float transform[16]) override;
+    void set_drawable_bounds(render::DrawableHandle drawable, const render::Bounds& bounds) override;
+    void set_drawable_cast_shadows(render::DrawableHandle drawable, bool cast) override;
+    void flush() override;
+
+    // Not part of the interface: the leak check the parent asked for. True when
+    // every mesh and drawable the caller created has been destroyed, which is what
+    // a shutdown log line wants to know and what a test would assert.
+    bool no_live_handles() const;
+    // Surfaces refused because their layout is not the one the pipeline was built
+    // for. A non-zero count means the driver offered this device something it
+    // cannot draw, which is worth printing rather than hiding.
+    uint32_t skipped_surfaces() const { return skipped_surfaces_; }
+
+private:
+    // One surface's GPU bytes: the streams and the indices packed into ONE
+    // device-local buffer. One buffer because the bytes are copied in a single
+    // one-shot upload anyway, so a buffer per stream would be four allocations per
+    // surface for no gain; a draw is then four vertex bindings at offsets plus one
+    // index binding.
+    struct Surface {
+        VkBuffer buffer = VK_NULL_HANDLE;
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+        uint32_t vertex_count = 0;
+        uint32_t index_count = 0;
+        bool indexed = false;
+        VkIndexType index_type = VK_INDEX_TYPE_UINT32;
+        uint64_t stream_offsets[render::kChunkStreamCount] = {0, 0, 0, 0};
+        uint64_t index_offset = 0;
+    };
+
+    struct MeshSlot {
+        bool live = false;
+        uint32_t generation = 1;
+        std::vector<Surface> surfaces;
+    };
+
+    struct DrawableSlot {
+        bool live = false;
+        uint32_t generation = 1;
+        bool visible = true;
+        render::MeshHandle mesh{};
+        // Column-major, exactly what the vertex shader's mat4 wants.
+        float transform[16] = {1.0f, 0.0f, 0.0f, 0.0f,
+                               0.0f, 1.0f, 0.0f, 0.0f,
+                               0.0f, 0.0f, 1.0f, 0.0f,
+                               0.0f, 0.0f, 0.0f, 1.0f};
+    };
+
+    MeshSlot* find_mesh(render::MeshHandle handle);
+    const MeshSlot* find_mesh(render::MeshHandle handle) const;
+    DrawableSlot* find_drawable(render::DrawableHandle handle);
+    void release_surfaces(MeshSlot& slot);
+
+    // The upload half (vk_render_device_upload.cpp): the layout check, the packed
+    // buffer, and the one-shot submit that fills it.
+    Surface upload_surface(const render::SurfaceView& view);
+    void destroy_surface(Surface& surface);
+    bool create_buffer(VkDeviceSize size, VkBufferUsageFlags usage,
+                       VkMemoryPropertyFlags wanted, VkBuffer& buffer,
+                       VkDeviceMemory& memory) const;
+    bool copy_buffer(VkBuffer destination, VkDeviceSize size, const void* bytes) const;
+    uint32_t memory_type(uint32_t type_bits, VkMemoryPropertyFlags wanted) const;
+    uint32_t upload_queue_family() const;
+
+    // The draw half (vk_render_device_draw.cpp). Non-const because it counts the
+    // surfaces it recorded, which is what the driver prints.
+    void record_drawable(VkCommandBuffer cmd, const DrawableSlot& drawable, const MeshSlot& mesh);
+
+    Context* context_ = nullptr;
+    const ChunkPipeline* pipeline_ = nullptr;
+    const TextureArray* textures_ = nullptr;
+
+    FrameTarget frame_{};
+    bool frame_open_ = false;
+    float view_projection_[16] = {1.0f, 0.0f, 0.0f, 0.0f,
+                                  0.0f, 1.0f, 0.0f, 0.0f,
+                                  0.0f, 0.0f, 1.0f, 0.0f,
+                                  0.0f, 0.0f, 0.0f, 1.0f};
+
+    std::vector<MeshSlot> meshes_;
+    std::vector<DrawableSlot> drawables_;
+    std::vector<const void*> materials_;
+    uint32_t skipped_surfaces_ = 0;
+    uint32_t drawn_surfaces_ = 0;
+};
+
+} // namespace vk1
+
+#endif // FARLANDS_VK_RENDER_DEVICE_HPP

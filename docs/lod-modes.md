@@ -695,3 +695,37 @@ check that needs the window.
 - **The look.** If stage 3 reads as a toy, the honest outcome is to say so and
   keep the voxel tiers — which is why stage 1 is a measurement and stage 3 is a
   screenshot rather than a refactor.
+
+## Culling what the camera cannot see
+
+V1 drew every chunk surface in its neighbourhood, every frame: 5,006 `vkCmdDrawIndexed`
+calls standing still and about 5,600 flying, 32 million vertices' worth, whether they were
+behind the camera or not. The seam had the hook for years -- `RenderDevice::set_mesh_bounds`
+-- and V1's device discarded it on purpose, because nothing in the tool had a view to cull
+against.
+
+Now it keeps the box instead. `set_view_projection` extracts six planes from the matrix the
+frame already renders with (Vulkan's projection: near is row 2 alone, not the OpenGL
+row3+row2), each drawable's box is placed by its translation, and a surface whose box is
+wholly outside a plane records no bind, no push and no draw. A mesh with no bounds is always
+drawn. `--nocull` turns it off in the same binary, so the pair below is one build:
+
+| Standing still, 1,500 frames, rd 32 | Draw calls | Vertices | GPU, avg / worst | Frame, avg |
+|---|---|---|---|---|
+| `--nocull` | 5,006 | 32,294,640 | 1.47 / 4.47 ms | 2.6 ms |
+| culled | **239** | **1,593,144** | **0.03** / 0.52 ms | **1.0 ms** |
+| culled (second run) | **391** | **2,580,270** | **0.04** / 0.66 ms | **1.1 ms** |
+
+92% and 90% of the surfaces in the neighbourhood are outside the frustum, so the GPU's work
+falls by a factor of fifty and the frame by two and a half. Flying, the earlier runs put it at
+746 draws of 5,016 tested (85%); the far field's four tiles are never tested, since a box
+test on them could only remove the horizon.
+
+Read the two culled rows as a range, not a number: the count depends on where the camera is
+pointing when the measurement is taken, and the fill was still finishing in the first one.
+
+The fraction is the check that the plane signs are right -- a wrong near plane culls
+everything and reads as an empty frame, a wrong far plane culls nothing -- but nothing here
+has seen the picture. What to look at is the same as before: the far field's inner edge, and
+whether terrain is missing at the sides of the view, which is what an over-eager box test
+would look like.

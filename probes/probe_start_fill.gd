@@ -440,7 +440,9 @@ func _run() -> void:
 	var fill_settled_at := -1.0
 	var fill_tail_trace := OS.get_environment("FILL_TAIL_TRACE") == "1"
 	var tail_trace_frames: Array[Dictionary] = []
-	print("PROBE fill start rd=%d workers=%d" % [rd, cm.get_worker_count()])
+	var window_size := DisplayServer.window_get_size()
+	print("PROBE fill start rd=%d workers=%d window=%dx%d" % [
+		rd, cm.get_worker_count(), window_size.x, window_size.y])
 
 	while true:
 		var frame_start := Time.get_ticks_usec()
@@ -668,6 +670,16 @@ func _run() -> void:
 
 	print("PROBE fill loaded=%.2fs mesh=%.2fs far=%.2fs end=%.2fs samples=%d frames=%d worst=%.2fms slow=%d" % [
 		loaded_at, mesh_at, far_at, final_elapsed, samples, sampled_frames, worst_frame_ms, slow_frames])
+	# V1 reports its fill as chunks and a rate, so this one does too: the chunk
+	# count makes the two comparable when the render distances differ. `fill_at` is
+	# the moment the engine called the world filled (`is_fill_settled`), falling
+	# back to the chunk-map settle if that predate never fired; the count is the
+	# last report's, which is what the settle predicate was reading.
+	var fill_chunks := _value(last_report, "Loaded chunks:")
+	var fill_at := fill_settled_at if fill_settled_at > 0.0 else loaded_at
+	print("PROBE fill rate chunks=%d at=%.3fs chunks_per_s=%d loaded_at=%.3fs settled_at=%.3fs" % [
+		fill_chunks, fill_at, int(float(fill_chunks) / maxf(0.001, fill_at)),
+		loaded_at, fill_settled_at])
 	# Read the in-frustum drain against its own peak: the held arm starts with the
 	# whole visible set queued, the overlap arm peaks somewhere inside the load.
 	if not visible_series.is_empty():

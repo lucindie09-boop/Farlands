@@ -91,9 +91,11 @@ bool Context::create_swapchain() {
     if (caps.currentExtent.width != 0xFFFFFFFFu) {
         extent_ = caps.currentExtent;
     } else {
-        extent_.width = std::clamp(pending_width_ != 0 ? pending_width_ : 1280u,
+        // The window's own default (main.cpp) is the fallback, so a surface that does
+        // not report a current extent still gets the size the baseline was taken at.
+        extent_.width = std::clamp(pending_width_ != 0 ? pending_width_ : 1152u,
                                    caps.minImageExtent.width, caps.maxImageExtent.width);
-        extent_.height = std::clamp(pending_height_ != 0 ? pending_height_ : 720u,
+        extent_.height = std::clamp(pending_height_ != 0 ? pending_height_ : 648u,
                                     caps.minImageExtent.height, caps.maxImageExtent.height);
     }
     if (extent_.width == 0 || extent_.height == 0) {

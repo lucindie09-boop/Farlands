@@ -1,4 +1,5 @@
-// The upload half of the Vulkan render device: surfaces moved to the GPU in one batch.
+// The upload half of the Vulkan render device: surfaces moved to the GPU in one batch,
+// asynchronously.
 //
 // `add_surface` is called on the frame thread outside a frame, and the V1 driver's
 // region pass calls it once per surface -- 182 times in a row for a 16-column region.
@@ -6,21 +7,35 @@
 // sured 205 ms for those 182 at about 1.1 ms each. Almost none of that is the bytes: a
 // surface here is tens of kilobytes, and 1.1 ms is what a queue round trip costs.
 //
-// So a surface is now staged rather than uploaded: its device-local buffer is created
-// (an allocation, no GPU work) and its packed bytes are appended to one growing host
+// So a surface is staged rather than uploaded: its device-local buffer is created (an
+// allocation, no GPU work) and its packed bytes are appended to one growing host
 // buffer. `flush_uploads` moves the whole batch with ONE staging buffer, ONE command
-// buffer recording every copy, ONE submit and ONE wait. The per-surface `VkBuffer`
-// stays, because the draw path binds one buffer per surface with the four streams at
-// offsets inside it -- sub-allocating one big buffer would be smaller still and would
-// reach into vk_render_device_draw.cpp, which is not this file's to change.
+// buffer recording every copy and ONE submit -- and no wait. The batch goes into
+// `in_flight_` and a later frame polls its fence (`reap_uploads`), so a streaming frame
+// that has just received chunks no longer stalls on the GPU it has only queued work for.
+// That wait was the named suspect for the 8 frames of 600 over 16.7 ms the streaming
+// run reported.
 //
-// Two consequences worth knowing before editing this:
+// What makes not waiting correct, and the three consequences to know about:
+//   - The copies are submitted on the device's graphics queue before the frame's own
+//     draw submission, and submissions on one queue execute in order, so the copies are
+//     done first; the vkCmdPipelineBarrier inside the batch makes them visible to the
+//     vertex fetch. The same-queue case needs no semaphore.
+//   - A batch owns its fence, command pool and staging buffer until the fence signals.
+//     Destroying a command pool with pending command buffers is invalid, which is why the
+//     pool travels with the batch instead of being destroyed at the end of the function.
 //   - `render::RenderDevice` has no flush of its own, so the batch is drained by
 //     `flush()` (one call in vk_render_device_draw.cpp) before it records a draw. A
 //     surface staged and then never flushed has bytes on no device.
-//   - a mesh cleared between staging and flushing destroys its buffers, so
-//     `destroy_surface` drops that buffer's pending copies. Without that, the copy
-//     would name a buffer that no longer exists.
+//   - a mesh cleared between staging and flushing has its copies dropped here, because
+//     they name a buffer that is about to stop existing; a mesh cleared while a
+//     submitted copy still targets it is the one case that waits, since the buffer may
+//     not be freed while the GPU writes it.
+//
+// The per-surface `VkBuffer` stays, because the draw path binds one buffer per surface
+// with the four streams at offsets inside it -- sub-allocating one big buffer would be
+// smaller still and would reach into vk_render_device_draw.cpp, which is not this file's
+// to change.
 //
 // ONE ASSUMPTION, unchanged from the per-surface version: the queue `Context::queue()`
 // returns is the device's graphics queue, i.e. the first family advertising graphics.
@@ -34,6 +49,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 namespace vk1 {
@@ -70,6 +86,11 @@ bool is_chunk_layout(const render::SurfaceView& view) {
 uint64_t align_to(uint64_t value, uint64_t alignment) {
     return (value + alignment - 1) / alignment * alignment;
 }
+
+// Batches allowed to be in flight at once. Four is far more than a frame's arrivals and
+// small enough that the staging bytes stay a rounding error; reaching it is the only
+// remaining path that blocks on a transfer.
+constexpr size_t kMaxInFlightBatches = 4;
 
 } // namespace
 
@@ -134,6 +155,23 @@ void VulkanRenderDevice::destroy_surface(Surface& surface) {
                 ++i;
             }
         }
+        // A copy that was already submitted cannot be dropped the same way: the GPU is
+        // still writing this buffer, so the batch holding it has to land before the
+        // buffer stops existing. This is the one wait left in the upload path, and it
+        // only costs anything for a mesh cleared in the frame its bytes were queued.
+        const bool queued = [this, &surface]() {
+            for (const InFlight& batch : in_flight_) {
+                for (const VkBuffer destination : batch.destinations) {
+                    if (destination == surface.buffer) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }();
+        if (queued) {
+            reap_uploads(true);
+        }
         // One call destroys the buffer and returns its suballocation to the pool;
         // there is no separate memory object to free, which is the point.
         vmaDestroyBuffer(context_->allocator(), surface.buffer, surface.allocation);
@@ -142,9 +180,42 @@ void VulkanRenderDevice::destroy_surface(Surface& surface) {
     }
 }
 
+void VulkanRenderDevice::reap_uploads(bool all) {
+    VkDevice device = context_->device();
+    for (size_t i = 0; i < in_flight_.size();) {
+        InFlight& batch = in_flight_[i];
+        // A batch that is still copying is left alone: nothing here waits on work the
+        // GPU may still be doing, which is the point of the whole change.
+        if (!all && vkGetFenceStatus(device, batch.fence) != VK_SUCCESS) {
+            ++i;
+            continue;
+        }
+        if (all) {
+            vkWaitForFences(device, 1, &batch.fence, VK_TRUE, UINT64_MAX);
+        }
+        vkDestroyFence(device, batch.fence, nullptr);
+        vkDestroyCommandPool(device, batch.pool, nullptr);
+        vmaDestroyBuffer(context_->allocator(), batch.staging, batch.staging_allocation);
+        if (i + 1 == in_flight_.size()) {
+            in_flight_.pop_back();
+            continue;
+        }
+        batch = std::move(in_flight_.back());
+        in_flight_.pop_back();
+    }
+}
+
 bool VulkanRenderDevice::flush_uploads() {
+    // A frame that staged nothing still reaps, so a finished batch's staging memory goes
+    // back to the allocator whether or not this frame had work of its own.
+    reap_uploads(false);
     if (pending_copies_.empty()) {
         return true;
+    }
+    // The wait that bounds memory: four batches in flight means the GPU has fallen a
+    // whole submission behind, and the oldest has to land before another is queued.
+    if (in_flight_.size() >= kMaxInFlightBatches) {
+        reap_uploads(true);
     }
     VkDevice device = context_->device();
     const uint32_t family = upload_queue_family();
@@ -237,24 +308,35 @@ bool VulkanRenderDevice::flush_uploads() {
         submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
         submit_info.commandBufferCount = 1;
         submit_info.pCommandBuffers = &cmd;
+        // Submitted, and NOT waited for: the copies run before this frame's draws
+        // because both are on the graphics queue and submissions execute in order. The
+        // fence is the only witness that the buffers and the pool may be freed.
         ok = vkQueueSubmit(context_->queue(), 1, &submit_info, fence) == VK_SUCCESS;
     }
+
     if (ok) {
-        ok = vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
-    }
-
-    if (fence != VK_NULL_HANDLE) {
-        vkDestroyFence(device, fence, nullptr);
-    }
-    if (pool != VK_NULL_HANDLE) {
-        vkDestroyCommandPool(device, pool, nullptr);
-    }
-    vmaDestroyBuffer(context_->allocator(), staging, staging_allocation);
-
-    if (!ok) {
+        // Ownership moves into `in_flight_`; a later frame frees all of this once the
+        // fence signals.
+        InFlight batch;
+        batch.fence = fence;
+        batch.pool = pool;
+        batch.staging = staging;
+        batch.staging_allocation = staging_allocation;
+        for (const PendingCopy& copy : pending_copies_) {
+            batch.destinations.push_back(copy.destination);
+        }
+        in_flight_.push_back(std::move(batch));
+    } else {
         std::fprintf(stderr, "vulkan_v1: the batched upload failed (%zu surfaces)\n",
                      pending_copies_.size());
         ++failed_uploads_;
+        if (fence != VK_NULL_HANDLE) {
+            vkDestroyFence(device, fence, nullptr);
+        }
+        if (pool != VK_NULL_HANDLE) {
+            vkDestroyCommandPool(device, pool, nullptr);
+        }
+        vmaDestroyBuffer(context_->allocator(), staging, staging_allocation);
     }
     pending_copies_.clear();
     pending_bytes_.clear();

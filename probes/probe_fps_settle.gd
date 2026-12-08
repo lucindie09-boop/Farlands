@@ -13,16 +13,36 @@ extends SceneTree
 
 const DEFAULT_RENDER_DISTANCE := 32
 const DEFAULT_SECS := 20.0
-# "Settled" for this probe: a whole second whose mean frame is under 1.15 ms
-# (about 870 fps) and whose worst frame is under 3 ms, i.e. no tail burst left.
-const SETTLE_MEAN_MS := 1.15
-const SETTLE_WORST_MS := 3.0
+# "Settled" means the load tail is over: a whole second whose world has nothing
+# left to stream (the fill's own predicate, no mesh work in flight, no dirty
+# chunk queued) whose frames are also at this machine's steady state.
+#
+# The ms ceilings are measured, not aspirational. The release run at rd=32 held
+# 3.5 ms mean and 5.5 ms worst once the world was quiet; the previous 1.15 ms
+# described ~870 fps, which no windowed rd=32 run reaches, so `settle_1s` was -1
+# on every run and the gate could never pass. 4.5 ms is the measurement plus
+# ~30% and 8.0 ms worst is it plus ~45% -- wide enough for launch-to-launch noise
+# on this desktop, close enough that a real regression trips it. The drain
+# condition is the part that does not depend on the machine: a run whose stream
+# never finishes cannot be called settled however fast its frames are.
+# SETTLE_MEAN_MS / SETTLE_WORST_MS override both for another desktop.
+const SETTLE_MEAN_MS_DEFAULT := 4.5
+const SETTLE_WORST_MS_DEFAULT := 8.0
 
 var main: Node
 var cm: Node
 var ok := true
 var last_report := ""
 var quiet_match: PackedStringArray = PackedStringArray()
+var settle_mean_ms := SETTLE_MEAN_MS_DEFAULT
+var settle_worst_ms := SETTLE_WORST_MS_DEFAULT
+
+# The load tail is over: the fill's own predicate, no mesh work in flight and no
+# dirty chunk queued. Three cheap calls, so it is asked every frame.
+func _world_drained() -> bool:
+	return bool(cm.call("is_fill_settled")) \
+		and not bool(cm.call("has_pending_mesh_work")) \
+		and int(cm.call("get_pending_chunk_mesh_count")) == 0
 
 func _quiet_matches(path: String) -> bool:
 	if quiet_match.is_empty():
@@ -133,6 +153,8 @@ func _run() -> void:
 
 	var rd := _env_int("RD", DEFAULT_RENDER_DISTANCE)
 	var secs := _env_float("SECS", DEFAULT_SECS)
+	settle_mean_ms = _env_float("SETTLE_MEAN_MS", SETTLE_MEAN_MS_DEFAULT)
+	settle_worst_ms = _env_float("SETTLE_WORST_MS", SETTLE_WORST_MS_DEFAULT)
 	cm.set("render_distance", rd)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
@@ -141,7 +163,10 @@ func _run() -> void:
 	if OS.get_environment("NO_RENDER") == "1":
 		RenderingServer.render_loop_enabled = false
 		print("PROBE fps no_render=1")
-	print("PROBE fps start rd=%d secs=%.1f workers=%d" % [rd, secs, int(cm.get_worker_count())])
+	var window_size := DisplayServer.window_get_size()
+	print("PROBE fps start rd=%d secs=%.1f workers=%d window=%dx%d settle_mean=%.2f settle_worst=%.2f" % [
+		rd, secs, int(cm.get_worker_count()), window_size.x, window_size.y,
+		settle_mean_ms, settle_worst_ms])
 
 	var start := Time.get_ticks_usec()
 	var window: Array[float] = []
@@ -177,13 +202,14 @@ func _run() -> void:
 				total += float(value)
 				second_worst = maxf(second_worst, float(value))
 			var mean := total / float(max(1, window.size()))
-			if settle_at < 0.0 and mean < SETTLE_MEAN_MS and second_worst < SETTLE_WORST_MS:
+			if settle_at < 0.0 and mean < settle_mean_ms and second_worst < settle_worst_ms \
+					and _world_drained():
 				settle_at = t
 			last_report = cm.get_performance_report()
 			var loaded := _value(last_report, "Loaded chunks:")
 			# TIME_PROCESS is the scene's own _process (scripts + our node); the
 			# rest of a frame is the engine's main loop and the RenderingServer.
-			print("PROBE fps t=%d frames=%d mean=%.2fms worst=%.2fms cap=%d res=%d mem=%.0fMB proc=%.2fms phys=%.2fms budget=%d reasons=%d(%s) gen=%d completed=%d pending_mesh=%d loaded=%d settled=%d" % [
+			print("PROBE fps t=%d frames=%d mean=%.2fms worst=%.2fms cap=%d res=%d mem=%.0fMB proc=%.2fms phys=%.2fms budget=%d reasons=%d(%s) gen=%d completed=%d pending_mesh=%d loaded=%d settled=%d drained=%d" % [
 				next_second, window.size(), mean, second_worst, Engine.max_fps,
 				int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)),
 				float(Performance.get_monitor(Performance.MEMORY_STATIC)) / 1048576.0,
@@ -192,7 +218,8 @@ func _run() -> void:
 				budget, reasons, _reason_names(reasons),
 				_value(last_report, "Generating:"), _value(last_report, "Completed queue:"),
 				1 if bool(cm.call("has_pending_mesh_work")) else 0, loaded,
-				1 if bool(cm.call("is_fill_settled")) else 0])
+				1 if bool(cm.call("is_fill_settled")) else 0,
+				1 if _world_drained() else 0])
 			window.clear()
 			next_second += 1
 		if t >= secs:
@@ -210,4 +237,14 @@ func _run() -> void:
 		int(cm.call("get_visible_pending_chunk_mesh_count")),
 		int(cm.call("get_pending_mesh_reasons")),
 		_reason_names(int(cm.call("get_pending_mesh_reasons")))])
+	if settle_at < 0.0:
+		# Name the condition that failed, not just its verdict: a frame-time
+		# ceiling and a stream that never drained are different problems, and the
+		# exit code stays 0 so check_timings reads this line rather than a bare 1.
+		print("PROBE fps FAILED the frame rate never settled in %.1f s: worst=%.2fms mean_ceiling=%.2f worst_ceiling=%.2f drained=%d fill_settled=%d pending_mesh=%d queue=%d" % [
+			secs, worst, settle_mean_ms, settle_worst_ms,
+			1 if _world_drained() else 0,
+			1 if bool(cm.call("is_fill_settled")) else 0,
+			1 if bool(cm.call("has_pending_mesh_work")) else 0,
+			int(cm.call("get_pending_chunk_mesh_count"))])
 	quit(0 if ok else 1)

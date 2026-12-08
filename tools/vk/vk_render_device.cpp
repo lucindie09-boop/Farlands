@@ -48,6 +48,9 @@ VulkanRenderDevice::~VulkanRenderDevice() {
                      "vulkan_v1: device destroyed with %u live meshes and %u live drawables\n",
                      live_meshes, live_drawables);
     }
+    // Nothing may outlive the device: a batch that never landed still owns a fence, a
+    // command pool and a staging buffer, and the context is destroyed after this object.
+    reap_uploads(true);
 }
 
 bool VulkanRenderDevice::no_live_handles() const {

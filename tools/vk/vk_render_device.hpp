@@ -88,13 +88,19 @@ public:
     // geometry cost.
     void set_draw_tiny(bool tiny) { draw_tiny_ = tiny; }
 
-    // Move every staged surface to the GPU: one staging buffer, one command buffer,
-    // one submit, one wait. `flush()` calls this before it records any draw, so a
-    // caller that never calls it still gets correct frames; a caller that uploads in
-    // bulk (the V1 driver's region pass) should call it itself at the end of that
-    // loop, or the transfer's cost is counted in the first frame instead of in the
-    // upload stage it belongs to.
+    // Move every staged surface to the GPU: one staging buffer, one command buffer and
+    // one submit for the whole batch -- and no wait. The submission is reaped by a later
+    // frame (`reap_uploads`), so a streaming frame that has just received chunks does not
+    // block on the transfer it queued. `flush()` calls this before it records any draw,
+    // so a caller that never calls it still gets correct frames; a caller that uploads in
+    // bulk (the V1 driver's region pass) should call it itself at the end of that loop, or
+    // the transfer's cost is counted in the first frame instead of in the upload stage it
+    // belongs to.
     bool flush_uploads();
+    // Blocks until every submitted batch has landed. The frame path never calls it: it
+    // exists for a caller whose own clock is meant to include the transfer (the region
+    // build) and for teardown.
+    void wait_uploads() { reap_uploads(true); }
 
 private:
     // One surface's GPU bytes: the streams and the indices packed into ONE
@@ -151,6 +157,10 @@ private:
 
     Surface stage_surface(const render::SurfaceView& view);
     void destroy_surface(Surface& surface);
+    // Polls submitted batches and frees the finished ones. `all` blocks until every
+    // batch has landed; the frame path never asks for that, only teardown and the one
+    // hazard below do.
+    void reap_uploads(bool all);
     // `host_visible` asks VMA for a host-writable type instead of a device-local
     // one; there is no third case in this tool and a flags argument would invite
     // callers to pick a memory type VMA is better at choosing.
@@ -180,6 +190,20 @@ private:
     // copies that will move them. Appended per surface, drained by `flush_uploads`.
     std::vector<uint8_t> pending_bytes_;
     std::vector<PendingCopy> pending_copies_;
+    // A batch already submitted. Its fence, command pool and staging buffer have to
+    // outlive the submission, so they live here and are freed once the fence signals:
+    // destroying a command pool with pending command buffers is invalid, which is why
+    // the pool travels with the batch instead of dying with `flush_uploads`.
+    struct InFlight {
+        VkFence fence = VK_NULL_HANDLE;
+        VkCommandPool pool = VK_NULL_HANDLE;
+        VkBuffer staging = VK_NULL_HANDLE;
+        VmaAllocation staging_allocation = VK_NULL_HANDLE;
+        // The buffers this batch copies into: one destroyed meanwhile has to wait for the
+        // copy rather than free memory the GPU is still writing.
+        std::vector<VkBuffer> destinations;
+    };
+    std::vector<InFlight> in_flight_;
     uint32_t failed_uploads_ = 0;
     uint32_t skipped_surfaces_ = 0;
     uint32_t drawn_surfaces_ = 0;

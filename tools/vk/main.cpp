@@ -27,8 +27,11 @@ int main(int argc, char** argv) {
     }
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+    // 1152x648 is the game's own default resolution, which is what the Godot baseline
+    // was taken at: two runs at different pixel counts are not the same renderer under
+    // the same load, and the comparison would credit V1 for rendering fewer pixels.
     GLFWwindow* window =
-        glfwCreateWindow(1280, 720, "Farlands V1 -- Vulkan, no Godot", nullptr, nullptr);
+        glfwCreateWindow(1152, 648, "Farlands V1 -- Vulkan, no Godot", nullptr, nullptr);
     if (window == nullptr) {
         std::fprintf(stderr, "vulkan_v1: glfwCreateWindow failed (no Vulkan-capable display?)\n");
         glfwTerminate();

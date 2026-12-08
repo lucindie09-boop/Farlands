@@ -17,24 +17,23 @@
 // vertices back out of the tiles that have been built and says where they are, in
 // world Y, beside the world's own sea level.
 //
-// probes/probe_lod_grid_water.gd is the caller.
+// The answers are plain structs (lod/lod_debug_types.hpp), not an engine dictionary:
+// the mode is engine-free now, and the adapter that renders them as the dictionary
+// probes/probe_lod_grid_water.gd reads lives in engine/voxel_engine_lod_grid.cpp.
 #include "lod/lod_grid.hpp"
 
 #include "worldgen/chunk_generator.hpp"
 #include "worldgen/terrain_squish.hpp"
 
-#include <godot_cpp/variant/dictionary.hpp>
-
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <utility>
 
 namespace VoxelEngine {
 
-using namespace godot;
-
-Dictionary LodGrid::debug_column(int32_t x, int32_t z) const {
-    Dictionary out;
+lod::ColumnDebug LodGrid::debug_column(int32_t x, int32_t z) const {
+    lod::ColumnDebug out;
     // A generator per call, exactly as build_tile makes one: the params and the biome
     // config are copies here, so this reads the configuration the tiles were sampled
     // from and not a second, differently-configured world.
@@ -48,30 +47,29 @@ Dictionary LodGrid::debug_column(int32_t x, int32_t z) const {
     const bool flooded = column.water_level > 0.0f;
     const size_t biome = static_cast<size_t>(column.biome);
 
-    out["x"] = x;
-    out["z"] = z;
-    out["biome"] = static_cast<int32_t>(column.biome);
-    out["column_height"] = column.height;
-    out["water_level"] = column.water_level;
-    out["flooded"] = flooded;
-    out["surface_y"] = surface;
-    out["sample_height"] = static_cast<float>(surface);
-    out["sample_water"] = flooded ? column.water_level : lod::kNoWater;
-    out["sample_layer"] =
-        static_cast<int32_t>(flooded ? underwater_layer : biome_layers[biome]);
+    out.x = x;
+    out.z = z;
+    out.biome = static_cast<int32_t>(column.biome);
+    out.column_height = column.height;
+    out.water_level = column.water_level;
+    out.flooded = flooded;
+    out.surface_y = surface;
+    out.sample_height = static_cast<float>(surface);
+    out.sample_water = flooded ? column.water_level : lod::kNoWater;
+    out.sample_layer = static_cast<int32_t>(flooded ? underwater_layer : biome_layers[biome]);
     // The three numbers that decide the water level above, side by side with the
     // answer they produced: the configured level, whether the squish is mapping it,
     // and what those two come to (worldgen/terrain_squish.hpp::sea_level).
-    out["sea_level"] = terrain_params.sea_level;
-    out["effective_sea_level"] = squish::sea_level(terrain_params);
-    out["squish_enabled"] = terrain_params.squish_enabled;
-    out["squish_slice"] = terrain_params.squish_slice;
-    out["squish_span"] = terrain_params.squish_span;
+    out.sea_level = terrain_params.sea_level;
+    out.effective_sea_level = squish::sea_level(terrain_params);
+    out.squish_enabled = terrain_params.squish_enabled;
+    out.squish_slice = terrain_params.squish_slice;
+    out.squish_span = terrain_params.squish_span;
     return out;
 }
 
-Dictionary LodGrid::debug_water_heights() const {
-    Dictionary out;
+lod::WaterHeightsDebug LodGrid::debug_water_heights() const {
+    lod::WaterHeightsDebug out;
     int32_t tiles_with_geometry = 0;
     int32_t tiles_with_water = 0;
     int32_t water_vertices = 0;
@@ -86,7 +84,7 @@ Dictionary LodGrid::debug_water_heights() const {
     std::map<int32_t, int32_t> histogram;
     // ...and the same figures per level, because the levels sample at different
     // spacings and a difference between them is a difference in the sampler.
-    std::map<int32_t, std::array<float, 3>> levels;
+    std::map<int32_t, lod::WaterHeightsDebug::Level> levels;
 
     for (const auto& [key, tile] : tiles) {
         (void)key;
@@ -111,45 +109,33 @@ Dictionary LodGrid::debug_water_heights() const {
         if (water_here) {
             ++tiles_with_water;
             auto& level = levels[tile.level];
-            level[0] += static_cast<float>(tile.raw.water_quads);
-            level[1] = level[1] == 0.0f ? tile.raw.min_y : std::min(level[1], tile.raw.min_y);
-            level[2] = std::max(level[2], tile.raw.max_y);
+            level.water_quads += tile.raw.water_quads;
+            level.min_y = level.min_y == 0.0f ? tile.raw.min_y : std::min(level.min_y, tile.raw.min_y);
+            level.max_y = std::max(level.max_y, tile.raw.max_y);
         }
     }
 
-    out["tiles_with_geometry"] = tiles_with_geometry;
-    out["tiles_with_water"] = tiles_with_water;
-    out["water_vertices"] = water_vertices;
-    out["terrain_vertices"] = terrain_vertices;
-    out["water_min_y"] = water_vertices > 0 ? water_min : 0.0f;
-    out["water_max_y"] = water_vertices > 0 ? water_max : 0.0f;
-    out["terrain_min_y"] = terrain_vertices > 0 ? terrain_min : 0.0f;
-    out["terrain_max_y"] = terrain_vertices > 0 ? terrain_max : 0.0f;
-    Dictionary bars;
-    for (const auto& [y, count] : histogram) {
-        bars[y] = count;
-    }
-    out["histogram"] = bars;
-    Dictionary per_level;
-    for (const auto& [level, figure] : levels) {
-        Dictionary entry;
-        entry["water_quads"] = static_cast<int32_t>(figure[0]);
-        entry["min_y"] = figure[1];
-        entry["max_y"] = figure[2];
-        per_level[level] = entry;
-    }
-    out["levels"] = per_level;
+    out.tiles_with_geometry = tiles_with_geometry;
+    out.tiles_with_water = tiles_with_water;
+    out.water_vertices = water_vertices;
+    out.terrain_vertices = terrain_vertices;
+    out.water_min_y = water_vertices > 0 ? water_min : 0.0f;
+    out.water_max_y = water_vertices > 0 ? water_max : 0.0f;
+    out.terrain_min_y = terrain_vertices > 0 ? terrain_min : 0.0f;
+    out.terrain_max_y = terrain_vertices > 0 ? terrain_max : 0.0f;
+    out.histogram = std::move(histogram);
+    out.levels = std::move(levels);
     // The world's own side of the comparison: the sea level the sampler answers with,
     // the eye the frame would be read from, and the two layers the mode resolved for
     // terrain (underwater) and for the liquid sheet.
-    out["sea_level"] = terrain_params.sea_level;
-    out["effective_sea_level"] = squish::sea_level(terrain_params);
-    out["squish_enabled"] = terrain_params.squish_enabled;
-    out["underwater_layer"] = static_cast<int32_t>(underwater_layer);
-    out["water_layer"] = static_cast<int32_t>(water_layer);
-    out["player_y"] = player_position.y;
-    out["inner_radius_blocks"] = inner_radius_blocks;
-    out["outer_radius_blocks"] = get_outer_radius_blocks();
+    out.sea_level = terrain_params.sea_level;
+    out.effective_sea_level = squish::sea_level(terrain_params);
+    out.squish_enabled = terrain_params.squish_enabled;
+    out.underwater_layer = static_cast<int32_t>(underwater_layer);
+    out.water_layer = static_cast<int32_t>(water_layer);
+    out.player_y = player_position.y;
+    out.inner_radius_blocks = inner_radius_blocks;
+    out.outer_radius_blocks = get_outer_radius_blocks();
     return out;
 }
 

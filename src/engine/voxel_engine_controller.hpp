@@ -24,6 +24,7 @@
 #include "world/chunk_world.hpp"
 #include "world/block_editor.hpp"
 #include "render/environment_controller.hpp"
+#include "godot_bindings/lod_grid_presenter.hpp"
 #include "lod/lod_grid.hpp"
 #include "mesh/mesh_manager.hpp"
 #include "lighting/light_propagator.hpp"
@@ -360,8 +361,8 @@ private:
     // Subsystems
     ChunkWorld chunk_world;
     MeshManager mesh_manager;
-    // The far mode's tiles. Owned here rather than by MeshManager because it
-    // shares nothing with the voxel path: no chunks, no shard locks, no light.
+    // The far mode's tiles and their scene: presenter first, so it outlives the grid.
+    LodGridPresenter lod_presenter;
     LodGrid lod_grid;
     LightPropagator light_propagator;
     // The part of a paste that is still waiting for chunks. One at a time: a

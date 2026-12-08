@@ -329,11 +329,29 @@ over the region's 733,924 vertices, and the lateral settle is what lifted it. Th
 Not verified: **culling and streaming.** Both are absent by design, and the camera is a matrix rather than
 the engine's `Camera3D`.
 
+## Wave 4, the far field engine-free (2026-12-08)
+
+`src/lod` joins the set `scons enginefree` holds. The grid had already moved its drawing behind
+`render::RenderDevice` (L1, Wave 2); what was left was the four things that belong to the scene
+rather than the grid -- the material, the clip disc pushed to the shader, the liquid layer, and the
+camera whose far plane has to reach the horizon -- plus two probe readouts that returned
+`godot::Dictionary`.
+
+| ID | Result |
+|---|---|
+| L2 | `src/lod/lod_presenter.hpp` is the far field's whole view of the scene: `material_id(device)` (the device mints the id from the ShaderMaterial), `set_clip(const ClipDisc&)` and `set_water_layer`, both pushed on a change only because the grid owns that decision, and `ensure_far_plane`/`restore_far_plane`, which take the raise-and-restore policy out of the grid because only the scene can read the plane it starts at. The grid holds a `lod::Presenter*` instead of `set_owner(godot::Node*)`/`set_material(Ref<ShaderMaterial>)`, and the player position and the clip's last centre are `farlands::Vec3`. The engine's side of it is one implementation in `src/godot_bindings/` over the node and the material. |
+| L3 | The two probe readouts are data, not an engine type: `lod::ColumnDebug` and `lod::WaterHeightsDebug` in `src/lod/lod_debug_types.hpp`, whose field names are the Dictionary keys, so a conversion cannot silently drop one. `src/lod/lod_grid_debug.cpp` fills them and `engine/voxel_engine_lod_grid.cpp` converts each to the same Dictionary the probes already read; `lod_grid_build.cpp` loses a `using namespace godot` that named nothing. `tools/check_engine_free.py` now holds `src/lod` with no allowed exceptions. |
+
+No number belongs to this wave: it moves types across a seam and changes no arithmetic, so nothing
+about the far field's fill rate, its merge cost or its look is claimed here. The batch's build, test
+suite and gates are what carry it, and a frame is the game's.
+
 ## Expected movement
 
 Coupled files, counted today rather than forecast: `grep -l godot src/*/*.cpp src/*/*.hpp` matches 395 files,
 which includes every comment that mentions the engine and the whole of `src/godot_bindings/`; the gate that
-matters is `scons enginefree`, which holds six directories clean with no allowed exceptions. Within
+matters is `scons enginefree`, which holds seven directories clean with no allowed exceptions --
+`src/lod`, the far field, is the newest of them (Wave 4). Within
 `src/world` the count by godot header included is 5, down from 7 when `ChunkWorld` and `WorldUpdater` kept a
 `godot::Node*` nothing read; by any mention of the engine it is 9, down from 11. The three that remain above
 the stored-node removal -- `block_editor.hpp`, `day_night_cycle.hpp`, `player_light.hpp` -- hold `Vector3` and

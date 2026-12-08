@@ -75,7 +75,7 @@ Where a fact belongs, so it does not get written four times and drift:
 - **Something tried and rejected** → a row in
   [docs/decisions/README.md](docs/decisions/README.md).
 - **Hard-won history and traps** → the `*-notes.md` page beside the subsystem in
-  [docs/](docs/README.md), or [AGENTS.md](AGENTS.md) for anything that cuts across systems.
+  [docs/](docs/README.md), or [the engineering record](docs/engineering-record.md) for anything that cuts across systems.
 
 The index that says which is [docs/README.md](docs/README.md). Wrap prose at ~96 columns and run
 `scons docscheck`; `scons reflow` rewraps a long line mechanically (and refuses if the text

@@ -2,7 +2,7 @@
 
 Most of this file is a **lookup table**, not a record. Before re-litigating an
 idea, find it here. Every entry says what was tried, what the verdict was, and
-where the full reasoning is — the numbers are in ARCHITECTURE.md and AGENTS.md,
+where the full reasoning is — the numbers are in ARCHITECTURE.md and docs/engineering-record.md,
 because that is where they were first written and they should not be copied.
 
 The convention for anything new: if you try something and reject it *with a

@@ -379,8 +379,8 @@ per-system pages ([shapes](docs/shapes.md), [streaming](docs/streaming.md),
 vocabulary, [docs/debugging.md](docs/debugging.md) for the instruments,
 [docs/probes.md](docs/probes.md) for the probe suite, and
 [docs/decisions/README.md](docs/decisions/README.md) for what has already been tried and
-rejected. [AGENTS.md](AGENTS.md) is the engineering record: the constraints and the notes that
-cut across systems.
+rejected. [AGENTS.md](AGENTS.md) holds the constraints, and
+[docs/engineering-record.md](docs/engineering-record.md) the notes that cut across systems.
 
 The project has **948 test cases / 417,896 assertions** across the 140 `.cpp` files in `tests/`
 (128 declaring cases, plus the doctest entry point and a stub TU), including 27 tests in

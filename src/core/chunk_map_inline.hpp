@@ -109,6 +109,9 @@ ChunkMap::ShardLock ChunkMap::lock_keys(const uint64_t (&keys)[N]) const {
 }
 
 inline ChunkMap::ExclusiveShardLock ChunkMap::lock_keys_exclusive(const std::vector<uint64_t>& keys) const {
+    // Named before the first acquisition, so a writer that has to queue is already
+    // labelled when the reader it blocks samples the mark (core/shard_lock.hpp).
+    const shard_writer::Mark write_section(shard_writer::kKeysExclusive);
     ExclusiveShardLock sl;
     if (keys.empty()) return sl;
     bool seen[kNumShards] = {};
@@ -130,6 +133,7 @@ inline ChunkMap::ExclusiveShardLock ChunkMap::lock_keys_exclusive(const std::vec
 
 template<size_t N>
 ChunkMap::ExclusiveShardLock ChunkMap::lock_keys_exclusive(const uint64_t (&keys)[N]) const {
+    const shard_writer::Mark write_section(shard_writer::kKeysExclusive);
     ExclusiveShardLock sl;
     if constexpr (N == 0) {
         return sl;
@@ -153,6 +157,52 @@ ChunkMap::ExclusiveShardLock ChunkMap::lock_keys_exclusive(const uint64_t (&keys
     return sl;
 }
 
+// The same shards as lock_keys(keys, count), refused rather than waited for.
+//
+// This exists because a reader's wait is not a fair share: Windows SRW admits no
+// reader in front of a queued writer, so one light pass taking an exclusive band
+// over its neighbourhood blocks every mesh lookup on those shards until it is done.
+// Measured on the flight trace, a single such wait was 25 ms on a rebuild that then
+// decided it had nothing to build. A caller that can come back next frame should
+// ask here, get `false` while holding nothing, and do something else with the frame.
+// The same shards as lock_keys over the chunk and its six face neighbours, in the
+// same ascending order, followed by lock-free probes -- one acquisition for what the
+// rebuild used to spend two on (the centre, then get_neighbors' band over the rest).
+// It does NOT shorten the wait when a writer is queued: that is the light pass's hold,
+// and a reader cannot get in front of it under SRW. Measured: 0 of the flight tail.
+inline void ChunkMap::lock_neighborhood(int32_t cx, int32_t cy, int32_t cz,
+                                        ChunkRenderData* out[7]) const {
+    const uint64_t keys[7] = {
+        get_chunk_key(cx,     cy,     cz    ),
+        get_chunk_key(cx - 1, cy,     cz    ),
+        get_chunk_key(cx + 1, cy,     cz    ),
+        get_chunk_key(cx,     cy - 1, cz    ),
+        get_chunk_key(cx,     cy + 1, cz    ),
+        get_chunk_key(cx,     cy,     cz - 1),
+        get_chunk_key(cx,     cy,     cz + 1)
+    };
+    bool seen[kNumShards] = {};
+    for (auto k : keys) seen[key_to_shard(k)] = true;
+    ShardLock band;
+    band.locks_.reserve(kNumShards);
+    for (size_t i = 0; i < kNumShards; ++i) {
+        if (!seen[i]) continue;
+        LOCK_ORDER_REQUIRE_SHARED(i, "lock_neighborhood");
+        band.locks_.emplace_back(shard_lock_detail::lock_shared_timed(shards_[i].mutex, shards_[i].stats));
+        LOCK_ORDER_ACQUIRE(i);
+#ifdef DEBUG_ENABLED
+        band.shard_indices_.push_back(i);
+#endif
+    }
+    // The five columns are ours; the two y neighbours share the centre's shard, so
+    // every probe below is a shard this call already holds.
+    for (int i = 0; i < 7; ++i) {
+        int32_t px, py, pz;
+        decode_chunk_key(keys[i], px, py, pz);
+        out[i] = get_chunk_render_data_fast(px, py, pz);
+    }
+}
+
 inline ChunkMap::ShardLock ChunkMap::lock_all() const {
     ShardLock sl;
     sl.locks_.reserve(kNumShards);
@@ -168,6 +218,7 @@ inline ChunkMap::ShardLock ChunkMap::lock_all() const {
 }
 
 inline ChunkMap::ExclusiveShardLock ChunkMap::lock_all_exclusive() const {
+    const shard_writer::Mark write_section(shard_writer::kAllExclusive);
     ExclusiveShardLock sl;
     sl.locks_.reserve(kNumShards);
     for (size_t i = 0; i < kNumShards; ++i) {
@@ -263,6 +314,10 @@ inline bool ChunkMap::contains(uint64_t key) const {
 // is nil, and the callers' own contract is that the worker pool is already
 // shut down or an epoch bump has fenced the in-flight jobs.
 inline void ChunkMap::clear() {
+    // Marked here as well as inside lock_all_exclusive: the inner mark covers the
+    // queuing (and is gone once the shards are ours), this one covers the hold —
+    // which is the part of a whole-map write that can starve a reader.
+    const shard_writer::Mark write_section(shard_writer::kAllExclusive);
     auto all = lock_all_exclusive();
     for (auto& s : shards_)
         s.chunks.clear();
@@ -270,6 +325,7 @@ inline void ChunkMap::clear() {
 }
 
 inline void ChunkMap::erase(uint64_t key) {
+    const shard_writer::Mark write_section(shard_writer::kErase);
     auto& s = shards_[key_to_shard(key)];
     auto lock = shard_lock_detail::lock_excl_timed(s.mutex, s.stats);
     if (s.chunks.erase(key) > 0) {
@@ -278,6 +334,7 @@ inline void ChunkMap::erase(uint64_t key) {
 }
 
 inline void ChunkMap::insert(uint64_t key, std::unique_ptr<ChunkRenderData> render_data) {
+    const shard_writer::Mark write_section(shard_writer::kInsert);
     auto& s = shards_[key_to_shard(key)];
     auto lock = shard_lock_detail::lock_excl_timed(s.mutex, s.stats);
     auto [it, inserted] = s.chunks.insert_or_assign(key, std::move(render_data));
@@ -293,12 +350,14 @@ inline void ChunkMap::insert(uint64_t key, std::unique_ptr<ChunkRenderData> rend
 // exists (initialize()); set_render_distance() can call it mid-session,
 // which is exactly when the exclusive lock matters.
 inline void ChunkMap::reserve(size_t n) {
+    const shard_writer::Mark write_section(shard_writer::kAllExclusive);
     auto all = lock_all_exclusive();
     for (auto& s : shards_)
         s.chunks.reserve(n / kNumShards + 1);
 }
 
 inline std::unique_ptr<ChunkRenderData> ChunkMap::find_and_erase(uint64_t key) {
+    const shard_writer::Mark write_section(shard_writer::kErase);
     auto& s = shards_[key_to_shard(key)];
     auto lock = shard_lock_detail::lock_excl_timed(s.mutex, s.stats);
     auto it = s.chunks.find(key);
@@ -311,6 +370,7 @@ inline std::unique_ptr<ChunkRenderData> ChunkMap::find_and_erase(uint64_t key) {
 
 template<typename Pred>
 std::unique_ptr<ChunkRenderData> ChunkMap::find_and_erase_if(uint64_t key, Pred&& predicate) {
+    const shard_writer::Mark write_section(shard_writer::kErase);
     auto& s = shards_[key_to_shard(key)];
     auto lock = shard_lock_detail::lock_excl_timed(s.mutex, s.stats);
     auto it = s.chunks.find(key);

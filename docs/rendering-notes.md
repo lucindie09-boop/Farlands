@@ -1128,3 +1128,47 @@ motion or strength (the restore still runs).
     Pinned by `probes/probe_blur.gd`, which builds the scene's scripted overlay over a hard edge
     and checks the chain's order, copies, kernels, strength and rendered pixels;
     `probes/probe_shader_overlay.gd` still pins the registry's own pass and every other effect.
+
+## Where a mesh rebuild's time goes, and the lock it waits on
+
+The rebuild is the main thread's half of meshing: check the chunk's versions, take the
+neighbour pointers, then either queue a build or decide nothing changed. It averages
+0.0094 ms, so it is not where a frame goes -- but the flight trace has frames of 60 to
+100 ms, and `[slow-rebuild]` (any rebuild over 0.5 ms, printing its coordinates, its
+neighbours, its path and every stage over 0.05 ms) says what they are.
+
+Measured over 3,000 flying frames at rd 32 on 15 workers, 155 rebuilds crossed 0.5 ms.
+In every one of them the rebuild's total was `lookup` to a hundredth of a millisecond,
+and `lookup` is seven chunk-map reads -- the centre and its six face neighbours. Split by
+the shard-wait telemetry that `lock_shared_timed` already keeps (`shard_wait` in
+`core/shard_lock.hpp`, attributed per writer kind):
+
+- **96% of the lookup time was measured shard wait**: 624 ms of 650 ms across the 155
+  rebuilds, from 146 separate waiting acquisitions. The map finds themselves are free.
+- **98 of the 155 named `keys-exclusive`** as the writer, and every multi-millisecond one
+  did: the worst is 25.2 ms in a single wait, on a chunk whose path then came back
+  `clean`, i.e. a rebuild that waited 25 ms and built nothing. `insert` accounts for 6,
+  `erase` for none. So the writer is an exclusive neighbourhood band -- the sky-light
+  pass a newly installed chunk runs, or the fluid drain -- not the streaming install.
+- **A reader cannot get in front of it.** Windows SRW admits no new reader once a writer
+  is queued, so one light pass blocks every mesh lookup on those shards until it releases.
+
+Two changes were tried. The one kept: `ChunkMap::lock_neighborhood` takes the centre and
+its six neighbours as one band and probes them with the `_fast` accessors, one acquisition
+where there used to be two (the centre, then `get_neighbors`' own band over the other six).
+Shards are per column, so that is five shards and the two `y` probes share the centre's.
+It is the structure AGENTS.md asks for and it removes a redundant acquisition, but it
+**measured no improvement**: interleaved A/B against the previous binary, 1,200 flying
+frames a run, three pairs -- 7.26 ms mean before and 7.13 after, 39 and 41 of 3,600 frames
+over 33.3 ms. Those runs' own spread (5.0 to 8.7 ms) is wider than the difference, so the
+honest reading is "no change", which is also what the accounting predicts: the wait is one
+acquisition of the writer's, not the count of them.
+
+The one reverted: taking the band with `try_lock_shared` and re-queueing the chunk for the
+next frame instead of waiting. It fires (29 to 49 rebuilds a run), it removes the waits, and
+it measured **worse** -- 6.0 ms mean against 5.3, and 25 of 3,600 frames over 33.3 ms
+against 20 -- because a deferred rebuild costs another queue pass and another frame's
+budget. The main thread does not get the frame back that way.
+
+What is left is the exclusive hold itself. A 25 ms band under the light pass is the thing
+to shorten, and that is a lighting change, not a locking one.

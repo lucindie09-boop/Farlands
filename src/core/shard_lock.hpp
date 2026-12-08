@@ -78,16 +78,125 @@ struct ShardLockStats {
     }
 };
 
+// Who a shared acquisition was waiting behind. A reader cannot ask SRW which
+// thread blocks it, and a queued writer blocks new readers *before* it holds
+// anything — so the answer has to come from the writer: each exclusive path
+// marks what it is before it tries, and a reader that has to wait samples the
+// mark. One relaxed store per exclusive acquisition, one relaxed load in the
+// failure branch of try_lock_shared, two thread-local adds. Nothing at all on
+// the uncontended read path.
+//
+// Named for the section, not for a caller: `all-exclusive` is the whole-map
+// clear()/reserve(), `keys-exclusive` any multi-shard write band (lighting, the
+// fluid drain, edits), `insert` and `erase` the two single-shard write accessors.
+//
+// What a mark covers is the *queueing*: it goes up before try_lock, so a writer
+// waiting behind a long reader is labelled for as long as it waits, and a reader
+// that then blocks behind it reads that label. A band whose caller keeps holding
+// the shards after the acquiring function has returned is labelled only if that
+// caller marks as well — clear() and reserve() do, because their own bodies are
+// the hold. A reader stalled by an unmarked hold samples `none`, which is what a
+// slow-rebuild line prints as `wait_kind=none` with a wait above zero: a wait that
+// happened, by a writer this instrumentation cannot name.
+namespace shard_writer {
+inline constexpr uint8_t kNone = 0;
+inline constexpr uint8_t kAllExclusive = 1;
+inline constexpr uint8_t kKeysExclusive = 2;
+inline constexpr uint8_t kInsert = 3;
+inline constexpr uint8_t kErase = 4;
+inline constexpr uint8_t kKindCount = 5;
+
+inline const char* name(uint8_t kind) {
+    if (kind == kAllExclusive) return "all-exclusive";
+    if (kind == kKeysExclusive) return "keys-exclusive";
+    if (kind == kInsert) return "insert";
+    if (kind == kErase) return "erase";
+    return "none";
+}
+
+// Best-effort under overlap: two writers on different shards both store, so this
+// names the last one to enter — which is also the one a new reader is most likely
+// queued behind. Read only by a diagnostic.
+inline std::atomic<uint8_t> current{kNone};
+
+// Scoped, so an early return cannot leave a kind up and make the log lie. It
+// restores what was there before, which handles one writer path taking an
+// exclusive lock inside another (clear() during teardown).
+class [[nodiscard]] Mark {
+public:
+    explicit Mark(uint8_t kind) noexcept
+        : previous_(current.exchange(kind, std::memory_order_relaxed)) {}
+    ~Mark() { current.store(previous_, std::memory_order_relaxed); }
+    Mark(const Mark&) = delete;
+    Mark& operator=(const Mark&) = delete;
+
+private:
+    uint8_t previous_;
+};
+} // namespace shard_writer
+
+// This thread's shared-acquisition waits, split by writer kind. Thread-local
+// because a rebuild's figure has to be its own lookups' waits: the pool's workers
+// contend on the same shards, and their waits are not the frame's. (The per-shard
+// ShardLockStats above counts every thread and is drained by the perf report;
+// this is the same event, sliced by kind and by thread.)
+namespace shard_wait {
+struct Tally {
+    uint64_t waits = 0;
+    uint64_t ns = 0;
+};
+struct Snapshot {
+    Tally by_kind[shard_writer::kKindCount];
+};
+
+inline thread_local Snapshot g_this_thread{};
+
+inline void record(uint8_t kind, uint64_t wait_ns) {
+    Tally& t = g_this_thread.by_kind[kind];
+    ++t.waits;
+    t.ns += wait_ns;
+}
+
+inline Snapshot snapshot() { return g_this_thread; }
+
+struct Delta {
+    uint64_t waits = 0;
+    uint64_t ns = 0;
+    uint8_t kind = shard_writer::kNone; // the kind that accounts for most of the wait
+    uint64_t kind_ns = 0;
+};
+
+inline Delta delta(const Snapshot& before, const Snapshot& after) {
+    Delta d;
+    for (uint8_t k = 0; k < shard_writer::kKindCount; ++k) {
+        const Tally& a = after.by_kind[k];
+        const Tally& b = before.by_kind[k];
+        d.waits += a.waits - b.waits;
+        d.ns += a.ns - b.ns;
+        if (a.ns - b.ns > d.kind_ns) {
+            d.kind_ns = a.ns - b.ns;
+            d.kind = k;
+        }
+    }
+    return d;
+}
+} // namespace shard_wait
+
 namespace shard_lock_detail {
 // Contended-acquisition telemetry. The uncontended path is a single try_lock:
 // no clock read, no counter write. A contended one pays one clock pair and a
 // couple of relaxed fetch_adds — which is exactly the event being measured.
 inline std::shared_lock<std::shared_mutex> lock_shared_timed(std::shared_mutex& m, ShardLockStats& st) {
     if (m.try_lock_shared()) return std::shared_lock<std::shared_mutex>(m, std::adopt_lock);
+    // Sampled before the wait: this is the writer that is queued, not the one
+    // that may have let us through.
+    const uint8_t kind = shard_writer::current.load(std::memory_order_relaxed);
     const auto t0 = std::chrono::steady_clock::now();
     m.lock_shared();
-    st.record_wait(false, static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count()));
+    const uint64_t waited_ns = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count());
+    st.record_wait(false, waited_ns);
+    shard_wait::record(kind, waited_ns);
     return std::shared_lock<std::shared_mutex>(m, std::adopt_lock);
 }
 

@@ -1,7 +1,5 @@
 #include "world/chunk_world.hpp"
 
-#include <godot_cpp/classes/rendering_server.hpp>
-
 #include "mesh/mesh_manager.hpp"
 #include "lighting/light_propagator.hpp"
 #include "lighting/block_light_region.hpp"
@@ -11,8 +9,6 @@
 #include "world/chunk_world_install_budget.hpp"
 
 namespace VoxelEngine {
-
-using namespace godot;
 
 namespace {
 

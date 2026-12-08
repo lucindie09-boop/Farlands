@@ -73,21 +73,6 @@ uint64_t align_to(uint64_t value, uint64_t alignment) {
 
 } // namespace
 
-uint32_t VulkanRenderDevice::memory_type(uint32_t type_bits,
-                                         VkMemoryPropertyFlags wanted) const {
-    VkPhysicalDeviceMemoryProperties properties{};
-    vkGetPhysicalDeviceMemoryProperties(context_->physical_device(), &properties);
-    for (uint32_t i = 0; i < properties.memoryTypeCount; ++i) {
-        if ((type_bits & (1u << i)) == 0) {
-            continue;
-        }
-        if ((properties.memoryTypes[i].propertyFlags & wanted) == wanted) {
-            return i;
-        }
-    }
-    return UINT32_MAX;
-}
-
 uint32_t VulkanRenderDevice::upload_queue_family() const {
     // See the file comment: the context's queue is the graphics one.
     uint32_t count = 0;
@@ -107,51 +92,30 @@ uint32_t VulkanRenderDevice::upload_queue_family() const {
 }
 
 bool VulkanRenderDevice::create_buffer(VkDeviceSize size, VkBufferUsageFlags usage,
-                                       VkMemoryPropertyFlags wanted, VkBuffer& buffer,
-                                       VkDeviceMemory& memory) const {
-    VkDevice device = context_->device();
+                                       bool host_visible, VkBuffer& buffer,
+                                       VmaAllocation& allocation) const {
     VkBufferCreateInfo buffer_info{};
     buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     buffer_info.size = size;
     buffer_info.usage = usage;
     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    if (vkCreateBuffer(device, &buffer_info, nullptr, &buffer) != VK_SUCCESS) {
-        std::fprintf(stderr, "vulkan_v1: vkCreateBuffer(%llu) failed\n",
+
+    // VMA chooses the memory type from the buffer's own requirements and the usage
+    // hint, which is the part the old hand-rolled `memory_type` call did for one
+    // buffer at a time -- and the part that stops every surface from being its own
+    // device allocation. A host-visible buffer is written once and never read back,
+    // so the sequential-write flag is the honest one.
+    VmaAllocationCreateInfo allocation_info{};
+    allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
+    if (host_visible) {
+        allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+    }
+    if (vmaCreateBuffer(context_->allocator(), &buffer_info, &allocation_info, &buffer,
+                        &allocation, nullptr) != VK_SUCCESS) {
+        std::fprintf(stderr, "vulkan_v1: vmaCreateBuffer(%llu) failed\n",
                      static_cast<unsigned long long>(size));
         buffer = VK_NULL_HANDLE;
-        return false;
-    }
-    VkMemoryRequirements requirements{};
-    vkGetBufferMemoryRequirements(device, buffer, &requirements);
-    // Chosen from THIS buffer's allowed types, not from the device's whole table:
-    // a buffer may only live in a subset of the memory types, and asking for one
-    // outside that subset is a validation error rather than a fallback.
-    const uint32_t type_index = memory_type(requirements.memoryTypeBits, wanted);
-    if (type_index == UINT32_MAX) {
-        std::fprintf(stderr, "vulkan_v1: no memory type for a %llu byte buffer\n",
-                     static_cast<unsigned long long>(requirements.size));
-        vkDestroyBuffer(device, buffer, nullptr);
-        buffer = VK_NULL_HANDLE;
-        return false;
-    }
-    VkMemoryAllocateInfo allocate_info{};
-    allocate_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocate_info.allocationSize = requirements.size;
-    allocate_info.memoryTypeIndex = type_index;
-    if (vkAllocateMemory(device, &allocate_info, nullptr, &memory) != VK_SUCCESS) {
-        std::fprintf(stderr, "vulkan_v1: vkAllocateMemory failed for a %llu byte buffer\n",
-                     static_cast<unsigned long long>(requirements.size));
-        vkDestroyBuffer(device, buffer, nullptr);
-        buffer = VK_NULL_HANDLE;
-        memory = VK_NULL_HANDLE;
-        return false;
-    }
-    if (vkBindBufferMemory(device, buffer, memory, 0) != VK_SUCCESS) {
-        std::fprintf(stderr, "vulkan_v1: vkBindBufferMemory failed\n");
-        vkDestroyBuffer(device, buffer, nullptr);
-        vkFreeMemory(device, memory, nullptr);
-        buffer = VK_NULL_HANDLE;
-        memory = VK_NULL_HANDLE;
+        allocation = VK_NULL_HANDLE;
         return false;
     }
     return true;
@@ -170,12 +134,11 @@ void VulkanRenderDevice::destroy_surface(Surface& surface) {
                 ++i;
             }
         }
-        vkDestroyBuffer(context_->device(), surface.buffer, nullptr);
+        // One call destroys the buffer and returns its suballocation to the pool;
+        // there is no separate memory object to free, which is the point.
+        vmaDestroyBuffer(context_->allocator(), surface.buffer, surface.allocation);
         surface.buffer = VK_NULL_HANDLE;
-    }
-    if (surface.memory != VK_NULL_HANDLE) {
-        vkFreeMemory(context_->device(), surface.memory, nullptr);
-        surface.memory = VK_NULL_HANDLE;
+        surface.allocation = VK_NULL_HANDLE;
     }
 }
 
@@ -199,11 +162,9 @@ bool VulkanRenderDevice::flush_uploads() {
     // are not sensitive to it either.
     const VkDeviceSize staging_bytes = static_cast<VkDeviceSize>(pending_bytes_.size());
     VkBuffer staging = VK_NULL_HANDLE;
-    VkDeviceMemory staging_memory = VK_NULL_HANDLE;
-    if (!create_buffer(staging_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
-                           | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                       staging, staging_memory)) {
+    VmaAllocation staging_allocation = VK_NULL_HANDLE;
+    if (!create_buffer(staging_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging,
+                       staging_allocation)) {
         ++failed_uploads_;
         pending_copies_.clear();
         pending_bytes_.clear();
@@ -211,12 +172,12 @@ bool VulkanRenderDevice::flush_uploads() {
     }
 
     void* mapped = nullptr;
-    bool ok = vkMapMemory(device, staging_memory, 0, staging_bytes, 0, &mapped) == VK_SUCCESS;
+    bool ok = vmaMapMemory(context_->allocator(), staging_allocation, &mapped) == VK_SUCCESS;
     if (ok) {
         std::memcpy(mapped, pending_bytes_.data(), static_cast<size_t>(staging_bytes));
-        vkUnmapMemory(device, staging_memory);
+        vmaUnmapMemory(context_->allocator(), staging_allocation);
     } else {
-        std::fprintf(stderr, "vulkan_v1: vkMapMemory failed for the staging buffer\n");
+        std::fprintf(stderr, "vulkan_v1: the staging buffer could not be mapped\n");
     }
 
     VkCommandPoolCreateInfo pool_info{};
@@ -288,8 +249,7 @@ bool VulkanRenderDevice::flush_uploads() {
     if (pool != VK_NULL_HANDLE) {
         vkDestroyCommandPool(device, pool, nullptr);
     }
-    vkDestroyBuffer(device, staging, nullptr);
-    vkFreeMemory(device, staging_memory, nullptr);
+    vmaDestroyBuffer(context_->allocator(), staging, staging_allocation);
 
     if (!ok) {
         std::fprintf(stderr, "vulkan_v1: the batched upload failed (%zu surfaces)\n",
@@ -330,7 +290,7 @@ VulkanRenderDevice::Surface VulkanRenderDevice::stage_surface(const render::Surf
     if (!create_buffer(total,
                        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT
                            | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                       VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, surface.buffer, surface.memory)) {
+                       false, surface.buffer, surface.allocation)) {
         return surface;
     }
 

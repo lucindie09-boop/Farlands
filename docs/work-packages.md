@@ -268,8 +268,8 @@ What these numbers do and do not say:
 
   | Region | generate | light | mesh | upload | Per chunk (mesh / upload) |
   |---|---|---|---|---|---|
-  | 1024 chunks, 182 uploaded | 279 ms | 288 ms | 333 ms | 38 ms | 0.33 ms / 0.2 ms |
-  | 64 chunks, 15 uploaded | 19 ms | 18 ms | 22 ms | 4 ms | 0.34 ms / 0.3 ms |
+  | 1024 chunks, 182 uploaded | 282 ms | 293 ms | 331 ms | 18 ms | 0.32 ms / 0.1 ms |
+  | 64 chunks, 15 uploaded | 20 ms | 18 ms | 22 ms | 2 ms | 0.35 ms / 0.1 ms |
 
   Mesh is quoted per generated chunk (0.36 ms); per chunk that actually had geometry it is 2.0 ms. That is
   lower than the 5.0 ms the clipped span measured, and the reason is the span, not the code: this region is
@@ -278,7 +278,11 @@ What these numbers do and do not say:
   buffer, one submit and one queue wait per surface, and batching them took the stage from 205 ms to 38. The
   batch is one staging buffer sized from what is being uploaded, one command buffer of copies, one submit,
   one wait, and one barrier from `TRANSFER_WRITE` to the vertex/index fetch -- a fence orders the transfer
-  against the host but does not make it visible to the next submission. The game also mixes the greedy modes,
+  against the host but does not make it visible to the next submission. The memory is Vulkan Memory
+  Allocator's: 182 surfaces, the depth image and the texture array suballocate from one device block and the
+  staging buffer from one host block, where the first version made 185 separate `vkAllocateMemory` calls.
+  Vulkan only guarantees 4,096 allocations per device, so that version could not have survived a real render
+  distance even though 182 surfaces fit. The game also mixes the greedy modes,
   with near-player chunks unmerged, so none of these three numbers is the game's.
 - **Light is real, and it takes both of the game's passes.** `propagate_sky_light` is a vertical column
   pass with no lateral spread, so a cell that is not under open sky reads zero however much sky is beside
@@ -318,16 +322,22 @@ Verified by a captured frame (`PrintWindow` on the window, since a background pr
 the terrain shows grass on top and dirt on the sides at the atlas' own resolution, the tops are bright and
 the side faces carry the directional shade, the sky is exactly the clear colour, and the horizon is
 continuous. So the winding is right -- `VK_FRONT_FACE_CLOCKWISE` stays -- and the four-stream decode, the UV
-stream, the material-layer byte and the light bytes all reach the shader. The dark patches in the surface
-are faces the column pass leaves near zero, not missing geometry.
+stream, the material-layer byte and the light bytes all reach the shader. Both light passes ran when this
+frame was captured, and the patches in the surface are dim rather than unlit -- the sky average is 248 of 255
+over the region's 733,924 vertices, and the lateral settle is what lifted it. They are not missing geometry.
 
 Not verified: **culling and streaming.** Both are absent by design, and the camera is a matrix rather than
 the engine's `Camera3D`.
 
 ## Expected movement
 
-Coupled files: about 73 after Wave 0 (with the core gate extended), about 40 after Wave 1, about 20
-after Wave 2, with those remaining being legitimate adapters. These are estimates.
+Coupled files, counted today rather than forecast: `grep -l godot src/*/*.cpp src/*/*.hpp` matches 395 files,
+which includes every comment that mentions the engine and the whole of `src/godot_bindings/`; the gate that
+matters is `scons enginefree`, which holds six directories clean with no allowed exceptions. Within
+`src/world` the count by godot header included is 5, down from 7 when `ChunkWorld` and `WorldUpdater` kept a
+`godot::Node*` nothing read; by any mention of the engine it is 9, down from 11. The three that remain above
+the stored-node removal -- `block_editor.hpp`, `day_night_cycle.hpp`, `player_light.hpp` -- hold `Vector3` and
+`Color` values that are read, so they are a separate conversion, not dead weight.
 
 ## Wave 0, done (2026-12-07)
 

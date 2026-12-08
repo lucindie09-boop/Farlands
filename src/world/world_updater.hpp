@@ -26,10 +26,6 @@ namespace VoxelEngine { class ChunkGenerator; }
 #include <memory>
 #include <cstdint>
 
-namespace godot {
-class Node;
-}
-
 namespace VoxelEngine {
 
 class ChunkWorld;
@@ -79,7 +75,6 @@ public:
     void set_thread_pool(ThreadPool* tp) { thread_pool = tp; }
     void set_performance_timer(PerformanceTimer* pt) { perf_timer = pt; }
     void set_material_manager(MaterialManager* mm) { material_manager = mm; }
-    void set_owner(godot::Node* node) { owner = node; }
 
     void set_seed(int32_t s);
     void set_sea_level(float level);
@@ -216,7 +211,6 @@ private:
     ThreadPool* thread_pool = nullptr;
     PerformanceTimer* perf_timer = nullptr;
     MaterialManager* material_manager = nullptr;
-    godot::Node* owner = nullptr;
 
     TerrainParams terrain_params;
     BiomeConfig biome_config;

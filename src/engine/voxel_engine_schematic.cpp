@@ -16,6 +16,27 @@
 namespace VoxelEngine {
 using namespace godot;
 
+namespace {
+
+// How a preview samples a plan down to the cells a caller asked for: the stride to
+// step the plan's cell list by, and how many cells that keeps. The count sizes the
+// buffer the fill loop writes into, so it has to agree with that loop exactly --
+// which is why the arithmetic lives in one place instead of a counting loop beside
+// the writing one.
+struct PreviewSampling {
+    size_t stride = 1;
+    size_t count = 0;
+};
+
+[[nodiscard]] PreviewSampling preview_sampling(size_t total, size_t cap) {
+    PreviewSampling out;
+    out.stride = (cap == 0 || total <= cap) ? 1 : (total + cap - 1) / cap;
+    out.count = total / out.stride + (total % out.stride != 0 ? 1 : 0);
+    return out;
+}
+
+} // namespace
+
 // -------------------------------------------------------------------------
 // Block files from other tools
 // -------------------------------------------------------------------------
@@ -228,9 +249,9 @@ Dictionary VoxelEngineController::preview_schematic(const PackedByteArray& bytes
     const size_t cap = static_cast<size_t>(wanted);
 
     const size_t total = plan.cells.size();
-    const size_t stride = (cap == 0 || total <= cap) ? 1 : (total + cap - 1) / cap;
-    size_t returned = 0;
-    for (size_t i = 0; i < total; i += stride) ++returned;
+    const PreviewSampling sampling = preview_sampling(total, cap);
+    const size_t stride = sampling.stride;
+    const size_t returned = sampling.count;
 
     PackedByteArray cells;
     // The same cells again, as the instance buffer a MultiMesh wants: one unit

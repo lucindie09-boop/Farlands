@@ -1,6 +1,7 @@
 #include "godot_bindings/debug_screen.hpp"
 
 #include "godot_bindings/debug_format.hpp"
+#include "ui/debug_readout.hpp"
 
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/os.hpp>
@@ -61,17 +62,13 @@ String DebugScreen::clock_line() {
     if (chunk_manager_ == nullptr) {
         return String("Time: -");
     }
-    const double t = static_cast<double>(chunk_manager_->get("day_time"));
-    if (!std::isfinite(t)) {
+    // The nearest minute, wrapped: a day's last second rounds to midnight rather than to 24:00.
+    // That rule and the non-finite case live in the engine-free unit, where they are tested.
+    const int32_t minutes =
+        farlands::ui::debug_readout::minutes_of_day(static_cast<double>(chunk_manager_->get("day_time")));
+    if (minutes < 0) {
         return String("Time: -");
     }
-    // The nearest minute, wrapped: a day's last second rounds to midnight rather than to 24:00.
-    double wrapped = std::fmod(t, 1.0);
-    if (wrapped < 0.0) {
-        wrapped += 1.0;
-    }
-    const int32_t minutes =
-        static_cast<int32_t>(std::llround(wrapped * 1440.0)) % 1440;
     return debug_fmt("Time: %02d:%02d", minutes / 60, minutes % 60);
 }
 
@@ -103,7 +100,7 @@ String DebugScreen::usage_line(const String& prefix, const char* method) {
         return prefix + String(": -");
     }
     return debug_fmt("%s: %d%%", prefix.utf8().get_data(),
-                     static_cast<int32_t>(std::llround(percent)));
+                     farlands::ui::debug_readout::percent_whole(percent));
 }
 
 // One frame's CPU cost, for the one-second window: the controller's process clock is cumulative,

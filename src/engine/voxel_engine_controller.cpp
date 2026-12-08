@@ -7,8 +7,10 @@
 
 #include "engine/voxel_engine_controller.hpp"
 
+#include "core/platform.hpp"
 #include "core/thread_pool.hpp"
 #include "debug/perf_report.hpp"
+#include "godot_bindings/convert.hpp"
 #include "mesh/mesh_builder.hpp"
 #include "render/texture_pack_manager.hpp"
 #include "world/block_editor.hpp"
@@ -127,15 +129,13 @@ void VoxelEngineController::create_thread_pool() {
     size_t num_threads = hw_threads > 1 ? static_cast<size_t>(hw_threads - 1) : 1;
     // A constrained arm pins the process to N logical processors, but
     // hardware_concurrency() reports the machine, not the process mask, so the
-    // pool would still be sized for the full machine. The override is what makes
-    // a 4- or 6-core arm represent that hardware rather than oversubscribe it.
-    // NOLINTNEXTLINE(concurrency-mt-unsafe) - startup only, before the pool exists
-    if (const char* raw = std::getenv("FARLANDS_WORKER_COUNT")) {
+    // pool would still be sized for the full machine. The override is read
+    // through core/platform.hpp, never std::getenv.
+    std::string worker_override;
+    if (farlands::active_platform().environment("FARLANDS_WORKER_COUNT", worker_override)) {
         char* end = nullptr;
-        const long requested = std::strtol(raw, &end, 10);
-        if (end != raw && *end == '\0' && requested > 0) {
-            num_threads = static_cast<size_t>(requested);
-        }
+        const long requested = std::strtol(worker_override.c_str(), &end, 10);
+        if (end != worker_override.c_str() && *end == '\0' && requested > 0) num_threads = static_cast<size_t>(requested);
     }
     thread_pool = std::make_unique<ThreadPool>(num_threads);
     chunk_world.set_thread_pool(thread_pool.get());
@@ -252,7 +252,7 @@ void VoxelEngineController::update(double delta, bool is_editor, const godot::Ve
 void VoxelEngineController::update_frustum(const std::array<godot::Plane, 6>& planes) {
     std::array<farlands::Plane, 6> converted{};  // Frustum::update flips the sign
     for (size_t i = 0; i < 6; ++i)
-        converted[i] = farlands::Plane(farlands::Vec3(planes[i].normal.x, planes[i].normal.y, planes[i].normal.z), planes[i].d);
+        converted[i] = convert::to_farlands(planes[i]);
     Frustum f;
     f.update(converted); world_updater.set_frustum(f);
 }

@@ -31,8 +31,8 @@
 #include "world_effect_warp.hpp"
 
 using namespace VoxelEngine;
-using godot::AABB;
-using godot::Vector3;
+using AABB = farlands::Aabb;
+using Vector3 = farlands::Vec3;
 // The bend as the shader does it, transcribed from the include, and the two
 // helpers a containment is stated in - shared with the Horizon Curve's own test,
 // so neither test can drift from the shaders without the other noticing.

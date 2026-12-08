@@ -375,8 +375,9 @@ void MeshManager::set_world_horizon(bool enabled, float radius) {
     }
 }
 
-AABB MeshManager::cull_for(const AABB& local_aabb, const Vector3& origin) const {
-    return world_cull_aabb(local_aabb, origin, cull_camera, world_bend, world_horizon, kCullSlack);
+farlands::Aabb MeshManager::cull_for(const farlands::Aabb& local_aabb, const farlands::Vec3& origin) const {
+    return world_cull_aabb(local_aabb, origin, convert::to_farlands(cull_camera), world_bend, world_horizon,
+                           kCullSlack);
 }
 
 // Pushes an instance's cull box and remembers how far it was grown, so the next
@@ -384,24 +385,21 @@ AABB MeshManager::cull_for(const AABB& local_aabb, const Vector3& origin) const 
 // remembered value is the growth rather than the box: two numbers, and negative
 // on an instance that has never been touched, which is not 0 (a box at the mesh's
 // own size) because the first box has to be written either way.
-void MeshManager::cull_apply(const RID& instance, Vector2& remembered, const AABB& local_aabb,
-                             const Vector3& origin) {
-    const AABB box = cull_for(local_aabb, origin);
-    remembered = world_cull_growth(local_aabb, box);
-    RenderingServer::get_singleton()->instance_set_custom_aabb(instance, box);
-}
-
-void MeshManager::cull_apply_drawable(render::DrawableHandle instance, Vector2& remembered,
+//
+// The same call serves a chunk and a far region: both are drawables on the seam
+// now, and the box differs only in how wide the local mesh is.
+void MeshManager::cull_apply_drawable(render::DrawableHandle instance, farlands::Vec2& remembered,
                                       const AABB& local_aabb, const Vector3& origin) {
     render::RenderDevice* device = render_device();
     if (device == nullptr || !instance.is_valid()) return;
-    const AABB box = cull_for(local_aabb, origin);
-    remembered = world_cull_growth(local_aabb, box);
+    const farlands::Aabb local = convert::to_farlands(local_aabb);
+    const farlands::Aabb box = cull_for(local, convert::to_farlands(origin));
+    remembered = world_cull_growth(local, box);
     device->set_drawable_bounds(instance, device_bounds(box));
 }
 
 void MeshManager::refresh_world_cull_region(FarRegionRenderData& region, uint64_t region_key) {
-    if (!region.instance_rid().is_valid()) return;
+    if (!region.instance().is_valid()) return;
     int32_t rx, ry, rz;
     ChunkMap::decode_chunk_key(region_key, rx, ry, rz);
     const Vector3 origin(
@@ -411,12 +409,17 @@ void MeshManager::refresh_world_cull_region(FarRegionRenderData& region, uint64_
     const AABB local(
         Vector3(0, 0, 0),
         Vector3(region.region_size_xz * CHUNK_WIDTH, CHUNK_HEIGHT, region.region_size_xz * CHUNK_DEPTH));
-    const AABB grown = world_cull_aabb(local, origin, cull_camera, world_bend, world_horizon, kCullSlack);
-    const Vector2 growth = world_cull_growth(local, grown);
+    const farlands::Aabb local_core = convert::to_farlands(local);
+    const farlands::Aabb grown = world_cull_aabb(local_core, convert::to_farlands(origin),
+                                                 convert::to_farlands(cull_camera), world_bend, world_horizon,
+                                                 kCullSlack);
+    const farlands::Vec2 growth = world_cull_growth(local_core, grown);
     if (world_cull_growth_unchanged(region.cull_growth, growth, kCullEpsilon)) {
         return;
     }
-    RenderingServer::get_singleton()->instance_set_custom_aabb(region.instance_rid(), grown);
+    if (render::RenderDevice* device = render_device()) {
+        device->set_drawable_bounds(region.instance(), device_bounds(grown));
+    }
     region.cull_growth = growth;
 }
 
@@ -449,9 +452,12 @@ void MeshManager::update_world_cull(const Vector3& camera_position) {
         if (!render_data || !render_data->instance().is_valid()) return;
         int32_t cx, cy, cz;
         ChunkMap::decode_chunk_key(key, cx, cy, cz);
-        const Vector3 origin(cx * CHUNK_WIDTH, cy * CHUNK_HEIGHT, cz * CHUNK_DEPTH);
-        const AABB local(Vector3(0, 0, 0), Vector3(CHUNK_WIDTH, CHUNK_HEIGHT, CHUNK_DEPTH));
-        const AABB grown = cull_for(local, origin);
+        const farlands::Vec3 origin{static_cast<float>(cx * CHUNK_WIDTH), static_cast<float>(cy * CHUNK_HEIGHT),
+                                    static_cast<float>(cz * CHUNK_DEPTH)};
+        const farlands::Aabb local{farlands::Vec3{0.0f, 0.0f, 0.0f},
+                                   farlands::Vec3{static_cast<float>(CHUNK_WIDTH), static_cast<float>(CHUNK_HEIGHT),
+                                                  static_cast<float>(CHUNK_DEPTH)}};
+        const farlands::Aabb grown = cull_for(local, origin);
         // Remembering the growth and skipping the call when it has not really
         // moved turns a walk over every resident chunk into a walk over every
         // resident chunk's arithmetic, which is what makes this affordable once
@@ -461,7 +467,7 @@ void MeshManager::update_world_cull(const Vector3& camera_position) {
         // skip below would never once have fired while an effect was on. A box
         // that has never been grown is written whatever the growth says, because
         // a negative remembered value is not any growth at all.
-        const Vector2 growth = world_cull_growth(local, grown);
+        const farlands::Vec2 growth = world_cull_growth(local, grown);
         if (world_cull_growth_unchanged(render_data->cull_growth, growth, kCullEpsilon)) {
             return;
         }
@@ -470,7 +476,7 @@ void MeshManager::update_world_cull(const Vector3& camera_position) {
     });
 
     for (auto& [region_key, region] : far_regions) {
-        if (region.instance_rid().is_valid()) {
+        if (region.instance().is_valid()) {
             refresh_world_cull_region(region, region_key);
         }
     }

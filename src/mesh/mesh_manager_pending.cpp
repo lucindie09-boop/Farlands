@@ -121,7 +121,7 @@ PendingFarGeometry MeshManager::pending_far_geometry() const {
         bool region_drawn = false;
         const auto region_it = far_regions.find(get_far_region_key(cx, cy, cz));
         if (region_it != far_regions.end() && region_it->second.active &&
-            region_it->second.instance_rid().is_valid()) {
+            region_it->second.instance().is_valid()) {
             const auto& members = region_it->second.active_chunk_keys;
             region_drawn = std::find(members.begin(), members.end(), key) != members.end();
         }
@@ -192,7 +192,7 @@ VisibleFarHoles MeshManager::visible_far_holes(const godot::Transform3D& camera,
         } else {
             const auto region_it = far_regions.find(get_far_region_key(cx, cy, cz));
             if (region_it != far_regions.end() && region_it->second.active &&
-                region_it->second.instance_rid().is_valid()) {
+                region_it->second.instance().is_valid()) {
                 const auto& members = region_it->second.active_chunk_keys;
                 drawn = std::find(members.begin(), members.end(), key) != members.end();
             }
@@ -217,7 +217,7 @@ VisibleFarHoles MeshManager::visible_far_holes(const godot::Transform3D& camera,
         if (rd && rd->instance().is_valid() && rd->instance_visible) return true;
         const auto it = far_regions.find(get_far_region_key(cx, cy, cz));
         if (it == far_regions.end() || !it->second.active ||
-            !it->second.instance_rid().is_valid()) {
+            !it->second.instance().is_valid()) {
             return false;
         }
         const uint64_t key = chunk_map->get_chunk_key(cx, cy, cz);

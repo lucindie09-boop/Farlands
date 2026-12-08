@@ -1,5 +1,6 @@
 #ifndef FARLANDS_CHUNK_RENDER_DATA_HPP
 #define FARLANDS_CHUNK_RENDER_DATA_HPP
+#include "core/base_types.hpp"
 #include "core/chunk_data.hpp"
 #include "mesh/mesh_streams.hpp"
 #include "mesh/mesh_types.hpp"
@@ -104,7 +105,7 @@ struct ChunkRenderData {
     // for every chunk whose margin did not really change - which is all of them
     // while the camera is standing still. See core/world_cull.hpp's
     // `world_cull_growth`; a negative component means never touched.
-    godot::Vector2 cull_growth = godot::Vector2(-1.0f, -1.0f);
+    farlands::Vec2 cull_growth{-1.0f, -1.0f};
 
     // Track the last built detail level for LOD transitions
     float last_built_detail_level = 1.0f;

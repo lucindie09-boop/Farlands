@@ -8,6 +8,8 @@
 
 #include "godot_bindings/player_controller.hpp"
 
+#include "ui/craft_cells.hpp"
+
 #include <godot_cpp/classes/input.hpp>
 #include <godot_cpp/classes/input_event_mouse_button.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
@@ -15,6 +17,7 @@
 #include <algorithm>
 
 using namespace godot;
+namespace cells = farlands::ui::craft_cells;
 
 void CraftingTableMenu::refresh_craft_result() {
     // Ask the C++ RecipeBook what the grid currently makes; an unmatched grid, or one
@@ -40,56 +43,26 @@ void CraftingTableMenu::left_click_craft_input(int32_t cell) {
         return;
     }
     const size_t at = static_cast<size_t>(cell);
-    const int32_t cell_id = craft_ids_[at];
-    const int32_t cell_count = craft_counts_[at];
-    if (!is_holding()) {
-        if (cell_id > 0 && cell_count > 0) {
-            held_block_id_ = cell_id;
-            held_count_ = cell_count;
-            craft_ids_[at] = 0;
-            craft_counts_[at] = 0;
-        }
-    } else if (cell_id == 0) {
-        craft_ids_[at] = held_block_id_;
-        craft_counts_[at] = held_count_;
-        clear_held();
-    } else if (cell_id == held_block_id_) {
-        const int32_t merged = held_count_ + cell_count;
-        if (merged <= kMaxStack) {
-            craft_counts_[at] = merged;
-            clear_held();
-        } else {
-            craft_counts_[at] = kMaxStack;
-            held_count_ = merged - kMaxStack;
-        }
-    } else {
-        craft_ids_[at] = held_block_id_;
-        craft_counts_[at] = held_count_;
-        held_block_id_ = cell_id;
-        held_count_ = cell_count;
-    }
+    cells::Stack cell_stack{craft_ids_[at], craft_counts_[at]};
+    cells::Stack held{held_block_id_, held_count_};
+    cells::left_click(cell_stack, held, kMaxStack);
+    craft_ids_[at] = cell_stack.id;
+    craft_counts_[at] = cell_stack.count;
+    held_block_id_ = held.id;
+    held_count_ = held.count;
     refresh_craft_result();
     queue_redraw();
 }
 
 void CraftingTableMenu::right_click_craft_input(int32_t cell) {
     const size_t at = static_cast<size_t>(cell);
-    const int32_t cell_id = craft_ids_[at];
-    const int32_t cell_count = craft_counts_[at];
-    if (!is_holding()) {
-        if (cell_id > 0 && cell_count > 0) {
-            const int32_t pick = static_cast<int32_t>((cell_count + 1) / 2.0);
-            held_block_id_ = cell_id;
-            held_count_ = pick;
-            const int32_t rest = cell_count - pick;
-            craft_counts_[at] = rest;
-            if (rest <= 0) {
-                craft_ids_[at] = 0;
-            }
-        }
-    } else {
-        craft_place_one(cell);
-    }
+    cells::Stack cell_stack{craft_ids_[at], craft_counts_[at]};
+    cells::Stack held{held_block_id_, held_count_};
+    cells::right_click(cell_stack, held, kMaxStack);
+    craft_ids_[at] = cell_stack.id;
+    craft_counts_[at] = cell_stack.count;
+    held_block_id_ = held.id;
+    held_count_ = held.count;
     refresh_craft_result();
     queue_redraw();
 }
@@ -107,48 +80,34 @@ void CraftingTableMenu::handle_craft_drag_action(int32_t cell) {
 }
 
 bool CraftingTableMenu::craft_place_one(int32_t cell) {
-    if (!is_holding()) {
-        return false;
-    }
     const size_t at = static_cast<size_t>(cell);
-    const int32_t cell_id = craft_ids_[at];
-    const int32_t cell_count = craft_counts_[at];
-    if (cell_id == 0) {
-        craft_ids_[at] = held_block_id_;
-        craft_counts_[at] = 1;
-        --held_count_;
-    } else if (cell_id == held_block_id_ && cell_count < kMaxStack) {
-        craft_counts_[at] = cell_count + 1;
-        --held_count_;
-    } else {
+    cells::Stack cell_stack{craft_ids_[at], craft_counts_[at]};
+    cells::Stack held{held_block_id_, held_count_};
+    if (!cells::place_one(cell_stack, held, kMaxStack)) {
         return false;
     }
-    if (held_count_ <= 0) {
-        clear_held();
-    }
+    craft_ids_[at] = cell_stack.id;
+    craft_counts_[at] = cell_stack.count;
+    held_block_id_ = held.id;
+    held_count_ = held.count;
     refresh_craft_result();
     queue_redraw();
     return true;
 }
 
 void CraftingTableMenu::craft_collect_from_cell(int32_t cell) {
-    if (!is_holding()) {
+    const size_t at = static_cast<size_t>(cell);
+    cells::Stack cell_stack{craft_ids_[at], craft_counts_[at]};
+    cells::Stack held{held_block_id_, held_count_};
+    if (!cells::collect_from_cell(cell_stack, held, kMaxStack)) {
         return;
     }
-    const size_t at = static_cast<size_t>(cell);
-    if (craft_ids_[at] == held_block_id_ && craft_counts_[at] > 0) {
-        const int32_t space_left = kMaxStack - held_count_;
-        if (space_left > 0) {
-            const int32_t take = std::min(craft_counts_[at], space_left);
-            held_count_ += take;
-            craft_counts_[at] -= take;
-            if (craft_counts_[at] <= 0) {
-                craft_ids_[at] = 0;
-            }
-            refresh_craft_result();
-            queue_redraw();
-        }
-    }
+    craft_ids_[at] = cell_stack.id;
+    craft_counts_[at] = cell_stack.count;
+    held_block_id_ = held.id;
+    held_count_ = held.count;
+    refresh_craft_result();
+    queue_redraw();
 }
 
 void CraftingTableMenu::handle_craft_scroll_transfer(int32_t cell,

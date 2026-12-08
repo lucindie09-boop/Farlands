@@ -1,6 +1,7 @@
 #include "godot_bindings/inventory.hpp"
 
 #include "godot_bindings/block_icon_art.hpp"
+#include "ui/inventory_layout.hpp"
 
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/image_texture.hpp>
@@ -10,6 +11,7 @@
 
 using namespace godot;
 namespace inv = VoxelEngine::inventory;
+namespace lay = farlands::ui::inventory_layout;
 
 int32_t Inventory::slot_block_id(int32_t slot) const {
     if (player_controller_ == nullptr) {
@@ -49,8 +51,7 @@ bool Inventory::is_hotbar_slot(int32_t slot) {
 }
 
 bool Inventory::is_fill_pixel(const Color& px, const Color& base, double tolerance) {
-    return std::abs(px.r - base.r) <= tolerance && std::abs(px.g - base.g) <= tolerance &&
-           std::abs(px.b - base.b) <= tolerance;
+    return lay::is_fill_pixel(px.r, px.g, px.b, base.r, base.g, base.b, tolerance);
 }
 
 // Recolour a slot-sized pixel copy of the real art: only pixels matching the base fill colour
@@ -77,36 +78,14 @@ Ref<Texture2D> Inventory::build_hover_texture(int32_t tx_x, int32_t tx_y, int32_
 }
 
 Rect2 Inventory::slot_screen_rect(int32_t slot, double texture_x, double texture_y) const {
-    int32_t col = 0;
-    double row_top_px = 0.0;
-    if (slot < inv::kHotbarSize) {
-        col = slot;
-        row_top_px = inv::kHotbarTop;
-    } else {
-        const int32_t i = slot - inv::kHotbarSize;
-        col = i % 9;
-        row_top_px = inv::kMainGridTop + static_cast<double>(i / 9) * inv::kSlotPitch;
-    }
-    const double scale = ui_scale();
-    const double x = texture_x + (inv::kGridLeft + col * inv::kSlotPitch) * scale;
-    const double y = texture_y + row_top_px * scale;
-    const double s = inv::kSlotSizePx * scale;
-    return Rect2(x, y, s, s);
+    const lay::Rect r = lay::slot_rect(slot, texture_x, texture_y, ui_scale());
+    return Rect2(r.x, r.y, r.w, r.h);
 }
 
 // Screen-space rect for a crafting cell (0..3 inputs, 4 output).
 Rect2 Inventory::craft_slot_rect(int32_t cell, const Vector2& origin) const {
-    Vector2i tx;
-    int32_t s = 0;
-    if (cell < inv::kCraftCells) {
-        tx = inv::craft_grid_tx(cell);
-        s = static_cast<int32_t>(inv::kSlotSizePx);
-    } else {
-        tx = Vector2i(inv::kCraftOutX, inv::kCraftOutY);
-        s = inv::kCraftOutSize;
-    }
-    const double scale = ui_scale();
-    return Rect2(origin.x + tx.x * scale, origin.y + tx.y * scale, s * scale, s * scale);
+    const lay::Rect r = lay::craft_rect(cell, origin.x, origin.y, ui_scale());
+    return Rect2(r.x, r.y, r.w, r.h);
 }
 
 int32_t Inventory::slot_at_position(const Vector2& pos) const {
@@ -115,12 +94,7 @@ int32_t Inventory::slot_at_position(const Vector2& pos) const {
     }
     const double texture_x = centered_origin(get_size().x, inventory_texture_->get_width());
     const double texture_y = centered_origin(get_size().y, inventory_texture_->get_height());
-    for (int32_t i = 0; i < inv::kTotalSlots; ++i) {
-        if (slot_screen_rect(i, texture_x, texture_y).has_point(pos)) {
-            return i;
-        }
-    }
-    return -1;
+    return lay::slot_at(pos.x, pos.y, texture_x, texture_y, ui_scale());
 }
 
 int32_t Inventory::craft_slot_at_position(const Vector2& pos) const {
@@ -129,12 +103,7 @@ int32_t Inventory::craft_slot_at_position(const Vector2& pos) const {
     }
     const double texture_x = centered_origin(get_size().x, inventory_texture_->get_width());
     const double texture_y = centered_origin(get_size().y, inventory_texture_->get_height());
-    for (int32_t i = 0; i < inv::kCraftOutput + 1; ++i) {
-        if (craft_slot_rect(i, Vector2(texture_x, texture_y)).has_point(pos)) {
-            return i;
-        }
-    }
-    return -1;
+    return lay::craft_slot_at(pos.x, pos.y, texture_x, texture_y, ui_scale());
 }
 
 // Every slot's contents, and any slot whose stack has just gone empty throws the icon it was
@@ -200,12 +169,8 @@ void Inventory::spend_craft_cell(int32_t cell, int32_t block_id) {
 
 // The box the 2x2 crafting grid's own debris stays in: the four input cells together.
 Rect2 Inventory::craft_grid_bounds(const Vector2& origin) const {
-    Rect2 box;
-    for (int32_t i = 0; i < inv::kCraftCells; ++i) {
-        const Rect2 cell = craft_slot_rect(i, origin);
-        box = box.size == Vector2() ? cell : box.merge(cell);
-    }
-    return box;
+    const lay::Rect r = lay::craft_grid_bounds(origin.x, origin.y, ui_scale());
+    return Rect2(r.x, r.y, r.w, r.h);
 }
 
 void Inventory::burst_from(const Dictionary& pixels, const Rect2& icon, double scale,

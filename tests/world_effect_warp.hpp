@@ -25,8 +25,8 @@
 
 namespace warptest {
 
-using godot::AABB;
-using godot::Vector3;
+using AABB = farlands::Aabb;
+using Vector3 = farlands::Vec3;
 
 // assets/shaders/world_bend.gdshaderinc's `world_bend_position`, point for point: the
 // same relative vector, the same arctan wrap, the same convex mix, the same

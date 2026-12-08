@@ -332,7 +332,7 @@ void MeshManager::process_completed_region_meshes(uint64_t epoch, int32_t max_up
         // The region mesh on the GPU is already correct; do not upload it again.
         if (completed.content_hash != 0 &&
             completed.content_hash == region.uploaded_content_hash &&
-            region.mesh_rid().is_valid()) {
+            region.mesh().is_valid()) {
             region.active_chunk_keys = completed.member_chunk_keys;
             ensure_far_region_instance(region, completed.region_key, true);
             request_far_region_visibility_refresh();

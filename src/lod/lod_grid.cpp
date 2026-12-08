@@ -8,14 +8,8 @@
 #include <godot_cpp/core/object.hpp>
 #include <godot_cpp/classes/camera3d.hpp>
 #include <godot_cpp/classes/node3d.hpp>
-#include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/classes/world3d.hpp>
-#include <godot_cpp/variant/aabb.hpp>
-#include <godot_cpp/variant/packed_color_array.hpp>
-#include <godot_cpp/variant/packed_vector2_array.hpp>
-#include <godot_cpp/variant/packed_vector3_array.hpp>
-#include <godot_cpp/variant/transform3d.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
 #include <algorithm>
@@ -41,17 +35,16 @@ double now_seconds() {
 
 LodGrid::LodGrid() : sink(std::make_shared<Sink>()) {}
 LodGrid::~LodGrid() {
+    // free_all_tiles() drops the merged meshes (and hides the instances); the
+    // instances themselves are the mode's own and go here, so a world that enables
+    // and disables the mode does not accumulate one set per session. Null-guarded
+    // because a grid can outlive the world that installed the device.
     free_all_tiles();
-    // The per-level instances are the mode's own, so they are freed here rather
-    // than left to the scenario: a world that enables and disables the mode would
-    // otherwise accumulate one set per session. Null-guarded because at shutdown
-    // the server can already be gone.
-    RenderingServer* rs = RenderingServer::get_singleton();
-    if (rs) {
+    if (render::RenderDevice* device = render_device()) {
         for (Bucket& bucket : buckets) {
-            if (bucket.instance_rid().is_valid()) {
-                rs->free_rid(bucket.instance_rid());
-                bucket.set_instance_rid(RID());
+            if (bucket.instance().is_valid()) {
+                device->destroy_drawable(bucket.instance());
+                bucket.set_instance(render::DrawableHandle{});
             }
         }
     }
@@ -212,13 +205,20 @@ void LodGrid::free_all_tiles() {
     // update: the mode being off is exactly the case where update() returns before
     // it would rebuild anything, so an instance left visible would outlive the
     // setting that turned it off.
-    RenderingServer* rs = RenderingServer::get_singleton();
+    render::RenderDevice* device = render_device();
     for (Bucket& bucket : buckets) {
-        if (bucket.instance_rid().is_valid()) {
-            rs->instance_set_visible(bucket.instance_rid(), false);
+        if (device != nullptr) {
+            if (bucket.instance().is_valid()) {
+                device->set_drawable_visible(bucket.instance(), false);
+            }
+            if (bucket.mesh().is_valid()) {
+                // Detach first: destroying a mesh a drawable still names is the
+                // caller's error the interface spells out.
+                device->set_drawable_mesh(bucket.instance(), render::MeshHandle{});
+                device->destroy_mesh(bucket.mesh());
+                bucket.set_mesh(render::MeshHandle{});
+            }
         }
-        bucket.mesh = Ref<ArrayMesh>();
-        bucket.set_mesh_rid(RID());
         bucket.dirty = false;
         bucket.tiles = 0;
         bucket.quads = 0;

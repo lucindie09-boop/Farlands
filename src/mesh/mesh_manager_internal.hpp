@@ -7,6 +7,9 @@
 
 #include "mesh/mesh_manager.hpp"
 #include "mesh/mesh_streams.hpp"
+// The cull arithmetic is core-typed (core/world_cull.hpp) and the call sites
+// still hold engine boxes, so the boundary conversions live here.
+#include "godot_bindings/convert.hpp"
 
 #include <godot_cpp/variant/aabb.hpp>
 #include <godot_cpp/variant/vector3.hpp>
@@ -14,10 +17,11 @@
 namespace VoxelEngine {
 
 // A cull box in the form the device speaks (center + half extents), which is the
-// one conversion every drawable-bounds call makes.
-[[nodiscard]] inline render::Bounds device_bounds(const godot::AABB& box) {
-    const godot::Vector3 center = box.position + box.size * 0.5f;
-    const godot::Vector3 half = box.size * 0.5f;
+// one conversion every drawable-bounds call makes. Two forms because the cull
+// arithmetic is core-typed since X1 and the call sites still hold engine boxes.
+[[nodiscard]] inline render::Bounds device_bounds(const farlands::Aabb& box) {
+    const farlands::Vec3 center = box.position + box.size * 0.5f;
+    const farlands::Vec3 half = box.size * 0.5f;
     render::Bounds out;
     out.center[0] = center.x;
     out.center[1] = center.y;
@@ -26,6 +30,11 @@ namespace VoxelEngine {
     out.half_extents[1] = half.y;
     out.half_extents[2] = half.z;
     return out;
+}
+
+[[nodiscard]] inline render::Bounds device_bounds(const godot::AABB& box) {
+    return device_bounds(farlands::Aabb{farlands::Vec3{box.position.x, box.position.y, box.position.z},
+                                        farlands::Vec3{box.size.x, box.size.y, box.size.z}});
 }
 
 // An untransformed drawable at `origin`, column-major as the device takes it.

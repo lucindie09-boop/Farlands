@@ -239,7 +239,16 @@ TEST_CASE("lod shader: a biome boundary is a blend, and both halves agree on the
         return;
     }
     CHECK(upload.find("v.water + 2.0f * v.layer2") != std::string::npos);
-    CHECK(upload.find("Color(v.shade, v.shade, v.shade, v.mix)") != std::string::npos);
+    // The colour quadruple used to be one packed `Color(v.shade, v.shade,
+    // v.shade, v.mix)`; the LOD surface now carries a float colour so `shade` is
+    // interpolated rather than quantised, so the contract is the four pushes in
+    // that order -- shade into rgb, mix into alpha, which is what the shader's
+    // `COLOR.a` and the albedo read above depend on.
+    const size_t shade_push = upload.find("colors.push_back(v.shade)");
+    const size_t mix_push = upload.find("colors.push_back(v.mix)");
+    CHECK(shade_push != std::string::npos);
+    CHECK(mix_push != std::string::npos);
+    CHECK(shade_push < mix_push);
 
     // ...and the third end of that contract: the layer the mesh was built with is what
     // the material is told, once per change (lod/lod_grid_uniforms.cpp, where the mode's

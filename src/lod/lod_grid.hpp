@@ -7,7 +7,6 @@
 #include "worldgen/biome_config.hpp"
 #include "render/render_device.hpp"
 
-#include <godot_cpp/classes/array_mesh.hpp>
 #include <godot_cpp/classes/shader_material.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/rid.hpp>
@@ -137,11 +136,17 @@ public:
     // caller; neither is on a path the mode itself runs.
     [[nodiscard]] godot::Dictionary debug_column(int32_t x, int32_t z) const;
     [[nodiscard]] godot::Dictionary debug_water_heights() const;
-    // The scenario every tile instance is registered in (the owner's world).
-    // The seam's device, for when the bucket uploads move onto it. Not owned:
-    // RenderServices holds it and outlives this grid.
+    // The scenario every tile instance is registered in (the owner's world). The
+    // device owns it for anything it creates, so this is only for a reader that
+    // has to name the world (and for the probe). Not owned: RenderServices holds
+    // the device and outlives this grid.
     void set_render_device(render::RenderDevice* device) { device_ = device; }
-    [[nodiscard]] render::RenderDevice* render_device() const { return device_; }
+    // The seam's device. Installed device as the fallback rather than a hard null:
+    // the world's node installs the one real backend, and the grid draws into the
+    // same world, so it does not need a second owner to hand it over.
+    [[nodiscard]] render::RenderDevice* render_device() const {
+        return device_ != nullptr ? device_ : render::installed_device();
+    }
 
     [[nodiscard]] godot::RID scenario() const;
     // Per-frame ceilings, injected from FrameBudgets by the engine controller.
@@ -187,9 +192,11 @@ private:
     // world coordinates, so merging them is an append -- which is exactly what the
     // world-coordinate convention was for.
     struct Bucket {
-        godot::RID instance_rid_;
-        godot::RID mesh_rid_;
-        godot::Ref<godot::ArrayMesh> mesh;
+        // What the GPU holds for this level, as the seam's handles. One mesh and one
+        // instance per level: the merge is an append, and the draw call is what this
+        // mode is spending vertices to avoid (see the class comment).
+        render::MeshHandle mesh_;
+        render::DrawableHandle instance_;
         bool dirty = true;
         // Frames left before this level may be merged again (see kMergeIntervalFrames).
         int32_t cooldown = 0;
@@ -198,12 +205,12 @@ private:
         int32_t vertices = 0;
     
         // Only reader: swapping what is stored is a change to these lines.
-        [[nodiscard]] godot::RID mesh_rid() const { return mesh_rid_; }
-        void set_mesh_rid(godot::RID rid) { mesh_rid_ = rid; }
+        [[nodiscard]] render::MeshHandle mesh() const { return mesh_; }
+        void set_mesh(render::MeshHandle mesh) { mesh_ = mesh; }
 
         // Only reader: swapping what is stored is a change to these lines.
-        [[nodiscard]] godot::RID instance_rid() const { return instance_rid_; }
-        void set_instance_rid(godot::RID rid) { instance_rid_ = rid; }
+        [[nodiscard]] render::DrawableHandle instance() const { return instance_; }
+        void set_instance(render::DrawableHandle instance) { instance_ = instance; }
 };
 
     struct CompletedTile {
@@ -342,8 +349,8 @@ private:
     // arrived or two hundred, so draining more often is nearly free.
     int32_t max_uploads_per_frame = 256;
     // How many frames a level waits between merges once it has been merged. A merge is
-    // the whole level rebuilt and re-uploaded -- every vertex of it, into a fresh
-    // ArrayMesh -- and during a fill every level is dirty every frame, so the frame was
+    // the whole level rebuilt and re-uploaded -- every vertex of it -- and during a
+    // fill every level is dirty every frame, so the frame was
     // paying four full re-uploads of up to 321k vertices. Measured, that is most of what
     // a filling frame costs: the fill ran at 49 fps with the tiles arriving at 31 a
     // frame, and both numbers are the merge rather than the mode. Three frames between

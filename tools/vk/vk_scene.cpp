@@ -216,12 +216,20 @@ struct FrameStats {
     uint32_t draws = 0;
     uint32_t vertices = 0;
     uint32_t triangles = 0;
+    // The average and the worst frame say nothing about how often a frame is slow, and
+    // "fly without hitches" is a question about the count, not the mean. Two fixed
+    // thresholds rather than a flag: 16.7 ms is one frame at 60 Hz and 33.3 ms is two,
+    // so a run says how many frames a player would have felt as a stutter.
+    uint32_t over_60hz = 0;
+    uint32_t over_30hz = 0;
 
     void add(double frame_ms, double frame_gpu_ms, uint32_t frame_draws, uint32_t frame_vertices,
              uint32_t frame_triangles) {
         ++frames;
         wall_ms += frame_ms;
         worst_ms = std::max(worst_ms, frame_ms);
+        if (frame_ms > 16.67) ++over_60hz;
+        if (frame_ms > 33.33) ++over_30hz;
         gpu_ms += frame_gpu_ms;
         gpu_worst_ms = std::max(gpu_worst_ms, frame_gpu_ms);
         draws = frame_draws;
@@ -240,6 +248,18 @@ void print_stats(const char* label, const FrameStats& stats, const detail::Scene
                 label, stats.frames, stats.average(), stats.worst_ms, stats.gpu_average(),
                 stats.gpu_worst_ms, bounds.columns, bounds.chunks, bounds.surfaces, stats.draws,
                 stats.vertices, stats.triangles);
+    // The hitch line, separate from the one above so an existing reader of the `ran`
+    // line keeps parsing what it always did. Percentages as well as counts, because
+    // 3 frames out of 300 and 3 out of 30,000 are different builds.
+    const double over_60 = stats.frames > 0 ? 100.0 * static_cast<double>(stats.over_60hz)
+                                                  / static_cast<double>(stats.frames)
+                                            : 0.0;
+    const double over_30 = stats.frames > 0 ? 100.0 * static_cast<double>(stats.over_30hz)
+                                                  / static_cast<double>(stats.frames)
+                                            : 0.0;
+    std::printf("[v1] hitches: %u of %u frames over 16.7 ms (%.1f%%), %u over 33.3 ms (%.1f%%), "
+                "worst %.2f ms\n",
+                stats.over_60hz, stats.frames, over_60, stats.over_30hz, over_30, stats.worst_ms);
     std::fflush(stdout);
 }
 

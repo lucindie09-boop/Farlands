@@ -1,7 +1,8 @@
 # Architecture
 
 This document describes the current, stable architecture of the voxel engine. For historical
-context, progress tracking, and resolved issues, see [AGENTS.md](AGENTS.md). Some subsystems
+context, progress tracking, and resolved issues, see
+[docs/engineering-record.md](docs/engineering-record.md). Some subsystems
 are big enough to have their full description beside this file — block shapes
 ([docs/shapes.md](docs/shapes.md)), streaming and LOD priority
 ([docs/streaming.md](docs/streaming.md)),

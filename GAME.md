@@ -7,7 +7,7 @@ building something else out of it — with goblins in the way.**
 
 This is the player-facing answer to "what is Farlands?" It is not the build guide
 ([README.md](README.md)), the engine tour ([ARCHITECTURE.md](ARCHITECTURE.md)) or the
-engineering record ([AGENTS.md](AGENTS.md)). If you need to explain the game to someone, the
+engineering record ([docs/engineering-record.md](docs/engineering-record.md)). If you need to explain the game to someone, the
 three versions below are the short answer; the rest is the tour.
 
 ## The pitch, at three lengths
@@ -214,7 +214,7 @@ admitted under a per-tick budget, idle bodies park until they are needed, and cr
 is one batched native call. A goblin body is drawn as one instanced rig, so a hundred of them
 cost the same six draw calls as one.
 Tests, benchmarks and in-game probes cover the systems; the engineering record is
-[AGENTS.md](AGENTS.md).
+[docs/engineering-record.md](docs/engineering-record.md).
 
 ## Where to go next
 

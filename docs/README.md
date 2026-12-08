@@ -46,10 +46,10 @@ description of how the system works today.
 | Mob behaviour: the axes, the policy, the data | [mob-behavior.md](mob-behavior.md) | — |
 | Tests, benchmarks and CI | [CONTRIBUTING.md](../CONTRIBUTING.md) | [testing.md](testing.md) |
 
-[AGENTS.md](../AGENTS.md) holds the constraints that are not negotiable and the
-notes that cut across systems (locking, the save format, the crash reporter, the
-parts of code quality and performance that apply everywhere). Every heading in it
-under *Major completed work* is now a summary of one of the pages above.
+[AGENTS.md](../AGENTS.md) holds the constraints that are not negotiable.
+[engineering-record.md](engineering-record.md) holds the notes that cut across
+systems (locking, the save format, the crash reporter, the parts of code quality
+and performance that apply everywhere) and a summary of what was built.
 
 ## The six gates
 

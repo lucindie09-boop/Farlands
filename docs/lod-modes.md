@@ -731,16 +731,23 @@ pointing when the measurement is taken, and the fill was still finishing in the 
 same binary can be asked for a culled and an unculled frame at the same camera and the two
 compared pixel by pixel.
 
-At 1,500 frames the pair differs in **0.87% of pixels** (6,527 of 746,496), in a thin band
-near the top of the frame -- the horizon -- with a worst channel delta of 129. 99.1% of both
-images is one colour, because the streaming camera sits at y = 300 looking 20 degrees down,
-so most of the view is near ground.
+**Culling now fails open**: `cull_planes_valid_` is false until `set_view_projection` has run,
+and until then `cullable` is false and every surface draws. Small and safe, and it removes a
+whole class of "empty frame" failure -- but measurement showed it was not what was wrong here.
+`vk_scene.cpp` installs the camera every frame before it draws, so the planes were never
+extracted from the identity.
 
-That band is not explained yet, and there is a second, clearer anomaly at **300 frames**:
-there the culled run tested 632 surfaces and drew **none**, while the unculled run of the
-same length drew 1,056. Both runs are before the fill has uploaded its geometry, so the
-counts are small either way -- but a 100% cull rate cannot be right, and the likeliest cause
-is the view-projection not yet being installed when the first frames record, which would
-extract six planes from a zero matrix and cull the world. The fix shape is to fail open:
-without a view, draw everything. Until that is settled, the culling numbers above stand as
-draw counts and not as a verified picture.
+**What the shots actually said.** At 300 frames the culled run drew none of its 608 surfaces
+while the unculled run drew 762, which looked like a cull bug -- but the two frames are
+identical to the pixel, before and after the fail-open change, because at that point the
+whole frame is one flat colour (the camera at y = 300 looking 20 degrees down draws sky).
+Draw counts on an empty frame prove nothing, and comparing two runs is only meaningful when
+they have the same world: at 1,500 frames one run had 3,657 surfaces and the other 5,006, and
+the 0.87% difference that produced was two different worlds, not two different culls.
+
+**The comparison that means something**, both runs at 3,000 frames and both reporting the
+same 5,006 surfaces: culled 4,323 of 5,006 (86.4%), 683 drawn, and the images differ in
+**884 pixels of 746,496 (0.12%)**, all in a band at the horizon, worst channel delta 107.
+That band is the far-field and horizon edge and it is unexplained; it is also 0.1% of a
+frame whose ground is 300 blocks below the camera. The culling itself is now backed: 86% of
+surfaces skipped, four fifths of a millisecond of GPU per frame saved, 0.12% of pixels moved.

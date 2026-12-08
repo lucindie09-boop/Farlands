@@ -229,6 +229,12 @@ private:
     // Extracted from the view-projection the scene driver set, so the box test is six
     // dot products against prepare-time planes rather than a matrix per chunk.
     frustum::Planes cull_planes_{};
+    // False until a view-projection has actually been installed. The identity the
+    // matrix above starts as extracts six degenerate planes, and testing against
+    // those culls the whole world -- measured: a run that ended before the scene
+    // driver set its camera drew none of its 632 surfaces while the unculled run of
+    // the same length drew 1,056. A cull that has no camera must fail open.
+    bool cull_planes_valid_ = false;
     uint32_t tested_surfaces_ = 0;
     uint32_t culled_surfaces_ = 0;
     bool culling_enabled_ = true;

@@ -346,6 +346,26 @@ No number belongs to this wave: it moves types across a seam and changes no arit
 about the far field's fill rate, its merge cost or its look is claimed here. The batch's build, test
 suite and gates are what carry it, and a frame is the game's.
 
+## Wave 5, `src/engine` engine-free: the collision and player package (2026-12-08)
+
+The plan is `src/engine` stripped of engine types, in dependency order: `CollisionResolver` and
+`PlayerSim` first, then `ItemBodySolver` on top of them, then `VoxelEngineController` last
+because its `Dictionary` readouts, its environment and its config are the parts that are not a
+type swap. The adapter faces in `src/godot_bindings/` stay godot-typed and convert once inside
+the method through `convert.hpp`, so a bound GDScript signature never changes.
+
+| ID | Result |
+|---|---|
+| E1 | `collision_resolver.{hpp,cpp,_turned.cpp}` take and return `farlands::Vec3`/`Aabb`/`Mat3`. Two file-local helpers exist because the core has neither a `Vec3` index operator (the vanilla sweep is written per axis) nor `get_column` on a `Mat3`. |
+| E2 | `player_controller.{hpp,cpp,_box.cpp}` are core-typed, and with that three `convert::` round trips disappear: the attacker position and the knockback direction are core values on both sides. The file no longer includes a godot header or `convert.hpp`. |
+| E3 | `item_body_solver.cpp` turns its bodies with `farlands::Quat` arithmetic; `quat_product`/`quat_normalized` are file-local because the core's `Quat` carries a rotation and its inverse but no product. `Vec3` gained `lerp`, `abs`, `max` and `min`, the four `godot::Vector3` members `src/engine` called by name. |
+| E4 | Eight test files moved to the core's types with no assertion, tolerance or case changed: 987 cases, 418,313 assertions, all passing. |
+
+Still engine-typed in `src/engine`: `voxel_engine_controller.{hpp,cpp}` (the `Dictionary`
+readouts, environment and config), `_environment.cpp`, `_lod_grid.cpp`, `_paste.cpp`,
+`_report.cpp`. `tools/check_engine_free.py` does not hold `src/engine` yet -- it will when
+those are converted, and the gate is the success condition rather than the build.
+
 ## Expected movement
 
 Coupled files, counted today rather than forecast: `grep -l godot src/*/*.cpp src/*/*.hpp` matches 395 files,

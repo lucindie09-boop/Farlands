@@ -1,0 +1,61 @@
+// The command line, in one place. See vk_options.hpp for why it is its own file.
+
+#include "tools/vk/vk_options.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace vk1 {
+namespace detail {
+
+Options parse_options(int argc, char** argv) {
+    Options options;
+    for (int i = 1; i < argc; ++i) {
+        const char* arg = argv[i];
+        if (std::strcmp(arg, "--novsync") == 0) {
+            options.vsync = false;
+        } else if (std::strcmp(arg, "--chunks") == 0 && i + 1 < argc) {
+            options.columns = std::atoi(argv[++i]);
+        } else if (std::strcmp(arg, "--frames") == 0 && i + 1 < argc) {
+            options.frames = std::atoi(argv[++i]);
+        } else if (std::strcmp(arg, "--novalidation") == 0) {
+            options.validation = false;
+        } else if (std::strcmp(arg, "--draw-tiny") == 0) {
+            options.draw_tiny = true;
+        } else if (std::strcmp(arg, "--stream") == 0) {
+            options.stream = true;
+        } else if (std::strcmp(arg, "--fly") == 0) {
+            options.fly = true;
+        } else if (std::strcmp(arg, "--player") == 0) {
+            options.player = true;
+        } else if (std::strcmp(arg, "--player-demo") == 0) {
+            options.player = true;
+            options.player_demo = true;
+        } else if (std::strcmp(arg, "--demo-yaw") == 0 && i + 1 < argc) {
+            options.demo_yaw = static_cast<float>(std::atof(argv[++i]));
+        } else if (std::strcmp(arg, "--edit") == 0) {
+            options.edit = true;
+        } else if (std::strcmp(arg, "--held") == 0 && i + 1 < argc) {
+            options.held = std::atoi(argv[++i]);
+        } else if (std::strcmp(arg, "--far") == 0) {
+            options.far = true;
+        } else if (std::strcmp(arg, "--nocull") == 0) {
+            options.cull = false;
+        } else if (std::strcmp(arg, "--cam") == 0 && i + 1 < argc) {
+            options.cam_fields = std::sscanf(argv[++i], "%f,%f,%f,%f,%f", &options.cam[0],
+                                             &options.cam[1], &options.cam[2], &options.cam[3],
+                                             &options.cam[4]);
+        } else if (std::strcmp(arg, "--shot") == 0 && i + 1 < argc) {
+            options.shot = argv[++i];
+        } else if (std::strcmp(arg, "--shot-alt") == 0 && i + 1 < argc) {
+            options.shot_alt = argv[++i];
+        } else if (arg[0] != '-') {
+            options.shader_dir = arg;
+        }
+    }
+    return options;
+}
+
+} // namespace detail
+} // namespace vk1

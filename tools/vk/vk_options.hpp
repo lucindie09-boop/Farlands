@@ -1,0 +1,81 @@
+#ifndef FARLANDS_VK_OPTIONS_HPP
+#define FARLANDS_VK_OPTIONS_HPP
+
+// -----------------------------------------------------------------------------
+// What the command line can ask V1 for.
+//
+// Split out of vk_scene.cpp when that file reached the line cap, along the
+// responsibility the split should follow: the flags are the measurement harness, and the
+// driver's job is the window and the frame loop. The flags are parsed here and not in
+// `main`, which owns the window and nothing else.
+// -----------------------------------------------------------------------------
+
+#include <cstdint>
+
+namespace vk1 {
+namespace detail {
+
+// Defaults are the shipped behaviour: vsync on (a swapchain a user never sees tear), the
+// driver's own region, no frame limit.
+struct Options {
+    const char* shader_dir = "bin/vk";
+    int32_t columns = 0;    // 0 = the driver's default
+    int32_t frames = 0;     // 0 = until the window closes
+    bool vsync = true;
+    bool validation = true;  // a measurement turns the layer's own cost off
+    bool draw_tiny = false;  // same draw calls, three indices each
+    // Stream through the game's ChunkWorld/WorldUpdater/MeshManager instead of
+    // building the fixed region once. `columns` becomes the render distance in
+    // chunks, which is the same knob the game's RD setting turns.
+    bool stream = false;
+    // Draw the far field beyond the loaded world (`src/lod`). It needs `--stream`: the
+    // mode continues a loaded world, and the fixed-region run has no ring to continue.
+    bool far = false;
+    bool cull = true;        // frustum-cull the chunk surfaces; --nocull is the A/B
+    // Write the frame the run ends on to this path (`--shot out.bmp`). Null means no
+    // capture, which is every run that does not ask: the read-back is a stall.
+    // `--cam yaw,pitch[,x[,z[,y]]]`: degrees and absolute blocks, overriding whatever the
+    // mode picks. `tools/v1_cull_sweep.py` needs to look straight up, straight down and
+    // stand on chunk boundaries; no single still camera covers those.
+    float cam[5] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    int cam_fields = 0;
+    const char* shot = nullptr;
+    // `--shot-alt other.bmp`: the SAME frame drawn a second time with culling off, from
+    // the same camera and the same world. Two runs cannot be compared -- the streamed
+    // world differs between them (3,657 surfaces against 5,006 in one such pair, which is
+    // what the first cull diff measured) -- so the A/B a pixel diff can trust has to
+    // happen inside one process.
+    const char* shot_alt = nullptr;
+    // A scripted straight-line flight: a still camera never asks the updater for a
+    // new ring, so a hitch count taken without it would be a count of nothing.
+    bool fly = false;
+    // `--player`: the camera becomes the eye of the game's own `PlayerSim` body,
+    // which walks, falls, jumps and swims against the world this run streams. It
+    // needs `--stream` (the body collides with the streamed map). F toggles back to
+    // the free-fly camera, which is what `--cam` and the cull sweeps still use.
+    bool player = false;
+    // `--player-demo`: the body walks, sprints and jumps on a scripted input instead
+    // of the keyboard, and prints where it got to. A body nobody drives proves only
+    // that it stands still.
+    bool player_demo = false;
+    // Which way the demo walks, in degrees. Terrain can wall a body in on one side
+    // (a cliff at its feet), so the direction is a knob rather than an assumption.
+    float demo_yaw = 0.0f;
+    // `--edit`: the selection ray, the block outline, the crosshair, and the two mouse
+    // buttons (left breaks, right places) through the game's own BlockEditor. It needs
+    // `--stream`, because the editor writes into the streamed map. The outline and the
+    // crosshair are drawn whenever there is an eye to draw them for.
+    bool edit = false;
+    // What a placement puts down (`--held <block id>`), and the game's default when the
+    // flag is not given: stone, which is also what the demo places back.
+    int32_t held = 0;
+};
+
+// Every flag, in one pass. An argument that does not start with `-` is the shader
+// directory, which is how a run points at SPIR-V built somewhere else.
+[[nodiscard]] Options parse_options(int argc, char** argv);
+
+} // namespace detail
+} // namespace vk1
+
+#endif // FARLANDS_VK_OPTIONS_HPP

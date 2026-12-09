@@ -85,6 +85,17 @@ struct Camera {
     float far_plane = 2000.0f;
 };
 
+// The `--fly` run's own line, printed after the loop: how far the scripted flight
+// travelled, and its two counting bases -- every loop iteration, and the frames the run
+// actually measured.
+void print_flight_summary(const Camera& camera, float start_x, uint32_t frames_flown,
+                          uint32_t measured_frames, float blocks_per_second);
+
+// The look direction the camera's yaw and pitch give, as a unit vector. One source for
+// two callers: the view matrix walks the same basis, and the selection ray must go where
+// the view looks or the crosshair marks something other than the block it hits.
+void camera_forward(const Camera& camera, float out[3]);
+
 // Writes the column-major model-view-projection the render device takes.
 void view_projection(float out[16], const Camera& camera, float aspect);
 

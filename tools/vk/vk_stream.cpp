@@ -27,6 +27,7 @@
 #include "tools/vk/vk_lod_presenter.hpp"
 #include "mesh/mesh_streams.hpp"
 #include "render/render_device.hpp"
+#include "world/block_editor.hpp"
 #include "world/chunk_world.hpp"
 #include "world/world_updater.hpp"
 
@@ -106,6 +107,10 @@ struct StreamedWorld::Impl {
     VoxelEngine::CollisionResolver resolver{&world.get_chunk_map()};
     MeshManager mesh;
     LightPropagator light;
+    // The game's editor over all three: the selection ray, and the write path that takes
+    // the 3x3x3 exclusive band, moves the light and marks the subchunk dirty. Declared
+    // after them because it holds their addresses.
+    VoxelEngine::BlockEditor editor{&world, &mesh, &light};
     WorldUpdater updater;
     // The far field, when the run asks for it. Declared after the world so it dies
     // before it, and after the pool for the same reason everything else is: its tile
@@ -275,6 +280,10 @@ void StreamedWorld::tick(const Camera& camera, double delta) {
 
 int32_t StreamedWorld::worker_count() const {
     return impl_ ? static_cast<int32_t>(impl_->pool.get_worker_count()) : 0;
+}
+
+VoxelEngine::BlockEditor& StreamedWorld::block_editor() {
+    return impl_->editor;
 }
 
 VoxelEngine::ChunkMap& StreamedWorld::chunk_map() {

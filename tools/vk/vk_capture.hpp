@@ -14,9 +14,17 @@
 // which for a 1152x648 capture is 3 MB.
 // -----------------------------------------------------------------------------
 
+#include <cstdint>
+
 namespace vk1 {
 
 class Context;
+class VulkanRenderDevice;
+struct FrameTarget;
+
+namespace detail {
+struct Camera;
+}
 
 // Copies the image the last frame presented into `path`, bottom-up rows as BMP
 // requires, and prints one `[v1] shot: <path> <w>x<h> <format>` line so a script
@@ -28,6 +36,15 @@ class Context;
 // swapchain, and a capture written while a frame is in flight would read whatever
 // the GPU had finished writing at the moment the copy landed.
 bool capture_last_frame(Context& context, const char* path);
+
+// The run's two shots, taken after the loop has gone idle: `shot` is the last frame it
+// presented, and `shot_alt` is that same frame recorded a second time in this process
+// with the cull test removed -- the A/B a pixel diff can trust, because two runs stream
+// two different worlds. Nothing here touches the world or the camera: `shot_alt`
+// re-records the geometry already drawn.
+void write_run_shots(Context& context, VulkanRenderDevice& device, FrameTarget& frame,
+                     const detail::Camera& camera, uint32_t presented_frames, const char* shot,
+                     const char* shot_alt);
 
 } // namespace vk1
 

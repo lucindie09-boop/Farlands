@@ -1,0 +1,100 @@
+#ifndef FARLANDS_VK_EDIT_HPP
+#define FARLANDS_VK_EDIT_HPP
+
+// -----------------------------------------------------------------------------
+// Aiming at a block and changing it, in V1.
+//
+// The rule is the game's, not this file's: the ray starts at the player's EYE
+// (`PlayerController::get_aim_origin`) and goes along the LOOK direction
+// (`get_aim_direction`), which V1's camera already is when the body drives it -- the
+// body's eye is where the camera sits. The walk, the shape test for slabs and fences,
+// the hit normal and the cell a block would be placed in all come from
+// `VoxelEngine::BlockEditor::raycast_from_ray`, the same call the game's
+// `ChunkManager::raycast_from_camera` makes; and the write goes through
+// `BlockEditor::place_block`, so locking, light and the dirty chunk are that path's.
+//
+// What is here is only the two things the editor does not decide: which ray the input
+// produces, and whether a placement would land inside the player.
+// -----------------------------------------------------------------------------
+
+#include "core/base_types.hpp"
+#include "tools/vk/vk_scene.hpp"
+
+#include <cstdint>
+
+struct GLFWwindow;
+
+namespace VoxelEngine {
+class BlockEditor;
+}
+
+namespace vk1 {
+namespace detail {
+
+class PlayerBody;
+
+// The selection ray's reach in blocks: the game's own default.
+inline constexpr double kReach = 5.0;
+
+// What the eye ray found, in world blocks. `place_position` is the cell a block would
+// be placed in, which is the entry cell for a full cube and is computed per face for a
+// shaped one.
+struct AimResult {
+    bool hit = false;
+    farlands::Vec3 position{};        // the block that was hit
+    farlands::Vec3 place_position{};  // the cell to place into
+    int block_id = 0;
+    farlands::Vec3 hit_normal{};
+};
+
+// The eye ray along the camera's own look direction. This is the one place V1 decides
+// where a ray starts: the camera is the body's eye, so the two rules are one rule.
+[[nodiscard]] AimResult aim_at_blocks(const VoxelEngine::BlockEditor& editor, const Camera& camera,
+                                      double reach);
+
+// Before and after, so the log line says what changed rather than that a call was made.
+struct EditOutcome {
+    bool ok = false;
+    int before = 0;
+    int after = 0;
+};
+
+// Break: the aimed block becomes air, through the game's write path.
+EditOutcome break_block(VoxelEngine::BlockEditor& editor, const AimResult& aim);
+
+// Place: `block` goes into the cell the ray would put it in. Refused when that cell is
+// inside the body, which is the game's one placement rule
+// (`player_controller_place.cpp`, `cell_hits_player_body`).
+EditOutcome place_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, int block,
+                        const PlayerBody* body);
+
+// The state the frame loop owns between frames: the two buttons' edges, and the clock
+// the scripted edits run on.
+struct EditInput {
+    bool break_down = false;
+    bool place_down = false;
+    double demo_start = -1.0;
+};
+
+// One frame of editing. Keyboard and mouse: a left press breaks, a right press places,
+// each on the press edge, so a held button is one edit. With `demo` set there is no
+// input at all: at 6 s the script looks down until the ray finds ground and breaks it,
+// and at 6.5 s it puts the block back. A run nobody drives cannot show an edit
+// otherwise, and the numbers are the point.
+void apply_edit_frame(GLFWwindow* window, VoxelEngine::BlockEditor& editor, const Camera& camera,
+                      int held_block, const PlayerBody* body, bool demo, double now,
+                      EditInput& state);
+
+// The frame's whole edit path: the buttons (or the script) and then the ray the outline
+// draws, so the mark shown is the block the press would have changed.
+[[nodiscard]] AimResult edit_frame(GLFWwindow* window, VoxelEngine::BlockEditor& editor,
+                                   const Camera& camera, int held_block, const PlayerBody* body,
+                                   bool demo, double now, EditInput& state);
+
+// The log line: the ray, then what the write did.
+void print_edit(const char* what, const AimResult& aim, const EditOutcome& outcome);
+
+} // namespace detail
+} // namespace vk1
+
+#endif // FARLANDS_VK_EDIT_HPP

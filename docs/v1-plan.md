@@ -66,8 +66,17 @@ previous one:
    blocks walked, jump rising 1.25 blocks from y 505.00, `airborne` states while it fell off a
    ledge and `on_floor` after it landed. The eye is the first-person view, and F hands the
    camera back to free fly. Swim is untested: no run so far spawned near water.
-3. **Block raycast and edit**, from the eye along the look direction (the same rule the game
-   follows -- see `PlayerController::get_aim_origin`).
+3. **Block raycast and edit.** Done (`--edit`, `--held <id>`): the ray starts at the eye and
+   goes along the look direction, and both the walk and the write are the game's own
+   `BlockEditor` -- `raycast_from_ray` for the target, `place_block` for the change, so the
+   locking, the light and the dirty subchunk are that path's. Left breaks, right places (a
+   cell inside the body is refused, as in `player_controller_place.cpp`); the aimed block
+   gets the game's own outline geometry (`src/render/block_outline_mesh.hpp`) and the
+   reticle the game's own span maths (`src/render/crosshair_shape.hpp`). `--player-demo
+   --edit` does it without a hand: in one run it broke block 3 to 0 at `0,498,-27` and
+   placed stone 0 to 1 at `0,500,-25`, and the same run ended with 216,804 vertices against
+   216,792 without the edit -- the chunk re-meshed. A picture at `--cam 0,-85` shows the
+   box on the block under the feet and the crosshair at the centre.
 4. **HUD and inventory**, which is the largest genuinely new surface, and the point at which V1
    stops being a measurement tool.
 5. Fluids and pathfinding come along for free only if step 1 held: both are already engine-free

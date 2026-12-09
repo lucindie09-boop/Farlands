@@ -329,9 +329,15 @@ today, so a reader can see which step is being worked on.
    corner test and the ring's order. Not covered: the worker pool, the mesh upload and the unload
    pass. What is compared here is the ring's POLICY; the machinery that carries it out is what the
    client's own `[v1] stream:` line measures.
-10. **Retake the A/B.** On a quiet machine, `tools/check_timings.py --compare` with V1 in
-    full-picture mode and Godot with the same features on, then replace the table in
-    [godot-baseline](godot-baseline.md). Its noise gate has not passed here yet.
+10. **Retake the A/B.** Attempted, and refused by its own gate, twice. `--compare` first runs
+    the noise check, and on this desktop the settle probe's worst frame was **104.02 ms** and
+    then **104.73 ms** against its 8 ms ceiling, while the fill stayed in band at **1.65 s** and
+    **1.66 s** against 2.90 s. Both runs were on the release extension and V1's release binary
+    at `d1ac62c0`, one after the other. Two worst frames a tenth of a millisecond apart are a
+    stall that repeats, not a busy machine, so the next step here is to find it -- the
+    [record](docs/engineering-record.md) still owes the 23 ms `[slow-rebuild]` tail -- and then
+    run the same command again. Nothing in [godot-baseline](godot-baseline.md) was replaced; the
+    old numbers stand and the new readings are written down beside them.
 
 What the renderer itself still owes, inside those steps:
 

@@ -544,7 +544,8 @@ else:
     vk_shaders = []
     for shader in ["chunk.vert", "chunk.frag", "lod.vert", "lod.frag",
                    "overlay.vert", "overlay.frag", "sky.vert", "sky.frag",
-                   "water.vert", "water.frag", "clouds.vert", "clouds.frag"]:
+                   "water.vert", "water.frag", "clouds.vert", "clouds.frag",
+                   "ui.vert", "ui.frag"]:
         vk_shaders.append(vk_shader_env.Command(
             "bin/vk/" + shader + ".spv", "tools/vk/shaders/" + shader,
             '"{}" -O --target-env=vulkan1.1 -I tools/vk/shaders -o $TARGET $SOURCE'.format(vk_glslc)))
@@ -594,6 +595,9 @@ else:
                         # The crosshair's pixel geometry: the overlay draws the game's
                         # own shape rather than a second reticle, so it links here.
                         + ["src/render/crosshair_shape.cpp"]
+                        # The HUD's names: the same title-cased strings the game's
+                        # hotbar shows, not a second spelling of them.
+                        + ["src/ui/item_names.cpp"]
                         + Glob("src/core/terrain_cache*.cpp")
                         + Glob("src/fluids/*.cpp"))
     vk_world_sources = [s for s in vk_stream_groups

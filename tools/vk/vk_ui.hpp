@@ -1,0 +1,142 @@
+#ifndef FARLANDS_VK_UI_HPP
+#define FARLANDS_VK_UI_HPP
+
+// -----------------------------------------------------------------------------
+// V1's 2D renderer: every quad of a frame in one buffer and one draw call.
+//
+// This is the surface the HUD, the inventory, the menus and the chat stand on, so it
+// is written as a batcher and nothing more: the caller converts its own layout into
+// quads, and this moves them. Three kinds of quad, which is what those screens are
+// made of:
+//   * a solid rectangle (slot backgrounds, panel fills, the selection tint);
+//   * a piece of the block texture array (an item's icon, painted with the atlas the
+//     world already sampled, so an icon is the block's own art at layer L);
+//   * a glyph of the font atlas (see vk_ui_font.hpp).
+//
+// Pixels, y down from the top left, because that is how the game's UI numbers read
+// (`src/ui/inventory_layout.hpp` measures the atlas in texture units with y down).
+//
+// The pipeline is one set at 1 for the two UI images (the interface atlas and the
+// font) and set 0 for the block array the icons come from, so a HUD quad and an item
+// icon are in the same batch and the same draw.
+// -----------------------------------------------------------------------------
+
+#include "tools/vk/vk_allocator.hpp"
+#include "tools/vk/vk_ui_font.hpp"
+
+#include <vulkan/vulkan.h>
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace vk1 {
+
+class Context;
+
+namespace detail {
+
+// RGBA8, red channel, and one byte a channel: what the two UI images are.
+struct UiImage {
+    int32_t width = 0;
+    int32_t height = 0;
+    std::vector<uint8_t> pixels;
+};
+
+// What a quad is painted with.
+enum class UiMode : uint8_t {
+    kSolid = 0,   // the colour alone
+    kBlock = 1,   // the block array at `layer`
+    kGui = 2,     // the interface atlas
+    kFont = 3,    // the font atlas, as coverage
+};
+
+struct UiVertex {
+    float x;
+    float y;
+    float u;
+    float v;
+    uint8_t r;
+    uint8_t g;
+    uint8_t b;
+    uint8_t a;
+    uint8_t layer;
+    uint8_t mode;
+    uint8_t pad0;
+    uint8_t pad1;
+};
+
+// A colour, premultiplied nowhere: straight alpha, which is what the blend state is.
+struct UiColour {
+    uint8_t r = 255;
+    uint8_t g = 255;
+    uint8_t b = 255;
+    uint8_t a = 255;
+};
+
+class UiRenderer {
+public:
+    // `block_layout` is set 0 (the world's texture array, for icons), `shader_dir`
+    // holds ui.vert.spv and ui.frag.spv. The font is built here, so a caller needs
+    // no separate font step.
+    bool create(Context& context, VkDescriptorSetLayout block_layout, const char* shader_dir);
+    void destroy();
+
+    // Starts a frame: the screen size the pixels are measured in, and the capacity the
+    // batch keeps between frames.
+    void begin(VkExtent2D extent);
+
+    // The three kinds of quad. All in pixels; `w`/`h` may be negative for a flipped
+    // quad, which the inventory's dragged icon uses.
+    void add_rect(float x, float y, float w, float h, UiColour colour);
+    void add_gui(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
+                 UiColour colour);
+    void add_block_icon(float x, float y, float size, uint8_t layer, UiColour colour);
+    // One line of text with its top left at (x, y), at `scale` times the atlas's own
+    // size. Returns the width it used.
+    int32_t add_text(float x, float y, const std::string& text, UiColour colour, float scale);
+
+    // Records the batch. Called last in the frame: the UI is over everything.
+    void draw(VkCommandBuffer cmd, VkDescriptorSet block_set);
+
+    [[nodiscard]] uint32_t quad_count() const { return quad_count_; }
+    [[nodiscard]] VkDescriptorSet descriptor_set() const { return set_; }
+    [[nodiscard]] bool font_ready() const { return font_.valid; }
+    [[nodiscard]] const FontAtlas& font() const { return font_; }
+
+private:
+    void push_quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
+                   UiColour colour, UiMode mode, uint8_t layer);
+
+    Context* context_ = nullptr;
+    VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
+    VkDescriptorPool pool_ = VK_NULL_HANDLE;
+    VkDescriptorSet set_ = VK_NULL_HANDLE;
+    VkSampler sampler_ = VK_NULL_HANDLE;
+    VkImageView gui_view_ = VK_NULL_HANDLE;
+    VkImage gui_image_ = VK_NULL_HANDLE;
+    VmaAllocation gui_allocation_ = VK_NULL_HANDLE;
+    VkImageView font_view_ = VK_NULL_HANDLE;
+    VkImage font_image_ = VK_NULL_HANDLE;
+    VmaAllocation font_allocation_ = VK_NULL_HANDLE;
+    VkPipelineLayout layout_ = VK_NULL_HANDLE;
+    VkPipeline pipeline_ = VK_NULL_HANDLE;
+    VkBuffer vertex_buffer_ = VK_NULL_HANDLE;
+    VmaAllocation vertex_allocation_ = VK_NULL_HANDLE;
+    void* mapped_ = nullptr;
+    uint32_t capacity_ = 0;  // quads
+    std::vector<UiVertex> vertices_;
+    uint32_t quad_count_ = 0;
+    float extent_width_ = 0.0f;
+    float extent_height_ = 0.0f;
+    FontAtlas font_;
+};
+
+// The interface atlas: one PNG on disk, decoded with the same reader the block art
+// uses (`decode_image_rgba8`, tools/vk/vk_texture_sources.hpp).
+[[nodiscard]] bool load_ui_image(const char* path, UiImage& out);
+
+} // namespace detail
+} // namespace vk1
+
+#endif // FARLANDS_VK_UI_HPP

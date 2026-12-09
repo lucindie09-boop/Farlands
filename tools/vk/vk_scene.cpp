@@ -21,8 +21,8 @@
 #include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_sky.hpp"
-#include "tools/vk/vk_clouds.hpp"
 #include "tools/vk/vk_pond.hpp"
+#include "tools/vk/vk_scene_passes.hpp"
 #include "tools/vk/vk_water.hpp"
 #include "tools/vk/vk_stream.hpp"
 
@@ -172,13 +172,16 @@ int run(GLFWwindow* window, int argc, char** argv) {
         return 4;
     }
 
-    // The water, which is the game's second world material: same sets, same vertex
-    // streams, its own blend state and its own shader (vk_water.hpp).
-    WaterPipeline water;
-    if (!water.create(context, textures.descriptor_set_layout(),
-                      environment.descriptor_set_layout(), shader_dir)) {
-        std::fprintf(stderr, "vulkan_v1: could not create the water pipeline\n");
+    // The passes over the world: the water material, the clouds and the HUD, created
+    // together (vk_scene_passes.hpp). The water is the game's second world material
+    // and is installed on the device before any mesh exists; the HUD is drawn last.
+    detail::ScenePasses passes;
+    std::string passes_why;
+    if (!passes.create(context, textures.descriptor_set_layout(),
+                       environment.descriptor_set_layout(), shader_dir, passes_why)) {
+        std::fprintf(stderr, "vulkan_v1: %s\n", passes_why.c_str());
         pipeline.destroy();
+        environment.destroy();
         textures.destroy();
         context.destroy();
         return 4;
@@ -204,24 +207,15 @@ int run(GLFWwindow* window, int argc, char** argv) {
         context.destroy();
         return 5;
     }
-    // The clouds: the game's own mask (CloudLayerDetail) on one quad at its height.
-    detail::CloudPass clouds;
-    if (!clouds.create(context, shader_dir)) {
-        std::fprintf(stderr, "vulkan_v1: could not create the cloud pass\n");
-        sky.destroy();
-        water.destroy();
-        overlay.destroy();
-        pipeline.destroy();
-        environment.destroy();
-        textures.destroy();
-        context.destroy();
-        return 5;
-    }
     if (options.edit && !options.stream) {
         std::fprintf(stderr, "vulkan_v1: --edit needs --stream: the editor writes into the map\n");
     }
     // Stone when the flag is not given, which is also what the scripted demo places back.
-    const int held_block = options.held > 0 ? options.held : VoxelEngine::BlockIDs::STONE;
+    int held_block = options.held > 0 ? options.held : VoxelEngine::BlockIDs::STONE;
+    // The HUD's inventory: the game's own `Inventory`, seeded because V1 has no mining
+    // yet to fill it (detail::Hud::seed). The digits pick what the editor places.
+    VoxelEngine::Inventory inventory;
+    detail::Hud::seed(inventory);
 
     int code = 0;
     {
@@ -231,7 +225,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // Before the streaming world builds its meshes: the updater's material source
         // reads the water's id from the device, and a mesh built before it existed would
         // wear the chunk pipeline and draw a lake as if it were stone.
-        device.set_water_pipeline(&water);
+        device.set_water_pipeline(&passes.water());
         // Before the region is uploaded, so the frames after it are the tiny ones.
         if (options.draw_tiny) {
             device.set_draw_tiny(true);
@@ -352,6 +346,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 if (f_down && !f_was_down) free_fly = !free_fly;
                 f_was_down = f_down;
             }
+            passes.hud().handle_keys(window, inventory, held_block);
             if (body != nullptr && !free_fly) {
 
                 // Spawn, drive and report are the body's own (vk_player.cpp); the
@@ -402,7 +397,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
             // eye when the body drives.
             env.update(dt, farlands::Vec3{camera.x, camera.y, camera.z});
             environment.update(env.frame());
-            clouds.update_environment(env.frame());
+            passes.clouds().update_environment(env.frame());
             float view_projection[16];
             const float aspect = frame.extent.height > 0
                                      ? static_cast<float>(frame.extent.width) /
@@ -415,13 +410,16 @@ int run(GLFWwindow* window, int argc, char** argv) {
             sky.draw(frame.cmd, camera, frame.extent, environment.descriptor_set());
             // The clouds go on next, and the terrain after them: the sheet writes no
             // depth, so whatever is nearer -- a hill -- draws over it.
-            clouds.draw(frame.cmd, view_projection, camera.x, camera.z,
-                        static_cast<float>(glfwGetTime()));
+            passes.clouds().draw(frame.cmd, view_projection, camera.x, camera.z,
+                                 static_cast<float>(glfwGetTime()));
             device.flush();
             // The marks go on after the world, so the outline is hidden by terrain in
             // front of it and the reticle is not occluded by anything.
             overlay.draw_frame(frame.cmd, view_projection, frame.extent, aim.hit, aim.position.x,
                                aim.position.y, aim.position.z);
+            // The HUD last of all, over everything the world and the marks drew.
+            passes.hud().frame(frame.extent, inventory);
+            passes.hud().draw(frame.cmd, textures.descriptor_set());
             if (!context.end_frame()) {
                 glfwGetFramebufferSize(window, &width, &height);
                 if (width > 0 && height > 0) {
@@ -482,9 +480,8 @@ int run(GLFWwindow* window, int argc, char** argv) {
         print_stats("ran", total, bounds);
     }
 
-    clouds.destroy();
+    passes.destroy();
     sky.destroy();
-    water.destroy();
     overlay.destroy();
     environment.destroy();
     pipeline.destroy();

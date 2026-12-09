@@ -92,7 +92,7 @@ public:
         // Breath at spawn, in ticks, for a run that has to see the bubble row (`--air 120`).
         int32_t start_air = -1;
     };
-    void drive(Window* window, const ActionMap& actions, double now, double delta, Camera& camera,
+    void drive(Window* window, ActionMap& actions, double now, double delta, Camera& camera,
                const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
                const DriveOptions& options);
 

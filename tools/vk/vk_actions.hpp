@@ -52,8 +52,29 @@ enum class Action : uint8_t {
     kDropItem,
     kToggleChat,
     kToggleThirdPerson,
+    // V1's own nine, and the one part of this enum the game does not have: `project.godot`
+    // reads its hotbar digits in code (`KEY_1`..`KEY_9`) rather than through an action, but the
+    // hotbar is a gameplay read, so it goes through this map like the rest and the digits become
+    // bindable with it.
+    kHotbar1,
+    kHotbar2,
+    kHotbar3,
+    kHotbar4,
+    kHotbar5,
+    kHotbar6,
+    kHotbar7,
+    kHotbar8,
+    kHotbar9,
     kCount,
 };
+
+// The action for hotbar slot `slot` (0..8), or kCount outside that range.
+[[nodiscard]] inline Action hotbar_action(int32_t slot) {
+    if (slot < 0 || slot > 8) {
+        return Action::kCount;
+    }
+    return static_cast<Action>(static_cast<int32_t>(Action::kHotbar1) + slot);
+}
 
 inline constexpr int32_t kActionCount = static_cast<int32_t>(Action::kCount);
 
@@ -74,6 +95,15 @@ inline constexpr int32_t kActionCount = static_cast<int32_t>(Action::kCount);
         case Action::kDropItem: return "drop_item";
         case Action::kToggleChat: return "toggle_chat";
         case Action::kToggleThirdPerson: return "toggle_third_person";
+        case Action::kHotbar1: return "hotbar_1";
+        case Action::kHotbar2: return "hotbar_2";
+        case Action::kHotbar3: return "hotbar_3";
+        case Action::kHotbar4: return "hotbar_4";
+        case Action::kHotbar5: return "hotbar_5";
+        case Action::kHotbar6: return "hotbar_6";
+        case Action::kHotbar7: return "hotbar_7";
+        case Action::kHotbar8: return "hotbar_8";
+        case Action::kHotbar9: return "hotbar_9";
         case Action::kCount: break;
     }
     return "";
@@ -175,6 +205,15 @@ inline constexpr ActionDefault kActionDefaults[] = {
     {Action::kDropItem, Binding::of_key(Key::kQ)},
     {Action::kToggleChat, Binding::of_key(Key::kT)},
     {Action::kToggleThirdPerson, Binding::of_key(Key::kF5)},
+    {Action::kHotbar1, Binding::of_key(Key::k1)},
+    {Action::kHotbar2, Binding::of_key(Key::k2)},
+    {Action::kHotbar3, Binding::of_key(Key::k3)},
+    {Action::kHotbar4, Binding::of_key(Key::k4)},
+    {Action::kHotbar5, Binding::of_key(Key::k5)},
+    {Action::kHotbar6, Binding::of_key(Key::k6)},
+    {Action::kHotbar7, Binding::of_key(Key::k7)},
+    {Action::kHotbar8, Binding::of_key(Key::k8)},
+    {Action::kHotbar9, Binding::of_key(Key::k9)},
 };
 
 // The map: fourteen bindings and this frame's state. Copyable and cheap; the frame loop owns

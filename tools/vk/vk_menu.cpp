@@ -63,6 +63,17 @@ constexpr Row kBindRows[] = {
     {"bind_drop_item", "Drop Item", RowKind::kAction},
     {"bind_toggle_chat", "Chat", RowKind::kAction},
     {"bind_toggle_third_person", "Third Person", RowKind::kAction},
+    // V1's own slots: the game reads its digits in code, so these nine are the only rows here
+    // with no game action behind them.
+    {"bind_hotbar_1", "Hotbar 1", RowKind::kAction},
+    {"bind_hotbar_2", "Hotbar 2", RowKind::kAction},
+    {"bind_hotbar_3", "Hotbar 3", RowKind::kAction},
+    {"bind_hotbar_4", "Hotbar 4", RowKind::kAction},
+    {"bind_hotbar_5", "Hotbar 5", RowKind::kAction},
+    {"bind_hotbar_6", "Hotbar 6", RowKind::kAction},
+    {"bind_hotbar_7", "Hotbar 7", RowKind::kAction},
+    {"bind_hotbar_8", "Hotbar 8", RowKind::kAction},
+    {"bind_hotbar_9", "Hotbar 9", RowKind::kAction},
     {"reset_bindings", "Reset All Bindings", RowKind::kAction},
 };
 

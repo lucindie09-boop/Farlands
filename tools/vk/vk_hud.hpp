@@ -150,7 +150,7 @@ private:
                static_cast<size_t>(farlands::ui::crafting_table_layout::kCellCount)>
         table_cells_{};
     farlands::ui::craft_cells::Stack table_result_{};
-    bool slot_key_down_[VoxelEngine::Inventory::HOTBAR_SIZE] = {};
+
     bool open_ = false;
 
     bool escape_down_ = false;

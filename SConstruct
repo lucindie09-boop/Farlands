@@ -639,6 +639,11 @@ else:
         + vk_world_objects + vk_cloud_objects + [chunk_data_object])
     vk_env.Depends(vk_prog, vk_shaders)
     Alias("v1", vk_prog)
+    # V1 is in the plain `scons` build. It is safe there because this whole block is
+    # skipped -- with a printed notice, and no target at all -- when the Vulkan SDK or
+    # GLFW's headers are missing, so a machine without them still builds exactly what it
+    # built before. A machine with both builds the extension and V1 in one run.
+    Default(vk_prog)
 
     # A release build, because a frame time from an unoptimised binary is not a
     # number to write down. Everything V1 links is recompiled at /O2 into its own

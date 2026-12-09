@@ -121,6 +121,17 @@ struct Options {
     // It needs no window and no GPU, and it calls the same `Menu::pointer` the frame loop
     // calls, so a click can be checked on a machine with no display.
     bool ui_demo = false;
+    // `--launcher`: the title screen over the running world. It implies `--stream`: the
+    // backdrop is the world the run is streaming, and PLAY is not a load.
+    bool launcher = false;
+    // `--launcher-demo`: the title's pointer and key script, printed and then exit. No
+    // window, no GPU, same `Launcher::update` the frame loop calls.
+    bool launcher_demo = false;
+    // `--mine-demo <block>,<tool>[,<ticks>]`: hold the button on a named block with a
+    // named tool for N ticks and print the stage and the drop. Headless on purpose.
+    std::string mine_block;
+    std::string mine_tool;
+    int32_t mine_ticks = 60;
     // Where `user://` points: the directory the save is read from and written to. The game's
     // own is its user data directory; pointing this at it opens the game's world here.
     std::string user_dir = "user";

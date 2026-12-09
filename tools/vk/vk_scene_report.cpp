@@ -3,7 +3,9 @@
 
 #include "tools/vk/vk_scene_report.hpp"
 
+#include "core/inventory.hpp"
 #include "core/shard_lock.hpp"
+#include "tools/vk/vk_stream.hpp"
 
 #include <cstdio>
 
@@ -68,6 +70,24 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
         std::printf("[v1] %s\n", line);
     }
     std::fflush(stdout);
+}
+
+void print_run_tail(StreamedWorld* streamed, VoxelEngine::Inventory& inventory,
+                    const Options& options, const Camera& camera, float flew_start_x,
+                    uint32_t flew_frames, uint32_t measured_frames) {
+    if (streamed != nullptr) {
+        streamed->save_state(inventory);
+        streamed->print_summary();
+        if (options.find_water) streamed->print_water();
+        if (options.block_at[0] >= 0) {
+            streamed->print_block(options.block_at[0], options.block_at[1],
+                                  options.block_at[2]);
+        }
+    }
+    if (options.fly) {
+        print_flight_summary(camera, flew_start_x, flew_frames, measured_frames,
+                             kFlyBlocksPerSecond);
+    }
 }
 
 } // namespace detail

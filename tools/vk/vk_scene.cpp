@@ -19,6 +19,7 @@
 #include "tools/vk/vk_menu_apply.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_edit.hpp"
+#include "tools/vk/vk_launcher.hpp"
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_audio.hpp"
 #include "tools/vk/vk_items.hpp"
@@ -175,6 +176,10 @@ int run(Window* window, int argc, char** argv) {
     VoxelEngine::Inventory inventory;
     // `user://` means this directory (tools/vk/vk_platform.hpp); the save lives under it.
     detail::install(options.user_dir);
+    // V1's own settings and, when asked for, the title over the world: read here because
+    // `user://` did not resolve before `install` above.
+    detail::RunLauncher run_launcher;
+    run_launcher.begin(options, passes.hud().launcher());
 
     int code = 0;
     {
@@ -191,7 +196,7 @@ int run(Window* window, int argc, char** argv) {
         }
         // Before anything is uploaded, so the whole run is either culled or not and
         // the two are the same binary: `--nocull` is the A/B pair for the draw count.
-        if (!options.cull) {
+        if (!run_launcher.settings.frustum_culling) {
             device.set_culling_enabled(false);
         }
         if (options.cull_fault) device.set_cull_fault(true);  // the sweep's canary
@@ -211,12 +216,13 @@ int run(Window* window, int argc, char** argv) {
         // ring (render::fog_end), so its edge is what the fog hides.
         detail::Environment env(static_cast<float>(stream_rd) *
                                     static_cast<float>(VoxelEngine::CHUNK_WIDTH),
-                                options.noise);
+                                run_launcher.settings.noisy_blocks);
         device.set_environment_set(environment.descriptor_set());
         if (options.stream) {
             streamed = std::make_unique<detail::StreamedWorld>();
             std::string why;
-            if (!streamed->start(device, stream_rd, options.far, camera, shader_dir, why)) {
+            if (!streamed->start(device, stream_rd, run_launcher.settings.far_field, camera,
+                                 shader_dir, why)) {
                 std::fprintf(stderr, "vulkan_v1: %s\n", why.c_str());
                 have_world = false;
                 code = 5;
@@ -244,13 +250,8 @@ int run(Window* window, int argc, char** argv) {
             camera.y = bounds.surface_y + 20.0f;
             camera.pitch = -20.0f * detail::kDegreesToRadians;
         }
-        // AFTER the modes, so `--cam` has the last word: written before them once, `--stream`
-        // overwrote it and two views 600 blocks apart came back as the same picture.
-        if (options.cam_fields >= 1) camera.yaw = options.cam[0] * detail::kDegreesToRadians;
-        if (options.cam_fields >= 2) camera.pitch = options.cam[1] * detail::kDegreesToRadians;
-        if (options.cam_fields >= 3) camera.x = options.cam[2];
-        if (options.cam_fields >= 4) camera.z = options.cam[3];
-        if (options.cam_fields >= 5) camera.y = options.cam[4];
+        // AFTER the modes, so `--cam` has the last word (vk_camera.cpp).
+        detail::apply_cam_override(options.cam, options.cam_fields, camera);
         // A pile dropped in front of the eye (`--drop id[,count]`), moved by the game's solver.
         detail::ItemDrops drops;
         detail::Mobs mobs;
@@ -291,7 +292,6 @@ int run(Window* window, int argc, char** argv) {
         // A fixed distance per second, not per frame: a per-frame step covers more
         // ground on a faster build, so the two engines' hitch counts would describe
         // different loads. 32 blocks/s is what probes/probe_fly.gd flies at too.
-        constexpr float kFlyBlocksPerSecond = 32.0f;
         const float flew_start_x = camera.x;
         uint32_t flew_frames = 0;
 
@@ -327,13 +327,14 @@ int run(Window* window, int argc, char** argv) {
                                      options.table, options.columns);
         // The bindings: the saved file, then the command line's own lines.
         passes.hud().startup_controls(options.binds, options.press);
+
         // `--set key=value`: the rows a script wants, set through the menu's own path.
         for (const Options::SettingEdit& edit : options.settings) {
             passes.hud().menu().set_number(edit.key.c_str(), edit.value);
         }
         bool pond_done = false;
         // The mouse's rate, live from V1's own settings row (vk_menu.cpp, vk_menu_apply.cpp).
-        float look_sensitivity = detail::kDefaultLookSensitivity;
+        float look_sensitivity = run_launcher.settings.look_sensitivity;
         // Frames the swapchain actually presented. `--shot` reads the image one of them
         // wrote, so a run that closed before its first frame has nothing to capture.
         uint32_t presented_frames = 0;
@@ -344,14 +345,24 @@ int run(Window* window, int argc, char** argv) {
             const double dt = clock.dt(window->now());
             if (body != nullptr && passes.hud().take_fly_toggle()) free_fly = !free_fly;
             passes.hud().handle_keys(window, inventory, held_block);
-            detail::update_capture(*window, body != nullptr && !free_fly, passes.hud().screen_open());
+            // What the title's own input asked for: QUIT, PLAY, or the settings screen.
+            run_launcher.title_up = run_launcher.frame(passes.hud().launcher(), *window,
+                                                      passes.hud().menu());
+            detail::update_capture(*window, body != nullptr && !free_fly &&
+                                                !run_launcher.title_up,
+                                   passes.hud().screen_open());
             if (streamed) {
                 // Whatever the menu changed this frame, applied to the knobs that own it.
                 const MenuKnobs knobs{&device, &env, streamed.get(), &look_sensitivity, window,
-                                      &passes.hud().input()};
+                                      &passes.hud().input(), &run_launcher.settings,
+                                      &run_launcher.settings_dirty};
                 apply_menu_changes(passes.hud().menu(), knobs);
+                run_launcher.save_if_dirty();
             }
-            if (body != nullptr && !free_fly) {
+            if (run_launcher.title_up) {
+                // No player over the title: the world drifts behind it instead.
+                detail::launcher_orbit(camera, dt);
+            } else if (body != nullptr && !free_fly) {
 
                 // Spawn, drive and report are the body's own (vk_player.cpp); the
                 // driver hands it the world it collides in and the camera it fills.
@@ -363,14 +374,14 @@ int run(Window* window, int argc, char** argv) {
             }
             if (options.fly) {
                 // Straight along +X, only as far as this frame's own dt allows.
-                camera.x += kFlyBlocksPerSecond * static_cast<float>(dt);
+                camera.x += detail::kFlyBlocksPerSecond * static_cast<float>(dt);
                 ++flew_frames;
             }
             detail::apply_mouse_look(*window, camera, look_sensitivity);
             // Aiming and editing, after the camera has moved and before the frame is
             // recorded, through the game's own editor: `raycast_from_ray` for the eye ray
             // and `place_block` for the write, so V1 has no second rule for either.
-            if (streamed && options.edit) {
+            if (streamed && options.edit && !run_launcher.title_up) {
                 aim = detail::edit_frame(passes.hud().input(), streamed->block_editor(), camera,
                                          held_block, body.get(), options.player_demo, now, edit_input);
             }
@@ -468,22 +479,11 @@ int run(Window* window, int argc, char** argv) {
         // all three live in vk_capture.cpp because they re-enter the frame loop.
         write_run_shots(context, frame_passes, presented_frames, options.shot, options.shot_alt,
                         options.shot_control, streamed.get(), options.clock_pinned);
-        if (streamed) {
-            streamed->save_state(inventory);
-            streamed->print_summary();
-            drops.print_summary();
-            mobs.print_summary();
-            if (options.find_water) streamed->print_water();
-            if (options.block_at[0] >= 0) {
-                streamed->print_block(options.block_at[0], options.block_at[1],
-                                      options.block_at[2]);
-            }
-        }
+        detail::print_run_tail(streamed.get(), inventory, options, camera, flew_start_x,
+                               flew_frames, total.frames);
+        drops.print_summary();
+        mobs.print_summary();
         if (body) body->print_summary();
-        if (options.fly) {
-            detail::print_flight_summary(camera, flew_start_x, flew_frames, total.frames,
-                                         kFlyBlocksPerSecond);
-        }
         print_stats("ran", total, bounds);
     }
 

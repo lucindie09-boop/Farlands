@@ -1,0 +1,142 @@
+#ifndef FARLANDS_VK_LAUNCHER_HPP
+#define FARLANDS_VK_LAUNCHER_HPP
+
+// -----------------------------------------------------------------------------
+// V1's title screen: drawn over the running world, through `vk_widgets` and V1's
+// one UI batch.
+//
+// The screen itself is `ui/launcher_state.hpp` -- the rows, the Continue rule, the
+// pointer and key rules. This file is the window half: the pointer arrives in
+// framebuffer pixels and is converted here, the label and wordmark are painted with
+// the settings screens' own widget painter, and the backdrop is the world the run is
+// already streaming, drifting slowly rather than panning a picture.
+//
+// What it deliberately does not do: it does not load, build or reset a world. The
+// world behind the title is the one the run started, so PLAY is not a load -- the doc's
+// own point ("CONTINUE is literal"), and the reason no load screen is needed. Settings
+// is the game's own screen (`vk_menu.hpp`), opened by the driver, so there is one
+// settings screen rather than two.
+// -----------------------------------------------------------------------------
+
+#include "tools/vk/vk_ui.hpp"
+
+#include "ui/launcher_state.hpp"
+#include "ui/v1_settings_file.hpp"
+#include "ui/widgets.hpp"
+
+#include <cstdint>
+#include <string>
+
+namespace vk1 {
+
+class Window;
+
+namespace detail {
+
+class Menu;
+struct Camera;
+struct Options;
+
+// The UI scale the title is laid out at: the HUD's own rule (3x on a 648-pixel-tall
+// window, growing with the screen), so the menu, the hotbar and the title agree about
+// how big a label is.
+[[nodiscard]] float launcher_scale(VkExtent2D extent);
+
+class Launcher {
+public:
+    // The title comes up over this world. `open` is called once, after the world has
+    // started, so the backdrop is already streaming and no frame shows an empty world.
+    void open(const farlands::ui::launcher::World& world);
+    [[nodiscard]] bool active() const { return active_; }
+    void close();
+    // Where the screen is laid out: framebuffer pixels, the units the cursor arrives in.
+    void set_extent(VkExtent2D extent) { extent_ = extent; }
+    [[nodiscard]] VkExtent2D extent() const { return extent_; }
+
+    // One frame of pointer and keys from the window. The button's edges are computed
+    // here from the previous frame's state, which is the rule every other screen uses.
+    farlands::ui::launcher::Action drive(Window& window);
+
+    // One frame of input the caller built itself: the demo's path, and the one the tests
+    // in launcher_state take. `input` is in the screen's own units (layout pixels).
+    farlands::ui::launcher::Action update(const farlands::ui::Input& input, bool back);
+
+    // The quads for this frame's UI batch.
+    void draw(UiRenderer& ui) const;
+
+    [[nodiscard]] farlands::ui::launcher::State& state() { return state_; }
+    [[nodiscard]] const farlands::ui::launcher::State& state() const { return state_; }
+
+    // The action of the last frame that produced one, taken once by the driver.
+    [[nodiscard]] farlands::ui::launcher::Action take_action();
+
+private:
+    farlands::ui::launcher::State state_;
+    VkExtent2D extent_{1152, 648};
+    bool active_ = false;
+    bool mouse_down_prev_ = false;
+    bool enter_prev_ = false;
+    bool escape_prev_ = false;
+    bool arrow_prev_[2] = {false, false};
+    farlands::ui::launcher::Action pending_ = farlands::ui::launcher::Action::kNone;
+};
+
+// The save behind the title, read from `user://chunks/world.meta` through the platform
+// the run installed: its first three u32s are magic, version and seed, the same header
+// `src/world/chunk_world_persistence.cpp` writes. A missing or foreign file is
+// `exists == false`, which is what a first run looks like.
+[[nodiscard]] farlands::ui::launcher::World read_world();
+
+// The filename on its own, for a log line that says which world is being continued.
+[[nodiscard]] std::string world_meta_path();
+
+// Applies one frame's launcher action: QUIT closes the window, START drops the title,
+// SETTINGS opens the game's own settings screen. The settings screen closing comes back
+// to the title with focus on the primary action. Returns true while the title is up.
+bool launcher_step(Launcher& launcher, Window& window, Menu& menu);
+
+// The backdrop's drift: the camera turns at the game's own title rate
+// (`MenuLayer::kDriftRadPerSec`). No player, no input: the point is a moving world.
+void launcher_orbit(Camera& camera, double dt);
+
+// V1's own settings, read over `values` (which the run filled from its flags) through
+// the platform the run installed. A missing file changes nothing; every line it could
+// not use is printed once, and the value it stood for keeps its default.
+void load_settings_for_run(farlands::ui::launcher::V1Settings& values);
+
+// Writes them back to `user://v1_settings.cfg`, atomically. False with a reason on a
+// platform that could not write; a settings file is not worth failing a launch over.
+[[nodiscard]] bool save_settings_for_run(const farlands::ui::launcher::V1Settings& values);
+
+// Saves only when the menu marked one of V1's own rows changed, and clears the mark.
+// Called once a frame after the menu's changes have been applied.
+void save_settings_if_changed(const farlands::ui::launcher::V1Settings& values, bool& dirty);
+
+// The title and V1's own settings as the frame loop sees them: the values the run
+// started with (overridden by the file), whether the title is up, and the two calls a
+// frame needs. It exists so `vk_scene.cpp` -- which is at its line cap -- says
+// "begin", "frame" and "save" instead of carrying the wiring itself.
+struct RunLauncher {
+    farlands::ui::launcher::V1Settings settings{};
+    bool title_up = false;
+    bool settings_dirty = false;
+
+    // Once, after the platform is installed: this run's flags are the defaults, the file
+    // overrides them, and the title opens over the world when the run asked for it.
+    void begin(const Options& options, Launcher& launcher);
+    // One frame, after the HUD has read the input. Applies the title's action; false once
+    // the title is gone and the world has the input.
+    bool frame(Launcher& launcher, Window& window, Menu& menu);
+    // Writes the settings file when a row of V1's own moved this frame.
+    void save_if_dirty();
+};
+
+// `--launcher-demo`: the pointer and key script through `Launcher::update`, printing
+// the screen, the focus and the action after every step. No window and no GPU, so a
+// click can be checked on a machine with no display.
+void run_launcher_demo();
+
+} // namespace detail
+} // namespace vk1
+
+#endif // FARLANDS_VK_LAUNCHER_HPP

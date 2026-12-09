@@ -17,6 +17,7 @@
 
 #include "core/inventory.hpp"
 #include "tools/vk/vk_chat.hpp"
+#include "tools/vk/vk_launcher.hpp"
 #include "tools/vk/vk_menu.hpp"
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_ui.hpp"
@@ -98,8 +99,12 @@ public:
     // or the pause menu. One answer for the capture rule, which would otherwise repeat the
     // four flags and get the order wrong in one place.
     [[nodiscard]] bool screen_open() const {
-        return open_ || table_open_ || menu_.is_open() || chat_.is_open();
+        return open_ || table_open_ || menu_.is_open() || chat_.is_open() ||
+               launcher_.active();
     }
+    // The title screen. It lives here because the HUD already owns the one UI batch, the
+    // pointer and the screens; the driver decides what its actions mean.
+    [[nodiscard]] Launcher& launcher() { return launcher_; }
     [[nodiscard]] ChatBox& chat() { return chat_; }
     [[nodiscard]] Menu& menu() { return menu_; }
     // Open the screens a run asked for on its command line: a shot cannot press a key, and
@@ -153,6 +158,7 @@ private:
     farlands::ui::craft_cells::Stack table_result_{};
 
     bool open_ = false;
+    Launcher launcher_;
 
     // Escape's own tracking: the edge every frame (see `handle_keys`), and the stack the
     // rule lives in. `kEscapeSlot` is the tracker's slot for it; nothing else uses slot 0.

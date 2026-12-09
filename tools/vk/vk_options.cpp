@@ -109,6 +109,24 @@ Options parse_options(int argc, char** argv) {
             options.menu = true;
         } else if (std::strcmp(arg, "--ui-demo") == 0) {
             options.ui_demo = true;
+        } else if (std::strcmp(arg, "--launcher") == 0) {
+            options.launcher = true;
+        } else if (std::strcmp(arg, "--launcher-demo") == 0) {
+            options.launcher_demo = true;
+        } else if (std::strcmp(arg, "--mine-demo") == 0 && i + 1 < argc) {
+            const char* text = argv[++i];
+            const char* comma = std::strchr(text, ',');
+            options.mine_block.assign(text, comma != nullptr ? static_cast<size_t>(comma - text)
+                                                             : std::strlen(text));
+            if (comma != nullptr) {
+                const char* ticks = std::strchr(comma + 1, ',');
+                options.mine_tool.assign(comma + 1, ticks != nullptr
+                                                       ? static_cast<size_t>(ticks - comma - 1)
+                                                       : std::strlen(comma + 1));
+                if (ticks != nullptr) {
+                    options.mine_ticks = std::atoi(ticks + 1);
+                }
+            }
         } else if (std::strcmp(arg, "--chat") == 0) {
             options.chat = true;
         } else if (std::strcmp(arg, "--inventory") == 0) {
@@ -135,6 +153,11 @@ Options parse_options(int argc, char** argv) {
         } else if (arg[0] != '-') {
             options.shader_dir = arg;
         }
+    }
+    // The title sits over the running world, so it needs one: `--launcher` is `--stream`
+    // with a title in front of it, not a third shape of run.
+    if (options.launcher) {
+        options.stream = true;
     }
     return options;
 }

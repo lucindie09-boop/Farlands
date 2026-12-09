@@ -21,12 +21,20 @@ namespace detail {
 bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
     const std::string& key = change.key;
     const bool on = change.value != 0.0;
+    // The rows that are V1's own are recorded in V1's own settings file. The frame loop
+    // writes it once after the frame's changes, which is why this only marks the value.
+    auto record = [&knobs](auto set) {
+        if (knobs.v1_settings == nullptr) return;
+        set(*knobs.v1_settings);
+        if (knobs.v1_settings_dirty != nullptr) *knobs.v1_settings_dirty = true;
+    };
 
     if (key == "frustum_culling") {
         if (knobs.device == nullptr) return false;
         // The device's own switch, the one `--nocull` sets: a culled frame records no draw
         // for a surface wholly outside the frustum, so the count in the `ran` line moves.
         knobs.device->set_culling_enabled(on);
+        record([on](farlands::ui::launcher::V1Settings& s) { s.frustum_culling = on; });
         std::printf("[v1] settings: frustum culling %s\n", on ? "on" : "off");
         std::fflush(stdout);
         return true;
@@ -38,6 +46,9 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
         *knobs.look_sensitivity = std::clamp(static_cast<float>(change.value),
                                              farlands::look::kMinSensitivity,
                                              farlands::look::kMaxSensitivity);
+        record([&knobs](farlands::ui::launcher::V1Settings& s) {
+            s.look_sensitivity = *knobs.look_sensitivity;
+        });
         std::printf("[v1] settings: look sensitivity %.3f\n",
                     static_cast<double>(*knobs.look_sensitivity));
         std::fflush(stdout);
@@ -58,6 +69,9 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
         // derives itself (`effects[1]`). Not a toggle in the schema: it is a slider, because
         // the game's page has the amount and not just an on/off.
         knobs.environment->set_block_noise(static_cast<float>(change.value));
+        record([&change](farlands::ui::launcher::V1Settings& s) {
+            s.noisy_blocks = static_cast<float>(change.value);
+        });
         std::printf("[v1] settings: noisy blocks %.0f\n", change.value);
         std::fflush(stdout);
         return true;
@@ -85,6 +99,7 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
             std::fflush(stdout);
             return false;
         }
+        record([on](farlands::ui::launcher::V1Settings& s) { s.far_field = on; });
         std::printf("[v1] settings: far field %s\n", on ? "on" : "off");
         std::fflush(stdout);
         return true;

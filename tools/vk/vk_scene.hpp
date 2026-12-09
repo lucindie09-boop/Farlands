@@ -85,6 +85,22 @@ struct Camera {
     float far_plane = 2000.0f;
 };
 
+// The scripted flight's speed, in blocks per second: one number for the loop that moves
+// the camera and the summary that reports how far it got (vk_scene_report.cpp).
+inline constexpr float kFlyBlocksPerSecond = 32.0f;
+
+// `--cam yaw,pitch[,x[,z[,y]]]`: the camera values the command line asked for, in degrees
+// and blocks. Applied AFTER the mode has placed the camera, so the flag has the last
+// word: written before them once, `--stream` overwrote it and two views 600 blocks apart
+// came back as the same picture.
+inline void apply_cam_override(const float cam[5], int fields, Camera& camera) {
+    if (fields >= 1) camera.yaw = cam[0] * kDegreesToRadians;
+    if (fields >= 2) camera.pitch = cam[1] * kDegreesToRadians;
+    if (fields >= 3) camera.x = cam[2];
+    if (fields >= 4) camera.z = cam[3];
+    if (fields >= 5) camera.y = cam[4];
+}
+
 // The `--fly` run's own line, printed after the loop: how far the scripted flight
 // travelled, and its two counting bases -- every loop iteration, and the frames the run
 // actually measured.

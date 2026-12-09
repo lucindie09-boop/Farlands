@@ -42,6 +42,7 @@ class ItemDrops;
 class Mobs;
 struct AimResult;
 struct Camera;
+struct EditInput;
 
 } // namespace detail
 
@@ -63,6 +64,8 @@ struct FramePasses {
     const VoxelEngine::Inventory* inventory = nullptr;
     const AimResult* aim = nullptr;
     const Camera* camera = nullptr;
+    // The frame's editing state, for the break crack's stage. Null in a run without it.
+    const EditInput* edit = nullptr;
     // The cloud sheet's drift clock, in seconds: the frame's own time, pinned or not.
     float seconds = 0.0f;
     int32_t health = 20;

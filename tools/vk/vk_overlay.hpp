@@ -38,6 +38,12 @@ public:
     // one frame draw two boxes.
     void add_block_outline(float x, float y, float z);
 
+    // The break crack on the block being mined, in world space: stage 0 is the first
+    // picture and stage 9 the last, from the game's own ten crack sprites. The geometry
+    // is read from those pictures at create (vk_overlay_crack.cpp), so a stage shows the
+    // game's crack and not a second pattern.
+    void add_break_crack(float x, float y, float z, int32_t stage);
+
     // One flat triangle in world space: a mob's part. Colour per triangle, no texture and no
     // light of its own -- the caller shades the face, because it knows which way the face points.
     void add_triangle(const farlands::Vec3& a, const farlands::Vec3& b, const farlands::Vec3& c,
@@ -49,9 +55,11 @@ public:
 
     // Records the frame's marks. Called AFTER the world's own draws, so the outline
     // tests against the depth the terrain wrote and is hidden by a hill in front of it.
-    // `has_block` puts a box around that block; the reticle is always drawn.
+    // `has_block` puts a box around that block, `breaking` its crack at `break_stage`;
+    // the reticle is always drawn.
     void draw_frame(VkCommandBuffer cmd, const float view_projection[16], VkExtent2D extent,
-                    bool has_block, float block_x, float block_y, float block_z);
+                    bool has_block, float block_x, float block_y, float block_z,
+                    bool breaking, int32_t break_stage);
 
     void record(VkCommandBuffer cmd, const float view_projection[16]);
 
@@ -77,6 +85,11 @@ private:
     // frame's buffer is filled).
     std::vector<float> cube_positions_;
     std::vector<uint32_t> cube_indices_;
+
+    // The ten crack stages, in the same form: a stage's positions in block-local space,
+    // shifted by the mined block's cell when the frame is filled.
+    std::vector<std::vector<float>> crack_positions_;
+    std::vector<std::vector<uint32_t>> crack_indices_;
 
     // This frame's buffer contents: the boxes, then the crosshair.
     std::vector<float> verts_;

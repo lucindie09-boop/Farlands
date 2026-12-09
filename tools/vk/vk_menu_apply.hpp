@@ -1,0 +1,49 @@
+#ifndef FARLANDS_VK_MENU_APPLY_HPP
+#define FARLANDS_VK_MENU_APPLY_HPP
+
+// The join between the settings screen and the things its rows describe.
+//
+// The menu draws and edits values; it owns no knob (see vk_menu.hpp). This is the one
+// place a row's key is matched to the object that honours it, so the wiring is a table in
+// one file instead of a switch spread through the frame loop:
+//
+//   frustum_culling  -> VulkanRenderDevice::set_culling_enabled
+//   noisy_blocks     -> Environment::set_block_noise     (0 is off, the game's own rule)
+//   render_distance  -> StreamedWorld::set_render_distance and the fog's own radius
+//   far_field        -> StreamedWorld::set_far_field     (built on first use)
+//
+// A row with no entry prints one line saying so rather than pretending: a setting the
+// player can move and nothing can see is worse than one that is missing.
+
+#include "tools/vk/vk_menu.hpp"
+
+#include <cstdint>
+
+namespace vk1 {
+
+class VulkanRenderDevice;
+
+namespace detail {
+
+class Environment;
+class StreamedWorld;
+
+// What a change can reach. Null when this run has no such object (a fixed-region run has
+// no streamed world), and a row whose target is null says so once.
+struct MenuKnobs {
+    VulkanRenderDevice* device = nullptr;
+    Environment* environment = nullptr;
+    StreamedWorld* streamed = nullptr;
+};
+
+// Applies every change the menu has recorded since the last call, in order, and prints
+// one `[v1] settings:` line for each. Returns how many rows were applied.
+int32_t apply_menu_changes(Menu& menu, const MenuKnobs& knobs);
+
+// The same application for one change, which is what the loop above runs per row.
+bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs);
+
+} // namespace detail
+} // namespace vk1
+
+#endif // FARLANDS_VK_MENU_APPLY_HPP

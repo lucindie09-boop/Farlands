@@ -53,10 +53,23 @@ public:
     // row: the parent wires a knob to a key, not to the order of a list.
     [[nodiscard]] double value_of(const char* key) const;
     // Start a row at the value the run was given -- a run with `--chunks 13` must not open
-    // a menu that says 6. Clamped by the row's own rule, and unknown keys are ignored.
+    // a menu that says 6. Clamped by the row's own rule, and unknown keys are ignored. A set
+    // is a change like any other, so `--set render_distance=12` reaches the world through the
+    // same path the arrow keys use.
     void set_number(const char* key, double value);
     [[nodiscard]] int32_t row_count() const;
     [[nodiscard]] int32_t selected() const { return selected_; }
+
+    // One row that moved, by the key the parent wires its knob to.
+    struct Change {
+        std::string key;
+        double value = 0.0;
+    };
+    // Takes and clears the changes since the last call: every `adjust` and every
+    // `set_number`, in the order they happened. The screen owns no knob, so this is how a
+    // change reaches one -- and a value applied twice is idempotent, which is why the list
+    // does not try to deduplicate.
+    void take_changes(std::vector<Change>& out);
     // The row's key and label, for a probe or a message about what is selected.
     [[nodiscard]] const char* row_key(int32_t row) const;
     [[nodiscard]] const char* selected_label() const;
@@ -71,6 +84,8 @@ private:
     int32_t selected_ = 0;
     // One value a row, in the same flattened order as the sections' rows.
     std::vector<farlands::ui::Value> values_;
+    // The rows that moved since the parent last asked.
+    std::vector<Change> pending_;
     // Where the last `begin` put the panel, in framebuffer pixels and atlas units.
     float panel_x_ = 0.0f;
     float panel_y_ = 0.0f;

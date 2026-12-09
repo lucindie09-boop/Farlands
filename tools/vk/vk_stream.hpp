@@ -122,7 +122,21 @@ public:
     // True when a save was found at start, so a run can say which world it opened.
     [[nodiscard]] bool opened_save() const;
 
+    // The settings the menu drives, applied to the live world. A render distance moves the
+    // updater's streaming ring, the mesh manager's draw ring and the far field's inner edge
+    // together, so the next ticks stream the new ring and the old one unloads behind them.
+    // The far field is built on first use -- `--far` and the toggle run the same body -- and
+    // turning it off keeps its pipeline and presenter, which the grid and the device point at.
+    [[nodiscard]] bool set_render_distance(int32_t chunks);
+    [[nodiscard]] int32_t render_distance() const;
+    [[nodiscard]] bool set_far_field(bool on);
+    [[nodiscard]] bool far_field_on() const;
+
 private:
+    // Builds the far field on the first call and enables it; false with a reason when its
+    // pipeline will not build, which is the same failure `start` reports.
+    [[nodiscard]] bool enable_far_field(std::string& why);
+
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

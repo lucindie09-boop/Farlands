@@ -15,6 +15,7 @@
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_platform.hpp"
+#include "tools/vk/vk_stream_view.hpp"
 #include "tools/vk/vk_stream_workers.hpp"
 #include "tools/vk/vk_worldgen.hpp"
 
@@ -107,6 +108,13 @@ struct StreamedWorld::Impl {
     bool far_on = false;
 
     VulkanRenderDevice* device = nullptr;
+    // Where the far field's pipeline is built from when the menu turns it on: the camera and
+    // shader directory the start call was given, so a toggle and `--far` build the mode
+    // through one body of code.
+    Camera* camera = nullptr;
+    const char* shader_dir = nullptr;
+    bool lod_built = false;
+    int32_t render_distance = 4;
     render::MaterialId material = render::kInvalidMaterial;
 
     uint64_t chunks_processed_total = 0;
@@ -144,6 +152,8 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, b
     impl_ = std::make_unique<Impl>();
     Impl& s = *impl_;
     s.device = &device;
+    s.camera = &camera;
+    s.shader_dir = shader_dir;
 
     // The built-in table, the same fallback bootstrap the fixed-region build uses:
     // V1 has no .pck to read data/block_definitions.json from, and the world code
@@ -224,44 +234,101 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, b
         return materials;
     });
 
+    // The far field, when the run asks for it. One call, so `--far` and the menu's toggle
+    // build the mode through the same body (set_far_field below).
     if (far_field) {
-        // The far field is the game's own class, not a V1 copy: the same tiles, the
-        // same merge and the same clip. What V1 supplies is the second pipeline and the
-        // presenter, which is exactly what the seam in src/lod/lod_presenter.hpp was
-        // cut for. Its shader lives beside the chunk one, so `shader_dir` is the driver's.
-        if (!s.lod_pipeline.create(device.context(), device.texture_layout(), shader_dir)) {
-            why = "the far field's pipeline would not build (is lod.vert.spv in the shader "
-                   "directory?)";
+        std::string far_why;
+        if (!enable_far_field(far_why)) {
+            why = far_why;
             return false;
         }
-        device.set_lod_pipeline(&s.lod_pipeline);
-        s.lod_presenter = std::make_unique<LodPresenter>(device, camera);
-        s.far_grid.set_thread_pool(&s.pool);
-        s.far_grid.set_render_device(&device);
-        s.far_grid.set_presenter(s.lod_presenter.get());
-        // The inner edge is the radius the loaded world actually DRAWS, not its
-        // streaming one. `world_drawn_radius_blocks` is render distance plus the
-        // retention rings plus one, in chunks -- 1,120 blocks at render distance 32,
-        // where the streaming radius is 1,024. Those extra rings are kept loaded and
-        // still drawn, so a disc cut at 1,024 leaves 96 blocks of overlap in which the
-        // far field's ground and the real terrain both draw and cut through each
-        // other, right at the world's edge where a player looks. The game starts the
-        // mode here for exactly this reason, and the clip disc is a fragment test
-        // against this radius, so this is a call to that rule rather than the same
-        // arithmetic written out a second time.
-        s.far_grid.set_inner_radius_blocks(world_drawn_radius_blocks(render_distance));
-        // The seed the world itself generates from -- the save's, when it has one -- so the
-        // far horizon and the ground under it are the same numbers (the seed used to be the
-        // literal 12345 here, which stopped being the truth the moment a save could change it).
-        s.far_grid.set_config(s.worldgen.terrain.seed, s.updater.get_terrain_params(),
-                              s.worldgen.biomes);
-        s.far_grid.set_enabled(true);
-        s.far_on = true;
     }
 
     s.started_at = std::chrono::steady_clock::now();
     return true;
 }
+
+bool StreamedWorld::enable_far_field(std::string& why) {
+    if (!impl_ || impl_->camera == nullptr) {
+        why = "no camera to raise the far plane from";
+        return false;
+    }
+    Impl& s = *impl_;
+    // The far field is the game's own class, not a V1 copy: the same tiles, the same
+    // merge and the same clip. What V1 supplies is the second pipeline and the presenter,
+    // which is what the seam in src/lod/lod_presenter.hpp was cut for.
+    if (!s.lod_built) {
+        if (!s.lod_pipeline.create(s.device->context(), s.device->texture_layout(),
+                                   s.shader_dir)) {
+            why = "the far field's pipeline would not build (is lod.vert.spv in the shader "
+                  "directory?)";
+            return false;
+        }
+        s.device->set_lod_pipeline(&s.lod_pipeline);
+        s.lod_presenter = std::make_unique<LodPresenter>(*s.device, *s.camera);
+        s.far_grid.set_thread_pool(&s.pool);
+        s.far_grid.set_render_device(s.device);
+        s.far_grid.set_presenter(s.lod_presenter.get());
+        // The seed the world generates from, the terrain parameters it generated with and
+        // its biomes: the far horizon and the ground under it must be the same numbers.
+        s.far_grid.set_config(s.worldgen.terrain.seed, s.updater.get_terrain_params(),
+                              s.worldgen.biomes);
+        s.lod_built = true;
+    }
+    set_render_distance(
+        s.render_distance > 0 ? s.render_distance : s.updater.get_render_distance());
+    s.far_grid.set_enabled(true);
+    s.far_on = true;
+    return true;
+}
+
+bool StreamedWorld::set_far_field(bool on) {
+    if (!impl_) {
+        return false;
+    }
+    Impl& s = *impl_;
+    if (on == s.far_on) {
+        return true;
+    }
+    if (on) {
+        std::string why;
+        if (!enable_far_field(why)) {
+            std::fprintf(stderr, "[v1] settings: %s\n", why.c_str());
+            return false;
+        }
+        return true;
+    }
+    // Off keeps the pipeline, the presenter and the grid: the grid holds the presenter's
+    // address and the device holds the pipeline's, so they live as long as the run does.
+    // The presenter puts the camera's far plane back when the mode is disabled.
+    s.far_grid.set_enabled(false);
+    s.far_on = false;
+    return true;
+}
+
+bool StreamedWorld::set_render_distance(int32_t chunks) {
+    if (!impl_ || chunks <= 0) {
+        return false;
+    }
+    Impl& s = *impl_;
+    s.render_distance = chunks;
+    // The game's own three knobs, moved together: the updater's streaming ring, the mesh
+    // manager's draw ring and, when it is on, the far field's inner edge, which is the
+    // radius the loaded world DRAWS (`world_drawn_radius_blocks`, not the streaming one).
+    s.updater.set_render_distance(chunks);
+    s.updater.set_editor_render_distance(chunks);
+    s.mesh.set_mesh_render_distance(chunks);
+    if (s.lod_built) {
+        s.far_grid.set_inner_radius_blocks(world_drawn_radius_blocks(chunks));
+    }
+    return true;
+}
+
+int32_t StreamedWorld::render_distance() const {
+    return impl_ ? impl_->render_distance : 0;
+}
+
+bool StreamedWorld::far_field_on() const { return impl_ != nullptr && impl_->far_on; }
 
 void StreamedWorld::tick(const Camera& camera, double delta) {
     if (!impl_) return;
@@ -317,31 +384,12 @@ VoxelEngine::CollisionResolver& StreamedWorld::collision_resolver() {
 
 void StreamedWorld::print_timings(const char* label) {
     if (!impl_) return;
-    // The performance timer is cumulative and V1 never resets it, so the block printed
-    // when the fill settles describes the fill alone and the one printed at the end is a
-    // superset of it: the same fill plus every measured frame. Both are printed because
-    // the two questions are different ones -- a fill rate asks where the generation and
-    // meshing went, a frame time asks what the frame still pays -- and because the timer
-    // already formats the labelled avg/min/max a reader needs, so nothing here invents a
-    // second format for the same numbers.
-    std::printf("[v1] timings %s\n", label);
-    const std::string report = impl_->perf_timer.get_report();
-    size_t at = 0;
-    bool title_line = true;
-    while (at < report.size()) {
-        const size_t end = report.find('\n', at);
-        const std::string line =
-            report.substr(at, end == std::string::npos ? std::string::npos : end - at);
-        // The report's first line is its own title; the label above says which half of
-        // the run these numbers belong to, so it would only repeat itself.
-        if (!title_line && !line.empty()) {
-            std::printf("  %s\n", line.c_str());
-        }
-        title_line = false;
-        if (end == std::string::npos) break;
-        at = end + 1;
-    }
-    std::fflush(stdout);
+    // The timer is cumulative and V1 never resets it, so the block printed when the fill
+    // settles describes the fill alone and the one printed at the end is a superset: the
+    // same fill plus every measured frame. Both are printed because the two questions are
+    // different ones -- a fill rate asks where the generation and meshing went, a frame
+    // time asks what the frame still pays.
+    print_perf_timings(impl_->perf_timer, label);
 }
 
 StreamTotals StreamedWorld::totals() {
@@ -395,72 +443,15 @@ void StreamedWorld::save_state(const VoxelEngine::Inventory& inventory) {
 }
 
 void StreamedWorld::print_block(int32_t x, int32_t y, int32_t z) {
-    if (impl_ == nullptr) {
-        return;
-    }
-    const int32_t id = impl_->world.get_block_world(x, y, z);
-    const VoxelEngine::BlockType& type =
-        VoxelEngine::BlockRegistry::get_instance().get_block(static_cast<VoxelEngine::BlockID>(id));
-    std::printf("[v1] block: %d,%d,%d = %d %s\n", x, y, z, id,
-                type.name != nullptr ? type.name : "?");
+    if (impl_ != nullptr) print_world_block(impl_->world, x, y, z);
 }
 
 void StreamedWorld::print_water() {
     if (!impl_) return;
     Impl& s = *impl_;
-    // The ring, walked on a 4-block grid: a lake is many blocks wide, and a per-block
-    // walk of the whole ring would be a million hash lookups to say the same thing.
-    const int32_t reach = s.updater.get_render_distance() * VoxelEngine::CHUNK_WIDTH;
-    constexpr int32_t kStep = 4;
-    int32_t best_x = 0;
-    int32_t best_y = -1;
-    int32_t best_z = 0;
-    // Counted for the diagnostic line: how much of the ring was walked, and how many
-    // columns hold a liquid anywhere (not only at their surface).
-    int32_t columns = 0;
-    int32_t liquid_any = 0;
-    // The ring's surface height range. "No water" on its own reads as a bug; with the range and
-    // the sea level beside it, it reads as the answer it is -- no column of this seed sits below
-    // sea level, and water exists only in a column whose surface does (there is no lake
-    // generator: `src/worldgen` writes `SURFACE_WATER` at the sea level of an ocean column).
-    int32_t lowest_top = VoxelEngine::WORLD_HEIGHT_Y;
-    int32_t highest_top = -1;
-    for (int32_t z = -reach; z <= reach; z += kStep) {
-        for (int32_t x = -reach; x <= reach; x += kStep) {
-            ++columns;
-            // The column's surface: the highest cell that is not air. If that cell is
-            // water, the column is a lake or a sea and the cell is its surface.
-            for (int32_t y = VoxelEngine::WORLD_HEIGHT_Y - 1; y > 0; --y) {
-                const auto id =
-                    static_cast<VoxelEngine::BlockID>(s.world.get_chunk_map().get_block_world(x, y, z));
-                if (id == VoxelEngine::BlockIDs::AIR) continue;
-                const auto& type = VoxelEngine::BlockRegistry::get_instance().get_block(id);
-                if (VoxelEngine::mesh_fluid::family_of(id, type) != VoxelEngine::FluidKind::None) {
-                    ++liquid_any;
-                }
-                if (VoxelEngine::mesh_fluid::family_of(id, type) == VoxelEngine::FluidKind::Water &&
-                    y > best_y) {
-                    best_x = x;
-                    best_y = y;
-                    best_z = z;
-                }
-                if (y < lowest_top) lowest_top = y;
-                if (y > highest_top) highest_top = y;
-                break;
-            }
-        }
-    }
-    if (best_y < 0) {
-        std::printf("[v1] water: none at the surface of the %d-block ring (%d columns, %d with "
-                    "a liquid on top; surface %d..%d, sea level %.0f)\n",
-                    reach, columns, liquid_any, lowest_top, highest_top,
-                    static_cast<double>(s.worldgen.terrain.sea_level));
-    } else {
-        std::printf("[v1] water: surface at %d,%d,%d (highest in the %d-block ring); "
-                    "aim with --cam yaw,pitch,%d,%d,%d\n",
-                    best_x, best_y, best_z, reach, best_x, best_z, best_y + 6);
-    }
-    std::fflush(stdout);
+    print_water_ring(s.world.get_chunk_map(),
+                     s.updater.get_render_distance() * VoxelEngine::CHUNK_WIDTH,
+                     static_cast<double>(s.worldgen.terrain.sea_level));
 }
 
 void StreamedWorld::print_summary() {

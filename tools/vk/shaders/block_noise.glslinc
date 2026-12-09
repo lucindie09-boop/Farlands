@@ -1,0 +1,47 @@
+// Noisy Blocks: the port of `assets/shaders/block_noise.gdshaderinc`.
+//
+// The grain is a hash of the TEXEL the fragment sampled, per atlas layer, so a
+// 16x16 face is a field of 256 of them and two kinds of block never share one field.
+// It is added to the texel before any light touches it -- the grain is dirt in the
+// block, not a glow over it -- and it is monochromatic, so a noisy block is a block
+// with grain rather than with colour speckle.
+//
+// Where one texel covers less than a screen pixel the field is faded out, because a
+// field sampled finer than its own cells crawls with the camera. The game's comment
+// records that as a rule about the picture rather than a compromise.
+//
+// The two knobs are the game's own menu values: `block_noise` on the makers' 0..100
+// scale and `block_noise_on` the switch beside it. Both arrive in the environment's
+// `effects` vec4.
+
+const float BLOCK_NOISE_TEXELS = 16.0;
+const float BLOCK_NOISE_CEILING = 0.35;
+
+// A hash of a texel, per layer. The three inputs are the texel's x, its y and the
+// layer, so two texels that differ in any of them land somewhere else. The usual
+// multiply-and-fract mix rather than a sine: a sine's argument is the thing that runs
+// out of bits first, and the fine grain is what pays for it.
+float block_noise_hash(vec2 texel, float layer) {
+    vec3 p = fract(vec3(texel.x + layer * 17.0, texel.y + layer * 31.0, texel.x - texel.y)
+                   * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+}
+
+// The grain this texel's patch is pushed by. Signed, monochromatic, and zero when
+// either the switch or the slider is off, so a caller can add it unconditionally.
+vec3 block_noise_delta(vec2 tile_uv, float layer) {
+    if (env.effects.y < 0.5 || env.effects.x <= 0.0) {
+        return vec3(0.0);
+    }
+    vec2 texel = floor(tile_uv * BLOCK_NOISE_TEXELS);
+    float grain = block_noise_hash(texel, layer) - 0.5;
+
+    // How many texels of the face one screen pixel covers: drawn as authored at one
+    // or fewer, faded over the next doubling, gone by two rather than aliasing.
+    vec2 footprint = fwidth(tile_uv * BLOCK_NOISE_TEXELS);
+    float crisp = 1.0 - clamp(max(footprint.x, footprint.y) - 1.0, 0.0, 1.0);
+
+    float amount = env.effects.x * 0.01 * BLOCK_NOISE_CEILING * crisp;
+    return vec3(grain * 2.0 * amount);
+}

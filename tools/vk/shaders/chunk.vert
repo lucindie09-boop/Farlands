@@ -19,6 +19,12 @@
 // R8G8B8A8_UNORM and Vulkan converts to [0,1] before the shader sees it.
 // Multiplying by 255 in the fragment shader recovers the byte, which is what the
 // engine's shader does too.
+//
+// THIS FILE ADDS ONE THING: the world position. A chunk mesh is built in its own
+// space and placed by the drawable's transform, so `in_position` alone cannot tell
+// the fragment stage how far a face is from the camera -- which is the whole of the
+// fog. The drawable's translation arrives in the push constant as `chunk_origin`,
+// and the fragment gets `in_position + origin`.
 // -----------------------------------------------------------------------------
 
 layout(location = 0) in vec3 in_position;
@@ -26,19 +32,23 @@ layout(location = 1) in vec4 in_light;
 layout(location = 2) in vec4 in_material;
 layout(location = 3) in vec2 in_uv;
 
-// The one push constant, shared with the render device and the scene driver:
-// 64 bytes, vertex stage, column-major.
+// The push constant, shared with the render device and the scene driver: the
+// column-major model-view-projection (64 bytes, vertex stage), then the drawable's
+// world translation as one vec4 (16 more). 80 bytes, inside Vulkan's guaranteed 128.
 layout(push_constant) uniform Push {
     mat4 model_view_projection;
+    vec4 chunk_origin;
 } pc;
 
 layout(location = 0) out vec4 v_light;
 layout(location = 1) out vec4 v_material;
 layout(location = 2) out vec2 v_uv;
+layout(location = 3) out vec3 v_world;
 
 void main() {
     v_light = in_light;
     v_material = in_material;
     v_uv = in_uv;
+    v_world = in_position + pc.chunk_origin.xyz;
     gl_Position = pc.model_view_projection * vec4(in_position, 1.0);
 }

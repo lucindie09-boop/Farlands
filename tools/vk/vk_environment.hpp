@@ -1,0 +1,104 @@
+#ifndef FARLANDS_VK_ENVIRONMENT_HPP
+#define FARLANDS_VK_ENVIRONMENT_HPP
+
+// -----------------------------------------------------------------------------
+// The environment numbers V1's shaders are lit by: the time of day, the sun, the
+// sky's two colours, the fog's range and colour, and the camera the fog is
+// measured from.
+//
+// None of the numbers are decided here. `VoxelEngine::DayNightCycle`
+// (world/day_night_cycle.hpp) is the game's own hour, and `render::fog_end` /
+// `render::fog_scatter` (render/fog_math.hpp) are the game's own fog curve, both
+// engine-free, so V1 computes the two the way the game does rather than with a
+// second set of constants. What the game's `EnvironmentController` adds on top --
+// pushing them into Godot materials -- is what this file replaces with one
+// uniform buffer.
+//
+// The buffer's layout is the shaders' own: ten vec4s, declared again in
+// environment.glslinc with a comment saying so. Change one and change the other.
+// -----------------------------------------------------------------------------
+
+#include "core/base_types.hpp"
+#include "tools/vk/vk_allocator.hpp"
+#include "world/day_night_cycle.hpp"
+
+#include <vulkan/vulkan.h>
+
+namespace vk1 {
+
+class Context;
+
+namespace detail {
+
+// Nine vec4s, in the order environment.glslinc declares them.
+struct FrameEnvironment {
+    float sun_direction[4] = {0.0f, 1.0f, 0.0f, 1.0f};  // xyz sun, w sky-light intens.
+    float sky_light_color[4] = {1.0f, 1.0f, 1.0f, 0.25f};  // rgb light, w turbidity
+    float sky_warmth[4] = {1.0f, 1.0f, 1.0f, 0.0f};  // rgb tint, w fog scatter
+    float fog_color[4] = {0.7f, 0.8f, 0.95f, 0.0f};  // rgb, w fog begin
+    float horizon_color[4] = {0.7f, 0.8f, 0.95f, 0.0f};  // rgb, w fog end
+    float zenith_color[4] = {0.06f, 0.20f, 0.85f, 0.0f};  // rgb, w fog density
+    float grade[4] = {1.0f, 1.0f, 0.35f, 0.012f};  // sat, contrast, aerial, height fog
+    float camera[4] = {0.0f, 0.0f, 0.0f, 64.0f};  // xyz eye, w sea level
+    float daylight[4] = {1.0f, 0.6f, 3.0f, 1.0f};  // blend, sun elev, fog mode, exposure
+    float effects[4] = {25.0f, 1.0f, 0.0f, 0.0f};  // block noise 0..100, its switch
+};
+
+// The hour and the fog settings, and the frame values they produce. The defaults
+// are the game's own: a day opens in the morning (DayNightCycle's own `time`), the
+// fog's density is 0.3 in exponential mode with 0.5 scatter
+// (FogController's members), and the sun's zenith colour is the sky shader's.
+class Environment {
+public:
+    // `render_distance_blocks` is the loaded world's own radius in blocks; the fog
+    // ends inside it (render::fog_end), so the ring's edge is what it hides.
+    // `block_noise` is the Shaders menu's grain, on the block makers' 0..100 scale.
+    Environment(float render_distance_blocks, float block_noise);
+
+    // One frame: moves the clock, then recomputes everything that hangs off it.
+    // `eye` is the camera's world position, which is where the fog is measured
+    // from and which the sky uses too.
+    void update(double delta, const farlands::Vec3& eye);
+
+    [[nodiscard]] const FrameEnvironment& frame() const { return frame_; }
+    // The clock itself, for a run that wants to pin an hour (`--time 0.5`).
+    [[nodiscard]] VoxelEngine::DayNightCycle& cycle() { return cycle_; }
+
+private:
+    VoxelEngine::DayNightCycle cycle_;
+    float render_distance_blocks_ = 512.0f;
+    float fog_density_ = 0.3f;
+    float fog_scatter_intensity_ = 0.5f;
+    float height_fog_density_ = 0.012f;
+    float sea_level_ = 64.0f;
+    float block_noise_ = 25.0f;
+    FrameEnvironment frame_{};
+};
+
+} // namespace detail
+
+// The uniform buffer the frame values live in, and the descriptor set the pipelines
+// read them through. Created once; rewritten once a frame.
+class EnvironmentBuffer {
+public:
+    bool create(Context& context);
+    void destroy();
+    // Maps the buffer and writes `frame` into it. One frame in flight, and the
+    // frame's fence has already been waited on, so nothing is reading it here.
+    void update(const detail::FrameEnvironment& frame);
+
+    [[nodiscard]] VkDescriptorSetLayout descriptor_set_layout() const { return set_layout_; }
+    [[nodiscard]] VkDescriptorSet descriptor_set() const { return set_; }
+
+private:
+    Context* context_ = nullptr;
+    VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
+    VkDescriptorPool pool_ = VK_NULL_HANDLE;
+    VkDescriptorSet set_ = VK_NULL_HANDLE;
+    VkBuffer buffer_ = VK_NULL_HANDLE;
+    VmaAllocation allocation_ = VK_NULL_HANDLE;
+};
+
+} // namespace vk1
+
+#endif // FARLANDS_VK_ENVIRONMENT_HPP

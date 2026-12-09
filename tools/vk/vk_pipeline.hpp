@@ -33,7 +33,11 @@ public:
     // (SConstruct compiles them with the SDK's glslc; the scene driver passes the
     // directory in). `texture_layout` is the array's set layout, which this
     // pipeline's layout uses as set 0.
-    bool create(Context& context, VkDescriptorSetLayout texture_layout, const char* shader_dir);
+    // `environment_layout` is the frame environment's set layout (vk_environment.hpp),
+    // bound as set 1: the fog and the sky light are per frame, not per surface, and a
+    // 144-byte block does not fit the 80-byte push constant beside the matrix.
+    bool create(Context& context, VkDescriptorSetLayout texture_layout,
+                VkDescriptorSetLayout environment_layout, const char* shader_dir);
     void destroy();
 
     void bind(VkCommandBuffer cmd) const;

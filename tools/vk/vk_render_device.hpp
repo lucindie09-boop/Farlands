@@ -112,6 +112,9 @@ public:
     // Off draws everything the drawables reference, which is what makes a culled run
     // and an unculled one a pair measuring the same frame.
     void set_culling_enabled(bool on) { culling_enabled_ = on; }
+    // The frame environment's set, which the chunk pipeline reads at set 1. Null before
+    // a caller installs one, and the bind then leaves that index alone.
+    void set_environment_set(VkDescriptorSet set) { environment_ = set; }
     [[nodiscard]] bool culling_enabled() const { return culling_enabled_; }
     // Record three indices per surface instead of its geometry: the same draw calls
     // with almost nothing to rasterise. A run with this on and a run with it off
@@ -223,6 +226,8 @@ private:
     Context* context_ = nullptr;
     const ChunkPipeline* pipeline_ = nullptr;
     const TextureArray* textures_ = nullptr;
+    // The frame environment's descriptor set (set 1), bound beside the texture array.
+    VkDescriptorSet environment_ = VK_NULL_HANDLE;
     const LodPipeline* lod_pipeline_ = nullptr;
     render::MaterialId lod_material_ = render::kInvalidMaterial;
     LodDrawParams lod_params_{};

@@ -140,9 +140,16 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
         const bool rebind = layout != bound_layout_;
         if (rebind) {
             bound_layout_ = layout;
+            // Set 0 is the texture array; set 1 is the frame environment, which only the
+            // chunk pipeline's layout declares (the far field's still has one set).
+            VkDescriptorSet sets[2] = {textures, environment_};
+            uint32_t set_count = 0;
             if (textures != VK_NULL_HANDLE) {
-                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1,
-                                        &textures, 0, nullptr);
+                set_count = (!far_field && environment_ != VK_NULL_HANDLE) ? 2u : 1u;
+            }
+            if (set_count > 0) {
+                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, set_count,
+                                        sets, 0, nullptr);
             }
         }
         if (far_field) {
@@ -165,9 +172,20 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
             if (rebind) {
                 pipeline_->bind(cmd);
             }
+            // The matrix, then the drawable's own translation: the fragment stage needs
+            // a world position to measure the fog from, and a chunk mesh is built in its
+            // own space. 80 bytes, inside the 128 every device guarantees.
+            struct ChunkPush {
+                float model_view_projection[16];
+                float chunk_origin[4];
+            } chunk_push{};
+            std::memcpy(chunk_push.model_view_projection, model_view_projection,
+                        sizeof(chunk_push.model_view_projection));
+            for (int axis = 0; axis < 3; ++axis) {
+                chunk_push.chunk_origin[axis] = drawable.transform[12 + axis];
+            }
             vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0,
-                               static_cast<uint32_t>(sizeof(model_view_projection)),
-                               model_view_projection);
+                               static_cast<uint32_t>(sizeof(chunk_push)), &chunk_push);
         }
         // Four bindings into one buffer: the streams were packed into it in order by
         // the upload, which is why the offsets are stored rather than recomputed here.

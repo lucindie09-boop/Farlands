@@ -1,0 +1,38 @@
+// The frame's environment: nine vec4s, set 1 binding 0.
+//
+// The layout is `detail::FrameEnvironment` in tools/vk/vk_environment.hpp, float for
+// float. Change one and change the other -- a mismatch here is a shader reading a
+// sun direction out of a fog colour, and nothing reports it.
+//
+// xyz/w packing, in declaration order:
+//   sun_direction    xyz sun direction,      w sky-light intensity
+//   sky_light_color  rgb ground light,       w sky turbidity
+//   sky_warmth       rgb ground light tint,  w fog scatter
+//   fog_color        rgb fog base,           w fog begin (blocks)
+//   horizon_color    rgb sky horizon,        w fog end (blocks)
+//   zenith_color     rgb sky zenith,         w fog density
+//   grade            x saturation, y contrast, z aerial strength, w height fog
+//   camera           xyz eye position,       w sea level
+//   daylight         x day/night blend, y sun elevation, z fog mode, w exposure
+
+layout(set = 1, binding = 0) uniform EnvironmentBlock {
+    vec4 sun_direction;
+    vec4 sky_light_color;
+    vec4 sky_warmth;
+    vec4 fog_color;
+    vec4 horizon_color;
+    vec4 zenith_color;
+    vec4 grade;
+    vec4 camera;
+    vec4 daylight;
+    vec4 effects;  // x block noise 0..100, y noise switch, z/w unused
+} env;
+
+vec3 aces_tonemap(vec3 x) {
+    float a = 2.51;
+    float b = 0.03;
+    float c = 2.43;
+    float d = 0.59;
+    float e = 0.14;
+    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}

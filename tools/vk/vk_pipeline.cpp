@@ -94,7 +94,7 @@ VkShaderModule load_shader(VkDevice device, const std::string& path) {
 } // namespace
 
 bool ChunkPipeline::create(Context& context, VkDescriptorSetLayout texture_layout,
-                           const char* shader_dir) {
+                           VkDescriptorSetLayout environment_layout, const char* shader_dir) {
     context_ = &context;
     const VkDevice device = context.device();
     const std::string dir = shader_dir != nullptr ? shader_dir : "bin/vk";
@@ -107,18 +107,21 @@ bool ChunkPipeline::create(Context& context, VkDescriptorSetLayout texture_layou
         return false;
     }
 
-    // Set 0 is the texture array the shader samples; the model-view-projection is
-    // the one push constant (64 bytes, vertex stage), which is the contract this
-    // file shares with the render device and the scene driver.
+    // Set 0 is the texture array the shader samples and set 1 the frame environment;
+    // the model-view-projection and the drawable's translation are the push constant
+    // (80 bytes, vertex stage), which is the contract this file shares with the
+    // render device and the scene driver.
     VkPushConstantRange push{};
     push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
     push.offset = 0;
-    push.size = 64;
+    push.size = 80;
 
+    const VkDescriptorSetLayout sets[2] = {texture_layout, environment_layout};
+    const uint32_t set_count = environment_layout != VK_NULL_HANDLE ? 2u : 1u;
     VkPipelineLayoutCreateInfo layout_info{};
     layout_info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layout_info.setLayoutCount = texture_layout != VK_NULL_HANDLE ? 1 : 0;
-    layout_info.pSetLayouts = &texture_layout;
+    layout_info.setLayoutCount = texture_layout != VK_NULL_HANDLE ? set_count : 0u;
+    layout_info.pSetLayouts = sets;
     layout_info.pushConstantRangeCount = 1;
     layout_info.pPushConstantRanges = &push;
     if (vkCreatePipelineLayout(device, &layout_info, nullptr, &layout_) != VK_SUCCESS) {

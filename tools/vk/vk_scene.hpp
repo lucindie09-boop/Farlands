@@ -91,6 +91,16 @@ struct Camera {
 void print_flight_summary(const Camera& camera, float start_x, uint32_t frames_flown,
                           uint32_t measured_frames, float blocks_per_second);
 
+// The projection's vertical field of view, in degrees. One constant for both places
+// that need it: the view matrix, and the sky pass, which rebuilds a pixel's ray from
+// the same tangent.
+inline constexpr float kFieldOfViewDegrees = 70.0f;
+
+// The camera's three axes, unit length. The view matrix builds itself from them and so
+// does the sky: a sky whose basis differs from the view's by a sign shows a horizon the
+// world does not have.
+void camera_basis(const Camera& camera, float forward[3], float right[3], float up[3]);
+
 // The look direction the camera's yaw and pitch give, as a unit vector. One source for
 // two callers: the view matrix walks the same basis, and the selection ray must go where
 // the view looks or the crosshair marks something other than the block it hits.

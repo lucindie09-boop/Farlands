@@ -38,6 +38,8 @@ Options parse_options(int argc, char** argv) {
             options.edit = true;
         } else if (std::strcmp(arg, "--held") == 0 && i + 1 < argc) {
             options.held = std::atoi(argv[++i]);
+        } else if (std::strcmp(arg, "--noise") == 0 && i + 1 < argc) {
+            options.noise = static_cast<float>(std::atof(argv[++i]));
         } else if (std::strcmp(arg, "--far") == 0) {
             options.far = true;
         } else if (std::strcmp(arg, "--nocull") == 0) {

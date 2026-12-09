@@ -5,6 +5,7 @@
 // GLFW_NO_API is what makes this a Vulkan window: no OpenGL context is created,
 // so the surface is the only thing linking the window to the renderer.
 
+#include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_scene.hpp"
 
 #include <GLFW/glfw3.h>
@@ -20,6 +21,10 @@ void report_glfw_error(int code, const char* description) {
 } // namespace
 
 int main(int argc, char** argv) {
+    // The block table first, before any window or driver exists: the texture array is
+    // built from it and the recipes name its blocks, so both have to read the same
+    // table -- the game's data/block_definitions.json.
+    vk1::detail::load_block_table();
     glfwSetErrorCallback(report_glfw_error);
     if (glfwInit() != GLFW_TRUE) {
         std::fprintf(stderr, "vulkan_v1: glfwInit failed (no display?)\n");

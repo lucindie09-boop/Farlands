@@ -21,6 +21,24 @@
 
 using namespace godot;
 using namespace VoxelEngine;
+
+namespace {
+
+// The two crafting calls take a grid as two parallel arrays from the GUI; core works
+// on cells. A cell drained to 0 by an earlier craft can keep its stale id on the GUI
+// side, so an id only counts when its count is positive.
+void grid_states(const PackedInt32Array& ids, const PackedInt32Array& counts,
+                 VoxelEngine::CraftCellState* out) {
+    for (int i = 0; i < ids.size() && i < 9; ++i) {
+        const int32_t count = counts[i] > 0 ? counts[i] : 0;
+        const int32_t id = ids[i];
+        const bool known = id > 0 && id < VoxelEngine::ItemRegistry::FIRST_ITEM_ID + 256;
+        out[i].id = (known && count > 0) ? static_cast<BlockID>(id) : BlockIDs::AIR;
+        out[i].count = (known && count > 0) ? count : 0;
+    }
+}
+
+} // namespace
 int PlayerController::get_selected_block() const { return inventory_.get_selected_block(); }
 int PlayerController::get_block_edit_counter() const { return block_edit_counter_; }
 void PlayerController::set_selected_block(int block_id) { 
@@ -109,32 +127,15 @@ Dictionary PlayerController::match_recipe(const PackedInt32Array& grid_ids,
     if (!controller) {
         return out;
     }
-    BlockID cells[9];
-    int counts[9];
-    for (int i = 0; i < cell_count; ++i) {
-        const int c = grid_counts[i] > 0 ? grid_counts[i] : 0;
-        const int v = grid_ids[i];
-        // A cell drained to 0 by a previous craft can keep its stale id on
-        // the GUI side; treat it as empty so matching never sees phantom
-        // ingredients. Ids may address blocks or items (>=1024 id space).
-        cells[i] = (v > 0 && v < VoxelEngine::ItemRegistry::FIRST_ITEM_ID + 256 && c > 0)
-                       ? static_cast<BlockID>(v) : BlockIDs::AIR;
-        counts[i] = c;
-    }
-    const CraftingRecipe* recipe = controller->get_recipe_book().match(cells, dim);
+    VoxelEngine::CraftCellState cells[9];
+    grid_states(grid_ids, grid_counts, cells);
+    // The match itself, including the availability gate that keeps a result from
+    // showing after craft_recipe consumed the last ingredient, is core's
+    // `match_grid` -- the same call V1's inventory screen makes.
+    const CraftingRecipe* recipe = VoxelEngine::match_grid(controller->get_recipe_book(),
+                                                           cells, dim);
     if (!recipe) {
         return out;
-    }
-    // Gate the preview on availability: ids alone would keep showing a result
-    // after craft_recipe consumed the last ingredient (the ghost-icon bug).
-    for (const InventorySlot& need : recipe->ingredient_totals) {
-        int available = 0;
-        for (int i = 0; i < cell_count; ++i) {
-            if (cells[i] == need.block_id) available += counts[i];
-        }
-        if (available < need.count) {
-            return out;
-        }
     }
     out["ok"] = true;
     out["block_id"] = static_cast<int>(recipe->result.block_id);
@@ -150,7 +151,7 @@ Dictionary PlayerController::craft_recipe(const PackedInt32Array& grid_ids,
     if (!chunk_manager_ || cell_count != grid_counts.size()) {
         return out;
     }
-    int dim;
+        int dim;
     switch (cell_count) {
         case 4:  dim = 2; break;
         case 9:  dim = 3; break;
@@ -160,44 +161,21 @@ Dictionary PlayerController::craft_recipe(const PackedInt32Array& grid_ids,
     if (!controller) {
         return out;
     }
-    BlockID cells[9];
-    int counts[9];
-    for (int i = 0; i < cell_count; ++i) {
-        const int c = grid_counts[i] > 0 ? grid_counts[i] : 0;
-        const int v = grid_ids[i];
-        // Same stale-drained-cell guard as match_recipe; ids may address
-        // blocks or items (>=1024 id space).
-        cells[i] = (v > 0 && v < VoxelEngine::ItemRegistry::FIRST_ITEM_ID + 256 && c > 0)
-                       ? static_cast<BlockID>(v) : BlockIDs::AIR;
-        counts[i] = c;
-    }
-    const CraftingRecipe* recipe = controller->get_recipe_book().match(cells, dim);
+    VoxelEngine::CraftCellState cells[9];
+    grid_states(grid_ids, grid_counts, cells);
+    const CraftingRecipe* recipe = VoxelEngine::match_grid(controller->get_recipe_book(),
+                                                           cells, dim);
     if (!recipe) {
         return out;
     }
-
-    // Verify every ingredient total is coverable by the grid before touching
-    // any cell, then deduct greedily per total (totals have unique ids, so the
-    // deductions never interact).
-    for (const InventorySlot& need : recipe->ingredient_totals) {
-        int available = 0;
-        for (int i = 0; i < cell_count; ++i) {
-            if (cells[i] == need.block_id) available += counts[i];
-        }
-        if (available < need.count) {
-            return out;
-        }
+    // The deduction is core's `consume_grid`: it verifies every ingredient total
+    // before touching a cell, then takes them greedily one ingredient at a time.
+    if (!VoxelEngine::consume_grid(*recipe, cells, dim)) {
+        return out;
     }
     PackedInt32Array new_counts = grid_counts;
-    for (const InventorySlot& need : recipe->ingredient_totals) {
-        int remaining = need.count;
-        for (int i = 0; i < cell_count && remaining > 0; ++i) {
-            if (cells[i] != need.block_id) continue;
-            const int take = counts[i] < remaining ? counts[i] : remaining;
-            counts[i] -= take;
-            remaining -= take;
-            new_counts[i] = counts[i];
-        }
+    for (int i = 0; i < cell_count; ++i) {
+        new_counts[i] = cells[i].count;
     }
     out["ok"] = true;
     out["block_id"] = static_cast<int>(recipe->result.block_id);

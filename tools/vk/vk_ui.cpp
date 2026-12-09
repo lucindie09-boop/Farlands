@@ -69,6 +69,11 @@ void UiRenderer::add_gui(float x, float y, float w, float h, float u0, float v0,
     push_quad(x, y, w, h, u0, v0, u1, v1, colour, UiMode::kGui, 0);
 }
 
+void UiRenderer::add_panel(float x, float y, float w, float h, float u0, float v0, float u1,
+                           float v1, UiColour colour) {
+    push_quad(x, y, w, h, u0, v0, u1, v1, colour, UiMode::kPanel, 0);
+}
+
 void UiRenderer::add_block_icon(float x, float y, float size, uint8_t layer, UiColour colour) {
     push_quad(x, y, size, size, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kBlock, layer);
 }
@@ -155,6 +160,15 @@ void UiRenderer::destroy() {
     if (sampler_ != VK_NULL_HANDLE) {
         vkDestroySampler(device, sampler_, nullptr);
         sampler_ = VK_NULL_HANDLE;
+    }
+    if (panel_view_ != VK_NULL_HANDLE) {
+        vkDestroyImageView(device, panel_view_, nullptr);
+        panel_view_ = VK_NULL_HANDLE;
+    }
+    if (panel_image_ != VK_NULL_HANDLE) {
+        vmaDestroyImage(context_->allocator(), panel_image_, panel_allocation_);
+        panel_image_ = VK_NULL_HANDLE;
+        panel_allocation_ = VK_NULL_HANDLE;
     }
     if (font_view_ != VK_NULL_HANDLE) {
         vkDestroyImageView(device, font_view_, nullptr);

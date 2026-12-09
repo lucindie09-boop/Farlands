@@ -18,6 +18,9 @@
 #include "core/inventory.hpp"
 #include "tools/vk/vk_ui.hpp"
 
+#include "core/crafting.hpp"
+#include "ui/craft_cells.hpp"
+
 #include <cstdint>
 #include <string>
 
@@ -51,6 +54,9 @@ public:
     // have something to put on screen.
     static void seed(VoxelEngine::Inventory& inventory);
 
+    [[nodiscard]] bool inventory_open() const { return open_; }
+    void set_inventory_open(bool open) { open_ = open; }
+
     [[nodiscard]] uint32_t quad_count() const { return ui_.quad_count(); }
     [[nodiscard]] bool font_ready() const { return ui_.font_ready(); }
 
@@ -59,8 +65,46 @@ private:
     UiRenderer ui_;
     // The bar's scale, chosen so the strip is a readable size on a 720p-per-100%
     // window and grows with the screen: 3x at 648 px tall.
+    void draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& inventory);
+    // Where the inventory panel lands in the frame, in framebuffer pixels and the
+    // atlas units-to-pixels scale. The drawing and the cursor hit test share it.
+    void panel_geometry(float& x, float& y, float& scale) const;
+    // One slot's icon and count, in a box the caller has already placed.
+    void draw_slot_contents(const VoxelEngine::InventorySlot& item, float x, float y,
+                            float side, float icon_scale);
+    // The same for a crafting cell or the stack in the hand.
+    void draw_stack(const farlands::ui::craft_cells::Stack& stack, float x, float y, float side,
+                    float icon_scale);
+    // The recipe the four cells make, or nullptr.
+    [[nodiscard]] const VoxelEngine::CraftingRecipe* craft_preview() const;
+    // The cells as the crafting code reads them.
+    void craft_cells_state(VoxelEngine::CraftCellState* out) const;
+    // A click on the output cell: takes one result into the hand when it fits.
+    void take_output();
+    // A click on one of the 36 slots, on the press edge.
+    void click_slot(VoxelEngine::Inventory& inventory, int32_t slot, bool right,
+                    int& held_block);
+
     float scale_ = 3.0f;
     bool slot_key_down_[VoxelEngine::Inventory::HOTBAR_SIZE] = {};
+    bool open_ = false;
+    bool e_down_ = false;
+    bool escape_down_ = false;
+    // The cursor in framebuffer pixels, and the slot it is over (-1 for none).
+    double mouse_x_ = -1.0;
+    double mouse_y_ = -1.0;
+    int32_t hover_slot_ = -1;
+    bool select_down_ = false;
+    bool right_down_ = false;
+    VkExtent2D extent_{};
+    // The recipes the game ships, read from the same data/recipes.json the game reads.
+    VoxelEngine::RecipeBook recipes_;
+    // The 2x2 grid, row-major, and the stack the cursor carries.
+    farlands::ui::craft_cells::Stack craft_[4];
+    farlands::ui::craft_cells::Stack hand_;
+    const VoxelEngine::CraftingRecipe* preview_ = nullptr;
+    float cursor_x_ = 0.0f;
+    float cursor_y_ = 0.0f;
 };
 
 } // namespace detail

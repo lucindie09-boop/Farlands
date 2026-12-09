@@ -47,8 +47,9 @@ struct UiImage {
 enum class UiMode : uint8_t {
     kSolid = 0,   // the colour alone
     kBlock = 1,   // the block array at `layer`
-    kGui = 2,     // the interface atlas
+    kGui = 2,     // the hotbar strip
     kFont = 3,    // the font atlas, as coverage
+    kPanel = 4,   // the inventory screen's atlas
 };
 
 struct UiVertex {
@@ -91,6 +92,10 @@ public:
     void add_rect(float x, float y, float w, float h, UiColour colour);
     void add_gui(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
                  UiColour colour);
+    // A piece of the inventory screen's atlas (`assets/textures/gui/inventory.png`),
+    // which holds the panel, its slots and the crafting boxes.
+    void add_panel(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
+                   UiColour colour);
     void add_block_icon(float x, float y, float size, uint8_t layer, UiColour colour);
     // One line of text with its top left at (x, y), at `scale` times the atlas's own
     // size. Returns the width it used.
@@ -119,6 +124,9 @@ private:
     VkImageView font_view_ = VK_NULL_HANDLE;
     VkImage font_image_ = VK_NULL_HANDLE;
     VmaAllocation font_allocation_ = VK_NULL_HANDLE;
+    VkImageView panel_view_ = VK_NULL_HANDLE;
+    VkImage panel_image_ = VK_NULL_HANDLE;
+    VmaAllocation panel_allocation_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     VkBuffer vertex_buffer_ = VK_NULL_HANDLE;

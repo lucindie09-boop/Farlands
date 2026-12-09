@@ -80,6 +80,9 @@ struct Options {
     // settles, and puts the eye above it. The generated world has no surface water to
     // aim at, so a water shot needs one poured (tools/vk/vk_pond.hpp).
     int32_t pond = 0;
+    // Opens the inventory screen at startup, so a run can take a shot of it: the
+    // screen is otherwise behind the E key, which a shot cannot press.
+    bool inventory = false;
 };
 
 // Every flag, in one pass. An argument that does not start with `-` is the shader

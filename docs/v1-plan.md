@@ -114,8 +114,26 @@ previous one:
    `Inventory` for the slots, `ui/block_icon_art.hpp`'s icon box, `ui/item_names.hpp`'s name and
    the digits 1..9 selecting a slot, which is also what the editor then places. Measured in a
    shot: the bar with four icons and their counts, the selection frame and the name "Stone".
-   Still to build: the inventory screen (its geometry is `ui/inventory_layout.hpp`, measured
-   from `inventory.png`), crafting, the chat and the menus.
+   Then the inventory screen itself: `assets/textures/gui/inventory.png` as a third image in
+   the UI set, the 36 slots and the 2x2 crafting grid placed from `ui/inventory_layout.hpp`
+   (the same geometry the Godot screen uses), E to open and close it, the cursor to mark and
+   click a slot, and the stack in the hand drawn under the cursor. The click rules are
+   `ui/craft_cells.hpp`, the same functions both Godot screens call.
+
+   Crafting needed one thing V1 did not have: the game's block table. The built-in
+   `initialize_default_blocks()` subset has no oak planks, so every recipe in
+   `data/recipes.json` was skipped as naming an unknown block. V1 now reads
+   `data/block_definitions.json` through the game's own loader (`tools/vk/vk_blocks.*`), once,
+   before the texture array is built -- the array's layer indices come from that table, so
+   loading it late left the icons pointing at the wrong art. Against the game's table, 23 of
+   the 43 recipes load (the rest name items, which V1 does not have) and four planks in the
+   2x2 grid preview a crafting table. The two steps that read a grid -- find the recipe,
+   deduct one craft -- moved into `core/crafting.cpp` as `match_grid` and `consume_grid`, and
+   the Godot node now calls them instead of carrying its own copies.
+
+   Still to build: the chat and the menus, and the crafting table's 3x3 screen. Measured in
+   `docs/v1-shots/inventory-crafting.png`: the panel, the pack with a stack in it, the
+   hotbar row, the 2x2 grid with four planks and the crafting table in the output box.
 5. Fluids and pathfinding come along for free only if step 1 held: both are already engine-free
    directories and are exercised by the test binary today.
 

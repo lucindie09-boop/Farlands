@@ -16,6 +16,7 @@ layout(set = 0, binding = 0) uniform sampler2DArray u_blocks;
 // the font's coverage.
 layout(set = 1, binding = 0) uniform sampler2D u_gui;
 layout(set = 1, binding = 1) uniform sampler2D u_font;
+layout(set = 1, binding = 2) uniform sampler2D u_panel;
 
 layout(location = 0) out vec4 out_color;
 
@@ -30,6 +31,8 @@ void main() {
         colour *= texel;
     } else if (mode == 2u) {
         colour *= texture(u_gui, v_uv);
+    } else if (mode == 4u) {
+        colour *= texture(u_panel, v_uv);
     } else if (mode == 3u) {
         // Coverage, not colour: the font atlas is one channel.
         colour.a *= texture(u_font, v_uv).r;

@@ -30,6 +30,7 @@
 
 #include "tools/vk/vk_render_device.hpp"
 
+#include "tools/vk/vk_blocks.hpp"
 #include "core/block_types.hpp"
 #include "core/chunk_coords.hpp"
 #include "core/chunk_data.hpp"
@@ -147,10 +148,9 @@ SceneBounds build_chunks(VulkanRenderDevice& device, int32_t columns) {
     const auto start = std::chrono::steady_clock::now();
     const int32_t kColumns = std::clamp(columns > 0 ? columns : kDefaultColumns, 1, kMaxColumns);
 
-    // The same bootstrap the game does from data/block_definitions.json, minus the
-    // file: V1 has no .pck and no Godot FileAccess, and the built-in table is the
-    // seeded fallback the test binary compares against.
-    BlockRegistry::get_instance().initialize_default_blocks();
+    // The same bootstrap the game does: the game's own data/block_definitions.json,
+    // read off disk and parsed by the game's own loader (tools/vk/vk_blocks.hpp).
+    detail::load_block_table();
     ChunkGenerator generator; // default TerrainParams: seeded, reads no file
     MeshBuilder builder;
     // Greedy meshing on, which is the game's setting everywhere except within 16

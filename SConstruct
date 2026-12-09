@@ -513,6 +513,11 @@ if sys.platform != "win32":
 # compiled into the GDExtension and break it -- this Program() is the whole
 # reason that directory exists.
 #
+# The window and the input are behind tools/vk/vk_window.hpp, and its glob below
+# picks up both the seam and its one backend, so GLFW is reached from
+# tools/vk/vk_window_glfw.cpp alone. A second backend is a file beside it, not a
+# second link.
+#
 # Both dependencies are external to the tree, so the target is skipped (with a
 # notice) when either is missing: a missing Vulkan SDK must not break `scons`
 # for everyone else. VULKAN_SDK / GLFW_DIR override the discovery below.

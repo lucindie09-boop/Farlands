@@ -32,7 +32,7 @@
 #include "tools/vk/vk_water.hpp"
 #include "tools/vk/vk_stream.hpp"
 
-#include <GLFW/glfw3.h>
+#include "tools/vk/vk_window.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -57,24 +57,24 @@ using detail::MenuKnobs;
 using detail::present_mode_name;
 using detail::print_stats;
 
-// The window's user pointer is the context, so the resize callback can reach it
-// without a global.
-void on_framebuffer_resized(GLFWwindow* window, int width, int height) {
-    auto* context = static_cast<Context*>(glfwGetWindowUserPointer(window));
+// The context is the resize callback's own user pointer, so the callback reaches it
+// without a global and the seam carries no window state of its own.
+void on_framebuffer_resized(void* user, uint32_t width, uint32_t height) {
+    auto* context = static_cast<Context*>(user);
     if (context != nullptr && width > 0 && height > 0) {
-        context->resize(static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+        context->resize(width, height);
     }
 }
 
 } // namespace
 
-int run(GLFWwindow* window, int argc, char** argv) {
+int run(Window* window, int argc, char** argv) {
     const Options options = parse_options(argc, argv);
     const char* shader_dir = options.shader_dir;
 
-    int width = 0;
-    int height = 0;
-    glfwGetFramebufferSize(window, &width, &height);
+    uint32_t width = 0;
+    uint32_t height = 0;
+    window->framebuffer_size(width, height);
 
     Context context;
     // Before create(): the swapchain is built inside it, so the mode has to be
@@ -87,13 +87,12 @@ int run(GLFWwindow* window, int argc, char** argv) {
     if (!options.validation) {
         context.set_validation_enabled(false);
     }
-    if (!context.create(window, static_cast<uint32_t>(width), static_cast<uint32_t>(height))) {
+    if (!context.create(window, width, height)) {
         std::fprintf(stderr, "vulkan_v1: no usable Vulkan device or swapchain\n");
         context.destroy();
         return 2;
     }
-    glfwSetWindowUserPointer(window, &context);
-    glfwSetFramebufferSizeCallback(window, on_framebuffer_resized);
+    window->set_resize_callback(on_framebuffer_resized, &context);
     // Which mode was actually created, not which one was asked for: a surface that
     // does not offer mailbox silently stays on fifo, and a frame time reported
     // without that line would be blamed on the wrong thing.
@@ -298,13 +297,14 @@ int run(GLFWwindow* window, int argc, char** argv) {
         FrameTarget frame;
         // The camera's timestep comes from the wall clock, not from the device's
         // frame timer: on the first frame there is no previous one to measure.
-        double last_time = glfwGetTime();
+        double last_time = window->now();
         FrameStats second;
         FrameStats total;
         // The first frame's delta is the BUILD time, not a frame: skipping two frames keeps a
         // 5.8 s upload out of the average and out of the worst case.
         int32_t warmup_frames = 2;
         detail::start_audio(options.audio, options.audio_probe, options.audio_play);
+        passes.hud().attach_window(window);
         passes.hud().startup_screens(options.inventory, options.chat, options.menu,
                                      options.table, options.columns);
         // `--set key=value`: the rows a script wants, set through the menu's own path.
@@ -315,18 +315,18 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // Frames the swapchain actually presented. `--shot` reads the image one of them
         // wrote, so a run that closed before its first frame has nothing to capture.
         uint32_t presented_frames = 0;
-        while (have_world && !glfwWindowShouldClose(window)) {
-            glfwPollEvents();
-            if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
-                glfwSetWindowShouldClose(window, GLFW_TRUE);
+        while (have_world && !window->should_close()) {
+            window->poll_events();
+            if (window->key_down(Key::kEscape)) {
+                window->request_close();
             }
-            const double now = glfwGetTime();
+            const double now = window->now();
             // A resize or a drag can stall for far longer than a frame; capping the
             // step keeps the camera from teleporting when it resumes.
             const double dt = std::min(now - last_time, 0.1);
             last_time = now;
             if (body != nullptr) {
-                const bool f_down = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS;
+                const bool f_down = window->key_down(Key::kF);
                 if (f_down && !f_was_down) free_fly = !free_fly;
                 f_was_down = f_down;
             }
@@ -384,9 +384,9 @@ int run(GLFWwindow* window, int argc, char** argv) {
             }
 
             if (!context.begin_frame(frame)) {
-                glfwGetFramebufferSize(window, &width, &height);
+                window->framebuffer_size(width, height);
                 if (width > 0 && height > 0) {
-                    context.resize(static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+                    context.resize(width, height);
                 }
                 continue;
             }
@@ -409,7 +409,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
             // The clouds go on next, and the terrain after them: the sheet writes no
             // depth, so whatever is nearer -- a hill -- draws over it.
             passes.clouds().draw(frame.cmd, view_projection, camera.x, camera.z,
-                                 static_cast<float>(glfwGetTime()));
+                                 static_cast<float>(window->now()));
             device.flush();
             // The marks go on after the world, so the outline is hidden by terrain in
             // front of it and the reticle is not occluded by anything.
@@ -422,9 +422,9 @@ int run(GLFWwindow* window, int argc, char** argv) {
             passes.hud().draw_drops(drops, frame.extent, view_projection);
             passes.hud().draw(frame.cmd, textures.descriptor_set());
             if (!context.end_frame()) {
-                glfwGetFramebufferSize(window, &width, &height);
+                window->framebuffer_size(width, height);
                 if (width > 0 && height > 0) {
-                    context.resize(static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+                    context.resize(width, height);
                 }
                 continue;
             }
@@ -455,7 +455,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 second = FrameStats{};
             }
             if (options.frames > 0 && static_cast<int32_t>(total.frames) >= options.frames) {
-                glfwSetWindowShouldClose(window, GLFW_TRUE);
+                window->request_close();
             }
         }
 

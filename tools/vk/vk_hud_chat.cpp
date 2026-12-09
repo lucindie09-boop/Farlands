@@ -6,8 +6,6 @@
 
 #include "tools/vk/vk_hud_internal.hpp"
 
-#include <GLFW/glfw3.h>
-
 #include <cmath>
 #include <string>
 #include <vector>
@@ -52,10 +50,10 @@ void Hud::draw_chat(VkExtent2D extent) {
         return;
     }
     // A closed log stays up for a few seconds after its last line, then goes: the same
-    // behaviour as the node's fading log, on GLFW's clock.
+    // behaviour as the node's fading log, on the window's clock.
     constexpr double kLogHoldSeconds = 8.0;
     const bool open = chat_.is_open();
-    if (!open && glfwGetTime() - chat_.last_say_time() > kLogHoldSeconds) {
+    if (!open && now_ - chat_.last_say_time() > kLogHoldSeconds) {
         return;
     }
 
@@ -79,7 +77,7 @@ void Hud::draw_chat(VkExtent2D extent) {
                      text_scale);
         // The caret blinks on the clock rather than on a frame count, so its rate does not
         // follow the frame rate.
-        if (std::fmod(glfwGetTime(), 1.0) < 0.5) {
+        if (std::fmod(now_, 1.0) < 0.5) {
             ui_.add_rect(left + 4.0f * scale_ + width + scale_ * 0.5f, text_y - scale_ * 0.5f,
                          scale_ * 0.6f, 9.0f * scale_, hud_detail::kChatInputColour);
         }

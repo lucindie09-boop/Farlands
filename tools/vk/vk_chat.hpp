@@ -2,13 +2,12 @@
 #define FARLANDS_VK_CHAT_HPP
 
 #include "core/inventory.hpp"
+#include "tools/vk/vk_window.hpp"
 #include "ui/chat_line.hpp"
 
 #include <cstdint>
 #include <string>
 #include <vector>
-
-struct GLFWwindow;
 
 namespace vk1::detail {
 
@@ -37,8 +36,8 @@ public:
     [[nodiscard]] bool is_open() const { return open_; }
     [[nodiscard]] const std::vector<ChatMessage>& messages() const { return messages_; }
     [[nodiscard]] const std::string& input() const { return input_; }
-    // When the last line was said, on GLFW's clock: the HUD keeps a closed log on screen
-    // for a few seconds after it, the way the node's chat fades one out.
+    // When the last line was said, on the window's clock: the HUD keeps a closed log on
+    // screen for a few seconds after it, the way the node's chat fades one out.
     [[nodiscard]] double last_say_time() const { return last_say_time_; }
 
     void open();
@@ -46,10 +45,10 @@ public:
     void say(std::string text, ChatMessage::Kind kind);
     void clear_log();
 
-    // The window's character callback lands here: one codepoint, as GLFW reports it.
+    // The window's character callback lands here: one codepoint, as the window reports it.
     void on_char(uint32_t codepoint);
     // The keys the box takes while it is open. `pressed` is true on the press edge.
-    void on_key(int32_t key, bool pressed);
+    void on_key(Key key, bool pressed);
     // True once, on the frame Enter was pressed, so the HUD can hand the line over with
     // the inventory in reach (only the owner of the inventory can run /give).
     [[nodiscard]] bool take_submit();
@@ -59,14 +58,18 @@ public:
     void submit(VoxelEngine::Inventory& inventory);
 
     // The character callback is one per window, so the box registers itself: V1 opens
-    // exactly one window, and the HUD calls this the first time it sees it.
-    void attach(GLFWwindow* window);
+    // exactly one window, and the HUD calls this the first time it sees it. It also
+    // takes the window as the box's clock, which is what `last_say_time` is measured on.
+    void attach(Window* window);
 
 private:
     void run_command(const std::vector<std::string>& words, VoxelEngine::Inventory& inventory);
     void complete();
     void history_step(int32_t direction);
+    // Seconds on the window's clock, or zero before the window is attached.
+    [[nodiscard]] double clock() const;
 
+    Window* window_ = nullptr;
     bool open_ = false;
     bool attached_ = false;
     bool submit_requested_ = false;

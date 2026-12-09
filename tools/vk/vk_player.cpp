@@ -7,7 +7,7 @@
 #include "core/block_types.hpp"
 #include "engine/collision_resolver.hpp"
 
-#include <GLFW/glfw3.h>
+#include "tools/vk/vk_window.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -108,12 +108,12 @@ int32_t PlayerBody::hurt(float half_hearts, VoxelEngine::DamageKind kind) {
     return before - health_;
 }
 
-void PlayerBody::step(GLFWwindow* window, float yaw, double delta, Camera& camera,
+void PlayerBody::step(Window* window, float yaw, double delta, Camera& camera,
                       VoxelEngine::CollisionResolver& resolver) {
     // A body with no ground under it yet has nowhere to be: it waits rather than
     // falls through the world that is still filling.
     if (!spawned_) return;
-    const auto held = [window](int key) { return glfwGetKey(window, key) == GLFW_PRESS; };
+    const auto held = [window](Key key) { return window != nullptr && window->key_down(key); };
 
     const farlands::Vec3 forward = forward_xz(yaw);
     const farlands::Vec3 right = right_xz(yaw);
@@ -122,8 +122,8 @@ void PlayerBody::step(GLFWwindow* window, float yaw, double delta, Camera& camer
     // normalised, so a diagonal is not faster than a straight line. Both axes at
     // once would be 1.41 blocks of input otherwise.
     farlands::Vec3 wish;
-    const float ahead = (held(GLFW_KEY_W) ? 1.0f : 0.0f) - (held(GLFW_KEY_S) ? 1.0f : 0.0f);
-    const float side = (held(GLFW_KEY_D) ? 1.0f : 0.0f) - (held(GLFW_KEY_A) ? 1.0f : 0.0f);
+    const float ahead = (held(Key::kW) ? 1.0f : 0.0f) - (held(Key::kS) ? 1.0f : 0.0f);
+    const float side = (held(Key::kD) ? 1.0f : 0.0f) - (held(Key::kA) ? 1.0f : 0.0f);
     wish.x = forward.x * ahead + right.x * side;
     wish.z = forward.z * ahead + right.z * side;
     const float length = std::sqrt(wish.x * wish.x + wish.z * wish.z);
@@ -134,10 +134,10 @@ void PlayerBody::step(GLFWwindow* window, float yaw, double delta, Camera& camer
 
     VoxelEngine::PlayerInput input;
     input.wish_direction = wish;
-    input.jump_pressed = held(GLFW_KEY_SPACE);
-    input.sprint_held = held(GLFW_KEY_LEFT_SHIFT);
-    input.sneak_held = held(GLFW_KEY_LEFT_CONTROL);
-    input.move_forward_held = held(GLFW_KEY_W);
+    input.jump_pressed = held(Key::kSpace);
+    input.sprint_held = held(Key::kLeftShift);
+    input.sneak_held = held(Key::kLeftControl);
+    input.move_forward_held = held(Key::kW);
     input.yaw = yaw;
 
     step_with_input(input, delta, camera, resolver);
@@ -157,7 +157,7 @@ void PlayerBody::step_with_input(const VoxelEngine::PlayerInput& input, double d
     camera.z = eye.z;
 }
 
-void PlayerBody::drive(GLFWwindow* window, double now, double delta, Camera& camera,
+void PlayerBody::drive(Window* window, double now, double delta, Camera& camera,
                        const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
                        const DriveOptions& options) {
     // Spawn on the first frame whose ring holds ground under the start column. Before

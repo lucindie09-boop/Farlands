@@ -3,11 +3,11 @@
 // Split out of vk_scene.cpp when that file reached the line cap, and along the
 // responsibility the split should follow: the driver owns the window, the frame loop
 // and the options, while this file owns where the camera is and how it is turned
-// into a matrix. Nothing here knows about frames or Vulkan beyond the GLFW keys.
+// into a matrix. Nothing here knows about frames or Vulkan beyond the seam's keys.
 
 #include "tools/vk/vk_scene.hpp"
 
-#include <GLFW/glfw3.h>
+#include "tools/vk/vk_window.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -143,49 +143,49 @@ void view_projection(float out[16], const Camera& camera, float aspect) {
     multiply(out, projection, view);
 }
 
-void update_look(GLFWwindow* window, Camera& camera, double dt) {
-    const auto held = [window](int key) { return glfwGetKey(window, key) == GLFW_PRESS; };
+void update_look(Window* window, Camera& camera, double dt) {
+    const auto held = [window](Key key) { return window != nullptr && window->key_down(key); };
     // Looking with the arrow keys rather than a captured mouse: keyboard-only is
     // the smaller surface and needs no cursor state on any platform. Shared by the
     // fly camera and the player body, because where you look is not a physics
     // question and the two modes should not answer it differently.
     const float look = static_cast<float>(dt) * 1.5f;
-    if (held(GLFW_KEY_LEFT)) camera.yaw -= look;
-    if (held(GLFW_KEY_RIGHT)) camera.yaw += look;
-    if (held(GLFW_KEY_UP)) camera.pitch += look;
-    if (held(GLFW_KEY_DOWN)) camera.pitch -= look;
+    if (held(Key::kLeft)) camera.yaw -= look;
+    if (held(Key::kRight)) camera.yaw += look;
+    if (held(Key::kUp)) camera.pitch += look;
+    if (held(Key::kDown)) camera.pitch -= look;
     camera.pitch = std::clamp(camera.pitch, -89.0f * kDegreesToRadians, 89.0f * kDegreesToRadians);
 }
 
-void update_camera(GLFWwindow* window, Camera& camera, double dt) {
-    const auto held = [window](int key) { return glfwGetKey(window, key) == GLFW_PRESS; };
-    const float step = static_cast<float>(dt) * (held(GLFW_KEY_LEFT_SHIFT) ? 120.0f : 24.0f);
+void update_camera(Window* window, Camera& camera, double dt) {
+    const auto held = [window](Key key) { return window != nullptr && window->key_down(key); };
+    const float step = static_cast<float>(dt) * (held(Key::kLeftShift) ? 120.0f : 24.0f);
 
     Vec3 forward;
     Vec3 right;
     Vec3 up;
     camera_axes(camera, forward, right, up);
     (void)up; // the fly camera moves along forward and right only
-    if (held(GLFW_KEY_W)) {
+    if (held(Key::kW)) {
         camera.x += forward.x * step;
         camera.y += forward.y * step;
         camera.z += forward.z * step;
     }
-    if (held(GLFW_KEY_S)) {
+    if (held(Key::kS)) {
         camera.x -= forward.x * step;
         camera.y -= forward.y * step;
         camera.z -= forward.z * step;
     }
-    if (held(GLFW_KEY_D)) {
+    if (held(Key::kD)) {
         camera.x += right.x * step;
         camera.z += right.z * step;
     }
-    if (held(GLFW_KEY_A)) {
+    if (held(Key::kA)) {
         camera.x -= right.x * step;
         camera.z -= right.z * step;
     }
-    if (held(GLFW_KEY_SPACE)) camera.y += step;
-    if (held(GLFW_KEY_LEFT_CONTROL)) camera.y -= step;
+    if (held(Key::kSpace)) camera.y += step;
+    if (held(Key::kLeftControl)) camera.y -= step;
 
     update_look(window, camera, dt);
 }

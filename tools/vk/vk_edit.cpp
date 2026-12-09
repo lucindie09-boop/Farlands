@@ -12,7 +12,7 @@
 #include "tools/vk/vk_player.hpp"
 #include "world/block_editor.hpp"
 
-#include <GLFW/glfw3.h>
+#include "tools/vk/vk_window.hpp"
 
 #include <cmath>
 #include <cstring>
@@ -23,8 +23,8 @@ namespace detail {
 namespace {
 
 // A press, not a hold: the state the button had last frame decides.
-void update_press(GLFWwindow* window, int button, bool& down, bool& pressed) {
-    const bool now = glfwGetMouseButton(window, button) == GLFW_PRESS;
+void update_press(Window* window, MouseButton button, bool& down, bool& pressed) {
+    const bool now = window != nullptr && window->mouse_down(button);
     pressed = now && !down;
     down = now;
 }
@@ -142,14 +142,14 @@ void print_edit(const char* what, const AimResult& aim, const EditOutcome& outco
     std::fflush(stdout);
 }
 
-AimResult edit_frame(GLFWwindow* window, VoxelEngine::BlockEditor& editor, const Camera& camera,
+AimResult edit_frame(Window* window, VoxelEngine::BlockEditor& editor, const Camera& camera,
                      int held_block, const PlayerBody* body, bool demo, double now,
                      EditInput& state) {
     apply_edit_frame(window, editor, camera, held_block, body, demo, now, state);
     return aim_at_blocks(editor, camera, kReach);
 }
 
-void apply_edit_frame(GLFWwindow* window, VoxelEngine::BlockEditor& editor, const Camera& camera,
+void apply_edit_frame(Window* window, VoxelEngine::BlockEditor& editor, const Camera& camera,
                       int held_block, const PlayerBody* body, bool demo, double now,
                       EditInput& state) {
     if (demo) {
@@ -172,8 +172,8 @@ void apply_edit_frame(GLFWwindow* window, VoxelEngine::BlockEditor& editor, cons
     }
     bool break_pressed = false;
     bool place_pressed = false;
-    update_press(window, GLFW_MOUSE_BUTTON_LEFT, state.break_down, break_pressed);
-    update_press(window, GLFW_MOUSE_BUTTON_RIGHT, state.place_down, place_pressed);
+    update_press(window, MouseButton::kLeft, state.break_down, break_pressed);
+    update_press(window, MouseButton::kRight, state.place_down, place_pressed);
     if (!break_pressed && !place_pressed) {
         return;
     }

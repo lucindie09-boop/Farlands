@@ -29,11 +29,10 @@
 #include <cstdint>
 #include <string>
 
-struct GLFWwindow;
-
 namespace vk1 {
 
 class Context;
+class Window;
 
 namespace detail {
 
@@ -67,7 +66,7 @@ public:
 
     // The digits 1..9 pick a hotbar slot on the press edge, and `held_block` follows the
     // selection so the editor places what the bar shows.
-    void handle_keys(GLFWwindow* window, VoxelEngine::Inventory& inventory, int& held_block);
+    void handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& held_block);
 
     // A bar V1 can show before there is any mining to fill it: a few blocks in the
     // first slots and one in the pack, so the icons, the counts and the selection all
@@ -80,6 +79,10 @@ public:
     // Open the screens a run asked for on its command line: a shot cannot press a key, and
     // these four are the ones with a flag behind them.
     void startup_screens(bool inventory, bool chat, bool menu, bool table, int32_t columns);
+    // The window the HUD reads: its keys, its cursor and its clock. Called before the
+    // startup screens, so a screen opened on the command line is stamped with the same
+    // clock as one opened by a key.
+    void attach_window(Window* window);
     // A box with a few lines and a half-typed command in it, so a shot can show the log,
     // the four colours and the input line: a shot cannot press T.
     void chat_demo();
@@ -149,7 +152,10 @@ private:
     bool chat_key_down_[6] = {};
     bool chat_open_down_ = false;
     bool slash_down_ = false;
-    bool chat_attached_ = false;
+    Window* window_ = nullptr;
+    // This frame's time on the window's clock, taken once in `handle_keys`: the chat's
+    // hold and its caret blink read it, and neither needs a second read of the clock.
+    double now_ = 0.0;
 };
 
 } // namespace detail

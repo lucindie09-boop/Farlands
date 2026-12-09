@@ -36,6 +36,8 @@ namespace detail {
 
 class ScenePasses;
 
+class ItemDrops;
+
 class Hud {
 public:
     bool create(Context& context, VkDescriptorSetLayout block_layout, const char* shader_dir);
@@ -44,6 +46,9 @@ public:
     // Builds the frame's quads: the bar scaled for the screen, every slot's icon and
     // count, a frame around the selected slot, and the name above it.
     void frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory);
+    // The item drops' billboards, in this frame's batch (vk_hud_items.cpp). A drop is a quad
+    // of the block atlas, so it belongs in the one UI draw rather than a second pipeline.
+    void draw_drops(const ItemDrops& drops, VkExtent2D extent, const float view_projection[16]);
 
     void draw(VkCommandBuffer cmd, VkDescriptorSet block_set);
 

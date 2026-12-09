@@ -135,8 +135,19 @@ today, so a reader can see which step is being worked on.
    probes read. 120 lines left that file (398 to 278), and the shape row the solver is handed is
    now built from the same box list V1 will hand it.
 
-   Next: V1 spawns a drop, solves it with `ItemBodySolver` against the streamed world's own
-   resolver, and draws it -- the first entity V1 has. Mobs come after, and they are the larger half: behaviour is in the adapter, and their models
+   V1 has drops. `--drop id[,count]` puts a pile in front of the eye; `tools/vk/vk_items.*`
+   holds the list and the shape table, steps it with the game's `ItemBodySolver` over the
+   streamed world's own `CollisionResolver` in slices no longer than `kMaxSubstep` (now the core
+   module's number, aliased by the node), and draws one icon a drop as a projected billboard of
+   the block's atlas layer (`vk_hud_items.cpp`, in the HUD's own batch, so the frame still costs
+   one draw call for everything over the world). Measured: a pile of 8 stone dropped at 252 in
+   the spawn ring falls and comes to rest at y 243.45, drifting to (2.37, -4.33) as it rolls down
+   the slope -- the game's solver answering, not a scripted fall. `docs/v1-shots/item-drop.png`.
+
+   What V1's drop is not yet, and each is the game's rule to port rather than to rewrite: the
+   merge pass, the pickup radius and its delay, the throw's spawn offsets, the collect flight,
+   and the fade. The drawing is a billboard, not the game's rotating cube, because V1 has no
+   per-item mesh pipeline. Mobs come after, and they are the larger half: behaviour is in the adapter, and their models
    are glTF, which V1 has no loader for.
 6. **Combat and survival screens.** Damage and death (`src/engine/player_damage` holds the
    `PlayerSim` damage code), the health and air bars, the death screen, and the crafting table's

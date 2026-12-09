@@ -36,6 +36,7 @@ aversion to the work.
 | 4a | `--shot` / `--shot-alt`, the same frame twice from one process | `tools/bmp_diff.py`, 16.66% of pixels differ between two different scenes |
 | 4b | `--cam yaw,pitch[,x[,z[,y]]]` and `tools/v1_cull_sweep.py` | 20 poses: horizons, both poles, four diagonals each way, chunk boundary, chunk corner, low over a corner |
 | 4c | Lock and mesh instrumentation | `[lock-holds]` per kind, `[slow-rebuild]` with `frame=`/`at=`/`end=` |
+| 6 | The game's own worldgen: `data/terrain_config.json`, `data/biomes.json`, `data/vegetation.json` read through the game's loaders | surface of the 256-block spawn ring 204..289 blocks, sea level 200, `--find-water` finds a sea surface at `584,200,-392`; before this V1 generated from `TerrainParams` defaults and sat around 500 |
 | 5 | Headless simulation parity: `bin/parity_sim` (no renderer, no engine in the link) against `ChunkManager::sim_parity` inside the extension | 100 ticks: 48 chunks / 1,572,864 cells, the pond settles by tick 40 at 30 cells (depths 6,4,8,8,4), and `tools/check_parity.py` reports **7 lines identical**. The two processes number their blocks differently (the extension's controller has loaded `data/block_definitions.json`), so the compared hash is over block *names*; `[parity-registry]` prints the id numbering that is expected to differ |
 
 ## The roadmap
@@ -46,11 +47,18 @@ today, so a reader can see which step is being worked on.
 1. **Settle the direction in the documents.** This page said V1 was a renderer experiment with a
    stopping point; the project is leaving Godot, and leaving that sentence in place made agents
    argue for the old direction. Done here.
-2. **Prove V1's world is the game's world.** V1 loads `data/block_definitions.json` now, but the
-   water commit found no surface water within 30,000 blocks of spawn (37,249 columns of a
-   768-block ring) and `--pond` pours a lake by hand to shoot. If the game generates lakes on the
-   same seed, V1 is not reading the same worldgen settings and parity covers the default terrain
-   only. Not started: compare a lake-bearing seed's column against the extension's.
+2. **Prove V1's world is the game's world.** Done, and the answer was no on both counts. The
+   game generates no lakes at all -- `lake` appears in `src/worldgen` only in comments; surface
+   water is written where a column's top falls below `sea_level` (200), so an ocean basin. What
+   was wrong is bigger: V1 generated with `TerrainParams` defaults and an empty `BiomeConfig`,
+   because it read neither `data/terrain_config.json` nor `data/biomes.json`. With both read
+   through the game's own loaders (`tools/vk/vk_worldgen.*`, the same calls
+   `VoxelEngineController::load_world_configs` makes through `FileAccess`), the surface of the
+   spawn ring is 204..289 blocks against the 200 it was not: the world V1 drew before this sat
+   around 500 and was not the game's world at all. Water then appears where the game puts it --
+   highest surface `584,200,-392`, found by `--find-water` in a 768-block ring -- so `--pond` is a
+   convenience for a framing, not a workaround. Every shot taken before this commit shows the old
+   terrain; the screens are unaffected, the ground under them is not.
 3. **Saving and loading.** The largest piece of "a real game" left, and it is testable headlessly.
    `src/world/chunk_world_persistence.cpp` exists; the first question is whether it is
    engine-free. Then V1 reads and writes the same format -- save v3, header `[width][height]
@@ -130,7 +138,10 @@ What the renderer itself still owes, inside those steps:
    the shared fog include (`shaders/fog.glslinc`, now one copy for both materials) and the game's
    alpha with its shoreline fade, blended and with depth write on. The world this build generates
    has no surface water within 30,000 blocks of spawn (37,249 columns of a 768-block ring, none
-   liquid), so `--pond` pours a still lake through the editor's own write path to shoot.
+   liquid), so `--pond` pours a still lake through the editor's own write path to shoot. That
+   reading was taken on a world generated from defaults, before V1 read `data/terrain_config.json`
+   and `data/biomes.json` (roadmap step 2); with them the same ring finds a sea surface at
+   `584,200,-392` and the pond is only a framing aid.
    The second texture array is the emissive one: layer 0 black, then one layer per distinct
    `emissive_textures` name, decoded from the same directory, with the index resolved onto
    `BlockType::emissive_texture_indices` so the mesher's byte names a real layer, and the

@@ -15,7 +15,8 @@
 #include "fluids/chunk_fluid.hpp"
 #include "fluids/fluid_sim.hpp"
 #include "fluids/fluid_state_table.hpp"
-#include "mesh/chunk_render_data.hpp"
+#include "world/parity_beyond.hpp"
+#include "world/parity_chunk.hpp"
 #include "worldgen/chunk_generator.hpp"
 
 #include <algorithm>
@@ -23,29 +24,10 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
-#include <new>
 #include <utility>
 
 namespace VoxelEngine {
 namespace {
-
-// A ChunkRenderData with no GPU handles in it.
-//
-// Its default constructor runs `godot::RID`'s, which calls the gdextension table --
-// a null pointer in a process with no engine, so the construction faults before
-// `main` gets anywhere. The memory is zeroed (a zeroed RID is a null RID) and only
-// the block data is constructed. This is the recipe the test fixtures already use
-// (tests/chunk_map_fixture.hpp) and it is repeated here rather than shared because
-// a test fixture is not something a tool or the extension may include.
-//
-// Nothing in this map is ever uploaded: it is a scratch world for a hash.
-std::unique_ptr<ChunkRenderData> make_rid_free_chunk(std::unique_ptr<ChunkData> data) {
-    void* buffer = ::operator new(sizeof(ChunkRenderData));
-    std::memset(buffer, 0, sizeof(ChunkRenderData));
-    auto* render_data = reinterpret_cast<ChunkRenderData*>(buffer);
-    new (&render_data->data) std::unique_ptr<ChunkData>(std::move(data));
-    return std::unique_ptr<ChunkRenderData>(render_data);
-}
 
 struct Region {
     int32_t first_chunk_x = 0, first_chunk_z = 0;
@@ -247,12 +229,26 @@ SimParityReport run_sim_parity(const SimParityConfig& config) {
         }
     }
     (void)started;
+
+    // The phases beyond the simulation, on their own scratch region: the streaming ring,
+    // the player and the item drops. Their lines are printed before this report's, so the
+    // final line of the text is still the world's hash.
+    BeyondParityConfig beyond;
+    beyond.stream_radius = config.stream_radius;
+    beyond.stream_steps = config.stream_steps;
+    beyond.player_ticks = config.ticks;
+    beyond.report_every = config.report_every > 0 ? config.report_every : 20;
+    report.beyond_text = run_beyond_parity(beyond).text;
     return report;
 }
 
 std::string format_sim_parity(const SimParityReport& report) {
     std::string out;
     char line[256];
+    // The phases beyond the simulation lead: they were run after the samples above, but a
+    // reader wants the disc, the walk and the drops before a table of hashes, and putting
+    // them first keeps this report's `final` line the last `[parity]` line of the text.
+    out += report.beyond_text;
     // Every line carries the same prefix so one `grep '^\[parity\]'` finds them
     // and nothing else, in either process.
     for (const SimParitySample& sample : report.samples) {

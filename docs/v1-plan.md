@@ -39,7 +39,7 @@ aversion to the work.
 | 6 | The game's own worldgen: `data/terrain_config.json`, `data/biomes.json`, `data/vegetation.json` read through the game's loaders | surface of the 256-block spawn ring 204..289 blocks, sea level 200, `--find-water` finds a sea surface at `584,200,-392`; before this V1 generated from `TerrainParams` defaults and sat around 500 |
 | 8 | The menu's four rows, applied to the live world: culling, block noise, the far field and a render distance that re-streams | `--set render_distance=3` from 6 gives 7 columns and 366 chunks; `--set far_field=1` builds 289 tiles at runtime |
 | 7 | The game's own save, read and written by V1: `world.meta`, the inventory and the per-chunk `.edit` maps | a pond poured at (40,40) writes `chunk_1_7_1.edit`; a later run with no pond finds the water at `36,244,36` |
-| 5 | Headless simulation parity: `bin/parity_sim` (no renderer, no engine in the link) against `ChunkManager::sim_parity` inside the extension | 100 ticks: 48 chunks / 1,572,864 cells, the pond settles by tick 40 at 30 cells (depths 6,4,8,8,4), and `tools/check_parity.py` reports **7 lines identical**. The two processes number their blocks differently (the extension's controller has loaded `data/block_definitions.json`), so the compared hash is over block *names*; `[parity-registry]` prints the id numbering that is expected to differ |
+| 5 | Headless parity: `bin/parity_sim` (no renderer, no engine in the link) against `ChunkManager::sim_parity` inside the extension | 100 ticks: 48 chunks / 1,572,864 cells, the pond settles by tick 40 at 30 cells (depths 6,4,8,8,4), and `tools/check_parity.py` reports **27 lines identical** -- 6 stream, 7 player, 7 items, 7 simulation. The two processes number their blocks differently (the extension's controller has loaded `data/block_definitions.json`), so the compared hash is over block *names*; `[parity-registry]` prints the id numbering that is expected to differ |
 
 ## The roadmap
 
@@ -300,8 +300,35 @@ today, so a reader can see which step is being worked on.
    non-Windows build has no text, which conflicts with the phone goal in
    [Personal Project Goals](Personal%20Project%20Goals.md). SDL3, or a cross-platform font and
    image decoder, chosen before step 6 is redone -- and before step 7 picks a sound backend.
-9. **Parity beyond terrain.** Extend the headless harnesses to streaming, the player and items,
-   once V1 drives them: `bin/parity_sim` today compares terrain, blocks and fluid only.
+9. **Parity beyond terrain.** Done: the harness compares the streaming ring, the player and the
+   item drops, not only terrain, blocks and fluid. `src/world/stream_ring.hpp` is the sweep list's
+   own disc and its order, moved out of `world_updater_streaming.cpp`, which now calls it -- so the
+   columns the game keeps around a player, and the order it offers them in, are one rule and not a
+   copy in the harness. `src/world/parity_beyond.*` and `src/world/parity_beyond_items.cpp` then run
+   the game's own code on a scratch region: `PlayerSim` over `CollisionResolver`, `ItemBodySolver`
+   with `core/item_body_shape`, `core/item_drop_life` and `Inventory` for the pickup. Both legs call
+   the same functions -- `bin/parity_sim` with no engine in the link, `ChunkManager::sim_parity`
+   inside the extension -- and `tools/check_parity.py` reports **27 lines identical**: 6 stream, 7
+   player, 7 items, 7 simulation. The measured lines:
+
+   `[parity] stream step=1 at=3,2 rd=6 columns=113 entering=13 disc=9812726df3524141` -- one step of
+   the fixed course, 13 columns entering the 113-column disc at radius 6;
+   `[parity] player final ticks=100 ... walked=24.566 pad=513` -- a 100-tick walk with a jump every
+   thirtieth tick and the sprint from tick 40, ending 24.57 blocks from where it started;
+   `[parity] items merge can=1 ... merged=1 taken=8` -- two piles of four fall, meet, become one of
+   eight, and the inventory's own `can_add_block` takes it.
+
+   The check explains what it does not compare instead of hiding it. `[parity-registry]` is printed
+   by both legs and compared by neither: the extension's controller numbers its blocks from
+   `data/block_definitions.json` (fingerprint `80b6877e0b49c769`) and the binary from the built-in
+   table (`57766ef7ed490e2d`), which is why every compared hash is over block NAMES.
+   `[parity-time]` is excluded because a millisecond figure differs every run. The probe now fails
+   on a missing phase rather than on a diff, so a truncated report is named where it happened.
+
+   `tests/test_stream_ring.cpp` pins the disc's counts (1, 5, 13 and 29 at radius 0..3), the
+   corner test and the ring's order. Not covered: the worker pool, the mesh upload and the unload
+   pass. What is compared here is the ring's POLICY; the machinery that carries it out is what the
+   client's own `[v1] stream:` line measures.
 10. **Retake the A/B.** On a quiet machine, `tools/check_timings.py --compare` with V1 in
     full-picture mode and Godot with the same features on, then replace the table in
     [godot-baseline](godot-baseline.md). Its noise gate has not passed here yet.

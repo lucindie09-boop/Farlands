@@ -6,13 +6,20 @@ extends SceneTree
 ## diff it against the binary's:
 ##
 ##   godot --headless --path . --script res://probes/probe_sim_parity.gd > ext.txt
-##   bin/parity_sim | grep '^\[parity\]' > head.txt
+##   bin/parity_sim --ticks 100 > head.txt
 ##   py -3 tools/check_parity.py --headless head.txt --extension ext.txt
 ##
 ## The node is instantiated WITHOUT being added to the scene tree and without
 ## stepping a frame: the run builds its own scratch world, so this probe cannot
 ## disturb the game's world, its locks or its queues. That is the point — what is
-## compared is the simulation, not the streaming around it.
+## compared is the simulation and the three phases around it, not the streaming
+## machinery that carries them out.
+##
+## The report holds four parts, in this order: the streaming ring (`[parity] stream`),
+## the walk (`[parity] player`), the item drops (`[parity] items`), and the simulation's
+## own samples and final hash. Its last `[parity]` line is the simulation's final one;
+## `[parity-registry]` follows it and is deliberately not compared (the two legs number
+## their blocks differently).
 
 const TICKS := 100
 
@@ -45,10 +52,20 @@ func _init() -> void:
 
 	var lines := text.split("\n", false)
 	var samples := 0
+	var phases := {"stream": 0, "player": 0, "items": 0}
+	var last_parity := ""
+	var has_final := false
 	for line in lines:
 		print(line)
 		if line.begins_with("[parity] tick="):
 			samples += 1
+		if line.begins_with("[parity] "):
+			last_parity = line
+		for phase in phases:
+			if line.begins_with("[parity] " + phase + " "):
+				phases[phase] += 1
+		if line.begins_with("[parity] final "):
+			has_final = true
 
 	# The shape of the run, checked here so a truncated or empty report fails in
 	# the probe rather than as an unexplained diff later.
@@ -56,8 +73,14 @@ func _init() -> void:
 		_fail("the report has %d line(s); expected a sample and a final line" % lines.size())
 	if samples < 1:
 		_fail("the report holds no sample lines")
-	if not lines[lines.size() - 1].begins_with("[parity] final "):
-		_fail("the last line is not the final one: " + lines[lines.size() - 1])
+	if not has_final:
+		_fail("the report holds no final line")
+	if not last_parity.begins_with("[parity] final "):
+		_fail("the last [parity] line is not the final one: " + last_parity)
+	for phase in phases:
+		if phases[phase] < 1:
+			_fail("the report holds no [parity] %s line" % phase)
 
-	print("PROBE OK: %d sample line(s), %d tick(s)" % [samples, TICKS])
+	print("PROBE OK: %d sample line(s), %d stream, %d player, %d items, %d tick(s)"
+		% [samples, phases["stream"], phases["player"], phases["items"], TICKS])
 	quit(0 if ok else 1)

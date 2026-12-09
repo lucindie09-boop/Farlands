@@ -11,6 +11,10 @@
 //   bin/parity_sim --ticks 1000         # longer
 //   bin/parity_sim --every 50 --ticks 200 > /tmp/headless.txt
 //
+// The text also holds the three phases beyond the simulation -- the streaming ring, the
+// player and the item drops (`world/parity_beyond.hpp`) -- which is why the probe's
+// `--ticks` sets the walk's tick count too.
+//
 // See docs/v1-plan.md for what the two legs together prove and what they leave out.
 
 #include "world/sim_parity.hpp"
@@ -31,8 +35,11 @@ int main(int argc, char** argv) {
             config.report_every = std::atoi(argv[++i]);
         } else if (std::strcmp(arg, "--columns") == 0 && i + 1 < argc) {
             config.columns = std::atoi(argv[++i]);
+        } else if (std::strcmp(arg, "--radius") == 0 && i + 1 < argc) {
+            // The streaming ring's radius for the stream phase.
+            config.stream_radius = std::atoi(argv[++i]);
         } else if (std::strcmp(arg, "--help") == 0) {
-            std::printf("usage: parity_sim [--ticks N] [--every N] [--columns N]\n");
+            std::printf("usage: parity_sim [--ticks N] [--every N] [--columns N] [--radius N]\n");
             return 0;
         } else {
             std::fprintf(stderr, "parity_sim: unknown argument '%s' (try --help)\n", arg);

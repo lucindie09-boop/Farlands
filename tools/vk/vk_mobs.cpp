@@ -4,10 +4,16 @@
 #include "tools/vk/vk_mobs.hpp"
 
 #include "core/block_types.hpp"
+#include "core/item_registry.hpp"
+#include "core/loot_table.hpp"
 #include "core/mob_behavior.hpp"
 #include "core/mob_pace.hpp"
 #include "engine/collision_resolver.hpp"
+#include "engine/player_damage.hpp"
+#include "tools/vk/vk_scene.hpp"
+#include "tools/vk/vk_items.hpp"
 #include "tools/vk/vk_overlay.hpp"
+#include "tools/vk/vk_player.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -90,6 +96,13 @@ bool Mobs::load() {
         std::fflush(stdout);
         return false;
     }
+    // The loot tables, so a death has something to roll: the game's file, the game's parser.
+    const std::string loot_text = read_text("data/loot_tables.json");
+    if (loot_text.empty() ||
+        !VoxelEngine::LootRegistry::get_instance().load_from_json(loot_text, &error)) {
+        std::printf("[v1] mob: data/loot_tables.json did not load (%s), a death leaves nothing\n",
+                    error.c_str());
+    }
     loaded_ = true;
     std::printf("[v1] mob: %d mobs, %d behaviour profiles, from the game's own two-file load\n",
                 static_cast<int>(VoxelEngine::MobRegistry::get_instance().mob_count()),
@@ -123,7 +136,8 @@ bool Mobs::load() {
 
 void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
                  const farlands::Vec3& eye, const farlands::Vec3& wish, double delta,
-                 bool world_settled, const std::string& name) {
+                 bool world_settled, const std::string& name, PlayerBody* player,
+                 ItemDrops& drops) {
     if (name.empty()) return;
     if (!load()) return;
     if (bodies_.empty()) {
@@ -148,6 +162,8 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
             return;
         }
         body->sim.reset(body->spawn);
+        body->fight.health = attributes->health;
+        body->wish = wish;
         // The mob's own numbers, through the same sim knobs the goblin node sets from the same file.
         body->sim.set_body_height(attributes->height);
         body->sim.set_safe_fall_distance(attributes->safe_fall_distance);
@@ -168,10 +184,23 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
         return;
     }
 
-    VoxelEngine::PlayerInput input;
-    input.wish_direction = wish;
-    input.yaw = std::atan2(wish.x, -wish.z);
     for (const std::unique_ptr<Body>& body : bodies_) {
+        // The decisions this frame is worth: the same 20 Hz clock the bodies move on, counted
+        // here so the frame rate cannot change how often a mob thinks or how often it swings.
+        body->tick_accum += delta;
+        const int32_t ticks =
+            static_cast<int32_t>(body->tick_accum / VoxelEngine::mob_loop::kTickSeconds);
+        body->tick_accum -= static_cast<double>(ticks) * VoxelEngine::mob_loop::kTickSeconds;
+        for (int32_t i = 0; i < ticks; ++i) {
+            step_body(*body, map, eye, wish, player, drops);
+        }
+    }
+
+    VoxelEngine::PlayerInput input;
+    for (const std::unique_ptr<Body>& body : bodies_) {
+        if (body->dead) continue;
+        input.wish_direction = body->wish;
+        input.yaw = std::atan2(body->wish.x, -body->wish.z);
         // The ticks this frame is worth: the sim's own 20 Hz clock, as the player's body uses.
         body->sim.accumulate_and_tick(
             delta, input, resolver, body->attributes->step_height,
@@ -186,6 +215,9 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
         VoxelEngine::mob_rig::advance(body->swing,
                                       VoxelEngine::mob_rig::amount_for_speed(body->speed), delta);
     }
+    bodies_.erase(std::remove_if(bodies_.begin(), bodies_.end(),
+                                 [](const std::unique_ptr<Body>& body) { return body->dead; }),
+                  bodies_.end());
     for (const std::unique_ptr<Body>& body : bodies_) {
         if (!body->reported && body->sim.is_on_floor()) {
             body->reported = true;

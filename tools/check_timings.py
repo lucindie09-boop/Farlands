@@ -84,6 +84,10 @@ BOOT = "boot_engine_ms"
 TITLE = "boot_title_ms"
 WORLD = "boot_world_ms"
 FILL = "fill_settle_s"
+# The same fill with the far field on. It is a bigger load, so it has its own ceiling
+# rather than being judged against one measured with the field off (see
+# timings_baseline.txt and the refusal this fixes).
+FILL_FAR = "fill_settle_far_s"
 SETTLE = "fps_settle_s"
 # The gated flight metric is the mean frame during the flight, not the percent
 # over 16.7 ms: a percent can come out 0.0 on a quiet run, and a baseline of 0.0
@@ -424,39 +428,64 @@ def noise_report(godot, rd, window, ceilings):
     except SystemExit as exc:
         quiet = False
         notes.append("fill probe did not finish: %s" % exc.code)
-    fill_ceiling = ceilings.get(FILL)
+    # With the far field on the fill builds the game's LOD grid as well, so it is judged
+    # against its own ceiling: the far-off one was never measured with the field on, and
+    # comparing the two refused two far-on runs for a cost they were asked to pay.
+    far_on = os.environ.get("FARLANDS_PROBE_FAR") == "1"
+    fill_key = FILL_FAR if far_on else FILL
+    fill_ceiling = ceilings.get(fill_key)
+    fill_label = " with the far field on" if far_on else ""
     if fill_settle is not None:
         if fill_ceiling is not None and fill_settle > fill_ceiling:
             quiet = False
-            notes.append("fill settled at %.2f s, over the %.2f s ceiling" %
-                         (fill_settle, fill_ceiling))
+            notes.append("fill settled at %.2f s%s, over the %.2f s ceiling" %
+                         (fill_settle, fill_label, fill_ceiling))
         else:
-            notes.append("fill settled at %.2fs%s" % (
-                fill_settle, "" if fill_ceiling is None else " (ceiling %.2f s)" % fill_ceiling))
+            notes.append("fill settled at %.2fs%s%s" % (
+                fill_settle, fill_label,
+                "" if fill_ceiling is None else " (ceiling %.2f s)" % fill_ceiling))
 
+    # The quiet check asks about the STEADY desktop, so it reads the worst frame of the
+    # seconds after the load settled (`steady_worst`), not the run's own worst. The two are
+    # different frames and the difference is not noise: every run carries a one-time ~105 ms
+    # frame in the first second, at every render distance (185 chunks at rd=2 measured
+    # 107.77 ms, 20,230 at rd=32 measured 102-115 ms) of which the extension's `_process`
+    # is 3.2 ms -- see `docs/godot-baseline.md`. A check that read the run's worst would
+    # refuse on any machine, forever. Both numbers are still printed, and the note below
+    # says which one it judged.
     settle_worst = None
+    settle_run_worst = None
     try:
         out = run_probe(godot, "probe_fps_settle.gd", {"SECS": "12", "RD": str(rd)},
                         420, window)[0]
         found = re.search(r"PROBE fps summary .*?worst=([\d.]+)ms", out)
         if found:
-            settle_worst = float(found.group(1))
+            settle_run_worst = float(found.group(1))
+        steady = re.search(r"steady_worst=([\d.]+)ms", out)
+        if steady:
+            settle_worst = float(steady.group(1))
+        elif found:
+            settle_worst = settle_run_worst
     except SystemExit as exc:
         quiet = False
         notes.append("settle probe refused the run (the frame rate never settled): %s" % exc.code)
     if settle_worst is not None:
         low, high = SETTLE_WORST_EXPECTED_MS
+        ran = "" if settle_run_worst in (None, settle_worst) else (
+            "; the run's own worst frame was %.2f ms, which is the world coming up and not "
+            "the tail" % settle_run_worst)
         if settle_worst > SETTLE_WORST_CEILING_MS:
             quiet = False
-            notes.append("settle worst frame %.2f ms, over the %.1f ms ceiling the probe "
-                         "itself uses; this desktop is not quiet" %
-                         (settle_worst, SETTLE_WORST_CEILING_MS))
+            notes.append("steady worst frame %.2f ms after the settle, over the %.1f ms "
+                         "ceiling the probe itself uses; this desktop is not quiet%s" %
+                         (settle_worst, SETTLE_WORST_CEILING_MS, ran))
         elif settle_worst > high:
-            notes.append("settle worst frame %.2f ms, above the %.0f-%.0f ms a quiet run "
-                         "records -- treat the tail as provisional" % (settle_worst, low, high))
+            notes.append("steady worst frame %.2f ms, above the %.0f-%.0f ms a quiet run "
+                         "records -- treat the tail as provisional%s" %
+                         (settle_worst, low, high, ran))
         else:
-            notes.append("settle worst frame %.2f ms (a quiet run records %.0f-%.0f ms)" %
-                         (settle_worst, low, high))
+            notes.append("steady worst frame %.2f ms (a quiet run records %.0f-%.0f ms)%s" %
+                         (settle_worst, low, high, ran))
     return quiet, fill_settle, settle_worst, notes
 
 

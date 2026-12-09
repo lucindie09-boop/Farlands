@@ -21,6 +21,13 @@ boot_engine_ms 1400
 boot_title_ms 1550
 boot_world_ms 2470
 fill_settle_s 2.9
+# The same fill with the far field on (FARLANDS_PROBE_FAR=1), which is its own load and
+# its own number: the game's far-on fill measured 2.87 s at 7aa9b510 and 2.87-2.96 s on
+# 2026-12-09, against 1.73-1.91 s with it off. The far-off ceiling above cannot judge it
+# -- a far-on A/B was refused twice at 2.90 s and 2.96 s for exceeding a 2.865 s bar that
+# was never measured with the field on. 1.5x the 2.87 s reading, the same factor as the
+# rest of this file.
+fill_settle_far_s 4.3
 fps_settle_s 6.0
 fly_mean_ms 5.6
 

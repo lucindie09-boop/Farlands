@@ -309,13 +309,16 @@ mem_env.Append(LIBS=[])
 mem_prog = mem_env.Program("bin/memory_estimate", ["tools/memory_estimate.cpp"] + shared_objects + [chunk_data_object])
 Alias("memory_estimate", mem_prog)
 
-# Headless simulation parity (generate, fluid ticks, block hashes). Its twin inside the
-# extension is `ChunkManager::sim_parity`; the two print the same lines.
+# Headless simulation parity (generate, fluid ticks, block hashes) and the phases beyond
+# it (the streaming ring, the player, the item drops). Its twin inside the extension is
+# `ChunkManager::sim_parity`; the two print the same lines.
 parity_env = env.Clone()
 parity_env.Append(CPPPATH=["src/"])
 parity_env.Append(LIBS=[])
 parity_prog = parity_env.Program("bin/parity_sim",
-                                 ["tools/parity_sim.cpp", "src/world/sim_parity.cpp"] +
+                                 ["tools/parity_sim.cpp", "src/world/sim_parity.cpp",
+                                  "src/world/parity_beyond.cpp",
+                                  "src/world/parity_beyond_items.cpp"] +
                                  shared_objects + [chunk_data_object])
 Alias("parity", parity_prog)
 

@@ -7,6 +7,7 @@
 
 #include "worldgen/chunk_generator.hpp"
 #include "world/chunk_world.hpp"
+#include "world/stream_ring.hpp"
 #include "core/thread_pool.hpp"
 #include <algorithm>
 #include <chrono>
@@ -364,47 +365,43 @@ void WorldUpdater::rebuild_sweep_columns(int32_t horizontal_rd, int32_t pcx, int
     sweep_band_budget_ms = can_carry ? 0.6 : 2.0;
     unload_queue.clear();
 
-    for (int32_t dx = -horizontal_rd; dx <= horizontal_rd; ++dx) {
-        for (int32_t dz = -horizontal_rd; dz <= horizontal_rd; ++dz) {
-            if (dx * dx + dz * dz > horizontal_rd * horizontal_rd) continue;
-            SweepColumn column{ static_cast<int16_t>(dx), static_cast<int16_t>(dz),
-                                sweep::ChunkBand{}, false };
-            if (can_carry) {
-                // The same absolute column in the old disc: its band is still the
-                // answer. An absolute column outside the old disc is new terrain
-                // to this list and keeps band_ready = false for the frontier.
-                const int32_t odx = pcx + dx - old_origin_cx;
-                const int32_t odz = pcz + dz - old_origin_cz;
-                if (odx >= -old_rd && odx <= old_rd && odz >= -old_rd && odz <= old_rd) {
-                    const size_t index = static_cast<size_t>(odz + old_rd) *
-                                         static_cast<size_t>(old_side) +
-                                         static_cast<size_t>(odx + old_rd);
-                    column.band = carry_bands[index];
-                    column.band_ready = carry_ready[index] != 0;
-                    if (column.band_ready) {
-                        generation_stats.candidate_offsets += sweep::count(column.band);
-                    }
+    // The disc and its order are `world/stream_ring.hpp`'s rule -- the same function the
+    // headless parity run asks -- so the columns this list offers, and the order it offers
+    // them in, are one definition rather than two.
+    std::vector<stream_ring::Column> disc;
+    stream_ring::build_disc(horizontal_rd, disc);
+    sweep_columns.reserve(disc.size());
+    for (const stream_ring::Column& at : disc) {
+        const int32_t dx = at.dx;
+        const int32_t dz = at.dz;
+        SweepColumn column{ static_cast<int16_t>(dx), static_cast<int16_t>(dz),
+                            sweep::ChunkBand{}, false };
+        if (can_carry) {
+            // The same absolute column in the old disc: its band is still the
+            // answer. An absolute column outside the old disc is new terrain
+            // to this list and keeps band_ready = false for the frontier.
+            const int32_t odx = pcx + dx - old_origin_cx;
+            const int32_t odz = pcz + dz - old_origin_cz;
+            if (odx >= -old_rd && odx <= old_rd && odz >= -old_rd && odz <= old_rd) {
+                const size_t index = static_cast<size_t>(odz + old_rd) *
+                                     static_cast<size_t>(old_side) +
+                                     static_cast<size_t>(odx + old_rd);
+                column.band = carry_bands[index];
+                column.band_ready = carry_ready[index] != 0;
+                if (column.band_ready) {
+                    generation_stats.candidate_offsets += sweep::count(column.band);
                 }
             }
-            sweep_columns.push_back(column);
         }
+        sweep_columns.push_back(column);
     }
 
-    // Nearest columns first — rings expand outward around the player. This is now
-    // the whole ordering: the old list also sorted by vertical distance from the
-    // player's slice, which only existed because it carried 62 unusable slices
-    // per column. With those gone, the slice order inside a single column is the
-    // only vertical question left, and the walk answers it (centre-out from the
-    // player, see advance_sweep).
-    std::sort(sweep_columns.begin(), sweep_columns.end(),
-        [](const SweepColumn& a, const SweepColumn& b) {
-            const int32_t ha = static_cast<int32_t>(a.dx) * a.dx + static_cast<int32_t>(a.dz) * a.dz;
-            const int32_t hb = static_cast<int32_t>(b.dx) * b.dx + static_cast<int32_t>(b.dz) * b.dz;
-            if (ha != hb) return ha < hb;
-            if (a.dx != b.dx) return a.dx < b.dx;
-            return a.dz < b.dz;
-        }
-    );
+    // Nearest columns first -- rings expand outward around the player, which is the
+    // ordering `stream_ring::build_disc` returns. The old list also sorted by vertical
+    // distance from the player's slice, which only existed because it carried 62 unusable
+    // slices per column; with those gone, the slice order inside one column is the only
+    // vertical question left, and the walk answers it (centre-out from the player, see
+    // advance_sweep).
 
     // --- Resume at the rim ----------------------------------------------------
     // A column at new distance d was at old distance at most d + |move|, so any

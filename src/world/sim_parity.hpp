@@ -20,10 +20,9 @@
 //     clock, so the tick count is the tick count on a loaded machine;
 //   * the hash box and the order of the walk are fixed by BlockHashBox.
 //
-// What is NOT claimed: this steps terrain, blocks and fluid. It does not step
-// mobs, items, the player or the world updater's streaming, which the extension
-// drives from its own frame loop and a worker pool. Those are the next parity
-// surface, not a defect in this one.
+// What is NOT claimed by THIS function: it steps terrain, blocks and fluid. Mobs, items,
+// the player and the world updater's streaming are `world/parity_beyond.hpp`, which
+// `run_sim_parity` runs after these samples and prints first.
 
 #include "core/block_hash.hpp"
 
@@ -43,6 +42,10 @@ struct SimParityConfig {
     int32_t ticks = 200;
     // How often a hash is taken. Every tick would be 200 hashes of ~400k cells.
     int32_t report_every = 20;
+    // The phases beyond the simulation (`world/parity_beyond.hpp`): the streaming ring's
+    // radius and the number of chunk crossings the run's fixed course takes.
+    int32_t stream_radius = 6;
+    int32_t stream_steps = 5;
 };
 
 struct SimParitySample {
@@ -80,6 +83,11 @@ struct SimParityReport {
     // case they are looking at.
     int64_t registry_blocks = 0;
     uint64_t registry_fingerprint = 0;
+
+    // The lines for the three phases beyond the simulation: the streaming ring, the player
+    // and the item drops. Held as text because they are compared, not summarised, and
+    // printed BEFORE this report's samples so this report's final line stays the last one.
+    std::string beyond_text;
 };
 
 // Builds the region, pours the water, ticks and hashes. Deterministic: the same

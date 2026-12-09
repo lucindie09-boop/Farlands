@@ -210,7 +210,7 @@ comment, with the claim each one backs:
 | `probe_anime_shot.gd` | What makes a world effect a world effect, and Hand Drawn's look |
 | `probe_liquid_lab.gd` | The Liquid Texture Lab end to end, against the real array |
 | `probe_paste.gd` | `/paste` over a real build: buckets, undo accounting, the retry list |
-| `probe_sim_parity.gd` | The extension's leg of the simulation parity check: prints `ChunkManager.sim_parity(100)`'s `[parity]` lines, to be diffed against `bin/parity_sim` with `tools/check_parity.py`. It instantiates the node without a tree and steps no frame — the run builds its own scratch world. See `docs/v1-plan.md` |
+| `probe_sim_parity.gd` | The extension's leg of the parity check: prints `ChunkManager.sim_parity(100)`'s `[parity]` lines, to be diffed against `bin/parity_sim` with `tools/check_parity.py`. The text holds four parts, in order: the streaming ring (`[parity] stream`), the walk (`[parity] player`), the item drops (`[parity] items`), then the simulation's own samples and final hash; 27 lines, all compared. The probe fails on a missing part, on a last `[parity]` line that is not the final one, and on an empty report. It instantiates the node without a tree and steps no frame — the run builds its own scratch world. See `docs/v1-plan.md` |
 | `probe_biome_search.gd` | A real `/locatebiome` miss in the running game: the radius engine and chat agree on, command-to-answer wall clock against the 4 s budget, and frame mean/p95/p99 before, during and after. Windowed, so the frames are real |
 | `probe_paste_shot.gd` | A pasted build actually renders |
 | `probe_path.gd` | The planner from the dummy to the player, over real terrain |

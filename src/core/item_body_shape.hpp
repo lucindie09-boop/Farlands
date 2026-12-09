@@ -50,6 +50,17 @@ inline constexpr float kMaxSubstep = 1.0f / 120.0f;
 // row floors them at this, so the solver reads the same box from either renderer.
 inline constexpr float kMinHalfExtent = 0.01f;
 
+// The pile is taken when the player's feet are within this much of it, and not before the
+// throw that put it there has had time to leave.
+inline constexpr float kPickupRadius = 1.2f;
+inline constexpr float kPickupDelay = 0.6f;
+
+// Whether a pile at `at`, `age` seconds old, may be taken by a body whose feet are at
+// `feet`: close enough sideways to be underfoot, and close enough vertically that a pile on
+// a ledge above is not collected from the floor. The game's drop node and V1 both ask this,
+// so a pile is reached from the same distance in either renderer.
+[[nodiscard]] bool within_pickup(const farlands::Vec3& at, double age, const farlands::Vec3& feet);
+
 // The body a shape becomes once `build` has run.
 struct Shape {
     // The boxes, scaled about the centre of their bounds, still in cell space: the

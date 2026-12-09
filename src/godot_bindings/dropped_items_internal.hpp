@@ -55,9 +55,10 @@ inline constexpr double kItemThickness = VoxelEngine::item_body::kItemThickness;
 inline constexpr double kMaxSubstep = VoxelEngine::item_body::kMaxSubstep;
 
 // The item is picked up when the player's feet are within this of it, and not before
-// the throw that put it there has had time to leave.
-inline constexpr double kPickupRadius = 1.2;
-inline constexpr double kPickupDelay = 0.6;
+// the throw that put it there has had time to leave. The two numbers and the test itself
+// are `core/item_body_shape.hpp`'s (`within_pickup`), because V1 collects a pile too.
+inline constexpr double kPickupRadius = VoxelEngine::item_body::kPickupRadius;
+inline constexpr double kPickupDelay = VoxelEngine::item_body::kPickupDelay;
 // The collect flight: seconds, the height it lifts above the straight line, how small
 // it shrinks, and how high up the body it is pulled to (the chest).
 inline constexpr double kCollectTime = 0.16;

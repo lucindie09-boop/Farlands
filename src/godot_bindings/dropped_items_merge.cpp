@@ -155,13 +155,13 @@ bool DroppedItems::try_pickup(const Dictionary& item) const {
             return false;
         }
     }
-    if (static_cast<double>(item["age"]) < kPickupDelay) {
-        return false;
-    }
     const Vector3 at = item["position"];
     const Vector3 feet = player_->get_global_position();
-    const double flat = Vector2(at.x - feet.x, at.z - feet.z).length();
-    if (flat > kPickupRadius || std::abs(at.y - feet.y) > kPickupRadius + 1.0) {
+    // The reach itself is the core's (`item_body::within_pickup`), so V1 collects a pile from
+    // the same distance this node does instead of from a second copy of the rule.
+    if (!VoxelEngine::item_body::within_pickup(farlands::Vec3{at.x, at.y, at.z},
+                                              static_cast<double>(item["age"]),
+                                              farlands::Vec3{feet.x, feet.y, feet.z})) {
         return false;
     }
     if (!player_->has_method("can_add_block") || !player_->has_method("give_block")) {

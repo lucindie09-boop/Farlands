@@ -144,10 +144,18 @@ today, so a reader can see which step is being worked on.
    the spawn ring falls and comes to rest at y 243.45, drifting to (2.37, -4.33) as it rolls down
    the slope -- the game's solver answering, not a scripted fall. `docs/v1-shots/item-drop.png`.
 
+   The pickup is in, and its reach is the game's: `item_body::within_pickup` in the core module
+   (sideways 1.2 blocks, vertically that plus one, not before 0.6 s) is what both the drop node
+   and V1 ask, so a pile is reached from the same distance in either. V1 takes a pile with the
+   inventory's own `can_add_block`/`add_block`, and a pile the pack cannot hold stays on the
+   ground. Measured: a run that drops 4 stone above the eye at y 244, 245 and 247 prints
+   `pickup: 4 of block 1` and ends with no drops in the world; the delay and the two distances
+   are pinned in the tests.
+
    What V1's drop is not yet, and each is the game's rule to port rather than to rewrite: the
-   merge pass, the pickup radius and its delay, the throw's spawn offsets, the collect flight,
-   and the fade. The drawing is a billboard, not the game's rotating cube, because V1 has no
-   per-item mesh pipeline. Mobs come after, and they are the larger half: behaviour is in the adapter, and their models
+   merge pass, the throw's spawn offsets, the collect flight (the short hop to the chest after
+   the inventory takes a pile), and the fade. The drawing is a billboard, not the game's rotating
+   cube, because V1 has no per-item mesh pipeline. Mobs come after, and they are the larger half: behaviour is in the adapter, and their models
    are glTF, which V1 has no loader for.
 6. **Combat and survival screens.** Damage and death (`src/engine/player_damage` holds the
    `PlayerSim` damage code), the health and air bars, the death screen, and the crafting table's

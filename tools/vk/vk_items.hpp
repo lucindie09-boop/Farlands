@@ -26,6 +26,7 @@ struct VkExtent2D;
 
 namespace VoxelEngine {
 class CollisionResolver;
+class Inventory;
 class ItemBodySolver;
 }
 
@@ -50,6 +51,8 @@ struct ItemDrop {
     float rest = 0.0f;
     uint8_t asleep = 0;
     int32_t shape = 0;
+    // Seconds in the world, which the pickup's delay is measured against.
+    double age = 0.0;
     // Where it is drawn: the body's own size, so the billboard matches what is solved.
     float draw_size = 0.5f;
 };
@@ -71,6 +74,12 @@ public:
     // pass through a block between two frames). `resolver` is the streamed world's, so a
     // drop collides with exactly the world this run draws.
     void step(VoxelEngine::CollisionResolver& resolver, double delta);
+
+    // Takes every pile a body standing at `feet` may reach, through the core's own reach
+    // (`item_body::within_pickup`) and the inventory's own `can_add_block`/`add_block`: a pile
+    // the pack cannot hold stays on the ground, which is the game's rule too. Returns how
+    // many piles were taken.
+    int32_t take_near(const farlands::Vec3& feet, VoxelEngine::Inventory& inventory);
 
     // One icon a drop, projected into the frame. Returns how many were drawn.
     int32_t draw(UiRenderer& ui, VkExtent2D extent, const float view_projection[16]) const;

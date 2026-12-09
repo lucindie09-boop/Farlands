@@ -63,6 +63,26 @@ private:
 // cannot fit the output.
 [[nodiscard]] bool craft_item(const CraftingRecipe& recipe, Inventory& inv);
 
+// A crafting screen's grid: one cell of a 2x2 or 3x3 square, row-major. Both the
+// inventory's small grid and the table's large one are arrays of these, so the two
+// steps that read a grid -- find the recipe, deduct for one craft -- are here once
+// rather than in each screen.
+struct CraftCellState {
+    BlockID id = BlockIDs::AIR;
+    int32_t count = 0;
+};
+
+// The recipe the grid makes, or nullptr. The ids alone are not enough: a cell
+// drained by an earlier craft can keep its id, so a result is shown only when the
+// recipe's ingredient totals are really in the grid.
+[[nodiscard]] const CraftingRecipe* match_grid(const RecipeBook& book,
+                                               const CraftCellState* cells, int32_t size);
+
+// Deduct one craft's ingredients from the grid, greedily and per ingredient. False
+// and the grid untouched when the totals do not fit.
+[[nodiscard]] bool consume_grid(const CraftingRecipe& recipe, CraftCellState* cells,
+                                int32_t size);
+
 } // namespace VoxelEngine
 
 #endif // FARLANDS_CRAFTING_HPP

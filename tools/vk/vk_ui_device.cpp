@@ -20,6 +20,8 @@ constexpr uint32_t kMaxQuads = 4096;
 constexpr uint32_t kVerticesPerQuad = 6;
 constexpr const char* kFontPath = "assets/fonts/munro.ttf";
 constexpr int32_t kFontPixelHeight = 16;
+// The inventory screen's atlas: the panel, its 36 slots and the crafting boxes.
+constexpr const char* kPanelPath = "assets/textures/gui/inventory.png";
 
 VkShaderModule load_shader(VkDevice device, const std::string& path) {
     std::FILE* file = std::fopen(path.c_str(), "rb");
@@ -208,11 +210,18 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     // The interface atlas the hotbar and the slots are drawn from, and the font.
     UiImage gui;
     const bool have_gui = load_ui_image("assets/textures/gui/hotbar.png", gui);
+    UiImage panel;
+    const bool have_panel = load_ui_image(kPanelPath, panel);
     if (!build_font_atlas(kFontPath, kFontPixelHeight, font_)) {
         std::fprintf(stderr, "ui: no font atlas; text will be missing\n");
     }
     if (!have_gui || !upload_image(context, gui.width, gui.height, VK_FORMAT_R8G8B8A8_UNORM,
                                    gui.pixels, gui_image_, gui_allocation_, gui_view_)) {
+        return false;
+    }
+    if (!have_panel || !upload_image(context, panel.width, panel.height, VK_FORMAT_R8G8B8A8_UNORM,
+                                     panel.pixels, panel_image_, panel_allocation_,
+                                     panel_view_)) {
         return false;
     }
     if (font_.valid) {
@@ -235,16 +244,18 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
         return false;
     }
 
-    VkDescriptorSetLayoutBinding bindings[2]{};
-    bindings[0].binding = 0;
-    bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    bindings[0].descriptorCount = 1;
-    bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-    bindings[1] = bindings[0];
-    bindings[1].binding = 1;
+    // 0 the hotbar strip, 1 the font, 2 the inventory panel: the three images the
+    // screens are made of.
+    VkDescriptorSetLayoutBinding bindings[3]{};
+    for (int i = 0; i < 3; ++i) {
+        bindings[i].binding = static_cast<uint32_t>(i);
+        bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        bindings[i].descriptorCount = 1;
+        bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
     VkDescriptorSetLayoutCreateInfo set_info{};
     set_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    set_info.bindingCount = 2;
+    set_info.bindingCount = 3;
     set_info.pBindings = bindings;
     if (vkCreateDescriptorSetLayout(device, &set_info, nullptr, &set_layout_) != VK_SUCCESS) {
         std::fprintf(stderr, "ui: vkCreateDescriptorSetLayout failed\n");
@@ -252,7 +263,7 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     }
     VkDescriptorPoolSize pool_size{};
     pool_size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    pool_size.descriptorCount = 2;
+    pool_size.descriptorCount = 3;
     VkDescriptorPoolCreateInfo descriptor_pool{};
     descriptor_pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     descriptor_pool.maxSets = 1;
@@ -273,15 +284,18 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     }
     // A font that did not build still needs an image to sample: the GUI atlas is
     // bound in both slots then, and `font_.valid` keeps text out of the batch.
-    VkDescriptorImageInfo images[2]{};
+    VkDescriptorImageInfo images[3]{};
     images[0].sampler = sampler_;
     images[0].imageView = gui_view_;
     images[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     images[1].sampler = sampler_;
     images[1].imageView = font_.valid ? font_view_ : gui_view_;
     images[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    VkWriteDescriptorSet writes[2]{};
-    for (int i = 0; i < 2; ++i) {
+    images[2].sampler = sampler_;
+    images[2].imageView = panel_view_;
+    images[2].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    VkWriteDescriptorSet writes[3]{};
+    for (int i = 0; i < 3; ++i) {
         writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[i].dstSet = set_;
         writes[i].dstBinding = static_cast<uint32_t>(i);
@@ -289,7 +303,7 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
         writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         writes[i].pImageInfo = &images[i];
     }
-    vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+    vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
 
     // The batch's buffer: host visible and rewritten every frame, which is what a
     // frame's worth of quads is. `capacity_` quads is well past any screen the game
@@ -444,8 +458,9 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
                      static_cast<int>(result));
         return false;
     }
-    std::printf("[v1] ui: %d glyphs at %d px, interface atlas %dx%d\n", kGlyphCount,
-                kFontPixelHeight, gui.width, gui.height);
+    std::printf("[v1] ui: %d glyphs at %d px, hotbar atlas %dx%d, inventory atlas %dx%d\n",
+                kGlyphCount, kFontPixelHeight, gui.width, gui.height, panel.width,
+                panel.height);
     std::fflush(stdout);
     return true;
 }

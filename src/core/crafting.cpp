@@ -84,6 +84,56 @@ void RecipeBook::add_recipe(CraftingRecipe recipe) {
     recipes_.push_back(std::move(recipe));
 }
 
+const CraftingRecipe* match_grid(const RecipeBook& book, const CraftCellState* cells,
+                                 int32_t size) {
+    BlockID ids[9] = {};
+    for (int32_t i = 0; i < size * size; ++i) {
+        // A cell whose count ran out is empty, whatever id it still carries.
+        ids[i] = cells[i].count > 0 ? cells[i].id : BlockIDs::AIR;
+    }
+    const CraftingRecipe* recipe = book.match(ids, size);
+    if (recipe == nullptr) {
+        return nullptr;
+    }
+    // Show a result only when the ingredients are really there: ids alone would keep
+    // showing one after a craft consumed the last of an ingredient.
+    for (const InventorySlot& need : recipe->ingredient_totals) {
+        int32_t available = 0;
+        for (int32_t i = 0; i < size * size; ++i) {
+            if (ids[i] == need.block_id) available += cells[i].count;
+        }
+        if (available < need.count) {
+            return nullptr;
+        }
+    }
+    return recipe;
+}
+
+bool consume_grid(const CraftingRecipe& recipe, CraftCellState* cells, int32_t size) {
+    for (const InventorySlot& need : recipe.ingredient_totals) {
+        int32_t available = 0;
+        for (int32_t i = 0; i < size * size; ++i) {
+            if (cells[i].count > 0 && cells[i].id == need.block_id) available += cells[i].count;
+        }
+        if (available < need.count) {
+            return false;
+        }
+    }
+    // The totals hold distinct ids, so taking them one ingredient at a time cannot
+    // disturb another ingredient's cells.
+    for (const InventorySlot& need : recipe.ingredient_totals) {
+        int32_t remaining = need.count;
+        for (int32_t i = 0; i < size * size && remaining > 0; ++i) {
+            if (cells[i].count <= 0 || cells[i].id != need.block_id) continue;
+            const int32_t take = std::min(cells[i].count, remaining);
+            cells[i].count -= take;
+            remaining -= take;
+            if (cells[i].count <= 0) cells[i] = CraftCellState{};
+        }
+    }
+    return true;
+}
+
 const CraftingRecipe* RecipeBook::match(const BlockID* grid,
                                         int32_t size) const {
     for (const CraftingRecipe& recipe : recipes_) {

@@ -12,6 +12,7 @@
 
 #include "tools/vk/vk_stream.hpp"
 
+#include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_render_device.hpp"
 
 #include "core/block_types.hpp"
@@ -165,7 +166,7 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, b
     // The built-in table, the same fallback bootstrap the fixed-region build uses:
     // V1 has no .pck to read data/block_definitions.json from, and the world code
     // needs a registry before it can generate anything.
-    BlockRegistry::get_instance().initialize_default_blocks();
+    detail::load_block_table();
 
     // The seam the mesh manager and the updater resolve through. Doing it here,
     // before any material is registered, is why the ids below are the device's own.

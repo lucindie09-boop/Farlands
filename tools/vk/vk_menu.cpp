@@ -2,6 +2,8 @@
 
 #include "tools/vk/vk_hud_internal.hpp"
 
+#include "ui/settings_table.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -18,37 +20,61 @@ using farlands::ui::Row;
 using farlands::ui::RowKind;
 using farlands::ui::Section;
 
-// The rows V1 can honour, under the game's own page names. Each one drives one knob of
-// the driver, and the comment says which:
-//   render_distance  -> options.columns (the stream's render distance, in chunks)
-//   frustum_culling  -> options.cull (`--nocull` is its off switch today)
-//   noisy_blocks     -> options.noise (the Shaders menu's grain, 0..100)
-//   far_field        -> options.far (`--far`: the LOD ring beyond the loaded world)
-//
-// Each initialiser runs out to the field it needs: `Row`'s remaining members carry their
-// own defaults, which is how a toggle states only that it starts on. Written in field
-// order (key, label, kind, min, max, step, options, default_choice, default_number,
-// default_flag) because the schema's order is the aggregate's order.
-constexpr Row kGeneralRows[] = {
-    // 2..64 chunks with a one-chunk step is the game's own General > Render Distance.
-    {"render_distance", "Render Distance", RowKind::kSlider, 2.0, 64.0, 1.0, 0, 0, 6.0},
-    // On by default: a run that culls is the shipped behaviour and `--nocull` is the A/B.
+// The rows V1 has a knob for that the game does not: the driver's own. Everything else is
+// the game's page, read from `src/ui/settings_table.hpp`, so a row is listed once and no
+// setting becomes V1's second copy. A row here is honoured by `vk_menu_apply.cpp`:
+//   frustum_culling -> the device's own switch (the A/B pair for the draw count)
+//   far_field       -> the LOD ring beyond the loaded world, built on first use
+//   noisy_blocks    -> the Shaders menu's grain, the block makers' 0..100 scale
+constexpr Row kVulkanRows[] = {
     {"frustum_culling", "Frustum Culling", RowKind::kToggle, 0.0, 1.0, 0.0, 0, 0, 0.0, true},
-};
-
-constexpr Row kShaderRows[] = {
-    // The block makers' own 0..100 scale; 25 is V1's default because the port is worth
-    // looking at with the grain on.
-    {"noisy_blocks", "Noisy Blocks", RowKind::kSlider, 0.0, 100.0, 1.0, 0, 0, 25.0},
     {"far_field", "Far Field", RowKind::kToggle},
+    {"noisy_blocks", "Noisy Blocks", RowKind::kSlider, 0.0, 100.0, 1.0, 0, 0, 25.0},
 };
 
-constexpr Section kSections[] = {
-    {"General", "general", kGeneralRows, sizeof(kGeneralRows) / sizeof(kGeneralRows[0])},
-    {"Shaders", "shaders", kShaderRows, sizeof(kShaderRows) / sizeof(kShaderRows[0])},
+constexpr Section kVulkanSections[] = {
+    {"Vulkan", "vulkan", kVulkanRows, sizeof(kVulkanRows) / sizeof(kVulkanRows[0])},
 };
 
-constexpr int32_t kSectionCount = static_cast<int32_t>(sizeof(kSections) / sizeof(kSections[0]));
+// The pages, in the order `[` and `]` walk: the game's, then the driver's. `Page` and the
+// helpers that walk a page are in `ui/settings_table.hpp`, shared with any other client.
+using farlands::ui::table::kPages;
+using farlands::ui::table::Page;
+
+constexpr Page kMenuPages[] = {
+    kPages[0], kPages[1], kPages[2], kPages[3], kPages[4], kPages[5],
+    {"Vulkan", kVulkanSections, sizeof(kVulkanSections) / sizeof(kVulkanSections[0])},
+};
+
+constexpr int32_t kMenuPageCount = static_cast<int32_t>(sizeof(kMenuPages) / sizeof(kMenuPages[0]));
+
+// How many rows the panel can show at once: the panel is 207 atlas units tall, a row takes
+// 17, and the heading and the hint take the rest. A page with more rows scrolls.
+constexpr int32_t kVisibleRows = 8;
+
+const farlands::ui::Row* menu_row_at(int32_t page, int32_t index) {
+    if (page < 0 || page >= kMenuPageCount || index < 0) {
+        return nullptr;
+    }
+    return farlands::ui::table::page_row(kMenuPages[page], static_cast<size_t>(index));
+}
+
+int32_t menu_row_count(int32_t page) {
+    if (page < 0 || page >= kMenuPageCount) {
+        return 0;
+    }
+    return static_cast<int32_t>(farlands::ui::table::page_row_count(kMenuPages[page]));
+}
+
+// Where a page's first row sits in `values_`: the pages hold one contiguous run each, so
+// the offset is the sum of the pages before it.
+int32_t page_first_value(int32_t page) {
+    int32_t first = 0;
+    for (int32_t i = 0; i < page && i < kMenuPageCount; ++i) {
+        first += menu_row_count(i);
+    }
+    return first;
+}
 
 // The panel is the inventory's: the same 218 x 207 atlas, three quarters of the window's
 // height, centred. Two screens that belong to the same game should not be two sizes.
@@ -103,30 +129,41 @@ double number_of(const Row& row, const farlands::ui::Value& value) {
 } // namespace
 
 Menu::Menu() {
-    // Every row starts at the schema's own default, so the list opens on the values the
-    // game ships rather than on zeros.
-    for (int32_t s = 0; s < kSectionCount; ++s) {
-        for (size_t i = 0; i < kSections[s].row_count; ++i) {
-            values_.push_back(farlands::ui::default_value(kSections[s].rows[i]));
+    // Every row starts at the schema's own default, so a page opens on the values the game
+    // ships rather than on zeros -- and a value is a page's row, so `[` and `]` never move
+    // one.
+    for (int32_t page = 0; page < kMenuPageCount; ++page) {
+        const int32_t rows = menu_row_count(page);
+        for (int32_t i = 0; i < rows; ++i) {
+            values_.push_back(farlands::ui::default_value(*menu_row_at(page, i)));
         }
     }
 }
 
 void Menu::set_number(const char* key, double value) {
-    for (int32_t i = 0; i < row_count(); ++i) {
-        const Row* row = row_at(i);
-        if (row == nullptr || row->key != key) {
-            continue;
+    // Every page, not only the one on screen: a key names a row wherever it is, which is
+    // what `--set` and the run's own `--chunks` need.
+    for (int32_t page = 0; page < kMenuPageCount; ++page) {
+        const int32_t rows = menu_row_count(page);
+        for (int32_t i = 0; i < rows; ++i) {
+            const Row* row = menu_row_at(page, i);
+            if (row->key != key) {
+                continue;
+            }
+            // The row's own arithmetic, so a value the caller passes is snapped and bounded
+            // exactly as the page would have clamped it.
+            farlands::ui::Value set;
+            set.number = value;
+            set.flag = value != 0.0;
+            const auto index = static_cast<size_t>(page_first_value(page) + i);
+            values_[index] = farlands::ui::clamp_to_row(*row, set);
+            pending_.push_back(Change{std::string(row->key), number_of(*row, values_[index])});
+            return;
         }
-        // The row's own arithmetic, so a value the caller passes is snapped and bounded
-        // exactly as the page would have clamped it.
-        farlands::ui::Value set;
-        set.number = value;
-        set.flag = value != 0.0;
-        values_[static_cast<size_t>(i)] = farlands::ui::clamp_to_row(*row, set);
-        pending_.push_back(Change{std::string(row->key), number_of(*row, values_[static_cast<size_t>(i)])});
-        return;
     }
+    // A key the table does not hold is a caller's mistake, and saying so is cheaper than a
+    // run that quietly ignored half its arguments.
+    std::printf("[v1] settings: no row '%s'\n", key != nullptr ? key : "(null)");
 }
 
 void Menu::open() {
@@ -138,22 +175,30 @@ void Menu::open() {
 
 void Menu::close() { open_ = false; }
 
-int32_t Menu::row_count() const { return static_cast<int32_t>(values_.size()); }
+const Row* Menu::row_at(int32_t index) const { return menu_row_at(page_, index); }
 
-const Row* Menu::row_at(int32_t index) const {
-    if (index < 0) {
-        return nullptr;
+int32_t Menu::value_index(int32_t index) const { return page_first_value(page_) + index; }
+
+int32_t Menu::row_count() const { return menu_row_count(page_); }
+
+int32_t Menu::page_count() const { return kMenuPageCount; }
+
+const char* Menu::page_title() const {
+    return page_ >= 0 && page_ < kMenuPageCount ? kMenuPages[page_].title.data() : "";
+}
+
+void Menu::next_page(int32_t direction) {
+    if (direction == 0) {
+        return;
     }
-    int32_t remaining = index;
-    for (int32_t s = 0; s < kSectionCount; ++s) {
-        const Section& section = kSections[s];
-        const auto count = static_cast<int32_t>(section.row_count);
-        if (remaining < count) {
-            return &section.rows[remaining];
-        }
-        remaining -= count;
+    const int32_t next =
+        std::clamp(page_ + (direction > 0 ? 1 : -1), 0, kMenuPageCount - 1);
+    if (next == page_) {
+        return;
     }
-    return nullptr;
+    page_ = next;
+    // The first row of the page it lands on: a row index does not carry across pages.
+    selected_ = 0;
 }
 
 void Menu::move_selection(int32_t direction) {
@@ -169,7 +214,7 @@ void Menu::adjust(int32_t direction) {
     if (row == nullptr || direction == 0) {
         return;
     }
-    farlands::ui::Value& current = values_[static_cast<size_t>(selected_)];
+    farlands::ui::Value& current = values_[static_cast<size_t>(value_index(selected_))];
     switch (row->kind) {
         case RowKind::kToggle:
             current = farlands::ui::clamp_to_row(*row,
@@ -209,17 +254,20 @@ double Menu::value(int32_t row) const {
     if (schema_row == nullptr) {
         return std::numeric_limits<double>::quiet_NaN();
     }
-    return number_of(*schema_row, values_[static_cast<size_t>(row)]);
+    return number_of(*schema_row, values_[static_cast<size_t>(value_index(row))]);
 }
 
 double Menu::value_of(const char* key) const {
     if (key == nullptr) {
         return std::numeric_limits<double>::quiet_NaN();
     }
-    for (int32_t i = 0; i < row_count(); ++i) {
-        const Row* row = row_at(i);
-        if (row != nullptr && row->key == key) {
-            return value(i);
+    for (int32_t page = 0; page < kMenuPageCount; ++page) {
+        const int32_t rows = menu_row_count(page);
+        for (int32_t i = 0; i < rows; ++i) {
+            const Row* row = menu_row_at(page, i);
+            if (row->key == key) {
+                return number_of(*row, values_[static_cast<size_t>(page_first_value(page) + i)]);
+            }
         }
     }
     return std::numeric_limits<double>::quiet_NaN();
@@ -240,7 +288,7 @@ std::string Menu::display(int32_t index) const {
     if (row == nullptr) {
         return std::string();
     }
-    const farlands::ui::Value& value = values_[static_cast<size_t>(index)];
+    const farlands::ui::Value& value = values_[static_cast<size_t>(value_index(index))];
     switch (row->kind) {
         case RowKind::kToggle: return value.flag ? "On" : "Off";
         case RowKind::kSlider: return number_text(*row, value.number);
@@ -314,53 +362,55 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         ui.add_text(x, y, text, colour, text_scale);
     };
 
-    const std::string heading = "Settings";
+    // The heading names the page: `2/7  Sky`. A screen with 69 rows in it has to say which
+    // of them the arrows are on.
+    char heading[64] = {};
+    std::snprintf(heading, sizeof(heading), "Settings  %d/%d  %s", page_ + 1, kMenuPageCount,
+                  page_title());
     line(panel_x + kTextInset * s, panel_y + kHeadingY * s, heading, hud_detail::kNameColour);
 
+    // The window: the selection is kept inside it, so a page taller than the panel scrolls
+    // rather than drawing rows over its own frame.
+    const int32_t rows = row_count();
+    int32_t first = 0;
+    if (rows > kVisibleRows) {
+        first = std::clamp(selected_ - kVisibleRows / 2, 0, rows - kVisibleRows);
+    }
+    if (selected_ < first) first = selected_;
+    if (selected_ >= first + kVisibleRows) first = selected_ - kVisibleRows + 1;
+
     float y = panel_y + kFirstSectionY * s;
-    int32_t index = 0;
-    for (int32_t section_index = 0; section_index < kSectionCount; ++section_index) {
-        const Section& section = kSections[section_index];
-        // The page's own title, in the colour the chat calls system: it reads as a heading
-        // over the rows without a rule to draw.
-        line(panel_x + kTextInset * s, y, std::string(section.title), hud_detail::kChatSystemColour);
-        y += kSectionTitleAdvance * s;
+    for (int32_t index = first; index < rows && index < first + kVisibleRows; ++index) {
+        const Row& row = *menu_row_at(page_, index);
+        const float row_top = y - (kRowAdvance - 14.0f) * 0.5f * s;
 
-        for (size_t i = 0; i < section.row_count; ++i, ++index) {
-            const Row& row = section.rows[i];
-            const float row_top = y - (kRowAdvance - 14.0f) * 0.5f * s;
-
-            if (index == selected_) {
-                // A tint and a frame: the left/right controls have to show which row they
-                // would move before the player presses them.
-                const float inset = kRowInset * s;
-                const float frame = std::max(1.0f, s);
-                ui.add_rect(panel_x + inset, row_top, kPanelUnitsW * s - 2.0f * inset,
-                            kRowAdvance * s, hud_detail::kHoverColour);
-                ui.add_rect(panel_x + inset, row_top, kPanelUnitsW * s - 2.0f * inset, frame,
-                            hud_detail::kFrameColour);
-                ui.add_rect(panel_x + inset, row_top + kRowAdvance * s - frame,
-                            kPanelUnitsW * s - 2.0f * inset, frame, hud_detail::kFrameColour);
-            }
-
-            line(panel_x + kTextInset * s, y, std::string(row.label), hud_detail::kNameColour);
-
-            const std::string text = display(index);
-            const float width =
-                static_cast<float>(text_width(ui.font(), text.c_str())) * value_scale;
-            const float value_x =
-                panel_x + kPanelUnitsW * s - kTextInset * s - width;
-            ui.add_text(value_x + value_scale, y + value_scale, text, hud_detail::kShadowColour,
-                        value_scale);
-            ui.add_text(value_x, y, text, hud_detail::kNameColour, value_scale);
-
-            y += kRowAdvance * s;
+        if (index == selected_) {
+            // A tint and a frame: the left/right controls have to show which row they
+            // would move before the player presses them.
+            const float inset = kRowInset * s;
+            const float frame = std::max(1.0f, s);
+            ui.add_rect(panel_x + inset, row_top, kPanelUnitsW * s - 2.0f * inset,
+                        kRowAdvance * s, hud_detail::kHoverColour);
+            ui.add_rect(panel_x + inset, row_top, kPanelUnitsW * s - 2.0f * inset, frame,
+                        hud_detail::kFrameColour);
+            ui.add_rect(panel_x + inset, row_top + kRowAdvance * s - frame,
+                        kPanelUnitsW * s - 2.0f * inset, frame, hud_detail::kFrameColour);
         }
-        y += kSectionGap * s;
+
+        line(panel_x + kTextInset * s, y, std::string(row.label), hud_detail::kNameColour);
+
+        const std::string text = display(index);
+        const float width = static_cast<float>(text_width(ui.font(), text.c_str())) * value_scale;
+        const float value_x = panel_x + kPanelUnitsW * s - kTextInset * s - width;
+        ui.add_text(value_x + value_scale, y + value_scale, text, hud_detail::kShadowColour,
+                    value_scale);
+        ui.add_text(value_x, y, text, hud_detail::kNameColour, value_scale);
+
+        y += kRowAdvance * s;
     }
 
     // What the keys do, so the menu explains itself without a second screen.
-    const std::string hint = "Up/Down select   Left/Right change   Escape closes";
+    const std::string hint = "Up/Down select   Left/Right change   [ ] page   Escape closes";
     line(panel_x + kTextInset * s, panel_y + kPanelUnitsH * s - 18.0f * s, hint, kHintColour);
 }
 

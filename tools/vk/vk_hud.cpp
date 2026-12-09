@@ -74,7 +74,9 @@ void Hud::startup_screens(bool inventory, bool chat, bool menu, int32_t columns)
     // The menu's render distance starts at the run's own, so the screen tells the truth
     // about the frame the player is looking at.
     if (columns > 0) {
-        menu_.set_number("render_distance", static_cast<double>(columns));
+        // The game's own General > Render Distance row, by the key the table gives it
+        // (`render`/`distance` in settings.cfg): the run's `--chunks` is that row's value.
+        menu_.set_number("distance", static_cast<double>(columns));
     }
     set_inventory_open(inventory);
     if (chat) {
@@ -211,17 +213,21 @@ void Hud::handle_keys(GLFWwindow* window, VoxelEngine::Inventory& inventory, int
         slot_key_down_[digit] = down;
     }
 
-    // The menu's four arrows. They act on the press edge like everything else, and they
-    // do nothing while the menu is closed.
+    // The menu's four arrows and its two page keys. They act on the press edge like
+    // everything else, and they do nothing while the menu is closed.
     if (menu_.is_open()) {
-        static constexpr int32_t kMenuKeys[4] = {GLFW_KEY_UP, GLFW_KEY_DOWN, GLFW_KEY_LEFT,
-                                                 GLFW_KEY_RIGHT};
+        static constexpr int32_t kMenuKeys[6] = {GLFW_KEY_UP,      GLFW_KEY_DOWN,
+                                                 GLFW_KEY_LEFT,    GLFW_KEY_RIGHT,
+                                                 GLFW_KEY_LEFT_BRACKET, GLFW_KEY_RIGHT_BRACKET};
         for (int i = 0; i < 4; ++i) {
             const bool down = glfwGetKey(window, kMenuKeys[i]) == GLFW_PRESS;
             if (down && !menu_key_down_[i]) {
                 const bool vertical = i < 2;
-                const int32_t direction = (i == 0 || i == 2) ? -1 : 1;
-                if (vertical) {
+                const int32_t direction = (i == 0 || i == 2 || i == 4) ? -1 : 1;
+                if (i >= 4) {
+                    // `[` and `]`: a page back or forward.
+                    menu_.next_page(direction);
+                } else if (vertical) {
                     menu_.move_selection(direction);
                 } else {
                     menu_.adjust(direction);

@@ -89,12 +89,30 @@ today, so a reader can see which step is being worked on.
    a script can move a setting: `--set render_distance=3` on a run started at 6 re-streams to 7
    columns and 366 resident chunks; `--set far_field=1` builds the mode at runtime on a run that
    did not pass `--far` (289 tiles, 4 draw calls, 0.13 ms merge a frame); `--set frustum_culling=0`
-   removes the `cull:` line because nothing is tested. Remaining: pull the rest of the settings
-   page out of `src/godot_bindings/settings_menu_pages*.cpp` into a plain table, because that page
-   is Godot buttons today -- the general page alone builds four rows in code (GUI Scale 1x..4x,
-   Render Distance 2..64, FPS Cap 0..300, FPS Counter Update Interval 0.05..2 s) with the widget,
-   the graph and the undo callback in one expression -- and the game's rows must not become V1's
-   second copy.
+   removes the `cull:` line because nothing is tested.
+
+   The page is a table now. `src/ui/settings_table_general.hpp`, `_render.hpp` and `_controls.hpp`
+   hold the game's rows as `farlands::ui::Row` data with no Godot type in them -- key, label, kind,
+   range, step and default, one short comment a row saying what the page's callback did with it --
+   and `src/ui/settings_table.hpp` groups them into the pages the pause column opens. 66 of the
+   game's rows: General 4 (Interface, Performance), Sky 2, Lighting 8, Render 6 (Atmosphere,
+   Quality), Controls 15, Gui 31 (Crosshair 16, Block Outline 15). The keys are the ones
+   `settings.cfg` already stores, and a row's address is its section's prefix and its own key
+   (`ui::cfg_path`), so a value read through the table is a value a settings file carries. Not
+   tabled, on purpose: the Shaders page's parameter rows are built from a shader's own parameter
+   definition at run time, and the pause column, the tools page and the makers are buttons and
+   panels, not settings with values.
+
+   V1's menu reads that table and adds one small page of its own -- `frustum_culling`, `far_field`,
+   `noisy_blocks`, the three rows that are the driver's and not the game's. 69 rows do not fit a
+   panel whose frame is 207 atlas units tall, so the menu is paged: `[` and `]` change page, the
+   heading reads `Settings 2/7 Sky`, and the list scrolls to keep the selection inside the eight
+   rows it can draw (`docs/v1-shots/menu-pages.png`). A row V1 has no knob for says so in the log
+   when it moves (`godrays = 0.00 has no driver knob yet`) instead of pretending to work, and so
+   does a key the table does not hold (`no row 'bogus'`).
+
+   Not checked: the page keys and the scrolling, because both need a person at the keyboard; the
+   drawing code is what the shot was taken with, on page 1 of 7.
 5. **Entities.** Mobs and item drops are the next big thing. `src/pathfinding` is engine-free and
    `item_body_solver` is core-typed; what is missing is body drawing, animation and mob behaviour,
    which live in the adapter layer today.
@@ -223,16 +241,18 @@ What the renderer itself still owes, inside those steps:
    `farlands::ui::Row`s so a value is clamped and snapped by the schema's own
    `clamp_to_row` -- the arithmetic the game's settings page uses. The list is V1's, and
    that is a departure worth stating: the game builds its own pages out of Godot buttons
-   and sliders with callbacks (`src/godot_bindings/settings_menu_pages*.cpp`), so there is
-   no engine-free table to read, and a row nothing honours would be a setting the player
-   can change that nothing can see. Four rows are listed because V1 has a knob behind each:
-   Render Distance (the run's own `--chunks`), Frustum Culling, Noisy Blocks and Far Field.
-   The values are held by the screen and not yet applied to the renderer -- that wiring is
-   the next step, and Render Distance needs a re-stream, not a flag. Measured in
-   `docs/v1-shots/menu.png`: the panel with two sections, the selected row framed, and
-   "Render Distance 13" on a run started with `--chunks 13`.
+   and sliders with callbacks (`src/godot_bindings/settings_menu_pages*.cpp`), so there was
+   no engine-free table to read. That table exists now (`src/ui/settings_table*.hpp`, 66 of
+   the game's rows) and V1's menu reads it, so the list is the game's and not V1's second
+   copy; V1 adds only the three rows that are the driver's own. Every value is applied: the
+   screen records what moved and `vk_menu_apply.*` matches the key to the knob, with Render
+   Distance going through a real re-stream. A row with no knob behind it says so instead of
+   pretending. The screen is paged because 69 rows do not fit one panel. Measured in
+   `docs/v1-shots/menu.png` (the panel with the general rows, the selected row framed, and
+   "Render Distance 13" on a run started with `--chunks 13`) and `menu-pages.png` (the paged
+   list over the shared table).
 
-   Still to build: applying the menu's values to the renderer, and the crafting table's
+   Still to build: the crafting table's
    3x3 screen. Measured in
    `docs/v1-shots/inventory-crafting.png`: the panel, the pack with a stack in it, the
    hotbar row, the 2x2 grid with four planks and the crafting table in the output box.

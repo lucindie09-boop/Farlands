@@ -14,6 +14,7 @@
 
 #include "tools/vk/vk_lod_pipeline.hpp"
 #include "tools/vk/vk_pipeline.hpp"
+#include "tools/vk/vk_water.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -118,6 +119,10 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
         // fog band (88 bytes), because V1 has no uniform buffer to put those in and
         // Vulkan guarantees only 128 bytes of push constant.
         const bool far_field = lod_pipeline_ != nullptr && surface.material == lod_material_;
+        // The water's material takes the chunk pipeline's layout with its own pipeline:
+        // same sets, same push block, different blend and depth-draw state.
+        const bool water = !far_field && water_pipeline_ != nullptr
+                        && surface.material == water_material_;
         // Culled here rather than drawn and discarded: the point is fewer draws, and a
         // skipped surface records no bind, no push and no draw. The far field's tiles
         // cover the whole horizon and are four calls; they are never tested.
@@ -133,7 +138,9 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
                 continue;
             }
         }
-        const VkPipelineLayout layout = far_field ? lod_pipeline_->layout() : pipeline_->layout();
+        const VkPipelineLayout layout =
+            far_field ? lod_pipeline_->layout()
+                      : (water ? water_pipeline_->layout() : pipeline_->layout());
         // The bind and the set, together, only when the pipeline changes: the set is the
         // same object for both layouts (set 0 is the texture array) and a bind against a
         // layout already bound would be the same call again, 5,000 times a frame.
@@ -170,7 +177,11 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
                                static_cast<uint32_t>(sizeof(push)), &push);
         } else {
             if (rebind) {
-                pipeline_->bind(cmd);
+                if (water) {
+                    water_pipeline_->bind(cmd);
+                } else {
+                    pipeline_->bind(cmd);
+                }
             }
             // The matrix, then the drawable's own translation: the fragment stage needs
             // a world position to measure the fog from, and a chunk mesh is built in its

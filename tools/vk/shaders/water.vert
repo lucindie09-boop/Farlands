@@ -1,0 +1,32 @@
+#version 450
+
+// The water surface, in the world. Same four streams and same push constant as the
+// terrain (see chunk.vert): a liquid face is an ordinary chunk vertex, and the only
+// thing the fragment stage needs beyond it is the world position for the fog.
+//
+// The ripple the game's water shader has is in the FRAGMENT stage here, not on the
+// vertices: that shader's `world_bend_sway` only moves a vertex when World Bend is on,
+// and that effect is off in the game's defaults (see voxel_shader_water.gdshader).
+
+layout(location = 0) in vec3 in_position;
+layout(location = 1) in vec4 in_light;
+layout(location = 2) in vec4 in_material;
+layout(location = 3) in vec2 in_uv;
+
+layout(push_constant) uniform Push {
+    mat4 model_view_projection;
+    vec4 chunk_origin;
+} pc;
+
+layout(location = 0) out vec4 v_light;
+layout(location = 1) out vec4 v_material;
+layout(location = 2) out vec2 v_uv;
+layout(location = 3) out vec3 v_world;
+
+void main() {
+    v_light = in_light;
+    v_material = in_material;
+    v_uv = in_uv;
+    v_world = in_position + pc.chunk_origin.xyz;
+    gl_Position = pc.model_view_projection * vec4(in_position, 1.0);
+}

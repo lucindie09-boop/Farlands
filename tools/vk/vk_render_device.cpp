@@ -38,6 +38,16 @@ void VulkanRenderDevice::set_lod_pipeline(const LodPipeline* lod_pipeline) {
                                             : render::kInvalidMaterial;
 }
 
+void VulkanRenderDevice::set_water_pipeline(const WaterPipeline* water_pipeline) {
+    water_pipeline_ = water_pipeline;
+    // Its own key, a distinct function-local static, so the id cannot collide with the
+    // far field's -- the two would otherwise share one registered material and the draw
+    // could not tell them apart.
+    static const int kWaterMaterialKey = 0;
+    water_material_ = water_pipeline != nullptr ? register_material(&kWaterMaterialKey)
+                                                : render::kInvalidMaterial;
+}
+
 VkDescriptorSetLayout VulkanRenderDevice::texture_layout() const {
     return textures_ != nullptr ? textures_->descriptor_set_layout() : VK_NULL_HANDLE;
 }

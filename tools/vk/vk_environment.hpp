@@ -41,7 +41,7 @@ struct FrameEnvironment {
     float grade[4] = {1.0f, 1.0f, 0.35f, 0.012f};  // sat, contrast, aerial, height fog
     float camera[4] = {0.0f, 0.0f, 0.0f, 64.0f};  // xyz eye, w sea level
     float daylight[4] = {1.0f, 0.6f, 3.0f, 1.0f};  // blend, sun elev, fog mode, exposure
-    float effects[4] = {25.0f, 1.0f, 0.0f, 0.0f};  // block noise 0..100, its switch
+    float effects[4] = {25.0f, 1.0f, 0.0f, 0.0f};  // block noise 0..100, its switch, seconds
 };
 
 // The hour and the fog settings, and the frame values they produce. The defaults
@@ -72,6 +72,9 @@ private:
     float height_fog_density_ = 0.012f;
     float sea_level_ = 64.0f;
     float block_noise_ = 25.0f;
+    // Seconds since the run opened. The water's flow drifts by it (the game's
+    // `TIME`), so it is the frame clock and not the hour.
+    float elapsed_ = 0.0f;
     FrameEnvironment frame_{};
 };
 

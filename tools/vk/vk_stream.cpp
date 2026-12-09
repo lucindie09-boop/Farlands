@@ -22,6 +22,7 @@
 #include "core/thread_pool.hpp"
 #include "lighting/light_propagator.hpp"
 #include "lod/lod_grid.hpp"
+#include "mesh/mesh_fluid.hpp"
 #include "mesh/mesh_manager.hpp"
 #include "tools/vk/vk_lod_pipeline.hpp"
 #include "tools/vk/vk_lod_presenter.hpp"
@@ -206,11 +207,16 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, b
     // separate knobs in the game and leaving the editor one at its default would
     // make one of the two code paths disagree with the other.
     s.updater.set_editor_render_distance(render_distance);
-    const render::MaterialId id = s.material;
-    s.updater.set_surface_materials_source([id]() {
+    // Two materials, because the game has two: a liquid face wears the water pipeline
+    // (blended, with the flow and the glint) and every other face the chunk one. The
+    // water id comes from the device, which registered it when the scene installed the
+    // pipeline -- before this call, so a mesh built here already has it.
+    const render::MaterialId solid_id = s.material;
+    const render::MaterialId water_id = device.water_material();
+    s.updater.set_surface_materials_source([solid_id, water_id]() {
         MeshSurfaceMaterials materials;
-        materials.solid = id;
-        materials.water = id;
+        materials.solid = solid_id;
+        materials.water = water_id != render::kInvalidMaterial ? water_id : solid_id;
         return materials;
     });
 
@@ -344,6 +350,55 @@ StreamTotals StreamedWorld::totals() {
     out.settled = s.settled;
     out.elapsed_ms = s.elapsed_ms;
     return out;
+}
+
+void StreamedWorld::print_water() {
+    if (!impl_) return;
+    Impl& s = *impl_;
+    // The ring, walked on a 4-block grid: a lake is many blocks wide, and a per-block
+    // walk of the whole ring would be a million hash lookups to say the same thing.
+    const int32_t reach = s.updater.get_render_distance() * VoxelEngine::CHUNK_WIDTH;
+    constexpr int32_t kStep = 4;
+    int32_t best_x = 0;
+    int32_t best_y = -1;
+    int32_t best_z = 0;
+    // Counted for the diagnostic line: how much of the ring was walked, and how many
+    // columns hold a liquid anywhere (not only at their surface).
+    int32_t columns = 0;
+    int32_t liquid_any = 0;
+    for (int32_t z = -reach; z <= reach; z += kStep) {
+        for (int32_t x = -reach; x <= reach; x += kStep) {
+            ++columns;
+            // The column's surface: the highest cell that is not air. If that cell is
+            // water, the column is a lake or a sea and the cell is its surface.
+            for (int32_t y = VoxelEngine::WORLD_HEIGHT_Y - 1; y > 0; --y) {
+                const auto id =
+                    static_cast<VoxelEngine::BlockID>(s.world.get_chunk_map().get_block_world(x, y, z));
+                if (id == VoxelEngine::BlockIDs::AIR) continue;
+                const auto& type = VoxelEngine::BlockRegistry::get_instance().get_block(id);
+                if (VoxelEngine::mesh_fluid::family_of(id, type) != VoxelEngine::FluidKind::None) {
+                    ++liquid_any;
+                }
+                if (VoxelEngine::mesh_fluid::family_of(id, type) == VoxelEngine::FluidKind::Water &&
+                    y > best_y) {
+                    best_x = x;
+                    best_y = y;
+                    best_z = z;
+                }
+                break;
+            }
+        }
+    }
+    if (best_y < 0) {
+        std::printf("[v1] water: none at the surface of the %d-block ring (%d columns, %d with "
+                    "a liquid on top)\n",
+                    reach, columns, liquid_any);
+    } else {
+        std::printf("[v1] water: surface at %d,%d,%d (highest in the %d-block ring); "
+                    "aim with --cam yaw,pitch,%d,%d,%d\n",
+                    best_x, best_y, best_z, reach, best_x, best_z, best_y + 6);
+    }
+    std::fflush(stdout);
 }
 
 void StreamedWorld::print_summary() {

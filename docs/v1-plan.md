@@ -83,10 +83,17 @@ previous one:
    haze, sun scatter, aerial perspective, desaturation and grade) and the sky is a new full-screen
    pass (`tools/vk/vk_sky.*`, `shaders/sky.*`) with the game's horizon-to-zenith grade, the sun's
    glow and its disc, and stars. A sun-straight-up shot reads (69,149,227) against the hand-worked
-   ACES value (74,148,229), and the horizon fades into the sky's own colour. Still to port from
-   `assets/shaders/`: block noise (`block_noise.gdshaderinc`), emissive (V1's array has no emissive
-   layers yet), the water surface (the mesher emits it under a material V1 does not register), and
-   the clouds (a `CloudLayer` mask V1 does not build).
+   ACES value (74,148,229), and the horizon fades into the sky's own colour. Block noise is ported
+   whole from `block_noise.gdshaderinc` (`--noise`, 0..100 on the makers' scale); `--noise 25`
+   against `--noise 0` differs on 40.9% of the frame's pixels. The water surface is ported from
+   `voxel_shader_water.gdshader` as a second material (`tools/vk/vk_water.*`, `shaders/water.*`):
+   the texture flow, the liquid's grain, the sky light with no AO, the shimmer, the sun's glint,
+   the shared fog include (`shaders/fog.glslinc`, now one copy for both materials) and the game's
+   alpha with its shoreline fade, blended and with depth write on. The world this build generates
+   has no surface water within 30,000 blocks of spawn (37,249 columns of a 768-block ring, none
+   liquid), so `--pond` pours a still lake through the editor's own write path to shoot.
+   Still to port from `assets/shaders/`: emissive (V1's array has no emissive layers yet) and the
+   clouds (a `CloudLayer` mask V1 does not build).
 4. **HUD and inventory**, which is the largest genuinely new surface, and the point at which V1
    stops being a measurement tool.
 5. Fluids and pathfinding come along for free only if step 1 held: both are already engine-free

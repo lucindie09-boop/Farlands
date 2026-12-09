@@ -543,7 +543,8 @@ else:
     vk_shader_env = env.Clone()
     vk_shaders = []
     for shader in ["chunk.vert", "chunk.frag", "lod.vert", "lod.frag",
-                   "overlay.vert", "overlay.frag", "sky.vert", "sky.frag"]:
+                   "overlay.vert", "overlay.frag", "sky.vert", "sky.frag",
+                   "water.vert", "water.frag"]:
         vk_shaders.append(vk_shader_env.Command(
             "bin/vk/" + shader + ".spv", "tools/vk/shaders/" + shader,
             '"{}" -O --target-env=vulkan1.1 -I tools/vk/shaders -o $TARGET $SOURCE'.format(vk_glslc)))

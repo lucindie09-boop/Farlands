@@ -1,28 +1,30 @@
 # V1: what it is for, what is done, what is next
 
-V1 (`tools/vk/`) is a second renderer for Farlands: a standalone Vulkan window that drives the
+V1 (`tools/vk/`) is the client Farlands is moving to: a standalone Vulkan window that drives the
 game's own `ChunkWorld`, `WorldUpdater`, `MeshManager` and `lod` code with no Godot in the
-process. It exists to measure the parts of the engine that the extension cannot measure on its
-own -- frame time per draw, what the frustum test actually skips, whether the picture is the
-same with and without it -- and to keep that measurement honest by making it diffable.
+process. It is also, still, the only place some numbers can be taken -- frame time per draw,
+what the frustum test actually skips, whether the picture is the same with and without it -- and
+a measurement counts only if a shot can be diffed against another.
 
-## The decision: a renderer experiment, with a stopping point
+## The direction: the project is leaving Godot
 
-V1 stays a renderer experiment. It does not head toward a playable game unless and until the
-project decides to leave Godot, and that decision is not mine to make. The reasons:
+The project is leaving Godot. V1 is not an experiment with a stopping point any more; it is the
+client that takes over as the extension is retired, and the list under [The roadmap](#the-roadmap)
+is the order that happening is worked through.
 
-- **The renderer is where V1 pays for itself.** Every number this tree argues from -- 86.4% of
-  chunk draws culled, 0 pixels of difference between culled and unculled frames across twenty
-  viewpoints, the far field's 616 tiles in 4 draw calls -- comes from a renderer whose inputs
-  are a camera struct and a matrix. In Godot the same measurement is a plugin, a scene and a
-  headless run, and the frame time includes a node tree V1 does not have.
-- **A playable V1 re-implements what already works.** Input, HUD, inventory and the GUI are not
-  what is being converted; they are Godot's strong half. Building them again in V1 would not
-  tell anyone whether the simulation is engine-free.
-- **The claim worth proving is smaller than a game.** "The simulation runs without Godot" is
-  settled by a headless binary that steps `src/world` for 10,000 ticks and compares block hashes
-  against the extension -- a fraction of the work of a playable client, and reusable by any
-  future renderer.
+What that changes from the old framing, in three lines:
+
+- **A screen V1 needs is now in scope**, even though the same screen exists in Godot today: the
+game has to run, and it has to run here. The cost stays bounded by the rule below, not by
+aversion to the work.
+- **One rule still holds**: a decision the game already makes stays in an engine-free directory
+  and V1 calls it -- `ui/inventory_layout.hpp`, `ui/craft_cells.hpp`, `core/crafting.cpp`'s
+  `match_grid`, `ui/chat_line.hpp` are the pattern. What V1 writes itself is the drawing and the
+  input, which is the layer being replaced.
+- **The measurements keep their value.** Every number this tree argues from -- 86.4% of chunk
+  draws culled, 0 pixels of difference across twenty viewpoints, the far field's 616 tiles in 4
+  draw calls -- came from a renderer whose inputs are a camera struct and a matrix. That is
+  still the cheapest way to take them, so the shots and the parity harnesses stay in use.
 
 ## Done
 
@@ -36,25 +38,62 @@ project decides to leave Godot, and that decision is not mine to make. The reaso
 | 4c | Lock and mesh instrumentation | `[lock-holds]` per kind, `[slow-rebuild]` with `frame=`/`at=`/`end=` |
 | 5 | Headless simulation parity: `bin/parity_sim` (no renderer, no engine in the link) against `ChunkManager::sim_parity` inside the extension | 100 ticks: 48 chunks / 1,572,864 cells, the pond settles by tick 40 at 30 cells (depths 6,4,8,8,4), and `tools/check_parity.py` reports **7 lines identical**. The two processes number their blocks differently (the extension's controller has loaded `data/block_definitions.json`), so the compared hash is over block *names*; `[parity-registry]` prints the id numbering that is expected to differ |
 
-## Left, as a renderer
+## The roadmap
+
+In order, because each step tests the one before it. The state in each line is what is true
+today, so a reader can see which step is being worked on.
+
+1. **Settle the direction in the documents.** This page said V1 was a renderer experiment with a
+   stopping point; the project is leaving Godot, and leaving that sentence in place made agents
+   argue for the old direction. Done here.
+2. **Prove V1's world is the game's world.** V1 loads `data/block_definitions.json` now, but the
+   water commit found no surface water within 30,000 blocks of spawn (37,249 columns of a
+   768-block ring) and `--pond` pours a lake by hand to shoot. If the game generates lakes on the
+   same seed, V1 is not reading the same worldgen settings and parity covers the default terrain
+   only. Not started: compare a lake-bearing seed's column against the extension's.
+3. **Saving and loading.** The largest piece of "a real game" left, and it is testable headlessly.
+   `src/world/chunk_world_persistence.cpp` exists; the first question is whether it is
+   engine-free. Then V1 reads and writes the same format -- save v3, header `[width][height]
+   [depth][version=3][crc32]`, RLE body, CRC32 checked, atomic `.tmp` -> `.bak` -> target -- so a
+   Godot save opens in V1 and the other way round.
+4. **Make V1's settings real.** The pause menu lists four rows and applies none of them. Wire
+   Frustum Culling, Noisy Blocks and Far Field (each is a flag the renderer already takes), and
+   Render Distance through a re-stream. Then pull the rest of the settings page out of
+   `src/godot_bindings/settings_menu_pages*.cpp` into a plain table the schema can hold, because
+   that page is Godot buttons today and the list is the reason: the game's rows must not become
+   V1's second copy.
+5. **Entities.** Mobs and item drops are the next big thing. `src/pathfinding` is engine-free and
+   `item_body_solver` is core-typed; what is missing is body drawing, animation and mob behaviour,
+   which live in the adapter layer today.
+6. **Combat and survival screens.** Damage and death (`src/engine/player_damage` holds the
+   `PlayerSim` damage code), the health and air bars, the death screen, and the crafting table's
+   3x3 grid -- the last screen of the HUD pass that is not built.
+7. **Audio.** Only three audio files ship, so this is small, but it needs a library and a
+   decision from the platform layer (step 8), not a fifth ad-hoc backend.
+8. **The platform layer.** The font comes from Windows GDI and the textures from WIC, so a
+   non-Windows build has no text, which conflicts with the phone goal in
+   [Personal Project Goals](Personal%20Project%20Goals.md). SDL3, or a cross-platform font and
+   image decoder, chosen before step 6 is redone -- and before step 7 picks a sound backend.
+9. **Parity beyond terrain.** Extend the headless harnesses to streaming, the player and items,
+   once V1 drives them: `bin/parity_sim` today compares terrain, blocks and fluid only.
+10. **Retake the A/B.** On a quiet machine, `tools/check_timings.py --compare` with V1 in
+    full-picture mode and Godot with the same features on, then replace the table in
+    [godot-baseline](godot-baseline.md). Its noise gate has not passed here yet.
+
+What the renderer itself still owes, inside those steps:
 
 1. **The far-field edge and the water, on screen.** The far field is never frustum-tested by
    design, so the sweep above says nothing about it, and nobody has looked at its seam. Water is
    the same: no test distinguishes its surface from the sky by colour. Both need a capture taken
    from a viewpoint that puts them in the middle of the frame -- not a new code path.
-2. **The tail: `[slow-rebuild]` 23 ms waits.** This is "step 5" and it is unpaid. A clean rebuild
+2. **The tail: `[slow-rebuild]` 23 ms waits.** Unpaid, and no roadmap step above covers it. A clean rebuild
    waits 23 ms behind a worker's 27-key shared band, with the writer holding nothing long
    (`[lock-holds]`: 0.78 ms max). Cut the band before editing the lock: add a mesher-versus-tail
    split timer, because releasing the band before the pack/hash tail has no number behind it yet.
-3. **A trustworthy A/B against Godot.** `tools/check_timings.py --compare` runs a noise gate
-   first and has never passed it here (settle worst 113-208 ms against its own 8 ms ceiling). The
-   tail figures in [godot-baseline](godot-baseline.md) stay provisional until it does.
-4. **FPS and input polish.** Not started, not promised.
+3. **A trustworthy A/B against Godot.** That is step 10 of the roadmap; the mechanism is
+   `tools/check_timings.py --compare` and its 8 ms settle ceiling.
 
-## What a playable V1 would need
-
-Only worth starting if the project decides to leave Godot. In order, because each step tests the
-previous one:
+## What has been built toward it, in order
 
 1. **Headless parity first.** Done for terrain, blocks and fluid (row 5 above). Still open: the
    streaming, the player, mobs and items, which the extension drives from its own frame loop and

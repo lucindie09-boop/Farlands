@@ -2,6 +2,7 @@
 
 #include "tools/vk/vk_options.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -54,6 +55,17 @@ Options parse_options(int argc, char** argv) {
             const char* comma = std::strchr(text, ',');
             options.drop2_count =
                 comma != nullptr ? static_cast<int32_t>(std::strtol(comma + 1, nullptr, 10)) : 1;
+        } else if (std::strcmp(arg, "--mob") == 0 && i + 1 < argc) {
+            options.mob = argv[++i];
+        } else if (std::strcmp(arg, "--mob-walk") == 0 && i + 1 < argc) {
+            const char* text = argv[++i];
+            const char* comma = std::strchr(text, ',');
+            const float dx = static_cast<float>(std::strtod(text, nullptr));
+            const float dz = comma != nullptr ? static_cast<float>(std::strtod(comma + 1, nullptr)) : 0.0f;
+            const float length = std::sqrt(dx * dx + dz * dz);
+            if (length > 0.0f) {
+                options.mob_walk = farlands::Vec3{dx / length, 0.0f, dz / length};
+            }
         } else if (std::strcmp(arg, "--age") == 0 && i + 1 < argc) {
             options.drop_age = std::strtod(argv[++i], nullptr);
         } else if (std::strcmp(arg, "--block") == 0 && i + 1 < argc) {

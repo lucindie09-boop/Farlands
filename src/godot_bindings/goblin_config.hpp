@@ -3,6 +3,9 @@
 
 #include <limits>
 #include <string>
+#include <string_view>
+
+#include "core/mob_pace.hpp"
 
 // The goblin body's numbers, in one place.
 //
@@ -51,24 +54,22 @@ inline constexpr int kStrollExpansions = 4000;
 inline constexpr double kStrollMaxMs = 8.0;
 
 // --- Pace -----------------------------------------------------------------------------------
+// The rule is `core/mob_pace.*` -- blocks a second from vanilla's movement value, and the four
+// states' share of it -- because a second body (V1's own) needs the same answer. These names stay
+// because this file's readers ask for them by name.
 inline constexpr double kMovementSpeed = 0.30;
-inline constexpr double kBlocksPerSecond = 9.52;
-inline constexpr double kPlayerWalkSpeed = 4.317;
-inline constexpr double kSpeedIdle = 0.6;
-inline constexpr double kSpeedChasing = 1.0;
-inline constexpr double kSpeedLoot = 1.1;
-inline constexpr double kSpeedFleeing = 1.3;
+inline constexpr double kBlocksPerSecond = VoxelEngine::mob_pace::kBlocksPerSecond;
+inline constexpr double kPlayerWalkSpeed = VoxelEngine::mob_pace::kPlayerWalkSpeed;
+inline constexpr double kSpeedIdle = VoxelEngine::mob_pace::kSpeedIdle;
+inline constexpr double kSpeedChasing = VoxelEngine::mob_pace::kSpeedChasing;
+inline constexpr double kSpeedLoot = VoxelEngine::mob_pace::kSpeedLoot;
+inline constexpr double kSpeedFleeing = VoxelEngine::mob_pace::kSpeedFleeing;
 
 // `SPEED_STATES` was a const Dictionary; a Dictionary at static scope is not allowed (AGENTS.md),
-// and this is only four entries, so it is a function.
+// and this is only four entries, so the rule is a function in core and this is its old name.
 inline double speed_state_multiplier(const char* state) {
-    if (state == nullptr) return 1.0;
-    const std::string name(state);
-    if (name == "idle") return kSpeedIdle;
-    if (name == "chasing") return kSpeedChasing;
-    if (name == "loot") return kSpeedLoot;
-    if (name == "fleeing") return kSpeedFleeing;
-    return 1.0;
+    return VoxelEngine::mob_pace::speed_state_multiplier(
+        state != nullptr ? std::string_view(state) : std::string_view());
 }
 
 // --- Loot -----------------------------------------------------------------------------------

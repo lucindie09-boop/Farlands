@@ -99,6 +99,8 @@ shared_sources = [
     # And what happens to a pile after it lands -- merge, collect flight, fade -- for the
     # same reason: both renderers ask it.
     "src/core/item_drop_life.cpp",
+    # And how fast a body walks, which a mob needs in either renderer.
+    "src/core/mob_pace.cpp",
     "src/core/block_types_shapes.cpp",
     "src/core/block_types_load.cpp",
     "src/core/block_types_families.cpp",

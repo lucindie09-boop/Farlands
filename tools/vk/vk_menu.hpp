@@ -4,13 +4,15 @@
 // The pause menu: V1's settings screen.
 //
 // The rows are `farlands::ui::Row`s from `src/ui/settings_schema.hpp` -- the game's own
-// type, with its kinds, ranges, steps, defaults and `clamp_to_row` -- so a value here is
-// clamped and snapped by the same arithmetic the settings page uses. The *list* of rows
-// is V1's, and that is a deliberate departure: the game builds its own list out of Godot
-// buttons and sliders with callbacks (`src/godot_bindings/settings_menu_pages*.cpp`), so
-// there is no engine-free table to read. What is listed here is the subset of the game's
-// rows that V1's driver actually has a knob for; a row nothing honours would be a setting
-// the player can change and nothing can see.
+// type, with its kinds, ranges, steps, defaults and `clamp_to_row` -- and the list comes
+// from `src/ui/settings_table.hpp`, which is the game's settings page pulled out of
+// `src/godot_bindings` into plain data (one header a page group: General and Sky, Render,
+// Controls and Gui). V1 keeps one small page of its own for the two rows that are the
+// driver's and not the game's (`frustum_culling`, `far_field`) plus the block grain.
+//
+// The page is a page, not one long list: the game's rows are 69 of them, and a panel that
+// drew them all would draw past its own frame. Up/Down moves inside a page, `[` and `]`
+// change page, and the list scrolls so the selection is always in the window.
 //
 // The screen draws itself only: it owns no state the world reads. The parent asks
 // `value(row)` after `adjust` and applies it to the thing the knob drives.
@@ -33,6 +35,14 @@ public:
     void open();
     void close();
     [[nodiscard]] bool is_open() const { return open_; }
+
+    // `[` and `]`: the next or previous page, clamped at the ends. The selection goes to
+    // the first row of the page it lands on, because a row index means nothing across
+    // pages -- and the value the last page's row had is kept, since `values_` is flat.
+    void next_page(int32_t direction);
+    [[nodiscard]] int32_t page_count() const;
+    [[nodiscard]] const char* page_title() const;
+    [[nodiscard]] int32_t page_index() const { return page_; }
 
     // Up/Down: one row, clamped at both ends. The selection never leaves the list.
     void move_selection(int32_t direction);
@@ -75,14 +85,19 @@ public:
     [[nodiscard]] const char* selected_label() const;
 
 private:
-    // The row at an index in the flattened order the list draws in (section by section).
+    // The row at an index in the page's flattened order (sections one after another).
     [[nodiscard]] const farlands::ui::Row* row_at(int32_t index) const;
+    // The same index into `values_`, which holds every page's rows in page order.
+    [[nodiscard]] int32_t value_index(int32_t index) const;
     // The line the row's control prints: "On"/"Off", "25", "3 / 6".
     [[nodiscard]] std::string display(int32_t index) const;
 
     bool open_ = false;
     int32_t selected_ = 0;
-    // One value a row, in the same flattened order as the sections' rows.
+    // Which page is drawn, and the row inside it.
+    int32_t page_ = 0;
+    // One value a row, across every page in page order: a value does not move when the
+    // page does, and `[kPages]`' order is fixed.
     std::vector<farlands::ui::Value> values_;
     // The rows that moved since the parent last asked.
     std::vector<Change> pending_;

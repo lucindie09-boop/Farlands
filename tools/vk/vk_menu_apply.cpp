@@ -37,7 +37,8 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
         std::fflush(stdout);
         return true;
     }
-    if (key == "render_distance") {
+    // `render`/`distance` in settings.cfg: the game's General page row, not V1's own.
+    if (key == "distance") {
         if (knobs.streamed == nullptr) return false;
         const int32_t chunks = static_cast<int32_t>(change.value);
         if (!knobs.streamed->set_render_distance(chunks)) return false;

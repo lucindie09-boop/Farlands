@@ -119,7 +119,7 @@ private:
     ChatBox chat_;
     Menu menu_;
     // The menu's four arrows, tracked by press edge like the chat's keys.
-    bool menu_key_down_[4] = {};
+    bool menu_key_down_[6] = {};
     // The keys the chat box reads, and whether each was held last frame.
     bool chat_key_down_[6] = {};
     bool chat_open_down_ = false;

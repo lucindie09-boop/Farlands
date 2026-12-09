@@ -131,9 +131,7 @@ int run(Window* window, int argc, char** argv) {
         return 4;
     }
 
-    // The passes over the world: the water material, the clouds and the HUD, created
-    // together (vk_scene_passes.hpp). The water is the game's second world material
-    // and is installed on the device before any mesh exists; the HUD is drawn last.
+    // The passes over the world: the water, the clouds and the HUD (vk_scene_passes.hpp).
     detail::ScenePasses passes;
     std::string passes_why;
     if (!passes.create(context, textures.descriptor_set_layout(),
@@ -212,8 +210,7 @@ int run(Window* window, int argc, char** argv) {
         // Declared before the start call because the far field's presenter raises the
         // camera's far plane from it; its position is set once the world shape is known.
         detail::Camera camera;
-        // The hour and the fog, from the world's own radius: the fog ends inside the
-        // ring (render::fog_end), so its edge is what the fog hides.
+        // The hour and the fog, from the world's own radius (the fog ends inside the ring).
         detail::Environment env(static_cast<float>(stream_rd) *
                                     static_cast<float>(VoxelEngine::CHUNK_WIDTH),
                                 run_launcher.settings.noisy_blocks);
@@ -289,9 +286,7 @@ int run(Window* window, int argc, char** argv) {
         detail::AimResult aim;
         detail::EditInput edit_input;
 
-        // A fixed distance per second, not per frame: a per-frame step covers more
-        // ground on a faster build, so the two engines' hitch counts would describe
-        // different loads. 32 blocks/s is what probes/probe_fly.gd flies at too.
+        // A fixed distance per second: 32 blocks/s, the same probes/probe_fly.gd flies at.
         const float flew_start_x = camera.x;
         uint32_t flew_frames = 0;
 
@@ -316,10 +311,10 @@ int run(Window* window, int argc, char** argv) {
         frame_passes.inventory = &inventory;
         frame_passes.aim = &aim;
         frame_passes.camera = &camera;
+        frame_passes.edit = &edit_input;
         FrameStats second;
         FrameStats total;
-        // The first frame's delta is the BUILD time, not a frame: skipping two frames keeps a
-        // 5.8 s upload out of the average and out of the worst case.
+        // The first frames are the upload, not frames: skip two before measuring.
         int32_t warmup_frames = 2;
         detail::start_audio(options.audio, options.audio_probe, options.audio_play);
         passes.hud().attach_window(window);

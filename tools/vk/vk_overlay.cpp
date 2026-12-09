@@ -8,9 +8,11 @@
 
 #include "tools/vk/vk_overlay.hpp"
 
+#include "core/mining_progress.hpp"
 #include "render/block_outline_mesh.hpp"
 #include "render/crosshair_shape.hpp"
 #include "tools/vk/vk_context.hpp"
+#include "tools/vk/vk_overlay_internal.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -31,6 +33,9 @@ constexpr uint32_t kFloatsPerVertex = 6;
 // window size would show.
 constexpr float kOutlineThickness = 2.0f;
 constexpr float kOutlineColour[3] = {0.05f, 0.05f, 0.05f};
+// The crack is the same near-black as the outline, one shade lighter so a crack on a
+// black block still reads as a mark rather than as a hole.
+constexpr float kCrackColour[3] = {0.10f, 0.10f, 0.10f};
 
 // The reticle, in the game's own units: 2 px arms, 5 px long, 2 px clear of the centre,
 // with the top arm, and no dot. `shape_of` is the authority on what those numbers mean.
@@ -253,6 +258,13 @@ bool Overlay::create(Context& context, const char* shader_dir) {
         std::fprintf(stderr, "overlay: the block outline came out empty\n");
         return false;
     }
+
+    // The break's ten stages, from the game's own crack pictures. A picture that is not
+    // on disk leaves its stage empty and says so; the outline above still works.
+    const int32_t crack_stages = overlay_crack::load(crack_positions_, crack_indices_);
+    std::printf("[v1] overlay: %d of %d crack stages from assets/textures/animated\n",
+                crack_stages, VoxelEngine::kBreakStages);
+    std::fflush(stdout);
     return true;
 }
 
@@ -322,6 +334,25 @@ void Overlay::add_block_outline(float x, float y, float z) {
     }
 }
 
+void Overlay::add_break_crack(float x, float y, float z, int32_t stage) {
+    if (stage < 0 || stage >= static_cast<int32_t>(crack_positions_.size())) {
+        return;
+    }
+    const std::vector<float>& positions = crack_positions_[static_cast<size_t>(stage)];
+    const std::vector<uint32_t>& indices = crack_indices_[static_cast<size_t>(stage)];
+    if (positions.empty()) {
+        return;
+    }
+    const uint32_t base = static_cast<uint32_t>(verts_.size() / kFloatsPerVertex);
+    for (size_t i = 0; i + 2 < positions.size(); i += 3) {
+        push_colour(verts_, positions[i] + x, positions[i + 1] + y, positions[i + 2] + z,
+                    kCrackColour);
+    }
+    for (const uint32_t index : indices) {
+        indices_.push_back(base + index);
+    }
+}
+
 void Overlay::add_triangle(const farlands::Vec3& a, const farlands::Vec3& b,
                            const farlands::Vec3& c, const float colour[3]) {
     const uint32_t base = static_cast<uint32_t>(verts_.size() / kFloatsPerVertex);
@@ -354,9 +385,15 @@ void Overlay::add_crosshair(VkExtent2D extent) {
 }
 
 void Overlay::draw_frame(VkCommandBuffer cmd, const float view_projection[16], VkExtent2D extent,
-                         bool has_block, float block_x, float block_y, float block_z) {
+                         bool has_block, float block_x, float block_y, float block_z,
+                         bool breaking, int32_t break_stage) {
     if (has_block) {
         add_block_outline(block_x, block_y, block_z);
+        // The crack goes inside the outline's box, on the same cell: one stage at a time,
+        // which is one call here and one picture on screen.
+        if (breaking) {
+            add_break_crack(block_x, block_y, block_z, break_stage);
+        }
     }
     add_crosshair(extent);
     record(cmd, view_projection);

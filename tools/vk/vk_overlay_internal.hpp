@@ -1,0 +1,39 @@
+#ifndef FARLANDS_VK_OVERLAY_INTERNAL_HPP
+#define FARLANDS_VK_OVERLAY_INTERNAL_HPP
+
+// -----------------------------------------------------------------------------
+// The break crack's geometry, built from the game's own pictures.
+//
+// `vk_overlay.cpp` is the pipeline and the draw; this is the data behind one of its
+// two marks. The game's crack is ten 16x16 pictures
+// (`assets/textures/animated/l0_sprite_01..10.png`, loaded by
+// `src/godot_bindings/block_break_overlay.cpp`), one per stage, drawn over the block
+// being mined. V1 draws them the same way the outline is drawn -- as flat geometry
+// pushed into the overlay's own vertex buffer -- which is why the stage's opaque texels
+// become small quads instead of a textured face.
+//
+// Reading the picture and emitting its own pixels keeps V1's crack the game's crack: a
+// second crack pattern drawn to look similar would drift the moment either side's art
+// changed.
+//
+// Split out of `vk_overlay.cpp`, which is at its line cap; the functions are the ones
+// that file would have carried.
+// -----------------------------------------------------------------------------
+
+#include <cstdint>
+#include <vector>
+
+namespace vk1 {
+namespace overlay_crack {
+
+// Reads the ten pictures and fills one position list (xyz triplets) and one index list
+// per stage, in `VoxelEngine::kBreakStages` order. A picture that cannot be read leaves
+// its stage empty and is named on stderr, so a missing texture is a log line rather than
+// an invisible crack. Returns how many stages loaded.
+int32_t load(std::vector<std::vector<float>>& positions,
+             std::vector<std::vector<uint32_t>>& indices);
+
+} // namespace overlay_crack
+} // namespace vk1
+
+#endif // FARLANDS_VK_OVERLAY_INTERNAL_HPP

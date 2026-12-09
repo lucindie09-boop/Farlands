@@ -35,8 +35,12 @@ void draw_frame_passes(const FramePasses& p, bool cull) {
     // the reticle is not occluded by anything. A mob's own parts, in world space, come before
     // the marks that sit over the world.
     p.mobs->draw_parts(*p.overlay, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
+    // The crack's stage comes from the same `MiningState` the break advances, so the picture
+    // on the block and the progress that breaks it cannot disagree.
+    const bool breaking = p.edit != nullptr && p.edit->has_target && p.edit->mining.active;
     p.overlay->draw_frame(p.cmd, p.view_projection, p.extent, p.aim->hit, p.aim->position.x,
-                          p.aim->position.y, p.aim->position.z);
+                          p.aim->position.y, p.aim->position.z, breaking,
+                          p.edit != nullptr ? p.edit->mining.stage : 0);
     // Then the HUD, last and over everything: the bars, the bar's icons, a pile's marker and
     // the screens themselves.
     p.hud->frame(p.extent, *p.inventory);

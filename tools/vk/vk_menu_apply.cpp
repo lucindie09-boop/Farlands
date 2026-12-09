@@ -1,0 +1,84 @@
+// The settings screen's rows, applied to the objects that honour them. See
+// vk_menu_apply.hpp for the table.
+
+#include "tools/vk/vk_menu_apply.hpp"
+
+#include "tools/vk/vk_environment.hpp"
+#include "tools/vk/vk_render_device.hpp"
+#include "tools/vk/vk_stream.hpp"
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+namespace vk1 {
+namespace detail {
+
+bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
+    const std::string& key = change.key;
+    const bool on = change.value != 0.0;
+
+    if (key == "frustum_culling") {
+        if (knobs.device == nullptr) return false;
+        // The device's own switch, the one `--nocull` sets: a culled frame records no draw
+        // for a surface wholly outside the frustum, so the count in the `ran` line moves.
+        knobs.device->set_culling_enabled(on);
+        std::printf("[v1] settings: frustum culling %s\n", on ? "on" : "off");
+        std::fflush(stdout);
+        return true;
+    }
+    if (key == "noisy_blocks") {
+        if (knobs.environment == nullptr) return false;
+        // 0..100 on the block makers' scale; zero is the switch off, which the environment
+        // derives itself (`effects[1]`). Not a toggle in the schema: it is a slider, because
+        // the game's page has the amount and not just an on/off.
+        knobs.environment->set_block_noise(static_cast<float>(change.value));
+        std::printf("[v1] settings: noisy blocks %.0f\n", change.value);
+        std::fflush(stdout);
+        return true;
+    }
+    if (key == "render_distance") {
+        if (knobs.streamed == nullptr) return false;
+        const int32_t chunks = static_cast<int32_t>(change.value);
+        if (!knobs.streamed->set_render_distance(chunks)) return false;
+        // The fog ends inside the ring (render::fog_end), so its radius is the new one: a
+        // fog that still ended at the old distance would hide the ring's new edge and show
+        // the old one, which is the one seam a render distance change would leak.
+        if (knobs.environment != nullptr) {
+            knobs.environment->set_render_distance_blocks(
+                static_cast<float>(chunks) * static_cast<float>(VoxelEngine::CHUNK_WIDTH));
+        }
+        std::printf("[v1] settings: render distance %d chunks\n", chunks);
+        std::fflush(stdout);
+        return true;
+    }
+    if (key == "far_field") {
+        if (knobs.streamed == nullptr) return false;
+        if (!knobs.streamed->set_far_field(on)) {
+            std::printf("[v1] settings: far field %s\n", on ? "would not build" : "off");
+            std::fflush(stdout);
+            return false;
+        }
+        std::printf("[v1] settings: far field %s\n", on ? "on" : "off");
+        std::fflush(stdout);
+        return true;
+    }
+    // A row in the list with no knob behind it. Said once per change, so a table the menu
+    // grew ahead of the driver is visible in a log rather than silent.
+    std::printf("[v1] settings: %s = %.2f has no driver knob yet\n", key.c_str(), change.value);
+    std::fflush(stdout);
+    return false;
+}
+
+int32_t apply_menu_changes(Menu& menu, const MenuKnobs& knobs) {
+    std::vector<Menu::Change> changes;
+    menu.take_changes(changes);
+    int32_t applied = 0;
+    for (const Menu::Change& change : changes) {
+        if (apply_menu_change(change, knobs)) ++applied;
+    }
+    return applied;
+}
+
+} // namespace detail
+} // namespace vk1

@@ -82,6 +82,24 @@ std::string number_text(const Row& row, double value) {
     return std::string(buffer);
 }
 
+// The row's value as the one number the parent's knobs take: a toggle reads 0 or 1, a
+// slider its number, a choice its index. One body for both readers -- the public `value`
+// and the change list a menu hands its parent -- because a row that read one way to the
+// screen and another to the knob would apply something nobody saw.
+double number_of(const Row& row, const farlands::ui::Value& value) {
+    switch (row.kind) {
+        case RowKind::kToggle: return value.flag ? 1.0 : 0.0;
+        case RowKind::kSlider: return value.number;
+        case RowKind::kChoice: return static_cast<double>(value.choice);
+        case RowKind::kColour:
+            // The red channel stands for the colour here; a caller that wants all four
+            // reads the schema row itself.
+            return static_cast<double>(value.colour.r);
+        case RowKind::kAction: break;
+    }
+    return std::numeric_limits<double>::quiet_NaN();
+}
+
 } // namespace
 
 Menu::Menu() {
@@ -106,6 +124,7 @@ void Menu::set_number(const char* key, double value) {
         set.number = value;
         set.flag = value != 0.0;
         values_[static_cast<size_t>(i)] = farlands::ui::clamp_to_row(*row, set);
+        pending_.push_back(Change{std::string(row->key), number_of(*row, values_[static_cast<size_t>(i)])});
         return;
     }
 }
@@ -150,30 +169,39 @@ void Menu::adjust(int32_t direction) {
     if (row == nullptr || direction == 0) {
         return;
     }
-    farlands::ui::Value& value = values_[static_cast<size_t>(selected_)];
+    farlands::ui::Value& current = values_[static_cast<size_t>(selected_)];
     switch (row->kind) {
         case RowKind::kToggle:
-            value = farlands::ui::clamp_to_row(*row,
-                                               farlands::ui::Value::of_flag(direction > 0));
-            return;
+            current = farlands::ui::clamp_to_row(*row,
+                                                 farlands::ui::Value::of_flag(direction > 0));
+            break;
         case RowKind::kSlider: {
             // A row with no step still moves by one, which is what a slider looks like
             // when its quantum is unset.
             const double step = row->step > 0.0 ? row->step : 1.0;
-            const double next = value.number + step * static_cast<double>(direction);
-            value = farlands::ui::clamp_to_row(*row, farlands::ui::Value::of_number(next));
-            return;
+            const double next = current.number + step * static_cast<double>(direction);
+            current = farlands::ui::clamp_to_row(*row, farlands::ui::Value::of_number(next));
+            break;
         }
         case RowKind::kChoice:
-            value = farlands::ui::clamp_to_row(
-                *row, farlands::ui::Value::of_choice(value.choice + direction));
-            return;
+            current = farlands::ui::clamp_to_row(
+                *row, farlands::ui::Value::of_choice(current.choice + direction));
+            break;
         case RowKind::kColour:
         case RowKind::kAction:
             // No colour picker and no button yet; a row of either kind that appears in the
             // list has to bring its own editor.
             return;
     }
+    // Recorded even when the clamp left the value where it was (a slider already at its
+    // end): re-applying is idempotent, and a knob applied twice costs less than one that
+    // goes unapplied because the row happened to be there already.
+    pending_.push_back(Change{std::string(row->key), number_of(*row, current)});
+}
+
+void Menu::take_changes(std::vector<Change>& out) {
+    out.insert(out.end(), pending_.begin(), pending_.end());
+    pending_.clear();
 }
 
 double Menu::value(int32_t row) const {
@@ -181,18 +209,7 @@ double Menu::value(int32_t row) const {
     if (schema_row == nullptr) {
         return std::numeric_limits<double>::quiet_NaN();
     }
-    const farlands::ui::Value& value = values_[static_cast<size_t>(row)];
-    switch (schema_row->kind) {
-        case RowKind::kToggle: return value.flag ? 1.0 : 0.0;
-        case RowKind::kSlider: return value.number;
-        case RowKind::kChoice: return static_cast<double>(value.choice);
-        case RowKind::kColour:
-            // The red channel stands for the colour here; a caller that wants all four
-            // reads the schema row itself.
-            return static_cast<double>(value.colour.r);
-        case RowKind::kAction: break;
-    }
-    return std::numeric_limits<double>::quiet_NaN();
+    return number_of(*schema_row, values_[static_cast<size_t>(row)]);
 }
 
 double Menu::value_of(const char* key) const {

@@ -37,6 +37,7 @@ aversion to the work.
 | 4b | `--cam yaw,pitch[,x[,z[,y]]]` and `tools/v1_cull_sweep.py` | 20 poses: horizons, both poles, four diagonals each way, chunk boundary, chunk corner, low over a corner |
 | 4c | Lock and mesh instrumentation | `[lock-holds]` per kind, `[slow-rebuild]` with `frame=`/`at=`/`end=` |
 | 6 | The game's own worldgen: `data/terrain_config.json`, `data/biomes.json`, `data/vegetation.json` read through the game's loaders | surface of the 256-block spawn ring 204..289 blocks, sea level 200, `--find-water` finds a sea surface at `584,200,-392`; before this V1 generated from `TerrainParams` defaults and sat around 500 |
+| 8 | The menu's four rows, applied to the live world: culling, block noise, the far field and a render distance that re-streams | `--set render_distance=3` from 6 gives 7 columns and 366 chunks; `--set far_field=1` builds 289 tiles at runtime |
 | 7 | The game's own save, read and written by V1: `world.meta`, the inventory and the per-chunk `.edit` maps | a pond poured at (40,40) writes `chunk_1_7_1.edit`; a later run with no pond finds the water at `36,244,36` |
 | 5 | Headless simulation parity: `bin/parity_sim` (no renderer, no engine in the link) against `ChunkManager::sim_parity` inside the extension | 100 ticks: 48 chunks / 1,572,864 cells, the pond settles by tick 40 at 30 cells (depths 6,4,8,8,4), and `tools/check_parity.py` reports **7 lines identical**. The two processes number their blocks differently (the extension's controller has loaded `data/block_definitions.json`), so the compared hash is over block *names*; `[parity-registry]` prints the id numbering that is expected to differ |
 
@@ -79,12 +80,21 @@ today, so a reader can see which step is being worked on.
    Not checked: the other direction, a V1 save
    opened in Godot, because that needs an engine run; the format and the paths are the game's own,
    so it is the same question as whether the game reads its own save.
-4. **Make V1's settings real.** The pause menu lists four rows and applies none of them. Wire
-   Frustum Culling, Noisy Blocks and Far Field (each is a flag the renderer already takes), and
-   Render Distance through a re-stream. Then pull the rest of the settings page out of
-   `src/godot_bindings/settings_menu_pages*.cpp` into a plain table the schema can hold, because
-   that page is Godot buttons today and the list is the reason: the game's rows must not become
-   V1's second copy.
+4. **Make V1's settings real.** The four rows are wired: Frustum Culling, Noisy Blocks, Far Field
+   and Render Distance, the last through a real re-stream (`StreamedWorld::set_render_distance`
+   moves the updater's streaming ring, the mesh manager's draw ring and the far field's inner
+   edge; the fog's radius moves with it). The screen still owns no knob: `vk_menu_apply.*` is the
+   one table that matches a row's key to the object that honours it, and a row with no entry says
+   so in the log. Measured with `--set key=value`, which sets a row through the menu's own path so
+   a script can move a setting: `--set render_distance=3` on a run started at 6 re-streams to 7
+   columns and 366 resident chunks; `--set far_field=1` builds the mode at runtime on a run that
+   did not pass `--far` (289 tiles, 4 draw calls, 0.13 ms merge a frame); `--set frustum_culling=0`
+   removes the `cull:` line because nothing is tested. Remaining: pull the rest of the settings
+   page out of `src/godot_bindings/settings_menu_pages*.cpp` into a plain table, because that page
+   is Godot buttons today -- the general page alone builds four rows in code (GUI Scale 1x..4x,
+   Render Distance 2..64, FPS Cap 0..300, FPS Counter Update Interval 0.05..2 s) with the widget,
+   the graph and the undo callback in one expression -- and the game's rows must not become V1's
+   second copy.
 5. **Entities.** Mobs and item drops are the next big thing. `src/pathfinding` is engine-free and
    `item_body_solver` is core-typed; what is missing is body drawing, animation and mob behaviour,
    which live in the adapter layer today.

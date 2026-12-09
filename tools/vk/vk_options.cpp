@@ -45,6 +45,17 @@ Options parse_options(int argc, char** argv) {
         } else if (std::strcmp(arg, "--block") == 0 && i + 1 < argc) {
             std::sscanf(argv[++i], "%d,%d,%d", &options.block_at[0], &options.block_at[1],
                         &options.block_at[2]);
+        } else if (std::strcmp(arg, "--set") == 0 && i + 1 < argc) {
+            const char* text = argv[++i];
+            const char* equals = std::strchr(text, '=');
+            if (equals != nullptr && equals != text) {
+                Options::SettingEdit edit;
+                edit.key.assign(text, static_cast<size_t>(equals - text));
+                edit.value = std::strtod(equals + 1, nullptr);
+                options.settings.push_back(edit);
+            } else {
+                std::fprintf(stderr, "vulkan_v1: --set wants key=value, got '%s'\n", text);
+            }
         } else if (std::strcmp(arg, "--user") == 0 && i + 1 < argc) {
             options.user_dir = argv[++i];
         } else if (std::strcmp(arg, "--menu") == 0) {

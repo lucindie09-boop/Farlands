@@ -6,12 +6,14 @@
 // measuring -- the godot backend reads a Camera3D, this one is handed a matrix.
 
 #include "tools/vk/vk_scene.hpp"
+#include "tools/vk/vk_scene_report.hpp"
 #include "tools/vk/vk_scene_stats.hpp"
 
 #include "core/block_types.hpp"
 #include "core/chunk_coords.hpp"
 #include "core/shard_lock.hpp"
 #include "tools/vk/vk_capture.hpp"
+#include "tools/vk/vk_menu_apply.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_edit.hpp"
 #include "tools/vk/vk_environment.hpp"
@@ -45,64 +47,12 @@ namespace {
 // loop's business, and this file is at its line cap.
 using detail::Options;
 using detail::parse_options;
-
-const char* present_mode_name(VkPresentModeKHR mode) {
-    switch (mode) {
-        case VK_PRESENT_MODE_IMMEDIATE_KHR: return "immediate";
-        case VK_PRESENT_MODE_MAILBOX_KHR: return "mailbox";
-        case VK_PRESENT_MODE_FIFO_RELAXED_KHR: return "fifo-relaxed";
-        default: return "fifo";
-    }
-}
-
-void print_stats(const char* label, const FrameStats& stats, const detail::SceneBounds& bounds) {
-    std::printf("[v1] %s %u frames: %.2f ms avg, %.2f ms worst, gpu %.2f ms avg, gpu %.2f ms "
-                "worst; %d columns, %d chunks, %d surfaces, %u draw calls, %u vertices, "
-                "%u triangles\n",
-                label, stats.frames, stats.average(), stats.worst_ms, stats.gpu_average(),
-                stats.gpu_worst_ms, bounds.columns, bounds.chunks, bounds.surfaces, stats.draws,
-                stats.vertices, stats.triangles);
-    // The hitch line, separate from the one above so an existing reader of the `ran`
-    // line keeps parsing what it always did. Percentages as well as counts, because
-    // 3 frames out of 300 and 3 out of 30,000 are different builds.
-    const double over_60 = stats.frames > 0 ? 100.0 * static_cast<double>(stats.over_60hz)
-                                                  / static_cast<double>(stats.frames)
-                                            : 0.0;
-    const double over_30 = stats.frames > 0 ? 100.0 * static_cast<double>(stats.over_30hz)
-                                                  / static_cast<double>(stats.frames)
-                                            : 0.0;
-    std::printf("[v1] hitches: %u of %u frames over 16.7 ms (%.1f%%), %u over 33.3 ms (%.1f%%), "
-                "worst %.2f ms\n",
-                stats.over_60hz, stats.frames, over_60, stats.over_30hz, over_30, stats.worst_ms);
-    // What the frustum test did with the chunk surfaces this frame: how many it looked
-    // at and how many it skipped. A separate line rather than new fields on `ran`, so an
-    // existing reader of that line keeps parsing it.
-    if (stats.tested > 0) {
-        const double culled_pct = 100.0 * static_cast<double>(stats.culled)
-                                  / static_cast<double>(stats.tested);
-        std::printf("[v1] cull: %u of %u chunk surfaces culled (%.1f%%), %u drawn\n",
-                    stats.culled, stats.tested, culled_pct, stats.draws);
-    }
-    // A mesh with no box is drawn unconditionally: it is never tested, so it is not in
-    // the percentage above. Printed only when there are some -- the line exists to say
-    // what the ratio does not cover, not to add a zero to every run.
-    if (stats.unbounded > 0) {
-        std::printf("[v1] no-bounds: %u chunk surfaces drawn without a cull test\n",
-                    stats.unbounded);
-    }
-    // The other half of the shard telemetry: how long the exclusive sections were
-    // HELD, split by the work that held them. A reader's wait is one view of the same
-    // contention; if the holds come back short while readers waited milliseconds, the
-    // section is not the problem and the wait is queueing or scheduling instead.
-    {
-        uint64_t holds[3 * VoxelEngine::shard_writer::kKindCount];
-        VoxelEngine::shard_hold::drain(holds);
-        char line[320];
-        VoxelEngine::shard_hold::format(holds, line, sizeof(line));
-        std::printf("[v1] %s\n", line);
-    }
-    std::fflush(stdout);
-}
+// The report lines and the settings join live beside this file: the frame loop prints
+// nothing itself and touches no knob itself.
+using detail::apply_menu_changes;
+using detail::MenuKnobs;
+using detail::present_mode_name;
+using detail::print_stats;
 
 // The window's user pointer is the context, so the resize callback can reach it
 // without a global.
@@ -243,7 +193,9 @@ int run(GLFWwindow* window, int argc, char** argv) {
         std::unique_ptr<detail::StreamedWorld> streamed;
         detail::SceneBounds bounds;
         bool have_world = true;
-        const int32_t stream_rd = options.columns > 0 ? options.columns : 4;
+        // Not const: the menu's render distance moves it, and the columns the run reports are
+        // then the ones the next ticks stream rather than the ones it was started with.
+        int32_t stream_rd = options.columns > 0 ? options.columns : 4;
         // Declared before the start call because the far field's presenter raises the
         // camera's far plane from it; its position is set once the world shape is known.
         detail::Camera camera;
@@ -332,6 +284,11 @@ int run(GLFWwindow* window, int argc, char** argv) {
         int32_t warmup_frames = 2;
         passes.hud().startup_screens(options.inventory, options.chat, options.menu,
                                      options.columns);
+        // `--set key=value`: the rows a script wants, set through the menu's own path, so the
+        // first frame applies them exactly as an arrow key would.
+        for (const Options::SettingEdit& edit : options.settings) {
+            passes.hud().menu().set_number(edit.key.c_str(), edit.value);
+        }
         bool pond_done = false;
         // Frames the swapchain actually presented. `--shot` reads the image one of them
         // wrote, so a run that closed before its first frame has nothing to capture.
@@ -352,6 +309,11 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 f_was_down = f_down;
             }
             passes.hud().handle_keys(window, inventory, held_block);
+            if (streamed) {
+                // Whatever the menu changed this frame, applied to the knobs that own it.
+                const MenuKnobs knobs{&device, &env, streamed.get()};
+                apply_menu_changes(passes.hud().menu(), knobs);
+            }
             if (body != nullptr && !free_fly) {
 
                 // Spawn, drive and report are the body's own (vk_player.cpp); the
@@ -385,7 +347,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
                                       options.pond, options.cam_fields > 0, pond_done);
                 }
                 const detail::StreamTotals totals = streamed->totals();
-                bounds.columns = stream_rd * 2 + 1;
+                bounds.columns = streamed->render_distance() * 2 + 1;
                 bounds.chunks = totals.resident_chunks;
                 bounds.surfaces = totals.surfaces;
             }

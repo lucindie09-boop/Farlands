@@ -19,6 +19,7 @@
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"
+#include "render/fog_math.hpp"
 #include "tools/vk/vk_allocator.hpp"
 #include "world/day_night_cycle.hpp"
 
@@ -63,6 +64,19 @@ public:
     [[nodiscard]] const FrameEnvironment& frame() const { return frame_; }
     // The clock itself, for a run that wants to pin an hour (`--time 0.5`).
     [[nodiscard]] VoxelEngine::DayNightCycle& cycle() { return cycle_; }
+
+    // The two settings the Shaders menu and the General page drive, changed live: a menu
+    // row has to reach the next frame, not the next run. The grain is the block makers'
+    // 0..100 scale, and zero is off -- that is the game's own rule for the switch.
+    void set_block_noise(float amount) { block_noise_ = amount > 0.0f ? amount : 0.0f; }
+    // The radius the fog ends inside (`render::fog_end`), in blocks: the render distance
+    // times the chunk width, which is what a changed render distance moves.
+    void set_render_distance_blocks(float blocks) {
+        render_distance_blocks_ =
+            blocks > VoxelEngine::render::kMinRenderDistanceBlocks
+                ? blocks
+                : VoxelEngine::render::kMinRenderDistanceBlocks;
+    }
 
 private:
     VoxelEngine::DayNightCycle cycle_;

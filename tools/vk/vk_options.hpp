@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace vk1 {
 namespace detail {
@@ -94,6 +95,13 @@ struct Options {
     // A world cell to print when the run ends (`--block x,y,z`), for checking that a save is
     // the world the next run opens.
     int32_t block_at[3] = {-1, -1, -1};
+    // Settings set before the first frame (`--set key=value`), applied through the same path
+    // the menu's keys take. A menu a person has to press is a menu no script can check.
+    struct SettingEdit {
+        std::string key;
+        double value = 0.0;
+    };
+    std::vector<SettingEdit> settings;
 };
 
 // Every flag, in one pass. An argument that does not start with `-` is the shader

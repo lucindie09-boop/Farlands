@@ -106,6 +106,28 @@ and does not claim a run.
 
 **15. `--stream --air 120 --frames 60`** -- exit 0, and no line about the bubbles. Same reason.
 
+## The claims re-run (second pass)
+
+These are the checklist's older `[run: ...]` commands, re-run on `e9192cf3` (release build, one GPU
+run at a time). All eight exit 0.
+
+| # | run | exit | the line it printed |
+|---|-----|------|---------------------|
+| 16 | `bin/vulkan_v1_release.exe --stream --mob goblin --mob-walk 1,0 --frames 150` | 0 | `[v1] mob: goblin at 3.50,245.02,0.50 -- height 1.44, speed 0.30 (2.86 blocks/s, 0.66 of the player's walk), health 12.0, damage 2.0`, then `goblin landed on the ground at 3.51,245.02,0.50` |
+| 17 | `bin/vulkan_v1_release.exe --stream --set distance=3 --frames 60` | 0 | `[v1] settings: render distance 3 chunks` and `[v1] stream: filled 366 chunks ... at render distance 3` |
+| 18 | `bin/vulkan_v1_release.exe --stream --set render_distance=3 --frames 60` | 0 | **failed to do what its row claimed**: `[v1] settings: no row 'render_distance'`, and the distance stayed 4. The key is `distance`; run 17 is the one that moves it |
+| 19 | `bin/vulkan_v1_release.exe --stream --set far_field=1 --set culling --frames 90` | 0 | `[v1] far: 289 tiles, 3028 quads, 4 draw calls, 18330 vertices; reach 2048 blocks at 32 blocks a sample` |
+| 20 | `bin/vulkan_v1_release.exe --stream --menu --frames 60` | 0 | no line about the screen: it draws and prints nothing about itself |
+| 21 | `bin/vulkan_v1_release.exe --stream --inventory --frames 60` | 0 | no line about the screen, same reason |
+| 22 | `bin/vulkan_v1_release.exe --stream --table --frames 60` | 0 | `[v1] table: the 3x1 pattern makes 6 x 21 in the 3x3 grid` |
+| 23 | `bin/vulkan_v1_release.exe --stream --far --frames 90` | 0 | `[v1] far: 289 tiles, 3028 quads, 4 draw calls, 18330 vertices` |
+| 24 | `bin/vulkan_v1_release.exe --stream --pond 2 --frames 120` | 0 | `[v1] pond: 41 cells of surface water at y=250 in a 5-block square` |
+
+Run 18 is the one finding of this pass: a row's command named a settings key that does not
+exist. The checklist row now names the key that works, and run 17 backs it. Runs 20 and 21 exit 0
+but print no line about the screen they open, so a row backed by them is backed by a picture
+(`docs/v1-shots/menu.png`, `inventory-crafting.png`), not by this log.
+
 ## What these runs do not prove
 
 - No run here was watched with eyes on the window: the picture, the cracked block's look, the

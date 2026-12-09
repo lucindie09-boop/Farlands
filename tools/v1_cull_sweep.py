@@ -17,6 +17,7 @@ asks for them.
 """
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -51,12 +52,19 @@ POSES = [
 ]
 
 
+# The clock every run is pinned to. It has to be one value for all of them: the sun, the water's
+# flow, the cloud drift, a pile's fade and a mob's walk all follow it, and an unpinned run draws
+# a different frame every time it is started.
+CLOCK = "11.5"
+
+
 def run_pair(binary, cam, frames, chunk_columns, work_dir, tag):
     shot = os.path.join(work_dir, tag + "_cull.bmp")
     alt = os.path.join(work_dir, tag + "_nocull.bmp")
     command = [binary, "--novsync", "--novalidation", "--stream",
                "--chunks", str(chunk_columns), "--frames", str(frames),
-               "--cam", cam, "--shot", shot, "--shot-alt", alt]
+               "--cam", cam, "--clock", CLOCK, "--user", os.path.join(work_dir, tag + "_u"),
+               "--shot", shot, "--shot-alt", alt]
     done = subprocess.run(command, capture_output=True, text=True, timeout=600)
     counts = {"culled_drawn": None, "alt_drawn": None}
     for line in done.stdout.splitlines():
@@ -74,12 +82,34 @@ def run_pair(binary, cam, frames, chunk_columns, work_dir, tag):
     return bmp_diff.compare(shot, alt, quiet=True), counts, done
 
 
+def run_control(binary, cam, culled_shot, frames, chunk_columns, work_dir, tag):
+    """The same pose, culling ON twice, in two processes.
+
+    This is the sweep's own proof that its method works. If two culled runs of one pose do not
+    match, the picture is not a function of the pose and the clock, and every difference this
+    sweep reports would be noise from somewhere else -- so a control that differs invalidates
+    the sweep rather than proving a cull bug.
+    """
+    again = os.path.join(work_dir, tag + "_control.bmp")
+    command = [binary, "--novsync", "--novalidation", "--stream",
+               "--chunks", str(chunk_columns), "--frames", str(frames),
+               "--cam", cam, "--clock", CLOCK, "--user", os.path.join(work_dir, tag + "_uc"),
+               "--shot", again]
+    done = subprocess.run(command, capture_output=True, text=True, timeout=600)
+    if not os.path.exists(again):
+        return None
+    return bmp_diff.compare(culled_shot, again, quiet=True)
+
+
 def main(argv):
+    global CLOCK
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--binary", default=os.path.join("bin", "vulkan_v1_release.exe"))
     parser.add_argument("--frames", type=int, default=1500,
                         help="frames per run; the fill is paid per pose, so keep it short")
     parser.add_argument("--chunks", type=int, default=32, help="render distance in chunks")
+    parser.add_argument("--clock", default=CLOCK,
+                        help="the clock value every run is pinned to (default %s)" % CLOCK)
     parser.add_argument("--pose", type=int, default=None, help="run only this pose index")
     parser.add_argument("--keep", action="store_true", help="keep the BMPs")
     parser.add_argument("--quiet", action="store_true", help="one line per pose")
@@ -90,15 +120,30 @@ def main(argv):
               file=sys.stderr)
         return 1
 
+    CLOCK = args.clock
+
     chosen = range(len(POSES)) if args.pose is None else [args.pose]
     keep = args.keep or args.pose is not None
     work_dir = tempfile.mkdtemp(prefix="v1-cull-sweep-")
     failures = 0
     untested = 0
+    invalid = 0
     for index in chosen:
         label, cam = POSES[index]
         differing, counts, done = run_pair(args.binary, cam, args.frames, args.chunks,
                                            work_dir, "pose%02d" % index)
+        control = None
+        if differing is not None:
+            control = run_control(args.binary, cam,
+                                  os.path.join(work_dir, "pose%02d_cull.bmp" % index),
+                                  args.frames, args.chunks, work_dir, "pose%02d" % index)
+        if control is None or control != 0:
+            invalid += 1
+            print("pose %2d  %-28s cam %-22s CONTROL DIFFERS (%s pixels, culling on twice)"
+                  % (index, label, cam, control))
+            if differing is None:
+                failures += 1
+            continue
         if differing is None:
             print("pose %2d  %-28s RUN FAILED (%s)" % (index, label,
                                                        done.returncode))
@@ -117,8 +162,9 @@ def main(argv):
         empty = skipped <= 0 and not bad
         if empty:
             untested += 1
-        print("pose %2d  %-28s cam %-22s %s"
-              % (index, label, cam, "FAIL" if bad else ("no-test" if empty else "ok")))
+        print("pose %2d  %-28s cam %-22s %s  %d px differ, control %d"
+              % (index, label, cam, "FAIL" if bad else ("no-test" if empty else "ok"),
+                 differing, control))
         if not args.quiet or bad:
             if counts.get("culled"):
                 print("         %s" % counts["culled"])
@@ -138,11 +184,14 @@ def main(argv):
                       % differing)
 
     if not keep:
-        for name in os.listdir(work_dir):
-            os.remove(os.path.join(work_dir, name))
-        os.rmdir(work_dir)
+        shutil.rmtree(work_dir, ignore_errors=True)
     else:
         print("BMPs: %s" % work_dir)
+    if invalid:
+        print("v1_cull_sweep: INVALID -- %d of %d poses drew different pixels with the cull test"
+              " ON both times and the clock pinned. The pictures are not a function of the pose,"
+              " so this sweep cannot say anything about culling." % (invalid, len(chosen)))
+        return 2
     total = len(chosen)
     print("v1_cull_sweep: %d poses, %d with a pixel difference, %d where culling skipped"
           " nothing" % (total, failures, untested))

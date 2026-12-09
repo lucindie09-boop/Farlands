@@ -63,6 +63,10 @@ struct Options {
     // It goes through the bindings, so `--press Enter --bind jump=Enter` jumps and `--press
     // Enter` alone does nothing: the check that a binding is really in the path.
     std::vector<std::string> press;
+    // `--clock <seconds>`: one value every wall-clock read in the frame uses for the whole run,
+    // so the same pose on the same world draws the same frame twice. Unpinned by default.
+    bool clock_pinned = false;
+    double clock_seconds = 0.0;
     // A scripted straight-line flight: a still camera never asks the updater for a
     // new ring, so a hitch count taken without it would be a count of nothing.
     bool fly = false;

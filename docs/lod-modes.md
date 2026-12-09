@@ -767,6 +767,26 @@ the run ends on, then draws the *same* frame again with `set_culling_enabled(fal
 the second path. `tools/bmp_diff.py` compares the pair. Because nothing but the cull test
 differs, any pixel that moves is geometry culling hid.
 
+**The second picture draws the whole frame, not just the chunks.** The alt pass used to redraw
+the chunk pass alone, so a difference in the sky, the clouds, the water, the overlay or the HUD
+could never appear. Both frames now come from one function, `detail::draw_frame_passes(passes,
+use_cull)` in `vk_frame_passes.cpp`: the scene fills a `FramePasses` bundle once per frame and
+the normal frame draws it with the test on; the alt pass copies the bundle, swaps the command
+buffer, extent and view-projection, and draws it with the test off. That flag is the only
+difference left between the two.
+
+**The clock.** Every wall-clock read that reaches the drawn frame -- the sun and the hour, the
+water's flow, the clouds' drift, a pile's fade, a mob's walk -- goes through `RunClock`
+(`vk_clock.hpp`). `--clock <seconds>` pins it: `now` is that one value and `dt` is zero for the
+whole run, and the run's log line says `[v1] clock: pinned at 11.500 s`. Without the flag it is
+the wall clock as before. With the clock pinned, two runs of one pose on a fixed region are
+byte identical. On a streamed world they are not: the fill is paced by millisecond budgets that
+measure the machine, not the clock, so a pose that sees near terrain can still land on a
+different set of rebuilt chunks in each process. `tools/v1_cull_sweep.py` therefore runs a
+control first -- the same pose twice, culling ON in both, two processes, two user directories --
+and exits 2 with `INVALID` when that control differs, because a picture that is not a function
+of the pose says nothing about culling.
+
 Three pairs, all 0 pixels different:
 
 | run | culled draws | draws with the test off | pixels different |

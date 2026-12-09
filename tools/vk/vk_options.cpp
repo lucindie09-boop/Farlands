@@ -48,6 +48,14 @@ Options parse_options(int argc, char** argv) {
             const char* comma = std::strchr(text, ',');
             options.drop_count =
                 comma != nullptr ? static_cast<int32_t>(std::strtol(comma + 1, nullptr, 10)) : 1;
+        } else if (std::strcmp(arg, "--drop2") == 0 && i + 1 < argc) {
+            const char* text = argv[++i];
+            options.drop2_block = static_cast<int32_t>(std::strtol(text, nullptr, 10));
+            const char* comma = std::strchr(text, ',');
+            options.drop2_count =
+                comma != nullptr ? static_cast<int32_t>(std::strtol(comma + 1, nullptr, 10)) : 1;
+        } else if (std::strcmp(arg, "--age") == 0 && i + 1 < argc) {
+            options.drop_age = std::strtod(argv[++i], nullptr);
         } else if (std::strcmp(arg, "--block") == 0 && i + 1 < argc) {
             std::sscanf(argv[++i], "%d,%d,%d", &options.block_at[0], &options.block_at[1],
                         &options.block_at[2]);

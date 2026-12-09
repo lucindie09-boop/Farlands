@@ -21,9 +21,11 @@
 #include "tools/vk/vk_ui.hpp"
 
 #include "core/crafting.hpp"
+#include "ui/crafting_table_layout.hpp"
 #include "ui/vitals_bar.hpp"
 #include "ui/craft_cells.hpp"
 
+#include <array>
 #include <cstdint>
 #include <string>
 
@@ -54,6 +56,12 @@ public:
     // art, laid out by `ui/vitals_bar.hpp`. A body at 0 half-hearts gets the death screen instead
     // of a HUD: a dim sheet and one line.
     void draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air);
+    // The crafting table's 3x3 screen: its cells filled from the first recipe that needs a grid
+    // wider than the inventory's, and matched back through the game's own matcher (a printed line
+    // is the proof a headless run has). False when the book has no such recipe.
+    bool open_table();
+    [[nodiscard]] bool table_open() const { return table_open_; }
+    void draw_table(VkExtent2D extent);
 
     void draw(VkCommandBuffer cmd, VkDescriptorSet block_set);
 
@@ -70,8 +78,8 @@ public:
     [[nodiscard]] ChatBox& chat() { return chat_; }
     [[nodiscard]] Menu& menu() { return menu_; }
     // Open the screens a run asked for on its command line: a shot cannot press a key, and
-    // these three are the ones with a flag behind them.
-    void startup_screens(bool inventory, bool chat, bool menu, int32_t columns);
+    // these four are the ones with a flag behind them.
+    void startup_screens(bool inventory, bool chat, bool menu, bool table, int32_t columns);
     // A box with a few lines and a half-typed command in it, so a shot can show the log,
     // the four colours and the input line: a shot cannot press T.
     void chat_demo();
@@ -107,6 +115,13 @@ private:
                     int& held_block);
 
     float scale_ = 3.0f;
+    // The table's grid, the stack its output cell shows, and whether the screen is up. The cells
+    // are the layout rule's own count, not a 9 written here.
+    bool table_open_ = false;
+    std::array<farlands::ui::craft_cells::Stack,
+               static_cast<size_t>(farlands::ui::crafting_table_layout::kCellCount)>
+        table_cells_{};
+    farlands::ui::craft_cells::Stack table_result_{};
     bool slot_key_down_[VoxelEngine::Inventory::HOTBAR_SIZE] = {};
     bool open_ = false;
     bool e_down_ = false;

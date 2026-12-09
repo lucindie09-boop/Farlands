@@ -306,7 +306,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // average and out of the worst case.
         int32_t warmup_frames = 2;
         passes.hud().startup_screens(options.inventory, options.chat, options.menu,
-                                     options.columns);
+                                     options.table, options.columns);
         // `--set key=value`: the rows a script wants, set through the menu's own path, so the
         // first frame applies them exactly as an arrow key would.
         for (const Options::SettingEdit& edit : options.settings) {

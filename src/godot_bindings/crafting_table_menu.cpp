@@ -142,7 +142,7 @@ void CraftingTableMenu::_ready() {
     set_texture_filter(Control::TEXTURE_FILTER_NEAREST);
     hover_texture_ = build_hover_texture(kGridLeft, kMainGridTop, kSlotSizePx, kSlotSizePx,
                                          fill_base());
-    craft_hover_texture_ = build_hover_texture(kCraftGridTx[0][0], kCraftGridTx[0][1],
+    craft_hover_texture_ = build_hover_texture(craft_cell_tx(0), craft_cell_ty(0),
                                                kSlotSizePx, kSlotSizePx, craft_fill_base());
     out_hover_texture_ = build_hover_texture(kOutTxX, kOutTxY, kOutSize, kOutSize,
                                              out_fill_base());

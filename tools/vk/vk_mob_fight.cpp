@@ -12,6 +12,7 @@
 #include "core/loot_table.hpp"
 #include "core/mob_behavior.hpp"
 #include "engine/player_damage.hpp"
+#include "tools/vk/vk_mob_route.hpp"
 #include "tools/vk/vk_items.hpp"
 #include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_scene.hpp"
@@ -108,6 +109,28 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
 
     // The world's questions, asked here; the body's own health and clock, read from `fight`
     // inside the loop so this frame cannot hand the policy the wrong health.
+    // The route, when the fight is not already in reach: the game's own field, replanned once a
+    // second (a target that walks behind a hill is why a chase is replanned at all). A failed
+    // field leaves no route and the body presses straight at the player, as V1 always did.
+    ++body.fight_tick;
+    constexpr int32_t kReplanTicks = 20;
+    constexpr float kWaypointReach = 0.55f;
+    if (body.has_target && gap > profile->reach &&
+        body.fight_tick - body.route_tick >= kReplanTicks) {
+        body.route_tick = body.fight_tick;
+        body.route.clear();
+        body.route_at = 0;
+        plan_route(sampler_for(map), feet, eye, attributes.height, body.route);
+    }
+    while (body.route_at < body.route.size()) {
+        const farlands::Vec3& next = body.route[body.route_at];
+        if (std::hypot(next.x - feet.x, next.z - feet.z) < kWaypointReach) {
+            ++body.route_at;
+            continue;
+        }
+        break;
+    }
+
     VoxelEngine::BehaviorState state;
     state.has_target = body.has_target;
     state.sees = sees;
@@ -117,7 +140,7 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     state.anger_ticks = body.anger_ticks;
     state.was_in_reach = body.fight.was_in_reach;
     state.wet = false;
-    state.has_route = false;
+    state.has_route = body.route_at < body.route.size();
 
     // Notice: the player it can see inside its own aggro range, with the anger window its
     // entry rolls. The policy still decides whether that rage is allowed to become a chase.
@@ -144,18 +167,27 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     if (step.give_up || body.fight.dead) body.has_target = false;
     if (body.anger_ticks > 0) --body.anger_ticks;
 
-    // The wish its decision asks for: toward the player, away from it, or the idle stroll
-    // V1 has always walked. Flat, because the sim owns falling and climbing.
+    // The wish its decision asks for: along the route, at the player, away from it, or the idle
+    // stroll V1 has always walked. Flat, because the sim owns falling and climbing.
     body.wish = wish;
     body.state = "wandering";
     const float flat = std::hypot(eye.x - feet.x, eye.z - feet.z);
-    if ((step.flee || step.chase) && flat > 1e-4f) {
+    const bool routed = step.chase && body.route_at < body.route.size();
+    if (routed) {
+        // The planner's own waypoint, which is the one cell it says leads to the player.
+        const farlands::Vec3& next = body.route[body.route_at];
+        const float dx = next.x - feet.x;
+        const float dz = next.z - feet.z;
+        const float length = std::hypot(dx, dz);
+        if (length > 1e-4f) body.wish = farlands::Vec3{dx / length, 0.0f, dz / length};
+    } else if ((step.flee || step.chase) && flat > 1e-4f) {
+        // In reach, or no route to walk: straight at the player, or straight away.
         const float sign = step.flee ? -1.0f : 1.0f;
         body.wish = farlands::Vec3{(eye.x - feet.x) / flat * sign, 0.0f,
                                    (eye.z - feet.z) / flat * sign};
     }
     if (step.flee) body.state = "fleeing";
-    if (step.chase) body.state = "chasing";
+    if (step.chase) body.state = routed ? "routed" : "chasing";
     if (step.press) body.state = "pressing";
 
     if (!body.fight.dead) return;

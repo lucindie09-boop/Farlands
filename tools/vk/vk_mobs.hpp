@@ -95,6 +95,12 @@ private:
         int32_t anger_ticks = 0;
         double tick_accum = 0.0;
         bool has_target = false;
+        // The route to the player, from the game's own planner (vk_mob_route.cpp): one waypoint
+        // a cell, eaten as the body reaches it, and replanned once a second while it chases.
+        std::vector<farlands::Vec3> route;
+        size_t route_at = 0;
+        int32_t fight_tick = 0;
+        int32_t route_tick = -1000;
         farlands::Vec3 wish{};
         const char* state = "idle";
         bool dead = false;

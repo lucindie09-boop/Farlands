@@ -11,7 +11,10 @@
 #include "core/loot_table.hpp"
 #include "core/mob_behavior.hpp"
 #include "core/mob_pace.hpp"
+#include "pathfinding/nav_types.hpp"
+#include "tools/vk/vk_mob_route.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -219,6 +222,36 @@ void run_mob_demo() {
                   fight.dead ? 1 : 0, left.c_str(), lines);
     std::printf("[v1] mob-demo: %s\n", summary);
     fold(hash, summary);
+
+    // The route, through the same planner the live chase uses, over a small synthetic world: a
+    // stone floor with a three-cell wall across the straight line. A machine with no world can
+    // see the game's own field build, the wall go round, and the same two numbers twice.
+    const VoxelEngine::nav::NavView::Sampler ground = [](int32_t x, int32_t y, int32_t z) {
+        const VoxelEngine::nav::Cell solid{VoxelEngine::nav::CellClass::Solid, 0.0f, 1.0f};
+        if (y == 0) return solid;
+        if (y >= 1 && y <= 3 && x == 4 && z >= -1 && z <= 1) return solid;
+        return VoxelEngine::nav::Cell{};
+    };
+    std::vector<farlands::Vec3> way;
+    const bool planned = plan_route(ground, farlands::Vec3{0.5f, 1.0f, 0.5f},
+                                    farlands::Vec3{8.5f, 1.0f, 0.5f}, attributes->height, way);
+    // The numbers a person reads, in cells: where the route starts and ends, and how far around
+    // the wall it had to go (the wall stands at z -1..1, so a route through it would say 1).
+    int32_t widest = 0;
+    for (const farlands::Vec3& point : way) {
+        widest = std::max(widest, static_cast<int32_t>(std::fabs(std::floor(point.z))));
+    }
+    char route_line[256];
+    std::snprintf(route_line, sizeof(route_line),
+                  "route %s: %d waypoints from (%d,1,%d) to (%d,1,%d) past a wall at x=4, "
+                  "widest z %d",
+                  planned ? "planned" : "none", static_cast<int>(way.size()),
+                  way.empty() ? 0 : static_cast<int>(std::floor(way.front().x)),
+                  way.empty() ? 0 : static_cast<int>(std::floor(way.front().z)),
+                  way.empty() ? 0 : static_cast<int>(std::floor(way.back().x)),
+                  way.empty() ? 0 : static_cast<int>(std::floor(way.back().z)), widest);
+    std::printf("[v1] mob-demo: %s\n", route_line);
+    fold(hash, route_line);
     std::printf("[v1] mob-demo: hash 0x%016llx\n", static_cast<unsigned long long>(hash));
     std::fflush(stdout);
 }

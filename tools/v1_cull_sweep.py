@@ -11,6 +11,14 @@ per pose and the frame count stays out of the run's statistics), and compares.
     py -3 tools/v1_cull_sweep.py --frames 800  # shorter fill
     py -3 tools/v1_cull_sweep.py --pose 7      # one viewpoint, keeping its two BMPs
 
+`--self-test` asks the opposite question: can this sweep see a fault at all? It runs up to
+three poses with `--cull-fault`, which makes the device's cull test answer the wrong way
+(it drops the chunks the camera can see). A pose that culls anything must then differ. If
+no pose reports a pixel difference the sweep cannot tell a correct cull from a broken one,
+and the run exits 2 instead of printing a zero nobody can trust:
+
+    py -3 tools/v1_cull_sweep.py --self-test   # exit 0 when a fault is detected, 2 if not
+
 Every pose prints the culled/unculled draw counts and the pixel difference the pair found.
 The BMPs go to a temporary directory and are deleted unless `--keep` (or a single `--pose`)
 asks for them.
@@ -58,14 +66,14 @@ POSES = [
 CLOCK = "11.5"
 
 
-def run_pair(binary, cam, frames, chunk_columns, work_dir, tag):
+def run_pair(binary, cam, frames, chunk_columns, work_dir, tag, extra=()):
     shot = os.path.join(work_dir, tag + "_cull.bmp")
     alt = os.path.join(work_dir, tag + "_nocull.bmp")
     control = os.path.join(work_dir, tag + "_control.bmp")
     command = [binary, "--novsync", "--novalidation", "--stream",
                "--chunks", str(chunk_columns), "--frames", str(frames),
                "--cam", cam, "--clock", CLOCK, "--user", os.path.join(work_dir, tag + "_u"),
-               "--shot", shot, "--shot-alt", alt, "--shot-control", control]
+               "--shot", shot, "--shot-alt", alt, "--shot-control", control] + list(extra)
     done = subprocess.run(command, capture_output=True, text=True, timeout=600)
     counts = {"culled_drawn": None, "alt_drawn": None}
     for line in done.stdout.splitlines():
@@ -86,6 +94,48 @@ def run_pair(binary, cam, frames, chunk_columns, work_dir, tag):
     return bmp_diff.compare(shot, alt, quiet=True), control_differs, counts, done
 
 
+def self_test(args, chosen, work_dir):
+    """Prove the sweep reports a difference when the cull test is made wrong.
+
+    `--cull-fault` drops the chunks the camera can see, so any pose that culls something
+    must differ from its unculled twin. A sweep that reports 0 pixels on every pose cannot
+    tell a correct cull from a broken one, and that is what exit 2 says.
+    """
+    faults = []
+    for index in chosen:
+        label, cam = POSES[index]
+        differing, control, counts, done = run_pair(args.binary, cam, args.frames, args.chunks,
+                                                    work_dir, "selftest%02d" % index,
+                                                    extra=["--cull-fault"])
+        if differing is None or control is None:
+            faults.append("pose %d: run failed (%s)" % (index, done.returncode))
+            print("self-test pose %2d  %-28s RUN FAILED (%s), so the fault was not measured"
+                  % (index, label, done.returncode))
+            if done.stderr.strip():
+                print("   " + done.stderr.strip().splitlines()[-1])
+            continue
+        print("self-test pose %2d  %-28s cam %-22s %d px differ, control %d"
+              % (index, label, cam, differing, control))
+        if control != 0:
+            # The same frame twice must agree; when it does not, the difference below is
+            # not evidence of the fault and counts as no measurement.
+            faults.append("pose %d: control differs (%d px)" % (index, control))
+            print("  the control differs, so this pose measured nothing")
+            continue
+        if differing > 0:
+            print("v1_cull_sweep: self-test OK -- pose %d reports %d differing pixels, so the"
+                  " sweep detects a broken cull test" % (index, differing))
+            return 0
+    print("v1_cull_sweep: SELF-TEST FAILED -- %d pose(s) run with --cull-fault and none"
+          " reported a pixel difference." % len(chosen))
+    print("  The sweep cannot detect a fault in the cull test, so a passing sweep says"
+          " nothing. Check that the binary knows --cull-fault (`scons v1release`) and that"
+          " these poses cull anything at all.")
+    for fault in faults:
+        print("  " + fault)
+    return 2
+
+
 def main(argv):
     global CLOCK
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -98,6 +148,11 @@ def main(argv):
     parser.add_argument("--pose", type=int, default=None, help="run only this pose index")
     parser.add_argument("--keep", action="store_true", help="keep the BMPs")
     parser.add_argument("--quiet", action="store_true", help="one line per pose")
+    parser.add_argument("--self-test", action="store_true",
+                        help="run poses with --cull-fault and require a pixel difference"
+                             " (exit 2 when the sweep cannot detect one)")
+    parser.add_argument("--self-test-poses", type=int, default=3,
+                        help="how many poses --self-test may try before giving up (default 3)")
     args = parser.parse_args(argv[1:])
 
     if not os.path.exists(args.binary):
@@ -107,9 +162,23 @@ def main(argv):
 
     CLOCK = args.clock
 
+    work_dir = tempfile.mkdtemp(prefix="v1-cull-sweep-")
+    if args.self_test:
+        # A single --pose narrows the self-test to it; otherwise a few is enough to prove
+        # the sweep can see a fault, and the first one that differs ends the run.
+        if args.pose is not None:
+            chosen = [args.pose]
+        else:
+            chosen = list(range(max(1, min(args.self_test_poses, len(POSES)))))
+        code = self_test(args, chosen, work_dir)
+        if not (args.keep or args.pose is not None):
+            shutil.rmtree(work_dir, ignore_errors=True)
+        else:
+            print("BMPs: %s" % work_dir)
+        return code
+
     chosen = range(len(POSES)) if args.pose is None else [args.pose]
     keep = args.keep or args.pose is not None
-    work_dir = tempfile.mkdtemp(prefix="v1-cull-sweep-")
     failures = 0
     untested = 0
     invalid = 0

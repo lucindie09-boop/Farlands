@@ -194,6 +194,7 @@ int run(Window* window, int argc, char** argv) {
         if (!options.cull) {
             device.set_culling_enabled(false);
         }
+        if (options.cull_fault) device.set_cull_fault(true);  // the sweep's canary
         // Two shapes of run. The region mode is the original one: build a fixed
         // neighbourhood once, then draw it. The streaming mode hands the work to
         // the game's own world and mesh code and keeps the ring around the camera.

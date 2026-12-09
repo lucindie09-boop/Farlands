@@ -36,6 +36,11 @@ struct Options {
     // mode continues a loaded world, and the fixed-region run has no ring to continue.
     bool far = false;
     bool cull = true;        // frustum-cull the chunk surfaces; --nocull is the A/B
+    // `--cull-fault`: make the cull test wrong on purpose -- it drops the chunks the
+    // camera can see and draws the ones it cannot. Off by default, so a normal run is
+    // unchanged; `tools/v1_cull_sweep.py --self-test` turns it on to prove the sweep
+    // reports a difference when culling really hides something.
+    bool cull_fault = false;
     // Write the frame the run ends on to this path (`--shot out.bmp`). Null means no
     // capture, which is every run that does not ask: the read-back is a stall.
     // `--cam yaw,pitch[,x[,z[,y]]]`: degrees and absolute blocks, overriding whatever the

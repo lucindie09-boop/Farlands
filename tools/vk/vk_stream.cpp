@@ -14,6 +14,8 @@
 
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_render_device.hpp"
+#include "tools/vk/vk_platform.hpp"
+#include "tools/vk/vk_stream_workers.hpp"
 #include "tools/vk/vk_worldgen.hpp"
 
 #include "core/block_types.hpp"
@@ -57,34 +59,6 @@ constexpr int kSingleMaterialKey = 0;
 double ms_between(std::chrono::steady_clock::time_point from,
                   std::chrono::steady_clock::time_point to) {
     return std::chrono::duration<double, std::milli>(to - from).count();
-}
-
-// The pool is sized exactly the way the game sizes its own
-// (`VoxelEngineController::create_thread_pool`): one worker fewer than the hardware
-// threads, with `FARLANDS_WORKER_COUNT` as the override, read through
-// `core/platform.hpp` rather than `std::getenv` so V1 and the game agree on where a
-// setting comes from.
-//
-// The number is not cosmetic. The shared update code derives its per-frame generation
-// budgets from the worker count (it only holds early meshing back at twelve or more),
-// so a smaller pool runs a different POLICY and not a lighter copy of the same one --
-// which is what made the first comparison of V1 against the game unfair to V1 while it
-// was being reported as a difference between drivers.
-// Named for the default rather than `worker_count`: `StreamedWorld::Impl` can see the
-// enclosing class's member functions, and a free function with the same name would be
-// shadowed by the accessor that reports the pool's live count.
-std::size_t default_worker_count() {
-    const unsigned int hardware = std::thread::hardware_concurrency();
-    std::size_t count = hardware > 1 ? static_cast<std::size_t>(hardware - 1) : 1;
-    std::string requested;
-    if (farlands::active_platform().environment("FARLANDS_WORKER_COUNT", requested)) {
-        char* end = nullptr;
-        const long value = std::strtol(requested.c_str(), &end, 10);
-        if (end != requested.c_str() && *end == '\0' && value > 0) {
-            count = static_cast<std::size_t>(value);
-        }
-    }
-    return count;
 }
 
 } // namespace
@@ -141,6 +115,8 @@ struct StreamedWorld::Impl {
     double fill_ms = 0.0;
     int32_t fill_chunks = 0;
     bool settled = false;
+    // True when a save was on disk at start, so the run's line can say which world it is.
+    bool had_save = false;
 };
 
 StreamedWorld::StreamedWorld() = default;
@@ -208,6 +184,21 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, b
     // The worldgen documents first: everything below generates from them, and the far
     // field's own config is taken from this copy a few lines down.
     load_worldgen(s.worldgen);
+    // Then the save, exactly as the game loads it: the seed and the persisted terrain
+    // parameters live in world.meta, so a world the game (or an earlier V1 run) wrote
+    // generates the same ground here. A world with no save gets one written now, which is
+    // chunk_manager.cpp's own rule, so the seed is stable from the first run.
+    s.had_save = s.world.world_metadata_exists();
+    if (s.had_save) {
+        int32_t version = 0;
+        if (!s.world.load_world_metadata(s.worldgen.terrain, version)) {
+            std::fprintf(stderr, "[v1] save: world.meta did not load, the data files decide\n");
+        } else {
+            std::printf("[v1] save: opened world.meta version %d\n", version);
+        }
+    } else {
+        s.world.save_world_metadata(s.worldgen.terrain);
+    }
     s.updater.set_terrain_params(s.worldgen.terrain);
     s.updater.set_biome_config(s.worldgen.biomes);
     s.updater.set_vegetation_config(s.worldgen.vegetation);
@@ -259,10 +250,11 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, b
         // against this radius, so this is a call to that rule rather than the same
         // arithmetic written out a second time.
         s.far_grid.set_inner_radius_blocks(world_drawn_radius_blocks(render_distance));
-        // 12345 is the controller's default seed, so a far horizon and the world under
-        // it are generated from the same numbers (the game does the same at startup).
-        constexpr int32_t kFarFieldSeed = 12345;
-        s.far_grid.set_config(kFarFieldSeed, s.updater.get_terrain_params(), s.worldgen.biomes);
+        // The seed the world itself generates from -- the save's, when it has one -- so the
+        // far horizon and the ground under it are the same numbers (the seed used to be the
+        // literal 12345 here, which stopped being the truth the moment a save could change it).
+        s.far_grid.set_config(s.worldgen.terrain.seed, s.updater.get_terrain_params(),
+                              s.worldgen.biomes);
         s.far_grid.set_enabled(true);
         s.far_on = true;
     }
@@ -363,6 +355,54 @@ StreamTotals StreamedWorld::totals() {
     out.settled = s.settled;
     out.elapsed_ms = s.elapsed_ms;
     return out;
+}
+
+bool StreamedWorld::load_inventory(VoxelEngine::Inventory& inventory) {
+    if (impl_ == nullptr) {
+        return false;
+    }
+    return impl_->world.load_inventory(inventory);
+}
+
+bool StreamedWorld::opened_save() const { return impl_ != nullptr && impl_->had_save; }
+
+void StreamedWorld::save_state(const VoxelEngine::Inventory& inventory) {
+    if (impl_ == nullptr) {
+        return;
+    }
+    Impl& s = *impl_;
+    // The game's own quit path (chunk_manager.cpp): wait for the writes that are already in
+    // flight, then the metadata and the inventory. The chunks themselves are sparse edit maps,
+    // so this is the only place a run's edits reach the disk at all.
+    const size_t edit_maps = s.world.get_chunk_edit_maps().size();
+    s.world.flush_dirty_chunks(true, 5.0);
+    s.world.save_world_metadata(s.worldgen.terrain);
+    s.world.save_inventory(inventory);
+    // Counted, not assumed: a flush that wrote nothing and one that wrote a chunk both look
+    // like a quiet exit otherwise, and the difference is the whole point of the step.
+    size_t files = 0;
+    if (const detail::VkPlatform* platform = detail::VkPlatform::installed(); platform != nullptr) {
+        std::vector<std::string> listed;
+        if (farlands::active_platform().list_directory("user://chunks", listed)) {
+            files = listed.size();
+        }
+    }
+    std::printf("[v1] save: %zu edit maps, %zu files in user://chunks\n", edit_maps, files);
+    const detail::VkPlatform* platform = detail::VkPlatform::installed();
+    std::printf("[v1] save: flushed to %s\n",
+                platform != nullptr ? platform->resolve("user://chunks").c_str() : "(no host)");
+    std::fflush(stdout);
+}
+
+void StreamedWorld::print_block(int32_t x, int32_t y, int32_t z) {
+    if (impl_ == nullptr) {
+        return;
+    }
+    const int32_t id = impl_->world.get_block_world(x, y, z);
+    const VoxelEngine::BlockType& type =
+        VoxelEngine::BlockRegistry::get_instance().get_block(static_cast<VoxelEngine::BlockID>(id));
+    std::printf("[v1] block: %d,%d,%d = %d %s\n", x, y, z, id,
+                type.name != nullptr ? type.name : "?");
 }
 
 void StreamedWorld::print_water() {

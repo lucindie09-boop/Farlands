@@ -21,6 +21,7 @@
 #include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_sky.hpp"
+#include "tools/vk/vk_platform.hpp"
 #include "tools/vk/vk_pond.hpp"
 #include "tools/vk/vk_scene_passes.hpp"
 #include "tools/vk/vk_water.hpp"
@@ -212,10 +213,11 @@ int run(GLFWwindow* window, int argc, char** argv) {
     }
     // Stone when the flag is not given, which is also what the scripted demo places back.
     int held_block = options.held > 0 ? options.held : VoxelEngine::BlockIDs::STONE;
-    // The HUD's inventory: the game's own `Inventory`, seeded because V1 has no mining
-    // yet to fill it (detail::Hud::seed). The digits pick what the editor places.
+    // The save's inventory when the world has one, the seed otherwise: V1 cannot mine yet to
+    // fill it, and the digits pick what the editor places.
     VoxelEngine::Inventory inventory;
-    detail::Hud::seed(inventory);
+    // `user://` means this directory (tools/vk/vk_platform.hpp); the save lives under it.
+    detail::install(options.user_dir);
 
     int code = 0;
     {
@@ -259,6 +261,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 have_world = false;
                 code = 5;
             } else {
+                if (!streamed->load_inventory(inventory)) detail::Hud::seed(inventory);
                 std::printf("[v1] stream: render distance %d chunks, %d worker threads\n",
                             stream_rd, streamed->worker_count());
                 std::fflush(stdout);
@@ -461,17 +464,19 @@ int run(GLFWwindow* window, int argc, char** argv) {
         }
 
         context.wait_idle();
-        // After the idle wait, so the image it reads is the one the last frame presented
-        // and finished writing; before the summaries, so the shot line comes first in a
-        // log a script is scanning.
+        // After the idle wait, so it reads the frame the last frame presented and finished
+        // writing; before the summaries, so the shot line comes first in a scripted log.
         // Both shots live in vk_capture.cpp: they re-enter the frame loop, which is not
         // this function's business.
         write_run_shots(context, device, frame, camera, presented_frames, options.shot,
                         options.shot_alt);
         if (streamed) {
+            streamed->save_state(inventory);
             streamed->print_summary();
-            if (options.find_water) {
-                streamed->print_water();
+            if (options.find_water) streamed->print_water();
+            if (options.block_at[0] >= 0) {
+                streamed->print_block(options.block_at[0], options.block_at[1],
+                                      options.block_at[2]);
             }
         }
         if (body) body->print_summary();

@@ -21,6 +21,8 @@
 
 #include "tools/vk/vk_menu.hpp"
 
+#include "ui/v1_settings_file.hpp"
+
 #include <cstdint>
 
 namespace vk1 {
@@ -47,6 +49,11 @@ struct MenuKnobs {
     Window* window = nullptr;
     // The action map, for Reset All: the bindings' own reset, not the game's settings table's.
     ActionMap* actions = nullptr;
+    // V1's own settings file (`user://v1_settings.cfg`): the four rows that are this
+    // driver's are recorded here, and the frame loop writes the file once after the
+    // frame's changes rather than once a row. Null in a run that does not save.
+    farlands::ui::launcher::V1Settings* v1_settings = nullptr;
+    bool* v1_settings_dirty = nullptr;
 };
 
 // Applies every change the menu has recorded since the last call, in order, and prints

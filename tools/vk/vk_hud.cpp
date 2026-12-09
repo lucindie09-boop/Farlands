@@ -92,6 +92,9 @@ void Hud::startup_screens(bool inventory, bool chat, bool menu, bool table, int3
 
 void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     extent_ = extent;
+    // The title's own layout, in the units its hit test takes. Set before it draws, so the
+    // first frame is laid out for the window that is actually open.
+    launcher_.set_extent(extent);
     ui_.begin(extent);
 
     // Bigger windows get a bigger bar: the strip is 3x on a 648-pixel-tall window and
@@ -111,6 +114,11 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         menu_.draw(ui_, extent, scale_);
     }
     draw_chat(extent);
+    // The title, when it is up, is the whole screen: no hotbar, no name over it.
+    if (launcher_.active()) {
+        launcher_.draw(ui_);
+        return;
+    }
 
     const float strip_width = (kBorder * 2.0f + kCell * static_cast<float>(kSlots)) * scale_;
     const float strip_height = kStripHeight * scale_;
@@ -217,6 +225,12 @@ void Hud::attach_window(Window* window) {
 }
 
 void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& held_block) {
+    // The title owns the input while it is up, UNLESS the settings screen it opened is up:
+    // that screen has its own keys, which is the one settings screen the doc asks for.
+    if (launcher_.active() && !menu_.is_open()) {
+        launcher_.drive(*window);
+        return;
+    }
     if (window == nullptr) {
         return;
     }

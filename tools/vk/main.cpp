@@ -6,6 +6,8 @@
 // file does not name one, and the backend is the only file that does.
 
 #include "tools/vk/vk_blocks.hpp"
+#include "tools/vk/vk_edit.hpp"
+#include "tools/vk/vk_launcher.hpp"
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_menu.hpp"
 #include "tools/vk/vk_options.hpp"
@@ -44,6 +46,23 @@ int main(int argc, char** argv) {
     if (options.ui_demo) {
         vk1::detail::Menu menu;
         vk1::detail::run_ui_demo(menu, VkExtent2D{1152, 648});
+        return 0;
+    }
+
+    // `--launcher-demo`: the title's pointer and key script, with no window and no GPU. It
+    // is the same `Launcher::update` the frame loop calls, so a click can be checked on a
+    // machine with no display.
+    if (options.launcher_demo) {
+        vk1::detail::run_launcher_demo();
+        return 0;
+    }
+
+    // `--mine-demo block,tool[,ticks]`: the hold-to-break rule on a named block, printed a
+    // tick at a time. It loads the game's block and item tables and nothing else, so it
+    // runs before there is a window to draw into.
+    if (!options.mine_block.empty()) {
+        vk1::detail::run_mine_demo(options.mine_block.c_str(), options.mine_tool.c_str(),
+                                   options.mine_ticks);
         return 0;
     }
 

@@ -6,6 +6,10 @@
 // the frame's substep, the body's scale and the draw all read kBaseScale, and a
 // change to it that reached only one of them would draw a body at one size and solve
 // it at another.
+#include "core/item_body_shape.hpp"
+
+#include <cstdint>
+
 namespace dropped_items {
 
 // How far along the aim a thrown item starts, and how far below the eye.
@@ -17,10 +21,13 @@ inline constexpr double kThrowVary = 0.20;
 inline constexpr double kThrowUp = 0.35;
 
 // How big a dropped item is, as a fraction of the cell its shape was authored in,
-// and how much bigger a pile of more than one is drawn and solved.
-inline constexpr double kBaseScale = 0.5;
-inline constexpr double kMergeScaleStep = 0.25;
-inline constexpr double kMergeScaleMax = 2.0;
+// and how much bigger a pile of more than one is drawn and solved. The numbers live
+// in `core/item_body_shape.hpp` now, because a second renderer solves the same body:
+// this header names them for the drop node's own callers, and a change there reaches
+// both without a second copy to forget.
+inline constexpr double kBaseScale = VoxelEngine::item_body::kBaseScale;
+inline constexpr double kMergeScaleStep = VoxelEngine::item_body::kMergeScaleStep;
+inline constexpr double kMergeScaleMax = VoxelEngine::item_body::kMergeScaleMax;
 
 // The inventory's own stack cap: what one pile can hold, and so the most two items
 // can merge into.
@@ -38,11 +45,11 @@ inline constexpr double kPopGrowth = 0.22;
 inline constexpr double kPopGrowthAtMax = 0.5;
 
 // How finely each of a body's boxes has its surface laid out in points, per axis.
-inline constexpr int32_t kSurfacePoints = 3;
+inline constexpr int32_t kSurfacePoints = VoxelEngine::item_body::kSurfacePoints;
 // The least thickness an item is collided with, in blocks. A numerical floor and not
 // a shape: an item is its own mesh's bounds, and the floor only keeps a degenerate
 // mesh from producing a body with no volume at all.
-inline constexpr double kItemThickness = 0.01;
+inline constexpr double kItemThickness = VoxelEngine::item_body::kItemThickness;
 // A body is stepped in slices this long at most, so a fast throw cannot pass through
 // a block between two frames.
 inline constexpr double kMaxSubstep = 1.0 / 120.0;

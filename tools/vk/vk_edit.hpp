@@ -35,6 +35,7 @@ class BlockEditor;
 namespace vk1 {
 namespace detail {
 
+class Mobs;
 class PlayerBody;
 
 // The selection ray's reach in blocks: the game's own default.
@@ -101,13 +102,16 @@ struct EditInput {
 // run nobody drives cannot show an edit otherwise, and the numbers are the point.
 void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
                       const Camera& camera, int held_block, const PlayerBody* body, bool demo,
-                      double now, EditInput& state);
+                      double now, EditInput& state, Mobs* mobs = nullptr);
 
+// `mobs`, when the run has any, is the interaction path's other half: a body in front of the
+// crosshair inside the punch's own reach takes the left button's press and the block behind it
+// is left alone. The swing's number is `core/mob_loop::player_swing_damage` on the held item.
 // The frame's whole edit path: the buttons (or the script) and then the ray the outline
 // draws, so the mark shown is the block the press would have changed.
 [[nodiscard]] AimResult edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
                                    const Camera& camera, int held_block, const PlayerBody* body,
-                                   bool demo, double now, EditInput& state);
+                                   bool demo, double now, EditInput& state, Mobs* mobs = nullptr);
 
 // The log line: the ray, then what the write did.
 void print_edit(const char* what, const AimResult& aim, const EditOutcome& outcome);

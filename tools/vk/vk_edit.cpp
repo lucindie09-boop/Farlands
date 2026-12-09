@@ -5,6 +5,9 @@
 
 #include "tools/vk/vk_edit.hpp"
 
+#include "core/mob_loop.hpp"
+#include "tools/vk/vk_mobs.hpp"
+
 #include "tools/vk/vk_audio.hpp"
 
 #include "core/block_types.hpp"
@@ -146,14 +149,14 @@ void print_edit(const char* what, const AimResult& aim, const EditOutcome& outco
 
 AimResult edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
                      const Camera& camera, int held_block, const PlayerBody* body, bool demo,
-                     double now, EditInput& state) {
-    apply_edit_frame(actions, editor, camera, held_block, body, demo, now, state);
+                     double now, EditInput& state, Mobs* mobs) {
+    apply_edit_frame(actions, editor, camera, held_block, body, demo, now, state, mobs);
     return aim_at_blocks(editor, camera, kReach);
 }
 
 void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
                       const Camera& camera, int held_block, const PlayerBody* body, bool demo,
-                      double now, EditInput& state) {
+                      double now, EditInput& state, Mobs* mobs) {
     if (demo) {
         // Two one-shot windows, half a second apart: wide enough for a frame to land in
         // them at 6 ms a frame, and late enough that the body has walked its script first.
@@ -194,7 +197,20 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
     const int32_t bz = static_cast<int32_t>(aim.position.z);
     const bool same_target = aim.hit && state.has_target && bx == state.target_x &&
                              by == state.target_y && bz == state.target_z;
-    if (break_down && aim.hit) {
+    // A body in front of the crosshair is what the left button hits: the mob is asked first, at
+    // the punch's reach, and the block behind it is left whole. The swing's number is the held
+    // item's own, the same rule the game's damage chain uses.
+    const bool on_mob = mobs != nullptr && mobs->aimed(camera, VoxelEngine::mob_loop::kPunchReach);
+    if (break_down && on_mob) {
+        // No crack: the mining progress belongs to the block that is not being struck.
+        VoxelEngine::mining_reset(state.mining);
+        state.has_target = false;
+        state.printed_stage = -1;
+        if (actions.pressed(Action::kMouseLeft)) {
+            mobs->player_swing(camera, VoxelEngine::mob_loop::kPunchReach,
+                               VoxelEngine::mob_loop::player_swing_damage(held_block));
+        }
+    } else if (break_down && aim.hit) {
         if (!same_target) {
             // A new block: the crack starts over, which is the game's own rule.
             VoxelEngine::mining_reset(state.mining);

@@ -329,15 +329,29 @@ today, so a reader can see which step is being worked on.
    corner test and the ring's order. Not covered: the worker pool, the mesh upload and the unload
    pass. What is compared here is the ring's POLICY; the machinery that carries it out is what the
    client's own `[v1] stream:` line measures.
-10. **Retake the A/B.** Attempted, and refused by its own gate, twice. `--compare` first runs
-    the noise check, and on this desktop the settle probe's worst frame was **104.02 ms** and
-    then **104.73 ms** against its 8 ms ceiling, while the fill stayed in band at **1.65 s** and
-    **1.66 s** against 2.90 s. Both runs were on the release extension and V1's release binary
-    at `d1ac62c0`, one after the other. Two worst frames a tenth of a millisecond apart are a
-    stall that repeats, not a busy machine, so the next step here is to find it -- the
-    [record](docs/engineering-record.md) still owes the 23 ms `[slow-rebuild]` tail -- and then
-    run the same command again. Nothing in [godot-baseline](godot-baseline.md) was replaced; the
-    old numbers stand and the new readings are written down beside them.
+10. **Retake the A/B.** Done at `d1ac62c0`, in two sessions: the far field off on both engines,
+    then on on both. It first had to be made able to pass. The settle probe's run-wide worst frame
+    is a one-time stall in the world's first second, so the noise gate now reads
+    `steady_worst` -- the seconds after the load settled -- and keeps printing the run's own
+    `worst` beside it. The far field also got its own fill ceiling (`fill_settle_far_s` 4.3 s in
+    `timings_baseline.txt`), because a far-on fill was being judged against a 2.87 s bar measured
+    with it off and was refused at 2.90 s and 2.96 s for a cost it was asked to pay.
+
+    Medians of three pairs, alternating which engine flies first: V1's mean frame is **1.31 ms**
+    against the game's **3.55 ms** with the far field off, and **1.43** against **3.64** with it
+    on, both outside the run-to-run spread (0.11 and 0.09 ms). The tail is still V1's and still
+    not quotable -- 63.27 and 76.75 ms against 28.68 and 29.47, inside V1's own 103-128 ms spread
+    -- while its frames over 33.3 ms are: **5 and 8 against none**. The table and its caveats are
+    in [godot-baseline](godot-baseline.md).
+
+    Localized on the way, because it blocked the gate: the one-time frame is the world's **first
+    second**, about 0.10 s in, and it is flat in the load -- **107.77 ms** at render distance 2
+    (185 chunks) against 102-119 ms at 32 (20,230). It is not the `[slow-rebuild]` tail (worst
+    1.16 ms in the same run), not other scripts (`QUIET=1` left 123.86 ms), not the draw loop
+    (`NO_RENDER=1` left 103.46 ms), and about half of it is the renderer (`--headless` measured
+    50.37 ms). Of the 115.87 ms the fill probe attributes to `outside_callback`, the extension's
+    own update is 3.2 ms (`WorldUpdate` 3.13, `ProcessCompletedChunks` 0.57). So it is Godot's own
+    first-frame work when the world becomes visible, and it wants its own item.
 
 What the renderer itself still owes, inside those steps:
 
@@ -349,8 +363,12 @@ What the renderer itself still owes, inside those steps:
    waits 23 ms behind a worker's 27-key shared band, with the writer holding nothing long
    (`[lock-holds]`: 0.78 ms max). Cut the band before editing the lock: add a mesher-versus-tail
    split timer, because releasing the band before the pack/hash tail has no number behind it yet.
-3. **A trustworthy A/B against Godot.** That is step 10 of the roadmap; the mechanism is
-   `tools/check_timings.py --compare` and its 8 ms settle ceiling.
+3. **A trustworthy A/B against Godot.** Done, and step 10 of the roadmap has the numbers. The
+   mechanism is `tools/check_timings.py --compare`; its 8 ms ceiling now judges the settled
+   seconds rather than the run's first one, which is where that ceiling was measured.
+4. **The one-time frame at world entry.** About 105 ms on the frame the world becomes visible,
+   flat in the load, half of it the renderer. Not covered by any roadmap step above, and now
+   what makes the settle probe's tail look worse than it is.
 
 ## What has been built toward it, in order
 

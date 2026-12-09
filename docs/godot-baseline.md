@@ -83,13 +83,13 @@ V1 -- and both start it at the world's drawn radius, 1,120 blocks at rd 32.
 | Standing still | 3.1 ms (earlier session, see below) | -- | 2.45 ms mean, 22.7 ms worst | 2.70 ms mean, 53.4 ms worst |
 | Flying, 32 blocks/s | **3.51 ms mean**, 26.5 ms worst, 47 of 5680 frames over 16.7 ms (0.83%), none over 33.3 | **3.56 ms mean**, 27.3 ms worst, 50 of 5613 (0.89%), none over 33.3 | **2.97 ms mean**, 76.0 ms worst, 17 of 2000 (0.8%), 4 over 33.3 (0.2%) | **2.85 ms mean**, 61.7 ms worst, 18 of 2000 (0.9%), 3 over 33.3 (0.1%) |
 
-**These tail figures are provisional.** The worst-frame and over-33.3 ms numbers were taken
-before this desktop went noisy: the same probe on the same code that measured 3.1 ms mean
-and 4-5 ms worst frames when this table was written now reports 300 ms worst frames, and
-`7a3a0b7c`, which predates every change here, fails the settle probe at 208.97 ms. Do not
-quote the tail until it is re-taken on a quiet machine -- `py -3 tools/check_timings.py
---compare` runs both engines alternately and refuses to start until the settle probe is back
-in band, which is the guard this table needed.
+**These figures were re-taken on 2026-12-09 -- see [the retake](#the-retake) below, which
+replaces them.** They stay here because they are the session the pool finding and the
+far-field cost came from, and because a table that quietly disappears is a table nobody can
+check a new number against. The tail numbers in it were taken before this desktop went
+noisy: the same probe on the same code that measured 3.1 ms mean and 4-5 ms worst frames when
+it was written later reported 300 ms worst frames, and `7a3a0b7c`, which predates every change
+here, fails the settle probe at 208.97 ms.
 
 The guard has now refused twice more, with the numbers it saw: settle worst **113.43 ms** and
 **116.92 ms** against its own 8 ms ceiling, while the fill stayed in band at 1.95 s and 1.72 s
@@ -101,11 +101,41 @@ unrecorded until that gate passes.
 
 Two more attempts at `d1ac62c0` (2026-12-09, the release extension of that commit, V1's
 release binary beside it) saw settle worst **104.02 ms** and **104.73 ms**, with the fill in
-band at **1.65 s** and **1.66 s** against 2.90 s. The two worst frames are 0.7 ms apart, which
-is not the shape desktop noise takes: the stall repeats, and it is in the settle window rather
-than in the fill. That makes it a defect to find (the [record](engineering-record.md) has the 23 ms
-`[slow-rebuild]` tail unpaid, and one frame of it would look like this) rather than a machine
-too busy to measure on. The table above is unchanged.
+band at **1.65 s** and **1.66 s** against 2.90 s. The stall repeats, and it has now been
+localized rather than assumed:
+
+- **Which second.** The first one after the gate releases, at about **0.10 s**. The fill probe
+  names it: `slow at=0.103s frame=102.92ms`, and the settle probe's own line puts
+  `worst=110.75ms` in `t=1` with every second after it at 3-6 ms.
+- **Not the load.** At render distance 2 (185 chunks, world settled inside that same second) the
+  worst frame is **107.77 ms**; at distance 32 (20,230 chunks) it is 102-119 ms. A one-time cost,
+  flat in the number of chunks.
+- **Not the extension's update.** The fill probe's dump of that frame splits it
+  `ProcessTotal=3.193 ms`, `ChunkManagerProcess=3.224`, `WorldUpdate=3.133`,
+  `ProcessCompletedChunks=0.565`, against `outside_callback=115.869 ms` -- the time is outside
+  the `_process` the extension owns.
+- **Not the mesh-rebuild tail.** The worst `[slow-rebuild]` in the same run was **1.16 ms**
+  (`waits=1 waited=1.15 wait_kind=keys-exclusive`). The 23 ms tail this page blamed is not it.
+- **Not another scripted node.** `QUIET=1`, which turns off the process of every scripted node,
+  left the frame at **123.86 ms** (and found no scripted nodes in the tree to turn off).
+- **Not the draw loop.** `NO_RENDER=1` left it at **103.46 ms**.
+- **About half of it is the renderer.** The same probe under `--headless` measures **50.37 ms** on
+  that frame.
+- **Not only the world entry.** `probe_launch.gd` shows the same class of frame at world creation
+  in its first second: **623.53 ms**.
+
+So the code path is not in this tree: it is Godot's own frame around the extension's callback,
+first-touch engine and RenderingServer work when the world becomes visible. What that costs a
+player is one hitch of about 100 ms at the moment the world appears -- worth its own item, and
+not a reason to call a desktop busy.
+
+The probe now reports that frame apart from the tail: `probe_fps_settle.gd` prints
+`first_worst`, and `steady_worst` (the seconds after the load settled) beside the run's own
+`worst`. The noise gate reads **`steady_worst`**, which is the number its 8 ms ceiling was
+measured for -- the gate used to read the run's worst, so this one frame would have refused an
+A/B on any machine, forever. Every number stays printed, and a note says which one was judged.
+The table above is unchanged on this page; the retake it was waiting for is
+[below](#the-retake).
 
 Read to one significant figure. Three things are true of it, and only the last is a gap:
 
@@ -199,6 +229,53 @@ and it is a real assertion: a run whose tail never drains still fails, however f
 frames are. What the ms ceilings can no longer catch is a regression smaller than the
 noise between two launches on this desktop, and they are ceilings for this desktop, not a
 target for another.
+
+## The retake
+
+Taken on 2026-12-09 at `d1ac62c0`, with `py -3 tools/check_timings.py --compare`, the release
+extension and V1's release binary, `--novsync`, 1152x648, render distance 32, seed 12345 and a
+fresh world on every launch. Two sessions: the far field **off** on both sides, then **on** on
+both sides (`FARLANDS_PROBE_FAR=1`, which is also `--far` for V1). Three pairs per session,
+alternating which engine flies first so a drift over the session lands on both. The tool
+compares each difference with the spread between runs of the same binary and says which side of
+that line it is on; only what it called outside the spread is in bold.
+
+| Flying, 32 blocks/s, rd 32 | Game, far off | Game, far on | V1, far off | V1, far on |
+|---|---|---|---|---|
+| Mean frame | **3.55 ms** | **3.64 ms** | **1.31 ms** | **1.43 ms** |
+| Worst frame | 28.68 ms | 29.47 ms | 63.27 ms | 76.75 ms |
+| Frames over 33.3 ms | **0** | **0** | **5** | **8** |
+| Flight | 5,624 frames, 640.1 blocks | 5,484, 640.1 | 7,473, 378.2 | 7,341, 402.3 |
+| Fill | 1.80 s | 2.87 s | -- | -- |
+| Settle, steady worst frame | 5.50 ms | 6.17 ms | -- | -- |
+
+What the run says, in the tool's own terms:
+
+- **The mean frame is V1's, and by twice as much as before**: 1.31 ms against 3.55 ms with the
+  far field off, and 1.43 against 3.64 with it on. Both differences are outside the run-to-run
+  spread (0.11 ms and 0.09 ms), so they are results and not noise. The old table had V1 at
+  2.97 ms, so the mean has halved since `7aa9b510`.
+- **The far field costs V1 0.12 ms of mean frame and the game 0.09 ms.** Neither is a result at
+  this spread.
+- **The tail is still V1's, and still not quotable**: 63.27 and 76.75 ms against 28.68 and
+  29.47 ms, but V1's own three runs spread 103 and 128 ms, wider than the difference, so the
+  tool calls the worst frame noise. What IS outside the spread is how often V1 crosses 33.3 ms:
+  5 and 8 frames against none. The gap is smaller than the old table's 76 against 26.5, and it
+  is still the open one.
+
+Two things to hold against it:
+
+- **V1's flights are shorter**, 378 and 402 blocks against the game's 640, because the frame
+  count that is supposed to match the game's distance comes from a calibration run and V1's own
+  rate changed between the two. Per-frame counts are still comparable, but a shorter flight has
+  fewer chances to meet a chunk, so V1's ``over 33.3`` count is if anything understated.
+- **The settle mean was not re-taken.** `check_timings.py` reports the settle's time and the
+  steady worst frame, not that window's mean, so the 3.1 ms mean in the table above is still
+  the earlier session's number.
+
+The `--nocull` row -- V1 drawing everything, the one that would say what culling is worth end
+to end -- is still unrecorded: `--compare` flies both engines with the same features on, and
+culling off is not that.
 
 ## The flight, which the baseline did not have
 

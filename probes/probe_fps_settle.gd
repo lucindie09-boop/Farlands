@@ -180,6 +180,16 @@ func _run() -> void:
 	var settle_at := -1.0
 	var frames := 0
 	var worst := 0.0
+	# The run's worst frame is NOT the tail's: the first second after the gate
+	# releases carries a one-time ~105 ms frame that every run has, at every render
+	# distance (185 chunks at rd=2 measured 107.77 ms, 20,230 at rd=32 measured
+	# 102-115), of which the extension's own `_process` is 3.2 ms. It is reported
+	# as `first_worst`, and the settled seconds after `settle_1s` are reported as
+	# `steady_worst`, which is the number a gate that asks "is this desktop quiet"
+	# wants. Both stay in the line beside the run's own `worst`.
+	var first_worst := 0.0
+	var steady_worst := 0.0
+	var steady_secs := 0
 	var next_second := 1
 	while true:
 		var frame_start := Time.get_ticks_usec()
@@ -206,6 +216,13 @@ func _run() -> void:
 				total += float(value)
 				second_worst = maxf(second_worst, float(value))
 			var mean := total / float(max(1, window.size()))
+			# The seconds after the one that settled are the steady state; the first
+			# second is the world coming up and is kept apart from it.
+			if settle_at >= 0.0:
+				steady_worst = maxf(steady_worst, second_worst)
+				steady_secs += 1
+			if next_second == 1:
+				first_worst = second_worst
 			if settle_at < 0.0 and mean < settle_mean_ms and second_worst < settle_worst_ms \
 					and _world_drained():
 				settle_at = t
@@ -229,8 +246,8 @@ func _run() -> void:
 		if t >= secs:
 			break
 
-	print("PROBE fps summary secs=%.1f frames=%d worst=%.2fms settle_1s=%.2fs budget=%s->%s" % [
-		secs, frames, worst, settle_at,
+	print("PROBE fps summary secs=%.1f frames=%d worst=%.2fms first_worst=%.2fms steady_worst=%.2fms steady_secs=%d settle_1s=%.2fs budget=%s->%s" % [
+		secs, frames, worst, first_worst, steady_worst, steady_secs, settle_at,
 		("%.2fs" % budget_on_at) if budget_on_at >= 0.0 else "never",
 		("%.2fs" % budget_off_at) if budget_off_at >= 0.0 else "never"])
 	print("PROBE fps reasons frames queue=%d immediate=%d far_vis=%d far_region=%d mesh=%d region=%d total_frames=%d" % [

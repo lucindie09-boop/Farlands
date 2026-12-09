@@ -42,6 +42,11 @@ void Hud::chat_demo() {
 }
 
 void Hud::draw_chat(VkExtent2D extent) {
+    // The menu covers the bottom of the frame with its own footer line, and the log is
+    // the one thing that would be read through it.
+    if (menu_.is_open()) {
+        return;
+    }
     const std::vector<ChatMessage>& lines = chat_.messages();
     if (lines.empty()) {
         return;

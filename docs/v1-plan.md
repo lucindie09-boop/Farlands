@@ -143,7 +143,22 @@ previous one:
    `docs/v1-shots/chat.png`: four lines in the system, player, success and error colours and
    a half-typed `/give stone 16` in the input box above the hotbar.
 
-   Still to build: the menus, and the crafting table's 3x3 screen. Measured in
+   Then the pause menu (`tools/vk/vk_menu.*`): Escape opens and closes it, Up and Down
+   move the selection, Left and Right change the value, and the rows are
+   `farlands::ui::Row`s so a value is clamped and snapped by the schema's own
+   `clamp_to_row` -- the arithmetic the game's settings page uses. The list is V1's, and
+   that is a departure worth stating: the game builds its own pages out of Godot buttons
+   and sliders with callbacks (`src/godot_bindings/settings_menu_pages*.cpp`), so there is
+   no engine-free table to read, and a row nothing honours would be a setting the player
+   can change that nothing can see. Four rows are listed because V1 has a knob behind each:
+   Render Distance (the run's own `--chunks`), Frustum Culling, Noisy Blocks and Far Field.
+   The values are held by the screen and not yet applied to the renderer -- that wiring is
+   the next step, and Render Distance needs a re-stream, not a flag. Measured in
+   `docs/v1-shots/menu.png`: the panel with two sections, the selected row framed, and
+   "Render Distance 13" on a run started with `--chunks 13`.
+
+   Still to build: applying the menu's values to the renderer, and the crafting table's
+   3x3 screen. Measured in
    `docs/v1-shots/inventory-crafting.png`: the panel, the pack with a stack in it, the
    hotbar row, the 2x2 grid with four planks and the crafting table in the output box.
 5. Fluids and pathfinding come along for free only if step 1 held: both are already engine-free

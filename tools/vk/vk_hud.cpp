@@ -70,18 +70,39 @@ bool Hud::create(Context& context, VkDescriptorSetLayout block_layout, const cha
 
 void Hud::destroy() { ui_.destroy(); }
 
+void Hud::startup_screens(bool inventory, bool chat, bool menu, int32_t columns) {
+    // The menu's render distance starts at the run's own, so the screen tells the truth
+    // about the frame the player is looking at.
+    if (columns > 0) {
+        menu_.set_number("render_distance", static_cast<double>(columns));
+    }
+    set_inventory_open(inventory);
+    if (chat) {
+        chat_demo();
+    }
+    if (menu) {
+        menu_.open();
+    }
+}
+
 void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     extent_ = extent;
     ui_.begin(extent);
+
+    // Bigger windows get a bigger bar: the strip is 3x on a 648-pixel-tall window and
+    // grows with the screen, which is what a player expects of a HUD. The screens are
+    // drawn before the bar, so the scale is worked out first.
+    scale_ = static_cast<float>(extent.height) / 216.0f;
+    if (scale_ < 2.0f) scale_ = 2.0f;
+
     if (open_) {
         draw_inventory(extent, inventory);
     }
+    if (menu_.is_open()) {
+        menu_.begin(extent);
+        menu_.draw(ui_, extent, scale_);
+    }
     draw_chat(extent);
-
-    // Bigger windows get a bigger bar: the strip is 3x on a 648-pixel-tall window and
-    // grows with the screen, which is what a player expects of a HUD.
-    scale_ = static_cast<float>(extent.height) / 216.0f;
-    if (scale_ < 2.0f) scale_ = 2.0f;
 
     const float strip_width = (kBorder * 2.0f + kCell * static_cast<float>(kSlots)) * scale_;
     const float strip_height = kStripHeight * scale_;
@@ -118,7 +139,9 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // grass as well as on sky.
     const VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
     const VoxelEngine::BlockID selected = inventory.get_selected_block();
-    if (selected != VoxelEngine::BlockIDs::AIR) {
+    // No name while a screen is open: the panel reaches down to the bar, and the two
+    // lines would sit on top of each other.
+    if (selected != VoxelEngine::BlockIDs::AIR && !open_ && !menu_.is_open()) {
         const VoxelEngine::BlockType& type = registry.get_block(selected);
         const std::string name = VoxelEngine::name_for(
             static_cast<int32_t>(selected), type.name != nullptr ? type.name : "", {});
@@ -188,17 +211,52 @@ void Hud::handle_keys(GLFWwindow* window, VoxelEngine::Inventory& inventory, int
         slot_key_down_[digit] = down;
     }
 
-    // E opens the screen and closes it again, on the press edge; Escape only closes.
+    // The menu's four arrows. They act on the press edge like everything else, and they
+    // do nothing while the menu is closed.
+    if (menu_.is_open()) {
+        static constexpr int32_t kMenuKeys[4] = {GLFW_KEY_UP, GLFW_KEY_DOWN, GLFW_KEY_LEFT,
+                                                 GLFW_KEY_RIGHT};
+        for (int i = 0; i < 4; ++i) {
+            const bool down = glfwGetKey(window, kMenuKeys[i]) == GLFW_PRESS;
+            if (down && !menu_key_down_[i]) {
+                const bool vertical = i < 2;
+                const int32_t direction = (i == 0 || i == 2) ? -1 : 1;
+                if (vertical) {
+                    menu_.move_selection(direction);
+                } else {
+                    menu_.adjust(direction);
+                }
+            }
+            menu_key_down_[i] = down;
+        }
+    }
+
+    // E opens the screen and closes it again, on the press edge; Escape closes a screen,
+    // and with both closed it opens the menu and closes it -- which is the game's own
+    // Escape, one screen at a time.
     const bool e_down = glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS;
     if (e_down && !e_down_) {
         open_ = !open_;
+        if (open_) {
+            menu_.close();
+        }
     }
     e_down_ = e_down;
     const bool escape_down = glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS;
     if (escape_down && !escape_down_) {
-        open_ = false;
+        if (open_) {
+            open_ = false;
+        } else if (menu_.is_open()) {
+            menu_.close();
+        } else {
+            menu_.open();
+        }
     }
     escape_down_ = escape_down;
+    if (menu_.is_open()) {
+        hover_slot_ = -1;
+        return;
+    }
     if (!open_) {
         hover_slot_ = -1;
         return;

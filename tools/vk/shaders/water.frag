@@ -106,7 +106,9 @@ void main() {
     glint *= max(sky_brightness, 0.05) * is_water_kind;
     lit_color += vec3(1.0) * glint;
 
-    vec3 final_color = apply_fog(lit_color, v_world, world_normal, view_direction, fog_distance);
+    // No emissive term: the game's water material does not sample the emissive array.
+    vec3 final_color = apply_fog(lit_color, v_world, world_normal, view_direction, fog_distance,
+                                 vec3(0.0));
 
     // The alpha: the view-angle fade softens the seam at the shoreline, and past a few
     // blocks the water is opaque again so open water does not fade to nothing.

@@ -138,6 +138,95 @@ bool upload_image(VkDevice device, VkQueue queue, VkImage image, VkBuffer stagin
     return true;
 }
 
+// One array image, uploaded and left readable: the albedo array and the emissive
+// array are the same object with different pixels, so the walk from bytes to a
+// sampled `sampler2DArray` is written once.
+bool create_array_image(Context& context, uint32_t size, uint32_t count,
+                        const std::vector<uint8_t>& pixels, VkImage& image,
+                        VmaAllocation& allocation, VkImageView& view) {
+    const VkPhysicalDevice physical = context.physical_device();
+    const VkDevice device = context.device();
+    const VkDeviceSize image_bytes = static_cast<VkDeviceSize>(size) * size * 4u * count;
+    if (pixels.size() != static_cast<std::size_t>(image_bytes)) {
+        std::fprintf(stderr, "texture array: %zu bytes for an image of %llu\n", pixels.size(),
+                     static_cast<unsigned long long>(image_bytes));
+        return false;
+    }
+
+    VkImageCreateInfo image_info{};
+    image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    image_info.imageType = VK_IMAGE_TYPE_2D;
+    image_info.format = VK_FORMAT_R8G8B8A8_UNORM;
+    image_info.extent = {size, size, 1};
+    image_info.mipLevels = 1;
+    image_info.arrayLayers = count;
+    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    image_info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    // One image, one VMA suballocation: an array is a quarter of a megabyte and lives
+    // for the whole run, so it is exactly what a pool is for.
+    VmaAllocationCreateInfo image_allocation{};
+    image_allocation.usage = VMA_MEMORY_USAGE_AUTO;
+    if (vmaCreateImage(context.allocator(), &image_info, &image_allocation, &image, &allocation,
+                       nullptr) != VK_SUCCESS) {
+        std::fprintf(stderr, "texture array: vmaCreateImage failed\n");
+        return false;
+    }
+
+    // The staging buffer is as large as the whole image: one upload, one copy. VMA
+    // picks a host-visible, host-coherent type for it because the flag below says the
+    // host writes it sequentially and never reads it back.
+    VkBufferCreateInfo buffer_info{};
+    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    buffer_info.size = image_bytes;
+    buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkBuffer staging = VK_NULL_HANDLE;
+    VmaAllocation staging_allocation = VK_NULL_HANDLE;
+    VmaAllocationCreateInfo staging_info{};
+    staging_info.usage = VMA_MEMORY_USAGE_AUTO;
+    staging_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+    bool staged = false;
+    if (vmaCreateBuffer(context.allocator(), &buffer_info, &staging_info, &staging,
+                        &staging_allocation, nullptr) != VK_SUCCESS) {
+        std::fprintf(stderr, "texture array: vmaCreateBuffer (staging) failed\n");
+        return false;
+    }
+    void* mapped = nullptr;
+    if (vmaMapMemory(context.allocator(), staging_allocation, &mapped) == VK_SUCCESS) {
+        std::memcpy(mapped, pixels.data(), static_cast<std::size_t>(image_bytes));
+        vmaUnmapMemory(context.allocator(), staging_allocation);
+        staged = true;
+    }
+    if (!staged) {
+        std::fprintf(stderr, "texture array: the staging buffer could not be filled\n");
+    } else {
+        const uint32_t family = pick_graphics_family(physical);
+        if (family == UINT32_MAX || !upload_image(device, context.queue(), image, staging, family)) {
+            std::fprintf(stderr, "texture array: the upload failed\n");
+            staged = false;
+        }
+    }
+    vmaDestroyBuffer(context.allocator(), staging, staging_allocation);
+    if (!staged) {
+        return false;
+    }
+
+    VkImageViewCreateInfo view_info{};
+    view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view_info.image = image;
+    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+    view_info.format = VK_FORMAT_R8G8B8A8_UNORM;
+    view_info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, count};
+    if (vkCreateImageView(device, &view_info, nullptr, &view) != VK_SUCCESS) {
+        std::fprintf(stderr, "texture array: vkCreateImageView failed\n");
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 bool TextureArray::create(Context& context) {
@@ -178,78 +267,34 @@ bool TextureArray::create(Context& context) {
                 kLayerCount - block_textures.real_layers, block_textures.named_blocks,
                 block_textures.unnamed_faces);
 
-    VkImageCreateInfo image_info{};
-    image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    image_info.imageType = VK_IMAGE_TYPE_2D;
-    image_info.format = VK_FORMAT_R8G8B8A8_UNORM;
-    image_info.extent = {kLayerSize, kLayerSize, 1};
-    image_info.mipLevels = 1;
-    image_info.arrayLayers = kLayerCount;
-    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
-    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
-    image_info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    // One image, one VMA suballocation: the array is a quarter of a megabyte and
-    // lives for the whole run, so it is exactly what a pool is for.
-    VmaAllocationCreateInfo image_allocation{};
-    image_allocation.usage = VMA_MEMORY_USAGE_AUTO;
-    if (vmaCreateImage(context.allocator(), &image_info, &image_allocation, &image_,
-                       &allocation_, nullptr) != VK_SUCCESS) {
-        std::fprintf(stderr, "texture array: vmaCreateImage failed\n");
+    if (!create_array_image(context, kLayerSize, kLayerCount, pixels, image_, allocation_,
+                            view_)) {
         return false;
     }
 
-    // The staging buffer is as large as the whole image: one upload, one copy. VMA
-    // picks a host-visible, host-coherent type for it because the flag below says
-    // the host writes it sequentially and never reads it back.
-    VkBufferCreateInfo buffer_info{};
-    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer_info.size = image_bytes;
-    buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    VkBuffer staging = VK_NULL_HANDLE;
-    VmaAllocation staging_allocation = VK_NULL_HANDLE;
-    VmaAllocationCreateInfo staging_info{};
-    staging_info.usage = VMA_MEMORY_USAGE_AUTO;
-    staging_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
-    bool staged = false;
-    if (vmaCreateBuffer(context.allocator(), &buffer_info, &staging_info, &staging,
-                        &staging_allocation, nullptr) != VK_SUCCESS) {
-        std::fprintf(stderr, "texture array: vmaCreateBuffer (staging) failed\n");
+    // The emissive array, uploaded the same way, and reported the same way: a count
+    // of the layers that came from disk is how a missing glow texture is noticed.
+    BlockEmissive emissive;
+    if (!load_block_emissive_textures(kLayerSize, kLayerCount, emissive)) {
+        std::fprintf(stderr, "texture array: no emissive layers could be built\n");
         return false;
     }
-    void* mapped = nullptr;
-    if (vmaMapMemory(context.allocator(), staging_allocation, &mapped) == VK_SUCCESS) {
-        std::memcpy(mapped, pixels.data(), static_cast<std::size_t>(image_bytes));
-        vmaUnmapMemory(context.allocator(), staging_allocation);
-        staged = true;
-    }
-    if (!staged) {
-        std::fprintf(stderr, "texture array: the staging buffer could not be filled\n");
-    } else {
-        const uint32_t family = pick_graphics_family(physical);
-        if (family == UINT32_MAX
-            || !upload_image(device, context.queue(), image_, staging, family)) {
-            std::fprintf(stderr, "texture array: the upload failed\n");
-            staged = false;
+    std::vector<uint8_t> emissive_pixels(static_cast<std::size_t>(image_bytes));
+    for (uint32_t layer = 0; layer < kLayerCount; ++layer) {
+        const std::vector<uint8_t>& source = emissive.layers[layer];
+        if (source.size() != layer_bytes) {
+            std::fprintf(stderr, "texture array: emissive layer %u is the wrong size\n", layer);
+            return false;
         }
+        std::memcpy(emissive_pixels.data() + layer * layer_bytes, source.data(), layer_bytes);
     }
-    vmaDestroyBuffer(context.allocator(), staging, staging_allocation);
-    if (!staged) {
+    if (!create_array_image(context, kLayerSize, kLayerCount, emissive_pixels, emissive_image_,
+                            emissive_allocation_, emissive_view_)) {
         return false;
     }
-
-    VkImageViewCreateInfo view_info{};
-    view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    view_info.image = image_;
-    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
-    view_info.format = VK_FORMAT_R8G8B8A8_UNORM;
-    view_info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, kLayerCount};
-    if (vkCreateImageView(device, &view_info, nullptr, &view_) != VK_SUCCESS) {
-        std::fprintf(stderr, "texture array: vkCreateImageView failed\n");
-        return false;
-    }
+    std::printf("[v1] emissive: %u glowing layers from assets/textures/blocks, %u faces carry "
+                "an index\n",
+                emissive.real_layers, emissive.named_faces);
 
     // Linear filtering and repeat: a block texture is tiled across a face, and the
     // checker's squares are what makes a wrong uv visible at a glance.
@@ -267,15 +312,19 @@ bool TextureArray::create(Context& context) {
         return false;
     }
 
-    VkDescriptorSetLayoutBinding binding{};
-    binding.binding = 0;
-    binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    binding.descriptorCount = 1;
-    binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    // Two bindings, one sampler: 0 is the albedo array and 1 the emissive one, the
+    // same pair the game's terrain shader declares.
+    VkDescriptorSetLayoutBinding bindings[2]{};
+    for (int i = 0; i < 2; ++i) {
+        bindings[i].binding = static_cast<uint32_t>(i);
+        bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        bindings[i].descriptorCount = 1;
+        bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
     VkDescriptorSetLayoutCreateInfo set_info{};
     set_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    set_info.bindingCount = 1;
-    set_info.pBindings = &binding;
+    set_info.bindingCount = 2;
+    set_info.pBindings = bindings;
     if (vkCreateDescriptorSetLayout(device, &set_info, nullptr, &set_layout_) != VK_SUCCESS) {
         std::fprintf(stderr, "texture array: vkCreateDescriptorSetLayout failed\n");
         return false;
@@ -283,7 +332,7 @@ bool TextureArray::create(Context& context) {
 
     VkDescriptorPoolSize pool_size{};
     pool_size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    pool_size.descriptorCount = 1;
+    pool_size.descriptorCount = 2;
     VkDescriptorPoolCreateInfo pool_info{};
     pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     pool_info.maxSets = 1;
@@ -304,18 +353,23 @@ bool TextureArray::create(Context& context) {
         return false;
     }
 
-    VkDescriptorImageInfo image_descriptor{};
-    image_descriptor.sampler = sampler_;
-    image_descriptor.imageView = view_;
-    image_descriptor.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    VkWriteDescriptorSet write{};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = set_;
-    write.dstBinding = 0;
-    write.descriptorCount = 1;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    write.pImageInfo = &image_descriptor;
-    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    VkDescriptorImageInfo image_descriptors[2]{};
+    image_descriptors[0].sampler = sampler_;
+    image_descriptors[0].imageView = view_;
+    image_descriptors[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    image_descriptors[1].sampler = sampler_;
+    image_descriptors[1].imageView = emissive_view_;
+    image_descriptors[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    VkWriteDescriptorSet writes[2]{};
+    for (int i = 0; i < 2; ++i) {
+        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[i].dstSet = set_;
+        writes[i].dstBinding = static_cast<uint32_t>(i);
+        writes[i].descriptorCount = 1;
+        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[i].pImageInfo = &image_descriptors[i];
+    }
+    vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
     return true;
 }
 
@@ -336,6 +390,15 @@ void TextureArray::destroy() {
     if (sampler_ != VK_NULL_HANDLE) {
         vkDestroySampler(device, sampler_, nullptr);
         sampler_ = VK_NULL_HANDLE;
+    }
+    if (emissive_view_ != VK_NULL_HANDLE) {
+        vkDestroyImageView(device, emissive_view_, nullptr);
+        emissive_view_ = VK_NULL_HANDLE;
+    }
+    if (emissive_image_ != VK_NULL_HANDLE) {
+        vmaDestroyImage(context_->allocator(), emissive_image_, emissive_allocation_);
+        emissive_image_ = VK_NULL_HANDLE;
+        emissive_allocation_ = VK_NULL_HANDLE;
     }
     if (view_ != VK_NULL_HANDLE) {
         vkDestroyImageView(device, view_, nullptr);

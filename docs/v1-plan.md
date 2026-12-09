@@ -92,8 +92,17 @@ previous one:
    alpha with its shoreline fade, blended and with depth write on. The world this build generates
    has no surface water within 30,000 blocks of spawn (37,249 columns of a 768-block ring, none
    liquid), so `--pond` pours a still lake through the editor's own write path to shoot.
-   Still to port from `assets/shaders/`: emissive (V1's array has no emissive layers yet) and the
-   clouds (a `CloudLayer` mask V1 does not build).
+   The second texture array is the emissive one: layer 0 black, then one layer per distinct
+   `emissive_textures` name, decoded from the same directory, with the index resolved onto
+   `BlockType::emissive_texture_indices` so the mesher's byte names a real layer, and the
+   chunk shader adds it where the game does (after the desaturation, before the grade). No
+   picture changes from it: the shipped art has one emissive file (`torch_emit.png`), whose
+   blocks (`light_torch*`) are not in this build's block table, and the four `light_*_emit`
+   names have no file at all. The clouds are `tools/vk/vk_clouds.*` on `shaders/clouds.*`:
+   the mask is `CloudLayerDetail::cloud_values` and friends, linked from
+   `src/godot_bindings/cloud_layer_generation.cpp` (its only engine use is a header-only
+   hash), and 80,196 of its 262,144 texels are cloud. Not ported there: the four-block
+   extrusion and its walls (`build_cloud_mesh`) and the two upper layers.
 4. **HUD and inventory**, which is the largest genuinely new surface, and the point at which V1
    stops being a measurement tool.
 5. Fluids and pathfinding come along for free only if step 1 held: both are already engine-free

@@ -40,6 +40,25 @@ struct BlockTextures {
 [[nodiscard]] bool load_block_textures(uint32_t layer_size, uint32_t layer_count,
                                        BlockTextures& out);
 
+// The second array: what a block GLOWS with, one layer per emissive name.
+//
+// The game builds it as `TextureArrayGenerator::generate_emissive_texture_array`
+// does: layer 0 is solid black with a live alpha ("no glow"), then one layer per
+// distinct emissive name in the sorted walk (`unique_texture_names(registry,
+// true)`), and a name with no file on disk degrades to black rather than to the
+// stone fallback the albedo array uses. The index the mesher writes is that layer,
+// and it is resolved onto `BlockType::emissive_texture_indices` here.
+struct BlockEmissive {
+    std::vector<std::string> names;            // layer index -> name, "" when unused
+    std::vector<std::vector<uint8_t>> layers;  // RGBA8, layer_size * layer_size * 4 each
+    uint32_t layer_size = 0;
+    uint32_t real_layers = 0;  // decoded from assets/textures/blocks
+    uint32_t named_faces = 0;  // faces that now carry an emissive index
+};
+
+[[nodiscard]] bool load_block_emissive_textures(uint32_t layer_size, uint32_t layer_count,
+                                                BlockEmissive& out);
+
 // RGBA8 pixels of one image on disk, at its own size (the caller fits them to the
 // layer). False for a missing, unreadable or unsupported file.
 [[nodiscard]] bool decode_image_rgba8(const std::string& path, int& width, int& height,

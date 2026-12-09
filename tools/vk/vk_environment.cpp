@@ -1,0 +1,200 @@
+// The environment's numbers and the buffer they reach the shaders through.
+//
+// See vk_environment.hpp for what is reused and what is replaced. The short
+// version: the hour is `DayNightCycle`'s, the fog's range and scatter are
+// `render/fog_*`'s, and the rest are the game's own defaults for the settings a
+// player would find in the Shaders menu.
+
+#include "tools/vk/vk_environment.hpp"
+
+#include "render/fog_math.hpp"
+#include "tools/vk/vk_context.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+
+namespace vk1 {
+namespace detail {
+namespace {
+
+void store3(float out[4], const farlands::Color& colour) {
+    out[0] = colour.r;
+    out[1] = colour.g;
+    out[2] = colour.b;
+}
+
+void store3(float out[4], const farlands::Vec3& vector) {
+    out[0] = vector.x;
+    out[1] = vector.y;
+    out[2] = vector.z;
+}
+
+// The sky shader's zenith, which the game's SkyController declares as its default:
+// the horizon grades toward this overhead, at day and night alike.
+constexpr float kZenith[3] = {0.06f, 0.20f, 0.85f};
+
+} // namespace
+
+Environment::Environment(float render_distance_blocks, float block_noise)
+    : render_distance_blocks_(std::max(render_distance_blocks,
+                                       VoxelEngine::render::kMinRenderDistanceBlocks)),
+      block_noise_(std::max(block_noise, 0.0f)) {}
+
+void Environment::update(double delta, const farlands::Vec3& eye) {
+    cycle_.update(delta);
+
+    const float blend = cycle_.get_blend();
+    const float elevation = cycle_.get_sun_elevation();
+    const float intensity = cycle_.get_sky_intensity();
+
+    // The sun's direction and its light, from the cycle: the tint the ground is
+    // lit by is the neutral curve (white at every hour) while the sky keeps the
+    // warm one, which is the split the game's own comment records.
+    store3(frame_.sun_direction, cycle_.get_sun_direction());
+    frame_.sun_direction[3] = intensity;
+    store3(frame_.sky_light_color, cycle_.get_sky_color());
+    frame_.sky_light_color[3] = cycle_.get_sky_turbidity();
+    store3(frame_.sky_warmth, cycle_.get_sun_color_neutral());
+    frame_.sky_warmth[3] = VoxelEngine::render::fog_scatter(
+        blend, elevation, true, fog_density_, fog_scatter_intensity_);
+
+    // The fog's base colour is the sky's raw horizon: the shader adds the sun's
+    // scatter on top, and a tinted base would make the fog disagree with the sky
+    // it fades into (render/fog_controller.hpp's own note).
+    store3(frame_.fog_color, cycle_.get_horizon_color());
+    frame_.fog_color[3] = 0.0f;  // fog_begin: the game's own is 0
+    store3(frame_.horizon_color, cycle_.get_horizon_color());
+    frame_.horizon_color[3] = VoxelEngine::render::fog_end(fog_density_, render_distance_blocks_);
+    frame_.zenith_color[0] = kZenith[0];
+    frame_.zenith_color[1] = kZenith[1];
+    frame_.zenith_color[2] = kZenith[2];
+    frame_.zenith_color[3] = fog_density_;
+
+    frame_.grade[0] = 1.0f;  // saturation
+    frame_.grade[1] = 1.0f;  // contrast
+    frame_.grade[2] = 0.35f;  // aerial strength, the shader's default
+    frame_.grade[3] = height_fog_density_;
+
+    frame_.camera[0] = eye.x;
+    frame_.camera[1] = eye.y;
+    frame_.camera[2] = eye.z;
+    frame_.camera[3] = sea_level_;
+
+    frame_.daylight[0] = blend;
+    frame_.daylight[1] = elevation;
+    frame_.daylight[2] = 3.0f;  // exponential, FogController's default mode
+    frame_.daylight[3] = 1.0f;  // exposure
+
+    frame_.effects[0] = block_noise_;
+    frame_.effects[1] = block_noise_ > 0.0f ? 1.0f : 0.0f;
+}
+
+} // namespace detail
+
+bool EnvironmentBuffer::create(Context& context) {
+    context_ = &context;
+    const VkDevice device = context.device();
+
+    VkDescriptorSetLayoutBinding binding{};
+    binding.binding = 0;
+    binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    binding.descriptorCount = 1;
+    binding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
+    VkDescriptorSetLayoutCreateInfo layout_info{};
+    layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    layout_info.bindingCount = 1;
+    layout_info.pBindings = &binding;
+    if (vkCreateDescriptorSetLayout(device, &layout_info, nullptr, &set_layout_) != VK_SUCCESS) {
+        std::fprintf(stderr, "environment: vkCreateDescriptorSetLayout failed\n");
+        return false;
+    }
+
+    VkDescriptorPoolSize size{};
+    size.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    size.descriptorCount = 1;
+    VkDescriptorPoolCreateInfo pool_info{};
+    pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    pool_info.maxSets = 1;
+    pool_info.poolSizeCount = 1;
+    pool_info.pPoolSizes = &size;
+    if (vkCreateDescriptorPool(device, &pool_info, nullptr, &pool_) != VK_SUCCESS) {
+        std::fprintf(stderr, "environment: vkCreateDescriptorPool failed\n");
+        return false;
+    }
+
+    VkDescriptorSetAllocateInfo allocate{};
+    allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    allocate.descriptorPool = pool_;
+    allocate.descriptorSetCount = 1;
+    allocate.pSetLayouts = &set_layout_;
+    if (vkAllocateDescriptorSets(device, &allocate, &set_) != VK_SUCCESS) {
+        std::fprintf(stderr, "environment: vkAllocateDescriptorSets failed\n");
+        return false;
+    }
+
+    VkBufferCreateInfo buffer_info{};
+    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    buffer_info.size = sizeof(detail::FrameEnvironment);
+    buffer_info.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VmaAllocationCreateInfo allocation_info{};
+    allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
+    allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+    if (vmaCreateBuffer(context.allocator(), &buffer_info, &allocation_info, &buffer_,
+                        &allocation_, nullptr) != VK_SUCCESS) {
+        std::fprintf(stderr, "environment: vmaCreateBuffer failed\n");
+        return false;
+    }
+
+    VkDescriptorBufferInfo buffer_write{};
+    buffer_write.buffer = buffer_;
+    buffer_write.offset = 0;
+    buffer_write.range = sizeof(detail::FrameEnvironment);
+    VkWriteDescriptorSet write{};
+    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet = set_;
+    write.dstBinding = 0;
+    write.descriptorCount = 1;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    write.pBufferInfo = &buffer_write;
+    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    return true;
+}
+
+void EnvironmentBuffer::destroy() {
+    if (context_ == nullptr) {
+        return;
+    }
+    const VkDevice device = context_->device();
+    if (buffer_ != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
+        buffer_ = VK_NULL_HANDLE;
+        allocation_ = VK_NULL_HANDLE;
+    }
+    if (pool_ != VK_NULL_HANDLE) {
+        vkDestroyDescriptorPool(device, pool_, nullptr);
+        pool_ = VK_NULL_HANDLE;
+        set_ = VK_NULL_HANDLE;
+    }
+    if (set_layout_ != VK_NULL_HANDLE) {
+        vkDestroyDescriptorSetLayout(device, set_layout_, nullptr);
+        set_layout_ = VK_NULL_HANDLE;
+    }
+    context_ = nullptr;
+}
+
+void EnvironmentBuffer::update(const detail::FrameEnvironment& frame) {
+    if (context_ == nullptr || buffer_ == VK_NULL_HANDLE) {
+        return;
+    }
+    void* mapped = nullptr;
+    if (vmaMapMemory(context_->allocator(), allocation_, &mapped) != VK_SUCCESS || mapped == nullptr) {
+        return;
+    }
+    std::memcpy(mapped, &frame, sizeof(frame));
+    vmaUnmapMemory(context_->allocator(), allocation_);
+}
+
+} // namespace vk1

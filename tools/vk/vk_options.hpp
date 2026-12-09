@@ -69,6 +69,10 @@ struct Options {
     // What a placement puts down (`--held <block id>`), and the game's default when the
     // flag is not given: stone, which is also what the demo places back.
     int32_t held = 0;
+    // The Shaders menu's Noisy Blocks grain, on the block makers' 0..100 scale. 25 is
+    // V1's own default: the game ships the effect off, and a port nobody can see is
+    // not a port.
+    float noise = 25.0f;
 };
 
 // Every flag, in one pass. An argument that does not start with `-` is the shader

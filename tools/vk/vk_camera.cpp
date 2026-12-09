@@ -73,14 +73,26 @@ void print_flight_summary(const Camera& camera, float start_x, uint32_t frames_f
     std::fflush(stdout);
 }
 
+void camera_basis(const Camera& camera, float forward[3], float right[3], float up[3]) {
+    Vec3 f;
+    Vec3 r;
+    Vec3 u;
+    camera_axes(camera, f, r, u);
+    forward[0] = f.x;
+    forward[1] = f.y;
+    forward[2] = f.z;
+    right[0] = r.x;
+    right[1] = r.y;
+    right[2] = r.z;
+    up[0] = u.x;
+    up[1] = u.y;
+    up[2] = u.z;
+}
+
 void camera_forward(const Camera& camera, float out[3]) {
-    Vec3 forward;
-    Vec3 right;
-    Vec3 up;
-    camera_axes(camera, forward, right, up);
-    out[0] = forward.x;
-    out[1] = forward.y;
-    out[2] = forward.z;
+    float right[3] = {1.0f, 0.0f, 0.0f};
+    float up[3] = {0.0f, 1.0f, 0.0f};
+    camera_basis(camera, out, right, up);
 }
 
 void view_projection(float out[16], const Camera& camera, float aspect) {
@@ -89,7 +101,7 @@ void view_projection(float out[16], const Camera& camera, float aspect) {
     // rather than -1..1 (so the depth row is the 0..1 one). Getting either wrong
     // gives an upside-down picture or a blank one, so both are written out here
     // instead of being copied from a GL tutorial.
-    const float fov_y = 70.0f * kDegreesToRadians;
+    const float fov_y = kFieldOfViewDegrees * kDegreesToRadians;
     const float near_plane = 0.1f;
     // The plane is the camera's, not a constant: the far field raises it through its
     // presenter so its horizon is inside the frustum, and puts the driver's own value

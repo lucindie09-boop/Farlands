@@ -77,6 +77,16 @@ previous one:
    placed stone 0 to 1 at `0,500,-25`, and the same run ended with 216,804 vertices against
    216,792 without the edit -- the chunk re-meshed. A picture at `--cam 0,-85` shows the
    box on the block under the feet and the crosshair at the centre.
+3a. **Renderer completeness.** Started: the frame environment (`tools/vk/vk_environment.*`) is the
+   game's own `DayNightCycle` and `render::fog_end`/`fog_scatter`, pushed as one 144-byte block;
+   the chunk shader now runs the game's fog chain (four modes, height fog, horizon band, turbidity
+   haze, sun scatter, aerial perspective, desaturation and grade) and the sky is a new full-screen
+   pass (`tools/vk/vk_sky.*`, `shaders/sky.*`) with the game's horizon-to-zenith grade, the sun's
+   glow and its disc, and stars. A sun-straight-up shot reads (69,149,227) against the hand-worked
+   ACES value (74,148,229), and the horizon fades into the sky's own colour. Still to port from
+   `assets/shaders/`: block noise (`block_noise.gdshaderinc`), emissive (V1's array has no emissive
+   layers yet), the water surface (the mesher emits it under a material V1 does not register), and
+   the clouds (a `CloudLayer` mask V1 does not build).
 4. **HUD and inventory**, which is the largest genuinely new surface, and the point at which V1
    stops being a measurement tool.
 5. Fluids and pathfinding come along for free only if step 1 held: both are already engine-free

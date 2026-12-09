@@ -9,15 +9,18 @@
 #include "tools/vk/vk_scene_stats.hpp"
 
 #include "core/block_types.hpp"
+#include "core/chunk_coords.hpp"
 #include "core/shard_lock.hpp"
 #include "tools/vk/vk_capture.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_edit.hpp"
+#include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_overlay.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_render_device.hpp"
+#include "tools/vk/vk_sky.hpp"
 #include "tools/vk/vk_stream.hpp"
 
 #include <GLFW/glfw3.h>
@@ -147,8 +150,18 @@ int run(GLFWwindow* window, int argc, char** argv) {
         context.destroy();
         return 3;
     }
+    // The frame environment: the hour, the sun, the fog and the eye. One block of nine
+    // vec4s, read by the chunk pipeline at set 1 and by the sky at its own set 1.
+    EnvironmentBuffer environment;
+    if (!environment.create(context)) {
+        std::fprintf(stderr, "vulkan_v1: could not create the environment buffer\n");
+        textures.destroy();
+        context.destroy();
+        return 3;
+    }
     ChunkPipeline pipeline;
-    if (!pipeline.create(context, textures.descriptor_set_layout(), shader_dir)) {
+    if (!pipeline.create(context, textures.descriptor_set_layout(),
+                         environment.descriptor_set_layout(), shader_dir)) {
         std::fprintf(stderr, "vulkan_v1: could not create the chunk pipeline (shaders in '%s'?)\n",
                      shader_dir);
         textures.destroy();
@@ -162,6 +175,16 @@ int run(GLFWwindow* window, int argc, char** argv) {
     if (!overlay.create(context, shader_dir)) {
         std::fprintf(stderr, "vulkan_v1: could not create the overlay pipeline\n");
         pipeline.destroy();
+        textures.destroy();
+        context.destroy();
+        return 5;
+    }
+    SkyPass sky;
+    if (!sky.create(context, environment.descriptor_set_layout(), shader_dir)) {
+        std::fprintf(stderr, "vulkan_v1: could not create the sky pipeline\n");
+        overlay.destroy();
+        pipeline.destroy();
+        environment.destroy();
         textures.destroy();
         context.destroy();
         return 5;
@@ -196,6 +219,12 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // Declared before the start call because the far field's presenter raises the
         // camera's far plane from it; its position is set once the world shape is known.
         detail::Camera camera;
+        // The hour and the fog, from the world's own radius: the fog ends inside the
+        // ring (render::fog_end), so its edge is what the fog hides.
+        detail::Environment env(static_cast<float>(stream_rd) *
+                                    static_cast<float>(VoxelEngine::CHUNK_WIDTH),
+                                options.noise);
+        device.set_environment_set(environment.descriptor_set());
         if (options.stream) {
             streamed = std::make_unique<detail::StreamedWorld>();
             std::string why;
@@ -329,6 +358,10 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 continue;
             }
             device.begin_frame(frame);
+            // The environment for this frame: the eye is the camera, which is the body's
+            // eye when the body drives.
+            env.update(dt, farlands::Vec3{camera.x, camera.y, camera.z});
+            environment.update(env.frame());
             float view_projection[16];
             const float aspect = frame.extent.height > 0
                                      ? static_cast<float>(frame.extent.width) /
@@ -336,6 +369,9 @@ int run(GLFWwindow* window, int argc, char** argv) {
                                      : 1.0f;
             detail::view_projection(view_projection, camera, aspect);
             device.set_view_projection(view_projection);
+            // The sky first, as the background: one full-screen triangle, no depth, so
+            // the chunks drawn after it are what decides every pixel they cover.
+            sky.draw(frame.cmd, camera, frame.extent, environment.descriptor_set());
             device.flush();
             // The marks go on after the world, so the outline is hidden by terrain in
             // front of it and the reticle is not occluded by anything.
@@ -398,7 +434,9 @@ int run(GLFWwindow* window, int argc, char** argv) {
         print_stats("ran", total, bounds);
     }
 
+    sky.destroy();
     overlay.destroy();
+    environment.destroy();
     pipeline.destroy();
     textures.destroy();
     context.destroy();

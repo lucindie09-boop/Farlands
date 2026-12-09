@@ -1,0 +1,84 @@
+#ifndef FARLANDS_VK_OVERLAY_HPP
+#define FARLANDS_VK_OVERLAY_HPP
+
+// -----------------------------------------------------------------------------
+// What V1 draws on top of the world: the selected block's outline and the
+// crosshair.
+//
+// Neither shape is invented here. The outline is `render/block_outline_mesh.hpp`'s
+// own edge geometry -- the same builder the Godot outline node uses, so a slab and a
+// full cube outline the way the game outlines them -- and the crosshair is
+// `render/crosshair_shape.hpp`'s span maths, the port of scripts/crosshair.gd. This
+// file only gets them onto the screen: one pipeline, one vertex buffer, two draws.
+//
+// One shader pair serves both (tools/vk/shaders/overlay.*). The difference between a
+// world-space box and a screen-space reticle is the matrix in the push constant, so
+// the outline gets the camera's view-projection and the crosshair gets the identity.
+// -----------------------------------------------------------------------------
+
+#include "tools/vk/vk_allocator.hpp"
+#include <vulkan/vulkan.h>
+
+#include <cstdint>
+#include <vector>
+
+namespace vk1 {
+
+class Context;
+
+class Overlay {
+public:
+    // `shader_dir` is where `overlay.vert.spv` and `overlay.frag.spv` are read from,
+    // the same directory the chunk pipeline takes.
+    bool create(Context& context, const char* shader_dir);
+    void destroy();
+
+    // The outline of one block, in world space. Called before `record`; two calls in
+    // one frame draw two boxes.
+    void add_block_outline(float x, float y, float z);
+
+    // The reticle, built for this frame's pixel extent. It has no depth of its own --
+    // it sits at the near plane -- so terrain never hides it.
+    void add_crosshair(VkExtent2D extent);
+
+    // Records the frame's marks. Called AFTER the world's own draws, so the outline
+    // tests against the depth the terrain wrote and is hidden by a hill in front of it.
+    // `has_block` puts a box around that block; the reticle is always drawn.
+    void draw_frame(VkCommandBuffer cmd, const float view_projection[16], VkExtent2D extent,
+                    bool has_block, float block_x, float block_y, float block_z);
+
+    void record(VkCommandBuffer cmd, const float view_projection[16]);
+
+    // How many verts the block outline is made of, for the run's own log line: an
+    // outline that quietly became empty would otherwise look like a thin box nobody
+    // could see.
+    [[nodiscard]] uint32_t outline_vertex_count() const {
+        return static_cast<uint32_t>(cube_positions_.size() / 3);
+    }
+
+private:
+    bool ensure_capacity(VkDeviceSize bytes);
+
+    Context* context_ = nullptr;
+    VkPipelineLayout layout_ = VK_NULL_HANDLE;
+    VkPipeline pipeline_ = VK_NULL_HANDLE;
+    VkBuffer buffer_ = VK_NULL_HANDLE;
+    VmaAllocation allocation_ = VK_NULL_HANDLE;
+    VkDeviceSize capacity_ = 0;
+
+    // The unit-cube outline, built once: xyz triplets and indices, in the vertex format
+    // this pipeline reads (position only is not the format; the colour is added when the
+    // frame's buffer is filled).
+    std::vector<float> cube_positions_;
+    std::vector<uint32_t> cube_indices_;
+
+    // This frame's buffer contents: the boxes, then the crosshair.
+    std::vector<float> verts_;
+    std::vector<uint32_t> indices_;
+    uint32_t crosshair_first_ = 0;
+    uint32_t crosshair_count_ = 0;
+};
+
+} // namespace vk1
+
+#endif // FARLANDS_VK_OVERLAY_HPP

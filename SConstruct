@@ -542,7 +542,8 @@ else:
     vk_glslc = os.path.join(vk_sdk, "Bin", "glslc.exe")
     vk_shader_env = env.Clone()
     vk_shaders = []
-    for shader in ["chunk.vert", "chunk.frag", "lod.vert", "lod.frag"]:
+    for shader in ["chunk.vert", "chunk.frag", "lod.vert", "lod.frag",
+                   "overlay.vert", "overlay.frag"]:
         vk_shaders.append(vk_shader_env.Command(
             "bin/vk/" + shader + ".spv", "tools/vk/shaders/" + shader,
             '"{}" -O --target-env=vulkan1.1 -o $TARGET $SOURCE'.format(vk_glslc)))
@@ -582,6 +583,9 @@ else:
     vk_stream_groups = (Glob("src/world/*.cpp") + Glob("src/mesh/*.cpp")
                         + Glob("src/lod/*.cpp")
                         + ["src/render/render_device_global.cpp"]
+                        # The crosshair's pixel geometry: the overlay draws the game's
+                        # own shape rather than a second reticle, so it links here.
+                        + ["src/render/crosshair_shape.cpp"]
                         + Glob("src/core/terrain_cache*.cpp")
                         + Glob("src/fluids/*.cpp"))
     vk_world_sources = [s for s in vk_stream_groups

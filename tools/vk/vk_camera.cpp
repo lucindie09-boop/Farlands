@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace vk1 {
 namespace detail {
@@ -61,6 +62,26 @@ void camera_axes(const Camera& camera, Vec3& forward, Vec3& right, Vec3& up) {
 }
 
 } // namespace
+
+void print_flight_summary(const Camera& camera, float start_x, uint32_t frames_flown,
+                          uint32_t measured_frames, float blocks_per_second) {
+    const double blocks = static_cast<double>(camera.x - start_x);
+    std::printf("[v1] flew %.1f blocks in %.2f s (%.1f blocks/s), %u frames flown, "
+                "%u measured, x -> %.1f\n",
+                blocks, blocks / blocks_per_second, static_cast<double>(blocks_per_second),
+                frames_flown, measured_frames, static_cast<double>(camera.x));
+    std::fflush(stdout);
+}
+
+void camera_forward(const Camera& camera, float out[3]) {
+    Vec3 forward;
+    Vec3 right;
+    Vec3 up;
+    camera_axes(camera, forward, right, up);
+    out[0] = forward.x;
+    out[1] = forward.y;
+    out[2] = forward.z;
+}
 
 void view_projection(float out[16], const Camera& camera, float aspect) {
     // Vulkan's clip space differs from OpenGL's in two ways that both bite: Y

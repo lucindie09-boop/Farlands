@@ -1,6 +1,8 @@
 #include "tools/vk/vk_capture.hpp"
 
 #include "tools/vk/vk_context.hpp"
+#include "tools/vk/vk_render_device.hpp"
+#include "tools/vk/vk_scene.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -287,6 +289,45 @@ bool capture_last_frame(Context& context, const char* path) {
         std::fflush(stdout);
     }
     return wrote;
+}
+
+void write_run_shots(Context& context, VulkanRenderDevice& device, FrameTarget& frame,
+                     const detail::Camera& camera, uint32_t presented_frames, const char* shot,
+                     const char* shot_alt) {
+    // After the caller's idle wait, so the image read here is the one the last frame
+    // presented and finished writing.
+    if (shot != nullptr) {
+        if (presented_frames > 0) {
+            capture_last_frame(context, shot);
+        } else {
+            std::fprintf(stderr, "vulkan_v1: --shot asked for a frame that never presented\n");
+        }
+    }
+    if (shot_alt == nullptr) {
+        return;
+    }
+    if (presented_frames == 0 || !context.begin_frame(frame)) {
+        std::fprintf(stderr, "vulkan_v1: --shot-alt asked for a frame that never presented\n");
+        return;
+    }
+    device.set_culling_enabled(false);
+    device.begin_frame(frame);
+    float view_projection[16];
+    const float aspect = frame.extent.height > 0
+                             ? static_cast<float>(frame.extent.width) /
+                                   static_cast<float>(frame.extent.height)
+                             : 1.0f;
+    detail::view_projection(view_projection, camera, aspect);
+    device.set_view_projection(view_projection);
+    device.flush();
+    if (!context.end_frame()) {
+        return;
+    }
+    context.wait_idle();
+    capture_last_frame(context, shot_alt);
+    std::printf("[v1] shot-alt: %s drawn %u surfaces, no cull test\n", shot_alt,
+                device.drawn_surfaces());
+    std::fflush(stdout);
 }
 
 } // namespace vk1

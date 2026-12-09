@@ -8,9 +8,13 @@
 #include "tools/vk/vk_scene.hpp"
 #include "tools/vk/vk_scene_stats.hpp"
 
+#include "core/block_types.hpp"
 #include "core/shard_lock.hpp"
 #include "tools/vk/vk_capture.hpp"
 #include "tools/vk/vk_context.hpp"
+#include "tools/vk/vk_edit.hpp"
+#include "tools/vk/vk_options.hpp"
+#include "tools/vk/vk_overlay.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_render_device.hpp"
@@ -30,99 +34,10 @@ namespace vk1 {
 
 namespace {
 
-// What the command line can ask for. Defaults are the shipped behaviour: vsync on
-// (a swapchain a user never sees tear), the driver's own region, no frame limit.
-struct Options {
-    const char* shader_dir = "bin/vk";
-    int32_t columns = 0;    // 0 = the driver's default
-    int32_t frames = 0;     // 0 = until the window closes
-    bool vsync = true;
-    bool validation = true;  // a measurement turns the layer's own cost off
-    bool draw_tiny = false;  // same draw calls, three indices each
-    // Stream through the game's ChunkWorld/WorldUpdater/MeshManager instead of
-    // building the fixed region once. `columns` becomes the render distance in
-    // chunks, which is the same knob the game's RD setting turns.
-    bool stream = false;
-    // Draw the far field beyond the loaded world (`src/lod`). It needs `--stream`: the
-    // mode continues a loaded world, and the fixed-region run has no ring to continue.
-    bool far = false;
-    bool cull = true;        // frustum-cull the chunk surfaces; --nocull is the A/B
-    // Write the frame the run ends on to this path (`--shot out.bmp`). Null means no
-    // capture, which is every run that does not ask: the read-back is a stall.
-    // `--cam yaw,pitch[,x[,z[,y]]]`: degrees and absolute blocks, overriding whatever the
-    // mode picks. `tools/v1_cull_sweep.py` needs to look straight up, straight down and
-    // stand on chunk boundaries; no single still camera covers those.
-    float cam[5] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    int cam_fields = 0;
-    const char* shot = nullptr;
-    // `--shot-alt other.bmp`: the SAME frame drawn a second time with culling off, from
-    // the same camera and the same world. Two runs cannot be compared -- the streamed
-    // world differs between them (3,657 surfaces against 5,006 in one such pair, which is
-    // what the first cull diff measured) -- so the A/B a pixel diff can trust has to
-    // happen inside one process.
-    const char* shot_alt = nullptr;
-    // A scripted straight-line flight: a still camera never asks the updater for a
-    // new ring, so a hitch count taken without it would be a count of nothing.
-    bool fly = false;
-    // `--player`: the camera becomes the eye of the game's own `PlayerSim` body,
-    // which walks, falls, jumps and swims against the world this run streams. It
-    // needs `--stream` (the body collides with the streamed map). F toggles back to
-    // the free-fly camera, which is what `--cam` and the cull sweeps still use.
-    bool player = false;
-    // `--player-demo`: the body walks, sprints and jumps on a scripted input instead
-    // of the keyboard, and prints where it got to. A body nobody drives proves only
-    // that it stands still.
-    bool player_demo = false;
-    // Which way the demo walks, in degrees. Terrain can wall a body in on one side
-    // (a cliff at its feet), so the direction is a knob rather than an assumption.
-    float demo_yaw = 0.0f;
-};
-
-// The flags are the measurement harness, so they are parsed here rather than in
-// main: `main` owns the window and nothing else.
-Options parse_options(int argc, char** argv) {
-    Options options;
-    for (int i = 1; i < argc; ++i) {
-        const char* arg = argv[i];
-        if (std::strcmp(arg, "--novsync") == 0) {
-            options.vsync = false;
-        } else if (std::strcmp(arg, "--chunks") == 0 && i + 1 < argc) {
-            options.columns = std::atoi(argv[++i]);
-        } else if (std::strcmp(arg, "--frames") == 0 && i + 1 < argc) {
-            options.frames = std::atoi(argv[++i]);
-        } else if (std::strcmp(arg, "--novalidation") == 0) {
-            options.validation = false;
-        } else if (std::strcmp(arg, "--draw-tiny") == 0) {
-            options.draw_tiny = true;
-        } else if (std::strcmp(arg, "--stream") == 0) {
-            options.stream = true;
-        } else if (std::strcmp(arg, "--fly") == 0) {
-            options.fly = true;
-        } else if (std::strcmp(arg, "--player") == 0) {
-            options.player = true;
-        } else if (std::strcmp(arg, "--player-demo") == 0) {
-            options.player = true;
-            options.player_demo = true;
-        } else if (std::strcmp(arg, "--demo-yaw") == 0 && i + 1 < argc) {
-            options.demo_yaw = static_cast<float>(std::atof(argv[++i]));
-        } else if (std::strcmp(arg, "--far") == 0) {
-            options.far = true;
-        } else if (std::strcmp(arg, "--nocull") == 0) {
-            options.cull = false;
-        } else if (std::strcmp(arg, "--cam") == 0 && i + 1 < argc) {
-            options.cam_fields = std::sscanf(argv[++i], "%f,%f,%f,%f,%f", &options.cam[0],
-                                             &options.cam[1], &options.cam[2], &options.cam[3],
-                                             &options.cam[4]);
-        } else if (std::strcmp(arg, "--shot") == 0 && i + 1 < argc) {
-            options.shot = argv[++i];
-        } else if (std::strcmp(arg, "--shot-alt") == 0 && i + 1 < argc) {
-            options.shot_alt = argv[++i];
-        } else if (arg[0] != '-') {
-            options.shader_dir = arg;
-        }
-    }
-    return options;
-}
+// The flags live in vk_options.hpp: what the command line asks for is not the frame
+// loop's business, and this file is at its line cap.
+using detail::Options;
+using detail::parse_options;
 
 const char* present_mode_name(VkPresentModeKHR mode) {
     switch (mode) {
@@ -241,6 +156,22 @@ int run(GLFWwindow* window, int argc, char** argv) {
         return 4;
     }
 
+    // The block outline and the crosshair. Refused as a whole rather than half drawn: an
+    // aim mark without its reticle is not what was asked for.
+    Overlay overlay;
+    if (!overlay.create(context, shader_dir)) {
+        std::fprintf(stderr, "vulkan_v1: could not create the overlay pipeline\n");
+        pipeline.destroy();
+        textures.destroy();
+        context.destroy();
+        return 5;
+    }
+    if (options.edit && !options.stream) {
+        std::fprintf(stderr, "vulkan_v1: --edit needs --stream: the editor writes into the map\n");
+    }
+    // Stone when the flag is not given, which is also what the scripted demo places back.
+    const int held_block = options.held > 0 ? options.held : VoxelEngine::BlockIDs::STONE;
+
     int code = 0;
     {
         // The device is scoped: it holds pipelines and buffers owned by the
@@ -319,6 +250,9 @@ int run(GLFWwindow* window, int argc, char** argv) {
         detail::PlayerBody::DriveOptions player_drive;
         player_drive.demo = options.player_demo;
         player_drive.demo_yaw = options.demo_yaw * detail::kDegreesToRadians;
+        // The selection ray and the two buttons' edges, kept across frames.
+        detail::AimResult aim;
+        detail::EditInput edit_input;
 
         // A fixed distance per second, not per frame: a per-frame step covers more
         // ground on a faster build, so the two engines' hitch counts would describe
@@ -371,6 +305,13 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 camera.x += kFlyBlocksPerSecond * static_cast<float>(dt);
                 ++flew_frames;
             }
+            // Aiming and editing, after the camera has moved and before the frame is
+            // recorded, through the game's own editor: `raycast_from_ray` for the eye ray
+            // and `place_block` for the write, so V1 has no second rule for either.
+            if (streamed && options.edit) {
+                aim = detail::edit_frame(window, streamed->block_editor(), camera, held_block,
+                                         body.get(), options.player_demo, now, edit_input);
+            }
             if (streamed) {
                 // The game's own update, for this frame, at this camera position.
                 streamed->tick(camera, dt);
@@ -396,6 +337,10 @@ int run(GLFWwindow* window, int argc, char** argv) {
             detail::view_projection(view_projection, camera, aspect);
             device.set_view_projection(view_projection);
             device.flush();
+            // The marks go on after the world, so the outline is hidden by terrain in
+            // front of it and the reticle is not occluded by anything.
+            overlay.draw_frame(frame.cmd, view_projection, frame.extent, aim.hit, aim.position.x,
+                               aim.position.y, aim.position.z);
             if (!context.end_frame()) {
                 glfwGetFramebufferSize(window, &width, &height);
                 if (width > 0 && height > 0) {
@@ -438,55 +383,22 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // After the idle wait, so the image it reads is the one the last frame presented
         // and finished writing; before the summaries, so the shot line comes first in a
         // log a script is scanning.
-        if (options.shot != nullptr) {
-            if (presented_frames > 0) {
-                capture_last_frame(context, options.shot);
-            } else {
-                std::fprintf(stderr, "vulkan_v1: --shot asked for a frame that never presented\n");
-            }
-        }
-        // The same frame again, unculled: `--shot-alt` re-records with the camera and the
-        // world untouched (no `streamed->tick`, so the geometry is the one just drawn) and
-        // only the cull test removed. One frame, no warm-up -- the pipelines are hot.
-        if (options.shot_alt != nullptr) {
-            if (presented_frames > 0 && context.begin_frame(frame)) {
-                device.set_culling_enabled(false);
-                device.begin_frame(frame);
-                float alt_view_projection[16];
-                const float alt_aspect = frame.extent.height > 0
-                                             ? static_cast<float>(frame.extent.width) /
-                                                   static_cast<float>(frame.extent.height)
-                                             : 1.0f;
-                detail::view_projection(alt_view_projection, camera, alt_aspect);
-                device.set_view_projection(alt_view_projection);
-                device.flush();
-                if (context.end_frame()) {
-                    context.wait_idle();
-                    capture_last_frame(context, options.shot_alt);
-                    std::printf("[v1] shot-alt: %s drawn %u surfaces, no cull test\n",
-                                options.shot_alt, device.drawn_surfaces());
-                    std::fflush(stdout);
-                }
-            } else {
-                std::fprintf(stderr, "vulkan_v1: --shot-alt asked for a frame that never presented\n");
-            }
-        }
+        // Both shots live in vk_capture.cpp: they re-enter the frame loop, which is not
+        // this function's business.
+        write_run_shots(context, device, frame, camera, presented_frames, options.shot,
+                        options.shot_alt);
         if (streamed) {
             streamed->print_summary();
         }
         if (body) body->print_summary();
         if (options.fly) {
-            // Two counting bases, named: every loop iteration, and the frames `ran` measured.
-            const double blocks = static_cast<double>(camera.x - flew_start_x);
-            std::printf("[v1] flew %.1f blocks in %.2f s (%.1f blocks/s), %u frames flown, "
-                        "%u measured, x -> %.1f\n",
-                        blocks, blocks / kFlyBlocksPerSecond, kFlyBlocksPerSecond, flew_frames,
-                        total.frames, static_cast<double>(camera.x));
-            std::fflush(stdout);
+            detail::print_flight_summary(camera, flew_start_x, flew_frames, total.frames,
+                                         kFlyBlocksPerSecond);
         }
         print_stats("ran", total, bounds);
     }
 
+    overlay.destroy();
     pipeline.destroy();
     textures.destroy();
     context.destroy();

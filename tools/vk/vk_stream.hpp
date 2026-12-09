@@ -20,6 +20,10 @@
 #include "engine/collision_resolver.hpp"
 #include "tools/vk/vk_scene.hpp"
 
+namespace VoxelEngine {
+class BlockEditor;
+}
+
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -82,6 +86,10 @@ public:
     // The map itself, for the one question a resolver cannot answer: where the ground
     // is, so a body can be spawned on it rather than inside it.
     [[nodiscard]] VoxelEngine::ChunkMap& chunk_map();
+    // The game's own editor over this run's world: the selection ray and the write path
+    // (locking, light propagation, the dirty chunk) exactly as the game uses them, so an
+    // edit in V1 is not a second write path that has to agree with the first one.
+    [[nodiscard]] VoxelEngine::BlockEditor& block_editor();
     // The pool's live thread count. Printed by the run's own `[v1] stream:` line, because
     // a message that disagrees with the pool it describes is worse than no message: the
     // shared code's budgets come from this number.

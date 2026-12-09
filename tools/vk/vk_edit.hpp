@@ -18,6 +18,7 @@
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"
+#include "core/mining_progress.hpp"
 #include "tools/vk/vk_scene.hpp"
 
 #include <cstdint>
@@ -62,7 +63,8 @@ struct EditOutcome {
     int after = 0;
 };
 
-// Break: the aimed block becomes air, through the game's write path.
+// Break: the aimed block becomes air, through the game's write path. Kept for the script
+// break below; a held left button goes through `mine_tick` instead.
 EditOutcome break_block(VoxelEngine::BlockEditor& editor, const AimResult& aim);
 
 // Place: `block` goes into the cell the ray would put it in. Refused when that cell is
@@ -71,12 +73,24 @@ EditOutcome break_block(VoxelEngine::BlockEditor& editor, const AimResult& aim);
 EditOutcome place_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, int block,
                         const PlayerBody* body);
 
-// The state the frame loop owns between frames: the two buttons' edges, and the clock
-// the scripted edits run on.
+// The state the frame loop owns between frames: the two buttons' edges, the clock the
+// scripted edits run on, and the mining progress on the aimed block.
 struct EditInput {
     bool break_down = false;
     bool place_down = false;
     double demo_start = -1.0;
+    // The hold-to-break progress, from `core/mining_progress.hpp`: the same rule the game
+    // mines with, so V1 breaks a block in the game's own time and shows the same stages.
+    VoxelEngine::MiningState mining{};
+    // The block the progress belongs to. A different cell -- or no hit at all -- drops it.
+    bool has_target = false;
+    int32_t target_x = 0;
+    int32_t target_y = 0;
+    int32_t target_z = 0;
+    // The stage last printed, so a headless run shows each stage once and not once a frame.
+    int32_t printed_stage = -1;
+    // The previous frame's time, for the delta the progress accumulates over.
+    double last_now = -1.0;
 };
 
 // One frame of editing. Keyboard and mouse: a left press breaks, a right press places,
@@ -97,6 +111,13 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
 
 // The log line: the ray, then what the write did.
 void print_edit(const char* what, const AimResult& aim, const EditOutcome& outcome);
+
+// `--mine-demo block,tool[,ticks]`: hold the button on a named block with a named tool
+// for N ticks at 60 Hz, printing the stage after each one and the drop at the end. The
+// names are the game's (`stone`, `cactus_pickaxe`), through the same tables and the same
+// rule the frame loop uses, so the numbers in the log are the numbers the rule gives. No
+// window and no GPU, so a machine without either can still run it.
+void run_mine_demo(const char* block_name, const char* tool_name, int32_t ticks);
 
 } // namespace detail
 } // namespace vk1

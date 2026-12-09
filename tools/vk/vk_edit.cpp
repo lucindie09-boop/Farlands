@@ -8,16 +8,24 @@
 #include "tools/vk/vk_audio.hpp"
 
 #include "core/block_types.hpp"
+#include "core/item_registry.hpp"
+#include "core/mining.hpp"
+#include "core/mining_progress.hpp"
 #include "tools/vk/vk_actions.hpp"
+#include "tools/vk/vk_blocks.hpp"
 #include "engine/player_controller.hpp"
 #include "tools/vk/vk_player.hpp"
 #include "world/block_editor.hpp"
 
 #include "tools/vk/vk_window.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <string>
 
 namespace vk1 {
 namespace detail {
@@ -164,22 +172,140 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         }
         return;
     }
-    // The map's own press edges: a held button is one edit, and a button bound to another
-    // key arrives here the same way.
-    const bool break_pressed = actions.pressed(Action::kMouseLeft);
+    // Holding the left button mines; a right press places, on its edge. A held button is
+    // one break at the end of it, not one per frame.
+    const bool break_down = actions.down(Action::kMouseLeft);
     const bool place_pressed = actions.pressed(Action::kMouseRight);
-    state.break_down = actions.down(Action::kMouseLeft);
+    state.break_down = break_down;
     state.place_down = actions.down(Action::kMouseRight);
-    if (!break_pressed && !place_pressed) {
-        return;
+
+    // The frame's own delta, from the clock the caller already stamps everything with. A
+    // first frame, a pinned clock or a hitch longer than a tenth of a second contributes
+    // nothing rather than a jump.
+    float delta = 0.0f;
+    if (state.last_now >= 0.0 && now > state.last_now) {
+        delta = static_cast<float>(std::min(now - state.last_now, 0.1));
     }
+    state.last_now = now;
+
     const AimResult aim = aim_at_blocks(editor, camera, kReach);
-    if (break_pressed) {
-        print_edit("broke", aim, break_block(editor, aim));
+    const int32_t bx = static_cast<int32_t>(aim.position.x);
+    const int32_t by = static_cast<int32_t>(aim.position.y);
+    const int32_t bz = static_cast<int32_t>(aim.position.z);
+    const bool same_target = aim.hit && state.has_target && bx == state.target_x &&
+                             by == state.target_y && bz == state.target_z;
+    if (break_down && aim.hit) {
+        if (!same_target) {
+            // A new block: the crack starts over, which is the game's own rule.
+            VoxelEngine::mining_reset(state.mining);
+            state.has_target = true;
+            state.target_x = bx;
+            state.target_y = by;
+            state.target_z = bz;
+            state.printed_stage = -1;
+        }
+        const VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
+        const int block = editor.query_block(bx, by, bz);
+        const VoxelEngine::BlockType& type = registry.get_block(static_cast<VoxelEngine::BlockID>(block));
+        const float speed =
+            VoxelEngine::mining_speed_multiplier(static_cast<VoxelEngine::BlockID>(block),
+                                                 static_cast<VoxelEngine::BlockID>(held_block));
+        const VoxelEngine::MiningStep step = VoxelEngine::mine_tick(
+            state.mining, delta, type.hardness, speed, true, true);
+        // Each stage once, so the log reads as progress rather than as a count of frames.
+        if (step.stage != state.printed_stage) {
+            std::printf("[v1] mine: stage %d/%d at %d,%d,%d (%.2f), block %d, speed %.2f\n",
+                        step.stage + 1, VoxelEngine::kBreakStages, bx, by, bz,
+                        static_cast<double>(state.mining.progress), block,
+                        static_cast<double>(speed));
+            std::fflush(stdout);
+            state.printed_stage = step.stage;
+        }
+        if (step.broke) {
+            state.has_target = false;
+            state.printed_stage = -1;
+            print_edit("broke", aim, break_block(editor, aim));
+        }
+    } else {
+        // Released, or looking at nothing: the crack goes and the progress with it.
+        VoxelEngine::mining_reset(state.mining);
+        state.has_target = false;
+        state.printed_stage = -1;
     }
     if (place_pressed) {
         print_edit("placed", aim, place_block(editor, aim, held_block, body));
     }
+}
+
+void run_mine_demo(const char* block_name, const char* tool_name, int32_t ticks) {
+    // The game's own tables, read the way the frame loop reads them: the block file through
+    // `vk_blocks.cpp`, the items through the registry. A name that does not resolve is a
+    // typo, and saying which one is the whole point of a demo nobody can click.
+    detail::load_block_table();
+    std::ifstream items_file("data/items.json", std::ios::binary);
+    std::ostringstream items_text;
+    items_text << items_file.rdbuf();
+    std::string items_error;
+    if (!items_file || !VoxelEngine::ItemRegistry::get_instance().load_from_json(items_text.str(),
+                                                                                &items_error)) {
+        std::printf("[v1] mine-demo: items.json not read (%s), so every tool is bare-hand "
+                    "speed\n",
+                    items_error.c_str());
+    }
+    VoxelEngine::BlockRegistry& blocks = VoxelEngine::BlockRegistry::get_instance();
+    const VoxelEngine::BlockID block = blocks.get_block_id_by_name(block_name);
+    if (block == VoxelEngine::BlockIDs::AIR) {
+        std::printf("[v1] mine-demo: no block named '%s' in data/block_definitions.json\n",
+                    block_name);
+        std::fflush(stdout);
+        return;
+    }
+    VoxelEngine::BlockID held = VoxelEngine::BlockIDs::AIR;
+    const VoxelEngine::ItemToolStats* tool = nullptr;
+    if (tool_name != nullptr && tool_name[0] != '\0') {
+        held = VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(tool_name);
+        tool = held != VoxelEngine::BlockIDs::AIR
+                   ? VoxelEngine::ItemRegistry::get_instance().get_item_tool(held)
+                   : nullptr;
+        if (tool == nullptr || !tool->is_tool()) {
+            std::printf("[v1] mine-demo: '%s' is not a tool in data/items.json, holding nothing\n",
+                        tool_name);
+            tool = nullptr;
+            held = VoxelEngine::BlockIDs::AIR;
+        }
+    }
+    const VoxelEngine::BlockType& type = blocks.get_block(block);
+    const float speed = VoxelEngine::mining_speed_multiplier(block, held);
+    const std::string tool_class = tool != nullptr ? tool->tool_class : std::string("hand");
+    std::printf("[v1] mine-demo: %s (hardness %.2f, tool %s, speed %.2f), %d ticks at 60 Hz\n",
+                block_name, static_cast<double>(type.hardness), tool_class.c_str(),
+                static_cast<double>(speed), ticks);
+    if (!(type.hardness > 0.0f)) {
+        std::printf("[v1] mine-demo: %s is unbreakable, nothing happens\n", block_name);
+        std::fflush(stdout);
+        return;
+    }
+    VoxelEngine::MiningState mining;
+    bool broke = false;
+    int32_t tick = 0;
+    for (; tick < ticks; ++tick) {
+        const VoxelEngine::MiningStep step =
+            VoxelEngine::mine_tick(mining, 1.0f / 60.0f, type.hardness, speed, true, true);
+        std::printf("[v1] mine-demo: tick %d stage %d/%d progress %.3f\n", tick + 1,
+                    step.stage + 1, VoxelEngine::kBreakStages,
+                    static_cast<double>(mining.progress));
+        if (step.broke) {
+            broke = true;
+            ++tick;
+            break;
+        }
+    }
+    const VoxelEngine::BlockDrop drop = VoxelEngine::resolve_block_drop(block, held);
+    std::printf("[v1] mine-demo: %s after %d ticks (%.3f s), expected %.3f s; drop %d x%d\n",
+                broke ? "BROKE" : "held", tick, static_cast<double>(tick) / 60.0,
+                static_cast<double>(VoxelEngine::break_seconds(type.hardness, speed)),
+                static_cast<int>(drop.id), drop.count);
+    std::fflush(stdout);
 }
 
 } // namespace detail

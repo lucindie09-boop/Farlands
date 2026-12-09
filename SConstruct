@@ -103,6 +103,8 @@ shared_sources = [
     "src/core/mob_pace.cpp",
     # And the OBJ reader: a mob's parts, for the renderer that has no importer.
     "src/core/obj_model.cpp",
+    # And the walk cycle: how far a limb turns, which that renderer has no AnimationTree for.
+    "src/core/mob_rig.cpp",
     "src/core/block_types_shapes.cpp",
     "src/core/block_types_load.cpp",
     "src/core/block_types_families.cpp",

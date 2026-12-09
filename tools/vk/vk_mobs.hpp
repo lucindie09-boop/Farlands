@@ -7,7 +7,9 @@
 // A goblin is not a second mover: `data/mobs.json`'s numbers go into a `PlayerSim` (its height,
 // step height, fall distances, armor and knockback resistance) and its pace is `core/mob_pace.*`,
 // the rule the goblin node reads. Only the wish direction comes from here, because a route and a
-// policy are not ported yet.
+// policy are not ported yet. The walk is `core/mob_rig.*`: the game's own amount, ease, cycle and
+// the 80/57 degrees vanilla swings, bent about each limb's own joint, because V1 has no
+// AnimationTree to blend a clip with.
 //
 // The body is `assets/models/Goblin.obj`, read by `core/obj_model.*` and drawn as its own
 // triangles -- eleven parts, 90 of them -- through the overlay's flat-shaded pipeline, because
@@ -20,6 +22,7 @@
 #include "core/base_types.hpp"
 #include "core/chunk_map.hpp"
 #include "core/mob_attributes.hpp"
+#include "core/mob_rig.hpp"
 #include "core/obj_model.hpp"
 #include "engine/player_controller.hpp"
 
@@ -74,6 +77,9 @@ private:
         farlands::Vec3 spawn{};
         // How far it is from where it was put, on the ground plane.
         double walked = 0.0;
+        // The walk: how much of it is on, and how far into the cycle the limbs are.
+        VoxelEngine::mob_rig::Swing swing;
+        double speed = 0.0;  // blocks a second, this frame's own
         bool reported = false;
     };
 

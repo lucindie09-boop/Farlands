@@ -220,11 +220,38 @@ today, so a reader can see which step is being worked on.
    pipeline tests the world's depth but writes none of its own. `docs/v1-shots/mob-parts.png` is a
    shot of the goblin standing on the grass, its head, torso and legs in place.
 
-   Not done, and next: the rig. The parts are drawn in the pose the file stores, so the body stands
-   still while it walks -- the arms do not swing and `leg` does not step. After that a route
-   (`nav::PathService` is already in the V1 link) and `BehaviorPolicy::decide` driving the wish, then
-   the loot, the fight and the crowd. `.mtl`/textures are not read either: a body is shaded, not
-   skinned with `Goblin.png`.
+   The walk is the game's own rule, not a guess, and it is written down here so the numbers can be
+   checked: `assets/animations/Run.anim` is a clip at vanilla's **full** swing and the player's body
+   blends it over a still rest pose by one number, the walk amount, so half the amount turns the
+   legs half as far (**40.1 degrees against 80.2**, measured). That amount is Minecraft's own --
+   the distance covered in a tick times four, capped at one, which is **speed in blocks a second
+   over 5** -- eased **40 percent a tick** toward its target (about 0.4 s to rest) and used again as
+   the clip's time scale, so half a walk covers the cycle in twice the time. The amplitudes and the
+   cycle are the ones the native body rescales its clip to: **80 degrees of leg, 57 of arm, 0.4716 s
+   a cycle**, each track a cosine. The clip's own base is 16.8 degrees at one cycle a second.
+
+   `src/core/mob_rig.*` is those numbers as arithmetic: `amount_for_speed`, `ease`, `advance` (the
+   amount, then the clock at the amount's rate), `leg_angle` and `arm_angle` (a cosine of the phase
+   scaled by the amount) and `turn_about_x` (a point about a limb's joint). V1 bends each limb about
+   its own top -- the hip of a `leg`, the shoulder of an `arm`, which is where Blockbench puts a
+   joint -- with the second leg and the first arm negated so the limbs oppose. The amount comes from
+   the body's own `PlayerSim` velocity, so it is the sim walking the model and not a timer.
+   `tests/test_mob_rig.cpp` pins the amount at 5 and 2.5 blocks a second, the 40/64/78.4 percent
+   ease, the 40-degree half walk against the 80-degree whole, the four angles around the cycle, and
+   a joint that turns without moving.
+
+   Measured, headlessly, at the end of a 200-frame walk:
+
+   `[v1] rig: walk 0.58 of whole (2.91 blocks/s), leg +16.8 deg; the first leg's lowest corner
+   moved 0.457 blocks between 0.562 s (y -0.017, z -0.101) and 0.680 s (y 0.206, z 0.298)`
+
+   -- two poses a quarter cycle apart, with the distance between them, which is what says the parts
+   moved rather than that a number changed. `docs/v1-shots/mob-rig.png` is the walk as drawn.
+
+   Not done, and next: the idle clip the game adds over the run (the arms' hang and the breathing),
+   the torso's turn and the head's look; a route (`nav::PathService` is already in the V1 link) and
+   `BehaviorPolicy::decide` driving the wish; then the loot, the fight and the crowd.
+   `.mtl`/textures are not read either, so the skin is a tint.
 6. **Combat and survival screens.** Damage and death (`src/engine/player_damage` holds the
    `PlayerSim` damage code), the health and air bars, the death screen, and the crafting table's
    3x3 grid -- the last screen of the HUD pass that is not built.

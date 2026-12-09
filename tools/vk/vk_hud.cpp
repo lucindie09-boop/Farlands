@@ -286,9 +286,9 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         }
     }
 
-    // E opens the screen and closes it again, on the press edge; Escape closes a screen,
-    // and with both closed it opens the menu and closes it -- which is the game's own
-    // Escape, one screen at a time.
+    // E opens the screen and closes it again, on the press edge; Escape closes the top screen,
+    // and with everything closed it opens the menu -- which is the game's own Escape, one
+    // screen at a time.
     const bool e_down = window->key_down(Key::kE);
     if (e_down && !e_down_) {
         open_ = !open_;
@@ -299,7 +299,11 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     e_down_ = e_down;
     const bool escape_down = window->key_down(Key::kEscape);
     if (escape_down && !escape_down_) {
-        if (open_) {
+        // One screen at a time, the top one first: the table, then the pack, then the menu. With
+        // nothing open it opens the menu. Escape does not quit: the window's close button does.
+        if (table_open_) {
+            table_open_ = false;
+        } else if (open_) {
             open_ = false;
         } else if (menu_.is_open()) {
             menu_.close();

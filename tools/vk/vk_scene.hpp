@@ -116,6 +116,11 @@ void update_camera(vk1::Window* window, Camera& camera, double dt);
 // player body writes the eye; this turns it).
 void update_look(vk1::Window* window, Camera& camera, double dt);
 
+// The mouse's look: one accumulated movement in pixels, applied once through the engine-free
+// rule in `core/look.hpp` (`yaw += dx * s`, `pitch -= dy * s`, clamped at 89.9 degrees). The
+// arrow keys above keep their own 89 degree clamp and are a separate path.
+void look_from_delta(Camera& camera, double dx, double dy, float sensitivity);
+
 } // namespace detail
 
 // Builds the context, the texture array, the pipeline and the device, uploads the

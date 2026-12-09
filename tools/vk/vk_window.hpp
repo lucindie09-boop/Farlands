@@ -71,9 +71,12 @@ enum class Key : int32_t {
 enum class MouseButton : int32_t { kLeft = 0, kRight = 1 };
 
 // A resize callback is told the new framebuffer size. The text callback gets one
-// Unicode codepoint at a time, which is what the chat line takes.
+// Unicode codepoint at a time, which is what the chat line takes. The focus callback is
+// told when the window gains or loses the keyboard's attention; losing it releases a
+// captured cursor, because a hidden cursor in a window nobody is typing into is a trap.
 using ResizeCallback = void (*)(void* user, uint32_t width, uint32_t height);
 using TextCallback = void (*)(void* user, uint32_t codepoint);
+using FocusCallback = void (*)(void* user, bool focused);
 
 // One window, created once. A Vulkan window has no graphics API of its own: the
 // surface is the only thing that links it to the renderer.
@@ -115,10 +118,32 @@ public:
     [[nodiscard]] bool mouse_down(MouseButton button) const;
     void cursor_pos(double& x, double& y) const;
 
+    // Mouse look. A captured cursor is hidden, is not clamped to the window's edge, and
+    // reports its motion as it arrives (raw motion where the backend offers it). The first
+    // movement after a capture is thrown away: the cursor jumps to where the screen's own
+    // position says it is, and that jump is not the player's hand.
+    void set_cursor_captured(bool captured);
+    [[nodiscard]] bool cursor_captured() const { return captured_; }
+    // The movement accumulated since the last call, in pixels, and clears it. A rightward
+    // move is a positive `dx`, a downward one a positive `dy` -- the screen's axes.
+    struct LookDelta {
+        double dx = 0.0;
+        double dy = 0.0;
+    };
+    [[nodiscard]] LookDelta take_look_delta();
+
+    void set_focus_callback(FocusCallback fn, void* user);
+    // Whether the window has the keyboard's attention. A lost cursor is released on the way
+    // out, and this is what keeps the frame loop from capturing it again while the window is
+    // still in the background.
+    [[nodiscard]] bool focused() const { return focused_; }
+
     // The backend's own entry points: its callbacks land here, and nothing else
     // in tools/vk calls them.
     void dispatch_resize(uint32_t width, uint32_t height);
     void dispatch_text(uint32_t codepoint);
+    void dispatch_focus(bool focused);
+    void dispatch_cursor(double x, double y);
 
 private:
     // The backend's window object. Void here so that no library's type appears
@@ -128,6 +153,18 @@ private:
     void* resize_user_ = nullptr;
     TextCallback text_fn_ = nullptr;
     void* text_user_ = nullptr;
+    FocusCallback focus_fn_ = nullptr;
+    void* focus_user_ = nullptr;
+
+    // The capture state and the movement it has collected. `discard_next_` is set by a
+    // capture and cleared by the first movement after it, which is the jump.
+    bool captured_ = false;
+    bool focused_ = true;
+    bool discard_next_ = false;
+    double last_x_ = 0.0;
+    double last_y_ = 0.0;
+    double pending_dx_ = 0.0;
+    double pending_dy_ = 0.0;
 };
 
 } // namespace vk1

@@ -11,6 +11,7 @@
 //   noisy_blocks     -> Environment::set_block_noise     (0 is off, the game's own rule)
 //   render_distance  -> StreamedWorld::set_render_distance and the fog's own radius
 //   far_field        -> StreamedWorld::set_far_field     (built on first use)
+//   look_sensitivity -> the frame loop's own float         (V1's row, not the game's)
 //
 // A row with no entry prints one line saying so rather than pretending: a setting the
 // player can move and nothing can see is worse than one that is missing.
@@ -34,6 +35,9 @@ struct MenuKnobs {
     VulkanRenderDevice* device = nullptr;
     Environment* environment = nullptr;
     StreamedWorld* streamed = nullptr;
+    // The mouse's rate of turn. It is a number the loop carries rather than an object because
+    // nothing owns it: `look_from_delta` takes it per frame.
+    float* look_sensitivity = nullptr;
 };
 
 // Applies every change the menu has recorded since the last call, in order, and prints

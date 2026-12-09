@@ -7,6 +7,7 @@
 
 #include "tools/vk/vk_scene.hpp"
 
+#include "core/look.hpp"
 #include "tools/vk/vk_window.hpp"
 
 #include <algorithm>
@@ -145,16 +146,22 @@ void view_projection(float out[16], const Camera& camera, float aspect) {
 
 void update_look(Window* window, Camera& camera, double dt) {
     const auto held = [window](Key key) { return window != nullptr && window->key_down(key); };
-    // Looking with the arrow keys rather than a captured mouse: keyboard-only is
-    // the smaller surface and needs no cursor state on any platform. Shared by the
-    // fly camera and the player body, because where you look is not a physics
-    // question and the two modes should not answer it differently.
+    // The arrow keys: the default way to look, and the only one a run without `--player`
+    // has. Shared by the fly camera and the player body, because where you look is not a
+    // physics question and the two modes should not answer it differently.
     const float look = static_cast<float>(dt) * 1.5f;
     if (held(Key::kLeft)) camera.yaw -= look;
     if (held(Key::kRight)) camera.yaw += look;
     if (held(Key::kUp)) camera.pitch += look;
     if (held(Key::kDown)) camera.pitch -= look;
+    // The arrow keys' clamp: 89 degrees, every frame, which is also what `--cam` lands on and
+    // what the cull sweep measures. It is deliberately not widened to the mouse's 89.9
+    // (core/look.hpp): this path is the aim a measurement run uses, and it stays as measured.
     camera.pitch = std::clamp(camera.pitch, -89.0f * kDegreesToRadians, 89.0f * kDegreesToRadians);
+}
+
+void look_from_delta(Camera& camera, double dx, double dy, float sensitivity) {
+    farlands::look::apply_look(camera.yaw, camera.pitch, dx, dy, sensitivity);
 }
 
 void update_camera(Window* window, Camera& camera, double dt) {

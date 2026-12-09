@@ -74,6 +74,12 @@ public:
     static void seed(VoxelEngine::Inventory& inventory);
 
     [[nodiscard]] bool inventory_open() const { return open_; }
+    // Whether anything that takes the cursor is up: the pack, the crafting table, the chat
+    // or the pause menu. One answer for the capture rule, which would otherwise repeat the
+    // four flags and get the order wrong in one place.
+    [[nodiscard]] bool screen_open() const {
+        return open_ || table_open_ || menu_.is_open() || chat_.is_open();
+    }
     [[nodiscard]] ChatBox& chat() { return chat_; }
     [[nodiscard]] Menu& menu() { return menu_; }
     // Open the screens a run asked for on its command line: a shot cannot press a key, and

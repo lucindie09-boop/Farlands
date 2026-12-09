@@ -108,6 +108,9 @@ Options parse_options(int argc, char** argv) {
             options.far = true;
         } else if (std::strcmp(arg, "--nocull") == 0) {
             options.cull = false;
+        } else if (std::strcmp(arg, "--look-demo") == 0 && i + 1 < argc) {
+            options.look_demo_fields = std::sscanf(argv[++i], "%lf,%lf", &options.look_demo[0],
+                                                   &options.look_demo[1]);
         } else if (std::strcmp(arg, "--cam") == 0 && i + 1 < argc) {
             options.cam_fields = std::sscanf(argv[++i], "%f,%f,%f,%f,%f", &options.cam[0],
                                              &options.cam[1], &options.cam[2], &options.cam[3],

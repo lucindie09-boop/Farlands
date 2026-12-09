@@ -3,10 +3,12 @@
 
 #include "tools/vk/vk_menu_apply.hpp"
 
+#include "core/look.hpp"
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_stream.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -24,6 +26,18 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
         // for a surface wholly outside the frustum, so the count in the `ran` line moves.
         knobs.device->set_culling_enabled(on);
         std::printf("[v1] settings: frustum culling %s\n", on ? "on" : "off");
+        std::fflush(stdout);
+        return true;
+    }
+    // V1's own row, not the game's page (src/ui/settings_table_controls.hpp mirrors that one
+    // and has no sensitivity in it): the mouse's rate, applied to the loop's own float.
+    if (key == "look_sensitivity") {
+        if (knobs.look_sensitivity == nullptr) return false;
+        *knobs.look_sensitivity = std::clamp(static_cast<float>(change.value),
+                                             farlands::look::kMinSensitivity,
+                                             farlands::look::kMaxSensitivity);
+        std::printf("[v1] settings: look sensitivity %.3f\n",
+                    static_cast<double>(*knobs.look_sensitivity));
         std::fflush(stdout);
         return true;
     }

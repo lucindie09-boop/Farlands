@@ -95,6 +95,10 @@ struct Options {
     // A world cell to print when the run ends (`--block x,y,z`), for checking that a save is
     // the world the next run opens.
     int32_t block_at[3] = {-1, -1, -1};
+    // A pile to drop in front of the camera when the world is ready (`--drop id[,count]`):
+    // the first entity a run can look at, and the thing a headless run checks.
+    int32_t drop_block = 0;
+    int32_t drop_count = 1;
     // Settings set before the first frame (`--set key=value`), applied through the same path
     // the menu's keys take. A menu a person has to press is a menu no script can check.
     struct SettingEdit {

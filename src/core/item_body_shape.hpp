@@ -41,6 +41,10 @@ inline constexpr int32_t kSurfacePoints = 3;
 // The least thickness an item is collided with, in blocks: a numerical floor so a
 // degenerate mesh cannot produce a body with no volume at all.
 inline constexpr float kItemThickness = 0.01f;
+// A body is stepped in slices this long at most, so a fast throw cannot pass through a
+// block between two frames. The game's drop node and V1 both slice by it, so a body falls
+// the same way in either renderer.
+inline constexpr float kMaxSubstep = 1.0f / 120.0f;
 // The least HALF extent the shape table is handed, per axis. A sprite's box is a plane
 // and its half extents are zero, which a contact cannot be pushed out of; the game's own
 // row floors them at this, so the solver reads the same box from either renderer.

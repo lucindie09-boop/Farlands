@@ -51,8 +51,8 @@ inline constexpr int32_t kSurfacePoints = VoxelEngine::item_body::kSurfacePoints
 // mesh from producing a body with no volume at all.
 inline constexpr double kItemThickness = VoxelEngine::item_body::kItemThickness;
 // A body is stepped in slices this long at most, so a fast throw cannot pass through
-// a block between two frames.
-inline constexpr double kMaxSubstep = 1.0 / 120.0;
+// a block between two frames. The number is the core module's, because V1 slices by it too.
+inline constexpr double kMaxSubstep = VoxelEngine::item_body::kMaxSubstep;
 
 // The item is picked up when the player's feet are within this of it, and not before
 // the throw that put it there has had time to leave.

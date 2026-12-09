@@ -42,6 +42,12 @@ Options parse_options(int argc, char** argv) {
             options.find_water = true;
         } else if (std::strcmp(arg, "--pond") == 0 && i + 1 < argc) {
             options.pond = std::atoi(argv[++i]);
+        } else if (std::strcmp(arg, "--drop") == 0 && i + 1 < argc) {
+            const char* text = argv[++i];
+            options.drop_block = static_cast<int32_t>(std::strtol(text, nullptr, 10));
+            const char* comma = std::strchr(text, ',');
+            options.drop_count =
+                comma != nullptr ? static_cast<int32_t>(std::strtol(comma + 1, nullptr, 10)) : 1;
         } else if (std::strcmp(arg, "--block") == 0 && i + 1 < argc) {
             std::sscanf(argv[++i], "%d,%d,%d", &options.block_at[0], &options.block_at[1],
                         &options.block_at[2]);

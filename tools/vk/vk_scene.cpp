@@ -16,6 +16,7 @@
 #include "tools/vk/vk_menu_apply.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_edit.hpp"
+#include "tools/vk/vk_items.hpp"
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_overlay.hpp"
@@ -245,6 +246,14 @@ int run(GLFWwindow* window, int argc, char** argv) {
         if (options.cam_fields >= 3) camera.x = options.cam[2];
         if (options.cam_fields >= 4) camera.z = options.cam[3];
         if (options.cam_fields >= 5) camera.y = options.cam[4];
+        // A pile dropped in front of the eye (`--drop id[,count]`): the game's own solver
+        // moves it, so a run shows the drop's physics and its landing, not a placeholder.
+        detail::ItemDrops drops;
+        if (streamed && options.drop_block > 0) {
+            drops.spawn(options.drop_block, options.drop_count,
+                        farlands::Vec3{camera.x, camera.y + 2.0f, camera.z - 3.0f},
+                        farlands::Vec3{0.0f, 0.0f, 0.0f});
+        }
         // The player body, when asked for. `--fly`'s scripted flight owns the camera
         // outright, so the two cannot both drive it; the fly run wins and says so.
         std::unique_ptr<detail::PlayerBody> body;
@@ -339,6 +348,9 @@ int run(GLFWwindow* window, int argc, char** argv) {
             if (streamed) {
                 // The game's own update, for this frame, at this camera position.
                 streamed->tick(camera, dt);
+                // The drops, after the world has moved: their bodies collide with this frame's
+                // map, through the game's own resolver and solver.
+                drops.step(streamed->collision_resolver(), dt);
                 // The pond, once the fill has settled: a lake poured into the world's own
                 // top layer through the editor (tools/vk/vk_pond.hpp). Its chunks remesh on
                 // the next tick, so the frames after this one are the ones that show it.
@@ -386,6 +398,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
                                aim.position.y, aim.position.z);
             // The HUD last of all, over everything the world and the marks drew.
             passes.hud().frame(frame.extent, inventory);
+            passes.hud().draw_drops(drops, frame.extent, view_projection);
             passes.hud().draw(frame.cmd, textures.descriptor_set());
             if (!context.end_frame()) {
                 glfwGetFramebufferSize(window, &width, &height);
@@ -435,6 +448,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
         if (streamed) {
             streamed->save_state(inventory);
             streamed->print_summary();
+            drops.print_summary();
             if (options.find_water) streamed->print_water();
             if (options.block_at[0] >= 0) {
                 streamed->print_block(options.block_at[0], options.block_at[1],

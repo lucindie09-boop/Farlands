@@ -1,0 +1,124 @@
+#ifndef FARLANDS_VK_ITEMS_HPP
+#define FARLANDS_VK_ITEMS_HPP
+
+// -----------------------------------------------------------------------------
+// Item drops in V1: the first entity it has.
+//
+// Nothing here is a rule. What a body IS comes from `core/item_body_shape.hpp` (the
+// same module the game's drop node uses), and how it moves comes from the game's own
+// `engine/item_body_solver.hpp` over the streamed world's `CollisionResolver`. V1 owns
+// the list, the frame's substeps and the drawing -- and the drawing is a projected
+// billboard of the block's own atlas layer, not the game's rotating cube: V1 has no
+// per-item mesh pipeline, so it draws what it can and says so.
+//
+// What is NOT here yet, and is the game's own rule to port before this is parity: the
+// merge pass, the pickup, the throw's spawn offsets, the collect flight and the fade.
+// A run can drop a pile and watch it land, which is what this step needed.
+// -----------------------------------------------------------------------------
+
+#include "core/item_body_shape.hpp"
+
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+struct VkExtent2D;
+
+namespace VoxelEngine {
+class CollisionResolver;
+class ItemBodySolver;
+}
+
+namespace vk1 {
+
+namespace detail {
+
+class UiRenderer;
+
+// One pile on the ground.
+struct ItemDrop {
+    int32_t block_id = 0;
+    int32_t count = 1;
+    // The body's origin in cell space, and its orientation as a quaternion (x, y, z, w).
+    farlands::Vec3 position;
+    farlands::Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
+    farlands::Vec3 velocity;
+    farlands::Vec3 spin;
+    farlands::Vec3 inertia;
+    float reach = 0.0f;
+    // Seconds it has been slow and touching: the solver's settle keeps it, between steps.
+    float rest = 0.0f;
+    uint8_t asleep = 0;
+    int32_t shape = 0;
+    // Where it is drawn: the body's own size, so the billboard matches what is solved.
+    float draw_size = 0.5f;
+};
+
+// The drops of one run, and the shape table the solver reads them through.
+class ItemDrops {
+public:
+    ItemDrops();
+    ~ItemDrops();
+    ItemDrops(const ItemDrops&) = delete;
+    ItemDrops& operator=(const ItemDrops&) = delete;
+
+    // A pile of `count` of `block_id` at `at`, moving as `velocity` says. The body is the
+    // core's shape rule at that count, so a pile of eight is bigger than one of one.
+    void spawn(int32_t block_id, int32_t count, const farlands::Vec3& at,
+               const farlands::Vec3& velocity);
+
+    // One frame, in slices no longer than the game's own substep (a fast drop must not
+    // pass through a block between two frames). `resolver` is the streamed world's, so a
+    // drop collides with exactly the world this run draws.
+    void step(VoxelEngine::CollisionResolver& resolver, double delta);
+
+    // One icon a drop, projected into the frame. Returns how many were drawn.
+    int32_t draw(UiRenderer& ui, VkExtent2D extent, const float view_projection[16]) const;
+
+    [[nodiscard]] int32_t count() const { return static_cast<int32_t>(drops_.size()); }
+    // Where a drop is, for a headless check: the line a script reads instead of a picture.
+    [[nodiscard]] bool position_of(int32_t index, farlands::Vec3& out) const;
+    // The run's line: how many drops, how many at rest, and the first one's height, so a
+    // test can see that a drop falls and lands.
+    void print_summary() const;
+
+private:
+    // The shape row for a block at a count, added the first time that pair is dropped:
+    // every body of one kind and count shares one row, exactly as the game's table does.
+    int32_t shape_row(int32_t block_id, int32_t count);
+    // One slice of every body: gather, solve, read back.
+    void substep(float delta);
+
+    std::vector<ItemDrop> drops_;
+    // The shape table, flattened: a row owns a run of boxes and a run of points.
+    std::vector<farlands::Vec3> box_offsets_;
+    std::vector<farlands::Vec3> box_halves_;
+    std::vector<farlands::Vec3> points_;
+    std::vector<int32_t> box_start_;
+    std::vector<int32_t> box_count_;
+    std::vector<int32_t> point_start_;
+    std::vector<int32_t> point_count_;
+    // The pairs already in the table: block id and count, in insertion order.
+    std::vector<int32_t> row_block_;
+    std::vector<int32_t> row_count_;
+    // One substep's parallel arrays. Resized by `substep`, not by the caller.
+    std::vector<farlands::Vec3> positions_;
+    std::vector<farlands::Vec4> rotations_;
+    std::vector<farlands::Vec3> velocities_;
+    std::vector<farlands::Vec3> spins_;
+    std::vector<farlands::Vec3> inertias_;
+    std::vector<float> reaches_;
+    std::vector<int32_t> shapes_;
+    std::vector<uint8_t> asleep_;
+    std::vector<float> rests_;
+    std::vector<uint8_t> touched_;
+    std::vector<uint8_t> woken_;
+    std::vector<uint8_t> grounded_;
+    std::unique_ptr<VoxelEngine::ItemBodySolver> solver_;
+    VoxelEngine::CollisionResolver* resolver_ = nullptr;
+};
+
+} // namespace detail
+} // namespace vk1
+
+#endif // FARLANDS_VK_ITEMS_HPP

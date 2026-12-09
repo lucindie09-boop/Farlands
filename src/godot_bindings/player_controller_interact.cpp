@@ -9,6 +9,7 @@
 #include "godot_bindings/player_controller_internal.hpp"
 #include "core/item_registry.hpp"
 #include "core/mining.hpp"
+#include "core/mining_progress.hpp"
 #include "engine/voxel_engine_controller.hpp"
 
 #include <godot_cpp/classes/engine.hpp>
@@ -154,22 +155,20 @@ void PlayerController::update_break_progress(float delta) {
         return;
     }
 
-    // Inventory-full gate: no progress (matches break_block's insta-collect rule).
-    if (!inventory_.can_add_block(collect_id, collect_count)) return;
-
-    // Unbreakable blocks never crack or progress. The guard is <= 0, not
-    // merely < 0: hardness is also a divisor two lines down, and a zero would
-    // send the progress to +inf (or NaN on a zero-delta frame, which then never
-    // breaks). The registry clamps at load, but this path defends itself.
-    if (hardness <= 0.0f) return;
-
-    // Tool speed: the selected hotbar tool multiplies break rate when its class
-    // matches this block's preferred tool (see mining_speed_multiplier).
+    // The rate, the unbreakable rule, the no-room gate and the ten stages are
+    // `core/mining_progress.hpp`'s, the same rule V1's hold-to-break uses, so
+    // the two clients break a block in the same time and show the same crack.
+    // `break_progress_` stays the member everything else here reads, so the
+    // overlay, the save and the probes see the number they always did.
     const float tool_speed = mining_speed_multiplier(
         static_cast<BlockID>(break_block_id_), inventory_.get_selected_block());
-    break_progress_ += delta * tool_speed / hardness;
-    if (break_progress_ >= 1.0f) {
-        break_progress_ = 0.0f;
+    VoxelEngine::MiningState mining;
+    mining.progress = break_progress_;
+    const VoxelEngine::MiningStep step = VoxelEngine::mine_tick(
+        mining, delta, hardness, tool_speed, true,
+        inventory_.can_add_block(collect_id, collect_count));
+    break_progress_ = mining.progress;
+    if (step.broke) {
         break_target_valid_ = false;
         break_block();
     }
@@ -195,7 +194,7 @@ godot::Dictionary PlayerController::get_break_state() {
         state["y"] = break_target_.y;
         state["z"] = break_target_.z;
         // Map progress [0,1) onto 10 crack stages [0,9]; stage 9 is nearly broken.
-        state["stage"] = static_cast<int>(std::floor(std::min(break_progress_ * 10.0f, 9.999f)));
+        state["stage"] = static_cast<int>(VoxelEngine::break_stage(break_progress_));
     }
     return state;
 }

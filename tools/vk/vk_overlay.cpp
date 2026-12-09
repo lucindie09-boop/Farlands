@@ -322,6 +322,18 @@ void Overlay::add_block_outline(float x, float y, float z) {
     }
 }
 
+void Overlay::add_triangle(const farlands::Vec3& a, const farlands::Vec3& b,
+                           const farlands::Vec3& c, const float colour[3]) {
+    const uint32_t base = static_cast<uint32_t>(verts_.size() / kFloatsPerVertex);
+    push_colour(verts_, a.x, a.y, a.z, colour);
+    push_colour(verts_, b.x, b.y, b.z, colour);
+    push_colour(verts_, c.x, c.y, c.z, colour);
+    // Three corners each way: the pipeline culls nothing, so the winding is the file's own.
+    indices_.push_back(base);
+    indices_.push_back(base + 1);
+    indices_.push_back(base + 2);
+}
+
 void Overlay::add_crosshair(VkExtent2D extent) {
     if (extent.width == 0 || extent.height == 0) {
         return;

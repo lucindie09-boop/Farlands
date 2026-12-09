@@ -1,5 +1,5 @@
-// V1's mob bodies: see vk_mobs.hpp. The data is the game's, the movement is the game's, the pace is
-// the game's rule; only the wish direction and the rectangle are V1's.
+// V1's mob bodies: see vk_mobs.hpp. The data is the game's, the movement is the game's, the pace
+// is the game's rule, the parts are the game's model; only the wish and the tint are V1's.
 
 #include "tools/vk/vk_mobs.hpp"
 
@@ -7,6 +7,7 @@
 #include "core/mob_behavior.hpp"
 #include "core/mob_pace.hpp"
 #include "engine/collision_resolver.hpp"
+#include "tools/vk/vk_overlay.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -18,18 +19,8 @@ namespace vk1 {
 namespace detail {
 namespace {
 
-// The projection's own scale for a 70-degree vertical field of view, as in vk_items.cpp.
-constexpr float kProjectionTangent = 0.7002f;
-
-// The atlas layer of a block's own icon face: the same lookup the drops use.
-uint8_t atlas_layer(int32_t block_id) {
-    return static_cast<uint8_t>(VoxelEngine::BlockRegistry::get_instance()
-                                    .get_block(static_cast<VoxelEngine::BlockID>(block_id))
-                                    .texture_indices[2]);
-}
-
 // One data file's bytes, or an empty string. The same reader vk_worldgen.cpp uses: V1 runs from
-// the tree's root, where `data/` is.
+// the tree's root, where `data/` and `assets/` are.
 std::string read_text(const char* path) {
     std::ifstream file(path, std::ios::binary);
     if (!file) return std::string();
@@ -38,31 +29,27 @@ std::string read_text(const char* path) {
     return bytes.str();
 }
 
-// A world point to framebuffer pixels, or false when it is behind the eye or off the screen.
-bool project(const float m[16], const farlands::Vec3& at, float width, float height, float& x,
-             float& y, float& depth) {
-    const float cx = m[0] * at.x + m[4] * at.y + m[8] * at.z + m[12];
-    const float cy = m[1] * at.x + m[5] * at.y + m[9] * at.z + m[13];
-    const float cw = m[3] * at.x + m[7] * at.y + m[11] * at.z + m[15];
-    if (cw <= 0.001f) return false;
-    const float ndc_x = cx / cw;
-    const float ndc_y = cy / cw;
-    if (ndc_x < -1.2f || ndc_x > 1.2f || ndc_y < -1.2f || ndc_y > 1.2f) return false;
-    x = (ndc_x * 0.5f + 0.5f) * width;
-    y = (0.5f - ndc_y * 0.5f) * height;
-    depth = cw;
-    return true;
+// The one light the body's faces are shaded by, pointing up and a little to the side: enough for
+// a back to be darker than a cheek, which is what makes a flat-shaded model read as a body.
+constexpr float kLight[3] = {0.35f, 0.86f, 0.37f};
+// The skin the parts are tinted with, before the light. `Goblin.png` is a greenish brown.
+constexpr float kSkin[3] = {0.62f, 0.58f, 0.42f};
+
+farlands::Vec3 cross(const farlands::Vec3& a, const farlands::Vec3& b) {
+    return farlands::Vec3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
 
-// Where a body can stand at (x, z): the same scan the player's spawn uses -- down from the top of
-// the world to the first solid cell, then up until the standing box is clear. A column with no
-// ground yet answers false, and the caller asks again next frame.
+farlands::Vec3 sub(const farlands::Vec3& a, const farlands::Vec3& b) {
+    return farlands::Vec3{a.x - b.x, a.y - b.y, a.z - b.z};
+}
+
+// Where a body can stand at (x, z): the same scan the player's spawn uses -- down from `top` to
+// the first solid cell, then up until the standing box is clear. A column with no ground yet
+// answers false, and the caller asks again next frame.
 bool place_on_ground(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
                      float x, float z, int32_t top, farlands::Vec3& feet) {
     const int32_t block_x = static_cast<int32_t>(std::floor(x));
     const int32_t block_z = static_cast<int32_t>(std::floor(z));
-    // Down from `top`, not from the sky: scanning from the top of the world puts a mob on the
-    // leaves of a tree, five blocks over the player's head, which is where the first run put it.
     for (int32_t y = std::min(top, VoxelEngine::WORLD_HEIGHT_Y - 1); y > 0; --y) {
         if (static_cast<VoxelEngine::BlockID>(map.get_block_world(block_x, y, block_z)) ==
             VoxelEngine::BlockIDs::AIR) {
@@ -103,7 +90,30 @@ bool Mobs::load() {
     loaded_ = true;
     std::printf("[v1] mob: %d mobs, %d behaviour profiles, from the game's own two-file load\n",
                 static_cast<int>(VoxelEngine::MobRegistry::get_instance().mob_count()),
-                static_cast<int>(VoxelEngine::BehaviorRegistry::get_instance().active().profile_count()));
+                static_cast<int>(
+                    VoxelEngine::BehaviorRegistry::get_instance().active().profile_count()));
+
+    // The body itself, from the file the game imports. Its parts are drawn by `draw_parts`; the
+    // print is the number that says the reader found them.
+    const std::string obj_text = read_text("assets/models/Goblin.obj");
+    if (obj_text.empty()) {
+        std::printf("[v1] mob: assets/models/Goblin.obj not found, no parts to draw\n");
+        std::fflush(stdout);
+        return false;
+    }
+    if (!VoxelEngine::obj::parse(obj_text, model_, &error)) {
+        std::printf("[v1] mob: Goblin.obj did not parse: %s\n", error.c_str());
+        std::fflush(stdout);
+        return false;
+    }
+    model_loaded_ = true;
+    std::printf("[v1] mob: Goblin.obj -- %d parts, %d triangles, bounds "
+                "x %.2f..%.2f, y %.2f..%.2f, z %.2f..%.2f, %.3f blocks tall\n",
+                static_cast<int>(model_.parts.size()), static_cast<int>(model_.triangle_count()),
+                static_cast<double>(model_.min.x), static_cast<double>(model_.max.x),
+                static_cast<double>(model_.min.y), static_cast<double>(model_.max.y),
+                static_cast<double>(model_.min.z), static_cast<double>(model_.max.z),
+                static_cast<double>(model_.height()));
     std::fflush(stdout);
     return true;
 }
@@ -114,14 +124,15 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
     if (name.empty()) return;
     if (!load()) return;
     if (bodies_.empty()) {
-        // Beside the player and a little in front, so a shot can see it: the drop's spawn point
-        // is one block up, and a mob's feet go on the ground under it once the world is there.
         if (!world_settled) return;
         const VoxelEngine::MobAttributes* attributes =
             VoxelEngine::MobRegistry::get_instance().find(name);
         if (attributes == nullptr) {
-            std::printf("[v1] mob: no entry '%s' in data/mobs.json\n", name.c_str());
-            std::fflush(stdout);
+            if (!missing_reported_) {
+                missing_reported_ = true;
+                std::printf("[v1] mob: no entry '%s' in data/mobs.json\n", name.c_str());
+                std::fflush(stdout);
+            }
             return;
         }
         auto body = std::make_unique<Body>();
@@ -130,7 +141,7 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
         // On the ground beside the player, the way the player's own body is placed: the feet go
         // one block above the first solid cell and up until the box is clear.
         if (!place_on_ground(map, resolver, eye.x + 3.5f, eye.z,
-                              static_cast<int32_t>(std::floor(eye.y - 1.0f)), body->spawn)) {
+                             static_cast<int32_t>(std::floor(eye.y - 1.0f)), body->spawn)) {
             return;
         }
         body->sim.reset(body->spawn);
@@ -158,23 +169,13 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
     input.wish_direction = wish;
     input.yaw = std::atan2(wish.x, -wish.z);
     for (const std::unique_ptr<Body>& body : bodies_) {
-        if (body->sim.is_on_floor()) {
-            const farlands::Vec3 before = body->sim.get_position();
-            // The ticks this frame is worth: the sim's own 20 Hz clock, as the player's body uses.
-            body->sim.accumulate_and_tick(delta, input, resolver, body->attributes->step_height,
-                                          static_cast<float>(VoxelEngine::mob_pace::speed_multiplier(
-                                              body->attributes->speed, "chasing")));
-            const farlands::Vec3 after = body->sim.get_position();
-            (void)before;
-            // How far it is from where it started, on the ground plane: the number a reader can
-            // check against the two positions printed beside it.
-            body->walked = static_cast<double>(std::hypot(after.x - body->spawn.x, after.z - body->spawn.z));
-        } else {
-            // In the air, gravity still runs: a body that fell from the spawn has to land.
-            body->sim.accumulate_and_tick(delta, input, resolver, body->attributes->step_height,
-                                          static_cast<float>(VoxelEngine::mob_pace::speed_multiplier(
-                                              body->attributes->speed, "chasing")));
-        }
+        // The ticks this frame is worth: the sim's own 20 Hz clock, as the player's body uses.
+        body->sim.accumulate_and_tick(
+            delta, input, resolver, body->attributes->step_height,
+            static_cast<float>(
+                VoxelEngine::mob_pace::speed_multiplier(body->attributes->speed, "chasing")));
+        const farlands::Vec3 at = body->sim.get_position();
+        body->walked = static_cast<double>(std::hypot(at.x - body->spawn.x, at.z - body->spawn.z));
     }
     for (const std::unique_ptr<Body>& body : bodies_) {
         if (!body->reported && body->sim.is_on_floor()) {
@@ -188,31 +189,64 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
     }
 }
 
-int32_t Mobs::draw(UiRenderer& ui, VkExtent2D extent, const float view_projection[16]) const {
-    if (bodies_.empty()) return 0;
-    const float width = static_cast<float>(extent.width);
-    const float height = static_cast<float>(extent.height);
-    int32_t drawn = 0;
+void Mobs::draw_parts(Overlay& overlay, const farlands::Vec3& eye) const {
+    if (bodies_.empty() || !model_loaded_) return;
+    struct Triangle {
+        farlands::Vec3 a;
+        farlands::Vec3 b;
+        farlands::Vec3 c;
+        float colour[3];
+        float depth;
+    };
+    std::vector<Triangle> triangles;
+    triangles.reserve(model_.triangle_count() * bodies_.size());
     for (const std::unique_ptr<Body>& body : bodies_) {
-        float x = 0.0f;
-        float y = 0.0f;
-        float depth = 0.0f;
-        // The feet: the rectangle is the body's box, standing on the ground it stands on.
         const farlands::Vec3 feet = body->sim.get_position();
-        if (!project(view_projection, feet, width, height, x, y, depth)) continue;
-        const float scale = 0.5f * height / (depth * kProjectionTangent);
-        const float box_width = VoxelEngine::PlayerSim::STANDING_SIZE.x * scale;
-        const float box_height = body->attributes->height * scale;
-        if (box_height < 4.0f) continue;
-        // The body is an OBJ V1 cannot read yet, so it is drawn as a billboard of one block's
-        // atlas layer, sized to its own box: where the body is, not what it looks like. The
-        // HUD's icon quad is the path the drops already prove, so this shares their draw call.
-        const uint8_t layer = atlas_layer(1);
-        ui.add_block_icon(x - box_width * 0.5f, y - box_height, box_height, layer,
-                          UiColour{200, 170, 150, 255});
-        ++drawn;
+        for (size_t part_index = 0; part_index < model_.parts.size(); ++part_index) {
+            const VoxelEngine::obj::Part& part = model_.parts[part_index];
+            // `.mtl` is not read, so a part's share of the skin comes from its place in the file:
+            // two legs read as two legs instead of one flat colour.
+            const float tint = 0.86f + 0.14f * static_cast<float>(part_index % 3);
+            for (size_t i = 0; i + 2 < part.triangles.size(); i += 3) {
+                Triangle triangle;
+                const auto place = [&feet](const farlands::Vec3& local) {
+                    return farlands::Vec3{feet.x + local.x, feet.y + local.y, feet.z + local.z};
+                };
+                triangle.a = place(part.triangles[i]);
+                triangle.b = place(part.triangles[i + 1]);
+                triangle.c = place(part.triangles[i + 2]);
+                const farlands::Vec3 normal =
+                    cross(sub(triangle.b, triangle.a), sub(triangle.c, triangle.a));
+                const float length =
+                    std::sqrt(normal.x * normal.x + normal.y * normal.y + normal.z * normal.z);
+                // A model's winding is the exporter's business, so the light is taken on the
+                // absolute dot: a face is lit whichever way it is wound.
+                const float facing =
+                    length > 1e-6f
+                        ? std::fabs((normal.x * kLight[0] + normal.y * kLight[1] +
+                                     normal.z * kLight[2]) /
+                                    length)
+                        : 0.0f;
+                const float light = (0.55f + 0.45f * facing) * tint;
+                for (int channel = 0; channel < 3; ++channel) {
+                    triangle.colour[channel] = std::min(1.0f, kSkin[channel] * light);
+                }
+                const farlands::Vec3 centre{(triangle.a.x + triangle.b.x + triangle.c.x) / 3.0f,
+                                            (triangle.a.y + triangle.b.y + triangle.c.y) / 3.0f,
+                                            (triangle.a.z + triangle.b.z + triangle.c.z) / 3.0f};
+                const farlands::Vec3 to_eye = sub(centre, eye);
+                triangle.depth = to_eye.x * to_eye.x + to_eye.y * to_eye.y + to_eye.z * to_eye.z;
+                triangles.push_back(triangle);
+            }
+        }
     }
-    return drawn;
+    // Far first: the overlay's pipeline tests the world's depth but writes none of its own, so the
+    // order here is what decides which part of the body covers which.
+    std::sort(triangles.begin(), triangles.end(),
+              [](const Triangle& left, const Triangle& right) { return left.depth > right.depth; });
+    for (const Triangle& triangle : triangles) {
+        overlay.add_triangle(triangle.a, triangle.b, triangle.c, triangle.colour);
+    }
 }
 
 void Mobs::print_summary() const {
@@ -223,7 +257,8 @@ void Mobs::print_summary() const {
                     "%.2f,%.2f,%.2f (%s)\n",
                     body->name.c_str(), body->walked, static_cast<double>(body->spawn.x),
                     static_cast<double>(body->spawn.y), static_cast<double>(body->spawn.z),
-                    static_cast<double>(at.x), static_cast<double>(at.y), static_cast<double>(at.z),
+                    static_cast<double>(at.x), static_cast<double>(at.y),
+                    static_cast<double>(at.z),
                     body->sim.is_on_floor() ? "on the floor" : "not on the floor");
     }
     std::fflush(stdout);

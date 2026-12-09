@@ -37,7 +37,6 @@ namespace detail {
 class ScenePasses;
 
 class ItemDrops;
-class Mobs;
 
 class Hud {
 public:
@@ -50,8 +49,6 @@ public:
     // The item drops' billboards, in this frame's batch (vk_hud_items.cpp). A drop is a quad
     // of the block atlas, so it belongs in the one UI draw rather than a second pipeline.
     void draw_drops(const ItemDrops& drops, VkExtent2D extent, const float view_projection[16]);
-    // The mobs, in the same batch: a body is a rectangle until V1 can read its model.
-    void draw_mobs(const Mobs& mobs, VkExtent2D extent, const float view_projection[16]);
 
     void draw(VkCommandBuffer cmd, VkDescriptorSet block_set);
 

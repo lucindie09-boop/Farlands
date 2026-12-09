@@ -101,6 +101,8 @@ shared_sources = [
     "src/core/item_drop_life.cpp",
     # And how fast a body walks, which a mob needs in either renderer.
     "src/core/mob_pace.cpp",
+    # And the OBJ reader: a mob's parts, for the renderer that has no importer.
+    "src/core/obj_model.cpp",
     "src/core/block_types_shapes.cpp",
     "src/core/block_types_load.cpp",
     "src/core/block_types_families.cpp",

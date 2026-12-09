@@ -16,6 +16,7 @@
 // the outline gets the camera's view-projection and the crosshair gets the identity.
 // -----------------------------------------------------------------------------
 
+#include "core/base_types.hpp"
 #include "tools/vk/vk_allocator.hpp"
 #include <vulkan/vulkan.h>
 
@@ -36,6 +37,11 @@ public:
     // The outline of one block, in world space. Called before `record`; two calls in
     // one frame draw two boxes.
     void add_block_outline(float x, float y, float z);
+
+    // One flat triangle in world space: a mob's part. Colour per triangle, no texture and no
+    // light of its own -- the caller shades the face, because it knows which way the face points.
+    void add_triangle(const farlands::Vec3& a, const farlands::Vec3& b, const farlands::Vec3& c,
+                      const float colour[3]);
 
     // The reticle, built for this frame's pixel extent. It has no depth of its own --
     // it sits at the near plane -- so terrain never hides it.

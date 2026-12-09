@@ -413,12 +413,13 @@ int run(GLFWwindow* window, int argc, char** argv) {
             device.flush();
             // The marks go on after the world, so the outline is hidden by terrain in
             // front of it and the reticle is not occluded by anything.
+            // A mob's own parts, in world space, before the marks that sit over the world.
+            mobs.draw_parts(overlay, farlands::Vec3{camera.x, camera.y, camera.z});
             overlay.draw_frame(frame.cmd, view_projection, frame.extent, aim.hit, aim.position.x,
                                aim.position.y, aim.position.z);
             // The HUD last of all, over everything the world and the marks drew.
             passes.hud().frame(frame.extent, inventory);
             passes.hud().draw_drops(drops, frame.extent, view_projection);
-            passes.hud().draw_mobs(mobs, frame.extent, view_projection);
             passes.hud().draw(frame.cmd, textures.descriptor_set());
             if (!context.end_frame()) {
                 glfwGetFramebufferSize(window, &width, &height);

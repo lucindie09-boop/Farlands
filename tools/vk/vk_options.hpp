@@ -116,6 +116,14 @@ struct Options {
     // `--table`: the crafting table's 3x3 screen, filled from the first recipe the table's grid
     // makes, because a shot cannot click a table block.
     bool table = false;
+    // `--audio`: open the sound device and play the three clips (a measurement run leaves it off).
+    // `--audio-probe`: decode the three files and print their lengths, with no device at all, which
+    // is the part a headless run can check.
+    bool audio = false;
+    bool audio_probe = false;
+    // `--audio-play`: with `--audio`, play each of the three clips once at start, so the call path
+    // is in the log and a person at the machine can hear that the device works.
+    bool audio_play = false;
     // Breath at spawn, in ticks (`--air 120`): the bubble row shows only while it is not full.
     int32_t player_air = -1;
     farlands::Vec3 mob_walk{0.0f, 0.0f, 0.0f};

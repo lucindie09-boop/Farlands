@@ -17,6 +17,18 @@ the list, so a source added to SConstruct is picked up here without an edit.
 
 One line per test and a total with the measured wall time. Exit 1 if any test
 fails. It runs from the repo root, because the tests open `data/`.
+
+An object is rebuilt when the source is newer than it OR any header that source
+includes, directly or through another project header, is newer. Without that the
+loop would link an object built against an old `src/core/base_types.hpp` and print
+PASS for code that no longer compiles.
+
+A few tests assume the shared suite's global state. The block registry is loaded by
+an earlier test file, and the first block registered in an empty registry gets id 0,
+which is `BlockIDs::AIR`; built alone, `test_mining`, `test_terrain_cache_writer` and
+`test_worldgen_loader` therefore fail. That is the suite's order dependence, not the
+change under test, and `bin/run_tests` (all test files in one binary) is the check
+that decides. The summary says so when anything fails.
 """
 
 import argparse
@@ -181,17 +193,52 @@ def link_object(source):
     return object_path(source)
 
 
+# A source plus every project header it reaches through `#include "..."`, resolved the
+# way the compiler resolves them (the including file's directory first, then the tree's
+# include roots). Memoised per run; the tree has a few hundred headers.
+INCLUDE_LINE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.MULTILINE)
+INCLUDE_ROOTS = (ROOT, os.path.join(ROOT, "src"), TESTS)
+_include_cache = {}
+
+
+def quoted_includes(path):
+    """The absolute paths `path` reaches through quoted includes, and `path` itself."""
+    if path in _include_cache:
+        return _include_cache[path]
+    # Set before the recursion so a cycle (header A includes B includes A) terminates.
+    _include_cache[path] = frozenset([path])
+    found = {path}
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace") as handle:
+            text = handle.read()
+    except OSError:
+        return _include_cache[path]
+    for name in INCLUDE_LINE.findall(text):
+        for base in (os.path.dirname(path),) + INCLUDE_ROOTS:
+            candidate = os.path.normpath(os.path.join(base, name))
+            if os.path.exists(candidate):
+                found.update(quoted_includes(candidate))
+                break
+    _include_cache[path] = frozenset(found)
+    return _include_cache[path]
+
+
 def needs_build(source, obj):
+    """True when the object is missing, or older than its source or any header it uses."""
     if not os.path.exists(obj):
         return True
     try:
-        return os.path.getmtime(source) > os.path.getmtime(obj)
+        built = os.path.getmtime(obj)
+        for dep in quoted_includes(source):
+            if os.path.getmtime(dep) > built:
+                return True
     except OSError:
         return True
+    return False
 
 
 def write_tree(path):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
 
 
 def compile_source(compiler, source):
@@ -366,6 +413,10 @@ def main():
 
     wall = time.perf_counter() - started
     print("quick_check: %d passed, %d failed, %.1fs wall" % (passed, failed, wall))
+    if failed:
+        print("note: a test that needs state an earlier test file leaves behind (the block"
+              " registry is loaded by test_block_types_digest.cpp) fails alone; run"
+              " bin/run_tests for the whole suite.")
     return 1 if failed else 0
 
 

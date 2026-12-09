@@ -16,6 +16,9 @@ What it counts, and why:
 * `assets/shaders` -- every tracked shader must be named in some row. A `.uid` file
   is Godot's import sidecar and stands or falls with the shader beside it, so it
   counts as named when that shader is.
+* `assets/scenes` and `data` -- every tracked scene and every JSON in `data/` is a
+  feature input, so a row has to name it too. A `.uid`/`.import` sidecar follows
+  its scene.
 * Rows must use the vocabulary the file documents: state in {done, partial, not
   started}, when in {now, next, later, last}, size in {S, M, L}. Anything else is
   printed as a bad cell rather than silently accepted.
@@ -113,6 +116,9 @@ def main():
 
     bindings = tracked("src/godot_bindings")
     shaders = tracked("assets/shaders")
+    scenes = tracked("assets/scenes")
+    data = tracked("data")
+    data = [path for path in data if path.endswith(".json")]
     body = "\n".join("|".join(cells) for cells in rows(text))
 
     problems = 0
@@ -130,6 +136,14 @@ def main():
         print("assets/shaders files no row names (%d):" % len(missing_shaders))
         for path in missing_shaders:
             print("  " + path)
+
+    for label, files in (("assets/scenes", scenes), ("data/*.json", data)):
+        missing = named_in(files, body)
+        if missing:
+            problems += len(missing)
+            print("%s files no row names (%d):" % (label, len(missing)))
+            for path in missing:
+                print("  " + path)
 
     parsed = rows(text)
     bad_cells = 0
@@ -171,8 +185,8 @@ def main():
             print("  " + path)
 
     if args.list:
-        print("rows: %d; godot_bindings: %d; shaders: %d" %
-              (len(parsed), len(bindings), len(shaders)))
+        print("rows: %d; godot_bindings: %d; shaders: %d; scenes: %d; data: %d" %
+              (len(parsed), len(bindings), len(shaders), len(scenes), len(data)))
         for key in ("state", "when", "size"):
             print("  by %s: %s" % (key, ", ".join(
                 "%s %d" % (name, count) for name, count in sorted(counts[key].items()))))

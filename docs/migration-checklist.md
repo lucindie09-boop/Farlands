@@ -30,70 +30,55 @@ making a feature due; it is never a new decision.
 | `src/godot_bindings` | 332 tracked files | every file is named in a row's Godot owner files cell |
 | `assets/shaders` | 53 tracked files | 30 shaders, one row each, plus 23 `.uid` import sidecars that belong to the shader beside them |
 | `assets/scenes` | 6 scenes | `menu_layer.tscn`, `tool_loader.tscn`, `tooltips.tscn`, `ui_scale.tscn`, `liquid_animator.tscn` and `block_icon_renderer.tscn`, named in their features' rows |
-| `data/*.json` | 13 files | named in the rows that read them: block definitions, shapes, recipes, items, mobs, behaviours, loot tables, biomes, vegetation, terrain, shaders, changelog, the Minecraft block map |
+| `data/*.json` | 13 files | named in the rows that read them: `block_definitions`, `block_shapes`, `recipes`, `items`, `mobs`, `behaviors`, `loot_tables`, `biomes`, `vegetation`, `terrain_config`, `shaders`, `changelog`, `minecraft_blocks` |
 | `GAME.md` | the tour | walked feature by feature; the features it does not mention are in the rows and in the notes at the end of each area |
 | `docs/settings-menu.md`, `main-menu.md`, `ui.md`, `mob-plan.md` | the pages, the screens, the mob plan | every settings page and every chat command has its own row |
 
-Areas, in this file's order: input, entry and flow, the platform (first section) · debug screens
-(extra) · world and mining · rendering, the crosshair, creation tools and the world/entity shaders ·
-post effects · player, vitals and liquids · mobs · UI · items on the ground · settings pages · chat
-and every chat command.
+Areas, in this file's order: **Input** · **Entry and flow** · **World** · **Rendering** (with the
+world and entity shaders) · **Post effects** (with the effect shaders) · **Mining** · **Liquids** ·
+**Player** · **Mobs** · **Items** · **UI** · **Settings pages** · **Chat commands** ·
+**Creation tools** · **Platform** · then **Debug screens and readouts**, which the game has and the
+list above does not name. Notes under each area's table say why a row is scheduled where it is.
 
 ## Checking it
 
-`py -3 tools/check_checklist.py` reads this file and prints any `src/godot_bindings` file or
-`assets/shaders` file that no row names, any row whose state, size or `when` word is not the
-vocabulary above, and any `tools/vk/` or `src/` path a row names that does not exist. It prints
-nothing and exits 0 when the map is complete. `--list` also prints the counts.
+`py -3 tools/check_checklist.py` reads this file and prints any `src/godot_bindings` file, any
+`assets/shaders` file, any scene in `assets/scenes` and any `data/*.json` file that no row names,
+any row whose state, size or `when` word is not the vocabulary above, and any `tools/vk/` or `src/`
+path a row names that does not exist. It prints nothing and exits 0 when the map is complete.
+`--list` also prints the counts.
 
 What this check does **not** check is whether a `done` row is true. That is what the `[run: ...]`
 marker is for: a row that says `[present]` only has code behind it, and the row says so.
 
-## Input, entry and flow, and the platform
+
+
+## Input
 
 | feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---
 | The window and the clock: one native window, its events, the monotonic clock everything stamps a time with | `platform_godot.cpp 268`, `platform_godot.hpp 14` | partial | `tools/vk/vk_window.hpp` + `tools/vk/vk_window_glfw.cpp` own the window, poll, size, key/mouse state and `now()`; `tools/vk/vk_scene.cpp` runs the loop [run: `bin/vulkan_v1_release.exe --stream` opens the window and every log line is on that clock] | `src/core/platform.hpp` (clock and env), the window itself is not core | M | -- | now |
-| `user://` and `res://`: the save directory, the tree root, env and argv | `platform_godot.cpp 268`, `platform_godot.hpp 14` | done | `tools/vk/vk_platform.cpp` rewrites both prefixes; a run prints `[v1] platform: user:// -> user, res:// -> .` [run: docs/v1-plan.md step 3, a pond writes `chunk_1_7_1.edit` and a later run finds it] | `src/core/platform.hpp` | M | -- | now |
-| The extension's entry: registering every class and warming the core at load | `register_types.cpp 228`, `register_types.hpp 5` | not started | `tools/vk/main.cpp` is V1's entry instead: it loads the block table, makes the window and calls `run`. There is nothing to register, because there is no engine | no -- lives in the adapter | S | The window and the clock | last |
-| One log sink every core file writes through | `godot_log_sink.cpp 50`, `godot_log_sink.hpp 17` | not started | V1 prints with `std::fprintf` from `tools/vk/vk_scene_report.cpp`; no `farlands::LogSink` is installed, so a core warning still reaches stderr by another road | no -- lives in the adapter | S | The extension's entry | last |
+| Looking and the camera: mouse look with a captured mouse, arrow-key look, pitch clamp, first/third person switch | `player_controller_input.cpp 281`, `player_controller.cpp 472` | partial | `tools/vk/vk_camera.cpp` (`update_look`, arrow keys only, 1.5 rad/s); no cursor capture, no mouse motion, no third-person camera | `no -- lives in the adapter` | M | input seam (`tools/vk/vk_window.hpp`) | next |
+| Input actions and their defaults: move, jump, sprint, sneak, two clicks, fly toggle, inventory, drop, chat, third person | `player_controller_input.cpp 281` | partial | `tools/vk/vk_player.cpp`, `tools/vk/vk_hud.cpp`, `tools/vk/vk_edit.cpp` read the same keys, hardcoded; the `controls` config in `src/ui/settings_table_controls.hpp` is not read | `no -- lives in the adapter` | M | settings: key binds page | next |
+| Inventory input: hover, left/right click, move a stack, split, drop | `inventory_input.cpp 424`, `inventory_craft.cpp 276` | partial | `tools/vk/vk_hud.cpp` (`click_slot`, `take_output`, `craft_` cells through `src/ui/craft_cells.hpp`): click and right-click exist, dragging to split a stack does not [present] | `src/ui/craft_cells.hpp` | M | inventory screen | next |
+
+## Entry and flow
+
+| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
+|---|---|---|---|---|---|---|---
 | Boot scene: start the engine, load the world on a thread behind the title, in five phases | `boot_scene.cpp 153`, `boot_scene.hpp 65` | not started | `tools/vk/main.cpp` starts the world at once and shows no title; the phases exist because the script's `await process_frame` had to be kept | no -- lives in the adapter | M | The menu layer, title screen | next |
-| Menu layer: the title's state, the covered/revealed transition, and the one player gate | `menu_layer.cpp 349`, `menu_layer.hpp 104` | not started | -- | no -- lives in the adapter | L | Boot scene, title screen, `ui_block_curtain` | next |
-| Title screen: wordmark, the five action rows, the footer seed and the right-hand card frames | `title_screen.cpp 499`, `title_screen.hpp 226`, `title_screen_rows.cpp 290`, `title_screen_internal.hpp 146` | not started | -- | no -- lives in the adapter | L | Menu layer | next |
+| Menu layer: the title's state, the covered/revealed transition, and the one player gate (scene `menu_layer.tscn`) | `menu_layer.cpp 349`, `menu_layer.hpp 104` | not started | -- | no -- lives in the adapter | L | Boot scene, title screen, `ui_block_curtain` | next |
+| Title screen: wordmark, the five action rows, the footer seed and the right-hand card frames, one of them the `data/changelog.json` update log | `title_screen.cpp 499`, `title_screen.hpp 226`, `title_screen_rows.cpp 290`, `title_screen_internal.hpp 146` | not started | -- | no -- lives in the adapter | L | Menu layer | next |
 | Title screen drawing: the plate's grid, the wind that lifts squares, the row textures and the cards' contents | `title_screen_draw.cpp 290`, `title_screen_scrim.cpp 178` | not started | -- | no -- lives in the adapter | L | Title screen | later |
 | Title screen layout: every number that depends on the window, resolved in interface units | `title_screen_layout.cpp 334` | not started | -- | no -- lives in the adapter | M | Title screen | next |
 | World list page: SINGLEPLAYER opens the saves this install has, with age and seed | `title_screen.cpp 499`, `title_screen.hpp 226`, `title_screen_rows.cpp 290` (page 2 of the same screen) | not started | `tools/vk/vk_options.cpp --user` can open any save directory, but there is no list to pick from [present] | no -- lives in the adapter | M | Title screen, the save format | later |
 | Card sheen: a node that is one travelling band of light on a card's face | `ui_sheen.cpp 64`, `ui_sheen.hpp 46` | not started | -- | no -- lives in the adapter | S | `ui_sheen.gdshader`, title screen | last |
-| The engine's config reads: terrain, biomes, vegetation, recipes, mobs and loot through `FileAccess` | `voxel_engine_config_godot.cpp 141` | done | `tools/vk/vk_worldgen.cpp` reads the same JSON through the game's own loaders [run: the spawn ring's surface is 204..289 blocks, docs/v1-plan.md step 2; `[v1] worldgen: seed 12345, sea level 200`] | `src/worldgen/biome_config.hpp`, `src/worldgen/vegetation_config.hpp` | M | -- | now |
-| Item material lighting: the world's light state pushed into an item's own material | `environment_shader_lighting.hpp 60` | partial | `tools/vk/vk_pipeline.cpp` and `tools/vk/vk_environment.cpp` light the chunk and sky passes; a dropped item is drawn as an atlas quad, so no item material is lit [present] | `src/render/environment_controller.hpp` | S | `item_shader.gdshader` | later |
-| The camera the mesh layer takes: inverse transform, inverse projection, the rust-belt far-hole struct | `far_hole_camera.hpp 46` | partial | `tools/vk/vk_camera.cpp` builds V1's own view-projection and `tools/vk/vk_edit.cpp` casts the aim ray from it; the far-hole pass itself is not ported [present] | `src/mesh/mesh_far_holes.hpp` | S | -- | later |
-| Cached scene nodes, held as instance IDs so a freed node cannot dangle | `cached_node.hpp 51` | not started | V1 holds the objects it owns directly and has no scene tree to be rebuilt under it | no -- lives in the adapter | S | -- | last |
-| A node put into a Variant without becoming `true` | `variant_util.hpp 35` | not started | V1 has no Variants; it passes pointers and structs | no -- lives in the adapter | S | -- | last |
-| The boundary between core types and the engine's | `convert.hpp 108` | not started | V1 links `src/core` and the world code directly, so there is no boundary to cross | `src/core/base_types.hpp` | S | -- | last |
-| The far field's Godot half: its material, the edge clip and the camera's far plane | `lod_grid_presenter.cpp 97`, `lod_grid_presenter.hpp 65` | done | `tools/vk/vk_lod_presenter.cpp` implements the same three answers for V1 [run: `--far` builds 361 tiles, 4,941 quads, 4 draw calls, 30,096 vertices; docs/v1-plan.md step 2] | `src/lod/lod_presenter.hpp` | M | The far field | now |
 
-## Debug screens and readouts
+## World
 
 | feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
-| F3 screen: GENERAL, PERFORMANCE and SPECS, recomposed once a tick | `debug_screen.cpp 215`, `debug_screen.hpp 227`, `debug_screen_sections.cpp 239`, `debug_screen_readings.cpp 270`, `debug_screen_tick.cpp 63`, `debug_screen_internal.hpp 77`, `debug_format.hpp 34` | partial | `tools/vk/vk_scene_report.cpp` prints the same kind of numbers to the console, not to a panel: `[v1] 1s: 165 frames: 6.06 ms avg ... 4 columns, 64 chunks` [run: every V1 run prints it] | no -- lives in the adapter | L | -- | next |
-| F3 mob page: the crowd's frame, its split, the torch gather, the sleep policy | `debug_screen_mobs.cpp 319` | partial | `tools/vk/vk_mobs.cpp` prints one summary line at the end of a run, no per-body rows [run: `[v1] mobs:` line] | no -- lives in the adapter | M | F3 screen, the mobs | later |
-| P: the engine's own performance report page, mirrored into columns | `debug_screen_report.cpp 353`, `engine_report_dictionaries.hpp 287` | not started | V1's equivalent is the `[lock-holds]` and `[slow-rebuild]` lines `tools/vk/vk_scene_report.cpp` prints [present] | no -- lives in the adapter | L | F3 screen | later |
-| The physics tick's bracket: two markers at the ends of the callback order | `debug_tick_marker.cpp 38`, `debug_tick_marker.hpp 51` | not started | V1 counts sim ticks (`tools/vk/vk_player.cpp`), which is the tick count and not the time inside it [present] | no -- lives in the adapter | S | F3 screen | later |
-| The FPS readout, as a label that counts its own frames | `fps_counter.cpp 68`, `fps_counter.hpp 53` | partial | `tools/vk/vk_scene_report.cpp` prints frames and the average in its one-second line; there is no label and no `update_interval` row | no -- lives in the adapter | S | F3 screen | next |
-| Spike logger: `/spikes` on, one line per spike into `user://spikes.log`, a summary on off | `spike_logger.cpp 165`, `spike_logger.hpp 54` | partial | `[v1] hitches:` and `[v1] [slow-rebuild]` name the slow frames on the console and keep no log file [run: `hitches: 0 of 1400 frames over 16.7 ms`] | no -- lives in the adapter | M | F3 screen | later |
-| Render seam probe: build one surface both ways and compare what the engine holds | `render_seam_probe.cpp 231`, `render_seam_probe.hpp 32` | partial | The same question is answered for V1 by `tools/parity_sim.cpp` and `src/world/parity_beyond.cpp` (block names and 27 identical lines), not by a surface-array diff [run: `tools/check_parity.py`] | no -- lives in the adapter | S | -- | last |
-| Pose clone tool: a frozen clone of the player model with pivot markers, plus the path debug | `pose_clone_debug.cpp 379`, `pose_clone_debug.hpp 95` | not started | -- | `src/pathfinding` (the route planner it draws) | L | The nav route cache, the dummy body | later |
-| The one render device a world makes | `render_services.cpp 28`, `render_services.hpp 47` | done | `tools/vk/vk_render_device.cpp` implements `render::RenderDevice` and `tools/vk/vk_scene.cpp` owns exactly one for the run [run: every `--shot` run draws through it] | `src/render/render_device.hpp` | S | -- | now |
-
-## World, mining and blocks
-
-Everything that owns the world, the block table, the block art and the marks drawn over a block.
-The streaming half of the chunk manager is one feature; the pieces built only to serve the GDScript
-side are separate rows and say so.
-
-| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---
+| The engine's config reads: `data/terrain_config.json`, `data/biomes.json`, `data/vegetation.json`, `data/recipes.json`, `data/mobs.json` and `data/loot_tables.json` through `FileAccess` | `voxel_engine_config_godot.cpp 141` | done | `tools/vk/vk_worldgen.cpp` reads the same JSON through the game's own loaders [run: the spawn ring's surface is 204..289 blocks, docs/v1-plan.md step 2; `[v1] worldgen: seed 12345, sea level 200`] | `src/worldgen/biome_config.hpp`, `src/worldgen/vegetation_config.hpp` | M | -- | now |
 | Chunk storage, generation and streaming (the world host) | `chunk_manager.cpp 500`, `chunk_manager.hpp 500` | done | `tools/vk/vk_stream.cpp` `StreamedWorld` wires `ChunkWorld` + `WorldUpdater` + `MeshManager`; `tools/vk/vk_scene.cpp` drives it per frame `[run: --stream --chunks 8 reports 2,449 chunks resident]` | `src/world/chunk_world.cpp`, `src/world/world_updater.cpp`, `src/mesh/mesh_manager.cpp` | L | world generation | now |
 | World API: read a cell, write a cell, persist it | `chunk_manager_world_api.cpp 498` | done | `tools/vk/vk_stream.cpp` `block_editor()` returns the game's `BlockEditor`; `tools/vk/vk_edit.cpp` calls `place_block`/`raycast_from_ray` `[run: --player-demo --edit prints block 3 -> 0 at 0,240,-21]` | `src/world/block_editor.cpp`, `src/world/block_editor_raycast.cpp` | L | chunk storage | now |
 | Render surfaces handed to the renderer | `chunk_manager_render.cpp 255` | done | `tools/vk/vk_render_device.cpp` implements the seam; `tools/vk/vk_stream.cpp` uploads as meshes arrive `[run: --stream prints "N surfaces, N draw calls"]` | `src/render/render_device.hpp`, `src/mesh/mesh_manager_upload.cpp` | M | chunk storage | now |
@@ -103,61 +88,27 @@ side are separate rows and say so.
 | Schematic paste, preview and undo, with its completion handshake | `chunk_manager_schematic.cpp 340` | not started | -- (the rule is ready: `src/schematic/paste_plan.cpp` and `src/world/block_editor_paste.cpp` are linked into the tests) | `src/schematic/paste_plan.cpp` | M | schematic files, world API | later |
 | Biome lookup at a point and the nearest-biome search | `biome_search.cpp 47`, `biome_search.hpp 48` | partial | a point's biome comes with world generation (`tools/vk/vk_worldgen.cpp`); no search command `[present]` | `src/worldgen/chunk_generator.cpp` (`find_nearest_biome`), `src/worldgen/biome_search_config.hpp` | S | world generation | next |
 | The GDScript API surface over the controller | `chunk_manager_properties.cpp 402` | not started | -- | no -- lives in the adapter | S | -- | last |
-| Block registry: `data/block_definitions.json` and its lookup | `block_manager.cpp 319`, `block_manager.hpp 134` | done | `tools/vk/vk_blocks.cpp` loads the same file through the game's parser `[run: "[v1] blocks: 177 from data/block_definitions.json"]` | `src/core/block_types.cpp`, `src/core/block_types_load.cpp` | M | -- | now |
+| Block registry: `data/block_definitions.json`, `data/block_shapes.json`, `data/minecraft_blocks.json` and its lookup | `block_manager.cpp 319`, `block_manager.hpp 134` | done | `tools/vk/vk_blocks.cpp` loads the same file through the game's parser `[run: "[v1] blocks: 177 from data/block_definitions.json"]` | `src/core/block_types.cpp`, `src/core/block_types_load.cpp` | M | -- | now |
 | Block texture array: layer per face picture | `block_textures.cpp 186`, `block_textures.hpp 65` | done | `tools/vk/vk_texture.cpp` (the array), `tools/vk/vk_texture_sources.cpp` (which layer is which PNG, decoded by stb_image) `[run: "[v1] textures: 256 layers at 16 px, 38 from assets/textures/blocks"]` | no -- lives in the adapter (`src/render/texture_array_generator.cpp` needs `godot::String`; V1 maps those names in `vk_texture_sources.cpp`) | M | block registry | now |
-| Inventory block icons: 16x16 art sampled from the array | `block_icon_art.cpp 97`, `block_icon_art.hpp 40` | done | `tools/vk/vk_ui.cpp` and `tools/vk/vk_hud_inventory.cpp` draw `farlands::ui::block_icon_art::icon_box` from the array `[run: the hotbar in every shot shows the block art and the counts]` | `src/ui/block_icon_art.hpp` | S | block texture array | now |
-| Offscreen 3D icon renderer (a turning cube per icon) | `block_icon_mesh.cpp 192`, `block_icon_renderer.cpp 375`, `block_icon_renderer.hpp 107` | not started | -- | no -- lives in the adapter | M | block icons | later |
-| Block preview mesh and gallery (the Maker's cube) | `block_preview.cpp 433`, `block_preview.hpp 149`, `block_preview_paint.cpp 341` | not started | -- | no -- lives in the adapter | M | block texture array | later |
-| Selected block's outline | `block_outline.cpp 333`, `block_outline.hpp 135`, `block_outline_builder.cpp 77`, `block_outline_builder.hpp 26` | done | `tools/vk/vk_overlay.cpp` builds the box from `src/render/block_outline_mesh.hpp` and draws it after the world `[present -- nothing in the code prints its size, and no site claims it: `Outline::outline_vertex_count` has no caller]` | `src/render/block_outline_mesh.cpp` | M | world API, aim ray | now |
-| Ten-stage break animation over the block | `block_break_overlay.cpp 172`, `block_break_overlay.hpp 69` | not started | -- | no -- lives in the adapter | M | mining (hardness, tool tiers) | next |
-| Break chips (one particle burst per broken block) | `block_break_particles.cpp 148`, `block_break_particles.hpp 77` | not started | -- | no -- lives in the adapter | S | break animation | later |
 | Chunk border lines (debug) | `chunk_borders.cpp 212`, `chunk_borders.hpp 75` | not started | -- | no -- lives in the adapter | S | chunk storage | last |
 | Entity hitbox boxes (debug) | `hitbox_overlay.cpp 209`, `hitbox_overlay.hpp 76` | not started | -- | no -- lives in the adapter | S | mobs, player | last |
 | Cloud mask generation (the 512x512 tile) | `cloud_layer_generation.cpp 120` | done | `tools/vk/vk_clouds.cpp` links this file itself and builds the same mask from the same seed `[run: "[v1] clouds: 80196 of 262144 texels covered at 512 px"]` | `src/godot_bindings/cloud_layer_generation.cpp` -- engine-free in fact: its only godot-cpp use is a header-only hash, which is why V1 can link it | S | -- | now |
 | The cloud layer: upload, shader and extruded walls | `cloud_layer.cpp 371`, `cloud_layer.hpp 111`, `cloud_layer_internal.hpp 69`, `cloud_layer_mesh.cpp 137` | partial | `tools/vk/vk_clouds.cpp` uploads the mask and draws it as one flat sheet `[present]` | no -- lives in the adapter | M | cloud mask | next |
 | Schematic files on disk (`.schem`, `.schematic`, `.nbt`) | `schematic_files.cpp 118`, `schematic_files.hpp 48` | not started | -- | `src/schematic/schematic_reader.cpp`, `src/schematic/nbt_reader.cpp` | M | -- | later |
 
-**Notes**
-
-* `block_outline_builder` and `block_outline` are one feature in two files by design: the builder is
-  the geometry, the node is the scene-tree wrapper. V1 keeps the geometry and drops the wrapper.
-* `chunk_manager_render.cpp` is two rows on purpose. Its render-surface half is V1's device seam;
-  its environment half is the day/night and fog code. They can be split into separate files in the
-  Godot tree without touching either row.
-* Features GAME.md's tour does not mention but the code has: chunk border lines
-  (`chunk_borders.cpp`), entity hitbox boxes (`hitbox_overlay.cpp`), the offscreen 3D icon renderer
-  (`block_icon_renderer.cpp`), and the block preview gallery (`block_preview.cpp`).
-* `biome_search.cpp` is the Maya/answer pair for `/locatebiome`: the command row lives with the chat
-  commands, this row is the search itself.
-* Why `last`, and why those `later`s:
-  * the GDScript API surface (`chunk_manager_properties.cpp`) is a delegation layer: V1 calls
-    `src/world` and `src/engine` directly, so porting it would rebuild a surface nothing calls.
-  * chunk border lines and hitbox boxes are debug visuals. The run's own `N columns, N chunks`
-    line and the mob report lines answer the same questions, so they are wanted but last.
-  * the offscreen 3D icon renderer and the block preview gallery both belong with the Block Maker
-    page, which is a later step; the 2D icons already fill the slots.
-* Why the break animation is `next`: mining is the next step in the roadmap, and the ten-stage
-  cracks are the only feedback a break has. Break chips are `later` because they are a look on top
-  of it.
-* Why the cloud layer is `next` and not `done`: `CloudLayerDetail::build_cloud_mesh`'s extruded
-  walls are the missing piece; V1 draws the same mask as one flat sheet at the game's cloud height.
-
-## Rendering, the crosshair, creation tools and the world/entity shaders
-
-The Godot render device is the adapter behind `render/render_device.hpp`; V1 answers the same
-interface with Vulkan. The shader rows below are the thirty shader sources in `assets/shaders` (the
-other twenty-three files there are `.uid` import sidecars, one beside each shader). V1's equivalents
-live in `tools/vk/shaders/` and are named in each row.
+## Rendering
 
 | feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---
+| Item material lighting: the world's light state pushed into an item's own material | `environment_shader_lighting.hpp 60` | partial | `tools/vk/vk_pipeline.cpp` and `tools/vk/vk_environment.cpp` light the chunk and sky passes; a dropped item is drawn as an atlas quad, so no item material is lit [present] | `src/render/environment_controller.hpp` | S | `item_shader.gdshader` | later |
+| The camera the mesh layer takes: inverse transform, inverse projection, the rust-belt far-hole struct | `far_hole_camera.hpp 46` | partial | `tools/vk/vk_camera.cpp` builds V1's own view-projection and `tools/vk/vk_edit.cpp` casts the aim ray from it; the far-hole pass itself is not ported [present] | `src/mesh/mesh_far_holes.hpp` | S | -- | later |
+| The far field's Godot half: its material, the edge clip and the camera's far plane | `lod_grid_presenter.cpp 97`, `lod_grid_presenter.hpp 65` | done | `tools/vk/vk_lod_presenter.cpp` implements the same three answers for V1 [run: `--far` builds 361 tiles, 4,941 quads, 4 draw calls, 30,096 vertices; docs/v1-plan.md step 2] | `src/lod/lod_presenter.hpp` | M | The far field | now |
+| Render seam probe: build one surface both ways and compare what the engine holds | `render_seam_probe.cpp 231`, `render_seam_probe.hpp 32` | partial | The same question is answered for V1 by `tools/parity_sim.cpp` and `src/world/parity_beyond.cpp` (block names and 27 identical lines), not by a surface-array diff [run: `tools/check_parity.py`] | no -- lives in the adapter | S | -- | last |
+| The one render device a world makes | `render_services.cpp 28`, `render_services.hpp 47` | done | `tools/vk/vk_render_device.cpp` implements `render::RenderDevice` and `tools/vk/vk_scene.cpp` owns exactly one for the run [run: every `--shot` run draws through it] | `src/render/render_device.hpp` | S | -- | now |
+| Inventory block icons: 16x16 art sampled from the array | `block_icon_art.cpp 97`, `block_icon_art.hpp 40` | done | `tools/vk/vk_ui.cpp` and `tools/vk/vk_hud_inventory.cpp` draw `farlands::ui::block_icon_art::icon_box` from the array `[run: the hotbar in every shot shows the block art and the counts]` | `src/ui/block_icon_art.hpp` | S | block texture array | now |
 | Render seam: mesh and drawable handles, the index+generation slot table, frame-thread rule | `render_device_godot.cpp 401`, `render_device_godot.hpp 152` | done | `tools/vk/vk_render_device.cpp` implements the same interface on Vulkan, with its own slot table and the same handle rule [run: every `--stream` run draws through it, docs/v1-plan.md step 1] | `src/render/render_device.hpp` | L | chunk meshing, the frame loop | now |
 | Surface upload from the chunk layout streams | `render_device_godot_surface.cpp 158`, `render_device_godot_surface.hpp 37` | done | `tools/vk/vk_render_device_upload.cpp` builds the vertex input from `kChunkStream*` and uploads one-shot through a staging buffer [run: `--stream` draws the meshes the game's mesher built] | `src/mesh/mesh_streams.hpp` | M | render seam | now |
 | Frame report: the viewport's timings and the engine's own monitors | `render_stats_source_godot.cpp 152`, `render_stats_source_godot.hpp 39` | partial | `tools/vk/vk_scene_report.cpp` and the device's own counters print `1s:` and `ran` lines; the game's report screens and its monitors have no V1 reader [present] | `src/engine/render_stats_source.hpp` | M | debug screens | later |
-| Blur chain: the downsample and blur passes the post effects are built on | `blur_chain.cpp 255`, `blur_chain.hpp 108` | not started | none; no post-effect pass exists in V1 (`ls tools/vk` has no blur) [present] | `no -- lives in the adapter` | M | post effects (screen-effect stack) | later |
-| Crosshair: the span geometry the reticle is drawn from | `crosshair.cpp 155`, `crosshair.hpp 158`, `crosshair_draw.cpp 91` | partial | `tools/vk/vk_overlay.cpp` (`add_crosshair`, `push_crosshair_quad`) builds the game's own spans through `crosshair_shape` and draws them; it uses the default shape, because no settings row is applied [run: `--shot` shows the reticle] | `src/render/crosshair_shape.hpp` | M | settings: crosshair page | next |
-| Crosshair settings binding and the shape preview | `crosshair_bindings.cpp 106`, `crosshair_preview.cpp 145`, `crosshair_preview.hpp 50` | not started | none; `grep -rn "cross_" tools/vk` finds no settings reader [present] | `src/render/crosshair_shape.hpp` | M | settings: crosshair page, UI preview | later |
-| Creation wand: menu, anchored ghost, confirmed paste | `wand.cpp 231`, `wand.hpp 181`, `wand_ghost.cpp 319`, `wand_internal.hpp 99`, `wand_menu.cpp 396` | not started | none; `grep -rln wand tools/vk` is empty [present] | `no -- lives in the adapter` (the plan comes from `ChunkManager.preview_schematic`) | L | schematic paste, build-file list, chat `/paste` | later |
 | (shader) `voxel_shader.gdshader` -- the terrain material: sky light, AO, block noise, fog, the material switches | `assets/shaders/voxel_shader.gdshader 401` | done | `tools/vk/shaders/chunk.vert`, `chunk.frag`, `environment.glslinc`, `fog.glslinc`, `vk_pipeline.cpp` [run: all terrain shots, docs/v1-plan.md step 9] | `no -- lives in the shader (GLSL, ported to tools/vk/shaders)` | L | block texture array, environment buffer | now |
 | (shader) `voxel_shader_water.gdshader` -- the water material: flow, grain, sky light with no AO, shimmer, the sun's glint | `assets/shaders/voxel_shader_water.gdshader 438` | done | `tools/vk/shaders/water.frag`, `water.vert`, `vk_water.cpp` as the device's second material [run: `--pond`, docs/v1-plan.md step 9] | `no -- lives in the shader (GLSL, ported to tools/vk/shaders)` | L | liquid surface, environment buffer | now |
 | (shader) `lod_grid.gdshader` -- the far field's tiles, their merge and the horizon's clip | `assets/shaders/lod_grid.gdshader 249` | done | `tools/vk/shaders/lod.vert`, `lod.frag`, `vk_lod_pipeline.cpp`, `vk_lod_presenter.cpp` [run: `--far`, `[v1] far: 361 tiles, 4941 quads`] | `no -- lives in the shader (GLSL, ported to tools/vk/shaders)` | L | far field | now |
@@ -177,7 +128,8 @@ live in `tools/vk/shaders/` and are named in each row.
 ## Post effects
 
 | feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---
+| Blur chain: the downsample and blur passes the post effects are built on | `blur_chain.cpp 255`, `blur_chain.hpp 108` | not started | none; no post-effect pass exists in V1 (`ls tools/vk` has no blur) [present] | `no -- lives in the adapter` | M | post effects (screen-effect stack) | later |
 | The screen-effect stack: the registry of `data/shaders.json`, its public API and one node per effect | `shader_overlay.cpp 408`, `shader_overlay.hpp 167`, `shader_overlay_internal.hpp 11` | not started | -- | `data/shaders.json` is the registry; the node is the adapter | L | The five kinds below, the settings Shaders page | next |
 | The five kinds: a screen pass, a world pass, a previous-frame pass, a world-material effect, a camera effect | `shader_overlay_layers.cpp 164` | not started | -- | no -- lives in the adapter | L | The screen-effect stack | later |
 | The frame walk: order, back-buffer copies, the two history viewports, the vertex effects | `shader_overlay_process.cpp 188` | not started | -- | no -- lives in the adapter | L | The five kinds | later |
@@ -199,23 +151,34 @@ live in `tools/vk/shaders/` and are named in each row.
 | `sepia.gdshader 63`: the picture graded to a photograph brown | -- (shader only) | not started | -- | no -- the pass is the adapter's | M | The screen-effect stack | last |
 | `ui_sheen.gdshader 112`: a wide warped mottled band sweeping across a card's face | -- (shader only) | not started | -- | no -- the pass is the adapter's | M | The card sheen node | last |
 
-**Notes.** `anime`, `invert`, `sepia` and `section_shadow` are marked `last` because they are look changes nobody has asked V1 for yet, not because anyone dropped them: if the owner wants them, the row is the work. The title screen's three cards (profile, friends, update log) are drawn by `title_screen_draw.cpp` and built by `title_screen_rows.cpp`, whose friends card says `MULTIPLAYER IS NOT IN THIS BUILD`; they are part of the title rows above rather than a feature of their own. `blur_chain.cpp` sits in another part's file list and is named here because it is the chain this row's two shaders end in.
-
-## Player, vitals and liquids
-
-The player is the part V1 has moved most of. The body's physics never had a Godot line in it: `PlayerSim` lives in `src/engine/player_controller.hpp`, so V1 links the same class the node ticks. What V1 does not have is everything that hangs off the node rather than the body -- the captured mouse, the hold-to-break curve, the third-person model and its clips, the hurt overlay, the compass, and the whole liquid texture pipeline.
+## Mining
 
 | feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
-| Player body: gravity, walk, sprint, sneak, jump, step-up, swim and sink, fall damage, 20 Hz tick with an interpolated eye | `player_controller.cpp 472`, `player_controller.hpp 302` | done | `tools/vk/vk_player.cpp` (`PlayerBody` wraps `PlayerSim`, spawns on the column's top solid cell, feeds it a `PlayerInput`); `src/engine/player_controller.hpp` is the class itself | `src/engine/player_controller.hpp` | L | world collision resolver | now |
-| Looking and the camera: mouse look with a captured mouse, arrow-key look, pitch clamp, first/third person switch | `player_controller_input.cpp 281`, `player_controller.cpp 472` | partial | `tools/vk/vk_camera.cpp` (`update_look`, arrow keys only, 1.5 rad/s); no cursor capture, no mouse motion, no third-person camera | `no -- lives in the adapter` | M | input seam (`tools/vk/vk_window.hpp`) | next |
-| Input actions and their defaults: move, jump, sprint, sneak, two clicks, fly toggle, inventory, drop, chat, third person | `player_controller_input.cpp 281` | partial | `tools/vk/vk_player.cpp`, `tools/vk/vk_hud.cpp`, `tools/vk/vk_edit.cpp` read the same keys, hardcoded; the `controls` config in `src/ui/settings_table_controls.hpp` is not read | `no -- lives in the adapter` | M | settings: key binds page | next |
-| Fly mode: `toggle_fly_mode`, the free camera, its own speed | `player_controller_input.cpp 281`, `player_controller.hpp 302` | done | `tools/vk/vk_scene.cpp` (`free_fly`, `F` key), `tools/vk/vk_camera.cpp` (`update_camera`, 24/120 blocks a second) | `src/engine/player_controller.hpp` | S | player body | now |
+|---|---|---|---|---|---|---|---
+| Selected block's outline | `block_outline.cpp 333`, `block_outline.hpp 135`, `block_outline_builder.cpp 77`, `block_outline_builder.hpp 26` | done | `tools/vk/vk_overlay.cpp` builds the box from `src/render/block_outline_mesh.hpp` and draws it after the world `[present -- nothing in the code prints its size, and no site claims it: `Outline::outline_vertex_count` has no caller]` | `src/render/block_outline_mesh.cpp` | M | world API, aim ray | now |
+| Ten-stage break animation over the block | `block_break_overlay.cpp 172`, `block_break_overlay.hpp 69` | not started | -- | no -- lives in the adapter | M | mining (hardness, tool tiers) | next |
+| Break chips (one particle burst per broken block) | `block_break_particles.cpp 148`, `block_break_particles.hpp 77` | not started | -- | no -- lives in the adapter | S | break animation | later |
 | Hold-to-break: the break curve, its progress, the crack stage, the punch cooldown's mining half | `player_controller_interact.cpp 418`, `player_controller_internal.hpp 89`, `player_controller.cpp 472` | partial | `tools/vk/vk_edit.cpp` breaks a cell on the press edge through the game's `BlockEditor`; no hold, no progress, no crack overlay, and `src/core/mining.hpp` is not linked | `src/core/mining.hpp` | L | block targeting, block break overlay | next |
+
+## Liquids
+
+| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
+|---|---|---|---|---|---|---|---
+| Bucket: pour and fill at the aim point | `player_controller_place.cpp 373` | not started | -- | `no -- lives in the adapter` | M | place path, liquids | later |
+| Liquid texture animation: a per-liquid strip, frame hold in game ticks, the loop rule, the saved strip in `user://liquids` (scene `liquid_animator.tscn`) | `liquid_animator.cpp 316`, `liquid_animator.hpp 105` | not started | -- | `src/render/liquid_texture.hpp` | L | texture array upload, liquid generator | later |
+| Procedural liquid textures: the water, lava and acid presets, the settings schema and its clamps | `liquid_texture_gen.cpp 190`, `liquid_texture_gen.hpp 43` | not started | -- | `src/render/liquid_texture.hpp`, `src/render/liquid_texture_settings.hpp` | M | -- | later |
+| Liquid Texture Lab, the generator half: its panel state, the strip files, generation, the live push into the world | `liquid_texture_lab.cpp 401`, `liquid_texture_lab.hpp 270`, `liquid_texture_lab_files.cpp 356`, `liquid_texture_lab_generate.cpp 177`, `liquid_texture_lab_internal.hpp 88`, `liquid_texture_lab_live.cpp 250` | not started | -- | `src/render/liquid_texture.hpp` | L | liquid generator, animation | last |
+| Liquid Texture Lab, the widget half: the slider panel and its layout | `liquid_texture_lab_panel.cpp 321`, `liquid_texture_lab_ui.cpp 360` | not started | -- | `no -- lives in the adapter` | L | liquid lab core, settings widgets | last |
+
+## Player
+
+| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
+|---|---|---|---|---|---|---|---
+| Player body: gravity, walk, sprint, sneak, jump, step-up, swim and sink, fall damage, 20 Hz tick with an interpolated eye | `player_controller.cpp 472`, `player_controller.hpp 302` | done | `tools/vk/vk_player.cpp` (`PlayerBody` wraps `PlayerSim`, spawns on the column's top solid cell, feeds it a `PlayerInput`); `src/engine/player_controller.hpp` is the class itself | `src/engine/player_controller.hpp` | L | world collision resolver | now |
+| Fly mode: `toggle_fly_mode`, the free camera, its own speed | `player_controller_input.cpp 281`, `player_controller.hpp 302` | done | `tools/vk/vk_scene.cpp` (`free_fly`, `F` key), `tools/vk/vk_camera.cpp` (`update_camera`, 24/120 blocks a second) | `src/engine/player_controller.hpp` | S | player body | now |
 | Item use: a held item's `use` action from `data/items.json` on right click | `player_controller_interact.cpp 418` | not started | -- | `src/core/item_registry.hpp` | M | item registry, place path | later |
 | The held item's own light | `player_controller_interact.cpp 418` | not started | -- | `no -- lives in the adapter` | S | held mesh | later |
 | Place block: the aim test, the merge rules (slab on slab, stairs, snow), the mud variant, the cell-hits-body refusal | `player_controller_place.cpp 373`, `player_controller.cpp 472` | partial | `tools/vk/vk_edit.cpp` (`place_block`, `cell_hits_body` -- the body test is the game's rule, the merge rules are not reached); `src/world/block_editor.hpp` holds the write | `src/world/block_editor.hpp` | L | block targeting, editor | next |
-| Bucket: pour and fill at the aim point | `player_controller_place.cpp 373` | not started | -- | `no -- lives in the adapter` | M | place path, liquids | later |
 | Player signals: place/punch strikes, hand swap, break, damaged, died, respawned, wand clicks, spawn egg | `player_controller_signals.cpp 47`, `player_controller.hpp 302` | not started | -- | `no -- lives in the adapter` | S | -- | later |
 | Inventory glue on the node: hotbar accessors, craft from the 2x2 grid, texture pack switching, the menu-open flags, inventory save/load | `player_controller_inventory.cpp 278`, `player_controller.hpp 302` | partial | `tools/vk/vk_hud_inventory.cpp`, `tools/vk/vk_hud_crafting.cpp`, `tools/vk/vk_stream.cpp` (`load_inventory`, `save_state`); texture packs are not ported | `src/core/inventory.hpp`, `src/core/crafting.hpp` | L | inventory UI, crafting table | next |
 | The node rebuilding its missing `Player/PlayerModel` child | `player_controller_body.cpp 53` | not started | -- | `no -- lives in the adapter` | S | third-person model | last |
@@ -232,25 +195,11 @@ The player is the part V1 has moved most of. The body's physics never had a Godo
 | Death screen: a dim red sheet, `You died!`, a Respawn button | `death_screen.cpp 142`, `death_screen.hpp 50` | partial | `tools/vk/vk_hud.cpp` draws the dim sheet and the `You died` line when the health reaches zero (`--hurt 25`); no button, no respawn | `no -- lives in the adapter` | S | respawn | next |
 | Respawn: full health, back to the captured spawn, the `respawned` signal | `death_screen.cpp 142`, `player_controller.hpp 302` | not started | -- | `src/engine/player_controller.hpp` | S | death screen | later |
 | Compass: the eight-direction letter top-centre, re-read ten times a second, the four menu flags | `compass_hud.cpp 123`, `compass_hud.hpp 56` | not started | -- | `no -- lives in the adapter` | S | HUD renderer | later |
-| Liquid texture animation: a per-liquid strip, frame hold in game ticks, the loop rule, the saved strip in `user://liquids` | `liquid_animator.cpp 316`, `liquid_animator.hpp 105` | not started | -- | `src/render/liquid_texture.hpp` | L | texture array upload, liquid generator | later |
-| Procedural liquid textures: the water, lava and acid presets, the settings schema and its clamps | `liquid_texture_gen.cpp 190`, `liquid_texture_gen.hpp 43` | not started | -- | `src/render/liquid_texture.hpp`, `src/render/liquid_texture_settings.hpp` | M | -- | later |
-| Liquid Texture Lab, the generator half: its panel state, the strip files, generation, the live push into the world | `liquid_texture_lab.cpp 401`, `liquid_texture_lab.hpp 270`, `liquid_texture_lab_files.cpp 356`, `liquid_texture_lab_generate.cpp 177`, `liquid_texture_lab_internal.hpp 88`, `liquid_texture_lab_live.cpp 250` | not started | -- | `src/render/liquid_texture.hpp` | L | liquid generator, animation | last |
-| Liquid Texture Lab, the widget half: the slider panel and its layout | `liquid_texture_lab_panel.cpp 321`, `liquid_texture_lab_ui.cpp 360` | not started | -- | `no -- lives in the adapter` | L | liquid lab core, settings widgets | last |
-
-Notes.
-
-- **The third-person model is the largest gap in this area.** V1 stands a body and gives it an eye; nothing draws it, so the four model rows plus the clips, the hands, the held mesh, the pose tables and the skin are one block of work -- about 2,400 lines of Godot across those files, plus the 246-line bindings surface -- not five small ones. `GAME.md` shows third person as a feature, and there is no row here that says V1 has it.
-- **Two rows are `last` because they are tools, not game**: the Skin Maker and the Liquid Texture Lab. A port can ship without either, and the owner decides. The bindings row is `last` because V1 has no scripting layer at all -- an API for GDScript ports nothing.
-- **What `GAME.md` does not mention, but the code has:** the air/breath row (`airbar.cpp`; the word "breath" appears nowhere in the tour), the hurt overlay's heartbeat under low health (`hurt_overlay.cpp`), the crack stages on a block being hit (`player_controller_interact.cpp`), the held item's own light, the bucketing of liquids (`player_controller_place.cpp`), and the node's body-rebuild path (`player_controller_body.cpp`). The tour also says nothing about the pose tables a batched goblin crowd reads (`player_model_pose.cpp`). It does mention third person, the compass, the Liquid Texture Lab and the Skin Maker.
-- **Nothing here claims a run that did not happen.** The body, the fly camera, the health bar, the air bar and the death sheet have recorded runs (`--player`, `--player-demo`, `--hurt 25`, `--air 130`, all in `docs/v1-plan.md`). The rest is `[present]` only where a file exists; a `not started` row has no V1 file at all.
 
 ## Mobs
 
-Twenty-seven rows over 66 files. Every row names the files it owns; the same file may appear in
-two rows when two features share it, and every file on this area's list appears at least once.
-
 | feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---
 | Mob stats from `data/mobs.json` | `mobs.cpp 65`, `mobs.hpp 36` | partial | `tools/vk/vk_mobs.cpp`: loads both files through `load_mob_config`, prints each mob's numbers [run: --mob goblin] | `src/core/mob_attributes.*` (loader + registry, built into the test binary) | M | -- | now |
 | Behaviour profiles from `data/behaviors.json` | `mob_behaviors.cpp 279`, `mob_behaviors.hpp 70`, `goblin_behavior.cpp 171` | partial | `tools/vk/vk_mobs.cpp`: the file loads and reports "7 behaviour profiles"; nothing reads a decision from it yet [run: --mob goblin] | `src/core/mob_behavior*` (parse, validate, policy) | M | Mob stats | next |
 | The pace rule: blocks a second from `speed` | `goblin_config.hpp 193` | done | `tools/vk/vk_mobs.cpp` calls `mob_pace::move_speed` and `speed_multiplier` per state [run: --mob goblin]; pinned by `tests/test_mob_pace.cpp` | `src/core/mob_pace.*` (the node header now only names it) | S | -- | now |
@@ -279,6 +228,194 @@ two rows when two features share it, and every file on this area's list appears 
 | The navigation trace and its dev overlay | `nav_trace.cpp 213`, `nav_trace.hpp 143`, `nav_trace_internal.hpp 64`, `nav_trace_player.cpp 141`, `nav_trace_session.cpp 219` | not started | -- | `src/pathfinding/nav_view.*` | M | Route planning | last |
 | Held-item poses from `data/items.json` | `item_poses.cpp 115`, `item_poses.hpp 43` | not started | -- | `no -- returns Godot transforms for two hands` | S | The viewmodel | last |
 
+## Items
+
+| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
+|---|---|---|---|---|---|---|---
+| Tool loader: the `tool` block of `data/items.json` into tool items, their durability and use (scene `tool_loader.tscn`) | `tool_loader.cpp 338`, `tool_loader.hpp 68` | not started | `--` (V1 places blocks only; tools are not in `data/block_definitions.json`) | no -- lives in the adapter | M | items, mining | later |
+| A dropped item: spawn, body, gravity, the ground it lands on | `dropped_items.cpp 378`, `dropped_items.hpp 183`, `dropped_items_body.cpp 277`, `dropped_items_internal.hpp 82` | done | `tools/vk/vk_items.cpp`, `tools/vk/vk_hud_items.cpp` (billboards), the game's own solver `src/engine/item_body_solver.hpp` [run: `--drop`, `docs/v1-shots/item-drop.png`] | `src/engine/item_body_solver.hpp` | L | world collision, block icon art | now |
+| Two piles that meet merge; a pile underfoot goes into the pack; pickup reach | `dropped_items_merge.cpp 376` | done | `tools/vk/vk_items.cpp` (`merge`, `take_near`) [run: `--drop2` prints the merge and the pickup] | `src/engine/item_body_solver.hpp` | M | dropped item | now |
+
+## UI
+
+| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
+|---|---|---|---|---|---|---|---
+| Crosshair: the span geometry the reticle is drawn from | `crosshair.cpp 155`, `crosshair.hpp 158`, `crosshair_draw.cpp 91` | partial | `tools/vk/vk_overlay.cpp` (`add_crosshair`, `push_crosshair_quad`) builds the game's own spans through `crosshair_shape` and draws them; it uses the default shape, because no settings row is applied [run: `--shot` shows the reticle] | `src/render/crosshair_shape.hpp` | M | settings: crosshair page | next |
+| Crosshair settings binding and the shape preview | `crosshair_bindings.cpp 106`, `crosshair_preview.cpp 145`, `crosshair_preview.hpp 50` | not started | none; `grep -rn "cross_" tools/vk` finds no settings reader [present] | `src/render/crosshair_shape.hpp` | M | settings: crosshair page, UI preview | later |
+| Hotbar: nine slots, selection frame, scale with the screen | `hotbar.cpp 466`, `hotbar.hpp 137`, `hotbar_draw.cpp 275`, `hotbar_internal.hpp 35` | done | `tools/vk/vk_hud.cpp` (`draw_inventory`: the bar, the frame, `scale_ = 3.0f`), `tools/vk/vk_ui.cpp` [run: `docs/v1-shots/hud-hotbar.png`] | no -- lives in the adapter (the atlas is `assets/textures/gui/hotbar.png`) | M | block icon art, UI art | now |
+| Held item's name over the bar | `item_names.cpp 84`, `item_names.hpp 45` | done | `tools/vk/vk_hud.cpp` draws the title-cased name from `src/ui/item_names.cpp`, linked into V1 [run: "Stone" in `docs/v1-shots/hud-hotbar.png`] | `src/ui/item_names.hpp` | S | hotbar | now |
+| Inventory screen: 36 slots, the 2x2 grid, the hand stack, the panel's geometry | `inventory.cpp 412`, `inventory.hpp 234`, `inventory_draw.cpp 216`, `inventory_slots.cpp 184`, `inventory_internal.hpp 121` | done | `tools/vk/vk_hud_inventory.cpp`, `tools/vk/vk_hud.cpp` (`panel_geometry`, `draw_slot_contents`), `src/ui/inventory_layout.hpp` for the hit test [run: `--inventory`, `docs/v1-shots/inventory-crafting.png`] | `src/ui/inventory_layout.hpp`, `src/core/inventory.hpp` | L | hotbar, item names, UI art | now |
+| Craft preview from the 2x2 grid (result cell, one result into the hand) | `inventory_preview.cpp 178`, `inventory_craft.cpp 276` | done | `tools/vk/vk_hud.cpp` (`craft_preview`, `take_output`), `src/ui/craft_cells.hpp` [run: `docs/v1-shots/inventory-crafting.png` shows the grid and the output] | `src/ui/craft_cells.hpp`, `src/ui/crafting_table_layout.hpp` | M | recipes data, inventory input | now |
+| Crafting table screen: the 3x3 grid, its slots, its output | `crafting_table_menu.cpp 414`, `crafting_table_menu.hpp 233`, `crafting_table_menu_craft.cpp 241`, `crafting_table_menu_draw.cpp 287`, `crafting_table_menu_slots.cpp 422` | done | `tools/vk/vk_hud_crafting.cpp` (`open_table`, `draw_table`), `src/ui/crafting_table_layout.hpp` [run: `--table`, `docs/v1-shots/crafting-table.png`] | `src/ui/crafting_table_layout.hpp`, `src/ui/craft_cells.hpp` | L | craft preview, UI art | now |
+| Tooltips on a hovered row or slot (scene `tooltips.tscn`) | `tooltips.cpp 198`, `tooltips.hpp 72` | not started | `--` | no -- lives in the adapter | M | inventory screen, settings rows | later |
+| Viewmodel root: the hand rig, its state and its transform | `viewmodel.cpp 340`, `viewmodel.hpp 233`, `viewmodel_internal.hpp 49` | not started | `--` | no -- lives in the adapter | L | player model, viewmodel meshes | later |
+| The arm and its skin | `viewmodel_arm.cpp 167` | not started | `--` | no -- lives in the adapter | M | viewmodel root, skin manager | later |
+| The held block or item in the hand | `viewmodel_item.cpp 365`, `viewmodel_meshes.cpp 99`, `viewmodel_meshes.hpp 33` | not started | `--` | no -- lives in the adapter | L | hotbar selection, block icon mesh | later |
+| Swing and use poses | `viewmodel_pose.cpp 89`, `viewmodel_pose.hpp 59` | not started | `--` | no -- lives in the adapter | M | viewmodel root, mining | later |
+| Viewmodel lighting: the hand shaded by the block light it stands in | `viewmodel_light.cpp 62` | not started | `--` | no -- lives in the adapter | S | viewmodel root, lighting | later |
+| The viewmodel's HUD half: hurt shake, the hand's own overlay | `viewmodel_hud.cpp 269` | not started | `--` | no -- lives in the adapter | M | viewmodel root, hurt overlay | later |
+| Skin manager: which skin a body wears, its file, its palette | `skin_manager.cpp 274`, `skin_manager.hpp 149` | not started | `--` | no -- lives in the adapter | M | player model, mob bodies | later |
+| Skin pixels: the atlas's rectangles and the face layout | `skin_pixels.cpp 120`, `skin_pixels.hpp 36` | not started | `--` | no -- lives in the adapter | S | skin manager | later |
+| Skin preview: the 2D portrait the maker and the menu draw, and its paint pass | `skin_preview.cpp 419`, `skin_preview.hpp 145`, `skin_preview_paint.cpp 285` | not started | `--` | no -- lives in the adapter | L | skin pixels, UI art | later |
+| UI art: the panel, button and frame atlas and its nine-slice rules | `ui_art.cpp 283`, `ui_art.hpp 68` | partial | `tools/vk/vk_ui.cpp` draws its own quads from `assets/textures/gui/inventory.png` and the hotbar strip; there is no nine-slice rule and no `ui_art` port [present] | no -- lives in the adapter | M | UI atlas | next |
+| UI scale: one screen scale for every panel (scene `ui_scale.tscn`) | `ui_scale.cpp 35`, `ui_scale.hpp 61` | partial | `tools/vk/vk_hud.cpp` uses one fixed `scale_ = 3.0f` at 648 px tall and does not follow the window the way `ui_scale.cpp` does [present] | no -- lives in the adapter | S | none | next |
+| Block curtain: the screen wipe that hides a world change | `ui_block_curtain.cpp 276`, `ui_block_curtain.hpp 183`, `ui_block_curtain_draw.cpp 53`, `ui_block_curtain_internal.hpp 112`, `ui_block_curtain_measure.cpp 442`, `ui_block_curtain_world.cpp 204` | not started | `--` | no -- lives in the adapter | L | UI art, world | later |
+| UI shatter: an icon or panel breaking apart when it is consumed | `ui_shatter.cpp 168`, `ui_shatter.hpp 143`, `ui_shatter_internal.hpp 34`, `ui_shatter_motion.cpp 227` | not started | `--` | no -- lives in the adapter | M | UI art | later |
+| Icon throw: the icon that leaves the hand when an item is used | `ui_icon_throw.cpp 134`, `ui_icon_throw.hpp 63` | not started | `--` | no -- lives in the adapter | M | dropped items, UI art | later |
+| Chat box: the log, the history, the input line, the four colours, the fade after a line | `chat.cpp 370`, `chat.hpp 182`, `chat_internal.hpp 98`, `chat_draw.cpp 218` | done | `tools/vk/vk_chat.cpp`, `tools/vk/vk_hud_chat.cpp`, `src/ui/chat_line.hpp` for history and words [run: `--chat`, `docs/v1-shots/chat.png`] | `src/ui/chat_line.hpp` | L | UI art, the clock | now |
+| Tab completion and the candidate cycle | `chat_complete.cpp 392` | done | `tools/vk/vk_chat.cpp` (`complete`), `src/ui/chat_line.hpp` (`candidates`) [present] | `src/ui/chat_line.hpp` | M | chat box | now |
+| Biome names in chat (the word `/locatebiome` answers with) | `chat_biome.cpp 133` | not started | `--` (`/locatebiome` is not in V1) | no -- lives in the adapter | S | `/locatebiome`, biome search | later |
+
+## Settings pages
+
+| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
+|---|---|---|---|---|---|---|---
+| Pause menu: Resume, Settings, Shaders, Controls, Tools over the dimmed world | `settings_menu_pages.cpp 264` | not started | `--` (V1 has `--menu` for the settings screen, not a pause column) | no -- lives in the adapter | M | UI art, settings page | next |
+| The settings page itself: the title band, the scrolling body, the footer, the flat page and the card preview | `settings_menu_pages.cpp 264`, `settings_menu_frame.cpp 460` | partial | `tools/vk/vk_menu.cpp` draws the game's pages from `src/ui/settings_table.hpp` with its own panel, band and footer [run: `--menu`, `docs/v1-shots/menu.png`, `menu-pages.png`] | `src/ui/settings_table.hpp` | L | UI art, UI scale | now |
+| General page (render distance, the game's general rows) | `settings_menu_pages_general.cpp 196` | partial | `tools/vk/vk_menu.cpp` lists the rows; only `distance` reaches the streamer (`tools/vk/vk_menu_apply.cpp`) [run: `--set render_distance=3`] | `src/ui/settings_table_general.hpp` | M | settings page | now |
+| Sky page | `settings_menu_pages_sections.cpp 376` | partial | `tools/vk/vk_menu.cpp` lists the rows; no row has a driver knob (`vk_menu_apply.cpp` prints "has no driver knob yet") [present] | `src/ui/settings_table_general.hpp` | M | settings page, environment | next |
+| Lighting page | `settings_menu_pages_sections.cpp 376` | partial | `tools/vk/vk_menu.cpp` lists the rows; no driver knob yet [present] | `src/ui/settings_table_general.hpp` | M | settings page, lighting | next |
+| Render page (the graphics rows: fog, clouds, far field, shadows) | `settings_menu_graphics.cpp 427`, `settings_menu_render.cpp 476`, `settings_menu_render_page.cpp 329` | partial | `tools/vk/vk_menu.cpp` lists the rows; culling, block noise and the far field are applied (`tools/vk/vk_menu_apply.cpp`) [run: `--set far_field=1`, `--set culling`] | `src/ui/settings_table_render.hpp` | L | settings page, rendering | now |
+| Controls page: 15 rebindable actions, capture, reset all | `settings_menu_controls.cpp 347` | not started | `--` (V1's keys are fixed in `tools/vk/vk_window.hpp`; it reads no binding) | `src/ui/settings_table_controls.hpp` | M | input seam, settings save | next |
+| Gui page: the crosshair and the block outline, with their previews | `settings_menu_graphics_page.cpp 175`, `settings_menu_pages_sections.cpp 376` | partial | `tools/vk/vk_overlay.cpp` draws the game's reticle and outline through `src/render/crosshair_shape.cpp`; the page's own rows are listed and not applied [run: crosshair in every shot] | `src/ui/settings_table_controls.hpp`, `src/render/crosshair_shape.hpp` | M | settings page, overlay | next |
+| Shaders page: one entry per shader, its on/off and its parameters | `settings_menu_pages_settings.cpp 433`, `settings_menu_codec_shaders.cpp 138` | not started | `--` (V1 reads no `data/shaders.json`) | no -- lives in the adapter | L | shaders, settings save | later |
+| Tools page: the buttons that open the makers and spawn a mob | `settings_menu_pages.cpp 264` | not started | `--` | no -- lives in the adapter | S | pause menu, makers | later |
+| Skin maker page: the skin gallery, the palette, the paint pass | `settings_menu_maker.cpp 389`, `settings_menu_maker_gallery.cpp 482`, `settings_menu_palette.cpp 242` | not started | `--` | no -- lives in the adapter | L | skin preview, UI art | last |
+| Block maker page: the block gallery, the block's rows, its callbacks | `settings_menu_maker.cpp 389`, `settings_menu_maker_blocks.cpp 474`, `settings_menu_maker_callbacks.cpp 226` | not started | `--` | no -- lives in the adapter | L | block preview, UI art | last |
+| The row table: one row's kind, label, range, default, value | `settings_menu_rows.cpp 390`, `settings_menu_rows_widgets.cpp 243` | partial | `tools/vk/vk_menu.cpp` walks `src/ui/settings_table.hpp` rows (`RowKind`, `page_row`) and keeps the values itself [present] | `src/ui/settings_schema.hpp`, `src/ui/settings_table.hpp` | L | settings page | now |
+| The widgets behind a row: toggle, slider, choice, colour, spin box, button | `settings_menu_widgets.cpp 220` | partial | `tools/vk/vk_menu.cpp` draws and adjusts toggle, slider and choice; colour and spin box do not exist [present] | `src/ui/settings_schema.hpp` | M | row table, UI art | next |
+| Section jumps: the side rail that scrolls to a section | `settings_menu_frame_jumps.cpp 367` | not started | `--` | no -- lives in the adapter | M | settings page | later |
+| Search over the rows | `settings_menu_frame_search.cpp 209` | not started | `--` | no -- lives in the adapter | M | row table | later |
+| The codec: a row's value as the string `settings.cfg` stores (bits, shaders, world) | `settings_menu_codec.cpp 329`, `settings_menu_codec_bits.cpp 133`, `settings_menu_codec_world.cpp 244` | not started | `--` | no -- lives in the adapter | L | row table | next |
+| `settings.cfg` itself: the one writer, the loader, the defaults it falls back to | `settings_menu_save.cpp 259` | not started | `--` (`tools/vk/vk_menu_apply.cpp` names `render`/`distance` from the file but V1 writes and reads none) | no -- lives in the adapter | M | codec | next |
+| Settings state: the live values, `build_page`'s cache, the helpers | `settings_menu_state.cpp 271`, `settings_menu_util.cpp 83`, `settings_menu_internal.hpp 59` | partial | `tools/vk/vk_menu.cpp` (`values_`, `page_row_at`) holds its own state and cache [present] | `src/ui/settings_table.hpp` | M | row table | now |
+| The settings host class: the node, its properties, its page keys, and the development scaffolding the `.inc` files carry | `settings_menu.cpp 403`, `settings_menu.hpp 494`, `settings_menu_dev_codec.inc 1`, `settings_menu_dev_core.inc 12`, `settings_menu_dev_frame.inc 11`, `settings_menu_dev_graphics.inc 99`, `settings_menu_dev_maker.inc 22`, `settings_menu_dev_pages.inc 60`, `settings_menu_dev_widgets.inc 19` | partial | `tools/vk/vk_menu.cpp` is V1's whole menu: no node, no scene page, the same six pages and the Vulkan page of its own [present] | `src/ui/settings_table.hpp` | L | settings page | now |
+
+## Chat commands
+
+| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
+|---|---|---|---|---|---|---|---
+| Command dispatch and the `/help` list | `chat_commands.cpp 431` | partial | `tools/vk/vk_chat.cpp` (`run_command`): five commands of the nineteen, `/help` lists exactly those five [run: `--chat` demo] | no -- lives in the adapter | L | chat box | next |
+| `/help` -- list the commands | `chat_commands.cpp 431` | done | `tools/vk/vk_chat.cpp` (`kCommands`, `run_command`) [run: `--chat`] | no -- lives in the adapter | S | command dispatch | now |
+| `/give <block> [count]` | `chat_commands.cpp 431` | done | `tools/vk/vk_chat.cpp` (`/give`, through `Inventory::add_block`) [run: `--chat` demo says "Gave 8 oak_planks"] | `src/core/inventory.hpp` | S | inventory | now |
+| `/tp <x> <y> <z> [yaw] [pitch]` | `chat_commands.cpp 431` | not started | `--` (V1 can start at a place with `--cam`, which is not a command) | `src/engine/player_controller.hpp` | S | player body | next |
+| `/coords` -- the position and look as a `/tp` line | `chat_commands.cpp 431` | not started | `--` | `src/engine/player_controller.hpp` | S | `/tp` | next |
+| `/up [distance]` -- rise and put glass under the feet | `chat_commands.cpp 431` | not started | `--` | `src/world/block_editor.hpp` | S | player body, block editor | later |
+| `/fly [speed]` -- toggle flight | `chat_commands.cpp 431` | not started | `--` (V1's `--fly` is a camera, not a body toggle) | no -- lives in the adapter | M | player body | next |
+| `/time set` / `/time speed` | `chat_commands.cpp 431`, `chat_commands_world.cpp 307` | not started | `--` | `src/world/day_night_cycle.hpp` | S | environment | later |
+| `/locatebiome <biome>` | `chat_commands.cpp 431`, `chat_commands_world.cpp 307`, `chat_biome.cpp 133` | not started | `--` | `src/worldgen/chunk_generator.hpp` (the biome sampling the search walks) | M | worldgen, chat biome names | later |
+| `/summon <mob> [amount]` | `chat_commands.cpp 431`, `chat_commands_world.cpp 307` | partial | `tools/vk/vk_mobs.cpp` spawns one mob from `--mob`, with no command and no amount [present] | `src/core/mob_behavior.hpp` | M | mobs | next |
+| `/clearmobs` | `chat_commands.cpp 431`, `chat_commands_world.cpp 307` | not started | `--` | `src/core/chunk_map.hpp` | S | mobs | later |
+| `/paste <file> [flags]`, `/paste undo`, `/paste list` | `chat_commands.cpp 431`, `chat_commands_paste.cpp 206` | not started | `--` | `src/schematic/*` (schematic reader and paste) | L | schematic reader, block editor | later |
+| `/squish` -- the depth/scale gag on the world | `chat_commands.cpp 431`, `chat_commands_world.cpp 307` | not started | `--` | no -- lives in the adapter | S | rendering | last |
+| `/genstats` -- generation timings | `chat_commands.cpp 431`, `chat_commands_genstats.cpp 202` | not started | `--` (V1 prints its own `stages:` line per fill, not the command) | `src/core/performance_timer.hpp` | M | world streaming | later |
+| `/texturepack [name]` -- list or activate a pack | `chat_commands.cpp 431` | not started | `--` (V1 reads `assets/textures/blocks` directly) | no -- lives in the adapter | M | texture loading | later |
+| `/clearchat` | `chat_commands.cpp 431` | done | `tools/vk/vk_chat.cpp` (`clear_log`) [present] | `src/ui/chat_line.hpp` | S | chat box | now |
+| `/clearinv` | `chat_commands.cpp 431` | done | `tools/vk/vk_chat.cpp` (`inventory.clear()`) [present] | `src/core/inventory.hpp` | S | inventory | now |
+| `/version` | `chat_commands.cpp 431` | done | `tools/vk/vk_chat.cpp` (`/version` line) [present] | no -- lives in the adapter | S | chat box | now |
+| `/testicons` -- render every block icon to `user://` | `chat_commands.cpp 431` | not started | `--` (V1's `--shot` captures a frame, not an icon sheet) | no -- lives in the adapter | S | block icon renderer | last |
+
+## Creation tools
+
+| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
+|---|---|---|---|---|---|---|---
+| Offscreen 3D icon renderer (a turning cube per icon, scene `block_icon_renderer.tscn`) | `block_icon_mesh.cpp 192`, `block_icon_renderer.cpp 375`, `block_icon_renderer.hpp 107` | not started | -- | no -- lives in the adapter | M | block icons | later |
+| Block preview mesh and gallery (the Maker's cube) | `block_preview.cpp 433`, `block_preview.hpp 149`, `block_preview_paint.cpp 341` | not started | -- | no -- lives in the adapter | M | block texture array | later |
+| Creation wand: menu, anchored ghost, confirmed paste | `wand.cpp 231`, `wand.hpp 181`, `wand_ghost.cpp 319`, `wand_internal.hpp 99`, `wand_menu.cpp 396` | not started | none; `grep -rln wand tools/vk` is empty [present] | `no -- lives in the adapter` (the plan comes from `ChunkManager.preview_schematic`) | L | schematic paste, build-file list, chat `/paste` | later |
+
+## Platform
+
+| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
+|---|---|---|---|---|---|---|---
+| `user://` and `res://`: the save directory, the tree root, env and argv | `platform_godot.cpp 268`, `platform_godot.hpp 14` | done | `tools/vk/vk_platform.cpp` rewrites both prefixes; a run prints `[v1] platform: user:// -> user, res:// -> .` [run: docs/v1-plan.md step 3, a pond writes `chunk_1_7_1.edit` and a later run finds it] | `src/core/platform.hpp` | M | -- | now |
+| The extension's entry: registering every class and warming the core at load | `register_types.cpp 228`, `register_types.hpp 5` | not started | `tools/vk/main.cpp` is V1's entry instead: it loads the block table, makes the window and calls `run`. There is nothing to register, because there is no engine | no -- lives in the adapter | S | The window and the clock | last |
+| One log sink every core file writes through | `godot_log_sink.cpp 50`, `godot_log_sink.hpp 17` | not started | V1 prints with `std::fprintf` from `tools/vk/vk_scene_report.cpp`; no `farlands::LogSink` is installed, so a core warning still reaches stderr by another road | no -- lives in the adapter | S | The extension's entry | last |
+| Cached scene nodes, held as instance IDs so a freed node cannot dangle | `cached_node.hpp 51` | not started | V1 holds the objects it owns directly and has no scene tree to be rebuilt under it | no -- lives in the adapter | S | -- | last |
+| A node put into a Variant without becoming `true` | `variant_util.hpp 35` | not started | V1 has no Variants; it passes pointers and structs | no -- lives in the adapter | S | -- | last |
+| The boundary between core types and the engine's | `convert.hpp 108` | not started | V1 links `src/core` and the world code directly, so there is no boundary to cross | `src/core/base_types.hpp` | S | -- | last |
+
+## Debug screens and readouts
+
+| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
+|---|---|---|---|---|---|---|---
+| F3 screen: GENERAL, PERFORMANCE and SPECS, recomposed once a tick | `debug_screen.cpp 215`, `debug_screen.hpp 227`, `debug_screen_sections.cpp 239`, `debug_screen_readings.cpp 270`, `debug_screen_tick.cpp 63`, `debug_screen_internal.hpp 77`, `debug_format.hpp 34` | partial | `tools/vk/vk_scene_report.cpp` prints the same kind of numbers to the console, not to a panel: `[v1] 1s: 165 frames: 6.06 ms avg ... 4 columns, 64 chunks` [run: every V1 run prints it] | no -- lives in the adapter | L | -- | next |
+| F3 mob page: the crowd's frame, its split, the torch gather, the sleep policy | `debug_screen_mobs.cpp 319` | partial | `tools/vk/vk_mobs.cpp` prints one summary line at the end of a run, no per-body rows [run: `[v1] mobs:` line] | no -- lives in the adapter | M | F3 screen, the mobs | later |
+| P: the engine's own performance report page, mirrored into columns | `debug_screen_report.cpp 353`, `engine_report_dictionaries.hpp 287` | not started | V1's equivalent is the `[lock-holds]` and `[slow-rebuild]` lines `tools/vk/vk_scene_report.cpp` prints [present] | no -- lives in the adapter | L | F3 screen | later |
+| The physics tick's bracket: two markers at the ends of the callback order | `debug_tick_marker.cpp 38`, `debug_tick_marker.hpp 51` | not started | V1 counts sim ticks (`tools/vk/vk_player.cpp`), which is the tick count and not the time inside it [present] | no -- lives in the adapter | S | F3 screen | later |
+| The FPS readout, as a label that counts its own frames | `fps_counter.cpp 68`, `fps_counter.hpp 53` | partial | `tools/vk/vk_scene_report.cpp` prints frames and the average in its one-second line; there is no label and no `update_interval` row | no -- lives in the adapter | S | F3 screen | next |
+| Spike logger: `/spikes` on, one line per spike into `user://spikes.log`, a summary on off | `spike_logger.cpp 165`, `spike_logger.hpp 54` | partial | `[v1] hitches:` and `[v1] [slow-rebuild]` name the slow frames on the console and keep no log file [run: `hitches: 0 of 1400 frames over 16.7 ms`] | no -- lives in the adapter | M | F3 screen | later |
+| Pose clone tool: a frozen clone of the player model with pivot markers, plus the path debug | `pose_clone_debug.cpp 379`, `pose_clone_debug.hpp 95` | not started | -- | `src/pathfinding` (the route planner it draws) | L | The nav route cache, the dummy body | later |
+
+## Notes
+
+### World, mining and blocks
+
+Everything that owns the world, the block table, the block art and the marks drawn over a block.
+The streaming half of the chunk manager is one feature; the pieces built only to serve the GDScript
+side are separate rows and say so.
+
+|---|---|---|---|---|---|---|---|
+
+**Notes**
+
+* `block_outline_builder` and `block_outline` are one feature in two files by design: the builder is
+  the geometry, the node is the scene-tree wrapper. V1 keeps the geometry and drops the wrapper.
+* `chunk_manager_render.cpp` is two rows on purpose. Its render-surface half is V1's device seam;
+  its environment half is the day/night and fog code. They can be split into separate files in the
+  Godot tree without touching either row.
+* Features GAME.md's tour does not mention but the code has: chunk border lines
+  (`chunk_borders.cpp`), entity hitbox boxes (`hitbox_overlay.cpp`), the offscreen 3D icon renderer
+  (`block_icon_renderer.cpp`), and the block preview gallery (`block_preview.cpp`).
+* `biome_search.cpp` is the Maya/answer pair for `/locatebiome`: the command row lives with the chat
+  commands, this row is the search itself.
+* Why `last`, and why those `later`s:
+  * the GDScript API surface (`chunk_manager_properties.cpp`) is a delegation layer: V1 calls
+    `src/world` and `src/engine` directly, so porting it would rebuild a surface nothing calls.
+  * chunk border lines and hitbox boxes are debug visuals. The run's own `N columns, N chunks`
+    line and the mob report lines answer the same questions, so they are wanted but last.
+  * the offscreen 3D icon renderer and the block preview gallery both belong with the Block Maker
+    page, which is a later step; the 2D icons already fill the slots.
+* Why the break animation is `next`: mining is the next step in the roadmap, and the ten-stage
+  cracks are the only feedback a break has. Break chips are `later` because they are a look on top
+  of it.
+* Why the cloud layer is `next` and not `done`: `CloudLayerDetail::build_cloud_mesh`'s extruded
+  walls are the missing piece; V1 draws the same mask as one flat sheet at the game's cloud height.
+
+### Rendering, the crosshair, creation tools and the world/entity shaders
+
+The Godot render device is the adapter behind `render/render_device.hpp`; V1 answers the same
+interface with Vulkan. The shader rows below are the thirty shader sources in `assets/shaders` (the
+other twenty-three files there are `.uid` import sidecars, one beside each shader). V1's equivalents
+live in `tools/vk/shaders/` and are named in each row.
+
+|---|---|---|---|---|---|---|---|
+
+### Post effects
+
+|---|---|---|---|---|---|---|---|
+
+**Notes.** `anime`, `invert`, `sepia` and `section_shadow` are marked `last` because they are look changes nobody has asked V1 for yet, not because anyone dropped them: if the owner wants them, the row is the work. The title screen's three cards (profile, friends, update log) are drawn by `title_screen_draw.cpp` and built by `title_screen_rows.cpp`, whose friends card says `MULTIPLAYER IS NOT IN THIS BUILD`; they are part of the title rows above rather than a feature of their own. `blur_chain.cpp` sits in another part's file list and is named here because it is the chain this row's two shaders end in.
+
+### Player, vitals and liquids
+
+The player is the part V1 has moved most of. The body's physics never had a Godot line in it: `PlayerSim` lives in `src/engine/player_controller.hpp`, so V1 links the same class the node ticks. What V1 does not have is everything that hangs off the node rather than the body -- the captured mouse, the hold-to-break curve, the third-person model and its clips, the hurt overlay, the compass, and the whole liquid texture pipeline.
+
+|---|---|---|---|---|---|---|---|
+
+Notes.
+
+- **The third-person model is the largest gap in this area.** V1 stands a body and gives it an eye; nothing draws it, so the four model rows plus the clips, the hands, the held mesh, the pose tables and the skin are one block of work -- about 2,400 lines of Godot across those files, plus the 246-line bindings surface -- not five small ones. `GAME.md` shows third person as a feature, and there is no row here that says V1 has it.
+- **Two rows are `last` because they are tools, not game**: the Skin Maker and the Liquid Texture Lab. A port can ship without either, and the owner decides. The bindings row is `last` because V1 has no scripting layer at all -- an API for GDScript ports nothing.
+- **What `GAME.md` does not mention, but the code has:** the air/breath row (`airbar.cpp`; the word "breath" appears nowhere in the tour), the hurt overlay's heartbeat under low health (`hurt_overlay.cpp`), the crack stages on a block being hit (`player_controller_interact.cpp`), the held item's own light, the bucketing of liquids (`player_controller_place.cpp`), and the node's body-rebuild path (`player_controller_body.cpp`). The tour also says nothing about the pose tables a batched goblin crowd reads (`player_model_pose.cpp`). It does mention third person, the compass, the Liquid Texture Lab and the Skin Maker.
+- **Nothing here claims a run that did not happen.** The body, the fly camera, the health bar, the air bar and the death sheet have recorded runs (`--player`, `--player-demo`, `--hurt 25`, `--air 130`, all in `docs/v1-plan.md`). The rest is `[present]` only where a file exists; a `not started` row has no V1 file at all.
+
+### Mobs
+
+Twenty-seven rows over 66 files. Every row names the files it owns; the same file may appear in
+two rows when two features share it, and every file on this area's list appears at least once.
+
+|---|---|---|---|---|---|---|---|
+
 Notes.
 
 - No row is "drop". Two rows are marked `last` because nothing in V1 needs them: clip
@@ -303,113 +440,6 @@ Notes.
   (`item_poses.*`), the navigation trace probes (`nav_trace*`), and `goblin_sim_view.hpp`, the
   read-only window a probe uses to see a body's sim. GAME.md does mention the flow field, the
   instanced rig, the loot run, the offhand torch and the data-driven stats.
-
-## UI: hotbar, inventory and the crafting table
-
-| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
-| Hotbar: nine slots, selection frame, scale with the screen | `hotbar.cpp 466`, `hotbar.hpp 137`, `hotbar_draw.cpp 275`, `hotbar_internal.hpp 35` | done | `tools/vk/vk_hud.cpp` (`draw_inventory`: the bar, the frame, `scale_ = 3.0f`), `tools/vk/vk_ui.cpp` [run: `docs/v1-shots/hud-hotbar.png`] | no -- lives in the adapter (the atlas is `assets/textures/gui/hotbar.png`) | M | block icon art, UI art | now |
-| Held item's name over the bar | `item_names.cpp 84`, `item_names.hpp 45` | done | `tools/vk/vk_hud.cpp` draws the title-cased name from `src/ui/item_names.cpp`, linked into V1 [run: "Stone" in `docs/v1-shots/hud-hotbar.png`] | `src/ui/item_names.hpp` | S | hotbar | now |
-| Inventory screen: 36 slots, the 2x2 grid, the hand stack, the panel's geometry | `inventory.cpp 412`, `inventory.hpp 234`, `inventory_draw.cpp 216`, `inventory_slots.cpp 184`, `inventory_internal.hpp 121` | done | `tools/vk/vk_hud_inventory.cpp`, `tools/vk/vk_hud.cpp` (`panel_geometry`, `draw_slot_contents`), `src/ui/inventory_layout.hpp` for the hit test [run: `--inventory`, `docs/v1-shots/inventory-crafting.png`] | `src/ui/inventory_layout.hpp`, `src/core/inventory.hpp` | L | hotbar, item names, UI art | now |
-| Inventory input: hover, left/right click, move a stack, split, drop | `inventory_input.cpp 424`, `inventory_craft.cpp 276` | partial | `tools/vk/vk_hud.cpp` (`click_slot`, `take_output`, `craft_` cells through `src/ui/craft_cells.hpp`): click and right-click exist, dragging to split a stack does not [present] | `src/ui/craft_cells.hpp` | M | inventory screen | next |
-| Craft preview from the 2x2 grid (result cell, one result into the hand) | `inventory_preview.cpp 178`, `inventory_craft.cpp 276` | done | `tools/vk/vk_hud.cpp` (`craft_preview`, `take_output`), `src/ui/craft_cells.hpp` [run: `docs/v1-shots/inventory-crafting.png` shows the grid and the output] | `src/ui/craft_cells.hpp`, `src/ui/crafting_table_layout.hpp` | M | recipes data, inventory input | now |
-| Crafting table screen: the 3x3 grid, its slots, its output | `crafting_table_menu.cpp 414`, `crafting_table_menu.hpp 233`, `crafting_table_menu_craft.cpp 241`, `crafting_table_menu_draw.cpp 287`, `crafting_table_menu_slots.cpp 422` | done | `tools/vk/vk_hud_crafting.cpp` (`open_table`, `draw_table`), `src/ui/crafting_table_layout.hpp` [run: `--table`, `docs/v1-shots/crafting-table.png`] | `src/ui/crafting_table_layout.hpp`, `src/ui/craft_cells.hpp` | L | craft preview, UI art | now |
-| Tooltips on a hovered row or slot | `tooltips.cpp 198`, `tooltips.hpp 72` | not started | `--` | no -- lives in the adapter | M | inventory screen, settings rows | later |
-| Tool loader: the `tool` block of `data/items.json` into tool items, their durability and use | `tool_loader.cpp 338`, `tool_loader.hpp 68` | not started | `--` (V1 places blocks only; tools are not in `data/block_definitions.json`) | no -- lives in the adapter | M | items, mining | later |
-
-## Items on the ground
-
-| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
-| A dropped item: spawn, body, gravity, the ground it lands on | `dropped_items.cpp 378`, `dropped_items.hpp 183`, `dropped_items_body.cpp 277`, `dropped_items_internal.hpp 82` | done | `tools/vk/vk_items.cpp`, `tools/vk/vk_hud_items.cpp` (billboards), the game's own solver `src/engine/item_body_solver.hpp` [run: `--drop`, `docs/v1-shots/item-drop.png`] | `src/engine/item_body_solver.hpp` | L | world collision, block icon art | now |
-| Two piles that meet merge; a pile underfoot goes into the pack; pickup reach | `dropped_items_merge.cpp 376` | done | `tools/vk/vk_items.cpp` (`merge`, `take_near`) [run: `--drop2` prints the merge and the pickup] | `src/engine/item_body_solver.hpp` | M | dropped item | now |
-
-## UI: the viewmodel
-
-| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
-| Viewmodel root: the hand rig, its state and its transform | `viewmodel.cpp 340`, `viewmodel.hpp 233`, `viewmodel_internal.hpp 49` | not started | `--` | no -- lives in the adapter | L | player model, viewmodel meshes | later |
-| The arm and its skin | `viewmodel_arm.cpp 167` | not started | `--` | no -- lives in the adapter | M | viewmodel root, skin manager | later |
-| The held block or item in the hand | `viewmodel_item.cpp 365`, `viewmodel_meshes.cpp 99`, `viewmodel_meshes.hpp 33` | not started | `--` | no -- lives in the adapter | L | hotbar selection, block icon mesh | later |
-| Swing and use poses | `viewmodel_pose.cpp 89`, `viewmodel_pose.hpp 59` | not started | `--` | no -- lives in the adapter | M | viewmodel root, mining | later |
-| Viewmodel lighting: the hand shaded by the block light it stands in | `viewmodel_light.cpp 62` | not started | `--` | no -- lives in the adapter | S | viewmodel root, lighting | later |
-| The viewmodel's HUD half: hurt shake, the hand's own overlay | `viewmodel_hud.cpp 269` | not started | `--` | no -- lives in the adapter | M | viewmodel root, hurt overlay | later |
-
-## UI: skins
-
-| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
-| Skin manager: which skin a body wears, its file, its palette | `skin_manager.cpp 274`, `skin_manager.hpp 149` | not started | `--` | no -- lives in the adapter | M | player model, mob bodies | later |
-| Skin pixels: the atlas's rectangles and the face layout | `skin_pixels.cpp 120`, `skin_pixels.hpp 36` | not started | `--` | no -- lives in the adapter | S | skin manager | later |
-| Skin preview: the 2D portrait the maker and the menu draw, and its paint pass | `skin_preview.cpp 419`, `skin_preview.hpp 145`, `skin_preview_paint.cpp 285` | not started | `--` | no -- lives in the adapter | L | skin pixels, UI art | later |
-
-## UI: shared art and motion
-
-| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
-| UI art: the panel, button and frame atlas and its nine-slice rules | `ui_art.cpp 283`, `ui_art.hpp 68` | partial | `tools/vk/vk_ui.cpp` draws its own quads from `assets/textures/gui/inventory.png` and the hotbar strip; there is no nine-slice rule and no `ui_art` port [present] | no -- lives in the adapter | M | UI atlas | next |
-| UI scale: one screen scale for every panel | `ui_scale.cpp 35`, `ui_scale.hpp 61` | partial | `tools/vk/vk_hud.cpp` uses one fixed `scale_ = 3.0f` at 648 px tall and does not follow the window the way `ui_scale.cpp` does [present] | no -- lives in the adapter | S | none | next |
-| Block curtain: the screen wipe that hides a world change | `ui_block_curtain.cpp 276`, `ui_block_curtain.hpp 183`, `ui_block_curtain_draw.cpp 53`, `ui_block_curtain_internal.hpp 112`, `ui_block_curtain_measure.cpp 442`, `ui_block_curtain_world.cpp 204` | not started | `--` | no -- lives in the adapter | L | UI art, world | later |
-| UI shatter: an icon or panel breaking apart when it is consumed | `ui_shatter.cpp 168`, `ui_shatter.hpp 143`, `ui_shatter_internal.hpp 34`, `ui_shatter_motion.cpp 227` | not started | `--` | no -- lives in the adapter | M | UI art | later |
-| Icon throw: the icon that leaves the hand when an item is used | `ui_icon_throw.cpp 134`, `ui_icon_throw.hpp 63` | not started | `--` | no -- lives in the adapter | M | dropped items, UI art | later |
-
-## Settings pages
-
-| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
-| Pause menu: Resume, Settings, Shaders, Controls, Tools over the dimmed world | `settings_menu_pages.cpp 264` | not started | `--` (V1 has `--menu` for the settings screen, not a pause column) | no -- lives in the adapter | M | UI art, settings page | next |
-| The settings page itself: the title band, the scrolling body, the footer, the flat page and the card preview | `settings_menu_pages.cpp 264`, `settings_menu_frame.cpp 460` | partial | `tools/vk/vk_menu.cpp` draws the game's pages from `src/ui/settings_table.hpp` with its own panel, band and footer [run: `--menu`, `docs/v1-shots/menu.png`, `menu-pages.png`] | `src/ui/settings_table.hpp` | L | UI art, UI scale | now |
-| General page (render distance, the game's general rows) | `settings_menu_pages_general.cpp 196` | partial | `tools/vk/vk_menu.cpp` lists the rows; only `distance` reaches the streamer (`tools/vk/vk_menu_apply.cpp`) [run: `--set render_distance=3`] | `src/ui/settings_table_general.hpp` | M | settings page | now |
-| Sky page | `settings_menu_pages_sections.cpp 376` | partial | `tools/vk/vk_menu.cpp` lists the rows; no row has a driver knob (`vk_menu_apply.cpp` prints "has no driver knob yet") [present] | `src/ui/settings_table_general.hpp` | M | settings page, environment | next |
-| Lighting page | `settings_menu_pages_sections.cpp 376` | partial | `tools/vk/vk_menu.cpp` lists the rows; no driver knob yet [present] | `src/ui/settings_table_general.hpp` | M | settings page, lighting | next |
-| Render page (the graphics rows: fog, clouds, far field, shadows) | `settings_menu_graphics.cpp 427`, `settings_menu_render.cpp 476`, `settings_menu_render_page.cpp 329` | partial | `tools/vk/vk_menu.cpp` lists the rows; culling, block noise and the far field are applied (`tools/vk/vk_menu_apply.cpp`) [run: `--set far_field=1`, `--set culling`] | `src/ui/settings_table_render.hpp` | L | settings page, rendering | now |
-| Controls page: 15 rebindable actions, capture, reset all | `settings_menu_controls.cpp 347` | not started | `--` (V1's keys are fixed in `tools/vk/vk_window.hpp`; it reads no binding) | `src/ui/settings_table_controls.hpp` | M | input seam, settings save | next |
-| Gui page: the crosshair and the block outline, with their previews | `settings_menu_graphics_page.cpp 175`, `settings_menu_pages_sections.cpp 376` | partial | `tools/vk/vk_overlay.cpp` draws the game's reticle and outline through `src/render/crosshair_shape.cpp`; the page's own rows are listed and not applied [run: crosshair in every shot] | `src/ui/settings_table_controls.hpp`, `src/render/crosshair_shape.hpp` | M | settings page, overlay | next |
-| Shaders page: one entry per shader, its on/off and its parameters | `settings_menu_pages_settings.cpp 433`, `settings_menu_codec_shaders.cpp 138` | not started | `--` (V1 reads no `data/shaders.json`) | no -- lives in the adapter | L | shaders, settings save | later |
-| Tools page: the buttons that open the makers and spawn a mob | `settings_menu_pages.cpp 264` | not started | `--` | no -- lives in the adapter | S | pause menu, makers | later |
-| Skin maker page: the skin gallery, the palette, the paint pass | `settings_menu_maker.cpp 389`, `settings_menu_maker_gallery.cpp 482`, `settings_menu_palette.cpp 242` | not started | `--` | no -- lives in the adapter | L | skin preview, UI art | last |
-| Block maker page: the block gallery, the block's rows, its callbacks | `settings_menu_maker.cpp 389`, `settings_menu_maker_blocks.cpp 474`, `settings_menu_maker_callbacks.cpp 226` | not started | `--` | no -- lives in the adapter | L | block preview, UI art | last |
-
-## Settings rows, codec, save and chrome
-
-| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
-| The row table: one row's kind, label, range, default, value | `settings_menu_rows.cpp 390`, `settings_menu_rows_widgets.cpp 243` | partial | `tools/vk/vk_menu.cpp` walks `src/ui/settings_table.hpp` rows (`RowKind`, `page_row`) and keeps the values itself [present] | `src/ui/settings_schema.hpp`, `src/ui/settings_table.hpp` | L | settings page | now |
-| The widgets behind a row: toggle, slider, choice, colour, spin box, button | `settings_menu_widgets.cpp 220` | partial | `tools/vk/vk_menu.cpp` draws and adjusts toggle, slider and choice; colour and spin box do not exist [present] | `src/ui/settings_schema.hpp` | M | row table, UI art | next |
-| Section jumps: the side rail that scrolls to a section | `settings_menu_frame_jumps.cpp 367` | not started | `--` | no -- lives in the adapter | M | settings page | later |
-| Search over the rows | `settings_menu_frame_search.cpp 209` | not started | `--` | no -- lives in the adapter | M | row table | later |
-| The codec: a row's value as the string `settings.cfg` stores (bits, shaders, world) | `settings_menu_codec.cpp 329`, `settings_menu_codec_bits.cpp 133`, `settings_menu_codec_world.cpp 244` | not started | `--` | no -- lives in the adapter | L | row table | next |
-| `settings.cfg` itself: the one writer, the loader, the defaults it falls back to | `settings_menu_save.cpp 259` | not started | `--` (`tools/vk/vk_menu_apply.cpp` names `render`/`distance` from the file but V1 writes and reads none) | no -- lives in the adapter | M | codec | next |
-| Settings state: the live values, `build_page`'s cache, the helpers | `settings_menu_state.cpp 271`, `settings_menu_util.cpp 83`, `settings_menu_internal.hpp 59` | partial | `tools/vk/vk_menu.cpp` (`values_`, `page_row_at`) holds its own state and cache [present] | `src/ui/settings_table.hpp` | M | row table | now |
-| The settings host class: the node, its properties, its page keys, and the development scaffolding the `.inc` files carry | `settings_menu.cpp 403`, `settings_menu.hpp 494`, `settings_menu_dev_codec.inc 1`, `settings_menu_dev_core.inc 12`, `settings_menu_dev_frame.inc 11`, `settings_menu_dev_graphics.inc 99`, `settings_menu_dev_maker.inc 22`, `settings_menu_dev_pages.inc 60`, `settings_menu_dev_widgets.inc 19` | partial | `tools/vk/vk_menu.cpp` is V1's whole menu: no node, no scene page, the same six pages and the Vulkan page of its own [present] | `src/ui/settings_table.hpp` | L | settings page | now |
-
-## Chat, and every chat command
-
-| feature | Godot owner files (line counts) | V1 state | V1 files | engine-free rule exists | size | depends on | when |
-|---|---|---|---|---|---|---|---|
-| Chat box: the log, the history, the input line, the four colours, the fade after a line | `chat.cpp 370`, `chat.hpp 182`, `chat_internal.hpp 98`, `chat_draw.cpp 218` | done | `tools/vk/vk_chat.cpp`, `tools/vk/vk_hud_chat.cpp`, `src/ui/chat_line.hpp` for history and words [run: `--chat`, `docs/v1-shots/chat.png`] | `src/ui/chat_line.hpp` | L | UI art, the clock | now |
-| Tab completion and the candidate cycle | `chat_complete.cpp 392` | done | `tools/vk/vk_chat.cpp` (`complete`), `src/ui/chat_line.hpp` (`candidates`) [present] | `src/ui/chat_line.hpp` | M | chat box | now |
-| Biome names in chat (the word `/locatebiome` answers with) | `chat_biome.cpp 133` | not started | `--` (`/locatebiome` is not in V1) | no -- lives in the adapter | S | `/locatebiome`, biome search | later |
-| Command dispatch and the `/help` list | `chat_commands.cpp 431` | partial | `tools/vk/vk_chat.cpp` (`run_command`): five commands of the nineteen, `/help` lists exactly those five [run: `--chat` demo] | no -- lives in the adapter | L | chat box | next |
-| `/help` -- list the commands | `chat_commands.cpp 431` | done | `tools/vk/vk_chat.cpp` (`kCommands`, `run_command`) [run: `--chat`] | no -- lives in the adapter | S | command dispatch | now |
-| `/give <block> [count]` | `chat_commands.cpp 431` | done | `tools/vk/vk_chat.cpp` (`/give`, through `Inventory::add_block`) [run: `--chat` demo says "Gave 8 oak_planks"] | `src/core/inventory.hpp` | S | inventory | now |
-| `/tp <x> <y> <z> [yaw] [pitch]` | `chat_commands.cpp 431` | not started | `--` (V1 can start at a place with `--cam`, which is not a command) | `src/engine/player_controller.hpp` | S | player body | next |
-| `/coords` -- the position and look as a `/tp` line | `chat_commands.cpp 431` | not started | `--` | `src/engine/player_controller.hpp` | S | `/tp` | next |
-| `/up [distance]` -- rise and put glass under the feet | `chat_commands.cpp 431` | not started | `--` | `src/world/block_editor.hpp` | S | player body, block editor | later |
-| `/fly [speed]` -- toggle flight | `chat_commands.cpp 431` | not started | `--` (V1's `--fly` is a camera, not a body toggle) | no -- lives in the adapter | M | player body | next |
-| `/time set` / `/time speed` | `chat_commands.cpp 431`, `chat_commands_world.cpp 307` | not started | `--` | `src/world/day_night_cycle.hpp` | S | environment | later |
-| `/locatebiome <biome>` | `chat_commands.cpp 431`, `chat_commands_world.cpp 307`, `chat_biome.cpp 133` | not started | `--` | `src/worldgen/chunk_generator.hpp` (the biome sampling the search walks) | M | worldgen, chat biome names | later |
-| `/summon <mob> [amount]` | `chat_commands.cpp 431`, `chat_commands_world.cpp 307` | partial | `tools/vk/vk_mobs.cpp` spawns one mob from `--mob`, with no command and no amount [present] | `src/core/mob_behavior.hpp` | M | mobs | next |
-| `/clearmobs` | `chat_commands.cpp 431`, `chat_commands_world.cpp 307` | not started | `--` | `src/core/chunk_map.hpp` | S | mobs | later |
-| `/spikes [on|off]` -- log frame spikes | `chat_commands.cpp 431` | not started | `--` (V1 prints `[slow-rebuild]` and `hitches:` lines, which is not the same feature) | no -- lives in the adapter | S | spike logger | later |
-| `/paste <file> [flags]`, `/paste undo`, `/paste list` | `chat_commands.cpp 431`, `chat_commands_paste.cpp 206` | not started | `--` | `src/schematic/*` (schematic reader and paste) | L | schematic reader, block editor | later |
-| `/squish` -- the depth/scale gag on the world | `chat_commands.cpp 431`, `chat_commands_world.cpp 307` | not started | `--` | no -- lives in the adapter | S | rendering | last |
-| `/genstats` -- generation timings | `chat_commands.cpp 431`, `chat_commands_genstats.cpp 202` | not started | `--` (V1 prints its own `stages:` line per fill, not the command) | `src/core/performance_timer.hpp` | M | world streaming | later |
-| `/texturepack [name]` -- list or activate a pack | `chat_commands.cpp 431` | not started | `--` (V1 reads `assets/textures/blocks` directly) | no -- lives in the adapter | M | texture loading | later |
-| `/clearchat` | `chat_commands.cpp 431` | done | `tools/vk/vk_chat.cpp` (`clear_log`) [present] | `src/ui/chat_line.hpp` | S | chat box | now |
-| `/clearinv` | `chat_commands.cpp 431` | done | `tools/vk/vk_chat.cpp` (`inventory.clear()`) [present] | `src/core/inventory.hpp` | S | inventory | now |
-| `/version` | `chat_commands.cpp 431` | done | `tools/vk/vk_chat.cpp` (`/version` line) [present] | no -- lives in the adapter | S | chat box | now |
-| `/testicons` -- render every block icon to `user://` | `chat_commands.cpp 431` | not started | `--` (V1's `--shot` captures a frame, not an icon sheet) | no -- lives in the adapter | S | block icon renderer | last |
 
 ## Why the `last` rows are last
 

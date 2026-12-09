@@ -96,6 +96,8 @@ Options parse_options(int argc, char** argv) {
             }
         } else if (std::strcmp(arg, "--bind") == 0 && i + 1 < argc) {
             options.binds.emplace_back(argv[++i]);
+        } else if (std::strcmp(arg, "--shot-control") == 0 && i + 1 < argc) {
+            options.shot_control = argv[++i];
         } else if (std::strcmp(arg, "--clock") == 0 && i + 1 < argc) {
             options.clock_seconds = std::atof(argv[++i]);
             options.clock_pinned = true;

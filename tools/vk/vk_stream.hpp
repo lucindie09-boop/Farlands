@@ -81,6 +81,12 @@ public:
     // of this shape (see the report in vk_scene.cpp).
     void tick(const Camera& camera, double delta);
 
+    // True while the world still has work pending: the fill is not settled, a mesh is queued
+    // or in flight, or an upload has not been drained. A capture under `--clock` waits this
+    // out, because a frame drawn mid-fill is not a function of the pose and no cull A/B can
+    // use two of them.
+    [[nodiscard]] bool busy();
+
     [[nodiscard]] StreamTotals totals();
     // The world's collision resolver, for the player body: the game's own resolver
     // over the same `ChunkMap` the streamer fills, so a body collides with exactly

@@ -61,10 +61,11 @@ CLOCK = "11.5"
 def run_pair(binary, cam, frames, chunk_columns, work_dir, tag):
     shot = os.path.join(work_dir, tag + "_cull.bmp")
     alt = os.path.join(work_dir, tag + "_nocull.bmp")
+    control = os.path.join(work_dir, tag + "_control.bmp")
     command = [binary, "--novsync", "--novalidation", "--stream",
                "--chunks", str(chunk_columns), "--frames", str(frames),
                "--cam", cam, "--clock", CLOCK, "--user", os.path.join(work_dir, tag + "_u"),
-               "--shot", shot, "--shot-alt", alt]
+               "--shot", shot, "--shot-alt", alt, "--shot-control", control]
     done = subprocess.run(command, capture_output=True, text=True, timeout=600)
     counts = {"culled_drawn": None, "alt_drawn": None}
     for line in done.stdout.splitlines():
@@ -77,28 +78,12 @@ def run_pair(binary, cam, frames, chunk_columns, work_dir, tag):
             counts["alt_drawn"] = int(line.split("drawn ")[1].split(" ")[0])
         elif line.startswith("[v1] no-bounds:"):
             counts["no_bounds"] = line.strip()
-    if not os.path.exists(shot) or not os.path.exists(alt):
-        return None, counts, done
-    return bmp_diff.compare(shot, alt, quiet=True), counts, done
-
-
-def run_control(binary, cam, culled_shot, frames, chunk_columns, work_dir, tag):
-    """The same pose, culling ON twice, in two processes.
-
-    This is the sweep's own proof that its method works. If two culled runs of one pose do not
-    match, the picture is not a function of the pose and the clock, and every difference this
-    sweep reports would be noise from somewhere else -- so a control that differs invalidates
-    the sweep rather than proving a cull bug.
-    """
-    again = os.path.join(work_dir, tag + "_control.bmp")
-    command = [binary, "--novsync", "--novalidation", "--stream",
-               "--chunks", str(chunk_columns), "--frames", str(frames),
-               "--cam", cam, "--clock", CLOCK, "--user", os.path.join(work_dir, tag + "_uc"),
-               "--shot", again]
-    done = subprocess.run(command, capture_output=True, text=True, timeout=600)
-    if not os.path.exists(again):
-        return None
-    return bmp_diff.compare(culled_shot, again, quiet=True)
+    if not (os.path.exists(shot) and os.path.exists(alt) and os.path.exists(control)):
+        return None, None, counts, done
+    # The control is the frame drawn twice with the test ON, in this one process: 0 pixels is
+    # what says the pair below differs only because of the cull test.
+    control_differs = bmp_diff.compare(shot, control, quiet=True)
+    return bmp_diff.compare(shot, alt, quiet=True), control_differs, counts, done
 
 
 def main(argv):
@@ -130,26 +115,19 @@ def main(argv):
     invalid = 0
     for index in chosen:
         label, cam = POSES[index]
-        differing, counts, done = run_pair(args.binary, cam, args.frames, args.chunks,
-                                           work_dir, "pose%02d" % index)
-        control = None
-        if differing is not None:
-            control = run_control(args.binary, cam,
-                                  os.path.join(work_dir, "pose%02d_cull.bmp" % index),
-                                  args.frames, args.chunks, work_dir, "pose%02d" % index)
-        if control is None or control != 0:
-            invalid += 1
-            print("pose %2d  %-28s cam %-22s CONTROL DIFFERS (%s pixels, culling on twice)"
-                  % (index, label, cam, control))
-            if differing is None:
-                failures += 1
-            continue
-        if differing is None:
-            print("pose %2d  %-28s RUN FAILED (%s)" % (index, label,
-                                                       done.returncode))
+        differing, control, counts, done = run_pair(args.binary, cam, args.frames, args.chunks,
+                                                    work_dir, "pose%02d" % index)
+        if differing is None or control is None:
+            print("pose %2d  %-28s RUN FAILED (%s), no pictures to compare"
+                  % (index, label, done.returncode))
             if done.stderr.strip():
                 print("   " + done.stderr.strip().splitlines()[-1])
             failures += 1
+            continue
+        if control != 0:
+            invalid += 1
+            print("pose %2d  %-28s cam %-22s CONTROL DIFFERS (%d pixels, culling on twice)"
+                  % (index, label, cam, control))
             continue
         bad = differing > 0
         failures += 1 if bad else 0

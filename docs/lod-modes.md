@@ -779,13 +779,18 @@ difference left between the two.
 water's flow, the clouds' drift, a pile's fade, a mob's walk -- goes through `RunClock`
 (`vk_clock.hpp`). `--clock <seconds>` pins it: `now` is that one value and `dt` is zero for the
 whole run, and the run's log line says `[v1] clock: pinned at 11.500 s`. Without the flag it is
-the wall clock as before. With the clock pinned, two runs of one pose on a fixed region are
-byte identical. On a streamed world they are not: the fill is paced by millisecond budgets that
-measure the machine, not the clock, so a pose that sees near terrain can still land on a
-different set of rebuilt chunks in each process. `tools/v1_cull_sweep.py` therefore runs a
-control first -- the same pose twice, culling ON in both, two processes, two user directories --
-and exits 2 with `INVALID` when that control differs, because a picture that is not a function
-of the pose says nothing about culling.
+the wall clock as before. A pinned run also waits for its world: before a shot is taken the
+stream is ticked until it reports no pending mesh or light work for 60 ticks, and both pictures
+are drawn from that world (`[v1] settle: stream idle after 61 ticks, 1274 surfaces resident`).
+
+**The control is a third draw, not a second process.** Two processes are not the same world:
+the fill is paced by millisecond budgets that measure the machine, not the clock, so two runs of
+one streamed pose stop on a different set of rebuilt chunks -- measured at 6 to 26,354 differing
+pixels across the twenty sweep poses, and neither more settling nor a 20,000-frame run removed
+it. So `--shot-control <path>` draws the same frame once more **in the same process**
+with the cull test ON, and that is the control `tools/v1_cull_sweep.py` checks: it must be 0
+pixels from `--shot`, or the pair differs for a reason other than culling. The sweep prints the
+control next to the differing pixels, and exits 2 with `INVALID` when one is not zero.
 
 Three pairs, all 0 pixels different:
 

@@ -50,6 +50,10 @@ struct Options {
     // what the first cull diff measured) -- so the A/B a pixel diff can trust has to
     // happen inside one process.
     const char* shot_alt = nullptr;
+    // `--shot-control other.bmp`: the same frame a third time with culling ON, which is the
+    // A/B's own control. It has to be 0 pixels from `--shot`; when it is not, the two pictures
+    // differ for a reason other than the cull test and the pair is not evidence.
+    const char* shot_control = nullptr;
     // `--look-demo dx,dy`: one synthetic mouse movement through the same rule the captured
     // mouse uses, printed and then exit. It needs no window, no world and no GPU, which is
     // what makes it the check a machine without a mouse can run.

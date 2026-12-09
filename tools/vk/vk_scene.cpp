@@ -463,11 +463,10 @@ int run(Window* window, int argc, char** argv) {
         }
 
         context.wait_idle();
-        // After the idle wait, so it reads the frame the last frame presented and finished
-        // writing; before the summaries, so the shot line comes first in a scripted log.
-        // Both shots live in vk_capture.cpp: they re-enter the frame loop, which is not
-        // this function's business.
-        write_run_shots(context, frame_passes, presented_frames, options.shot, options.shot_alt);
+        // After the idle wait and before the summaries, so the shot line comes first in a log;
+        // all three live in vk_capture.cpp because they re-enter the frame loop.
+        write_run_shots(context, frame_passes, presented_frames, options.shot, options.shot_alt,
+                        options.shot_control, streamed.get(), options.clock_pinned);
         if (streamed) {
             streamed->save_state(inventory);
             streamed->print_summary();

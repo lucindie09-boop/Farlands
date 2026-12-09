@@ -14,6 +14,7 @@
 
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_render_device.hpp"
+#include "tools/vk/vk_worldgen.hpp"
 
 #include "core/block_types.hpp"
 #include "core/chunk_data.hpp"
@@ -114,6 +115,11 @@ struct StreamedWorld::Impl {
     // after them because it holds their addresses.
     VoxelEngine::BlockEditor editor{&world, &mesh, &light};
     WorldUpdater updater;
+    // The game's own worldgen documents, kept here as well as handed to the updater: the far
+    // field asks for the biome table and the updater does not hand its copy back out
+    // (`VoxelEngineController::lod_grid_biomes` is the same arrangement). Without
+    // biomes.json there is no ocean, so the world has no surface water at all.
+    detail::WorldGenConfig worldgen;
     // The far field, when the run asks for it. Declared after the world so it dies
     // before it, and after the pool for the same reason everything else is: its tile
     // builds run on that pool, and a grid destroyed under its own workers would be the
@@ -199,6 +205,12 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, b
     s.world.set_mesh_manager(&s.mesh);
     s.world.set_light_propagator(&s.light);
 
+    // The worldgen documents first: everything below generates from them, and the far
+    // field's own config is taken from this copy a few lines down.
+    load_worldgen(s.worldgen);
+    s.updater.set_terrain_params(s.worldgen.terrain);
+    s.updater.set_biome_config(s.worldgen.biomes);
+    s.updater.set_vegetation_config(s.worldgen.vegetation);
     s.updater.set_chunk_world(&s.world);
     s.updater.set_mesh_manager(&s.mesh);
     s.updater.set_thread_pool(&s.pool);
@@ -250,7 +262,7 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, b
         // 12345 is the controller's default seed, so a far horizon and the world under
         // it are generated from the same numbers (the game does the same at startup).
         constexpr int32_t kFarFieldSeed = 12345;
-        s.far_grid.set_config(kFarFieldSeed, s.updater.get_terrain_params(), BiomeConfig{});
+        s.far_grid.set_config(kFarFieldSeed, s.updater.get_terrain_params(), s.worldgen.biomes);
         s.far_grid.set_enabled(true);
         s.far_on = true;
     }
@@ -367,6 +379,12 @@ void StreamedWorld::print_water() {
     // columns hold a liquid anywhere (not only at their surface).
     int32_t columns = 0;
     int32_t liquid_any = 0;
+    // The ring's surface height range. "No water" on its own reads as a bug; with the range and
+    // the sea level beside it, it reads as the answer it is -- no column of this seed sits below
+    // sea level, and water exists only in a column whose surface does (there is no lake
+    // generator: `src/worldgen` writes `SURFACE_WATER` at the sea level of an ocean column).
+    int32_t lowest_top = VoxelEngine::WORLD_HEIGHT_Y;
+    int32_t highest_top = -1;
     for (int32_t z = -reach; z <= reach; z += kStep) {
         for (int32_t x = -reach; x <= reach; x += kStep) {
             ++columns;
@@ -386,14 +404,17 @@ void StreamedWorld::print_water() {
                     best_y = y;
                     best_z = z;
                 }
+                if (y < lowest_top) lowest_top = y;
+                if (y > highest_top) highest_top = y;
                 break;
             }
         }
     }
     if (best_y < 0) {
         std::printf("[v1] water: none at the surface of the %d-block ring (%d columns, %d with "
-                    "a liquid on top)\n",
-                    reach, columns, liquid_any);
+                    "a liquid on top; surface %d..%d, sea level %.0f)\n",
+                    reach, columns, liquid_any, lowest_top, highest_top,
+                    static_cast<double>(s.worldgen.terrain.sea_level));
     } else {
         std::printf("[v1] water: surface at %d,%d,%d (highest in the %d-block ring); "
                     "aim with --cam yaw,pitch,%d,%d,%d\n",

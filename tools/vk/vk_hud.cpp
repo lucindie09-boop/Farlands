@@ -286,6 +286,14 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         }
     }
 
+    // Enter presses the selected row when it is a button -- V1's Quit. On the press edge and
+    // only with the menu up, so the key the chat box uses for a line is not stolen there.
+    const bool menu_enter_down = window->key_down(Key::kEnter);
+    if (menu_.is_open() && menu_enter_down && !menu_enter_down_) {
+        menu_.activate();
+    }
+    menu_enter_down_ = menu_enter_down;
+
     // E opens the screen and closes it again, on the press edge; Escape closes the top screen,
     // and with everything closed it opens the menu -- which is the game's own Escape, one
     // screen at a time.

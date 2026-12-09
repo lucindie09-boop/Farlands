@@ -7,6 +7,7 @@
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_stream.hpp"
+#include "tools/vk/vk_window.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -39,6 +40,15 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
         std::printf("[v1] settings: look sensitivity %.3f\n",
                     static_cast<double>(*knobs.look_sensitivity));
         std::fflush(stdout);
+        return true;
+    }
+    // V1's button, pressed with Enter. Escape no longer quits -- it closes the top screen -- so
+    // this row is where quitting lives now, and the window's own close button is the second way.
+    if (key == "quit") {
+        if (knobs.window == nullptr) return false;
+        std::printf("[v1] settings: quit\n");
+        std::fflush(stdout);
+        knobs.window->request_close();
         return true;
     }
     if (key == "noisy_blocks") {

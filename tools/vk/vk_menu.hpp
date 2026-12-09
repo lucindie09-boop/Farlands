@@ -7,8 +7,9 @@
 // type, with its kinds, ranges, steps, defaults and `clamp_to_row` -- and the list comes
 // from `src/ui/settings_table.hpp`, which is the game's settings page pulled out of
 // `src/godot_bindings` into plain data (one header a page group: General and Sky, Render,
-// Controls and Gui). V1 keeps one small page of its own for the two rows that are the
-// driver's and not the game's (`frustum_culling`, `far_field`) plus the block grain.
+// Controls and Gui). V1 keeps one small page of its own for the rows that are this driver's
+// and not the game's: `frustum_culling`, `far_field`, the block grain, the mouse's rate and
+// the Quit button.
 //
 // The page is a page, not one long list: the game's rows are 69 of them, and a panel that
 // drew them all would draw past its own frame. Up/Down moves inside a page, `[` and `]`
@@ -49,6 +50,9 @@ public:
     // Left/Right: the selected row's own kind decides -- a toggle flips, a slider moves a
     // step, a choice moves an option -- and `clamp_to_row` keeps it inside.
     void adjust(int32_t direction);
+    // Enter: runs the selected row when it is a button (`RowKind::kAction`), which is V1's
+    // Quit. Every other kind ignores it: it has already acted on its own arrows.
+    void activate();
 
     // Lay the panel out for this frame: where it sits and where each row's line goes.
     void begin(VkExtent2D extent);

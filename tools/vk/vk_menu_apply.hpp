@@ -12,6 +12,7 @@
 //   render_distance  -> StreamedWorld::set_render_distance and the fog's own radius
 //   far_field        -> StreamedWorld::set_far_field     (built on first use)
 //   look_sensitivity -> the frame loop's own float         (V1's row, not the game's)
+//   quit             -> Window::request_close             (V1's button: Escape's old job)
 //
 // A row with no entry prints one line saying so rather than pretending: a setting the
 // player can move and nothing can see is worse than one that is missing.
@@ -23,6 +24,7 @@
 namespace vk1 {
 
 class VulkanRenderDevice;
+class Window;
 
 namespace detail {
 
@@ -38,6 +40,8 @@ struct MenuKnobs {
     // The mouse's rate of turn. It is a number the loop carries rather than an object because
     // nothing owns it: `look_from_delta` takes it per frame.
     float* look_sensitivity = nullptr;
+    // The window, for the one row whose knob is the program leaving: V1's Quit button.
+    Window* window = nullptr;
 };
 
 // Applies every change the menu has recorded since the last call, in order, and prints

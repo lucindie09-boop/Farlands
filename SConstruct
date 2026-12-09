@@ -122,6 +122,9 @@ shared_sources = [
     "src/core/mob_behavior_validate.cpp",
     "src/core/mob_behavior_load.cpp",
     "src/core/mob_behavior_policy.cpp",
+    # The loop around that policy -- the blow's clock, the death, the loot's table -- for the
+    # same reason: one mob loop, driven by the game and by V1.
+    "src/core/mob_loop.cpp",
     "src/core/skin_pixel_math.cpp",
     "src/core/viewmodel_meshes.cpp",
     "src/core/viewmodel_math.cpp",

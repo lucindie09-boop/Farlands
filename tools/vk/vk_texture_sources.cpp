@@ -11,6 +11,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
 #include <map>
 #include <string>
@@ -78,6 +79,35 @@ void fit_nearest(const std::vector<uint8_t>& source, int width, int height, uint
             std::memcpy(out.data() + to, source.data() + from, 4u);
         }
     }
+}
+
+// The emissive names, per block, out of the same JSON: one array per face, empty
+// where the block does not glow.
+[[nodiscard]] std::map<std::string, std::array<std::string, kFaces>> read_json_emissive_names() {
+    std::map<std::string, std::array<std::string, kFaces>> names;
+
+    VoxelEngine::schematic::JsonValue document;
+    std::string error;
+    if (!VoxelEngine::json_detail::read_json_document(kBlockDefinitionsPath, document, &error)) {
+        return names;
+    }
+    if (!document.is_array()) return names;
+
+    for (const VoxelEngine::schematic::JsonValue& entry : document.items()) {
+        if (!entry.is_object()) continue;
+        const VoxelEngine::schematic::JsonValue* name = entry.member("name");
+        const VoxelEngine::schematic::JsonValue* textures = entry.member("emissive_textures");
+        if (name == nullptr || !name->is_string()) continue;
+        if (textures == nullptr || !textures->is_array()) continue;
+
+        std::array<std::string, kFaces> faces{};
+        const auto& items = textures->items();
+        for (int face = 0; face < kFaces && face < static_cast<int>(items.size()); ++face) {
+            if (items[face].is_string()) faces[static_cast<std::size_t>(face)] = items[face].as_string();
+        }
+        names.emplace(name->as_string(), faces);
+    }
+    return names;
 }
 
 } // namespace
@@ -172,6 +202,89 @@ bool load_block_textures(uint32_t layer_size, uint32_t layer_count, BlockTexture
         ++out.real_layers;
     }
 
+    return true;
+}
+
+bool load_block_emissive_textures(uint32_t layer_size, uint32_t layer_count, BlockEmissive& out) {
+    out = BlockEmissive{};
+    if (layer_size == 0 || layer_count == 0) return false;
+
+    std::vector<uint8_t> black;
+    if (!VoxelEngine::render::emissive_black_rgba8(static_cast<int>(layer_size),
+                                                   static_cast<int>(layer_size), black)) {
+        return false;
+    }
+    const std::size_t layer_bytes =
+        static_cast<std::size_t>(layer_size) * static_cast<std::size_t>(layer_size) * 4u;
+    out.layer_size = layer_size;
+    out.names.assign(layer_count, std::string());
+    out.layers.assign(layer_count, black);
+
+    VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
+    registry.initialize_default_blocks();
+
+    const auto json_names = read_json_emissive_names();
+    const size_t block_count = registry.get_count();
+    for (size_t id = 0; id < block_count; ++id) {
+        VoxelEngine::BlockType* block =
+            registry.get_block_mutable(static_cast<VoxelEngine::BlockID>(id));
+        if (block == nullptr || block->name == nullptr) continue;
+        const auto it = json_names.find(block->name);
+        if (it == json_names.end()) continue;
+        block->emissive_texture_names = it->second;
+    }
+
+    // Layer 0 is the black "no glow" layer, so the names start at 1 -- the same
+    // numbering `generate_emissive_texture_array` gives them.
+    std::map<std::string, int> layer_of;
+    int next_layer = 1;
+    for (const std::string& name : VoxelEngine::render::unique_texture_names(registry, true)) {
+        if (next_layer >= static_cast<int>(layer_count)) break;
+        layer_of.emplace(name, next_layer);
+        out.names[static_cast<std::size_t>(next_layer)] = name;
+        ++next_layer;
+    }
+
+    for (size_t id = 0; id < block_count; ++id) {
+        VoxelEngine::BlockType* block =
+            registry.get_block_mutable(static_cast<VoxelEngine::BlockID>(id));
+        if (block == nullptr) continue;
+        for (int face = 0; face < kFaces; ++face) {
+            const std::string& name = block->emissive_texture_names[static_cast<std::size_t>(face)];
+            block->emissive_texture_indices[static_cast<std::size_t>(face)] = 0;
+            if (name.empty()) continue;
+            const auto it = layer_of.find(name);
+            if (it == layer_of.end()) continue;
+            block->emissive_texture_indices[static_cast<std::size_t>(face)] = it->second;
+            ++out.named_faces;
+        }
+    }
+
+    for (int layer = 1; layer < next_layer; ++layer) {
+        const std::string& name = out.names[static_cast<std::size_t>(layer)];
+        std::vector<uint8_t> image;
+        int width = 0;
+        int height = 0;
+        if (!decode_image_rgba8(std::string(kTextureRoot) + name + ".png", width, height, image)) {
+            // no glow, which is what the black layer already is -- and said out loud,
+            // because a glow that is silently missing is a torch that looks unlit.
+            std::fprintf(stderr, "emissive: %s.png did not decode; layer %d stays black\n",
+                         name.c_str(), layer);
+            continue;
+        }
+        std::vector<uint8_t>& destination = out.layers[static_cast<std::size_t>(layer)];
+        if (width == static_cast<int>(layer_size) && height == static_cast<int>(layer_size)
+            && image.size() == layer_bytes) {
+            destination = image;
+        } else {
+            // A decoded image that is not the layer size would be left as black by a
+            // plain assign, so the fit path is the one that keeps the glow.
+            std::vector<uint8_t> fitted(layer_bytes, 0);
+            fit_nearest(image, width, height, layer_size, fitted);
+            destination = fitted;
+        }
+        ++out.real_layers;
+    }
     return true;
 }
 

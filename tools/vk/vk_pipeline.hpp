@@ -50,9 +50,10 @@ private:
     VkPipeline pipeline_ = VK_NULL_HANDLE;
 };
 
-// The texture array the shader samples: the engine-free checker texture from
-// `render/texture_array_pixels.hpp`, uploaded once. No PNG decoder is involved,
-// which is the point -- the first window must not need the asset pipeline.
+// The texture arrays the shader samples, uploaded once: binding 0 is the block art (the
+// checker from `render/texture_array_pixels.hpp` wherever a picture is missing) and
+// binding 1 is the matching EMISSIVE array, black where a block does not glow. Two
+// bindings and one sampler, which is the pair the game's terrain shader declares.
 class TextureArray {
 public:
     bool create(Context& context);
@@ -70,6 +71,9 @@ private:
     VkImage image_ = VK_NULL_HANDLE;
     VmaAllocation allocation_ = VK_NULL_HANDLE;
     VkImageView view_ = VK_NULL_HANDLE;
+    VkImage emissive_image_ = VK_NULL_HANDLE;
+    VmaAllocation emissive_allocation_ = VK_NULL_HANDLE;
+    VkImageView emissive_view_ = VK_NULL_HANDLE;
 };
 
 } // namespace vk1

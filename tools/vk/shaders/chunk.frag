@@ -13,9 +13,9 @@
 //
 // Kept from the Shaders menu: the Noisy Blocks grain (block_noise.glslinc).
 //
-// Not kept yet, with what each needs: emissive (V1's array has no emissive layers),
-// world bend and the horizon curve (both are Shaders-menu effects, off in the game's
-// defaults), and the player and entity lights (V1 has no held item and no mobs).
+// Not kept, with what each needs: world bend and the horizon curve (both are
+// Shaders-menu effects, off in the game's defaults), and the player and entity lights
+// (V1 has no held item and no mobs).
 // -----------------------------------------------------------------------------
 
 #include "environment.glslinc"
@@ -27,8 +27,10 @@ layout(location = 1) in vec4 v_material;
 layout(location = 2) in vec2 v_uv;
 layout(location = 3) in vec3 v_world;
 
-// One layer per value a texture index byte can hold (see vk_texture.cpp).
+// One layer per value a texture index byte can hold (see vk_texture.cpp). Binding 1 is
+// the emissive array, layer 0 black: what the block glows with, not what it looks like.
 layout(set = 0, binding = 0) uniform sampler2DArray u_textures;
+layout(set = 0, binding = 1) uniform sampler2DArray u_emissive;
 
 layout(location = 0) out vec4 out_color;
 
@@ -105,5 +107,12 @@ void main() {
     float fog_distance = length(view_direction);
     view_direction = fog_distance > 1.0e-4 ? view_direction / fog_distance : vec3(0.0, 0.0, 1.0);
 
-    out_color = vec4(apply_fog(lit_color, v_world, world_normal, view_direction, fog_distance), 1.0);
+    // The glow: the material stream's last byte is the emissive layer, sampled at the
+    // same uv as the block's own art. The game adds it whole, unlit and unfogged.
+    const float emissive_layer = v_material.a * 255.0;
+    vec3 emissive = texture(u_emissive, vec3(v_uv, emissive_layer)).rgb;
+
+    out_color = vec4(apply_fog(lit_color, v_world, world_normal, view_direction, fog_distance,
+                               emissive),
+                     1.0);
 }

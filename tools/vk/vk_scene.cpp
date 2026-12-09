@@ -21,6 +21,7 @@
 #include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_sky.hpp"
+#include "tools/vk/vk_clouds.hpp"
 #include "tools/vk/vk_pond.hpp"
 #include "tools/vk/vk_water.hpp"
 #include "tools/vk/vk_stream.hpp"
@@ -196,6 +197,19 @@ int run(GLFWwindow* window, int argc, char** argv) {
     SkyPass sky;
     if (!sky.create(context, environment.descriptor_set_layout(), shader_dir)) {
         std::fprintf(stderr, "vulkan_v1: could not create the sky pipeline\n");
+        overlay.destroy();
+        pipeline.destroy();
+        environment.destroy();
+        textures.destroy();
+        context.destroy();
+        return 5;
+    }
+    // The clouds: the game's own mask (CloudLayerDetail) on one quad at its height.
+    detail::CloudPass clouds;
+    if (!clouds.create(context, shader_dir)) {
+        std::fprintf(stderr, "vulkan_v1: could not create the cloud pass\n");
+        sky.destroy();
+        water.destroy();
         overlay.destroy();
         pipeline.destroy();
         environment.destroy();
@@ -388,6 +402,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
             // eye when the body drives.
             env.update(dt, farlands::Vec3{camera.x, camera.y, camera.z});
             environment.update(env.frame());
+            clouds.update_environment(env.frame());
             float view_projection[16];
             const float aspect = frame.extent.height > 0
                                      ? static_cast<float>(frame.extent.width) /
@@ -398,6 +413,10 @@ int run(GLFWwindow* window, int argc, char** argv) {
             // The sky first, as the background: one full-screen triangle, no depth, so
             // the chunks drawn after it are what decides every pixel they cover.
             sky.draw(frame.cmd, camera, frame.extent, environment.descriptor_set());
+            // The clouds go on next, and the terrain after them: the sheet writes no
+            // depth, so whatever is nearer -- a hill -- draws over it.
+            clouds.draw(frame.cmd, view_projection, camera.x, camera.z,
+                        static_cast<float>(glfwGetTime()));
             device.flush();
             // The marks go on after the world, so the outline is hidden by terrain in
             // front of it and the reticle is not occluded by anything.
@@ -463,6 +482,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
         print_stats("ran", total, bounds);
     }
 
+    clouds.destroy();
     sky.destroy();
     water.destroy();
     overlay.destroy();

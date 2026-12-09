@@ -544,14 +544,21 @@ else:
     vk_shaders = []
     for shader in ["chunk.vert", "chunk.frag", "lod.vert", "lod.frag",
                    "overlay.vert", "overlay.frag", "sky.vert", "sky.frag",
-                   "water.vert", "water.frag"]:
+                   "water.vert", "water.frag", "clouds.vert", "clouds.frag"]:
         vk_shaders.append(vk_shader_env.Command(
             "bin/vk/" + shader + ".spv", "tools/vk/shaders/" + shader,
             '"{}" -O --target-env=vulkan1.1 -I tools/vk/shaders -o $TARGET $SOURCE'.format(vk_glslc)))
 
     vk_env = env.Clone()
+    # godot-cpp's headers are here for ONE file: the cloud mask's generator
+    # (`src/godot_bindings/cloud_layer_generation.cpp`) hashes `Vector3i` with
+    # `HashMapHasherDefault`, which is header-only arithmetic over variant types. V1
+    # links that file rather than writing a second noise field, so the clouds it draws
+    # are the ones the game draws.
     vk_env.Append(CPPPATH=[Dir(".").abspath, os.path.join(vk_sdk, "Include"),
-                           os.path.join(vk_glfw, "include")])
+                           os.path.join(vk_glfw, "include"),
+                           os.path.join("godot-cpp", "include"),
+                           os.path.join("godot-cpp", "gen", "include")])
     # GLFW compiles as C with the Win32 backend selected; that define is what its
     # internal headers branch on, and CMake is normally the thing that sets it.
     vk_env.Append(CPPDEFINES=["_GLFW_WIN32"])
@@ -596,10 +603,16 @@ else:
     vk_world_objects = [
         vk_env.Object("build/v1/stream_" + os.path.splitext(os.path.basename(s))[0] + ".obj", s)
         for s in vk_world_sources]
+    # The cloud mask's generator: the game's own, engine-free apart from a header-only
+    # hash. It compiles into V1's object directory like the lighting sources do.
+    vk_cloud_sources = ["src/godot_bindings/cloud_layer_generation.cpp"]
+    vk_cloud_objects = [
+        vk_env.Object("build/v1/cloud_" + os.path.splitext(os.path.basename(s))[0] + ".obj", s)
+        for s in vk_cloud_sources if os.path.exists(s)]
     vk_prog = vk_env.Program(
         "bin/vulkan_v1",
         Glob("tools/vk/*.cpp") + vk_glfw_sources + shared_objects + vk_light_objects
-        + vk_world_objects + [chunk_data_object])
+        + vk_world_objects + vk_cloud_objects + [chunk_data_object])
     vk_env.Depends(vk_prog, vk_shaders)
     Alias("v1", vk_prog)
 
@@ -619,6 +632,7 @@ else:
                       + [File(s) for s in vk_light_sources]
                       + [File(str(s)) for s in vk_world_sources]
                       + [File("src/core/chunk_data.cpp")]
+                      + [File(s) for s in vk_cloud_sources if os.path.exists(s)]
                       + [File(name) for name in vk_glfw_sources])
     vk_rel_prog = vk_rel.Program("bin/vulkan_v1_release",
                                  [_vk_rel_object(source) for source in vk_rel_sources])

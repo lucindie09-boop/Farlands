@@ -13,8 +13,6 @@
 #include "ui/inventory_layout.hpp"
 #include "ui/item_names.hpp"
 
-#include <GLFW/glfw3.h>
-
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -208,19 +206,25 @@ void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {
 
 void Hud::draw(VkCommandBuffer cmd, VkDescriptorSet block_set) { ui_.draw(cmd, block_set); }
 
-void Hud::handle_keys(GLFWwindow* window, VoxelEngine::Inventory& inventory, int& held_block) {
+void Hud::attach_window(Window* window) {
+    if (window == nullptr || window_ == window) {
+        return;
+    }
+    window_ = window;
+    chat_.attach(window);
+}
+
+void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& held_block) {
     if (window == nullptr) {
         return;
     }
-    if (!chat_attached_) {
-        chat_.attach(window);
-        chat_attached_ = true;
-    }
+    attach_window(window);
+    now_ = window->now();
 
     // T opens the chat, and a slash opens it with the slash already typed -- the two keys
     // the game's player node listens to.
-    const bool chat_open_down = glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS;
-    const bool slash_down = glfwGetKey(window, GLFW_KEY_SLASH) == GLFW_PRESS;
+    const bool chat_open_down = window->key_down(Key::kT);
+    const bool slash_down = window->key_down(Key::kSlash);
     if (!chat_.is_open()) {
         if ((chat_open_down && !chat_open_down_) || (slash_down && !slash_down_)) {
             chat_.open();
@@ -235,11 +239,10 @@ void Hud::handle_keys(GLFWwindow* window, VoxelEngine::Inventory& inventory, int
     // While the box is open it takes the keys, and nothing else acts on them: typing a
     // digit must not pick a hotbar slot.
     if (chat_.is_open()) {
-        static constexpr int32_t kChatKeys[6] = {GLFW_KEY_ESCAPE, GLFW_KEY_ENTER,
-                                                 GLFW_KEY_BACKSPACE, GLFW_KEY_TAB,
-                                                 GLFW_KEY_UP, GLFW_KEY_DOWN};
+        static constexpr Key kChatKeys[6] = {Key::kEscape, Key::kEnter, Key::kBackspace,
+                                            Key::kTab, Key::kUp, Key::kDown};
         for (int i = 0; i < 6; ++i) {
-            const bool down = glfwGetKey(window, kChatKeys[i]) == GLFW_PRESS;
+            const bool down = window->key_down(kChatKeys[i]);
             if (down && !chat_key_down_[i]) {
                 chat_.on_key(kChatKeys[i], true);
             }
@@ -251,7 +254,7 @@ void Hud::handle_keys(GLFWwindow* window, VoxelEngine::Inventory& inventory, int
         return;
     }
     for (int32_t digit = 0; digit < kSlots; ++digit) {
-        const bool down = glfwGetKey(window, GLFW_KEY_1 + digit) == GLFW_PRESS;
+        const bool down = window->key_down(key_digit(digit));
         if (down && !slot_key_down_[digit]) {
             inventory.select_slot(digit);
             held_block = static_cast<int>(inventory.get_selected_block());
@@ -262,11 +265,11 @@ void Hud::handle_keys(GLFWwindow* window, VoxelEngine::Inventory& inventory, int
     // The menu's four arrows and its two page keys. They act on the press edge like
     // everything else, and they do nothing while the menu is closed.
     if (menu_.is_open()) {
-        static constexpr int32_t kMenuKeys[6] = {GLFW_KEY_UP,      GLFW_KEY_DOWN,
-                                                 GLFW_KEY_LEFT,    GLFW_KEY_RIGHT,
-                                                 GLFW_KEY_LEFT_BRACKET, GLFW_KEY_RIGHT_BRACKET};
+        static constexpr Key kMenuKeys[6] = {Key::kUp,          Key::kDown,
+                                            Key::kLeft,        Key::kRight,
+                                            Key::kLeftBracket, Key::kRightBracket};
         for (int i = 0; i < 4; ++i) {
-            const bool down = glfwGetKey(window, kMenuKeys[i]) == GLFW_PRESS;
+            const bool down = window->key_down(kMenuKeys[i]);
             if (down && !menu_key_down_[i]) {
                 const bool vertical = i < 2;
                 const int32_t direction = (i == 0 || i == 2 || i == 4) ? -1 : 1;
@@ -286,7 +289,7 @@ void Hud::handle_keys(GLFWwindow* window, VoxelEngine::Inventory& inventory, int
     // E opens the screen and closes it again, on the press edge; Escape closes a screen,
     // and with both closed it opens the menu and closes it -- which is the game's own
     // Escape, one screen at a time.
-    const bool e_down = glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS;
+    const bool e_down = window->key_down(Key::kE);
     if (e_down && !e_down_) {
         open_ = !open_;
         if (open_) {
@@ -294,7 +297,7 @@ void Hud::handle_keys(GLFWwindow* window, VoxelEngine::Inventory& inventory, int
         }
     }
     e_down_ = e_down;
-    const bool escape_down = glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS;
+    const bool escape_down = window->key_down(Key::kEscape);
     if (escape_down && !escape_down_) {
         if (open_) {
             open_ = false;
@@ -316,11 +319,11 @@ void Hud::handle_keys(GLFWwindow* window, VoxelEngine::Inventory& inventory, int
 
     // With the screen open the cursor picks: hovering marks a slot, and a click on a
     // bar slot selects it, so the editor then places that block.
-    int win_w = 0;
-    int win_h = 0;
-    glfwGetWindowSize(window, &win_w, &win_h);
-    glfwGetCursorPos(window, &mouse_x_, &mouse_y_);
-    if (win_w <= 0 || win_h <= 0) {
+    uint32_t win_w = 0;
+    uint32_t win_h = 0;
+    window->window_size(win_w, win_h);
+    window->cursor_pos(mouse_x_, mouse_y_);
+    if (win_w == 0 || win_h == 0) {
         hover_slot_ = -1;
         return;
     }
@@ -341,8 +344,8 @@ void Hud::handle_keys(GLFWwindow* window, VoxelEngine::Inventory& inventory, int
 
     // A click on the press edge: the crafting cells take the game's click rules, the
     // output takes one result, and the 36 slots move their stacks the same way.
-    const bool select = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
-    const bool right = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
+    const bool select = window->mouse_down(MouseButton::kLeft);
+    const bool right = window->mouse_down(MouseButton::kRight);
     const bool left_edge = select && !select_down_;
     const bool right_edge = right && !right_down_;
     if (left_edge || right_edge) {

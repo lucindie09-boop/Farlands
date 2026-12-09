@@ -22,7 +22,9 @@
 
 #include <cstdint>
 
-struct GLFWwindow;
+namespace vk1 {
+class Window;
+}
 
 namespace VoxelEngine {
 class BlockEditor;
@@ -81,13 +83,13 @@ struct EditInput {
 // input at all: at 6 s the script looks down until the ray finds ground and breaks it,
 // and at 6.5 s it puts the block back. A run nobody drives cannot show an edit
 // otherwise, and the numbers are the point.
-void apply_edit_frame(GLFWwindow* window, VoxelEngine::BlockEditor& editor, const Camera& camera,
+void apply_edit_frame(Window* window, VoxelEngine::BlockEditor& editor, const Camera& camera,
                       int held_block, const PlayerBody* body, bool demo, double now,
                       EditInput& state);
 
 // The frame's whole edit path: the buttons (or the script) and then the ray the outline
 // draws, so the mark shown is the block the press would have changed.
-[[nodiscard]] AimResult edit_frame(GLFWwindow* window, VoxelEngine::BlockEditor& editor,
+[[nodiscard]] AimResult edit_frame(Window* window, VoxelEngine::BlockEditor& editor,
                                    const Camera& camera, int held_block, const PlayerBody* body,
                                    bool demo, double now, EditInput& state);
 

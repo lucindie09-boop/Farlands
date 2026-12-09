@@ -18,9 +18,9 @@
 #include <cstdint>
 #include <vector>
 
-struct GLFWwindow;
-
 namespace vk1 {
+
+class Window;
 
 // What one recorded frame needs. Produced by `Context::begin_frame` and consumed
 // by the render device and the scene driver, so this struct is the contract
@@ -43,8 +43,9 @@ public:
     // Builds the instance, the surface for `window`, the device, the swapchain,
     // the depth image, the render pass, the framebuffers, the command pool and
     // the frame's synchronisation. False means nothing was left half-made:
-    // `destroy()` is still safe to call afterwards.
-    bool create(GLFWwindow* window, uint32_t width, uint32_t height);
+    // `destroy()` is still safe to call afterwards. The window is the seam's
+    // (vk_window.hpp): its instance extensions and its surface come from it.
+    bool create(Window* window, uint32_t width, uint32_t height);
     void destroy();
     void wait_idle();
 

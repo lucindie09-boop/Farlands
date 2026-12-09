@@ -540,12 +540,62 @@ What the renderer itself still owes, inside those steps:
    same files. `docs/v1-shots/platform-text.png` is the menu and the chat drawn by stb_truetype:
    `GUI Scale 2 / 4`, `Render Distance 3`, the same pixel font with the same 1-pixel shadow.
 
-   What this does not settle: the window and the input are still GLFW (cross-platform, and not the
-   problem the step was about), and the Linux and Android builds are **not verified** -- no
-   `_WIN32` is left in `tools/vk` (`grep -rn _WIN32 tools/vk` is empty; `tools/` only has the
-   checker scripts that look for it), which is what the change was for, but a claim that it builds
-   there needs a machine that is not this one. SDL3 was not adopted: sound no longer needs it (step
-   6), and the two remaining dependencies are one header each.
+   What this does not settle: the window and the input were still GLFW on the day this step closed;
+   they now sit behind a seam of V1's own (see the section below), with GLFW as its one backend. The
+   Linux and Android builds are **not verified** -- no `_WIN32` is left in `tools/vk` (`grep -rn
+   _WIN32 tools/vk` is empty; `tools/` only has the checker scripts that look for it), which is what
+   the change was for, but a claim that it builds there needs a machine that is not this one. SDL3
+   was not adopted for step 8: sound no longer needed it (step 6), and the font and the decoder
+   became one vendored header each.
+
+## The window seam (2026-12-09)
+
+The window and the input now sit behind V1's own interface, so that GLFW appears in one file and
+nowhere else. Behaviour did not change: the same keys do the same things, through the same frame
+loop.
+
+| Part | Where | What it says |
+|---|---|---|
+| The seam | `tools/vk/vk_window.hpp` | `vk1::Window`: create and destroy, the instance extensions it needs, surface creation, poll, should-close and request-close, window and framebuffer size, a resize callback, `now()`, key-down, mouse-button-down, cursor position, and a text callback that delivers one codepoint at a time (what chat takes). It also holds V1's own `Key` and `MouseButton` lists. The handle is opaque: `void*` inside, `Window*` in every signature, no library type in the header. |
+| The backend | `tools/vk/vk_window_glfw.cpp` | The only file in `tools/vk` that includes a GLFW header. Its key table has no default branch, so a new `Key` does not compile until the backend answers it. |
+| The name | not `vk_platform.*` | That name already holds the `user://` / `res://` path host, which this did not touch. |
+
+Measured over the change, on this machine: `grep -rn -i glfw tools/vk` finds the backend file and
+nothing else. The three screenshots (fly, `--player`, `--far`) and a `--player-demo --edit` run were
+taken before and after on the same commands. The scripted run is the exact check: **walked 17.43
+blocks, jump rising 2.25, 169 sim ticks, block 3 -> 0 at 0,240,-21, block 0 -> 1 at 0,240,-22**,
+the same numbers and the same two cells both times, and the far field builds the same **361 tiles,
+4,941 quads, 4 draw calls, 29,856 vertices**.
+
+The pictures are not pixel-identical, and the harness cannot make them so: the same binary run twice
+at the same camera differs by **4,413 pixels (0.59%)** with `--novsync` and **40 (0.01%)** under
+FIFO, because the sun and the cloud sheet move with the wall clock and the run's own length varies.
+Before against after differs by **367 pixels (0.05%)** fly, **2,223 (0.30%)** player and **1,047
+(0.14%)** far -- at or below the binary's own run-to-run spread, so no seam-attributable pixel change
+is visible, but this is not the 0-pixel claim the cull sweep makes and it should not be quoted as
+one.
+
+Two things found on the way, neither caused by this change:
+
+* **`--shot-alt` re-records only the chunk pass.** `tools/v1_cull_sweep.py` compares the culled frame
+  against a second frame with the cull test off, and that second frame draws no sky, no clouds, no
+  overlay and no HUD (`write_run_shots` in `vk_capture.cpp`). So all 20 poses report a difference: a
+  sky-coloured screen against a dark clear colour, 437,288 to 746,496 pixels. The sweep's per-pose
+  pixel counts are identical before and after, so it says nothing about regressions either way, and
+  the culling claim in step 3 cannot be re-measured until that path draws what the normal frame
+  draws.
+* **The frame is time-dependent.** The sun (`DayNightCycle`) and the cloud sheet advance with the
+  frame's own `dt`, so two processes started a moment apart do not show the same frame. Any future
+  picture comparison needs the clock pinned first, or a within-process pair.
+
+**SDL3 is the planned second backend**, and it is a seam like this one that makes it a file rather
+than a rewrite. The reason is the phone port and the input work: a touch screen, a virtual keyboard
+and a gamepad are input questions, and they should be answered once, behind `vk1::Window`, not twice
+over two window libraries. Not done here, and not started: no SDL is in the tree.
+
+**Not checked:** anything only a person can see -- the keys, the mouse buttons, the inventory cursor,
+chat typing and resizing a window. I ran no interactive session; every run above is scripted. The
+key names, the text callback and the resize callback are wired, but wired is not the same as pressed.
 
 ## Working rules for this directory
 

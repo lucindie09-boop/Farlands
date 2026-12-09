@@ -18,20 +18,19 @@
 // outside it. The far field's tiles are never tested -- they are four calls covering
 // the horizon, and a box test on them could only remove the horizon.
 //
-// The window is main's: it is created with GLFW_NO_API because a Vulkan surface
-// needs no graphics context, and `run` borrows it and does not destroy it. The
+// The window is main's: the seam creates it with no graphics context of its own
+// because a Vulkan surface needs none, and `run` borrows it and does not destroy it. The
 // frozen declaration this replaces took no window, which left main unable to own
 // the one platform object it should own.
 // -----------------------------------------------------------------------------
 
 #include <cstdint>
 
-struct GLFWwindow;
-
 namespace vk1 {
 
 class ChunkPipeline;
 class Context;
+class Window;
 class TextureArray;
 class VulkanRenderDevice;
 
@@ -109,18 +108,19 @@ void camera_forward(const Camera& camera, float out[3]);
 // Writes the column-major model-view-projection the render device takes.
 void view_projection(float out[16], const Camera& camera, float aspect);
 
-// WASD moves, Shift speeds up, Space/Ctrl rise and fall, the arrow keys look.
-void update_camera(GLFWwindow* window, Camera& camera, double dt);
+// WASD moves, Shift speeds up, Space/Ctrl rise and fall, the arrow keys look. The
+// keys come from the seam (vk_window.hpp), never from a library's codes.
+void update_camera(vk1::Window* window, Camera& camera, double dt);
 
 // Only the arrow-key look, for a caller that moves the camera by other means (the
 // player body writes the eye; this turns it).
-void update_look(GLFWwindow* window, Camera& camera, double dt);
+void update_look(vk1::Window* window, Camera& camera, double dt);
 
 } // namespace detail
 
 // Builds the context, the texture array, the pipeline and the device, uploads the
 // region, then runs until the window closes. Returns a process exit code.
-int run(GLFWwindow* window, int argc, char** argv);
+int run(Window* window, int argc, char** argv);
 
 } // namespace vk1
 

@@ -1,10 +1,9 @@
 #include "tools/vk/vk_context.hpp"
 
-// GLFW comes second and with its Vulkan half switched on: vk_context.hpp already
-// includes <vulkan/vulkan.h>, and GLFW_INCLUDE_VULKAN is what makes glfw3.h
-// declare glfwCreateWindowSurface at all.
-#define GLFW_INCLUDE_VULKAN
-#include <GLFW/glfw3.h>
+// The window seam comes second: it names the instance extensions the surface needs
+// and creates the surface, so this file builds the instance around them without
+// knowing which library made the window.
+#include "tools/vk/vk_window.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -18,8 +17,8 @@
 // with the window) and the record/submit half is vk_context_frame.cpp.
 //
 // The order here is the only order that works: the surface needs an instance made
-// with GLFW's required extensions, the device needs the surface (it picks the
-// present queue), and the swapchain needs both.
+// with the extensions the window asks for, the device needs the surface (it picks
+// the present queue), and the swapchain needs both.
 //
 // Failure is a message and a false, never an abort: a machine with no Vulkan
 // driver should say so and exit, not crash the window it just opened.
@@ -50,17 +49,17 @@ void Context::log_failure(const char* what) const {
 }
 
 
-bool Context::create(GLFWwindow* window, uint32_t width, uint32_t height) {
+bool Context::create(Window* window, uint32_t width, uint32_t height) {
     uint32_t required_count = 0;
-    const char* const* required = glfwGetRequiredInstanceExtensions(&required_count);
+    const char* const* required = window != nullptr ? window->instance_extensions(required_count) : nullptr;
     if (required == nullptr || required_count == 0) {
-        std::fprintf(stderr, "vulkan_v1: GLFW could not name the Vulkan instance extensions\n");
+        std::fprintf(stderr, "vulkan_v1: the window could not name the Vulkan instance extensions\n");
         return false;
     }
     if (!create_instance(required, required_count)) {
         return false;
     }
-    if (glfwCreateWindowSurface(instance_, window, nullptr, &surface_) != VK_SUCCESS
+    if (window->create_surface(instance_, &surface_) != VK_SUCCESS
         || surface_ == VK_NULL_HANDLE) {
         std::fprintf(stderr, "vulkan_v1: could not create the window surface\n");
         return false;

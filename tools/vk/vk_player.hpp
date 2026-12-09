@@ -2,7 +2,7 @@
 #define FARLANDS_VK_PLAYER_HPP
 
 // -----------------------------------------------------------------------------
-// V1's player body: the game's own `PlayerSim`, driven from GLFW.
+// V1's player body: the game's own `PlayerSim`, driven from the keyboard.
 //
 // Nothing about the movement is V1's. Gravity, the ground and air accelerations,
 // the friction, the sprint and sneak multipliers, stepping, jumping, swimming,
@@ -15,9 +15,9 @@
 // That is the point of it: "the physics match the game exactly" is not a claim to
 // be tested by comparing two implementations, so there is only one.
 //
-// Input stays on GLFW and stays small: WASD to move, Space to jump and to swim up,
-// Shift to sprint, Ctrl to sneak, the arrow keys to look (the same keyboard-only
-// look the fly camera had -- no cursor capture on any platform).
+// Input stays small and stays in the seam's own key list (vk_window.hpp): WASD to move,
+// Space to jump and to swim up, Shift to sprint, Ctrl to sneak, the arrow keys to look
+// (the same keyboard-only look the fly camera had -- no cursor capture on any platform).
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"
@@ -27,7 +27,9 @@
 #include "engine/player_controller.hpp"
 #include "tools/vk/vk_scene.hpp"
 
-struct GLFWwindow;
+namespace vk1 {
+class Window;
+}
 
 namespace vk1 {
 namespace detail {
@@ -61,7 +63,7 @@ public:
 
     // One frame: build the input from the keyboard and this frame's yaw, tick the
     // body against the world, and write the interpolated eye into `camera`.
-    void step(GLFWwindow* window, float yaw, double delta, Camera& camera,
+    void step(Window* window, float yaw, double delta, Camera& camera,
               VoxelEngine::CollisionResolver& resolver);
 
     // The same step with the input given rather than read: what `--player-demo` uses
@@ -88,7 +90,7 @@ public:
         // Breath at spawn, in ticks, for a run that has to see the bubble row (`--air 120`).
         int32_t start_air = -1;
     };
-    void drive(GLFWwindow* window, double now, double delta, Camera& camera,
+    void drive(Window* window, double now, double delta, Camera& camera,
                const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
                const DriveOptions& options);
 

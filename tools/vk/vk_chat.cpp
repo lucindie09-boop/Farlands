@@ -2,8 +2,6 @@
 
 #include "tools/vk/vk_blocks.hpp"
 
-#include <GLFW/glfw3.h>
-
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -12,13 +10,11 @@ namespace vk1::detail {
 
 namespace {
 
-// The window's character callback is registered once and carries no user pointer of its
-// own, so the box that wants it is kept here. V1 opens one window and one HUD.
-ChatBox* g_chat = nullptr;
-
-void chat_char_callback(GLFWwindow*, unsigned int codepoint) {
-    if (g_chat != nullptr) {
-        g_chat->on_char(codepoint);
+// The window's text callback, with the box it feeds as the window's own callback data.
+// V1 opens one window and one HUD, so there is one of these, and no global to hold it.
+void chat_text(void* user, uint32_t codepoint) {
+    if (user != nullptr) {
+        static_cast<ChatBox*>(user)->on_char(codepoint);
     }
 }
 
@@ -43,17 +39,24 @@ ChatBox::ChatBox() {
         ChatMessage::Kind::kSystem);
 }
 
-void ChatBox::attach(GLFWwindow* window) {
+void ChatBox::attach(Window* window) {
     if (attached_ || window == nullptr) {
         return;
     }
     attached_ = true;
-    g_chat = this;
-    glfwSetCharCallback(window, chat_char_callback);
+    window_ = window;
+    window->set_text_callback(chat_text, this);
+    // The first line was said before the window existed, so its hold starts here rather
+    // than at zero seconds.
+    if (last_say_time_ == 0.0) {
+        last_say_time_ = window->now();
+    }
 }
 
+double ChatBox::clock() const { return window_ != nullptr ? window_->now() : 0.0; }
+
 void ChatBox::say(std::string text, ChatMessage::Kind kind) {
-    last_say_time_ = glfwGetTime();
+    last_say_time_ = clock();
     messages_.push_back(ChatMessage{std::move(text), kind});
     // The log is the node's bound rather than an unbounded list: a run that talks to
     // itself for an hour should not grow a vector for an hour.
@@ -130,19 +133,19 @@ void ChatBox::complete() {
     input_ += matches_[static_cast<std::size_t>(match_index_)];
 }
 
-void ChatBox::on_key(int32_t key, bool pressed) {
+void ChatBox::on_key(Key key, bool pressed) {
     if (!pressed) {
         return;
     }
-    if (key == GLFW_KEY_ESCAPE) {
+    if (key == Key::kEscape) {
         close();
         return;
     }
-    if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) {
+    if (key == Key::kEnter || key == Key::kKeypadEnter) {
         submit_requested_ = true;
         return;
     }
-    if (key == GLFW_KEY_BACKSPACE) {
+    if (key == Key::kBackspace) {
         if (!input_.empty()) {
             input_.pop_back();
         }
@@ -150,13 +153,13 @@ void ChatBox::on_key(int32_t key, bool pressed) {
         match_index_ = -1;
         return;
     }
-    if (key == GLFW_KEY_TAB) {
+    if (key == Key::kTab) {
         complete();
         return;
     }
-    if (key == GLFW_KEY_UP) {
+    if (key == Key::kUp) {
         history_step(-1);
-    } else if (key == GLFW_KEY_DOWN) {
+    } else if (key == Key::kDown) {
         history_step(1);
     }
 }

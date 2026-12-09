@@ -21,6 +21,7 @@
 #include "tools/vk/vk_ui.hpp"
 
 #include "ui/settings_schema.hpp"
+#include "ui/widgets.hpp"
 
 #include <cstdint>
 #include <string>
@@ -55,6 +56,23 @@ public:
     // Enter: runs the selected row when it is a button (`RowKind::kAction`), which is V1's
     // Quit. Every other kind ignores it: it has already acted on its own arrows.
     void activate();
+
+    // The pointer, in UI pixels (the caller converts from window pixels). A hover moves the
+    // selection, a click flips a toggle or presses a button, and a slider follows the pointer
+    // while the button is down. This is the widget layer's way into the same rows the keys
+    // move: nothing about the keyboard's rule changes.
+    void pointer(float x, float y, bool down, bool pressed, bool released);
+    // The wheel over the list: one notch is one row, through the same rule Up/Down uses, so
+    // the window follows the selection and there is no second scroll state to keep in step.
+    void wheel(float notches);
+    // Where a visible row sits, in UI pixels; an empty rect when it is scrolled out. The
+    // pointer's hit test and a probe both read this one answer.
+    [[nodiscard]] farlands::ui::Rect row_rect(int32_t index) const;
+    [[nodiscard]] int32_t hover_row() const { return hover_row_; }
+    // A row's value as the page prints it, for a probe or `--ui-demo`.
+    [[nodiscard]] std::string display_row(int32_t index) const { return display(index); }
+    // How many rows the panel shows at once.
+    static constexpr int32_t kVisibleRows = 8;
 
     // Lay the panel out for this frame: where it sits and where each row's line goes.
     void begin(VkExtent2D extent);
@@ -97,6 +115,19 @@ public:
 private:
     // The row at an index in the page's flattened order (sections one after another).
     [[nodiscard]] const farlands::ui::Row* row_at(int32_t index) const;
+    // The first row the panel shows for a given selection: the rule the drawing and the
+    // pointer share, written once.
+    [[nodiscard]] int32_t first_row_for(int32_t selected) const;
+    // The row under a point, or -1.
+    [[nodiscard]] int32_t row_at_point(float x, float y) const;
+    // One row's action, by index: what the pointer presses and the keys already press.
+    void toggle_row(int32_t index);
+    void press_row(int32_t index);
+    // A slider row set from a pointer x across its track.
+    void set_slider_from_pointer(int32_t index, float x);
+    // The row the pointer has down on a slider drag, or -1.
+    int32_t drag_row_ = -1;
+    int32_t hover_row_ = -1;
     // The same index into `values_`, which holds every page's rows in page order.
     [[nodiscard]] int32_t value_index(int32_t index) const;
     // The line the row's control prints: "On"/"Off", "25", "3 / 6".

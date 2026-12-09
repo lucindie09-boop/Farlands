@@ -229,6 +229,9 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     // return below is exactly where it happened.
     const bool escape_down = window->key_down(Key::kEscape);
     const bool escape_press = escape_edges_.pressed(kEscapeSlot, escape_down);
+    // The wheel is drained every frame, even while no screen takes it, so a notch scrolled
+    // in the world is not saved up and spent the next time the menu opens.
+    const double wheel_notches = window->take_wheel();
 
     // A binding row that is armed takes the next key or button, whatever it is: Escape cancels,
     // and nothing else reads the keyboard until it is answered.
@@ -353,6 +356,7 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     }
     if (menu_.is_open()) {
         hover_slot_ = -1;
+        update_menu_pointer(window, wheel_notches);
         return;
     }
     if (!open_) {
@@ -412,6 +416,29 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     }
     select_down_ = select;
     right_down_ = right;
+}
+
+void Hud::update_menu_pointer(Window* window, double wheel_notches) {
+    uint32_t win_w = 0;
+    uint32_t win_h = 0;
+    window->window_size(win_w, win_h);
+    if (win_w == 0 || win_h == 0 || extent_.width == 0 || extent_.height == 0) {
+        return;
+    }
+    window->cursor_pos(mouse_x_, mouse_y_);
+    // Window pixels to framebuffer pixels, the ratio the inventory's own hit test uses.
+    const float px = static_cast<float>(mouse_x_) * static_cast<float>(extent_.width)
+                   / static_cast<float>(win_w);
+    const float py = static_cast<float>(mouse_y_) * static_cast<float>(extent_.height)
+                   / static_cast<float>(win_h);
+    // The two edges, from last frame's button state: the menu never sees a held button
+    // as a new press.
+    const bool down = window->mouse_down(MouseButton::kLeft);
+    const bool pressed = down && !menu_mouse_down_;
+    const bool released = !down && menu_mouse_down_;
+    menu_mouse_down_ = down;
+    menu_.pointer(px, py, down, pressed, released);
+    menu_.wheel(static_cast<float>(wheel_notches));
 }
 
 void Hud::seed(VoxelEngine::Inventory& inventory) {

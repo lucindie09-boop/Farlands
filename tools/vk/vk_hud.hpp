@@ -188,6 +188,11 @@ private:
     std::array<bool, static_cast<size_t>(Key::kKeyCount)> rebind_key_prev_{};
     std::array<bool, 2> rebind_mouse_prev_{};
     void arm_rebind(Action action, Window* window);
+    // The menu's pointer, in its own UI pixels: a hover, the left button's two edges, a
+    // slider drag and this frame's wheel. It runs only while the menu is up, after the
+    // keyboard has had its turn, so the keys' rule is untouched.
+    void update_menu_pointer(Window* window, double wheel_notches);
+    bool menu_mouse_down_ = false;
     void update_rebind(Window* window);
     void try_bind(const Binding& binding);
     // The keys the chat box reads, and whether each was held last frame.

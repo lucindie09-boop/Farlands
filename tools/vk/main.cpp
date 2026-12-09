@@ -7,8 +7,10 @@
 
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_look.hpp"
+#include "tools/vk/vk_menu.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_scene.hpp"
+#include "tools/vk/vk_widgets.hpp"
 #include "tools/vk/vk_window.hpp"
 
 #include <cstdio>
@@ -33,6 +35,15 @@ int main(int argc, char** argv) {
                     static_cast<double>(camera.pitch),
                     static_cast<double>(camera.pitch) * kToDegrees,
                     static_cast<double>(farlands::look::kMaxPitchDegrees));
+        return 0;
+    }
+
+    // `--ui-demo`: the pointer script through the menu's own entry point, with no window
+    // and no GPU. The panel is laid out at the game's default 1152x648, the size a run
+    // otherwise opens at.
+    if (options.ui_demo) {
+        vk1::detail::Menu menu;
+        vk1::detail::run_ui_demo(menu, VkExtent2D{1152, 648});
         return 0;
     }
 

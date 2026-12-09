@@ -23,6 +23,7 @@ documents are the map; the substance of a system is here.
 | Why is the tree split the way it is? | [file_size_plan.md](file_size_plan.md) |
 | How should the main menu look, and what is the evidence for it? | [main-menu.md](main-menu.md) |
 | How should the settings screen be organised, and what is the evidence? | [settings-menu.md](settings-menu.md) |
+| Which features still have to move from the Godot game to V1, and in what order? | [migration-checklist.md](migration-checklist.md) |
 
 ## By system
 

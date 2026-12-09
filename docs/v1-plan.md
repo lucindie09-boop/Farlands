@@ -128,10 +128,15 @@ today, so a reader can see which step is being worked on.
    `tests/test_item_body_shape.cpp` pin the numbers -- half a cell, the pile curve, a two-box shape,
    the thickness floor -- worked out from the rule rather than recorded from a run.
 
-   Next, in this order: the node's remaining body maths (`boxes_of`'s scaling, `body_centre`,
-   `inertia_of`, `body_points`) goes through the module too, then V1 spawns a drop, solves it with
-   `ItemBodySolver` against the streamed world's own resolver, and draws it -- the first entity V1
-   has. Mobs come after, and they are the larger half: behaviour is in the adapter, and their models
+   The node's own copy of that maths is gone: `dropped_items_body.cpp` keeps one reader of the
+   boxes a block drops with (`raw_boxes`: the shape registry's, or a sprite's mesh bounds) and
+   everything else -- the scaling, the centre, the size, the inertia, the reach, the offsets, the
+   halves, the contact points -- is the module's, turned back into the records the node and its
+   probes read. 120 lines left that file (398 to 278), and the shape row the solver is handed is
+   now built from the same box list V1 will hand it.
+
+   Next: V1 spawns a drop, solves it with `ItemBodySolver` against the streamed world's own
+   resolver, and draws it -- the first entity V1 has. Mobs come after, and they are the larger half: behaviour is in the adapter, and their models
    are glTF, which V1 has no loader for.
 6. **Combat and survival screens.** Damage and death (`src/engine/player_damage` holds the
    `PlayerSim` damage code), the health and air bars, the death screen, and the crafting table's

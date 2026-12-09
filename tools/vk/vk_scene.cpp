@@ -251,7 +251,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
         detail::ItemDrops drops;
         if (streamed && options.drop_block > 0) {
             drops.spawn(options.drop_block, options.drop_count,
-                        farlands::Vec3{camera.x, camera.y + 2.0f, camera.z - 3.0f},
+                        farlands::Vec3{camera.x, camera.y + 1.0f, camera.z},
                         farlands::Vec3{0.0f, 0.0f, 0.0f});
         }
         // The player body, when asked for. `--fly`'s scripted flight owns the camera
@@ -351,6 +351,8 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 // The drops, after the world has moved: their bodies collide with this frame's
                 // map, through the game's own resolver and solver.
                 drops.step(streamed->collision_resolver(), dt);
+                // A pile underfoot goes into the pack, from the same reach the game uses.
+                drops.take_near(farlands::Vec3{camera.x, camera.y, camera.z}, inventory);
                 // The pond, once the fill has settled: a lake poured into the world's own
                 // top layer through the editor (tools/vk/vk_pond.hpp). Its chunks remesh on
                 // the next tick, so the frames after this one are the ones that show it.

@@ -82,6 +82,20 @@ farlands::Vec3 floored_size(const farlands::Vec3& size) {
                           dmax(abs.z, kItemThickness)};
 }
 
+bool within_pickup(const farlands::Vec3& at, double age, const farlands::Vec3& feet) {
+    if (age < static_cast<double>(kPickupDelay)) {
+        return false;
+    }
+    const float dx = at.x - feet.x;
+    const float dz = at.z - feet.z;
+    const float flat = std::sqrt(dx * dx + dz * dz);
+    if (flat > kPickupRadius) {
+        return false;
+    }
+    const float dy = std::fabs(at.y - feet.y);
+    return dy <= kPickupRadius + 1.0f;
+}
+
 Shape build(const std::vector<Box>& input, float scale) {
     Shape shape;
     if (input.empty()) {

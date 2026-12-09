@@ -4,6 +4,7 @@
 #include "tools/vk/vk_items.hpp"
 
 #include "core/block_types.hpp"
+#include "core/inventory.hpp"
 #include "engine/collision_resolver.hpp"
 #include "engine/item_body_solver.hpp"
 #include "tools/vk/vk_ui.hpp"
@@ -128,6 +129,33 @@ void ItemDrops::step(VoxelEngine::CollisionResolver& resolver, double delta) {
     for (int32_t i = 0; i < slices; ++i) {
         substep(slice);
     }
+    // Age once a frame, not once a slice: the pickup's delay is in seconds of the world.
+    for (ItemDrop& drop : drops_) {
+        drop.age += delta;
+    }
+}
+
+int32_t ItemDrops::take_near(const farlands::Vec3& feet, VoxelEngine::Inventory& inventory) {
+    int32_t taken = 0;
+    for (size_t i = drops_.size(); i > 0; --i) {
+        ItemDrop& drop = drops_[i - 1];
+        if (!VoxelEngine::item_body::within_pickup(drop.position, drop.age, feet)) {
+            continue;
+        }
+        const auto block = static_cast<VoxelEngine::BlockID>(drop.block_id);
+        // Nothing is lost: a pile the pack cannot take stays where it lies, which is what the
+        // game's own drop node answers before it hands anything over.
+        if (!inventory.can_add_block(block, drop.count)) {
+            continue;
+        }
+        if (!inventory.add_block(block, drop.count)) {
+            continue;
+        }
+        std::printf("[v1] pickup: %d of block %d\n", drop.count, drop.block_id);
+        drops_.erase(drops_.begin() + static_cast<std::ptrdiff_t>(i - 1));
+        ++taken;
+    }
+    return taken;
 }
 
 void ItemDrops::substep(float delta) {

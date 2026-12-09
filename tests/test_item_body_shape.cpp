@@ -81,6 +81,23 @@ TEST_CASE("a two-box shape keeps both boxes, their own offsets and twice the poi
     CHECK(body.points.size() == 52);
 }
 
+TEST_CASE("a pile is reached from the game's own distance, and not before its delay") {
+    const farlands::Vec3 at{0.0f, 10.0f, 0.0f};
+    const farlands::Vec3 feet{0.0f, 10.0f, 0.0f};
+    // Under the feet, but a pile is not taken in the first six tenths of a second: that is
+    // the time a throw has to leave the hand it came from.
+    CHECK_FALSE(VoxelEngine::item_body::within_pickup(at, 0.2, feet));
+    // Just after it, not on it: the delay is a float constant and the age a double, so the
+    // instant itself is a rounding question and not a rule.
+    CHECK_FALSE(VoxelEngine::item_body::within_pickup(at, 0.59, feet));
+    CHECK(VoxelEngine::item_body::within_pickup(at, 0.61, feet));
+    // Sideways it is the radius; vertically it is the radius plus one, so a pile on a ledge
+    // above is not collected from the floor.
+    CHECK(VoxelEngine::item_body::within_pickup(farlands::Vec3{1.1f, 12.0f, 0.0f}, 1.0, feet));
+    CHECK_FALSE(VoxelEngine::item_body::within_pickup(farlands::Vec3{1.3f, 10.0f, 0.0f}, 1.0, feet));
+    CHECK_FALSE(VoxelEngine::item_body::within_pickup(farlands::Vec3{0.0f, 12.5f, 0.0f}, 1.0, feet));
+}
+
 TEST_CASE("a flat shape keeps the thickness floor") {
     // A sprite's mesh is a plane; the floor is what gives it volume to collide with.
     const Shape body = VoxelEngine::item_body::build(

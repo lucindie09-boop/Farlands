@@ -334,7 +334,7 @@ int run(Window* window, int argc, char** argv) {
             detail::update_capture(*window, body != nullptr && !free_fly, passes.hud().screen_open());
             if (streamed) {
                 // Whatever the menu changed this frame, applied to the knobs that own it.
-                const MenuKnobs knobs{&device, &env, streamed.get(), &look_sensitivity};
+                const MenuKnobs knobs{&device, &env, streamed.get(), &look_sensitivity, window};
                 apply_menu_changes(passes.hud().menu(), knobs);
             }
             if (body != nullptr && !free_fly) {

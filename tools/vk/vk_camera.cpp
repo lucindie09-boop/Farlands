@@ -154,10 +154,15 @@ void update_look(Window* window, Camera& camera, double dt) {
     if (held(Key::kRight)) camera.yaw += look;
     if (held(Key::kUp)) camera.pitch += look;
     if (held(Key::kDown)) camera.pitch -= look;
-    // The arrow keys' clamp: 89 degrees, every frame, which is also what `--cam` lands on and
-    // what the cull sweep measures. It is deliberately not widened to the mouse's 89.9
-    // (core/look.hpp): this path is the aim a measurement run uses, and it stays as measured.
-    camera.pitch = std::clamp(camera.pitch, -89.0f * kDegreesToRadians, 89.0f * kDegreesToRadians);
+    // The clamp every frame: 89 degrees, which is what `--cam` lands on and what the cull sweep
+    // measures. It widens to the mouse's 89.9 (core/look.hpp) only while the cursor is captured,
+    // where the aim is the player's and the wider limit is the one the rule was given. A run
+    // that never captures -- `--shot`, `--cam`, the sweep, any run without `--player` -- reaches
+    // the same 89 it always did.
+    const float limit = (window != nullptr && window->cursor_captured())
+                            ? farlands::look::kMaxPitch
+                            : 89.0f * kDegreesToRadians;
+    camera.pitch = std::clamp(camera.pitch, -limit, limit);
 }
 
 void look_from_delta(Camera& camera, double dx, double dy, float sensitivity) {

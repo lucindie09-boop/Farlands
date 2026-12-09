@@ -104,7 +104,8 @@ today, so a reader can see which step is being worked on.
    panels, not settings with values.
 
    V1's menu reads that table and adds one small page of its own -- `frustum_culling`, `far_field`,
-   `noisy_blocks`, the three rows that are the driver's and not the game's. 69 rows do not fit a
+   `noisy_blocks`, `look_sensitivity` and the `quit` button, the rows that are the driver's and not
+   the game's. 69 rows do not fit a
    panel whose frame is 207 atlas units tall, so the menu is paged: `[` and `]` change page, the
    heading reads `Settings 2/7 Sky`, and the list scrolls to keep the selection inside the eight
    rows it can draw (`docs/v1-shots/menu-pages.png`). A row V1 has no knob for says so in the log

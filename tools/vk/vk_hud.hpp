@@ -152,8 +152,10 @@ private:
     float cursor_y_ = 0.0f;
     ChatBox chat_;
     Menu menu_;
-    // The menu's four arrows, tracked by press edge like the chat's keys.
+    // The menu's four arrows, tracked by press edge like the chat's keys, and Enter, which
+    // presses a button row (V1's Quit).
     bool menu_key_down_[6] = {};
+    bool menu_enter_down_ = false;
     // The keys the chat box reads, and whether each was held last frame.
     bool chat_key_down_[6] = {};
     bool chat_open_down_ = false;

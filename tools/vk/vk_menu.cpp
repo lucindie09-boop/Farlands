@@ -35,6 +35,11 @@ constexpr Row kVulkanRows[] = {
     // sensitivity_). It is V1's row rather than a row in the game's table, because the game's
     // Controls page mirrors its node and this is the driver's number, not the node's.
     {"look_sensitivity", "Look Sensitivity", RowKind::kSlider, 0.001, 0.01, 0.001, 0, 0, 0.003},
+    // The way out. Escape used to quit the program from the frame loop; with a captured cursor
+    // it closes the top screen instead, so the quit needs a home and this is it: a button,
+    // pressed with Enter (`Menu::activate`). The game's own Controls page has no such row --
+    // Godot's window does -- which is why it lives on V1's page and not in the table.
+    {"quit", "Quit", RowKind::kAction},
 };
 
 constexpr Section kVulkanSections[] = {
@@ -247,6 +252,17 @@ void Menu::adjust(int32_t direction) {
     // end): re-applying is idempotent, and a knob applied twice costs less than one that
     // goes unapplied because the row happened to be there already.
     pending_.push_back(Change{std::string(row->key), number_of(*row, current)});
+}
+
+void Menu::activate() {
+    const Row* row = row_at(selected_);
+    if (row == nullptr || row->kind != RowKind::kAction) {
+        return;
+    }
+    // A button carries no value, so the press is the change: 1.0 says it happened, and the
+    // parent runs whatever that key names. A row of another kind has already acted on its own
+    // arrows and has nothing to press.
+    pending_.push_back(Change{std::string(row->key), 1.0});
 }
 
 void Menu::take_changes(std::vector<Change>& out) {

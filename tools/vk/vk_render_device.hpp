@@ -24,6 +24,8 @@
 
 namespace vk1 {
 
+class WaterPipeline;
+
 // The engine's render seam lives in VoxelEngine::render; the alias keeps the
 // `render::` spellings in this file the same ones the engine's own code uses.
 namespace render = VoxelEngine::render;
@@ -45,6 +47,11 @@ public:
     // the same pipeline is free; clearing it invalidates the id.
     void set_lod_pipeline(const LodPipeline* lod_pipeline);
     [[nodiscard]] render::MaterialId lod_material() const { return lod_material_; }
+    // Installs (or clears) the water pipeline and registers its material, the same way
+    // the far field's is installed: a surface wearing the returned id is recorded with
+    // that pipeline instead of the chunk one. Calling it twice is a lookup.
+    void set_water_pipeline(const WaterPipeline* water_pipeline);
+    [[nodiscard]] render::MaterialId water_material() const { return water_material_; }
     // The values the far field's shader takes beyond the vertex data (clip disc, water
     // layer, fog band). The presenter writes them; the draw pushes them, because a
     // draw is the only place that knows which pipeline it is recording.
@@ -231,6 +238,8 @@ private:
     const LodPipeline* lod_pipeline_ = nullptr;
     render::MaterialId lod_material_ = render::kInvalidMaterial;
     LodDrawParams lod_params_{};
+    const WaterPipeline* water_pipeline_ = nullptr;
+    render::MaterialId water_material_ = render::kInvalidMaterial;
 
     FrameTarget frame_{};
     bool frame_open_ = false;

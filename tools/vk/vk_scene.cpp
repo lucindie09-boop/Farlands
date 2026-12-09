@@ -21,6 +21,8 @@
 #include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_sky.hpp"
+#include "tools/vk/vk_pond.hpp"
+#include "tools/vk/vk_water.hpp"
 #include "tools/vk/vk_stream.hpp"
 
 #include <GLFW/glfw3.h>
@@ -169,6 +171,18 @@ int run(GLFWwindow* window, int argc, char** argv) {
         return 4;
     }
 
+    // The water, which is the game's second world material: same sets, same vertex
+    // streams, its own blend state and its own shader (vk_water.hpp).
+    WaterPipeline water;
+    if (!water.create(context, textures.descriptor_set_layout(),
+                      environment.descriptor_set_layout(), shader_dir)) {
+        std::fprintf(stderr, "vulkan_v1: could not create the water pipeline\n");
+        pipeline.destroy();
+        textures.destroy();
+        context.destroy();
+        return 4;
+    }
+
     // The block outline and the crosshair. Refused as a whole rather than half drawn: an
     // aim mark without its reticle is not what was asked for.
     Overlay overlay;
@@ -200,6 +214,10 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // The device is scoped: it holds pipelines and buffers owned by the
         // objects above it, so it has to die before them, not at the end of run().
         VulkanRenderDevice device(context, pipeline, textures);
+        // Before the streaming world builds its meshes: the updater's material source
+        // reads the water's id from the device, and a mesh built before it existed would
+        // wear the chunk pipeline and draw a lake as if it were stone.
+        device.set_water_pipeline(&water);
         // Before the region is uploaded, so the frames after it are the tiny ones.
         if (options.draw_tiny) {
             device.set_draw_tiny(true);
@@ -301,6 +319,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // (that one and the pipeline's first use) keeps a 5.8 s upload out of the
         // average and out of the worst case.
         int32_t warmup_frames = 2;
+        bool pond_done = false;
         // Frames the swapchain actually presented. `--shot` reads the image one of them
         // wrote, so a run that closed before its first frame has nothing to capture.
         uint32_t presented_frames = 0;
@@ -344,6 +363,13 @@ int run(GLFWwindow* window, int argc, char** argv) {
             if (streamed) {
                 // The game's own update, for this frame, at this camera position.
                 streamed->tick(camera, dt);
+                // The pond, once the fill has settled: a lake poured into the world's own
+                // top layer through the editor (tools/vk/vk_pond.hpp). Its chunks remesh on
+                // the next tick, so the frames after this one are the ones that show it.
+                if (streamed->totals().settled) {
+                    detail::pour_once(streamed->block_editor(), streamed->chunk_map(), camera,
+                                      options.pond, options.cam_fields > 0, pond_done);
+                }
                 const detail::StreamTotals totals = streamed->totals();
                 bounds.columns = stream_rd * 2 + 1;
                 bounds.chunks = totals.resident_chunks;
@@ -425,6 +451,9 @@ int run(GLFWwindow* window, int argc, char** argv) {
                         options.shot_alt);
         if (streamed) {
             streamed->print_summary();
+            if (options.find_water) {
+                streamed->print_water();
+            }
         }
         if (body) body->print_summary();
         if (options.fly) {
@@ -435,6 +464,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
     }
 
     sky.destroy();
+    water.destroy();
     overlay.destroy();
     environment.destroy();
     pipeline.destroy();

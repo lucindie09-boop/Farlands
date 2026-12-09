@@ -43,6 +43,7 @@ Environment::Environment(float render_distance_blocks, float block_noise)
 
 void Environment::update(double delta, const farlands::Vec3& eye) {
     cycle_.update(delta);
+    elapsed_ += static_cast<float>(delta);
 
     const float blend = cycle_.get_blend();
     const float elevation = cycle_.get_sun_elevation();
@@ -88,6 +89,7 @@ void Environment::update(double delta, const farlands::Vec3& eye) {
 
     frame_.effects[0] = block_noise_;
     frame_.effects[1] = block_noise_ > 0.0f ? 1.0f : 0.0f;
+    frame_.effects[2] = elapsed_;  // seconds, the water's flow clock
 }
 
 } // namespace detail

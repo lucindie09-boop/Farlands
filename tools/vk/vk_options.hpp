@@ -73,6 +73,13 @@ struct Options {
     // V1's own default: the game ships the effect off, and a port nobody can see is
     // not a port.
     float noise = 25.0f;
+    // Print the highest water surface in the ring when the run ends, so a shot of the
+    // water has somewhere to point at.
+    bool find_water = false;
+    // Fills a square pond of this radius (0 = no pond) into the world once the fill
+    // settles, and puts the eye above it. The generated world has no surface water to
+    // aim at, so a water shot needs one poured (tools/vk/vk_pond.hpp).
+    int32_t pond = 0;
 };
 
 // Every flag, in one pass. An argument that does not start with `-` is the shader

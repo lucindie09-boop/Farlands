@@ -100,6 +100,10 @@ public:
     void print_timings(const char* label);
     // The one line a run leaves about the fill, in the existing style.
     void print_summary();
+    // The highest water surface in the loaded ring, printed so a shot can be aimed at
+    // it (`--find-water`). A scripted run cannot be steered to a lake by hand, and a
+    // port of the water is worth nothing if the picture never has any in it.
+    void print_water();
 
 private:
     struct Impl;

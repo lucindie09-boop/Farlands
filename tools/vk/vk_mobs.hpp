@@ -22,12 +22,14 @@
 #include "core/base_types.hpp"
 #include "core/chunk_map.hpp"
 #include "core/mob_attributes.hpp"
+#include "core/mob_loop.hpp"
 #include "core/mob_rig.hpp"
 #include "core/obj_model.hpp"
 #include "engine/player_controller.hpp"
 
 #include <cstdint>
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -41,6 +43,10 @@ class Overlay;
 
 namespace detail {
 
+class ItemDrops;
+class PlayerBody;
+struct Camera;
+
 class Mobs {
 public:
     // Reads `data/mobs.json` and `data/behaviors.json` through the game's own two-file loader and
@@ -51,11 +57,20 @@ public:
     bool load();
 
     // One frame. The first call puts `name`'s body on the ground beside `eye`, once the world has
-    // settled; after that every body walks `wish` (a flat direction) with its own pace.
+    // settled; after that every body is decided once per 20 Hz tick (`core/mob_loop`): it notices
+    // the player, chases, swings at `player` through the game's own damage chain, and dies into
+    // `drops` when its health is gone. `wish` is the idle stroll the body walks while it has no
+    // target.
     void drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
                const farlands::Vec3& eye, const farlands::Vec3& wish, double delta,
-               bool world_settled, const std::string& name);
+               bool world_settled, const std::string& name, PlayerBody* player, ItemDrops& drops);
 
+    // The body the eye ray hits first, inside `reach` blocks: the interaction path asks before
+    // it breaks a block, so a swing lands on the mob in front of the crosshair.
+    [[nodiscard]] bool aimed(const Camera& camera, double reach) const;
+    // One player swing on the body `aimed` found, in half-hearts (the item's own number).
+    // Returns what it took, and says so in one line.
+    float player_swing(const Camera& camera, double reach, float half_hearts);
     // Every body's parts as triangles in world space, back to front so a near part is drawn over
     // a far one (the overlay's pipeline tests depth but does not write it). Call before
     // `Overlay::draw_frame`.
@@ -74,6 +89,15 @@ private:
         std::string name;
         VoxelEngine::PlayerSim sim;
         const VoxelEngine::MobAttributes* attributes = nullptr;
+        // The loop's own memory: the health, the blow's clock (core/mob_loop), the anger
+        // window that ends a chase, and the wish its last decision asked for.
+        VoxelEngine::mob_loop::Fight fight{};
+        int32_t anger_ticks = 0;
+        double tick_accum = 0.0;
+        bool has_target = false;
+        farlands::Vec3 wish{};
+        const char* state = "idle";
+        bool dead = false;
         farlands::Vec3 spawn{};
         // How far it is from where it was put, on the ground plane.
         double walked = 0.0;
@@ -83,13 +107,26 @@ private:
         bool reported = false;
     };
 
+    // One 20 Hz decision for one body: what `drive` runs per tick, named so the loop reads
+    // as a loop and not as a wall inside the frame.
+    void step_body(Body& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye,
+                   const farlands::Vec3& wish, PlayerBody* player, ItemDrops& drops);
+
     std::vector<std::unique_ptr<Body>> bodies_;
+    // The dice the anger window and the loot roll on: one seed, so a demo's two runs are the
+    // same run. The game's own rolls are its node's; this is the same generator, seeded.
+    std::mt19937 rng_{0x5EED1234u};
     VoxelEngine::obj::Model model_;
     bool loaded_ = false;
     bool model_loaded_ = false;
     // A name the file does not hold is said once: the frame loop would otherwise repeat it.
     bool missing_reported_ = false;
 };
+
+// `--mob-demo`: one goblin's whole loop (notice, chase, blow, death, loot) on a scripted
+// player, printed tick by tick with a hash of the trace, and the same seed every run so two
+// runs of it are the same run. Headless: the loop is `core/mob_loop`, which asks no world.
+void run_mob_demo();
 
 } // namespace detail
 } // namespace vk1

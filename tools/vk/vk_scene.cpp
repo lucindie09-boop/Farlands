@@ -378,7 +378,8 @@ int run(Window* window, int argc, char** argv) {
             // and `place_block` for the write, so V1 has no second rule for either.
             if (streamed && options.edit && !run_launcher.title_up) {
                 aim = detail::edit_frame(passes.hud().input(), streamed->block_editor(), camera,
-                                         held_block, body.get(), options.player_demo, now, edit_input);
+                                         held_block, body.get(), options.player_demo, now, edit_input,
+                                         &mobs);
             }
             if (streamed) {
                 // The game's own update, for this frame, at this camera position.
@@ -388,10 +389,11 @@ int run(Window* window, int argc, char** argv) {
                 drops.step(streamed->collision_resolver(), dt);
                 // A pile underfoot goes into the pack, from the same reach the game uses.
                 drops.take_near(farlands::Vec3{camera.x, camera.y, camera.z}, inventory);
-                // A mob on the game's own body and numbers, walking the given direction.
+                // A mob on the game's own body and numbers, decided once a 20 Hz tick: it
+                // notices the player, chases, hits the player's own health, dies into loot.
                 mobs.drive(streamed->chunk_map(), streamed->collision_resolver(),
                            farlands::Vec3{camera.x, camera.y, camera.z}, options.mob_walk, dt,
-                           streamed->totals().settled, options.mob);
+                           streamed->totals().settled, options.mob, body.get(), drops);
                 // The pond, once the fill has settled: a lake poured into the world's own
                 // top layer through the editor (tools/vk/vk_pond.hpp). Its chunks remesh on
                 // the next tick, so the frames after this one are the ones that show it.

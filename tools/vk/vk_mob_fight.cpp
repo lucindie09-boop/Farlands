@@ -1,0 +1,226 @@
+// V1's mob fight: the 20 Hz decision, the sight line, the swing and the death. See vk_mobs.hpp.
+//
+// Split out of vk_mobs.cpp when that file reached the line cap, along the responsibility the
+// split should follow: vk_mobs.cpp owns the body in the world (its data, its spawn, its walk and
+// its parts), and this file owns the fight the body is in -- what it notices, what it swings at,
+// what a player's swing takes off it, and the loot its death rolls.
+
+#include "tools/vk/vk_mobs.hpp"
+
+#include "core/block_types.hpp"
+#include "core/item_registry.hpp"
+#include "core/loot_table.hpp"
+#include "core/mob_behavior.hpp"
+#include "engine/player_damage.hpp"
+#include "tools/vk/vk_items.hpp"
+#include "tools/vk/vk_player.hpp"
+#include "tools/vk/vk_scene.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace vk1 {
+namespace detail {
+namespace {
+
+farlands::Vec3 sub(const farlands::Vec3& a, const farlands::Vec3& b) {
+    return farlands::Vec3{a.x - b.x, a.y - b.y, a.z - b.z};
+}
+
+// A body's eye: its own height, a little below the top of its head, which is the point the
+// goblin node asks its sight question from.
+farlands::Vec3 body_eye(const farlands::Vec3& feet, float height) {
+    return farlands::Vec3{feet.x, feet.y + height * 0.9f, feet.z};
+}
+
+// Is the straight line between two points clear of blocks? The game's own sight question is a
+// ray through its world once a tick; this samples the same line at a quarter block, which is
+// below the size of the cell and near enough for a body that is one block wide.
+bool clear_line(const VoxelEngine::ChunkMap& map, const farlands::Vec3& from,
+                const farlands::Vec3& to) {
+    const farlands::Vec3 span = sub(to, from);
+    const float length = std::sqrt(span.x * span.x + span.y * span.y + span.z * span.z);
+    const int32_t steps = static_cast<int32_t>(length / 0.25f) + 1;
+    for (int32_t i = 1; i < steps; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(steps);
+        const int32_t x = static_cast<int32_t>(std::floor(from.x + span.x * t));
+        const int32_t y = static_cast<int32_t>(std::floor(from.y + span.y * t));
+        const int32_t z = static_cast<int32_t>(std::floor(from.z + span.z * t));
+        if (y < 0 || y >= VoxelEngine::WORLD_HEIGHT_Y) continue;
+        if (static_cast<VoxelEngine::BlockID>(map.get_block_world(x, y, z)) !=
+            VoxelEngine::BlockIDs::AIR) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Where along `direction` a body's box starts, or -1 when the ray misses it. The slab test is
+// the one the player's own aim uses, on a box the body's height and one block wide.
+float ray_body(const farlands::Vec3& origin, const farlands::Vec3& direction,
+               const farlands::Vec3& feet, float height) {
+    const float lo[3] = {feet.x - 0.3f, feet.y, feet.z - 0.3f};
+    const float hi[3] = {feet.x + 0.3f, feet.y + height, feet.z + 0.3f};
+    const float o[3] = {origin.x, origin.y, origin.z};
+    const float d[3] = {direction.x, direction.y, direction.z};
+    float near = 0.0f;
+    float far = 1e9f;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (std::fabs(d[axis]) < 1e-6f) {
+            if (o[axis] < lo[axis] || o[axis] > hi[axis]) return -1.0f;
+            continue;
+        }
+        const float t1 = (lo[axis] - o[axis]) / d[axis];
+        const float t2 = (hi[axis] - o[axis]) / d[axis];
+        near = std::max(near, std::min(t1, t2));
+        far = std::min(far, std::max(t1, t2));
+    }
+    return far >= near ? near : -1.0f;
+}
+
+// The id a loot drop's name stands for: blocks first, then items, which is the order the
+// game's own name resolution uses (`core/crafting.cpp`).
+int32_t id_of(const std::string& name) {
+    const VoxelEngine::BlockID block =
+        VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name(name.c_str());
+    if (block != VoxelEngine::BlockIDs::AIR) return block;
+    return VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(name.c_str());
+}
+
+} // namespace
+
+void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye,
+                     const farlands::Vec3& wish, PlayerBody* player, ItemDrops& drops) {
+    if (body.dead) return;
+    const VoxelEngine::MobAttributes& attributes = *body.attributes;
+    const VoxelEngine::BehaviorProfile* profile =
+        VoxelEngine::BehaviorRegistry::get_instance().for_mob(body.name);
+    if (profile == nullptr) return;
+
+    const farlands::Vec3 feet = body.sim.get_position();
+    const farlands::Vec3 head = body_eye(feet, attributes.height);
+    const bool sees = clear_line(map, head, eye);
+    const farlands::Vec3 span = sub(eye, head);
+    const float gap = std::sqrt(span.x * span.x + span.y * span.y + span.z * span.z);
+
+    // The world's questions, asked here; the body's own health and clock, read from `fight`
+    // inside the loop so this frame cannot hand the policy the wrong health.
+    VoxelEngine::BehaviorState state;
+    state.has_target = body.has_target;
+    state.sees = sees;
+    state.gap = gap;
+    state.away = std::hypot(eye.x - feet.x, eye.z - feet.z);
+    state.dy = std::fabs(eye.y - feet.y);
+    state.anger_ticks = body.anger_ticks;
+    state.was_in_reach = body.fight.was_in_reach;
+    state.wet = false;
+    state.has_route = false;
+
+    // Notice: the player it can see inside its own aggro range, with the anger window its
+    // entry rolls. The policy still decides whether that rage is allowed to become a chase.
+    if (!body.has_target && sees && gap <= profile->aggro_range) {
+        body.has_target = true;
+        state.has_target = true;
+        std::uniform_int_distribution<int32_t> anger(attributes.anger_min_ticks,
+                                                     attributes.anger_max_ticks);
+        body.anger_ticks = anger(rng_);
+        std::printf("[v1] mob: %s noticed the player at %.2f blocks, anger %d ticks\n",
+                    body.name.c_str(), static_cast<double>(gap), body.anger_ticks);
+        std::fflush(stdout);
+    }
+
+    const VoxelEngine::mob_loop::Step step =
+        VoxelEngine::mob_loop::step(*profile, attributes, state, body.fight);
+    if (step.hit && player != nullptr) {
+        player->hurt(step.hit_damage, VoxelEngine::DamageKind::Generic);
+        std::printf("[v1] mob: %s hits the player for %.1f, the player has %.1f\n",
+                    body.name.c_str(), static_cast<double>(step.hit_damage),
+                    static_cast<double>(player->health()));
+        std::fflush(stdout);
+    }
+    if (step.give_up || body.fight.dead) body.has_target = false;
+    if (body.anger_ticks > 0) --body.anger_ticks;
+
+    // The wish its decision asks for: toward the player, away from it, or the idle stroll
+    // V1 has always walked. Flat, because the sim owns falling and climbing.
+    body.wish = wish;
+    body.state = "wandering";
+    const float flat = std::hypot(eye.x - feet.x, eye.z - feet.z);
+    if ((step.flee || step.chase) && flat > 1e-4f) {
+        const float sign = step.flee ? -1.0f : 1.0f;
+        body.wish = farlands::Vec3{(eye.x - feet.x) / flat * sign, 0.0f,
+                                   (eye.z - feet.z) / flat * sign};
+    }
+    if (step.flee) body.state = "fleeing";
+    if (step.chase) body.state = "chasing";
+    if (step.press) body.state = "pressing";
+
+    if (!body.fight.dead) return;
+
+    // The death and the loot, through the game's own table: `LootRegistry::roll` on the mob's
+    // name, and each drop becomes one of V1's piles at the body's feet.
+    const std::vector<VoxelEngine::LootDrop> loot = VoxelEngine::LootRegistry::get_instance().roll(
+        VoxelEngine::mob_loop::loot_table_for(body.name.c_str()), rng_);
+    std::printf("[v1] mob: %s died at %.2f,%.2f,%.2f -- %d loot drop%s\n", body.name.c_str(),
+                static_cast<double>(feet.x), static_cast<double>(feet.y),
+                static_cast<double>(feet.z), static_cast<int>(loot.size()),
+                loot.size() == 1 ? "" : "s");
+    const farlands::Vec3 at{feet.x, feet.y + 0.5f, feet.z};
+    const farlands::Vec3 rise{0.0f, 1.5f, 0.0f};
+    for (const VoxelEngine::LootDrop& drop : loot) {
+        const int32_t id = id_of(drop.item);
+        std::printf("[v1] mob: %s leaves %s x%d (id %d)\n", body.name.c_str(), drop.item.c_str(),
+                    drop.count, id);
+        if (id != VoxelEngine::BlockIDs::AIR) drops.spawn(id, drop.count, at, rise);
+    }
+    std::fflush(stdout);
+    body.dead = true;
+}
+
+bool Mobs::aimed(const Camera& camera, double reach) const {
+    float forward[3] = {0.0f, 0.0f, -1.0f};
+    camera_forward(camera, forward);
+    const farlands::Vec3 origin{camera.x, camera.y, camera.z};
+    const farlands::Vec3 direction{forward[0], forward[1], forward[2]};
+    for (const std::unique_ptr<Body>& body : bodies_) {
+        if (body->dead) continue;
+        const float at = ray_body(origin, direction, body->sim.get_position(),
+                                  body->attributes->height);
+        if (at >= 0.0f && at <= static_cast<float>(reach)) return true;
+    }
+    return false;
+}
+
+float Mobs::player_swing(const Camera& camera, double reach, float half_hearts) {
+    float forward[3] = {0.0f, 0.0f, -1.0f};
+    camera_forward(camera, forward);
+    const farlands::Vec3 origin{camera.x, camera.y, camera.z};
+    const farlands::Vec3 direction{forward[0], forward[1], forward[2]};
+    Body* nearest = nullptr;
+    float nearest_at = 0.0f;
+    for (const std::unique_ptr<Body>& body : bodies_) {
+        if (body->dead) continue;
+        const float at = ray_body(origin, direction, body->sim.get_position(),
+                                  body->attributes->height);
+        if (at >= 0.0f && at <= static_cast<float>(reach) &&
+            (nearest == nullptr || at < nearest_at)) {
+            nearest = body.get();
+            nearest_at = at;
+        }
+    }
+    if (nearest == nullptr) return 0.0f;
+    const VoxelEngine::mob_loop::HitResult hit =
+        VoxelEngine::mob_loop::take_player_hit(nearest->fight, half_hearts);
+    std::printf("[v1] mob: swing at %s from %.2f blocks for %.1f: %.1f -> %.1f%s\n",
+                nearest->name.c_str(), static_cast<double>(nearest_at),
+                static_cast<double>(half_hearts), static_cast<double>(hit.before),
+                static_cast<double>(hit.after), hit.died ? ", it dies" : "");
+    std::fflush(stdout);
+    return hit.before - hit.after;
+}
+
+} // namespace detail
+} // namespace vk1

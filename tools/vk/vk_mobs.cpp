@@ -35,6 +35,9 @@ constexpr float kLight[3] = {0.35f, 0.86f, 0.37f};
 // The skin the parts are tinted with, before the light. `Goblin.png` is a greenish brown.
 constexpr float kSkin[3] = {0.62f, 0.58f, 0.42f};
 
+// Radians to degrees, for the rig's own line: a reader checks 80 and 57, not 1.396 and 0.995.
+double degrees_of(double radians) { return radians * 180.0 / 3.14159265358979323846; }
+
 farlands::Vec3 cross(const farlands::Vec3& a, const farlands::Vec3& b) {
     return farlands::Vec3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
@@ -176,6 +179,12 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
                 VoxelEngine::mob_pace::speed_multiplier(body->attributes->speed, "chasing")));
         const farlands::Vec3 at = body->sim.get_position();
         body->walked = static_cast<double>(std::hypot(at.x - body->spawn.x, at.z - body->spawn.z));
+        // The sim's velocity is blocks a tick; the walk amount wants blocks a second.
+        const farlands::Vec3 velocity = body->sim.get_velocity();
+        body->speed = std::hypot(static_cast<double>(velocity.x), static_cast<double>(velocity.z)) *
+                      VoxelEngine::mob_rig::kTickRate;
+        VoxelEngine::mob_rig::advance(body->swing,
+                                      VoxelEngine::mob_rig::amount_for_speed(body->speed), delta);
     }
     for (const std::unique_ptr<Body>& body : bodies_) {
         if (!body->reported && body->sim.is_on_floor()) {
@@ -202,8 +211,25 @@ void Mobs::draw_parts(Overlay& overlay, const farlands::Vec3& eye) const {
     triangles.reserve(model_.triangle_count() * bodies_.size());
     for (const std::unique_ptr<Body>& body : bodies_) {
         const farlands::Vec3 feet = body->sim.get_position();
+        // The limbs, in the file's own order: the two `leg` parts and the two `arm` parts swing
+        // opposed, the legs with the arms. Everything else is drawn where the file put it.
+        int32_t legs_seen = 0;
+        int32_t arms_seen = 0;
+        const double leg = VoxelEngine::mob_rig::leg_angle(body->swing);
+        const double arm = VoxelEngine::mob_rig::arm_angle(body->swing);
         for (size_t part_index = 0; part_index < model_.parts.size(); ++part_index) {
             const VoxelEngine::obj::Part& part = model_.parts[part_index];
+            double angle = 0.0;
+            if (part.name == "leg") {
+                angle = legs_seen++ == 0 ? leg : -leg;
+            } else if (part.name == "arm") {
+                angle = arms_seen++ == 0 ? -arm : arm;
+            }
+            // A limb turns about its own top: the hip of a leg, the shoulder of an arm -- where
+            // Blockbench puts a limb's joint, and the reason the player's model has its pivots
+            // re-baked.
+            const double joint_y = static_cast<double>(part.max.y);
+            const double joint_z = 0.5 * (static_cast<double>(part.min.z) + static_cast<double>(part.max.z));
             // `.mtl` is not read, so a part's share of the skin comes from its place in the file:
             // two legs read as two legs instead of one flat colour.
             const float tint = 0.86f + 0.14f * static_cast<float>(part_index % 3);
@@ -212,9 +238,16 @@ void Mobs::draw_parts(Overlay& overlay, const farlands::Vec3& eye) const {
                 const auto place = [&feet](const farlands::Vec3& local) {
                     return farlands::Vec3{feet.x + local.x, feet.y + local.y, feet.z + local.z};
                 };
-                triangle.a = place(part.triangles[i]);
-                triangle.b = place(part.triangles[i + 1]);
-                triangle.c = place(part.triangles[i + 2]);
+                const auto limb = [angle, joint_y, joint_z](const farlands::Vec3& local) {
+                    if (angle == 0.0) return local;
+                    const VoxelEngine::mob_rig::TurnedYZ turned = VoxelEngine::mob_rig::turn_about_x(
+                        local.y, local.z, static_cast<float>(joint_y),
+                        static_cast<float>(joint_z), angle);
+                    return farlands::Vec3{local.x, turned.y, turned.z};
+                };
+                triangle.a = place(limb(part.triangles[i]));
+                triangle.b = place(limb(part.triangles[i + 1]));
+                triangle.c = place(limb(part.triangles[i + 2]));
                 const farlands::Vec3 normal =
                     cross(sub(triangle.b, triangle.a), sub(triangle.c, triangle.a));
                 const float length =
@@ -260,6 +293,47 @@ void Mobs::print_summary() const {
                     static_cast<double>(at.x), static_cast<double>(at.y),
                     static_cast<double>(at.z),
                     body->sim.is_on_floor() ? "on the floor" : "not on the floor");
+
+        // What the walk did to the parts: the first leg's lowest corner at two moments a quarter
+        // cycle apart, so the line is a distance between two poses rather than a claim.
+        const VoxelEngine::obj::Part* leg_part = nullptr;
+        for (const VoxelEngine::obj::Part& part : model_.parts) {
+            if (part.name == "leg") {
+                leg_part = &part;
+                break;
+            }
+        }
+        const double leg_degrees = degrees_of(VoxelEngine::mob_rig::leg_angle(body->swing));
+        if (leg_part == nullptr || leg_part->triangles.empty()) {
+            std::printf("[v1] rig: %s has no 'leg' part to swing\n", body->name.c_str());
+            continue;
+        }
+        // The corner that hangs lowest: the toe the swing moves most.
+        farlands::Vec3 toe = leg_part->triangles[0];
+        for (const farlands::Vec3& point : leg_part->triangles) {
+            if (point.y < toe.y) toe = point;
+        }
+        const double joint_y = static_cast<double>(leg_part->max.y);
+        const double joint_z =
+            0.5 * (static_cast<double>(leg_part->min.z) + static_cast<double>(leg_part->max.z));
+        VoxelEngine::mob_rig::Swing later = body->swing;
+        later.run_time += VoxelEngine::mob_rig::kCycleSeconds / 4.0;
+        const auto turned = [joint_y, joint_z](const VoxelEngine::mob_rig::Swing& swing,
+                                               const farlands::Vec3& point) {
+            return VoxelEngine::mob_rig::turn_about_x(
+                point.y, point.z, static_cast<float>(joint_y), static_cast<float>(joint_z),
+                VoxelEngine::mob_rig::leg_angle(swing));
+        };
+        const VoxelEngine::mob_rig::TurnedYZ now = turned(body->swing, toe);
+        const VoxelEngine::mob_rig::TurnedYZ after = turned(later, toe);
+        std::printf("[v1] rig: walk %.2f of whole (%.2f blocks/s), leg %+.1f deg; the first leg's "
+                    "lowest corner moved %.3f blocks between %.3f s (y %.3f, z %.3f) and "
+                    "%.3f s (y %.3f, z %.3f)\n",
+                    body->swing.amount, body->speed, leg_degrees,
+                    static_cast<double>(std::hypot(static_cast<double>(after.y - now.y),
+                                                   static_cast<double>(after.z - now.z))),
+                    body->swing.run_time, static_cast<double>(now.y), static_cast<double>(now.z),
+                    later.run_time, static_cast<double>(after.y), static_cast<double>(after.z));
     }
     std::fflush(stdout);
 }

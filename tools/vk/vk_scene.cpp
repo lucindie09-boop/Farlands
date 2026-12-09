@@ -328,6 +328,9 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // average and out of the worst case.
         int32_t warmup_frames = 2;
         passes.hud().set_inventory_open(options.inventory);
+        if (options.chat) {
+            passes.hud().chat_demo();
+        }
         bool pond_done = false;
         // Frames the swapchain actually presented. `--shot` reads the image one of them
         // wrote, so a run that closed before its first frame has nothing to capture.

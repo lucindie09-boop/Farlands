@@ -83,6 +83,8 @@ struct Options {
     // Opens the inventory screen at startup, so a run can take a shot of it: the
     // screen is otherwise behind the E key, which a shot cannot press.
     bool inventory = false;
+    // Opens the chat with a few lines in it, for the same reason: no shot can press T.
+    bool chat = false;
 };
 
 // Every flag, in one pass. An argument that does not start with `-` is the shader

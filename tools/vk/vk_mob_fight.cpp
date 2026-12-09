@@ -107,8 +107,6 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     const farlands::Vec3 span = sub(eye, head);
     const float gap = std::sqrt(span.x * span.x + span.y * span.y + span.z * span.z);
 
-    // The world's questions, asked here; the body's own health and clock, read from `fight`
-    // inside the loop so this frame cannot hand the policy the wrong health.
     // The route, when the fight is not already in reach: the game's own field, replanned once a
     // second (a target that walks behind a hill is why a chase is replanned at all). A failed
     // field leaves no route and the body presses straight at the player, as V1 always did.
@@ -131,6 +129,8 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
         break;
     }
 
+    // The world's questions, asked here; the body's own health and clock are read from `fight`
+    // inside the loop, so this frame cannot hand the policy the wrong health.
     VoxelEngine::BehaviorState state;
     state.has_target = body.has_target;
     state.sees = sees;

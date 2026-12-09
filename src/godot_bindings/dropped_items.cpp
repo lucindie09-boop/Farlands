@@ -146,7 +146,9 @@ void DroppedItems::_process(double delta) {
         Dictionary item = items_[i];
         const double age = static_cast<double>(item["age"]) + delta;
         item["age"] = age;
-        if (age >= kLifetime) {
+        // The end of a pile's life is the core's rule (`item_body::expired`), the one V1
+        // removes on, so a drop lasts the same five minutes in either renderer.
+        if (VoxelEngine::item_body::expired(age)) {
             remove_at(i);
         }
     }

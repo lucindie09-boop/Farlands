@@ -7,6 +7,7 @@
 // change to it that reached only one of them would draw a body at one size and solve
 // it at another.
 #include "core/item_body_shape.hpp"
+#include "core/item_drop_life.hpp"
 
 #include <cstdint>
 
@@ -29,18 +30,16 @@ inline constexpr double kBaseScale = VoxelEngine::item_body::kBaseScale;
 inline constexpr double kMergeScaleStep = VoxelEngine::item_body::kMergeScaleStep;
 inline constexpr double kMergeScaleMax = VoxelEngine::item_body::kMergeScaleMax;
 
-// The inventory's own stack cap: what one pile can hold, and so the most two items
-// can merge into.
-inline constexpr int32_t kMaxStack = 64;
-// How close two items of one kind must be to merge: sideways air, and vertical air
-// measured on its own.
-inline constexpr double kMergeGap = 0.5;
-inline constexpr double kMergeDropGap = 0.25;
-// Under this speed a body counts as lying still, whatever its rest timer says.
-inline constexpr double kMergeStillSpeed = 0.1;
-
-// The pop a merge plays on the drawn size: a half sine, so it starts and ends flat.
-inline constexpr double kPopTime = 0.2;
+// The pile's life -- the stack cap, the merge distances, the pop, the collect flight, the
+// lifetime and the fade -- is `core/item_drop_life.hpp`'s now, because V1 runs the same rules.
+// These names are the node's own spelling of those numbers, and a change there reaches both
+// renderers without a second copy to forget. The pop's growth, which is drawing and not a rule,
+// stays here.
+inline constexpr int32_t kMaxStack = VoxelEngine::item_body::kMaxStack;
+inline constexpr double kMergeGap = VoxelEngine::item_body::kMergeGap;
+inline constexpr double kMergeDropGap = VoxelEngine::item_body::kMergeDropGap;
+inline constexpr double kMergeStillSpeed = VoxelEngine::item_body::kMergeStillSpeed;
+inline constexpr double kPopTime = VoxelEngine::item_body::kPopTime;
 inline constexpr double kPopGrowth = 0.22;
 inline constexpr double kPopGrowthAtMax = 0.5;
 
@@ -61,14 +60,14 @@ inline constexpr double kPickupRadius = VoxelEngine::item_body::kPickupRadius;
 inline constexpr double kPickupDelay = VoxelEngine::item_body::kPickupDelay;
 // The collect flight: seconds, the height it lifts above the straight line, how small
 // it shrinks, and how high up the body it is pulled to (the chest).
-inline constexpr double kCollectTime = 0.16;
-inline constexpr double kCollectLift = 0.45;
-inline constexpr double kCollectShrink = 0.15;
-inline constexpr double kCollectHeight = 1.1;
+inline constexpr double kCollectTime = VoxelEngine::item_body::kCollectTime;
+inline constexpr double kCollectLift = VoxelEngine::item_body::kCollectLift;
+inline constexpr double kCollectShrink = VoxelEngine::item_body::kCollectShrink;
+inline constexpr double kCollectHeight = VoxelEngine::item_body::kCollectHeight;
 
 // How long an item lies there, and the last stretch of that spent fading out.
-inline constexpr double kLifetime = 300.0;
-inline constexpr double kFadeTime = 8.0;
+inline constexpr double kLifetime = VoxelEngine::item_body::kLifetime;
+inline constexpr double kFadeTime = VoxelEngine::item_body::kFadeTime;
 // How long an item's light takes to play out, in seconds: the cell light is a step
 // function of position, so a body rolling across a boundary would otherwise change
 // brightness in one frame. 0 disables it.

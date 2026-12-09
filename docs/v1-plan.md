@@ -152,10 +152,23 @@ today, so a reader can see which step is being worked on.
    `pickup: 4 of block 1` and ends with no drops in the world; the delay and the two distances
    are pinned in the tests.
 
-   What V1's drop is not yet, and each is the game's rule to port rather than to rewrite: the
-   merge pass, the throw's spawn offsets, the collect flight (the short hop to the chest after
-   the inventory takes a pile), and the fade. The drawing is a billboard, not the game's rotating
-   cube, because V1 has no per-item mesh pipeline. Mobs come after, and they are the larger half: behaviour is in the adapter, and their models
+   The rest of the drop's life is in, as one more engine-free module: `src/core/item_drop_life.*`
+   holds the merge (two heaps of one kind meeting at half a block of air, the fuller pile staying
+   and a tie going to the older, the momenta weighted by count when both move, the younger clock
+   kept), the collect flight (0.16 s from where the pile lay to the chest, over a lifted arc,
+   shrinking to 15 percent) and the fade (five minutes of life, the last eight fading to nothing).
+   V1 runs all three and prints one line each: `[v1] merge: 4 + 2 of block 1 became one pile of 6`,
+   `[v1] collect: a pile reached the chest in 0.16 s`, and `[v1] fade: block 1 at 296.0 s of 300,
+   drawn at 50%` / `[v1] expire: block 1 reached 300 s and left the world`. Flags to reach them
+   headlessly: `--drop id[,count]`, `--drop2 id[,count]` (a second pile a hand's width away, so a
+   pair meets on the ground) and `--age s` (what age the piles start at, because five minutes is
+   not a run). The three rules' numbers are pinned in `tests/test_item_drop_life.cpp`.
+
+   What V1's drop is not yet: the throw's spawn offsets (a pile is put down, not thrown), and the
+   drawn thing is a billboard, not the game's rotating cube, because V1 has no per-item mesh
+   pipeline. The game's drop node still calls its own inline copy of `can_merge`, `is_more` and the
+   fade; switching that node to this module is the next commit, and until it lands the rule is
+   written twice. Mobs come after, and they are the larger half: behaviour is in the adapter, and their models
    are glTF, which V1 has no loader for.
 6. **Combat and survival screens.** Damage and death (`src/engine/player_damage` holds the
    `PlayerSim` damage code), the health and air bars, the death screen, and the crafting table's

@@ -99,6 +99,12 @@ struct Options {
     // the first entity a run can look at, and the thing a headless run checks.
     int32_t drop_block = 0;
     int32_t drop_count = 1;
+    // A second pile a little to the side, so a run can show the merge (`--drop2 id[,count]`).
+    int32_t drop2_block = 0;
+    int32_t drop2_count = 1;
+    // What age the piles start at, in seconds (`--age s`): the fade and the end of a life are
+    // minutes away otherwise, and a shot cannot wait five of them.
+    double drop_age = 0.0;
     // Settings set before the first frame (`--set key=value`), applied through the same path
     // the menu's keys take. A menu a person has to press is a menu no script can check.
     struct SettingEdit {

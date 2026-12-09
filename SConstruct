@@ -96,6 +96,9 @@ shared_sources = [
     # The dropped item's body rule: the game's drop node and V1 both solve against it,
     # so it is in the shared list and covered by tests/test_item_body_shape.cpp.
     "src/core/item_body_shape.cpp",
+    # And what happens to a pile after it lands -- merge, collect flight, fade -- for the
+    # same reason: both renderers ask it.
+    "src/core/item_drop_life.cpp",
     "src/core/block_types_shapes.cpp",
     "src/core/block_types_load.cpp",
     "src/core/block_types_families.cpp",

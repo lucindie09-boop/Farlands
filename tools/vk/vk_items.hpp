@@ -17,6 +17,7 @@
 // -----------------------------------------------------------------------------
 
 #include "core/item_body_shape.hpp"
+#include "core/item_drop_life.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -55,6 +56,10 @@ struct ItemDrop {
     double age = 0.0;
     // Where it is drawn: the body's own size, so the billboard matches what is solved.
     float draw_size = 0.5f;
+    // The body's half extents, which is what "touching" is measured on when two piles merge.
+    farlands::Vec3 half{0.25f, 0.25f, 0.25f};
+    // One line a pile, the first frame it is fading, and once it is taken.
+    bool fade_reported = false;
 };
 
 // The drops of one run, and the shape table the solver reads them through.
@@ -81,6 +86,14 @@ public:
     // many piles were taken.
     int32_t take_near(const farlands::Vec3& feet, VoxelEngine::Inventory& inventory);
 
+    // The frame's merges, after the bodies have moved so a pair meets where it has come to
+    // rest: the game's own rule (`item_body::can_merge`), and the fuller pile stays.
+    int32_t merge_pass();
+
+    // Starts every pile at `age` seconds, for a run that wants to see the fade or the end of a
+    // pile's life without waiting five minutes.
+    void set_age(double age);
+
     // One icon a drop, projected into the frame. Returns how many were drawn.
     int32_t draw(UiRenderer& ui, VkExtent2D extent, const float view_projection[16]) const;
 
@@ -97,6 +110,9 @@ private:
     int32_t shape_row(int32_t block_id, int32_t count);
     // One slice of every body: gather, solve, read back.
     void substep(float delta);
+    // The bodies of a merged pile move: its size, inertia, reach and shape row are rebuilt
+    // from the new count, exactly as if that many had been dropped at once.
+    void rebuild(int32_t index);
 
     std::vector<ItemDrop> drops_;
     // The shape table, flattened: a row owns a run of boxes and a run of points.
@@ -123,6 +139,12 @@ private:
     std::vector<uint8_t> touched_;
     std::vector<uint8_t> woken_;
     std::vector<uint8_t> grounded_;
+    // The piles the inventory has taken, flying to the chest. They are out of `drops_`, so
+    // the solver, the merges and the pickup cannot touch them again.
+    std::vector<VoxelEngine::item_body::Flight> flights_;
+    // What each flight is carrying, in the same order: it is out of `drops_`, so its atlas
+    // layer has to travel with it or the icon has nothing to draw.
+    std::vector<int32_t> flight_blocks_;
     std::unique_ptr<VoxelEngine::ItemBodySolver> solver_;
     VoxelEngine::CollisionResolver* resolver_ = nullptr;
 };

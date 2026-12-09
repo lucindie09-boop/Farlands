@@ -253,6 +253,16 @@ int run(GLFWwindow* window, int argc, char** argv) {
             drops.spawn(options.drop_block, options.drop_count,
                         farlands::Vec3{camera.x, camera.y + 1.0f, camera.z},
                         farlands::Vec3{0.0f, 0.0f, 0.0f});
+            // A second pile a hand's width away, so the merge is a pair that meets on the
+            // ground rather than two that never touch.
+            if (options.drop2_block > 0) {
+                drops.spawn(options.drop2_block, options.drop2_count,
+                            farlands::Vec3{camera.x + 0.4f, camera.y + 0.9f, camera.z},
+                            farlands::Vec3{0.0f, 0.0f, 0.0f});
+            }
+            if (options.drop_age > 0.0) {
+                drops.set_age(options.drop_age);
+            }
         }
         // The player body, when asked for. `--fly`'s scripted flight owns the camera
         // outright, so the two cannot both drive it; the fly run wins and says so.

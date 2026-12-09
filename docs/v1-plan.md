@@ -201,10 +201,30 @@ today, so a reader can see which step is being worked on.
    downhill for 300 frames. A name the file does not hold says so once
    (`[v1] mob: no entry 'dragon' in data/mobs.json`).
 
-   Not done: the body is drawn as a rectangle its own box's size -- a proxy that shows where it is,
-   not what it looks like -- so the OBJ reader and the rig are the next piece; a route
-   (`nav::PathService` is already in the V1 link), `BehaviorPolicy::decide` driving the wish, and
-   the loot, the fight and the crowd all wait for those. I did not look at the rectangle on screen.
+   The body is the game's model now. `src/core/obj_model.*` reads the Wavefront OBJ the mobs are
+   exported as (`assets/models/Goblin.obj`, Blockbench): `o` groups as named parts, `f` corners as
+   fans, the `v`, `v/vt`, `v//vn` and `v/vt/vn` index forms, and negative indices counting back from
+   the newest vertex. It skips texture coordinates, normals and `usemtl` on purpose -- a file the
+   game's importer loads, this loads too -- and it keeps the file's own units, which for Blockbench
+   are blocks with Y up. Read back from the shipped file: 11 parts (leg, leg, torso, arm, arm, head,
+   ear, ear, chin, nose, nose), 90 four-corner faces become 180 triangles, and the box is
+   1.438 blocks tall -- the 1.4375 that `data/mobs.json` states, so the model and the body agree to
+   the block. `tests/test_obj_model.cpp` pins a two-part document with a quad and a negative index,
+   refuses a face that points at no vertex, and holds the shipped goblin to 11 parts, 180 triangles
+   and its height.
+
+   V1 draws those parts. `Overlay::add_triangle` puts a flat-coloured triangle into the pipeline
+   that already marks the selected block, so the body is world-space geometry rather than a
+   billboard: each part is tinted by its place in the file (`.mtl` is not read), each face is lit by
+   one fixed light from its own normal, and the triangles are emitted far-first because that
+   pipeline tests the world's depth but writes none of its own. `docs/v1-shots/mob-parts.png` is a
+   shot of the goblin standing on the grass, its head, torso and legs in place.
+
+   Not done, and next: the rig. The parts are drawn in the pose the file stores, so the body stands
+   still while it walks -- the arms do not swing and `leg` does not step. After that a route
+   (`nav::PathService` is already in the V1 link) and `BehaviorPolicy::decide` driving the wish, then
+   the loot, the fight and the crowd. `.mtl`/textures are not read either: a body is shaded, not
+   skinned with `Goblin.png`.
 6. **Combat and survival screens.** Damage and death (`src/engine/player_damage` holds the
    `PlayerSim` damage code), the health and air bars, the death screen, and the crafting table's
    3x3 grid -- the last screen of the HUD pass that is not built.

@@ -131,7 +131,19 @@ previous one:
    deduct one craft -- moved into `core/crafting.cpp` as `match_grid` and `consume_grid`, and
    the Godot node now calls them instead of carrying its own copies.
 
-   Still to build: the chat and the menus, and the crafting table's 3x3 screen. Measured in
+   Then the chat (`tools/vk/vk_chat.*`): T opens the box and a slash opens it with the slash
+   typed, the window's character callback feeds the input line, Enter submits and Escape
+   closes, Up and Down walk the history and Tab completes from the command list -- all of it
+   through `ui/chat_line.hpp`, the header the native Chat node asks, so the completion and
+   history behave the same. The log keeps the node's 100-line bound and its four colours,
+   draws with a shadow and stays up for eight seconds after the last line when the box is
+   closed. The commands are V1's subset -- `/help`, `/clearchat`, `/clearinv`, `/version` and
+   `/give <block> <count>` -- because a Godot command reaches a node through `call()` and V1
+   has no scene tree; `/help` lists exactly what V1 answers. Measured in
+   `docs/v1-shots/chat.png`: four lines in the system, player, success and error colours and
+   a half-typed `/give stone 16` in the input box above the hotbar.
+
+   Still to build: the menus, and the crafting table's 3x3 screen. Measured in
    `docs/v1-shots/inventory-crafting.png`: the panel, the pack with a stack in it, the
    hotbar row, the 2x2 grid with four planks and the crafting table in the output box.
 5. Fluids and pathfinding come along for free only if step 1 held: both are already engine-free

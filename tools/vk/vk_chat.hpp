@@ -1,0 +1,84 @@
+#ifndef FARLANDS_VK_CHAT_HPP
+#define FARLANDS_VK_CHAT_HPP
+
+#include "core/inventory.hpp"
+#include "ui/chat_line.hpp"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+struct GLFWwindow;
+
+namespace vk1::detail {
+
+class Hud;
+
+// One line of the log: what it says and which of the chat's four voices said it, in the
+// same four colours the node's `chat_detail::color_*` helpers give.
+struct ChatMessage {
+    enum class Kind : uint8_t { kSystem, kPlayer, kError, kSuccess };
+    std::string text;
+    Kind kind = Kind::kSystem;
+};
+
+// The chat box: the log, the input line, its history and the slash commands V1 can act
+// on. The line logic -- the word under the caret, the completion pool, history as a
+// cursor into the past -- is `ui/chat_line.hpp`, the same header the native Chat node
+// asks, so Tab, Up and Down behave as they do in the game.
+//
+// The commands are V1's own subset: a Godot command reaches a node through `call()`, and
+// V1 has no scene tree. What it can do is what touches state V1 owns -- the log, the
+// inventory, the build -- and `/help` lists exactly those.
+class ChatBox {
+public:
+    ChatBox();
+
+    [[nodiscard]] bool is_open() const { return open_; }
+    [[nodiscard]] const std::vector<ChatMessage>& messages() const { return messages_; }
+    [[nodiscard]] const std::string& input() const { return input_; }
+    // When the last line was said, on GLFW's clock: the HUD keeps a closed log on screen
+    // for a few seconds after it, the way the node's chat fades one out.
+    [[nodiscard]] double last_say_time() const { return last_say_time_; }
+
+    void open();
+    void close();
+    void say(std::string text, ChatMessage::Kind kind);
+    void clear_log();
+
+    // The window's character callback lands here: one codepoint, as GLFW reports it.
+    void on_char(uint32_t codepoint);
+    // The keys the box takes while it is open. `pressed` is true on the press edge.
+    void on_key(int32_t key, bool pressed);
+    // True once, on the frame Enter was pressed, so the HUD can hand the line over with
+    // the inventory in reach (only the owner of the inventory can run /give).
+    [[nodiscard]] bool take_submit();
+
+    // Run what is in the input line, or say it. A command runs; anything else is the
+    // player speaking. The box closes either way, as the node's own chat does.
+    void submit(VoxelEngine::Inventory& inventory);
+
+    // The character callback is one per window, so the box registers itself: V1 opens
+    // exactly one window, and the HUD calls this the first time it sees it.
+    void attach(GLFWwindow* window);
+
+private:
+    void run_command(const std::vector<std::string>& words, VoxelEngine::Inventory& inventory);
+    void complete();
+    void history_step(int32_t direction);
+
+    bool open_ = false;
+    bool attached_ = false;
+    bool submit_requested_ = false;
+    double last_say_time_ = 0.0;
+    std::string input_;
+    std::vector<ChatMessage> messages_;
+    farlands::chat::History history_;
+    // The candidates a Tab cycle is walking, and where it is in them.
+    std::vector<std::string> matches_;
+    int32_t match_index_ = -1;
+};
+
+} // namespace vk1::detail
+
+#endif // FARLANDS_VK_CHAT_HPP

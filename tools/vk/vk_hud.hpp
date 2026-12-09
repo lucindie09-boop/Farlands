@@ -16,6 +16,7 @@
 // -----------------------------------------------------------------------------
 
 #include "core/inventory.hpp"
+#include "tools/vk/vk_chat.hpp"
 #include "tools/vk/vk_ui.hpp"
 
 #include "core/crafting.hpp"
@@ -55,6 +56,10 @@ public:
     static void seed(VoxelEngine::Inventory& inventory);
 
     [[nodiscard]] bool inventory_open() const { return open_; }
+    [[nodiscard]] ChatBox& chat() { return chat_; }
+    // A box with a few lines and a half-typed command in it, so a shot can show the log,
+    // the four colours and the input line: a shot cannot press T.
+    void chat_demo();
     void set_inventory_open(bool open) { open_ = open; }
 
     [[nodiscard]] uint32_t quad_count() const { return ui_.quad_count(); }
@@ -66,6 +71,7 @@ private:
     // The bar's scale, chosen so the strip is a readable size on a 720p-per-100%
     // window and grows with the screen: 3x at 648 px tall.
     void draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& inventory);
+    void draw_chat(VkExtent2D extent);
     // Where the inventory panel lands in the frame, in framebuffer pixels and the
     // atlas units-to-pixels scale. The drawing and the cursor hit test share it.
     void panel_geometry(float& x, float& y, float& scale) const;
@@ -105,6 +111,12 @@ private:
     const VoxelEngine::CraftingRecipe* preview_ = nullptr;
     float cursor_x_ = 0.0f;
     float cursor_y_ = 0.0f;
+    ChatBox chat_;
+    // The keys the chat box reads, and whether each was held last frame.
+    bool chat_key_down_[6] = {};
+    bool chat_open_down_ = false;
+    bool slash_down_ = false;
+    bool chat_attached_ = false;
 };
 
 } // namespace detail

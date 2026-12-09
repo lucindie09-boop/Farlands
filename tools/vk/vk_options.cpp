@@ -42,6 +42,8 @@ Options parse_options(int argc, char** argv) {
             options.find_water = true;
         } else if (std::strcmp(arg, "--pond") == 0 && i + 1 < argc) {
             options.pond = std::atoi(argv[++i]);
+        } else if (std::strcmp(arg, "--menu") == 0) {
+            options.menu = true;
         } else if (std::strcmp(arg, "--chat") == 0) {
             options.chat = true;
         } else if (std::strcmp(arg, "--inventory") == 0) {

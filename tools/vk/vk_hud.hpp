@@ -17,6 +17,7 @@
 
 #include "core/inventory.hpp"
 #include "tools/vk/vk_chat.hpp"
+#include "tools/vk/vk_menu.hpp"
 #include "tools/vk/vk_ui.hpp"
 
 #include "core/crafting.hpp"
@@ -57,6 +58,10 @@ public:
 
     [[nodiscard]] bool inventory_open() const { return open_; }
     [[nodiscard]] ChatBox& chat() { return chat_; }
+    [[nodiscard]] Menu& menu() { return menu_; }
+    // Open the screens a run asked for on its command line: a shot cannot press a key, and
+    // these three are the ones with a flag behind them.
+    void startup_screens(bool inventory, bool chat, bool menu, int32_t columns);
     // A box with a few lines and a half-typed command in it, so a shot can show the log,
     // the four colours and the input line: a shot cannot press T.
     void chat_demo();
@@ -112,6 +117,9 @@ private:
     float cursor_x_ = 0.0f;
     float cursor_y_ = 0.0f;
     ChatBox chat_;
+    Menu menu_;
+    // The menu's four arrows, tracked by press edge like the chat's keys.
+    bool menu_key_down_[4] = {};
     // The keys the chat box reads, and whether each was held last frame.
     bool chat_key_down_[6] = {};
     bool chat_open_down_ = false;

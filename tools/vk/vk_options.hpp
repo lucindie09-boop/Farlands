@@ -85,6 +85,8 @@ struct Options {
     bool inventory = false;
     // Opens the chat with a few lines in it, for the same reason: no shot can press T.
     bool chat = false;
+    // Opens the pause menu, for the same reason.
+    bool menu = false;
 };
 
 // Every flag, in one pass. An argument that does not start with `-` is the shader

@@ -1,0 +1,227 @@
+// V1's `--mob-demo`: one goblin's whole loop, printed tick by tick, with a hash of the trace.
+// See vk_mobs.hpp. It runs `core/mob_loop` against the game's own `data/mobs.json`,
+// `data/behaviors.json` and `data/loot_tables.json`; the only things it writes itself are the
+// player's scripted positions and the pace the mob closes at, which the world would otherwise
+// answer. No window and no GPU, and one seed, so two runs of it are the same run.
+
+#include "tools/vk/vk_mobs.hpp"
+
+#include "core/block_types.hpp"
+#include "core/item_registry.hpp"
+#include "core/loot_table.hpp"
+#include "core/mob_behavior.hpp"
+#include "core/mob_pace.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <random>
+#include <sstream>
+#include <string>
+
+namespace vk1 {
+namespace detail {
+namespace {
+
+// One data file's bytes, or an empty string, the way the frame loop reads them.
+std::string read_text(const char* path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return std::string();
+    std::ostringstream bytes;
+    bytes << file.rdbuf();
+    return bytes.str();
+}
+
+// The mode's name, for the one line a tick prints.
+const char* mode_name(VoxelEngine::BehaviorMode mode) {
+    switch (mode) {
+        case VoxelEngine::BehaviorMode::Idle: return "idle";
+        case VoxelEngine::BehaviorMode::Pursue: return "pursue";
+        case VoxelEngine::BehaviorMode::Fight: return "fight";
+        case VoxelEngine::BehaviorMode::Flee: return "flee";
+        case VoxelEngine::BehaviorMode::Home: return "home";
+    }
+    return "?";
+}
+
+// FNV-1a over the tick lines, so a change in any printed number changes one hex number and two
+// runs can be compared with `diff` on one line.
+void fold(uint64_t& hash, const std::string& line) {
+    for (const char c : line) {
+        hash ^= static_cast<uint64_t>(static_cast<unsigned char>(c));
+        hash *= 1099511628211ull;
+    }
+}
+
+// The scripted player, in blocks along one line: it stands eight blocks off, steps back at the
+// hundredth tick, and walks back in at the hundred-and-fortieth. Distances in one axis keep the
+// trace readable and the arithmetic the same in every run.
+float player_x(int32_t tick) {
+    if (tick >= 100 && tick < 140) return 11.0f;
+    return 8.0f;
+}
+
+} // namespace
+
+void run_mob_demo() {
+    // The game's three tables, through the same loads the frame loop uses.
+    const std::string mobs_text = read_text("data/mobs.json");
+    const std::string behaviors_text = read_text("data/behaviors.json");
+    std::string error;
+    if (mobs_text.empty() ||
+        !VoxelEngine::load_mob_config(mobs_text, behaviors_text, &error)) {
+        std::printf("[v1] mob-demo: data/mobs.json and data/behaviors.json did not load: %s\n",
+                    error.c_str());
+        std::fflush(stdout);
+        return;
+    }
+    const VoxelEngine::MobAttributes* attributes =
+        VoxelEngine::MobRegistry::get_instance().find("goblin");
+    const VoxelEngine::BehaviorProfile* profile =
+        VoxelEngine::BehaviorRegistry::get_instance().for_mob("goblin");
+    if (attributes == nullptr || profile == nullptr) {
+        std::printf("[v1] mob-demo: no goblin in the game's files (mob %s, profile %s)\n",
+                    attributes == nullptr ? "missing" : "found",
+                    profile == nullptr ? "missing" : "found");
+        std::fflush(stdout);
+        return;
+    }
+    const std::string loot_text = read_text("data/loot_tables.json");
+    if (loot_text.empty() ||
+        !VoxelEngine::LootRegistry::get_instance().load_from_json(loot_text, &error)) {
+        std::printf("[v1] mob-demo: data/loot_tables.json did not load: %s\n", error.c_str());
+        std::fflush(stdout);
+        return;
+    }
+    // The held item is the empty hand: the swing's own floor, which is the number twelve blows
+    // of one half-heart is counting. The registry is asked anyway, so a hand that is not the
+    // floor would be a different number here and not a surprise in the fight.
+    const float swing = VoxelEngine::mob_loop::player_swing_damage(
+        VoxelEngine::BlockIDs::AIR);
+
+    const double pace = VoxelEngine::mob_pace::move_speed(attributes->speed, "chasing");
+    std::printf("[v1] mob-demo: goblin (health %.1f, blow %.1f, speed %.2f -> %.2f blocks/s, "
+                "reach %.2f, aggro %.1f), bare-hand swing %.1f, %d ticks at %d Hz\n",
+                static_cast<double>(attributes->health), static_cast<double>(attributes->damage),
+                static_cast<double>(attributes->speed), pace,
+                static_cast<double>(profile->reach), static_cast<double>(profile->aggro_range),
+                static_cast<double>(swing), 240, VoxelEngine::mob_loop::kTickHz);
+
+    std::mt19937 rng(0x5EED1234u);
+    VoxelEngine::mob_loop::Fight fight;
+    fight.health = attributes->health;
+    bool has_target = false;
+    int32_t anger = 0;
+    int32_t notice_tick = -1;
+    int32_t blows = 0;
+    int32_t swings = 0;
+    int32_t swing_tick = -1;
+    double player_health = 20.0;
+    float mob_x = 0.0f;
+    uint64_t hash = 1469598103934665603ull;
+    int32_t lines = 0;
+    std::vector<VoxelEngine::LootDrop> loot;
+
+    constexpr int32_t kTicks = 240;
+    constexpr int32_t kSwingStart = 150;
+    constexpr int32_t kSwingEvery = 5;
+    const double per_tick = pace / static_cast<double>(VoxelEngine::mob_loop::kTickHz);
+
+    for (int32_t tick = 0; tick < kTicks; ++tick) {
+        // From the first swing the player keeps its own punch reach on the body, wherever the
+        // body has run to: a swing from four blocks away is not a swing, and a hurt goblin runs.
+        const float px = tick >= kSwingStart ? mob_x + 2.0f : player_x(tick);
+        const float gap = std::fabs(px - mob_x);
+
+        VoxelEngine::BehaviorState state;
+        state.has_target = has_target;
+        state.sees = true;
+        state.gap = gap;
+        state.away = gap;
+        state.dy = 0.0f;
+        state.anger_ticks = anger;
+        state.was_in_reach = fight.was_in_reach;
+        state.follow_range = attributes->follow_range;
+
+        // Notice: a body that sees the player inside its aggro range takes it, and the anger
+        // window is the roll its entry asks for -- the same distribution the game rolls.
+        if (!has_target && gap <= profile->aggro_range) {
+            has_target = true;
+            state.has_target = true;
+            notice_tick = tick;
+            std::uniform_int_distribution<int32_t> roll(attributes->anger_min_ticks,
+                                                        attributes->anger_max_ticks);
+            anger = roll(rng);
+        }
+
+        const VoxelEngine::mob_loop::Step step =
+            VoxelEngine::mob_loop::step(*profile, *attributes, state, fight);
+        if (step.hit) {
+            player_health -= static_cast<double>(step.hit_damage);
+            ++blows;
+        }
+        if (step.give_up) has_target = false;
+        if (anger > 0) --anger;
+        // The move the decision asks for, at the pace the game gives this body. The world's
+        // floor is what would stop it; a demo on one line has no floor to stop it.
+        if (step.flee) {
+            mob_x += px > mob_x ? -static_cast<float>(per_tick) : static_cast<float>(per_tick);
+        } else if (step.chase || step.press) {
+            mob_x += px > mob_x ? static_cast<float>(per_tick) : -static_cast<float>(per_tick);
+        }
+
+        // The player's own swing, once every five ticks from the hundred-and-fiftieth: the
+        // attack that is what a person's click does, through the game's damage chain.
+        bool swung = false;
+        bool died_this_tick = false;
+        if (!fight.dead && tick >= kSwingStart && (tick - kSwingStart) % kSwingEvery == 0 &&
+            gap <= VoxelEngine::mob_loop::kPunchReach) {
+            const VoxelEngine::mob_loop::HitResult hit =
+                VoxelEngine::mob_loop::take_player_hit(fight, swing);
+            swung = true;
+            died_this_tick = hit.died;
+            ++swings;
+            if (swing_tick < 0) swing_tick = tick;
+        }
+
+        char line[320];
+        std::snprintf(line, sizeof(line),
+                      "tick %03d player x %.2f gap %.2f mob x %.2f mode %s chase %d press %d "
+                      "blow %d health %.1f anger %d player %.1f swing %d dead %d",
+                      tick, static_cast<double>(px), static_cast<double>(gap),
+                      static_cast<double>(mob_x), mode_name(step.mode), step.chase ? 1 : 0,
+                      step.press ? 1 : 0, step.hit ? 1 : 0, static_cast<double>(fight.health),
+                      anger, player_health, swung ? 1 : 0, fight.dead ? 1 : 0);
+        std::printf("[v1] mob-demo: %s\n", line);
+        fold(hash, line);
+        ++lines;
+
+        if (died_this_tick) {
+            // The death and the loot, through the game's own table and the demo's one seed.
+            loot = VoxelEngine::LootRegistry::get_instance().roll(
+                VoxelEngine::mob_loop::loot_table_for("goblin"), rng);
+            break;
+        }
+    }
+
+    std::string left;
+    for (const VoxelEngine::LootDrop& drop : loot) {
+        if (!left.empty()) left += ", ";
+        left += drop.item + " x" + std::to_string(drop.count);
+    }
+    char summary[512];
+    std::snprintf(summary, sizeof(summary),
+                  "notice %d, blows %d (player 20.0 -> %.1f), swings %d from tick %d "
+                  "(health %.1f -> %.1f, dead %d), loot [%s], %d lines",
+                  notice_tick, blows, player_health, swings, swing_tick,
+                  static_cast<double>(attributes->health), static_cast<double>(fight.health),
+                  fight.dead ? 1 : 0, left.c_str(), lines);
+    std::printf("[v1] mob-demo: %s\n", summary);
+    fold(hash, summary);
+    std::printf("[v1] mob-demo: hash 0x%016llx\n", static_cast<unsigned long long>(hash));
+    std::fflush(stdout);
+}
+
+} // namespace detail
+} // namespace vk1

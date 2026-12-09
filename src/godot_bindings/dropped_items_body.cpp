@@ -47,138 +47,6 @@ int64_t DroppedItems::shape_row(int32_t block_id, int32_t count, const Array& of
     return row;
 }
 
-double DroppedItems::body_reach(const Array& boxes, const Vector3& centre) const {
-    double reach = 0.0;
-    for (int64_t i = 0; i < boxes.size(); ++i) {
-        const Dictionary box = boxes[i];
-        const Vector3 lo = box["lo"];
-        const Vector3 hi = box["hi"];
-        const Vector3 box_centre = (lo + hi) * 0.5 - centre;
-        const Vector3 half = (hi - lo) * 0.5;
-        reach = dmax(reach, box_centre.length() + half.length());
-    }
-    return reach;
-}
-
-// A body's points: every box's surface laid out kSurfacePoints to an axis, in the
-// body's own space. Only the shell -- the inside of a box never touches anything.
-Array DroppedItems::body_points(const Array& boxes, const Vector3& centre) const {
-    Array out;
-    const int32_t n = kSurfacePoints;
-    for (int64_t b = 0; b < boxes.size(); ++b) {
-        const Dictionary box = boxes[b];
-        const Vector3 lo = box["lo"];
-        const Vector3 hi = box["hi"];
-        const Vector3 box_centre = (lo + hi) * 0.5 - centre;
-        const Vector3 half = (hi - lo) * 0.5;
-        for (int32_t ix = 0; ix < n; ++ix) {
-            for (int32_t iy = 0; iy < n; ++iy) {
-                for (int32_t iz = 0; iz < n; ++iz) {
-                    if (ix != 0 && ix != n - 1 && iy != 0 && iy != n - 1 && iz != 0
-                        && iz != n - 1) {
-                        continue;
-                    }
-                    const double span = static_cast<double>(n - 1);
-                    const double fx = static_cast<double>(ix) / span * 2.0 - 1.0;
-                    const double fy = static_cast<double>(iy) / span * 2.0 - 1.0;
-                    const double fz = static_cast<double>(iz) / span * 2.0 - 1.0;
-                    out.append(box_centre + Vector3(half.x * fx, half.y * fy, half.z * fz));
-                }
-            }
-        }
-    }
-    return out;
-}
-
-// The body's inertia tensor about its own origin, as a diagonal in its own space:
-// each box's own formula moved out to where that box sits (the parallel axis
-// theorem), summed and divided by the volume. Unit mass, not volume, because the
-// solve's impulse denominator has already taken 1/m to be 1.
-Vector3 DroppedItems::inertia_of(const Array& boxes, const Vector3& centre) const {
-    Vector3 total;
-    double volume = 0.0;
-    for (int64_t i = 0; i < boxes.size(); ++i) {
-        const Dictionary box = boxes[i];
-        const Vector3 lo = box["lo"];
-        const Vector3 hi = box["hi"];
-        const Vector3 box_centre = (lo + hi) * 0.5 - centre;
-        const Vector3 half = (hi - lo) * 0.5;
-        const double m = dmax(half.x * half.y * half.z * 8.0, 0.0001);
-        volume += m;
-        total.x += m * (half.y * half.y + half.z * half.z) / 3.0
-            + m * (box_centre.y * box_centre.y + box_centre.z * box_centre.z);
-        total.y += m * (half.x * half.x + half.z * half.z) / 3.0
-            + m * (box_centre.x * box_centre.x + box_centre.z * box_centre.z);
-        total.z += m * (half.x * half.x + half.y * half.y) / 3.0
-            + m * (box_centre.x * box_centre.x + box_centre.y * box_centre.y);
-    }
-    total = total / dmax(volume, 0.0001);
-    // A numerical floor per axis, as a share of the body's own largest one: a very
-    // thin axis would otherwise take a contact the way a bare rod does and drill.
-    const double floor_m = dmax(total.x, dmax(total.y, total.z)) * 0.1;
-    return Vector3(dmax(total.x, floor_m), dmax(total.y, floor_m), dmax(total.z, floor_m));
-}
-
-// The boxes a body is drawn and solved as, at `body_scale`: the block's OWN shape
-// boxes, so a slab is a half block and a stair is its two. An item is its own mesh's
-// bounds -- the sprite's silhouette at the width its mesh was extruded to.
-Array DroppedItems::boxes_of(int32_t block_id, double body_scale) const {
-    Array out;
-    if (BlockTextures::is_item(block_id)) {
-        const Ref<ArrayMesh> mesh = mesh_of(block_id, BlockTextures::get_texture(block_id));
-        Vector3 size(1, 1, 1);
-        if (mesh.is_valid()) {
-            size = mesh->get_aabb().size;
-        }
-        size = Vector3(dmax(size.x, kItemThickness), dmax(size.y, kItemThickness),
-                       dmax(size.z, kItemThickness));
-        const Vector3 half = size * 0.5;
-        Dictionary box;
-        box["lo"] = -half;
-        box["hi"] = half;
-        out.append(box);
-        return scaled_boxes(out, body_scale);
-    }
-    if (chunks_ != nullptr) {
-        const Array boxes = chunks_->get_selection_boxes(block_id);
-        for (int64_t i = 0; i < boxes.size(); ++i) {
-            const PackedFloat32Array b = boxes[i];
-            if (b.size() < 6) {
-                continue;
-            }
-            Dictionary box;
-            box["lo"] = Vector3(b[0], b[1], b[2]);
-            box["hi"] = Vector3(b[3], b[4], b[5]);
-            out.append(box);
-        }
-    }
-    if (out.is_empty()) {
-        Dictionary box;
-        box["lo"] = Vector3();
-        box["hi"] = Vector3(1, 1, 1);
-        out.append(box);
-    }
-    return scaled_boxes(out, body_scale);
-}
-
-// A shape's own boxes at `body_scale`, shrunk about the centre of their bounds: the
-// node's origin IS that centre and the mesh is drawn about it too, so the drawn
-// thing and the solved thing stay one box in one place whatever the factor is.
-Array DroppedItems::scaled_boxes(const Array& boxes, double body_scale) const {
-    const Vector3 centre = body_centre(boxes);
-    Array out;
-    for (int64_t i = 0; i < boxes.size(); ++i) {
-        const Dictionary box = boxes[i];
-        const Vector3 lo = box["lo"];
-        const Vector3 hi = box["hi"];
-        Dictionary scaled;
-        scaled["lo"] = centre + (lo - centre) * body_scale;
-        scaled["hi"] = centre + (hi - centre) * body_scale;
-        out.append(scaled);
-    }
-    return out;
-}
-
 // The factor a stack of `count` is drawn at, on top of the base: a single item is 1,
 // and a pile grows by the step per doubling of the count, up to the cap.
 //
@@ -188,43 +56,77 @@ double DroppedItems::merge_scale(int32_t count) const {
     return static_cast<double>(VoxelEngine::item_body::merge_scale(count));
 }
 
-void DroppedItems::bounds(const Array& boxes, Vector3& lo, Vector3& hi) {
-    const Dictionary first = boxes[0];
-    lo = first["lo"];
-    hi = first["hi"];
-    for (int64_t i = 0; i < boxes.size(); ++i) {
-        const Dictionary box = boxes[i];
-        lo = lo.min(static_cast<Vector3>(box["lo"]));
-        hi = hi.max(static_cast<Vector3>(box["hi"]));
+// Which boxes a block drops with, in cell space: the block's own shape boxes from the
+// world's registry, or -- for an item, a stick or a torch -- its mesh's bounds, floored
+// so a plane still has volume. Unscaled: the scaling is the core rule's.
+std::vector<VoxelEngine::item_body::Box> DroppedItems::raw_boxes(int32_t block_id) const {
+    std::vector<VoxelEngine::item_body::Box> out;
+    if (BlockTextures::is_item(block_id)) {
+        const Ref<ArrayMesh> mesh = mesh_of(block_id, BlockTextures::get_texture(block_id));
+        Vector3 size(1, 1, 1);
+        if (mesh.is_valid()) {
+            size = mesh->get_aabb().size;
+        }
+        const double floor = kItemThickness;
+        const Vector3 half(dmax(size.x, floor) * 0.5, dmax(size.y, floor) * 0.5,
+                           dmax(size.z, floor) * 0.5);
+        out.push_back(VoxelEngine::item_body::Box{
+            farlands::Vec3{static_cast<float>(-half.x), static_cast<float>(-half.y),
+                           static_cast<float>(-half.z)},
+            farlands::Vec3{static_cast<float>(half.x), static_cast<float>(half.y),
+                           static_cast<float>(half.z)}});
+        return out;
     }
-}
-
-Vector3 DroppedItems::body_centre(const Array& boxes) const {
-    Vector3 lo;
-    Vector3 hi;
-    bounds(boxes, lo, hi);
-    return (lo + hi) * 0.5;
-}
-
-Vector3 DroppedItems::body_size(const Array& boxes) const {
-    Vector3 lo;
-    Vector3 hi;
-    bounds(boxes, lo, hi);
-    return (hi - lo).abs().max(Vector3(0.01, 0.01, 0.01));
+    if (chunks_ != nullptr) {
+        const Array boxes = chunks_->get_selection_boxes(block_id);
+        for (int64_t i = 0; i < boxes.size(); ++i) {
+            const PackedFloat32Array b = boxes[i];
+            if (b.size() < 6) {
+                continue;
+            }
+            out.push_back(VoxelEngine::item_body::Box{
+                farlands::Vec3{static_cast<float>(b[0]), static_cast<float>(b[1]),
+                               static_cast<float>(b[2])},
+                farlands::Vec3{static_cast<float>(b[3]), static_cast<float>(b[4]),
+                               static_cast<float>(b[5])}});
+        }
+    }
+    if (out.empty()) {
+        // No world to ask, or a block with no boxes at all: a full cube is what the
+        // registry answers with too.
+        out.push_back(VoxelEngine::item_body::Box{farlands::Vec3{0.0f, 0.0f, 0.0f},
+                                                 farlands::Vec3{1.0f, 1.0f, 1.0f}});
+    }
+    return out;
 }
 
 void DroppedItems::rebuild_body(Dictionary item, int32_t block_id, int32_t count) {
-    const double body_scale = kBaseScale * merge_scale(count);
-    const Array boxes = boxes_of(block_id, body_scale);
-    const Vector3 centre = body_centre(boxes);
-    item["size"] = body_size(boxes);
-    item["half"] = static_cast<Vector3>(item["size"]) * 0.5;
-    item["inertia"] = inertia_of(boxes, centre);
-    item["radius"] = body_reach(boxes, centre);
+    // The body itself is the core's rule now (src/core/item_body_shape.*), the same one
+    // V1 solves: this gathers the boxes a block drops with and turns the answer back into
+    // the records the node and its probes read. Nothing here decides a size or a mass.
+    const double body_scale = VoxelEngine::item_body::body_scale(count);
+    const VoxelEngine::item_body::Shape body =
+        VoxelEngine::item_body::build(raw_boxes(block_id),
+                                     static_cast<float>(body_scale));
+    item["size"] = Vector3(body.size.x, body.size.y, body.size.z);
+    item["half"] = Vector3(body.half.x, body.half.y, body.half.z);
+    item["inertia"] = Vector3(body.inertia.x, body.inertia.y, body.inertia.z);
+    item["radius"] = static_cast<double>(body.reach);
     // The body's shape in the table the solver is handed: its boxes and points,
     // flattened once for every block id at every count.
-    item["shape"] = shape_row(block_id, count, box_offsets(boxes, centre), box_halves(boxes),
-                              body_points(boxes, centre));
+    Array offsets;
+    Array halves;
+    Array points;
+    for (const farlands::Vec3& offset : body.offsets) {
+        offsets.append(Vector3(offset.x, offset.y, offset.z));
+    }
+    for (const farlands::Vec3& half : body.halves) {
+        halves.append(Vector3(half.x, half.y, half.z));
+    }
+    for (const farlands::Vec3& point : body.points) {
+        points.append(Vector3(point.x, point.y, point.z));
+    }
+    item["shape"] = shape_row(block_id, count, offsets, halves, points);
     Node3D* node = live_node(item);
     if (node == nullptr) {
         return;
@@ -238,28 +140,6 @@ void DroppedItems::rebuild_body(Dictionary item, int32_t block_id, int32_t count
     // off the origin by the shrink and be drawn beside the box it is solved as.
     mesh_instance->set_scale(Vector3(1, 1, 1) * body_scale);
     mesh_instance->set_position(-mesh_centre(block_id) * body_scale);
-}
-
-Array DroppedItems::box_offsets(const Array& boxes, const Vector3& centre) const {
-    Array out;
-    for (int64_t i = 0; i < boxes.size(); ++i) {
-        const Dictionary box = boxes[i];
-        const Vector3 lo = box["lo"];
-        const Vector3 hi = box["hi"];
-        out.append((lo + hi) * 0.5 - centre);
-    }
-    return out;
-}
-
-Array DroppedItems::box_halves(const Array& boxes) const {
-    Array out;
-    for (int64_t i = 0; i < boxes.size(); ++i) {
-        const Dictionary box = boxes[i];
-        const Vector3 lo = box["lo"];
-        const Vector3 hi = box["hi"];
-        out.append(((hi - lo) * 0.5).max(Vector3(0.01, 0.01, 0.01)));
-    }
-    return out;
 }
 
 // The mesh a block drops as: its own shape, built once per block id. An item -- a

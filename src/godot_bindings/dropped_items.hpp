@@ -17,7 +17,9 @@
 #include <godot_cpp/variant/vector4.hpp>
 
 #include <cstdint>
+#include <vector>
 
+#include "core/item_body_shape.hpp"
 #include "godot_bindings/mob_body.hpp" // Ref<MobBody> member: complete type required.
 
 namespace VoxelEngine {
@@ -95,6 +97,10 @@ private:
     // a merge have to answer with the same body at the same count, and two copies of
     // this would let the drawn pile and the solved one drift apart.
     void rebuild_body(godot::Dictionary item, int32_t block_id, int32_t count);
+    // Which boxes a block drops with, in cell space and unscaled: the block's own shape
+    // boxes, or a sprite's mesh bounds. What needs Godot, and nothing else -- the body
+    // built from them is `core/item_body_shape.hpp`'s, shared with any other renderer.
+    [[nodiscard]] std::vector<VoxelEngine::item_body::Box> raw_boxes(int32_t block_id) const;
     // --- the frame ------------------------------------------------------------------
     void step_all(double delta);
     void step_items(double delta);
@@ -104,21 +110,7 @@ private:
     // --- the body a pile is ---------------------------------------------------------
     [[nodiscard]] int64_t shape_row(int32_t block_id, int32_t count, const godot::Array& offsets,
                                     const godot::Array& halves, const godot::Array& points);
-    [[nodiscard]] double body_reach(const godot::Array& boxes,
-                                    const godot::Vector3& centre) const;
-    [[nodiscard]] godot::Array body_points(const godot::Array& boxes,
-                                           const godot::Vector3& centre) const;
-    [[nodiscard]] godot::Vector3 inertia_of(const godot::Array& boxes,
-                                            const godot::Vector3& centre) const;
-    [[nodiscard]] godot::Array boxes_of(int32_t block_id, double body_scale) const;
-    [[nodiscard]] godot::Array scaled_boxes(const godot::Array& boxes, double body_scale) const;
     [[nodiscard]] double merge_scale(int32_t count) const;
-    static void bounds(const godot::Array& boxes, godot::Vector3& lo, godot::Vector3& hi);
-    [[nodiscard]] godot::Vector3 body_centre(const godot::Array& boxes) const;
-    [[nodiscard]] godot::Vector3 body_size(const godot::Array& boxes) const;
-    [[nodiscard]] godot::Array box_offsets(const godot::Array& boxes,
-                                           const godot::Vector3& centre) const;
-    [[nodiscard]] godot::Array box_halves(const godot::Array& boxes) const;
     // --- what it is drawn as --------------------------------------------------------
     [[nodiscard]] godot::Ref<godot::ArrayMesh> mesh_of(
         int32_t block_id, const godot::Ref<godot::Texture2D>& tex) const;

@@ -73,3 +73,4 @@ assets/textures/gui/slider_buttontest.png
 # Python bytecode from the checker tools.
 __pycache__/
 *.pyc
+user/

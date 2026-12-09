@@ -17,16 +17,19 @@
 // a render device, a thread pool and a material id.
 // -----------------------------------------------------------------------------
 
+#include "core/inventory.hpp"
 #include "engine/collision_resolver.hpp"
 #include "tools/vk/vk_scene.hpp"
 
 namespace VoxelEngine {
 class BlockEditor;
+class Inventory;
 }
 
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace vk1 {
 
@@ -104,6 +107,20 @@ public:
     // it (`--find-water`). A scripted run cannot be steered to a lake by hand, and a
     // port of the water is worth nothing if the picture never has any in it.
     void print_water();
+    // One block's id and name at a world cell, printed on demand (`--block x,y,z`): the way a
+    // script checks that a save written by one run is the world the next run generates, and
+    // the shape a headless parity line will take.
+    void print_block(int32_t x, int32_t y, int32_t z);
+
+    // The game's own save, through the same `ChunkWorld` calls the controller makes
+    // (src/world/chunk_world_persistence.cpp): `start` loads the world metadata -- seed and
+    // terrain parameters -- before anything generates, and writes one when the world has none,
+    // which is `chunk_manager.cpp`'s own rule. These two carry the inventory, and `save_state`
+    // is the quit path: flush the dirty chunks, then the metadata and the inventory.
+    [[nodiscard]] bool load_inventory(VoxelEngine::Inventory& inventory);
+    void save_state(const VoxelEngine::Inventory& inventory);
+    // True when a save was found at start, so a run can say which world it opened.
+    [[nodiscard]] bool opened_save() const;
 
 private:
     struct Impl;

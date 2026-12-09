@@ -37,6 +37,7 @@ aversion to the work.
 | 4b | `--cam yaw,pitch[,x[,z[,y]]]` and `tools/v1_cull_sweep.py` | 20 poses: horizons, both poles, four diagonals each way, chunk boundary, chunk corner, low over a corner |
 | 4c | Lock and mesh instrumentation | `[lock-holds]` per kind, `[slow-rebuild]` with `frame=`/`at=`/`end=` |
 | 6 | The game's own worldgen: `data/terrain_config.json`, `data/biomes.json`, `data/vegetation.json` read through the game's loaders | surface of the 256-block spawn ring 204..289 blocks, sea level 200, `--find-water` finds a sea surface at `584,200,-392`; before this V1 generated from `TerrainParams` defaults and sat around 500 |
+| 7 | The game's own save, read and written by V1: `world.meta`, the inventory and the per-chunk `.edit` maps | a pond poured at (40,40) writes `chunk_1_7_1.edit`; a later run with no pond finds the water at `36,244,36` |
 | 5 | Headless simulation parity: `bin/parity_sim` (no renderer, no engine in the link) against `ChunkManager::sim_parity` inside the extension | 100 ticks: 48 chunks / 1,572,864 cells, the pond settles by tick 40 at 30 cells (depths 6,4,8,8,4), and `tools/check_parity.py` reports **7 lines identical**. The two processes number their blocks differently (the extension's controller has loaded `data/block_definitions.json`), so the compared hash is over block *names*; `[parity-registry]` prints the id numbering that is expected to differ |
 
 ## The roadmap
@@ -59,11 +60,25 @@ today, so a reader can see which step is being worked on.
    highest surface `584,200,-392`, found by `--find-water` in a 768-block ring -- so `--pond` is a
    convenience for a framing, not a workaround. Every shot taken before this commit shows the old
    terrain; the screens are unaffected, the ground under them is not.
-3. **Saving and loading.** The largest piece of "a real game" left, and it is testable headlessly.
-   `src/world/chunk_world_persistence.cpp` exists; the first question is whether it is
-   engine-free. Then V1 reads and writes the same format -- save v3, header `[width][height]
-   [depth][version=3][crc32]`, RLE body, CRC32 checked, atomic `.tmp` -> `.bak` -> target -- so a
-   Godot save opens in V1 and the other way round.
+3. **Saving and loading.** Done in V1, by using the game's own code rather than a format of its
+   own. `src/world/chunk_world_persistence.cpp` was already engine-free -- it reaches files
+   through `core/platform.hpp` and `tests/test_persistence.cpp` exercises it -- so the only thing
+   missing was a host that says where `user://` is: `tools/vk/vk_platform.*` forwards every call
+   to `StdPlatform` and rewrites the two prefixes, `user://` to `--user` (default `./user`) and
+   `res://` to the tree's root. Without it the save code hands `user:chunks/world.meta` to the
+   filesystem, where `user:` is not a legal name, so a V1 save and a game save could never be the
+   same file; with it they are, because the bytes are written by the same code to a path the same
+   name means. `start` loads `world.meta` before anything generates (the seed and the persisted
+   terrain parameters) and writes one when the world has none, which is `chunk_manager.cpp`'s own
+   rule; the quit path is that file's too -- `flush_dirty_chunks(true)`, then the metadata and the
+   inventory. Measured: a run that pours a 9-block pond at (40,40) writes `chunk_1_7_1.edit`
+   (1 edit map, 3 files in `user://chunks`), and a second run with no pond finds the water at
+   `36,244,36` by `--find-water` -- the edit map was read back and applied. `--block x,y,z` prints
+   any world cell, which is how that was checked. To open the game's own world, point `--user` at
+   its user directory (`%APPDATA%/Godot/app_userdata/Farlands` on Windows, `user://` under Godot).
+   Not checked: the other direction, a V1 save
+   opened in Godot, because that needs an engine run; the format and the paths are the game's own,
+   so it is the same question as whether the game reads its own save.
 4. **Make V1's settings real.** The pause menu lists four rows and applies none of them. Wire
    Frustum Culling, Noisy Blocks and Far Field (each is a flag the renderer already takes), and
    Render Distance through a re-stream. Then pull the rest of the settings page out of
@@ -215,6 +230,9 @@ What the renderer itself still owes, inside those steps:
    directories and are exercised by the test binary today.
 
 ## Working rules for this directory
+
+Three files are at the 500-line cap and must be split before they grow: `tools/vk/vk_scene.cpp`,
+`tools/vk/vk_stream.cpp` and `tools/vk/scene_chunks.cpp`.
 
 A change here is measured or it is not made: same-session numbers, one significant figure on
 frames, and a diff for anything that claims "the picture is unchanged". `scons v1release` is the

@@ -42,6 +42,11 @@ Options parse_options(int argc, char** argv) {
             options.find_water = true;
         } else if (std::strcmp(arg, "--pond") == 0 && i + 1 < argc) {
             options.pond = std::atoi(argv[++i]);
+        } else if (std::strcmp(arg, "--block") == 0 && i + 1 < argc) {
+            std::sscanf(argv[++i], "%d,%d,%d", &options.block_at[0], &options.block_at[1],
+                        &options.block_at[2]);
+        } else if (std::strcmp(arg, "--user") == 0 && i + 1 < argc) {
+            options.user_dir = argv[++i];
         } else if (std::strcmp(arg, "--menu") == 0) {
             options.menu = true;
         } else if (std::strcmp(arg, "--chat") == 0) {

@@ -99,6 +99,19 @@ void forward_cursor(GLFWwindow* window, double x, double y) {
     self->dispatch_cursor(x, y);
 }
 
+// The wheel: added notches, so two small scrolls in one frame are two notches rather
+// than one.
+void forward_scroll(GLFWwindow* window, double dx, double dy) {
+    Window* self = self_of(window);
+    if (self == nullptr) {
+        return;
+    }
+    if (dy != 0.0) {
+        self->dispatch_wheel(dy);
+    }
+    (void)dx;
+}
+
 void forward_focus(GLFWwindow* window, int focused) {
     Window* self = self_of(window);
     if (self == nullptr) {
@@ -141,6 +154,7 @@ bool Window::create(uint32_t width, uint32_t height, const char* title) {
     glfwSetFramebufferSizeCallback(window, forward_resize);
     glfwSetCharCallback(window, forward_text);
     glfwSetCursorPosCallback(window, forward_cursor);
+    glfwSetScrollCallback(window, forward_scroll);
     glfwSetWindowFocusCallback(window, forward_focus);
     return true;
 }
@@ -248,6 +262,14 @@ void Window::dispatch_focus(bool focused) {
     if (focus_fn_ != nullptr) {
         focus_fn_(focus_user_, focused);
     }
+}
+
+void Window::dispatch_wheel(double notches) { wheel_pending_ += notches; }
+
+double Window::take_wheel() {
+    const double notches = wheel_pending_;
+    wheel_pending_ = 0.0;
+    return notches;
 }
 
 void Window::dispatch_cursor(double x, double y) {

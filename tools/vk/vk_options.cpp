@@ -107,6 +107,8 @@ Options parse_options(int argc, char** argv) {
             options.user_dir = argv[++i];
         } else if (std::strcmp(arg, "--menu") == 0) {
             options.menu = true;
+        } else if (std::strcmp(arg, "--ui-demo") == 0) {
+            options.ui_demo = true;
         } else if (std::strcmp(arg, "--chat") == 0) {
             options.chat = true;
         } else if (std::strcmp(arg, "--inventory") == 0) {

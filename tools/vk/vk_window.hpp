@@ -72,6 +72,10 @@ public:
     [[nodiscard]] bool key_down(Key key) const;
     [[nodiscard]] bool mouse_down(MouseButton button) const;
     void cursor_pos(double& x, double& y) const;
+    // The wheel's movement since the last call, in notches, positive away from the user,
+    // and clears it. One notch is one line of a list: a widget layer that had to guess a
+    // pixel rate from a notch would scroll differently on every mouse.
+    [[nodiscard]] double take_wheel();
 
     // Mouse look. A captured cursor is hidden, is not clamped to the window's edge, and
     // reports its motion as it arrives (raw motion where the backend offers it). The first
@@ -99,6 +103,7 @@ public:
     void dispatch_text(uint32_t codepoint);
     void dispatch_focus(bool focused);
     void dispatch_cursor(double x, double y);
+    void dispatch_wheel(double notches);
 
 private:
     // The backend's window object. Void here so that no library's type appears
@@ -120,6 +125,8 @@ private:
     double last_y_ = 0.0;
     double pending_dx_ = 0.0;
     double pending_dy_ = 0.0;
+    // The wheel's notches since the frame last asked.
+    double wheel_pending_ = 0.0;
 };
 
 } // namespace vk1

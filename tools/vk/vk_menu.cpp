@@ -3,6 +3,7 @@
 #include "tools/vk/vk_actions.hpp"
 
 #include "tools/vk/vk_hud_internal.hpp"
+#include "tools/vk/vk_menu_internal.hpp"
 
 #include "ui/settings_table.hpp"
 
@@ -101,8 +102,9 @@ constexpr Page kMenuPages[] = {
 constexpr int32_t kMenuPageCount = static_cast<int32_t>(sizeof(kMenuPages) / sizeof(kMenuPages[0]));
 
 // How many rows the panel can show at once: the panel is 207 atlas units tall, a row takes
-// 17, and the heading and the hint take the rest. A page with more rows scrolls.
-constexpr int32_t kVisibleRows = 8;
+// 17, and the heading and the hint take the rest. A page with more rows scrolls. The number
+// itself is the screen's public one, so a probe and the drawing cannot disagree.
+constexpr int32_t kVisibleRows = Menu::kVisibleRows;
 
 const farlands::ui::Row* menu_row_at(int32_t page, int32_t index) {
     if (page < 0 || page >= kMenuPageCount || index < 0) {
@@ -127,11 +129,6 @@ int32_t page_first_value(int32_t page) {
     }
     return first;
 }
-
-// The panel is the inventory's: the same 218 x 207 atlas, three quarters of the window's
-// height, centred. Two screens that belong to the same game should not be two sizes.
-constexpr float kPanelUnitsW = hud_detail::kPanelUnitsW;
-constexpr float kPanelUnitsH = hud_detail::kPanelUnitsH;
 
 // The list's own numbers, in atlas units: a heading, then per section a title and a line
 // a row.
@@ -158,24 +155,6 @@ std::string number_text(const Row& row, double value) {
         std::snprintf(buffer, sizeof(buffer), "%.2f", value);
     }
     return std::string(buffer);
-}
-
-// The row's value as the one number the parent's knobs take: a toggle reads 0 or 1, a
-// slider its number, a choice its index. One body for both readers -- the public `value`
-// and the change list a menu hands its parent -- because a row that read one way to the
-// screen and another to the knob would apply something nobody saw.
-double number_of(const Row& row, const farlands::ui::Value& value) {
-    switch (row.kind) {
-        case RowKind::kToggle: return value.flag ? 1.0 : 0.0;
-        case RowKind::kSlider: return value.number;
-        case RowKind::kChoice: return static_cast<double>(value.choice);
-        case RowKind::kColour:
-            // The red channel stands for the colour here; a caller that wants all four
-            // reads the schema row itself.
-            return static_cast<double>(value.colour.r);
-        case RowKind::kAction: break;
-    }
-    return std::numeric_limits<double>::quiet_NaN();
 }
 
 } // namespace
@@ -223,9 +202,16 @@ void Menu::open() {
     if (selected_ < 0 || selected_ >= row_count()) {
         selected_ = 0;
     }
+    // A pointer state from the last time it was up says nothing about this time.
+    hover_row_ = -1;
+    drag_row_ = -1;
 }
 
-void Menu::close() { open_ = false; }
+void Menu::close() {
+    open_ = false;
+    hover_row_ = -1;
+    drag_row_ = -1;
+}
 
 const Row* Menu::row_at(int32_t index) const { return menu_row_at(page_, index); }
 
@@ -249,8 +235,10 @@ void Menu::next_page(int32_t direction) {
         return;
     }
     page_ = next;
-    // The first row of the page it lands on: a row index does not carry across pages.
+    // The first row of the page it lands on: a row index does not carry across pages,
+    // and the pointer's old row says nothing about the new page.
     selected_ = 0;
+    hover_row_ = -1;
 }
 
 void Menu::move_selection(int32_t direction) {
@@ -393,96 +381,6 @@ void Menu::begin(VkExtent2D extent) {
     if (!values_.empty() && selected_ > row_count() - 1) {
         selected_ = row_count() - 1;
     }
-}
-
-void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
-    if (!open_) {
-        return;
-    }
-    // `begin` lays the panel out; a frame that skipped it falls back to the HUD's scale so
-    // the menu is still on screen rather than at zero size.
-    const float s = scale_ > 0.0f ? scale_ : hud_scale;
-    const float panel_x = scale_ > 0.0f ? panel_x_
-                                        : (static_cast<float>(extent.width) -
-                                           kPanelUnitsW * s) * 0.5f;
-    const float panel_y = scale_ > 0.0f ? panel_y_
-                                        : (static_cast<float>(extent.height) -
-                                           kPanelUnitsH * s) * 0.5f;
-
-    // A dim behind the panel: the world is still there, but the menu is what is being read.
-    ui.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
-                static_cast<float>(extent.height), hud_detail::kDimColour);
-    // A dark slab, not the inventory's own atlas: this screen's text is white, and the
-    // panel art is a light grey that a white line cannot be read on. The frame is one
-    // pixel of the same white the hotbar's selection uses.
-    ui.add_rect(panel_x, panel_y, kPanelUnitsW * s, kPanelUnitsH * s, kPanelColour);
-    const float edge = s * 0.5f;
-    ui.add_rect(panel_x, panel_y, kPanelUnitsW * s, edge, hud_detail::kFrameColour);
-    ui.add_rect(panel_x, panel_y + kPanelUnitsH * s - edge, kPanelUnitsW * s, edge,
-                hud_detail::kFrameColour);
-    ui.add_rect(panel_x, panel_y, edge, kPanelUnitsH * s, hud_detail::kFrameColour);
-    ui.add_rect(panel_x + kPanelUnitsW * s - edge, panel_y, edge, kPanelUnitsH * s,
-                hud_detail::kFrameColour);
-
-    // Every line is drawn twice, the shadow first, for the same reason the chat does it.
-    const float text_scale = s * 0.55f;
-    const float value_scale = s * 0.55f;
-
-    auto line = [&ui, text_scale](float x, float y, const std::string& text, UiColour colour) {
-        ui.add_text(x + text_scale, y + text_scale, text, hud_detail::kShadowColour, text_scale);
-        ui.add_text(x, y, text, colour, text_scale);
-    };
-
-    // The heading names the page: `2/7  Sky`. A screen with 69 rows in it has to say which
-    // of them the arrows are on.
-    char heading[64] = {};
-    std::snprintf(heading, sizeof(heading), "Settings  %d/%d  %s", page_ + 1, kMenuPageCount,
-                  page_title());
-    line(panel_x + kTextInset * s, panel_y + kHeadingY * s, heading, hud_detail::kNameColour);
-
-    // The window: the selection is kept inside it, so a page taller than the panel scrolls
-    // rather than drawing rows over its own frame.
-    const int32_t rows = row_count();
-    int32_t first = 0;
-    if (rows > kVisibleRows) {
-        first = std::clamp(selected_ - kVisibleRows / 2, 0, rows - kVisibleRows);
-    }
-    if (selected_ < first) first = selected_;
-    if (selected_ >= first + kVisibleRows) first = selected_ - kVisibleRows + 1;
-
-    float y = panel_y + kFirstSectionY * s;
-    for (int32_t index = first; index < rows && index < first + kVisibleRows; ++index) {
-        const Row& row = *menu_row_at(page_, index);
-        const float row_top = y - (kRowAdvance - 14.0f) * 0.5f * s;
-
-        if (index == selected_) {
-            // A tint and a frame: the left/right controls have to show which row they
-            // would move before the player presses them.
-            const float inset = kRowInset * s;
-            const float frame = std::max(1.0f, s);
-            ui.add_rect(panel_x + inset, row_top, kPanelUnitsW * s - 2.0f * inset,
-                        kRowAdvance * s, hud_detail::kHoverColour);
-            ui.add_rect(panel_x + inset, row_top, kPanelUnitsW * s - 2.0f * inset, frame,
-                        hud_detail::kFrameColour);
-            ui.add_rect(panel_x + inset, row_top + kRowAdvance * s - frame,
-                        kPanelUnitsW * s - 2.0f * inset, frame, hud_detail::kFrameColour);
-        }
-
-        line(panel_x + kTextInset * s, y, std::string(row.label), hud_detail::kNameColour);
-
-        const std::string text = display(index);
-        const float width = static_cast<float>(text_width(ui.font(), text.c_str())) * value_scale;
-        const float value_x = panel_x + kPanelUnitsW * s - kTextInset * s - width;
-        ui.add_text(value_x + value_scale, y + value_scale, text, hud_detail::kShadowColour,
-                    value_scale);
-        ui.add_text(value_x, y, text, hud_detail::kNameColour, value_scale);
-
-        y += kRowAdvance * s;
-    }
-
-    // What the keys do, so the menu explains itself without a second screen.
-    const std::string hint = "Up/Down select   Left/Right change   [ ] page   Escape closes";
-    line(panel_x + kTextInset * s, panel_y + kPanelUnitsH * s - 18.0f * s, hint, kHintColour);
 }
 
 } // namespace detail

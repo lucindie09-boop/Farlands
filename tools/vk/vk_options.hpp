@@ -112,6 +112,10 @@ struct Options {
     bool chat = false;
     // Opens the pause menu, for the same reason.
     bool menu = false;
+    // `--ui-demo`: a fixed pointer script through the pause menu, printed and then exit.
+    // It needs no window and no GPU, and it calls the same `Menu::pointer` the frame loop
+    // calls, so a click can be checked on a machine with no display.
+    bool ui_demo = false;
     // Where `user://` points: the directory the save is read from and written to. The game's
     // own is its user data directory; pointing this at it opens the game's world here.
     std::string user_dir = "user";

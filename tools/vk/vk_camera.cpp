@@ -8,6 +8,7 @@
 #include "tools/vk/vk_scene.hpp"
 
 #include "core/look.hpp"
+#include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_window.hpp"
 
 #include <algorithm>
@@ -169,35 +170,39 @@ void look_from_delta(Camera& camera, double dx, double dy, float sensitivity) {
     farlands::look::apply_look(camera.yaw, camera.pitch, dx, dy, sensitivity);
 }
 
-void update_camera(Window* window, Camera& camera, double dt) {
-    const auto held = [window](Key key) { return window != nullptr && window->key_down(key); };
-    const float step = static_cast<float>(dt) * (held(Key::kLeftShift) ? 120.0f : 24.0f);
+void update_camera(Window* window, const ActionMap& actions, Camera& camera, double dt) {
+    // The fly camera reads the same seven actions the body does: the four directions, sprint
+    // for the faster step, and jump/sneak for up and down -- which is how the game's own fly
+    // mode climbs and descends (`player_controller_input.cpp` adds +Y for jump and -Y for
+    // sneak). A rebound key moves the camera and the body together, because it is one map.
+    const float step =
+        static_cast<float>(dt) * (actions.down(Action::kSprint) ? 120.0f : 24.0f);
 
     Vec3 forward;
     Vec3 right;
     Vec3 up;
     camera_axes(camera, forward, right, up);
     (void)up; // the fly camera moves along forward and right only
-    if (held(Key::kW)) {
+    if (actions.down(Action::kMoveForward)) {
         camera.x += forward.x * step;
         camera.y += forward.y * step;
         camera.z += forward.z * step;
     }
-    if (held(Key::kS)) {
+    if (actions.down(Action::kMoveBack)) {
         camera.x -= forward.x * step;
         camera.y -= forward.y * step;
         camera.z -= forward.z * step;
     }
-    if (held(Key::kD)) {
+    if (actions.down(Action::kMoveRight)) {
         camera.x += right.x * step;
         camera.z += right.z * step;
     }
-    if (held(Key::kA)) {
+    if (actions.down(Action::kMoveLeft)) {
         camera.x -= right.x * step;
         camera.z -= right.z * step;
     }
-    if (held(Key::kSpace)) camera.y += step;
-    if (held(Key::kLeftControl)) camera.y -= step;
+    if (actions.down(Action::kJump)) camera.y += step;
+    if (actions.down(Action::kSneak)) camera.y -= step;
 
     update_look(window, camera, dt);
 }

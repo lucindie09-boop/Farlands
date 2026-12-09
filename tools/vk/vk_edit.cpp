@@ -8,6 +8,7 @@
 #include "tools/vk/vk_audio.hpp"
 
 #include "core/block_types.hpp"
+#include "tools/vk/vk_actions.hpp"
 #include "engine/player_controller.hpp"
 #include "tools/vk/vk_player.hpp"
 #include "world/block_editor.hpp"
@@ -21,13 +22,6 @@
 namespace vk1 {
 namespace detail {
 namespace {
-
-// A press, not a hold: the state the button had last frame decides.
-void update_press(Window* window, MouseButton button, bool& down, bool& pressed) {
-    const bool now = window != nullptr && window->mouse_down(button);
-    pressed = now && !down;
-    down = now;
-}
 
 // The game's own placement rule, from `player_controller_place.cpp`: a cell that holds
 // the player's body is the one write a placement refuses. It is the box test rather than
@@ -142,16 +136,16 @@ void print_edit(const char* what, const AimResult& aim, const EditOutcome& outco
     std::fflush(stdout);
 }
 
-AimResult edit_frame(Window* window, VoxelEngine::BlockEditor& editor, const Camera& camera,
-                     int held_block, const PlayerBody* body, bool demo, double now,
-                     EditInput& state) {
-    apply_edit_frame(window, editor, camera, held_block, body, demo, now, state);
+AimResult edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
+                     const Camera& camera, int held_block, const PlayerBody* body, bool demo,
+                     double now, EditInput& state) {
+    apply_edit_frame(actions, editor, camera, held_block, body, demo, now, state);
     return aim_at_blocks(editor, camera, kReach);
 }
 
-void apply_edit_frame(Window* window, VoxelEngine::BlockEditor& editor, const Camera& camera,
-                      int held_block, const PlayerBody* body, bool demo, double now,
-                      EditInput& state) {
+void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
+                      const Camera& camera, int held_block, const PlayerBody* body, bool demo,
+                      double now, EditInput& state) {
     if (demo) {
         // Two one-shot windows, half a second apart: wide enough for a frame to land in
         // them at 6 ms a frame, and late enough that the body has walked its script first.
@@ -170,10 +164,12 @@ void apply_edit_frame(Window* window, VoxelEngine::BlockEditor& editor, const Ca
         }
         return;
     }
-    bool break_pressed = false;
-    bool place_pressed = false;
-    update_press(window, MouseButton::kLeft, state.break_down, break_pressed);
-    update_press(window, MouseButton::kRight, state.place_down, place_pressed);
+    // The map's own press edges: a held button is one edit, and a button bound to another
+    // key arrives here the same way.
+    const bool break_pressed = actions.pressed(Action::kMouseLeft);
+    const bool place_pressed = actions.pressed(Action::kMouseRight);
+    state.break_down = actions.down(Action::kMouseLeft);
+    state.place_down = actions.down(Action::kMouseRight);
     if (!break_pressed && !place_pressed) {
         return;
     }

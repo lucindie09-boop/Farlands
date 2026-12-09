@@ -45,6 +45,12 @@ int code_for(Key key) {
         case Key::kS: return GLFW_KEY_S;
         case Key::kT: return GLFW_KEY_T;
         case Key::kW: return GLFW_KEY_W;
+        case Key::kQ: return GLFW_KEY_Q;
+        case Key::kF1: return GLFW_KEY_F1;
+        case Key::kF2: return GLFW_KEY_F2;
+        case Key::kF3: return GLFW_KEY_F3;
+        case Key::kF4: return GLFW_KEY_F4;
+        case Key::kF5: return GLFW_KEY_F5;
         case Key::k1: return GLFW_KEY_1;
         case Key::k2: return GLFW_KEY_2;
         case Key::k3: return GLFW_KEY_3;

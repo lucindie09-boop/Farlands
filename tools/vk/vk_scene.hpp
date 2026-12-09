@@ -28,6 +28,7 @@
 
 namespace vk1 {
 
+class ActionMap;
 class ChunkPipeline;
 class Context;
 class Window;
@@ -110,7 +111,7 @@ void view_projection(float out[16], const Camera& camera, float aspect);
 
 // WASD moves, Shift speeds up, Space/Ctrl rise and fall, the arrow keys look. The
 // keys come from the seam (vk_window.hpp), never from a library's codes.
-void update_camera(vk1::Window* window, Camera& camera, double dt);
+void update_camera(vk1::Window* window, const vk1::ActionMap& actions, Camera& camera, double dt);
 
 // Only the arrow-key look, for a caller that moves the camera by other means (the
 // player body writes the eye; this turns it).

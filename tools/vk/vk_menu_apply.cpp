@@ -4,6 +4,7 @@
 #include "tools/vk/vk_menu_apply.hpp"
 
 #include "core/look.hpp"
+#include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_stream.hpp"
@@ -85,6 +86,16 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
             return false;
         }
         std::printf("[v1] settings: far field %s\n", on ? "on" : "off");
+        std::fflush(stdout);
+        return true;
+    }
+    // V1's binding rows are armed by the HUD (it owns the next key, and the capture), so the
+    // only one that reaches this table is Reset All.
+    if (key == "reset_bindings") {
+        if (knobs.actions == nullptr) return false;
+        knobs.actions->reset_to_defaults();
+        knobs.actions->save_file();
+        std::printf("[v1] settings: bindings back to their defaults\n");
         std::fflush(stdout);
         return true;
     }

@@ -4,6 +4,8 @@
 
 #include "tools/vk/vk_player.hpp"
 
+#include "tools/vk/vk_actions.hpp"
+
 #include "core/block_types.hpp"
 #include "engine/collision_resolver.hpp"
 
@@ -108,12 +110,11 @@ int32_t PlayerBody::hurt(float half_hearts, VoxelEngine::DamageKind kind) {
     return before - health_;
 }
 
-void PlayerBody::step(Window* window, float yaw, double delta, Camera& camera,
+void PlayerBody::step(const ActionMap& actions, float yaw, double delta, Camera& camera,
                       VoxelEngine::CollisionResolver& resolver) {
     // A body with no ground under it yet has nowhere to be: it waits rather than
     // falls through the world that is still filling.
     if (!spawned_) return;
-    const auto held = [window](Key key) { return window != nullptr && window->key_down(key); };
 
     const farlands::Vec3 forward = forward_xz(yaw);
     const farlands::Vec3 right = right_xz(yaw);
@@ -122,8 +123,11 @@ void PlayerBody::step(Window* window, float yaw, double delta, Camera& camera,
     // normalised, so a diagonal is not faster than a straight line. Both axes at
     // once would be 1.41 blocks of input otherwise.
     farlands::Vec3 wish;
-    const float ahead = (held(Key::kW) ? 1.0f : 0.0f) - (held(Key::kS) ? 1.0f : 0.0f);
-    const float side = (held(Key::kD) ? 1.0f : 0.0f) - (held(Key::kA) ? 1.0f : 0.0f);
+    const auto has = [&actions](Action action) { return actions.down(action); };
+    const float ahead = (has(Action::kMoveForward) ? 1.0f : 0.0f) -
+                        (has(Action::kMoveBack) ? 1.0f : 0.0f);
+    const float side = (has(Action::kMoveRight) ? 1.0f : 0.0f) -
+                       (has(Action::kMoveLeft) ? 1.0f : 0.0f);
     wish.x = forward.x * ahead + right.x * side;
     wish.z = forward.z * ahead + right.z * side;
     const float length = std::sqrt(wish.x * wish.x + wish.z * wish.z);
@@ -134,10 +138,12 @@ void PlayerBody::step(Window* window, float yaw, double delta, Camera& camera,
 
     VoxelEngine::PlayerInput input;
     input.wish_direction = wish;
-    input.jump_pressed = held(Key::kSpace);
-    input.sprint_held = held(Key::kLeftShift);
-    input.sneak_held = held(Key::kLeftControl);
-    input.move_forward_held = held(Key::kW);
+    // The four the sim reads as flags come from the same map, so a rebound key, a pad or a
+    // script all arrive here as the action's own bit.
+    input.jump_pressed = has(Action::kJump);
+    input.sprint_held = has(Action::kSprint);
+    input.sneak_held = has(Action::kSneak);
+    input.move_forward_held = has(Action::kMoveForward);
     input.yaw = yaw;
 
     step_with_input(input, delta, camera, resolver);
@@ -157,9 +163,9 @@ void PlayerBody::step_with_input(const VoxelEngine::PlayerInput& input, double d
     camera.z = eye.z;
 }
 
-void PlayerBody::drive(Window* window, double now, double delta, Camera& camera,
-                       const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
-                       const DriveOptions& options) {
+void PlayerBody::drive(Window* window, const ActionMap& actions, double now, double delta,
+                       Camera& camera, const VoxelEngine::ChunkMap& map,
+                       VoxelEngine::CollisionResolver& resolver, const DriveOptions& options) {
     // Spawn on the first frame whose ring holds ground under the start column. Before
     // that the scan finds nothing and the body waits, unspawned.
     if (!spawned_) {
@@ -228,9 +234,10 @@ void PlayerBody::drive(Window* window, double now, double delta, Camera& camera,
         return;
     }
 
-    // Keyboard: look first, so the wish direction is the yaw this frame ends on.
+    // The arrow keys' look first, so the wish direction is the yaw this frame ends on; the
+    // mouse's look is applied by the frame loop after the body has stepped.
     update_look(window, camera, delta);
-    step(window, camera.yaw, delta, camera, resolver);
+    step(actions, camera.yaw, delta, camera, resolver);
 }
 
 void PlayerBody::print_summary() const {

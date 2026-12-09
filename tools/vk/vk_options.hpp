@@ -55,6 +55,14 @@ struct Options {
     // what makes it the check a machine without a mouse can run.
     double look_demo[2] = {0.0, 0.0};
     int look_demo_fields = 0;
+    // `--bind action=Name`, repeatable: a binding set from the command line, applied after the
+    // controls file so a scripted run can ask for one key without touching the file. All of them
+    // are applied as one set, which is what lets a swap (`sprint=LeftCtrl sneak=LeftShift`) work.
+    std::vector<std::string> binds;
+    // `--press Enter`, repeatable: a key held down for the whole run, as if a hand were on it.
+    // It goes through the bindings, so `--press Enter --bind jump=Enter` jumps and `--press
+    // Enter` alone does nothing: the check that a binding is really in the path.
+    std::vector<std::string> press;
     // A scripted straight-line flight: a still camera never asks the updater for a
     // new ring, so a hitch count taken without it would be a count of nothing.
     bool fly = false;

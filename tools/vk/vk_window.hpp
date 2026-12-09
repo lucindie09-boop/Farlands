@@ -11,64 +11,19 @@
 // This is not vk_platform.hpp: that one answers `user://` and `res://` and has
 // nothing to do with the window.
 //
-// The keys are V1's own list, not the library's -- only what the client reads
-// today (walk, jump, sneak, look, the hotbar digits, inventory, chat, the menu).
-// The backend's mapping has no default branch on purpose, so a key added here
-// does not compile until the backend answers it.
+// The keys are V1's own list, not the library's, and they live in vk_keys.hpp with their
+// names and their text form -- that header is readable without Vulkan, which is what lets the
+// action map and its tests speak the same words. The backend's mapping has no default branch
+// on purpose, so a key added there does not compile until the backend answers it.
 // -----------------------------------------------------------------------------
 
 #include <vulkan/vulkan.h>
 
+#include "tools/vk/vk_keys.hpp"
+
 #include <cstdint>
 
 namespace vk1 {
-
-enum class Key : int32_t {
-    kUnknown = 0,
-    kSpace,
-    kEscape,
-    kEnter,
-    kKeypadEnter,
-    kTab,
-    kBackspace,
-    kSlash,
-    kLeftBracket,
-    kRightBracket,
-    kUp,
-    kDown,
-    kLeft,
-    kRight,
-    kLeftShift,
-    kLeftControl,
-    kA,
-    kD,
-    kE,
-    kF,
-    kS,
-    kT,
-    kW,
-    // Contiguous on purpose: the hotbar reads `Key::k1 + slot`, and `key_digit`
-    // is the one place that arithmetic is written.
-    k1,
-    k2,
-    k3,
-    k4,
-    k5,
-    k6,
-    k7,
-    k8,
-    k9,
-};
-
-// The key for hotbar slot `index` (0..8), or kUnknown outside that range.
-[[nodiscard]] constexpr Key key_digit(int32_t index) {
-    if (index < 0 || index > 8) {
-        return Key::kUnknown;
-    }
-    return static_cast<Key>(static_cast<int32_t>(Key::k1) + index);
-}
-
-enum class MouseButton : int32_t { kLeft = 0, kRight = 1 };
 
 // A resize callback is told the new framebuffer size. The text callback gets one
 // Unicode codepoint at a time, which is what the chat line takes. The focus callback is

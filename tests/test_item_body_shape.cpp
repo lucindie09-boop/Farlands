@@ -89,6 +89,10 @@ TEST_CASE("a flat shape keeps the thickness floor") {
     // and the drawn quad is what the player sees.
     CHECK(near(body.size.z, VoxelEngine::item_body::kItemThickness));
     CHECK(near(body.size.x, 0.5));
+    // The table's half extents are floored, or a solver would be handed a box with no
+    // thickness to push out of; the points stay on the box's own surface.
+    CHECK(near(body.halves[0].z, VoxelEngine::item_body::kMinHalfExtent));
+    CHECK(near(body.halves[0].x, 0.25));
     const Shape thin = VoxelEngine::item_body::build(
         {Box{{0.5f, 0.5f, 0.5f}, {0.5f, 0.5f, 0.5f}}}, 0.5f);
     CHECK(near(thin.size.x, VoxelEngine::item_body::kItemThickness));

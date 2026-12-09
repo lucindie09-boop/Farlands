@@ -41,6 +41,10 @@ inline constexpr int32_t kSurfacePoints = 3;
 // The least thickness an item is collided with, in blocks: a numerical floor so a
 // degenerate mesh cannot produce a body with no volume at all.
 inline constexpr float kItemThickness = 0.01f;
+// The least HALF extent the shape table is handed, per axis. A sprite's box is a plane
+// and its half extents are zero, which a contact cannot be pushed out of; the game's own
+// row floors them at this, so the solver reads the same box from either renderer.
+inline constexpr float kMinHalfExtent = 0.01f;
 
 // The body a shape becomes once `build` has run.
 struct Shape {
@@ -57,8 +61,9 @@ struct Shape {
     farlands::Vec3 inertia;
     // The broad-phase radius, from the origin.
     float reach = 0.0f;
-    // The shape table's own rows: each box relative to the origin, its half extents,
-    // and the points that are the boxes' shells.
+    // The shape table's own rows: each box relative to the origin, its half extents
+    // (floored at `kMinHalfExtent`, because a solver cannot push out of a flat box), and
+    // the points that are the boxes' shells.
     std::vector<farlands::Vec3> offsets;
     std::vector<farlands::Vec3> halves;
     std::vector<farlands::Vec3> points;

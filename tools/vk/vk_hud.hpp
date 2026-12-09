@@ -23,6 +23,7 @@
 
 #include "core/crafting.hpp"
 #include "ui/crafting_table_layout.hpp"
+#include "ui/screen_stack.hpp"
 #include "ui/vitals_bar.hpp"
 #include "ui/craft_cells.hpp"
 
@@ -153,7 +154,11 @@ private:
 
     bool open_ = false;
 
-    bool escape_down_ = false;
+    // Escape's own tracking: the edge every frame (see `handle_keys`), and the stack the
+    // rule lives in. `kEscapeSlot` is the tracker's slot for it; nothing else uses slot 0.
+    static constexpr int32_t kEscapeSlot = 0;
+    farlands::ui::KeyEdges escape_edges_;
+    farlands::ui::ScreenStack screens_;
     // The cursor in framebuffer pixels, and the slot it is over (-1 for none).
     double mouse_x_ = -1.0;
     double mouse_y_ = -1.0;

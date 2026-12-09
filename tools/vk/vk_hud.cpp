@@ -223,11 +223,40 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     attach_window(window);
     now_ = window->now();
 
+    // Escape's press edge, read EVERY frame and before anything can return: a tracker that
+    // a return skips does not measure an edge, it measures how long the key was held by the
+    // time it next runs. That is the Escape bug (ui/screen_stack.hpp), and the chat's early
+    // return below is exactly where it happened.
+    const bool escape_down = window->key_down(Key::kEscape);
+    const bool escape_press = escape_edges_.pressed(kEscapeSlot, escape_down);
+
     // A binding row that is armed takes the next key or button, whatever it is: Escape cancels,
     // and nothing else reads the keyboard until it is answered.
     if (rebind_target_ != Action::kCount) {
         update_rebind(window);
         return;
+    }
+
+    // Which screen the key closes is `ui/screen_stack.hpp`'s rule, not a chain of flags
+    // here: the stack is kept level with the four screens, Escape closes the top one, and
+    // only an empty stack opens the pause menu. One press, one screen.
+    {
+        namespace ui = farlands::ui;
+        screens_.sync(ui::Screen::kMenu, menu_.is_open());
+        screens_.sync(ui::Screen::kInventory, open_);
+        screens_.sync(ui::Screen::kTable, table_open_);
+        screens_.sync(ui::Screen::kChat, chat_.is_open());
+        if (escape_press) {
+            if (!screens_.escape()) {
+                menu_.open();
+            } else {
+                // Whatever the stack closed, the screen's own flag follows it.
+                if (!screens_.contains(ui::Screen::kMenu)) menu_.close();
+                open_ = screens_.contains(ui::Screen::kInventory);
+                table_open_ = screens_.contains(ui::Screen::kTable);
+                if (!screens_.contains(ui::Screen::kChat) && chat_.is_open()) chat_.close();
+            }
+        }
     }
 
     // toggle_chat opens the chat, and a slash opens it with the slash already typed -- the
@@ -322,21 +351,6 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
             menu_.close();
         }
     }
-    const bool escape_down = window->key_down(Key::kEscape);
-    if (escape_down && !escape_down_) {
-        // One screen at a time, the top one first: the table, then the pack, then the menu. With
-        // nothing open it opens the menu. Escape does not quit: the window's close button does.
-        if (table_open_) {
-            table_open_ = false;
-        } else if (open_) {
-            open_ = false;
-        } else if (menu_.is_open()) {
-            menu_.close();
-        } else {
-            menu_.open();
-        }
-    }
-    escape_down_ = escape_down;
     if (menu_.is_open()) {
         hover_slot_ = -1;
         return;

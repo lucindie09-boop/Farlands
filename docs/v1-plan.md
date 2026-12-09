@@ -166,10 +166,45 @@ today, so a reader can see which step is being worked on.
 
    What V1's drop is not yet: the throw's spawn offsets (a pile is put down, not thrown), and the
    drawn thing is a billboard, not the game's rotating cube, because V1 has no per-item mesh
-   pipeline. The game's drop node still calls its own inline copy of `can_merge`, `is_more` and the
-   fade; switching that node to this module is the next commit, and until it lands the rule is
-   written twice. Mobs come after, and they are the larger half: behaviour is in the adapter, and their models
-   are glTF, which V1 has no loader for.
+   pipeline. The game's own drop node now asks the same module -- `can_merge`, `is_more`,
+   `merge_motion`, the merge's younger clock, the flight's three steps, `collect_target`, the fade
+   and the expiry -- so the rule is written once. No arithmetic moved; the module holds those as
+   `float` where the node held them as `double`, so `kCollectTime` is 0.16000000238... and nothing
+   reads the ninth digit. The merge loop and the body rebuild stay the node's: a loop over its own
+   records is orchestration, not the rule.
+
+   Mobs have started, on the smaller honest end. The site survey changed what the next step is:
+   the mobs are **OBJ** (`assets/models/Goblin.obj`, eleven named parts), not glTF, so "V1 has no
+   loader" is a 150-line face reader, not a skinning engine; and the arithmetic they need is
+   already engine-free -- `core/mob_attributes.*` reads `data/mobs.json`, `core/mob_behavior.*`
+   reads `data/behaviors.json` and holds `BehaviorPolicy::decide`, and the movement is the player's
+   own `PlayerSim` (a mob hands it a wish direction instead of keys). What stayed in the adapter is
+   orchestration: nodes, timers, the rig, lights, crowd registration -- 8,408 lines of
+   `goblin*`/`mob_*`, none of which a body's walk needs.
+
+   The pace rule was the one thing written in the wrong place: `kBlocksPerSecond` 9.52, the
+   player's 4.317 and the four states' shares lived in `godot_bindings/goblin_config.hpp`, a Godot
+   header, for a rule with no engine in it. They are `core/mob_pace.*` now and that header names
+   them, so V1 and the goblin node cannot disagree about how fast a goblin walks: `speed` 0.30 is
+   2.86 blocks a second, 0.66 of the player's walk. `tests/test_mob_pace.cpp` pins the two
+   conversions and the four states, and the walk-the-player's-speed case as the round trip.
+
+   V1 has a mob body. `--mob goblin` puts one on the ground beside the player, from the same
+   down-from-the-top scan the player's own spawn uses, and `--mob-walk dx,dz` gives it a wish
+   direction; the body is a `PlayerSim` with the data's own height (1.4375), step height, fall
+   distances and knockback resistance, ticked at the sim's 20 Hz. Measured, headlessly:
+   `[v1] mob: 2 mobs, 7 behaviour profiles, from the game's own two-file load` and
+   `[v1] mob: goblin at 1.50,251.02,0.50 -- height 1.44, speed 0.30 (2.86 blocks/s, 0.66 of the
+   player's walk), health 12.0, damage 2.0` -- the file's numbers, not the defaults; then
+   `[v1] mob: goblin is 0.00 blocks from 1.50,251.02,0.50, standing at 1.50,251.00,0.50 (on the
+   floor)` for a body given no wish, and 4.97 blocks (to 1.50,246.00,5.47) for one that walked
+   downhill for 300 frames. A name the file does not hold says so once
+   (`[v1] mob: no entry 'dragon' in data/mobs.json`).
+
+   Not done: the body is drawn as a rectangle its own box's size -- a proxy that shows where it is,
+   not what it looks like -- so the OBJ reader and the rig are the next piece; a route
+   (`nav::PathService` is already in the V1 link), `BehaviorPolicy::decide` driving the wish, and
+   the loot, the fight and the crowd all wait for those. I did not look at the rectangle on screen.
 6. **Combat and survival screens.** Damage and death (`src/engine/player_damage` holds the
    `PlayerSim` damage code), the health and air bars, the death screen, and the crafting table's
    3x3 grid -- the last screen of the HUD pass that is not built.

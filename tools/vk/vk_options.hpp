@@ -10,6 +10,8 @@
 // `main`, which owns the window and nothing else.
 // -----------------------------------------------------------------------------
 
+#include "core/base_types.hpp"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -105,6 +107,10 @@ struct Options {
     // What age the piles start at, in seconds (`--age s`): the fade and the end of a life are
     // minutes away otherwise, and a shot cannot wait five of them.
     double drop_age = 0.0;
+    // A mob to walk beside the player (`--mob goblin`), and the flat direction it walks in
+    // (`--mob-walk dx,dz`, normalised here): the first half of step 5's larger half.
+    std::string mob;
+    farlands::Vec3 mob_walk{0.0f, 0.0f, 0.0f};
     // Settings set before the first frame (`--set key=value`), applied through the same path
     // the menu's keys take. A menu a person has to press is a menu no script can check.
     struct SettingEdit {

@@ -7,10 +7,16 @@
 
 #include "tools/vk/vk_hud.hpp"
 
+#include "tools/vk/vk_mobs.hpp"
+
 #include "tools/vk/vk_items.hpp"
 
 namespace vk1 {
 namespace detail {
+
+void Hud::draw_mobs(const Mobs& mobs, VkExtent2D extent, const float view_projection[16]) {
+    mobs.draw(ui_, extent, view_projection);
+}
 
 void Hud::draw_drops(const ItemDrops& drops, VkExtent2D extent, const float view_projection[16]) {
     drops.draw(ui_, extent, view_projection);

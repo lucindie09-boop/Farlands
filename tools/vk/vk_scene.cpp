@@ -25,6 +25,7 @@
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_sky.hpp"
 #include "tools/vk/vk_platform.hpp"
+#include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_pond.hpp"
 #include "tools/vk/vk_scene_passes.hpp"
 #include "tools/vk/vk_water.hpp"
@@ -249,6 +250,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
         // A pile dropped in front of the eye (`--drop id[,count]`): the game's own solver
         // moves it, so a run shows the drop's physics and its landing, not a placeholder.
         detail::ItemDrops drops;
+        detail::Mobs mobs;
         if (streamed && options.drop_block > 0) {
             drops.spawn(options.drop_block, options.drop_count,
                         farlands::Vec3{camera.x, camera.y + 1.0f, camera.z},
@@ -363,6 +365,11 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 drops.step(streamed->collision_resolver(), dt);
                 // A pile underfoot goes into the pack, from the same reach the game uses.
                 drops.take_near(farlands::Vec3{camera.x, camera.y, camera.z}, inventory);
+                // A mob, on the game's own body and the game's own numbers: the first half of
+                // step 5's larger half. It waits for the world, then walks the given direction.
+                mobs.drive(streamed->chunk_map(), streamed->collision_resolver(),
+                           farlands::Vec3{camera.x, camera.y, camera.z}, options.mob_walk, dt,
+                           streamed->totals().settled, options.mob);
                 // The pond, once the fill has settled: a lake poured into the world's own
                 // top layer through the editor (tools/vk/vk_pond.hpp). Its chunks remesh on
                 // the next tick, so the frames after this one are the ones that show it.
@@ -411,6 +418,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
             // The HUD last of all, over everything the world and the marks drew.
             passes.hud().frame(frame.extent, inventory);
             passes.hud().draw_drops(drops, frame.extent, view_projection);
+            passes.hud().draw_mobs(mobs, frame.extent, view_projection);
             passes.hud().draw(frame.cmd, textures.descriptor_set());
             if (!context.end_frame()) {
                 glfwGetFramebufferSize(window, &width, &height);
@@ -461,6 +469,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
             streamed->save_state(inventory);
             streamed->print_summary();
             drops.print_summary();
+            mobs.print_summary();
             if (options.find_water) streamed->print_water();
             if (options.block_at[0] >= 0) {
                 streamed->print_block(options.block_at[0], options.block_at[1],

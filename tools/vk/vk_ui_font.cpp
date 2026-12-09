@@ -2,12 +2,16 @@
 
 #include "tools/vk/vk_ui_font.hpp"
 
-#ifdef _WIN32
-#include <windows.h>
+// The one translation unit that compiles stb_truetype's body (see `third_party/stb/README.md`).
+#define STB_TRUETYPE_IMPLEMENTATION
+#include "third_party/stb/stb_truetype.h"
 
-#include <cstring>
-#include <string>
-#endif
+#include <cmath>
+#include <cstdio>
+#include <cstddef>
+#include <fstream>
+#include <iterator>
+#include <vector>
 
 namespace vk1 {
 namespace detail {
@@ -26,8 +30,6 @@ int32_t text_width(const FontAtlas& atlas, const char* text) {
     return width;
 }
 
-#ifdef _WIN32
-
 namespace {
 
 // A cell has to hold the widest glyph at this size; 2x the em is past anything Munro
@@ -35,28 +37,13 @@ namespace {
 constexpr int32_t kColumns = 16;
 constexpr int32_t kCell = 32;
 
-// The DIB a glyph is asked for into. GGO_GRAY8_BITMAP answers a 4-byte-aligned
-// coverage bitmap, so the row padding has to be undone when it is copied out.
-struct GlyphBitmap {
-    GLYPHMETRICS metrics{};
-    std::vector<uint8_t> coverage;
-};
-
-bool read_glyph(HDC dc, uint32_t character, GlyphBitmap& out) {
-    MAT2 identity{};
-    identity.eM11.value = 1;
-    identity.eM22.value = 1;
-    const DWORD size = GetGlyphOutlineW(dc, character, GGO_GRAY8_BITMAP, &out.metrics, 0,
-                                       nullptr, &identity);
-    if (size == GDI_ERROR) {
-        return false;
+std::vector<uint8_t> read_file(const char* path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        return {};
     }
-    out.coverage.assign(size, 0);
-    if (size == 0) {
-        return true;  // a blank glyph, such as the space
-    }
-    return GetGlyphOutlineW(dc, character, GGO_GRAY8_BITMAP, &out.metrics, size,
-                            out.coverage.data(), &identity) != GDI_ERROR;
+    return std::vector<uint8_t>(std::istreambuf_iterator<char>(file),
+                                std::istreambuf_iterator<char>());
 }
 
 } // namespace
@@ -66,87 +53,63 @@ bool build_font_atlas(const char* path, int32_t pixel_height, FontAtlas& out) {
     if (path == nullptr || pixel_height <= 0) {
         return false;
     }
-
-    const int wide_length = MultiByteToWideChar(CP_UTF8, 0, path, -1, nullptr, 0);
-    if (wide_length <= 0) {
-        return false;
-    }
-    std::vector<wchar_t> wide_path(static_cast<std::size_t>(wide_length));
-    MultiByteToWideChar(CP_UTF8, 0, path, -1, wide_path.data(), wide_length);
-    // Private to this process: the user's font list is not the place for it.
-    const int loaded = AddFontResourceExW(wide_path.data(), FR_PRIVATE | FR_NOT_ENUM, nullptr);
-    if (loaded == 0) {
+    const std::vector<uint8_t> file = read_file(path);
+    if (file.empty()) {
+        std::fprintf(stderr, "[v1] font: could not read %s\n", path);
         return false;
     }
 
-    HDC dc = CreateCompatibleDC(nullptr);
-    if (dc == nullptr) {
-        RemoveFontResourceExW(wide_path.data(), FR_PRIVATE | FR_NOT_ENUM, nullptr);
+    stbtt_fontinfo info{};
+    if (stbtt_InitFont(&info, file.data(), stbtt_GetFontOffsetForIndex(file.data(), 0)) == 0) {
+        std::fprintf(stderr, "[v1] font: %s is not a font stb_truetype reads\n", path);
         return false;
     }
 
-    // Munro by name, which is what the file calls itself; the size is negative because
-    // a character-cell height is what the HUD wants to reason about.
-    HFONT font = CreateFontW(-pixel_height, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                             DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
-                             ANTIALIASED_QUALITY, FF_DONTCARE, L"Munro");
-    if (font == nullptr) {
-        DeleteDC(dc);
-        RemoveFontResourceExW(wide_path.data(), FR_PRIVATE | FR_NOT_ENUM, nullptr);
-        return false;
-    }
-    const HGDIOBJ previous = SelectObject(dc, font);
-
-    TEXTMETRICW metrics{};
-    if (GetTextMetricsW(dc, &metrics) == 0) {
-        SelectObject(dc, previous);
-        DeleteObject(font);
-        DeleteDC(dc);
-        RemoveFontResourceExW(wide_path.data(), FR_PRIVATE | FR_NOT_ENUM, nullptr);
-        return false;
-    }
-    out.ascent = static_cast<int32_t>(metrics.tmAscent);
-    out.line_height = static_cast<int32_t>(metrics.tmHeight + metrics.tmExternalLeading);
+    // The scale that makes one em `pixel_height` pixels tall, which is what the caller's negative
+    // GDI height meant: a character cell, not a point size.
+    const float scale = stbtt_ScaleForPixelHeight(&info, static_cast<float>(pixel_height));
+    int ascent = 0;
+    int descent = 0;
+    int line_gap = 0;
+    stbtt_GetFontVMetrics(&info, &ascent, &descent, &line_gap);
+    out.ascent = static_cast<int32_t>(std::lround(static_cast<float>(ascent) * scale));
+    out.line_height = static_cast<int32_t>(
+        std::lround(static_cast<float>(ascent - descent + line_gap) * scale));
     out.width = kColumns * kCell;
     out.height = ((kGlyphCount + kColumns - 1) / kColumns) * kCell;
     out.pixels.assign(static_cast<std::size_t>(out.width) * out.height, 0);
 
     for (int32_t i = 0; i < kGlyphCount; ++i) {
-        const uint32_t character = static_cast<uint32_t>(kFirstGlyph + i);
-        GlyphBitmap glyph;
-        if (!read_glyph(dc, character, glyph)) {
-            continue;
-        }
+        const int glyph_index = stbtt_FindGlyphIndex(&info, kFirstGlyph + i);
         Glyph& slot = out.glyphs[i];
-        slot.width = static_cast<int32_t>(glyph.metrics.gmBlackBoxX);
-        slot.height = static_cast<int32_t>(glyph.metrics.gmBlackBoxY);
-        slot.bearing_x = static_cast<int32_t>(glyph.metrics.gmptGlyphOrigin.x);
-        slot.bearing_y = static_cast<int32_t>(glyph.metrics.gmptGlyphOrigin.y);
-
-        ABC abc{};
-        if (GetCharABCWidthsW(dc, character, character, &abc) != 0) {
-            slot.advance = static_cast<int32_t>(abc.abcA + static_cast<int>(abc.abcB) + abc.abcC);
-        } else {
-            slot.advance = static_cast<int32_t>(glyph.metrics.gmCellIncX);
+        if (glyph_index == 0 && kFirstGlyph + i != 32) {
+            continue;  // missing from the font: no ink and no advance
         }
+
+        int advance = 0;
+        int left_side_bearing = 0;
+        stbtt_GetGlyphHMetrics(&info, glyph_index, &advance, &left_side_bearing);
+        slot.advance = static_cast<int32_t>(std::lround(static_cast<float>(advance) * scale));
+
+        // The ink box against the pen: x to the right, y up from the baseline (so the box's top is
+        // `-y0`, which is what the drawing code adds up).
+        int x0 = 0;
+        int y0 = 0;
+        int x1 = 0;
+        int y1 = 0;
+        stbtt_GetGlyphBitmapBox(&info, glyph_index, scale, scale, &x0, &y0, &x1, &y1);
+        slot.width = x1 - x0;
+        slot.height = y1 - y0;
+        slot.bearing_x = x0;
+        slot.bearing_y = -y0;
 
         const int32_t cell_x = (i % kColumns) * kCell;
         const int32_t cell_y = (i / kColumns) * kCell;
-        const int32_t stride =
-            ((static_cast<int32_t>(glyph.metrics.gmBlackBoxX) + 3) / 4) * 4;
-        for (int32_t row = 0; row < slot.height; ++row) {
-            for (int32_t column = 0; column < slot.width; ++column) {
-                const std::size_t from = static_cast<std::size_t>(row) * stride + column;
-                if (from >= glyph.coverage.size()) continue;
-                // GGO_GRAY8_BITMAP is 0..64; four of them is a byte.
-                const uint8_t value =
-                    static_cast<uint8_t>(std::min(255, glyph.coverage[from] * 4));
-                const int32_t x = cell_x + column;
-                const int32_t y = cell_y + row;
-                if (x < out.width && y < out.height) {
-                    out.pixels[static_cast<std::size_t>(y) * out.width + x] = value;
-                }
-            }
+        if (slot.width > 0 && slot.height > 0) {
+            // Antialiased 8-bit coverage, straight into the cell: the same kind of bitmap GDI's
+            // GGO_GRAY8_BITMAP answered, without the row padding to undo.
+            stbtt_MakeGlyphBitmap(&info, out.pixels.data() + cell_y * out.width + cell_x,
+                                  slot.width, slot.height, out.width, scale, scale, glyph_index);
         }
         slot.u0 = static_cast<float>(cell_x) / static_cast<float>(out.width);
         slot.v0 = static_cast<float>(cell_y) / static_cast<float>(out.height);
@@ -154,24 +117,9 @@ bool build_font_atlas(const char* path, int32_t pixel_height, FontAtlas& out) {
         slot.v1 = static_cast<float>(cell_y + slot.height) / static_cast<float>(out.height);
     }
 
-    SelectObject(dc, previous);
-    DeleteObject(font);
-    DeleteDC(dc);
-    RemoveFontResourceExW(wide_path.data(), FR_PRIVATE | FR_NOT_ENUM, nullptr);
     out.valid = true;
     return true;
 }
-
-#else
-
-bool build_font_atlas(const char*, int32_t, FontAtlas& out) {
-    // No rasterizer on this platform yet: the HUD draws its bars and icons and no
-    // text, which is what the caller's `valid` check is for.
-    out = FontAtlas{};
-    return false;
-}
-
-#endif // _WIN32
 
 } // namespace detail
 } // namespace vk1

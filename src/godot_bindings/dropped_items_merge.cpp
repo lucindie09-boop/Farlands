@@ -5,6 +5,8 @@
 #include "godot_bindings/dropped_items.hpp"
 #include "godot_bindings/variant_util.hpp"
 
+#include "core/item_drop_life.hpp"
+
 #include "godot_bindings/chunk_manager.hpp"
 #include "godot_bindings/dropped_items_internal.hpp"
 #include "godot_bindings/mob_body.hpp"
@@ -18,6 +20,29 @@
 using namespace godot;
 
 using namespace dropped_items;
+
+namespace {
+
+// The life rules read a pile as numbers, not as a record of Variants: this is one item's
+// row as the core's `Pile`. The fields are the body module's own answers (`half`), so
+// nothing here decides a size either.
+VoxelEngine::item_body::Pile pile_of(const Dictionary& item) {
+    const Vector3 position = item["position"];
+    const Vector3 half = item["half"];
+    const Vector3 velocity = item["velocity"];
+    const Vector3 spin = item["spin"];
+    VoxelEngine::item_body::Pile pile;
+    pile.block_id = static_cast<int32_t>(item["block_id"]);
+    pile.count = static_cast<int32_t>(item["count"]);
+    pile.position = farlands::Vec3{position.x, position.y, position.z};
+    pile.half = farlands::Vec3{half.x, half.y, half.z};
+    pile.age = static_cast<double>(item["age"]);
+    pile.velocity = farlands::Vec3{velocity.x, velocity.y, velocity.z};
+    pile.spin = farlands::Vec3{spin.x, spin.y, spin.z};
+    return pile;
+}
+
+} // namespace
 
 // The frame's merges: two items of one kind lying next to each other become the one
 // pile their counts add up to, when that fits in a stack. It runs after the bodies
@@ -60,33 +85,17 @@ void DroppedItems::merge_pass() {
 // Whether two items are one pile waiting to happen: the same kind, counts that add
 // up inside a stack, and their boxes lying close enough to read as touching. The
 // test is on the boxes the world solves, so two heaps meet where they nearly touch.
+// The rule is `core/item_drop_life.hpp`'s, so V1 merges at the same distance this does
+// instead of from a second copy of the arithmetic.
 bool DroppedItems::can_merge(const Dictionary& a, const Dictionary& b) const {
-    if (static_cast<int32_t>(a["block_id"]) != static_cast<int32_t>(b["block_id"])) {
-        return false;
-    }
-    if (static_cast<int32_t>(a["count"]) + static_cast<int32_t>(b["count"]) > kMaxStack) {
-        return false;
-    }
-    const Vector3 pa = a["position"];
-    const Vector3 pb = b["position"];
-    const Vector3 ha = a["half"];
-    const Vector3 hb = b["half"];
-    const double gap_x = dmax(std::abs(pa.x - pb.x) - ha.x - hb.x, 0.0);
-    const double gap_z = dmax(std::abs(pa.z - pb.z) - ha.z - hb.z, 0.0);
-    if (Vector2(gap_x, gap_z).length() > kMergeGap) {
-        return false;
-    }
-    return dmax(std::abs(pa.y - pb.y) - ha.y - hb.y, 0.0) <= kMergeDropGap;
+    return VoxelEngine::item_body::can_merge(pile_of(a), pile_of(b));
 }
 
 // Which of a pair takes the other on: the fuller pile, and on a tie the older one.
 // A full tie goes to the item that was there first -- a comparison answers this,
 // never a swap, so two drops of the same size and age stay where the first one fell.
 bool DroppedItems::is_more(const Dictionary& a, const Dictionary& b) {
-    if (static_cast<int32_t>(a["count"]) != static_cast<int32_t>(b["count"])) {
-        return static_cast<int32_t>(a["count"]) > static_cast<int32_t>(b["count"]);
-    }
-    return static_cast<double>(a["age"]) > static_cast<double>(b["age"]);
+    return VoxelEngine::item_body::is_more(pile_of(a), pile_of(b));
 }
 
 // The merge: the counts add, the pile takes the younger of the two clocks, and the
@@ -96,10 +105,9 @@ void DroppedItems::join(Dictionary survivor, Dictionary joining) {
     combine_motion(survivor, joining);
     // An item's age is both its pickup delay and its lifetime, and the pile takes
     // the younger of the two: a merge cannot be collected the instant the newer part
-    // lands, and the whole pile lives out the newer part's own time.
-    const double survivor_age = survivor["age"];
-    const double joining_age = joining["age"];
-    survivor["age"] = survivor_age < joining_age ? survivor_age : joining_age;
+    // lands, and the whole pile lives out the newer part's own time. The rule is the
+    // core's (`merged_age`), like the distance and the motion around it.
+    survivor["age"] = VoxelEngine::item_body::merged_age(pile_of(survivor), pile_of(joining));
     set_count(survivor,
               static_cast<int32_t>(survivor["count"]) + static_cast<int32_t>(joining["count"]));
 }
@@ -124,21 +132,13 @@ void DroppedItems::set_count(Dictionary item, int32_t count) {
 // somewhere between the two. When only one was moving it carries: a pile lying on
 // the ground has no business pulling a moving stack to a stop.
 void DroppedItems::combine_motion(Dictionary survivor, Dictionary joining) {
-    const Vector3 va = survivor["velocity"];
-    const Vector3 vb = joining["velocity"];
-    const bool a_moving = va.length() > kMergeStillSpeed;
-    const bool b_moving = vb.length() > kMergeStillSpeed;
-    if (a_moving && b_moving) {
-        const double weight_a = static_cast<double>(static_cast<int32_t>(survivor["count"]));
-        const double weight_b = static_cast<double>(static_cast<int32_t>(joining["count"]));
-        const double total = weight_a + weight_b;
-        survivor["velocity"] = (va * weight_a + vb * weight_b) / total;
-        survivor["spin"] = (static_cast<Vector3>(survivor["spin"]) * weight_a
-                            + static_cast<Vector3>(joining["spin"]) * weight_b) / total;
-    } else if (b_moving && !a_moving) {
-        survivor["velocity"] = vb;
-        survivor["spin"] = joining["spin"];
-    }
+    // The rule is `core/item_drop_life.hpp`'s (`merge_motion`), the arithmetic V1 runs too.
+    // It answers with the survivor's own motion when neither was moving, so writing both
+    // fields back always is the same answer the three branches here gave before.
+    const VoxelEngine::item_body::Motion motion =
+        VoxelEngine::item_body::merge_motion(pile_of(survivor), pile_of(joining));
+    survivor["velocity"] = Vector3(motion.velocity.x, motion.velocity.y, motion.velocity.z);
+    survivor["spin"] = Vector3(motion.spin.x, motion.spin.y, motion.spin.z);
 }
 
 // Whether the player is close enough to take the item back. The inventory's own
@@ -218,26 +218,31 @@ void DroppedItems::begin_collect(int64_t index) {
 void DroppedItems::advance_collect(double delta) {
     for (int64_t i = collecting_.size() - 1; i >= 0; --i) {
         Dictionary flight = collecting_[i];
-        const double step = delta / (kCollectTime > 0.001 ? kCollectTime : 0.001);
-        const double stepped = static_cast<double>(flight["t"]) + step;
-        const double t = stepped < 1.0 ? stepped : 1.0;
-        flight["t"] = t;
-        // Quick off the ground, settling into the chest: the arc is the throw's
-        // quadratic and the ease is the arrival's.
-        const double e = 1.0 - std::pow(1.0 - t, 3.0);
         const Vector3 from = flight["from"];
         const Vector3 to = flight["to"];
-        const Vector3 control = (from + to) * 0.5 + Vector3(0, kCollectLift, 0);
+        // The clock, the arc and the shrink are `core/item_drop_life.hpp`'s, so the pile
+        // arrives at the same moment and over the same curve in either renderer. The
+        // flight's own fields are the record's, so a probe still reads `t` as it did.
+        VoxelEngine::item_body::Flight path;
+        path.from = farlands::Vec3{from.x, from.y, from.z};
+        path.to = farlands::Vec3{to.x, to.y, to.z};
+        // Two steps on purpose: the record holds doubles, and a Variant converts to several
+        // arithmetic types, so the exact one is named first.
+        path.t = static_cast<float>(static_cast<double>(flight["t"]));
+        path.scale = static_cast<float>(static_cast<double>(flight["scale"]));
+        path.t = VoxelEngine::item_body::flight_progress(path, static_cast<float>(delta));
+        flight["t"] = static_cast<double>(path.t);
+        const farlands::Vec3 at = VoxelEngine::item_body::flight_position(path, path.t);
+        const float drawn = VoxelEngine::item_body::flight_scale(path, path.t);
         Node3D* node = live_node(flight);
         if (node != nullptr) {
-            node->set_global_position(from.lerp(control, e).lerp(control.lerp(to, e), e));
+            node->set_global_position(Vector3(at.x, at.y, at.z));
             MeshInstance3D* mesh_instance = child_mesh(node);
             if (mesh_instance != nullptr) {
-                mesh_instance->set_scale(Vector3(1, 1, 1) * static_cast<double>(flight["scale"])
-                                         * (1.0 + (kCollectShrink - 1.0) * e));
+                mesh_instance->set_scale(Vector3(1, 1, 1) * static_cast<double>(drawn));
             }
         }
-        if (t >= 1.0) {
+        if (path.t >= 1.0f) {
             if (node != nullptr) {
                 node->queue_free();
             }
@@ -261,7 +266,12 @@ Vector3 DroppedItems::collect_target(const Vector3& at) const {
     if (player_ == nullptr) {
         return at;
     }
-    return player_->get_global_position() + Vector3(0, kCollectHeight, 0);
+    // Where the chest is, is the core's answer (`item_body::collect_target`), so V1's
+    // flights end at the same height this one's do.
+    const Vector3 feet = player_->get_global_position();
+    const farlands::Vec3 target =
+        VoxelEngine::item_body::collect_target(farlands::Vec3{feet.x, feet.y, feet.z});
+    return Vector3(target.x, target.y, target.z);
 }
 
 // The nearest pile a body could take from. `radius` is a FLAT distance and `max_dy`

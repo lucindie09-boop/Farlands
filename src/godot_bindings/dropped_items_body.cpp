@@ -247,11 +247,10 @@ void DroppedItems::draw_item(Dictionary item, double delta) {
         return;
     }
     node->set_global_position(Vector3(item["position"]));
-    double fade = 1.0;
-    const double left = kLifetime - static_cast<double>(item["age"]);
-    if (left < kFadeTime) {
-        fade = (left / kFadeTime < 0.0 ? 0.0 : (left / kFadeTime > 1.0 ? 1.0 : left / kFadeTime));
-    }
+    // Its own age is its opacity, on the core's curve (`item_body::fade_of`): a pile fades
+    // over the same last seconds here and in V1, because both ask the one function.
+    const double fade = static_cast<double>(
+        VoxelEngine::item_body::fade_of(static_cast<double>(item["age"])));
     // The cell the body is in, eased rather than taken raw: the cell light is a step
     // function of position, so a body rolling across a boundary would otherwise
     // change brightness in one frame. The eased value lives on the item, like the fade.

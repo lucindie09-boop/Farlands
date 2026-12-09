@@ -5,6 +5,8 @@
 
 #include "tools/vk/vk_edit.hpp"
 
+#include "tools/vk/vk_audio.hpp"
+
 #include "core/block_types.hpp"
 #include "engine/player_controller.hpp"
 #include "tools/vk/vk_player.hpp"
@@ -13,6 +15,7 @@
 #include <GLFW/glfw3.h>
 
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 
 namespace vk1 {
@@ -130,6 +133,12 @@ void print_edit(const char* what, const AimResult& aim, const EditOutcome& outco
                 static_cast<double>(aim.place_position.y),
                 static_cast<double>(aim.place_position.z), aim.block_id,
                 outcome.ok ? "changed" : "refused", outcome.before, outcome.after);
+    // The one line of audio the client needs today: a block going in or out makes its sound. It is
+    // played here because this is where an edit reports that it really changed a cell.
+    if (outcome.ok) {
+        audio().play(std::strcmp(what, "placed") == 0 ? farlands::core::sound::Event::Place
+                                                      : farlands::core::sound::Event::Break);
+    }
     std::fflush(stdout);
 }
 

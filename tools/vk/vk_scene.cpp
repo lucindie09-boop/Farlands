@@ -16,6 +16,7 @@
 #include "tools/vk/vk_menu_apply.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_edit.hpp"
+#include "tools/vk/vk_audio.hpp"
 #include "tools/vk/vk_items.hpp"
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_options.hpp"
@@ -300,15 +301,13 @@ int run(GLFWwindow* window, int argc, char** argv) {
         double last_time = glfwGetTime();
         FrameStats second;
         FrameStats total;
-        // The context's frame timer is reset before the region is built, so the
-        // first frame's delta is the BUILD time, not a frame. Skipping two frames
-        // (that one and the pipeline's first use) keeps a 5.8 s upload out of the
-        // average and out of the worst case.
+        // The first frame's delta is the BUILD time, not a frame: skipping two frames keeps a
+        // 5.8 s upload out of the average and out of the worst case.
         int32_t warmup_frames = 2;
+        detail::start_audio(options.audio, options.audio_probe, options.audio_play);
         passes.hud().startup_screens(options.inventory, options.chat, options.menu,
                                      options.table, options.columns);
-        // `--set key=value`: the rows a script wants, set through the menu's own path, so the
-        // first frame applies them exactly as an arrow key would.
+        // `--set key=value`: the rows a script wants, set through the menu's own path.
         for (const Options::SettingEdit& edit : options.settings) {
             passes.hud().menu().set_number(edit.key.c_str(), edit.value);
         }

@@ -427,12 +427,44 @@ What the renderer itself still owes, inside those steps:
    "Render Distance 13" on a run started with `--chunks 13`) and `menu-pages.png` (the paged
    list over the shared table).
 
-   Still to build: the crafting table's
-   3x3 screen. Measured in
-   `docs/v1-shots/inventory-crafting.png`: the panel, the pack with a stack in it, the
-   hotbar row, the 2x2 grid with four planks and the crafting table in the output box.
+   The crafting table's 3x3 screen is built: its geometry is
+   `src/ui/crafting_table_layout.hpp` and `--table` fills the nine cells and reads the grid back
+   through the game's own matcher (`docs/v1-shots/crafting-table.png`). The inventory's own 2x2
+   screen is `docs/v1-shots/inventory-crafting.png`.
 5. Fluids and pathfinding come along for free only if step 1 held: both are already engine-free
    directories and are exercised by the test binary today.
+
+6. **Sound.** Done, and it needed a library. The tree ships exactly three files --
+   `assets/sounds/bip.mp3`, `clop.mp3`, `pop.mp3` -- and no code in it played any of them: there is
+   no audio node in the Godot build, so this is the one step with no game rule to port. Two pieces,
+   split the usual way:
+
+   * `src/core/sound_events.hpp` is the rule: `Event` (place, break, step) to `Clip` to file to
+     volume, so a block going in bips, a block coming out pops, and a footfall makes the quieter
+     clop (0.35, because it repeats). `tests/test_sound_events.cpp` pins the three mappings, the
+     three paths and the volume order.
+   * `tools/vk/vk_audio.*` is the host: `Audio::open` starts the device and decodes all three clips
+     up front, `play` seeks to the top and starts one, and `audio()` is the process's single
+     instance so the edit path reaches it without a new parameter through four layers.
+
+   The library is **miniaudio 0.11.21**, vendored whole in `third_party/miniaudio/` (one header,
+   public domain, compiled in `vk_audio.cpp` only) and written up in the README beside it. It was
+   chosen for this step and the next one together: it opens WASAPI here, PulseAudio or ALSA on
+   Linux and AAudio or OpenSL on Android with no build system and no other files, so the platform
+   layer does not have to carry a decoder. That does NOT settle the platform step -- SDL3 still
+   owns the window, the input and the font question -- but sound is not one of its open items now.
+
+   Measured, with no device (a machine without a sound card still passes this):
+   `[v1] audio: assets/sounds/bip.mp3 is 0.16 s at 44100 Hz, 2 channel(s)` and the same for
+   `clop.mp3` at 0.10 s and `pop.mp3` at 0.13 s, from `--audio-probe`, which decodes the files and
+   opens nothing. With a device: `[v1] audio: device 48000 Hz, 3 of 3 clips`, and `--audio
+   --audio-play` then prints `pop.mp3 at 1.00 of full`, `bip.mp3 at 1.00 of full` and
+   `clop.mp3 at 0.35 of full`. The edit path asks for the sound itself, in `print_edit`, so a block
+   that really changed a cell is what plays.
+
+   Not done: the footfall is not wired (nothing in V1 steps on a tick boundary yet), there is no
+   positional audio, and a run leaves the device closed unless it passes `--audio`, because a
+   measurement should not touch the sound card.
 
 ## Working rules for this directory
 

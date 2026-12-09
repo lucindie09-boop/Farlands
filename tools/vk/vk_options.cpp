@@ -55,6 +55,12 @@ Options parse_options(int argc, char** argv) {
             const char* comma = std::strchr(text, ',');
             options.drop2_count =
                 comma != nullptr ? static_cast<int32_t>(std::strtol(comma + 1, nullptr, 10)) : 1;
+        } else if (std::strcmp(arg, "--audio") == 0) {
+            options.audio = true;
+        } else if (std::strcmp(arg, "--audio-play") == 0) {
+            options.audio_play = true;
+        } else if (std::strcmp(arg, "--audio-probe") == 0) {
+            options.audio_probe = true;
         } else if (std::strcmp(arg, "--table") == 0) {
             options.table = true;
         } else if (std::strcmp(arg, "--air") == 0 && i + 1 < argc) {

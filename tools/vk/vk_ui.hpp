@@ -23,9 +23,11 @@
 
 #include "tools/vk/vk_allocator.hpp"
 #include "tools/vk/vk_ui_font.hpp"
+#include "tools/vk/vk_ui_image.hpp"
 
 #include <vulkan/vulkan.h>
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -35,13 +37,6 @@ namespace vk1 {
 class Context;
 
 namespace detail {
-
-// RGBA8, red channel, and one byte a channel: what the two UI images are.
-struct UiImage {
-    int32_t width = 0;
-    int32_t height = 0;
-    std::vector<uint8_t> pixels;
-};
 
 // What a quad is painted with.
 enum class UiMode : uint8_t {
@@ -97,6 +92,14 @@ public:
     void add_panel(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
                    UiColour colour);
     void add_block_icon(float x, float y, float size, uint8_t layer, UiColour colour);
+    // One heart of the health row, `state` in `farlands::ui::vitals::Heart`'s order (0 empty,
+    // 1 half, 2 full), and one bubble of the breath row. Both are the game's own 9x9 art, which
+    // the atlas put beside the hotbar strip.
+    void add_heart(float x, float y, float size, int32_t state);
+    // The hotbar strip itself: its own place in the atlas, which is no longer the whole image now
+    // that the hearts and the bubble sit beside it.
+    void add_hotbar(float x, float y, float width, float height);
+    void add_bubble(float x, float y, float size, bool filled);
     // One line of text with its top left at (x, y), at `scale` times the atlas's own
     // size. Returns the width it used.
     int32_t add_text(float x, float y, const std::string& text, UiColour colour, float scale);
@@ -125,6 +128,10 @@ private:
     VkImage font_image_ = VK_NULL_HANDLE;
     VmaAllocation font_allocation_ = VK_NULL_HANDLE;
     VkImageView panel_view_ = VK_NULL_HANDLE;
+    // The atlas's own sprites: the hearts (empty, half, full) and the bubble, in atlas units.
+    GuiSprite hotbar_;
+    std::array<GuiSprite, 3> heart_{};
+    GuiSprite bubble_;
     VkImage panel_image_ = VK_NULL_HANDLE;
     VmaAllocation panel_allocation_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;

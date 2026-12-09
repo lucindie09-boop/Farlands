@@ -55,6 +55,10 @@ Options parse_options(int argc, char** argv) {
             const char* comma = std::strchr(text, ',');
             options.drop2_count =
                 comma != nullptr ? static_cast<int32_t>(std::strtol(comma + 1, nullptr, 10)) : 1;
+        } else if (std::strcmp(arg, "--air") == 0 && i + 1 < argc) {
+            options.player_air = static_cast<int32_t>(std::strtol(argv[++i], nullptr, 10));
+        } else if (std::strcmp(arg, "--hurt") == 0 && i + 1 < argc) {
+            options.player_hurt = static_cast<float>(std::strtod(argv[++i], nullptr));
         } else if (std::strcmp(arg, "--mob") == 0 && i + 1 < argc) {
             options.mob = argv[++i];
         } else if (std::strcmp(arg, "--mob-walk") == 0 && i + 1 < argc) {

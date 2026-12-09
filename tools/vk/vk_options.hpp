@@ -110,6 +110,11 @@ struct Options {
     // A mob to walk beside the player (`--mob goblin`), and the flat direction it walks in
     // (`--mob-walk dx,dz`, normalised here): the first half of step 5's larger half.
     std::string mob;
+    // Half-hearts the player takes the frame the body spawns (`--hurt 6`): the bars and the death
+    // screen need a hit, and a run cannot wait for a mob to land one yet.
+    float player_hurt = 0.0f;
+    // Breath at spawn, in ticks (`--air 120`): the bubble row shows only while it is not full.
+    int32_t player_air = -1;
     farlands::Vec3 mob_walk{0.0f, 0.0f, 0.0f};
     // Settings set before the first frame (`--set key=value`), applied through the same path
     // the menu's keys take. A menu a person has to press is a menu no script can check.

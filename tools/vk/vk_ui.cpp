@@ -74,6 +74,23 @@ void UiRenderer::add_panel(float x, float y, float w, float h, float u0, float v
     push_quad(x, y, w, h, u0, v0, u1, v1, colour, UiMode::kPanel, 0);
 }
 
+void UiRenderer::add_hotbar(float x, float y, float width, float height) {
+    add_gui(x, y, width, height, hotbar_.u0, hotbar_.v0, hotbar_.u1, hotbar_.v1, UiColour{});
+}
+
+void UiRenderer::add_heart(float x, float y, float size, int32_t state) {
+    const GuiSprite& sprite =
+        heart_[state < 0 ? 0u : (state > 2 ? 2u : static_cast<size_t>(state))];
+    add_gui(x, y, size, size, sprite.u0, sprite.v0, sprite.u1, sprite.v1, UiColour{});
+}
+
+void UiRenderer::add_bubble(float x, float y, float size, bool filled) {
+    // A depleted bubble is the same sprite under a dark modulate, the game's own choice: it keeps
+    // one file per row rather than two.
+    const UiColour colour = filled ? UiColour{} : UiColour{110, 110, 110, 200};
+    add_gui(x, y, size, size, bubble_.u0, bubble_.v0, bubble_.u1, bubble_.v1, colour);
+}
+
 void UiRenderer::add_block_icon(float x, float y, float size, uint8_t layer, UiColour colour) {
     push_quad(x, y, size, size, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kBlock, layer);
 }

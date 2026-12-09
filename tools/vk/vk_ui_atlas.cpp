@@ -1,0 +1,86 @@
+// The gui atlas: see vk_ui_atlas.hpp. Five of the game's own images, blitted into one.
+
+#include "tools/vk/vk_ui_atlas.hpp"
+
+#include "tools/vk/vk_ui.hpp"
+
+#include <cstdio>
+#include <cstring>
+
+namespace vk1 {
+namespace detail {
+namespace {
+
+// The five files, in the order they are laid out. The three heart states are empty, half, full --
+// the order the layout rule counts them in, so `heart[state]` needs no mapping.
+struct Piece {
+    const char* path;
+    UiImage image;
+    int32_t x = 0;
+};
+
+// One texel of air between pieces: a nearest sample at a sprite's edge cannot reach its neighbour.
+constexpr int32_t kGap = 1;
+
+void blit(UiImage& canvas, const UiImage& piece, int32_t at_x) {
+    for (int32_t y = 0; y < piece.height; ++y) {
+        const size_t source = static_cast<size_t>(y) * piece.width * 4u;
+        const size_t target =
+            (static_cast<size_t>(y) * canvas.width + static_cast<size_t>(at_x)) * 4u;
+        std::memcpy(canvas.pixels.data() + target, piece.pixels.data() + source,
+                    static_cast<size_t>(piece.width) * 4u);
+    }
+}
+
+GuiSprite rect_of(const UiImage& canvas, int32_t x, int32_t y, int32_t width, int32_t height) {
+    GuiSprite sprite;
+    const auto width_f = static_cast<float>(canvas.width);
+    const auto height_f = static_cast<float>(canvas.height);
+    sprite.u0 = static_cast<float>(x) / width_f;
+    sprite.v0 = static_cast<float>(y) / height_f;
+    sprite.u1 = static_cast<float>(x + width) / width_f;
+    sprite.v1 = static_cast<float>(y + height) / height_f;
+    return sprite;
+}
+
+} // namespace
+
+bool build_gui_atlas(GuiAtlas& out) {
+    out = GuiAtlas{};
+
+    Piece pieces[5] = {{"assets/textures/gui/hotbar.png", {}, 0},
+                       {"assets/textures/gui/heart_empty.png", {}, 0},
+                       {"assets/textures/gui/heart_half.png", {}, 0},
+                       {"assets/textures/gui/heart_full.png", {}, 0},
+                       {"assets/textures/gui/bubble.png", {}, 0}};
+    int32_t width = 0;
+    int32_t height = 0;
+    for (Piece& piece : pieces) {
+        if (!load_ui_image(piece.path, piece.image)) {
+            std::fprintf(stderr, "ui: the gui atlas is missing %s\n", piece.path);
+            return false;
+        }
+        piece.x = width;
+        width += piece.image.width + kGap;
+        if (piece.image.height > height) height = piece.image.height;
+    }
+
+    out.image.width = width;
+    out.image.height = height;
+    out.image.pixels.assign(static_cast<size_t>(width) * height * 4u, 0u);
+    for (const Piece& piece : pieces) {
+        blit(out.image, piece.image, piece.x);
+    }
+
+    out.hotbar = rect_of(out.image, pieces[0].x, 0, pieces[0].image.width, pieces[0].image.height);
+    for (int32_t state = 0; state < 3; ++state) {
+        const Piece& piece = pieces[1 + state];
+        out.heart[static_cast<size_t>(state)] =
+            rect_of(out.image, piece.x, 0, piece.image.width, piece.image.height);
+    }
+    out.bubble = rect_of(out.image, pieces[4].x, 0, pieces[4].image.width, pieces[4].image.height);
+    return true;
+}
+
+} // namespace detail
+} // namespace vk1

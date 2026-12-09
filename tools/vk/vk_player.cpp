@@ -87,6 +87,27 @@ const char* PlayerBody::state_name() const {
     return "unknown";
 }
 
+int32_t PlayerBody::hurt(float half_hearts, VoxelEngine::DamageKind kind) {
+    VoxelEngine::DamageSource source;
+    source.kind = kind;
+    source.amount = half_hearts;
+    // No armor, no potion, no shield: the numbers a fresh player node starts with.
+    const VoxelEngine::DamageResult result =
+        VoxelEngine::compute_damage(source, VoxelEngine::DamageInputs{});
+    const int32_t taken = static_cast<int32_t>(std::lround(result.health_delta));
+    const int32_t before = health_;
+    health_ = std::max(0, health_ - taken);
+    std::printf("[v1] health: took %.1f of %.1f half-hearts, %d of %d left\n",
+                static_cast<double>(result.health_delta), static_cast<double>(half_hearts),
+                health_, farlands::ui::vitals::kMaxHealth);
+    if (health_ <= 0 && before > 0) {
+        std::printf("[v1] health: the body died, 0 of %d half-hearts\n",
+                    farlands::ui::vitals::kMaxHealth);
+    }
+    std::fflush(stdout);
+    return before - health_;
+}
+
 void PlayerBody::step(GLFWwindow* window, float yaw, double delta, Camera& camera,
                       VoxelEngine::CollisionResolver& resolver) {
     // A body with no ground under it yet has nowhere to be: it waits rather than
@@ -157,6 +178,10 @@ void PlayerBody::drive(GLFWwindow* window, double now, double delta, Camera& cam
                     static_cast<double>(feet.z),
                     static_cast<double>(VoxelEngine::PlayerSim::STANDING_EYE));
         std::fflush(stdout);
+        // A run that has to see the bars, or a death, takes its hit here: the same call a hit
+        // from a mob will make.
+        if (options.start_damage > 0.0f) hurt(options.start_damage);
+        if (options.start_air >= 0) sim_.set_air_ticks(options.start_air);
     }
 
     if (options.demo) {

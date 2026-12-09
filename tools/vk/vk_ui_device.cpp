@@ -4,6 +4,8 @@
 
 #include "tools/vk/vk_ui.hpp"
 
+#include "tools/vk/vk_ui_atlas.hpp"
+
 #include "tools/vk/vk_context.hpp"
 
 #include <cstdio>
@@ -207,9 +209,14 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     const VkDevice device = context.device();
     const std::string dir = shader_dir != nullptr ? shader_dir : "bin/vk";
 
-    // The interface atlas the hotbar and the slots are drawn from, and the font.
-    UiImage gui;
-    const bool have_gui = load_ui_image("assets/textures/gui/hotbar.png", gui);
+    // The interface atlas: the hotbar strip, the three heart states and the bubble, laid side by
+    // side in one image because this pass samples one gui texture.
+    detail::GuiAtlas atlas;
+    const bool have_gui = detail::build_gui_atlas(atlas);
+    const UiImage& gui = atlas.image;
+    hotbar_ = atlas.hotbar;
+    heart_ = atlas.heart;
+    bubble_ = atlas.bubble;
     UiImage panel;
     const bool have_panel = load_ui_image(kPanelPath, panel);
     if (!build_font_atlas(kFontPath, kFontPixelHeight, font_)) {

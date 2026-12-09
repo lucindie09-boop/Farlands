@@ -22,6 +22,8 @@
 
 #include "core/base_types.hpp"
 #include "core/chunk_map.hpp"
+#include "engine/player_damage.hpp"
+#include "ui/vitals_bar.hpp"
 #include "engine/player_controller.hpp"
 #include "tools/vk/vk_scene.hpp"
 
@@ -81,10 +83,27 @@ public:
         // yet, and the body then starts inside rock that lands on top of it -- it
         // could neither walk nor jump, which is exactly what was measured.
         bool world_settled = false;
+        // Half-hearts taken the frame it spawns, for a run that has to see the bars or a death.
+        float start_damage = 0.0f;
+        // Breath at spawn, in ticks, for a run that has to see the bubble row (`--air 120`).
+        int32_t start_air = -1;
     };
     void drive(GLFWwindow* window, double now, double delta, Camera& camera,
                const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
                const DriveOptions& options);
+
+    // One hit, through the game's own chain (`engine/player_damage.hpp`): the amount goes in as
+    // half-hearts, the reductions run with no armor and no potion (the same defaults the player
+    // node starts from), and the answer is subtracted from health exactly as the node does.
+    // Returns what the health lost.
+    int32_t hurt(float half_hearts, VoxelEngine::DamageKind kind = VoxelEngine::DamageKind::Generic);
+
+    // Half-hearts, and the breath in ticks (the sim's own clock). 0 health is a dead body: the
+    // caller shows the screen and stops the input, which is the node's own gate.
+    [[nodiscard]] int32_t health() const { return health_; }
+    [[nodiscard]] int32_t air_ticks() const { return sim_.get_air_ticks(); }
+    [[nodiscard]] int32_t max_air() const { return VoxelEngine::PlayerSim::MAX_AIR; }
+    [[nodiscard]] bool dead() const { return health_ <= 0; }
 
     // What the body was doing when the run ended. A screenshot cannot say whether it
     // was standing on the ground or falling through the sky, and "the physics match"
@@ -107,6 +126,8 @@ private:
     bool spawned_reported_ = false;
     double demo_start_ = 0.0;
     uint64_t demo_printed_tick_ = 0;
+    // Half-hearts left, 20 at the start: `PlayerController`'s own maximum.
+    int32_t health_ = farlands::ui::vitals::kMaxHealth;
     farlands::Vec3 run_start_{};
     bool jump_started_ = false;
     float jump_start_y_ = 0.0f;

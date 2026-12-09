@@ -113,8 +113,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
                         - 8.0f * scale_;
 
     // The bar itself: the game's own atlas, one quad.
-    ui_.add_gui(strip_x, strip_y, strip_width, strip_height, 0.0f, 0.0f, 1.0f, 1.0f,
-                UiColour{});
+    ui_.add_hotbar(strip_x, strip_y, strip_width, strip_height);
 
     for (int32_t slot = 0; slot < kSlots; ++slot) {
         const float cell_x = strip_x + (kBorder + kCell * static_cast<float>(slot)) * scale_;
@@ -158,6 +157,47 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
             ui_.add_text(text_x, text_y, name, kNameColour, text_scale);
         }
     }
+}
+
+void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {
+    const float strip_width = (kBorder * 2.0f + kCell * static_cast<float>(kSlots)) * scale_;
+    const float strip_height = kStripHeight * scale_;
+    const float strip_x = (static_cast<float>(extent_.width) - strip_width) * 0.5f;
+    const float strip_y =
+        static_cast<float>(extent_.height) - strip_height - 8.0f * scale_;
+    // The rows sit on one baseline two units above the bar, on the bar's own art grid: a 9-texel
+    // sprite on an 8-texel pitch, so neighbours share their outline column.
+    const float size = static_cast<float>(farlands::ui::vitals::kSpriteTexels) * scale_;
+    const float pitch = static_cast<float>(farlands::ui::vitals::kSpritePitchTexels) * scale_;
+    const float row_y =
+        strip_y - static_cast<float>(farlands::ui::vitals::kGapAboveHotbar +
+                                     farlands::ui::vitals::kSpriteTexels) * scale_;
+    for (int32_t index = 0; index < farlands::ui::vitals::kHeartCount; ++index) {
+        const int32_t state = static_cast<int32_t>(
+            farlands::ui::vitals::heart_state(half_hearts, index));
+        ui_.add_heart(strip_x + pitch * static_cast<float>(index), row_y, size, state);
+    }
+    // The breath row is right-aligned to the bar's far edge, and only while the breath is not
+    // full: a player on dry land shows no bubbles at all.
+    if (farlands::ui::vitals::air_visible(air_ticks, max_air)) {
+        for (int32_t index = 0; index < farlands::ui::vitals::kBubbleCount; ++index) {
+            const float x = strip_x + strip_width - size - pitch * static_cast<float>(index);
+            ui_.add_bubble(x, row_y, size,
+                           farlands::ui::vitals::bubble_filled(air_ticks, max_air, index));
+        }
+    }
+    if (half_hearts > 0) return;
+    // The death screen: the frame goes dim and one line says so, both in the HUD's own batch.
+    const float width = static_cast<float>(extent_.width);
+    const float height = static_cast<float>(extent_.height);
+    ui_.add_rect(0.0f, 0.0f, width, height, UiColour{90, 0, 0, 150});
+    const float text_scale = scale_ * 2.0f;
+    const std::string title = "You died";
+    const float text_width =
+        static_cast<float>(detail::text_width(ui_.font(), title.c_str())) * text_scale;
+    const float text_x = (width - text_width) * 0.5f;
+    const float text_y = (height - static_cast<float>(kStripHeight) * text_scale) * 0.5f;
+    ui_.add_text(text_x, text_y, title, UiColour{}, text_scale);
 }
 
 void Hud::draw(VkCommandBuffer cmd, VkDescriptorSet block_set) { ui_.draw(cmd, block_set); }

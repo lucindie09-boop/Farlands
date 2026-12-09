@@ -21,6 +21,7 @@
 #include "tools/vk/vk_ui.hpp"
 
 #include "core/crafting.hpp"
+#include "ui/vitals_bar.hpp"
 #include "ui/craft_cells.hpp"
 
 #include <cstdint>
@@ -49,6 +50,10 @@ public:
     // The item drops' billboards, in this frame's batch (vk_hud_items.cpp). A drop is a quad
     // of the block atlas, so it belongs in the one UI draw rather than a second pipeline.
     void draw_drops(const ItemDrops& drops, VkExtent2D extent, const float view_projection[16]);
+    // The health row on the bar's left and the breath row on its right, from the game's own 9x9
+    // art, laid out by `ui/vitals_bar.hpp`. A body at 0 half-hearts gets the death screen instead
+    // of a HUD: a dim sheet and one line.
+    void draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air);
 
     void draw(VkCommandBuffer cmd, VkDescriptorSet block_set);
 

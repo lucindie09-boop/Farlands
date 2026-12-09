@@ -18,6 +18,7 @@
 #include "tools/vk/vk_edit.hpp"
 #include "tools/vk/vk_audio.hpp"
 #include "tools/vk/vk_items.hpp"
+#include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_overlay.hpp"
@@ -312,14 +313,13 @@ int run(Window* window, int argc, char** argv) {
             passes.hud().menu().set_number(edit.key.c_str(), edit.value);
         }
         bool pond_done = false;
+        // The mouse's rate, live from V1's own settings row (vk_menu.cpp, vk_menu_apply.cpp).
+        float look_sensitivity = detail::kDefaultLookSensitivity;
         // Frames the swapchain actually presented. `--shot` reads the image one of them
         // wrote, so a run that closed before its first frame has nothing to capture.
         uint32_t presented_frames = 0;
         while (have_world && !window->should_close()) {
             window->poll_events();
-            if (window->key_down(Key::kEscape)) {
-                window->request_close();
-            }
             const double now = window->now();
             // A resize or a drag can stall for far longer than a frame; capping the
             // step keeps the camera from teleporting when it resumes.
@@ -331,9 +331,10 @@ int run(Window* window, int argc, char** argv) {
                 f_was_down = f_down;
             }
             passes.hud().handle_keys(window, inventory, held_block);
+            detail::update_capture(*window, body != nullptr && !free_fly, passes.hud().screen_open());
             if (streamed) {
                 // Whatever the menu changed this frame, applied to the knobs that own it.
-                const MenuKnobs knobs{&device, &env, streamed.get()};
+                const MenuKnobs knobs{&device, &env, streamed.get(), &look_sensitivity};
                 apply_menu_changes(passes.hud().menu(), knobs);
             }
             if (body != nullptr && !free_fly) {
@@ -351,6 +352,7 @@ int run(Window* window, int argc, char** argv) {
                 camera.x += kFlyBlocksPerSecond * static_cast<float>(dt);
                 ++flew_frames;
             }
+            detail::apply_mouse_look(*window, camera, look_sensitivity);
             // Aiming and editing, after the camera has moved and before the frame is
             // recorded, through the game's own editor: `raycast_from_ray` for the eye ray
             // and `place_block` for the write, so V1 has no second rule for either.

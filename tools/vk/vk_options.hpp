@@ -50,6 +50,11 @@ struct Options {
     // what the first cull diff measured) -- so the A/B a pixel diff can trust has to
     // happen inside one process.
     const char* shot_alt = nullptr;
+    // `--look-demo dx,dy`: one synthetic mouse movement through the same rule the captured
+    // mouse uses, printed and then exit. It needs no window, no world and no GPU, which is
+    // what makes it the check a machine without a mouse can run.
+    double look_demo[2] = {0.0, 0.0};
+    int look_demo_fields = 0;
     // A scripted straight-line flight: a still camera never asks the updater for a
     // new ring, so a hitch count taken without it would be a count of nothing.
     bool fly = false;

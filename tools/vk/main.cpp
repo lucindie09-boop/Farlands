@@ -6,10 +6,36 @@
 // file does not name one, and the backend is the only file that does.
 
 #include "tools/vk/vk_blocks.hpp"
+#include "tools/vk/vk_look.hpp"
+#include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_scene.hpp"
 #include "tools/vk/vk_window.hpp"
 
+#include <cstdio>
+
 int main(int argc, char** argv) {
+    // `--look-demo dx,dy` is answered before anything platform-shaped exists: the angles come
+    // from `core/look.hpp` and from nothing else, so the check runs on a machine with no
+    // display and no GPU. It is the same call the captured mouse makes in the frame loop.
+    const vk1::detail::Options options = vk1::detail::parse_options(argc, argv);
+    if (options.look_demo_fields == 2) {
+        // From zero, so the printed angles are the sum of this one movement and a reader can
+        // check them against the rule by hand.
+        vk1::detail::Camera camera;
+        vk1::detail::look_from_delta(camera, options.look_demo[0], options.look_demo[1],
+                                     vk1::detail::kDefaultLookSensitivity);
+        constexpr double kToDegrees = 57.29577951308232;
+        std::printf("[v1] look-demo: dx=%.0f dy=%.0f sensitivity=%.3f -> yaw %.4f rad "
+                    "(%.2f deg), pitch %.4f rad (%.2f deg), clamped at %.1f deg\n",
+                    options.look_demo[0], options.look_demo[1],
+                    static_cast<double>(vk1::detail::kDefaultLookSensitivity),
+                    static_cast<double>(camera.yaw), static_cast<double>(camera.yaw) * kToDegrees,
+                    static_cast<double>(camera.pitch),
+                    static_cast<double>(camera.pitch) * kToDegrees,
+                    static_cast<double>(farlands::look::kMaxPitchDegrees));
+        return 0;
+    }
+
     // The block table first, before any window or driver exists: the texture array is
     // built from it and the recipes name its blocks, so both have to read the same
     // table -- the game's data/block_definitions.json.

@@ -82,6 +82,31 @@ void forward_text(GLFWwindow* window, unsigned int codepoint) {
     }
 }
 
+// The cursor's position, which is where mouse look comes from. A captured cursor is not
+// clamped to the window, so the difference between two callback positions is the movement;
+// the first one after a capture only says where the cursor already was.
+void forward_cursor(GLFWwindow* window, double x, double y) {
+    Window* self = self_of(window);
+    if (self == nullptr) {
+        return;
+    }
+    self->dispatch_cursor(x, y);
+}
+
+void forward_focus(GLFWwindow* window, int focused) {
+    Window* self = self_of(window);
+    if (self == nullptr) {
+        return;
+    }
+    // Losing the keyboard's attention gives the cursor back: a captured pointer in a window
+    // nobody is looking at cannot be recovered by moving the mouse, so it is released and
+    // the frame loop captures it again when the window is back.
+    if (focused == 0) {
+        self->set_cursor_captured(false);
+    }
+    self->dispatch_focus(focused != 0);
+}
+
 } // namespace
 
 bool Window::create(uint32_t width, uint32_t height, const char* title) {
@@ -109,6 +134,8 @@ bool Window::create(uint32_t width, uint32_t height, const char* title) {
     glfwSetWindowUserPointer(window, this);
     glfwSetFramebufferSizeCallback(window, forward_resize);
     glfwSetCharCallback(window, forward_text);
+    glfwSetCursorPosCallback(window, forward_cursor);
+    glfwSetWindowFocusCallback(window, forward_focus);
     return true;
 }
 
@@ -208,6 +235,65 @@ void Window::dispatch_text(uint32_t codepoint) {
     if (text_fn_ != nullptr) {
         text_fn_(text_user_, codepoint);
     }
+}
+
+void Window::dispatch_focus(bool focused) {
+    focused_ = focused;
+    if (focus_fn_ != nullptr) {
+        focus_fn_(focus_user_, focused);
+    }
+}
+
+void Window::dispatch_cursor(double x, double y) {
+    // A free cursor is the player's own business, and so is whatever moves it.
+    if (!captured_) {
+        return;
+    }
+    if (discard_next_) {
+        last_x_ = x;
+        last_y_ = y;
+        discard_next_ = false;
+        return;
+    }
+    pending_dx_ += x - last_x_;
+    pending_dy_ += y - last_y_;
+    last_x_ = x;
+    last_y_ = y;
+}
+
+void Window::set_cursor_captured(bool captured) {
+    if (captured_ == captured) {
+        return;
+    }
+    captured_ = captured;
+    pending_dx_ = 0.0;
+    pending_dy_ = 0.0;
+    if (native_ == nullptr) {
+        return;
+    }
+    GLFWwindow* window = static_cast<GLFWwindow*>(native_);
+    glfwSetInputMode(window, GLFW_CURSOR, captured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+    // Raw motion is the driver's own counts, with the pointer's acceleration taken out; a
+    // backend without it still reports positions, which is what the callback differences are.
+    if (glfwRawMouseMotionSupported() == GLFW_TRUE) {
+        glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, captured ? GLFW_TRUE : GLFW_FALSE);
+    }
+    // The next position is the cursor's old place, not the player's movement.
+    discard_next_ = captured;
+}
+
+Window::LookDelta Window::take_look_delta() {
+    LookDelta delta;
+    delta.dx = pending_dx_;
+    delta.dy = pending_dy_;
+    pending_dx_ = 0.0;
+    pending_dy_ = 0.0;
+    return delta;
+}
+
+void Window::set_focus_callback(FocusCallback fn, void* user) {
+    focus_fn_ = fn;
+    focus_user_ = user;
 }
 
 } // namespace vk1

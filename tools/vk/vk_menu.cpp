@@ -26,10 +26,15 @@ using farlands::ui::Section;
 //   frustum_culling -> the device's own switch (the A/B pair for the draw count)
 //   far_field       -> the LOD ring beyond the loaded world, built on first use
 //   noisy_blocks    -> the Shaders menu's grain, the block makers' 0..100 scale
+//   look_sensitivity -> the mouse's rate of turn (core/look.hpp, the game's own range)
 constexpr Row kVulkanRows[] = {
     {"frustum_culling", "Frustum Culling", RowKind::kToggle, 0.0, 1.0, 0.0, 0, 0, 0.0, true},
     {"far_field", "Far Field", RowKind::kToggle},
     {"noisy_blocks", "Noisy Blocks", RowKind::kSlider, 0.0, 100.0, 1.0, 0, 0, 25.0},
+    // The game's own range, step and default (player_controller's ADD_PROPERTY range and
+    // sensitivity_). It is V1's row rather than a row in the game's table, because the game's
+    // Controls page mirrors its node and this is the driver's number, not the node's.
+    {"look_sensitivity", "Look Sensitivity", RowKind::kSlider, 0.001, 0.01, 0.001, 0, 0, 0.003},
 };
 
 constexpr Section kVulkanSections[] = {

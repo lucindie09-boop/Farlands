@@ -163,7 +163,7 @@ void PlayerBody::step_with_input(const VoxelEngine::PlayerInput& input, double d
     camera.z = eye.z;
 }
 
-void PlayerBody::drive(Window* window, const ActionMap& actions, double now, double delta,
+void PlayerBody::drive(Window* window, ActionMap& actions, double now, double delta,
                        Camera& camera, const VoxelEngine::ChunkMap& map,
                        VoxelEngine::CollisionResolver& resolver, const DriveOptions& options) {
     // Spawn on the first frame whose ring holds ground under the start column. Before
@@ -191,33 +191,29 @@ void PlayerBody::drive(Window* window, const ActionMap& actions, double now, dou
     }
 
     if (options.demo) {
-        // A scripted walk: forward for four seconds, sprinting for the middle two,
-        // with one jump just before the sprint. Numbers, not pixels, are what say the
-        // body moved and left the ground.
+        // A scripted walk: forward for five seconds, sprinting for the middle of it, with one
+        // jump just before the sprint. The script presses the keys the DEFAULT controls use and
+        // lets the action map turn them into movement, rather than filling PlayerInput itself:
+        // that is what makes a rebinding change what this run does. With `--bind jump=Enter` the
+        // script's Space is bound to nothing, so the body never leaves the ground.
         const double elapsed = now - demo_start_;
         camera.yaw = options.demo_yaw;
-        VoxelEngine::PlayerInput demo;
-        demo.yaw = camera.yaw;
-        // Two seconds of walk, one of walk with a jump in it, then two sprinting.
-        // The jump is offered to the sim on every tick of its window: a press the
-        // tick the body is still falling from the spawn would be swallowed by the
-        // sim's own floor check, and the demo would then claim a jump it never made.
-        if (elapsed < 5.0) {
-            demo.wish_direction =
-                farlands::Vec3{std::sin(camera.yaw), 0.0f, -std::cos(camera.yaw)};
-        }
-        demo.move_forward_held = elapsed < 5.0;
-        demo.sprint_held = elapsed >= 3.2 && elapsed < 5.0;
-        demo.jump_pressed = elapsed >= 3.0 && elapsed < 3.4 && on_floor();
+        actions.set_virtual_key(Key::kW, elapsed < 5.0);
+        actions.set_virtual_key(Key::kLeftShift, elapsed >= 3.2 && elapsed < 5.0);
+        // The jump is offered on every frame of its window: a press the tick the body is still
+        // falling from the spawn would be swallowed by the sim's own floor check, and the demo
+        // would then claim a jump it never made.
+        actions.set_virtual_key(Key::kSpace, elapsed >= 3.0 && elapsed < 3.4 && on_floor());
+        actions.poll(*window);
         // The jump's number is measured from the feet as the jump was offered, not from
         // the spawn: downhill walking makes the whole run's highest point useless.
-        if (demo.jump_pressed && !jump_started_) {
+        if (actions.down(Action::kJump) && !jump_started_) {
             jump_started_ = true;
             jump_start_y_ = position().y;
             jump_peak_y_ = position().y;
         }
         if (jump_started_ && position().y > jump_peak_y_) jump_peak_y_ = position().y;
-        step_with_input(demo, delta, camera, resolver);
+        step(actions, camera.yaw, delta, camera, resolver);
         const uint64_t tick_now = ticks();
         if (tick_now != demo_printed_tick_ && tick_now % 20 == 0) {
             demo_printed_tick_ = tick_now;

@@ -79,6 +79,17 @@ TEST_CASE("actions: the fourteen defaults are the ones V1 has always read") {
         CHECK(map.binding(action).valid());
         CHECK(vk1::action_from_name(vk1::action_name(action)) == action);
     }
+    // V1's nine slots are in the map too, one key each, in the digits' own order. They are the
+    // only actions here the game does not have.
+    for (int32_t slot = 0; slot < 9; ++slot) {
+        const Action action = vk1::hotbar_action(slot);
+        CHECK(action != Action::kCount);
+        CHECK(same_binding(map.binding(action), Binding::of_key(vk1::key_digit(slot))));
+        CHECK(vk1::action_from_name(vk1::action_name(action)) == action);
+    }
+    CHECK(vk1::hotbar_action(9) == Action::kCount);
+    CHECK(vk1::hotbar_action(-1) == Action::kCount);
+
     CHECK(vk1::action_from_name("no_such_action") == Action::kCount);
     // A row key names its action, and a key that is not a row names none.
     CHECK(vk1::action_from_row_key(vk1::bind_row_key(Action::kJump)) == Action::kJump);

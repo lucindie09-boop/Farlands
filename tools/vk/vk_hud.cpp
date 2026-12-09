@@ -262,13 +262,14 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         }
         return;
     }
-    for (int32_t digit = 0; digit < kSlots; ++digit) {
-        const bool down = window->key_down(key_digit(digit));
-        if (down && !slot_key_down_[digit]) {
-            inventory.select_slot(digit);
+    // The hotbar's digits are actions as well (hotbar_1..9), so a slot is as bindable as a step:
+    // the game reads KEY_1..KEY_9 in code and has no action for them, which is why these nine are
+    // V1's own rather than the game's.
+    for (int32_t slot = 0; slot < kSlots; ++slot) {
+        if (input_.pressed(hotbar_action(slot))) {
+            inventory.select_slot(slot);
             held_block = static_cast<int>(inventory.get_selected_block());
         }
-        slot_key_down_[digit] = down;
     }
 
     // The menu's four arrows and its two page keys. They act on the press edge like

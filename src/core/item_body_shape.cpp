@@ -121,8 +121,12 @@ Shape build(const std::vector<Box>& input, float scale) {
                    m * (box_centre.x * box_centre.x + box_centre.y * box_centre.y);
 
         // The shape table's rows: the box relative to the origin, and its half extents.
+        // Only the table's halves are floored -- the points below stay on the box's own
+        // surface, where the game's own row keeps them.
         shape.offsets.push_back(box_centre);
-        shape.halves.push_back(box_half);
+        shape.halves.push_back(farlands::Vec3{dmax(box_half.x, kMinHalfExtent),
+                                              dmax(box_half.y, kMinHalfExtent),
+                                              dmax(box_half.z, kMinHalfExtent)});
         shape.reach = dmax(shape.reach, length_of(box_centre) + length_of(box_half));
 
         // The points: every box's surface laid out `kSurfacePoints` to an axis. Only

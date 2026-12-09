@@ -181,13 +181,11 @@ Array DroppedItems::scaled_boxes(const Array& boxes, double body_scale) const {
 
 // The factor a stack of `count` is drawn at, on top of the base: a single item is 1,
 // and a pile grows by the step per doubling of the count, up to the cap.
+//
+// The rule itself is `core/item_body_shape.hpp`'s, because V1 solves the same body and
+// two copies of this arithmetic would let the drawn pile and the solved one drift.
 double DroppedItems::merge_scale(int32_t count) const {
-    if (count <= 1) {
-        return 1.0;
-    }
-    const double log2_count = std::log(static_cast<double>(count)) / std::log(2.0);
-    const double grown = 1.0 + kMergeScaleStep * log2_count;
-    return grown < kMergeScaleMax ? grown : kMergeScaleMax;
+    return static_cast<double>(VoxelEngine::item_body::merge_scale(count));
 }
 
 void DroppedItems::bounds(const Array& boxes, Vector3& lo, Vector3& hi) {

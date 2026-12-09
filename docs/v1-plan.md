@@ -116,6 +116,23 @@ today, so a reader can see which step is being worked on.
 5. **Entities.** Mobs and item drops are the next big thing. `src/pathfinding` is engine-free and
    `item_body_solver` is core-typed; what is missing is body drawing, animation and mob behaviour,
    which live in the adapter layer today.
+
+   Started from the item drop, because it is the smaller half and it is where the rule this tree
+   keeps out actually was. `src/core/item_body_shape.*` is the dropped item's BODY as an
+   engine-free module: half a cell a drop, a quarter more per doubling of the pile up to twice the
+   base, three surface points an axis for its contacts, the parallel-axis inertia with its per-axis
+   floor, and the broad-phase radius. The maths is `godot_bindings/dropped_items_body.cpp`'s moved
+   to core types, not a second version of it: the drop node keeps only what needs Godot (which boxes
+   a block has, from its shape registry; a sprite's, from its mesh's bounds), its constants now name
+   the module's (`dropped_items_internal.hpp`), and its `merge_scale` calls the module. Four cases in
+   `tests/test_item_body_shape.cpp` pin the numbers -- half a cell, the pile curve, a two-box shape,
+   the thickness floor -- worked out from the rule rather than recorded from a run.
+
+   Next, in this order: the node's remaining body maths (`boxes_of`'s scaling, `body_centre`,
+   `inertia_of`, `body_points`) goes through the module too, then V1 spawns a drop, solves it with
+   `ItemBodySolver` against the streamed world's own resolver, and draws it -- the first entity V1
+   has. Mobs come after, and they are the larger half: behaviour is in the adapter, and their models
+   are glTF, which V1 has no loader for.
 6. **Combat and survival screens.** Damage and death (`src/engine/player_damage` holds the
    `PlayerSim` damage code), the health and air bars, the death screen, and the crafting table's
    3x3 grid -- the last screen of the HUD pass that is not built.

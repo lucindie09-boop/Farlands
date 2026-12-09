@@ -93,6 +93,9 @@ shared_sources = [
     "src/worldgen/vegetation_config.cpp",
     "src/worldgen/vegetation_generator.cpp",
     "src/core/block_types.cpp",
+    # The dropped item's body rule: the game's drop node and V1 both solve against it,
+    # so it is in the shared list and covered by tests/test_item_body_shape.cpp.
+    "src/core/item_body_shape.cpp",
     "src/core/block_types_shapes.cpp",
     "src/core/block_types_load.cpp",
     "src/core/block_types_families.cpp",

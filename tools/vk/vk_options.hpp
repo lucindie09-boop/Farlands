@@ -113,6 +113,9 @@ struct Options {
     // Half-hearts the player takes the frame the body spawns (`--hurt 6`): the bars and the death
     // screen need a hit, and a run cannot wait for a mob to land one yet.
     float player_hurt = 0.0f;
+    // `--table`: the crafting table's 3x3 screen, filled from the first recipe the table's grid
+    // makes, because a shot cannot click a table block.
+    bool table = false;
     // Breath at spawn, in ticks (`--air 120`): the bubble row shows only while it is not full.
     int32_t player_air = -1;
     farlands::Vec3 mob_walk{0.0f, 0.0f, 0.0f};

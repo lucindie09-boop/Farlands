@@ -66,8 +66,8 @@ Rect2 CraftingTableMenu::craft_slot_rect(int32_t cell, const Vector2& origin) co
     int32_t tx_y = 0;
     int32_t s = 0;
     if (cell < kCraftCells) {
-        tx_x = kCraftGridTx[cell][0];
-        tx_y = kCraftGridTx[cell][1];
+        tx_x = craft_cell_tx(cell);
+        tx_y = craft_cell_ty(cell);
         s = kSlotSizePx;
     } else {
         tx_x = kOutTxX;

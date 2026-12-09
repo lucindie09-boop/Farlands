@@ -3,6 +3,8 @@
 
 #include "godot_bindings/ui_shatter.hpp"
 
+#include "ui/crafting_table_layout.hpp"
+
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/input_event.hpp>
@@ -202,7 +204,15 @@ private:
     static constexpr int32_t kHotbarSize = 9;
     static constexpr int32_t kInventorySize = 27;
     static constexpr int32_t kTotalSlots = kHotbarSize + kInventorySize;
-    static constexpr int32_t kCraftCells = 9;
+    // A cell's atlas texel, in the layout rule the header names.
+    static int32_t craft_cell_tx(int32_t cell) {
+        return farlands::ui::crafting_table_layout::cell_x(cell);
+    }
+    static int32_t craft_cell_ty(int32_t cell) {
+        return farlands::ui::crafting_table_layout::cell_y(cell);
+    }
+    // The grid's own geometry is `ui/crafting_table_layout.hpp`'s: V1 draws the same 3x3 screen.
+    static constexpr int32_t kCraftCells = farlands::ui::crafting_table_layout::kCellCount;
     static constexpr int32_t kOutCell = 9;
     static constexpr int32_t kGridLeft = 16;
     static constexpr int32_t kSlotPitch = 21;
@@ -210,19 +220,14 @@ private:
     static constexpr int32_t kMainGridTop = 103;
     static constexpr int32_t kHotbarTop = 171;
     static constexpr double kIconSizeUnits = 16.0;
-    static constexpr int32_t kOutTxX = 143;
-    static constexpr int32_t kOutTxY = 31;
-    static constexpr int32_t kOutSize = 26;
+    static constexpr int32_t kOutTxX = farlands::ui::crafting_table_layout::kOutX;
+    static constexpr int32_t kOutTxY = farlands::ui::crafting_table_layout::kOutY;
+    static constexpr int32_t kOutSize = farlands::ui::crafting_table_layout::kOutSize;
     static constexpr double kFillTolerance = 0.012;
     static constexpr double kHoverLighten = 0.2;
     // A slot emptying as a stack is dragged off it is not an event: it throws at the
     // shatter's own quiet strength (UIShatter.SPEND).
     static constexpr double kSpendIntensity = 0.3;
-    // Input cells 0..8, output 9, in atlas texels.
-    static constexpr int32_t kCraftGridTx[9][2] = {
-        {48, 14}, {69, 14}, {90, 14}, {48, 35}, {69, 35}, {90, 35}, {48, 56}, {69, 56},
-        {90, 56},
-    };
 };
 
 #endif // FARLANDS_GODOT_BINDINGS_CRAFTING_TABLE_MENU_HPP

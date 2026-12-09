@@ -276,10 +276,24 @@ today, so a reader can see which step is being worked on.
    (`docs/v1-shots/death-screen.png`). `--air 130` puts the breath at 130 of 300 ticks and the
    bubble row shows four filled and six dark, which is the row's own rule.
 
-   Not done: the crafting table's 3x3 screen, the hurt lean and the red hurt vignette, the shatter
-   the game's hearts play on a hit, and the mob's own hits (nothing lands a blow on V1's player yet,
-   so `--hurt` is the only source). `tests/test_vitals_bar.cpp` pins the heart states, the count,
-   the pitch and the bubble rule.
+   The table's 3x3 screen is up too. Its geometry -- the 18-texel cells on a 21-texel pitch from
+   48,14, and the bigger output cell at 143,31 in a 218x205 panel -- was the native
+   `CraftingTableMenu`'s, and it is `src/ui/crafting_table_layout.hpp` now, because V1 draws the
+   same grid; the class names it (`craft_cell_tx`) instead of keeping its own table. `--table` fills
+   the nine cells from the first shaped recipe that needs more than the inventory's 2x2 and reads
+   the grid back through the game's own matcher:
+
+   `[v1] table: the 3x1 pattern makes 6 x 21 in the 3x3 grid` -- three planks in the top row, six
+   dark cells, and six planks in the output cell, which is `docs/v1-shots/crafting-table.png`.
+   `tests/test_crafting_table_layout.cpp` pins the cells, the pitch, the output cell and the hit
+   test.
+
+   Not done: the table's own panel art (the UI pass samples one gui texture and it is the
+   inventory's, so the cells are frames on a plain panel), a cursor for its cells (they are drawn
+   and matched, not clicked), the hurt lean and the red hurt vignette, the shatter the game's hearts
+   play on a hit, and the mob's own hits (nothing lands a blow on V1's player yet, so `--hurt` is
+   the only source). `tests/test_vitals_bar.cpp` pins the heart states, the count, the pitch and the
+   bubble rule.
 7. **Audio.** Only three audio files ship, so this is small, but it needs a library and a
    decision from the platform layer (step 8), not a fifth ad-hoc backend.
 8. **The platform layer.** The font comes from Windows GDI and the textures from WIC, so a

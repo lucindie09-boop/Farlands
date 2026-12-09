@@ -70,7 +70,7 @@ bool Hud::create(Context& context, VkDescriptorSetLayout block_layout, const cha
 
 void Hud::destroy() { ui_.destroy(); }
 
-void Hud::startup_screens(bool inventory, bool chat, bool menu, int32_t columns) {
+void Hud::startup_screens(bool inventory, bool chat, bool menu, bool table, int32_t columns) {
     // The menu's render distance starts at the run's own, so the screen tells the truth
     // about the frame the player is looking at.
     if (columns > 0) {
@@ -84,6 +84,9 @@ void Hud::startup_screens(bool inventory, bool chat, bool menu, int32_t columns)
     }
     if (menu) {
         menu_.open();
+    }
+    if (table && open_table()) {
+        set_inventory_open(false);
     }
 }
 
@@ -99,6 +102,9 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
 
     if (open_) {
         draw_inventory(extent, inventory);
+    }
+    if (table_open_) {
+        draw_table(extent);
     }
     if (menu_.is_open()) {
         menu_.begin(extent);

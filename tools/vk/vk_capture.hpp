@@ -23,6 +23,7 @@ class VulkanRenderDevice;
 struct FrameTarget;
 
 namespace detail {
+class StreamedWorld;
 struct Camera;
 struct FramePasses;
 }
@@ -44,8 +45,13 @@ bool capture_last_frame(Context& context, const char* path);
 // worlds. Both go through `detail::draw_frame_passes`, the loop's own pass list, so the alt
 // picture has the sky, the clouds, the marks, the mobs and the HUD the normal frame has; the
 // cull flag is the only difference. Nothing here touches the world or the camera.
+// `stream` and `clock_pinned` decide where the pictures come from. Unpinned (the default) the
+// shot is the frame the run ended on, as it always was. Pinned, the stream is first ticked until
+// it has no work left and both pictures are drawn from that one world, so the pair is the same
+// frame with only the cull test changed -- which is the only thing that makes the pair evidence.
 void write_run_shots(Context& context, const detail::FramePasses& passes,
-                     uint32_t presented_frames, const char* shot, const char* shot_alt);
+                     uint32_t presented_frames, const char* shot, const char* shot_alt,
+                     const char* shot_control, detail::StreamedWorld* stream, bool clock_pinned);
 
 } // namespace vk1
 

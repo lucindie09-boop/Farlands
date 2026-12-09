@@ -4,6 +4,7 @@
 #include "tools/vk/vk_frame_passes.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_scene.hpp"
+#include "tools/vk/vk_stream.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -129,6 +130,56 @@ bool write_bmp(const char* path, const uint8_t* pixels, uint32_t width, uint32_t
         return false;
     }
     return true;
+}
+
+// The frame's passes, drawn once into a fresh frame and read back. `use_cull` is the whole
+// difference between the two pictures the A/B compares.
+bool draw_and_capture(Context& context, const detail::FramePasses& passes, bool use_cull,
+                      const char* path) {
+    FrameTarget frame;
+    if (!context.begin_frame(frame)) {
+        return false;
+    }
+    detail::FramePasses one = passes;
+    one.cmd = frame.cmd;
+    one.extent = frame.extent;
+    float view_projection[16];
+    const float aspect = frame.extent.height > 0
+                             ? static_cast<float>(frame.extent.width) /
+                                   static_cast<float>(frame.extent.height)
+                             : 1.0f;
+    detail::view_projection(view_projection, *one.camera, aspect);
+    one.view_projection = view_projection;
+    one.device->begin_frame(frame);
+    detail::draw_frame_passes(one, use_cull);
+    if (!context.end_frame()) {
+        return false;
+    }
+    context.wait_idle();
+    return capture_last_frame(context, path);
+}
+
+// Ticks the stream until it has no work left, and until that has held for long enough that a
+// queue emptying inside one tick does not count. A tick here costs no frame: the world moves and
+// nothing is drawn. The count returned is the ticks taken, or minus the cap when it never idled.
+int32_t settle_stream(detail::StreamedWorld& stream, const detail::Camera& camera) {
+    constexpr int32_t kSteadyTicks = 60;
+    constexpr int32_t kMaxTicks = 20000;
+    int32_t steady = 0;
+    int32_t resident = -1;
+    for (int32_t tick = 0; tick < kMaxTicks; ++tick) {
+        stream.tick(camera, 0.0);
+        // The ring grows and shrinks while the fill runs, and the fill's own "settled" flag is
+        // sticky, so the count is what says the world has stopped arriving.
+        const int32_t chunks = stream.totals().resident_chunks;
+        if (stream.busy() || chunks != resident) {
+            steady = 0;
+        } else if (++steady >= kSteadyTicks) {
+            return tick + 1;
+        }
+        resident = chunks;
+    }
+    return -kMaxTicks;
 }
 
 } // namespace
@@ -293,46 +344,60 @@ bool capture_last_frame(Context& context, const char* path) {
 }
 
 void write_run_shots(Context& context, const detail::FramePasses& passes,
-                     uint32_t presented_frames, const char* shot, const char* shot_alt) {
-    // After the caller's idle wait, so the image read here is the one the last frame
-    // presented and finished writing.
-    if (shot != nullptr) {
-        if (presented_frames > 0) {
-            capture_last_frame(context, shot);
+                     uint32_t presented_frames, const char* shot, const char* shot_alt,
+                     const char* shot_control, detail::StreamedWorld* stream,
+                     bool clock_pinned) {
+    // Unpinned, the picture is the frame the run ended on -- the caller's idle wait makes the
+    // swapchain image safe to read, which is what it always did. Pinned, it is drawn here, after
+    // the stream has stopped changing, so two processes with one --clock are one world.
+    const bool fresh = clock_pinned && stream != nullptr &&
+                       (shot != nullptr || shot_alt != nullptr || shot_control != nullptr);
+    if (fresh) {
+        const int32_t ticks = settle_stream(*stream, *passes.camera);
+        if (ticks > 0) {
+            std::printf("[v1] settle: stream idle after %d ticks, %u surfaces resident, camera"
+                        " %.3f %.3f %.3f\n",
+                        ticks, passes.device->drawn_surfaces(), passes.camera->x,
+                        passes.camera->y, passes.camera->z);
         } else {
+            std::fprintf(stderr,
+                         "vulkan_v1: --clock's stream still had work after %d ticks; the "
+                         "shots are of a world that may still be filling\n", -ticks);
+        }
+        std::fflush(stdout);
+    }
+    if (shot != nullptr) {
+        if (presented_frames == 0) {
             std::fprintf(stderr, "vulkan_v1: --shot asked for a frame that never presented\n");
+        } else if (fresh) {
+            draw_and_capture(context, passes, true, shot);
+        } else {
+            capture_last_frame(context, shot);
+        }
+    }
+    if (shot_control != nullptr) {
+        // The control: the same bundle drawn once more with the test ON. It must match `shot`
+        // pixel for pixel, or the pair differs for some reason other than culling.
+        if (draw_and_capture(context, passes, true, shot_control)) {
+            std::printf("[v1] shot-control: %s drawn %u surfaces, cull test on\n", shot_control,
+                        passes.device->drawn_surfaces());
+            std::fflush(stdout);
         }
     }
     if (shot_alt == nullptr) {
         return;
     }
-    FrameTarget frame;
-    if (presented_frames == 0 || !context.begin_frame(frame)) {
+    if (presented_frames == 0) {
         std::fprintf(stderr, "vulkan_v1: --shot-alt asked for a frame that never presented\n");
         return;
     }
     // The same frame, the same pass list, the same camera, the same clock: the command buffer,
     // the extent and the view-projection are this frame's, and `false` is the cull test off.
-    detail::FramePasses alt = passes;
-    alt.cmd = frame.cmd;
-    alt.extent = frame.extent;
-    float view_projection[16];
-    const float aspect = frame.extent.height > 0
-                             ? static_cast<float>(frame.extent.width) /
-                                   static_cast<float>(frame.extent.height)
-                             : 1.0f;
-    detail::view_projection(view_projection, *alt.camera, aspect);
-    alt.view_projection = view_projection;
-    alt.device->begin_frame(frame);
-    detail::draw_frame_passes(alt, false);
-    if (!context.end_frame()) {
-        return;
+    if (draw_and_capture(context, passes, false, shot_alt)) {
+        std::printf("[v1] shot-alt: %s drawn %u surfaces, no cull test\n", shot_alt,
+                    passes.device->drawn_surfaces());
+        std::fflush(stdout);
     }
-    context.wait_idle();
-    capture_last_frame(context, shot_alt);
-    std::printf("[v1] shot-alt: %s drawn %u surfaces, no cull test\n", shot_alt,
-                alt.device->drawn_surfaces());
-    std::fflush(stdout);
 }
 
 } // namespace vk1

@@ -392,6 +392,15 @@ void StreamedWorld::print_timings(const char* label) {
     print_perf_timings(impl_->perf_timer, label);
 }
 
+bool StreamedWorld::busy() {
+    if (impl_ == nullptr) return false;
+    Impl& s = *impl_;
+    // Lighting counts too: a chunk lit late is a chunk drawn with the light of its neighbours
+    // before they arrived, which is the same geometry in a different colour.
+    return !s.settled || s.mesh.has_pending_mesh_work() || s.mesh.size() != 0 ||
+           s.world.pending_lighting_count() != 0;
+}
+
 StreamTotals StreamedWorld::totals() {
     StreamTotals out;
     if (!impl_) return out;

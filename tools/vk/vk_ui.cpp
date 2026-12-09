@@ -1,0 +1,182 @@
+// V1's 2D renderer: the batch builder. See vk_ui.hpp for the shape it has and
+// why; vk_ui_device.cpp owns the pipeline, the images and their set.
+
+#include "tools/vk/vk_ui.hpp"
+
+#include "tools/vk/vk_context.hpp"
+#include "tools/vk/vk_texture_sources.hpp"
+
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+namespace vk1 {
+namespace detail {
+
+namespace {
+
+// The same numbers vk_ui_device.cpp sizes the buffer with. They are the batch's own
+// contract, so both halves state them; a full batch drops the extra quads instead of
+// writing past the buffer.
+constexpr uint32_t kMaxQuads = 4096;
+constexpr uint32_t kVerticesPerQuad = 6;
+
+} // namespace
+
+bool load_ui_image(const char* path, UiImage& out) {
+    out = UiImage{};
+    if (!decode_image_rgba8(path != nullptr ? path : "", out.width, out.height, out.pixels)) {
+        std::fprintf(stderr, "ui: %s did not decode\n", path != nullptr ? path : "(null)");
+        return false;
+    }
+    return out.width > 0 && out.height > 0;
+}
+
+
+void UiRenderer::push_quad(float x, float y, float w, float h, float u0, float v0, float u1,
+                           float v1, UiColour colour, UiMode mode, uint8_t layer) {
+    if (quad_count_ >= kMaxQuads) {
+        return;  // the batch is full: a frame that needs more than this is a bug
+    }
+    // Two triangles, in the order the UI has always been wound: clockwise on screen
+    // with y down, which the pipeline's state says.
+    const float corners[4][2] = {{x, y}, {x + w, y}, {x + w, y + h}, {x, y + h}};
+    const float uvs[4][2] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
+    static const int order[6] = {0, 1, 2, 0, 2, 3};
+    for (const int corner : order) {
+        UiVertex vertex{};
+        vertex.x = corners[corner][0];
+        vertex.y = corners[corner][1];
+        vertex.u = uvs[corner][0];
+        vertex.v = uvs[corner][1];
+        vertex.r = colour.r;
+        vertex.g = colour.g;
+        vertex.b = colour.b;
+        vertex.a = colour.a;
+        vertex.layer = layer;
+        vertex.mode = static_cast<uint8_t>(mode);
+        vertices_.push_back(vertex);
+    }
+    ++quad_count_;
+}
+
+void UiRenderer::add_rect(float x, float y, float w, float h, UiColour colour) {
+    push_quad(x, y, w, h, 0.0f, 0.0f, 0.0f, 0.0f, colour, UiMode::kSolid, 0);
+}
+
+void UiRenderer::add_gui(float x, float y, float w, float h, float u0, float v0, float u1,
+                         float v1, UiColour colour) {
+    push_quad(x, y, w, h, u0, v0, u1, v1, colour, UiMode::kGui, 0);
+}
+
+void UiRenderer::add_block_icon(float x, float y, float size, uint8_t layer, UiColour colour) {
+    push_quad(x, y, size, size, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kBlock, layer);
+}
+
+int32_t UiRenderer::add_text(float x, float y, const std::string& text, UiColour colour,
+                             float scale) {
+    if (!font_.valid) {
+        return 0;
+    }
+    const float start_x = x;
+    for (const char c : text) {
+        const int index = static_cast<int>(static_cast<unsigned char>(c)) - kFirstGlyph;
+        if (index < 0 || index >= kGlyphCount) {
+            continue;
+        }
+        const Glyph& glyph = font_.glyphs[index];
+        if (glyph.width > 0 && glyph.height > 0) {
+            push_quad(x + static_cast<float>(glyph.bearing_x) * scale,
+                      y + static_cast<float>(font_.ascent - glyph.bearing_y) * scale,
+                      static_cast<float>(glyph.width) * scale,
+                      static_cast<float>(glyph.height) * scale, glyph.u0, glyph.v0, glyph.u1,
+                      glyph.v1, colour, UiMode::kFont, 0);
+        }
+        x += static_cast<float>(glyph.advance) * scale;
+    }
+    return static_cast<int32_t>(x - start_x);
+}
+
+
+void UiRenderer::begin(VkExtent2D extent) {
+    quad_count_ = 0;
+    vertices_.clear();
+    extent_width_ = static_cast<float>(extent.width);
+    extent_height_ = static_cast<float>(extent.height);
+}
+
+void UiRenderer::draw(VkCommandBuffer cmd, VkDescriptorSet block_set) {
+    if (pipeline_ == VK_NULL_HANDLE || quad_count_ == 0 || mapped_ == nullptr) {
+        return;
+    }
+    const std::size_t bytes = vertices_.size() * sizeof(UiVertex);
+    std::memcpy(mapped_, vertices_.data(), bytes);
+
+    const VkDescriptorSet sets[2] = {block_set, set_};
+    const VkDeviceSize offset = 0;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 2, sets, 0,
+                            nullptr);
+    vkCmdBindVertexBuffers(cmd, 0, 1, &vertex_buffer_, &offset);
+    const float screen[4] = {extent_width_, extent_height_, 0.0f, 0.0f};
+    vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0,
+                       static_cast<uint32_t>(sizeof(screen)), screen);
+    vkCmdDraw(cmd, static_cast<uint32_t>(vertices_.size()), 1, 0, 0);
+}
+
+void UiRenderer::destroy() {
+    if (context_ == nullptr) {
+        return;
+    }
+    const VkDevice device = context_->device();
+    if (pipeline_ != VK_NULL_HANDLE) {
+        vkDestroyPipeline(device, pipeline_, nullptr);
+        pipeline_ = VK_NULL_HANDLE;
+    }
+    if (layout_ != VK_NULL_HANDLE) {
+        vkDestroyPipelineLayout(device, layout_, nullptr);
+        layout_ = VK_NULL_HANDLE;
+    }
+    if (vertex_buffer_ != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(context_->allocator(), vertex_buffer_, vertex_allocation_);
+        vertex_buffer_ = VK_NULL_HANDLE;
+        vertex_allocation_ = VK_NULL_HANDLE;
+        mapped_ = nullptr;
+    }
+    if (pool_ != VK_NULL_HANDLE) {
+        vkDestroyDescriptorPool(device, pool_, nullptr);
+        pool_ = VK_NULL_HANDLE;
+        set_ = VK_NULL_HANDLE;
+    }
+    if (set_layout_ != VK_NULL_HANDLE) {
+        vkDestroyDescriptorSetLayout(device, set_layout_, nullptr);
+        set_layout_ = VK_NULL_HANDLE;
+    }
+    if (sampler_ != VK_NULL_HANDLE) {
+        vkDestroySampler(device, sampler_, nullptr);
+        sampler_ = VK_NULL_HANDLE;
+    }
+    if (font_view_ != VK_NULL_HANDLE) {
+        vkDestroyImageView(device, font_view_, nullptr);
+        font_view_ = VK_NULL_HANDLE;
+    }
+    if (font_image_ != VK_NULL_HANDLE) {
+        vmaDestroyImage(context_->allocator(), font_image_, font_allocation_);
+        font_image_ = VK_NULL_HANDLE;
+        font_allocation_ = VK_NULL_HANDLE;
+    }
+    if (gui_view_ != VK_NULL_HANDLE) {
+        vkDestroyImageView(device, gui_view_, nullptr);
+        gui_view_ = VK_NULL_HANDLE;
+    }
+    if (gui_image_ != VK_NULL_HANDLE) {
+        vmaDestroyImage(context_->allocator(), gui_image_, gui_allocation_);
+        gui_image_ = VK_NULL_HANDLE;
+        gui_allocation_ = VK_NULL_HANDLE;
+    }
+    context_ = nullptr;
+}
+
+} // namespace detail
+} // namespace vk1
+

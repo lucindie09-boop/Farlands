@@ -1,0 +1,41 @@
+#version 450
+
+// The three kinds of UI quad, in one shader: a solid fill, a piece of the block atlas
+// (an item's icon) and a glyph of the font atlas. `mode` is the batch builder's own
+// tag (vk_ui.hpp's UiMode), so the branch is uniform across a quad and costs one
+// comparison a fragment.
+
+layout(location = 0) in vec2 v_uv;
+layout(location = 1) in vec4 v_colour;
+layout(location = 2) flat in uvec2 v_extra;
+
+// Set 0 is the world's texture array -- the same set the terrain binds, so an icon is
+// the block's own art and not a second picture of it.
+layout(set = 0, binding = 0) uniform sampler2DArray u_blocks;
+// Set 1 is the interface: the atlas the game's hotbar and slots are drawn from, and
+// the font's coverage.
+layout(set = 1, binding = 0) uniform sampler2D u_gui;
+layout(set = 1, binding = 1) uniform sampler2D u_font;
+
+layout(location = 0) out vec4 out_color;
+
+void main() {
+    const uint mode = v_extra.y;
+    vec4 colour = v_colour;
+    if (mode == 1u) {
+        const vec4 texel = texture(u_blocks, vec3(v_uv, float(v_extra.x)));
+        if (texel.a < 0.1) {
+            discard;
+        }
+        colour *= texel;
+    } else if (mode == 2u) {
+        colour *= texture(u_gui, v_uv);
+    } else if (mode == 3u) {
+        // Coverage, not colour: the font atlas is one channel.
+        colour.a *= texture(u_font, v_uv).r;
+    }
+    if (colour.a <= 0.0) {
+        discard;
+    }
+    out_color = colour;
+}

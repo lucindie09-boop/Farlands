@@ -104,7 +104,18 @@ previous one:
    hash), and 80,196 of its 262,144 texels are cloud. Not ported there: the four-block
    extrusion and its walls (`build_cloud_mesh`) and the two upper layers.
 4. **HUD and inventory**, which is the largest genuinely new surface, and the point at which V1
-   stops being a measurement tool.
+   stops being a measurement tool. Started: the 2D renderer (`tools/vk/vk_ui.*`, split into the
+   batch builder and `vk_ui_device.cpp`) batches every quad of a frame into one draw call from
+   three sources -- a solid fill, a layer of the block array (an item's icon) and a glyph of the
+   font atlas -- with the phase's own ortho. The font is `assets/fonts/munro.ttf`, built at
+   runtime through GDI's `GetGlyphOutline(GGO_GRAY8_BITMAP)` for ASCII 32..126, 95 glyphs at
+   16 px; a non-Windows build gets a stub and no text. On top of that the hotbar
+   (`tools/vk/vk_hud.*`): `assets/textures/gui/hotbar.png` (nine 20-unit cells), the game's
+   `Inventory` for the slots, `ui/block_icon_art.hpp`'s icon box, `ui/item_names.hpp`'s name and
+   the digits 1..9 selecting a slot, which is also what the editor then places. Measured in a
+   shot: the bar with four icons and their counts, the selection frame and the name "Stone".
+   Still to build: the inventory screen (its geometry is `ui/inventory_layout.hpp`, measured
+   from `inventory.png`), crafting, the chat and the menus.
 5. Fluids and pathfinding come along for free only if step 1 held: both are already engine-free
    directories and are exercised by the test binary today.
 

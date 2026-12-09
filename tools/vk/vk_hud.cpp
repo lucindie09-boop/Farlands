@@ -225,12 +225,6 @@ void Hud::attach_window(Window* window) {
 }
 
 void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& held_block) {
-    // The title owns the input while it is up, UNLESS the settings screen it opened is up:
-    // that screen has its own keys, which is the one settings screen the doc asks for.
-    if (launcher_.active() && !menu_.is_open()) {
-        launcher_.drive(*window);
-        return;
-    }
     if (window == nullptr) {
         return;
     }
@@ -240,9 +234,17 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     // Escape's press edge, read EVERY frame and before anything can return: a tracker that
     // a return skips does not measure an edge, it measures how long the key was held by the
     // time it next runs. That is the Escape bug (ui/screen_stack.hpp), and the chat's early
-    // return below is exactly where it happened.
+    // return below is exactly where it happened. The title is the other early return: a key
+    // held while the title closes is measured here, so it cannot read as a new press after.
     const bool escape_down = window->key_down(Key::kEscape);
     const bool escape_press = escape_edges_.pressed(kEscapeSlot, escape_down);
+
+    // The title owns the input while it is up, UNLESS the settings screen it opened is up:
+    // that screen has its own keys, which is the one settings screen the doc asks for.
+    if (launcher_.active() && !menu_.is_open()) {
+        launcher_.drive(*window);
+        return;
+    }
     // The wheel is drained every frame, even while no screen takes it, so a notch scrolled
     // in the world is not saved up and spent the next time the menu opens.
     const double wheel_notches = window->take_wheel();

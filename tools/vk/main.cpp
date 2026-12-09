@@ -10,6 +10,7 @@
 #include "tools/vk/vk_launcher.hpp"
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_menu.hpp"
+#include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_scene.hpp"
 #include "tools/vk/vk_widgets.hpp"
@@ -54,6 +55,13 @@ int main(int argc, char** argv) {
     // machine with no display.
     if (options.launcher_demo) {
         vk1::detail::run_launcher_demo();
+        return 0;
+    }
+
+    // `--mob-demo`: one goblin's whole loop -- notice, chase, blow, its own death, its loot --
+    // on a scripted player, tick by tick, with a hash of the trace. No window, no world, no GPU.
+    if (options.mob_demo) {
+        vk1::detail::run_mob_demo();
         return 0;
     }
 

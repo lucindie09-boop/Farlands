@@ -132,6 +132,10 @@ struct Options {
     std::string mine_block;
     std::string mine_tool;
     int32_t mine_ticks = 60;
+    // `--mob-demo`: one goblin's whole loop on a scripted player, printed tick by tick with a
+    // hash of the trace. Headless, because the loop it runs (`core/mob_loop`) asks no world a
+    // question: this is the one run of the goblin a machine without a display can check.
+    bool mob_demo = false;
     // Where `user://` points: the directory the save is read from and written to. The game's
     // own is its user data directory; pointing this at it opens the game's world here.
     std::string user_dir = "user";

@@ -24,6 +24,7 @@ struct FrameTarget;
 
 namespace detail {
 struct Camera;
+struct FramePasses;
 }
 
 // Copies the image the last frame presented into `path`, bottom-up rows as BMP
@@ -38,13 +39,13 @@ struct Camera;
 bool capture_last_frame(Context& context, const char* path);
 
 // The run's two shots, taken after the loop has gone idle: `shot` is the last frame it
-// presented, and `shot_alt` is that same frame recorded a second time in this process
-// with the cull test removed -- the A/B a pixel diff can trust, because two runs stream
-// two different worlds. Nothing here touches the world or the camera: `shot_alt`
-// re-records the geometry already drawn.
-void write_run_shots(Context& context, VulkanRenderDevice& device, FrameTarget& frame,
-                     const detail::Camera& camera, uint32_t presented_frames, const char* shot,
-                     const char* shot_alt);
+// presented, and `shot_alt` is that same frame drawn a second time in this process with the
+// cull test removed -- the A/B a pixel diff can trust, because two runs stream two different
+// worlds. Both go through `detail::draw_frame_passes`, the loop's own pass list, so the alt
+// picture has the sky, the clouds, the marks, the mobs and the HUD the normal frame has; the
+// cull flag is the only difference. Nothing here touches the world or the camera.
+void write_run_shots(Context& context, const detail::FramePasses& passes,
+                     uint32_t presented_frames, const char* shot, const char* shot_alt);
 
 } // namespace vk1
 

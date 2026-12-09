@@ -13,6 +13,9 @@
 #include "core/chunk_coords.hpp"
 #include "core/shard_lock.hpp"
 #include "tools/vk/vk_capture.hpp"
+
+#include "tools/vk/vk_clock.hpp"
+#include "tools/vk/vk_frame_passes.hpp"
 #include "tools/vk/vk_menu_apply.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_edit.hpp"
@@ -240,17 +243,14 @@ int run(Window* window, int argc, char** argv) {
             camera.y = bounds.surface_y + 20.0f;
             camera.pitch = -20.0f * detail::kDegreesToRadians;
         }
-        // AFTER the modes, so `--cam` has the last word. It was written before them once
-        // and `--stream` overwrote it: an up-look and a down-look from 600 blocks apart
-        // came back as identical frames, which the row profile made obvious and the
-        // sweep did not, because both of its pictures were the same wrong view.
+        // AFTER the modes, so `--cam` has the last word: written before them once, `--stream`
+        // overwrote it and two views 600 blocks apart came back as the same picture.
         if (options.cam_fields >= 1) camera.yaw = options.cam[0] * detail::kDegreesToRadians;
         if (options.cam_fields >= 2) camera.pitch = options.cam[1] * detail::kDegreesToRadians;
         if (options.cam_fields >= 3) camera.x = options.cam[2];
         if (options.cam_fields >= 4) camera.z = options.cam[3];
         if (options.cam_fields >= 5) camera.y = options.cam[4];
-        // A pile dropped in front of the eye (`--drop id[,count]`): the game's own solver
-        // moves it, so a run shows the drop's physics and its landing, not a placeholder.
+        // A pile dropped in front of the eye (`--drop id[,count]`), moved by the game's solver.
         detail::ItemDrops drops;
         detail::Mobs mobs;
         if (streamed && options.drop_block > 0) {
@@ -276,8 +276,7 @@ int run(Window* window, int argc, char** argv) {
         } else if (options.player) {
             std::fprintf(stderr, "vulkan_v1: --player needs --stream and cannot be combined with --fly\n");
         }
-        // F hands the camera back to the fly rig and back to the body, without losing
-        // either position: the body keeps walking from where it stood.
+        // F hands the camera to the fly rig and back; the body keeps walking from where it stood.
         bool free_fly = body == nullptr;
         detail::PlayerBody::DriveOptions player_drive;
         player_drive.demo = options.player_demo;
@@ -296,9 +295,26 @@ int run(Window* window, int argc, char** argv) {
         uint32_t flew_frames = 0;
 
         FrameTarget frame;
-        // The camera's timestep comes from the wall clock, not from the device's
-        // frame timer: on the first frame there is no previous one to measure.
-        double last_time = window->now();
+        detail::RunClock clock;
+        if (options.clock_pinned) clock.pin(options.clock_seconds);
+        clock.start(window->now());
+        if (clock.pinned()) {
+            std::printf("[v1] clock: pinned at %.3f s\n", clock.pinned_seconds());
+        }
+        // The frame's passes in one bundle: the loop fills it, the cull A/B re-draws it.
+        detail::FramePasses frame_passes;
+        frame_passes.sky = &sky;
+        frame_passes.clouds = &passes.clouds();
+        frame_passes.device = &device;
+        frame_passes.environment = &environment;
+        frame_passes.textures = &textures;
+        frame_passes.mobs = &mobs;
+        frame_passes.overlay = &overlay;
+        frame_passes.hud = &passes.hud();
+        frame_passes.drops = &drops;
+        frame_passes.inventory = &inventory;
+        frame_passes.aim = &aim;
+        frame_passes.camera = &camera;
         FrameStats second;
         FrameStats total;
         // The first frame's delta is the BUILD time, not a frame: skipping two frames keeps a
@@ -323,11 +339,8 @@ int run(Window* window, int argc, char** argv) {
         while (have_world && !window->should_close()) {
             window->poll_events();
             passes.hud().input().poll(*window);
-            const double now = window->now();
-            // A resize or a drag can stall for far longer than a frame; capping the
-            // step keeps the camera from teleporting when it resumes.
-            const double dt = std::min(now - last_time, 0.1);
-            last_time = now;
+            const double now = clock.now(window->now());
+            const double dt = clock.dt(window->now());
             if (body != nullptr && passes.hud().take_fly_toggle()) free_fly = !free_fly;
             passes.hud().handle_keys(window, inventory, held_block);
             detail::update_capture(*window, body != nullptr && !free_fly, passes.hud().screen_open());
@@ -404,25 +417,13 @@ int run(Window* window, int argc, char** argv) {
                                            static_cast<float>(frame.extent.height)
                                      : 1.0f;
             detail::view_projection(view_projection, camera, aspect);
-            device.set_view_projection(view_projection);
-            // The sky first, as the background: one full-screen triangle, no depth, so
-            // the chunks drawn after it are what decides every pixel they cover.
-            sky.draw(frame.cmd, camera, frame.extent, environment.descriptor_set());
-            // The clouds go on next, and the terrain after them: the sheet writes no
-            // depth, so whatever is nearer -- a hill -- draws over it.
-            passes.clouds().draw(frame.cmd, view_projection, camera.x, camera.z,
-                                 static_cast<float>(window->now()));
-            device.flush();
-            // The marks go on after the world, so the outline is hidden by terrain in
-            // front of it and the reticle is not occluded by anything.
-            // A mob's own parts, in world space, before the marks that sit over the world.
-            mobs.draw_parts(overlay, farlands::Vec3{camera.x, camera.y, camera.z});
-            overlay.draw_frame(frame.cmd, view_projection, frame.extent, aim.hit, aim.position.x,
-                               aim.position.y, aim.position.z);
-            passes.hud().frame(frame.extent, inventory);
-            passes.hud().draw_vitals(body ? body->health() : 20, body ? body->air_ticks() : 300, 300);
-            passes.hud().draw_drops(drops, frame.extent, view_projection);
-            passes.hud().draw(frame.cmd, textures.descriptor_set());
+            frame_passes.cmd = frame.cmd;
+            frame_passes.extent = frame.extent;
+            frame_passes.view_projection = view_projection;
+            frame_passes.seconds = static_cast<float>(now);
+            frame_passes.health = body ? body->health() : 20;
+            frame_passes.air = body ? body->air_ticks() : 300;
+            detail::draw_frame_passes(frame_passes, true);
             if (!context.end_frame()) {
                 window->framebuffer_size(width, height);
                 if (width > 0 && height > 0) {
@@ -466,8 +467,7 @@ int run(Window* window, int argc, char** argv) {
         // writing; before the summaries, so the shot line comes first in a scripted log.
         // Both shots live in vk_capture.cpp: they re-enter the frame loop, which is not
         // this function's business.
-        write_run_shots(context, device, frame, camera, presented_frames, options.shot,
-                        options.shot_alt);
+        write_run_shots(context, frame_passes, presented_frames, options.shot, options.shot_alt);
         if (streamed) {
             streamed->save_state(inventory);
             streamed->print_summary();

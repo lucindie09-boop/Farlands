@@ -1,0 +1,179 @@
+#ifndef FARLANDS_VK_KEYS_HPP
+#define FARLANDS_VK_KEYS_HPP
+
+// -----------------------------------------------------------------------------
+// The key and mouse-button names, and the text a binding is written in.
+//
+// This header is the window seam's own list of keys, split out of vk_window.hpp so that it
+// can be read (and tested) without Vulkan: the action map names a binding with these names,
+// the backend answers them, and a probe can print one.
+//
+// A name is what a person types in `user://v1_controls.cfg` or after `--bind`: "W", "Space",
+// "LeftShift", "F5", "Mouse:Left". `key_name` and `key_from_name` are the only two places
+// that spelling lives, and a name that does not round trip is a name that cannot be saved.
+//
+// The enum is contiguous from `kSpace` to `k9` so that "every key" is a loop, which is what
+// the rebind capture needs: while a row is armed, any key can become the binding.
+// -----------------------------------------------------------------------------
+
+#include <cstdint>
+#include <string_view>
+
+namespace vk1 {
+
+enum class Key : int32_t {
+    kUnknown = 0,
+    kSpace,
+    kEscape,
+    kEnter,
+    kKeypadEnter,
+    kTab,
+    kBackspace,
+    kSlash,
+    kLeftBracket,
+    kRightBracket,
+    kUp,
+    kDown,
+    kLeft,
+    kRight,
+    kLeftShift,
+    kLeftControl,
+    kA,
+    kD,
+    kE,
+    kF,
+    kQ,
+    kS,
+    kT,
+    kW,
+    kF1,
+    kF2,
+    kF3,
+    kF4,
+    kF5,
+    // Contiguous on purpose: the hotbar reads `Key::k1 + slot`, and `key_digit`
+    // is the one place that arithmetic is written.
+    k1,
+    k2,
+    k3,
+    k4,
+    k5,
+    k6,
+    k7,
+    k8,
+    k9,
+    kKeyCount,
+};
+
+// The key for hotbar slot `index` (0..8), or kUnknown outside that range.
+[[nodiscard]] constexpr Key key_digit(int32_t index) {
+    if (index < 0 || index > 8) {
+        return Key::kUnknown;
+    }
+    return static_cast<Key>(static_cast<int32_t>(Key::k1) + index);
+}
+
+// The key at `index` in the enum's own order, for a loop over every key. kUnknown at the
+// ends, so a caller that walks past the last key stops rather than inventing one.
+[[nodiscard]] constexpr Key key_at(int32_t index) {
+    if (index <= 0 || index >= static_cast<int32_t>(Key::kKeyCount)) {
+        return Key::kUnknown;
+    }
+    return static_cast<Key>(index);
+}
+
+enum class MouseButton : int32_t { kLeft = 0, kRight = 1 };
+
+namespace detail {
+
+struct KeyName {
+    Key key;
+    const char* name;
+};
+
+// The one spelling each key has. An alias a person might type ("Shift", "Ctrl", "Return")
+// is accepted by `key_from_name` but never printed.
+inline constexpr KeyName kKeyNames[] = {
+    {Key::kSpace, "Space"},           {Key::kEscape, "Escape"},
+    {Key::kEnter, "Enter"},           {Key::kKeypadEnter, "KeypadEnter"},
+    {Key::kTab, "Tab"},               {Key::kBackspace, "Backspace"},
+    {Key::kSlash, "Slash"},           {Key::kLeftBracket, "LeftBracket"},
+    {Key::kRightBracket, "RightBracket"}, {Key::kUp, "Up"},
+    {Key::kDown, "Down"},             {Key::kLeft, "Left"},
+    {Key::kRight, "Right"},           {Key::kLeftShift, "LeftShift"},
+    {Key::kLeftControl, "LeftControl"}, {Key::kA, "A"},
+    {Key::kD, "D"},                   {Key::kE, "E"},
+    {Key::kF, "F"},                   {Key::kQ, "Q"},
+    {Key::kS, "S"},                   {Key::kT, "T"},
+    {Key::kW, "W"},                   {Key::kF1, "F1"},
+    {Key::kF2, "F2"},                 {Key::kF3, "F3"},
+    {Key::kF4, "F4"},                 {Key::kF5, "F5"},
+    {Key::k1, "1"},                   {Key::k2, "2"},
+    {Key::k3, "3"},                   {Key::k4, "4"},
+    {Key::k5, "5"},                   {Key::k6, "6"},
+    {Key::k7, "7"},                   {Key::k8, "8"},
+    {Key::k9, "9"},
+};
+
+struct KeyAlias {
+    const char* alias;
+    Key key;
+};
+
+// A person types these; V1 prints the column above. "LeftCtrl" is here because "LeftControl" is
+// a mouthful and every other table calls it the left Ctrl.
+inline constexpr KeyAlias kKeyAliases[] = {
+    {"Shift", Key::kLeftShift},    {"Ctrl", Key::kLeftControl},
+    {"Control", Key::kLeftControl}, {"LeftCtrl", Key::kLeftControl},
+    {"Return", Key::kEnter},        {"Spacebar", Key::kSpace},
+};
+
+} // namespace detail
+
+// "W", "Space", ... and "Unknown" for a key with no name (never for a real binding).
+[[nodiscard]] inline const char* key_name(Key key) {
+    for (const detail::KeyName& entry : detail::kKeyNames) {
+        if (entry.key == key) {
+            return entry.name;
+        }
+    }
+    return "Unknown";
+}
+
+// The key a name means, or kUnknown. An exact name first, then a person's alias.
+[[nodiscard]] inline Key key_from_name(std::string_view name) {
+    for (const detail::KeyName& entry : detail::kKeyNames) {
+        if (name == entry.name) {
+            return entry.key;
+        }
+    }
+    for (const detail::KeyAlias& alias : detail::kKeyAliases) {
+        if (name == alias.alias) {
+            return alias.key;
+        }
+    }
+    return Key::kUnknown;
+}
+
+// "Mouse:Left" / "Mouse:Right", which is the same text a binding is written in.
+[[nodiscard]] inline const char* mouse_name(MouseButton button) {
+    return button == MouseButton::kLeft ? "Mouse:Left" : "Mouse:Right";
+}
+
+// The button a "Mouse:..." name means. False for anything else, so a caller can tell a
+// button name from a key name.
+[[nodiscard]] inline bool mouse_from_name(std::string_view name, MouseButton& out) {
+    if (name == "Mouse:Left") {
+        out = MouseButton::kLeft;
+        return true;
+    }
+    if (name == "Mouse:Right") {
+        out = MouseButton::kRight;
+        return true;
+    }
+    return false;
+}
+
+} // namespace vk1
+
+#endif // FARLANDS_VK_KEYS_HPP

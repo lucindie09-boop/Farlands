@@ -1,5 +1,7 @@
 #include "tools/vk/vk_menu.hpp"
 
+#include "tools/vk/vk_actions.hpp"
+
 #include "tools/vk/vk_hud_internal.hpp"
 
 #include "ui/settings_table.hpp"
@@ -42,6 +44,32 @@ constexpr Row kVulkanRows[] = {
     {"quit", "Quit", RowKind::kAction},
 };
 
+// The bindable actions, one button a row: the page the player rebinds on. A binding row's key is
+// `bind_<action>`, which is how the HUD tells "arm this" from "press this" -- both are buttons.
+// Reset All is here rather than on the game's Controls page because it resets V1's bindings, not
+// the game's node's.
+constexpr Row kBindRows[] = {
+    {"bind_move_forward", "Move Forward", RowKind::kAction},
+    {"bind_move_back", "Move Back", RowKind::kAction},
+    {"bind_move_left", "Move Left", RowKind::kAction},
+    {"bind_move_right", "Move Right", RowKind::kAction},
+    {"bind_jump", "Jump", RowKind::kAction},
+    {"bind_sprint", "Sprint", RowKind::kAction},
+    {"bind_sneak", "Sneak", RowKind::kAction},
+    {"bind_mouse_click_left", "Break / Attack", RowKind::kAction},
+    {"bind_mouse_click_right", "Place / Use", RowKind::kAction},
+    {"bind_fly_toggle", "Toggle Flight", RowKind::kAction},
+    {"bind_toggle_inventory", "Inventory", RowKind::kAction},
+    {"bind_drop_item", "Drop Item", RowKind::kAction},
+    {"bind_toggle_chat", "Chat", RowKind::kAction},
+    {"bind_toggle_third_person", "Third Person", RowKind::kAction},
+    {"reset_bindings", "Reset All Bindings", RowKind::kAction},
+};
+
+constexpr Section kBindSections[] = {
+    {"Controls", "controls", kBindRows, sizeof(kBindRows) / sizeof(kBindRows[0])},
+};
+
 constexpr Section kVulkanSections[] = {
     {"Vulkan", "vulkan", kVulkanRows, sizeof(kVulkanRows) / sizeof(kVulkanRows[0])},
 };
@@ -51,9 +79,12 @@ constexpr Section kVulkanSections[] = {
 using farlands::ui::table::kPages;
 using farlands::ui::table::Page;
 
+// `V1 Controls` and not `Controls`: the game's own table already has a page of that name, and two
+// pages with one title are two pages a player cannot tell apart.
 constexpr Page kMenuPages[] = {
     kPages[0], kPages[1], kPages[2], kPages[3], kPages[4], kPages[5],
     {"Vulkan", kVulkanSections, sizeof(kVulkanSections) / sizeof(kVulkanSections[0])},
+    {"V1 Controls", kBindSections, sizeof(kBindSections) / sizeof(kBindSections[0])},
 };
 
 constexpr int32_t kMenuPageCount = static_cast<int32_t>(sizeof(kMenuPages) / sizeof(kMenuPages[0]));
@@ -327,7 +358,15 @@ std::string Menu::display(int32_t index) const {
                           static_cast<int>(value.colour.b * 255.0f + 0.5f));
             return std::string(buffer);
         }
-        case RowKind::kAction: break;
+        case RowKind::kAction: {
+            // A binding row shows the key it has now; the other buttons (Quit, Reset All) show
+            // whatever pressing them would do, which is nothing to print.
+            const Action action = action_from_row_key(row->key);
+            if (action != Action::kCount && actions_ != nullptr) {
+                return std::string(actions_->binding_name(action));
+            }
+            break;
+        }
     }
     return std::string();
 }

@@ -6,6 +6,8 @@
 
 #include "tools/vk/vk_hud.hpp"
 
+#include "tools/vk/vk_actions.hpp"
+
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
 
@@ -221,9 +223,16 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     attach_window(window);
     now_ = window->now();
 
-    // T opens the chat, and a slash opens it with the slash already typed -- the two keys
-    // the game's player node listens to.
-    const bool chat_open_down = window->key_down(Key::kT);
+    // A binding row that is armed takes the next key or button, whatever it is: Escape cancels,
+    // and nothing else reads the keyboard until it is answered.
+    if (rebind_target_ != Action::kCount) {
+        update_rebind(window);
+        return;
+    }
+
+    // toggle_chat opens the chat, and a slash opens it with the slash already typed -- the
+    // action is the game's, the slash is V1's convenience.
+    const bool chat_open_down = input_.pressed(Action::kToggleChat);
     const bool slash_down = window->key_down(Key::kSlash);
     if (!chat_.is_open()) {
         if ((chat_open_down && !chat_open_down_) || (slash_down && !slash_down_)) {
@@ -288,23 +297,30 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
 
     // Enter presses the selected row when it is a button -- V1's Quit. On the press edge and
     // only with the menu up, so the key the chat box uses for a line is not stolen there.
+    // Enter presses the selected row when it is a button (V1's Quit, Reset All) and arms the
+    // capture when it is a binding -- the row says which by its key, not by its kind, because
+    // both are buttons to look at.
     const bool menu_enter_down = window->key_down(Key::kEnter);
     if (menu_.is_open() && menu_enter_down && !menu_enter_down_) {
-        menu_.activate();
+        const Action target = action_from_row_key(menu_.row_key(menu_.selected()));
+        if (target != Action::kCount) {
+            arm_rebind(target, window);
+        } else {
+            menu_.activate();
+        }
     }
     menu_enter_down_ = menu_enter_down;
 
     // E opens the screen and closes it again, on the press edge; Escape closes the top screen,
     // and with everything closed it opens the menu -- which is the game's own Escape, one
     // screen at a time.
-    const bool e_down = window->key_down(Key::kE);
-    if (e_down && !e_down_) {
+    // toggle_inventory: the game's action, so a rebound key opens the pack.
+    if (input_.pressed(Action::kToggleInventory)) {
         open_ = !open_;
         if (open_) {
             menu_.close();
         }
     }
-    e_down_ = e_down;
     const bool escape_down = window->key_down(Key::kEscape);
     if (escape_down && !escape_down_) {
         // One screen at a time, the top one first: the table, then the pack, then the menu. With

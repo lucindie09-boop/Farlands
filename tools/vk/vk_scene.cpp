@@ -16,6 +16,7 @@
 #include "tools/vk/vk_menu_apply.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_edit.hpp"
+#include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_audio.hpp"
 #include "tools/vk/vk_items.hpp"
 #include "tools/vk/vk_look.hpp"
@@ -278,7 +279,6 @@ int run(Window* window, int argc, char** argv) {
         // F hands the camera back to the fly rig and back to the body, without losing
         // either position: the body keeps walking from where it stood.
         bool free_fly = body == nullptr;
-        bool f_was_down = false;
         detail::PlayerBody::DriveOptions player_drive;
         player_drive.demo = options.player_demo;
         player_drive.demo_yaw = options.demo_yaw * detail::kDegreesToRadians;
@@ -308,6 +308,8 @@ int run(Window* window, int argc, char** argv) {
         passes.hud().attach_window(window);
         passes.hud().startup_screens(options.inventory, options.chat, options.menu,
                                      options.table, options.columns);
+        // The bindings: the saved file, then the command line's own lines.
+        passes.hud().startup_controls(options.binds, options.press);
         // `--set key=value`: the rows a script wants, set through the menu's own path.
         for (const Options::SettingEdit& edit : options.settings) {
             passes.hud().menu().set_number(edit.key.c_str(), edit.value);
@@ -320,21 +322,19 @@ int run(Window* window, int argc, char** argv) {
         uint32_t presented_frames = 0;
         while (have_world && !window->should_close()) {
             window->poll_events();
+            passes.hud().input().poll(*window);
             const double now = window->now();
             // A resize or a drag can stall for far longer than a frame; capping the
             // step keeps the camera from teleporting when it resumes.
             const double dt = std::min(now - last_time, 0.1);
             last_time = now;
-            if (body != nullptr) {
-                const bool f_down = window->key_down(Key::kF);
-                if (f_down && !f_was_down) free_fly = !free_fly;
-                f_was_down = f_down;
-            }
+            if (body != nullptr && passes.hud().take_fly_toggle()) free_fly = !free_fly;
             passes.hud().handle_keys(window, inventory, held_block);
             detail::update_capture(*window, body != nullptr && !free_fly, passes.hud().screen_open());
             if (streamed) {
                 // Whatever the menu changed this frame, applied to the knobs that own it.
-                const MenuKnobs knobs{&device, &env, streamed.get(), &look_sensitivity, window};
+                const MenuKnobs knobs{&device, &env, streamed.get(), &look_sensitivity, window,
+                                      &passes.hud().input()};
                 apply_menu_changes(passes.hud().menu(), knobs);
             }
             if (body != nullptr && !free_fly) {
@@ -342,10 +342,10 @@ int run(Window* window, int argc, char** argv) {
                 // Spawn, drive and report are the body's own (vk_player.cpp); the
                 // driver hands it the world it collides in and the camera it fills.
                 player_drive.world_settled = streamed->totals().settled;
-                body->drive(window, now, dt, camera, streamed->chunk_map(),
+                body->drive(window, passes.hud().input(), now, dt, camera, streamed->chunk_map(),
                             streamed->collision_resolver(), player_drive);
             } else {
-                detail::update_camera(window, camera, dt);
+                detail::update_camera(window, passes.hud().input(), camera, dt);
             }
             if (options.fly) {
                 // Straight along +X, only as far as this frame's own dt allows.
@@ -357,8 +357,8 @@ int run(Window* window, int argc, char** argv) {
             // recorded, through the game's own editor: `raycast_from_ray` for the eye ray
             // and `place_block` for the write, so V1 has no second rule for either.
             if (streamed && options.edit) {
-                aim = detail::edit_frame(window, streamed->block_editor(), camera, held_block,
-                                         body.get(), options.player_demo, now, edit_input);
+                aim = detail::edit_frame(passes.hud().input(), streamed->block_editor(), camera,
+                                         held_block, body.get(), options.player_demo, now, edit_input);
             }
             if (streamed) {
                 // The game's own update, for this frame, at this camera position.

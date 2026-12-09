@@ -331,7 +331,7 @@ Alias("repro_stride2", repro_prog)
 
 # Unit tests (standalone executable, no Godot runtime needed)
 test_env = env.Clone()
-test_env.Append(CPPPATH=["src/", "tests/"])
+test_env.Append(CPPPATH=["src/", "tests/", Dir(".").abspath])
 test_env.Append(LIBS=[])
 # Disable doctest's internal threading to avoid ThreadSanitizer false positives
 # in doctest's thread pool when built with TSan (Linux CI)

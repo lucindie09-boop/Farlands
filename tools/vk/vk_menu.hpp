@@ -27,6 +27,8 @@
 #include <vector>
 
 namespace vk1 {
+class ActionMap;
+
 namespace detail {
 
 class Menu {
@@ -88,6 +90,10 @@ public:
     [[nodiscard]] const char* row_key(int32_t row) const;
     [[nodiscard]] const char* selected_label() const;
 
+    // Where the binding rows read the name they show. The screen still owns no knob: it shows
+    // what the map says and hands a press back through `activate`, exactly like every other row.
+    void set_actions(const ActionMap* actions) { actions_ = actions; }
+
 private:
     // The row at an index in the page's flattened order (sections one after another).
     [[nodiscard]] const farlands::ui::Row* row_at(int32_t index) const;
@@ -105,6 +111,8 @@ private:
     std::vector<farlands::ui::Value> values_;
     // The rows that moved since the parent last asked.
     std::vector<Change> pending_;
+    // The map a binding row prints from, or null before the HUD hands one over.
+    const ActionMap* actions_ = nullptr;
     // Where the last `begin` put the panel, in framebuffer pixels and atlas units.
     float panel_x_ = 0.0f;
     float panel_y_ = 0.0f;

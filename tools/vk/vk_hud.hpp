@@ -18,6 +18,7 @@
 #include "core/inventory.hpp"
 #include "tools/vk/vk_chat.hpp"
 #include "tools/vk/vk_menu.hpp"
+#include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_ui.hpp"
 
 #include "core/crafting.hpp"
@@ -26,6 +27,8 @@
 #include "ui/craft_cells.hpp"
 
 #include <array>
+#include <string>
+#include <vector>
 #include <cstdint>
 #include <string>
 
@@ -65,8 +68,24 @@ public:
     void draw(VkCommandBuffer cmd, VkDescriptorSet block_set);
 
     // The digits 1..9 pick a hotbar slot on the press edge, and `held_block` follows the
-    // selection so the editor places what the bar shows.
+    // selection so the editor places what the bar shows. The gameplay keys it reads go through
+    // the action map (chat and inventory toggles); the digits, Escape and the menu's own keys
+    // stay fixed, because the game binds none of them as an action either.
     void handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& held_block);
+
+    // The action map: the frame loop polls it once a frame and hands it to everything that
+    // reads input, and the menu draws its binding names out of it. The HUD owns it because the
+    // HUD is the object that already reads keys every frame and owns the screens.
+    [[nodiscard]] ActionMap& input() { return input_; }
+    [[nodiscard]] const ActionMap& input() const { return input_; }
+    // Startup: point the menu at the map, read `user://v1_controls.cfg`, then apply the
+    // command line's `--bind` lines as one set (which is what makes a swap legal).
+    void startup_controls(const std::vector<std::string>& overrides,
+                          const std::vector<std::string>& held_keys);
+    // fly_toggle on its press edge: the frame loop asks once a frame and flips the mode that
+    // decides whether the body or the free camera drives. False while a binding row is armed,
+    // so the key a player presses to rebind does not also switch the camera.
+    [[nodiscard]] bool take_fly_toggle() const;
 
     // A bar V1 can show before there is any mining to fill it: a few blocks in the
     // first slots and one in the pack, so the icons, the counts and the selection all
@@ -133,7 +152,7 @@ private:
     farlands::ui::craft_cells::Stack table_result_{};
     bool slot_key_down_[VoxelEngine::Inventory::HOTBAR_SIZE] = {};
     bool open_ = false;
-    bool e_down_ = false;
+
     bool escape_down_ = false;
     // The cursor in framebuffer pixels, and the slot it is over (-1 for none).
     double mouse_x_ = -1.0;
@@ -153,9 +172,19 @@ private:
     ChatBox chat_;
     Menu menu_;
     // The menu's four arrows, tracked by press edge like the chat's keys, and Enter, which
-    // presses a button row (V1's Quit).
+    // presses a button row (V1's Quit) or arms a binding row.
     bool menu_key_down_[6] = {};
     bool menu_enter_down_ = false;
+
+    // The action map, and the rebind capture: kCount means not armed. While armed, the next
+    // key or mouse button becomes the binding and every other reader stands still.
+    ActionMap input_;
+    Action rebind_target_ = Action::kCount;
+    std::array<bool, static_cast<size_t>(Key::kKeyCount)> rebind_key_prev_{};
+    std::array<bool, 2> rebind_mouse_prev_{};
+    void arm_rebind(Action action, Window* window);
+    void update_rebind(Window* window);
+    void try_bind(const Binding& binding);
     // The keys the chat box reads, and whether each was held last frame.
     bool chat_key_down_[6] = {};
     bool chat_open_down_ = false;

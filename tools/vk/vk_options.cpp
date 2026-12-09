@@ -94,6 +94,10 @@ Options parse_options(int argc, char** argv) {
             } else {
                 std::fprintf(stderr, "vulkan_v1: --set wants key=value, got '%s'\n", text);
             }
+        } else if (std::strcmp(arg, "--bind") == 0 && i + 1 < argc) {
+            options.binds.emplace_back(argv[++i]);
+        } else if (std::strcmp(arg, "--press") == 0 && i + 1 < argc) {
+            options.press.emplace_back(argv[++i]);
         } else if (std::strcmp(arg, "--user") == 0 && i + 1 < argc) {
             options.user_dir = argv[++i];
         } else if (std::strcmp(arg, "--menu") == 0) {

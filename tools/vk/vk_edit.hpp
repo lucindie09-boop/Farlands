@@ -24,6 +24,7 @@
 
 namespace vk1 {
 class Window;
+class ActionMap;
 }
 
 namespace VoxelEngine {
@@ -79,17 +80,18 @@ struct EditInput {
 };
 
 // One frame of editing. Keyboard and mouse: a left press breaks, a right press places,
-// each on the press edge, so a held button is one edit. With `demo` set there is no
-// input at all: at 6 s the script looks down until the ray finds ground and breaks it,
-// and at 6.5 s it puts the block back. A run nobody drives cannot show an edit
-// otherwise, and the numbers are the point.
-void apply_edit_frame(Window* window, VoxelEngine::BlockEditor& editor, const Camera& camera,
-                      int held_block, const PlayerBody* body, bool demo, double now,
-                      EditInput& state);
+// each on the press edge, so a held button is one edit. The two buttons are the game's own
+// actions (`mouse_click_left` / `mouse_click_right`), so a rebound button or another source
+// edits the same way a mouse does. With `demo` set there is no input at all: at 6 s the script
+// looks down until the ray finds ground and breaks it, and at 6.5 s it puts the block back. A
+// run nobody drives cannot show an edit otherwise, and the numbers are the point.
+void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
+                      const Camera& camera, int held_block, const PlayerBody* body, bool demo,
+                      double now, EditInput& state);
 
 // The frame's whole edit path: the buttons (or the script) and then the ray the outline
 // draws, so the mark shown is the block the press would have changed.
-[[nodiscard]] AimResult edit_frame(Window* window, VoxelEngine::BlockEditor& editor,
+[[nodiscard]] AimResult edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
                                    const Camera& camera, int held_block, const PlayerBody* body,
                                    bool demo, double now, EditInput& state);
 

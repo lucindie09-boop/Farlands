@@ -281,6 +281,8 @@ int run(GLFWwindow* window, int argc, char** argv) {
         detail::PlayerBody::DriveOptions player_drive;
         player_drive.demo = options.player_demo;
         player_drive.demo_yaw = options.demo_yaw * detail::kDegreesToRadians;
+        player_drive.start_damage = options.player_hurt;
+        player_drive.start_air = options.player_air;
         // The selection ray and the two buttons' edges, kept across frames.
         detail::AimResult aim;
         detail::EditInput edit_input;
@@ -365,8 +367,7 @@ int run(GLFWwindow* window, int argc, char** argv) {
                 drops.step(streamed->collision_resolver(), dt);
                 // A pile underfoot goes into the pack, from the same reach the game uses.
                 drops.take_near(farlands::Vec3{camera.x, camera.y, camera.z}, inventory);
-                // A mob, on the game's own body and the game's own numbers: the first half of
-                // step 5's larger half. It waits for the world, then walks the given direction.
+                // A mob on the game's own body and numbers, walking the given direction.
                 mobs.drive(streamed->chunk_map(), streamed->collision_resolver(),
                            farlands::Vec3{camera.x, camera.y, camera.z}, options.mob_walk, dt,
                            streamed->totals().settled, options.mob);
@@ -417,8 +418,8 @@ int run(GLFWwindow* window, int argc, char** argv) {
             mobs.draw_parts(overlay, farlands::Vec3{camera.x, camera.y, camera.z});
             overlay.draw_frame(frame.cmd, view_projection, frame.extent, aim.hit, aim.position.x,
                                aim.position.y, aim.position.z);
-            // The HUD last of all, over everything the world and the marks drew.
             passes.hud().frame(frame.extent, inventory);
+            passes.hud().draw_vitals(body ? body->health() : 20, body ? body->air_ticks() : 300, 300);
             passes.hud().draw_drops(drops, frame.extent, view_projection);
             passes.hud().draw(frame.cmd, textures.descriptor_set());
             if (!context.end_frame()) {

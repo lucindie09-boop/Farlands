@@ -183,6 +183,8 @@ public:
     // Remaining breath in ticks (0..MAX_AIR), for the bubble HUD. 0 means the
     // eye has been under a liquid long enough that drowning is now ticking.
     int get_air_ticks() const { return air_ticks_; }
+    // The breath, set from outside: a respawn, a load, or a probe that needs to see the row.
+    void set_air_ticks(int ticks) { air_ticks_ = std::clamp(ticks, 0, MAX_AIR); }
 
     void queue_jump() { jump_queued_ = true; }
 

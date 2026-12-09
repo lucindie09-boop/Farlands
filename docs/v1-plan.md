@@ -252,9 +252,34 @@ today, so a reader can see which step is being worked on.
    the torso's turn and the head's look; a route (`nav::PathService` is already in the V1 link) and
    `BehaviorPolicy::decide` driving the wish; then the loot, the fight and the crowd.
    `.mtl`/textures are not read either, so the skin is a tint.
-6. **Combat and survival screens.** Damage and death (`src/engine/player_damage` holds the
+6. **Combat and survival screens.** Started. Damage and death (`src/engine/player_damage` holds the
    `PlayerSim` damage code), the health and air bars, the death screen, and the crafting table's
    3x3 grid -- the last screen of the HUD pass that is not built.
+
+   The two rows are drawn, from the game's own art and its own layout. The layout was the native
+   `Healthbar`/`Airbar`'s -- ten 9-texel sprites on an 8-texel pitch, so neighbours share their
+   outline column, two units above the bar -- and it is `src/ui/vitals_bar.hpp` now, because V1
+   draws the same rows: `heart_state` (two halves fill a heart, and the row fills from the left),
+   `bubble_filled` (one tenth of the breath each) and `air_visible` (no row while the breath is
+   full). The art is five files -- the hotbar strip, the three heart states and the bubble -- and
+   the UI pass samples one gui texture, so `tools/vk/vk_ui_atlas.*` blits them into one image with a
+   texel of air between, and the hotbar quad now takes its own UVs from that atlas instead of the
+   whole image.
+
+   The hit goes through the game's chain, not a subtraction: `PlayerBody::hurt` builds a
+   `DamageSource`, runs `compute_damage` with the numbers a fresh player node has (no armor, no
+   potion, normal difficulty) and takes the answer off health. Measured headlessly:
+
+   `[v1] health: took 6.0 of 6.0 half-hearts, 14 of 20 left` -- seven full hearts and three empty,
+   which is what `docs/v1-shots/vitals-bars.png` shows -- and `--hurt 25` prints
+   `[v1] health: the body died, 0 of 20 half-hearts` over a dim red sheet with `You died`
+   (`docs/v1-shots/death-screen.png`). `--air 130` puts the breath at 130 of 300 ticks and the
+   bubble row shows four filled and six dark, which is the row's own rule.
+
+   Not done: the crafting table's 3x3 screen, the hurt lean and the red hurt vignette, the shatter
+   the game's hearts play on a hit, and the mob's own hits (nothing lands a blow on V1's player yet,
+   so `--hurt` is the only source). `tests/test_vitals_bar.cpp` pins the heart states, the count,
+   the pitch and the bubble rule.
 7. **Audio.** Only three audio files ship, so this is small, but it needs a library and a
    decision from the platform layer (step 8), not a fifth ad-hoc backend.
 8. **The platform layer.** The font comes from Windows GDI and the textures from WIC, so a

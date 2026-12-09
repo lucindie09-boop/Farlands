@@ -119,6 +119,10 @@ public:
     // Off draws everything the drawables reference, which is what makes a culled run
     // and an unculled one a pair measuring the same frame.
     void set_culling_enabled(bool on) { culling_enabled_ = on; }
+    // `--cull-fault`: the cull test answers the wrong way, dropping what the camera sees.
+    // Off is the shipped behaviour. It exists so `tools/v1_cull_sweep.py --self-test`
+    // has a real fault to find, rather than trusting a zero it cannot explain.
+    void set_cull_fault(bool on) { cull_fault_ = on; }
     // The frame environment's set, which the chunk pipeline reads at set 1. Null before
     // a caller installs one, and the bind then leaves that index alone.
     void set_environment_set(VkDescriptorSet set) { environment_ = set; }
@@ -258,6 +262,7 @@ private:
     // its cull percentage does not cover: an unbounded chunk surface is silently drawn.
     uint32_t unbounded_surfaces_ = 0;
     bool culling_enabled_ = true;
+    bool cull_fault_ = false;
     float view_projection_[16] = {1.0f, 0.0f, 0.0f, 0.0f,
                                   0.0f, 1.0f, 0.0f, 0.0f,
                                   0.0f, 0.0f, 1.0f, 0.0f,

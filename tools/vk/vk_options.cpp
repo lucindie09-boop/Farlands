@@ -119,6 +119,8 @@ Options parse_options(int argc, char** argv) {
             options.far = true;
         } else if (std::strcmp(arg, "--nocull") == 0) {
             options.cull = false;
+        } else if (std::strcmp(arg, "--cull-fault") == 0) {
+            options.cull_fault = true;
         } else if (std::strcmp(arg, "--look-demo") == 0 && i + 1 < argc) {
             options.look_demo_fields = std::sscanf(argv[++i], "%lf,%lf", &options.look_demo[0],
                                                    &options.look_demo[1]);

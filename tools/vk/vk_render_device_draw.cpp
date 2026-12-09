@@ -133,7 +133,11 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
         }
         if (cullable && !far_field) {
             ++tested_surfaces_;
-            if (!frustum::visible(cull_planes_, world_box)) {
+            const bool visible = frustum::visible(cull_planes_, world_box);
+            // `cull_fault_` is the sweep's canary (`--cull-fault`): the test answers the
+            // wrong way, so a frame drawn with it differs from the unculled one. Normal
+            // runs never set it, and the two branches are the same test otherwise.
+            if (cull_fault_ ? visible : !visible) {
                 ++culled_surfaces_;
                 continue;
             }

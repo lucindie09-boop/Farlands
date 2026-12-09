@@ -99,6 +99,14 @@ row -- the run that draws everything, which is the row that would say what culli
 end to end -- has not been recorded at all.** It is one `--compare` run away, and it stays
 unrecorded until that gate passes.
 
+Two more attempts at `d1ac62c0` (2026-12-09, the release extension of that commit, V1's
+release binary beside it) saw settle worst **104.02 ms** and **104.73 ms**, with the fill in
+band at **1.65 s** and **1.66 s** against 2.90 s. The two worst frames are 0.7 ms apart, which
+is not the shape desktop noise takes: the stall repeats, and it is in the settle window rather
+than in the fill. That makes it a defect to find (the [record](engineering-record.md) has the 23 ms
+`[slow-rebuild]` tail unpaid, and one frame of it would look like this) rather than a machine
+too busy to measure on. The table above is unchanged.
+
 Read to one significant figure. Three things are true of it, and only the last is a gap:
 
 - **The fill rate is V1's**, with or without the far field: 14,453 against 11,679, and

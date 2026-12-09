@@ -466,6 +466,36 @@ What the renderer itself still owes, inside those steps:
    positional audio, and a run leaves the device closed unless it passes `--audio`, because a
    measurement should not touch the sound card.
 
+7. **The platform layer.** The two things that made a non-Windows build useless are gone, and they
+   were the font and the image decoder. Both were platform calls, and both are vendored headers now:
+
+   * `tools/vk/vk_ui_font.cpp` rasterized `assets/fonts/munro.ttf` with `AddFontResourceEx` and
+     `GetGlyphOutline(GGO_GRAY8_BITMAP)`, under `#ifdef _WIN32`, and the other branch returned
+     `false` -- so a Linux or Android build drew bars and icons and no text at all. It is
+     `stb_truetype` now (1.28, `third_party/stb/`), which reads the same file: one em scaled to the
+     requested pixel height, `stbtt_GetGlyphBitmapBox` for the ink box and the bearing, and
+     `stbtt_MakeGlyphBitmap` straight into the glyph's cell. The atlas layout, the glyph struct and
+     the drawing code did not change -- 16 columns of 32-pixel cells, 95 glyphs, the same UVs -- so
+     the only difference is where the coverage comes from.
+   * The old decoder file, the one named for Windows Imaging Component, decoded every PNG with Windows Imaging Component: COM
+     initialisation, a factory, a format converter, and a stub on other platforms that returned
+     `false` for every file, which is a checker texture over the whole world. It is
+     `tools/vk/vk_texture_image.cpp` now, with `stb_image` (2.34) asked for four channels whatever
+     the file holds, so alpha still cuts out a plant's planes and a glass frame's holes.
+
+   Measured: `[v1] ui: 95 glyphs at 16 px, hotbar atlas 223x22, inventory atlas 218x207` and
+   `[v1] textures: 256 layers at 16 px, 38 from assets/textures/blocks, 218 keep the checker;
+   219 blocks named, 18 faces left on layer 0` -- the same two lines as before the change, from the
+   same files. `docs/v1-shots/platform-text.png` is the menu and the chat drawn by stb_truetype:
+   `GUI Scale 2 / 4`, `Render Distance 3`, the same pixel font with the same 1-pixel shadow.
+
+   What this does not settle: the window and the input are still GLFW (cross-platform, and not the
+   problem the step was about), and the Linux and Android builds are **not verified** -- no
+   `_WIN32` is left in `tools/vk` (`grep -rn _WIN32 tools/vk` is empty; `tools/` only has the
+   checker scripts that look for it), which is what the change was for, but a claim that it builds
+   there needs a machine that is not this one. SDL3 was not adopted: sound no longer needs it (step
+   6), and the two remaining dependencies are one header each.
+
 ## Working rules for this directory
 
 Three files are at the 500-line cap and must be split before they grow: `tools/vk/vk_scene.cpp`,

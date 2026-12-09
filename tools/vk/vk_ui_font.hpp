@@ -4,14 +4,15 @@
 // -----------------------------------------------------------------------------
 // The HUD's font, as an atlas of 8-bit coverage.
 //
-// The game uses `assets/fonts/munro.ttf` through Godot's font system. V1 has no
-// rasterizer and no engine, so the atlas is built by the operating system: the same
-// TrueType file is loaded with `AddFontResourceEx`, and each printable ASCII glyph is
-// asked for with `GetGlyphOutline(GGO_GRAY8_BITMAP)`, which is antialiased coverage
-// without an outline-to-pixels job of our own. That is the same choice the texture
-// decode makes (`vk_texture_wic.cpp` uses WIC): the platform already has the reader.
+// The game uses `assets/fonts/munro.ttf` through Godot's font system. V1 has no engine,
+// so the same TrueType file is rasterized by stb_truetype (`third_party/stb/`) into one
+// 8-bit coverage atlas: 95 printable ASCII glyphs in a 16-by-6 grid of 32-pixel cells,
+// antialiased, with each glyph's ink box and advance measured from the font itself.
 //
-// Non-Windows builds get a stub that reports failure, and the HUD draws no text.
+// That is the same choice the texture decode makes (`vk_texture_image.cpp` uses
+// stb_image): no platform API, so the HUD has its text on every platform the client is
+// built for. Until the platform step this was `AddFontResourceEx` plus
+// `GetGlyphOutline`, which is why a non-Windows build had no text at all.
 // -----------------------------------------------------------------------------
 
 #include <cstdint>

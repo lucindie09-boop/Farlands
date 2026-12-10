@@ -40,6 +40,9 @@ PlayerBody::PlayerBody() = default;
 void PlayerBody::spawn(const farlands::Vec3& feet) {
     sim_.reset(feet);
     spawned_ = true;
+    // Where a death sends the body back to, which is where it was put. The game records the same
+    // thing when its node is ready (`player_controller.cpp:285`).
+    spawn_point_ = feet;
 }
 
 bool PlayerBody::spawn_on_ground(const VoxelEngine::ChunkMap& map,
@@ -69,6 +72,7 @@ bool PlayerBody::spawn_on_ground(const VoxelEngine::ChunkMap& map,
             if (lift == 4 || !resolver.is_aabb_solid(box)) {
                 sim_.reset(feet);
                 spawned_ = true;
+                spawn_point_ = feet;
                 return true;
             }
         }
@@ -93,21 +97,60 @@ int32_t PlayerBody::hurt(float half_hearts, VoxelEngine::DamageKind kind) {
     VoxelEngine::DamageSource source;
     source.kind = kind;
     source.amount = half_hearts;
-    // No armor, no potion, no shield: the numbers a fresh player node starts with.
-    const VoxelEngine::DamageResult result =
-        VoxelEngine::compute_damage(source, VoxelEngine::DamageInputs{});
-    const int32_t taken = static_cast<int32_t>(std::lround(result.health_delta));
+
+    // The window first, the way the node decides: the amount it compares is the difficulty-scaled
+    // one, and inside the first half only a bigger hit lands, by its excess.
+    const float scaled = VoxelEngine::scale_by_difficulty(half_hearts, 2);
+    const VoxelEngine::mob_hurt::Resolution registered =
+        VoxelEngine::mob_hurt::resolve(window_, scaled);
+    if (!registered.lands) {
+        // Not a mistake to report as damage: the hit was inside the body's own window.
+        std::printf("[v1] health: the hit for %.1f is refused, the hurt window has %d ticks left\n",
+                    static_cast<double>(half_hearts), window_.resist_ticks);
+        std::fflush(stdout);
+        return 0;
+    }
+
+    // Through the game's own chain: blocking, armor (this body's points), resistance, protection,
+    // absorption. No potion, no shield, which is what a fresh body has.
+    const float health_delta = VoxelEngine::mob_hurt::hurt_body(window_, source, armor_points_);
+    const int32_t taken = static_cast<int32_t>(std::lround(health_delta));
     const int32_t before = health_;
     health_ = std::max(0, health_ - taken);
-    std::printf("[v1] health: took %.1f of %.1f half-hearts, %d of %d left\n",
-                static_cast<double>(result.health_delta), static_cast<double>(half_hearts),
-                health_, farlands::ui::vitals::kMaxHealth);
-    if (health_ <= 0 && before > 0) {
-        std::printf("[v1] health: the body died, 0 of %d half-hearts\n",
+    if (armor_points_ > 0.0f) {
+        std::printf("[v1] health: took %.1f of %.1f half-hearts through %.0f armor points, "
+                    "%d of %d left\n",
+                    static_cast<double>(health_delta), static_cast<double>(half_hearts),
+                    static_cast<double>(armor_points_), health_, farlands::ui::vitals::kMaxHealth);
+    } else {
+        std::printf("[v1] health: took %.1f of %.1f half-hearts, %d of %d left\n",
+                    static_cast<double>(health_delta), static_cast<double>(half_hearts), health_,
                     farlands::ui::vitals::kMaxHealth);
+    }
+    if (health_ <= 0 && before > 0) {
+        const farlands::Vec3 at = position();
+        std::printf("[v1] health: the body died at %.2f,%.2f,%.2f, 0 of %d half-hearts\n",
+                    static_cast<double>(at.x), static_cast<double>(at.y),
+                    static_cast<double>(at.z), farlands::ui::vitals::kMaxHealth);
+        // What the game does with the inventory on death: nothing. It is kept
+        // (`src/godot_bindings/crafting_table_menu.cpp:249` says so), so there is nothing here
+        // to clear, drop or hand to another body.
     }
     std::fflush(stdout);
     return before - health_;
+}
+
+void PlayerBody::respawn() {
+    health_ = farlands::ui::vitals::kMaxHealth;
+    // `reset` puts the body back with no velocity: the same call the spawn uses.
+    sim_.reset(spawn_point_);
+    window_ = VoxelEngine::mob_hurt::Window{};
+    ++respawns_;
+    std::printf("[v1] player: respawned at %.2f,%.2f,%.2f, %d of %d half-hearts, %d respawn%s\n",
+                static_cast<double>(spawn_point_.x), static_cast<double>(spawn_point_.y),
+                static_cast<double>(spawn_point_.z), health_, farlands::ui::vitals::kMaxHealth,
+                respawns_, respawns_ == 1 ? "" : "s");
+    std::fflush(stdout);
 }
 
 void PlayerBody::step(const ActionMap& actions, float yaw, double delta, Camera& camera,
@@ -152,10 +195,19 @@ void PlayerBody::step(const ActionMap& actions, float yaw, double delta, Camera&
 void PlayerBody::step_with_input(const VoxelEngine::PlayerInput& input, double delta,
                                  Camera& camera, VoxelEngine::CollisionResolver& resolver) {
     if (!spawned_) return;
+    // A dead body does not walk: the node's gate is the death screen, and V1's is this line.
+    if (dead()) return;
     // The fixed 20 Hz tick and however many of them this frame is worth. The sim
     // also reports how far into the next tick the frame sits, which is what makes
     // the eye smooth at a frame rate that is not the tick rate.
     sim_.accumulate_and_tick(delta, input, resolver, VoxelEngine::PlayerSim::STEP_HEIGHT);
+    // The hurt window runs on the sim's own ticks, not on the frame's: a frame worth three ticks
+    // closes three ticks of it, which is what keeps a 20 Hz rule at 20 Hz whatever the frame rate.
+    const uint64_t now = sim_.get_tick_count();
+    while (window_tick_ < now) {
+        VoxelEngine::mob_hurt::tick(window_);
+        ++window_tick_;
+    }
 
     const farlands::Vec3 eye = sim_.get_camera_position(sim_.get_accumulator_fraction());
     camera.x = eye.x;
@@ -188,6 +240,20 @@ void PlayerBody::drive(Window* window, ActionMap& actions, double now, double de
         // from a mob will make.
         if (options.start_damage > 0.0f) hurt(options.start_damage);
         if (options.start_air >= 0) sim_.set_air_ticks(options.start_air);
+    }
+
+    // Death and the way back. The game waits for the death screen's button; a run with the
+    // option set waits its own ticks instead, so a scripted fight can show both.
+    if (dead()) {
+        if (options.respawn_after_ticks >= 0) {
+            ++dead_ticks_;
+            if (dead_ticks_ >= options.respawn_after_ticks) {
+                dead_ticks_ = 0;
+                respawn();
+            }
+        }
+    } else {
+        dead_ticks_ = 0;
     }
 
     if (options.demo) {

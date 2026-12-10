@@ -29,6 +29,15 @@ const ApplyHook* find_hook(std::string_view key) {
     return nullptr;
 }
 
+bool is_table_row(std::string_view key) {
+    bool found = false;
+    farlands::ui::table_file::for_each_row(
+        [&key, &found](const farlands::ui::Row& row, const std::string&) {
+            if (row.key == key) found = true;
+        });
+    return found;
+}
+
 size_t hooked_row_count() {
     size_t total = 0;
     for (const PageTable page : kPageTables) {

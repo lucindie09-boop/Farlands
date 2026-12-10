@@ -4,9 +4,11 @@
 #include <string>
 #include <vector>
 
+#include "core/platform.hpp"
 #include "ui/v1_settings_table.hpp"
 
 using farlands::Color;
+using farlands::StdPlatform;
 using farlands::ui::cfg_path;
 using farlands::ui::default_value;
 using farlands::ui::Row;
@@ -169,6 +171,29 @@ TEST_CASE("v1 settings table: a file with one bad line keeps the rest and says w
         CHECK(load.store.find("lighting/cloud_layers")->text ==
               format_value(*layers, farlands::ui::default_value(*layers)));
     }
+}
+
+TEST_CASE("v1 settings table: a file written through a platform reads back as itself") {
+    // The same file the run writes, through the same two calls and a real filesystem: the
+    // text round trip above cannot catch an atomic write that lands nowhere.
+    StdPlatform platform;
+    const char* path = "build/quick/v1_table_test.cfg";
+    (void)platform.remove_file(path);
+
+    Store store = default_store();
+    store.set("render/distance", "16");
+    store.set("gui/scale", "3");
+    std::string error;
+    CHECK(save_file(platform, path, store, &error));
+    CHECK(error.empty());
+
+    const auto load = load_file(platform, path, default_store());
+    CHECK(load.messages.empty());
+    CHECK(load.set_rows == 2);
+    CHECK(load.store.find("render/distance")->text == "16");
+    CHECK(load.store.find("gui/scale")->text == "3");
+    CHECK_FALSE(load.store.find("render/fog_mode")->stored);
+    (void)platform.remove_file(path);
 }
 
 TEST_CASE("v1 settings table: V1's own four keys are not this table's business") {

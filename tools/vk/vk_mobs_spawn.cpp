@@ -30,12 +30,17 @@ void Mobs::spawn_if_due(const VoxelEngine::ChunkMap& map, const farlands::Vec3& 
     // The rule counts ticks, the loop counts frames: accumulate the frames into ticks, so a slow
     // frame cannot spawn two and a fast one cannot skip the interval.
     spawn_accum_ += delta;
-    // The reference the ring is measured from: the player's feet when the run has a body, and the
-    // goblin's own feet otherwise. The camera is not it -- before a body is spawned it sits at the
-    // top of the world (y 300), where a ring search finds no ground at all and the rule silently
-    // never fires, which is what the first run of this measured.
+    // What the ring is measured from. The x/z is the camera's, which follows the player's eye; the
+    // height is the player's own feet when the run has a body, since the camera before that sits
+    // at the top of the world (y 300) where a ring search finds no ground at all -- which is what
+    // the first live run of this measured, six thousand frames and no goblin. With no player body
+    // the first goblin's feet are the height, so the rule still works in a run with no player.
     farlands::Vec3 reference = eye;
-    if (!bodies_.empty()) {
+    if (player != nullptr && player->spawned()) {
+        reference = player->position();
+        reference.x = eye.x;
+        reference.z = eye.z;
+    } else if (!bodies_.empty()) {
         const farlands::Vec3 feet = bodies_.front()->sim.get_position();
         reference = farlands::Vec3{eye.x, feet.y + 1.6f, eye.z};
     }

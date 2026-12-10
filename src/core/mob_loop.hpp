@@ -78,9 +78,9 @@ Step step(const BehaviorProfile& profile, const MobAttributes& attributes,
 // item with no `attack_damage` and an unknown id all read as the bare hand's.
 float player_swing_damage(int32_t held_block);
 
-// What a swing takes off a body. The receiver's hurt window and armor are the Godot node's
-// (`goblin_body.cpp::take_damage`) and are not ported, so this carries the number and
-// subtracts it -- which is what the dummy's own path does when nothing else is in the way.
+// What a swing takes off a body. This carries the number and subtracts it; the receiver's window and
+// armor are its own caller's, and the rule for a receiver with no `PlayerSim` is
+// `core/mob_hurt.hpp` (the Godot node's is `goblin_body.cpp::take_damage`, still unported).
 struct HitResult {
     float before = 0.0f;
     float after = 0.0f;

@@ -1,6 +1,11 @@
 #include "tools/vk/vk_worldgen.hpp"
 
+#include "worldgen/biome_search_config.hpp"
+
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -67,6 +72,52 @@ VoxelEngine::ChunkGenerator make_generator() {
     generator.set_biome_config(config.biomes);
     generator.set_vegetation_config(config.vegetation);
     return generator;
+}
+
+const char* biome_at(const VoxelEngine::ChunkGenerator& generator, int32_t x, int32_t z) {
+    return VoxelEngine::biome_name(generator.get_biome(x, z));
+}
+
+BiomeAnswer nearest_biome(const VoxelEngine::ChunkGenerator& generator, const char* name,
+                          int32_t x, int32_t z, int32_t max_radius_blocks) {
+    BiomeAnswer answer;
+    VoxelEngine::BiomeType target = VoxelEngine::BiomeType::Plains;
+    if (name == nullptr || !VoxelEngine::biome_from_name(name, target)) {
+        return answer;
+    }
+    int32_t found_x = 0;
+    int32_t found_z = 0;
+    float height = 0.0f;
+    VoxelEngine::ChunkGenerator::BiomeSearchReport report;
+    answer.found = generator.find_nearest_biome(target, x, z, max_radius_blocks, found_x, found_z,
+                                                height, &report);
+    answer.x = found_x;
+    answer.z = found_z;
+    answer.probes = report.probes;
+    answer.gave_up = report.gave_up;
+    answer.distance = std::max(std::abs(found_x - x), std::abs(found_z - z));
+    return answer;
+}
+
+void print_biome_at(const VoxelEngine::ChunkGenerator& generator, int32_t x, int32_t z) {
+    std::printf("[v1] biome: %s at %d,%d\n", biome_at(generator, x, z), x, z);
+    std::fflush(stdout);
+}
+
+void print_nearest_biome(const VoxelEngine::ChunkGenerator& generator, const char* name,
+                         int32_t x, int32_t z) {
+    const BiomeAnswer answer = nearest_biome(generator, name, x, z,
+                                             VoxelEngine::biome_search::kRadiusBlocks);
+    if (!answer.found) {
+        std::printf("[v1] biome: no %s within %d blocks of %d,%d (%d probes%s)\n", name,
+                    VoxelEngine::biome_search::kRadiusBlocks, x, z, answer.probes,
+                    answer.gave_up ? ", gave up" : "");
+    } else {
+        std::printf("[v1] biome: nearest %s at %d,%d, %d blocks (%d probes%s)\n", name,
+                    answer.x, answer.z, answer.distance, answer.probes,
+                    answer.gave_up ? ", gave up" : "");
+    }
+    std::fflush(stdout);
 }
 
 } // namespace vk1::detail

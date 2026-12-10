@@ -107,6 +107,10 @@ shared_sources = [
     "src/render/texture_pack_files.cpp",
     # The title's update-log card reads the game's changelog, so the test binary needs it.
     "src/ui/changelog.cpp",
+    # The chat's command parse, shared by V1's box and its test (test_chat_command).
+    "src/ui/chat_command.cpp",
+    # The cloud mask's geometry, the game's greedy cover and walls, for V1's one draw.
+    "src/render/cloud_mesh.cpp",
     # And how fast a body walks, which a mob needs in either renderer.
     "src/core/mob_pace.cpp",
     # And the OBJ reader: a mob's parts, for the renderer that has no importer.

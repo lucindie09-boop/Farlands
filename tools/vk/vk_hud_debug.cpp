@@ -1,0 +1,159 @@
+// The F3 screen and the FPS counter. See vk_hud.hpp for the readings and
+// `ui/debug_screen.hpp` for the panel's order and words.
+
+#include "tools/vk/vk_hud.hpp"
+
+#include "tools/vk/vk_hud_internal.hpp"
+#include "tools/vk/vk_window.hpp"
+
+#include "core/chunk_coords.hpp"
+#include "ui/debug_screen.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <string>
+
+namespace vk1 {
+namespace detail {
+
+namespace {
+
+using namespace hud_detail;
+
+// The game's own two colours for the screen: a warm heading over cooler rows.
+constexpr UiColour kHeadingColour{255, 220, 90, 255};
+
+} // namespace
+
+void Hud::frame_tick(double dt) {
+    // The window is the interval the settings row gives (0.25 s by default). A first frame, a
+    // pinned clock or a zero step contributes nothing rather than dividing by it.
+    if (!(dt > 0.0)) {
+        return;
+    }
+    fps_seconds_ += dt;
+    ++fps_frames_;
+    if (fps_counter_interval_ <= 0.0 || fps_seconds_ < fps_counter_interval_) {
+        return;
+    }
+    fps_value_ = static_cast<int32_t>(
+        std::llround(static_cast<double>(fps_frames_) / fps_seconds_));
+    fps_frames_ = 0;
+    fps_seconds_ = 0.0;
+}
+
+void Hud::handle_debug_key(Window* window) {
+    if (window == nullptr) {
+        return;
+    }
+    const bool down = window->key_down(Key::kF3);
+    if (down && !debug_key_down_) {
+        debug_open_ = !debug_open_;
+    }
+    debug_key_down_ = down;
+}
+
+void Hud::draw_fps_counter(VkExtent2D extent) {
+    if (!ui_.font_ready() || extent.width == 0) {
+        return;
+    }
+    const float text_scale = scale_ * 0.5f;
+    const std::string text = std::to_string(fps_value_) + " fps";
+    const float width = static_cast<float>(text_width(ui_.font(), text.c_str())) * text_scale;
+    const float x = static_cast<float>(extent.width) - width - 12.0f * scale_;
+    const float y = 8.0f * scale_;
+    // A shadow first, so the counter reads on a bright sky the same way the item name does.
+    ui_.add_text(x + text_scale, y + text_scale, text, kShadowColour, text_scale);
+    ui_.add_text(x, y, text, kNameColour, text_scale);
+}
+
+void Hud::draw_debug_panel(VkExtent2D extent) {
+    if (!ui_.font_ready() || extent.width == 0 || extent.height == 0) {
+        return;
+    }
+    namespace ds = farlands::ui::debug_screen;
+    const float text_scale = scale_ * 0.5f;
+    const float line_height = static_cast<float>(ui_.font().line_height) * text_scale;
+    const ds::Placement place = ds::place(static_cast<float>(extent.width), scale_, line_height);
+
+    const auto draw = [&](float x, float y, const std::string& text, UiColour colour) {
+        ui_.add_text(x + text_scale, y + text_scale, text, kShadowColour, text_scale);
+        ui_.add_text(x, y, text, colour, text_scale);
+    };
+    const auto draw_right = [&](float right, float y, const std::string& text, UiColour colour) {
+        const float width = static_cast<float>(text_width(ui_.font(), text.c_str())) * text_scale;
+        draw(right - width, y, text, colour);
+    };
+
+    // One row per label, in the order `ui/debug_screen.hpp` pins. A reading the run does not
+    // have is an empty string, which the formatter prints as a dash.
+    std::string values[ds::kSectionCount][ds::kMaxRows];
+    char buffer[96];
+
+    values[static_cast<int32_t>(ds::Section::kGeneral)][0] = std::to_string(debug_.fps);
+    std::snprintf(buffer, sizeof buffer, "%.3f / %.3f / %.3f", static_cast<double>(debug_.x),
+                  static_cast<double>(debug_.y), static_cast<double>(debug_.z));
+    values[static_cast<int32_t>(ds::Section::kGeneral)][1] = buffer;
+    values[static_cast<int32_t>(ds::Section::kGeneral)][2] = debug_.time;
+    values[static_cast<int32_t>(ds::Section::kGeneral)][3] = debug_.biome;
+    if (debug_.render_distance > 0) {
+        std::snprintf(buffer, sizeof buffer, "%d chunks (%d blocks)", debug_.render_distance,
+                      debug_.render_distance * VoxelEngine::CHUNK_WIDTH);
+        values[static_cast<int32_t>(ds::Section::kGeneral)][4] = buffer;
+    }
+    std::snprintf(buffer, sizeof buffer, "%d chunks, %d surfaces", debug_.chunks, debug_.surfaces);
+    values[static_cast<int32_t>(ds::Section::kGeneral)][5] = buffer;
+
+    std::snprintf(buffer, sizeof buffer, "%.2f ms", debug_.frame_ms);
+    values[static_cast<int32_t>(ds::Section::kPerformance)][0] = buffer;
+    std::snprintf(buffer, sizeof buffer, "%.2f ms", debug_.gpu_ms);
+    values[static_cast<int32_t>(ds::Section::kPerformance)][1] = buffer;
+    values[static_cast<int32_t>(ds::Section::kPerformance)][2] = std::to_string(debug_.draws);
+    values[static_cast<int32_t>(ds::Section::kPerformance)][3] =
+        std::to_string(debug_.surfaces);
+
+    values[static_cast<int32_t>(ds::Section::kSpecs)][0] =
+        debug_.version.empty() ? std::string("Farlands V1 (Vulkan)") : debug_.version;
+    values[static_cast<int32_t>(ds::Section::kSpecs)][1] = std::to_string(debug_.workers);
+    values[static_cast<int32_t>(ds::Section::kSpecs)][2] = std::to_string(debug_.seed);
+
+    // The left column: GENERAL, then one gap, then PERFORMANCE.
+    float y = place.top_y;
+    const auto section = ds::Section::kGeneral;
+    draw(place.left_x, y, ds::section_name(section), kHeadingColour);
+    y += place.line_pitch;
+    for (int32_t row = 0; row < ds::row_count(section); ++row) {
+        draw(place.left_x, y,
+             ds::format_row(ds::row_label(section, row),
+                            values[static_cast<int32_t>(section)][row]),
+             kNameColour);
+        y += place.line_pitch;
+    }
+    y += ds::kSectionGapUnits * scale_;
+    const auto performance = ds::Section::kPerformance;
+    draw(place.left_x, y, ds::section_name(performance), kHeadingColour);
+    y += place.line_pitch;
+    for (int32_t row = 0; row < ds::row_count(performance); ++row) {
+        draw(place.left_x, y,
+             ds::format_row(ds::row_label(performance, row),
+                            values[static_cast<int32_t>(performance)][row]),
+             kNameColour);
+        y += place.line_pitch;
+    }
+
+    // The right column: SPECS, right-aligned to the window's margin.
+    float right_y = place.top_y;
+    const auto specs = ds::Section::kSpecs;
+    draw_right(place.right_x, right_y, ds::section_name(specs), kHeadingColour);
+    right_y += place.line_pitch;
+    for (int32_t row = 0; row < ds::row_count(specs); ++row) {
+        draw_right(place.right_x, right_y,
+                   ds::format_row(ds::row_label(specs, row),
+                                  values[static_cast<int32_t>(specs)][row]),
+                   kNameColour);
+        right_y += place.line_pitch;
+    }
+}
+
+} // namespace detail
+} // namespace vk1

@@ -3,6 +3,7 @@
 #include "tools/vk/vk_clouds.hpp"
 
 #include "godot_bindings/cloud_layer_internal.hpp"
+#include "render/cloud_mesh.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_environment.hpp"
 
@@ -55,35 +56,64 @@ VkShaderModule load_shader(VkDevice device, const std::string& path) {
     return module;
 }
 
-// A graphics queue family: `Context` does not publish the one its queue came from, so
-// this picks the first family with the graphics bit (vk_texture.cpp's rule).
-uint32_t pick_graphics_family(VkPhysicalDevice physical) {
-    uint32_t count = 0;
-    vkGetPhysicalDeviceQueueFamilyProperties(physical, &count, nullptr);
-    std::vector<VkQueueFamilyProperties> families(count);
-    vkGetPhysicalDeviceQueueFamilyProperties(physical, &count, families.data());
-    for (uint32_t i = 0; i < count; ++i) {
-        if ((families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0u) {
-            return i;
-        }
-    }
-    return UINT32_MAX;
-}
-
 } // namespace
+
+bool CloudPass::upload_mesh(const std::vector<uint8_t>& mask) {
+    farlands::render::clouds::Mesh mesh = farlands::render::clouds::build_mesh(
+        mask, kCloudMaskSize, kCloudCellSize, kCloudThickness);
+    if (mesh.vertices.empty() || mesh.indices.empty()) {
+        std::fprintf(stderr, "clouds: the mask made no geometry\n");
+        return false;
+    }
+    wall_quads_ = mesh.walls;
+    index_count_ = static_cast<uint32_t>(mesh.indices.size());
+    // Host-visible and mapped once: the volume is built once and read every frame, and
+    // a few thousand quads do not earn a device-local copy and a staging submit.
+    const auto make = [this](VkDeviceSize bytes, VkBufferUsageFlags usage, VkBuffer& buffer,
+                             VmaAllocation& allocation, const void* data) {
+        VkBufferCreateInfo info{};
+        info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+        info.size = bytes;
+        info.usage = usage;
+        info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        VmaAllocationCreateInfo allocation_info{};
+        allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
+        allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+        if (vmaCreateBuffer(context_->allocator(), &info, &allocation_info, &buffer, &allocation,
+                            nullptr) != VK_SUCCESS) {
+            return false;
+        }
+        void* mapped = nullptr;
+        if (vmaMapMemory(context_->allocator(), allocation, &mapped) != VK_SUCCESS) {
+            return false;
+        }
+        std::memcpy(mapped, data, static_cast<size_t>(bytes));
+        vmaUnmapMemory(context_->allocator(), allocation);
+        return true;
+    };
+    const bool vertices_ok =
+        make(static_cast<VkDeviceSize>(mesh.vertices.size() *
+                                      sizeof(farlands::render::clouds::Vertex)),
+             VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, vertex_buffer_, vertex_allocation_,
+             mesh.vertices.data());
+    const bool indices_ok = make(static_cast<VkDeviceSize>(mesh.indices.size() *
+                                                           sizeof(uint32_t)),
+                                 VK_BUFFER_USAGE_INDEX_BUFFER_BIT, index_buffer_,
+                                 index_allocation_, mesh.indices.data());
+    std::printf("[v1] clouds: %d covered, %d quads (%d walls), %zu vertices\n", covered_texels_,
+                mesh.quads, mesh.walls, mesh.vertices.size());
+    std::fflush(stdout);
+    return vertices_ok && indices_ok;
+}
 
 bool CloudPass::create(Context& context, const char* shader_dir) {
     context_ = &context;
     const VkDevice device = context.device();
     const std::string dir = shader_dir != nullptr ? shader_dir : "bin/vk";
 
-    // The mask first: a 512x512 RGBA8 image with the coverage in every channel, so
-    // the shader's `texture(...).a` is the game's `mask`, and a texel outside a cloud
-    // is a transparent black one.
-    const int32_t side = kCloudMaskSize;
     int32_t covered = 0;
     const std::vector<uint8_t> mask = build_mask(covered);
-    if (static_cast<int32_t>(mask.size()) != side * side) {
+    if (static_cast<int32_t>(mask.size()) != kCloudMaskSize * kCloudMaskSize) {
         std::fprintf(stderr, "clouds: the mask came back the wrong size\n");
         return false;
     }
@@ -91,202 +121,13 @@ bool CloudPass::create(Context& context, const char* shader_dir) {
     // The same number the game's generation thread reports: how much of the tile is
     // cloud. A zero here is an empty sky, not a broken pass.
     std::printf("[v1] clouds: %d of %d texels covered at %d px, height %.0f, span %.0f\n",
-                covered, side * side, side, static_cast<double>(kCloudHeight),
+                covered, kCloudMaskSize * kCloudMaskSize, kCloudMaskSize,
+                static_cast<double>(kCloudHeight),
                 static_cast<double>(CloudLayerDetail::kCloudSpan));
     std::fflush(stdout);
-    mask_pixels_.assign(static_cast<std::size_t>(side * side * 4), 0);
-    for (int32_t i = 0; i < side * side; ++i) {
-        const uint8_t value = mask[static_cast<std::size_t>(i)] != 0 ? 255 : 0;
-        for (int channel = 0; channel < 4; ++channel) {
-            mask_pixels_[static_cast<std::size_t>(i * 4 + channel)] = value;
-        }
-    }
-
-    VkImageCreateInfo image_info{};
-    image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    image_info.imageType = VK_IMAGE_TYPE_2D;
-    image_info.format = VK_FORMAT_R8G8B8A8_UNORM;
-    image_info.extent = {static_cast<uint32_t>(side), static_cast<uint32_t>(side), 1};
-    image_info.mipLevels = 1;
-    image_info.arrayLayers = 1;
-    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
-    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
-    image_info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    VmaAllocationCreateInfo image_allocation{};
-    image_allocation.usage = VMA_MEMORY_USAGE_AUTO;
-    if (vmaCreateImage(context.allocator(), &image_info, &image_allocation, &image_,
-                       &allocation_, nullptr) != VK_SUCCESS) {
-        std::fprintf(stderr, "clouds: vmaCreateImage failed\n");
+    if (!upload_mesh(mask)) {
         return false;
     }
-
-    // Uploaded through a staging buffer and one waited-on submit, like the texture
-    // array: this runs once, at startup.
-    const VkDeviceSize bytes = static_cast<VkDeviceSize>(mask_pixels_.size());
-    VkBufferCreateInfo buffer_info{};
-    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer_info.size = bytes;
-    buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    VkBuffer staging = VK_NULL_HANDLE;
-    VmaAllocation staging_allocation = VK_NULL_HANDLE;
-    VmaAllocationCreateInfo staging_info{};
-    staging_info.usage = VMA_MEMORY_USAGE_AUTO;
-    staging_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
-    bool uploaded = false;
-    if (vmaCreateBuffer(context.allocator(), &buffer_info, &staging_info, &staging,
-                        &staging_allocation, nullptr) == VK_SUCCESS) {
-        void* mapped = nullptr;
-        if (vmaMapMemory(context.allocator(), staging_allocation, &mapped) == VK_SUCCESS) {
-            std::memcpy(mapped, mask_pixels_.data(), static_cast<std::size_t>(bytes));
-            vmaUnmapMemory(context.allocator(), staging_allocation);
-            uploaded = true;
-        }
-    }
-    if (uploaded) {
-        uploaded = false;
-        VkCommandPoolCreateInfo pool_create{};
-        pool_create.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-        pool_create.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
-        // The upload queue must belong to the pool's family, which is what the picker
-        // above answers; a wrong index is what makes vkCreateCommandPool fail.
-        pool_create.queueFamilyIndex = pick_graphics_family(context.physical_device());
-        VkCommandPool pool = VK_NULL_HANDLE;
-        if (vkCreateCommandPool(device, &pool_create, nullptr, &pool) == VK_SUCCESS) {
-            VkCommandBufferAllocateInfo allocate{};
-            allocate.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-            allocate.commandPool = pool;
-            allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-            allocate.commandBufferCount = 1;
-            VkCommandBuffer cmd = VK_NULL_HANDLE;
-            if (vkAllocateCommandBuffers(device, &allocate, &cmd) == VK_SUCCESS) {
-                VkCommandBufferBeginInfo begin{};
-                begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-                begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-                vkBeginCommandBuffer(cmd, &begin);
-                VkImageMemoryBarrier to_transfer{};
-                to_transfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-                to_transfer.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-                to_transfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-                to_transfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                to_transfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                to_transfer.image = image_;
-                to_transfer.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-                to_transfer.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-                vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                                     VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
-                                     1, &to_transfer);
-                VkBufferImageCopy region{};
-                region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-                region.imageExtent = {static_cast<uint32_t>(side), static_cast<uint32_t>(side), 1};
-                vkCmdCopyBufferToImage(cmd, staging, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                                       1, &region);
-                VkImageMemoryBarrier to_shader = to_transfer;
-                to_shader.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-                to_shader.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-                to_shader.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-                to_shader.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-                vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                                     VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0,
-                                     nullptr, 1, &to_shader);
-                vkEndCommandBuffer(cmd);
-                VkSubmitInfo submit{};
-                submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-                submit.commandBufferCount = 1;
-                submit.pCommandBuffers = &cmd;
-                VkFenceCreateInfo fence_info{};
-                fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-                VkFence fence = VK_NULL_HANDLE;
-                vkCreateFence(device, &fence_info, nullptr, &fence);
-                if (vkQueueSubmit(context.queue(), 1, &submit, fence) == VK_SUCCESS) {
-                    vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
-                    uploaded = true;
-                }
-                vkDestroyFence(device, fence, nullptr);
-            }
-            vkDestroyCommandPool(device, pool, nullptr);
-        }
-    }
-    vmaDestroyBuffer(context.allocator(), staging, staging_allocation);
-    if (!uploaded) {
-        std::fprintf(stderr, "clouds: the mask could not be uploaded\n");
-        return false;
-    }
-
-    VkImageViewCreateInfo view_info{};
-    view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    view_info.image = image_;
-    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    view_info.format = VK_FORMAT_R8G8B8A8_UNORM;
-    view_info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    if (vkCreateImageView(device, &view_info, nullptr, &view_) != VK_SUCCESS) {
-        std::fprintf(stderr, "clouds: vkCreateImageView failed\n");
-        return false;
-    }
-
-    // Nearest with repeat: the game's `filter_nearest, repeat_enable`, and what keeps
-    // a cloud edge a block edge rather than a blur.
-    VkSamplerCreateInfo sampler_info{};
-    sampler_info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    sampler_info.magFilter = VK_FILTER_NEAREST;
-    sampler_info.minFilter = VK_FILTER_NEAREST;
-    sampler_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-    sampler_info.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    sampler_info.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    if (vkCreateSampler(device, &sampler_info, nullptr, &sampler_) != VK_SUCCESS) {
-        std::fprintf(stderr, "clouds: vkCreateSampler failed\n");
-        return false;
-    }
-
-    VkDescriptorSetLayoutBinding binding{};
-    binding.binding = 0;
-    binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    binding.descriptorCount = 1;
-    binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-    VkDescriptorSetLayoutCreateInfo set_info{};
-    set_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    set_info.bindingCount = 1;
-    set_info.pBindings = &binding;
-    if (vkCreateDescriptorSetLayout(device, &set_info, nullptr, &set_layout_) != VK_SUCCESS) {
-        std::fprintf(stderr, "clouds: vkCreateDescriptorSetLayout failed\n");
-        return false;
-    }
-    VkDescriptorPoolSize pool_size{};
-    pool_size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    pool_size.descriptorCount = 1;
-    VkDescriptorPoolCreateInfo descriptor_pool{};
-    descriptor_pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    descriptor_pool.maxSets = 1;
-    descriptor_pool.poolSizeCount = 1;
-    descriptor_pool.pPoolSizes = &pool_size;
-    if (vkCreateDescriptorPool(device, &descriptor_pool, nullptr, &pool_) != VK_SUCCESS) {
-        std::fprintf(stderr, "clouds: vkCreateDescriptorPool failed\n");
-        return false;
-    }
-    VkDescriptorSetAllocateInfo set_allocate{};
-    set_allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    set_allocate.descriptorPool = pool_;
-    set_allocate.descriptorSetCount = 1;
-    set_allocate.pSetLayouts = &set_layout_;
-    if (vkAllocateDescriptorSets(device, &set_allocate, &set_) != VK_SUCCESS) {
-        std::fprintf(stderr, "clouds: vkAllocateDescriptorSets failed\n");
-        return false;
-    }
-    VkDescriptorImageInfo image_descriptor{};
-    image_descriptor.sampler = sampler_;
-    image_descriptor.imageView = view_;
-    image_descriptor.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    VkWriteDescriptorSet write{};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = set_;
-    write.dstBinding = 0;
-    write.descriptorCount = 1;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    write.pImageInfo = &image_descriptor;
-    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
 
     const VkShaderModule vert = load_shader(device, dir + "/clouds.vert.spv");
     const VkShaderModule frag = load_shader(device, dir + "/clouds.frag.spv");
@@ -296,15 +137,14 @@ bool CloudPass::create(Context& context, const char* shader_dir) {
         return false;
     }
 
-    // 64 (matrix) + 16 (origin and half size) + 16 (colour and opacity) + 16 (wind).
+    // 64 (matrix) + 16 (origin and half size) + 16 (colour and opacity) + 16 (wind and
+    // the eye). The mask is geometry now, so the pass has no descriptor set.
     VkPushConstantRange push{};
     push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     push.offset = 0;
     push.size = 112;
     VkPipelineLayoutCreateInfo layout_info{};
     layout_info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layout_info.setLayoutCount = 1;
-    layout_info.pSetLayouts = &set_layout_;
     layout_info.pushConstantRangeCount = 1;
     layout_info.pPushConstantRanges = &push;
     if (vkCreatePipelineLayout(device, &layout_info, nullptr, &layout_) != VK_SUCCESS) {
@@ -324,11 +164,25 @@ bool CloudPass::create(Context& context, const char* shader_dir) {
     stages[1].module = frag;
     stages[1].pName = "main";
 
+    // The vertex the ported mesh writes: position, normal, the game's two colour channels.
+    VkVertexInputBindingDescription binding{};
+    binding.binding = 0;
+    binding.stride = sizeof(farlands::render::clouds::Vertex);
+    binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+    VkVertexInputAttributeDescription attributes[4]{};
+    attributes[0] = {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0};
+    attributes[1] = {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 12};
+    attributes[2] = {2, 0, VK_FORMAT_R32_SFLOAT, 24};
+    attributes[3] = {3, 0, VK_FORMAT_R32_SFLOAT, 28};
     VkPipelineVertexInputStateCreateInfo vertex_input{};
     vertex_input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+    vertex_input.vertexBindingDescriptionCount = 1;
+    vertex_input.pVertexBindingDescriptions = &binding;
+    vertex_input.vertexAttributeDescriptionCount = 4;
+    vertex_input.pVertexAttributeDescriptions = attributes;
     VkPipelineInputAssemblyStateCreateInfo assembly{};
     assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     VkPipelineViewportStateCreateInfo viewport{};
     viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
     viewport.viewportCount = 1;
@@ -342,8 +196,8 @@ bool CloudPass::create(Context& context, const char* shader_dir) {
     VkPipelineMultisampleStateCreateInfo multisample{};
     multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
     multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    // The game's cloud material is `depth_draw_never`: the sheet is tested against
-    // the world already drawn but writes nothing, so a mountain behind it still wins.
+    // The game's cloud material is `depth_draw_never`: the shell is tested against the
+    // world already drawn but writes nothing, so a mountain behind it still wins.
     VkPipelineDepthStencilStateCreateInfo depth{};
     depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
     depth.depthTestEnable = VK_TRUE;
@@ -399,9 +253,9 @@ void CloudPass::update_environment(const FrameEnvironment& environment) {
     sun_elevation_ = environment.sun_direction[1];
 }
 
-void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float eye_x,
+void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float eye_x, float eye_y,
                      float eye_z, float seconds) {
-    if (pipeline_ == VK_NULL_HANDLE || cloud_layers_ <= 0) {
+    if (pipeline_ == VK_NULL_HANDLE || cloud_layers_ <= 0 || index_count_ == 0) {
         return;
     }
     // The game's own colour rule: the night colour lerped toward the day colour by
@@ -417,13 +271,13 @@ void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float
 
     struct Push {
         float view_projection[16];
-        float origin[4];   // xyz tile origin (y = cloud height), w half size
+        float origin[4];   // xyz tile origin (y = layer height), w half size
         float params[4];   // xyz colour (night black to day white), w opacity
-        float motion[4];   // xy wind offset in blocks
+        float motion[4];   // x the wind offset in blocks, yzw the eye
     } push{};
     std::memcpy(push.view_projection, view_projection, sizeof(push.view_projection));
-    // Snapped to the game's 3,072-block tile grid: the mask is sampled in world space,
-    // so a snapped quad samples the same texels however the camera moves.
+    // Snapped to the game's 3,072-block tile grid: the volume's own span is one tile, so
+    // the geometry is the same field from wherever the camera looks.
     const float tile = CloudLayerDetail::kCloudTile;
     push.origin[0] = static_cast<float>(static_cast<int64_t>(eye_x / tile)) * tile;
     push.origin[2] = static_cast<float>(static_cast<int64_t>(eye_z / tile)) * tile;
@@ -435,20 +289,22 @@ void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float
     // The wind the game's node carries: it moves the whole volume, so the mask drifts
     // over the world instead of the walls sliding with the player.
     push.motion[0] = seconds * kWindSpeed;
-    push.motion[1] = 0.0f;
+    push.motion[1] = eye_x;
+    push.motion[2] = eye_y;
+    push.motion[3] = eye_z;
 
-    VkDescriptorSet sets[1] = {set_};
+    VkDeviceSize offset = 0;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, sets, 0,
-                            nullptr);
-    // Every layer is the same quad at its own height: the game draws a stack of them and
+    vkCmdBindVertexBuffers(cmd, 0, 1, &vertex_buffer_, &offset);
+    vkCmdBindIndexBuffer(cmd, index_buffer_, 0, VK_INDEX_TYPE_UINT32);
+    // Every layer is the same shell at its own height: the game draws a stack of them and
     // the Lighting page's count and spacing decide how many and how far apart.
     for (int32_t layer = 0; layer < cloud_layers_; ++layer) {
         push.origin[1] = kCloudHeight + cloud_layer_spacing_ * static_cast<float>(layer);
         vkCmdPushConstants(cmd, layout_,
                            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            static_cast<uint32_t>(sizeof(push)), &push);
-        vkCmdDraw(cmd, 4, 1, 0, 0);
+        vkCmdDrawIndexed(cmd, index_count_, 1, 0, 0, 0);
     }
 }
 
@@ -465,28 +321,17 @@ void CloudPass::destroy() {
         vkDestroyPipelineLayout(device, layout_, nullptr);
         layout_ = VK_NULL_HANDLE;
     }
-    if (pool_ != VK_NULL_HANDLE) {
-        vkDestroyDescriptorPool(device, pool_, nullptr);
-        pool_ = VK_NULL_HANDLE;
-        set_ = VK_NULL_HANDLE;
+    if (vertex_buffer_ != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(context_->allocator(), vertex_buffer_, vertex_allocation_);
+        vertex_buffer_ = VK_NULL_HANDLE;
+        vertex_allocation_ = VK_NULL_HANDLE;
     }
-    if (set_layout_ != VK_NULL_HANDLE) {
-        vkDestroyDescriptorSetLayout(device, set_layout_, nullptr);
-        set_layout_ = VK_NULL_HANDLE;
+    if (index_buffer_ != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(context_->allocator(), index_buffer_, index_allocation_);
+        index_buffer_ = VK_NULL_HANDLE;
+        index_allocation_ = VK_NULL_HANDLE;
     }
-    if (sampler_ != VK_NULL_HANDLE) {
-        vkDestroySampler(device, sampler_, nullptr);
-        sampler_ = VK_NULL_HANDLE;
-    }
-    if (view_ != VK_NULL_HANDLE) {
-        vkDestroyImageView(device, view_, nullptr);
-        view_ = VK_NULL_HANDLE;
-    }
-    if (image_ != VK_NULL_HANDLE) {
-        vmaDestroyImage(context_->allocator(), image_, allocation_);
-        image_ = VK_NULL_HANDLE;
-        allocation_ = VK_NULL_HANDLE;
-    }
+    index_count_ = 0;
     context_ = nullptr;
 }
 

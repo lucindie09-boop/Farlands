@@ -17,7 +17,7 @@ its command appears here.
 | # | run | needs | exit | log lines |
 |---|-----|-------|------|-----------|
 | 1 | `scons test` | build only | 0 | -- |
-| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 423,154 assertions |
+| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 423,262 assertions |
 | 3 | `scons v1release` | build only | 0 | -- |
 | 4 | `bin/vulkan_v1.exe --ui-demo` | no window | 0 | 16 |
 | 5 | `bin/vulkan_v1.exe --launcher-demo` | no window | 0 | 17 |
@@ -152,3 +152,21 @@ but print no line about the screen they open, so a row backed by them is backed 
 - A line about a body's position proves the body moved, not that it moved well.
 - The cull sweep proves two frames drawn from one process agree; it does not prove the world
   drawn is the world a person would expect.
+
+## The Wave 2 briefs (21, 22 and 24)
+
+| # | Command | Exit | Proves |
+|---|---------|------|--------|
+| 32 | `MSYS2_ARG_CONV_EXCL='*' bin/vulkan_v1_release.exe --stream --frames 20 --chat-line /help --chat-line /coords --chat-line "/tp 8 90 8 45 10" --chat-line /fly --chat-line "/summon goblin 2" --chat-line "/give stone 3"` | 0 | nine commands listed; `0.00,300.00,0.00 (yaw 0.0, pitch -20.0)`; `Teleported to 8.00,91.62,8.00 (yaw 45.0, pitch 10.0)`; `Walking`; `Summoned 2 goblin` with two `[v1] mob: goblin turns up at ...` lines; `Gave 3 stone` |
+| 33 | `bin/vulkan_v1_release.exe --biome 100,200` | 0 | `[v1] biome: plains at 100,200` |
+| 34 | `bin/vulkan_v1_release.exe --biome 0,0 --nearest-biome desert` and `--nearest-biome plains` | 0 | `no desert within 864 blocks of 0,0 (0 probes)`; `nearest plains at -164,-160, 164 blocks (1035 probes)` |
+| 35 | `bin/vulkan_v1_release.exe --stream --frames 60 --debug-screen --shot debug-screen.bmp` | 0 | `Chunks: 9 chunks, 35 surfaces`, `Frame: 33.33 ms`, `Draws: 35`; shot in `docs/v1-shots/debug-screen.png` |
+| 36 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1133 cases, 423,262 assertions, all pass |
+
+Run 32 is the chat acceptance: each line goes through the box's own input and submit, and
+the four hooks the driver fills answer it. The window still opens, so the lines arrive before
+the world settles -- `/summon` puts both goblins at the camera's feet, which is y = 90 there.
+`--press F3` did not open the panel: the injected key never reaches the GLFW key state the
+screen reads, so run 35 opens it with `--debug-screen` and the F3 path itself is not proved by
+a run. The panel's top-right SPECS heading and the FPS counter draw at the same corner; the
+counter is meant to be hidden while the panel is open, and in run 35's shot the two overlap.

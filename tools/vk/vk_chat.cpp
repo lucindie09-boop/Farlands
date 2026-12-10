@@ -2,9 +2,9 @@
 
 #include "tools/vk/vk_blocks.hpp"
 
-#include <algorithm>
+#include "ui/chat_command.hpp"
+
 #include <cstdio>
-#include <cstdlib>
 
 namespace vk1::detail {
 
@@ -21,16 +21,8 @@ void chat_text(void* user, uint32_t codepoint) {
 // The commands V1 can run, in the order /help lists them. The game's own list is longer;
 // the entries it has and V1 does not answer would only ever say "no such command", so
 // they are left out rather than listed and refused.
-const char* const kCommands[] = {"/help", "/clearchat", "/clearinv", "/version", "/give"};
-
-constexpr int32_t kMaxGive = 64;
-
-std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
-        return static_cast<char>((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c);
-    });
-    return text;
-}
+const char* const kCommands[] = {"/help",  "/give",   "/tp",     "/coords", "/fly",
+                                "/summon", "/clearchat", "/clearinv", "/version"};
 
 } // namespace
 
@@ -178,69 +170,93 @@ void ChatBox::submit(VoxelEngine::Inventory& inventory) {
     }
     history_.add(text);
     if (farlands::chat::is_command(text)) {
-        run_command(farlands::chat::split_words(text), inventory);
+        run_command(text, inventory);
     } else {
         say(text, ChatMessage::Kind::kPlayer);
     }
     close();
 }
 
-void ChatBox::run_command(const std::vector<std::string>& words,
-                          VoxelEngine::Inventory& inventory) {
-    if (words.empty()) {
+void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inventory) {
+    namespace command = farlands::ui::chat_command;
+    const command::Command asked = command::parse(line);
+    if (asked.kind == command::Kind::kNone) {
         return;
     }
-    const std::string head = lower(words.front());
-    if (head == "/help") {
-        std::string listed;
-        for (const char* command : kCommands) {
-            if (!listed.empty()) listed += " ";
-            listed += command;
-        }
-        say(listed, ChatMessage::Kind::kSystem);
-        say("/give <block> <count> and /clearinv act on the hotbar and the pack.",
-            ChatMessage::Kind::kSystem);
+    if (!asked.error.empty()) {
+        say(asked.error, ChatMessage::Kind::kError);
         return;
     }
-    if (head == "/clearchat") {
-        clear_log();
-        return;
-    }
-    if (head == "/version") {
-        say("Farlands V1 -- Vulkan, no Godot", ChatMessage::Kind::kSystem);
-        return;
-    }
-    if (head == "/clearinv") {
-        inventory.clear();
-        say("Inventory cleared.", ChatMessage::Kind::kSuccess);
-        return;
-    }
-    if (head == "/give") {
-        if (words.size() < 2) {
-            say("/give <block> <count>", ChatMessage::Kind::kError);
+    switch (asked.kind) {
+        case command::Kind::kHelp: {
+            std::string listed;
+            for (const char* name : kCommands) {
+                if (!listed.empty()) listed += " ";
+                listed += name;
+            }
+            say(listed, ChatMessage::Kind::kSystem);
+            say("/give and /clearinv act on the inventory; /tp, /coords, /fly and /summon "
+                "on the body and the mobs.",
+                ChatMessage::Kind::kSystem);
             return;
         }
-        load_block_table();
-        const VoxelEngine::BlockID block =
-            VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name(words[1].c_str());
-        if (block == VoxelEngine::BlockIDs::AIR) {
-            say("No such block: " + words[1], ChatMessage::Kind::kError);
+        case command::Kind::kClearChat:
+            clear_log();
+            return;
+        case command::Kind::kVersion:
+            say("Farlands V1 -- Vulkan, no Godot", ChatMessage::Kind::kSystem);
+            return;
+        case command::Kind::kClearInventory:
+            inventory.clear();
+            say("Inventory cleared.", ChatMessage::Kind::kSuccess);
+            return;
+        case command::Kind::kGive: {
+            load_block_table();
+            const VoxelEngine::BlockID block = VoxelEngine::BlockRegistry::get_instance()
+                                                    .get_block_id_by_name(asked.block.c_str());
+            if (block == VoxelEngine::BlockIDs::AIR) {
+                say("No such block: " + asked.block, ChatMessage::Kind::kError);
+                return;
+            }
+            // The inventory's own rule decides where a stack goes; a full inventory says so.
+            if (!inventory.add_block(block, asked.count)) {
+                say("The inventory is full.", ChatMessage::Kind::kError);
+                return;
+            }
+            say("Gave " + std::to_string(asked.count) + " " + asked.block,
+                ChatMessage::Kind::kSuccess);
             return;
         }
-        const int32_t count = words.size() > 2 ? std::atoi(words[2].c_str()) : 1;
-        if (count <= 0 || count > kMaxGive) {
-            say("Count must be 1 to 64.", ChatMessage::Kind::kError);
+        case command::Kind::kTeleport:
+            say(hooks_ != nullptr && hooks_->teleport
+                    ? hooks_->teleport(asked.x, asked.y, asked.z, asked.turn, asked.yaw,
+                                       asked.pitch)
+                    : std::string("Teleport is not available in this run."),
+                ChatMessage::Kind::kSuccess);
             return;
-        }
-        // The inventory's own rule decides where a stack goes; a full inventory says so.
-        if (!inventory.add_block(block, count)) {
-            say("The inventory is full.", ChatMessage::Kind::kError);
+        case command::Kind::kCoords:
+            say(hooks_ != nullptr && hooks_->position
+                    ? hooks_->position()
+                    : std::string("There is no body to read in this run."),
+                ChatMessage::Kind::kSystem);
             return;
-        }
-        say("Gave " + std::to_string(count) + " " + words[1], ChatMessage::Kind::kSuccess);
-        return;
+        case command::Kind::kFly:
+            say(hooks_ != nullptr && hooks_->fly
+                    ? hooks_->fly(asked.speed_given, asked.speed)
+                    : std::string("Flight is not available in this run."),
+                ChatMessage::Kind::kSuccess);
+            return;
+        case command::Kind::kSummon:
+            say(hooks_ != nullptr && hooks_->summon
+                    ? hooks_->summon(asked.mob, asked.amount)
+                    : std::string("Summoning is not available in this run."),
+                ChatMessage::Kind::kSuccess);
+            return;
+        case command::Kind::kUnknown:
+        case command::Kind::kNone:
+            break;
     }
-    say("No such command: " + head, ChatMessage::Kind::kError);
+    say("Unknown command.", ChatMessage::Kind::kError);
 }
 
 } // namespace vk1::detail

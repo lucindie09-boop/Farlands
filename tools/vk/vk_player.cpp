@@ -45,6 +45,11 @@ void PlayerBody::spawn(const farlands::Vec3& feet) {
     spawn_point_ = feet;
 }
 
+void PlayerBody::teleport(const farlands::Vec3& feet) {
+    sim_.reset(feet);
+    spawned_ = true;
+}
+
 bool PlayerBody::spawn_on_ground(const VoxelEngine::ChunkMap& map,
                                  VoxelEngine::CollisionResolver& resolver, float x, float z) {
     // Down one block at a time from the top of the world: the highest solid cell in the

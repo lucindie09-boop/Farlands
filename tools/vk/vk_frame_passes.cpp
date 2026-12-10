@@ -29,7 +29,7 @@ void draw_frame_passes(const FramePasses& p, bool cull) {
     p.sky->draw(p.cmd, *p.camera, p.extent, p.environment->descriptor_set());
     // The clouds go on next, and the terrain after them: the sheet writes no depth, so
     // whatever is nearer -- a hill -- draws over it.
-    p.clouds->draw(p.cmd, p.view_projection, p.camera->x, p.camera->z, p.seconds);
+    p.clouds->draw(p.cmd, p.view_projection, p.camera->x, p.camera->y, p.camera->z, p.seconds);
     p.device->flush();
     // The marks go on after the world, so the outline is hidden by terrain in front of it and
     // the reticle is not occluded by anything. A mob's own parts, in world space, come before

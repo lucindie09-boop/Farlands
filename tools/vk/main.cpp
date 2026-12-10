@@ -10,6 +10,7 @@
 #include "tools/vk/vk_launcher.hpp"
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_menu.hpp"
+#include "tools/vk/vk_menu_apply.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_scene.hpp"
@@ -55,6 +56,12 @@ int main(int argc, char** argv) {
     // machine with no display.
     if (options.launcher_demo) {
         vk1::detail::run_launcher_demo();
+        return 0;
+    }
+
+    // `--settings-demo`: three rows through V1's settings file and the apply table, printed.
+    if (options.settings_demo) {
+        vk1::detail::run_settings_demo();
         return 0;
     }
 

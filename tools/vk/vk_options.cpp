@@ -113,6 +113,8 @@ Options parse_options(int argc, char** argv) {
             options.launcher = true;
         } else if (std::strcmp(arg, "--launcher-demo") == 0) {
             options.launcher_demo = true;
+        } else if (std::strcmp(arg, "--settings-demo") == 0) {
+            options.settings_demo = true;
         } else if (std::strcmp(arg, "--mob-demo") == 0) {
             options.mob_demo = true;
         } else if (std::strcmp(arg, "--mine-demo") == 0 && i + 1 < argc) {

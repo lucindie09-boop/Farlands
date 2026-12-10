@@ -127,6 +127,9 @@ struct Options {
     // `--launcher-demo`: the title's pointer and key script, printed and then exit. No
     // window, no GPU, same `Launcher::update` the frame loop calls.
     bool launcher_demo = false;
+    // `--settings-demo`: three settings rows set, saved to V1's own file, read back, and each
+    // reported as applied or not. Headless, so the file's round trip is checkable.
+    bool settings_demo = false;
     // `--mine-demo <block>,<tool>[,<ticks>]`: hold the button on a named block with a
     // named tool for N ticks and print the stage and the drop. Headless on purpose.
     std::string mine_block;

@@ -17,7 +17,7 @@ its command appears here.
 | # | run | needs | exit | log lines |
 |---|-----|-------|------|-----------|
 | 1 | `scons test` | build only | 0 | -- |
-| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 422,803 assertions |
+| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 422,955 assertions |
 | 3 | `scons v1release` | build only | 0 | -- |
 | 4 | `bin/vulkan_v1.exe --ui-demo` | no window | 0 | 16 |
 | 5 | `bin/vulkan_v1.exe --launcher-demo` | no window | 0 | 17 |

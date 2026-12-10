@@ -23,6 +23,7 @@
 
 #include "core/base_types.hpp"
 #include "core/chunk_map.hpp"
+#include "core/mob_hurt.hpp"
 #include "engine/player_damage.hpp"
 #include "ui/vitals_bar.hpp"
 #include "engine/player_controller.hpp"
@@ -91,16 +92,29 @@ public:
         float start_damage = 0.0f;
         // Breath at spawn, in ticks, for a run that has to see the bubble row (`--air 120`).
         int32_t start_air = -1;
+        // V1's own hand, not the game's: the game respawns when the death screen's button is
+        // pressed, and V1's runs have no screen to press. A value >= 0 makes `drive` respawn the
+        // body that many sim ticks after it died; -1 leaves the death for the caller.
+        int32_t respawn_after_ticks = -1;
     };
     void drive(Window* window, ActionMap& actions, double now, double delta, Camera& camera,
                const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
                const DriveOptions& options);
 
-    // One hit, through the game's own chain (`engine/player_damage.hpp`): the amount goes in as
-    // half-hearts, the reductions run with no armor and no potion (the same defaults the player
-    // node starts from), and the answer is subtracted from health exactly as the node does.
-    // Returns what the health lost.
+    // One hit, through the game's own chain (`engine/player_damage.hpp`) behind the body's own
+    // hurt window (`core/mob_hurt.hpp`): the amount goes in as half-hearts, the window decides
+    // whether it registers at all (inside the first half only a bigger hit, by its excess), the
+    // reductions then run with the body's armor and no potion, and the answer is subtracted from
+    // health exactly as the node does. Returns what the health lost -- 0 for a refused hit.
     int32_t hurt(float half_hearts, VoxelEngine::DamageKind kind = VoxelEngine::DamageKind::Generic);
+
+    // Armor points worn, 0..20 (capped by the game's own stage). V1 has no worn armor yet, so a
+    // run sets this by hand to show the reduction; the default is a bare body.
+    void set_armor_points(float points) { armor_points_ = points; }
+    [[nodiscard]] float armor_points() const { return armor_points_; }
+    // Ticks left in the window and in the hurt's own animation window, for a probe.
+    [[nodiscard]] int32_t hurt_resist_ticks() const { return window_.resist_ticks; }
+    [[nodiscard]] int32_t hurt_anim_ticks() const { return window_.anim_ticks; }
 
     // Half-hearts, and the breath in ticks (the sim's own clock). 0 health is a dead body: the
     // caller shows the screen and stops the input, which is the node's own gate.
@@ -108,6 +122,16 @@ public:
     [[nodiscard]] int32_t air_ticks() const { return sim_.get_air_ticks(); }
     [[nodiscard]] int32_t max_air() const { return VoxelEngine::PlayerSim::MAX_AIR; }
     [[nodiscard]] bool dead() const { return health_ <= 0; }
+
+    // The node's own `respawn()` (`player_controller.cpp:212`): health back to full, the body at
+    // the point it was put down at, its velocity gone, and the hurt window shut -- a body that
+    // came back still holding the window would refuse the first blow it took. The inventory is
+    // NOT touched: the game keeps it on death (`src/godot_bindings/crafting_table_menu.cpp:249`),
+    // so there is nothing here to clear or to drop.
+    void respawn();
+    [[nodiscard]] int32_t respawns() const { return respawns_; }
+    // Where a death sends the body back to: the feet `spawn`/`spawn_on_ground` chose.
+    [[nodiscard]] farlands::Vec3 spawn_point() const { return spawn_point_; }
 
     // What the body was doing when the run ended. A screenshot cannot say whether it
     // was standing on the ground or falling through the sky, and "the physics match"
@@ -132,6 +156,16 @@ private:
     uint64_t demo_printed_tick_ = 0;
     // Half-hearts left, 20 at the start: `PlayerController`'s own maximum.
     int32_t health_ = farlands::ui::vitals::kMaxHealth;
+    // The receiving side's clock (`core/mob_hurt.hpp`), ticked once per 20 Hz tick the sim runs.
+    VoxelEngine::mob_hurt::Window window_{};
+    float armor_points_ = 0.0f;
+    // The last sim tick the window was ticked up to, so a frame worth three ticks ticks it three
+    // times rather than once.
+    uint64_t window_tick_ = 0;
+    farlands::Vec3 spawn_point_{};
+    int32_t respawns_ = 0;
+    // How long the body has lain dead, in frames, for `DriveOptions::respawn_after_ticks`.
+    int32_t dead_ticks_ = 0;
     farlands::Vec3 run_start_{};
     bool jump_started_ = false;
     float jump_start_y_ = 0.0f;

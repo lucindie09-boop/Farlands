@@ -7,6 +7,7 @@
 #include "core/item_registry.hpp"
 #include "core/loot_table.hpp"
 #include "core/mob_behavior.hpp"
+#include "core/mob_jump.hpp"
 #include "core/mob_pace.hpp"
 #include "engine/collision_resolver.hpp"
 #include "engine/player_damage.hpp"
@@ -196,9 +197,56 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
         }
     }
 
+    // Goblins turn up on their own: the run's rule, once per 20 Hz tick, to its cap.
+    spawn_if_due(map, eye, delta, world_settled, player);
+
     VoxelEngine::PlayerInput input;
     for (const std::unique_ptr<Body>& body : bodies_) {
         if (body->dead) continue;
+        // The route's next cell, as the body stands now: what it is walking at, and what it would
+        // have to climb to get there. `step_body` (vk_mob_fight.cpp) builds the wish; this adjusts
+        // it for a way that goes up, because a wish along the ground plane cannot climb.
+        const farlands::Vec3 feet = body->sim.get_position();
+        if (body->route_at < body->route.size()) {
+            const farlands::Vec3& next = body->route[body->route_at];
+            const double rise = static_cast<double>(next.y) - static_cast<double>(feet.y);
+            const double flat =
+                std::hypot(static_cast<double>(next.x - feet.x),
+                           static_cast<double>(next.z - feet.z));
+            if (rise > 0.05 && flat > 0.05) {
+                // At the cell itself: the body walks into the step, which is where a jump has a
+                // wall to leave from, instead of strolling past under it.
+                body->wish = farlands::Vec3{static_cast<float>((next.x - feet.x) / flat), 0.0f,
+                                            static_cast<float>((next.z - feet.z) / flat)};
+            }
+            VoxelEngine::mob_jump::Query query;
+            query.speed = body->speed;
+            query.next_rise = rise;
+            query.distance = flat;
+            query.route_rises =
+                body->route_at + 1 < body->route.size() &&
+                static_cast<double>(body->route[body->route_at + 1].y) >
+                    static_cast<double>(next.y) + 0.05;
+            query.on_ground = body->sim.is_on_floor();
+            // Pressed: the body wants to walk but is barely moving, which is what a wall under a
+            // step looks like from here. The sim keeps no such flag of its own.
+            query.pressed = rise > 0.05 && body->speed < VoxelEngine::mob_jump::kHopMinSpeed;
+            query.runup_ticks = body->runup_ticks;
+            if (VoxelEngine::mob_jump::wants_jump(query)) {
+                body->sim.queue_jump();
+                ++body->jumps;
+                body->runup_ticks = 0;
+                std::printf("[v1] mob: %s jumps at %.2f blocks up (jump %d)\n",
+                            body->name.c_str(), rise, body->jumps);
+                std::fflush(stdout);
+            } else if (rise > 0.05) {
+                ++body->runup_ticks;
+            } else {
+                body->runup_ticks = 0;
+            }
+        } else {
+            body->runup_ticks = 0;
+        }
         input.wish_direction = body->wish;
         input.yaw = std::atan2(body->wish.x, -body->wish.z);
         // The ticks this frame is worth: the sim's own 20 Hz clock, as the player's body uses.
@@ -228,6 +276,48 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
             std::fflush(stdout);
         }
     }
+}
+
+bool Mobs::spawn_at(const std::string& name, const farlands::Vec3& feet) {
+    if (!load()) return false;
+    if (!model_loaded_) {
+        std::printf("[v1] mob: no model loaded, %s cannot be placed\n", name.c_str());
+        std::fflush(stdout);
+        return false;
+    }
+    const VoxelEngine::MobAttributes* attributes =
+        VoxelEngine::MobRegistry::get_instance().find(name);
+    if (attributes == nullptr) {
+        std::printf("[v1] mob: no entry '%s' in data/mobs.json\n", name.c_str());
+        std::fflush(stdout);
+        return false;
+    }
+    auto body = std::make_unique<Body>();
+    body->name = name;
+    body->attributes = attributes;
+    body->spawn = feet;
+    body->sim.reset(feet);
+    body->fight.health = attributes->health;
+    // The mob's own numbers, the same knobs the first body sets: a body that turns up on its own
+    // is the body the file describes, not a second kind.
+    body->sim.set_body_height(attributes->height);
+    body->sim.set_safe_fall_distance(attributes->safe_fall_distance);
+    body->sim.set_fall_damage_multiplier(attributes->fall_damage_multiplier);
+    body->sim.set_knockback_resistance(attributes->knockback_resistance);
+    std::printf("[v1] mob: %s turns up at %.2f,%.2f,%.2f, health %.1f\n", name.c_str(),
+                static_cast<double>(feet.x), static_cast<double>(feet.y),
+                static_cast<double>(feet.z), static_cast<double>(attributes->health));
+    std::fflush(stdout);
+    bodies_.push_back(std::move(body));
+    return true;
+}
+
+int32_t Mobs::alive_count() const {
+    int32_t alive = 0;
+    for (const std::unique_ptr<Body>& body : bodies_) {
+        if (!body->dead) ++alive;
+    }
+    return alive;
 }
 
 void Mobs::draw_parts(Overlay& overlay, const farlands::Vec3& eye) const {

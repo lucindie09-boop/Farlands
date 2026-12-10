@@ -98,6 +98,9 @@ public:
     int32_t draw(UiRenderer& ui, VkExtent2D extent, const float view_projection[16]) const;
 
     [[nodiscard]] int32_t count() const { return static_cast<int32_t>(drops_.size()); }
+    // The nearest pile within `reach` blocks of `from`, on the ground plane: what a body walking
+    // to its loot aims at. False when there is none, which is the usual case.
+    [[nodiscard]] bool nearest(const farlands::Vec3& from, float reach, farlands::Vec3& out) const;
     // Where a drop is, for a headless check: the line a script reads instead of a picture.
     [[nodiscard]] bool position_of(int32_t index, farlands::Vec3& out) const;
     // The run's line: how many drops, how many at rest, and the first one's height, so a

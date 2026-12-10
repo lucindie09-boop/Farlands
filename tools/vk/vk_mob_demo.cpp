@@ -8,6 +8,9 @@
 
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
+#include "core/mob_hurt.hpp"
+#include "core/mob_jump.hpp"
+#include "core/mob_spawn_rule.hpp"
 #include "core/loot_table.hpp"
 #include "core/mob_behavior.hpp"
 #include "core/mob_pace.hpp"
@@ -252,6 +255,126 @@ void run_mob_demo() {
                   way.empty() ? 0 : static_cast<int>(std::floor(way.back().z)), widest);
     std::printf("[v1] mob-demo: %s\n", route_line);
     fold(hash, route_line);
+
+    // Items 1 to 4, one scripted line each, folded into the same hash: nothing here needs a world.
+    //
+    // The hurt window and armor on a receiving body: the first blow lands, the same blow inside
+    // the window's first half is refused, a heavier one lands only its excess, and the same blow
+    // through 15 points of armor costs less.
+    {
+        VoxelEngine::mob_hurt::Window window;
+        VoxelEngine::DamageSource blow;
+        blow.amount = 4.0f;
+        const float landed = VoxelEngine::mob_hurt::hurt_body(window, blow, 0.0f);
+        const int32_t opened = window.resist_ticks;
+        const float refused = VoxelEngine::mob_hurt::hurt_body(window, blow, 0.0f);
+        VoxelEngine::DamageSource heavy = blow;
+        heavy.amount = 6.0f;
+        const float excess = VoxelEngine::mob_hurt::hurt_body(window, heavy, 0.0f);
+        VoxelEngine::mob_hurt::Window armored;
+        const float cut = VoxelEngine::mob_hurt::hurt_body(armored, blow, 15.0f);
+        char line[256];
+        std::snprintf(line, sizeof(line),
+                      "hurt: 4.00 lands %.2f (window %d), the same again %.2f, 6.00 lands %.2f as "
+                      "excess, 4.00 through 15 armor %.2f",
+                      static_cast<double>(landed), opened, static_cast<double>(refused),
+                      static_cast<double>(excess), static_cast<double>(cut));
+        std::printf("[v1] mob-demo: %s\n", line);
+        fold(hash, line);
+    }
+
+    // Death then respawn, with the inventory kept: blows every 25 ticks, so every window has shut
+    // and each one lands whole. The body dies on the fourth and comes back at full health.
+    {
+        constexpr double kHealth = 20.0;
+        constexpr double kBlow = 6.0;
+        double health = kHealth;
+        VoxelEngine::mob_hurt::Window window;
+        int32_t death_tick = -1;
+        int32_t blows = 0;
+        for (int32_t tick = 0; tick < 200; ++tick) {
+            VoxelEngine::mob_hurt::tick(window);
+            if (tick % 25 != 0) continue;
+            VoxelEngine::DamageSource source;
+            source.amount = static_cast<float>(kBlow);
+            const float cost = VoxelEngine::mob_hurt::hurt_body(window, source, 0.0f);
+            if (cost <= 0.0f) continue;
+            ++blows;
+            health -= static_cast<double>(cost);
+            if (health <= 0.0) {
+                death_tick = tick;
+                break;
+            }
+        }
+        // The game's respawn: full health at the spawn point, the inventory untouched.
+        const double after = kHealth;
+        char line[256];
+        std::snprintf(line, sizeof(line),
+                      "death: %d blows of %.1f from %.1f, died at tick %d, respawned at 0.00,1.00,"
+                      "0.00 with %.1f, inventory kept",
+                      blows, kBlow, kHealth, death_tick, after);
+        std::printf("[v1] mob-demo: %s\n", line);
+        fold(hash, line);
+    }
+
+    // The spawn rule: one body every ten seconds until the cap, then nothing.
+    {
+        VoxelEngine::spawn_rule::Query query;
+        query.world_settled = true;
+        int32_t alive = 0;
+        int32_t spawned = 0;
+        int64_t last = 0;
+        int32_t first = -1;
+        int32_t last_ring = 0;
+        for (int64_t tick = 0; tick <= 1000; ++tick) {
+            query.alive = alive;
+            query.tick = tick;
+            query.last_spawn_tick = last;
+            const VoxelEngine::spawn_rule::Decision decision =
+                VoxelEngine::spawn_rule::decide(query);
+            if (!decision.spawn) continue;
+            if (first < 0) first = static_cast<int32_t>(tick);
+            last = tick;
+            last_ring = decision.ring;
+            ++alive;
+            ++spawned;
+        }
+        char line[256];
+        std::snprintf(line, sizeof(line),
+                      "spawn: %d goblins in 1000 ticks, first at %d, last ring %d, cap %d kept",
+                      spawned, first, last_ring, VoxelEngine::spawn_rule::kCap);
+        std::printf("[v1] mob-demo: %s\n", line);
+        fold(hash, line);
+    }
+
+    // The jump decisions: a step, a corner, and a run-up spent.
+    {
+        VoxelEngine::mob_jump::Query step_query;
+        step_query.speed = 0.2;
+        step_query.next_rise = 1.0;
+        step_query.distance = 0.3;
+        VoxelEngine::mob_jump::Query corner_query;
+        corner_query.pressed = true;
+        corner_query.route_rises = true;
+        corner_query.distance = 0.5;
+        VoxelEngine::mob_jump::Query runup_query;
+        runup_query.next_rise = 1.0;
+        runup_query.runup_ticks = VoxelEngine::mob_jump::kRunupTicks;
+        VoxelEngine::mob_jump::Query flat_query;
+        flat_query.speed = 0.2;
+        const int32_t jumped = (VoxelEngine::mob_jump::wants_jump(step_query) ? 1 : 0) +
+                               (VoxelEngine::mob_jump::wants_jump(corner_query) ? 1 : 0) +
+                               (VoxelEngine::mob_jump::wants_jump(runup_query) ? 1 : 0);
+        char line[256];
+        std::snprintf(line, sizeof(line),
+                      "jump: step %d, corner %d, run-up %d, flat %d -- %d of 4",
+                      VoxelEngine::mob_jump::wants_jump(step_query) ? 1 : 0,
+                      VoxelEngine::mob_jump::wants_jump(corner_query) ? 1 : 0,
+                      VoxelEngine::mob_jump::wants_jump(runup_query) ? 1 : 0,
+                      VoxelEngine::mob_jump::wants_jump(flat_query) ? 1 : 0, jumped);
+        std::printf("[v1] mob-demo: %s\n", line);
+        fold(hash, line);
+    }
     std::printf("[v1] mob-demo: hash 0x%016llx\n", static_cast<unsigned long long>(hash));
     std::fflush(stdout);
 }

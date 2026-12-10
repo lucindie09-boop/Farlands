@@ -27,6 +27,9 @@ farlands::ui::Value change_value(const Menu::Change& change) {
     farlands::ui::Value value = farlands::ui::Value::of_number(change.value);
     value.flag = change.value != 0.0;
     value.choice = static_cast<int32_t>(change.value + (change.value < 0.0 ? -0.5 : 0.5));
+    // A colour row's change carries all four channels; the numeric fields above are only
+    // what the other kinds read.
+    if (change.has_colour) value.colour = change.colour;
     return value;
 }
 

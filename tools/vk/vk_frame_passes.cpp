@@ -36,11 +36,15 @@ void draw_frame_passes(const FramePasses& p, bool cull) {
     // the marks that sit over the world.
     p.mobs->draw_parts(*p.overlay, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
     // The crack's stage comes from the same `MiningState` the break advances, so the picture
-    // on the block and the progress that breaks it cannot disagree.
+    // on the block and the progress that breaks it cannot disagree. A dead body has no aim to
+    // mark and no reticle to place: the death screen replaces the world's marks with its own.
     const bool breaking = p.edit != nullptr && p.edit->has_target && p.edit->mining.active;
-    p.overlay->draw_frame(p.cmd, p.view_projection, p.extent, p.aim->hit, p.aim->position.x,
-                          p.aim->position.y, p.aim->position.z, breaking,
-                          p.edit != nullptr ? p.edit->mining.stage : 0);
+    if (p.health > 0) {
+        p.overlay->draw_frame(p.cmd, p.view_projection, p.extent, p.aim->hit, p.aim->position.x,
+                              p.aim->position.y, p.aim->position.z, breaking,
+                              p.edit != nullptr ? p.edit->mining.stage : 0,
+                              !p.hud->screen_open(), p.seconds);
+    }
     // Then the HUD, last and over everything: the bars, the bar's icons, a pile's marker and
     // the screens themselves.
     p.hud->frame(p.extent, *p.inventory);

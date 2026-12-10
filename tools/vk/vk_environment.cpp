@@ -30,9 +30,14 @@ void store3(float out[4], const farlands::Vec3& vector) {
     out[2] = vector.z;
 }
 
-// The sky shader's zenith, which the game's SkyController declares as its default:
-// the horizon grades toward this overhead, at day and night alike.
-constexpr float kZenith[3] = {0.06f, 0.20f, 0.85f};
+// The two Lighting rows replace the sky's zenith colour; the defaults name the game's own.
+[[nodiscard]] farlands::Color mix_colour(const farlands::Color& night,
+                                         const farlands::Color& day, float blend) {
+    return farlands::Color{night.r + (day.r - night.r) * blend,
+                           night.g + (day.g - night.g) * blend,
+                           night.b + (day.b - night.b) * blend,
+                           night.a + (day.a - night.a) * blend};
+}
 
 } // namespace
 
@@ -67,9 +72,10 @@ void Environment::update(double delta, const farlands::Vec3& eye) {
     frame_.fog_color[3] = 0.0f;  // fog_begin: the game's own is 0
     store3(frame_.horizon_color, cycle_.get_horizon_color());
     frame_.horizon_color[3] = VoxelEngine::render::fog_end(fog_density_, render_distance_blocks_);
-    frame_.zenith_color[0] = kZenith[0];
-    frame_.zenith_color[1] = kZenith[1];
-    frame_.zenith_color[2] = kZenith[2];
+    const farlands::Color zenith = mix_colour(night_zenith_color_, day_zenith_color_, blend);
+    frame_.zenith_color[0] = zenith.r;
+    frame_.zenith_color[1] = zenith.g;
+    frame_.zenith_color[2] = zenith.b;
     frame_.zenith_color[3] = fog_density_;
 
     frame_.grade[0] = 1.0f;  // saturation
@@ -84,12 +90,13 @@ void Environment::update(double delta, const farlands::Vec3& eye) {
 
     frame_.daylight[0] = blend;
     frame_.daylight[1] = elevation;
-    frame_.daylight[2] = 3.0f;  // exponential, FogController's default mode
+    frame_.daylight[2] = static_cast<float>(fog_mode_);
     frame_.daylight[3] = 1.0f;  // exposure
 
     frame_.effects[0] = block_noise_;
     frame_.effects[1] = block_noise_ > 0.0f ? 1.0f : 0.0f;
     frame_.effects[2] = elapsed_;  // seconds, the water's flow clock
+    frame_.effects[3] = textures_enabled_ ? 1.0f : 0.0f;  // the checker when off
 }
 
 } // namespace detail

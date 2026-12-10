@@ -90,6 +90,7 @@ Options parse_options(int argc, char** argv) {
                 Options::SettingEdit edit;
                 edit.key.assign(text, static_cast<size_t>(equals - text));
                 edit.value = std::strtod(equals + 1, nullptr);
+                edit.text.assign(equals + 1);
                 options.settings.push_back(edit);
             } else {
                 std::fprintf(stderr, "vulkan_v1: --set wants key=value, got '%s'\n", text);
@@ -107,6 +108,10 @@ Options parse_options(int argc, char** argv) {
             options.user_dir = argv[++i];
         } else if (std::strcmp(arg, "--menu") == 0) {
             options.menu = true;
+        } else if (std::strcmp(arg, "--pause") == 0) {
+            options.pause = true;
+        } else if (std::strcmp(arg, "--respawn-after") == 0 && i + 1 < argc) {
+            options.respawn_after_ticks = std::atoi(argv[++i]);
         } else if (std::strcmp(arg, "--ui-demo") == 0) {
             options.ui_demo = true;
         } else if (std::strcmp(arg, "--launcher") == 0) {

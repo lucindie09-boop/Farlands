@@ -115,8 +115,9 @@ struct Options {
     bool inventory = false;
     // Opens the chat with a few lines in it, for the same reason: no shot can press T.
     bool chat = false;
-    // Opens the pause menu, for the same reason.
+    // Opens the pause column (`--pause`) or settings menu (`--menu`) at startup.
     bool menu = false;
+    bool pause = false;
     // `--ui-demo`: a fixed pointer script through the pause menu, printed and then exit.
     // It needs no window and no GPU, and it calls the same `Menu::pointer` the frame loop
     // calls, so a click can be checked on a machine with no display.
@@ -175,11 +176,14 @@ struct Options {
     // Breath at spawn, in ticks (`--air 120`): the bubble row shows only while it is not full.
     int32_t player_air = -1;
     farlands::Vec3 mob_walk{0.0f, 0.0f, 0.0f};
+    // Auto-respawn tick delay after death (-1 waits for the death screen's Respawn button).
+    int32_t respawn_after_ticks = -1;
     // Settings set before the first frame (`--set key=value`), applied through the same path
     // the menu's keys take. A menu a person has to press is a menu no script can check.
     struct SettingEdit {
         std::string key;
         double value = 0.0;
+        std::string text;
     };
     std::vector<SettingEdit> settings;
 };

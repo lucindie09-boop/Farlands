@@ -401,15 +401,19 @@ void CloudPass::update_environment(const FrameEnvironment& environment) {
 
 void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float eye_x,
                      float eye_z, float seconds) {
-    if (pipeline_ == VK_NULL_HANDLE) {
+    if (pipeline_ == VK_NULL_HANDLE || cloud_layers_ <= 0) {
         return;
     }
     // The game's own colour rule: the night colour lerped toward the day colour by
-    // the sun's elevation, between the two knots its constants name.
+    // the sun's elevation, between the two knots its constants name. The two rows on the
+    // Lighting page decide the two ends.
     constexpr float kNight = -0.08f;
     constexpr float kDay = 0.08f;
     float blend = (sun_elevation_ - kNight) / (kDay - kNight);
     blend = blend < 0.0f ? 0.0f : (blend > 1.0f ? 1.0f : blend);
+    const float red = night_color_.r + (day_color_.r - night_color_.r) * blend;
+    const float green = night_color_.g + (day_color_.g - night_color_.g) * blend;
+    const float blue = night_color_.b + (day_color_.b - night_color_.b) * blend;
 
     struct Push {
         float view_projection[16];
@@ -422,12 +426,11 @@ void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float
     // so a snapped quad samples the same texels however the camera moves.
     const float tile = CloudLayerDetail::kCloudTile;
     push.origin[0] = static_cast<float>(static_cast<int64_t>(eye_x / tile)) * tile;
-    push.origin[1] = kCloudHeight;
     push.origin[2] = static_cast<float>(static_cast<int64_t>(eye_z / tile)) * tile;
     push.origin[3] = kCloudSize * 0.5f;
-    push.params[0] = blend;
-    push.params[1] = blend;
-    push.params[2] = blend;
+    push.params[0] = red;
+    push.params[1] = green;
+    push.params[2] = blue;
     push.params[3] = kCloudOpacity;
     // The wind the game's node carries: it moves the whole volume, so the mask drifts
     // over the world instead of the walls sliding with the player.
@@ -438,10 +441,15 @@ void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, sets, 0,
                             nullptr);
-    vkCmdPushConstants(cmd, layout_,
-                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                       static_cast<uint32_t>(sizeof(push)), &push);
-    vkCmdDraw(cmd, 4, 1, 0, 0);
+    // Every layer is the same quad at its own height: the game draws a stack of them and
+    // the Lighting page's count and spacing decide how many and how far apart.
+    for (int32_t layer = 0; layer < cloud_layers_; ++layer) {
+        push.origin[1] = kCloudHeight + cloud_layer_spacing_ * static_cast<float>(layer);
+        vkCmdPushConstants(cmd, layout_,
+                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                           static_cast<uint32_t>(sizeof(push)), &push);
+        vkCmdDraw(cmd, 4, 1, 0, 0);
+    }
 }
 
 void CloudPass::destroy() {

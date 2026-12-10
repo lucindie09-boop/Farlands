@@ -135,6 +135,37 @@ public:
     // Both are one-shot: read once a frame, cleared by the read, like the respawn request.
     [[nodiscard]] DropRequest take_drop_request();
     [[nodiscard]] bool take_third_person_toggle();
+
+    // The F3 screen's numbers, as the driver reads them. The panel's labels and order are
+    // `ui/debug_screen.hpp`'s; this is only what a run has to put in them.
+    struct DebugReadings {
+        int32_t fps = 0;
+        double frame_ms = 0.0;
+        double gpu_ms = 0.0;
+        int32_t chunks = 0;
+        int32_t surfaces = 0;
+        int32_t draws = 0;
+        float x = 0.0f;
+        float y = 0.0f;
+        float z = 0.0f;
+        int64_t seed = 0;
+        int32_t render_distance = 0;
+        int32_t workers = 0;
+        std::string biome;
+        std::string time;
+        std::string version;
+    };
+    // F3 toggles it; the driver only says whether it is up and hands over this frame's numbers.
+    void set_debug_screen(bool open) { debug_open_ = open; }
+    [[nodiscard]] bool debug_open() const { return debug_open_; }
+    void set_debug_readings(const DebugReadings& readings) { debug_ = readings; }
+    // The FPS counter's own window: frames and seconds since the last reading. Called once a
+    // frame by the driver, before `frame`, so the label and the debug screen agree.
+    void frame_tick(double dt);
+    [[nodiscard]] int32_t fps() const { return fps_value_; }
+    // F3's press edge, read here because the HUD already reads the keyboard every frame. The
+    // key is not an action in the game either (`debug_screen.cpp` reads KEY_F3 directly).
+    void handle_debug_key(Window* window);
     // The window the HUD reads: its keys, its cursor and its clock. Called before the
     // startup screens, so a screen opened on the command line is stamped with the same
     // clock as one opened by a key.
@@ -176,9 +207,19 @@ private:
     void click_slot(VoxelEngine::Inventory& inventory, int32_t slot, bool right,
                     int& held_block);
 
+    // The F3 panel and the FPS label: `vk_hud_debug.cpp`.
+    void draw_debug_panel(VkExtent2D extent);
+    void draw_fps_counter(VkExtent2D extent);
+
     float scale_ = 3.0f;
     int32_t gui_scale_choice_ = -1;
     double fps_counter_interval_ = 0.25;
+    bool debug_open_ = false;
+    bool debug_key_down_ = false;
+    DebugReadings debug_{};
+    int32_t fps_frames_ = 0;
+    double fps_seconds_ = 0.0;
+    int32_t fps_value_ = 0;
     bool dead_ = false;
     bool respawn_requested_ = false;
     bool third_person_toggle_ = false;

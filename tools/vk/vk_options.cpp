@@ -122,6 +122,15 @@ Options parse_options(int argc, char** argv) {
             options.third_person = true;
         } else if (std::strcmp(arg, "--texturepack") == 0 && i + 1 < argc) {
             options.texture_pack = argv[++i];
+        } else if (std::strcmp(arg, "--biome") == 0 && i + 1 < argc) {
+            options.biome_fields = std::sscanf(argv[++i], "%f,%f", &options.biome_at[0],
+                                               &options.biome_at[1]);
+        } else if (std::strcmp(arg, "--debug-screen") == 0) {
+            options.debug_screen = true;
+        } else if (std::strcmp(arg, "--chat-line") == 0 && i + 1 < argc) {
+            options.chat_lines.emplace_back(argv[++i]);
+        } else if (std::strcmp(arg, "--nearest-biome") == 0 && i + 1 < argc) {
+            options.nearest_biome = argv[++i];
         } else if (std::strcmp(arg, "--settings-demo") == 0) {
             options.settings_demo = true;
         } else if (std::strcmp(arg, "--mob-demo") == 0) {

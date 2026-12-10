@@ -3,9 +3,11 @@
 
 #include "core/inventory.hpp"
 #include "tools/vk/vk_window.hpp"
+#include "ui/chat_command.hpp"
 #include "ui/chat_line.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -21,10 +23,26 @@ struct ChatMessage {
     Kind kind = Kind::kSystem;
 };
 
+// What a command may ask the driver to do. Four of the game's commands touch the body or
+// the mobs, which no chat box owns, so the driver fills these and the box only prints the
+// answer. Each returns the line to log; a null function answers "not available in this
+// run", which is what a headless run should say rather than pretending.
+struct ChatHooks {
+    // Degrees and blocks, as `/tp` takes them; `turn` is false when no facing was given.
+    std::function<std::string(double x, double y, double z, bool turn, double yaw,
+                              double pitch)> teleport;
+    // The `/tp` line that answers `/coords`.
+    std::function<std::string()> position;
+    // `speed_given` separates the toggle from the multiplier.
+    std::function<std::string(bool speed_given, double speed)> fly;
+    std::function<std::string(const std::string& mob, int32_t amount)> summon;
+};
+
 // The chat box: the log, the input line, its history and the slash commands V1 can act
 // on. The line logic -- the word under the caret, the completion pool, history as a
 // cursor into the past -- is `ui/chat_line.hpp`, the same header the native Chat node
-// asks, so Tab, Up and Down behave as they do in the game.
+// asks, so Tab, Up and Down behave as they do in the game. The arguments are
+// `ui/chat_command.hpp`'s parse, so the wording of a refusal is not written twice.
 //
 // The commands are V1's own subset: a Godot command reaches a node through `call()`, and
 // V1 has no scene tree. What it can do is what touches state V1 owns -- the log, the
@@ -57,19 +75,24 @@ public:
     // player speaking. The box closes either way, as the node's own chat does.
     void submit(VoxelEngine::Inventory& inventory);
 
+    // The hooks a driver fills, or null while none is installed. The pointer is kept, not
+    // copied: the frame loop owns one for the whole run.
+    void set_hooks(const ChatHooks* hooks) { hooks_ = hooks; }
+
     // The character callback is one per window, so the box registers itself: V1 opens
     // exactly one window, and the HUD calls this the first time it sees it. It also
     // takes the window as the box's clock, which is what `last_say_time` is measured on.
     void attach(Window* window);
 
 private:
-    void run_command(const std::vector<std::string>& words, VoxelEngine::Inventory& inventory);
+    void run_command(const std::string& line, VoxelEngine::Inventory& inventory);
     void complete();
     void history_step(int32_t direction);
     // Seconds on the window's clock, or zero before the window is attached.
     [[nodiscard]] double clock() const;
 
     Window* window_ = nullptr;
+    const ChatHooks* hooks_ = nullptr;
     bool open_ = false;
     bool attached_ = false;
     bool submit_requested_ = false;

@@ -1,0 +1,84 @@
+#ifndef FARLANDS_UI_CHAT_COMMAND_HPP
+#define FARLANDS_UI_CHAT_COMMAND_HPP
+
+// -----------------------------------------------------------------------------
+// One submitted chat line, parsed into the command it names.
+//
+// The game's chat (`godot_bindings/chat_commands.cpp`) decides a command's words and its
+// refusals in one long chain inside a node. V1 has no node, and its chat box should not
+// grow a second copy of the argument rules, so the parse is a value here: a line in, a
+// `Command` out, and an `error` string when the line is a command but its arguments are
+// wrong. Every message is the game's own wording, because that is what a player learned
+// and what a probe greps for.
+//
+// Nothing here performs a command. `/give` is still the inventory's, and `/tp`, `/coords`,
+// `/fly` and `/summon` are the driver's, through the hooks `vk_chat.hpp` declares. The
+// parser only says what was asked, or why it cannot be.
+// -----------------------------------------------------------------------------
+
+#include <cstdint>
+#include <string>
+
+namespace farlands {
+namespace ui {
+namespace chat_command {
+
+// The largest single `/give` V1 will place: one stack, the inventory's own limit.
+inline constexpr int32_t kMaxGive = 64;
+// The game's `/summon` cap (`chat_internal.hpp`, `kSummonMax`).
+inline constexpr int32_t kSummonMax = 500;
+
+enum class Kind : uint8_t {
+    kNone = 0,   // not a command: the line is the player speaking
+    kHelp,
+    kGive,
+    kTeleport,
+    kCoords,
+    kFly,
+    kSummon,
+    kClearChat,
+    kClearInventory,
+    kVersion,
+    kUnknown,
+};
+
+struct Command {
+    Kind kind = Kind::kNone;
+
+    // /give
+    std::string block;
+    int32_t count = 1;
+
+    // /tp, in degrees and blocks, exactly as typed
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+    bool turn = false;  // yaw (and maybe pitch) was given
+    double yaw = 0.0;
+    double pitch = 0.0;
+
+    // /fly: `speed_given` separates "toggle" from "set the multiplier"
+    bool speed_given = false;
+    double speed = 1.0;
+
+    // /summon
+    std::string mob;
+    int32_t amount = 1;
+
+    // A refusal's sentence, empty when the command is well formed. `kind` still says what
+    // was asked, so a caller can report the usage its own way if it wants to.
+    std::string error;
+
+    [[nodiscard]] bool ok() const { return kind != Kind::kUnknown && error.empty(); }
+};
+
+// Parses one line. A leading slash is optional, the command name is case-insensitive and
+// the numbers are strict: a trailing character, an empty token or a non-finite value is a
+// refusal, not a zero. A line that names no command is `Kind::kNone` with no error.
+[[nodiscard]] Command parse(const std::string& line);
+
+} // namespace chat_command
+} // namespace ui
+} // namespace farlands
+
+#endif // FARLANDS_UI_CHAT_COMMAND_HPP

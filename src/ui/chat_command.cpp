@@ -1,0 +1,196 @@
+// One chat line's command. See chat_command.hpp for the rule and the wording.
+
+#include "ui/chat_command.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <limits>
+#include <vector>
+
+namespace farlands {
+namespace ui {
+namespace chat_command {
+
+namespace {
+
+// Whitespace-separated words, with the line's ends trimmed. Runs of spaces collapse, which
+// is what the game's `split(" ", false)` does too.
+std::vector<std::string> words_of(const std::string& line) {
+    std::vector<std::string> words;
+    std::string word;
+    for (const char c : line) {
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+            if (!word.empty()) {
+                words.push_back(std::move(word));
+                word.clear();
+            }
+            continue;
+        }
+        word.push_back(c);
+    }
+    if (!word.empty()) {
+        words.push_back(std::move(word));
+    }
+    return words;
+}
+
+std::string lower(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return text;
+}
+
+// A finite decimal number that is the WHOLE token: "3", "-2.5" and "1e3" parse; "3x",
+// "" and "nan" do not. The game uses a float cast that quietly turns a typo into 0.
+bool number(const std::string& token, double& out) {
+    if (token.empty()) {
+        return false;
+    }
+    char* end = nullptr;
+    const double value = std::strtod(token.c_str(), &end);
+    if (end == token.c_str() || *end != '\0' || !std::isfinite(value)) {
+        return false;
+    }
+    out = value;
+    return true;
+}
+
+// A whole number in int32 range: "16" and "16.0" pass, "16.5" and "1e99" do not.
+bool whole(const std::string& token, int32_t& out) {
+    double value = 0.0;
+    if (!number(token, value)) {
+        return false;
+    }
+    if (value != std::floor(value)) {
+        return false;
+    }
+    if (value < static_cast<double>(std::numeric_limits<int32_t>::min()) ||
+        value > static_cast<double>(std::numeric_limits<int32_t>::max())) {
+        return false;
+    }
+    out = static_cast<int32_t>(value);
+    return true;
+}
+
+// The command's own name, without the slash and lower case: "/TP" is "/tp".
+std::string head_of(const std::string& word) {
+    return lower(word.size() > 0 && word[0] == '/' ? word.substr(1) : word);
+}
+
+} // namespace
+
+Command parse(const std::string& line) {
+    Command command;
+    const std::vector<std::string> words = words_of(line);
+    if (words.empty() || !(words[0].size() > 0 && words[0][0] == '/')) {
+        return command;  // kNone: the player speaking, not a command
+    }
+    const std::string head = head_of(words[0]);
+
+    if (head == "help") {
+        command.kind = Kind::kHelp;
+        return command;
+    }
+    if (head == "clearchat") {
+        command.kind = Kind::kClearChat;
+        return command;
+    }
+    if (head == "clearinv") {
+        command.kind = Kind::kClearInventory;
+        return command;
+    }
+    if (head == "version") {
+        command.kind = Kind::kVersion;
+        return command;
+    }
+    if (head == "coords") {
+        command.kind = Kind::kCoords;
+        return command;
+    }
+    if (head == "give") {
+        command.kind = Kind::kGive;
+        if (words.size() < 2) {
+            command.error = "Usage: /give <block> [count]";
+            return command;
+        }
+        command.block = words[1];
+        if (words.size() >= 3) {
+            int32_t count = 0;
+            if (!whole(words[2], count) || count < 1 || count > kMaxGive) {
+                command.error = "Count must be 1 to 64.";
+                return command;
+            }
+            command.count = count;
+        }
+        return command;
+    }
+    if (head == "tp") {
+        command.kind = Kind::kTeleport;
+        if (words.size() < 4) {
+            command.error = "Usage: /tp <x> <y> <z> [yaw] [pitch]";
+            return command;
+        }
+        if (!number(words[1], command.x) || !number(words[2], command.y) ||
+            !number(words[3], command.z)) {
+            command.error = "Invalid coordinates.";
+            return command;
+        }
+        if (words.size() >= 5) {
+            command.turn = true;
+            if (!number(words[4], command.yaw)) {
+                command.error = "Invalid yaw or pitch (degrees).";
+                return command;
+            }
+            if (words.size() >= 6) {
+                if (!number(words[5], command.pitch)) {
+                    command.error = "Invalid yaw or pitch (degrees).";
+                    return command;
+                }
+                if (std::abs(command.pitch) > 90.0) {
+                    command.error = "Pitch is degrees, -90 straight down to 90 straight up.";
+                    return command;
+                }
+            }
+        }
+        return command;
+    }
+    if (head == "fly") {
+        command.kind = Kind::kFly;
+        if (words.size() >= 2) {
+            command.speed_given = true;
+            if (!number(words[1], command.speed) || command.speed <= 0.0) {
+                command.error = "Speed must be a positive number.";
+                return command;
+            }
+        }
+        return command;
+    }
+    if (head == "summon") {
+        command.kind = Kind::kSummon;
+        if (words.size() < 2) {
+            command.error = "Usage: /summon <mob> [amount]";
+            return command;
+        }
+        command.mob = lower(words[1]);
+        if (words.size() >= 3) {
+            int32_t amount = 0;
+            if (!whole(words[2], amount) || amount < 1) {
+                command.error = "Amount must be at least 1.";
+                return command;
+            }
+            command.amount = std::min(amount, kSummonMax);
+        }
+        return command;
+    }
+
+    command.kind = Kind::kUnknown;
+    command.error = "Unknown command: " + words[0] + " (type /help)";
+    return command;
+}
+
+} // namespace chat_command
+} // namespace ui
+} // namespace farlands

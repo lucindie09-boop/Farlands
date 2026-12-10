@@ -64,6 +64,10 @@ public:
                          float x, float z);
     [[nodiscard]] bool spawned() const { return spawned_; }
 
+    // `/tp`: the body goes to `feet` with no velocity, and the point a death returns it
+    // to stays where the run put it, as the game's own teleport keeps its spawn.
+    void teleport(const farlands::Vec3& feet);
+
     // One frame: build the input from the keyboard and this frame's yaw, tick the
     // body against the world, and write the interpolated eye into `camera`.
     void step(const ActionMap& actions, float yaw, double delta, Camera& camera,

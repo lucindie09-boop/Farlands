@@ -21,6 +21,8 @@
 #include "worldgen/chunk_generator.hpp"
 #include "worldgen/vegetation_config.hpp"
 
+#include <cstdint>
+
 namespace vk1::detail {
 
 struct WorldGenConfig {
@@ -37,6 +39,32 @@ struct WorldGenConfig {
 // A generator configured the way the game configures its own. Returned by value so a caller
 // needs one line rather than a load and three setters.
 [[nodiscard]] VoxelEngine::ChunkGenerator make_generator();
+
+// The biome at a world column, by the name `data/biomes.json` gives it. One call of the
+// generator's own classifier, so this is the same answer a generated chunk uses.
+[[nodiscard]] const char* biome_at(const VoxelEngine::ChunkGenerator& generator, int32_t x,
+                                   int32_t z);
+
+// The nearest column whose biome is `name`, within `max_radius_blocks`, from the game's own
+// search: 16-block rings with an early exit and a bounded probe budget, which skips the patch
+// underfoot (standing in the biome you ask for answers a column beyond it). The radius V1
+// asks for is `biome_search::kRadiusBlocks`, the reach that budget covers in full.
+struct BiomeAnswer {
+    bool found = false;
+    int32_t x = 0;
+    int32_t z = 0;
+    int32_t distance = 0;  // Chebyshev blocks from the centre
+    int32_t probes = 0;
+    bool gave_up = false;  // the budget stopped the walk before the radius was covered
+};
+[[nodiscard]] BiomeAnswer nearest_biome(const VoxelEngine::ChunkGenerator& generator,
+                                        const char* name, int32_t x, int32_t z,
+                                        int32_t max_radius_blocks);
+
+// The two lines a run prints, so a headless log proves both answers.
+void print_biome_at(const VoxelEngine::ChunkGenerator& generator, int32_t x, int32_t z);
+void print_nearest_biome(const VoxelEngine::ChunkGenerator& generator, const char* name,
+                         int32_t x, int32_t z);
 
 } // namespace vk1::detail
 

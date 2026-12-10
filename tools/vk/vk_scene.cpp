@@ -1,9 +1,6 @@
-// The V1 driver: the camera, the input, and the frame loop.
-//
-// The loop is the shape the engine uses: one place begins a frame, everything
-// that draws records into it, one place ends it. What is different is that the
-// camera is a struct here instead of a node, which is exactly the seam V1 is
-// measuring -- the godot backend reads a Camera3D, this one is handed a matrix.
+// The V1 driver: the camera, the input, and the frame loop. One place begins a frame,
+// every pass records into it, one place ends it -- the engine's own shape, with the
+// Camera3D seam replaced by a struct and a matrix.
 
 #include "tools/vk/vk_scene.hpp"
 #include "tools/vk/vk_scene_report.hpp"
@@ -36,6 +33,7 @@
 #include "tools/vk/vk_pond.hpp"
 #include "tools/vk/vk_scene_passes.hpp"
 #include "tools/vk/vk_scene_setup.hpp"
+#include "tools/vk/vk_scene_session.hpp"
 #include "tools/vk/vk_scene_title.hpp"
 #include "tools/vk/vk_texture_sources.hpp"
 #include "tools/vk/vk_water.hpp"
@@ -57,8 +55,7 @@ namespace vk1 {
 
 namespace {
 
-// The flags live in vk_options.hpp: what the command line asks for is not the frame
-// loop's business, and this file is at its line cap.
+// The flags live in vk_options.hpp: the command line is not this file's business.
 using detail::Options;
 using detail::parse_options;
 // The report lines and the settings join live beside this file: the frame loop prints
@@ -68,8 +65,7 @@ using detail::MenuKnobs;
 using detail::present_mode_name;
 using detail::print_stats;
 
-// The context is the resize callback's own user pointer, so the callback reaches it
-// without a global and the seam carries no window state of its own.
+// The context is the resize callback's user pointer: no global, no window state.
 void on_framebuffer_resized(void* user, uint32_t width, uint32_t height) {
     auto* context = static_cast<Context*>(user);
     if (context != nullptr && width > 0 && height > 0) {
@@ -85,6 +81,10 @@ int run(Window* window, int argc, char** argv) {
     // Before the texture array is built: a pack's faces win over the shipped ones.
     if (!options.texture_pack.empty()) {
         set_texture_pack(options.texture_pack, options.user_dir + "/packs");
+    }
+    // The two biome answers: no window, no world, one generator and two prints.
+    if (options.biome_fields == 2 || !options.nearest_biome.empty()) {
+        return detail::run_biome_probe(options);
     }
     uint32_t width = 0;
     uint32_t height = 0;
@@ -107,9 +107,7 @@ int run(Window* window, int argc, char** argv) {
         return 2;
     }
     window->set_resize_callback(on_framebuffer_resized, &context);
-    // Which mode was actually created, not which one was asked for: a surface that
-    // does not offer mailbox silently stays on fifo, and a frame time reported
-    // without that line would be blamed on the wrong thing.
+    // The mode actually created, not the one asked for: a surface without mailbox stays on fifo.
     std::printf("[v1] present %s, gpu timestamps %s\n", present_mode_name(context.present_mode()),
                 context.has_gpu_timestamps() ? "on" : "off");
     std::fflush(stdout);
@@ -249,9 +247,11 @@ int run(Window* window, int argc, char** argv) {
         player_drive.start_air = options.player_air;
         // Wait for the Respawn button by default; `--respawn-after N` auto-respawns for scripted runs.
         player_drive.respawn_after_ticks = options.respawn_after_ticks;
-        // The selection ray and the two buttons' edges, kept across frames.
         detail::AimResult aim;
         detail::EditInput edit_input;
+        detail::install_chat(passes.hud(), {&camera, body.get(), &mobs, &free_fly});
+        detail::run_chat_script(passes.hud(), inventory, options.chat_lines);
+        passes.hud().set_debug_screen(options.debug_screen);
 
         // A fixed distance per second: 32 blocks/s, the same probes/probe_fly.gd flies at.
         const float flew_start_x = camera.x;
@@ -300,13 +300,11 @@ int run(Window* window, int argc, char** argv) {
         }
         bool pond_done = false;
         int32_t fps_cap = 0;
-        // The title's reveal and its boot line, across frames.
         float cover_fade = 0.0f;
         farlands::ui::BootPhase boot_phase = farlands::ui::BootPhase::kConfig;
         // The mouse's rate, live from V1's own settings row (vk_menu.cpp, vk_menu_apply.cpp).
         float look_sensitivity = run_launcher.settings.look_sensitivity;
-        // Frames the swapchain actually presented. `--shot` reads the image one of them
-        // wrote, so a run that closed before its first frame has nothing to capture.
+        // Frames presented: `--shot` reads one of them, so an early close captures nothing.
         uint32_t presented_frames = 0;
         while (have_world && !window->should_close()) {
             const double frame_start_s = window->now();
@@ -314,6 +312,7 @@ int run(Window* window, int argc, char** argv) {
             passes.hud().input().poll(*window);
             const double now = clock.now(window->now());
             const double dt = clock.dt(window->now());
+            detail::frame_debug(passes.hud(), window, dt);
             if (body != nullptr && passes.hud().take_fly_toggle()) free_fly = !free_fly;
             passes.hud().set_dead(body != nullptr && body->dead());
             passes.hud().handle_keys(window, inventory, held_block);
@@ -447,11 +446,13 @@ int run(Window* window, int argc, char** argv) {
             }
 
             ++presented_frames;
-            // The first frame has no previous frame to measure, and the first few
-            // after it are still paying for pipeline and shader warm-up. A streamed
-            // run waits for the fill as well: those frames are terrain arriving, not
-            // frames a player would call stutters, and counting them would put a
-            // 300 ms boot frame in the flight's worst case.
+            const int32_t drawn = static_cast<int32_t>(device.drawn_surfaces());
+            detail::feed_debug(passes.hud(), camera,
+                               streamed ? streamed->render_distance() * 2 + 1 : 0, drawn, stream_rd,
+                               frame.delta_ms, frame.gpu_ms, drawn);
+            // The first frames pay for pipeline and shader warm-up, and a streamed run
+            // waits for the fill: counting those would put a 300 ms boot frame in the
+            // flight's worst case.
             const bool measuring = streamed ? streamed->totals().settled : warmup_frames <= 0;
             if (!measuring) {
                 if (!streamed && warmup_frames > 0) --warmup_frames;

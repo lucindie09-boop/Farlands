@@ -192,6 +192,13 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
             ui_.add_text(text_x, text_y, name, kNameColour, text_scale);
         }
     }
+
+    // The debug screen replaces the small counter: one readout at a time, like the game's own.
+    if (debug_open_) {
+        draw_debug_panel(extent);
+    } else {
+        draw_fps_counter(extent);
+    }
 }
 
 void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {

@@ -115,6 +115,12 @@ struct Options {
     bool inventory = false;
     // Opens the chat with a few lines in it, for the same reason: no shot can press T.
     bool chat = false;
+    // `--chat-line <text>`, repeatable: a line handed to the chat at the start of the run,
+    // through the same box and hooks a typed line takes, with its answers printed. A run
+    // proves a command without a window to type in.
+    std::vector<std::string> chat_lines;
+    // `--debug-screen`: the F3 panel open from the first frame, which a shot can show.
+    bool debug_screen = false;
     // Opens the pause column (`--pause`) or settings menu (`--menu`) at startup.
     bool menu = false;
     bool pause = false;
@@ -134,6 +140,12 @@ struct Options {
     // `--texturepack <name>`: a pack under `user/packs/<name>/pack.json` whose block faces
     // win over `assets/textures/blocks`. Empty means the shipped textures.
     std::string texture_pack;
+    // `--biome x,z`: print the biome at that column and exit. `--nearest-biome <name>`
+    // adds the nearest column of that biome, from the same point (0,0 when no
+    // `--biome` came first). Both are headless: no window, no world.
+    float biome_at[2] = {0.0f, 0.0f};
+    int32_t biome_fields = 0;
+    std::string nearest_biome;
     // `--settings-demo`: three settings rows set, saved to V1's own file, read back, and each
     // reported as applied or not. Headless, so the file's round trip is checkable.
     bool settings_demo = false;

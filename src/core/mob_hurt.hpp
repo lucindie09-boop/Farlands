@@ -10,10 +10,10 @@
 // clock beside them: a hit opens the window, inside its first half a second hit only lands if it
 // is larger than the one that opened it, and both clocks fall by one a tick.
 //
-// The game keeps that clock in `PlayerSim` (src/engine/player_controller.hpp:259). V1's player body
-// is a `PlayerSim` too, so the window here is the small piece that lets a *non-player* receiver --
-// a goblin V1 hits -- open the same window without a PlayerSim, and lets the mock receiver in
-// `--mob-demo` show the numbers.
+// The game keeps that clock in `PlayerSim` (src/engine/player_controller.hpp:259), and V1's player
+// body ticks its own copy of that clock beside the sim. This header is for the receivers that are
+// not a `PlayerSim`: it is what the mock receiver in `--mob-demo` runs, and what a future mob body
+// would use. `PlayerSim`'s own window is untouched.
 //
 // Engine-free: this file includes `engine/player_damage.hpp` and nothing else that needs Godot.
 // -----------------------------------------------------------------------------

@@ -282,6 +282,8 @@ int run(Window* window, int argc, char** argv) {
         player_drive.demo_yaw = options.demo_yaw * detail::kDegreesToRadians;
         player_drive.start_damage = options.player_hurt;
         player_drive.start_air = options.player_air;
+        // No button in V1's death sheet: a dead body comes back a second and a half later.
+        player_drive.respawn_after_ticks = 90;
         // The selection ray and the two buttons' edges, kept across frames.
         detail::AimResult aim;
         detail::EditInput edit_input;

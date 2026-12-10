@@ -9,6 +9,7 @@
 #include "tools/vk/vk_overlay.hpp"
 
 #include "render/block_outline_mesh.hpp"
+#include "tools/vk/vk_overlay_marks.hpp"
 #include "render/crosshair_shape.hpp"
 #include "tools/vk/vk_overlay_internal.hpp"
 
@@ -16,7 +17,12 @@
 #include <cmath>
 
 namespace vk1 {
+
 namespace {
+
+// The colour the reticle sits on. Mid-grey is the value that reads on both ends, so a run
+// that never sets it gets a white reticle, which is the default everyone already saw.
+farlands::Color g_crosshair_background{0.25f, 0.25f, 0.25f, 1.0f};
 
 // The crack is the same near-black as the outline, one shade lighter so a crack on a
 // black block still reads as a mark rather than as a hole.
@@ -190,6 +196,23 @@ void Overlay::add_triangle(const farlands::Vec3& a, const farlands::Vec3& b,
     indices_.push_back(base + 2);
 }
 
+void set_crosshair_background(float r, float g, float b) {
+    g_crosshair_background = farlands::Color{r, g, b, 1.0f};
+}
+
+float crosshair_background_luminance() {
+    // Rec. 709 weights, the ones a shader's `dot(colour, vec3(...))` would use.
+    return 0.2126f * g_crosshair_background.r + 0.7152f * g_crosshair_background.g +
+           0.0722f * g_crosshair_background.b;
+}
+
+farlands::Color crosshair_contrast_colour() {
+    // A light block takes a dark mark and a dark block a light one; the threshold is the
+    // midpoint the shader compares against.
+    return crosshair_background_luminance() > 0.45f ? farlands::Color{0.05f, 0.05f, 0.05f, 1.0f}
+                                                    : farlands::Color{0.98f, 0.98f, 0.98f, 1.0f};
+}
+
 void Overlay::add_crosshair(VkExtent2D extent) {
     if (extent.width == 0 || extent.height == 0 || !settings_.cross_enabled) {
         return;
@@ -202,9 +225,14 @@ void Overlay::add_crosshair(VkExtent2D extent) {
         settings_.top_line_enabled, settings_.dot_enabled, settings_.dot_size,
         settings_.cross_rotation, settings_.dot_rotation, settings_.cross_dot_collision);
     crosshair_first_ = static_cast<uint32_t>(verts_.size() / kFloatsPerVertex);
-    // Dynamic contrast is a dark surround here: V1's overlay has no back buffer to sample, so
-    // a halo is what keeps the mark readable on both a bright sky and a dark cave.
-    const farlands::Color halo{0.0f, 0.0f, 0.0f, 1.0f};
+    // Dynamic contrast: the mark takes the colour that reads on the block under the aim
+    // (`crosshair_contrast_colour`), and a halo in the other one keeps its edge visible on
+    // the seam between two blocks. The game samples the frame; this samples the aim.
+    const farlands::Color contrast = crosshair_contrast_colour();
+    const farlands::Color mark = settings_.cross_contrast ? contrast : settings_.cross_color;
+    const farlands::Color halo = crosshair_background_luminance() > 0.45f
+                                     ? farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}
+                                     : farlands::Color{0.0f, 0.0f, 0.0f, 1.0f};
     if (shape.has_cross) {
         for (int32_t i = 0; i < shape.span_count; ++i) {
             if (settings_.cross_contrast) {
@@ -213,8 +241,8 @@ void Overlay::add_crosshair(VkExtent2D extent) {
                                     halo, settings_.cross_opacity * 0.7f);
             }
             push_crosshair_quad(verts_, shape.spans[i], settings_.cross_thickness, extent,
-                                shape.cross_turned, shape.cross_degrees, centre_x, centre_y,
-                                settings_.cross_color, settings_.cross_opacity);
+                                shape.cross_turned, shape.cross_degrees, centre_x, centre_y, mark,
+                                settings_.cross_opacity);
         }
     }
     if (shape.has_dot) {
@@ -227,7 +255,8 @@ void Overlay::add_crosshair(VkExtent2D extent) {
         }
         push_dot_quad(verts_, static_cast<float>(shape.dot_x), static_cast<float>(shape.dot_y),
                       size, shape.dot_turned, shape.dot_degrees, centre_x, centre_y, extent,
-                      settings_.dot_color, settings_.dot_opacity);
+                      settings_.cross_contrast ? contrast : settings_.dot_color,
+                      settings_.dot_opacity);
     }
     crosshair_count_ = static_cast<uint32_t>(verts_.size() / kFloatsPerVertex) - crosshair_first_;
 }

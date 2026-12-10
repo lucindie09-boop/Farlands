@@ -121,6 +121,9 @@ struct Options {
     std::vector<std::string> chat_lines;
     // `--debug-screen`: the F3 panel open from the first frame, which a shot can show.
     bool debug_screen = false;
+    // `--mob-spawn`: the timed goblin rule (one every 200 ticks, four at most). Off by
+    // default, because the game does not have it (D3).
+    bool mob_spawn = false;
     // Opens the pause column (`--pause`) or settings menu (`--menu`) at startup.
     bool menu = false;
     bool pause = false;

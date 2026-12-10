@@ -136,6 +136,11 @@ public:
     [[nodiscard]] DropRequest take_drop_request();
     [[nodiscard]] bool take_third_person_toggle();
 
+    // The hurt overlay (`vk_hud_hurt.cpp`): the red edge a hit raises and the low-health
+    // beat. The driver hands in the hurt window's amount, 0..1, once a frame; the health the
+    // beat reads is the last `draw_vitals` call's, so the two never disagree.
+    void set_hurt(float amount);
+
     // The F3 screen's numbers, as the driver reads them. The panel's labels and order are
     // `ui/debug_screen.hpp`'s; this is only what a run has to put in them.
     struct DebugReadings {
@@ -210,6 +215,13 @@ private:
     // The F3 panel and the FPS label: `vk_hud_debug.cpp`.
     void draw_debug_panel(VkExtent2D extent);
     void draw_fps_counter(VkExtent2D extent);
+    // The red edge, from `set_hurt` and the health the bars last showed.
+    void draw_hurt(VkExtent2D extent);
+
+    // The hurt window's amount and the health the beat reads, kept from the calls above.
+    float hurt_amount_ = 0.0f;
+    int32_t health_for_hurt_ = 20;
+    double hurt_seconds_ = 0.0;
 
     float scale_ = 3.0f;
     int32_t gui_scale_choice_ = -1;

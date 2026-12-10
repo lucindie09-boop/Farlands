@@ -25,6 +25,11 @@ namespace {
 
 using farlands::ui::Row;
 
+// The page's art: a band behind the heading, a band above the footer hint, and a thin
+// rule under each. A screen of bare text on one slab reads as a list, not as a page.
+constexpr UiColour kBandColour{36, 36, 42, 235};
+constexpr UiColour kRuleColour{255, 255, 255, 90};
+
 // The row's label on the screen, with the plain statement when V1 cannot honour it. A value a
 // person can move and nothing reads must say so where it is moved, not only in a log line:
 // the game's rows come from the hook table, so a new hook removes the words by itself.
@@ -68,6 +73,13 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     ui.add_rect(panel_x, panel_y, edge, kPanelUnitsH * s, hud_detail::kFrameColour);
     ui.add_rect(panel_x + kPanelUnitsW * s - edge, panel_y, edge, kPanelUnitsH * s,
                 hud_detail::kFrameColour);
+    // The heading band and the footer band, each closed by a rule.
+    const float band = 14.0f * s;
+    ui.add_rect(panel_x, panel_y, kPanelUnitsW * s, band, kBandColour);
+    ui.add_rect(panel_x, panel_y + band, kPanelUnitsW * s, s * 0.25f, kRuleColour);
+    ui.add_rect(panel_x, panel_y + kPanelUnitsH * s - band, kPanelUnitsW * s, band, kBandColour);
+    ui.add_rect(panel_x, panel_y + kPanelUnitsH * s - band - s * 0.25f, kPanelUnitsW * s,
+                s * 0.25f, kRuleColour);
 
     const WidgetColours colours;
     const bool pause = mode_ == ScreenMode::kPause;
@@ -113,6 +125,37 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                 slider.step = row.step;
                 slider.value = value.number;
                 draw_slider_row(ui, rect, s, label.c_str(), slider, selected, hovered, colours);
+                break;
+            }
+            case RowKind::kChoice: {
+                // The game's choice row shows the option between arrows, so the key that moves
+                // it is on the row rather than in the footer's one line.
+                const std::string text = "<  " + display(index) + "  >";
+                draw_value_row(ui, rect, s, label.c_str(), text.c_str(), selected, hovered,
+                               colours);
+                break;
+            }
+            case RowKind::kColour: {
+                // The colour itself as a swatch, then its three numbers: a row of numbers alone
+                // says nothing about what it paints.
+                char text[64] = {};
+                std::snprintf(text, sizeof(text), "%.2f %.2f %.2f",
+                              static_cast<double>(value.colour.r),
+                              static_cast<double>(value.colour.g),
+                              static_cast<double>(value.colour.b));
+                draw_value_row(ui, rect, s, label.c_str(), text, selected, hovered, colours);
+                const float side = 8.0f * s;
+                const float sx = rect.x + rect.w - side - 10.0f * s;
+                const float sy = rect.y + (rect.h - side) * 0.5f;
+                ui.add_rect(sx - s * 0.5f, sy - s * 0.5f, side + s, side + s,
+                            hud_detail::kFrameColour);
+                const auto byte = [](float channel) {
+                    const float clamped = channel < 0.0f ? 0.0f : (channel > 1.0f ? 1.0f : channel);
+                    return static_cast<uint8_t>(clamped * 255.0f + 0.5f);
+                };
+                ui.add_rect(sx, sy, side, side,
+                            UiColour{byte(value.colour.r), byte(value.colour.g),
+                                     byte(value.colour.b), 255});
                 break;
             }
             default:

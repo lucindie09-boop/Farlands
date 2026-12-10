@@ -15,11 +15,11 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 |---|---|---|---|---|
 | [launch](#launch) | 6 | 4 | 0 | 2 |
 | [pick](#pick) | 7 | 5 | 0 | 2 |
-| [play](#play) | 110 | 31 | 16 | 63 |
+| [play](#play) | 110 | 32 | 16 | 62 |
 | [mine](#mine) | 6 | 4 | 0 | 2 |
-| [craft](#craft) | 18 | 11 | 0 | 7 |
-| [fight](#fight) | 41 | 6 | 13 | 22 |
-| [save](#save) | 26 | 12 | 0 | 14 |
+| [craft](#craft) | 18 | 12 | 0 | 6 |
+| [fight](#fight) | 41 | 15 | 6 | 20 |
+| [save](#save) | 26 | 14 | 0 | 12 |
 | [quit](#quit) | 0 | 0 | 0 | 0 |
 
 ## launch
@@ -97,7 +97,7 @@ Walk, look and stand in a world that streams.
 | `anime.gdshader 253`: the world's own picture drawn as an anime frame | not started | last | none | [138](../docs/migration-checklist.md) |
 | `blur.gdshader 68`: the upsample half of the dual-Kawase screen blur | not started | later | none | [139](../docs/migration-checklist.md) |
 | `blur_downsample.gdshader 64`: the 5-tap downsample half of the same chain | not started | later | none | [140](../docs/migration-checklist.md) |
-| `crosshair_contrast.gdshader 34`: the reticle turned to whatever is behind it | not started | next | seen | [141](../docs/migration-checklist.md) |
+| `crosshair_contrast.gdshader 34`: the reticle turned to whatever is behind it | partial | next | none | [141](../docs/migration-checklist.md) |
 | `crt.gdshader 327`: the picture integrated down to a 240-line set, with its mask and its bend | not started | later | none | [142](../docs/migration-checklist.md) |
 | `godrays.gdshader 128`: radial scatter from the sun's screen position, bounded | not started | later | none | [143](../docs/migration-checklist.md) |
 | `grain.gdshader 89`: static over the picture, hashed per screen-pixel cell | not started | later | none | [144](../docs/migration-checklist.md) |
@@ -131,15 +131,15 @@ Walk, look and stand in a world that streams.
 | Skin manager: which skin a body wears, its file, its palette | not started | later | none | [267](../docs/migration-checklist.md) |
 | Skin pixels: the atlas's rectangles and the face layout | not started | later | none | [268](../docs/migration-checklist.md) |
 | Skin preview: the 2D portrait the maker and the menu draw, and its paint pass | not started | later | none | [269](../docs/migration-checklist.md) |
-| UI art: the panel, button and frame atlas and its nine-slice rules | partial | next | seen | [270](../docs/migration-checklist.md) |
-| UI scale: one screen scale for every panel (scene `ui_scale.tscn`) | partial | next | seen | [271](../docs/migration-checklist.md) |
+| UI art: the panel, button and frame atlas and its nine-slice rules | partial | next | none | [270](../docs/migration-checklist.md) |
+| UI scale: one screen scale for every panel (scene `ui_scale.tscn`) | done | next | none | [271](../docs/migration-checklist.md) |
 | Block curtain: the screen wipe that hides a world change | not started | later | none | [272](../docs/migration-checklist.md) |
 | Icon throw: the icon that leaves the hand when an item is used | not started | later | none | [274](../docs/migration-checklist.md) |
 | Chat box: the log, the history, the input line, the four colours, the fade after a line | done | now | run | [275](../docs/migration-checklist.md) |
 | Tab completion and the candidate cycle | done | now | seen | [276](../docs/migration-checklist.md) |
 | Biome names in chat (the word `/locatebiome` answers with) | not started | later | none | [277](../docs/migration-checklist.md) |
 | Pause menu: Resume, Settings, Shaders, Controls, Tools over the dimmed world | done | now | run | [283](../docs/migration-checklist.md) |
-| The settings page itself: the title band, the scrolling body, the footer, the flat page and the card preview | partial | now | run | [284](../docs/migration-checklist.md) |
+| The settings page itself: the title band, the scrolling body, the footer, the flat page and the card preview | partial | now | none | [284](../docs/migration-checklist.md) |
 | General page (render distance, the game's general rows) | done | now | run | [285](../docs/migration-checklist.md) |
 | Sky page | partial | next | run | [286](../docs/migration-checklist.md) |
 | Lighting page | done | next | run | [287](../docs/migration-checklist.md) |
@@ -150,7 +150,7 @@ Walk, look and stand in a world that streams.
 | Block maker page: the block gallery, the block's rows, its callbacks | not started | last | none | [294](../docs/migration-checklist.md) |
 | Every row of the table kept between runs, and the apply-hook table that says which rows a run honours | done | now | run | [295](../docs/migration-checklist.md) |
 | The row table: one row's kind, label, range, default, value | partial | now | seen | [296](../docs/migration-checklist.md) |
-| The widgets behind a row: toggle, slider, choice, colour, spin box, button | partial | next | run | [297](../docs/migration-checklist.md) |
+| The widgets behind a row: toggle, slider, choice, colour, spin box, button | partial | next | none | [297](../docs/migration-checklist.md) |
 | Section jumps: the side rail that scrolls to a section | not started | later | none | [298](../docs/migration-checklist.md) |
 | Search over the rows | not started | later | none | [299](../docs/migration-checklist.md) |
 | Settings state: the live values, `build_page`'s cache, the helpers | partial | now | seen | [302](../docs/migration-checklist.md) |
@@ -191,7 +191,7 @@ Open the pack, make something.
 | Block registry: `data/block_definitions.json`, `data/block_shapes.json`, `data/minecraft_blocks.json` and its lookup | done | now | run | [91](../docs/migration-checklist.md) |
 | Inventory block icons: 16x16 art sampled from the array | done | now | run | [108](../docs/migration-checklist.md) |
 | (shader) `viewmodel_shader.gdshader` -- the first-person hand and the held item | not started | later | seen | [122](../docs/migration-checklist.md) |
-| The screen-effect stack: the registry of `data/shaders.json`, its public API and one node per effect | not started | next | none | [133](../docs/migration-checklist.md) |
+| The screen-effect stack: the registry of `data/shaders.json`, its public API and one node per effect | done | next | none | [133](../docs/migration-checklist.md) |
 | `inventory_shadow.gdshader 35`: the soft halo behind the inventory panel | not started | later | seen | [146](../docs/migration-checklist.md) |
 | `inventory_vignette.gdshader 34`: the darkening behind the open inventory | not started | later | seen | [147](../docs/migration-checklist.md) |
 | Item use: a held item's `use` action from `data/items.json` on right click | not started | later | none | [179](../docs/migration-checklist.md) |
@@ -211,24 +211,24 @@ Meet a mob, hit it, take a hit.
 | feature | state | when | evidence | checklist line |
 |---|---|---|---|---|
 | (shader) `body_shader.gdshader` -- a mob's skinned body | partial | later | run | [118](../docs/migration-checklist.md) |
-| `hurt_vignette.gdshader 32`: the red edge on a hit and the low-health beat | not started | next | seen | [145](../docs/migration-checklist.md) |
+| `hurt_vignette.gdshader 32`: the red edge on a hit and the low-health beat | partial | next | none | [145](../docs/migration-checklist.md) |
 | Hold-to-break: the break curve, its progress, the crack stage, the punch cooldown's mining half | done | now | run | [161](../docs/migration-checklist.md) |
 | Player body: gravity, walk, sprint, sneak, jump, step-up, swim and sink, fall damage, 20 Hz tick with an interpolated eye | done | now | run | [177](../docs/migration-checklist.md) |
 | Player signals: place/punch strikes, hand swap, break, damaged, died, respawned, wand clicks, spawn egg | not started | later | none | [182](../docs/migration-checklist.md) |
 | Health bar: 20 half-hearts from the game's 9x9 art, laid out by the shared rule | done | now | seen | [192](../docs/migration-checklist.md) |
 | Hurt overlay: the red edge that flashes on a hit, the heartbeat under low health | not started | next | none | [194](../docs/migration-checklist.md) |
 | Death screen: a dim red sheet, `You died!`, a Respawn button | done | now | run | [195](../docs/migration-checklist.md) |
-| Mob stats from `data/mobs.json` | partial | now | run | [203](../docs/migration-checklist.md) |
-| Behaviour profiles from `data/behaviors.json` | partial | now | run | [204](../docs/migration-checklist.md) |
+| Mob stats from `data/mobs.json` | done | now | run | [203](../docs/migration-checklist.md) |
+| Behaviour profiles from `data/behaviors.json` | done | now | run | [204](../docs/migration-checklist.md) |
 | The pace rule: blocks a second from `speed` | done | now | run | [205](../docs/migration-checklist.md) |
-| A mob body on the 20 Hz sim | partial | now | run | [206](../docs/migration-checklist.md) |
-| Placing a body on the ground, and a goblin turning up on its own | partial | now | run | [207](../docs/migration-checklist.md) |
-| Idle: a stroll along a planned route | not started | now | none | [208](../docs/migration-checklist.md) |
-| Anger, chase and flee, and a blow that has a consequence | partial | now | run | [209](../docs/migration-checklist.md) |
-| Route planning: A*, replan, give up after three seconds | partial | now | run | [210](../docs/migration-checklist.md) |
+| A mob body on the 20 Hz sim | done | now | run | [206](../docs/migration-checklist.md) |
+| Placing a body on the ground, and a goblin turning up on its own | done | now | run | [207](../docs/migration-checklist.md) |
+| Idle: a stroll along a planned route | done | now | none | [208](../docs/migration-checklist.md) |
+| Anger, chase and flee, and a blow that has a consequence | done | now | run | [209](../docs/migration-checklist.md) |
+| Route planning: A*, replan, give up after three seconds | done | now | run | [210](../docs/migration-checklist.md) |
 | One route drain shared by every poller | not started | last | none | [211](../docs/migration-checklist.md) |
-| Movement: steering, step-up, jumps, swimming | partial | now | run | [212](../docs/migration-checklist.md) |
-| The per-frame order of a live mob | partial | now | run | [213](../docs/migration-checklist.md) |
+| Movement: steering, step-up, jumps, swimming | done | now | none | [212](../docs/migration-checklist.md) |
+| The per-frame order of a live mob | done | now | run | [213](../docs/migration-checklist.md) |
 | Sleep tiers: a parked body wakes when the player arrives | not started | later | none | [214](../docs/migration-checklist.md) |
 | The crowd node: one poll, the asleep budget, separation dispatch | not started | later | none | [215](../docs/migration-checklist.md) |
 | Body against body: the push solve | not started | later | none | [216](../docs/migration-checklist.md) |
@@ -261,8 +261,8 @@ Keep the world and the settings.
 | World list page: SINGLEPLAYER opens the saves this install has, with age and seed | done | now | run | [74](../docs/migration-checklist.md) |
 | Liquid texture animation: a per-liquid strip, frame hold in game ticks, the loop rule, the saved strip in `user://liquids` (scene `liquid_animator.tscn`) | not started | later | none | [168](../docs/migration-checklist.md) |
 | Inventory glue on the node: hotbar accessors, craft from the 2x2 grid, texture pack switching, the menu-open flags, inventory save/load | done | now | run | [183](../docs/migration-checklist.md) |
-| The codec: a row's value as the string `settings.cfg` stores (bits, shaders, world) | not started | next | none | [300](../docs/migration-checklist.md) |
-| `settings.cfg` itself: the one writer, the loader, the defaults it falls back to | not started | next | none | [301](../docs/migration-checklist.md) |
+| The codec: a row's value as the string `settings.cfg` stores (bits, shaders, world) | done | next | none | [300](../docs/migration-checklist.md) |
+| `settings.cfg` itself: the one writer, the loader, the defaults it falls back to | done | next | run | [301](../docs/migration-checklist.md) |
 | Command dispatch and the `/help` list | done | next | run | [309](../docs/migration-checklist.md) |
 | `/help` -- list the commands | done | now | run | [310](../docs/migration-checklist.md) |
 | `/give <block> [count]` | done | now | run | [311](../docs/migration-checklist.md) |

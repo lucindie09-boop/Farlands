@@ -17,7 +17,7 @@ its command appears here.
 | # | run | needs | exit | log lines |
 |---|-----|-------|------|-----------|
 | 1 | `scons test` | build only | 0 | -- |
-| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 423,262 assertions |
+| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 423,405 assertions |
 | 3 | `scons v1release` | build only | 0 | -- |
 | 4 | `bin/vulkan_v1.exe --ui-demo` | no window | 0 | 16 |
 | 5 | `bin/vulkan_v1.exe --launcher-demo` | no window | 0 | 17 |
@@ -161,7 +161,7 @@ but print no line about the screen they open, so a row backed by them is backed 
 | 33 | `bin/vulkan_v1_release.exe --biome 100,200` | 0 | `[v1] biome: plains at 100,200` |
 | 34 | `bin/vulkan_v1_release.exe --biome 0,0 --nearest-biome desert` and `--nearest-biome plains` | 0 | `no desert within 864 blocks of 0,0 (0 probes)`; `nearest plains at -164,-160, 164 blocks (1035 probes)` |
 | 35 | `bin/vulkan_v1_release.exe --stream --frames 60 --debug-screen --shot debug-screen.bmp` | 0 | `Chunks: 9 chunks, 35 surfaces`, `Frame: 33.33 ms`, `Draws: 35`; shot in `docs/v1-shots/debug-screen.png` |
-| 36 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1133 cases, 423,262 assertions, all pass |
+| 36 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1133 cases, 423,405 assertions, all pass |
 
 Run 32 is the chat acceptance: each line goes through the box's own input and submit, and
 the four hooks the driver fills answer it. The window still opens, so the lines arrive before
@@ -170,3 +170,21 @@ the world settles -- `/summon` puts both goblins at the camera's feet, which is 
 screen reads, so run 35 opens it with `--debug-screen` and the F3 path itself is not proved by
 a run. The panel's top-right SPECS heading and the FPS counter draw at the same corner; the
 counter is meant to be hidden while the panel is open, and in run 35's shot the two overlap.
+
+## Briefs 17, 23 and 26: the mobs, the settings file and the hurt edge
+
+| # | Command | Exit | Proves |
+|---|---------|------|--------|
+| 37 | `bin/vulkan_v1_release.exe --settings-demo --user <fresh dir>` | 0 | `wrote user_settings_demo/settings.cfg, ok`; `settings.cfg read back 3 rows, 0 message(s), not imported`; `v1_settings.cfg written ok, imported 3 rows`; `second open read settings.cfg (the import happens once)` |
+| 38 | `bin/vulkan_v1_release.exe --stream --mob goblin --frames 25` and the same with `--mob-spawn` | 0 | `timed spawn off -- one body from --mob, none arrives by itself`; `on -- one every 200 ticks, 4 at most` |
+| 39 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1158 cases, 423,405 assertions, all pass |
+
+Run 38 is D3's settlement: the timed spawn is off unless a run asks for it, so the game's own
+world is what V1 draws by default. The idle stroll and the swim stroke are code plus their two
+tests; no run has raised a stroll (one roll in 120 ticks) or put a body in water, so their rows
+are marked done on the tests and say so.
+
+Brief 26's hurt edge is drawn as flat bands and its crosshair colour is picked but never fed:
+the shot from `--stream --player --hurt 6` has no red edge, because the hurt window closed before
+the frame the shot reads. The registry and its API are covered by test_screen_effects; no Vulkan
+pass walks the stack.

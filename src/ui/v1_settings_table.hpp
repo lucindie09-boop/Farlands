@@ -292,10 +292,11 @@ struct Load {
 
 // The file's text for a store: one row a line, in table order, with a header that says what
 // the file is. The order is the table's own, so two writes of one store are one text.
-[[nodiscard]] inline std::string format_file(const Store& store) {
+// The rows and nothing else, in table order, each one written with its default when the
+// store has no entry for it. This is what a live run appends under V1's own four keys, so the
+// file has one comment block and one writer's order, not two files glued together.
+[[nodiscard]] inline std::string format_body(const Store& store) {
     std::string text;
-    text += "# Farlands V1 settings, game rows. One section/key=value a line.\n";
-    text += "# This is not the game's settings.cfg -- V1 never writes that file.\n";
     for_each_row([&store, &text](const Row& row, const std::string& path) {
         const Entry* entry = store.find(path);
         text += path;
@@ -303,6 +304,14 @@ struct Load {
         text += entry != nullptr ? entry->text : format_value(row, default_value(row));
         text += '\n';
     });
+    return text;
+}
+
+[[nodiscard]] inline std::string format_file(const Store& store) {
+    std::string text;
+    text += "# Farlands V1 settings, game rows. One section/key=value a line.\n";
+    text += "# This is not the game's settings.cfg -- V1 never writes that file.\n";
+    text += format_body(store);
     return text;
 }
 

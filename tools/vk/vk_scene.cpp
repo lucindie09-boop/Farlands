@@ -350,7 +350,8 @@ int run(Window* window, int argc, char** argv) {
                 // Whatever the menu changed this frame, applied to the knobs that own it.
                 const MenuKnobs knobs{&device, &env, streamed.get(), &look_sensitivity, window,
                                       &passes.hud().input(), &run_launcher.settings,
-                                      &run_launcher.settings_dirty};
+                                      &run_launcher.settings_dirty, &run_launcher.table,
+                                      &run_launcher.table_applied};
                 apply_menu_changes(passes.hud().menu(), knobs);
                 run_launcher.save_if_dirty();
             }

@@ -22,6 +22,7 @@
 
 #include "ui/launcher_state.hpp"
 #include "ui/v1_settings_file.hpp"
+#include "ui/v1_settings_table.hpp"
 #include "ui/widgets.hpp"
 
 #include <cstdint>
@@ -104,13 +105,16 @@ void launcher_orbit(Camera& camera, double dt);
 // not use is printed once, and the value it stood for keeps its default.
 void load_settings_for_run(farlands::ui::launcher::V1Settings& values);
 
-// Writes them back to `user://v1_settings.cfg`, atomically. False with a reason on a
-// platform that could not write; a settings file is not worth failing a launch over.
-[[nodiscard]] bool save_settings_for_run(const farlands::ui::launcher::V1Settings& values);
+// Writes V1's own four keys and every row of the game's table to `user://v1_settings.cfg`, in
+// one atomic write. False with a reason on a platform that could not write; a settings file
+// is not worth failing a launch over.
+[[nodiscard]] bool save_settings_for_run(const farlands::ui::launcher::V1Settings& values,
+                                         const farlands::ui::table_file::Store& table);
 
 // Saves only when the menu marked one of V1's own rows changed, and clears the mark.
 // Called once a frame after the menu's changes have been applied.
-void save_settings_if_changed(const farlands::ui::launcher::V1Settings& values, bool& dirty);
+void save_settings_if_changed(const farlands::ui::launcher::V1Settings& values,
+                              const farlands::ui::table_file::Store& table, bool& dirty);
 
 // The title and V1's own settings as the frame loop sees them: the values the run
 // started with (overridden by the file), whether the title is up, and the two calls a
@@ -118,8 +122,13 @@ void save_settings_if_changed(const farlands::ui::launcher::V1Settings& values, 
 // "begin", "frame" and "save" instead of carrying the wiring itself.
 struct RunLauncher {
     farlands::ui::launcher::V1Settings settings{};
+    // The game's own settings table as the same file holds it (`section/key`, one a line).
+    // Loaded with V1's four keys and written back with them, so one file carries the run.
+    farlands::ui::table_file::Store table{};
     bool title_up = false;
     bool settings_dirty = false;
+    // Set on the first frame the knobs exist: the saved rows V1 can honour are applied then.
+    bool table_applied = false;
 
     // Once, after the platform is installed: this run's flags are the defaults, the file
     // overrides them, and the title opens over the world when the run asked for it.

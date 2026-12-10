@@ -274,26 +274,31 @@ void load_settings_for_run(farlands::ui::launcher::V1Settings& values) {
     std::fflush(stdout);
 }
 
-bool save_settings_for_run(const farlands::ui::launcher::V1Settings& values) {
-    std::string error;
-    if (!farlands::ui::launcher::save_v1_settings(farlands::active_platform(),
-                                                  farlands::ui::launcher::kV1SettingsPath, values,
-                                                  &error)) {
-        std::printf("[v1] settings: %s\n", error.c_str());
+bool save_settings_for_run(const farlands::ui::launcher::V1Settings& values,
+                           const farlands::ui::table_file::Store& table) {
+    // One file, one write: V1's four keys first, then one line per row of the game's table.
+    std::string text = farlands::ui::launcher::format_v1_settings(values);
+    text += farlands::ui::table_file::format_body(table);
+    if (!farlands::active_platform().atomic_write_text(
+            farlands::ui::launcher::kV1SettingsPath, text)) {
+        std::printf("[v1] settings: could not write %s\n",
+                    farlands::ui::launcher::kV1SettingsPath);
         std::fflush(stdout);
         return false;
     }
-    std::printf("[v1] settings: saved look %.4f, culling %d, noise %.0f, far field %d\n",
+    std::printf("[v1] settings: saved look %.4f, culling %d, noise %.0f, far field %d, %d rows\n",
                 static_cast<double>(values.look_sensitivity), values.frustum_culling ? 1 : 0,
-                static_cast<double>(values.noisy_blocks), values.far_field ? 1 : 0);
+                static_cast<double>(values.noisy_blocks), values.far_field ? 1 : 0,
+                static_cast<int>(table.entries.size()));
     std::fflush(stdout);
     return true;
 }
 
-void save_settings_if_changed(const farlands::ui::launcher::V1Settings& values, bool& dirty) {
+void save_settings_if_changed(const farlands::ui::launcher::V1Settings& values,
+                              const farlands::ui::table_file::Store& table, bool& dirty) {
     if (!dirty) return;
     dirty = false;
-    (void)save_settings_for_run(values);
+    (void)save_settings_for_run(values, table);
 }
 
 void RunLauncher::begin(const Options& options, Launcher& launcher) {
@@ -304,6 +309,10 @@ void RunLauncher::begin(const Options& options, Launcher& launcher) {
     settings.noisy_blocks = options.noise;
     settings.far_field = options.far;
     load_settings_for_run(settings);
+    table = farlands::ui::table_file::load_file(
+                farlands::active_platform(), farlands::ui::launcher::kV1SettingsPath,
+                farlands::ui::table_file::default_store())
+                .store;
     title_up = options.launcher;
     if (title_up) launcher.open(read_world());
 }
@@ -314,7 +323,9 @@ bool RunLauncher::frame(Launcher& launcher, Window& window, Menu& menu) {
     return title_up;
 }
 
-void RunLauncher::save_if_dirty() { save_settings_if_changed(settings, settings_dirty); }
+void RunLauncher::save_if_dirty() {
+    save_settings_if_changed(settings, table, settings_dirty);
+}
 
 void run_launcher_demo() {
     // The same path the frame loop takes, one scripted step at a time. The world is a

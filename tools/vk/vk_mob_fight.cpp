@@ -9,6 +9,8 @@
 
 #include "tools/vk/vk_items.hpp"
 
+#include <cstring>
+
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
 #include "core/loot_table.hpp"
@@ -207,6 +209,13 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
             const float length = std::hypot(dx, dz);
             if (length > 1e-4f) {
                 body.wish = farlands::Vec3{dx / length, 0.0f, dz / length};
+            }
+            if (std::strcmp(body.state, "looting") != 0) {
+                // Once a pile, not once a tick: a body at its loot says so and then walks.
+                std::printf("[v1] mob: %s walks to loot at %.2f,%.2f,%.2f\n",
+                            body.name.c_str(), static_cast<double>(pile.x),
+                            static_cast<double>(pile.y), static_cast<double>(pile.z));
+                std::fflush(stdout);
             }
             body.state = "looting";
         }

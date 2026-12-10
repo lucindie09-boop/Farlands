@@ -15,6 +15,8 @@
 #include "core/item_registry.hpp"
 #include "core/loot_table.hpp"
 #include "core/mob_behavior.hpp"
+#include "core/mob_stroll.hpp"
+#include "core/mob_swim.hpp"
 #include "engine/player_damage.hpp"
 #include "tools/vk/vk_mob_route.hpp"
 #include "tools/vk/vk_items.hpp"
@@ -106,6 +108,25 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     if (profile == nullptr) return;
 
     const farlands::Vec3 feet = body.sim.get_position();
+    // Water first: the stroke is the jump control (`goblin_move.cpp:76-79`), and every walking
+    // clock is reset there because a swimmer is never on the ground. The heading is left to the
+    // route below.
+    VoxelEngine::mob_swim::Query wet;
+    wet.in_liquid = body.sim.is_in_water();
+    wet.on_ground = body.sim.is_on_floor();
+    const VoxelEngine::mob_swim::Action swim = VoxelEngine::mob_swim::decide(wet);
+    if (swim.stroke) {
+        body.sim.queue_jump();
+        if (!body.swim_reported) {
+            body.swim_reported = true;
+            std::printf("[v1] mob: %s swimming at %.2f,%.2f,%.2f\n", body.name.c_str(),
+                        static_cast<double>(feet.x), static_cast<double>(feet.y),
+                        static_cast<double>(feet.z));
+            std::fflush(stdout);
+        }
+    } else {
+        body.swim_reported = false;
+    }
     const farlands::Vec3 head = body_eye(feet, attributes.height);
     const bool sees = clear_line(map, head, eye);
     const farlands::Vec3 span = sub(eye, head);
@@ -147,7 +168,7 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     state.dy = std::fabs(eye.y - feet.y);
     state.anger_ticks = body.anger_ticks;
     state.was_in_reach = body.fight.was_in_reach;
-    state.wet = false;
+    state.wet = swim.stroke;
     state.has_route = body.route_at < body.route.size();
 
     // Notice: the player it can see inside its own aggro range, with the anger window its
@@ -155,6 +176,8 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     if (!body.has_target && sees && gap <= profile->aggro_range) {
         body.has_target = true;
         state.has_target = true;
+        // A stroll is not a fight: the route it planned is dropped for the chase.
+        body.strolling = false;
         std::uniform_int_distribution<int32_t> anger(attributes.anger_min_ticks,
                                                      attributes.anger_max_ticks);
         body.anger_ticks = anger(rng_);
@@ -175,12 +198,50 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     if (step.give_up || body.fight.dead) body.has_target = false;
     if (body.anger_ticks > 0) --body.anger_ticks;
 
+    // The idle stroll (`goblin_think.cpp:101-107`): a grounded body with no target, no route and
+    // nothing to loot rolls 1 in 120 a tick for a walk 4 blocks off, and plans it with the same
+    // field the chase uses. Off the fight only; the game's own policy says which bodies wander.
+    if (!step.chase && !step.flee && !step.press && !swim.stroke) {
+        if (body.idle_ticks > 0) --body.idle_ticks;
+        farlands::Vec3 loot{};
+        if (!loot_wish(body, drops, loot)) {
+            VoxelEngine::mob_stroll::Query idle;
+            idle.wander = VoxelEngine::BehaviorPolicy::idle(*profile).wander;
+            idle.has_target = body.has_target;
+            idle.has_route = body.route_at < body.route.size();
+            idle.on_ground = body.sim.is_on_floor();
+            idle.idle_ticks = body.idle_ticks;
+            idle.ticks = 1;
+            idle.roll = std::uniform_real_distribution<double>(0.0, 1.0)(rng_);
+            if (VoxelEngine::mob_stroll::due(idle)) {
+                const double angle =
+                    std::uniform_real_distribution<double>(-3.14159265, 3.14159265)(rng_);
+                const VoxelEngine::mob_stroll::Goal goal =
+                    VoxelEngine::mob_stroll::pick(feet.x, feet.z, angle, 4.0);
+                const farlands::Vec3 stand{static_cast<float>(goal.x), feet.y,
+                                           static_cast<float>(goal.z)};
+                body.route.clear();
+                body.route_at = 0;
+                body.strolling = false;
+                if (plan_route(sampler_for(map), feet, stand, attributes.height, body.route)) {
+                    body.strolling = true;
+                    body.idle_ticks = VoxelEngine::mob_stroll::kRestTicks;
+                    std::printf("[v1] mob: %s strolls %d waypoints toward %.2f,%.2f\n",
+                                body.name.c_str(), static_cast<int>(body.route.size()),
+                                static_cast<double>(stand.x), static_cast<double>(stand.z));
+                    std::fflush(stdout);
+                }
+            }
+        }
+    }
+    if (body.strolling && body.route_at >= body.route.size()) body.strolling = false;
+
     // The wish its decision asks for: along the route, at the player, away from it, or the idle
     // stroll V1 has always walked. Flat, because the sim owns falling and climbing.
     body.wish = wish;
     body.state = "wandering";
     const float flat = std::hypot(eye.x - feet.x, eye.z - feet.z);
-    const bool routed = step.chase && body.route_at < body.route.size();
+    const bool routed = (step.chase || body.strolling) && body.route_at < body.route.size();
     if (routed) {
         // The planner's own waypoint, which is the one cell it says leads to the player.
         const farlands::Vec3& next = body.route[body.route_at];
@@ -196,6 +257,8 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     }
     if (step.flee) body.state = "fleeing";
     if (step.chase) body.state = routed ? "routed" : "chasing";
+    if (body.strolling && !step.chase) body.state = "strolling";
+    if (swim.stroke) body.state = "swimming";
     if (step.press) body.state = "pressing";
 
     // Something on the ground near an idle body: it goes to it (`goblin_config.hpp`'s two reach

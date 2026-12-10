@@ -111,6 +111,8 @@ shared_sources = [
     "src/ui/chat_command.cpp",
     # The cloud mask's geometry, the game's greedy cover and walls, for V1's one draw.
     "src/render/cloud_mesh.cpp",
+    # The screen-effect stack's registry, which the test binary pins (test_screen_effects).
+    "src/render/screen_effects.cpp",
     # And how fast a body walks, which a mob needs in either renderer.
     "src/core/mob_pace.cpp",
     # And the OBJ reader: a mob's parts, for the renderer that has no importer.

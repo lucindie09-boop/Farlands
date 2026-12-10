@@ -215,6 +215,7 @@ int run(Window* window, int argc, char** argv) {
         // A pile dropped in front of the eye (`--drop id[,count]`), moved by the game's solver.
         detail::ItemDrops drops;
         detail::Mobs mobs;
+        mobs.set_timed_spawn(options.mob_spawn);
         if (streamed && options.drop_block > 0) {
             drops.spawn(options.drop_block, options.drop_count,
                         farlands::Vec3{camera.x, camera.y + 1.0f, camera.z},
@@ -230,8 +231,7 @@ int run(Window* window, int argc, char** argv) {
                 drops.set_age(options.drop_age);
             }
         }
-        // The player body, when asked for. `--fly`'s scripted flight owns the camera
-        // outright, so the two cannot both drive it; the fly run wins and says so.
+        // `--fly`'s scripted flight owns the camera, so the two cannot both drive it.
         std::unique_ptr<detail::PlayerBody> body;
         if (options.player && streamed && !options.fly) {
             body = std::make_unique<detail::PlayerBody>();
@@ -247,8 +247,9 @@ int run(Window* window, int argc, char** argv) {
         player_drive.start_air = options.player_air;
         // Wait for the Respawn button by default; `--respawn-after N` auto-respawns for scripted runs.
         player_drive.respawn_after_ticks = options.respawn_after_ticks;
-        detail::AimResult aim;
+                detail::AimResult aim;
         detail::EditInput edit_input;
+
         detail::install_chat(passes.hud(), {&camera, body.get(), &mobs, &free_fly});
         detail::run_chat_script(passes.hud(), inventory, options.chat_lines);
         passes.hud().set_debug_screen(options.debug_screen);
@@ -302,9 +303,7 @@ int run(Window* window, int argc, char** argv) {
         int32_t fps_cap = 0;
         float cover_fade = 0.0f;
         farlands::ui::BootPhase boot_phase = farlands::ui::BootPhase::kConfig;
-        // The mouse's rate, live from V1's own settings row (vk_menu.cpp, vk_menu_apply.cpp).
         float look_sensitivity = run_launcher.settings.look_sensitivity;
-        // Frames presented: `--shot` reads one of them, so an early close captures nothing.
         uint32_t presented_frames = 0;
         while (have_world && !window->should_close()) {
             const double frame_start_s = window->now();
@@ -315,6 +314,8 @@ int run(Window* window, int argc, char** argv) {
             detail::frame_debug(passes.hud(), window, dt);
             if (body != nullptr && passes.hud().take_fly_toggle()) free_fly = !free_fly;
             passes.hud().set_dead(body != nullptr && body->dead());
+            const float hurt = body ? std::min(1.0f, body->hurt_anim_ticks() / 10.0f) : 0.0f;
+            passes.hud().set_hurt(hurt);
             passes.hud().handle_keys(window, inventory, held_block);
             if (body != nullptr && body->dead() && passes.hud().take_respawn_requested()) {
                 body->respawn();

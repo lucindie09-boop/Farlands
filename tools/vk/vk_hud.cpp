@@ -14,6 +14,7 @@
 #include "core/block_types.hpp"
 #include "ui/inventory_layout.hpp"
 #include "ui/item_names.hpp"
+#include "ui/ui_scale.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -101,17 +102,16 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // first frame is laid out for the window that is actually open.
     launcher_.set_extent(extent);
     ui_.begin(extent);
-
-    // Bigger windows get a bigger bar: the strip is 3x on a 648-pixel-tall window and
-    // grows with the screen, which is what a player expects of a HUD. The screens are
-    // drawn before the bar, so the scale is worked out first.
-    scale_ = static_cast<float>(extent.height) / 216.0f;
-    if (scale_ < 2.0f) scale_ = 2.0f;
-    // General > GUI Scale is 1x..4x (choice 0..3) on top of the game's 2x default, so a
-    // choice of 1 is V1's own automatic size and 0 is half of it.
-    if (gui_scale_choice_ >= 0) {
-        scale_ *= static_cast<float>(gui_scale_choice_ + 1) * 0.5f;
+    // The hurt edge sits under everything the HUD says: a hit tints the frame, it does not
+    // hide the bar.
+    if (!screen_open()) {
+        draw_hurt(extent);
     }
+
+    // One rule for every panel (`ui/ui_scale.hpp`): the window's height against the
+    // design height, the floor, and the General page's choice on top.
+    scale_ = farlands::ui::ui_scale::screen_scale(static_cast<float>(extent.height),
+                                                  gui_scale_choice_);
 
     if (open_) {
         draw_inventory(extent, inventory);
@@ -149,7 +149,6 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
 
     // The bar itself: the game's own atlas, one quad.
     ui_.add_hotbar(strip_x, strip_y, strip_width, strip_height);
-
     for (int32_t slot = 0; slot < kSlots; ++slot) {
         const float cell_x = strip_x + (kBorder + kCell * static_cast<float>(slot)) * scale_;
         const float cell_y = strip_y + kBorder * scale_;
@@ -202,6 +201,8 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
 }
 
 void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {
+    // The beat's own health: the last bars drawn are what the edge reads.
+    health_for_hurt_ = half_hearts;
     // The death screen replaces the bars rather than sitting over them: a body at zero
     // health has no hearts to show, and the sheet, the line and the button are the screen.
     if (half_hearts <= 0) {

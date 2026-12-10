@@ -9,6 +9,8 @@
 #include "core/mob_behavior.hpp"
 #include "core/mob_jump.hpp"
 #include "core/mob_pace.hpp"
+#include "core/mob_stroll.hpp"
+#include "core/mob_swim.hpp"
 #include "engine/collision_resolver.hpp"
 #include "engine/player_damage.hpp"
 #include "tools/vk/vk_scene.hpp"
@@ -197,8 +199,17 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
         }
     }
 
-    // Goblins turn up on their own: the run's rule, once per 20 Hz tick, to its cap.
-    spawn_if_due(map, eye, delta, world_settled, player);
+    // D3: the timed spawn is V1's own rule, not the game's, so it runs only when a run asks.
+    if (!timed_spawn_reported_) {
+        timed_spawn_reported_ = true;
+        std::printf("[v1] mob: timed spawn %s -- %s\n", timed_spawn_ ? "on" : "off",
+                    timed_spawn_ ? "one every 200 ticks, 4 at most"
+                                : "one body from --mob, none arrives by itself");
+        std::fflush(stdout);
+    }
+    if (timed_spawn_) {
+        spawn_if_due(map, eye, delta, world_settled, player);
+    }
 
     VoxelEngine::PlayerInput input;
     for (const std::unique_ptr<Body>& body : bodies_) {

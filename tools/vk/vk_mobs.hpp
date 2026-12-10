@@ -84,6 +84,10 @@ public:
     // Bodies this run still has: a dead one is not counted, and the frame loop has removed it.
     [[nodiscard]] int32_t alive_count() const;
 
+    // D3: the timed spawn is a rule the game does not have, so it is off unless a run asks for
+    // it. Off, `--mob <name>` still places one body; on, the every-200-ticks rule runs to four.
+    void set_timed_spawn(bool on) { timed_spawn_ = on; }
+
     [[nodiscard]] bool empty() const { return bodies_.empty(); }
     void print_summary() const;
 
@@ -124,6 +128,12 @@ private:
         // is trying to climb. Both are the rule's own state, not the sim's.
         int32_t jumps = 0;
         int32_t runup_ticks = 0;
+        // The idle stroll (core/mob_stroll): the wait before the next roll, and whether the route
+        // it is walking was picked by that roll rather than by a chase.
+        int32_t idle_ticks = 0;
+        bool strolling = false;
+        // One line per spell in water, not one per tick.
+        bool swim_reported = false;
     };
 
     // One 20 Hz decision for one body: what `drive` runs per tick, named so the loop reads
@@ -153,6 +163,9 @@ private:
     VoxelEngine::obj::Model model_;
     bool loaded_ = false;
     bool model_loaded_ = false;
+    // D3: off unless `set_timed_spawn(true)`; the first frame says which it is.
+    bool timed_spawn_ = false;
+    bool timed_spawn_reported_ = false;
     // A name the file does not hold is said once: the frame loop would otherwise repeat it.
     bool missing_reported_ = false;
 };

@@ -7,6 +7,8 @@
 
 #include "tools/vk/vk_mobs.hpp"
 
+#include "tools/vk/vk_items.hpp"
+
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
 #include "core/loot_table.hpp"
@@ -122,7 +124,11 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     }
     while (body.route_at < body.route.size()) {
         const farlands::Vec3& next = body.route[body.route_at];
-        if (std::hypot(next.x - feet.x, next.z - feet.z) < kWaypointReach) {
+        // A waypoint is eaten only when the body is at it in height too: one it never climbed to
+        // is a step it still has to take, and eating it on the flat distance alone would drop the
+        // climb from the route.
+        if (std::hypot(next.x - feet.x, next.z - feet.z) < kWaypointReach &&
+            feet.y + 0.6f >= next.y) {
             ++body.route_at;
             continue;
         }
@@ -189,6 +195,22 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     if (step.flee) body.state = "fleeing";
     if (step.chase) body.state = routed ? "routed" : "chasing";
     if (step.press) body.state = "pressing";
+
+    // Something on the ground near an idle body: it goes to it (`goblin_config.hpp`'s two reach
+    // numbers, 2.0 to notice and 0.5 to be at). The player's own pickup is the one that takes
+    // what it reaches; the body only walks, which is what the game's goblin does.
+    if (!step.chase && !step.flee && !step.press) {
+        farlands::Vec3 pile{};
+        if (loot_wish(body, drops, pile)) {
+            const float dx = pile.x - feet.x;
+            const float dz = pile.z - feet.z;
+            const float length = std::hypot(dx, dz);
+            if (length > 1e-4f) {
+                body.wish = farlands::Vec3{dx / length, 0.0f, dz / length};
+            }
+            body.state = "looting";
+        }
+    }
 
     if (!body.fight.dead) return;
 

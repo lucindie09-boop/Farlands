@@ -1,0 +1,75 @@
+// The spawn rule's wiring and the loot walk. See vk_mobs.hpp.
+//
+// Two small things the frame loop asks of `Mobs` rather than owning itself: a goblin that turns up
+// on its own (the rule is `core/mob_spawn_rule.hpp`, the ground search is `vk_mob_spawn.*`), and an
+// idle body walking to something lying on the ground. Both are here, not in `vk_mobs.cpp`, so the
+// loop's own file stays under the line cap and this one is the whole of the two behaviours.
+
+#include "tools/vk/vk_mobs.hpp"
+
+#include "core/mob_hurt.hpp"
+#include "tools/vk/vk_items.hpp"
+#include "tools/vk/vk_player.hpp"
+
+#include <cmath>
+#include <cstdio>
+
+namespace vk1 {
+namespace detail {
+namespace {
+
+// The game's own two reaches for a body and a drop (src/godot_bindings/goblin_config.hpp): further
+// than kLootIgnoreReach it is not noticed, closer than kLootForgottenReach it is underfoot.
+constexpr float kLootReach = 2.0f;
+constexpr float kLootAtFeet = 0.5f;
+
+} // namespace
+
+void Mobs::spawn_if_due(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta,
+                        bool world_settled, PlayerBody* player) {
+    // The rule counts ticks, the loop counts frames: accumulate the frames into ticks, so a slow
+    // frame cannot spawn two and a fast one cannot skip the interval.
+    spawn_accum_ += delta;
+    // The reference the ring is measured from: the player's feet when the run has a body, and the
+    // goblin's own feet otherwise. The camera is not it -- before a body is spawned it sits at the
+    // top of the world (y 300), where a ring search finds no ground at all and the rule silently
+    // never fires, which is what the first run of this measured.
+    farlands::Vec3 reference = eye;
+    if (!bodies_.empty()) {
+        const farlands::Vec3 feet = bodies_.front()->sim.get_position();
+        reference = farlands::Vec3{eye.x, feet.y + 1.6f, eye.z};
+    }
+    constexpr double kTick = 1.0 / 20.0;
+    while (spawn_accum_ >= kTick) {
+        spawn_accum_ -= kTick;
+        ++spawn_tick_;
+        const bool player_alive = player == nullptr || !player->dead();
+        farlands::Vec3 feet{};
+        if (!spawner_.update(map, reference, alive_count(), spawn_tick_, world_settled && loaded_,
+                             player_alive, feet)) {
+            continue;
+        }
+        // The name is the run's own: the one body `drive` was given. A second mob type is not what
+        // the rule is for.
+        const std::string name = bodies_.empty() ? std::string() : bodies_.front()->name;
+        if (name.empty()) continue;
+        if (!spawn_at(name, feet)) continue;
+        std::printf("[v1] mob: %s spawned by the rule, %d alive\n", name.c_str(), alive_count());
+        std::fflush(stdout);
+    }
+}
+
+bool Mobs::loot_wish(const Body& body, const ItemDrops& drops, farlands::Vec3& out) const {
+    if (drops.count() <= 0) return false;
+    if (body.has_target || body.dead) return false;
+    const farlands::Vec3 feet = body.sim.get_position();
+    farlands::Vec3 pile{};
+    if (!drops.nearest(feet, kLootReach, pile)) return false;
+    // Underfoot already: the player's own pickup, not the body's, so there is nothing to walk to.
+    if (std::hypot(pile.x - feet.x, pile.z - feet.z) <= kLootAtFeet) return false;
+    out = pile;
+    return true;
+}
+
+} // namespace detail
+} // namespace vk1

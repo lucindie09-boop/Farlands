@@ -138,6 +138,24 @@ bool ItemDrops::position_of(int32_t index, farlands::Vec3& out) const {
     return true;
 }
 
+bool ItemDrops::nearest(const farlands::Vec3& from, float reach, farlands::Vec3& out) const {
+    float best = reach;
+    bool found = false;
+    for (const ItemDrop& drop : drops_) {
+        const float dx = drop.position.x - from.x;
+        const float dz = drop.position.z - from.z;
+        const float flat = std::sqrt(dx * dx + dz * dz);
+        // A pile far above or below is not what a walking body goes after: the vertical gap has
+        // to be inside the same reach, or a drop on a cliff top would pull the body at a wall.
+        if (std::fabs(drop.position.y - from.y) > reach) continue;
+        if (flat > best) continue;
+        best = flat;
+        out = drop.position;
+        found = true;
+    }
+    return found;
+}
+
 void ItemDrops::rebuild(int32_t index) {
     ItemDrop& drop = drops_[static_cast<size_t>(index)];
     const VoxelEngine::item_body::Shape body = VoxelEngine::item_body::build(

@@ -21,6 +21,7 @@
 
 #include "core/base_types.hpp"
 #include "core/chunk_map.hpp"
+#include "tools/vk/vk_mob_spawn.hpp"
 #include "core/mob_attributes.hpp"
 #include "core/mob_loop.hpp"
 #include "core/mob_rig.hpp"
@@ -76,8 +77,16 @@ public:
     // `Overlay::draw_frame`.
     void draw_parts(Overlay& overlay, const farlands::Vec3& eye) const;
 
+    // A body put down by the spawn rule (vk_mob_spawn.cpp) rather than by the player's side: the
+    // same numbers and the same data as the first one, placed at `feet` with no scan. False with
+    // a printed reason when the file has no such mob or the model never loaded.
+    bool spawn_at(const std::string& name, const farlands::Vec3& feet);
+    // Bodies this run still has: a dead one is not counted, and the frame loop has removed it.
+    [[nodiscard]] int32_t alive_count() const;
+
     [[nodiscard]] bool empty() const { return bodies_.empty(); }
     void print_summary() const;
+
 
     // What the model came out as, for the run's own line: a body whose file lost its parts would
     // otherwise look like a thin thing nobody could see.
@@ -111,6 +120,10 @@ private:
         VoxelEngine::mob_rig::Swing swing;
         double speed = 0.0;  // blocks a second, this frame's own
         bool reported = false;
+        // The jump (core/mob_jump): how many it has taken, and how long it has run at the step it
+        // is trying to climb. Both are the rule's own state, not the sim's.
+        int32_t jumps = 0;
+        int32_t runup_ticks = 0;
     };
 
     // One 20 Hz decision for one body: what `drive` runs per tick, named so the loop reads
@@ -118,7 +131,22 @@ private:
     void step_body(Body& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye,
                    const farlands::Vec3& wish, PlayerBody* player, ItemDrops& drops);
 
+    // The spawn rule, once per 20 Hz tick (`tools/vk/vk_mobs_spawn.cpp`): asks the rule in
+    // `core/mob_spawn_rule.hpp`, finds the ground, and puts a body there through `spawn_at`.
+    void spawn_if_due(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta,
+                      bool world_settled, PlayerBody* player);
+    // Where an idle body walks to when something is lying on the ground near it, in the game's own
+    // two reaches (`goblin_config.hpp`: kLootIgnoreReach 2.0, kLootForgottenReach 0.5). False when
+    // there is nothing, or the body is busy.
+    [[nodiscard]] bool loot_wish(const Body& body, const ItemDrops& drops,
+                                 farlands::Vec3& out) const;
+
     std::vector<std::unique_ptr<Body>> bodies_;
+    // The run's own clock for the spawn rule: ticks, not frames, so a slow frame does not spawn
+    // two goblins and a fast one does not skip the interval.
+    Spawner spawner_;
+    int64_t spawn_tick_ = 0;
+    double spawn_accum_ = 0.0;
     // The dice the anger window and the loot roll on: one seed, so a demo's two runs are the
     // same run. The game's own rolls are its node's; this is the same generator, seeded.
     std::mt19937 rng_{0x5EED1234u};

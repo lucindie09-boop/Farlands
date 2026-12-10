@@ -167,6 +167,9 @@ namespace detail {
                 const std::string_view key = detail::trim(line.substr(0, equals));
                 const std::string_view value = detail::trim(line.substr(equals + 1));
                 bool handled = false;
+                // A line of the game's own table (`section/key`) is read by
+                // `table_file::parse_file`, not here: it is neither known nor a mistake.
+                bool key_is_table_row = false;
                 if (key == "look_sensitivity") {
                     double number = 0.0;
                     if (detail::parse_number(value, number)) {
@@ -186,14 +189,21 @@ namespace detail {
                     }
                 } else if (key == "far_field") {
                     handled = detail::parse_bool(value, out.values.far_field);
+                } else if (key.find('/') != std::string_view::npos) {
+                    // A row of the game's own settings table (`section/key`), which
+                    // `table_file::parse_file` reads from the same file. Not this parser's,
+                    // and not a mistake either: no message.
+                    handled = false;
+                    key_is_table_row = true;
                 } else {
                     out.messages.push_back(where + ": unknown key '" + std::string(key) +
                                            "', ignored");
                 }
                 if (handled) {
                     ++out.known;
-                } else if (key == "look_sensitivity" || key == "frustum_culling" ||
-                           key == "noisy_blocks" || key == "far_field") {
+                } else if (!key_is_table_row &&
+                           (key == "look_sensitivity" || key == "frustum_culling" ||
+                            key == "noisy_blocks" || key == "far_field")) {
                     // A known key with a value the parser does not accept: the default
                     // stands, and the line says why.
                     out.messages.push_back(where + ": '" + std::string(key) + "=" +

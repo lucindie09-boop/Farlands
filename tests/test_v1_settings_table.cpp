@@ -100,10 +100,21 @@ TEST_CASE("v1 settings table: a thumb from 0 to 100 keeps six digits, and a colo
 
 TEST_CASE("v1 settings table: a written table reads back as itself") {
     Store store = default_store();
+    // A default is not a stored row: the file carries what someone chose, so a run does not
+    // apply a default over its own flags.
+    CHECK(format_file(store).find("render/distance") == std::string::npos);
+    CHECK_FALSE(store.find("render/distance")->stored);
+    store.set("render/distance", "16");
+    store.set("gui/scale", "3");
+    CHECK(store.find("render/distance")->stored);
+
     const std::string text = format_file(store);
     const auto load = parse_file(text, default_store());
     CHECK(load.messages.empty());
-    CHECK(load.set_rows == static_cast<int32_t>(farlands::ui::table_file::settable_row_count()));
+    CHECK(load.set_rows == 2);
+    CHECK(load.store.find("render/distance")->stored);
+    CHECK(load.store.find("render/distance")->text == "16");
+    CHECK_FALSE(load.store.find("lighting/cloud_layers")->stored);
     CHECK(format_file(load.store) == text);
 }
 

@@ -53,7 +53,9 @@ void apply_saved_table(const farlands::ui::table_file::Store& table, const MenuK
     farlands::ui::table_file::for_each_row(
         [&](const farlands::ui::Row& row, const std::string& path) {
             const farlands::ui::table_file::Entry* entry = table.find(path);
-            if (entry == nullptr) return;
+            // Only what the file carried: a default applied here would undo the run's own
+            // flag (`--chunks 6`) on the first frame.
+            if (entry == nullptr || !entry->stored) return;
             ++saved;
             const ApplyHook* hook = find_hook(row.key);
             if (hook == nullptr) return;

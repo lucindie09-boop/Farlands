@@ -49,6 +49,9 @@ void install_chat(Hud& hud, const ChatWorld& world);
 void run_chat_script(Hud& hud, VoxelEngine::Inventory& inventory,
                      const std::vector<std::string>& lines);
 
+// The hurt overlay's strength: the hurt window, or the low-health beat under three hearts.
+void feed_hurt(Hud& hud, const PlayerBody* body);
+
 // The debug screen's key edge and the FPS window, once a frame, before the HUD draws.
 void frame_debug(Hud& hud, Window* window, double dt);
 

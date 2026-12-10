@@ -21,10 +21,10 @@ namespace detail {
 
 namespace {
 
-// Five bands a side: each one 9% of the screen's shorter edge, so a 720p window gives a
-// 65-pixel edge and a 4K one a 195-pixel edge -- an edge, not a wash.
+// Five bands a side: each one 1% of the screen's shorter edge (the UI batch is drawn at
+// the HUD's scale), so the five reach about 15% of a side -- an edge, not a wash.
 constexpr int32_t kBands = 5;
-constexpr float kBandFraction = 0.09f;
+constexpr float kBandFraction = 0.01f;
 constexpr float kMaxAlpha = 0.55f;
 // The health at which the beat starts: three hearts, the game's own low-health warning.
 constexpr int32_t kLowHealthHalfHearts = 6;
@@ -46,8 +46,11 @@ void Hud::draw_hurt(VkExtent2D extent) {
                                         static_cast<float>(kLowHealthHalfHearts)
                           : 0.0f;
     const float beat = 0.55f + 0.45f * std::sin(static_cast<float>(hurt_seconds_) * 4.0f);
-    const float strength =
-        std::clamp(hurt_amount_ * 0.85f + low * 0.30f * beat, 0.0f, kMaxAlpha);
+    // The two are not added: a hit's flash and the low-health beat are the same edge, and
+    // the stronger one is what shows. The beat's own floor keeps it visible on a still
+    // frame, which is how `--hurt 16` proves the edge in a shot.
+    const float strength = std::clamp(std::max(hurt_amount_ * 0.85f, low * 0.70f * beat), 0.0f,
+                                      kMaxAlpha);
     if (strength <= 0.002f) {
         return;
     }

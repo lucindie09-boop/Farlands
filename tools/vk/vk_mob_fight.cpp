@@ -15,6 +15,8 @@
 #include "core/item_registry.hpp"
 #include "core/loot_table.hpp"
 #include "core/mob_behavior.hpp"
+#include "core/mob_equipment.hpp"
+#include "core/mob_loot.hpp"
 #include "core/mob_stroll.hpp"
 #include "core/mob_swim.hpp"
 #include "engine/player_damage.hpp"
@@ -95,6 +97,35 @@ int32_t id_of(const std::string& name) {
         VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name(name.c_str());
     if (block != VoxelEngine::BlockIDs::AIR) return block;
     return VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(name.c_str());
+}
+
+// What an id is called: a block's own name first, then an item's, the order `id_of` resolves in.
+const char* name_of(int32_t id) {
+    const VoxelEngine::BlockType& block =
+        VoxelEngine::BlockRegistry::get_instance().get_block(
+            static_cast<VoxelEngine::BlockID>(id));
+    if (block.name != nullptr) return block.name;
+    const char* item = VoxelEngine::ItemRegistry::get_instance().get_item_name(
+        static_cast<VoxelEngine::BlockID>(id));
+    return item != nullptr ? item : "";
+}
+
+bool is_tool_id(int32_t id) {
+    const VoxelEngine::ItemToolStats* tool = VoxelEngine::ItemRegistry::get_instance()
+                                                 .get_item_tool(static_cast<VoxelEngine::BlockID>(id));
+    return tool != nullptr && tool->is_tool();
+}
+
+// The id this body treats as the torch for its offhand: the item its own entry names, resolved
+// the same way `roll_kit` does (`goblin_loot.cpp:202-210`).
+int32_t torch_id(const VoxelEngine::MobAttributes& attributes) {
+    if (attributes.offhand_item.empty()) return 0;
+    const VoxelEngine::BlockID block =
+        VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name(
+            attributes.offhand_item.c_str());
+    if (block != VoxelEngine::BlockIDs::AIR) return block;
+    return VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(
+        attributes.offhand_item.c_str());
 }
 
 } // namespace
@@ -261,9 +292,10 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     if (swim.stroke) body.state = "swimming";
     if (step.press) body.state = "pressing";
 
-    // Something on the ground near an idle body: it goes to it (`goblin_config.hpp`'s two reach
-    // numbers, 2.0 to notice and 0.5 to be at). The player's own pickup is the one that takes
-    // what it reaches; the body only walks, which is what the game's goblin does.
+    // Something on the ground near an idle body: it walks to the pile, takes one, looks at it and
+    // keeps a tool or throws it back (`goblin_loot.cpp`, `core/mob_loot`). A body already holding a
+    // kept item does not go again -- the game's own stop, because a goblin's main hand holds one.
+    if (!step.chase && !step.flee && !step.press) take_loot(body, drops);
     if (!step.chase && !step.flee && !step.press) {
         farlands::Vec3 pile{};
         if (loot_wish(body, drops, pile)) {
@@ -302,8 +334,95 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
                     drop.count, id);
         if (id != VoxelEngine::BlockIDs::AIR) drops.spawn(id, drop.count, at, rise);
     }
+    // What the body carried goes down with it: a kept tool or a torch is one pile each, and the
+    // count is the line a run reads.
+    int32_t carried = 0;
+    if (body.main_hand > 0) {
+        drops.spawn(body.main_hand, 1, at, rise);
+        ++carried;
+    }
+    if (body.offhand > 0) {
+        drops.spawn(body.offhand, 1, at, rise);
+        ++carried;
+    }
+    if (carried > 0) {
+        std::printf("[v1] mob: %s dropped %d item(s)\n", body.name.c_str(), carried);
+    }
     std::fflush(stdout);
     body.dead = true;
+}
+
+void Mobs::take_loot(Body& body, ItemDrops& drops) {
+    if (body.main_hand > 0 || body.dead) return;
+    // The look: three seconds standing with the item before the keep/throw decision.
+    if (body.inspect_ticks > 0) {
+        --body.inspect_ticks;
+        if (body.inspect_ticks > 0) return;
+        const int32_t id = body.loot_taken;
+        const int32_t count = body.loot_taken_count;
+        body.loot_taken = 0;
+        body.loot_taken_count = 0;
+        if (id <= 0) return;
+        const int32_t torch = torch_id(*body.attributes);
+        switch (VoxelEngine::mob_loot::decide(is_tool_id(id), torch > 0 && id == torch,
+                                              body.offhand <= 0)) {
+            case VoxelEngine::mob_loot::Decision::kKeepTorchOffhand:
+                body.offhand = id;
+                body.loot_hand.clear();
+                std::printf("[v1] mob: %s keeps the %s in its offhand\n", body.name.c_str(),
+                            name_of(id));
+                break;
+            case VoxelEngine::mob_loot::Decision::kKeep:
+                body.main_hand = id;
+                body.loot_hand.clear();
+                std::printf("[v1] mob: %s keeps the %s (a tool)\n", body.name.c_str(),
+                            name_of(id));
+                break;
+            case VoxelEngine::mob_loot::Decision::kThrowBack: {
+                const farlands::Vec3 feet = body.sim.get_position();
+                const farlands::Vec3 at{feet.x, feet.y + 1.0f, feet.z};
+                drops.spawn(id, count, at, farlands::Vec3{0.0f, 1.2f, 0.0f});
+                body.loot_hand.clear();
+                std::printf("[v1] mob: %s throws the %s back\n", body.name.c_str(), name_of(id));
+                break;
+            }
+        }
+        std::fflush(stdout);
+        return;
+    }
+    // The take: one pile in the game's own two reaches, into a hand rather than a pack.
+    const farlands::Vec3 feet = body.sim.get_position();
+    farlands::Vec3 pile{};
+    if (!drops.nearest(feet, static_cast<float>(VoxelEngine::mob_loot::kReach), pile)) return;
+    if (!VoxelEngine::mob_loot::in_reach(std::hypot(pile.x - feet.x, pile.z - feet.z),
+                                         static_cast<double>(feet.y) - static_cast<double>(pile.y))) {
+        return;
+    }
+    const int32_t before = drops.count();
+    drops.take_near(feet, body.loot_hand);
+    if (drops.count() >= before) return;
+    int32_t id = 0;
+    int32_t count = 0;
+    for (int32_t slot = 0; slot < VoxelEngine::Inventory::HOTBAR_SIZE && id == 0; ++slot) {
+        const VoxelEngine::InventorySlot& held = body.loot_hand.get_hotbar_slot(slot);
+        if (!held.is_empty()) {
+            id = held.block_id;
+            count = held.count;
+        }
+    }
+    for (int32_t slot = 0; slot < VoxelEngine::Inventory::INVENTORY_SIZE && id == 0; ++slot) {
+        const VoxelEngine::InventorySlot& held = body.loot_hand.get_inventory_slot(slot);
+        if (!held.is_empty()) {
+            id = held.block_id;
+            count = held.count;
+        }
+    }
+    if (id <= 0) return;
+    body.loot_taken = id;
+    body.loot_taken_count = count;
+    body.inspect_ticks = VoxelEngine::mob_loot::kInspectTicks;
+    std::printf("[v1] mob: %s looted %d %s\n", body.name.c_str(), count, name_of(id));
+    std::fflush(stdout);
 }
 
 bool Mobs::aimed(const Camera& camera, double reach) const {

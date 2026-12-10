@@ -18,7 +18,7 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 | [play](#play) | 110 | 32 | 16 | 62 |
 | [mine](#mine) | 6 | 4 | 0 | 2 |
 | [craft](#craft) | 18 | 12 | 0 | 6 |
-| [fight](#fight) | 41 | 15 | 6 | 20 |
+| [fight](#fight) | 41 | 17 | 6 | 18 |
 | [save](#save) | 26 | 14 | 0 | 12 |
 | [quit](#quit) | 0 | 0 | 0 | 0 |
 
@@ -211,7 +211,7 @@ Meet a mob, hit it, take a hit.
 | feature | state | when | evidence | checklist line |
 |---|---|---|---|---|
 | (shader) `body_shader.gdshader` -- a mob's skinned body | partial | later | run | [118](../docs/migration-checklist.md) |
-| `hurt_vignette.gdshader 32`: the red edge on a hit and the low-health beat | partial | next | none | [145](../docs/migration-checklist.md) |
+| `hurt_vignette.gdshader 32`: the red edge on a hit and the low-health beat | done | next | run | [145](../docs/migration-checklist.md) |
 | Hold-to-break: the break curve, its progress, the crack stage, the punch cooldown's mining half | done | now | run | [161](../docs/migration-checklist.md) |
 | Player body: gravity, walk, sprint, sneak, jump, step-up, swim and sink, fall damage, 20 Hz tick with an interpolated eye | done | now | run | [177](../docs/migration-checklist.md) |
 | Player signals: place/punch strikes, hand swap, break, damaged, died, respawned, wand clicks, spawn egg | not started | later | none | [182](../docs/migration-checklist.md) |
@@ -235,13 +235,13 @@ Meet a mob, hit it, take a hit.
 | One instanced draw for a crowd | not started | later | none | [217](../docs/migration-checklist.md) |
 | Baked walk and run pose tables for a crowd | not started | later | none | [218](../docs/migration-checklist.md) |
 | Clip retargeting onto the body's rig | not started | last | none | [219](../docs/migration-checklist.md) |
-| Looting: walk to a pile, take one, keep a tool, throw the rest back | not started | next | none | [220](../docs/migration-checklist.md) |
-| Equipment dice and the offhand torch | not started | next | none | [221](../docs/migration-checklist.md) |
+| Looting: walk to a pile, take one, keep a tool, throw the rest back | partial | next | none | [220](../docs/migration-checklist.md) |
+| Equipment dice and the offhand torch | partial | next | none | [221](../docs/migration-checklist.md) |
 | Carried torches light the world | not started | later | none | [222](../docs/migration-checklist.md) |
-| Loot on death from `data/loot_tables.json` | partial | next | run | [223](../docs/migration-checklist.md) |
+| Loot on death from `data/loot_tables.json` | partial | next | none | [223](../docs/migration-checklist.md) |
 | The goblin node and the state its probes read | not started | last | none | [224](../docs/migration-checklist.md) |
 | The goblin's own model: six parts, limb swing | partial | now | seen | [225](../docs/migration-checklist.md) |
-| The zombie | partial | next | seen | [226](../docs/migration-checklist.md) |
+| The zombie | done | next | run | [226](../docs/migration-checklist.md) |
 | The training dummy | not started | last | none | [227](../docs/migration-checklist.md) |
 | The navigation trace and its dev overlay | not started | last | none | [228](../docs/migration-checklist.md) |
 | Held-item poses from `data/items.json` | not started | last | none | [229](../docs/migration-checklist.md) |

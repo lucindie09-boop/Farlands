@@ -1,0 +1,121 @@
+// The bodies' models and the run's rig line: one OBJ per mob name, and what the walk did to the
+// parts. Split out of vk_mobs.cpp when that file reached the line cap, along the responsibility the
+// split should follow: vk_mobs.cpp owns the body in the world, this file owns the file each name
+// reads and the line a run prints about its walk.
+
+#include "tools/vk/vk_mobs.hpp"
+
+#include "tools/vk/vk_mob_files.hpp"
+
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <utility>
+
+namespace vk1 {
+namespace detail {
+
+using mob_files::read_text;
+
+namespace {
+
+constexpr double kDegreesPerRadian = 57.29577951308232;
+double degrees_of(double radians) { return radians * kDegreesPerRadian; }
+
+} // namespace
+
+// The model for `name`: `Goblin.obj` and `zombie.obj` are the game's own two files, and a third
+// mob is its name as the file case has it. Read once per name and kept, because a spawn of six
+// bodies parses the file once. False (`-1`) with one printed reason when the file is missing.
+int32_t Mobs::model_for(const std::string& name) {
+    for (size_t i = 0; i < model_names_.size(); ++i) {
+        if (model_names_[i] == name) return static_cast<int32_t>(i);
+    }
+    const std::string flat = name + ".obj";
+    std::string capital = flat;
+    if (!capital.empty() && capital[0] >= 'a' && capital[0] <= 'z') {
+        capital[0] = static_cast<char>(capital[0] - 'a' + 'A');
+    }
+    for (const std::string& file : {flat, capital}) {
+        const std::string text = read_text(("assets/models/" + file).c_str());
+        if (text.empty()) continue;
+        VoxelEngine::obj::Model model;
+        std::string error;
+        if (!VoxelEngine::obj::parse(text, model, &error)) {
+            std::printf("[v1] mob: %s did not parse: %s\n", file.c_str(), error.c_str());
+            std::fflush(stdout);
+            return -1;
+        }
+        std::printf("[v1] mob: %s -- %d parts, %d triangles, %.3f blocks tall\n", file.c_str(),
+                    static_cast<int>(model.parts.size()),
+                    static_cast<int>(model.triangle_count()),
+                    static_cast<double>(model.height()));
+        std::fflush(stdout);
+        models_.push_back(std::move(model));
+        model_names_.push_back(name);
+        return static_cast<int32_t>(models_.size()) - 1;
+    }
+    std::printf("[v1] mob: no model for '%s' (assets/models/%s)\n", name.c_str(), flat.c_str());
+    std::fflush(stdout);
+    return -1;
+}
+
+void Mobs::print_summary() const {
+    if (bodies_.empty()) return;
+    for (const std::unique_ptr<Body>& body : bodies_) {
+        const farlands::Vec3 at = body->sim.get_position();
+        std::printf("[v1] mob: %s is %.2f blocks from %.2f,%.2f,%.2f, standing at "
+                    "%.2f,%.2f,%.2f (%s)\n",
+                    body->name.c_str(), body->walked, static_cast<double>(body->spawn.x),
+                    static_cast<double>(body->spawn.y), static_cast<double>(body->spawn.z),
+                    static_cast<double>(at.x), static_cast<double>(at.y),
+                    static_cast<double>(at.z),
+                    body->sim.is_on_floor() ? "on the floor" : "not on the floor");
+
+        // What the walk did to the parts: the first leg's lowest corner at two moments a quarter
+        // cycle apart, so the line is a distance between two poses rather than a claim.
+        const VoxelEngine::obj::Part* leg_part = nullptr;
+        for (const VoxelEngine::obj::Part& part : model_.parts) {
+            if (part.name == "leg") {
+                leg_part = &part;
+                break;
+            }
+        }
+        const double leg_degrees = degrees_of(VoxelEngine::mob_rig::leg_angle(body->swing));
+        if (leg_part == nullptr || leg_part->triangles.empty()) {
+            std::printf("[v1] rig: %s has no 'leg' part to swing\n", body->name.c_str());
+            continue;
+        }
+        // The corner that hangs lowest: the toe the swing moves most.
+        farlands::Vec3 toe = leg_part->triangles[0];
+        for (const farlands::Vec3& point : leg_part->triangles) {
+            if (point.y < toe.y) toe = point;
+        }
+        const double joint_y = static_cast<double>(leg_part->max.y);
+        const double joint_z =
+            0.5 * (static_cast<double>(leg_part->min.z) + static_cast<double>(leg_part->max.z));
+        VoxelEngine::mob_rig::Swing later = body->swing;
+        later.run_time += VoxelEngine::mob_rig::kCycleSeconds / 4.0;
+        const auto turned = [joint_y, joint_z](const VoxelEngine::mob_rig::Swing& swing,
+                                               const farlands::Vec3& point) {
+            return VoxelEngine::mob_rig::turn_about_x(
+                point.y, point.z, static_cast<float>(joint_y), static_cast<float>(joint_z),
+                VoxelEngine::mob_rig::leg_angle(swing));
+        };
+        const VoxelEngine::mob_rig::TurnedYZ now = turned(body->swing, toe);
+        const VoxelEngine::mob_rig::TurnedYZ after = turned(later, toe);
+        std::printf("[v1] rig: walk %.2f of whole (%.2f blocks/s), leg %+.1f deg; the first leg's "
+                    "lowest corner moved %.3f blocks between %.3f s (y %.3f, z %.3f) and "
+                    "%.3f s (y %.3f, z %.3f)\n",
+                    body->swing.amount, body->speed, leg_degrees,
+                    static_cast<double>(std::hypot(static_cast<double>(after.y - now.y),
+                                                   static_cast<double>(after.z - now.z))),
+                    body->swing.run_time, static_cast<double>(now.y), static_cast<double>(now.z),
+                    later.run_time, static_cast<double>(after.y), static_cast<double>(after.z));
+    }
+    std::fflush(stdout);
+}
+
+} // namespace detail
+} // namespace vk1

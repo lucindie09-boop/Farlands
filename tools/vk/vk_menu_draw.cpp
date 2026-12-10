@@ -10,6 +10,7 @@
 #include "tools/vk/vk_menu.hpp"
 
 #include "tools/vk/vk_menu_internal.hpp"
+#include "tools/vk/vk_menu_widgets.hpp"
 #include "tools/vk/vk_widgets.hpp"
 
 #include "tools/vk/vk_apply.hpp"
@@ -62,21 +63,13 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     // A dim behind the panel: the world is still there, but the menu is what is being read.
     ui.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
                 static_cast<float>(extent.height), hud_detail::kDimColour);
-    // A dark slab, not the inventory's own atlas: this screen's text is white, and the
-    // panel art is a light grey that a white line cannot be read on. The frame is one
-    // pixel of the same white the hotbar's selection uses.
-    ui.add_rect(panel_x, panel_y, kPanelUnitsW * s, kPanelUnitsH * s, kPanelColour);
-    const float edge = s * 0.5f;
-    ui.add_rect(panel_x, panel_y, kPanelUnitsW * s, edge, hud_detail::kFrameColour);
-    ui.add_rect(panel_x, panel_y + kPanelUnitsH * s - edge, kPanelUnitsW * s, edge,
-                hud_detail::kFrameColour);
-    ui.add_rect(panel_x, panel_y, edge, kPanelUnitsH * s, hud_detail::kFrameColour);
-    ui.add_rect(panel_x + kPanelUnitsW * s - edge, panel_y, edge, kPanelUnitsH * s,
-                hud_detail::kFrameColour);
-    // The heading band and the footer band, each closed by a rule.
+    // The panel through the art's nine-slice rule: the game's frame is the same thickness
+    // here as it is at the atlas's own scale, and the middle is a dark slab rather than the
+    // inventory's light grey, because this screen's text is white.
+    const farlands::ui::Rect panel{panel_x, panel_y, kPanelUnitsW * s, kPanelUnitsH * s};
+    draw_slice_panel(ui, panel, s, hud_detail::kFrameColour, kPanelColour);
+    // The heading band and the footer band, each with its rule.
     const float band = 14.0f * s;
-    ui.add_rect(panel_x, panel_y, kPanelUnitsW * s, band, kBandColour);
-    ui.add_rect(panel_x, panel_y + band, kPanelUnitsW * s, s * 0.25f, kRuleColour);
     ui.add_rect(panel_x, panel_y + kPanelUnitsH * s - band, kPanelUnitsW * s, band, kBandColour);
     ui.add_rect(panel_x, panel_y + kPanelUnitsH * s - band - s * 0.25f, kPanelUnitsW * s,
                 s * 0.25f, kRuleColour);
@@ -93,8 +86,10 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         std::snprintf(heading, sizeof(heading), "Settings  %d/%d  %s", page_ + 1, page_count(),
                       page_title());
     }
-    draw_line(ui, panel_x + kTextInset * s, panel_y + kHeadingY * s, heading,
-              hud_detail::kNameColour, s * 0.55f);
+    // The heading band names the page, through the same band the page's own art uses.
+    const farlands::ui::Rect heading_band{panel_x, panel_y, kPanelUnitsW * s, 14.0f * s};
+    draw_section_band(ui, heading_band, s, heading, kBandColour, hud_detail::kNameColour,
+                      s * 0.55f);
 
     // The rows, through the widgets. `row_rect` is the pointer's own answer for where a
     // row is, so the tint the pointer lights and the tint the selection gets cannot drift.

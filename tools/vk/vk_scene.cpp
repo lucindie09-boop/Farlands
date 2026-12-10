@@ -33,6 +33,7 @@
 #include "tools/vk/vk_pond.hpp"
 #include "tools/vk/vk_scene_passes.hpp"
 #include "tools/vk/vk_scene_setup.hpp"
+#include "tools/vk/vk_crosshair_target.hpp"
 #include "tools/vk/vk_scene_session.hpp"
 #include "tools/vk/vk_scene_title.hpp"
 #include "tools/vk/vk_texture_sources.hpp"
@@ -314,8 +315,7 @@ int run(Window* window, int argc, char** argv) {
             detail::frame_debug(passes.hud(), window, dt);
             if (body != nullptr && passes.hud().take_fly_toggle()) free_fly = !free_fly;
             passes.hud().set_dead(body != nullptr && body->dead());
-            const float hurt = body ? std::min(1.0f, body->hurt_anim_ticks() / 10.0f) : 0.0f;
-            passes.hud().set_hurt(hurt);
+            detail::feed_hurt(passes.hud(), body.get());
             passes.hud().handle_keys(window, inventory, held_block);
             if (body != nullptr && body->dead() && passes.hud().take_respawn_requested()) {
                 body->respawn();
@@ -359,14 +359,13 @@ int run(Window* window, int argc, char** argv) {
                 ++flew_frames;
             }
             detail::apply_mouse_look(*window, camera, look_sensitivity);
-            // Aiming and editing, after the camera has moved and before the frame is
-            // recorded, through the game's own editor: `raycast_from_ray` for the eye ray
-            // and `place_block` for the write, so V1 has no second rule for either.
+            // Aiming and editing through the game's own editor: `raycast_from_ray` and `place_block`.
             if (streamed && options.edit && !run_launcher.title_up) {
                 aim = detail::edit_frame(passes.hud().input(), streamed->block_editor(), camera,
                                          held_block, body.get(), options.player_demo, now, edit_input,
                                          &mobs);
             }
+            if (aim.hit) vk1::update_crosshair_target(aim.block_id);
             if (streamed) {
                 // The game's own update, for this frame, at this camera position.
                 streamed->tick(camera, dt);

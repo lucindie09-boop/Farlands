@@ -4,6 +4,7 @@
 #include "tools/vk/vk_menu_apply.hpp"
 
 #include "core/look.hpp"
+#include "tools/vk/vk_apply.hpp"
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_render_device.hpp"
@@ -17,6 +18,53 @@
 
 namespace vk1 {
 namespace detail {
+namespace {
+
+// A menu change as the table's own value: the number is the slider's, the flag is a toggle's
+// reading of the same number, and the choice is the nearest option. A hook reads the field
+// its row's kind uses.
+farlands::ui::Value change_value(const Menu::Change& change) {
+    farlands::ui::Value value = farlands::ui::Value::of_number(change.value);
+    value.flag = change.value != 0.0;
+    value.choice = static_cast<int32_t>(change.value + (change.value < 0.0 ? -0.5 : 0.5));
+    return value;
+}
+
+// The row a change names, and the address the file stores it under. The pointer is into the
+// table's own `constexpr` arrays, so it outlives the call.
+const farlands::ui::Row* row_for_key(std::string_view key, std::string& path) {
+    const farlands::ui::Row* found = nullptr;
+    farlands::ui::table_file::for_each_row(
+        [&key, &path, &found](const farlands::ui::Row& row, const std::string& where) {
+            if (row.key != key) return;
+            found = &row;
+            path = where;
+        });
+    return found;
+}
+
+} // namespace
+
+// The rows a previous run saved, applied once, before the menu is touched: a stored render
+// distance is then the distance the run starts with, not the one until the screen opens.
+void apply_saved_table(const farlands::ui::table_file::Store& table, const MenuKnobs& knobs) {
+    size_t applied = 0;
+    size_t saved = 0;
+    farlands::ui::table_file::for_each_row(
+        [&](const farlands::ui::Row& row, const std::string& path) {
+            const farlands::ui::table_file::Entry* entry = table.find(path);
+            if (entry == nullptr) return;
+            ++saved;
+            const ApplyHook* hook = find_hook(row.key);
+            if (hook == nullptr) return;
+            farlands::ui::Value value;
+            if (!farlands::ui::table_file::parse_value(row, entry->text, value)) return;
+            if (hook->apply(value, knobs)) ++applied;
+        });
+    std::printf("[v1] settings: %d of %d saved rows applied at startup\n",
+                static_cast<int>(applied), static_cast<int>(saved));
+    std::fflush(stdout);
+}
 
 bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
     const std::string& key = change.key;
@@ -76,21 +124,23 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
         std::fflush(stdout);
         return true;
     }
-    // `render`/`distance` in settings.cfg: the game's General page row, not V1's own.
-    if (key == "distance") {
-        if (knobs.streamed == nullptr) return false;
-        const int32_t chunks = static_cast<int32_t>(change.value);
-        if (!knobs.streamed->set_render_distance(chunks)) return false;
-        // The fog ends inside the ring (render::fog_end), so its radius is the new one: a
-        // fog that still ended at the old distance would hide the ring's new edge and show
-        // the old one, which is the one seam a render distance change would leak.
-        if (knobs.environment != nullptr) {
-            knobs.environment->set_render_distance_blocks(
-                static_cast<float>(chunks) * static_cast<float>(VoxelEngine::CHUNK_WIDTH));
+    // A row of the game's own table: the apply-hook table knows which of them V1 honours, and
+    // which it cannot yet (vk_apply.hpp, one file a page).
+    if (const ApplyHook* hook = find_hook(key); hook != nullptr) {
+        const farlands::ui::Value value = change_value(change);
+        const bool applied = hook->apply(value, knobs);
+        if (applied) {
+            // The row is the file's now: its text, written by the row's own formatter, so a
+            // value the menu snapped is the value the next run reads.
+            std::string path;
+            if (knobs.table != nullptr) {
+                if (const farlands::ui::Row* row = row_for_key(key, path); row != nullptr) {
+                    knobs.table->set(path, farlands::ui::table_file::format_value(*row, value));
+                }
+            }
+            if (knobs.v1_settings_dirty != nullptr) *knobs.v1_settings_dirty = true;
         }
-        std::printf("[v1] settings: render distance %d chunks\n", chunks);
-        std::fflush(stdout);
-        return true;
+        return applied;
     }
     if (key == "far_field") {
         if (knobs.streamed == nullptr) return false;
@@ -114,14 +164,20 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
         std::fflush(stdout);
         return true;
     }
-    // A row in the list with no knob behind it. Said once per change, so a table the menu
-    // grew ahead of the driver is visible in a log rather than silent.
-    std::printf("[v1] settings: %s = %.2f has no driver knob yet\n", key.c_str(), change.value);
+    // A row of the table with no hook at all. Said once per change, so a table the menu grew
+    // ahead of the driver is visible in a log rather than silent -- and said in the screen
+    // too, by `print_not_applied` when the page first opens.
+    std::printf("[v1] settings: %s = %.2f is not applied in V1\n", key.c_str(), change.value);
     std::fflush(stdout);
     return false;
 }
 
 int32_t apply_menu_changes(Menu& menu, const MenuKnobs& knobs) {
+    // The file's rows first, once: what a previous run saved is what this run starts with.
+    if (knobs.table != nullptr && knobs.table_applied != nullptr && !*knobs.table_applied) {
+        *knobs.table_applied = true;
+        apply_saved_table(*knobs.table, knobs);
+    }
     std::vector<Menu::Change> changes;
     menu.take_changes(changes);
     int32_t applied = 0;

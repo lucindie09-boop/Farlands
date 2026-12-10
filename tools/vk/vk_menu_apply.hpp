@@ -22,6 +22,7 @@
 #include "tools/vk/vk_menu.hpp"
 
 #include "ui/v1_settings_file.hpp"
+#include "ui/v1_settings_table.hpp"
 
 #include <cstdint>
 
@@ -54,6 +55,13 @@ struct MenuKnobs {
     // frame's changes rather than once a row. Null in a run that does not save.
     farlands::ui::launcher::V1Settings* v1_settings = nullptr;
     bool* v1_settings_dirty = nullptr;
+    // The game's table as the file holds it: every value the menu moves is written here, and
+    // the frame loop saves the file once after the frame's changes. Null in a run that does
+    // not save.
+    farlands::ui::table_file::Store* table = nullptr;
+    // Set once, on the first frame the knobs exist: the rows a previous run saved that V1 can
+    // honour are applied then, so a stored render distance is the one the run starts with.
+    bool* table_applied = nullptr;
 };
 
 // Applies every change the menu has recorded since the last call, in order, and prints
@@ -62,6 +70,11 @@ int32_t apply_menu_changes(Menu& menu, const MenuKnobs& knobs);
 
 // The same application for one change, which is what the loop above runs per row.
 bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs);
+
+// `--settings-demo`: three rows set, written to V1's own settings file, read back, and each
+// one reported as applied or not from the same hook table the screen uses. Headless, and the
+// prediction it checks against is worked out by hand: three rows moved, one hooked.
+void run_settings_demo();
 
 } // namespace detail
 } // namespace vk1

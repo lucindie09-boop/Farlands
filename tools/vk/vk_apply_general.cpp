@@ -3,9 +3,9 @@
 // The page's four rows and what V1 can do with each:
 //
 //   distance              -> the streamer's ring, and the fog's own radius: APPLIED here.
-//   scale                 -> the menu's interface scale. V1 lays its menu out from the
-//                            window's own height (`launcher_scale`), so a stored scale would
-//                            move nothing: no hook.
+//   scale                 -> the game's interface scale. V1's menu keeps such a value but lays
+//                            its own page out from the window's height, so a stored scale
+//                            reaches no drawn element: no hook until the menu reads it.
 //   fps_cap               -> a frame limiter V1 does not have: no hook.
 //   fps_counter_interval  -> the readout V1's HUD does not draw: no hook.
 

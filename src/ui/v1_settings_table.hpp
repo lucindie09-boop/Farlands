@@ -49,6 +49,10 @@ namespace table_file {
 struct Entry {
     std::string path;
     std::string text;
+    // False for a row that is only here because `default_store` filled it in. A run applies
+    // the stored rows, not the defaults: applying a default over the flag the run was started
+    // with (`--chunks 6`) would undo the flag on the first frame.
+    bool stored = false;
 };
 
 // Every stored row. Rows the file does not carry are absent here and read as the table's
@@ -66,10 +70,11 @@ struct Store {
         for (Entry& entry : entries) {
             if (entry.path == path) {
                 entry.text = std::move(text);
+                entry.stored = true;
                 return;
             }
         }
-        entries.push_back(Entry{std::move(path), std::move(text)});
+        entries.push_back(Entry{std::move(path), std::move(text), true});
     }
 };
 
@@ -222,7 +227,9 @@ namespace detail {
 [[nodiscard]] inline Store default_store() {
     Store store;
     for_each_row([&store](const Row& row, const std::string& path) {
-        store.set(path, format_value(row, default_value(row)));
+        // Pushed rather than `set`: a default is not a value the file carried, so a run does
+        // not apply it over the flag it was started with.
+        store.entries.push_back(Entry{path, format_value(row, default_value(row)), false});
     });
     return store;
 }
@@ -292,16 +299,18 @@ struct Load {
 
 // The file's text for a store: one row a line, in table order, with a header that says what
 // the file is. The order is the table's own, so two writes of one store are one text.
-// The rows and nothing else, in table order, each one written with its default when the
-// store has no entry for it. This is what a live run appends under V1's own four keys, so the
-// file has one comment block and one writer's order, not two files glued together.
+// The rows the store carries and nothing else, in table order: a value someone chose, not a
+// default. A file of defaults would make the second run apply them over the flags the run was
+// started with (`--chunks 6`), which is the one thing a settings file must not do. This is
+// also what a live run appends under V1's own four keys, so the file has one writer's order.
 [[nodiscard]] inline std::string format_body(const Store& store) {
     std::string text;
     for_each_row([&store, &text](const Row& row, const std::string& path) {
         const Entry* entry = store.find(path);
+        if (entry == nullptr || !entry->stored) return;
         text += path;
         text += '=';
-        text += entry != nullptr ? entry->text : format_value(row, default_value(row));
+        text += entry->text;
         text += '\n';
     });
     return text;

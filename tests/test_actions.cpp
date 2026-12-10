@@ -54,16 +54,16 @@ TEST_CASE("actions: a binding round trips through its own text") {
     CHECK_FALSE(unused.valid());
 }
 
-TEST_CASE("actions: the fourteen defaults are the ones V1 has always read") {
+TEST_CASE("actions: the fourteen defaults match the game's project.godot") {
     ActionMap map;
     CHECK(same_binding(map.binding(Action::kMoveForward), Binding::of_key(vk1::Key::kW)));
     CHECK(same_binding(map.binding(Action::kMoveBack), Binding::of_key(vk1::Key::kS)));
     CHECK(same_binding(map.binding(Action::kMoveLeft), Binding::of_key(vk1::Key::kA)));
     CHECK(same_binding(map.binding(Action::kMoveRight), Binding::of_key(vk1::Key::kD)));
     CHECK(same_binding(map.binding(Action::kJump), Binding::of_key(vk1::Key::kSpace)));
-    // V1's pair, which is swapped against the game's (report: sprint Shift, sneak Ctrl here).
-    CHECK(same_binding(map.binding(Action::kSprint), Binding::of_key(vk1::Key::kLeftShift)));
-    CHECK(same_binding(map.binding(Action::kSneak), Binding::of_key(vk1::Key::kLeftControl)));
+    // The game's pair (project.godot): Ctrl sprints, Shift sneaks.
+    CHECK(same_binding(map.binding(Action::kSprint), Binding::of_key(vk1::Key::kLeftControl)));
+    CHECK(same_binding(map.binding(Action::kSneak), Binding::of_key(vk1::Key::kLeftShift)));
     CHECK(same_binding(map.binding(Action::kMouseLeft), Binding::of_mouse(vk1::MouseButton::kLeft)));
     CHECK(same_binding(map.binding(Action::kMouseRight),
                        Binding::of_mouse(vk1::MouseButton::kRight)));
@@ -134,7 +134,7 @@ TEST_CASE("actions: the file's bad lines fall back to the default") {
     // The four that cannot apply are counted; the one that can is applied.
     CHECK(rejected == 4);
     CHECK(same_binding(map.binding(Action::kJump), Binding::of_key(vk1::Key::kEnter)));
-    CHECK(same_binding(map.binding(Action::kSneak), Binding::of_key(vk1::Key::kLeftControl)));
+    CHECK(same_binding(map.binding(Action::kSneak), Binding::of_key(vk1::Key::kLeftShift)));
     CHECK(same_binding(map.binding(Action::kMoveForward), Binding::of_key(vk1::Key::kW)));
 
     // A line that names a key another action holds is refused, and no action loses its own.
@@ -153,15 +153,15 @@ TEST_CASE("actions: the file's bad lines fall back to the default") {
     // An exchange applied as one set is legal: the two lines are checked against the state
     // they both land in, not against each other's old binding.
     ActionMap swapped;
-    CHECK(swapped.load_text("sprint=LeftControl\nsneak=LeftShift\n") == 0);
+    CHECK(swapped.load_text("sprint=LeftShift\nsneak=LeftControl\n") == 0);
     CHECK(same_binding(swapped.binding(Action::kSprint),
-                       Binding::of_key(vk1::Key::kLeftControl)));
-    CHECK(same_binding(swapped.binding(Action::kSneak),
                        Binding::of_key(vk1::Key::kLeftShift)));
+    CHECK(same_binding(swapped.binding(Action::kSneak),
+                       Binding::of_key(vk1::Key::kLeftControl)));
     // And the file it writes reads back to the same exchange.
     CHECK(swapped.load_text(swapped.to_text()) == 0);
     CHECK(same_binding(swapped.binding(Action::kSneak),
-                       Binding::of_key(vk1::Key::kLeftShift)));
+                       Binding::of_key(vk1::Key::kLeftControl)));
 }
 
 TEST_CASE("actions: the state a source sets is what a reader sees") {

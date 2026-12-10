@@ -35,6 +35,7 @@
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_pond.hpp"
 #include "tools/vk/vk_scene_passes.hpp"
+#include "tools/vk/vk_scene_setup.hpp"
 #include "tools/vk/vk_water.hpp"
 #include "tools/vk/vk_stream.hpp"
 
@@ -106,64 +107,17 @@ int run(Window* window, int argc, char** argv) {
                 context.has_gpu_timestamps() ? "on" : "off");
     std::fflush(stdout);
 
-    TextureArray textures;
-    if (!textures.create(context)) {
-        std::fprintf(stderr, "vulkan_v1: could not create the texture array\n");
-        context.destroy();
-        return 3;
+    detail::SceneResources resources;
+    const int setup_code = resources.create(context, shader_dir);
+    if (setup_code != 0) {
+        return setup_code;
     }
-    // The frame environment: the hour, the sun, the fog and the eye. One block of nine
-    // vec4s, read by the chunk pipeline at set 1 and by the sky at its own set 1.
-    EnvironmentBuffer environment;
-    if (!environment.create(context)) {
-        std::fprintf(stderr, "vulkan_v1: could not create the environment buffer\n");
-        textures.destroy();
-        context.destroy();
-        return 3;
-    }
-    ChunkPipeline pipeline;
-    if (!pipeline.create(context, textures.descriptor_set_layout(),
-                         environment.descriptor_set_layout(), shader_dir)) {
-        std::fprintf(stderr, "vulkan_v1: could not create the chunk pipeline (shaders in '%s'?)\n",
-                     shader_dir);
-        textures.destroy();
-        context.destroy();
-        return 4;
-    }
-
-    // The passes over the world: the water, the clouds and the HUD (vk_scene_passes.hpp).
-    detail::ScenePasses passes;
-    std::string passes_why;
-    if (!passes.create(context, textures.descriptor_set_layout(),
-                       environment.descriptor_set_layout(), shader_dir, passes_why)) {
-        std::fprintf(stderr, "vulkan_v1: %s\n", passes_why.c_str());
-        pipeline.destroy();
-        environment.destroy();
-        textures.destroy();
-        context.destroy();
-        return 4;
-    }
-
-    // The block outline and the crosshair. Refused as a whole rather than half drawn: an
-    // aim mark without its reticle is not what was asked for.
-    Overlay overlay;
-    if (!overlay.create(context, shader_dir)) {
-        std::fprintf(stderr, "vulkan_v1: could not create the overlay pipeline\n");
-        pipeline.destroy();
-        textures.destroy();
-        context.destroy();
-        return 5;
-    }
-    SkyPass sky;
-    if (!sky.create(context, environment.descriptor_set_layout(), shader_dir)) {
-        std::fprintf(stderr, "vulkan_v1: could not create the sky pipeline\n");
-        overlay.destroy();
-        pipeline.destroy();
-        environment.destroy();
-        textures.destroy();
-        context.destroy();
-        return 5;
-    }
+    TextureArray& textures = resources.textures;
+    EnvironmentBuffer& environment = resources.environment;
+    ChunkPipeline& pipeline = resources.pipeline;
+    detail::ScenePasses& passes = resources.passes;
+    Overlay& overlay = resources.overlay;
+    SkyPass& sky = resources.sky;
     if (options.edit && !options.stream) {
         std::fprintf(stderr, "vulkan_v1: --edit needs --stream: the editor writes into the map\n");
     }
@@ -282,8 +236,8 @@ int run(Window* window, int argc, char** argv) {
         player_drive.demo_yaw = options.demo_yaw * detail::kDegreesToRadians;
         player_drive.start_damage = options.player_hurt;
         player_drive.start_air = options.player_air;
-        // No button in V1's death sheet: a dead body comes back a second and a half later.
-        player_drive.respawn_after_ticks = 90;
+        // Wait for the Respawn button by default; `--respawn-after N` auto-respawns for scripted runs.
+        player_drive.respawn_after_ticks = options.respawn_after_ticks;
         // The selection ray and the two buttons' edges, kept across frames.
         detail::AimResult aim;
         detail::EditInput edit_input;
@@ -321,27 +275,38 @@ int run(Window* window, int argc, char** argv) {
         detail::start_audio(options.audio, options.audio_probe, options.audio_play);
         passes.hud().attach_window(window);
         passes.hud().startup_screens(options.inventory, options.chat, options.menu,
-                                     options.table, options.columns);
+                                     options.table, options.columns, options.pause);
         // The bindings: the saved file, then the command line's own lines.
         passes.hud().startup_controls(options.binds, options.press);
 
         // `--set key=value`: the rows a script wants, set through the menu's own path.
         for (const Options::SettingEdit& edit : options.settings) {
-            passes.hud().menu().set_number(edit.key.c_str(), edit.value);
+            if (!edit.text.empty()) {
+                passes.hud().menu().set_value_from_text(edit.key.c_str(), edit.text);
+            } else {
+                passes.hud().menu().set_number(edit.key.c_str(), edit.value);
+            }
         }
         bool pond_done = false;
+        int32_t fps_cap = 0;
         // The mouse's rate, live from V1's own settings row (vk_menu.cpp, vk_menu_apply.cpp).
         float look_sensitivity = run_launcher.settings.look_sensitivity;
         // Frames the swapchain actually presented. `--shot` reads the image one of them
         // wrote, so a run that closed before its first frame has nothing to capture.
         uint32_t presented_frames = 0;
         while (have_world && !window->should_close()) {
+            const double frame_start_s = window->now();
             window->poll_events();
             passes.hud().input().poll(*window);
             const double now = clock.now(window->now());
             const double dt = clock.dt(window->now());
             if (body != nullptr && passes.hud().take_fly_toggle()) free_fly = !free_fly;
+            passes.hud().set_dead(body != nullptr && body->dead());
             passes.hud().handle_keys(window, inventory, held_block);
+            if (body != nullptr && body->dead() && passes.hud().take_respawn_requested()) {
+                body->respawn();
+                passes.hud().set_dead(false);
+            }
             // What the title's own input asked for: QUIT, PLAY, or the settings screen.
             run_launcher.title_up = run_launcher.frame(passes.hud().launcher(), *window,
                                                       passes.hud().menu());
@@ -353,7 +318,8 @@ int run(Window* window, int argc, char** argv) {
                 const MenuKnobs knobs{&device, &env, streamed.get(), &look_sensitivity, window,
                                       &passes.hud().input(), &run_launcher.settings,
                                       &run_launcher.settings_dirty, &run_launcher.table,
-                                      &run_launcher.table_applied};
+                                      &run_launcher.table_applied, &passes.clouds(), &overlay,
+                                      &passes.hud(), &fps_cap};
                 apply_menu_changes(passes.hud().menu(), knobs);
                 run_launcher.save_if_dirty();
             }
@@ -472,6 +438,7 @@ int run(Window* window, int argc, char** argv) {
             if (options.frames > 0 && static_cast<int32_t>(total.frames) >= options.frames) {
                 window->request_close();
             }
+            detail::pace_frame(frame_start_s, fps_cap, *window);
         }
 
         context.wait_idle();
@@ -487,12 +454,7 @@ int run(Window* window, int argc, char** argv) {
         print_stats("ran", total, bounds);
     }
 
-    passes.destroy();
-    sky.destroy();
-    overlay.destroy();
-    environment.destroy();
-    pipeline.destroy();
-    textures.destroy();
+    resources.destroy();
     context.destroy();
     return code;
 }

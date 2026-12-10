@@ -26,7 +26,10 @@ Checked (see `--selftest` for a demonstration of each):
      one document. A new subsystem that nobody wrote down is how the drawer of
      undocumented code starts; the check is deliberately weak (a mention is
      enough) so that it says "write something" rather than dictating what.
-  4. Shape: a heading needs a blank line above it (a heading glued to the paragraph
+  4. The generated pages must match their source: `docs/launch-loop.md` is rerun through
+     `tools/launch_loop.py --check`, so a checklist edit that nobody regenerated is caught
+     here rather than in review.
+  5. Shape: a heading needs a blank line above it (a heading glued to the paragraph
      before it renders, but it reads as a typo), and no PROSE line longer than MAX_LINE_CHARS (a bullet written as one
      35,000-character paragraph cannot be reviewed, and a one-word fix diffs the
      whole thing), no file larger than MAX_FILE_BYTES, and a warning for any
@@ -669,6 +672,23 @@ def selftest():
     return 0
 
 
+def check_generated_pages(problems):
+    """The pages a tool writes must be the pages the tool would write now.
+
+    `docs/launch-loop.md` is cut from the checklist by `tools/launch_loop.py`. Running the
+    generator's own `--check` from the gate means a checklist edit cannot land beside a
+    launch-loop page that still describes the old map.
+    """
+    tool = os.path.join(ROOT, "tools", "launch_loop.py")
+    result = subprocess.run([sys.executable, tool, "--check"], cwd=ROOT,
+                            capture_output=True, text=True)
+    if result.returncode == 0:
+        return
+    lines = (result.stdout + result.stderr).strip().splitlines()
+    problems.append("docs/launch-loop.md: %s; run py -3 tools/launch_loop.py" %
+                    (lines[-1] if lines else "is stale"))
+
+
 def main(argv):
     if "--selftest" in argv:
         return selftest()
@@ -677,6 +697,7 @@ def main(argv):
         # means "the documentation is right", never "the fixer ran".
         fix_counts()
     problems, notes = scan()
+    check_generated_pages(problems)
     for note in notes:
         print(f"note: {note}")
     if problems:

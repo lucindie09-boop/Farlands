@@ -181,10 +181,8 @@ struct Binding {
     }
 };
 
-// The default binding table. V1's own, not the game's: sprint is LeftShift and sneak is
-// LeftControl here, where `project.godot` has sprint on Ctrl and sneak on Shift. The swap is
-// deliberate and written down in the report that added this file; `--bind sprint=LeftCtrl
-// --bind sneak=LeftShift` gives the game's pair without a rebuild.
+// The default binding table, matching `project.godot`: sprint is LeftControl and sneak is
+// LeftShift. `--bind sprint=LeftShift --bind sneak=LeftCtrl` swaps them without a rebuild.
 struct ActionDefault {
     Action action;
     Binding binding;
@@ -196,8 +194,8 @@ inline constexpr ActionDefault kActionDefaults[] = {
     {Action::kMoveLeft, Binding::of_key(Key::kA)},
     {Action::kMoveRight, Binding::of_key(Key::kD)},
     {Action::kJump, Binding::of_key(Key::kSpace)},
-    {Action::kSprint, Binding::of_key(Key::kLeftShift)},
-    {Action::kSneak, Binding::of_key(Key::kLeftControl)},
+    {Action::kSprint, Binding::of_key(Key::kLeftControl)},
+    {Action::kSneak, Binding::of_key(Key::kLeftShift)},
     {Action::kMouseLeft, Binding::of_mouse(MouseButton::kLeft)},
     {Action::kMouseRight, Binding::of_mouse(MouseButton::kRight)},
     {Action::kFlyToggle, Binding::of_key(Key::kF)},

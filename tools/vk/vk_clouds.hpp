@@ -16,10 +16,12 @@
 // `CloudLayerDetail::build_cloud_mesh` left out: one flat sheet, no extruded walls.
 // -----------------------------------------------------------------------------
 
+#include "core/base_types.hpp"
 #include "tools/vk/vk_allocator.hpp"
 
 #include <vulkan/vulkan.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <vector>
 
@@ -54,6 +56,16 @@ public:
 
     [[nodiscard]] int32_t covered_texels() const { return covered_texels_; }
 
+    // Lighting page cloud controls: day/night tint, layer count (0..3), and vertical spacing.
+    void set_day_cloud_color(const farlands::Color& c) { day_color_ = c; }
+    void set_night_cloud_color(const farlands::Color& c) { night_color_ = c; }
+    void set_cloud_layers(int32_t layers) { cloud_layers_ = std::clamp(layers, 0, 3); }
+    void set_cloud_layer_spacing(float spacing) {
+        cloud_layer_spacing_ = std::clamp(spacing, 16.0f, 512.0f);
+    }
+    [[nodiscard]] int32_t cloud_layers() const { return cloud_layers_; }
+    [[nodiscard]] float cloud_layer_spacing() const { return cloud_layer_spacing_; }
+
 private:
     Context* context_ = nullptr;
     VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
@@ -68,6 +80,10 @@ private:
     // The colour blend and the set the pass was last drawn with.
     float sun_elevation_ = 1.0f;
     int32_t covered_texels_ = 0;
+    farlands::Color day_color_{1.0f, 1.0f, 1.0f, 1.0f};
+    farlands::Color night_color_{0.0f, 0.0f, 0.0f, 1.0f};
+    int32_t cloud_layers_ = 3;
+    float cloud_layer_spacing_ = 256.0f;
     std::vector<uint8_t> mask_pixels_;
 };
 

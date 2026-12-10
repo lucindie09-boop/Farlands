@@ -18,6 +18,7 @@
 // The screen draws itself only: it owns no state the world reads. The parent asks
 // `value(row)` after `adjust` and applies it to the thing the knob drives.
 
+#include "core/base_types.hpp"
 #include "tools/vk/vk_ui.hpp"
 
 #include "ui/settings_schema.hpp"
@@ -34,11 +35,31 @@ namespace detail {
 
 class Menu {
 public:
+    enum class ScreenMode : uint8_t { kSettings = 0, kPause = 1 };
+    enum class PauseAction : uint8_t {
+        kNone = 0,
+        kResume,
+        kSettings,
+        kShaders,
+        kControls,
+        kTools,
+        kQuit,
+    };
+
     Menu();
 
     void open();
+    void open_pause();
+    void open_settings();
+    void open_controls();
     void close();
     [[nodiscard]] bool is_open() const { return open_; }
+    [[nodiscard]] bool is_pause() const { return open_ && mode_ == ScreenMode::kPause; }
+    [[nodiscard]] PauseAction take_pause_action();
+    // True when the settings screen was opened from the pause column: Escape then goes back
+    // to the pause list instead of closing the menu onto the world.
+    [[nodiscard]] bool settings_from_pause() const { return pause_back_; }
+    void back_to_pause();
 
     // `[` and `]`: the next or previous page, clamped at the ends. The selection goes to
     // the first row of the page it lands on, because a row index means nothing across
@@ -91,6 +112,8 @@ public:
     // is a change like any other, so `--set render_distance=12` reaches the world through the
     // same path the arrow keys use.
     void set_number(const char* key, double value);
+    void set_colour(const char* key, const farlands::Color& colour);
+    void set_value_from_text(const char* key, const std::string& text);
     [[nodiscard]] int32_t row_count() const;
     [[nodiscard]] int32_t selected() const { return selected_; }
 
@@ -98,6 +121,8 @@ public:
     struct Change {
         std::string key;
         double value = 0.0;
+        farlands::Color colour{1.0f, 1.0f, 1.0f, 1.0f};
+        bool has_colour = false;
     };
     // Takes and clears the changes since the last call: every `adjust` and every
     // `set_number`, in the order they happened. The screen owns no knob, so this is how a
@@ -134,6 +159,9 @@ private:
     [[nodiscard]] std::string display(int32_t index) const;
 
     bool open_ = false;
+    ScreenMode mode_ = ScreenMode::kSettings;
+    PauseAction pending_pause_action_ = PauseAction::kNone;
+    bool pause_back_ = false;
     int32_t selected_ = 0;
     // Which page is drawn, and the row inside it.
     int32_t page_ = 0;

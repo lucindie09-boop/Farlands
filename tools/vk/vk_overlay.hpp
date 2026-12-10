@@ -27,6 +27,43 @@ namespace vk1 {
 
 class Context;
 
+struct OverlaySettings {
+    // Crosshair rows (`gui/cross_*`, `gui/dot_*`, `gui/top_line_enabled`).
+    bool cross_enabled = true;
+    farlands::Color cross_color{0.95f, 0.95f, 0.95f, 1.0f};
+    int32_t cross_length = 9;
+    int32_t cross_thickness = 2;
+    float cross_opacity = 1.0f;
+    int32_t cross_spacing = 0;
+    double cross_rotation = 0.0;
+    bool top_line_enabled = true;
+    bool cross_contrast = true;
+    bool dot_enabled = false;
+    farlands::Color dot_color{0.95f, 0.95f, 0.95f, 1.0f};
+    int32_t dot_size = 3;
+    float dot_opacity = 1.0f;
+    double dot_rotation = 0.0;
+    bool cross_dot_collision = true;
+    bool dot_contrast = false;
+
+    // Block outline rows (`gui/outline_*`, `gui/fill_*`).
+    bool outline_enabled = true;
+    farlands::Color outline_color{0.05f, 0.05f, 0.05f, 1.0f};
+    float outline_thickness = 0.1f;
+    float outline_opacity = 1.0f;
+    bool outline_pulse_enabled = false;
+    float outline_pulse_speed = 2.0f;
+    float outline_pulse_min_opacity = 0.3f;
+    float outline_pulse_max_opacity = 1.0f;
+    bool fill_enabled = false;
+    farlands::Color fill_color{0.0f, 0.0f, 0.0f, 1.0f};
+    float fill_opacity = 0.3f;
+    bool fill_pulse_enabled = false;
+    float fill_pulse_speed = 2.0f;
+    float fill_pulse_min_opacity = 0.1f;
+    float fill_pulse_max_opacity = 0.5f;
+};
+
 class Overlay {
 public:
     // `shader_dir` is where `overlay.vert.spv` and `overlay.frag.spv` are read from,
@@ -36,7 +73,8 @@ public:
 
     // The outline of one block, in world space. Called before `record`; two calls in
     // one frame draw two boxes.
-    void add_block_outline(float x, float y, float z);
+    void add_block_outline(float x, float y, float z, float opacity = 1.0f);
+    void add_block_fill(float x, float y, float z, float opacity);
 
     // The break crack on the block being mined, in world space: stage 0 is the first
     // picture and stage 9 the last, from the game's own ten crack sprites. The geometry
@@ -56,10 +94,16 @@ public:
     // Records the frame's marks. Called AFTER the world's own draws, so the outline
     // tests against the depth the terrain wrote and is hidden by a hill in front of it.
     // `has_block` puts a box around that block, `breaking` its crack at `break_stage`;
-    // the reticle is always drawn.
+    // the reticle is drawn unless `show_crosshair` says a screen owns the screen -- a menu or
+    // the title over the world is what is being read, and a reticle under it would be neither.
     void draw_frame(VkCommandBuffer cmd, const float view_projection[16], VkExtent2D extent,
                     bool has_block, float block_x, float block_y, float block_z,
-                    bool breaking, int32_t break_stage);
+                    bool breaking, int32_t break_stage, bool show_crosshair,
+                    float seconds = 0.0f);
+
+    [[nodiscard]] OverlaySettings& settings() { return settings_; }
+    [[nodiscard]] const OverlaySettings& settings() const { return settings_; }
+    void set_outline_thickness(float thickness);
 
     void record(VkCommandBuffer cmd, const float view_projection[16]);
 
@@ -85,6 +129,11 @@ private:
     // frame's buffer is filled).
     std::vector<float> cube_positions_;
     std::vector<uint32_t> cube_indices_;
+    // The cell's six faces, for the fill row: the same unit box, drawn as surfaces.
+    std::vector<float> fill_positions_;
+    std::vector<uint32_t> fill_indices_;
+    OverlaySettings settings_{};
+    float built_outline_thickness_ = 0.1f;
 
     // The ten crack stages, in the same form: a stage's positions in block-local space,
     // shifted by the mined block's cell when the frame is filled.

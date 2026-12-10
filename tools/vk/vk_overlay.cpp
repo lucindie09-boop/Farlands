@@ -14,35 +14,32 @@
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_overlay_internal.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <string>
 
 namespace vk1 {
 namespace {
 
-// Vertex format: position then colour, both float32x3, matching overlay.vert's two
-// inputs. 24 bytes a vertex.
-constexpr uint32_t kFloatsPerVertex = 6;
-
-// The outline is drawn dark and slightly thicker than the game's thinnest setting.
-// `build_outline_mesh` turns its argument into a half-extent of `thickness * 0.01`
-// blocks, so 2.0 is a 2 cm edge -- visible at arm's length without covering the face
-// it marks. The game's own setting of 0.1 would be a 1 mm edge, which no pixel at this
-// window size would show.
-constexpr float kOutlineThickness = 2.0f;
-constexpr float kOutlineColour[3] = {0.05f, 0.05f, 0.05f};
-// The crack is the same near-black as the outline, one shade lighter so a crack on a
-// black block still reads as a mark rather than as a hole.
-constexpr float kCrackColour[3] = {0.10f, 0.10f, 0.10f};
-
-// The reticle, in the game's own units: 2 px arms, 5 px long, 2 px clear of the centre,
-// with the top arm, and no dot. `shape_of` is the authority on what those numbers mean.
-constexpr int32_t kCrosshairWidth = 2;
-constexpr int32_t kCrosshairSegment = 5;
-constexpr int32_t kCrosshairGap = 2;
-constexpr float kCrosshairColour[3] = {0.95f, 0.95f, 0.95f};
+// The unit cell's six faces, which the fill row tints. The outline's own mesh is the
+// edges only, so a fill needs its own triangles: two per face, 36 vertices.
+constexpr float kFillFacePositions[] = {
+    0.0f, 0.0f, 0.0f,  0.0f, 1.0f, 0.0f,  1.0f, 1.0f, 0.0f,
+    0.0f, 0.0f, 0.0f,  1.0f, 1.0f, 0.0f,  1.0f, 0.0f, 0.0f,
+    0.0f, 0.0f, 1.0f,  1.0f, 0.0f, 1.0f,  1.0f, 1.0f, 1.0f,
+    0.0f, 0.0f, 1.0f,  1.0f, 1.0f, 1.0f,  0.0f, 1.0f, 1.0f,
+    0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 1.0f,  0.0f, 1.0f, 1.0f,
+    0.0f, 0.0f, 0.0f,  0.0f, 1.0f, 1.0f,  0.0f, 1.0f, 0.0f,
+    1.0f, 0.0f, 0.0f,  1.0f, 1.0f, 0.0f,  1.0f, 1.0f, 1.0f,
+    1.0f, 0.0f, 0.0f,  1.0f, 1.0f, 1.0f,  1.0f, 0.0f, 1.0f,
+    0.0f, 0.0f, 0.0f,  1.0f, 0.0f, 0.0f,  1.0f, 0.0f, 1.0f,
+    0.0f, 0.0f, 0.0f,  1.0f, 0.0f, 1.0f,  0.0f, 0.0f, 1.0f,
+    0.0f, 1.0f, 0.0f,  0.0f, 1.0f, 1.0f,  1.0f, 1.0f, 1.0f,
+    0.0f, 1.0f, 0.0f,  1.0f, 1.0f, 1.0f,  1.0f, 1.0f, 0.0f,
+};
 
 VkShaderModule load_shader(VkDevice device, const std::string& path) {
     std::FILE* file = std::fopen(path.c_str(), "rb");
@@ -72,40 +69,6 @@ VkShaderModule load_shader(VkDevice device, const std::string& path) {
         return VK_NULL_HANDLE;
     }
     return module;
-}
-
-void push_colour(std::vector<float>& out, float x, float y, float z, const float colour[3]) {
-    out.push_back(x);
-    out.push_back(y);
-    out.push_back(z);
-    out.push_back(colour[0]);
-    out.push_back(colour[1]);
-    out.push_back(colour[2]);
-}
-
-// One pixel rectangle from a crosshair span. The script draws a line of `thickness`
-// pixels between two points; the pipeline draws triangles, so the line becomes the
-// rectangle it covered: expanded by half the thickness on both sides.
-void push_crosshair_quad(std::vector<float>& out, const VoxelEngine::CrosshairSpan& span,
-                         int32_t thickness, VkExtent2D extent) {
-    const float half = static_cast<float>(thickness) * 0.5f;
-    const float x0 = static_cast<float>(std::min(span.x0, span.x1)) - half;
-    const float x1 = static_cast<float>(std::max(span.x0, span.x1)) + half;
-    const float y0 = static_cast<float>(std::min(span.y0, span.y1)) - half;
-    const float y1 = static_cast<float>(std::max(span.y0, span.y1)) + half;
-    const float w = static_cast<float>(extent.width);
-    const float h = static_cast<float>(extent.height);
-    // Pixels to clip space, and the near plane: z 0 is the closest the depth range
-    // goes, so the reticle is never behind anything.
-    const auto clip_x = [w](float px) { return 2.0f * px / w - 1.0f; };
-    const auto clip_y = [h](float py) { return 1.0f - 2.0f * py / h; };
-    const float ax = clip_x(x0), bx = clip_x(x1), ay = clip_y(y0), by = clip_y(y1);
-    push_colour(out, ax, ay, 0.0f, kCrosshairColour);
-    push_colour(out, bx, ay, 0.0f, kCrosshairColour);
-    push_colour(out, bx, by, 0.0f, kCrosshairColour);
-    push_colour(out, ax, ay, 0.0f, kCrosshairColour);
-    push_colour(out, bx, by, 0.0f, kCrosshairColour);
-    push_colour(out, ax, by, 0.0f, kCrosshairColour);
 }
 
 } // namespace
@@ -154,7 +117,7 @@ bool Overlay::create(Context& context, const char* shader_dir) {
     attributes[0].offset = 0;
     attributes[1].binding = 0;
     attributes[1].location = 1;
-    attributes[1].format = VK_FORMAT_R32G32B32_SFLOAT;
+    attributes[1].format = VK_FORMAT_R32G32B32A32_SFLOAT;
     attributes[1].offset = 3 * sizeof(float);
 
     VkPipelineVertexInputStateCreateInfo vertex_input{};
@@ -209,7 +172,15 @@ bool Overlay::create(Context& context, const char* shader_dir) {
     depth.stencilTestEnable = VK_FALSE;
 
     VkPipelineColorBlendAttachmentState blend_attachment{};
-    blend_attachment.blendEnable = VK_FALSE;
+    // The opacity rows are alpha, so the marks blend over what they cover instead of
+    // punching a hole in it.
+    blend_attachment.blendEnable = VK_TRUE;
+    blend_attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    blend_attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    blend_attachment.colorBlendOp = VK_BLEND_OP_ADD;
+    blend_attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    blend_attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    blend_attachment.alphaBlendOp = VK_BLEND_OP_ADD;
     blend_attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT
                                     | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
     VkPipelineColorBlendStateCreateInfo blend{};
@@ -249,14 +220,22 @@ bool Overlay::create(Context& context, const char* shader_dir) {
         return false;
     }
 
-    // The unit cube, once: the game's own outline builder decides its geometry.
+    // The unit cube, once: the game's own outline builder decides its geometry. The fill's
+    // six faces are a unit cube of triangles, which no builder in the tree owns.
     const VoxelEngine::OutlineMeshData cube =
-        VoxelEngine::build_outline_mesh({{0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}}, kOutlineThickness);
+        VoxelEngine::build_outline_mesh({{0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}},
+                                        settings_.outline_thickness);
+    built_outline_thickness_ = settings_.outline_thickness;
     cube_positions_ = cube.verts;
     cube_indices_ = cube.indices;
     if (cube_positions_.empty() || cube_indices_.empty()) {
         std::fprintf(stderr, "overlay: the block outline came out empty\n");
         return false;
+    }
+    fill_positions_.assign(std::begin(kFillFacePositions), std::end(kFillFacePositions));
+    fill_indices_.resize(fill_positions_.size() / 3);
+    for (size_t i = 0; i < fill_indices_.size(); ++i) {
+        fill_indices_[i] = static_cast<uint32_t>(i);
     }
 
     // The break's ten stages, from the game's own crack pictures. A picture that is not
@@ -321,82 +300,6 @@ bool Overlay::ensure_capacity(VkDeviceSize bytes) {
     }
     capacity_ = size;
     return true;
-}
-
-void Overlay::add_block_outline(float x, float y, float z) {
-    const uint32_t base = static_cast<uint32_t>(verts_.size() / kFloatsPerVertex);
-    for (size_t i = 0; i + 2 < cube_positions_.size(); i += 3) {
-        push_colour(verts_, cube_positions_[i] + x, cube_positions_[i + 1] + y,
-                    cube_positions_[i + 2] + z, kOutlineColour);
-    }
-    for (const uint32_t index : cube_indices_) {
-        indices_.push_back(base + index);
-    }
-}
-
-void Overlay::add_break_crack(float x, float y, float z, int32_t stage) {
-    if (stage < 0 || stage >= static_cast<int32_t>(crack_positions_.size())) {
-        return;
-    }
-    const std::vector<float>& positions = crack_positions_[static_cast<size_t>(stage)];
-    const std::vector<uint32_t>& indices = crack_indices_[static_cast<size_t>(stage)];
-    if (positions.empty()) {
-        return;
-    }
-    const uint32_t base = static_cast<uint32_t>(verts_.size() / kFloatsPerVertex);
-    for (size_t i = 0; i + 2 < positions.size(); i += 3) {
-        push_colour(verts_, positions[i] + x, positions[i + 1] + y, positions[i + 2] + z,
-                    kCrackColour);
-    }
-    for (const uint32_t index : indices) {
-        indices_.push_back(base + index);
-    }
-}
-
-void Overlay::add_triangle(const farlands::Vec3& a, const farlands::Vec3& b,
-                           const farlands::Vec3& c, const float colour[3]) {
-    const uint32_t base = static_cast<uint32_t>(verts_.size() / kFloatsPerVertex);
-    push_colour(verts_, a.x, a.y, a.z, colour);
-    push_colour(verts_, b.x, b.y, b.z, colour);
-    push_colour(verts_, c.x, c.y, c.z, colour);
-    // Three corners each way: the pipeline culls nothing, so the winding is the file's own.
-    indices_.push_back(base);
-    indices_.push_back(base + 1);
-    indices_.push_back(base + 2);
-}
-
-void Overlay::add_crosshair(VkExtent2D extent) {
-    if (extent.width == 0 || extent.height == 0) {
-        return;
-    }
-    const int32_t centre_x = static_cast<int32_t>(extent.width / 2);
-    const int32_t centre_y = static_cast<int32_t>(extent.height / 2);
-    const VoxelEngine::CrosshairShape shape =
-        VoxelEngine::shape_of(centre_x, centre_y, true, kCrosshairWidth, kCrosshairSegment,
-                              kCrosshairGap, true, false, 0, 0.0, 0.0, false);
-    if (!shape.has_cross) {
-        return;
-    }
-    crosshair_first_ = static_cast<uint32_t>(verts_.size() / kFloatsPerVertex);
-    for (int32_t i = 0; i < shape.span_count; ++i) {
-        push_crosshair_quad(verts_, shape.spans[i], shape.thickness, extent);
-    }
-    crosshair_count_ = static_cast<uint32_t>(verts_.size() / kFloatsPerVertex) - crosshair_first_;
-}
-
-void Overlay::draw_frame(VkCommandBuffer cmd, const float view_projection[16], VkExtent2D extent,
-                         bool has_block, float block_x, float block_y, float block_z,
-                         bool breaking, int32_t break_stage) {
-    if (has_block) {
-        add_block_outline(block_x, block_y, block_z);
-        // The crack goes inside the outline's box, on the same cell: one stage at a time,
-        // which is one call here and one picture on screen.
-        if (breaking) {
-            add_break_crack(block_x, block_y, block_z, break_stage);
-        }
-    }
-    add_crosshair(extent);
-    record(cmd, view_projection);
 }
 
 void Overlay::record(VkCommandBuffer cmd, const float view_projection[16]) {

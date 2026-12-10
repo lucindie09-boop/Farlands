@@ -1,17 +1,17 @@
 // The General page's apply hooks. See vk_apply.hpp.
 //
-// The page's four rows and what V1 can do with each:
+// The page's four rows and where each one lands:
 //
-//   distance              -> the streamer's ring, and the fog's own radius: APPLIED here.
-//   scale                 -> the game's interface scale. V1's menu keeps such a value but lays
-//                            its own page out from the window's height, so a stored scale
-//                            reaches no drawn element: no hook until the menu reads it.
-//   fps_cap               -> a frame limiter V1 does not have: no hook.
-//   fps_counter_interval  -> the readout V1's HUD does not draw: no hook.
+//   distance              -> the streamer's ring, and the fog's own radius.
+//   scale                 -> the HUD's interface scale (`Hud::set_gui_scale_choice`).
+//   fps_cap               -> the frame loop's limiter (`pace_frame` in vk_scene_setup.cpp).
+//   fps_counter_interval  -> the HUD's readout period, kept here for the F3 counter Brief 22
+//                            draws; the value is applied to the object that will read it.
 
 #include "tools/vk/vk_apply.hpp"
 
 #include "tools/vk/vk_environment.hpp"
+#include "tools/vk/vk_hud.hpp"
 #include "tools/vk/vk_stream.hpp"
 
 #include <cstdint>
@@ -42,8 +42,33 @@ bool apply_distance(const farlands::ui::Value& value, const MenuKnobs& knobs) {
     return true;
 }
 
+bool apply_gui_scale(const farlands::ui::Value& value, const MenuKnobs& knobs) {
+    if (knobs.hud == nullptr) return false;
+    knobs.hud->set_gui_scale_choice(value.choice);
+    return true;
+}
+
+bool apply_fps_cap(const farlands::ui::Value& value, const MenuKnobs& knobs) {
+    if (knobs.fps_cap == nullptr) return false;
+    *knobs.fps_cap = static_cast<int32_t>(value.number);
+    std::printf("[v1] settings: fps cap %d\n", *knobs.fps_cap);
+    std::fflush(stdout);
+    return true;
+}
+
+bool apply_fps_counter_interval(const farlands::ui::Value& value, const MenuKnobs& knobs) {
+    if (knobs.hud == nullptr) return false;
+    knobs.hud->set_fps_counter_interval(value.number);
+    std::printf("[v1] settings: fps counter interval %.2f s\n", value.number);
+    std::fflush(stdout);
+    return true;
+}
+
 const ApplyHook kHooks[] = {
     {"distance", apply_distance},
+    {"scale", apply_gui_scale},
+    {"fps_cap", apply_fps_cap},
+    {"fps_counter_interval", apply_fps_counter_interval},
 };
 
 } // namespace

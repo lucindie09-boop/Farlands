@@ -70,12 +70,17 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                 hud_detail::kFrameColour);
 
     const WidgetColours colours;
+    const bool pause = mode_ == ScreenMode::kPause;
 
     // The heading names the page: `2/7  Sky`. A screen with 69 rows in it has to say which
-    // of them the arrows are on.
+    // of them the arrows are on. The pause column has no page: it is the game's five entries.
     char heading[64] = {};
-    std::snprintf(heading, sizeof(heading), "Settings  %d/%d  %s", page_ + 1, page_count(),
-                  page_title());
+    if (pause) {
+        std::snprintf(heading, sizeof(heading), "Paused");
+    } else {
+        std::snprintf(heading, sizeof(heading), "Settings  %d/%d  %s", page_ + 1, page_count(),
+                      page_title());
+    }
     draw_line(ui, panel_x + kTextInset * s, panel_y + kHeadingY * s, heading,
               hud_detail::kNameColour, s * 0.55f);
 
@@ -86,10 +91,15 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         const farlands::ui::Rect rect = row_rect(index);
         if (rect.w <= 0.0f) continue;
         const Row& row = *row_at(index);
-        const farlands::ui::Value& value = values_[static_cast<size_t>(value_index(index))];
         const bool selected = index == selected_;
         const bool hovered = index == hover_row_;
         const std::string label = row_label(row);
+        if (pause) {
+            // Every pause entry is a button: its label and nothing to its right.
+            draw_value_row(ui, rect, s, label.c_str(), "", selected, hovered, colours);
+            continue;
+        }
+        const farlands::ui::Value& value = values_[static_cast<size_t>(value_index(index))];
         switch (row.kind) {
             case RowKind::kToggle:
                 draw_toggle_row(ui, rect, s, label.c_str(), value.flag, selected, hovered,
@@ -113,7 +123,9 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     }
 
     // What the keys do, so the menu explains itself without a second screen.
-    const std::string hint = "Up/Down select   Left/Right change   [ ] page   Escape closes";
+    const std::string hint = pause
+        ? "Up/Down select   Enter choose   Escape resumes"
+        : "Up/Down select   Left/Right change   [ ] page   Escape closes";
     draw_line(ui, panel_x + kTextInset * s, panel_y + kPanelUnitsH * s - 18.0f * s, hint,
               kHintColour, s * 0.55f);
 }

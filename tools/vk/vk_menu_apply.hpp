@@ -34,8 +34,15 @@ class Window;
 
 namespace detail {
 
+class CloudPass;
 class Environment;
+class Hud;
 class StreamedWorld;
+}
+
+class Overlay;
+
+namespace detail {
 
 // What a change can reach. Null when this run has no such object (a fixed-region run has
 // no streamed world), and a row whose target is null says so once.
@@ -62,6 +69,10 @@ struct MenuKnobs {
     // Set once, on the first frame the knobs exist: the rows a previous run saved that V1 can
     // honour are applied then, so a stored render distance is the one the run starts with.
     bool* table_applied = nullptr;
+    CloudPass* clouds = nullptr;
+    Overlay* overlay = nullptr;
+    Hud* hud = nullptr;
+    int32_t* fps_cap = nullptr;
 };
 
 // Applies every change the menu has recorded since the last call, in order, and prints
@@ -73,7 +84,8 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs);
 
 // `--settings-demo`: three rows set, written to V1's own settings file, read back, and each
 // one reported as applied or not from the same hook table the screen uses. Headless, and the
-// prediction it checks against is worked out by hand: three rows moved, one hooked.
+// prediction it checks against is worked out by hand: three rows moved, and all three hooked
+// (distance, scale, cloud_layers) now that those pages apply.
 void run_settings_demo();
 
 } // namespace detail

@@ -3,8 +3,8 @@
 //
 // Headless on purpose: the file's round trip and the apply table are the two things a machine
 // without a window can check, and the prediction below is the one a person can work out from
-// the table -- three rows moved, of which only the render distance has a hook, so one row is
-// applied and two are reported as not applied.
+// the table -- three rows moved, and every one of them has a hook now that the General, Gui and
+// Lighting pages are wired (the render distance, the HUD's scale and the cloud layer count).
 
 #include "tools/vk/vk_menu_apply.hpp"
 
@@ -73,9 +73,10 @@ void run_settings_demo() {
                     entry != nullptr ? entry->text.c_str() : "(missing)",
                     kept ? "kept" : "changed", hook != nullptr ? "applied in V1" : "not applied in V1");
     }
-    // The hand-worked prediction: three rows moved, one hook among them (render/distance).
-    std::printf("[v1] settings-demo: prediction 3 rows, 1 applied, 2 not applied\n");
-    const bool matches = moved == 3 && applied == 1;
+    // The hand-worked prediction: three rows moved, and each of the three pages has a hook for
+    // its row (distance in General, scale in General, cloud_layers in Lighting).
+    std::printf("[v1] settings-demo: prediction 3 rows, 3 applied, 0 not applied\n");
+    const bool matches = moved == 3 && applied == 3;
     std::printf("[v1] settings-demo: measured   %d rows, %d applied, %d not applied -- %s\n",
                 moved, applied, moved - applied, matches ? "matches" : "DOES NOT MATCH");
 

@@ -58,7 +58,16 @@ float face_shade(vec3 normal) {
 void main() {
     // The texture index, as the byte it was written as.
     float layer = v_material.r * 255.0;
-    vec4 texel = texture(u_textures, vec3(v_uv, layer));
+    // Textures off is the generator's magenta-and-black checker, the game's own fallback:
+    // four cells across a tile, so the picture still shows where the block is.
+    vec4 texel;
+    if (env.effects.w < 0.5) {
+        vec2 cell = floor(v_uv * 4.0);
+        texel = mod(cell.x + cell.y, 2.0) < 0.5 ? vec4(1.0, 0.0, 1.0, 1.0)
+                                                : vec4(0.0, 0.0, 0.0, 1.0);
+    } else {
+        texel = texture(u_textures, vec3(v_uv, layer));
+    }
 
     // Alpha cutout: what gives a plant's crossed planes their silhouette, and what
     // keeps a glass frame's holes open. Same threshold as the engine's pass.

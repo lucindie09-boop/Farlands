@@ -23,6 +23,7 @@
 #include "tools/vk/vk_allocator.hpp"
 #include "world/day_night_cycle.hpp"
 
+#include <algorithm>
 #include <vulkan/vulkan.h>
 
 namespace vk1 {
@@ -42,7 +43,7 @@ struct FrameEnvironment {
     float grade[4] = {1.0f, 1.0f, 0.35f, 0.012f};  // sat, contrast, aerial, height fog
     float camera[4] = {0.0f, 0.0f, 0.0f, 64.0f};  // xyz eye, w sea level
     float daylight[4] = {1.0f, 0.6f, 3.0f, 1.0f};  // blend, sun elev, fog mode, exposure
-    float effects[4] = {25.0f, 1.0f, 0.0f, 0.0f};  // block noise 0..100, its switch, seconds
+    float effects[4] = {25.0f, 1.0f, 0.0f, 1.0f};  // block noise 0..100, noise switch, seconds, textures_enabled
 };
 
 // The hour and the fog settings, and the frame values they produce. The defaults
@@ -78,6 +79,18 @@ public:
                 : VoxelEngine::render::kMinRenderDistanceBlocks;
     }
 
+    // Fog mode (0=Off, 1=Edge, 2=Linear, 3=Exponential) and texture switch.
+    void set_fog_mode(int32_t mode) { fog_mode_ = std::clamp(mode, 0, 3); }
+    [[nodiscard]] int32_t fog_mode() const { return fog_mode_; }
+    void set_textures_enabled(bool enabled) { textures_enabled_ = enabled; }
+    [[nodiscard]] bool textures_enabled() const { return textures_enabled_; }
+
+    // Sky and horizon colours for day and night, matching the Lighting settings page.
+    void set_day_zenith_color(const farlands::Color& c) { day_zenith_color_ = c; }
+    void set_night_zenith_color(const farlands::Color& c) { night_zenith_color_ = c; }
+    void set_day_horizon_color(const farlands::Color& c) { cycle_.set_day_horizon_color(c); }
+    void set_night_horizon_color(const farlands::Color& c) { cycle_.set_night_horizon_color(c); }
+
 private:
     VoxelEngine::DayNightCycle cycle_;
     float render_distance_blocks_ = 512.0f;
@@ -86,6 +99,10 @@ private:
     float height_fog_density_ = 0.012f;
     float sea_level_ = 64.0f;
     float block_noise_ = 25.0f;
+    int32_t fog_mode_ = 3;
+    bool textures_enabled_ = true;
+    farlands::Color day_zenith_color_{0.06f, 0.20f, 0.85f, 1.0f};
+    farlands::Color night_zenith_color_{0.001f, 0.004f, 0.015f, 1.0f};
     // Seconds since the run opened. The water's flow drifts by it (the game's
     // `TIME`), so it is the frame clock and not the hour.
     float elapsed_ = 0.0f;

@@ -24,6 +24,11 @@
 #include <vector>
 
 namespace vk1 {
+
+// The overlay's vertex: position xyz then colour rgba, 28 bytes. Shared by the buffer's
+// upload in vk_overlay.cpp and the geometry pushed in vk_overlay_marks.cpp.
+inline constexpr uint32_t kFloatsPerVertex = 7;
+
 namespace overlay_crack {
 
 // Reads the ten pictures and fills one position list (xyz triplets) and one index list

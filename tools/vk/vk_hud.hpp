@@ -100,7 +100,7 @@ public:
     // four flags and get the order wrong in one place.
     [[nodiscard]] bool screen_open() const {
         return open_ || table_open_ || menu_.is_open() || chat_.is_open() ||
-               launcher_.active();
+               launcher_.active() || dead_;
     }
     // The title screen. It lives here because the HUD already owns the one UI batch, the
     // pointer and the screens; the driver decides what its actions mean.
@@ -109,7 +109,20 @@ public:
     [[nodiscard]] Menu& menu() { return menu_; }
     // Open the screens a run asked for on its command line: a shot cannot press a key, and
     // these four are the ones with a flag behind them.
-    void startup_screens(bool inventory, bool chat, bool menu, bool table, int32_t columns);
+    void startup_screens(bool inventory, bool chat, bool menu, bool table, int32_t columns,
+                         bool pause = false);
+
+    // GUI scale choice from General > GUI Scale (0..3 -> 1x..4x, -1 = window auto).
+    void set_gui_scale_choice(int32_t choice);
+    [[nodiscard]] int32_t gui_scale_choice() const { return gui_scale_choice_; }
+    void set_fps_counter_interval(double seconds) { fps_counter_interval_ = seconds; }
+    [[nodiscard]] double fps_counter_interval() const { return fps_counter_interval_; }
+
+    // Death screen / Respawn button handshake: when `dead` is true, the cursor is unlocked
+    // and clicking Respawn (or pressing Enter) sets the respawn request consumed once.
+    void set_dead(bool dead) { dead_ = dead; }
+    [[nodiscard]] bool is_dead() const { return dead_; }
+    [[nodiscard]] bool take_respawn_requested();
     // The window the HUD reads: its keys, its cursor and its clock. Called before the
     // startup screens, so a screen opened on the command line is stamped with the same
     // clock as one opened by a key.
@@ -149,6 +162,16 @@ private:
                     int& held_block);
 
     float scale_ = 3.0f;
+    int32_t gui_scale_choice_ = -1;
+    double fps_counter_interval_ = 0.25;
+    bool dead_ = false;
+    bool respawn_requested_ = false;
+    bool death_mouse_down_ = false;
+    bool death_enter_down_ = false;
+    bool death_hover_ = false;
+    farlands::ui::Rect respawn_button_rect() const;
+    void handle_death_input(Window* window);
+    void draw_death_screen(VkExtent2D extent);
     // The table's grid, the stack its output cell shows, and whether the screen is up. The cells
     // are the layout rule's own count, not a 9 written here.
     bool table_open_ = false;

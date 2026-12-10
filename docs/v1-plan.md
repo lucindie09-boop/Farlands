@@ -83,9 +83,12 @@ today, so a reader can see which step is being worked on.
 4. **Make V1's settings real.** The four rows are wired: Frustum Culling, Noisy Blocks, Far Field
    and Render Distance, the last through a real re-stream (`StreamedWorld::set_render_distance`
    moves the updater's streaming ring, the mesh manager's draw ring and the far field's inner
-   edge; the fog's radius moves with it). The screen still owns no knob: `vk_menu_apply.*` is the
-   one table that matches a row's key to the object that honours it, and a row with no entry says
-   so in the log. Measured with `--set key=value`, which sets a row through the menu's own path so
+   edge; the fog's radius moves with it). The page rows now go through `tools/vk/vk_apply_*.cpp`,
+   one file a page -- General (distance, scale, fps cap, counter interval), Sky and Lighting (the
+   six colours, cloud layers and spacing), Render (fog mode, textures) and Gui (every crosshair,
+   dot, outline and fill row) -- and `vk_menu_apply.*` keeps the rows that are V1's own. A row
+   with no entry says so in the log. Measured with `--set key=value`, which sets a row through
+   the menu's own path so
    a script can move a setting: `--set render_distance=3` on a run started at 6 re-streams to 7
    columns and 366 resident chunks; `--set far_field=1` builds the mode at runtime on a run that
    did not pass `--far` (289 tiles, 4 draw calls, 0.13 ms merge a frame); `--set frustum_culling=0`
@@ -108,9 +111,13 @@ today, so a reader can see which step is being worked on.
    the game's. 69 rows do not fit a
    panel whose frame is 207 atlas units tall, so the menu is paged: `[` and `]` change page, the
    heading reads `Settings 2/7 Sky`, and the list scrolls to keep the selection inside the eight
-   rows it can draw (`docs/v1-shots/menu-pages.png`). A row V1 has no knob for says so in the log
-   when it moves (`godrays = 0.00 has no driver knob yet`) instead of pretending to work, and so
-   does a key the table does not hold (`no row 'bogus'`).
+   rows it can draw (`docs/v1-shots/menu-pages.png`). A row V1 has no hook for says so in the log
+   (`godrays (lighting/godrays) is not applied in V1`) instead of pretending to work, and so does
+   a key the table does not hold (`no row 'bogus'`). Six of the 51 table rows are deliberately
+   unhooked: the god rays and their quality, MSAA, mipmaps and their bias, and mesh compression.
+   The pause column is its own screen over the world: Resume, Settings, Shaders, Controls and
+   Tools, opened by Escape or `--pause` (`docs/v1-shots/pause-menu.png`), with Quit and Tools
+   answered by the driver.
 
    Not checked: the page keys and the scrolling, because both need a person at the keyboard; the
    drawing code is what the shot was taken with, on page 1 of 7.

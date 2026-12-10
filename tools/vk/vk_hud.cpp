@@ -15,6 +15,7 @@
 #include "ui/inventory_layout.hpp"
 #include "ui/item_names.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -70,7 +71,8 @@ bool Hud::create(Context& context, VkDescriptorSetLayout block_layout, const cha
 
 void Hud::destroy() { ui_.destroy(); }
 
-void Hud::startup_screens(bool inventory, bool chat, bool menu, bool table, int32_t columns) {
+void Hud::startup_screens(bool inventory, bool chat, bool menu, bool table, int32_t columns,
+                          bool pause) {
     // The menu's render distance starts at the run's own, so the screen tells the truth
     // about the frame the player is looking at.
     if (columns > 0) {
@@ -84,6 +86,9 @@ void Hud::startup_screens(bool inventory, bool chat, bool menu, bool table, int3
     }
     if (menu) {
         menu_.open();
+    }
+    if (pause) {
+        menu_.open_pause();
     }
     if (table && open_table()) {
         set_inventory_open(false);
@@ -102,6 +107,11 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // drawn before the bar, so the scale is worked out first.
     scale_ = static_cast<float>(extent.height) / 216.0f;
     if (scale_ < 2.0f) scale_ = 2.0f;
+    // General > GUI Scale is 1x..4x (choice 0..3) on top of the game's 2x default, so a
+    // choice of 1 is V1's own automatic size and 0 is half of it.
+    if (gui_scale_choice_ >= 0) {
+        scale_ *= static_cast<float>(gui_scale_choice_ + 1) * 0.5f;
+    }
 
     if (open_) {
         draw_inventory(extent, inventory);
@@ -113,10 +123,19 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         menu_.begin(extent);
         menu_.draw(ui_, extent, scale_);
     }
-    draw_chat(extent);
+    // The log is the world's too: a menu or a death sheet over the frame is the thing being
+    // read, and a line of chat under it would be neither.
+    if (!menu_.is_open() && !dead_) {
+        draw_chat(extent);
+    }
     // The title, when it is up, is the whole screen: no hotbar, no name over it.
     if (launcher_.active()) {
         launcher_.draw(ui_);
+        return;
+    }
+    // A menu or the death sheet replaces the HUD: the bar and the name belong to the frame
+    // the player is driving, and one of those screens is what is being read instead.
+    if (menu_.is_open() || dead_) {
         return;
     }
 
@@ -174,6 +193,18 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
 }
 
 void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {
+    // The death screen replaces the bars rather than sitting over them: a body at zero
+    // health has no hearts to show, and the sheet, the line and the button are the screen.
+    if (half_hearts <= 0) {
+        draw_death_screen(extent_);
+        return;
+    }
+    // A screen over the world hides the bars with the rest of the HUD, the title included:
+    // they belong to the frame the player is driving, and the screen is what is being read.
+    // The death sheet is the exception, and it returned above.
+    if (screen_open()) {
+        return;
+    }
     const float strip_width = (kBorder * 2.0f + kCell * static_cast<float>(kSlots)) * scale_;
     const float strip_height = kStripHeight * scale_;
     const float strip_x = (static_cast<float>(extent_.width) - strip_width) * 0.5f;
@@ -200,21 +231,17 @@ void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {
                            farlands::ui::vitals::bubble_filled(air_ticks, max_air, index));
         }
     }
-    if (half_hearts > 0) return;
-    // The death screen: the frame goes dim and one line says so, both in the HUD's own batch.
-    const float width = static_cast<float>(extent_.width);
-    const float height = static_cast<float>(extent_.height);
-    ui_.add_rect(0.0f, 0.0f, width, height, UiColour{90, 0, 0, 150});
-    const float text_scale = scale_ * 2.0f;
-    const std::string title = "You died";
-    const float text_width =
-        static_cast<float>(detail::text_width(ui_.font(), title.c_str())) * text_scale;
-    const float text_x = (width - text_width) * 0.5f;
-    const float text_y = (height - static_cast<float>(kStripHeight) * text_scale) * 0.5f;
-    ui_.add_text(text_x, text_y, title, UiColour{}, text_scale);
 }
 
 void Hud::draw(VkCommandBuffer cmd, VkDescriptorSet block_set) { ui_.draw(cmd, block_set); }
+
+void Hud::set_gui_scale_choice(int32_t choice) {
+    gui_scale_choice_ = choice < 0 ? -1 : std::min(choice, 3);
+    std::printf("[v1] settings: gui scale %s\n",
+                gui_scale_choice_ < 0 ? "auto"
+                                      : (std::to_string(gui_scale_choice_ + 1) + "x").c_str());
+    std::fflush(stdout);
+}
 
 void Hud::attach_window(Window* window) {
     if (window == nullptr || window_ == window) {
@@ -222,216 +249,6 @@ void Hud::attach_window(Window* window) {
     }
     window_ = window;
     chat_.attach(window);
-}
-
-void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& held_block) {
-    if (window == nullptr) {
-        return;
-    }
-    attach_window(window);
-    now_ = window->now();
-
-    // Escape's press edge, read EVERY frame and before anything can return: a tracker that
-    // a return skips does not measure an edge, it measures how long the key was held by the
-    // time it next runs. That is the Escape bug (ui/screen_stack.hpp), and the chat's early
-    // return below is exactly where it happened. The title is the other early return: a key
-    // held while the title closes is measured here, so it cannot read as a new press after.
-    const bool escape_down = window->key_down(Key::kEscape);
-    const bool escape_press = escape_edges_.pressed(kEscapeSlot, escape_down);
-
-    // The title owns the input while it is up, UNLESS the settings screen it opened is up:
-    // that screen has its own keys, which is the one settings screen the doc asks for.
-    if (launcher_.active() && !menu_.is_open()) {
-        launcher_.drive(*window);
-        return;
-    }
-    // The wheel is drained every frame, even while no screen takes it, so a notch scrolled
-    // in the world is not saved up and spent the next time the menu opens.
-    const double wheel_notches = window->take_wheel();
-
-    // A binding row that is armed takes the next key or button, whatever it is: Escape cancels,
-    // and nothing else reads the keyboard until it is answered.
-    if (rebind_target_ != Action::kCount) {
-        update_rebind(window);
-        return;
-    }
-
-    // Which screen the key closes is `ui/screen_stack.hpp`'s rule, not a chain of flags
-    // here: the stack is kept level with the four screens, Escape closes the top one, and
-    // only an empty stack opens the pause menu. One press, one screen.
-    {
-        namespace ui = farlands::ui;
-        screens_.sync(ui::Screen::kMenu, menu_.is_open());
-        screens_.sync(ui::Screen::kInventory, open_);
-        screens_.sync(ui::Screen::kTable, table_open_);
-        screens_.sync(ui::Screen::kChat, chat_.is_open());
-        if (escape_press) {
-            if (!screens_.escape()) {
-                menu_.open();
-            } else {
-                // Whatever the stack closed, the screen's own flag follows it.
-                if (!screens_.contains(ui::Screen::kMenu)) menu_.close();
-                open_ = screens_.contains(ui::Screen::kInventory);
-                table_open_ = screens_.contains(ui::Screen::kTable);
-                if (!screens_.contains(ui::Screen::kChat) && chat_.is_open()) chat_.close();
-            }
-        }
-    }
-
-    // toggle_chat opens the chat, and a slash opens it with the slash already typed -- the
-    // action is the game's, the slash is V1's convenience.
-    const bool chat_open_down = input_.pressed(Action::kToggleChat);
-    const bool slash_down = window->key_down(Key::kSlash);
-    if (!chat_.is_open()) {
-        if ((chat_open_down && !chat_open_down_) || (slash_down && !slash_down_)) {
-            chat_.open();
-            if (slash_down && !slash_down_) {
-                chat_.on_char('/');
-            }
-        }
-    }
-    chat_open_down_ = chat_open_down;
-    slash_down_ = slash_down;
-
-    // While the box is open it takes the keys, and nothing else acts on them: typing a
-    // digit must not pick a hotbar slot.
-    if (chat_.is_open()) {
-        static constexpr Key kChatKeys[6] = {Key::kEscape, Key::kEnter, Key::kBackspace,
-                                            Key::kTab, Key::kUp, Key::kDown};
-        for (int i = 0; i < 6; ++i) {
-            const bool down = window->key_down(kChatKeys[i]);
-            if (down && !chat_key_down_[i]) {
-                chat_.on_key(kChatKeys[i], true);
-            }
-            chat_key_down_[i] = down;
-        }
-        if (chat_.take_submit()) {
-            chat_.submit(inventory);
-        }
-        return;
-    }
-    // The hotbar's digits are actions as well (hotbar_1..9), so a slot is as bindable as a step:
-    // the game reads KEY_1..KEY_9 in code and has no action for them, which is why these nine are
-    // V1's own rather than the game's.
-    for (int32_t slot = 0; slot < kSlots; ++slot) {
-        if (input_.pressed(hotbar_action(slot))) {
-            inventory.select_slot(slot);
-            held_block = static_cast<int>(inventory.get_selected_block());
-        }
-    }
-
-    // The menu's four arrows and its two page keys. They act on the press edge like
-    // everything else, and they do nothing while the menu is closed.
-    if (menu_.is_open()) {
-        static constexpr Key kMenuKeys[6] = {Key::kUp,          Key::kDown,
-                                            Key::kLeft,        Key::kRight,
-                                            Key::kLeftBracket, Key::kRightBracket};
-        for (int i = 0; i < 4; ++i) {
-            const bool down = window->key_down(kMenuKeys[i]);
-            if (down && !menu_key_down_[i]) {
-                const bool vertical = i < 2;
-                const int32_t direction = (i == 0 || i == 2 || i == 4) ? -1 : 1;
-                if (i >= 4) {
-                    // `[` and `]`: a page back or forward.
-                    menu_.next_page(direction);
-                } else if (vertical) {
-                    menu_.move_selection(direction);
-                } else {
-                    menu_.adjust(direction);
-                }
-            }
-            menu_key_down_[i] = down;
-        }
-    }
-
-    // Enter presses the selected row when it is a button -- V1's Quit. On the press edge and
-    // only with the menu up, so the key the chat box uses for a line is not stolen there.
-    // Enter presses the selected row when it is a button (V1's Quit, Reset All) and arms the
-    // capture when it is a binding -- the row says which by its key, not by its kind, because
-    // both are buttons to look at.
-    const bool menu_enter_down = window->key_down(Key::kEnter);
-    if (menu_.is_open() && menu_enter_down && !menu_enter_down_) {
-        const Action target = action_from_row_key(menu_.row_key(menu_.selected()));
-        if (target != Action::kCount) {
-            arm_rebind(target, window);
-        } else {
-            menu_.activate();
-        }
-    }
-    menu_enter_down_ = menu_enter_down;
-
-    // E opens the screen and closes it again, on the press edge; Escape closes the top screen,
-    // and with everything closed it opens the menu -- which is the game's own Escape, one
-    // screen at a time.
-    // toggle_inventory: the game's action, so a rebound key opens the pack.
-    if (input_.pressed(Action::kToggleInventory)) {
-        open_ = !open_;
-        if (open_) {
-            menu_.close();
-        }
-    }
-    if (menu_.is_open()) {
-        hover_slot_ = -1;
-        update_menu_pointer(window, wheel_notches);
-        return;
-    }
-    if (!open_) {
-        hover_slot_ = -1;
-        return;
-    }
-
-    // With the screen open the cursor picks: hovering marks a slot, and a click on a
-    // bar slot selects it, so the editor then places that block.
-    uint32_t win_w = 0;
-    uint32_t win_h = 0;
-    window->window_size(win_w, win_h);
-    window->cursor_pos(mouse_x_, mouse_y_);
-    if (win_w == 0 || win_h == 0) {
-        hover_slot_ = -1;
-        return;
-    }
-    // The cursor is in window pixels; the screen is drawn in framebuffer pixels, and
-    // the ratio between them is the display scale. The panel geometry is the one the
-    // last frame drew, so the mark lands where the cursor is.
-    const float px = static_cast<float>(mouse_x_) * static_cast<float>(extent_.width)
-                   / static_cast<float>(win_w);
-    const float py = static_cast<float>(mouse_y_) * static_cast<float>(extent_.height)
-                   / static_cast<float>(win_h);
-    float panel_x = 0.0f;
-    float panel_y = 0.0f;
-    float panel_scale = 1.0f;
-    panel_geometry(panel_x, panel_y, panel_scale);
-    hover_slot_ = farlands::ui::inventory_layout::slot_at(px, py, panel_x, panel_y, panel_scale);
-    cursor_x_ = px;
-    cursor_y_ = py;
-
-    // A click on the press edge: the crafting cells take the game's click rules, the
-    // output takes one result, and the 36 slots move their stacks the same way.
-    const bool select = window->mouse_down(MouseButton::kLeft);
-    const bool right = window->mouse_down(MouseButton::kRight);
-    const bool left_edge = select && !select_down_;
-    const bool right_edge = right && !right_down_;
-    if (left_edge || right_edge) {
-        const bool is_right = right_edge;
-        const int32_t craft_cell = farlands::ui::inventory_layout::craft_slot_at(
-            px, py, panel_x, panel_y, panel_scale);
-        if (craft_cell >= 0 && craft_cell < farlands::ui::inventory_layout::kCraftCells) {
-            const auto cell = static_cast<size_t>(craft_cell);
-            if (is_right) {
-                farlands::ui::craft_cells::right_click(craft_[cell], hand_, kMaxStack);
-            } else {
-                farlands::ui::craft_cells::left_click(craft_[cell], hand_, kMaxStack);
-            }
-        } else if (craft_cell == farlands::ui::inventory_layout::kCraftOutput) {
-            if (!is_right) {
-                take_output();
-            }
-        } else if (hover_slot_ >= 0) {
-            click_slot(inventory, hover_slot_, is_right, held_block);
-        }
-    }
-    select_down_ = select;
-    right_down_ = right;
 }
 
 void Hud::update_menu_pointer(Window* window, double wheel_notches) {

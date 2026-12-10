@@ -12,11 +12,11 @@
 //
 // The hooked rows are one file a page, so two people can edit two pages without meeting:
 //
-//   vk_apply_general.cpp    General:  distance
-//   vk_apply_sky.cpp        Sky:      (nothing yet)
-//   vk_apply_lighting.cpp   Lighting: (nothing yet)
-//   vk_apply_render.cpp     Render:   (nothing yet)
-//   vk_apply_gui.cpp        Gui:      (nothing yet)
+//   vk_apply_general.cpp    General:  distance, scale, fps_cap, fps_counter_interval
+//   vk_apply_sky.cpp        Sky:      (waiting on godrays pass in Brief 28)
+//   vk_apply_lighting.cpp   Lighting: day/night sky & horizon & cloud colours, cloud_layers, cloud_layer_spacing
+//   vk_apply_render.cpp     Render:   fog_mode, textures_enabled
+//   vk_apply_gui.cpp        Gui:      crosshair and block outline settings
 //
 // V1's own rows -- frustum_culling, noisy_blocks, far_field, look_sensitivity, quit and the
 // bindings -- are not the game's table and stay in vk_menu_apply.cpp.

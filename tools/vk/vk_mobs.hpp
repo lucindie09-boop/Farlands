@@ -21,6 +21,7 @@
 
 #include "core/base_types.hpp"
 #include "core/chunk_map.hpp"
+#include "core/inventory.hpp"
 #include "tools/vk/vk_mob_spawn.hpp"
 #include "core/mob_attributes.hpp"
 #include "core/mob_loop.hpp"
@@ -134,6 +135,20 @@ private:
         bool strolling = false;
         // One line per spell in water, not one per tick.
         bool swim_reported = false;
+        // Which of `models_` this body draws: a zombie is `zombie.obj`, not the goblin's file.
+        int32_t model_index = -1;
+        // What it carries (core/mob_equipment): the offhand the entry's dice gave it, and what a
+        // loot run kept in the main hand. A kept main-hand item ends every further errand, which
+        // is the game's own stop (goblin_loot.cpp:160-180).
+        int32_t main_hand = 0;
+        int32_t offhand = 0;
+        bool kit_reported = false;
+        // The loot run: the hand it takes with (a pack is not a mob's), what came out of it, and
+        // the ticks left of the look before the keep/throw decision (core/mob_loot).
+        VoxelEngine::Inventory loot_hand;
+        int32_t loot_taken = 0;
+        int32_t loot_taken_count = 0;
+        int32_t inspect_ticks = 0;
     };
 
     // One 20 Hz decision for one body: what `drive` runs per tick, named so the loop reads
@@ -145,6 +160,13 @@ private:
     // `core/mob_spawn_rule.hpp`, finds the ground, and puts a body there through `spawn_at`.
     void spawn_if_due(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta,
                       bool world_settled, PlayerBody* player);
+    // The model for a mob's name, read once and kept (`tools/vk/vk_mobs_model.cpp`). -1 with a
+    // printed reason when the tree has no file for it.
+    int32_t model_for(const std::string& name);
+    // The entry's own offhand dice (`core/mob_equipment`), rolled once at spawn.
+    void roll_kit(Body& body);
+    // The loot run's one step (`tools/vk/vk_mob_fight.cpp`): walk, take one, look, decide.
+    void take_loot(Body& body, ItemDrops& drops);
     // Where an idle body walks to when something is lying on the ground near it, in the game's own
     // two reaches (`goblin_config.hpp`: kLootIgnoreReach 2.0, kLootForgottenReach 0.5). False when
     // there is nothing, or the body is busy.
@@ -161,6 +183,9 @@ private:
     // same run. The game's own rolls are its node's; this is the same generator, seeded.
     std::mt19937 rng_{0x5EED1234u};
     VoxelEngine::obj::Model model_;
+    // One model a name, in the order they were read; a body draws `models_[model_index]`.
+    std::vector<VoxelEngine::obj::Model> models_;
+    std::vector<std::string> model_names_;
     bool loaded_ = false;
     bool model_loaded_ = false;
     // D3: off unless `set_timed_spawn(true)`; the first frame says which it is.

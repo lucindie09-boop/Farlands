@@ -3,6 +3,11 @@
 
 #include "tools/vk/vk_mobs.hpp"
 
+#include "tools/vk/vk_mob_files.hpp"
+
+#include "core/mob_equipment.hpp"
+#include "core/mob_loot.hpp"
+
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
 #include "core/loot_table.hpp"
@@ -28,15 +33,7 @@ namespace vk1 {
 namespace detail {
 namespace {
 
-// One data file's bytes, or an empty string. The same reader vk_worldgen.cpp uses: V1 runs from
-// the tree's root, where `data/` and `assets/` are.
-std::string read_text(const char* path) {
-    std::ifstream file(path, std::ios::binary);
-    if (!file) return std::string();
-    std::ostringstream bytes;
-    bytes << file.rdbuf();
-    return bytes.str();
-}
+using mob_files::read_text;
 
 // The one light the body's faces are shaded by, pointing up and a little to the side: enough for
 // a back to be darker than a cheek, which is what makes a flat-shaded model read as a body.
@@ -45,8 +42,6 @@ constexpr float kLight[3] = {0.35f, 0.86f, 0.37f};
 constexpr float kSkin[3] = {0.62f, 0.58f, 0.42f};
 
 // Radians to degrees, for the rig's own line: a reader checks 80 and 57, not 1.396 and 0.995.
-double degrees_of(double radians) { return radians * 180.0 / 3.14159265358979323846; }
-
 farlands::Vec3 cross(const farlands::Vec3& a, const farlands::Vec3& b) {
     return farlands::Vec3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
@@ -126,6 +121,9 @@ bool Mobs::load() {
         return false;
     }
     model_loaded_ = true;
+    // The goblin's file is the one `load` reads; a second name reads its own on the way in.
+    model_names_.push_back("goblin");
+    models_.push_back(model_);
     std::printf("[v1] mob: Goblin.obj -- %d parts, %d triangles, bounds "
                 "x %.2f..%.2f, y %.2f..%.2f, z %.2f..%.2f, %.3f blocks tall\n",
                 static_cast<int>(model_.parts.size()), static_cast<int>(model_.triangle_count()),
@@ -167,6 +165,9 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
         body->sim.reset(body->spawn);
         body->fight.health = attributes->health;
         body->wish = wish;
+        body->model_index = model_for(name);
+        if (body->model_index < 0) return;
+        roll_kit(*body);
         // The mob's own numbers, through the same sim knobs the goblin node sets from the same file.
         body->sim.set_body_height(attributes->height);
         body->sim.set_safe_fall_distance(attributes->safe_fall_distance);
@@ -308,6 +309,9 @@ bool Mobs::spawn_at(const std::string& name, const farlands::Vec3& feet) {
     body->attributes = attributes;
     body->spawn = feet;
     body->sim.reset(feet);
+    body->model_index = model_for(name);
+    if (body->model_index < 0) return false;
+    roll_kit(*body);
     body->fight.health = attributes->health;
     // The mob's own numbers, the same knobs the first body sets: a body that turns up on its own
     // is the body the file describes, not a second kind.
@@ -331,8 +335,35 @@ int32_t Mobs::alive_count() const {
     return alive;
 }
 
+void Mobs::roll_kit(Body& body) {
+    const VoxelEngine::MobAttributes& attributes = *body.attributes;
+    if (attributes.offhand_item.empty()) return;
+    // The item's id: a block first, then an item, the game's own order (`core/crafting.cpp`).
+    int32_t id = VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name(
+        attributes.offhand_item.c_str());
+    if (id == static_cast<int32_t>(VoxelEngine::BlockIDs::AIR)) {
+        id = VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(
+            attributes.offhand_item.c_str());
+    }
+    if (id <= 0) {
+        std::printf("[v1] mob: %s names an offhand '%s' nothing knows\n", body.name.c_str(),
+                    attributes.offhand_item.c_str());
+        std::fflush(stdout);
+        return;
+    }
+    const double roll = std::uniform_real_distribution<double>(0.0, 1.0)(rng_);
+    body.offhand = VoxelEngine::mob_equipment::roll(id, attributes.offhand_chance, roll).offhand;
+    body.kit_reported = true;
+    // The dice line either way: a run with an empty hand is a roll that lost, not a mob with no
+    // entry, and a screenshot cannot tell those apart.
+    std::printf("[v1] mob: %s offhand roll %.3f of %.2f for %s -- %s\n", body.name.c_str(), roll,
+                static_cast<double>(attributes.offhand_chance), attributes.offhand_item.c_str(),
+                body.offhand > 0 ? "carries it" : "empty hand");
+    std::fflush(stdout);
+}
+
 void Mobs::draw_parts(Overlay& overlay, const farlands::Vec3& eye) const {
-    if (bodies_.empty() || !model_loaded_) return;
+    if (bodies_.empty() || models_.empty()) return;
     struct Triangle {
         farlands::Vec3 a;
         farlands::Vec3 b;
@@ -343,6 +374,11 @@ void Mobs::draw_parts(Overlay& overlay, const farlands::Vec3& eye) const {
     std::vector<Triangle> triangles;
     triangles.reserve(model_.triangle_count() * bodies_.size());
     for (const std::unique_ptr<Body>& body : bodies_) {
+        if (body->model_index < 0 || body->model_index >= static_cast<int32_t>(models_.size())) {
+            continue;
+        }
+        // The body's own file: a zombie's parts are not the goblin's.
+        const VoxelEngine::obj::Model& model = models_[static_cast<size_t>(body->model_index)];
         const farlands::Vec3 feet = body->sim.get_position();
         // The limbs, in the file's own order: the two `leg` parts and the two `arm` parts swing
         // opposed, the legs with the arms. Everything else is drawn where the file put it.
@@ -350,8 +386,8 @@ void Mobs::draw_parts(Overlay& overlay, const farlands::Vec3& eye) const {
         int32_t arms_seen = 0;
         const double leg = VoxelEngine::mob_rig::leg_angle(body->swing);
         const double arm = VoxelEngine::mob_rig::arm_angle(body->swing);
-        for (size_t part_index = 0; part_index < model_.parts.size(); ++part_index) {
-            const VoxelEngine::obj::Part& part = model_.parts[part_index];
+        for (size_t part_index = 0; part_index < model.parts.size(); ++part_index) {
+            const VoxelEngine::obj::Part& part = model.parts[part_index];
             double angle = 0.0;
             if (part.name == "leg") {
                 angle = legs_seen++ == 0 ? leg : -leg;
@@ -405,6 +441,16 @@ void Mobs::draw_parts(Overlay& overlay, const farlands::Vec3& eye) const {
                 triangles.push_back(triangle);
             }
         }
+        // The offhand light: a flame where the left hand hangs, in its own colour rather than the
+        // skin's, so a body with a torch reads as one from any side. It is a mark, not the game's
+        // glow ("carried torches light the world" is its own row).
+        if (body->offhand > 0) {
+            const farlands::Vec3 hand{feet.x - 0.42f, feet.y + 1.05f, feet.z};
+            const float flame[3] = {1.0f, 0.72f, 0.22f};
+            overlay.add_triangle(farlands::Vec3{hand.x, hand.y + 0.26f, hand.z},
+                                 farlands::Vec3{hand.x + 0.08f, hand.y - 0.06f, hand.z},
+                                 farlands::Vec3{hand.x - 0.08f, hand.y - 0.06f, hand.z}, flame);
+        }
     }
     // Far first: the overlay's pipeline tests the world's depth but writes none of its own, so the
     // order here is what decides which part of the body covers which.
@@ -413,62 +459,6 @@ void Mobs::draw_parts(Overlay& overlay, const farlands::Vec3& eye) const {
     for (const Triangle& triangle : triangles) {
         overlay.add_triangle(triangle.a, triangle.b, triangle.c, triangle.colour);
     }
-}
-
-void Mobs::print_summary() const {
-    if (bodies_.empty()) return;
-    for (const std::unique_ptr<Body>& body : bodies_) {
-        const farlands::Vec3 at = body->sim.get_position();
-        std::printf("[v1] mob: %s is %.2f blocks from %.2f,%.2f,%.2f, standing at "
-                    "%.2f,%.2f,%.2f (%s)\n",
-                    body->name.c_str(), body->walked, static_cast<double>(body->spawn.x),
-                    static_cast<double>(body->spawn.y), static_cast<double>(body->spawn.z),
-                    static_cast<double>(at.x), static_cast<double>(at.y),
-                    static_cast<double>(at.z),
-                    body->sim.is_on_floor() ? "on the floor" : "not on the floor");
-
-        // What the walk did to the parts: the first leg's lowest corner at two moments a quarter
-        // cycle apart, so the line is a distance between two poses rather than a claim.
-        const VoxelEngine::obj::Part* leg_part = nullptr;
-        for (const VoxelEngine::obj::Part& part : model_.parts) {
-            if (part.name == "leg") {
-                leg_part = &part;
-                break;
-            }
-        }
-        const double leg_degrees = degrees_of(VoxelEngine::mob_rig::leg_angle(body->swing));
-        if (leg_part == nullptr || leg_part->triangles.empty()) {
-            std::printf("[v1] rig: %s has no 'leg' part to swing\n", body->name.c_str());
-            continue;
-        }
-        // The corner that hangs lowest: the toe the swing moves most.
-        farlands::Vec3 toe = leg_part->triangles[0];
-        for (const farlands::Vec3& point : leg_part->triangles) {
-            if (point.y < toe.y) toe = point;
-        }
-        const double joint_y = static_cast<double>(leg_part->max.y);
-        const double joint_z =
-            0.5 * (static_cast<double>(leg_part->min.z) + static_cast<double>(leg_part->max.z));
-        VoxelEngine::mob_rig::Swing later = body->swing;
-        later.run_time += VoxelEngine::mob_rig::kCycleSeconds / 4.0;
-        const auto turned = [joint_y, joint_z](const VoxelEngine::mob_rig::Swing& swing,
-                                               const farlands::Vec3& point) {
-            return VoxelEngine::mob_rig::turn_about_x(
-                point.y, point.z, static_cast<float>(joint_y), static_cast<float>(joint_z),
-                VoxelEngine::mob_rig::leg_angle(swing));
-        };
-        const VoxelEngine::mob_rig::TurnedYZ now = turned(body->swing, toe);
-        const VoxelEngine::mob_rig::TurnedYZ after = turned(later, toe);
-        std::printf("[v1] rig: walk %.2f of whole (%.2f blocks/s), leg %+.1f deg; the first leg's "
-                    "lowest corner moved %.3f blocks between %.3f s (y %.3f, z %.3f) and "
-                    "%.3f s (y %.3f, z %.3f)\n",
-                    body->swing.amount, body->speed, leg_degrees,
-                    static_cast<double>(std::hypot(static_cast<double>(after.y - now.y),
-                                                   static_cast<double>(after.z - now.z))),
-                    body->swing.run_time, static_cast<double>(now.y), static_cast<double>(now.z),
-                    later.run_time, static_cast<double>(after.y), static_cast<double>(after.z));
-    }
-    std::fflush(stdout);
 }
 
 } // namespace detail

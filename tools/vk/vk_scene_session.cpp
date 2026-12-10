@@ -106,6 +106,16 @@ void run_chat_script(Hud& hud, VoxelEngine::Inventory& inventory,
     hud.chat().clear_log();
 }
 
+void feed_hurt(Hud& hud, const PlayerBody* body) {
+    if (body == nullptr) {
+        hud.set_hurt(0.0f);
+        return;
+    }
+    const bool low = body->health() > 0 && body->health() <= 6;
+    const float hurt = std::min(1.0f, static_cast<float>(body->hurt_anim_ticks()) / 10.0f);
+    hud.set_hurt(low ? 0.7f : hurt);
+}
+
 void frame_debug(Hud& hud, Window* window, double dt) {
     hud.handle_debug_key(window);
     hud.frame_tick(dt);

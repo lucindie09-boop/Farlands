@@ -1,4 +1,4 @@
-// The gui atlas: see vk_ui_atlas.hpp. Five of the game's own images, blitted into one.
+// The gui atlas: see vk_ui_atlas.hpp. Eight of the game's own images, blitted into one.
 
 #include "tools/vk/vk_ui_atlas.hpp"
 
@@ -48,11 +48,14 @@ GuiSprite rect_of(const UiImage& canvas, int32_t x, int32_t y, int32_t width, in
 bool build_gui_atlas(GuiAtlas& out) {
     out = GuiAtlas{};
 
-    Piece pieces[5] = {{"assets/textures/gui/hotbar.png", {}, 0},
+    Piece pieces[8] = {{"assets/textures/gui/hotbar.png", {}, 0},
                        {"assets/textures/gui/heart_empty.png", {}, 0},
                        {"assets/textures/gui/heart_half.png", {}, 0},
                        {"assets/textures/gui/heart_full.png", {}, 0},
-                       {"assets/textures/gui/bubble.png", {}, 0}};
+                       {"assets/textures/gui/bubble.png", {}, 0},
+                       {"assets/textures/gui/Playercard.png", {}, 0},
+                       {"assets/textures/gui/Friendscard.png", {}, 0},
+                       {"assets/textures/gui/Patchcard.png", {}, 0}};
     int32_t width = 0;
     int32_t height = 0;
     for (Piece& piece : pieces) {
@@ -79,7 +82,30 @@ bool build_gui_atlas(GuiAtlas& out) {
             rect_of(out.image, piece.x, 0, piece.image.width, piece.image.height);
     }
     out.bubble = rect_of(out.image, pieces[4].x, 0, pieces[4].image.width, pieces[4].image.height);
+    out.profile_card =
+        rect_of(out.image, pieces[5].x, 0, pieces[5].image.width, pieces[5].image.height);
+    out.friends_card =
+        rect_of(out.image, pieces[6].x, 0, pieces[6].image.width, pieces[6].image.height);
+    out.patch_card =
+        rect_of(out.image, pieces[7].x, 0, pieces[7].image.width, pieces[7].image.height);
     return true;
+}
+
+GuiSprite card_sprite(int32_t index) {
+    // The layout is the one the renderer uploaded, so the UVs cannot drift from the image. The
+    // build decodes the eight files once; a title that never draws a card never calls this.
+    static GuiAtlas atlas;
+    static const bool built = build_gui_atlas(atlas);
+    if (!built) {
+        return GuiSprite{};
+    }
+    switch (index) {
+        case 0: return atlas.profile_card;
+        case 1: return atlas.friends_card;
+        case 2: return atlas.patch_card;
+        default: break;
+    }
+    return GuiSprite{};
 }
 
 } // namespace detail

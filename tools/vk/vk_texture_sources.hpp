@@ -34,6 +34,11 @@ struct BlockTextures {
     uint32_t unnamed_faces = 0; // faces left on layer 0 because no name resolved
 };
 
+// Activates one texture pack by name, found under `root` (V1's is "user/packs"); an empty
+// name clears it. Call it before the array is loaded: a pack's picture is preferred over the
+// builtin one, name by name, and a face it does not override falls through.
+void set_texture_pack(std::string name, std::string root = "user/packs");
+
 // Fills `out`, keeping the checker in every layer that has no picture on disk.
 // False only when the checker itself cannot be built: a missing file is what the
 // checker is for, and the window must still come up.

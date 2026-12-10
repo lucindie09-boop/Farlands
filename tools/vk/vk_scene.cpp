@@ -36,7 +36,11 @@
 #include "tools/vk/vk_pond.hpp"
 #include "tools/vk/vk_scene_passes.hpp"
 #include "tools/vk/vk_scene_setup.hpp"
+#include "tools/vk/vk_scene_title.hpp"
+#include "tools/vk/vk_texture_sources.hpp"
 #include "tools/vk/vk_water.hpp"
+
+#include "ui/boot_phase.hpp"
 #include "tools/vk/vk_stream.hpp"
 
 #include "tools/vk/vk_window.hpp"
@@ -78,7 +82,10 @@ void on_framebuffer_resized(void* user, uint32_t width, uint32_t height) {
 int run(Window* window, int argc, char** argv) {
     const Options options = parse_options(argc, argv);
     const char* shader_dir = options.shader_dir;
-
+    // Before the texture array is built: a pack's faces win over the shipped ones.
+    if (!options.texture_pack.empty()) {
+        set_texture_pack(options.texture_pack, options.user_dir + "/packs");
+    }
     uint32_t width = 0;
     uint32_t height = 0;
     window->framebuffer_size(width, height);
@@ -132,6 +139,7 @@ int run(Window* window, int argc, char** argv) {
     // `user://` did not resolve before `install` above.
     detail::RunLauncher run_launcher;
     run_launcher.begin(options, passes.hud().launcher());
+    passes.hud().launcher().set_boot_phase(farlands::ui::BootPhase::kConfig);
 
     int code = 0;
     {
@@ -182,6 +190,8 @@ int run(Window* window, int argc, char** argv) {
                 std::printf("[v1] stream: render distance %d chunks, %d worker threads\n",
                             stream_rd, streamed->worker_count());
                 std::fflush(stdout);
+                // Config and save are behind us; the loop reports the rest from the totals.
+                passes.hud().launcher().set_boot_phase(farlands::ui::BootPhase::kSave);
             }
         } else {
             bounds = detail::build_chunks(device, options.columns);
@@ -203,6 +213,7 @@ int run(Window* window, int argc, char** argv) {
         }
         // AFTER the modes, so `--cam` has the last word (vk_camera.cpp).
         detail::apply_cam_override(options.cam, options.cam_fields, camera);
+        detail::request_third_person(camera, options.third_person);
         // A pile dropped in front of the eye (`--drop id[,count]`), moved by the game's solver.
         detail::ItemDrops drops;
         detail::Mobs mobs;
@@ -289,6 +300,9 @@ int run(Window* window, int argc, char** argv) {
         }
         bool pond_done = false;
         int32_t fps_cap = 0;
+        // The title's reveal and its boot line, across frames.
+        float cover_fade = 0.0f;
+        farlands::ui::BootPhase boot_phase = farlands::ui::BootPhase::kConfig;
         // The mouse's rate, live from V1's own settings row (vk_menu.cpp, vk_menu_apply.cpp).
         float look_sensitivity = run_launcher.settings.look_sensitivity;
         // Frames the swapchain actually presented. `--shot` reads the image one of them
@@ -308,8 +322,11 @@ int run(Window* window, int argc, char** argv) {
                 passes.hud().set_dead(false);
             }
             // What the title's own input asked for: QUIT, PLAY, or the settings screen.
+            const bool title_before = run_launcher.title_up;
             run_launcher.title_up = run_launcher.frame(passes.hud().launcher(), *window,
                                                       passes.hud().menu());
+            cover_fade = detail::advance_title_cover(passes.hud().launcher(), title_before,
+                                                    run_launcher.title_up, cover_fade, dt);
             detail::update_capture(*window, body != nullptr && !free_fly &&
                                                 !run_launcher.title_up,
                                    passes.hud().screen_open());
@@ -374,6 +391,25 @@ int run(Window* window, int argc, char** argv) {
                 bounds.columns = streamed->render_distance() * 2 + 1;
                 bounds.chunks = totals.resident_chunks;
                 bounds.surfaces = totals.surfaces;
+                detail::report_boot_phase(passes.hud().launcher(), totals, boot_phase);
+            }
+            // The camera the picture is drawn with: the eye has already done the aiming
+            // above, and third person only moves the view back along the same look ray.
+            if (passes.hud().take_third_person_toggle()) {
+                detail::cycle_third_person(camera);
+                std::printf("[v1] camera: %s\n", camera.third_person_view != 0
+                                                    ? "third person, up to 4 blocks back"
+                                                    : "first person");
+                std::fflush(stdout);
+            }
+            if (body != nullptr && !free_fly) {
+                detail::apply_third_person(camera,
+                                           streamed ? &streamed->block_editor() : nullptr);
+            }
+            // A dropped stack leaves the eye along the look ray, at a hand's throw.
+            const auto drop = passes.hud().take_drop_request();
+            if (drop.any && streamed) {
+                detail::spawn_drop(drops, drop.block_id, drop.count, camera);
             }
 
             if (!context.begin_frame(frame)) {

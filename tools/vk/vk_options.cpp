@@ -118,6 +118,10 @@ Options parse_options(int argc, char** argv) {
             options.launcher = true;
         } else if (std::strcmp(arg, "--launcher-demo") == 0) {
             options.launcher_demo = true;
+        } else if (std::strcmp(arg, "--third-person") == 0) {
+            options.third_person = true;
+        } else if (std::strcmp(arg, "--texturepack") == 0 && i + 1 < argc) {
+            options.texture_pack = argv[++i];
         } else if (std::strcmp(arg, "--settings-demo") == 0) {
             options.settings_demo = true;
         } else if (std::strcmp(arg, "--mob-demo") == 0) {

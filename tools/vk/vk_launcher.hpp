@@ -20,6 +20,9 @@
 
 #include "tools/vk/vk_ui.hpp"
 
+#include "ui/boot_phase.hpp"
+#include "ui/changelog.hpp"
+#include "ui/launcher_cards.hpp"
 #include "ui/launcher_state.hpp"
 #include "ui/v1_settings_file.hpp"
 #include "ui/v1_settings_table.hpp"
@@ -68,11 +71,31 @@ public:
     [[nodiscard]] farlands::ui::launcher::State& state() { return state_; }
     [[nodiscard]] const farlands::ui::launcher::State& state() const { return state_; }
 
+    // The world's boot, as the title reports it: the phase the streamer is in and whether it
+    // is done. The driver owns both answers; the screen only draws them.
+    void set_boot_phase(farlands::ui::BootPhase phase) { boot_phase_ = phase; }
+    [[nodiscard]] farlands::ui::BootPhase boot_phase() const { return boot_phase_; }
+    void set_world_ready(bool ready) { world_ready_ = ready; }
+    [[nodiscard]] bool world_ready() const { return world_ready_; }
+
+    // The menu layer's cover: 1 is a black page over the world, 0 is the world. The driver
+    // eases it down when the title closes, so the reveal is one screen over the other rather
+    // than a cut.
+    void set_cover(float cover);
+    [[nodiscard]] float cover() const { return cover_; }
+
+    // `data/changelog.json`, read once when the title opens; the patch card draws it.
+    [[nodiscard]] const farlands::ui::Changelog& changelog() const { return changelog_; }
+
     // The action of the last frame that produced one, taken once by the driver.
     [[nodiscard]] farlands::ui::launcher::Action take_action();
 
 private:
     farlands::ui::launcher::State state_;
+    farlands::ui::Changelog changelog_{};
+    farlands::ui::BootPhase boot_phase_ = farlands::ui::BootPhase::kConfig;
+    bool world_ready_ = false;
+    float cover_ = 0.0f;
     VkExtent2D extent_{1152, 648};
     bool active_ = false;
     bool mouse_down_prev_ = false;
@@ -139,6 +162,17 @@ struct RunLauncher {
     // Writes the settings file when a row of V1's own moved this frame.
     void save_if_dirty();
 };
+
+// The title's right-hand rail: the three cards at one art pixel per pixel, the words the
+// artwork cannot know, and the changelog's lines in the patch card. `cards` is
+// `launcher::compute_cards`'s answer for this frame; an invisible rail draws nothing.
+void draw_title_cards(UiRenderer& ui, const farlands::ui::launcher::CardLayout& cards,
+                      const farlands::ui::Changelog& changelog);
+
+// The boot phase under the footer, while the world is still coming up. Drawn by the same
+// file as the cards, because both are the title's status rather than its menu.
+void draw_title_status(UiRenderer& ui, const farlands::ui::Rect& footer, float scale,
+                       bool world_ready, farlands::ui::BootPhase phase);
 
 // `--launcher-demo`: the pointer and key script through `Launcher::update`, printing
 // the screen, the focus and the action after every step. No window and no GPU, so a

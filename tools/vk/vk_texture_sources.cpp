@@ -6,7 +6,9 @@
 
 #include "core/block_types.hpp"
 #include "core/json_file.hpp"
+#include "core/platform.hpp"
 #include "render/texture_array_names.hpp"
+#include "render/texture_pack_files.hpp"
 #include "render/texture_array_pixels.hpp"
 
 #include <array>
@@ -15,6 +17,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace vk1 {
@@ -25,8 +28,54 @@ namespace {
 // working directory: V1 is run from the repository root, the same assumption the
 // shader directory makes in vk_scene.cpp.
 constexpr const char* kBlockDefinitionsPath = "data/block_definitions.json";
-constexpr const char* kTextureRoot = "assets/textures/blocks/";
+constexpr const char* kTextureRootDir = "assets/textures/blocks";
 constexpr int kFaces = 6;
+
+// The pack a run named, and the root it is looked for under. Function-local statics of std
+// strings, not godot types, so the DLL-load rule has nothing to say about them.
+std::string& pack_name() {
+    static std::string name;
+    return name;
+}
+
+std::string& pack_root() {
+    static std::string root = "user/packs";
+    return root;
+}
+
+// The one pack the run named, or nullptr. `announce` prints why a named pack is not used, once
+// per array load rather than per face.
+const VoxelEngine::texture_packs::Pack* active_pack(VoxelEngine::texture_packs::Pack& storage,
+                                                    bool announce) {
+    if (pack_name().empty()) return nullptr;
+    const std::vector<VoxelEngine::texture_packs::Pack> packs =
+        VoxelEngine::texture_packs::list(farlands::active_platform(), pack_root());
+    for (const VoxelEngine::texture_packs::Pack& candidate : packs) {
+        if (candidate.name != pack_name()) continue;
+        if (!VoxelEngine::texture_packs::supported(candidate)) {
+            if (announce) {
+                std::fprintf(stderr,
+                             "[v1] texturepack: %s declares schema %d; this build reads %d..%d\n",
+                             candidate.name.c_str(), candidate.schema,
+                             candidate.min_supported, candidate.max_supported);
+            }
+            return nullptr;
+        }
+        storage = candidate;
+        return &storage;
+    }
+    if (announce) {
+        std::fprintf(stderr, "[v1] texturepack: no pack named '%s' under %s\n",
+                     pack_name().c_str(), pack_root().c_str());
+    }
+    return nullptr;
+}
+
+// Whether a resolved path came from the pack rather than the tree.
+[[nodiscard]] bool from_pack(const VoxelEngine::texture_packs::Pack* pack,
+                             const std::string& path) {
+    return pack != nullptr && path.rfind(pack->root_dir, 0) == 0;
+}
 
 // The texture name per face every block entry in data/block_definitions.json
 // declares, keyed by block name. Objects here are small and the file is read once.
@@ -112,6 +161,11 @@ void fit_nearest(const std::vector<uint8_t>& source, int width, int height, uint
 
 } // namespace
 
+void set_texture_pack(std::string name, std::string root) {
+    pack_name() = std::move(name);
+    pack_root() = std::move(root);
+}
+
 bool load_block_textures(uint32_t layer_size, uint32_t layer_count, BlockTextures& out) {
     out = BlockTextures{};
     if (layer_size == 0 || layer_count == 0) return false;
@@ -181,14 +235,21 @@ bool load_block_textures(uint32_t layer_size, uint32_t layer_count, BlockTexture
         }
     }
 
-    // The pixels, one decode per named layer. A failure keeps the checker, so a file
-    // the user moved shows up as a loud layer rather than a black face.
+    // The pixels, one decode per named layer. A pack the run named overrides a picture name by
+    // name; everything it does not carry comes from the tree. A failure keeps the checker, so a
+    // file the user moved shows up as a loud layer rather than a black face.
+    VoxelEngine::texture_packs::Pack selected;
+    const VoxelEngine::texture_packs::Pack* pack = active_pack(selected, true);
+    uint32_t packed_faces = 0;
     for (int layer = 0; layer < next_layer; ++layer) {
         const std::string& name = out.names[static_cast<std::size_t>(layer)];
+        const std::string path = VoxelEngine::texture_packs::resolve_face(
+            farlands::active_platform(), pack, name, kTextureRootDir);
+        if (from_pack(pack, path)) ++packed_faces;
         std::vector<uint8_t> image;
         int width = 0;
         int height = 0;
-        if (!decode_image_rgba8(std::string(kTextureRoot) + name + ".png", width, height, image)) {
+        if (!decode_image_rgba8(path, width, height, image)) {
             continue;
         }
 
@@ -200,6 +261,11 @@ bool load_block_textures(uint32_t layer_size, uint32_t layer_count, BlockTexture
             fit_nearest(image, width, height, layer_size, destination);
         }
         ++out.real_layers;
+    }
+    if (!pack_name().empty()) {
+        std::printf("[v1] texturepack: %s, %u faces resolved\n",
+                    pack != nullptr ? pack->name.c_str() : pack_name().c_str(), packed_faces);
+        std::fflush(stdout);
     }
 
     return true;
@@ -260,12 +326,16 @@ bool load_block_emissive_textures(uint32_t layer_size, uint32_t layer_count, Blo
         }
     }
 
+    VoxelEngine::texture_packs::Pack selected;
+    const VoxelEngine::texture_packs::Pack* pack = active_pack(selected, false);
     for (int layer = 1; layer < next_layer; ++layer) {
         const std::string& name = out.names[static_cast<std::size_t>(layer)];
+        const std::string path = VoxelEngine::texture_packs::resolve_face(
+            farlands::active_platform(), pack, name, kTextureRootDir);
         std::vector<uint8_t> image;
         int width = 0;
         int height = 0;
-        if (!decode_image_rgba8(std::string(kTextureRoot) + name + ".png", width, height, image)) {
+        if (!decode_image_rgba8(path, width, height, image)) {
             // no glow, which is what the black layer already is -- and said out loud,
             // because a glow that is silently missing is a torch that looks unlit.
             std::fprintf(stderr, "emissive: %s.png did not decode; layer %d stays black\n",

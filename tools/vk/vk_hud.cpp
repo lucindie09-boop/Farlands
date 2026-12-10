@@ -128,10 +128,12 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     if (!menu_.is_open() && !dead_) {
         draw_chat(extent);
     }
-    // The title, when it is up, is the whole screen: no hotbar, no name over it.
-    if (launcher_.active()) {
+    // The title, when it is up, is the whole screen: no hotbar, no name over it. The cover it
+    // leaves behind after PLAY draws on its own, so the frame that closes the title still has
+    // the page to reveal through.
+    if (launcher_.active() || launcher_.cover() > 0.0f) {
         launcher_.draw(ui_);
-        return;
+        if (launcher_.active()) return;
     }
     // A menu or the death sheet replaces the HUD: the bar and the name belong to the frame
     // the player is driving, and one of those screens is what is being read instead.

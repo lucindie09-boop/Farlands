@@ -13,13 +13,13 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 
 | step | rows | done | partial | not started |
 |---|---|---|---|---|
-| [launch](#launch) | 6 | 0 | 4 | 2 |
-| [pick](#pick) | 7 | 2 | 3 | 2 |
-| [play](#play) | 110 | 27 | 20 | 63 |
-| [mine](#mine) | 6 | 2 | 2 | 2 |
-| [craft](#craft) | 18 | 10 | 1 | 7 |
-| [fight](#fight) | 41 | 4 | 15 | 22 |
-| [save](#save) | 26 | 6 | 3 | 17 |
+| [launch](#launch) | 6 | 4 | 0 | 2 |
+| [pick](#pick) | 7 | 4 | 1 | 2 |
+| [play](#play) | 110 | 28 | 19 | 63 |
+| [mine](#mine) | 6 | 4 | 0 | 2 |
+| [craft](#craft) | 18 | 11 | 0 | 7 |
+| [fight](#fight) | 41 | 5 | 14 | 22 |
+| [save](#save) | 26 | 8 | 1 | 17 |
 | [quit](#quit) | 0 | 0 | 0 | 0 |
 
 ## launch
@@ -28,11 +28,11 @@ Start the game and stand on the title screen.
 
 | feature | state | when | evidence | checklist line |
 |---|---|---|---|---|
-| The window and the clock: one native window, its events, the monotonic clock everything stamps a time with | partial | now | run | [60](../docs/migration-checklist.md) |
-| Looking and the camera: mouse look with a captured mouse, arrow-key look, pitch clamp, first/third person switch | partial | now | seen | [61](../docs/migration-checklist.md) |
-| Menu layer: the title's state, the covered/revealed transition, and the one player gate (scene `menu_layer.tscn`) | partial | now | run | [70](../docs/migration-checklist.md) |
+| The window and the clock: one native window, its events, the monotonic clock everything stamps a time with | done | now | run | [60](../docs/migration-checklist.md) |
+| Looking and the camera: mouse look with a captured mouse, arrow-key look, pitch clamp, first/third person switch | done | now | run | [61](../docs/migration-checklist.md) |
+| Menu layer: the title's state, the covered/revealed transition, and the one player gate (scene `menu_layer.tscn`) | done | now | run | [70](../docs/migration-checklist.md) |
 | Title screen drawing: the plate's grid, the wind that lifts squares, the row textures and the cards' contents | not started | later | none | [72](../docs/migration-checklist.md) |
-| Title screen layout: every number that depends on the window, resolved in interface units | partial | now | seen | [73](../docs/migration-checklist.md) |
+| Title screen layout: every number that depends on the window, resolved in interface units | done | now | seen | [73](../docs/migration-checklist.md) |
 | Card sheen: a node that is one travelling band of light on a card's face | not started | last | none | [75](../docs/migration-checklist.md) |
 
 ## pick
@@ -41,8 +41,8 @@ Choose the world to play.
 
 | feature | state | when | evidence | checklist line |
 |---|---|---|---|---|
-| Boot scene: start the engine, load the world on a thread behind the title, in five phases | partial | now | run | [69](../docs/migration-checklist.md) |
-| Title screen: wordmark, the five action rows, the footer seed and the right-hand card frames, one of them the `data/changelog.json` update log | partial | now | run | [71](../docs/migration-checklist.md) |
+| Boot scene: start the engine, load the world on a thread behind the title, in five phases | done | now | run | [69](../docs/migration-checklist.md) |
+| Title screen: wordmark, the five action rows, the footer seed and the right-hand card frames, one of them the `data/changelog.json` update log | done | now | run | [71](../docs/migration-checklist.md) |
 | The cloud layer: upload, shader and extruded walls | partial | next | seen | [96](../docs/migration-checklist.md) |
 | Surface upload from the chunk layout streams | done | now | run | [110](../docs/migration-checklist.md) |
 | Tool loader: the `tool` block of `data/items.json` into tool items, their durability and use (scene `tool_loader.tscn`) | not started | later | none | [245](../docs/migration-checklist.md) |
@@ -121,7 +121,7 @@ Walk, look and stand in a world that streams.
 | Air bar: the breath row, bubbles filled by ticks of air | done | now | seen | [193](../docs/migration-checklist.md) |
 | Respawn: full health, back to the captured spawn, the `respawned` signal | done | now | run | [196](../docs/migration-checklist.md) |
 | Compass: the eight-direction letter top-centre, re-read ten times a second, the four menu flags | not started | later | none | [197](../docs/migration-checklist.md) |
-| Crosshair: the span geometry the reticle is drawn from | partial | now | run | [253](../docs/migration-checklist.md) |
+| Crosshair: the span geometry the reticle is drawn from | done | now | run | [253](../docs/migration-checklist.md) |
 | Crosshair settings binding and the shape preview | not started | later | seen | [254](../docs/migration-checklist.md) |
 | Tooltips on a hovered row or slot (scene `tooltips.tscn`) | not started | later | none | [260](../docs/migration-checklist.md) |
 | Viewmodel root: the hand rig, its state and its transform | not started | later | none | [261](../docs/migration-checklist.md) |
@@ -173,9 +173,9 @@ Aim at a block, break it, watch it crack.
 | feature | state | when | evidence | checklist line |
 |---|---|---|---|---|
 | Selected block's outline | done | now | seen | [158](../docs/migration-checklist.md) |
-| Ten-stage break animation over the block | partial | now | seen | [159](../docs/migration-checklist.md) |
+| Ten-stage break animation over the block | done | now | run | [159](../docs/migration-checklist.md) |
 | Break chips (one particle burst per broken block) | not started | later | none | [160](../docs/migration-checklist.md) |
-| Place block: the aim test, the merge rules (slab on slab, stairs, snow), the mud variant, the cell-hits-body refusal | partial | now | seen | [181](../docs/migration-checklist.md) |
+| Place block: the aim test, the merge rules (slab on slab, stairs, snow), the mud variant, the cell-hits-body refusal | done | now | run | [181](../docs/migration-checklist.md) |
 | UI shatter: an icon or panel breaking apart when it is consumed | not started | later | none | [273](../docs/migration-checklist.md) |
 | Gui page: the crosshair and the block outline, with their previews | done | next | run | [290](../docs/migration-checklist.md) |
 
@@ -186,7 +186,7 @@ Open the pack, make something.
 | feature | state | when | evidence | checklist line |
 |---|---|---|---|---|
 | Input actions and their defaults: move, jump, sprint, sneak, two clicks, fly toggle, inventory, drop, chat, third person | done | now | seen | [62](../docs/migration-checklist.md) |
-| Inventory input: hover, left/right click, move a stack, split, drop | partial | now | seen | [63](../docs/migration-checklist.md) |
+| Inventory input: hover, left/right click, move a stack, split, drop | done | now | run | [63](../docs/migration-checklist.md) |
 | The engine's config reads: `data/terrain_config.json`, `data/biomes.json`, `data/vegetation.json`, `data/recipes.json`, `data/mobs.json` and `data/loot_tables.json` through `FileAccess` | done | now | run | [81](../docs/migration-checklist.md) |
 | Block registry: `data/block_definitions.json`, `data/block_shapes.json`, `data/minecraft_blocks.json` and its lookup | done | now | run | [91](../docs/migration-checklist.md) |
 | Inventory block icons: 16x16 art sampled from the array | done | now | run | [108](../docs/migration-checklist.md) |
@@ -212,7 +212,7 @@ Meet a mob, hit it, take a hit.
 |---|---|---|---|---|
 | (shader) `body_shader.gdshader` -- a mob's skinned body | partial | later | run | [118](../docs/migration-checklist.md) |
 | `hurt_vignette.gdshader 32`: the red edge on a hit and the low-health beat | not started | next | seen | [145](../docs/migration-checklist.md) |
-| Hold-to-break: the break curve, its progress, the crack stage, the punch cooldown's mining half | partial | now | run | [161](../docs/migration-checklist.md) |
+| Hold-to-break: the break curve, its progress, the crack stage, the punch cooldown's mining half | done | now | run | [161](../docs/migration-checklist.md) |
 | Player body: gravity, walk, sprint, sneak, jump, step-up, swim and sink, fall damage, 20 Hz tick with an interpolated eye | done | now | run | [177](../docs/migration-checklist.md) |
 | Player signals: place/punch strikes, hand swap, break, damaged, died, respawned, wand clicks, spawn egg | not started | later | none | [182](../docs/migration-checklist.md) |
 | Health bar: 20 half-hearts from the game's 9x9 art, laid out by the shared rule | done | now | seen | [192](../docs/migration-checklist.md) |
@@ -258,9 +258,9 @@ Keep the world and the settings.
 
 | feature | state | when | evidence | checklist line |
 |---|---|---|---|---|
-| World list page: SINGLEPLAYER opens the saves this install has, with age and seed | partial | now | seen | [74](../docs/migration-checklist.md) |
+| World list page: SINGLEPLAYER opens the saves this install has, with age and seed | done | now | run | [74](../docs/migration-checklist.md) |
 | Liquid texture animation: a per-liquid strip, frame hold in game ticks, the loop rule, the saved strip in `user://liquids` (scene `liquid_animator.tscn`) | not started | later | none | [168](../docs/migration-checklist.md) |
-| Inventory glue on the node: hotbar accessors, craft from the 2x2 grid, texture pack switching, the menu-open flags, inventory save/load | partial | now | none | [183](../docs/migration-checklist.md) |
+| Inventory glue on the node: hotbar accessors, craft from the 2x2 grid, texture pack switching, the menu-open flags, inventory save/load | done | now | run | [183](../docs/migration-checklist.md) |
 | The codec: a row's value as the string `settings.cfg` stores (bits, shaders, world) | not started | next | none | [300](../docs/migration-checklist.md) |
 | `settings.cfg` itself: the one writer, the loader, the defaults it falls back to | not started | next | none | [301](../docs/migration-checklist.md) |
 | Command dispatch and the `/help` list | partial | next | run | [309](../docs/migration-checklist.md) |

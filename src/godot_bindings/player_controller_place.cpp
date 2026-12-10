@@ -8,6 +8,7 @@
 #include "godot_bindings/chunk_manager.hpp"
 #include "core/item_registry.hpp"
 #include "engine/voxel_engine_controller.hpp"
+#include "world/block_placement.hpp"
 #include "world/chunk_world.hpp"
 
 #include <godot_cpp/classes/engine.hpp>
@@ -30,132 +31,13 @@ bool cell_hits_player_body(const Vector3& player_pos, int bx, int by, int bz) {
     return bx == px && bz == pz && (by == py || by == py + 1);
 }
 
-// What the hand is offering: a block is placed as itself, and an ITEM normally is
-// not placeable at all — its id lives in a separate space above the block registry
-// and must stay out of voxels — but one may declare the block it puts in the world
-// (the torch item places a torch), which is the only bridge. Returns AIR when
-// nothing placeable is held, and points `item_place` at the declaration when the
-// placement came from an item rather than a block.
-BlockID resolve_held_block(BlockID held, const ItemRegistry& items, const ItemPlace*& item_place) {
-    item_place = nullptr;
-    if (held == 0) return 0;  // Nothing selected
-    if (!items.is_item(held)) return held;
-    item_place = items.get_item_place(held);
-    if (item_place == nullptr || item_place->block == 0) return 0;
-    return item_place->block;
-}
-
-// Slab auto-detection: merge halves into double slab, or pick top/bottom
-// orientation. Works per family (plank slabs, log stumps) so the two never
-// cross-merge. May move the target cell (bx/by/bz) onto the half it merges with.
-BlockID merge_slab_placement(const BlockRegistry& registry, ChunkManager& cm,
-                             BlockID block_to_place, const Dictionary& result,
-                             int& bx, int& by, int& bz) {
-    const auto* slab_fam = registry.get_slab_family(block_to_place);
-    if (slab_fam == nullptr || block_to_place == slab_fam->full) return block_to_place;
-
-    BlockID final_block = block_to_place;
-    Vector3 hit_normal = Vector3(result["hit_normal"]);
-    BlockID target_block = static_cast<BlockID>(cm.get_block(bx, by, bz));
-
-    if (target_block == slab_fam->bottom || target_block == slab_fam->top) {
-        // Target cell already has a half of this family — merge
-        final_block = slab_fam->full;
-    } else if (std::abs(hit_normal.y) > 0.5) {
-        // Horizontal face: check if clicking on an existing half to merge
-        Vector3 hit_pos = result["position"];
-        int pos_x = static_cast<int>(std::floor(hit_pos.x));
-        int pos_y = static_cast<int>(std::floor(hit_pos.y));
-        int pos_z = static_cast<int>(std::floor(hit_pos.z));
-        BlockID look_block = static_cast<BlockID>(cm.get_block(pos_x, pos_y, pos_z));
-
-        if (look_block == slab_fam->bottom || look_block == slab_fam->top) {
-            // Only merge when the face completes the full block:
-            // bottom half's top face (+Y) or top half's bottom face (-Y)
-            bool merge = (look_block == slab_fam->bottom && hit_normal.y > 0)
-                      || (look_block == slab_fam->top && hit_normal.y < 0);
-            if (merge) {
-                final_block = slab_fam->full;
-                bx = pos_x; by = pos_y; bz = pos_z;
-            } else {
-                final_block = (hit_normal.y > 0) ? slab_fam->bottom : slab_fam->top;
-            }
-        } else {
-            // +Y face = bottom half sits on surface, -Y face = top half hugs ceiling
-            final_block = (hit_normal.y > 0) ? slab_fam->bottom : slab_fam->top;
-        }
-    } else {
-        // Side face: upper half of face → top half, lower half → bottom half
-        Vector3 hit_point = result["hit_point"];
-        double frac_y = hit_point.y - by;
-        final_block = (frac_y < 0.5) ? slab_fam->bottom : slab_fam->top;
-    }
-    return final_block;
-}
-
-// Stair auto-detection: pick rotation from face hit and player direction.
-BlockID rotate_stair_placement(const BlockRegistry& registry, BlockID block_to_place,
-                               const Dictionary& result, int bx, int by, int bz,
-                               const Vector3& player_pos) {
-    const auto* stair_fam = registry.get_stair_family(block_to_place);
-    if (stair_fam == nullptr) return block_to_place;
-
-    BlockID final_block = block_to_place;
-    Vector3 hit_normal = Vector3(result["hit_normal"]);
-
-    if (std::abs(hit_normal.y) > 0.5) {
-        // Horizontal face: compute player-to-target direction for rotation
-        double dx = player_pos.x - (bx + 0.5);
-        double dz = player_pos.z - (bz + 0.5);
-        bool up = hit_normal.y < 0; // bottom face = upside-down
-
-        if (std::abs(dx) > std::abs(dz)) {
-            final_block = (dx > 0)
-                ? (up ? stair_fam->w_up : stair_fam->w)
-                : (up ? stair_fam->e_up : stair_fam->e);
-        } else {
-            final_block = (dz > 0)
-                ? (up ? stair_fam->n_up : stair_fam->base)
-                : (up ? stair_fam->s_up : stair_fam->s);
-        }
-    } else {
-        // Side face: step goes against the clicked face; upper portion = upside-down
-        Vector3 hit_point = result["hit_point"];
-        double frac_y = hit_point.y - by;
-        bool up = (frac_y > 0.75);
-        double nx = hit_normal.x, nz = hit_normal.z;
-        if (std::abs(nx) > std::abs(nz)) {
-            final_block = (nx > 0)
-                ? (up ? stair_fam->w_up : stair_fam->w)
-                : (up ? stair_fam->e_up : stair_fam->e);
-        } else {
-            final_block = (nz > 0)
-                ? (up ? stair_fam->n_up : stair_fam->base)
-                : (up ? stair_fam->s_up : stair_fam->s);
-        }
-    }
-    return final_block;
-}
-
-// Wall auto-detection: there is nothing here to orient. All four per-material
-// orientations carry the same connected shape, so which way a wall runs is a
-// property of the cells around it rather than of the id you placed -- the
-// placement is the block you were holding, and the old "which edge of the cell
-// does this panel hug" question no longer has an answer to compute. What is left is
-// the merge: a wall already standing in the target cell becomes the family's solid
-// block instead of being overwritten or refused, which is the one case where two
-// wall ids meet in a single cell.
-BlockID merge_wall_placement(const BlockRegistry& registry, ChunkManager& cm,
-                             BlockID block_to_place, int bx, int by, int bz) {
-    const auto* wall_fam = registry.get_wall_family(block_to_place);
-    if (wall_fam == nullptr) return block_to_place;
-
-    const BlockID target_block = static_cast<BlockID>(cm.get_block(bx, by, bz));
-    const auto* target_wall = registry.get_wall_family(target_block);
-    if (target_wall == wall_fam && wall_fam->full != 0 && target_block != wall_fam->full) {
-        return wall_fam->full;
-    }
-    return block_to_place;
+// The placement rules themselves -- the held offer, the slab merge, the stair's rotation from
+// the face and the player's position, and the wall's thickening -- are
+// `world/block_placement.cpp`, so V1 places the block this adapter would. What stays here is
+// only the engine's part: turning the raycast Dictionary into plain values and writing through
+// `ChunkManager`.
+[[nodiscard]] farlands::Vec3 to_farlands(const Vector3& v) {
+    return farlands::Vec3{v.x, v.y, v.z};
 }
 
 } // namespace
@@ -182,9 +64,6 @@ void PlayerController::place_block() {
     }
 
     const BlockID held = inventory_.get_selected_block();
-    const ItemPlace* item_place = nullptr;
-    BlockID block_to_place = resolve_held_block(held, ItemRegistry::get_instance(), item_place);
-    if (block_to_place == 0) return; // nothing selected, or nothing placeable in hand
 
     // Check if we have enough
     if (inventory_.get_selected_count() <= 0) return;
@@ -192,51 +71,43 @@ void PlayerController::place_block() {
     Dictionary result = cm->raycast_from_camera(10.0);
     if (!result.get("success", false)) return;
 
-    Vector3 place_pos = result["place_position"];
-    int bx = static_cast<int>(std::floor(place_pos.x));
-    int by = static_cast<int>(std::floor(place_pos.y));
-    int bz = static_cast<int>(std::floor(place_pos.z));
+    // The raycast's Dictionary becomes plain values once, and every decision after this point
+    // is the engine-free rule V1 also runs.
+    placement::Aim aim;
+    const Vector3 place_pos = result["place_position"];
+    aim.cell[0] = static_cast<int32_t>(std::floor(place_pos.x));
+    aim.cell[1] = static_cast<int32_t>(std::floor(place_pos.y));
+    aim.cell[2] = static_cast<int32_t>(std::floor(place_pos.z));
+    const Vector3 hit_pos = result["position"];
+    aim.hit_cell[0] = static_cast<int32_t>(std::floor(hit_pos.x));
+    aim.hit_cell[1] = static_cast<int32_t>(std::floor(hit_pos.y));
+    aim.hit_cell[2] = static_cast<int32_t>(std::floor(hit_pos.z));
+    aim.hit_normal = to_farlands(Vector3(result["hit_normal"]));
+    aim.hit_point = to_farlands(Vector3(result["hit_point"]));
+    aim.target_block = cm->get_block(aim.cell[0], aim.cell[1], aim.cell[2]);
+    aim.hit_block = cm->get_block(aim.hit_cell[0], aim.hit_cell[1], aim.hit_cell[2]);
 
-    // An item that places a block picks its variant from the clicked face: a
-    // torch stands on a top face and hugs the wall on a side face. A face the
-    // shape does not offer resolves to AIR, which refuses the placement.
-    if (item_place != nullptr) {
-        const Vector3 hit_normal = Vector3(result["hit_normal"]);
-        block_to_place = item_place->resolve(hit_normal.x, hit_normal.y, hit_normal.z);
-        if (block_to_place == 0) return;
-    }
+    const placement::Offer offer =
+        placement::offer_from_held(held, ItemRegistry::get_instance(), aim.hit_normal);
+    if (offer.block == 0) return; // nothing selected, or nothing placeable in hand
 
-    // The shape families: each merge rule reads the cell it would write into (and
-    // the clicked half of it) and answers with the id that actually lands.
-    const BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
-    BlockID final_block = block_to_place;
-    if (const auto* slab_fam = registry.get_slab_family(block_to_place);
-        slab_fam != nullptr && block_to_place != slab_fam->full) {
-        final_block = merge_slab_placement(registry, *cm, block_to_place, result, bx, by, bz);
-    }
-    if (registry.get_stair_family(block_to_place) != nullptr) {
-        final_block = rotate_stair_placement(registry, block_to_place, result, bx, by, bz,
-                                             get_global_position());
-    }
-    if (registry.get_wall_family(block_to_place) != nullptr) {
-        final_block = merge_wall_placement(registry, *cm, block_to_place, bx, by, bz);
-    }
+    const placement::Result decision = placement::resolve(
+        BlockRegistry::get_instance(), offer.block, aim, to_farlands(get_global_position()));
+    if (decision.block == 0) return; // an occupied cell with no merge to make
 
     Vector3 ppos = get_global_position();
-    if (cell_hits_player_body(ppos, bx, by, bz)) return;
-
-    // Don't overwrite an occupied voxel unless a merge changed the block type
-    BlockID existing = static_cast<BlockID>(cm->get_block(bx, by, bz));
-    if (existing != 0 && final_block == block_to_place) return;
+    if (cell_hits_player_body(ppos, decision.cell[0], decision.cell[1], decision.cell[2])) return;
 
     // Place the block, then verify it actually landed before consuming
-    cm->set_block(bx, by, bz, final_block);
-    BlockID placed = static_cast<BlockID>(cm->get_block(bx, by, bz));
-    if (placed != final_block) return;
+    cm->set_block(decision.cell[0], decision.cell[1], decision.cell[2],
+                  static_cast<BlockID>(decision.block));
+    BlockID placed = static_cast<BlockID>(
+        cm->get_block(decision.cell[0], decision.cell[1], decision.cell[2]));
+    if (placed != static_cast<BlockID>(decision.block)) return;
 
     // Consume what was actually held: a placed item consumes the ITEM, not the
     // block it put in the world.
-    inventory_.consume_block(item_place != nullptr ? held : block_to_place, 1);
+    inventory_.consume_block(offer.from_item ? held : static_cast<BlockID>(offer.block), 1);
 
     // Notify that a block actually landed (drives the place swing animation).
     emit_signal("block_placed");

@@ -133,6 +133,20 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         }
     }
 
+    // The two world actions the HUD owns: the third-person toggle and dropping what the
+    // bar shows. Both are the game's own actions, so a rebound key does the same thing.
+    // `screen_open` keeps a screen that is up from spending them: the pack's drop below is
+    // the pack's own path.
+    if (!screen_open()) {
+        if (input_.pressed(Action::kToggleThirdPerson)) {
+            third_person_toggle_ = true;
+        }
+        if (input_.pressed(Action::kDropItem)) {
+            request_drop(inventory, inventory.get_selected_slot(),
+                         window->key_down(Key::kLeftControl));
+        }
+    }
+
     // The menu's four arrows and its two page keys. They act on the press edge like
     // everything else, and they do nothing while the menu is closed.
     if (menu_.is_open()) {
@@ -234,6 +248,12 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     cursor_x_ = px;
     cursor_y_ = py;
 
+    // Q over a slot drops it: one item, or the whole stack with Ctrl. With no slot under
+    // the cursor there is nothing to drop, and the press is spent.
+    if (input_.pressed(Action::kDropItem) && hover_slot_ >= 0) {
+        request_drop(inventory, hover_slot_, window->key_down(Key::kLeftControl));
+    }
+
     // A click on the press edge: the crafting cells take the game's click rules, the
     // output takes one result, and the 36 slots move their stacks the same way.
     const bool select = window->mouse_down(MouseButton::kLeft);
@@ -261,6 +281,18 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     }
     select_down_ = select;
     right_down_ = right;
+}
+
+Hud::DropRequest Hud::take_drop_request() {
+    const DropRequest request = drop_request_;
+    drop_request_ = DropRequest{};
+    return request;
+}
+
+bool Hud::take_third_person_toggle() {
+    const bool taken = third_person_toggle_;
+    third_person_toggle_ = false;
+    return taken;
 }
 
 } // namespace detail

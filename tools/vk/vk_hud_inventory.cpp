@@ -12,6 +12,7 @@
 #include "ui/inventory_layout.hpp"
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 
 namespace vk1 {
@@ -124,6 +125,40 @@ void Hud::click_slot(VoxelEngine::Inventory& inventory, int32_t slot, bool right
         inventory.set_inventory_slot(slot - VoxelEngine::Inventory::HOTBAR_SIZE, id, count);
     }
     held_block = static_cast<int>(inventory.get_selected_block());
+}
+
+void Hud::request_drop(VoxelEngine::Inventory& inventory, int32_t slot, bool whole) {
+    if (slot < 0) {
+        return;
+    }
+    const bool hotbar = slot < VoxelEngine::Inventory::HOTBAR_SIZE;
+    if (!hotbar && slot >= VoxelEngine::Inventory::HOTBAR_SIZE +
+                               VoxelEngine::Inventory::INVENTORY_SIZE) {
+        return;
+    }
+    const int32_t pack_slot = hotbar ? slot : slot - VoxelEngine::Inventory::HOTBAR_SIZE;
+    const VoxelEngine::InventorySlot& current =
+        hotbar ? inventory.get_hotbar_slot(pack_slot)
+               : inventory.get_inventory_slot(pack_slot);
+    if (current.is_empty()) {
+        return;
+    }
+    // Read the block and count before the write: the slot reference aliases the array
+    // being written.
+    const int32_t id = current.block_id;
+    const int32_t have = current.count;
+    const int32_t count = whole ? have : 1;
+    if (hotbar) {
+        inventory.set_hotbar_slot(pack_slot, id, have - count);
+    } else {
+        inventory.set_inventory_slot(pack_slot, id, have - count);
+    }
+    drop_request_.any = true;
+    drop_request_.block_id = id;
+    drop_request_.slot = slot;
+    drop_request_.count = count;
+    std::printf("[v1] drop: slot %d x%d (block %d)\n", slot, count, id);
+    std::fflush(stdout);
 }
 
 void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {

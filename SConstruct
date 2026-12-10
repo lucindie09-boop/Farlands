@@ -99,6 +99,14 @@ shared_sources = [
     # And what happens to a pile after it lands -- merge, collect flight, fade -- for the
     # same reason: both renderers ask it.
     "src/core/item_drop_life.cpp",
+    # One placement rule for the game's node and V1's editor: which id lands in which
+    # cell (slab merge, stair rotation, wall merge), covered by test_block_placement.
+    "src/world/block_placement.cpp",
+    # The texture pack's files, read without the engine, so V1 resolves a face name the
+    # same way the game's manager does (test_texture_pack_files).
+    "src/render/texture_pack_files.cpp",
+    # The title's update-log card reads the game's changelog, so the test binary needs it.
+    "src/ui/changelog.cpp",
     # And how fast a body walks, which a mob needs in either renderer.
     "src/core/mob_pace.cpp",
     # And the OBJ reader: a mob's parts, for the renderer that has no importer.

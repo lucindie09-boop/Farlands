@@ -7,9 +7,11 @@
 
 #include "tools/vk/vk_scene.hpp"
 
+#include "core/block_types.hpp"
 #include "core/look.hpp"
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_window.hpp"
+#include "world/block_editor.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -30,6 +32,12 @@ Vec3 cross(Vec3 a, Vec3 b) {
 }
 
 float dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+// The game's third-person numbers (`player_controller_internal.hpp`): four blocks back,
+// sampled every quarter block and never closer than a quarter block to the eye.
+constexpr float kThirdPersonOffset = 4.0f;
+constexpr float kCameraStep = 0.25f;
+constexpr float kCameraMinDist = 0.25f;
 
 // out = a * b, for column-major matrices: element (row r, column c) is m[c * 4 + r],
 // which is GLSL's mat4 memory order and the order both `set_view_projection` and
@@ -143,6 +151,53 @@ void view_projection(float out[16], const Camera& camera, float aspect) {
     view[15] = 1.0f;
 
     multiply(out, projection, view);
+}
+
+namespace {
+
+// How far back the camera can sit before the sample enters a cell that is not air. The
+// game walks the same quarter-block samples against its collision resolver; the editor's
+// block query is the stand-in here, so a non-air cell is what pulls the camera in.
+float camera_clear_distance(const VoxelEngine::BlockEditor& editor, const Vec3& eye,
+                            const Vec3& direction, float max_distance) {
+    float t = kCameraMinDist;
+    while (t < max_distance) {
+        const Vec3 p{eye.x + direction.x * t, eye.y + direction.y * t, eye.z + direction.z * t};
+        const int32_t x = static_cast<int32_t>(std::floor(p.x));
+        const int32_t y = static_cast<int32_t>(std::floor(p.y));
+        const int32_t z = static_cast<int32_t>(std::floor(p.z));
+        if (editor.query_block(x, y, z) != VoxelEngine::BlockIDs::AIR) {
+            return std::max(t - kCameraStep, kCameraMinDist);
+        }
+        t += kCameraStep;
+    }
+    return max_distance;
+}
+
+} // namespace
+
+void cycle_third_person(Camera& camera) {
+    camera.third_person_view = camera.third_person_view == 0 ? 1 : 0;
+}
+
+void apply_third_person(Camera& camera, const VoxelEngine::BlockEditor* editor) {
+    if (camera.third_person_view == 0) {
+        return;
+    }
+    Vec3 forward;
+    Vec3 right;
+    Vec3 up;
+    camera_axes(camera, forward, right, up);
+    (void)right;
+    (void)up;
+    const Vec3 eye{camera.x, camera.y, camera.z};
+    const Vec3 back{-forward.x, -forward.y, -forward.z};
+    const float distance = editor != nullptr
+                               ? camera_clear_distance(*editor, eye, back, kThirdPersonOffset)
+                               : kThirdPersonOffset;
+    camera.x = eye.x + back.x * distance;
+    camera.y = eye.y + back.y * distance;
+    camera.z = eye.z + back.z * distance;
 }
 
 void update_look(Window* window, Camera& camera, double dt) {

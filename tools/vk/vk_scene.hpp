@@ -26,6 +26,10 @@
 
 #include <cstdint>
 
+namespace VoxelEngine {
+class BlockEditor;
+}
+
 namespace vk1 {
 
 class ActionMap;
@@ -83,7 +87,21 @@ struct Camera {
     // plane short of the horizon clips away geometry the mode spent quads on; the
     // presenter puts this value back when the mode goes off.
     float far_plane = 2000.0f;
+    // 0 is the eye itself; 1 is the camera four blocks behind the eye, on the look ray.
+    // The game's third view (in front, looking back) is not offered: V1's camera is also
+    // its aim ray, so turning it around would move the block the crosshair marks.
+    int third_person_view = 0;
 };
+
+// 0 -> 1 -> 0. One place decides what the toggle cycles, so the driver does not repeat it.
+void cycle_third_person(Camera& camera);
+
+// Applies the requested view after the eye has been written for this frame: first person
+// leaves the position alone, third person puts it `kThirdPersonOffset` back along the look
+// ray, pulled in before a solid cell when an editor is given. The ray the edit path aims
+// with stays the eye ray -- only the drawn camera moves. Call once per frame, after the
+// body writes the eye and before the view-projection is built.
+void apply_third_person(Camera& camera, const VoxelEngine::BlockEditor* editor);
 
 // The scripted flight's speed, in blocks per second: one number for the loop that moves
 // the camera and the summary that reports how far it got (vk_scene_report.cpp).

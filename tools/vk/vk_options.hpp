@@ -128,6 +128,12 @@ struct Options {
     // `--launcher-demo`: the title's pointer and key script, printed and then exit. No
     // window, no GPU, same `Launcher::update` the frame loop calls.
     bool launcher_demo = false;
+    // `--third-person`: the body's camera four blocks back on the look ray, so a scripted
+    // run can show the view without a key press. The aim ray stays the eye's.
+    bool third_person = false;
+    // `--texturepack <name>`: a pack under `user/packs/<name>/pack.json` whose block faces
+    // win over `assets/textures/blocks`. Empty means the shipped textures.
+    std::string texture_pack;
     // `--settings-demo`: three settings rows set, saved to V1's own file, read back, and each
     // reported as applied or not. Headless, so the file's round trip is checkable.
     bool settings_demo = false;

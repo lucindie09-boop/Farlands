@@ -69,7 +69,7 @@ godot-cpp stores the basis transposed in `rows` and offers `get_column`, `get_ro
 `Basis::from_scale`. It is fixed against the real API, and `to_godot(Transform)` now builds
 `rotation * from_scale(scale)`, which is the engine's basis order.
 
-Proof: plain `scons`, `scons test`, 948 cases / 423,018 assertions, all five gates but `docscheck` (the
+Proof: plain `scons`, `scons test`, 948 cases / 423,154 assertions, all five gates but `docscheck` (the
 seven pre-existing cardguide citations from an uncommitted texture move), and `probes/run_baseline.sh`
 -- digest `5008077255956043704`, benchmark within baseline.
 
@@ -99,7 +99,7 @@ Four things worth knowing:
   collapses to "point the device at this world, show the chunk". The `drawable_rid()` bridge is left in
   the adapter, unused by the chunk path.
 
-Proof: plain `scons`, `scons test`, 948 cases / 423,018 assertions, the five gates but `docscheck` (the
+Proof: plain `scons`, `scons test`, 948 cases / 423,154 assertions, the five gates but `docscheck` (the
 same seven pre-existing cardguide citations), `scons` sizecheck clean at 800 files, and
 `probes/run_baseline.sh` -- digest `5008077255956043704`, benchmark within baseline. Not proven: anything
 about how the chunks look, and `no_live_handles()` at shutdown -- both need a run in the editor.
@@ -128,7 +128,7 @@ entry. The same commit made `CachedFarChunkMesh` take `completed.mesh_data`/`wat
 `std::move`: the completion had been duplicating every chunk's whole mesh on the frame thread for streams
 nothing read afterwards.
 
-Proof: plain `scons`, `scons test`, 980 cases / 423,018 assertions, the five gates but `docscheck` (the same
+Proof: plain `scons`, `scons test`, 980 cases / 423,154 assertions, the five gates but `docscheck` (the same
 seven pre-existing cardguide citations), 809 C++ files none above 500 lines, and `probes/run_baseline.sh`
 -- digest `5008077255956043704` as recorded then, benchmark within baseline.
 
@@ -359,7 +359,7 @@ the method through `convert.hpp`, so a bound GDScript signature never changes.
 | E1 | `collision_resolver.{hpp,cpp,_turned.cpp}` take and return `farlands::Vec3`/`Aabb`/`Mat3`. Two file-local helpers exist because the core has neither a `Vec3` index operator (the vanilla sweep is written per axis) nor `get_column` on a `Mat3`. |
 | E2 | `player_controller.{hpp,cpp,_box.cpp}` are core-typed, and with that three `convert::` round trips disappear: the attacker position and the knockback direction are core values on both sides. The file no longer includes a godot header or `convert.hpp`. |
 | E3 | `item_body_solver.cpp` turns its bodies with `farlands::Quat` arithmetic; `quat_product`/`quat_normalized` are file-local because the core's `Quat` carries a rotation and its inverse but no product. `Vec3` gained `lerp`, `abs`, `max` and `min`, the four `godot::Vector3` members `src/engine` called by name. |
-| E4 | Eight test files moved to the core's types with no assertion, tolerance or case changed: 987 cases, 423,018 assertions, all passing. |
+| E4 | Eight test files moved to the core's types with no assertion, tolerance or case changed: 987 cases, 423,154 assertions, all passing. |
 
 Still engine-typed in `src/engine`: `voxel_engine_controller.{hpp,cpp}` (the `Dictionary`
 readouts, environment and config), `_environment.cpp`, `_lod_grid.cpp`, `_paste.cpp`,

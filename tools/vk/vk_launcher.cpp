@@ -4,6 +4,7 @@
 
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_menu.hpp"
+#include "tools/vk/vk_scene_title.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_scene.hpp"
 #include "tools/vk/vk_widgets.hpp"
@@ -110,6 +111,15 @@ void Launcher::open(const farlands::ui::launcher::World& world) {
     active_ = true;
     pending_ = Action::kNone;
     mouse_down_prev_ = false;
+    // The patch card's body is the game's own changelog, read once. A missing file leaves the
+    // card's art and its heading, which is the same answer the game gives.
+    if (farlands::ui::load_changelog("data/changelog.json", changelog_)) {
+        std::printf("[v1] changelog: %zu entries, v%s\n", changelog_.entries.size(),
+                    changelog_.version.c_str());
+    } else {
+        changelog_ = farlands::ui::Changelog{};
+        std::printf("[v1] changelog: data/changelog.json not read, the card has no entries\n");
+    }
     const std::string when = world.when.empty() ? std::string() : ", " + world.when;
     std::printf("[v1] launcher: title over the live world, %s, seed %lld%s\n",
                 world.exists ? "one save" : "no save yet", world.seed, when.c_str());
@@ -183,7 +193,19 @@ farlands::ui::launcher::Action Launcher::drive(Window& window) {
     return update(input, back);
 }
 
+void Launcher::set_cover(float cover) {
+    cover_ = cover < 0.0f ? 0.0f : (cover > 1.0f ? 1.0f : cover);
+}
+
 void Launcher::draw(UiRenderer& ui) const {
+    // The cover outlives the title: a PLAY sets it to 1 and the driver eases it down, so the
+    // world arrives through a page of black. With the title gone and the page gone there is
+    // nothing to draw.
+    if (cover_ > 0.0f) {
+        const auto alpha = static_cast<uint8_t>(cover_ * 255.0f);
+        ui.add_rect(0.0f, 0.0f, static_cast<float>(extent_.width),
+                    static_cast<float>(extent_.height), UiColour{0, 0, 0, alpha});
+    }
     if (!active_) return;
     const float scale = launcher_scale(extent_);
     // While the settings screen is up it draws itself; the title adds nothing.
@@ -224,6 +246,20 @@ void Launcher::draw(UiRenderer& ui) const {
 
     // The footer: the version or the selected world's seed, outside the reading path.
     draw_line(ui, footer.x, footer.y, state_.footer(), colours.hint, scale * 0.85f);
+
+    // The right-hand rail, right-aligned to the window's own margin: the art is drawn 1:1, so
+    // the rail's numbers are pixels and not the title column's units.
+    constexpr float kCardMargin = 40.0f;
+    draw_title_cards(ui,
+                     farlands::ui::launcher::compute_cards(
+                         static_cast<float>(extent_.width),
+                         static_cast<float>(extent_.height), kCardMargin,
+                         first.x + first.w),
+                     changelog_);
+
+    // The world's phase, while there is one to wait for: the title is what is drawn, so the
+    // line says what the streamer is doing instead of leaving a still world unexplained.
+    draw_title_status(ui, footer, scale, world_ready_, boot_phase_);
 }
 
 bool launcher_step(Launcher& launcher, Window& window, Menu& menu) {
@@ -434,6 +470,18 @@ void run_launcher_demo() {
 
     // 7. Escape on the title does nothing at all: it must not quit.
     step("escape-title", none, true);
+
+    // 8. PLAY's reveal: the page the driver eases off the world, at three points of its
+    // 0.30 s. Printed because this script cannot watch a fade, and a transition nobody
+    // executes is a transition nobody checked.
+    float fade = advance_title_cover(launcher, true, false, 0.0f, 0.0);
+    std::printf("[v1] launcher: reveal %.2f", static_cast<double>(launcher.cover()));
+    for (int32_t i = 0; i < 2; ++i) {
+        fade = advance_title_cover(launcher, false, false, fade, 0.15);
+        std::printf(" %.2f", static_cast<double>(launcher.cover()));
+    }
+    std::printf("\n");
+    std::fflush(stdout);
     std::printf("[v1] launcher-demo: done, %d rows on the title\n",
                 launcher.state().row_count());
     std::fflush(stdout);

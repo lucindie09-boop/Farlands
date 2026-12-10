@@ -19,6 +19,7 @@
 #include "engine/player_controller.hpp"
 #include "tools/vk/vk_player.hpp"
 #include "world/block_editor.hpp"
+#include "world/block_placement.hpp"
 
 #include "tools/vk/vk_window.hpp"
 
@@ -87,6 +88,7 @@ AimResult aim_at_blocks(const VoxelEngine::BlockEditor& editor, const Camera& ca
     aim.place_position = result.place_position;
     aim.block_id = result.block_id;
     aim.hit_normal = result.hit_normal;
+    aim.hit_point = result.hit_point;
     return aim;
 }
 
@@ -106,21 +108,43 @@ EditOutcome break_block(VoxelEngine::BlockEditor& editor, const AimResult& aim) 
 }
 
 EditOutcome place_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, int block,
-                        const PlayerBody* body) {
+                        const PlayerBody* body, const farlands::Vec3& player_pos) {
     EditOutcome outcome;
     if (!aim.hit || block <= 0) {
         return outcome;
     }
-    const int32_t x = static_cast<int32_t>(aim.place_position.x);
-    const int32_t y = static_cast<int32_t>(aim.place_position.y);
-    const int32_t z = static_cast<int32_t>(aim.place_position.z);
+    // The game's own decision, not a second copy: the slab merge (which may move the write onto
+    // the half it joins), the stair's rotation and the wall's thickening run on plain values.
+    VoxelEngine::placement::Aim placement;
+    placement.cell[0] = static_cast<int32_t>(aim.place_position.x);
+    placement.cell[1] = static_cast<int32_t>(aim.place_position.y);
+    placement.cell[2] = static_cast<int32_t>(aim.place_position.z);
+    placement.hit_cell[0] = static_cast<int32_t>(aim.position.x);
+    placement.hit_cell[1] = static_cast<int32_t>(aim.position.y);
+    placement.hit_cell[2] = static_cast<int32_t>(aim.position.z);
+    placement.hit_normal = aim.hit_normal;
+    placement.hit_point = aim.hit_point;
+    placement.target_block = editor.query_block(placement.cell[0], placement.cell[1],
+                                                placement.cell[2]);
+    placement.hit_block = aim.block_id;
+    const VoxelEngine::placement::Result decision = VoxelEngine::placement::resolve(
+        VoxelEngine::BlockRegistry::get_instance(), block, placement, player_pos);
+    if (decision.block == 0) {
+        // An occupied cell a merge does not change: the game refuses it rather than overwriting.
+        return outcome;
+    }
+    const int32_t x = decision.cell[0];
+    const int32_t y = decision.cell[1];
+    const int32_t z = decision.cell[2];
     if (cell_hits_body(body, x, y, z)) {
         return outcome;
     }
     outcome.before = editor.query_block(x, y, z);
-    editor.place_block(x, y, z, static_cast<VoxelEngine::BlockID>(block));
+    editor.place_block(x, y, z, static_cast<VoxelEngine::BlockID>(decision.block));
     outcome.after = editor.query_block(x, y, z);
     outcome.ok = outcome.before != outcome.after;
+    outcome.written = decision.block;
+    outcome.merged = decision.merged;
     return outcome;
 }
 
@@ -131,13 +155,14 @@ void print_edit(const char* what, const AimResult& aim, const EditOutcome& outco
         return;
     }
     std::printf("[v1] edit: %s at %.0f,%.0f,%.0f (place %.0f,%.0f,%.0f, block %d), "
-                "%s, block %d -> %d\n",
+                "%s, block %d -> %d, wrote %d%s\n",
                 what, static_cast<double>(aim.position.x), static_cast<double>(aim.position.y),
                 static_cast<double>(aim.position.z),
                 static_cast<double>(aim.place_position.x),
                 static_cast<double>(aim.place_position.y),
                 static_cast<double>(aim.place_position.z), aim.block_id,
-                outcome.ok ? "changed" : "refused", outcome.before, outcome.after);
+                outcome.ok ? "changed" : "refused", outcome.before, outcome.after,
+                outcome.written, outcome.merged ? " (merge)" : "");
     // The one line of audio the client needs today: a block going in or out makes its sound. It is
     // played here because this is where an edit reports that it really changed a cell.
     if (outcome.ok) {
@@ -171,7 +196,9 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         } else if (state.break_down && !state.place_down && elapsed >= 6.0 && elapsed < 6.3) {
             state.place_down = true;
             const AimResult aim = aim_down_until_hit(editor, camera);
-            print_edit("placed", aim, place_block(editor, aim, held_block, body));
+            print_edit("placed", aim,
+                       place_block(editor, aim, held_block, body,
+                                   farlands::Vec3{camera.x, camera.y, camera.z}));
         }
         return;
     }
@@ -206,11 +233,21 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         VoxelEngine::mining_reset(state.mining);
         state.has_target = false;
         state.printed_stage = -1;
-        if (actions.pressed(Action::kMouseLeft)) {
+        // The game's cadence, not one swing a frame: the press arms the clock (the game's input
+        // path does the same) and a blow lands when it runs out, so a held button swings every
+        // kPunchInterval. Looking away clears the clock, so the next body starts a fresh one.
+        if (actions.pressed(Action::kMouseLeft) && state.punch_cooldown <= 0.0f) {
+            state.punch_cooldown = VoxelEngine::mob_loop::kPunchInterval;
+        }
+        state.punch_cooldown = std::max(0.0f, state.punch_cooldown - delta);
+        if (state.punch_cooldown <= 0.0f) {
             mobs->player_swing(camera, VoxelEngine::mob_loop::kPunchReach,
                                VoxelEngine::mob_loop::player_swing_damage(held_block));
+            state.punch_cooldown = VoxelEngine::mob_loop::kPunchInterval;
+            ++state.swings;
         }
     } else if (break_down && aim.hit) {
+        state.punch_cooldown = 0.0f;
         if (!same_target) {
             // A new block: the crack starts over, which is the game's own rule.
             VoxelEngine::mining_reset(state.mining);
@@ -243,13 +280,17 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
             print_edit("broke", aim, break_block(editor, aim));
         }
     } else {
-        // Released, or looking at nothing: the crack goes and the progress with it.
+        // Released, or looking at nothing: the crack goes and the progress with it, and so does
+        // the punch's clock.
         VoxelEngine::mining_reset(state.mining);
         state.has_target = false;
         state.printed_stage = -1;
+        state.punch_cooldown = 0.0f;
     }
     if (place_pressed) {
-        print_edit("placed", aim, place_block(editor, aim, held_block, body));
+        print_edit("placed", aim,
+                   place_block(editor, aim, held_block, body,
+                               farlands::Vec3{camera.x, camera.y, camera.z}));
     }
 }
 

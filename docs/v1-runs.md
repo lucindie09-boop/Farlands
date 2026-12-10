@@ -17,7 +17,7 @@ its command appears here.
 | # | run | needs | exit | log lines |
 |---|-----|-------|------|-----------|
 | 1 | `scons test` | build only | 0 | -- |
-| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 423,018 assertions |
+| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 423,154 assertions |
 | 3 | `scons v1release` | build only | 0 | -- |
 | 4 | `bin/vulkan_v1.exe --ui-demo` | no window | 0 | 16 |
 | 5 | `bin/vulkan_v1.exe --launcher-demo` | no window | 0 | 17 |
@@ -122,6 +122,23 @@ run at a time). All eight exit 0.
 | 22 | `bin/vulkan_v1_release.exe --stream --table --frames 60` | 0 | `[v1] table: the 3x1 pattern makes 6 x 21 in the 3x3 grid` |
 | 23 | `bin/vulkan_v1_release.exe --stream --far --frames 90` | 0 | `[v1] far: 289 tiles, 3028 quads, 4 draw calls, 18330 vertices` |
 | 24 | `bin/vulkan_v1_release.exe --stream --pond 2 --frames 120` | 0 | `[v1] pond: 41 cells of surface water at y=250 in a 5-block square` |
+
+## The Wave 1 briefs (18, 19 and 20)
+
+Made on `9777d90b` plus the working tree of 10 December, release build, one GPU run at a time.
+
+| # | run | exit | the line it printed |
+|---|-----|------|---------------------|
+| 25 | `bin/vulkan_v1.exe --launcher-demo` | 0 | `[v1] launcher: reveal 1.00 0.50 0.00` |
+| 26 | `bin/vulkan_v1_release.exe --stream --launcher --cam 0,700,0 --clock 1 --frames 8 --shot title.bmp` | 0 | `[v1] changelog: 5 entries, v0.1`; two runs wrote the same bytes |
+| 27 | `bin/vulkan_v1_release.exe --stream --player --player-demo --edit --frames 420` | 0 | `[v1] edit: placed ... wrote 1` |
+| 28 | `bin/vulkan_v1_release.exe --stream --player --third-person --frames 30` | 0 | `[v1] camera: third person, up to 4 blocks back` |
+| 29 | `bin/vulkan_v1_release.exe --stream --player --press Q --frames 60` | 0 | `[v1] drop: slot 0 x1 (block 1)`; `[v1] drops: 1 in the world` |
+| 30 | `bin/vulkan_v1_release.exe --stream --user <dir> --texturepack demo --frames 8` | 0 | `[v1] texturepack: demo, 1 faces resolved` |
+| 31 | `bin/vulkan_v1_release.exe --stream --launcher --cam 0,700,0 --clock 1 --frames 90` | 0 | `[v1] boot: GENERATING TERRAIN 3/5` through `[v1] boot: READY 5/5` |
+
+Run 31 printed its phases before the one-based count was fixed, so its generate line read
+`2/5`; the same phase now reads `3/5`, and run 26's shot is the one in the gallery.
 
 Run 18 is the one finding of this pass: a row's command named a settings key that does not
 exist. The checklist row now names the key that works, and run 17 backs it. Runs 20 and 21 exit 0

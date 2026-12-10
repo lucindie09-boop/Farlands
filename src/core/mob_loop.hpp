@@ -46,6 +46,12 @@ inline constexpr int32_t kAttackTicks = 20;
 inline constexpr float kPunchReach = 3.0f;
 inline constexpr float kBareHandDamage = 1.0f;
 
+// The game's attack cadence while the button stays down: one swing every 10 ticks, 0.5 s at
+// 20 tps (`godot_bindings/player_controller_internal.hpp`'s `kPunchInterval`). Named here for
+// the same reason as the reach: the interaction path is engine-free and may not include that
+// header.
+inline constexpr float kPunchInterval = 0.5f;
+
 // What a body carries between ticks. Its health is here and not in `BehaviorState`
 // because a state is rebuilt each tick from the world and this is the body's own.
 struct Fight {

@@ -123,6 +123,18 @@ public:
     void set_dead(bool dead) { dead_ = dead; }
     [[nodiscard]] bool is_dead() const { return dead_; }
     [[nodiscard]] bool take_respawn_requested();
+    // One dropped stack, as the frame loop needs it: which block, how many, and the slot
+    // they left. The HUD clears the slot; the driver spawns the pile, because it owns the
+    // drops' world body.
+    struct DropRequest {
+        bool any = false;
+        int32_t block_id = 0;
+        int32_t slot = 0;
+        int32_t count = 0;
+    };
+    // Both are one-shot: read once a frame, cleared by the read, like the respawn request.
+    [[nodiscard]] DropRequest take_drop_request();
+    [[nodiscard]] bool take_third_person_toggle();
     // The window the HUD reads: its keys, its cursor and its clock. Called before the
     // startup screens, so a screen opened on the command line is stamped with the same
     // clock as one opened by a key.
@@ -151,6 +163,9 @@ private:
     // The same for a crafting cell or the stack in the hand.
     void draw_stack(const farlands::ui::craft_cells::Stack& stack, float x, float y, float side,
                     float icon_scale);
+    // Takes `whole` or one item out of a hotbar or pack slot and records the request. A
+    // slot number is the pack screen's own: 0..8 is the bar, the rest is the pack.
+    void request_drop(VoxelEngine::Inventory& inventory, int32_t slot, bool whole);
     // The recipe the four cells make, or nullptr.
     [[nodiscard]] const VoxelEngine::CraftingRecipe* craft_preview() const;
     // The cells as the crafting code reads them.
@@ -166,6 +181,8 @@ private:
     double fps_counter_interval_ = 0.25;
     bool dead_ = false;
     bool respawn_requested_ = false;
+    bool third_person_toggle_ = false;
+    DropRequest drop_request_{};
     bool death_mouse_down_ = false;
     bool death_enter_down_ = false;
     bool death_hover_ = false;

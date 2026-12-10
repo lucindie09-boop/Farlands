@@ -50,6 +50,7 @@ struct AimResult {
     farlands::Vec3 place_position{};  // the cell to place into
     int block_id = 0;
     farlands::Vec3 hit_normal{};
+    farlands::Vec3 hit_point{};       // where on the face the ray landed
 };
 
 // The eye ray along the camera's own look direction. This is the one place V1 decides
@@ -62,6 +63,8 @@ struct EditOutcome {
     bool ok = false;
     int before = 0;
     int after = 0;
+    int written = 0;      // the id the placement rule resolved to
+    bool merged = false;  // the rule completed a slab, a stair's family or a wall
 };
 
 // Break: the aimed block becomes air, through the game's write path. Kept for the script
@@ -71,8 +74,10 @@ EditOutcome break_block(VoxelEngine::BlockEditor& editor, const AimResult& aim);
 // Place: `block` goes into the cell the ray would put it in. Refused when that cell is
 // inside the body, which is the game's one placement rule
 // (`player_controller_place.cpp`, `cell_hits_player_body`).
+// `player_pos` is the body's feet (the camera's position when no body drives the run): the
+// stair rule reads the player's own quadrant, as the game's does.
 EditOutcome place_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, int block,
-                        const PlayerBody* body);
+                        const PlayerBody* body, const farlands::Vec3& player_pos);
 
 // The state the frame loop owns between frames: the two buttons' edges, the clock the
 // scripted edits run on, and the mining progress on the aimed block.
@@ -92,6 +97,10 @@ struct EditInput {
     int32_t printed_stage = -1;
     // The previous frame's time, for the delta the progress accumulates over.
     double last_now = -1.0;
+    // The punch's clock while a body is under the crosshair: a press swings, and a held button
+    // swings again every `mob_loop::kPunchInterval`. Cleared when no body is aimed.
+    float punch_cooldown = 0.0f;
+    int32_t swings = 0;  // every swing this run made, for the log
 };
 
 // One frame of editing. Keyboard and mouse: a left press breaks, a right press places,

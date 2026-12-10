@@ -12,6 +12,8 @@
 #include "tools/vk/vk_menu_internal.hpp"
 #include "tools/vk/vk_widgets.hpp"
 
+#include "tools/vk/vk_apply.hpp"
+
 #include "ui/settings_schema.hpp"
 
 #include <cstdio>
@@ -19,8 +21,23 @@
 
 namespace vk1 {
 namespace detail {
+namespace {
 
 using farlands::ui::Row;
+
+// The row's label on the screen, with the plain statement when V1 cannot honour it. A value a
+// person can move and nothing reads must say so where it is moved, not only in a log line:
+// the game's rows come from the hook table, so a new hook removes the words by itself.
+std::string row_label(const Row& row) {
+    std::string label(row.label);
+    if (!is_table_row(row.key)) return label; // V1's own rows: applied in vk_menu_apply.cpp.
+    if (find_hook(row.key) != nullptr) return label;
+    label += " - not applied in V1";
+    return label;
+}
+
+} // namespace
+
 using farlands::ui::RowKind;
 
 void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
@@ -72,9 +89,10 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         const farlands::ui::Value& value = values_[static_cast<size_t>(value_index(index))];
         const bool selected = index == selected_;
         const bool hovered = index == hover_row_;
+        const std::string label = row_label(row);
         switch (row.kind) {
             case RowKind::kToggle:
-                draw_toggle_row(ui, rect, s, row.label.data(), value.flag, selected, hovered,
+                draw_toggle_row(ui, rect, s, label.c_str(), value.flag, selected, hovered,
                                 colours);
                 break;
             case RowKind::kSlider: {
@@ -84,12 +102,11 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                 slider.max = row.max_value;
                 slider.step = row.step;
                 slider.value = value.number;
-                draw_slider_row(ui, rect, s, row.label.data(), slider, selected, hovered,
-                                colours);
+                draw_slider_row(ui, rect, s, label.c_str(), slider, selected, hovered, colours);
                 break;
             }
             default:
-                draw_value_row(ui, rect, s, row.label.data(), display(index), selected, hovered,
+                draw_value_row(ui, rect, s, label.c_str(), display(index), selected, hovered,
                                colours);
                 break;
         }

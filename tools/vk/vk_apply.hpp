@@ -53,6 +53,10 @@ const ApplyHook* gui_hooks(size_t& count);
 // The row's hook from any page, or nullptr when V1 has none for it.
 [[nodiscard]] const ApplyHook* find_hook(std::string_view key);
 
+// Whether a key is a row of the game's table at all. False for V1's own rows
+// (`frustum_culling`, the bindings), which this table does not speak for.
+[[nodiscard]] bool is_table_row(std::string_view key);
+
 // How many rows have a hook, all pages added up.
 [[nodiscard]] size_t hooked_row_count();
 

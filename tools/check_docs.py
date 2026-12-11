@@ -675,18 +675,19 @@ def selftest():
 def check_generated_pages(problems):
     """The pages a tool writes must be the pages the tool would write now.
 
-    `docs/launch-loop.md` is cut from the checklist by `tools/launch_loop.py`. Running the
-    generator's own `--check` from the gate means a checklist edit cannot land beside a
-    launch-loop page that still describes the old map.
+    `docs/launch-loop.md` is cut from the checklist by `tools/launch_loop.py`, and
+    `docs/v1-gallery.md` by `tools/v1_gallery.py`. Running each generator's own `--check` from
+    the gate means a checklist edit cannot land beside a page that still describes the old
+    map, or a new picture beside a gallery that does not show it.
     """
-    tool = os.path.join(ROOT, "tools", "launch_loop.py")
-    result = subprocess.run([sys.executable, tool, "--check"], cwd=ROOT,
-                            capture_output=True, text=True)
-    if result.returncode == 0:
-        return
-    lines = (result.stdout + result.stderr).strip().splitlines()
-    problems.append("docs/launch-loop.md: %s; run py -3 tools/launch_loop.py" %
-                    (lines[-1] if lines else "is stale"))
+    for tool, page in (("launch_loop.py", "docs/launch-loop.md"),
+                       ("v1_gallery.py", "docs/v1-gallery.md")):
+        result = subprocess.run([sys.executable, os.path.join(ROOT, "tools", tool), "--check"],
+                                cwd=ROOT, capture_output=True, text=True)
+        if result.returncode != 0:
+            lines = (result.stdout + result.stderr).strip().splitlines()
+            problems.append("%s: %s; run py -3 tools/%s" % (
+                page, lines[-1] if lines else "is stale", tool))
 
 
 def main(argv):

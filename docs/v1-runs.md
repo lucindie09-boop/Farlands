@@ -503,3 +503,15 @@ Run 114's one differing line is the settings file. V1 has written it on quit sin
 (`SettingsMenu::_exit_tree`), so the behaviour matches. The owner settled it: check b's
 contract is the edits, the inventory and the metadata, so run 116 passes 3 of 3.
 `docs/cutover-verification.md` has the detail.
+
+## Brief 14's leftovers: the title shot and the gallery page
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 117 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --launcher --cam 0,700,0 --clock 1 --frames 8 --user <dir> --shot <dir>/title.bmp`, after one warm `--stream --chunks 8 --frames 120` in the same `--user` dir | 0 | `[v1] launcher: title over the live world, one save, seed 12345, just now`; `[v1] shot: ... 1152x648 B8G8R8A8_SRGB`. The picture in `docs/v1-shots/title.png` is this run's: the wordmark, five rows (Continue first), `v0.1 seed 12345`, and the three right-hand cards, all inside 1152x648 |
+| 118 | `py -3 tools/v1_gallery.py`, then `py -3 tools/v1_gallery.py --check` | 0 | `v1_gallery: wrote docs/v1-gallery.md from 36 pictures (15 uncited)`, and `v1_gallery: docs/v1-gallery.md matches the checklist (36 pictures)` |
+| 119 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --set distance=8 --frames 8 --user <empty dir>` | 0 | `[v1] settings: render distance 8 chunks`, then on quit `[v1] settings: saved look 0.0030, culling 1, noise 25, far field 0, 1 stored rows`, and `settings.cfg` in the dir: a `--set` run still saves the row it set |
+
+Run 117 also shows two things in the title picture that a window session should judge: the chat
+line (`v1 chat: /help lists the commands; ...`) sits across the SETTINGS and QUIT rows, and the
+held block and the arm are drawn over the rail's lower half. The game's title has neither.

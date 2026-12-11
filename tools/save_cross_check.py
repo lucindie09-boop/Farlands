@@ -6,8 +6,10 @@ Three checks, all on the machine that runs this script:
   a. dump(fixture) twice is byte-identical.              -- the digest is a function
                                                             of the files, nothing else
   b. V1 round trip: copy the fixture, run V1 headless on the copy (it opens the save,
-     generates from its seed and writes on quit), dump the copy: identical to the
-     original digest, or the differing lines listed.
+     generates from its seed and writes on quit), dump the copy: the edits, the inventory
+     and the world metadata are identical to the original, or the differing lines listed.
+     The settings file is not part of that contract: both builds write `settings.cfg` on
+     every quit (`SettingsMenu::_exit_tree` on the game's side).
   c. V1 edits survive: run V1 on another copy with a scripted edit (`--pond`, which
      writes through the game's own `BlockEditor::place_block`), dump it: the cells that
      changed are exactly the pond's, all inside the box around the camera column, and
@@ -135,21 +137,35 @@ def copy_fixture(fixture, work_dir, name):
     return target
 
 
+def store_lines(lines):
+    """The dump without its `settings=` flag: check b's contract is the edits, the inventory
+    and the metadata. Both builds write `settings.cfg` on every quit, so the flag would
+    fail the check for a file neither of them treats as part of the world."""
+    out = []
+    for line in lines:
+        if line.startswith("total "):
+            parts = [part for part in line.split() if not part.startswith("settings=")]
+            out.append(" ".join(parts))
+        else:
+            out.append(line)
+    return out
+
+
 def check_b(exe, binary, fixture, work_dir, frames):
-    """V1 opens the save, writes it back on quit, and nothing in it moves."""
-    original = dump(exe, fixture)
+    """V1 opens the save, writes it back on quit, and the edits, inventory and metadata stay."""
+    original = store_lines(dump(exe, fixture))
     copy = copy_fixture(fixture, work_dir, "round_trip")
     done = run_v1(binary, copy, frames, [])
     if done.returncode != 0:
         say("check b FAIL: V1 could not run on the copy")
         return False
-    after = dump(exe, copy)
+    after = store_lines(dump(exe, copy))
     if after == original:
         say("check b PASS: V1 read the save and wrote it back with no change (%d lines)"
             % len(after))
         return True
     only_before, only_after = diff_lines(original, after)
-    say("check b FAIL: V1 changed the save it did not edit")
+    say("check b FAIL: V1 moved the edits, the inventory or the metadata it did not touch")
     for line in only_before:
         say("  - " + line)
     for line in only_after:

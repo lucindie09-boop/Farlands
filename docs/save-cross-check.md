@@ -80,9 +80,12 @@ python tools/save_cross_check.py --skip-v1   # check a only (no GPU, no V1 binar
 
 - **a. the digest is a function of the files**: two dumps of the fixture are identical.
 - **b. V1 round trip**: copy the fixture, run V1 headless on the copy
-  (`--user <copy> --stream --chunks 8 --frames 900`), dump again. Identical, or the
-  differing lines are listed. V1 opens the world, generates from the saved seed, and writes
-  metadata and inventory back on quit; an unedited world must come back byte for byte.
+  (`--user <copy> --stream --chunks 8 --frames 900`), dump again. The edits, the inventory
+  and the metadata must be identical, or the differing lines are listed. V1 opens the world,
+  generates from the saved seed, and writes metadata and inventory back on quit. The settings
+  file is not part of that contract: both builds write `settings.cfg` on every quit
+  (`SettingsMenu::_exit_tree` on the game's side), so the dump's `settings=` flag is not
+  compared.
 - **c. a scripted edit survives**: run V1 on another copy with `--pond 2 --cam 0,-45`, which
   writes through the game's own `BlockEditor::place_block`. The dump must differ only in
   edit cells, all of them inside the pond's box around the camera column, and the

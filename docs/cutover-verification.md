@@ -10,12 +10,14 @@ part is, what has been run, and what is still open.
 the files, V1's round trip on a copy, and V1's own edit surviving. The two directions that need
 the game are written out in `docs/save-cross-check.md`.
 
-**State: one check fails, on one line.** Check a passes (two dumps of the fixture are identical).
-Check c passes (V1's pond is the only change). Check b fails on the dump's summary line:
-`settings=no` before the run and `settings=yes` after it. Reproduced five times in a fresh user
-folder, with check c not run first: the edit files, the inventory and the metadata are identical,
-and the only new file is `settings.cfg`. The liquid simulation writes nothing in a run with no
-input, and a `diff -r` of the fixture and the copy agrees.
+**State: 3 of 3.** Check a passes (two dumps of the fixture are identical). Check b passes: V1
+reads the save and writes it back with the edits, the inventory and the metadata unchanged. Check c
+passes (V1's pond is the only change).
+
+The first attempt failed check b on the dump's summary line, `settings=no` before the run and
+`settings=yes` after it. Reproduced five times in a fresh user folder, with check c not run first:
+the edit files, the inventory and the metadata were identical, and the only new file was
+`settings.cfg`. The liquid simulation writes nothing in a run with no input.
 
 **The game does the same thing.** `SettingsMenu::_exit_tree` calls `save_settings()`
 (`src/godot_bindings/settings_menu.cpp:261`), so the Godot game also writes `settings.cfg` on
@@ -23,9 +25,10 @@ quit with no change made. V1 has saved its settings on quit since `8f59c870` (br
 `3d3df3b3` (brief 45) moved that file from `v1_settings.cfg` to the game's `settings.cfg`, which
 is the name the dump counts, and that is the whole of the difference.
 
-**Decision open, per the brief:** the check stays as it is. Either the dump ignores the settings
-file, or check b's contract becomes "the edits and the inventory do not move". Both are the
-owner's call.
+**Settled by the owner:** check b's contract is "the edits, the inventory and the world metadata
+do not move". The dump's `settings=` flag is dropped from that comparison, not from the dump, so a
+reader still sees whether the file is there. A settings file that both builds write on every quit
+is not part of the world, and the check now says so.
 
 ## 2. The comparison with the Godot baseline
 

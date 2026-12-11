@@ -12,8 +12,9 @@
 // the Quit button.
 //
 // The page is a page, not one long list: the game's rows are 69 of them, and a panel that
-// drew them all would draw past its own frame. Up/Down moves inside a page, `[` and `]`
-// change page, and the list scrolls so the selection is always in the window.
+// drew them all would draw past its own frame. The body scrolls -- the wheel moves it, and
+// Up/Down keeps the selection inside it -- with its offset clamped to the list's height and
+// every row clipped by the body, so neither the painter nor a click can reach a hidden row.
 //
 // The screen draws itself only: it owns no state the world reads. The parent asks
 // `value(row)` after `adjust` and applies it to the thing the knob drives.
@@ -83,9 +84,12 @@ public:
     // while the button is down. This is the widget layer's way into the same rows the keys
     // move: nothing about the keyboard's rule changes.
     void pointer(float x, float y, bool down, bool pressed, bool released);
-    // The wheel over the list: one notch is one row, through the same rule Up/Down uses, so
-    // the window follows the selection and there is no second scroll state to keep in step.
+    // The wheel over the body: it moves the view by one row a notch, and the selection is
+    // pulled to the nearest visible row so Enter never fires on a row nobody can see. The
+    // offset is clamped to the list's own height, so the body cannot be scrolled past its end.
     void wheel(float notches);
+    // The body's current offset in UI pixels, for a scrollbar or a probe.
+    [[nodiscard]] float scroll_px() const { return scroll_; }
     // Where a visible row sits, in UI pixels; an empty rect when it is scrolled out. The
     // pointer's hit test and a probe both read this one answer.
     [[nodiscard]] farlands::ui::Rect row_rect(int32_t index) const;
@@ -140,9 +144,13 @@ public:
 private:
     // The row at an index in the page's flattened order (sections one after another).
     [[nodiscard]] const farlands::ui::Row* row_at(int32_t index) const;
-    // The first row the panel shows for a given selection: the rule the drawing and the
-    // pointer share, written once.
-    [[nodiscard]] int32_t first_row_for(int32_t selected) const;
+    // The body the rows live in, in UI pixels: below the heading band, above the footer.
+    [[nodiscard]] farlands::ui::Rect body_rect() const;
+    // How far the body may scroll: the list's height less the body's, or zero.
+    [[nodiscard]] float max_scroll() const;
+    // The stored offset, clamped to the body and shifted so the selected row is inside it.
+    // The drawing, the pointer and the scrollbar all read this one answer.
+    [[nodiscard]] float clamped_scroll() const;
     // The row under a point, or -1.
     [[nodiscard]] int32_t row_at_point(float x, float y) const;
     // One row's action, by index: what the pointer presses and the keys already press.
@@ -153,6 +161,8 @@ private:
     // The row the pointer has down on a slider drag, or -1.
     int32_t drag_row_ = -1;
     int32_t hover_row_ = -1;
+    // The body's offset in UI pixels, moved by the wheel and clamped by the list.
+    float scroll_ = 0.0f;
     // The same index into `values_`, which holds every page's rows in page order.
     [[nodiscard]] int32_t value_index(int32_t index) const;
     // The line the row's control prints: "On"/"Off", "25", "3 / 6".

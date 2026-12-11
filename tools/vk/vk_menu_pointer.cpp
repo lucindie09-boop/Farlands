@@ -21,35 +21,63 @@ namespace detail {
 using farlands::ui::Row;
 using farlands::ui::RowKind;
 
-namespace {
-constexpr int32_t kVisibleRows = Menu::kVisibleRows;
-} // namespace
+farlands::ui::Rect Menu::body_rect() const {
+    const float s = scale_ > 0.0f ? scale_ : 1.0f;
+    const float top = panel_y_ + kBodyTopUnits * s;
+    const float bottom = panel_y_ + kBodyBottomUnits * s;
+    return farlands::ui::Rect{panel_x_, top, kPanelUnitsW * s,
+                              std::max(0.0f, bottom - top)};
+}
 
-int32_t Menu::first_row_for(int32_t selected) const {
-    const int32_t rows = row_count();
-    if (rows <= kVisibleRows) return 0;
-    int32_t first = std::clamp(selected - kVisibleRows / 2, 0, rows - kVisibleRows);
-    if (selected < first) first = selected;
-    if (selected >= first + kVisibleRows) first = selected - kVisibleRows + 1;
-    return first;
+float Menu::max_scroll() const {
+    const float s = scale_ > 0.0f ? scale_ : 1.0f;
+    const float content = static_cast<float>(row_count()) * kRowAdvance * s;
+    return std::max(0.0f, content - body_rect().h);
+}
+
+float Menu::clamped_scroll() const {
+    const float s = scale_ > 0.0f ? scale_ : 1.0f;
+    const farlands::ui::Rect body = body_rect();
+    const float limit = max_scroll();
+    float scroll = std::clamp(scroll_, 0.0f, limit);
+    // The window always shows the selection: Up/Down must never land on a row that is not on
+    // screen. The shift is not stored, so the wheel keeps its own place when the selection
+    // moves back into it.
+    if (row_count() > 0) {
+        const float top = panel_y_ + kFirstSectionY * s - scroll +
+                          static_cast<float>(selected_) * kRowAdvance * s;
+        const float bottom = top + kRowAdvance * s;
+        if (top < body.y) {
+            scroll = std::max(0.0f, scroll - (body.y - top));
+        } else if (bottom > body.y + body.h) {
+            scroll = std::min(limit, scroll + (bottom - (body.y + body.h)));
+        }
+    }
+    return scroll;
 }
 
 farlands::ui::Rect Menu::row_rect(int32_t index) const {
     if (index < 0 || index >= row_count()) return farlands::ui::Rect{};
-    const int32_t first = first_row_for(selected_);
-    if (index < first || index >= first + kVisibleRows) return farlands::ui::Rect{};
     const float s = scale_ > 0.0f ? scale_ : 1.0f;
-    const float y = panel_y_ + (kFirstSectionY + static_cast<float>(index - first) * kRowAdvance) * s;
+    const farlands::ui::Rect body = body_rect();
+    const float scroll = clamped_scroll();
+    const float line = panel_y_ + (kFirstSectionY + static_cast<float>(index) * kRowAdvance) * s -
+                       scroll;
     const float inset = kRowInset * s;
-    return farlands::ui::Rect{panel_x_ + inset,
-                              y - (kRowAdvance - 14.0f) * 0.5f * s,
-                              kPanelUnitsW * s - 2.0f * inset,
-                              kRowAdvance * s};
+    const farlands::ui::Rect rect{panel_x_ + inset,
+                                  line - (kRowAdvance - 14.0f) * 0.5f * s,
+                                  kPanelUnitsW * s - 2.0f * inset, kRowAdvance * s};
+    // Clipped by the body, not drawn over it: a row outside the frame is no row at all, for the
+    // painter and for the click alike.
+    if (rect.y < body.y - 0.5f || rect.y + rect.h > body.y + body.h + 0.5f) {
+        return farlands::ui::Rect{};
+    }
+    return rect;
 }
 
 int32_t Menu::row_at_point(float x, float y) const {
-    const int32_t first = first_row_for(selected_);
-    for (int32_t index = first; index < row_count() && index < first + kVisibleRows; ++index) {
+    const int32_t rows = row_count();
+    for (int32_t index = 0; index < rows; ++index) {
         if (row_rect(index).contains(x, y)) return index;
     }
     return -1;
@@ -116,9 +144,34 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
 
 void Menu::wheel(float notches) {
     if (!open_ || notches == 0.0f) return;
-    const int32_t steps = std::max(1, static_cast<int32_t>(std::fabs(notches)));
-    const int32_t direction = notches > 0.0f ? -1 : 1;  // up is towards the top of the list
-    for (int32_t i = 0; i < steps; ++i) move_selection(direction);
+    const float s = scale_ > 0.0f ? scale_ : 1.0f;
+    const float step = kRowAdvance * s * std::max(1.0f, std::fabs(notches));
+    // Start from what is on screen, not from a stale stored offset the keys may have shifted:
+    // one notch after an Up/Down must move the view by one row, not jump back.
+    scroll_ = clamped_scroll();
+    // Up moves the list down: the offset falls towards the head of the page.
+    scroll_ = std::clamp(scroll_ + (notches > 0.0f ? -step : step), 0.0f, max_scroll());
+    // The body moved away from the selection: it follows the row nearest the middle of the
+    // body, so Enter still names something on screen and the next notch has room to move. The
+    // offset is read without `clamped_scroll`, which would pull the view straight back to the
+    // row the wheel is leaving.
+    const farlands::ui::Rect body = body_rect();
+    const float centre = body.y + body.h * 0.5f;
+    int32_t nearest = -1;
+    float nearest_gap = 0.0f;
+    for (int32_t index = 0; index < row_count(); ++index) {
+        const float line = panel_y_ + (kFirstSectionY + static_cast<float>(index) * kRowAdvance) * s -
+                           scroll_;
+        const float top = line - (kRowAdvance - 14.0f) * 0.5f * s;
+        const float bottom = top + kRowAdvance * s;
+        if (top < body.y - 0.5f || bottom > body.y + body.h + 0.5f) continue;
+        const float gap = std::fabs((top + bottom) * 0.5f - centre);
+        if (nearest < 0 || gap < nearest_gap) {
+            nearest = index;
+            nearest_gap = gap;
+        }
+    }
+    if (nearest >= 0) selected_ = nearest;
 }
 
 } // namespace detail

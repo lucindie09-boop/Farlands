@@ -17,6 +17,8 @@
 
 #include "ui/settings_schema.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -160,10 +162,28 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         }
     }
 
+    // A scrollbar beside the body: the page says how much of itself is below the frame, so a
+    // list that continues is not mistaken for a list that ended.
+    if (!pause) {
+        const float limit = max_scroll();
+        if (limit > 0.0f) {
+            const farlands::ui::Rect body = body_rect();
+            const float track_w = 2.0f * s;
+            const float track_x = panel_x + kPanelUnitsW * s - kRowInset * s - track_w;
+            const float track_h = body.h;
+            const float knob_h = std::max(10.0f * s, track_h * (track_h / (track_h + limit)));
+            const float t = std::clamp(clamped_scroll() / limit, 0.0f, 1.0f);
+            const float knob_y = body.y + (track_h - knob_h) * t;
+            ui.add_rect(track_x, body.y, track_w, track_h, kRuleColour);
+            ui.add_rect(track_x - s * 0.5f, knob_y, track_w + s, knob_h,
+                        hud_detail::kFrameColour);
+        }
+    }
+
     // What the keys do, so the menu explains itself without a second screen.
     const std::string hint = pause
         ? "Up/Down select   Enter choose   Escape resumes"
-        : "Up/Down select   Left/Right change   [ ] page   Escape closes";
+        : "Up/Down select   Left/Right change   Wheel scrolls   [ ] page   Escape closes";
     draw_line(ui, panel_x + kTextInset * s, panel_y + kPanelUnitsH * s - 18.0f * s, hint,
               kHintColour, s * 0.55f);
 }

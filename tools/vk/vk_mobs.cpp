@@ -80,6 +80,15 @@ bool place_on_ground(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionRes
 
 bool Mobs::load() {
     if (loaded_) return true;
+    // The kit's names are items: `data/items.json` through the game's own registry, so
+    // `torch` resolves to the item the game's mobs carry.
+    const std::string items_text = read_text("data/items.json");
+    if (!items_text.empty()) {
+        std::string items_error;
+        if (!VoxelEngine::ItemRegistry::get_instance().load_from_json(items_text, &items_error)) {
+            std::printf("[v1] mob: data/items.json did not load: %s\n", items_error.c_str());
+        }
+    }
     const std::string mobs_text = read_text("data/mobs.json");
     const std::string behaviors_text = read_text("data/behaviors.json");
     if (mobs_text.empty()) {

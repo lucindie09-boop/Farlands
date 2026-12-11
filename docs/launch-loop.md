@@ -15,7 +15,7 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 |---|---|---|---|---|
 | [launch](#launch) | 6 | 4 | 0 | 2 |
 | [pick](#pick) | 7 | 5 | 0 | 2 |
-| [play](#play) | 110 | 32 | 16 | 62 |
+| [play](#play) | 110 | 34 | 14 | 62 |
 | [mine](#mine) | 6 | 4 | 0 | 2 |
 | [craft](#craft) | 18 | 12 | 0 | 6 |
 | [fight](#fight) | 41 | 17 | 6 | 18 |
@@ -97,7 +97,7 @@ Walk, look and stand in a world that streams.
 | `anime.gdshader 253`: the world's own picture drawn as an anime frame | not started | last | none | [138](../docs/migration-checklist.md) |
 | `blur.gdshader 68`: the upsample half of the dual-Kawase screen blur | not started | later | none | [139](../docs/migration-checklist.md) |
 | `blur_downsample.gdshader 64`: the 5-tap downsample half of the same chain | not started | later | none | [140](../docs/migration-checklist.md) |
-| `crosshair_contrast.gdshader 34`: the reticle turned to whatever is behind it | partial | next | none | [141](../docs/migration-checklist.md) |
+| `crosshair_contrast.gdshader 34`: the reticle turned to whatever is behind it | done | next | run | [141](../docs/migration-checklist.md) |
 | `crt.gdshader 327`: the picture integrated down to a 240-line set, with its mask and its bend | not started | later | none | [142](../docs/migration-checklist.md) |
 | `godrays.gdshader 128`: radial scatter from the sun's screen position, bounded | not started | later | none | [143](../docs/migration-checklist.md) |
 | `grain.gdshader 89`: static over the picture, hashed per screen-pixel cell | not started | later | none | [144](../docs/migration-checklist.md) |
@@ -139,7 +139,7 @@ Walk, look and stand in a world that streams.
 | Tab completion and the candidate cycle | done | now | seen | [276](../docs/migration-checklist.md) |
 | Biome names in chat (the word `/locatebiome` answers with) | not started | later | none | [277](../docs/migration-checklist.md) |
 | Pause menu: Resume, Settings, Shaders, Controls, Tools over the dimmed world | done | now | run | [283](../docs/migration-checklist.md) |
-| The settings page itself: the title band, the scrolling body, the footer, the flat page and the card preview | partial | now | none | [284](../docs/migration-checklist.md) |
+| The settings page itself: the title band, the scrolling body, the footer, the flat page and the card preview | done | now | none | [284](../docs/migration-checklist.md) |
 | General page (render distance, the game's general rows) | done | now | run | [285](../docs/migration-checklist.md) |
 | Sky page | partial | next | run | [286](../docs/migration-checklist.md) |
 | Lighting page | done | next | run | [287](../docs/migration-checklist.md) |

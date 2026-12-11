@@ -67,5 +67,6 @@ into `docs/launch-loop.md`'s row, not into this page.
 
 ## What is left
 
-- The liquid-simulation decision in part 1.
-- Parts 2, 3 and 4, which need the owner's window session.
+- Parts 2, 3 and 4, which need the owner's window session: the baseline re-take at the current
+  commit (the page's figures are from `7aa9b510`), `scons timings`, and the eight G4 steps.
+- Nothing in part 1: the checks are 3 of 3 and the owner settled check b's contract.

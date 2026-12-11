@@ -21,8 +21,10 @@ void chat_text(void* user, uint32_t codepoint) {
 // The commands V1 can run, in the order /help lists them. The game's own list is longer;
 // the entries it has and V1 does not answer would only ever say "no such command", so
 // they are left out rather than listed and refused.
-const char* const kCommands[] = {"/help",  "/give",   "/tp",     "/coords", "/fly",
-                                "/summon", "/clearchat", "/clearinv", "/version"};
+const char* const kCommands[] = {"/help",   "/give",   "/tp",     "/up",      "/coords",
+                                "/fly",    "/time",   "/locatebiome", "/summon",
+                                "/clearmobs", "/genstats", "/texturepack", "/clearchat",
+                                "/clearinv", "/version"};
 
 } // namespace
 
@@ -195,8 +197,9 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
                 listed += name;
             }
             say(listed, ChatMessage::Kind::kSystem);
-            say("/give and /clearinv act on the inventory; /tp, /coords, /fly and /summon "
-                "on the body and the mobs.",
+            say("/give and /clearinv act on the inventory; /tp, /up, /coords and /fly on "
+                "the body; /summon and /clearmobs on the mobs; /time, /locatebiome, "
+                "/texturepack and /genstats on the world.",
                 ChatMessage::Kind::kSystem);
             return;
         }
@@ -250,6 +253,48 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
             say(hooks_ != nullptr && hooks_->summon
                     ? hooks_->summon(asked.mob, asked.amount)
                     : std::string("Summoning is not available in this run."),
+                ChatMessage::Kind::kSuccess);
+            return;
+        case command::Kind::kUp:
+            say(hooks_ != nullptr && hooks_->up
+                    ? hooks_->up(asked.rise)
+                    : std::string("There is no body to rise in this run."),
+                ChatMessage::Kind::kSuccess);
+            return;
+        case command::Kind::kTime:
+            say(hooks_ != nullptr && hooks_->time
+                    ? hooks_->time(asked.time_form, asked.time_speed, asked.time_read,
+                                   asked.speed)
+                    : std::string("The clock is not available in this run."),
+                ChatMessage::Kind::kSuccess);
+            return;
+        case command::Kind::kLocateBiome:
+            say(hooks_ != nullptr && hooks_->locate_biome
+                    ? hooks_->locate_biome(asked.biome)
+                    : std::string("The world is not available in this run."),
+                ChatMessage::Kind::kSystem);
+            return;
+        case command::Kind::kClearMobs:
+            say(hooks_ != nullptr && hooks_->clear_mobs
+                    ? hooks_->clear_mobs()
+                    : std::string("The mobs are not available in this run."),
+                ChatMessage::Kind::kSuccess);
+            return;
+        case command::Kind::kGenStats: {
+            if (hooks_ == nullptr || (asked.reset ? !hooks_->genstats_reset : !hooks_->genstats)) {
+                say("Generation stats are not available in this run.",
+                    ChatMessage::Kind::kError);
+                return;
+            }
+            say(asked.reset ? hooks_->genstats_reset() : hooks_->genstats(),
+                ChatMessage::Kind::kSystem);
+            return;
+        }
+        case command::Kind::kTexturePack:
+            say(hooks_ != nullptr && hooks_->texture_pack
+                    ? hooks_->texture_pack(asked.clear_pack,
+                                           asked.list_pack ? std::string() : asked.pack)
+                    : std::string("Texture packs are not available in this run."),
                 ChatMessage::Kind::kSuccess);
             return;
         case command::Kind::kUnknown:

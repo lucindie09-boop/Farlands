@@ -23,10 +23,11 @@ struct ChatMessage {
     Kind kind = Kind::kSystem;
 };
 
-// What a command may ask the driver to do. Four of the game's commands touch the body or
-// the mobs, which no chat box owns, so the driver fills these and the box only prints the
-// answer. Each returns the line to log; a null function answers "not available in this
-// run", which is what a headless run should say rather than pretending.
+// What a command may ask the driver to do. Eleven of the game's commands touch the body,
+// the mobs, the world or the clock, which no chat box owns, so the driver fills these and
+// the box only prints the answer (`vk_chat_world.hpp` formats the lines). Each returns the
+// line to log; a null function answers "not available in this run", which is what a
+// headless run should say rather than pretending.
 struct ChatHooks {
     // Degrees and blocks, as `/tp` takes them; `turn` is false when no facing was given.
     std::function<std::string(double x, double y, double z, bool turn, double yaw,
@@ -36,6 +37,18 @@ struct ChatHooks {
     // `speed_given` separates the toggle from the multiplier.
     std::function<std::string(bool speed_given, double speed)> fly;
     std::function<std::string(const std::string& mob, int32_t amount)> summon;
+    // The world's commands, one hook each: the chat knows their words, not the world.
+    std::function<std::string()> genstats;
+    std::function<std::string()> genstats_reset;
+    std::function<std::string(const std::string& biome)> locate_biome;
+    // `clear` is `/texturepack off`; an empty `pack` with clear false means "list them".
+    std::function<std::string(bool clear, const std::string& pack)> texture_pack;
+    std::function<std::string()> clear_mobs;
+    // `/time set <form>` when `speed` is false; `/time speed` when it is, and
+    // `read_only` when the line carried no multiplier.
+    std::function<std::string(const std::string& form, bool speed, bool read_only,
+                              double multiplier)> time;
+    std::function<std::string(double rise)> up;
 };
 
 // The chat box: the log, the input line, its history and the slash commands V1 can act

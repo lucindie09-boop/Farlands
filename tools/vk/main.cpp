@@ -72,6 +72,11 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    // `--mob-loot-demo`: one body, one pile at its feet, the take and the throw, printed.
+    if (options.mob_loot_demo) {
+        return vk1::detail::Mobs::run_loot_demo();
+    }
+
     // `--mine-demo block,tool[,ticks]`: the hold-to-break rule on a named block, printed a
     // tick at a time. It loads the game's block and item tables and nothing else, so it
     // runs before there is a window to draw into.

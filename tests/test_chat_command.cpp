@@ -95,6 +95,65 @@ TEST_CASE("chat command: /summon names a mob, clamps the amount to the game's ca
     CHECK(parse("/summon goblin many").error == "Amount must be at least 1.");
 }
 
+TEST_CASE("chat command: /up rises one block unless a distance is given") {
+    const Command one = parse("/up");
+    CHECK(one.kind == Kind::kUp);
+    CHECK(one.rise == doctest::Approx(1.0));
+
+    CHECK(parse("/up 3.5").rise == doctest::Approx(3.5));
+    // Zero, a negative and a word are refusals, and a taken cell is a later answer.
+    CHECK(parse("/up 0").error == "Distance must be a positive number of blocks.");
+    CHECK(parse("/up -2").error == "Distance must be a positive number of blocks.");
+    CHECK(parse("/up far").error == "Distance must be a positive number of blocks.");
+}
+
+TEST_CASE("chat command: /time takes the game's six names, or a speed") {
+    const Command noon = parse("/time set noon");
+    CHECK(noon.kind == Kind::kTime);
+    CHECK(noon.time_form == "noon");
+    CHECK_FALSE(noon.time_speed);
+    // The name is case-insensitive, as the game lower-cases the word too.
+    CHECK(parse("/time set MIDNIGHT").time_form == "midnight");
+
+    const Command read = parse("/time speed");
+    CHECK(read.time_speed);
+    CHECK(read.time_read);
+
+    const Command fast = parse("/time speed 2.5");
+    CHECK(fast.time_speed);
+    CHECK_FALSE(fast.time_read);
+    CHECK(fast.speed == doctest::Approx(2.5));
+
+    CHECK(parse("/time").error == farlands::ui::chat_command::kTimeUsage);
+    CHECK(parse("/time warp").error == farlands::ui::chat_command::kTimeUsage);
+    CHECK(parse("/time set").error == farlands::ui::chat_command::kTimeUsage);
+    CHECK(parse("/time set lunch").error ==
+          "Unknown time: lunch (dawn, day, noon, dusk, night, midnight)");
+    CHECK(parse("/time speed 0").error == "Speed must be a positive number.");
+}
+
+TEST_CASE("chat command: /locatebiome, /clearmobs, /genstats and /texturepack") {
+    CHECK(parse("/locatebiome hills").biome == "hills");
+    CHECK(parse("/LOCATEBIOME Hills").kind == Kind::kLocateBiome);
+    CHECK(parse("/locatebiome").error == "Usage: /locatebiome <biome>");
+
+    CHECK(parse("/clearmobs").kind == Kind::kClearMobs);
+
+    CHECK(parse("/genstats").kind == Kind::kGenStats);
+    CHECK_FALSE(parse("/genstats").reset);
+    CHECK(parse("/genstats reset").reset);
+    CHECK(parse("/genstats reset now").error == "Usage: /genstats [reset]");
+
+    // No name lists the packs; off and clear are the two words the game clears with.
+    CHECK(parse("/texturepack").list_pack);
+    CHECK(parse("/texturepack off").clear_pack);
+    CHECK(parse("/texturepack clear").clear_pack);
+    const Command named = parse("/texturepack DemoPack");
+    CHECK_FALSE(named.list_pack);
+    CHECK_FALSE(named.clear_pack);
+    CHECK(named.pack == "DemoPack");
+}
+
 TEST_CASE("chat command: an unknown command keeps the game's wording") {
     const Command unknown = parse("/nope");
     CHECK(unknown.kind == Kind::kUnknown);

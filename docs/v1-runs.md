@@ -17,7 +17,7 @@ its command appears here.
 | # | run | needs | exit | log lines |
 |---|-----|-------|------|-----------|
 | 1 | `scons test` | build only | 0 | -- |
-| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 423,486 assertions |
+| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 423,520 assertions |
 | 3 | `scons v1release` | build only | 0 | -- |
 | 4 | `bin/vulkan_v1.exe --ui-demo` | no window | 0 | 16 |
 | 5 | `bin/vulkan_v1.exe --launcher-demo` | no window | 0 | 17 |
@@ -161,7 +161,7 @@ but print no line about the screen they open, so a row backed by them is backed 
 | 33 | `bin/vulkan_v1_release.exe --biome 100,200` | 0 | `[v1] biome: plains at 100,200` |
 | 34 | `bin/vulkan_v1_release.exe --biome 0,0 --nearest-biome desert` and `--nearest-biome plains` | 0 | `no desert within 864 blocks of 0,0 (0 probes)`; `nearest plains at -164,-160, 164 blocks (1035 probes)` |
 | 35 | `bin/vulkan_v1_release.exe --stream --frames 60 --debug-screen --shot debug-screen.bmp` | 0 | `Chunks: 9 chunks, 35 surfaces`, `Frame: 33.33 ms`, `Draws: 35`; shot in `docs/v1-shots/debug-screen.png` |
-| 36 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1133 cases, 423,486 assertions, all pass |
+| 36 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1133 cases, 423,520 assertions, all pass |
 
 Run 32 is the chat acceptance: each line goes through the box's own input and submit, and
 the four hooks the driver fills answer it. The window still opens, so the lines arrive before
@@ -177,7 +177,7 @@ counter is meant to be hidden while the panel is open, and in run 35's shot the 
 |---|---------|------|--------|
 | 37 | `bin/vulkan_v1_release.exe --settings-demo --user <fresh dir>` | 0 | `wrote user_settings_demo/settings.cfg, ok`; `settings.cfg read back 3 rows, 0 message(s), not imported`; `v1_settings.cfg written ok, imported 3 rows`; `second open read settings.cfg (the import happens once)` |
 | 38 | `bin/vulkan_v1_release.exe --stream --mob goblin --frames 25` and the same with `--mob-spawn` | 0 | `timed spawn off -- one body from --mob, none arrives by itself`; `on -- one every 200 ticks, 4 at most` |
-| 39 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1158 cases, 423,486 assertions, all pass |
+| 39 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1158 cases, 423,520 assertions, all pass |
 
 Run 38 is D3's settlement: the timed spawn is off unless a run asks for it, so the game's own
 world is what V1 draws by default. The idle stroll and the swim stroke are code plus their two
@@ -200,3 +200,14 @@ pass walks the stack.
 Run 42 shows the roll resolving `torch` through `data/items.json`; a body only carries it when
 the dice win, and no run has one that wins. The looting run (`--mob goblin --drop 1`) printed no
 take: the body stands 3.5 blocks off and its take reach is 1.3, so nothing closed that gap.
+
+## Brief 25: the kit, the loot and the death
+
+| # | Command | Exit | Proves |
+|---|---------|------|--------|
+| 43 | `bin/vulkan_v1_release.exe --stream --mob goblin --mob-roll 0.1 --frames 25` | 0 | `[v1] mob: goblin offhand roll 0.100 (forced) of 0.25 for torch -- carries it` |
+| 44 | `bin/vulkan_v1_release.exe --stream --mob goblin --mob-kill --frames 40` | 0 | `goblin died at 3.50,245.02,0.50 -- 2 loot drops`; `leaves silver_coin x2 (id 1056)`; `leaves pebble x4 (id 1055)` |
+| 45 | `bin/vulkan_v1_release.exe --mob-loot-demo` | 0 | `mob-loot: goblin at 0.50,250.00,0.50, one stone at 0.90,250.20,0.50`; `taken 0, main hand 0, offhand 0 -- no take` |
+
+Run 45 is a finding, not a pass: the pile is 0.4 blocks from the body and inside the 1.3-block
+reach, and the take still refuses it. The looting row stays partial until that is found.

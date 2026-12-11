@@ -336,6 +336,24 @@ bool Mobs::spawn_at(const std::string& name, const farlands::Vec3& feet) {
     return true;
 }
 
+farlands::Vec3 Mobs::first_body_feet() const {
+    for (const std::unique_ptr<Body>& body : bodies_) {
+        if (!body->dead) return body->sim.get_position();
+    }
+    return farlands::Vec3{0.0f, 0.0f, 0.0f};
+}
+
+bool Mobs::kill_first(ItemDrops& drops) {
+    for (const std::unique_ptr<Body>& body : bodies_) {
+        if (body->dead) continue;
+        body->fight.health = 0.0f;
+        body->fight.dead = true;
+        finish_death(*body, drops);
+        return true;
+    }
+    return false;
+}
+
 int32_t Mobs::alive_count() const {
     int32_t alive = 0;
     for (const std::unique_ptr<Body>& body : bodies_) {
@@ -360,12 +378,15 @@ void Mobs::roll_kit(Body& body) {
         std::fflush(stdout);
         return;
     }
-    const double roll = std::uniform_real_distribution<double>(0.0, 1.0)(rng_);
+    const bool forced = forced_offhand_roll_ >= 0.0f;
+    const double roll = forced ? static_cast<double>(forced_offhand_roll_)
+                               : std::uniform_real_distribution<double>(0.0, 1.0)(rng_);
     body.offhand = VoxelEngine::mob_equipment::roll(id, attributes.offhand_chance, roll).offhand;
     body.kit_reported = true;
     // The dice line either way: a run with an empty hand is a roll that lost, not a mob with no
     // entry, and a screenshot cannot tell those apart.
-    std::printf("[v1] mob: %s offhand roll %.3f of %.2f for %s -- %s\n", body.name.c_str(), roll,
+    std::printf("[v1] mob: %s offhand roll %.3f%s of %.2f for %s -- %s\n", body.name.c_str(), roll,
+                forced ? " (forced)" : "",
                 static_cast<double>(attributes.offhand_chance), attributes.offhand_item.c_str(),
                 body.offhand > 0 ? "carries it" : "empty hand");
     std::fflush(stdout);

@@ -25,6 +25,7 @@ namespace detail {
 // `struct`, because MSVC mangles a forward-declared class and struct differently.
 struct Camera;
 class Hud;
+class ItemDrops;
 class Mobs;
 class PlayerBody;
 struct Options;
@@ -48,6 +49,9 @@ void install_chat(Hud& hud, const ChatWorld& world);
 // are printed, so a headless run proves a command through the real hooks.
 void run_chat_script(Hud& hud, VoxelEngine::Inventory& inventory,
                      const std::vector<std::string>& lines);
+
+// `--mob-kill`: the first body dies once, after it stands, so its kit's drop is printed.
+void maybe_kill_first(Mobs& mobs, ItemDrops& drops, bool wanted);
 
 // The hurt overlay's strength: the hurt window, or the low-health beat under three hearts.
 void feed_hurt(Hud& hud, const PlayerBody* body);

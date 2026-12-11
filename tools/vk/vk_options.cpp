@@ -125,6 +125,12 @@ Options parse_options(int argc, char** argv) {
         } else if (std::strcmp(arg, "--biome") == 0 && i + 1 < argc) {
             options.biome_fields = std::sscanf(argv[++i], "%f,%f", &options.biome_at[0],
                                                &options.biome_at[1]);
+        } else if (std::strcmp(arg, "--mob-roll") == 0 && i + 1 < argc) {
+            options.mob_roll = static_cast<float>(std::strtod(argv[++i], nullptr));
+        } else if (std::strcmp(arg, "--mob-kill") == 0) {
+            options.mob_kill = true;
+        } else if (std::strcmp(arg, "--mob-loot-demo") == 0) {
+            options.mob_loot_demo = true;
         } else if (std::strcmp(arg, "--mob-spawn") == 0) {
             options.mob_spawn = true;
         } else if (std::strcmp(arg, "--debug-screen") == 0) {

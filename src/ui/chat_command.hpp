@@ -11,9 +11,9 @@
 // wrong. Every message is the game's own wording, because that is what a player learned
 // and what a probe greps for.
 //
-// Nothing here performs a command. `/give` is still the inventory's, and `/tp`, `/coords`,
-// `/fly` and `/summon` are the driver's, through the hooks `vk_chat.hpp` declares. The
-// parser only says what was asked, or why it cannot be.
+// Nothing here performs a command. `/give` is still the inventory's, and the commands that
+// touch the body, the mobs, the world or the clock are the driver's, through the hooks
+// `vk_chat.hpp` declares. The parser only says what was asked, or why it cannot be.
 // -----------------------------------------------------------------------------
 
 #include <cstdint>
@@ -27,15 +27,28 @@ namespace chat_command {
 inline constexpr int32_t kMaxGive = 64;
 // The game's `/summon` cap (`chat_internal.hpp`, `kSummonMax`).
 inline constexpr int32_t kSummonMax = 500;
+// The game's time-of-day names, in its own order (`chat_internal.hpp`, `kTimeOfDay`).
+inline constexpr int32_t kTimeFormCount = 6;
+inline constexpr const char* kTimeForms[kTimeFormCount] = {"dawn",  "day",  "noon",
+                                                          "dusk",  "night", "midnight"};
+// The sentence `/time` answers with when the verb is missing or unknown.
+inline constexpr const char* kTimeUsage =
+    "Usage: /time set dawn/day/noon/dusk/night/midnight | /time speed [multiplier]";
 
 enum class Kind : uint8_t {
     kNone = 0,   // not a command: the line is the player speaking
     kHelp,
     kGive,
     kTeleport,
+    kUp,
     kCoords,
     kFly,
+    kTime,
+    kLocateBiome,
     kSummon,
+    kClearMobs,
+    kGenStats,
+    kTexturePack,
     kClearChat,
     kClearInventory,
     kVersion,
@@ -57,13 +70,33 @@ struct Command {
     double yaw = 0.0;
     double pitch = 0.0;
 
+    // /up
+    double rise = 1.0;
+
     // /fly: `speed_given` separates "toggle" from "set the multiplier"
     bool speed_given = false;
     double speed = 1.0;
 
+    // /time: `time_form` for "set", `time_speed` for "speed", and `time_read` when
+    // "speed" carried no number (read the current one). `speed` is the multiplier.
+    std::string time_form;
+    bool time_speed = false;
+    bool time_read = false;
+
+    // /locatebiome
+    std::string biome;
+
+    // /texturepack: no argument lists the packs, `off`/`clear` clears, a name activates.
+    bool list_pack = false;
+    bool clear_pack = false;
+    std::string pack;
+
     // /summon
     std::string mob;
     int32_t amount = 1;
+
+    // /genstats reset
+    bool reset = false;
 
     // A refusal's sentence, empty when the command is well formed. `kind` still says what
     // was asked, so a caller can report the usage its own way if it wants to.
@@ -71,6 +104,9 @@ struct Command {
 
     [[nodiscard]] bool ok() const { return kind != Kind::kUnknown && error.empty(); }
 };
+
+// True for a name in `kTimeForms`, compared case-insensitively already by the parser.
+[[nodiscard]] bool is_time_form(const std::string& name);
 
 // Parses one line. A leading slash is optional, the command name is case-insensitive and
 // the numbers are strict: a trailing character, an empty token or a non-finite value is a

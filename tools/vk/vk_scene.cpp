@@ -56,7 +56,6 @@ namespace vk1 {
 
 namespace {
 
-// The flags live in vk_options.hpp: the command line is not this file's business.
 using detail::Options;
 using detail::parse_options;
 // The report lines and the settings join live beside this file: the frame loop prints
@@ -217,6 +216,7 @@ int run(Window* window, int argc, char** argv) {
         detail::ItemDrops drops;
         detail::Mobs mobs;
         mobs.set_timed_spawn(options.mob_spawn);
+        mobs.set_forced_offhand_roll(options.mob_roll);
         if (streamed && options.drop_block > 0) {
             drops.spawn(options.drop_block, options.drop_count,
                         farlands::Vec3{camera.x, camera.y + 1.0f, camera.z},
@@ -315,6 +315,7 @@ int run(Window* window, int argc, char** argv) {
             detail::frame_debug(passes.hud(), window, dt);
             if (body != nullptr && passes.hud().take_fly_toggle()) free_fly = !free_fly;
             passes.hud().set_dead(body != nullptr && body->dead());
+            detail::maybe_kill_first(mobs, drops, options.mob_kill);
             detail::feed_hurt(passes.hud(), body.get());
             passes.hud().handle_keys(window, inventory, held_block);
             if (body != nullptr && body->dead() && passes.hud().take_respawn_requested()) {

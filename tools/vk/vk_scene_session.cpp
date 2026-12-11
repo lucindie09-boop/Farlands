@@ -106,6 +106,13 @@ void run_chat_script(Hud& hud, VoxelEngine::Inventory& inventory,
     hud.chat().clear_log();
 }
 
+void maybe_kill_first(Mobs& mobs, ItemDrops& drops, bool wanted) {
+    static bool done = false;
+    if (!wanted || done || mobs.empty()) return;
+    done = true;
+    mobs.kill_first(drops);
+}
+
 void feed_hurt(Hud& hud, const PlayerBody* body) {
     if (body == nullptr) {
         hud.set_hurt(0.0f);

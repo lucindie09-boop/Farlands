@@ -5,6 +5,8 @@
 
 #include "tools/vk/vk_edit.hpp"
 
+#include "core/bucket_fill.hpp"
+
 #include "core/mob_loop.hpp"
 #include "tools/vk/vk_mobs.hpp"
 
@@ -318,6 +320,17 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
                                                        farlands::Vec3{camera.x, camera.y, camera.z});
                 print_edit("used (pour)", aim, outcome);
                 state.placed = outcome.ok;
+            } else if (use->is_fill()) {
+                const FillOutcome fill = fill_bucket(editor, aim);
+                if (fill.ok) {
+                    state.filled = true;
+                    state.filled_item = fill.item;
+                    std::printf("[v1] used (fill): emptied %s at %d,%d,%d -> %s\n",
+                                fill.liquid_name, fill.x, fill.y, fill.z, fill.item);
+                } else {
+                    std::printf("[v1] use: fill needs a liquid source under the crosshair\n");
+                }
+                std::fflush(stdout);
             } else {
                 std::printf("[v1] use: %s is not ported to V1\n",
                             VoxelEngine::use_description(*use));

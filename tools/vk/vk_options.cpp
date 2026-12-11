@@ -143,6 +143,8 @@ Options parse_options(int argc, char** argv) {
             options.debug_screen = true;
         } else if (std::strcmp(arg, "--chat-line") == 0 && i + 1 < argc) {
             options.chat_lines.emplace_back(argv[++i]);
+        } else if (std::strcmp(arg, "--chat-after") == 0 && i + 1 < argc) {
+            options.chat_after = std::atoi(argv[++i]);
         } else if (std::strcmp(arg, "--nearest-biome") == 0 && i + 1 < argc) {
             options.nearest_biome = argv[++i];
         } else if (std::strcmp(arg, "--settings-demo") == 0) {
@@ -151,6 +153,21 @@ Options parse_options(int argc, char** argv) {
             options.mob_demo = true;
         } else if (std::strcmp(arg, "--kit-demo") == 0 && i + 1 < argc) {
             options.kit_item = argv[++i];
+        } else if (std::strcmp(arg, "--liquid-demo") == 0 && i + 1 < argc) {
+            options.liquid_demo = argv[++i];
+        } else if (std::strcmp(arg, "--fill-demo") == 0) {
+            options.fill_demo = true;
+        } else if (std::strcmp(arg, "--schematic") == 0 && i + 1 < argc) {
+            options.schematic_path = argv[++i];
+        } else if (std::strcmp(arg, "--paste") == 0 && i + 1 < argc) {
+            options.paste_path = argv[++i];
+        } else if (std::strcmp(arg, "--paste-at") == 0 && i + 1 < argc) {
+            options.paste_at_given = std::sscanf(argv[++i], "%d,%d,%d", &options.paste_at[0],
+                                                 &options.paste_at[1], &options.paste_at[2]) == 3;
+        } else if (std::strcmp(arg, "--paste-dry-run") == 0) {
+            options.paste_dry_run = true;
+        } else if (std::strcmp(arg, "--paste-undo") == 0) {
+            options.paste_undo = true;
         } else if (std::strcmp(arg, "--mine-demo") == 0 && i + 1 < argc) {
             const char* text = argv[++i];
             const char* comma = std::strchr(text, ',');

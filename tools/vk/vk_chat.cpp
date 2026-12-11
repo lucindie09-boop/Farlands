@@ -23,8 +23,8 @@ void chat_text(void* user, uint32_t codepoint) {
 // they are left out rather than listed and refused.
 const char* const kCommands[] = {"/help",   "/give",   "/tp",     "/up",      "/coords",
                                 "/fly",    "/time",   "/locatebiome", "/summon",
-                                "/clearmobs", "/genstats", "/texturepack", "/clearchat",
-                                "/clearinv", "/version"};
+                                "/clearmobs", "/genstats", "/texturepack", "/paste",
+                                "/clearchat", "/clearinv", "/version"};
 
 } // namespace
 
@@ -199,7 +199,7 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
             say(listed, ChatMessage::Kind::kSystem);
             say("/give and /clearinv act on the inventory; /tp, /up, /coords and /fly on "
                 "the body; /summon and /clearmobs on the mobs; /time, /locatebiome, "
-                "/texturepack and /genstats on the world.",
+                "/texturepack, /paste and /genstats on the world.",
                 ChatMessage::Kind::kSystem);
             return;
         }
@@ -297,6 +297,22 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
                     : std::string("Texture packs are not available in this run."),
                 ChatMessage::Kind::kSuccess);
             return;
+        case command::Kind::kPaste: {
+            if (hooks_ == nullptr || !hooks_->paste) {
+                say("Pasting is not available in this run.", ChatMessage::Kind::kError);
+                return;
+            }
+            PasteAsk ask;
+            ask.file = asked.paste_file;
+            ask.undo = asked.paste_undo;
+            ask.list = asked.paste_list;
+            ask.dry_run = asked.paste_dry;
+            ask.fluids = asked.paste_fluids;
+            ask.air = asked.paste_air;
+            ask.keep = asked.paste_keep;
+            say(hooks_->paste(ask), ChatMessage::Kind::kSuccess);
+            return;
+        }
         case command::Kind::kUnknown:
         case command::Kind::kNone:
             break;

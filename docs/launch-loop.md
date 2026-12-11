@@ -15,11 +15,11 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 |---|---|---|---|---|
 | [launch](#launch) | 6 | 4 | 0 | 2 |
 | [pick](#pick) | 7 | 6 | 0 | 1 |
-| [play](#play) | 110 | 59 | 8 | 43 |
+| [play](#play) | 110 | 64 | 8 | 38 |
 | [mine](#mine) | 6 | 5 | 0 | 1 |
 | [craft](#craft) | 18 | 18 | 0 | 0 |
-| [fight](#fight) | 41 | 25 | 3 | 13 |
-| [save](#save) | 26 | 14 | 0 | 12 |
+| [fight](#fight) | 41 | 26 | 3 | 12 |
+| [save](#save) | 26 | 21 | 0 | 5 |
 | [quit](#quit) | 0 | 0 | 0 | 0 |
 
 ## launch
@@ -61,14 +61,14 @@ Walk, look and stand in a world that streams.
 | World environment: the sun, sky, fog and their nodes | done | now | run | [85](../docs/migration-checklist.md) |
 | Dropped items' physics inside the world | done | now | run | [86](../docs/migration-checklist.md) |
 | The parity hook the extension exposes | done | next | run | [87](../docs/migration-checklist.md) |
-| Schematic paste, preview and undo, with its completion handshake | not started | later | none | [88](../docs/migration-checklist.md) |
+| Schematic paste, preview and undo, with its completion handshake | done | now | run | [88](../docs/migration-checklist.md) |
 | Biome lookup at a point and the nearest-biome search | done | next | run | [89](../docs/migration-checklist.md) |
 | The GDScript API surface over the controller | not started | last | none | [90](../docs/migration-checklist.md) |
 | Block texture array: layer per face picture | done | now | run | [92](../docs/migration-checklist.md) |
 | Chunk border lines (debug) | not started | last | none | [93](../docs/migration-checklist.md) |
 | Entity hitbox boxes (debug) | not started | last | none | [94](../docs/migration-checklist.md) |
 | Cloud mask generation (the 512x512 tile) | done | now | run | [95](../docs/migration-checklist.md) |
-| Schematic files on disk (`.schem`, `.schematic`, `.nbt`) | not started | later | none | [97](../docs/migration-checklist.md) |
+| Schematic files on disk (`.schem`, `.schematic`, `.nbt`) | done | now | run | [97](../docs/migration-checklist.md) |
 | Item material lighting: the world's light state pushed into an item's own material | done | now | seen | [103](../docs/migration-checklist.md) |
 | The camera the mesh layer takes: inverse transform, inverse projection, the rust-belt far-hole struct | done | now | run | [104](../docs/migration-checklist.md) |
 | The far field's Godot half: its material, the edge clip and the camera's far plane | done | now | run | [105](../docs/migration-checklist.md) |
@@ -106,8 +106,8 @@ Walk, look and stand in a world that streams.
 | `section_shadow.gdshader 44`: one settings section's shadow, measured inside a scrolling rect | not started | last | seen | [150](../docs/migration-checklist.md) |
 | `sepia.gdshader 63`: the picture graded to a photograph brown | not started | last | none | [151](../docs/migration-checklist.md) |
 | `ui_sheen.gdshader 112`: a wide warped mottled band sweeping across a card's face | not started | last | none | [152](../docs/migration-checklist.md) |
-| Bucket: pour and fill at the aim point | not started | later | none | [167](../docs/migration-checklist.md) |
-| Procedural liquid textures: the water, lava and acid presets, the settings schema and its clamps | not started | later | none | [169](../docs/migration-checklist.md) |
+| Bucket: pour and fill at the aim point | done | now | run | [167](../docs/migration-checklist.md) |
+| Procedural liquid textures: the water, lava and acid presets, the settings schema and its clamps | done | now | run | [169](../docs/migration-checklist.md) |
 | Liquid Texture Lab, the generator half: its panel state, the strip files, generation, the live push into the world | not started | last | none | [170](../docs/migration-checklist.md) |
 | Liquid Texture Lab, the widget half: the slider panel and its layout | not started | last | none | [171](../docs/migration-checklist.md) |
 | Fly mode: `toggle_fly_mode`, the free camera, its own speed | done | now | run | [178](../docs/migration-checklist.md) |
@@ -137,7 +137,7 @@ Walk, look and stand in a world that streams.
 | Icon throw: the icon that leaves the hand when an item is used | done | now | run | [274](../docs/migration-checklist.md) |
 | Chat box: the log, the history, the input line, the four colours, the fade after a line | done | now | run | [275](../docs/migration-checklist.md) |
 | Tab completion and the candidate cycle | done | now | seen | [276](../docs/migration-checklist.md) |
-| Biome names in chat (the word `/locatebiome` answers with) | not started | later | none | [277](../docs/migration-checklist.md) |
+| Biome names in chat (the word `/locatebiome` answers with) | done | now | run | [277](../docs/migration-checklist.md) |
 | Pause menu: Resume, Settings, Shaders, Controls, Tools over the dimmed world | done | now | run | [283](../docs/migration-checklist.md) |
 | The settings page itself: the title band, the scrolling body, the footer, the flat page and the card preview | done | now | none | [284](../docs/migration-checklist.md) |
 | General page (render distance, the game's general rows) | done | now | run | [285](../docs/migration-checklist.md) |
@@ -249,7 +249,7 @@ Meet a mob, hit it, take a hit.
 | The viewmodel's HUD half: hurt shake, the hand's own overlay | done | now | run | [266](../docs/migration-checklist.md) |
 | Tools page: the buttons that open the makers and spawn a mob | not started | later | none | [292](../docs/migration-checklist.md) |
 | `/summon <mob> [amount]` | done | next | run | [318](../docs/migration-checklist.md) |
-| `/clearmobs` | not started | later | none | [319](../docs/migration-checklist.md) |
+| `/clearmobs` | done | now | run | [319](../docs/migration-checklist.md) |
 | F3 mob page: the crowd's frame, its split, the torch gather, the sleep policy | partial | later | run | [353](../docs/migration-checklist.md) |
 
 ## save
@@ -259,7 +259,7 @@ Keep the world and the settings.
 | feature | state | when | evidence | checklist line |
 |---|---|---|---|---|
 | World list page: SINGLEPLAYER opens the saves this install has, with age and seed | done | now | run | [74](../docs/migration-checklist.md) |
-| Liquid texture animation: a per-liquid strip, frame hold in game ticks, the loop rule, the saved strip in `user://liquids` (scene `liquid_animator.tscn`) | not started | later | none | [168](../docs/migration-checklist.md) |
+| Liquid texture animation: a per-liquid strip, frame hold in game ticks, the loop rule, the saved strip in `user://liquids` (scene `liquid_animator.tscn`) | done | now | run | [168](../docs/migration-checklist.md) |
 | Inventory glue on the node: hotbar accessors, craft from the 2x2 grid, texture pack switching, the menu-open flags, inventory save/load | done | now | run | [183](../docs/migration-checklist.md) |
 | The codec: a row's value as the string `settings.cfg` stores (bits, shaders, world) | done | next | none | [300](../docs/migration-checklist.md) |
 | `settings.cfg` itself: the one writer, the loader, the defaults it falls back to | done | next | run | [301](../docs/migration-checklist.md) |
@@ -268,14 +268,14 @@ Keep the world and the settings.
 | `/give <block> [count]` | done | now | run | [311](../docs/migration-checklist.md) |
 | `/tp <x> <y> <z> [yaw] [pitch]` | done | next | run | [312](../docs/migration-checklist.md) |
 | `/coords` -- the position and look as a `/tp` line | done | next | run | [313](../docs/migration-checklist.md) |
-| `/up [distance]` -- rise and put glass under the feet | not started | later | none | [314](../docs/migration-checklist.md) |
+| `/up [distance]` -- rise and put glass under the feet | done | now | run | [314](../docs/migration-checklist.md) |
 | `/fly [speed]` -- toggle flight | done | next | run | [315](../docs/migration-checklist.md) |
-| `/time set` / `/time speed` | not started | later | none | [316](../docs/migration-checklist.md) |
-| `/locatebiome <biome>` | not started | later | none | [317](../docs/migration-checklist.md) |
-| `/paste <file> [flags]`, `/paste undo`, `/paste list` | not started | later | none | [320](../docs/migration-checklist.md) |
+| `/time set` / `/time speed` | done | now | run | [316](../docs/migration-checklist.md) |
+| `/locatebiome <biome>` | done | now | run | [317](../docs/migration-checklist.md) |
+| `/paste <file> [flags]`, `/paste undo`, `/paste list` | done | now | run | [320](../docs/migration-checklist.md) |
 | `/squish` -- the depth/scale gag on the world | not started | last | none | [321](../docs/migration-checklist.md) |
-| `/genstats` -- generation timings | not started | later | none | [322](../docs/migration-checklist.md) |
-| `/texturepack [name]` -- list or activate a pack | not started | later | none | [323](../docs/migration-checklist.md) |
+| `/genstats` -- generation timings | done | now | run | [322](../docs/migration-checklist.md) |
+| `/texturepack [name]` -- list or activate a pack | done | now | run | [323](../docs/migration-checklist.md) |
 | `/clearchat` | done | now | seen | [324](../docs/migration-checklist.md) |
 | `/clearinv` | done | now | seen | [325](../docs/migration-checklist.md) |
 | `/version` | done | now | seen | [326](../docs/migration-checklist.md) |

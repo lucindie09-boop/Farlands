@@ -8,11 +8,13 @@
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_edit.hpp"
 #include "tools/vk/vk_launcher.hpp"
+#include "tools/vk/vk_liquid.hpp"
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_menu.hpp"
 #include "tools/vk/vk_menu_apply.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_options.hpp"
+#include "tools/vk/vk_paste.hpp"
 #include "tools/vk/vk_scene.hpp"
 #include "tools/vk/vk_widgets.hpp"
 #include "tools/vk/vk_window.hpp"
@@ -92,10 +94,30 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    // `--liquid-demo <style>`: one liquid preset's strip generated, saved and played back
+    // through the animator, printed. Headless, like the other table demos.
+    if (!options.liquid_demo.empty()) {
+        return vk1::detail::run_liquid_demo(options.liquid_demo.c_str(), options.user_dir);
+    }
+
+    // `--schematic <file>`: one block file decoded, translated and planned, printed. It
+    // needs the platform (for `res://`) and the block table, and nothing else.
+    if (!options.schematic_path.empty()) {
+        return vk1::detail::run_schematic_probe(options);
+    }
+
     // The block table first, before any window or driver exists: the texture array is
     // built from it and the recipes name its blocks, so both have to read the same
     // table -- the game's data/block_definitions.json.
     vk1::detail::load_block_table();
+    // The item table too: a `use` action is the item registry's, and the fill path and the
+    // hand both ask it. A missing file is said once and the run goes on without items.
+    {
+        std::string items_error;
+        if (!vk1::detail::ensure_item_table(items_error)) {
+            std::fprintf(stderr, "[v1] items: %s\n", items_error.c_str());
+        }
+    }
     // 1152x648 is the game's own default resolution, which is what the Godot baseline
     // was taken at: two runs at different pixel counts are not the same renderer under
     // the same load, and the comparison would credit V1 for rendering fewer pixels.

@@ -58,6 +58,10 @@ class TextureArray {
 public:
     bool create(Context& context);
     void destroy();
+    // Uploads the layers again from whatever texture source is active now, keeping the
+    // layout, the set and the sampler: `/texturepack` calls it between frames, so the pack
+    // a player picks is the picture on the next frame rather than on the next run.
+    bool reload(Context& context);
 
     VkDescriptorSetLayout descriptor_set_layout() const { return set_layout_; }
     VkDescriptorSet descriptor_set() const { return set_; }
@@ -77,6 +81,11 @@ private:
     VkImage emissive_image_ = VK_NULL_HANDLE;
     VmaAllocation emissive_allocation_ = VK_NULL_HANDLE;
     VkImageView emissive_view_ = VK_NULL_HANDLE;
+
+    // The two arrays' pixels and images, from the active source. `create` and `reload`
+    // are the same upload; only what surrounds it differs.
+    bool build_layer_images(Context& context);
+    void destroy_layer_images();
 };
 
 } // namespace vk1

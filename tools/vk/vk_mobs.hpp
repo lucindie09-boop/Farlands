@@ -102,6 +102,9 @@ public:
     static int run_loot_demo();
 
     [[nodiscard]] bool empty() const { return bodies_.empty(); }
+    // `/clearmobs`: every body goes, and the answer says how many. Loot is not dropped:
+    // the game's clear is a tidy-up, not a kill.
+    int32_t clear();
     void print_summary() const;
 
 

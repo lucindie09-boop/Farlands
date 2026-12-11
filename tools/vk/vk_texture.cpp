@@ -229,11 +229,9 @@ bool create_array_image(Context& context, uint32_t size, uint32_t count,
 
 } // namespace
 
-bool TextureArray::create(Context& context) {
-    context_ = &context;
-    const VkPhysicalDevice physical = context.physical_device();
+bool TextureArray::build_layer_images(Context& context) {
+    // The device is already known: create set it, and reload keeps it.
     const VkDevice device = context.device();
-
     const VkDeviceSize layer_bytes =
         static_cast<VkDeviceSize>(kLayerSize) * kLayerSize * 4u;
     const VkDeviceSize image_bytes = layer_bytes * kLayerCount;
@@ -295,6 +293,18 @@ bool TextureArray::create(Context& context) {
     std::printf("[v1] emissive: %u glowing layers from assets/textures/blocks, %u faces carry "
                 "an index\n",
                 emissive.real_layers, emissive.named_faces);
+
+    return true;
+}
+
+bool TextureArray::create(Context& context) {
+    context_ = &context;
+    const VkPhysicalDevice physical = context.physical_device();
+    const VkDevice device = context.device();
+
+    if (!build_layer_images(context)) {
+        return false;
+    }
 
     // Linear filtering and repeat: a block texture is tiled across a face, and the
     // checker's squares are what makes a wrong uv visible at a glance.

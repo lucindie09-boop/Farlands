@@ -49,6 +49,7 @@ enum class Kind : uint8_t {
     kClearMobs,
     kGenStats,
     kTexturePack,
+    kPaste,
     kClearChat,
     kClearInventory,
     kVersion,
@@ -97,6 +98,16 @@ struct Command {
 
     // /genstats reset
     bool reset = false;
+
+    // /paste: the file, or the undo and list forms, and the four flags. `keep` fills gaps
+    // only (the plan's replace_solid off); `dry` plans and reports without writing.
+    std::string paste_file;
+    bool paste_undo = false;
+    bool paste_list = false;
+    bool paste_fluids = false;
+    bool paste_air = false;
+    bool paste_keep = false;
+    bool paste_dry = false;
 
     // A refusal's sentence, empty when the command is well formed. `kind` still says what
     // was asked, so a caller can report the usage its own way if it wants to.

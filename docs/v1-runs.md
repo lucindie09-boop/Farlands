@@ -515,3 +515,9 @@ contract is the edits, the inventory and the metadata, so run 116 passes 3 of 3.
 Run 117 also shows two things in the title picture that a window session should judge: the chat
 line (`v1 chat: /help lists the commands; ...`) sits across the SETTINGS and QUIT rows, and the
 held block and the arm are drawn over the rail's lower half. The game's title has neither.
+
+## The Godot re-take, 11 December
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 120 | `scons timings` (the owner's window), release extension `bin/libgdextension.windows.template_release.x86_64.dll`, built 2026-12-09 15:58 | 0 | `boot_engine_ms: 1013.50`, `boot_title_ms: 1109.50`, `boot_world_ms: 1764.50`; `fill: 20230 chunks by 1.833 s (11038 chunks/s)`; `fps_settle_s: 4.00`; `flew 640.1 blocks in 20.00 s (32.0 blocks/s): 68 of 5080 frames over 16.7 ms = 1.34%, 0 over 33.3 ms, mean 3.93 ms, worst 31.58 ms, 23068 chunks loaded`. `All timings within baseline`, so the build is in band; the numbers are in `docs/godot-baseline.md`'s 11 December take |

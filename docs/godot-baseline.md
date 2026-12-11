@@ -63,6 +63,36 @@ The settle sample is the last nine seconds of a 12 s window; `settled=1`, `budge
 first second after the gate releases still carries the tail: a 9.3 ms mean and a 108 ms
 worst frame.
 
+## The 11 December take
+
+`scons timings` on 2026-12-11, on this machine, with the release extension
+`bin/libgdextension.windows.template_release.x86_64.dll` built on 2026-12-09 15:58. That date
+matters: these figures describe that build, not commit `34cfed37`'s. The tool named the library
+in Godot's own `--verbose` output, and every ceiling in `timings_baseline.txt` passed.
+
+| Metric | Value | Ceiling |
+|---|---|---|
+| Boot: engine init | 1013.50 ms | 1400 |
+| Boot: title up | 1109.50 ms | 1550 |
+| Boot: world visible | 1764.50 ms | 2470 |
+| Fill, rd 32 | 20,230 chunks in 1.833 s (11,038 chunks/s) | 2.90 s |
+| Settle | 4.00 s to settle | 6.00 |
+| Flight, 32 blocks/s, rd 32 | 3.93 ms mean, 31.58 ms worst; 68 of 5,080 frames over 16.7 ms (1.34%), 0 over 33.3; 23,068 chunks loaded | 5.60 ms mean |
+
+Against the `7aa9b510` numbers above: boot is 115 ms slower at engine init, 117 ms slower to
+the title and 173 ms slower to the world; the fill rate is 5% lower (11,038 against 11,679
+chunks/s); the flight mean is 0.42 ms higher, and its tail is fatter over 16.7 ms (1.34%
+against 0.83%) while still empty over 33.3 ms -- the older take's worst frame was 26.5 ms, this
+one's is 31.58 ms. Every row is inside its ceiling, so what this take can say is that the
+build is in band; it is one run of each probe, not a median, and it does not separate drift
+from noise.
+
+The settle row is the time to settle, which is all `check_timings.py` reports. The 3.1 ms
+mean and 4-5 ms worst in the table above still come from the earlier session.
+
+V1's side is not in this take. `--compare` pairs the two engines launch for launch in one
+session, and that run is still owed.
+
 ## The two engines, side by side
 
 V1 is the same engine with no Godot in the link: its own Vulkan window driving the game's

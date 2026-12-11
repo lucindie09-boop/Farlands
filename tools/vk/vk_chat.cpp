@@ -24,7 +24,8 @@ void chat_text(void* user, uint32_t codepoint) {
 const char* const kCommands[] = {"/help",   "/give",   "/tp",     "/up",      "/coords",
                                 "/fly",    "/time",   "/locatebiome", "/summon",
                                 "/clearmobs", "/genstats", "/spikes", "/texturepack",
-                                "/paste", "/clearchat", "/clearinv", "/version"};
+                                "/paste", "/squish", "/testicons", "/clearchat",
+                                "/clearinv", "/version"};
 
 } // namespace
 
@@ -199,7 +200,8 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
             say(listed, ChatMessage::Kind::kSystem);
             say("/give and /clearinv act on the inventory; /tp, /up, /coords and /fly on "
                 "the body; /summon and /clearmobs on the mobs; /time, /locatebiome, "
-                "/texturepack, /paste, /genstats and /spikes on the world.",
+                "/texturepack, /paste, /genstats, /spikes, /squish and /testicons on the "
+                "world.",
                 ChatMessage::Kind::kSystem);
             return;
         }
@@ -278,6 +280,18 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
             say(hooks_ != nullptr && hooks_->clear_mobs
                     ? hooks_->clear_mobs()
                     : std::string("The mobs are not available in this run."),
+                ChatMessage::Kind::kSuccess);
+            return;
+        case command::Kind::kSquish:
+            say(hooks_ != nullptr && hooks_->squish
+                    ? hooks_->squish(asked.squish)
+                    : std::string("The world bend is not available in this run."),
+                ChatMessage::Kind::kSuccess);
+            return;
+        case command::Kind::kTestIcons:
+            say(hooks_ != nullptr && hooks_->test_icons
+                    ? hooks_->test_icons()
+                    : std::string("The icon renderer is not available in this run."),
                 ChatMessage::Kind::kSuccess);
             return;
         case command::Kind::kSpikes:

@@ -51,6 +51,8 @@ enum class Kind : uint8_t {
     kSpikes,
     kTexturePack,
     kPaste,
+    kSquish,
+    kTestIcons,
     kClearChat,
     kClearInventory,
     kVersion,
@@ -74,6 +76,10 @@ struct Command {
 
     // /up
     double rise = 1.0;
+
+    // /squish: the world bend's amount, 0..1. No argument is the game's own 0.4, and 0 is the
+    // bend switched off.
+    double squish = 0.4;
 
     // /fly: `speed_given` separates "toggle" from "set the multiplier"
     bool speed_given = false;

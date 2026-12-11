@@ -19,10 +19,10 @@ namespace detail {
 void Menu::set_number(const char* key, double value) {
     // Every page, not only the one on screen: a key names a row wherever it is, which is
     // what `--set` and the run's own `--chunks` need.
-    for (int32_t page = 0; page < kMenuPageCount; ++page) {
-        const int32_t rows = menu_row_count(page);
+    for (int32_t page = 0; page < page_count(); ++page) {
+        const int32_t rows = page_row_count(page);
         for (int32_t i = 0; i < rows; ++i) {
-            const farlands::ui::Row* row = menu_row_at(page, i);
+            const farlands::ui::Row* row = page_row_at(page, i);
             if (row->key != key) {
                 continue;
             }
@@ -31,7 +31,7 @@ void Menu::set_number(const char* key, double value) {
             farlands::ui::Value set;
             set.number = value;
             set.flag = value != 0.0;
-            const auto index = static_cast<size_t>(page_first_value(page) + i);
+            const auto index = static_cast<size_t>(page_first_value_of(page) + i);
             values_[index] = farlands::ui::clamp_to_row(*row, set);
             pending_.push_back(Change{std::string(row->key), number_of(*row, values_[index])});
             return;
@@ -43,10 +43,10 @@ void Menu::set_number(const char* key, double value) {
 }
 
 void Menu::set_colour(const char* key, const farlands::Color& colour) {
-    for (int32_t page = 0; page < kMenuPageCount; ++page) {
-        const int32_t rows = menu_row_count(page);
+    for (int32_t page = 0; page < page_count(); ++page) {
+        const int32_t rows = page_row_count(page);
         for (int32_t i = 0; i < rows; ++i) {
-            const farlands::ui::Row* row = menu_row_at(page, i);
+            const farlands::ui::Row* row = page_row_at(page, i);
             if (row->key != key) {
                 continue;
             }
@@ -54,7 +54,7 @@ void Menu::set_colour(const char* key, const farlands::Color& colour) {
                 std::printf("[v1] settings: '%s' is not a colour row\n", key);
                 return;
             }
-            const auto index = static_cast<size_t>(page_first_value(page) + i);
+            const auto index = static_cast<size_t>(page_first_value_of(page) + i);
             farlands::ui::Value set;
             set.colour = colour;
             values_[index] = farlands::ui::clamp_to_row(*row, set);
@@ -69,10 +69,10 @@ void Menu::set_colour(const char* key, const farlands::Color& colour) {
 }
 
 void Menu::set_value_from_text(const char* key, const std::string& text) {
-    for (int32_t page = 0; page < kMenuPageCount; ++page) {
-        const int32_t rows = menu_row_count(page);
+    for (int32_t page = 0; page < page_count(); ++page) {
+        const int32_t rows = page_row_count(page);
         for (int32_t i = 0; i < rows; ++i) {
-            const farlands::ui::Row* row = menu_row_at(page, i);
+            const farlands::ui::Row* row = page_row_at(page, i);
             if (row->key != key) {
                 continue;
             }
@@ -83,7 +83,7 @@ void Menu::set_value_from_text(const char* key, const std::string& text) {
                 std::printf("[v1] settings: cannot read '%s' for '%s'\n", text.c_str(), key);
                 return;
             }
-            const auto index = static_cast<size_t>(page_first_value(page) + i);
+            const auto index = static_cast<size_t>(page_first_value_of(page) + i);
             values_[index] = farlands::ui::clamp_to_row(*row, set);
             Change change{std::string(row->key), number_of(*row, values_[index])};
             if (row->kind == farlands::ui::RowKind::kColour) {

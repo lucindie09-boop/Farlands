@@ -23,6 +23,7 @@
 #include "tools/vk/vk_ui.hpp"
 
 #include "ui/settings_schema.hpp"
+#include "ui/shaders_page.hpp"
 #include "ui/widgets.hpp"
 
 #include <cstdint>
@@ -144,9 +145,42 @@ public:
     // what the map says and hands a press back through `activate`, exactly like every other row.
     void set_actions(const ActionMap* actions) { actions_ = actions; }
 
+    // --- The filter, the section rail and the Shaders page (brief 41) ---
+    //
+    // The Shaders page is `data/shaders.json` read into rows and appended after the last page, so
+    // the file is the page and no shader is listed twice. False when the file is missing or not the
+    // shape the loader expects, and the menu then has its own pages only.
+    bool load_shaders_page(const std::string& path);
+    [[nodiscard]] bool has_shaders_page() const { return has_shaders_page_; }
+    // The filter: the needle is trimmed and lowercased, and a row is shown when its label holds
+    // it. An empty needle shows every row, which is the page as it was built.
+    void set_search(const std::string& text);
+    [[nodiscard]] const std::string& search_text() const { return search_; }
+    [[nodiscard]] bool row_visible(int32_t index) const;
+    [[nodiscard]] int32_t visible_rows() const;
+    // The rail: the current page's sections, the one the body is standing in, and a jump.
+    [[nodiscard]] int32_t section_count() const;
+    [[nodiscard]] const char* section_title(int32_t index) const;
+    [[nodiscard]] int32_t active_section() const;
+    void jump_to_section(int32_t index);
+    // The rail itself: one small plate a section down the panel's left edge, the lit one
+    // brighter. `vk_menu_draw.cpp` calls it after the rows; a page with one section draws
+    // nothing, which is the game's own rule for a page that fits its pane.
+    void draw_rail(UiRenderer& ui, VkExtent2D extent, float hud_scale) const;
+
 private:
     // The row at an index in the page's flattened order (sections one after another).
     [[nodiscard]] const farlands::ui::Row* row_at(int32_t index) const;
+    // The same two answers for any page, including the runtime Shaders page the static table
+    // cannot hold: a page's rows are read through here, never through the table directly.
+    [[nodiscard]] const farlands::ui::Row* page_row_at(int32_t page, int32_t index) const;
+    [[nodiscard]] int32_t page_row_count(int32_t page) const;
+    [[nodiscard]] int32_t page_first_value_of(int32_t page) const;
+    // The filter's answer for the current page, rebuilt when the needle or the page moves.
+    // Const because a read is what asks for it: `row_visible` never answers from a stale page.
+    void refresh_filter() const;
+    // The current page as the rail walks it: the static table's page, or the Shaders page.
+    [[nodiscard]] const farlands::ui::table::Page* current_page() const;
     // The body the rows live in, in UI pixels: below the heading band, above the footer.
     [[nodiscard]] farlands::ui::Rect body_rect() const;
     // How far the body may scroll: the list's height less the body's, or zero.
@@ -185,6 +219,18 @@ private:
     std::vector<Change> pending_;
     // The map a binding row prints from, or null before the HUD hands one over.
     const ActionMap* actions_ = nullptr;
+    // The Shaders page: the rows the file built, and the page that groups them. The rows live
+    // here because their keys and labels are the file's strings, not a table's literals.
+    farlands::ui::shaders_page::Page shaders_rows_;
+    farlands::ui::table::Page shaders_page_{};
+    bool has_shaders_page_ = false;
+    // The filter: the needle as typed, the answer for the page it was computed on, and how many
+    // rows that answer shows.
+    std::string search_;
+    mutable std::vector<uint8_t> visible_;
+    mutable int32_t visible_count_ = 0;
+    mutable int32_t filter_page_ = -1;
+    mutable std::string filter_needle_;
     // Where the last `begin` put the panel, in framebuffer pixels and atlas units.
     float panel_x_ = 0.0f;
     float panel_y_ = 0.0f;

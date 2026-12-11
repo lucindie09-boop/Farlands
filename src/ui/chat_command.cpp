@@ -255,6 +255,30 @@ Command parse(const std::string& line) {
         }
         return command;
     }
+    if (head == "squish") {
+        command.kind = Kind::kSquish;
+        if (words.size() >= 2) {
+            // One number, 0..1: the bend's own slider range. A word that is not a number is a
+            // refusal rather than a zero, because a typo must not switch the world flat.
+            char* end = nullptr;
+            const double amount = std::strtod(words[1].c_str(), &end);
+            if (words.size() > 2 || end == nullptr || *end != '\0' || amount < 0.0 ||
+                amount > 1.0) {
+                command.error = "Usage: /squish [0..1]";
+                return command;
+            }
+            command.squish = amount;
+        }
+        return command;
+    }
+    if (head == "testicons") {
+        command.kind = Kind::kTestIcons;
+        if (words.size() > 1) {
+            command.error = "Usage: /testicons";
+            return command;
+        }
+        return command;
+    }
     if (head == "genstats") {
         command.kind = Kind::kGenStats;
         if (words.size() >= 2) {

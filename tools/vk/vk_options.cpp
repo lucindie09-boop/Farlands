@@ -136,6 +136,12 @@ Options parse_options(int argc, char** argv) {
             options.skin_preview = true;
         } else if (std::strcmp(arg, "--ui-rules-demo") == 0) {
             options.ui_rules_demo = true;
+        } else if (std::strcmp(arg, "--brief41-demo") == 0) {
+            options.brief41_demo = true;
+        } else if (std::strcmp(arg, "--brief42-demo") == 0) {
+            options.brief42_demo = true;
+        } else if (std::strcmp(arg, "--brief43-demo") == 0) {
+            options.brief43_demo = true;
         } else if (std::strcmp(arg, "--clips-demo") == 0) {
             options.clips_demo = true;
         } else if (std::strcmp(arg, "--texturepack") == 0 && i + 1 < argc) {

@@ -21,38 +21,41 @@ Menu::Menu() {
     // ships rather than on zeros -- and a value is a page's row, so `[` and `]` never move
     // one.
     for (int32_t page = 0; page < kMenuPageCount; ++page) {
-        const int32_t rows = menu_row_count(page);
+        const int32_t rows = page_row_count(page);
         for (int32_t i = 0; i < rows; ++i) {
-            values_.push_back(farlands::ui::default_value(*menu_row_at(page, i)));
+            values_.push_back(farlands::ui::default_value(*page_row_at(page, i)));
         }
     }
+    // The Shaders page is the file's, not the table's: it is read here and appended after the
+    // last static page, and a run without the file simply has no such page.
+    load_shaders_page("data/shaders.json");
 }
 
 const Row* Menu::row_at(int32_t index) const {
     if (mode_ == ScreenMode::kPause) {
         return index >= 0 && index < kPauseRowCount ? &kPauseRows[index] : nullptr;
     }
-    return menu_row_at(page_, index);
+    return page_row_at(page_, index);
 }
 
-int32_t Menu::value_index(int32_t index) const { return page_first_value(page_) + index; }
+int32_t Menu::value_index(int32_t index) const { return page_first_value_of(page_) + index; }
 
 int32_t Menu::row_count() const {
-    return mode_ == ScreenMode::kPause ? kPauseRowCount : menu_row_count(page_);
+    return mode_ == ScreenMode::kPause ? kPauseRowCount : page_row_count(page_);
 }
 
-int32_t Menu::page_count() const { return kMenuPageCount; }
+int32_t Menu::page_count() const { return kMenuPageCount + (has_shaders_page_ ? 1 : 0); }
 
 const char* Menu::page_title() const {
-    return page_ >= 0 && page_ < kMenuPageCount ? kMenuPages[page_].title.data() : "";
+    const farlands::ui::table::Page* page = current_page();
+    return page != nullptr ? page->title.data() : "";
 }
 
 void Menu::next_page(int32_t direction) {
     if (direction == 0 || mode_ == ScreenMode::kPause) {
         return;
     }
-    const int32_t next =
-        std::clamp(page_ + (direction > 0 ? 1 : -1), 0, kMenuPageCount - 1);
+    const int32_t next = std::clamp(page_ + (direction > 0 ? 1 : -1), 0, page_count() - 1);
     if (next == page_) {
         return;
     }
@@ -159,12 +162,13 @@ double Menu::value_of(const char* key) const {
     if (key == nullptr) {
         return std::numeric_limits<double>::quiet_NaN();
     }
-    for (int32_t page = 0; page < kMenuPageCount; ++page) {
-        const int32_t rows = menu_row_count(page);
+    for (int32_t page = 0; page < page_count(); ++page) {
+        const int32_t rows = page_row_count(page);
         for (int32_t i = 0; i < rows; ++i) {
-            const Row* row = menu_row_at(page, i);
-            if (row->key == key) {
-                return number_of(*row, values_[static_cast<size_t>(page_first_value(page) + i)]);
+            const Row* row = page_row_at(page, i);
+            if (row != nullptr && row->key == key) {
+                return number_of(*row,
+                                 values_[static_cast<size_t>(page_first_value_of(page) + i)]);
             }
         }
     }

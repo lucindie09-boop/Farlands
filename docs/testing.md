@@ -5,7 +5,7 @@ jobs that run on every push.
 
 ## The suite
 
-- **1,262 test cases / 424,803 assertions**, declared across 194 of the 196 `.cpp` files in
+- **1,315 test cases / 425,148 assertions**, declared across 197 of the 199 `.cpp` files in
   `tests/`
   (`test_main.cpp` is the doctest entry point, `mesh_manager_stub.cpp` supplies link stubs, and
   both are picked up by the same `Glob("tests/*.cpp")`)

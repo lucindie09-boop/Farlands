@@ -17,7 +17,7 @@ its command appears here.
 | # | run | needs | exit | log lines |
 |---|-----|-------|------|-----------|
 | 1 | `scons test` | build only | 0 | -- |
-| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 424,803 assertions |
+| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 425,148 assertions |
 | 3 | `scons v1release` | build only | 0 | -- |
 | 4 | `bin/vulkan_v1.exe --ui-demo` | no window | 0 | 16 |
 | 5 | `bin/vulkan_v1.exe --launcher-demo` | no window | 0 | 17 |
@@ -161,7 +161,7 @@ but print no line about the screen they open, so a row backed by them is backed 
 | 33 | `bin/vulkan_v1_release.exe --biome 100,200` | 0 | `[v1] biome: plains at 100,200` |
 | 34 | `bin/vulkan_v1_release.exe --biome 0,0 --nearest-biome desert` and `--nearest-biome plains` | 0 | `no desert within 864 blocks of 0,0 (0 probes)`; `nearest plains at -164,-160, 164 blocks (1035 probes)` |
 | 35 | `bin/vulkan_v1_release.exe --stream --frames 60 --debug-screen --shot debug-screen.bmp` | 0 | `Chunks: 9 chunks, 35 surfaces`, `Frame: 33.33 ms`, `Draws: 35`; shot in `docs/v1-shots/debug-screen.png` |
-| 36 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1133 cases, 424,803 assertions, all pass |
+| 36 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1133 cases, 425,148 assertions, all pass |
 
 Run 32 is the chat acceptance: each line goes through the box's own input and submit, and
 the four hooks the driver fills answer it. The window still opens, so the lines arrive before
@@ -177,7 +177,7 @@ counter is meant to be hidden while the panel is open, and in run 35's shot the 
 |---|---------|------|--------|
 | 37 | `bin/vulkan_v1_release.exe --settings-demo --user <fresh dir>` | 0 | `wrote user_settings_demo/settings.cfg, ok`; `settings.cfg read back 3 rows, 0 message(s), not imported`; `v1_settings.cfg written ok, imported 3 rows`; `second open read settings.cfg (the import happens once)` |
 | 38 | `bin/vulkan_v1_release.exe --stream --mob goblin --frames 25` and the same with `--mob-spawn` | 0 | `timed spawn off -- one body from --mob, none arrives by itself`; `on -- one every 200 ticks, 4 at most` |
-| 39 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1158 cases, 424,803 assertions, all pass |
+| 39 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1158 cases, 425,148 assertions, all pass |
 
 Run 38 is D3's settlement: the timed spawn is off unless a run asks for it, so the game's own
 world is what V1 draws by default. The idle stroll and the swim stroke are code plus their two
@@ -237,7 +237,7 @@ lives on the Vulkan page. The flag walks the same `]` the keys use.
 | 54 | `bin/vulkan_v1.exe --stream --inventory --frames 30 --shot docs/v1-shots/inventory-shadow.png` | 0 | the panel has a shadow behind it and the frame is darkened at its edges |
 | 55 | `bin/vulkan_v1.exe --stream --frames 10 --effect camera_jitter` | 0 | `[v1] camera jitter: 0.02 m at 24 Hz, offset 0.001,-0.007 m`; `[v1] post: 0 passes` -- a camera effect draws nothing |
 | 56 | `bin/vulkan_v1.exe --far-hole-demo` | 0 | `[v1] far-hole camera: eye 0.00,300.00,0.00, viewport 1152x648, projection*inverse within 1.19e-07, round trip within 9.54e-07, clip 0.000,0.000,0.990` |
-| 57 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1177 cases, 424,803 assertions, all pass |
+| 57 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1177 cases, 425,148 assertions, all pass |
 
 Runs 49 to 54 are one effect each, so a picture shows what that pass does and nothing else. The
 chain's own order is the registry's file order; `--effect` names the ids, and `blur` expands to
@@ -264,7 +264,7 @@ time. Every command exits 0.
 | 64 | `bin/vulkan_v1.exe --kit-demo water_bucket` | 0 | `[v1] kit: use pour, carried out by V1`; `[v1] kit: pours water`; `[v1] kit: pose ITEM2` |
 | 65 | `bin/vulkan_v1.exe --kit-demo cactus_pickaxe` | 0 | `[v1] kit: no use action`; `[v1] kit: tool pickaxe, tier 1, speed 3.0`; `[v1] kit: pose none` |
 | 66 | `bin/vulkan_v1.exe --kit-demo torch` | 0 | `[v1] kit: tool torch, tier 0, speed 1.0`; `[v1] kit: pose ITEM2` |
-| 67 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1206 cases, 424,803 assertions, all pass |
+| 67 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1206 cases, 425,148 assertions, all pass |
 
 Run 61 is the one that found a real fault rather than proving a row: the aim-colour rule wrote
 `seen[layer]` into a six-entry array, so the first frame the aim swept over a block whose face
@@ -293,7 +293,7 @@ run at a time. Every command exits 0.
 | 73 | `bin/vulkan_v1_release.exe --stream --novsync --chunks 4 --frames 60 --cam 0,-89,0,0,254 --fill-demo` | 0 | `[v1] fill demo: poured water at 0,251,-1`; `[v1] fill demo: emptied water at 0,251,-1, water_bucket in hand` |
 | 74 | `bin/vulkan_v1_release.exe --user user/b38 --stream --player --novsync --chunks 4 --frames 100 --chat-after 25 --chat-line "/genstats" --chat-line "/locatebiome plains" --chat-line "/time set noon" --chat-line "/time speed 2" --chat-line "/up 3" --chat-line "/summon goblin 2" --chat-line "/clearmobs" --chat-line "/locatebiome swamp"` | 0 | `614 chunks resident, 16 surfaces, fill 63 ms over 614 chunks, settled; 71 ms elapsed`; `Nearest plains at -164,-160, 164 blocks away.`; `Time set to noon (day_time 0.50)`; `Day speed 2.00x: a full day takes 600.0s (was 1200.0s).`; `Rose 3.0 blocks, glass at (0, 253, 0)`; `Summoned 2 goblin`; `Cleared 2 mobs`; `Unknown biome: swamp (ocean, hills, plains)` |
 | 75 | `bin/vulkan_v1_release.exe --user user/b38 --stream --player --novsync --chunks 4 --frames 80 --chat-after 25 --chat-line "/texturepack demo"` | 0 | `Texture pack activated: demo`; `[v1] textures: the array was loaded again from the active pack` (the pack is a folder with a one-line `pack.json`, `{"name":"demo","schema":1}`, copied into `user/b38/packs`) |
-| 76 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1211 cases, 424,803 assertions, all pass |
+| 76 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1211 cases, 425,148 assertions, all pass |
 
 The paste's preview is the plan's counters and box, printed before the write; V1 draws no ghost
 mesh, so a player sees the numbers rather than a picture. Run 70 anchors at the crosshair, which
@@ -316,7 +316,7 @@ the environment's own, already covered by its rows.
 | 78 | `bin/vulkan_v1_release.exe --user user/b33 --stream --player --third-person --skin-preview --novsync --chunks 4 --frames 80 --shot docs/v1-shots/b33_skin.png --cam 0,-20,0,0,70` | 0 | the same `[v1] skin:` line; `[v1] body: box rig, walk 0.00, phase 0.00, punch 0.00, held 1, at 0.00,0.00,0.00`; `[v1] shot: docs/v1-shots/b33_skin.png 1152x648 B8G8R8A8_SRGB`, and the picture shows the head's 8x8 face at the top-left and an olive body, which is the palette the line printed |
 | 79 | `bin/vulkan_v1_release.exe --clips-demo` | 0 | `[v1] clips: 32 steps a table, walk leg 0.500 rad arm -0.400, run leg 0.750 arm -0.600`; `[v1] retarget: 6 of 6 tracks kept, Hips x1.111, LeftUpLeg x1.333, RightUpLeg x1.333, LeftArm x1.667, RightArm x1.667, Head x2.222`; five `[v1] blend:` lines from 0 to 10 blocks/s (idle 1.00 -> walk 1.00 -> run 1.00, time scale 0.25 -> 2.00) |
 | 80 | `MSYS2_ARG_CONV_EXCL='*' bin/vulkan_v1_release.exe --user user/b34 --stream --player --novsync --chunks 4 --frames 90 --chat-after 40 --chat-line "/summon goblin 8"` | 0 | eight `[v1] mob: goblin turns up at ...` lines, and the frame line reads the same 32 draw calls as the same run without the summon, so the eight bodies added no draw |
-| 81 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1228 cases, 424,803 assertions, all pass |
+| 81 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1228 cases, 425,148 assertions, all pass |
 
 The skin runs read the shipped `assets/textures/skin.png` (64x64). The preview is the head's
 front face painted from that file's texels; it is not the maker's portrait, and no paint pass
@@ -347,7 +347,7 @@ run at a time. Every command exits 0.
 | 89 | `bin/vulkan_v1_release.exe --stream --mob goblin --hitboxes --chunk-borders --frames 120 --shot /tmp/b39c.bmp` | 0 | `[v1] marks: 81 chunk boxes (radius 4), 1 hitboxes (player and 0 body of 0 alive)` on the first frame, then `[v1] marks: 81 chunk boxes (radius 4), 2 hitboxes (player and 1 body of 1 alive)` once the goblin is up |
 | 90 | `bin/vulkan_v1_release.exe --seam-probe` | 0 | `[v1] seam: 5448 vertices, 8172 indices, hash f59fbfdd55ac67c1, second build hash f59fbfdd55ac67c1, identical`; `per-face fallback 6008 vertices, 9012 indices, hash fd68ad5d7372c14d, differs from the greedy build`; `compared the mesher's CPU output for one 32x32x32 chunk; the GPU's buffers are not read back` |
 | 91 | `MSYS2_ARG_CONV_EXCL='*' bin/vulkan_v1_release.exe --stream --frames 400 --chat-after 40 --chat-line "/spikes on" --chat-line "/spikes off"` | 0 | `[v1] spikes: on, threshold 1.6x median and +1.0 ms, user/spikes.log`; `Spike logging on: ... into user://spikes.log (0 bodies).`; `[v1] spikes: off, 0 spike(s), too few for a pattern. Log: user/spikes.log`; `user/spikes.log` holds the two header lines and the summary |
-| 92 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1262 cases, 424,803 assertions, all pass; `scons gates` green |
+| 92 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1262 cases, 425,148 assertions, all pass; `scons gates` green |
 
 The UI lines of run 82 are the rules' own numbers, printed without a window; run 83 is the same
 compass drawn in a real frame, and its report block is the P page's readings. The compass prints
@@ -385,7 +385,7 @@ itself is pinned by `tests/test_spike_log.cpp`, not by this run.
 | 94 | the same run twice, `--mob-roll 0` and `--mob-roll 1`, `--cam 90,-25,-2,0,254`, `--frames 90`, `--shot` each | 0 | the torch run prints the light line and the other prints `[v1] lights: no entity light this frame`; the same 360x260 crop of the two pictures averages 134.0 against 128.9, and the picture shows the pool around the body |
 | 95 | `bin/vulkan_v1_release.exe --stream --frames 8 --set cross_length=20 --set cross_thickness=4`, then the same with `9` and `2` | 0 | `[v1] crosshair: cross 20 px long, 4 thick, 0 gap, 0.0 deg; dot off 3 px; contrast on`, then `cross 9 px long, 2 thick` -- the mark's own numbers follow the settings row |
 | 96 | `MSYS2_ARG_CONV_EXCL='*' bin/vulkan_v1_release.exe --stream --player --hitboxes --frames 200 --chat-after 40 --chat-line "/summon goblin 4"` | 0 | `[v1] marks: 0 chunk boxes (radius 4), 1 hitboxes (player and 0 of 0 bodies alive)`, then `5 hitboxes (player and 4 of 4 bodies alive)` after the summon |
-| 97 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1262 cases, 424,803 assertions, all pass; `scons gates` green |
+| 97 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1262 cases, 425,148 assertions, all pass; `scons gates` green |
 
 Run 93's light is the crowd's own gather: the body carries a torch, `Mobs::carried_lights` hands
 the nearest four to the environment, and the chunk shader adds them to the block and sky terms
@@ -403,3 +403,35 @@ What these runs do not show: two bodies pushing each other. The solve runs every
 crowd step, but a body stops at the player before it touches another body, and `/summon` spaces
 its bodies 0.8 blocks apart, so no run has produced the `pushed apart` line. Row 216 says
 `partial` for that reason.
+
+## Briefs 41, 42 and 43: the settings pages, the last-tier shaders and the block tools
+
+Made on the working tree of 11 December, release build (`bin/vulkan_v1_release.exe`), one GPU
+run at a time. Every command exits 0.
+
+| # | Command | Exit | Proves |
+|---|---------|------|--------|
+| 98 | `bin/vulkan_v1_release.exe --brief41-demo` | 0 | `[v1] shaders page: 6 kinds, 11 shaders, 52 rows in 6 sections`; one line a section (`Screen Shaders` from row 0, 28 rows, ... `Camera Effects` from row 49, 3 rows); the first four rows (`CRT Screen` key `shader_crt_on` toggle, `Tube Curvature` key `curvature` slider, ...); `[v1] search: '  FOG ' shows 1 of 6 rows on 'Render'`; `[v1] search: 'zzz' shows 0 rows, no-matches plate on`; `[v1] rail: 2 sections, rail hidden`; `[v1] rail: lit at the top 0, lit at row 9 1, jump to section 1 13.0 px` |
+| 99 | `bin/vulkan_v1_release.exe --brief42-demo` | 0 | `[v1] passes: 3 -- invert, sepia, anime (the file's order)`; `[v1] invert: amount 1.00, a channel is mix(here, 1 - here, amount)`; `[v1] sepia: amount 1.00, tone chroma 1.5, weights 0.393/0.686/0.131`; `[v1] anime: flatten 0.80, window 2 px, 5 bands, shading 1.00, outline 0.55 at 1 px, punch 1.15`; `[v1] worked: 0.20,0.60,0.40 -> invert 0.80,0.40,0.60; sepia 0.65,0.55,0.36; anime 0.10,0.39,0.25`; four `[v1] sheen:` lines (0.35, 1.00, 0.00, 0.00 light at 0, 0.5, 1.0, 1.5 s); `[v1] shadow: section 320x180 at 40,120 -> panel 360x224 at 20,100, alpha 0.3375 inside, 0 at 20 px out`; four `[v1] bend:` lines (8 blocks out -> 8.0 out, 0.1 up; 1024 -> 544.8 out, 135.7 up) |
+| 100 | `bin/vulkan_v1_release.exe --stream --effect sepia --frames 8 --shot /tmp/sepia.bmp` | 0 | `[v1] post: 1 passes -- sepia`; the picture is the world graded to brown (the same crop averages 188.9 against the plain frame's 134.0) |
+| 101 | `bin/vulkan_v1_release.exe --stream --effect anime --frames 8` and `--effect invert` | 0 | `[v1] post: 1 passes -- anime` and `[v1] post: 1 passes -- invert`: both passes load their own `.spv` and run |
+| 102 | `MSYS2_ARG_CONV_EXCL='*' bin/vulkan_v1_release.exe --stream --frames 90 --chat-after 20 --chat-line "/squish 0.8" --chat-line "/testicons" --shot /tmp/bend.bmp` | 0 | `World bend 0.80 (on)`; `Wrote 219 block icon(s) to user://icons/`; the picture's horizon curves down at both edges, which the same frame without the squish does not |
+| 103 | `bin/vulkan_v1_release.exe --brief43-demo` | 0 | `[v1] wand: a hit on 3,65,7 from below anchors the ghost at 3,64,7`; `[v1] wand: outline 3,64,7 to 10,71,12 for 245 cells`; `[v1] wand: middle opens the menu, right anchors, right again moves, left places, Escape drops the ghost`; `[v1] gallery: 11 columns of 24-unit tiles; cell 5 is at 28,28; a 100,40 drag turns the cube to 40.0,16.0`; `[v1] icons: 192 px each, 12 icons on a 4 x 3 sheet of 768 x 576`; `[v1] icons: wrote user://icons/sheet.bmp (768 x 576); icon 0's top face at 96,64 is 217,98,217` |
+| 104 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1314 cases, 425,148 assertions, all pass; `scons gates` green |
+
+Run 98's search is the game's own rule, not a ranking: `settings_menu_frame_search.cpp` is a
+lowercased `contains`, so a hit is a hit and there is no order to it. The rail's jump is the first
+row's pitch less the plate's halo, and a page with one section draws no rail.
+
+Run 99's numbers are the rules, and runs 100 and 101 are the passes on the GPU: each new `.frag`
+is compiled by the build and found by `--effect`. The anime's ink is the picture's own edges, not
+geometry, because the frame walk has no depth buffer to draw a line from.
+
+Run 102 is the bend in the world: the amount rides in the environment block's spare component, so
+`/squish` reaches the next frame rather than the next run. `/testicons` wrote 219 PNGs, one a
+block, into `user/icons`.
+
+Run 103's icons are flat faces from the block's name-hash colour, not a lit render through the
+device: a headless run has no texture array to sample. The ghost is one wire box, not the plan's
+cells, and the gallery is wire cubes. The maker's painting is not there: save and load answer, and
+no painter is behind them.

@@ -169,6 +169,20 @@ void PostChain::default_params(const std::string& id, PostParams& params) {
         params.p[0][1] = 0.12f;  // burn threshold
         params.p[0][2] = 0.4f;   // glow spread
         params.p[0][3] = 1.0f;   // bright holds longer
+    } else if (id == "invert") {
+        params.p[0][0] = 1.0f;  // amount, the registry's default
+    } else if (id == "sepia") {
+        params.p[0][0] = 1.0f;  // amount
+    } else if (id == "anime") {
+        // The registry's own seven defaults: flat colour 0.8, a 2 px window, 5 steps, full
+        // shading, outline 0.55 at 1 px, and a 1.15 colour punch.
+        params.p[0][0] = 0.8f;   // flatten
+        params.p[0][1] = 2.0f;   // window radius, in pixels
+        params.p[0][2] = 5.0f;   // bands
+        params.p[0][3] = 1.0f;   // shading
+        params.p[1][0] = 0.55f;  // outline
+        params.p[1][1] = 1.0f;   // outline width, in pixels
+        params.p[1][2] = 1.15f;  // colour punch
     } else if (id == "godrays") {
         params.p[0][0] = 0.5f;   // sun u, from the frame
         params.p[0][1] = 0.5f;   // sun v

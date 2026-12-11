@@ -180,6 +180,11 @@ struct Options {
     // the compass's letters, the tooltip's box, the curtain's lattice, a burst of shards and the
     // plate's first lift.
     bool ui_rules_demo = false;
+    // `--brief41-demo`, `--brief42-demo`, `--brief43-demo`: the settings filter and rail, the
+    // last-tier shaders, and the block tools, each printed with no window and no GPU.
+    bool brief41_demo = false;
+    bool brief42_demo = false;
+    bool brief43_demo = false;
 
     // `--clips-demo`: the baked pose tables, the retargeted tracks and the blend tree's
     // weights, printed and then exit. Headless.

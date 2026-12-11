@@ -5,6 +5,7 @@
 // Which library makes the window is the seam's business (vk_window.hpp): this
 // file does not name one, and the backend is the only file that does.
 
+#include "tools/vk/vk_block_tools.hpp"
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_crowd.hpp"
 #include "tools/vk/vk_edit.hpp"
@@ -16,7 +17,9 @@
 #include "tools/vk/vk_menu_apply.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_options.hpp"
+#include "tools/vk/vk_menu_search.hpp"
 #include "tools/vk/vk_paste.hpp"
+#include "tools/vk/vk_post_shaders.hpp"
 #include "tools/vk/vk_scene.hpp"
 #include "tools/vk/vk_seam_probe.hpp"
 #include "tools/vk/vk_skin.hpp"
@@ -70,6 +73,18 @@ int main(int argc, char** argv) {
     // shards, the reticle card and the plate's wind -- printed, with no window and no GPU.
     if (options.ui_rules_demo) {
         return vk1::detail::run_ui_rules_demo();
+    }
+
+    // The three briefs after it: the settings filter and rail, the last-tier shaders, and the
+    // block tools. Headless, like the demo above.
+    if (options.brief41_demo) {
+        return vk1::detail::run_brief41_demo();
+    }
+    if (options.brief42_demo) {
+        return vk1::detail::run_brief42_demo();
+    }
+    if (options.brief43_demo) {
+        return vk1::detail::run_brief43_demo();
     }
 
     // `--ui-demo`: the pointer script through the menu's own entry point, with no window

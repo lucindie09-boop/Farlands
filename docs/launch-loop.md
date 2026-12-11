@@ -15,10 +15,10 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 |---|---|---|---|---|
 | [launch](#launch) | 6 | 6 | 0 | 0 |
 | [pick](#pick) | 7 | 6 | 0 | 1 |
-| [play](#play) | 110 | 92 | 5 | 13 |
+| [play](#play) | 110 | 98 | 5 | 7 |
 | [mine](#mine) | 6 | 6 | 0 | 0 |
 | [craft](#craft) | 18 | 18 | 0 | 0 |
-| [fight](#fight) | 41 | 35 | 3 | 3 |
+| [fight](#fight) | 41 | 36 | 3 | 2 |
 | [save](#save) | 26 | 26 | 0 | 0 |
 | [quit](#quit) | 0 | 0 | 0 | 0 |
 
@@ -85,9 +85,9 @@ Walk, look and stand in a world that streams.
 | (shader) `body_batch.gdshader` -- many bodies in one draw | done | now | run | [119](../docs/migration-checklist.md) |
 | (shader) `item_lighting.gdshaderinc` -- item shading: the light an item takes, in hand and on the ground | done | now | seen | [120](../docs/migration-checklist.md) |
 | (shader) `item_shader.gdshader` -- the item material that calls the lighting include | done | now | seen | [121](../docs/migration-checklist.md) |
-| (shader) `skin_uv_overlay.gdshader` -- the skin painter's UV overlay | not started | last | seen | [123](../docs/migration-checklist.md) |
+| (shader) `skin_uv_overlay.gdshader` -- the skin painter's UV overlay | done | now | run | [123](../docs/migration-checklist.md) |
 | (shader) `block_uv_overlay.gdshader` -- the block painter's UV overlay | done | now | run | [124](../docs/migration-checklist.md) |
-| (shader) `pose_pivot_marker.gdshader` -- the pivot debug markers on a rig | not started | last | seen | [125](../docs/migration-checklist.md) |
+| (shader) `pose_pivot_marker.gdshader` -- the pivot debug markers on a rig | done | now | run | [125](../docs/migration-checklist.md) |
 | (shader) `world_bend.gdshaderinc` -- the curved-world bend applied to the world materials | done | now | run | [126](../docs/migration-checklist.md) |
 | Blur chain: the downsample and blur passes the post effects are built on | done | now | run | [132](../docs/migration-checklist.md) |
 | The five kinds: a screen pass, a world pass, a previous-frame pass, a world-material effect, a camera effect | done | now | none | [134](../docs/migration-checklist.md) |
@@ -108,8 +108,8 @@ Walk, look and stand in a world that streams.
 | `ui_sheen.gdshader 112`: a wide warped mottled band sweeping across a card's face | done | now | run | [152](../docs/migration-checklist.md) |
 | Bucket: pour and fill at the aim point | done | now | run | [167](../docs/migration-checklist.md) |
 | Procedural liquid textures: the water, lava and acid presets, the settings schema and its clamps | done | now | run | [169](../docs/migration-checklist.md) |
-| Liquid Texture Lab, the generator half: its panel state, the strip files, generation, the live push into the world | not started | last | none | [170](../docs/migration-checklist.md) |
-| Liquid Texture Lab, the widget half: the slider panel and its layout | not started | last | none | [171](../docs/migration-checklist.md) |
+| Liquid Texture Lab, the generator half: its panel state, the strip files, generation, the live push into the world | done | now | run | [170](../docs/migration-checklist.md) |
+| Liquid Texture Lab, the widget half: the slider panel and its layout | done | now | run | [171](../docs/migration-checklist.md) |
 | Fly mode: `toggle_fly_mode`, the free camera, its own speed | done | now | run | [178](../docs/migration-checklist.md) |
 | The node rebuilding its missing `Player/PlayerModel` child | not started | last | none | [184](../docs/migration-checklist.md) |
 | Third-person body: the rig's pivots (chest, shoulders, neck), `player.glb`, the body material | done | now | run | [185](../docs/migration-checklist.md) |
@@ -146,7 +146,7 @@ Walk, look and stand in a world that streams.
 | Render page (the graphics rows: fog, clouds, far field, shadows) | partial | now | run | [288](../docs/migration-checklist.md) |
 | Controls page: 15 rebindable actions, capture, reset all | done | next | seen | [289](../docs/migration-checklist.md) |
 | Shaders page: one entry per shader, its on/off and its parameters | done | now | run | [291](../docs/migration-checklist.md) |
-| Skin maker page: the skin gallery, the palette, the paint pass | not started | last | none | [293](../docs/migration-checklist.md) |
+| Skin maker page: the skin gallery, the palette, the paint pass | done | now | run | [293](../docs/migration-checklist.md) |
 | Block maker page: the block gallery, the block's rows, its callbacks | done | now | run | [294](../docs/migration-checklist.md) |
 | Every row of the table kept between runs, and the apply-hook table that says which rows a run honours | done | now | run | [295](../docs/migration-checklist.md) |
 | The row table: one row's kind, label, range, default, value | partial | now | seen | [296](../docs/migration-checklist.md) |
@@ -164,7 +164,7 @@ Walk, look and stand in a world that streams.
 | The physics tick's bracket: two markers at the ends of the callback order | done | now | run | [355](../docs/migration-checklist.md) |
 | The FPS readout, as a label that counts its own frames | done | next | run | [356](../docs/migration-checklist.md) |
 | Spike logger: `/spikes` on, one line per spike into `user://spikes.log`, a summary on off | done | now | run | [357](../docs/migration-checklist.md) |
-| Pose clone tool: a frozen clone of the player model with pivot markers, plus the path debug | not started | later | none | [358](../docs/migration-checklist.md) |
+| Pose clone tool: a frozen clone of the player model with pivot markers, plus the path debug | done | now | run | [358](../docs/migration-checklist.md) |
 
 ## mine
 
@@ -242,7 +242,7 @@ Meet a mob, hit it, take a hit.
 | The goblin node and the state its probes read | not started | last | none | [224](../docs/migration-checklist.md) |
 | The goblin's own model: six parts, limb swing | partial | now | seen | [225](../docs/migration-checklist.md) |
 | The zombie | done | next | run | [226](../docs/migration-checklist.md) |
-| The training dummy | not started | last | none | [227](../docs/migration-checklist.md) |
+| The training dummy | done | now | run | [227](../docs/migration-checklist.md) |
 | The navigation trace and its dev overlay | not started | last | none | [228](../docs/migration-checklist.md) |
 | Held-item poses from `data/items.json` | done | now | run | [229](../docs/migration-checklist.md) |
 | Swing and use poses | done | now | run | [264](../docs/migration-checklist.md) |

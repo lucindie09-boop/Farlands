@@ -185,6 +185,11 @@ struct Options {
     bool brief41_demo = false;
     bool brief42_demo = false;
     bool brief43_demo = false;
+    // `--skin-tools-demo`, `--liquid-lab-demo`, `--pose-tools-demo`: brief 44's three tools,
+    // printed with no window and no GPU.
+    bool skin_tools_demo = false;
+    bool liquid_lab_demo = false;
+    bool pose_tools_demo = false;
 
     // `--clips-demo`: the baked pose tables, the retargeted tracks and the blend tree's
     // weights, printed and then exit. Headless.

@@ -17,7 +17,10 @@
 #include "tools/vk/vk_menu_apply.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_options.hpp"
+#include "tools/vk/vk_liquid_lab.hpp"
 #include "tools/vk/vk_menu_search.hpp"
+#include "tools/vk/vk_pose_tools.hpp"
+#include "tools/vk/vk_skin_tools.hpp"
 #include "tools/vk/vk_paste.hpp"
 #include "tools/vk/vk_post_shaders.hpp"
 #include "tools/vk/vk_scene.hpp"
@@ -85,6 +88,15 @@ int main(int argc, char** argv) {
     }
     if (options.brief43_demo) {
         return vk1::detail::run_brief43_demo();
+    }
+    if (options.skin_tools_demo) {
+        return vk1::detail::run_skin_tools_demo();
+    }
+    if (options.liquid_lab_demo) {
+        return vk1::detail::run_liquid_lab_demo();
+    }
+    if (options.pose_tools_demo) {
+        return vk1::detail::run_pose_tools_demo();
     }
 
     // `--ui-demo`: the pointer script through the menu's own entry point, with no window

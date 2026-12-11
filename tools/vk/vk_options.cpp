@@ -142,6 +142,12 @@ Options parse_options(int argc, char** argv) {
             options.brief42_demo = true;
         } else if (std::strcmp(arg, "--brief43-demo") == 0) {
             options.brief43_demo = true;
+        } else if (std::strcmp(arg, "--skin-tools-demo") == 0) {
+            options.skin_tools_demo = true;
+        } else if (std::strcmp(arg, "--liquid-lab-demo") == 0) {
+            options.liquid_lab_demo = true;
+        } else if (std::strcmp(arg, "--pose-tools-demo") == 0) {
+            options.pose_tools_demo = true;
         } else if (std::strcmp(arg, "--clips-demo") == 0) {
             options.clips_demo = true;
         } else if (std::strcmp(arg, "--texturepack") == 0 && i + 1 < argc) {

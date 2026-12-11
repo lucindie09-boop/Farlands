@@ -475,3 +475,16 @@ rows stay, and the state says why they are not ported.
 The settings import is one read: a run that has only `v1_settings.cfg` reads it and reports the new
 path, and the next save writes `settings.cfg`. The old file is not deleted, and it is never written
 again.
+
+## Brief 46: Windows packaging
+
+Made on the working tree of 11 December (decision D7: Windows only).
+
+| # | Command | Exit | Proves |
+|---|---------|------|--------|
+| 112 | `py -3 tools/package_v1.py --out dist/v1` | 0 | `[v1] package: dist/v1 -- vulkan_v1_release.exe, data/, assets/, schematics/, version.txt, logs/`; `[v1] package: commit 3d3df3b3, 3184128 bytes of executable`; `version.txt` names the commit, the day and the executable's size |
+| 113 | from `dist/v1`, `./vulkan_v1_release.exe --stream --frames 4` | 0 | `[v1] blocks: 177 from data/block_definitions.json`: the packaged client reads its own `data/` and runs |
+
+The package is a folder, not an installer: nothing is compressed and nothing is signed, because a
+zip and a signature belong to the release job. `logs/` holds a note that says what it is for, so
+the empty folder survives a copy.

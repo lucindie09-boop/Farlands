@@ -18,7 +18,7 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 | [play](#play) | 110 | 34 | 14 | 62 |
 | [mine](#mine) | 6 | 4 | 0 | 2 |
 | [craft](#craft) | 18 | 12 | 0 | 6 |
-| [fight](#fight) | 41 | 19 | 4 | 18 |
+| [fight](#fight) | 41 | 20 | 3 | 18 |
 | [save](#save) | 26 | 14 | 0 | 12 |
 | [quit](#quit) | 0 | 0 | 0 | 0 |
 
@@ -235,7 +235,7 @@ Meet a mob, hit it, take a hit.
 | One instanced draw for a crowd | not started | later | none | [217](../docs/migration-checklist.md) |
 | Baked walk and run pose tables for a crowd | not started | later | none | [218](../docs/migration-checklist.md) |
 | Clip retargeting onto the body's rig | not started | last | none | [219](../docs/migration-checklist.md) |
-| Looting: walk to a pile, take one, keep a tool, throw the rest back | partial | next | none | [220](../docs/migration-checklist.md) |
+| Looting: walk to a pile, take one, keep a tool, throw the rest back | done | next | run | [220](../docs/migration-checklist.md) |
 | Equipment dice and the offhand torch | done | next | run | [221](../docs/migration-checklist.md) |
 | Carried torches light the world | not started | later | none | [222](../docs/migration-checklist.md) |
 | Loot on death from `data/loot_tables.json` | done | next | run | [223](../docs/migration-checklist.md) |

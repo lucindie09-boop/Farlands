@@ -207,7 +207,8 @@ take: the body stands 3.5 blocks off and its take reach is 1.3, so nothing close
 |---|---------|------|--------|
 | 43 | `bin/vulkan_v1_release.exe --stream --mob goblin --mob-roll 0.1 --frames 25` | 0 | `[v1] mob: goblin offhand roll 0.100 (forced) of 0.25 for torch -- carries it` |
 | 44 | `bin/vulkan_v1_release.exe --stream --mob goblin --mob-kill --frames 40` | 0 | `goblin died at 3.50,245.02,0.50 -- 2 loot drops`; `leaves silver_coin x2 (id 1056)`; `leaves pebble x4 (id 1055)` |
-| 45 | `bin/vulkan_v1_release.exe --mob-loot-demo` | 0 | `mob-loot: goblin at 0.50,250.00,0.50, one stone at 0.90,250.20,0.50`; `taken 0, main hand 0, offhand 0 -- no take` |
+| 45 | `bin/vulkan_v1_release.exe --mob-loot-demo` | 0 | `mob-loot: goblin at 0.50,250.00,0.50, one stone at 0.90,250.20,0.50`; `pickup: 1 of block 1`; `looted 1 stone`; `throws the stone back`; `taken 1, main hand 0, offhand 0 -- the pile was reached` |
 
-Run 45 is a finding, not a pass: the pile is 0.4 blocks from the body and inside the 1.3-block
-reach, and the take still refuses it. The looting row stays partial until that is found.
+Run 45 first printed `taken 0 -- no take`: the pickup rule waits for a pile to settle, and the
+demo had no world to age it. Aging the pile by hand (`drops.set_age(1.0)`) made the take land, so
+the rule was right and the demo was wrong.

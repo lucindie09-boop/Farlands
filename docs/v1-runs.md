@@ -493,7 +493,11 @@ the empty folder survives a copy.
 
 | # | Command | Exit | Proves |
 |---|---------|------|--------|
-| 114 | `py -3 tools/save_cross_check.py` | 0 | `check a PASS: two dumps of the fixture are identical (14 lines)`; `check b FAIL: V1 changed the save it did not edit`; `save_cross_check: 2 of 3 checks passed`. The twelve differing cells are `surface_water` (block 5) at `y` 285 to 289 around `x` -2, `z` -2: the liquid simulation's writes, persisted through `place_block` |
+| 114 | `py -3 tools/save_cross_check.py` | 0 | `check a PASS: two dumps of the fixture are identical (14 lines)`; `check c PASS: 47 cells changed, all within |x|,|z| <= 3 of the camera column`; `check b FAIL: V1 changed the save it did not edit`. The only difference is the summary line `settings=no` to `settings=yes` |
+| 115 | Five runs of the check-b command by hand, each on a fresh copy of the fixture in its own folder, with check c not run first | 0 | Every run: `diff -r` of the fixture and the copy names `settings.cfg` and nothing else; the edit files, `inventory.bin` and `world.meta` are identical. The liquid simulation writes nothing in a run with no input |
 
-Check b is a real finding, not a flaky one: it repeats on every run, and the fixture itself has no
-such cells. `docs/cutover-verification.md` says what each part of brief 47 needs and what is open.
+Check b's one differing line is the settings file. V1 has written it on quit since `8f59c870`
+(brief 39, then `v1_settings.cfg`); `3d3df3b3` (brief 45) moved it to the game's own
+`settings.cfg`, which is the name the dump counts. The Godot game writes that file on quit too
+(`SettingsMenu::_exit_tree`), so the behaviour matches, and the check is left as it is.
+`docs/cutover-verification.md` has the detail.

@@ -10,13 +10,22 @@ part is, what has been run, and what is still open.
 the files, V1's round trip on a copy, and V1's own edit surviving. The two directions that need
 the game are written out in `docs/save-cross-check.md`.
 
-**State: one check fails.** Check a passes (two dumps of the fixture are identical). Check c
-passes (V1's pond is the only change). Check b fails: a run with no input writes twelve cells of
-`surface_water` (block 5) at `y` 285 to 289 around `x` -2, `z` -2, so the save V1 did not edit is
-not byte-identical after the run. The cells are the liquid simulation's own writes, which go
-through `BlockEditor::place_block` and are therefore persisted. Either the simulation must not
-run without input, or the check must accept simulated liquid as an edit; that is a decision, not
-a fix, and it is open.
+**State: one check fails, on one line.** Check a passes (two dumps of the fixture are identical).
+Check c passes (V1's pond is the only change). Check b fails on the dump's summary line:
+`settings=no` before the run and `settings=yes` after it. Reproduced five times in a fresh user
+folder, with check c not run first: the edit files, the inventory and the metadata are identical,
+and the only new file is `settings.cfg`. The liquid simulation writes nothing in a run with no
+input, and a `diff -r` of the fixture and the copy agrees.
+
+**The game does the same thing.** `SettingsMenu::_exit_tree` calls `save_settings()`
+(`src/godot_bindings/settings_menu.cpp:261`), so the Godot game also writes `settings.cfg` on
+quit with no change made. V1 has saved its settings on quit since `8f59c870` (brief 39);
+`3d3df3b3` (brief 45) moved that file from `v1_settings.cfg` to the game's `settings.cfg`, which
+is the name the dump counts, and that is the whole of the difference.
+
+**Decision open, per the brief:** the check stays as it is. Either the dump ignores the settings
+file, or check b's contract becomes "the edits and the inventory do not move". Both are the
+owner's call.
 
 ## 2. The comparison with the Godot baseline
 

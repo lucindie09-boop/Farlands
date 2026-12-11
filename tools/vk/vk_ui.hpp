@@ -111,6 +111,12 @@ public:
     [[nodiscard]] VkDescriptorSet descriptor_set() const { return set_; }
     [[nodiscard]] bool font_ready() const { return font_.valid; }
     [[nodiscard]] const FontAtlas& font() const { return font_; }
+    // The two nine-slice images of the gui atlas: the settings panel (`effect_background.png`) and
+    // a square button (`button_square.png`), each with the cap its corners keep in atlas units.
+    // An image the run could not load comes back with a zero-size sprite, so a caller can fall
+    // back to rectangles instead of sampling the wrong texels.
+    [[nodiscard]] const GuiSlice& art_panel() const { return art_panel_; }
+    [[nodiscard]] const GuiSlice& art_button() const { return art_button_; }
 
 private:
     void push_quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
@@ -132,6 +138,8 @@ private:
     GuiSprite hotbar_;
     std::array<GuiSprite, 3> heart_{};
     GuiSprite bubble_;
+    GuiSlice art_panel_;
+    GuiSlice art_button_;
     VkImage panel_image_ = VK_NULL_HANDLE;
     VmaAllocation panel_allocation_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;

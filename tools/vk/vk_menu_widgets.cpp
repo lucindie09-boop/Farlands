@@ -26,16 +26,51 @@ constexpr UiColour kSliceFrame{255, 255, 255, 150};
 void draw_slice_panel(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, UiColour frame,
                       UiColour fill) {
     const art::Rect box{rect.x, rect.y, rect.w, rect.h};
-    const art::Cells cells = art::nine_slice(box, art::kPanelCap * scale);
-    // The centre first: it is the largest cell and the eight around it are drawn on top,
-    // so a rounding error at a corner is covered by the corner rather than the other way.
-    ui.add_rect(cells.centre.x, cells.centre.y, cells.centre.w, cells.centre.h, fill);
-    for (const art::Rect& corner : cells.corners) {
-        ui.add_rect(corner.x, corner.y, corner.w, corner.h, frame);
+    const float cap = art::kPanelCap * scale;
+    const art::Cells cells = art::nine_slice(box, cap);
+    // The slab first: the game's panel image has see-through texels in its middle, and the
+    // world behind it must not read through the page.
+    ui.add_rect(rect.x, rect.y, rect.w, rect.h, fill);
+
+    // Then the game's own panel image, stretched by the same nine-cell rule: the corners keep
+    // their texels and the edges repeat along one axis. A run that could not load the image, or
+    // a rectangle too small for its frame, keeps the flat frame this screen had before.
+    const GuiSlice slice = ui.art_panel();
+    const float span_u = slice.sprite.u1 - slice.sprite.u0;
+    const float span_v = slice.sprite.v1 - slice.sprite.v0;
+    const bool fits = rect.w > cap * 2.0f && rect.h > cap * 2.0f;
+    if (span_u <= 0.0f || span_v <= 0.0f || !fits) {
+        for (const art::Rect& corner : cells.corners) {
+            ui.add_rect(corner.x, corner.y, corner.w, corner.h, frame);
+        }
+        for (const art::Rect& edge : cells.edges) {
+            ui.add_rect(edge.x, edge.y, edge.w, edge.h, frame);
+        }
+        return;
     }
-    for (const art::Rect& edge : cells.edges) {
-        ui.add_rect(edge.x, edge.y, edge.w, edge.h, frame);
-    }
+
+    // The sprite's cap as a fraction of its own span, so the corner holds one cap's worth of
+    // texels whatever size the panel is drawn at.
+    const float cu = span_u * slice.cap_u;
+    const float cv = span_v * slice.cap_v;
+    const float u0 = slice.sprite.u0;
+    const float v0 = slice.sprite.v0;
+    const float u1 = slice.sprite.u1;
+    const float v1 = slice.sprite.v1;
+    const UiColour tint{}; // the art's own colours, no modulate
+    const auto quad = [&ui, tint](const art::Rect& cell, float ul, float vt, float ur,
+                                  float vb) {
+        ui.add_gui(cell.x, cell.y, cell.w, cell.h, ul, vt, ur, vb, tint);
+    };
+    quad(cells.corners[0], u0, v0, u0 + cu, v0 + cv);
+    quad(cells.corners[1], u1 - cu, v0, u1, v0 + cv);
+    quad(cells.corners[2], u0, v1 - cv, u0 + cu, v1);
+    quad(cells.corners[3], u1 - cu, v1 - cv, u1, v1);
+    quad(cells.edges[0], u0 + cu, v0, u1 - cu, v0 + cv);
+    quad(cells.edges[1], u1 - cu, v0 + cv, u1, v1 - cv);
+    quad(cells.edges[2], u0 + cu, v1 - cv, u1 - cu, v1);
+    quad(cells.edges[3], u0, v0 + cv, u0 + cu, v1 - cv);
+    quad(cells.centre, u0 + cu, v0 + cv, u1 - cu, v1 - cv);
 }
 
 void draw_section_band(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,

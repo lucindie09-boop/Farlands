@@ -1,8 +1,10 @@
-// The gui atlas: see vk_ui_atlas.hpp. Eight of the game's own images, blitted into one.
+// The gui atlas: see vk_ui_atlas.hpp. Ten of the game's own images, blitted into one.
 
 #include "tools/vk/vk_ui_atlas.hpp"
 
 #include "tools/vk/vk_ui.hpp"
+
+#include "ui/ui_art.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -48,14 +50,16 @@ GuiSprite rect_of(const UiImage& canvas, int32_t x, int32_t y, int32_t width, in
 bool build_gui_atlas(GuiAtlas& out) {
     out = GuiAtlas{};
 
-    Piece pieces[8] = {{"assets/textures/gui/hotbar.png", {}, 0},
+    Piece pieces[10] = {{"assets/textures/gui/hotbar.png", {}, 0},
                        {"assets/textures/gui/heart_empty.png", {}, 0},
                        {"assets/textures/gui/heart_half.png", {}, 0},
                        {"assets/textures/gui/heart_full.png", {}, 0},
                        {"assets/textures/gui/bubble.png", {}, 0},
                        {"assets/textures/gui/Playercard.png", {}, 0},
                        {"assets/textures/gui/Friendscard.png", {}, 0},
-                       {"assets/textures/gui/Patchcard.png", {}, 0}};
+                       {"assets/textures/gui/Patchcard.png", {}, 0},
+                       {"assets/textures/gui/effect_background.png", {}, 0},
+                       {"assets/textures/gui/button_square.png", {}, 0}};
     int32_t width = 0;
     int32_t height = 0;
     for (Piece& piece : pieces) {
@@ -88,6 +92,18 @@ bool build_gui_atlas(GuiAtlas& out) {
         rect_of(out.image, pieces[6].x, 0, pieces[6].image.width, pieces[6].image.height);
     out.patch_card =
         rect_of(out.image, pieces[7].x, 0, pieces[7].image.width, pieces[7].image.height);
+
+    // The two nine-slice images, with the cap `ui/ui_art.hpp` measured in texels turned into the
+    // fraction of the image the caller's UVs use.
+    const auto slice_of = [&out](const Piece& piece, float cap) {
+        GuiSlice slice;
+        slice.sprite = rect_of(out.image, piece.x, 0, piece.image.width, piece.image.height);
+        slice.cap_u = cap / static_cast<float>(piece.image.width);
+        slice.cap_v = cap / static_cast<float>(piece.image.height);
+        return slice;
+    };
+    out.panel = slice_of(pieces[8], farlands::ui::art::kPanelCap);
+    out.button = slice_of(pieces[9], farlands::ui::art::kButtonCap);
     return true;
 }
 

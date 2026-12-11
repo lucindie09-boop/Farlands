@@ -217,6 +217,8 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     hotbar_ = atlas.hotbar;
     heart_ = atlas.heart;
     bubble_ = atlas.bubble;
+    art_panel_ = atlas.panel;
+    art_button_ = atlas.button;
     UiImage panel;
     const bool have_panel = load_ui_image(kPanelPath, panel);
     if (!build_font_atlas(kFontPath, kFontPixelHeight, font_)) {

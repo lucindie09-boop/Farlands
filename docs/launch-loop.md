@@ -15,7 +15,7 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 |---|---|---|---|---|
 | [launch](#launch) | 6 | 4 | 0 | 2 |
 | [pick](#pick) | 7 | 5 | 0 | 2 |
-| [play](#play) | 110 | 34 | 14 | 62 |
+| [play](#play) | 110 | 36 | 12 | 62 |
 | [mine](#mine) | 6 | 4 | 0 | 2 |
 | [craft](#craft) | 18 | 12 | 0 | 6 |
 | [fight](#fight) | 41 | 20 | 3 | 18 |
@@ -131,7 +131,7 @@ Walk, look and stand in a world that streams.
 | Skin manager: which skin a body wears, its file, its palette | not started | later | none | [267](../docs/migration-checklist.md) |
 | Skin pixels: the atlas's rectangles and the face layout | not started | later | none | [268](../docs/migration-checklist.md) |
 | Skin preview: the 2D portrait the maker and the menu draw, and its paint pass | not started | later | none | [269](../docs/migration-checklist.md) |
-| UI art: the panel, button and frame atlas and its nine-slice rules | partial | next | none | [270](../docs/migration-checklist.md) |
+| UI art: the panel, button and frame atlas and its nine-slice rules | done | now | none | [270](../docs/migration-checklist.md) |
 | UI scale: one screen scale for every panel (scene `ui_scale.tscn`) | done | next | none | [271](../docs/migration-checklist.md) |
 | Block curtain: the screen wipe that hides a world change | not started | later | none | [272](../docs/migration-checklist.md) |
 | Icon throw: the icon that leaves the hand when an item is used | not started | later | none | [274](../docs/migration-checklist.md) |
@@ -150,7 +150,7 @@ Walk, look and stand in a world that streams.
 | Block maker page: the block gallery, the block's rows, its callbacks | not started | last | none | [294](../docs/migration-checklist.md) |
 | Every row of the table kept between runs, and the apply-hook table that says which rows a run honours | done | now | run | [295](../docs/migration-checklist.md) |
 | The row table: one row's kind, label, range, default, value | partial | now | seen | [296](../docs/migration-checklist.md) |
-| The widgets behind a row: toggle, slider, choice, colour, spin box, button | partial | next | none | [297](../docs/migration-checklist.md) |
+| The widgets behind a row: toggle, slider, choice, colour, spin box, button | done | now | none | [297](../docs/migration-checklist.md) |
 | Section jumps: the side rail that scrolls to a section | not started | later | none | [298](../docs/migration-checklist.md) |
 | Search over the rows | not started | later | none | [299](../docs/migration-checklist.md) |
 | Settings state: the live values, `build_page`'s cache, the helpers | partial | now | seen | [302](../docs/migration-checklist.md) |

@@ -27,6 +27,15 @@ struct GuiSprite {
     float v1 = 1.0f;
 };
 
+// A sprite and the part of it a nine-slice stretch leaves alone, as a fraction of the image's
+// own width and height. `ui/ui_art.hpp` owns the texel caps; this is the same number in the
+// units a quad's UVs are in, so a caller needs no copy of the image's size.
+struct GuiSlice {
+    GuiSprite sprite;
+    float cap_u = 0.0f;
+    float cap_v = 0.0f;
+};
+
 } // namespace detail
 } // namespace vk1
 

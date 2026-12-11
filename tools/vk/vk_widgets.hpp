@@ -6,9 +6,10 @@
 // file draws the same widgets in V1's own look.
 //
 // Everything comes from the settings screens as they already are: the panel colours,
-// the white label with its black shadow, the hover tint, the 17-unit row. No new art:
-// a toggle is the word it shows, a slider is a track of two rectangles and a handle, a
-// button is its label in a frame, a text field is its text and a caret.
+// the white label with its black shadow, the hover tint, the 17-unit row. A toggle is a
+// box with a knob, drawn from the gui atlas's square button; a slider is a track of two
+// rectangles and a handle, a button is its label in a frame, a text field is its text and
+// a caret.
 //
 // The numbers are in UI pixels (the renderer's own), so a caller converts from the
 // menu's atlas units once and both the hit test and the drawing read the same rect.
@@ -49,7 +50,7 @@ void draw_value_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                     const char* label, const std::string& value, bool selected, bool hovered,
                     const WidgetColours& colours);
 
-// A toggle: the value row, with the on/off switch drawn as a small framed box.
+// A toggle: its label, and a switch box at the right end whose knob shows the state.
 void draw_toggle_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                      const char* label, bool on, bool selected, bool hovered,
                      const WidgetColours& colours);

@@ -1,0 +1,26 @@
+#ifndef FARLANDS_VK_VIEWMODEL_INTERNAL_HPP
+#define FARLANDS_VK_VIEWMODEL_INTERNAL_HPP
+
+// The hand's cube, split out of `vk_viewmodel.cpp` at the 500-line cap. The vertex layout is
+// the pipeline's: position, normal, uv, face index.
+
+#include <vulkan/vulkan.h>
+
+namespace vk1 {
+namespace detail {
+namespace viewmodel {
+
+// Fills `out` with 36 vertices of 9 floats: pos3, normal3, uv2, face (0 = +Y, 1 = -Y, 2 = side).
+void build_cube(float* out);
+
+// The hand's pipeline: no depth, no cull, dynamic viewport and scissor, one 96-byte push
+// constant. Split out of `vk_viewmodel.cpp` at the 500-line cap; the state is the same.
+[[nodiscard]] VkPipeline create_pipeline(VkDevice device, VkPipelineLayout layout,
+                                         VkRenderPass pass, VkShaderModule vert,
+                                         VkShaderModule frag);
+
+} // namespace viewmodel
+} // namespace detail
+} // namespace vk1
+
+#endif // FARLANDS_VK_VIEWMODEL_INTERNAL_HPP

@@ -86,6 +86,12 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    // `--kit-demo <item>`: the use/tool/pose entries of one item, printed. Headless.
+    if (!options.kit_item.empty()) {
+        vk1::detail::run_kit_demo(options.kit_item.c_str());
+        return 0;
+    }
+
     // The block table first, before any window or driver exists: the texture array is
     // built from it and the recipes name its blocks, so both have to read the same
     // table -- the game's data/block_definitions.json.

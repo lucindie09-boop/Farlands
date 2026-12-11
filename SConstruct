@@ -109,6 +109,8 @@ shared_sources = [
     "src/ui/changelog.cpp",
     # The chat's command parse, shared by V1's box and its test (test_chat_command).
     "src/ui/chat_command.cpp",
+    # The throw a dropped stack leaves behind, shared by V1's HUD and its test (test_icon_throw).
+    "src/ui/icon_throw.cpp",
     # The cloud mask's geometry, the game's greedy cover and walls, for V1's one draw.
     "src/render/cloud_mesh.cpp",
     # The screen-effect stack's registry, which the test binary pins (test_screen_effects).
@@ -128,6 +130,8 @@ shared_sources = [
     "src/core/inventory.cpp",
     "src/core/crafting.cpp",
     "src/core/item_registry.cpp",
+    "src/core/item_use.cpp",
+    "src/core/item_pose_table.cpp",
     "src/core/loot_table.cpp",
     "src/core/mob_attributes.cpp",
     "src/core/mob_behavior_parse.cpp",
@@ -582,7 +586,9 @@ else:
     for shader in ["chunk.vert", "chunk.frag", "lod.vert", "lod.frag",
                    "overlay.vert", "overlay.frag", "sky.vert", "sky.frag",
                    "water.vert", "water.frag", "clouds.vert", "clouds.frag",
-                   "ui.vert", "ui.frag"]:
+                   "ui.vert", "ui.frag", "post.vert", "post.frag", "blur.frag",
+                   "blur_downsample.frag", "crt.frag", "grain.frag", "phosphor.frag",
+                   "godrays.frag", "viewmodel.vert", "viewmodel.frag"]:
         vk_shaders.append(vk_shader_env.Command(
             "bin/vk/" + shader + ".spv", "tools/vk/shaders/" + shader,
             '"{}" -O --target-env=vulkan1.1 -I tools/vk/shaders -o $TARGET $SOURCE'.format(vk_glslc)))

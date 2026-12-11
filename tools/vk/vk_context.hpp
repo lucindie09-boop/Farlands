@@ -56,6 +56,18 @@ public:
     // Ends the command buffer, submits, presents, and updates `last_frame_ms`.
     bool end_frame();
 
+    // The scene target: the offscreen image the world draws into, so a post-effect pass
+    // can read the frame it is about to change. `begin_frame` opens this pass; the driver
+    // closes it with `end_scene_pass`, runs its effect chain, then calls
+    // `begin_present_pass` and draws the composite and the HUD into the swapchain image.
+    // With no effect the composite is still one textured quad: the scene image is not
+    // the presentable one, and the swapchain is what `--shot` reads.
+    void end_scene_pass();
+    void begin_present_pass(const FrameTarget& frame);
+    [[nodiscard]] VkImageView scene_color_view() const { return scene_view_; }
+    [[nodiscard]] VkImage scene_color_image() const { return scene_image_; }
+    [[nodiscard]] VkExtent2D scene_extent() const { return extent_; }
+
     // The present mode to ASK for when the swapchain is (re)built. FIFO is the
     // default because it is the one mode every surface must support; `--novsync`
     // asks for mailbox (newest frame wins) and falls back to immediate, then fifo.
@@ -85,6 +97,9 @@ public:
     VmaAllocator allocator() const { return allocator_; }
     VkQueue queue() const { return queue_; }
     VkRenderPass render_pass() const { return render_pass_; }
+    // The offscreen pass the world draws into; a pass drawn with the world (the hand) is
+    // built against this one, not the present pass.
+    VkRenderPass scene_pass() const { return scene_pass_; }
     VkExtent2D extent() const { return extent_; }
     VkFormat color_format() const { return color_format_; }
     // The image the last presented frame wrote. `--shot` reads it back after the run
@@ -108,6 +123,8 @@ private:
     bool create_depth_resources();
     bool create_render_pass();
     bool create_framebuffers();
+    bool create_scene_resources();
+    void destroy_scene_resources();
     bool create_frame_objects();
     bool create_query_pool();
     void read_gpu_time();
@@ -142,6 +159,18 @@ private:
 
     VkRenderPass render_pass_ = VK_NULL_HANDLE;
     std::vector<VkFramebuffer> framebuffers_;
+
+    // The scene target's own colour and depth, its pass and its one framebuffer. The depth
+    // here is separate from the swapchain pass's: the present pass draws a quad and the HUD,
+    // which need no depth test, so only the scene pass takes one.
+    VkImage scene_image_ = VK_NULL_HANDLE;
+    VmaAllocation scene_allocation_ = VK_NULL_HANDLE;
+    VkImageView scene_view_ = VK_NULL_HANDLE;
+    VkImage scene_depth_image_ = VK_NULL_HANDLE;
+    VmaAllocation scene_depth_allocation_ = VK_NULL_HANDLE;
+    VkImageView scene_depth_view_ = VK_NULL_HANDLE;
+    VkRenderPass scene_pass_ = VK_NULL_HANDLE;
+    VkFramebuffer scene_framebuffer_ = VK_NULL_HANDLE;
 
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
     VkCommandBuffer command_buffer_ = VK_NULL_HANDLE;

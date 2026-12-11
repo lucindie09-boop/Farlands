@@ -61,6 +61,9 @@ public:
 
     VkDescriptorSetLayout descriptor_set_layout() const { return set_layout_; }
     VkDescriptorSet descriptor_set() const { return set_; }
+    // The array and its sampler, for a pass that makes its own set (the viewmodel).
+    VkImageView view() const { return view_; }
+    VkSampler sampler() const { return sampler_; }
 
 private:
     Context* context_ = nullptr;

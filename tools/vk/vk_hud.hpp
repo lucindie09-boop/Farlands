@@ -27,12 +27,17 @@
 #include "ui/screen_stack.hpp"
 #include "ui/vitals_bar.hpp"
 #include "ui/craft_cells.hpp"
+#include "ui/icon_throw.hpp"
 
 #include <array>
 #include <string>
 #include <vector>
 #include <cstdint>
 #include <string>
+
+namespace VoxelEngine {
+class ChunkMap;
+}
 
 namespace vk1 {
 
@@ -55,7 +60,8 @@ public:
     void frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory);
     // The item drops' billboards, in this frame's batch (vk_hud_items.cpp). A drop is a quad
     // of the block atlas, so it belongs in the one UI draw rather than a second pipeline.
-    void draw_drops(const ItemDrops& drops, VkExtent2D extent, const float view_projection[16]);
+    void draw_drops(const ItemDrops& drops, VkExtent2D extent, const float view_projection[16],
+                    const VoxelEngine::ChunkMap* world);
     // The health row on the bar's left and the breath row on its right, from the game's own 9x9
     // art, laid out by `ui/vitals_bar.hpp`. A body at 0 half-hearts gets the death screen instead
     // of a HUD: a dim sheet and one line.
@@ -140,6 +146,11 @@ public:
     // beat. The driver hands in the hurt window's amount, 0..1, once a frame; the health the
     // beat reads is the last `draw_vitals` call's, so the two never disagree.
     void set_hurt(float amount);
+    [[nodiscard]] float hurt_amount() const { return hurt_amount_; }
+
+    // The icon a dropped stack leaves behind: the slot's own art, thrown out of the HUD by
+    // `ui/icon_throw.hpp`'s rule. `layer` is the block atlas layer the slot draws.
+    void throw_icon(int32_t layer, float cx, float cy, float size, double side);
 
     // The F3 screen's numbers, as the driver reads them. The panel's labels and order are
     // `ui/debug_screen.hpp`'s; this is only what a run has to put in them.
@@ -217,11 +228,16 @@ private:
     void draw_fps_counter(VkExtent2D extent);
     // The red edge, from `set_hurt` and the health the bars last showed.
     void draw_hurt(VkExtent2D extent);
+    // The thrown icons still in the air (`vk_hud_icon_throw.cpp`).
+    void draw_icon_throw();
+    farlands::ui::icon_throw::Thrower icon_throw_;
 
     // The hurt window's amount and the health the beat reads, kept from the calls above.
     float hurt_amount_ = 0.0f;
     int32_t health_for_hurt_ = 20;
     double hurt_seconds_ = 0.0;
+    // Whether the last frame drew the edge: the change is what prints one line per edge.
+    bool hurt_edge_shown_ = false;
 
     float scale_ = 3.0f;
     int32_t gui_scale_choice_ = -1;

@@ -72,6 +72,12 @@ struct Options {
     // It goes through the bindings, so `--press Enter --bind jump=Enter` jumps and `--press
     // Enter` alone does nothing: the check that a binding is really in the path.
     std::vector<std::string> press;
+    // `--effect <id>`, repeatable: the screen-effect passes a run draws, by the ids in
+    // `data/shaders.json`. Empty means the picture goes straight to the window.
+    std::vector<std::string> effects;
+    // `--far-hole-demo`: build the mesh layer's camera and print how far its projection times
+    // its inverse is from the identity. No window: the claim is arithmetic.
+    bool far_hole_demo = false;
     // `--clock <seconds>`: one value every wall-clock read in the frame uses for the whole run,
     // so the same pose on the same world draws the same frame twice. Unpinned by default.
     bool clock_pinned = false;
@@ -167,6 +173,9 @@ struct Options {
     std::string mine_block;
     std::string mine_tool;
     int32_t mine_ticks = 60;
+    // `--kit-demo <item>`: one item's `use`, `tool` and `pose` entries as the game reads
+    // them, printed and then exit. Headless, like `--mine-demo`: it needs no window and no GPU.
+    std::string kit_item;
     // `--mob-demo`: one goblin's whole loop on a scripted player, printed tick by tick with a
     // hash of the trace. Headless, because the loop it runs (`core/mob_loop`) asks no world a
     // question: this is the one run of the goblin a machine without a display can check.

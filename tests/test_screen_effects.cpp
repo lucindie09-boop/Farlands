@@ -22,6 +22,7 @@ constexpr const char* kShaders = R"({
     { "id": "bend", "name": "Bend", "kind": "vertex", "enabled": false },
     { "id": "anime", "name": "Hand Drawn", "kind": "world", "enabled": true },
     { "id": "shake", "name": "Camera Shake", "kind": "camera", "enabled": false },
+    { "id": "plain", "name": "No Kind", "enabled": false },
     { "id": "typo", "name": "Bad Kind", "kind": "screne", "enabled": true }
   ]
 })";
@@ -45,14 +46,18 @@ TEST_CASE("screen effects: the six kinds parse by the file's own names") {
     CHECK(farlands::render::effects::pass_depth(Kind::kCamera) == 1);
 }
 
-TEST_CASE("screen effects: the registry keeps file order and drops an unknown kind") {
+TEST_CASE("screen effects: the registry keeps file order, defaults a missing kind, drops a typo") {
     Registry registry;
     CHECK(registry.load_text(kShaders));
-    CHECK(registry.size() == 4);
+    CHECK(registry.size() == 5);
     CHECK(registry.effects()[0].id == "hurt");
     CHECK(registry.effects()[1].id == "bend");
     CHECK(registry.effects()[2].id == "anime");
     CHECK(registry.effects()[3].id == "shake");
+    // `crt` and `phosphor` are written without a kind in data/shaders.json, and the game reads
+    // `get("kind", "screen")`: a missing kind is a screen pass, not a row that disappears.
+    CHECK(registry.effects()[4].id == "plain");
+    CHECK(registry.find("plain")->kind == Kind::kScreen);
     CHECK(registry.find("typo") == nullptr);
     CHECK(registry.find("nope") == nullptr);
     CHECK(registry.find("hurt") != nullptr);

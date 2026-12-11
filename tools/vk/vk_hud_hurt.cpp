@@ -12,9 +12,11 @@
 #include "tools/vk/vk_hud.hpp"
 
 #include "tools/vk/vk_hud_internal.hpp"
+#include "ui/hurt_beat.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace vk1 {
 namespace detail {
@@ -26,8 +28,6 @@ namespace {
 constexpr int32_t kBands = 5;
 constexpr float kBandFraction = 0.01f;
 constexpr float kMaxAlpha = 0.55f;
-// The health at which the beat starts: three hearts, the game's own low-health warning.
-constexpr int32_t kLowHealthHalfHearts = 6;
 
 } // namespace
 
@@ -39,19 +39,29 @@ void Hud::draw_hurt(VkExtent2D extent) {
     if (extent.width == 0 || extent.height == 0) {
         return;
     }
-    // The low-health beat, from the same 0..1 as the game's `low_health_vignette`: a full
-    // screen edge at zero hearts, none above three.
-    const float low = health_for_hurt_ > 0 && health_for_hurt_ <= kLowHealthHalfHearts
-                          ? 1.0f - static_cast<float>(health_for_hurt_) /
-                                        static_cast<float>(kLowHealthHalfHearts)
-                          : 0.0f;
-    const float beat = 0.55f + 0.45f * std::sin(static_cast<float>(hurt_seconds_) * 4.0f);
+    // The low-health beat is the game's own rule (`ui/hurt_beat.hpp`, transcribed from
+    // hurt_overlay.gd): two thumps a period, the second softer, and harder nearer death. It
+    // was a sine here, which is a metronome -- a heart is told apart by the second thump.
+    const double phase = std::fmod(hurt_seconds_, VoxelEngine::kHurtBeatPeriod) /
+                         VoxelEngine::kHurtBeatPeriod;
+    const double amplitude = VoxelEngine::hurt_beat_amplitude(health_for_hurt_);
+    const float low = static_cast<float>(amplitude * VoxelEngine::hurt_beat(phase));
     // The two are not added: a hit's flash and the low-health beat are the same edge, and
     // the stronger one is what shows. The beat's own floor keeps it visible on a still
     // frame, which is how `--hurt 16` proves the edge in a shot.
-    const float strength = std::clamp(std::max(hurt_amount_ * 0.85f, low * 0.70f * beat), 0.0f,
+    const float strength = std::clamp(std::max(hurt_amount_ * 0.85f, low * 0.70f), 0.0f,
                                       kMaxAlpha);
-    if (strength <= 0.002f) {
+    // One line per edge, not per frame: a run with no words about the edge proves nothing, and
+    // a line every frame would bury the rest of the log.
+    const bool showing = strength > 0.002f;
+    if (showing != hurt_edge_shown_) {
+        hurt_edge_shown_ = showing;
+        std::printf("[v1] hurt: edge %s, strength %.2f (flash %.2f, beat %.2f), %d bands a side\n",
+                    showing ? "on" : "off", static_cast<double>(showing ? strength : 0.0f),
+                    static_cast<double>(hurt_amount_), low, kBands);
+        std::fflush(stdout);
+    }
+    if (!showing) {
         return;
     }
     const float w = static_cast<float>(extent.width);

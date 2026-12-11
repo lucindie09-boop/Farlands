@@ -26,6 +26,7 @@
 struct VkExtent2D;
 
 namespace VoxelEngine {
+class ChunkMap;
 class CollisionResolver;
 class Inventory;
 class ItemBodySolver;
@@ -94,8 +95,11 @@ public:
     // pile's life without waiting five minutes.
     void set_age(double age);
 
-    // One icon a drop, projected into the frame. Returns how many were drawn.
-    int32_t draw(UiRenderer& ui, VkExtent2D extent, const float view_projection[16]) const;
+    // One icon a drop, projected into the frame, shaded by the world light where it lies.
+    // `world` may be null (a run with no streamed map), which draws the icon unshaded.
+    // Returns how many were drawn.
+    int32_t draw(UiRenderer& ui, VkExtent2D extent, const float view_projection[16],
+                 const VoxelEngine::ChunkMap* world = nullptr) const;
 
     [[nodiscard]] int32_t count() const { return static_cast<int32_t>(drops_.size()); }
     // The nearest pile within `reach` blocks of `from` flat, and no further than `reach` above or

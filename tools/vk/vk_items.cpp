@@ -5,7 +5,9 @@
 #include "tools/vk/vk_items.hpp"
 
 #include "core/block_types.hpp"
+#include "core/chunk_map.hpp"
 #include "core/inventory.hpp"
+#include "core/light_packing.hpp"
 #include "engine/collision_resolver.hpp"
 #include "engine/item_body_solver.hpp"
 #include "tools/vk/vk_ui.hpp"
@@ -375,7 +377,8 @@ void ItemDrops::substep(float delta) {
     }
 }
 
-int32_t ItemDrops::draw(UiRenderer& ui, VkExtent2D extent, const float view_projection[16]) const {
+int32_t ItemDrops::draw(UiRenderer& ui, VkExtent2D extent, const float view_projection[16],
+                        const VoxelEngine::ChunkMap* world) const {
     const float width = static_cast<float>(extent.width);
     const float height = static_cast<float>(extent.height);
     int32_t drawn = 0;
@@ -405,11 +408,26 @@ int32_t ItemDrops::draw(UiRenderer& ui, VkExtent2D extent, const float view_proj
         }
         const float scale = 0.5f * height / (depth * kProjectionTangent);
         const float size = std::max(6.0f, drop.draw_size * scale);
+        // The item material's light: the cell it lies in, through the same packed word the
+        // mesher reads. A pile in a dark room is dark; a pile at noon is not.
+        float lit = 1.0f;
+        if (world != nullptr) {
+            const uint16_t word = world->get_light_world(
+                static_cast<int32_t>(std::floor(drop.position.x)),
+                static_cast<int32_t>(std::floor(drop.position.y)),
+                static_cast<int32_t>(std::floor(drop.position.z)));
+            const int32_t block_level = std::max({VoxelEngine::unpack_r(word),
+                                                  VoxelEngine::unpack_g(word),
+                                                  VoxelEngine::unpack_b(word)});
+            const int32_t level = std::max(block_level, static_cast<int32_t>(VoxelEngine::unpack_sky(word)));
+            lit = std::max(0.2f, static_cast<float>(level) / 15.0f);
+        }
+        const auto shade = static_cast<uint8_t>(std::clamp(lit, 0.0f, 1.0f) * 255.0f);
         // Its own age is its opacity: a pile in its last eight seconds fades out.
         const auto fade = static_cast<uint8_t>(
             std::clamp(VoxelEngine::item_body::fade_of(drop.age), 0.0f, 1.0f) * 255.0f);
         ui.add_block_icon(x - size * 0.5f, y - size * 0.5f, size, atlas_layer(drop.block_id),
-                          UiColour{255, 255, 255, fade});
+                          UiColour{shade, shade, shade, fade});
         ++drawn;
     }
     return drawn;

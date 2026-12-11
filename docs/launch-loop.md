@@ -14,11 +14,11 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 | step | rows | done | partial | not started |
 |---|---|---|---|---|
 | [launch](#launch) | 6 | 4 | 0 | 2 |
-| [pick](#pick) | 7 | 5 | 0 | 2 |
-| [play](#play) | 110 | 36 | 12 | 62 |
-| [mine](#mine) | 6 | 4 | 0 | 2 |
-| [craft](#craft) | 18 | 12 | 0 | 6 |
-| [fight](#fight) | 41 | 20 | 3 | 18 |
+| [pick](#pick) | 7 | 6 | 0 | 1 |
+| [play](#play) | 110 | 59 | 8 | 43 |
+| [mine](#mine) | 6 | 5 | 0 | 1 |
+| [craft](#craft) | 18 | 18 | 0 | 0 |
+| [fight](#fight) | 41 | 25 | 3 | 13 |
 | [save](#save) | 26 | 14 | 0 | 12 |
 | [quit](#quit) | 0 | 0 | 0 | 0 |
 
@@ -45,7 +45,7 @@ Choose the world to play.
 | Title screen: wordmark, the five action rows, the footer seed and the right-hand card frames, one of them the `data/changelog.json` update log | done | now | run | [71](../docs/migration-checklist.md) |
 | The cloud layer: upload, shader and extruded walls | done | next | run | [96](../docs/migration-checklist.md) |
 | Surface upload from the chunk layout streams | done | now | run | [110](../docs/migration-checklist.md) |
-| Tool loader: the `tool` block of `data/items.json` into tool items, their durability and use (scene `tool_loader.tscn`) | not started | later | none | [245](../docs/migration-checklist.md) |
+| Tool loader: the `tool` block of `data/items.json` into tool items, their durability and use (scene `tool_loader.tscn`) | done | now | run | [245](../docs/migration-checklist.md) |
 | Two piles that meet merge; a pile underfoot goes into the pack; pickup reach | done | now | run | [247](../docs/migration-checklist.md) |
 | The extension's entry: registering every class and warming the core at load | not started | last | none | [342](../docs/migration-checklist.md) |
 
@@ -69,8 +69,8 @@ Walk, look and stand in a world that streams.
 | Entity hitbox boxes (debug) | not started | last | none | [94](../docs/migration-checklist.md) |
 | Cloud mask generation (the 512x512 tile) | done | now | run | [95](../docs/migration-checklist.md) |
 | Schematic files on disk (`.schem`, `.schematic`, `.nbt`) | not started | later | none | [97](../docs/migration-checklist.md) |
-| Item material lighting: the world's light state pushed into an item's own material | partial | later | seen | [103](../docs/migration-checklist.md) |
-| The camera the mesh layer takes: inverse transform, inverse projection, the rust-belt far-hole struct | partial | later | seen | [104](../docs/migration-checklist.md) |
+| Item material lighting: the world's light state pushed into an item's own material | done | now | seen | [103](../docs/migration-checklist.md) |
+| The camera the mesh layer takes: inverse transform, inverse projection, the rust-belt far-hole struct | done | now | run | [104](../docs/migration-checklist.md) |
 | The far field's Godot half: its material, the edge clip and the camera's far plane | done | now | run | [105](../docs/migration-checklist.md) |
 | Render seam probe: build one surface both ways and compare what the engine holds | partial | last | run | [106](../docs/migration-checklist.md) |
 | The one render device a world makes | done | now | run | [107](../docs/migration-checklist.md) |
@@ -83,26 +83,26 @@ Walk, look and stand in a world that streams.
 | (shader) `block_noise.gdshaderinc` -- the block makers' grain, shared by terrain and water | done | now | run | [116](../docs/migration-checklist.md) |
 | (shader) `world_horizon.gdshaderinc` -- the horizon-to-zenith grade and the sun's scatter | done | now | run | [117](../docs/migration-checklist.md) |
 | (shader) `body_batch.gdshader` -- many bodies in one draw | not started | later | seen | [119](../docs/migration-checklist.md) |
-| (shader) `item_lighting.gdshaderinc` -- item shading: the light an item takes, in hand and on the ground | partial | later | run | [120](../docs/migration-checklist.md) |
-| (shader) `item_shader.gdshader` -- the item material that calls the lighting include | partial | later | run | [121](../docs/migration-checklist.md) |
+| (shader) `item_lighting.gdshaderinc` -- item shading: the light an item takes, in hand and on the ground | done | now | seen | [120](../docs/migration-checklist.md) |
+| (shader) `item_shader.gdshader` -- the item material that calls the lighting include | done | now | seen | [121](../docs/migration-checklist.md) |
 | (shader) `skin_uv_overlay.gdshader` -- the skin painter's UV overlay | not started | last | seen | [123](../docs/migration-checklist.md) |
 | (shader) `block_uv_overlay.gdshader` -- the block painter's UV overlay | not started | last | seen | [124](../docs/migration-checklist.md) |
 | (shader) `pose_pivot_marker.gdshader` -- the pivot debug markers on a rig | not started | last | seen | [125](../docs/migration-checklist.md) |
 | (shader) `world_bend.gdshaderinc` -- the curved-world bend applied to the world materials | not started | last | seen | [126](../docs/migration-checklist.md) |
-| Blur chain: the downsample and blur passes the post effects are built on | not started | later | seen | [132](../docs/migration-checklist.md) |
-| The five kinds: a screen pass, a world pass, a previous-frame pass, a world-material effect, a camera effect | not started | later | none | [134](../docs/migration-checklist.md) |
-| The frame walk: order, back-buffer copies, the two history viewports, the vertex effects | not started | later | none | [135](../docs/migration-checklist.md) |
-| Camera jitter: an effect with no shader, writing and taking back the camera's own offset | not started | later | none | [136](../docs/migration-checklist.md) |
-| God rays, driven: the sun projected to screen space, faded at the horizon and behind the camera | not started | later | none | [137](../docs/migration-checklist.md) |
+| Blur chain: the downsample and blur passes the post effects are built on | done | now | run | [132](../docs/migration-checklist.md) |
+| The five kinds: a screen pass, a world pass, a previous-frame pass, a world-material effect, a camera effect | done | now | none | [134](../docs/migration-checklist.md) |
+| The frame walk: order, back-buffer copies, the two history viewports, the vertex effects | done | now | run | [135](../docs/migration-checklist.md) |
+| Camera jitter: an effect with no shader, writing and taking back the camera's own offset | done | now | run | [136](../docs/migration-checklist.md) |
+| God rays, driven: the sun projected to screen space, faded at the horizon and behind the camera | done | now | run | [137](../docs/migration-checklist.md) |
 | `anime.gdshader 253`: the world's own picture drawn as an anime frame | not started | last | none | [138](../docs/migration-checklist.md) |
-| `blur.gdshader 68`: the upsample half of the dual-Kawase screen blur | not started | later | none | [139](../docs/migration-checklist.md) |
-| `blur_downsample.gdshader 64`: the 5-tap downsample half of the same chain | not started | later | none | [140](../docs/migration-checklist.md) |
+| `blur.gdshader 68`: the upsample half of the dual-Kawase screen blur | done | now | run | [139](../docs/migration-checklist.md) |
+| `blur_downsample.gdshader 64`: the 5-tap downsample half of the same chain | done | now | run | [140](../docs/migration-checklist.md) |
 | `crosshair_contrast.gdshader 34`: the reticle turned to whatever is behind it | done | next | run | [141](../docs/migration-checklist.md) |
-| `crt.gdshader 327`: the picture integrated down to a 240-line set, with its mask and its bend | not started | later | none | [142](../docs/migration-checklist.md) |
-| `godrays.gdshader 128`: radial scatter from the sun's screen position, bounded | not started | later | none | [143](../docs/migration-checklist.md) |
-| `grain.gdshader 89`: static over the picture, hashed per screen-pixel cell | not started | later | none | [144](../docs/migration-checklist.md) |
+| `crt.gdshader 327`: the picture integrated down to a 240-line set, with its mask and its bend | done | now | run | [142](../docs/migration-checklist.md) |
+| `godrays.gdshader 128`: radial scatter from the sun's screen position, bounded | done | now | run | [143](../docs/migration-checklist.md) |
+| `grain.gdshader 89`: static over the picture, hashed per screen-pixel cell | done | now | run | [144](../docs/migration-checklist.md) |
 | `invert.gdshader 27`: the picture's colours inverted | not started | last | none | [148](../docs/migration-checklist.md) |
-| `phosphor.gdshader 108`: the trail, from the previous frame's own viewport | not started | later | none | [149](../docs/migration-checklist.md) |
+| `phosphor.gdshader 108`: the trail, from the previous frame's own viewport | done | now | run | [149](../docs/migration-checklist.md) |
 | `section_shadow.gdshader 44`: one settings section's shadow, measured inside a scrolling rect | not started | last | seen | [150](../docs/migration-checklist.md) |
 | `sepia.gdshader 63`: the picture graded to a photograph brown | not started | last | none | [151](../docs/migration-checklist.md) |
 | `ui_sheen.gdshader 112`: a wide warped mottled band sweeping across a card's face | not started | last | none | [152](../docs/migration-checklist.md) |
@@ -112,10 +112,10 @@ Walk, look and stand in a world that streams.
 | Liquid Texture Lab, the widget half: the slider panel and its layout | not started | last | none | [171](../docs/migration-checklist.md) |
 | Fly mode: `toggle_fly_mode`, the free camera, its own speed | done | now | run | [178](../docs/migration-checklist.md) |
 | The node rebuilding its missing `Player/PlayerModel` child | not started | last | none | [184](../docs/migration-checklist.md) |
-| Third-person body: the rig's pivots (chest, shoulders, neck), `player.glb`, the body material | not started | later | none | [185](../docs/migration-checklist.md) |
+| Third-person body: the rig's pivots (chest, shoulders, neck), `player.glb`, the body material | done | now | run | [185](../docs/migration-checklist.md) |
 | Animation clips and the blend tree: the retargeted library, idle/walk/run blending, time scale | not started | later | none | [186](../docs/migration-checklist.md) |
-| Held meshes in the hand: a block's own boxes, or an item's flat sprite | not started | later | none | [187](../docs/migration-checklist.md) |
-| Walk pose and its baked pose tables, for the batched crowd pass | not started | later | none | [189](../docs/migration-checklist.md) |
+| Held meshes in the hand: a block's own boxes, or an item's flat sprite | done | now | seen | [187](../docs/migration-checklist.md) |
+| Walk pose and its baked pose tables, for the batched crowd pass | done | now | seen | [189](../docs/migration-checklist.md) |
 | Skin: the body albedo, the material, the Skin Maker's image operations | not started | last | none | [190](../docs/migration-checklist.md) |
 | The model's ClassDB surface: methods, signals, properties for GDScript | not started | last | none | [191](../docs/migration-checklist.md) |
 | Air bar: the breath row, bubbles filled by ticks of air | done | now | seen | [193](../docs/migration-checklist.md) |
@@ -124,17 +124,17 @@ Walk, look and stand in a world that streams.
 | Crosshair: the span geometry the reticle is drawn from | done | now | run | [253](../docs/migration-checklist.md) |
 | Crosshair settings binding and the shape preview | not started | later | seen | [254](../docs/migration-checklist.md) |
 | Tooltips on a hovered row or slot (scene `tooltips.tscn`) | not started | later | none | [260](../docs/migration-checklist.md) |
-| Viewmodel root: the hand rig, its state and its transform | not started | later | none | [261](../docs/migration-checklist.md) |
-| The arm and its skin | not started | later | none | [262](../docs/migration-checklist.md) |
-| The held block or item in the hand | not started | later | none | [263](../docs/migration-checklist.md) |
-| Viewmodel lighting: the hand shaded by the block light it stands in | not started | later | none | [265](../docs/migration-checklist.md) |
+| Viewmodel root: the hand rig, its state and its transform | done | now | run | [261](../docs/migration-checklist.md) |
+| The arm and its skin | done | now | run | [262](../docs/migration-checklist.md) |
+| The held block or item in the hand | done | now | run | [263](../docs/migration-checklist.md) |
+| Viewmodel lighting: the hand shaded by the block light it stands in | done | now | seen | [265](../docs/migration-checklist.md) |
 | Skin manager: which skin a body wears, its file, its palette | not started | later | none | [267](../docs/migration-checklist.md) |
 | Skin pixels: the atlas's rectangles and the face layout | not started | later | none | [268](../docs/migration-checklist.md) |
 | Skin preview: the 2D portrait the maker and the menu draw, and its paint pass | not started | later | none | [269](../docs/migration-checklist.md) |
 | UI art: the panel, button and frame atlas and its nine-slice rules | done | now | none | [270](../docs/migration-checklist.md) |
 | UI scale: one screen scale for every panel (scene `ui_scale.tscn`) | done | next | none | [271](../docs/migration-checklist.md) |
 | Block curtain: the screen wipe that hides a world change | not started | later | none | [272](../docs/migration-checklist.md) |
-| Icon throw: the icon that leaves the hand when an item is used | not started | later | none | [274](../docs/migration-checklist.md) |
+| Icon throw: the icon that leaves the hand when an item is used | done | now | run | [274](../docs/migration-checklist.md) |
 | Chat box: the log, the history, the input line, the four colours, the fade after a line | done | now | run | [275](../docs/migration-checklist.md) |
 | Tab completion and the candidate cycle | done | now | seen | [276](../docs/migration-checklist.md) |
 | Biome names in chat (the word `/locatebiome` answers with) | not started | later | none | [277](../docs/migration-checklist.md) |
@@ -174,7 +174,7 @@ Aim at a block, break it, watch it crack.
 |---|---|---|---|---|
 | Selected block's outline | done | now | seen | [158](../docs/migration-checklist.md) |
 | Ten-stage break animation over the block | done | now | run | [159](../docs/migration-checklist.md) |
-| Break chips (one particle burst per broken block) | not started | later | none | [160](../docs/migration-checklist.md) |
+| Break chips (one particle burst per broken block) | done | now | run | [160](../docs/migration-checklist.md) |
 | Place block: the aim test, the merge rules (slab on slab, stairs, snow), the mud variant, the cell-hits-body refusal | done | now | run | [181](../docs/migration-checklist.md) |
 | UI shatter: an icon or panel breaking apart when it is consumed | not started | later | none | [273](../docs/migration-checklist.md) |
 | Gui page: the crosshair and the block outline, with their previews | done | next | run | [290](../docs/migration-checklist.md) |
@@ -190,13 +190,13 @@ Open the pack, make something.
 | The engine's config reads: `data/terrain_config.json`, `data/biomes.json`, `data/vegetation.json`, `data/recipes.json`, `data/mobs.json` and `data/loot_tables.json` through `FileAccess` | done | now | run | [81](../docs/migration-checklist.md) |
 | Block registry: `data/block_definitions.json`, `data/block_shapes.json`, `data/minecraft_blocks.json` and its lookup | done | now | run | [91](../docs/migration-checklist.md) |
 | Inventory block icons: 16x16 art sampled from the array | done | now | run | [108](../docs/migration-checklist.md) |
-| (shader) `viewmodel_shader.gdshader` -- the first-person hand and the held item | not started | later | seen | [122](../docs/migration-checklist.md) |
-| The screen-effect stack: the registry of `data/shaders.json`, its public API and one node per effect | done | next | none | [133](../docs/migration-checklist.md) |
-| `inventory_shadow.gdshader 35`: the soft halo behind the inventory panel | not started | later | seen | [146](../docs/migration-checklist.md) |
-| `inventory_vignette.gdshader 34`: the darkening behind the open inventory | not started | later | seen | [147](../docs/migration-checklist.md) |
-| Item use: a held item's `use` action from `data/items.json` on right click | not started | later | none | [179](../docs/migration-checklist.md) |
-| The held item's own light | not started | later | none | [180](../docs/migration-checklist.md) |
-| Hands and the third-person strike: the hotbar-fed main hand, the measured grip, the swing | not started | later | none | [188](../docs/migration-checklist.md) |
+| (shader) `viewmodel_shader.gdshader` -- the first-person hand and the held item | done | now | run | [122](../docs/migration-checklist.md) |
+| The screen-effect stack: the registry of `data/shaders.json`, its public API and one node per effect | done | now | run | [133](../docs/migration-checklist.md) |
+| `inventory_shadow.gdshader 35`: the soft halo behind the inventory panel | done | now | none | [146](../docs/migration-checklist.md) |
+| `inventory_vignette.gdshader 34`: the darkening behind the open inventory | done | now | none | [147](../docs/migration-checklist.md) |
+| Item use: a held item's `use` action from `data/items.json` on right click | done | now | run | [179](../docs/migration-checklist.md) |
+| The held item's own light | done | now | seen | [180](../docs/migration-checklist.md) |
+| Hands and the third-person strike: the hotbar-fed main hand, the measured grip, the swing | done | now | run | [188](../docs/migration-checklist.md) |
 | A dropped item: spawn, body, gravity, the ground it lands on | done | now | run | [246](../docs/migration-checklist.md) |
 | Hotbar: nine slots, selection frame, scale with the screen | done | now | run | [255](../docs/migration-checklist.md) |
 | Held item's name over the bar | done | now | run | [256](../docs/migration-checklist.md) |
@@ -214,9 +214,9 @@ Meet a mob, hit it, take a hit.
 | `hurt_vignette.gdshader 32`: the red edge on a hit and the low-health beat | done | next | run | [145](../docs/migration-checklist.md) |
 | Hold-to-break: the break curve, its progress, the crack stage, the punch cooldown's mining half | done | now | run | [161](../docs/migration-checklist.md) |
 | Player body: gravity, walk, sprint, sneak, jump, step-up, swim and sink, fall damage, 20 Hz tick with an interpolated eye | done | now | run | [177](../docs/migration-checklist.md) |
-| Player signals: place/punch strikes, hand swap, break, damaged, died, respawned, wand clicks, spawn egg | not started | later | none | [182](../docs/migration-checklist.md) |
+| Player signals: place/punch strikes, hand swap, break, damaged, died, respawned, wand clicks, spawn egg | done | now | run | [182](../docs/migration-checklist.md) |
 | Health bar: 20 half-hearts from the game's 9x9 art, laid out by the shared rule | done | now | seen | [192](../docs/migration-checklist.md) |
-| Hurt overlay: the red edge that flashes on a hit, the heartbeat under low health | not started | next | none | [194](../docs/migration-checklist.md) |
+| Hurt overlay: the red edge that flashes on a hit, the heartbeat under low health | done | now | run | [194](../docs/migration-checklist.md) |
 | Death screen: a dim red sheet, `You died!`, a Respawn button | done | now | run | [195](../docs/migration-checklist.md) |
 | Mob stats from `data/mobs.json` | done | now | run | [203](../docs/migration-checklist.md) |
 | Behaviour profiles from `data/behaviors.json` | done | now | run | [204](../docs/migration-checklist.md) |
@@ -244,9 +244,9 @@ Meet a mob, hit it, take a hit.
 | The zombie | done | next | run | [226](../docs/migration-checklist.md) |
 | The training dummy | not started | last | none | [227](../docs/migration-checklist.md) |
 | The navigation trace and its dev overlay | not started | last | none | [228](../docs/migration-checklist.md) |
-| Held-item poses from `data/items.json` | not started | last | none | [229](../docs/migration-checklist.md) |
-| Swing and use poses | not started | later | none | [264](../docs/migration-checklist.md) |
-| The viewmodel's HUD half: hurt shake, the hand's own overlay | not started | later | none | [266](../docs/migration-checklist.md) |
+| Held-item poses from `data/items.json` | done | now | run | [229](../docs/migration-checklist.md) |
+| Swing and use poses | done | now | run | [264](../docs/migration-checklist.md) |
+| The viewmodel's HUD half: hurt shake, the hand's own overlay | done | now | run | [266](../docs/migration-checklist.md) |
 | Tools page: the buttons that open the makers and spawn a mob | not started | later | none | [292](../docs/migration-checklist.md) |
 | `/summon <mob> [amount]` | done | next | run | [318](../docs/migration-checklist.md) |
 | `/clearmobs` | not started | later | none | [319](../docs/migration-checklist.md) |

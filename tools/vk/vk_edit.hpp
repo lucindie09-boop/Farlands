@@ -95,6 +95,15 @@ struct EditInput {
     int32_t target_z = 0;
     // The stage last printed, so a headless run shows each stage once and not once a frame.
     int32_t printed_stage = -1;
+    // The block a tick just broke, for the chips: set on the break, read and cleared by the
+    // frame loop that draws them.
+    bool broke = false;
+    // Set when a right press really wrote a block: the game's `block_placed`, not the button.
+    bool placed = false;
+    int32_t broke_id = 0;
+    int32_t broke_x = 0;
+    int32_t broke_y = 0;
+    int32_t broke_z = 0;
     // The previous frame's time, for the delta the progress accumulates over.
     double last_now = -1.0;
     // The punch's clock while a body is under the crosshair: a press swings, and a held button
@@ -131,6 +140,11 @@ void print_edit(const char* what, const AimResult& aim, const EditOutcome& outco
 // rule the frame loop uses, so the numbers in the log are the numbers the rule gives. No
 // window and no GPU, so a machine without either can still run it.
 void run_mine_demo(const char* block_name, const char* tool_name, int32_t ticks);
+
+// `--kit-demo <item>`: one item as the registry resolves it -- its `use` action and whether
+// V1 can carry it out, its `tool` stats, and the `pose` the file names. Headless: it loads the
+// game's two tables and prints, so a machine with no window can check what an item is.
+void run_kit_demo(const char* item_name);
 
 } // namespace detail
 } // namespace vk1

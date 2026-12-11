@@ -25,6 +25,8 @@
 // -----------------------------------------------------------------------------
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace VoxelEngine {
 class BlockEditor;
@@ -91,7 +93,20 @@ struct Camera {
     // The game's third view (in front, looking back) is not offered: V1's camera is also
     // its aim ray, so turning it around would move the block the crosshair marks.
     int third_person_view = 0;
+    // The camera effect's own offset, in metres, written before the frame is drawn and
+    // taken back after it. Zero unless `--effect camera_jitter` asked for it.
+    float jitter_x = 0.0f;
+    float jitter_y = 0.0f;
+    // One line a run, the first time the effect writes an offset: a still frame cannot show a
+    // shake, so the wiring is what a run can prove.
+    bool jitter_announced = false;
 };
+
+// The camera effect, once a frame: the offset for this step, or zero when the run did not
+// ask for it. The offset is in the camera's own right and up, so a shake is a shake and not
+// a slide along the world's axes.
+void apply_camera_jitter(Camera& camera, const std::vector<std::string>& effects,
+                         double seconds);
 
 // 0 -> 1 -> 0. One place decides what the toggle cycles, so the driver does not repeat it.
 void cycle_third_person(Camera& camera);

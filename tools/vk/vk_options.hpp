@@ -125,6 +125,9 @@ struct Options {
     // through the same box and hooks a typed line takes, with its answers printed. A run
     // proves a command without a window to type in.
     std::vector<std::string> chat_lines;
+    // `--chat-after N`: run the scripted lines after N presented frames instead of before
+    // the first one. A command that needs a body or a settled world needs the delay.
+    int32_t chat_after = 0;
     // `--debug-screen`: the F3 panel open from the first frame, which a shot can show.
     bool debug_screen = false;
     // `--mob-spawn`: the timed goblin rule (one every 200 ticks, four at most). Off by
@@ -176,6 +179,22 @@ struct Options {
     // `--kit-demo <item>`: one item's `use`, `tool` and `pose` entries as the game reads
     // them, printed and then exit. Headless, like `--mine-demo`: it needs no window and no GPU.
     std::string kit_item;
+    // `--schematic <file>`: decode and plan one block file and print its facts and its
+    // counters. Headless: no window, no world, no GPU.
+    std::string schematic_path;
+    // `--liquid-demo <water|lava|acid>`: one preset's strip generated, saved and played,
+    // printed. Headless.
+    std::string liquid_demo;
+    // `--fill-demo`: pour a water source at the aim and fill it back with the bucket.
+    bool fill_demo = false;
+    // `--paste <file>`: paste at the aimed cell once the world has settled; `--paste-undo`
+    // takes it back a little later, so one run shows both halves of the handshake.
+    std::string paste_path;
+    bool paste_dry_run = false;
+    bool paste_undo = false;
+    // `--paste-at x,y,z`: anchor the paste on a known cell instead of the crosshair.
+    int32_t paste_at[3] = {0, 0, 0};
+    bool paste_at_given = false;
     // `--mob-demo`: one goblin's whole loop on a scripted player, printed tick by tick with a
     // hash of the trace. Headless, because the loop it runs (`core/mob_loop`) asks no world a
     // question: this is the one run of the goblin a machine without a display can check.

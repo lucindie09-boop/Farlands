@@ -270,6 +270,44 @@ Command parse(const std::string& line) {
         return command;
     }
 
+    if (head == "paste") {
+        command.kind = Kind::kPaste;
+        if (words.size() < 2) {
+            command.error =
+                "Usage: /paste <file> [fluids] [air] [keep] [dry] | /paste undo | /paste list";
+            return command;
+        }
+        const std::string first = lower(words[1]);
+        if (first == "undo" || first == "list") {
+            if (words.size() > 2) {
+                command.error = first == "undo" ? "Usage: /paste undo" : "Usage: /paste list";
+                return command;
+            }
+            command.paste_undo = first == "undo";
+            command.paste_list = first == "list";
+            return command;
+        }
+        // A path keeps its case: the files are named on disk, not by the chat.
+        command.paste_file = words[1];
+        for (size_t i = 2; i < words.size(); ++i) {
+            const std::string flag = lower(words[i]);
+            if (flag == "fluids") {
+                command.paste_fluids = true;
+            } else if (flag == "air") {
+                command.paste_air = true;
+            } else if (flag == "keep") {
+                command.paste_keep = true;
+            } else if (flag == "dry") {
+                command.paste_dry = true;
+            } else {
+                command.error = "Unknown /paste flag: " + words[i] +
+                                " (fluids, air, keep, dry)";
+                return command;
+            }
+        }
+        return command;
+    }
+
     command.kind = Kind::kUnknown;
     command.error = "Unknown command: " + words[0] + " (type /help)";
     return command;

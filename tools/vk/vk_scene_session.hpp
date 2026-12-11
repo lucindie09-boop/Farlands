@@ -15,10 +15,16 @@
 #include <string>
 #include <vector>
 
+namespace VoxelEngine {
+class BlockEditor;
+}
+
 namespace vk1 {
 
 // The window is vk1's, not detail's: one class in the driver's namespace.
 class Window;
+class Context;
+class TextureArray;
 
 namespace detail {
 
@@ -28,7 +34,11 @@ class Hud;
 class ItemDrops;
 class Mobs;
 class PlayerBody;
+class Environment;
+class StreamedWorld;
 struct Options;
+struct PasteScript;
+struct EditInput;
 struct StreamTotals;
 
 // What the chat may move. Pointers, because the frame loop owns the objects for the
@@ -38,11 +48,66 @@ struct ChatWorld {
     PlayerBody* body = nullptr;
     Mobs* mobs = nullptr;
     bool* free_fly = nullptr;
+    // The paste path's writer, and the aim `/paste` anchors on. Null in a run with no world.
+    VoxelEngine::BlockEditor* editor = nullptr;
+    // The streamed world and the clock, for `/genstats`, `/locatebiome` and `/time`.
+    StreamedWorld* world = nullptr;
+    Environment* env = nullptr;
+    // Set by `/texturepack`: the frame loop reloads the array before the next frame, and
+    // clears it. The load has to be the driver's, because it owns the device and the pass.
+    bool* texture_reload = nullptr;
 };
 
-// Fills the chat's four hooks from the world above. `/tp` moves the body when there is
-// one and the camera otherwise; `/summon` puts a body at the eye's feet; `/fly` flips the
-// free camera. Each answers with the line the log prints.
+// The frame loop's scripted steps, in two calls. The world's -- the paste, the fill demo, the
+// deferred chat script and the bucket's item swap -- run after the tick; the frame's -- a
+// texture array re-upload -- runs before the frame begins. None is the frame's order, so they
+// live here and the driver keeps its one shape.
+struct FrameScripts {
+    PasteScript* paste = nullptr;
+    bool fill_demo_done = false;
+    bool chat_pending = false;
+    bool* texture_reload = nullptr;
+    const Options* options = nullptr;
+    VoxelEngine::BlockEditor* editor = nullptr;
+    Camera* camera = nullptr;
+    StreamedWorld* world = nullptr;
+    PlayerBody* body = nullptr;
+    Hud* hud = nullptr;
+    VoxelEngine::Inventory* inventory = nullptr;
+    EditInput* edit = nullptr;
+    TextureArray* textures = nullptr;
+    Context* context = nullptr;
+};
+
+// Fills the pointers above. `paste` and `texture_reload` are the loop's own, because the loop
+// decides when the first is built and when the second is cleared.
+FrameScripts make_frame_scripts(const Options& options, PasteScript& paste, bool* texture_reload,
+                                VoxelEngine::BlockEditor* editor, Camera& camera,
+                                StreamedWorld* world, PlayerBody* body, Hud& hud,
+                                VoxelEngine::Inventory& inventory, EditInput& edit,
+                                TextureArray& textures, Context& context);
+void step_world_scripts(FrameScripts& scripts, uint32_t frame);
+void step_frame_scripts(FrameScripts& scripts);
+
+// The pre-loop setup the driver hands off: the menu page a shot asks for and the settings
+// rows a script sets, both through the menu's own path.
+void apply_setup_edits(Hud& hud, const Options& options);
+
+// The loop's two one-line judgments: die and respawn, and hand the view to the far camera and
+// back. The keys are the HUD's; what a press means is these.
+void maybe_respawn(PlayerBody& body, Hud& hud);
+void toggle_camera_view(Camera& camera);
+
+// The frame's capture request, from the body, the free camera and the title.
+void step_capture(Window& window, const Hud& hud, const PlayerBody* body, bool free_fly,
+                  bool title_up);
+
+// Fills the chat's hooks from the world above. `/tp` moves the body when there is one
+// and the camera otherwise; `/summon` puts a body at the eye's feet; `/fly` flips the
+// free camera; `/paste` plans at the aimed cell and writes through the editor; `/up`
+// rises and puts glass under the feet; `/time`, `/locatebiome`, `/genstats`,
+// `/clearmobs` and `/texturepack` ask the clock, the generator, the totals, the mobs and
+// the texture source. Each answers with the line the log prints.
 void install_chat(Hud& hud, const ChatWorld& world);
 
 // `--chat-line`: each line goes through the box's own input and submit, and its answers

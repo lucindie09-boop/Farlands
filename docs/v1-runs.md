@@ -17,7 +17,7 @@ its command appears here.
 | # | run | needs | exit | log lines |
 |---|-----|-------|------|-----------|
 | 1 | `scons test` | build only | 0 | -- |
-| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 423,999 assertions |
+| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 424,028 assertions |
 | 3 | `scons v1release` | build only | 0 | -- |
 | 4 | `bin/vulkan_v1.exe --ui-demo` | no window | 0 | 16 |
 | 5 | `bin/vulkan_v1.exe --launcher-demo` | no window | 0 | 17 |
@@ -161,7 +161,7 @@ but print no line about the screen they open, so a row backed by them is backed 
 | 33 | `bin/vulkan_v1_release.exe --biome 100,200` | 0 | `[v1] biome: plains at 100,200` |
 | 34 | `bin/vulkan_v1_release.exe --biome 0,0 --nearest-biome desert` and `--nearest-biome plains` | 0 | `no desert within 864 blocks of 0,0 (0 probes)`; `nearest plains at -164,-160, 164 blocks (1035 probes)` |
 | 35 | `bin/vulkan_v1_release.exe --stream --frames 60 --debug-screen --shot debug-screen.bmp` | 0 | `Chunks: 9 chunks, 35 surfaces`, `Frame: 33.33 ms`, `Draws: 35`; shot in `docs/v1-shots/debug-screen.png` |
-| 36 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1133 cases, 423,999 assertions, all pass |
+| 36 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1133 cases, 424,028 assertions, all pass |
 
 Run 32 is the chat acceptance: each line goes through the box's own input and submit, and
 the four hooks the driver fills answer it. The window still opens, so the lines arrive before
@@ -177,7 +177,7 @@ counter is meant to be hidden while the panel is open, and in run 35's shot the 
 |---|---------|------|--------|
 | 37 | `bin/vulkan_v1_release.exe --settings-demo --user <fresh dir>` | 0 | `wrote user_settings_demo/settings.cfg, ok`; `settings.cfg read back 3 rows, 0 message(s), not imported`; `v1_settings.cfg written ok, imported 3 rows`; `second open read settings.cfg (the import happens once)` |
 | 38 | `bin/vulkan_v1_release.exe --stream --mob goblin --frames 25` and the same with `--mob-spawn` | 0 | `timed spawn off -- one body from --mob, none arrives by itself`; `on -- one every 200 ticks, 4 at most` |
-| 39 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1158 cases, 423,999 assertions, all pass |
+| 39 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1158 cases, 424,028 assertions, all pass |
 
 Run 38 is D3's settlement: the timed spawn is off unless a run asks for it, so the game's own
 world is what V1 draws by default. The idle stroll and the swim stroke are code plus their two
@@ -237,7 +237,7 @@ lives on the Vulkan page. The flag walks the same `]` the keys use.
 | 54 | `bin/vulkan_v1.exe --stream --inventory --frames 30 --shot docs/v1-shots/inventory-shadow.png` | 0 | the panel has a shadow behind it and the frame is darkened at its edges |
 | 55 | `bin/vulkan_v1.exe --stream --frames 10 --effect camera_jitter` | 0 | `[v1] camera jitter: 0.02 m at 24 Hz, offset 0.001,-0.007 m`; `[v1] post: 0 passes` -- a camera effect draws nothing |
 | 56 | `bin/vulkan_v1.exe --far-hole-demo` | 0 | `[v1] far-hole camera: eye 0.00,300.00,0.00, viewport 1152x648, projection*inverse within 1.19e-07, round trip within 9.54e-07, clip 0.000,0.000,0.990` |
-| 57 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1177 cases, 423,999 assertions, all pass |
+| 57 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1177 cases, 424,028 assertions, all pass |
 
 Runs 49 to 54 are one effect each, so a picture shows what that pass does and nothing else. The
 chain's own order is the registry's file order; `--effect` names the ids, and `blur` expands to
@@ -264,7 +264,7 @@ time. Every command exits 0.
 | 64 | `bin/vulkan_v1.exe --kit-demo water_bucket` | 0 | `[v1] kit: use pour, carried out by V1`; `[v1] kit: pours water`; `[v1] kit: pose ITEM2` |
 | 65 | `bin/vulkan_v1.exe --kit-demo cactus_pickaxe` | 0 | `[v1] kit: no use action`; `[v1] kit: tool pickaxe, tier 1, speed 3.0`; `[v1] kit: pose none` |
 | 66 | `bin/vulkan_v1.exe --kit-demo torch` | 0 | `[v1] kit: tool torch, tier 0, speed 1.0`; `[v1] kit: pose ITEM2` |
-| 67 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1206 cases, 423,999 assertions, all pass |
+| 67 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1206 cases, 424,028 assertions, all pass |
 
 Run 61 is the one that found a real fault rather than proving a row: the aim-colour rule wrote
 `seen[layer]` into a six-entry array, so the first frame the aim swept over a block whose face
@@ -277,3 +277,38 @@ batch has no rotated quad); the third-person body is boxes, not `player.glb`, an
 line is taken before the body has walked a step; the held item's own light has no run, because no
 run has held a block that emits; `item_swapped` has no run either, since the injected keys never
 reach the hotbar's digit handling. Those rows say `[present]`, not `[run: ...]`.
+
+## Briefs 36, 37 and 38: block files, liquid art and the world's commands
+
+Made on the working tree of 11 December, release build (`bin/vulkan_v1_release.exe`), one GPU
+run at a time. Every command exits 0.
+
+| # | Command | Exit | Proves |
+|---|---------|------|--------|
+| 68 | `bin/vulkan_v1_release.exe --schematic schematics/church.schematic` | 0 | `[v1] schematics/church.schematic: classic schematic (numeric ids) 28x36x32, gzip, 61 states, 3478 non-air; 3189 cells planned (2500 exact, 689 stand-in, 0 stilled, 289 skipped, 0 unknown), 28778 air ignored, box (0,0,0)-(25,25,29)` |
+| 69 | `bin/vulkan_v1_release.exe --stream --paste schematics/church.schematic --paste-at 0,300,-24 --paste-undo --frames 120` | 0 | `[v1] paste preview: schematics/church.schematic: ... box (0,300,-24)-(25,325,5)`; `[v1] paste: wrote 3189 cells in 3 chunks (0 covered, 0 unchanged, 0 unloaded, 0 out of bounds); undo holds 3189 cells`; `[v1] paste: Undid the paste: 3189 of 3189 cells put back, 0 still waiting for their chunk; 0 cells of paste left` |
+| 70 | `bin/vulkan_v1_release.exe --user user/b37 --stream --novsync --chunks 4 --frames 70 --cam 0,-89,0,0,254 --chat-after 15 --chat-line "/paste schematics/church.schematic" --chat-line "/paste undo" --chat-line "/paste list"` | 0 | the chat prints the preview, then `wrote 3188 cells in 4 chunks (0 covered, 1 unchanged, 0 unloaded, 0 out of bounds); undo holds 3188 cells`; `/paste undo` prints `Undid the paste: 3188 of 3188 cells put back`; `/paste list` names the eight `.schematic` files in `schematics/` |
+| 71 | `bin/vulkan_v1_release.exe --liquid-demo water` | 0 | `[v1] liquid water: 16x16, 32 frames, looped, hold 2 ticks, seed 5eed1234`; `strip 32768 bytes, digest 9aa749ea72cf2b6a`; `frames over 128 ticks: 0,1,...,31,1,... (63 changes)`; `saved user://liquids/water.rgba (32800 bytes)` |
+| 72 | `bin/vulkan_v1_release.exe --liquid-demo acid` | 0 | `[v1] liquid acid: 16x16, 32 frames, looped, hold 3 ticks, seed ac1d0007`; `digest 435b081c69fd8e96`; `saved user://liquids/acid.rgba (32800 bytes)` |
+| 73 | `bin/vulkan_v1_release.exe --stream --novsync --chunks 4 --frames 60 --cam 0,-89,0,0,254 --fill-demo` | 0 | `[v1] fill demo: poured water at 0,251,-1`; `[v1] fill demo: emptied water at 0,251,-1, water_bucket in hand` |
+| 74 | `bin/vulkan_v1_release.exe --user user/b38 --stream --player --novsync --chunks 4 --frames 100 --chat-after 25 --chat-line "/genstats" --chat-line "/locatebiome plains" --chat-line "/time set noon" --chat-line "/time speed 2" --chat-line "/up 3" --chat-line "/summon goblin 2" --chat-line "/clearmobs" --chat-line "/locatebiome swamp"` | 0 | `614 chunks resident, 16 surfaces, fill 63 ms over 614 chunks, settled; 71 ms elapsed`; `Nearest plains at -164,-160, 164 blocks away.`; `Time set to noon (day_time 0.50)`; `Day speed 2.00x: a full day takes 600.0s (was 1200.0s).`; `Rose 3.0 blocks, glass at (0, 253, 0)`; `Summoned 2 goblin`; `Cleared 2 mobs`; `Unknown biome: swamp (ocean, hills, plains)` |
+| 75 | `bin/vulkan_v1_release.exe --user user/b38 --stream --player --novsync --chunks 4 --frames 80 --chat-after 25 --chat-line "/texturepack demo"` | 0 | `Texture pack activated: demo`; `[v1] textures: the array was loaded again from the active pack` (the pack is a folder with a one-line `pack.json`, `{"name":"demo","schema":1}`, copied into `user/b38/packs`) |
+| 76 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1211 cases, 424,028 assertions, all pass |
+
+The paste's preview is the plan's counters and box, printed before the write; V1 draws no ghost
+mesh, so a player sees the numbers rather than a picture. Run 70 anchors at the crosshair, which
+is what `/paste` does; runs 69 and 73 pass a fixed aim (`--paste-at`, `--cam`) because a scripted
+camera does not know where the ground is.
+
+`--liquid-demo` saves each strip under `user://liquids` as a small header (magic, width, frames,
+looped, hold, frame time) and the RGBA rows. The world's liquid faces are still the static atlas
+layer: the strip is generated, saved and played by the animator, but not uploaded to them yet.
+
+The fill in run 73 is the demo's own sequence -- pour at the aim, then fill that cell -- rather
+than a right click with an empty bucket; the write and the item pairing are the same
+`fill_bucket` the press path calls. The chat lines of runs 74 and 75 run after 25 frames
+(`--chat-after`) because a command that reads a body or a settled ring needs one.
+
+The `/time` line's speed comes from the cycle's own length: V1's day is 1200 s, so 2x is 600 s.
+Neither run watched the sun move: the clock was set and read back, and the sky's response is
+the environment's own, already covered by its rows.

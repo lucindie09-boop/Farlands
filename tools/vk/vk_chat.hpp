@@ -23,6 +23,18 @@ struct ChatMessage {
     Kind kind = Kind::kSystem;
 };
 
+// What `/paste` asked for, as the box hands it over. The driver builds the plan's options
+// from the four flags; the box only knows their names.
+struct PasteAsk {
+    std::string file;
+    bool undo = false;
+    bool list = false;
+    bool dry_run = false;
+    bool fluids = false;
+    bool air = false;
+    bool keep = false;
+};
+
 // What a command may ask the driver to do. Eleven of the game's commands touch the body,
 // the mobs, the world or the clock, which no chat box owns, so the driver fills these and
 // the box only prints the answer (`vk_chat_world.hpp` formats the lines). Each returns the
@@ -49,6 +61,8 @@ struct ChatHooks {
     std::function<std::string(const std::string& form, bool speed, bool read_only,
                               double multiplier)> time;
     std::function<std::string(double rise)> up;
+    // `/paste`: the file with its flags, or the undo and list forms. Null in a run with no world.
+    std::function<std::string(const PasteAsk& ask)> paste;
 };
 
 // The chat box: the log, the input line, its history and the slash commands V1 can act

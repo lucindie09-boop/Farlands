@@ -7,6 +7,7 @@
 
 #include "core/block_types.hpp"
 #include "core/chunk_coords.hpp"
+#include "core/item_registry.hpp"
 #include "core/shard_lock.hpp"
 #include "tools/vk/vk_capture.hpp"
 
@@ -20,10 +21,12 @@
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_audio.hpp"
 #include "tools/vk/vk_items.hpp"
+#include "tools/vk/vk_liquid.hpp"
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_overlay.hpp"
+#include "tools/vk/vk_paste.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_render_device.hpp"
@@ -249,8 +252,13 @@ int run(Window* window, int argc, char** argv) {
                 detail::AimResult aim;
         detail::EditInput edit_input;
 
-        detail::install_chat(passes.hud(), {&camera, body.get(), &mobs, &free_fly});
-        detail::run_chat_script(passes.hud(), inventory, options.chat_lines);
+        bool texture_reload = false;
+        detail::install_chat(passes.hud(), {&camera, body.get(), &mobs, &free_fly,
+                                             streamed ? &streamed->block_editor() : nullptr,
+                                             streamed.get(), &env, &texture_reload});
+        // `--paste <file>`: planned and written once the ring has settled, so the cells it
+        // touches are resident; `--paste-undo` takes it back later in the same run.
+        detail::PasteScript paste = detail::make_paste_script(options);
         passes.hud().set_debug_screen(options.debug_screen);
 
         // A fixed distance per second: 32 blocks/s, the same probes/probe_fly.gd flies at.
@@ -289,21 +297,17 @@ int run(Window* window, int argc, char** argv) {
         passes.hud().attach_window(window);
         passes.hud().startup_screens(options.inventory, options.chat, options.menu,
                                      options.table, options.columns, options.pause);
-        // `--menu-page n`: the page a shot wants, through the same `]` the keys use.
-        for (int32_t p = 0; p < options.menu_page; ++p) passes.hud().menu().next_page(1);
+        detail::apply_setup_edits(passes.hud(), options);
         // The bindings: the saved file, then the command line's own lines.
         passes.hud().startup_controls(options.binds, options.press);
-
-        // `--set key=value`: the rows a script wants, set through the menu's own path.
-        for (const Options::SettingEdit& edit : options.settings) {
-            if (!edit.text.empty()) {
-                passes.hud().menu().set_value_from_text(edit.key.c_str(), edit.text);
-            } else {
-                passes.hud().menu().set_number(edit.key.c_str(), edit.value);
-            }
-        }
         bool pond_done = false;
         int32_t fps_cap = 0;
+        // The loop's scripted steps: the paste, the fill demo, the deferred chat script, the
+        // bucket's item swap and the texture re-upload, out of this file.
+        detail::FrameScripts scripts = detail::make_frame_scripts(
+            options, paste, &texture_reload, streamed ? &streamed->block_editor() : nullptr,
+            camera, streamed.get(), body.get(), passes.hud(), inventory, edit_input, textures,
+            context);
         float cover_fade = 0.0f;
         farlands::ui::BootPhase boot_phase = farlands::ui::BootPhase::kConfig;
         float look_sensitivity = run_launcher.settings.look_sensitivity;
@@ -321,19 +325,15 @@ int run(Window* window, int argc, char** argv) {
             detail::maybe_kill_first(mobs, drops, options.mob_kill);
             detail::feed_hurt(passes.hud(), body.get());
             passes.hud().handle_keys(window, inventory, held_block);
-            if (body != nullptr && body->dead() && passes.hud().take_respawn_requested()) {
-                body->respawn();
-                passes.hud().set_dead(false);
-            }
+            if (body != nullptr) detail::maybe_respawn(*body, passes.hud());
             // What the title's own input asked for: QUIT, PLAY, or the settings screen.
             const bool title_before = run_launcher.title_up;
             run_launcher.title_up = run_launcher.frame(passes.hud().launcher(), *window,
                                                       passes.hud().menu());
             cover_fade = detail::advance_title_cover(passes.hud().launcher(), title_before,
                                                     run_launcher.title_up, cover_fade, dt);
-            detail::update_capture(*window, body != nullptr && !free_fly &&
-                                                !run_launcher.title_up,
-                                   passes.hud().screen_open());
+            detail::step_capture(*window, passes.hud(), body.get(), free_fly,
+                                 run_launcher.title_up);
             if (streamed) {
                 // Whatever the menu changed this frame, applied to the knobs that own it.
                 const MenuKnobs knobs{&device, &env, streamed.get(), &look_sensitivity, window,
@@ -373,6 +373,7 @@ int run(Window* window, int argc, char** argv) {
             if (streamed) {
                 // The game's own update, for this frame, at this camera position.
                 streamed->tick(camera, dt);
+                detail::step_world_scripts(scripts, presented_frames);
                 // The drops, after the world has moved: their bodies collide with this frame's
                 // map, through the game's own resolver and solver.
                 drops.step(streamed->collision_resolver(), dt);
@@ -398,11 +399,7 @@ int run(Window* window, int argc, char** argv) {
             }
             // The camera the picture is drawn with: the eye has already done the aiming
             // above, and third person only moves the view back along the same look ray.
-            if (passes.hud().take_third_person_toggle()) {
-                detail::cycle_third_person(camera);
-                std::printf("[v1] camera: %s\n", camera.third_person_view != 0 ? "third person, up to 4 blocks back" : "first person");
-                std::fflush(stdout);
-            }
+            if (passes.hud().take_third_person_toggle()) detail::toggle_camera_view(camera);
             detail::update_hand(resources.viewmodel, resources.chips, resources.third_person,
                                 inventory, camera, body.get(), free_fly, dt, edit_input,
                                 hand_state, streamed ? &streamed->block_editor() : nullptr, &passes.hud(), streamed ? &streamed->chunk_map() : nullptr);
@@ -412,6 +409,7 @@ int run(Window* window, int argc, char** argv) {
                 detail::spawn_drop(drops, drop.block_id, drop.count, camera);
             }
 
+            detail::step_frame_scripts(scripts);
             if (!context.begin_frame(frame)) {
                 window->framebuffer_size(width, height);
                 if (width > 0 && height > 0) {

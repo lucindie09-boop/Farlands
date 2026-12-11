@@ -22,6 +22,7 @@
 #include "tools/vk/vk_scene.hpp"
 
 #include <cstdint>
+#include <string>
 
 namespace vk1 {
 class Window;
@@ -79,6 +80,19 @@ EditOutcome break_block(VoxelEngine::BlockEditor& editor, const AimResult& aim);
 EditOutcome place_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, int block,
                         const PlayerBody* body, const farlands::Vec3& player_pos);
 
+// A bucket against a liquid source: the source empties and the bucket fills, in one
+// write. The item name is `data/items.json`'s (`water_bucket`, ...), from the pairing in
+// `core/bucket_fill.hpp`; the write is the editor's own.
+struct FillOutcome {
+    bool ok = false;
+    const char* item = nullptr;         // the filled bucket's item name
+    const char* liquid_name = nullptr;  // the source's block name
+    int32_t liquid_id = 0;
+    int32_t x = 0, y = 0, z = 0;
+};
+
+[[nodiscard]] FillOutcome fill_bucket(VoxelEngine::BlockEditor& editor, const AimResult& aim);
+
 // The state the frame loop owns between frames: the two buttons' edges, the clock the
 // scripted edits run on, and the mining progress on the aimed block.
 struct EditInput {
@@ -100,6 +114,9 @@ struct EditInput {
     bool broke = false;
     // Set when a right press really wrote a block: the game's `block_placed`, not the button.
     bool placed = false;
+    // Set when a bucket filled: the frame loop puts the named item in the selected slot.
+    bool filled = false;
+    std::string filled_item;
     int32_t broke_id = 0;
     int32_t broke_x = 0;
     int32_t broke_y = 0;
@@ -140,6 +157,11 @@ void print_edit(const char* what, const AimResult& aim, const EditOutcome& outco
 // rule the frame loop uses, so the numbers in the log are the numbers the rule gives. No
 // window and no GPU, so a machine without either can still run it.
 void run_mine_demo(const char* block_name, const char* tool_name, int32_t ticks);
+
+// `data/items.json` through the game's registry, once. The frame loop's `use` path and
+// the fill path need the item table; a run with no demo never loaded it before, so an
+// item in hand could not act at all. False with the file's own error when it is missing.
+bool ensure_item_table(std::string& error);
 
 // `--kit-demo <item>`: one item as the registry resolves it -- its `use` action and whether
 // V1 can carry it out, its `tool` stats, and the `pose` the file names. Headless: it loads the

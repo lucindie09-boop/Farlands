@@ -38,7 +38,7 @@ import subprocess
 import sys
 
 DOC = "docs/migration-checklist.md"
-STATES = {"done", "partial", "not started"}
+STATES = {"done", "partial", "not started", "retired with the extension"}
 WHENS = {"now", "next", "later", "last"}
 SIZES = {"S", "M", "L"}
 COLUMNS = ["feature", "Godot owner files", "V1 state", "V1 files",

@@ -14,11 +14,11 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 | step | rows | done | partial | not started |
 |---|---|---|---|---|
 | [launch](#launch) | 6 | 6 | 0 | 0 |
-| [pick](#pick) | 7 | 6 | 0 | 1 |
-| [play](#play) | 110 | 98 | 5 | 7 |
+| [pick](#pick) | 7 | 6 | 0 | 0 |
+| [play](#play) | 110 | 98 | 5 | 0 |
 | [mine](#mine) | 6 | 6 | 0 | 0 |
 | [craft](#craft) | 18 | 18 | 0 | 0 |
-| [fight](#fight) | 41 | 36 | 3 | 2 |
+| [fight](#fight) | 41 | 36 | 3 | 1 |
 | [save](#save) | 26 | 26 | 0 | 0 |
 | [quit](#quit) | 0 | 0 | 0 | 0 |
 
@@ -47,7 +47,7 @@ Choose the world to play.
 | Surface upload from the chunk layout streams | done | now | run | [110](../docs/migration-checklist.md) |
 | Tool loader: the `tool` block of `data/items.json` into tool items, their durability and use (scene `tool_loader.tscn`) | done | now | run | [245](../docs/migration-checklist.md) |
 | Two piles that meet merge; a pile underfoot goes into the pack; pickup reach | done | now | run | [247](../docs/migration-checklist.md) |
-| The extension's entry: registering every class and warming the core at load | not started | last | none | [342](../docs/migration-checklist.md) |
+| The extension's entry: registering every class and warming the core at load | retired with the extension | now | none | [342](../docs/migration-checklist.md) |
 
 ## play
 
@@ -63,7 +63,7 @@ Walk, look and stand in a world that streams.
 | The parity hook the extension exposes | done | next | run | [87](../docs/migration-checklist.md) |
 | Schematic paste, preview and undo, with its completion handshake | done | now | run | [88](../docs/migration-checklist.md) |
 | Biome lookup at a point and the nearest-biome search | done | next | run | [89](../docs/migration-checklist.md) |
-| The GDScript API surface over the controller | not started | last | none | [90](../docs/migration-checklist.md) |
+| The GDScript API surface over the controller | retired with the extension | now | none | [90](../docs/migration-checklist.md) |
 | Block texture array: layer per face picture | done | now | run | [92](../docs/migration-checklist.md) |
 | Chunk border lines (debug) | done | now | run | [93](../docs/migration-checklist.md) |
 | Entity hitbox boxes (debug) | done | now | run | [94](../docs/migration-checklist.md) |
@@ -111,13 +111,13 @@ Walk, look and stand in a world that streams.
 | Liquid Texture Lab, the generator half: its panel state, the strip files, generation, the live push into the world | done | now | run | [170](../docs/migration-checklist.md) |
 | Liquid Texture Lab, the widget half: the slider panel and its layout | done | now | run | [171](../docs/migration-checklist.md) |
 | Fly mode: `toggle_fly_mode`, the free camera, its own speed | done | now | run | [178](../docs/migration-checklist.md) |
-| The node rebuilding its missing `Player/PlayerModel` child | not started | last | none | [184](../docs/migration-checklist.md) |
+| The node rebuilding its missing `Player/PlayerModel` child | retired with the extension | now | none | [184](../docs/migration-checklist.md) |
 | Third-person body: the rig's pivots (chest, shoulders, neck), `player.glb`, the body material | done | now | run | [185](../docs/migration-checklist.md) |
 | Animation clips and the blend tree: the retargeted library, idle/walk/run blending, time scale | done | now | run | [186](../docs/migration-checklist.md) |
 | Held meshes in the hand: a block's own boxes, or an item's flat sprite | done | now | seen | [187](../docs/migration-checklist.md) |
 | Walk pose and its baked pose tables, for the batched crowd pass | done | now | seen | [189](../docs/migration-checklist.md) |
 | Skin: the body albedo, the material, the Skin Maker's image operations | done | now | run | [190](../docs/migration-checklist.md) |
-| The model's ClassDB surface: methods, signals, properties for GDScript | not started | last | none | [191](../docs/migration-checklist.md) |
+| The model's ClassDB surface: methods, signals, properties for GDScript | retired with the extension | now | none | [191](../docs/migration-checklist.md) |
 | Air bar: the breath row, bubbles filled by ticks of air | done | now | seen | [193](../docs/migration-checklist.md) |
 | Respawn: full health, back to the captured spawn, the `respawned` signal | done | now | run | [196](../docs/migration-checklist.md) |
 | Compass: the eight-direction letter top-centre, re-read ten times a second, the four menu flags | done | now | run | [197](../docs/migration-checklist.md) |
@@ -155,10 +155,10 @@ Walk, look and stand in a world that streams.
 | Search over the rows | done | now | run | [299](../docs/migration-checklist.md) |
 | Settings state: the live values, `build_page`'s cache, the helpers | partial | now | seen | [302](../docs/migration-checklist.md) |
 | The settings host class: the node, its properties, its page keys, and the development scaffolding the `.inc` files carry | partial | now | seen | [303](../docs/migration-checklist.md) |
-| One log sink every core file writes through | not started | last | none | [343](../docs/migration-checklist.md) |
-| Cached scene nodes, held as instance IDs so a freed node cannot dangle | not started | last | none | [344](../docs/migration-checklist.md) |
-| A node put into a Variant without becoming `true` | not started | last | none | [345](../docs/migration-checklist.md) |
-| The boundary between core types and the engine's | not started | last | none | [346](../docs/migration-checklist.md) |
+| One log sink every core file writes through | retired with the extension | now | none | [343](../docs/migration-checklist.md) |
+| Cached scene nodes, held as instance IDs so a freed node cannot dangle | retired with the extension | now | none | [344](../docs/migration-checklist.md) |
+| A node put into a Variant without becoming `true` | retired with the extension | now | none | [345](../docs/migration-checklist.md) |
+| The boundary between core types and the engine's | retired with the extension | now | none | [346](../docs/migration-checklist.md) |
 | F3 screen: GENERAL, PERFORMANCE and SPECS, recomposed once a tick | done | next | run | [352](../docs/migration-checklist.md) |
 | P: the engine's own performance report page, mirrored into columns | done | now | run | [354](../docs/migration-checklist.md) |
 | The physics tick's bracket: two markers at the ends of the callback order | done | now | run | [355](../docs/migration-checklist.md) |
@@ -239,7 +239,7 @@ Meet a mob, hit it, take a hit.
 | Equipment dice and the offhand torch | done | next | run | [221](../docs/migration-checklist.md) |
 | Carried torches light the world | done | now | run | [222](../docs/migration-checklist.md) |
 | Loot on death from `data/loot_tables.json` | done | next | run | [223](../docs/migration-checklist.md) |
-| The goblin node and the state its probes read | not started | last | none | [224](../docs/migration-checklist.md) |
+| The goblin node and the state its probes read | retired with the extension | now | none | [224](../docs/migration-checklist.md) |
 | The goblin's own model: six parts, limb swing | partial | now | seen | [225](../docs/migration-checklist.md) |
 | The zombie | done | next | run | [226](../docs/migration-checklist.md) |
 | The training dummy | done | now | run | [227](../docs/migration-checklist.md) |

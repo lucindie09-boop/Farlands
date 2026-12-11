@@ -18,6 +18,8 @@
 #include "ui/settings_table.hpp"
 #include "ui/v1_settings_table.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <limits>
 #include <string>
@@ -40,6 +42,10 @@ inline constexpr float kRowAdvance = 17.0f;
 inline constexpr float kSectionGap = 12.0f;
 inline constexpr float kRowInset = 6.0f;
 inline constexpr float kTextInset = 12.0f;
+// The body is the page between the heading band and the footer: its first row's top and the
+// footer band's top, both in atlas units from the panel's top edge.
+inline constexpr float kBodyTopUnits = kFirstSectionY - (kRowAdvance - 14.0f) * 0.5f;
+inline constexpr float kBodyBottomUnits = kPanelUnitsH - 22.0f;
 
 // The footer's grey: readable on the panel without shouting.
 inline constexpr UiColour kHintColour{190, 190, 190, 255};

@@ -188,3 +188,15 @@ Brief 26's hurt edge is drawn as flat bands and its crosshair colour is picked b
 the shot from `--stream --player --hurt 6` has no red edge, because the hurt window closed before
 the frame the shot reads. The registry and its API are covered by test_screen_effects; no Vulkan
 pass walks the stack.
+
+## Briefs 23, 25 and 26, continued
+
+| # | Command | Exit | Proves |
+|---|---------|------|--------|
+| 40 | `bin/vulkan_v1_release.exe --stream --player --cam 0,-60,0,0,260 --edit --frames 120` | 0 | `[v1] crosshair: leaves rgb 0.79 0.35 0.22, 0.43 luminance` -- the reticle's colour follows the block under it |
+| 41 | `bin/vulkan_v1_release.exe --stream --menu --frames 40 --shot menu.bmp` | 0 | the settings page: `Settings . 1/8 General`, a framed body, `< 2 / 4 >`, sliders, the footer hints; `docs/v1-shots/menu.png` |
+| 42 | `bin/vulkan_v1_release.exe --stream --mob goblin --frames 25` | 0 | `[v1] mob: goblin offhand roll 0.454 of 0.25 for torch -- empty hand` -- the roll resolves the item now; this seed loses |
+
+Run 42 shows the roll resolving `torch` through `data/items.json`; a body only carries it when
+the dice win, and no run has one that wins. The looting run (`--mob goblin --drop 1`) printed no
+take: the body stands 3.5 blocks off and its take reach is 1.3, so nothing closed that gap.

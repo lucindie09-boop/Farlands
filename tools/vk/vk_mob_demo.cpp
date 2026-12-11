@@ -397,6 +397,9 @@ int Mobs::run_loot_demo() {
     ItemDrops drops;
     drops.spawn(static_cast<int32_t>(stone), 1,
                 farlands::Vec3{feet.x + 0.4f, feet.y + 0.2f, feet.z}, farlands::Vec3{0.0f, 0.0f, 0.0f});
+    // The pickup rule waits for a pile to settle (`item_body::within_pickup`'s age gate), and
+    // this demo has no world to step it, so the pile is aged by hand.
+    drops.set_age(1.0);
     std::printf("[v1] mob-loot: goblin at %.2f,%.2f,%.2f, one stone at %.2f,%.2f,%.2f\n",
                 static_cast<double>(feet.x), static_cast<double>(feet.y),
                 static_cast<double>(feet.z), static_cast<double>(feet.x + 0.4f),

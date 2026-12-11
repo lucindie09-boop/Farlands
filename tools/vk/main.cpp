@@ -6,6 +6,7 @@
 // file does not name one, and the backend is the only file that does.
 
 #include "tools/vk/vk_blocks.hpp"
+#include "tools/vk/vk_crowd.hpp"
 #include "tools/vk/vk_edit.hpp"
 #include "tools/vk/vk_launcher.hpp"
 #include "tools/vk/vk_liquid.hpp"
@@ -16,6 +17,7 @@
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_paste.hpp"
 #include "tools/vk/vk_scene.hpp"
+#include "tools/vk/vk_skin.hpp"
 #include "tools/vk/vk_widgets.hpp"
 #include "tools/vk/vk_window.hpp"
 
@@ -42,6 +44,18 @@ int main(int argc, char** argv) {
                     static_cast<double>(camera.pitch) * kToDegrees,
                     static_cast<double>(farlands::look::kMaxPitchDegrees));
         return 0;
+    }
+
+    // `--skin-demo`: the skin this install would wear, the file, its size and the four
+    // colours its body takes -- with no window, no GPU and no world.
+    if (options.skin_demo) {
+        return vk1::detail::run_skin_demo(options.skin);
+    }
+
+    // `--clips-demo`: the baked tables, the retargeted tracks and the blend tree's weights,
+    // printed with no window and no world.
+    if (options.clips_demo) {
+        return vk1::detail::run_clips_demo();
     }
 
     // `--ui-demo`: the pointer script through the menu's own entry point, with no window

@@ -159,6 +159,17 @@ struct Options {
     // `--third-person`: the body's camera four blocks back on the look ray, so a scripted
     // run can show the view without a key press. The aim ray stays the eye's.
     bool third_person = false;
+    // `--skin <name>`: which skin the body wears, from `user/skins/<name>.png` or "skin" for
+    // the shipped one. Empty reads the shipped file.
+    std::string skin;
+    // `--skin-demo`: the skin this run would wear, its size and its palette, printed and then
+    // exit. Headless: no window, no world.
+    bool skin_demo = false;
+    // `--skin-preview`: the skin's head, front face, as 64 quads at the top-left of the HUD.
+    bool skin_preview = false;
+    // `--clips-demo`: the baked pose tables, the retargeted tracks and the blend tree's
+    // weights, printed and then exit. Headless.
+    bool clips_demo = false;
     // `--texturepack <name>`: a pack under `user/packs/<name>/pack.json` whose block faces
     // win over `assets/textures/blocks`. Empty means the shipped textures.
     std::string texture_pack;

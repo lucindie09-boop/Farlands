@@ -10,6 +10,7 @@
 
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
+#include "tools/vk/vk_skin.hpp"
 
 #include "core/block_types.hpp"
 #include "ui/inventory_layout.hpp"
@@ -112,6 +113,10 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // design height, the floor, and the General page's choice on top.
     scale_ = farlands::ui::ui_scale::screen_scale(static_cast<float>(extent.height),
                                                   gui_scale_choice_);
+
+    if (skin_face_on_) {
+        detail::draw_skin_face(ui_, skin_face_, scale_);
+    }
 
     if (open_) {
         draw_inventory(extent, inventory);

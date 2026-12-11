@@ -126,6 +126,16 @@ Options parse_options(int argc, char** argv) {
             options.launcher_demo = true;
         } else if (std::strcmp(arg, "--third-person") == 0) {
             options.third_person = true;
+        } else if (std::strcmp(arg, "--skin") == 0 && i + 1 < argc) {
+            options.skin = argv[++i];
+        } else if (std::strcmp(arg, "--skin-demo") == 0) {
+            options.skin_demo = true;
+            // The name is optional: `--skin-demo alex` prints Alex's skin.
+            if (i + 1 < argc && argv[i + 1][0] != '-') options.skin = argv[++i];
+        } else if (std::strcmp(arg, "--skin-preview") == 0) {
+            options.skin_preview = true;
+        } else if (std::strcmp(arg, "--clips-demo") == 0) {
+            options.clips_demo = true;
         } else if (std::strcmp(arg, "--texturepack") == 0 && i + 1 < argc) {
             options.texture_pack = argv[++i];
         } else if (std::strcmp(arg, "--biome") == 0 && i + 1 < argc) {

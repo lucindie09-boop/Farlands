@@ -120,6 +120,7 @@ int run(Window* window, int argc, char** argv) {
     const int setup_code = resources.create(context, shader_dir);
     if (setup_code != 0) return setup_code;
     resources.post.set_effects(options.effects);
+    detail::start_body_skin(resources, options);
     TextureArray& textures = resources.textures;
     EnvironmentBuffer& environment = resources.environment;
     ChunkPipeline& pipeline = resources.pipeline;

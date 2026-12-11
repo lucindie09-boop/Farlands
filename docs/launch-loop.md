@@ -15,10 +15,10 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 |---|---|---|---|---|
 | [launch](#launch) | 6 | 4 | 0 | 2 |
 | [pick](#pick) | 7 | 6 | 0 | 1 |
-| [play](#play) | 110 | 64 | 8 | 38 |
+| [play](#play) | 110 | 70 | 8 | 32 |
 | [mine](#mine) | 6 | 5 | 0 | 1 |
 | [craft](#craft) | 18 | 18 | 0 | 0 |
-| [fight](#fight) | 41 | 26 | 3 | 12 |
+| [fight](#fight) | 41 | 29 | 3 | 9 |
 | [save](#save) | 26 | 21 | 0 | 5 |
 | [quit](#quit) | 0 | 0 | 0 | 0 |
 
@@ -82,7 +82,7 @@ Walk, look and stand in a world that streams.
 | (shader) `clouds.gdshader` -- the cloud sheet's coverage and its fade | done | now | run | [115](../docs/migration-checklist.md) |
 | (shader) `block_noise.gdshaderinc` -- the block makers' grain, shared by terrain and water | done | now | run | [116](../docs/migration-checklist.md) |
 | (shader) `world_horizon.gdshaderinc` -- the horizon-to-zenith grade and the sun's scatter | done | now | run | [117](../docs/migration-checklist.md) |
-| (shader) `body_batch.gdshader` -- many bodies in one draw | not started | later | seen | [119](../docs/migration-checklist.md) |
+| (shader) `body_batch.gdshader` -- many bodies in one draw | done | now | run | [119](../docs/migration-checklist.md) |
 | (shader) `item_lighting.gdshaderinc` -- item shading: the light an item takes, in hand and on the ground | done | now | seen | [120](../docs/migration-checklist.md) |
 | (shader) `item_shader.gdshader` -- the item material that calls the lighting include | done | now | seen | [121](../docs/migration-checklist.md) |
 | (shader) `skin_uv_overlay.gdshader` -- the skin painter's UV overlay | not started | last | seen | [123](../docs/migration-checklist.md) |
@@ -113,10 +113,10 @@ Walk, look and stand in a world that streams.
 | Fly mode: `toggle_fly_mode`, the free camera, its own speed | done | now | run | [178](../docs/migration-checklist.md) |
 | The node rebuilding its missing `Player/PlayerModel` child | not started | last | none | [184](../docs/migration-checklist.md) |
 | Third-person body: the rig's pivots (chest, shoulders, neck), `player.glb`, the body material | done | now | run | [185](../docs/migration-checklist.md) |
-| Animation clips and the blend tree: the retargeted library, idle/walk/run blending, time scale | not started | later | none | [186](../docs/migration-checklist.md) |
+| Animation clips and the blend tree: the retargeted library, idle/walk/run blending, time scale | done | now | run | [186](../docs/migration-checklist.md) |
 | Held meshes in the hand: a block's own boxes, or an item's flat sprite | done | now | seen | [187](../docs/migration-checklist.md) |
 | Walk pose and its baked pose tables, for the batched crowd pass | done | now | seen | [189](../docs/migration-checklist.md) |
-| Skin: the body albedo, the material, the Skin Maker's image operations | not started | last | none | [190](../docs/migration-checklist.md) |
+| Skin: the body albedo, the material, the Skin Maker's image operations | done | now | run | [190](../docs/migration-checklist.md) |
 | The model's ClassDB surface: methods, signals, properties for GDScript | not started | last | none | [191](../docs/migration-checklist.md) |
 | Air bar: the breath row, bubbles filled by ticks of air | done | now | seen | [193](../docs/migration-checklist.md) |
 | Respawn: full health, back to the captured spawn, the `respawned` signal | done | now | run | [196](../docs/migration-checklist.md) |
@@ -128,9 +128,9 @@ Walk, look and stand in a world that streams.
 | The arm and its skin | done | now | run | [262](../docs/migration-checklist.md) |
 | The held block or item in the hand | done | now | run | [263](../docs/migration-checklist.md) |
 | Viewmodel lighting: the hand shaded by the block light it stands in | done | now | seen | [265](../docs/migration-checklist.md) |
-| Skin manager: which skin a body wears, its file, its palette | not started | later | none | [267](../docs/migration-checklist.md) |
-| Skin pixels: the atlas's rectangles and the face layout | not started | later | none | [268](../docs/migration-checklist.md) |
-| Skin preview: the 2D portrait the maker and the menu draw, and its paint pass | not started | later | none | [269](../docs/migration-checklist.md) |
+| Skin manager: which skin a body wears, its file, its palette | done | now | run | [267](../docs/migration-checklist.md) |
+| Skin pixels: the atlas's rectangles and the face layout | done | now | none | [268](../docs/migration-checklist.md) |
+| Skin preview: the 2D portrait the maker and the menu draw, and its paint pass | done | now | run | [269](../docs/migration-checklist.md) |
 | UI art: the panel, button and frame atlas and its nine-slice rules | done | now | none | [270](../docs/migration-checklist.md) |
 | UI scale: one screen scale for every panel (scene `ui_scale.tscn`) | done | next | none | [271](../docs/migration-checklist.md) |
 | Block curtain: the screen wipe that hides a world change | not started | later | none | [272](../docs/migration-checklist.md) |
@@ -232,9 +232,9 @@ Meet a mob, hit it, take a hit.
 | Sleep tiers: a parked body wakes when the player arrives | not started | later | none | [214](../docs/migration-checklist.md) |
 | The crowd node: one poll, the asleep budget, separation dispatch | not started | later | none | [215](../docs/migration-checklist.md) |
 | Body against body: the push solve | not started | later | none | [216](../docs/migration-checklist.md) |
-| One instanced draw for a crowd | not started | later | none | [217](../docs/migration-checklist.md) |
-| Baked walk and run pose tables for a crowd | not started | later | none | [218](../docs/migration-checklist.md) |
-| Clip retargeting onto the body's rig | not started | last | none | [219](../docs/migration-checklist.md) |
+| One instanced draw for a crowd | done | now | run | [217](../docs/migration-checklist.md) |
+| Baked walk and run pose tables for a crowd | done | now | run | [218](../docs/migration-checklist.md) |
+| Clip retargeting onto the body's rig | done | now | run | [219](../docs/migration-checklist.md) |
 | Looting: walk to a pile, take one, keep a tool, throw the rest back | done | next | run | [220](../docs/migration-checklist.md) |
 | Equipment dice and the offhand torch | done | next | run | [221](../docs/migration-checklist.md) |
 | Carried torches light the world | not started | later | none | [222](../docs/migration-checklist.md) |

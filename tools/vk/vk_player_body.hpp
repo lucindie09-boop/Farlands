@@ -14,7 +14,12 @@
 // owns that decision and says so with `set_visible`.
 // -----------------------------------------------------------------------------
 
+#include "core/pose_table.hpp"
+#include "core/skin_manager.hpp"
 #include "tools/vk/vk_overlay.hpp"
+
+#include <array>
+#include <cstdint>
 
 namespace vk1 {
 namespace detail {
@@ -36,6 +41,14 @@ public:
 
     void set_visible(bool visible) { visible_ = visible; }
     [[nodiscard]] bool visible() const { return visible_; }
+    // The skin this body wears, loaded from disk (`--skin` picks the name): its head, torso,
+    // arms and legs take the palette's four colours, and the HUD's preview takes the head's
+    // own texels. A body that never loads one keeps the built-in tan-and-blue set.
+    void load_skin(const std::string& preferred);
+    void set_palette(const farlands::skin::Palette& palette) { palette_ = palette; }
+    [[nodiscard]] const farlands::skin::Palette& palette() const { return palette_; }
+    [[nodiscard]] std::array<std::array<std::uint8_t, 4>, 64> skin_face() const { return face_; }
+
     // The walk phase the last update produced, for the run's own line.
     [[nodiscard]] double phase() const { return phase_; }
     // The walk blend (0 at rest, 1 at full speed), for a caller that reports it.
@@ -55,6 +68,11 @@ private:
     // The punch's own clock, 1 at the press down to 0 over the swing's 0.225 s.
     double punch_ = 0.0;
     int32_t held_ = 0;
+    // The walk's pose, baked once: the legs read the table at the phase instead of a cosine
+    // per frame, which is the form a crowd's pass would read.
+    VoxelEngine::mob_rig::PoseTable walk_ = VoxelEngine::mob_rig::bake_pose_table();
+    farlands::skin::Palette palette_{};
+    std::array<std::array<std::uint8_t, 4>, 64> face_{};
 };
 
 } // namespace detail

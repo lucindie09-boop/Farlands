@@ -247,6 +247,60 @@ bool Overlay::create(Context& context, const char* shader_dir) {
     return true;
 }
 
+void Overlay::add_box_outline(const farlands::Vec3& min, const farlands::Vec3& max,
+                              const float colour[3], float thickness) {
+    const float t = thickness > 0.0f ? thickness : 0.02f;
+    // The vertex is position xyz then colour rgba, the format the pipeline reads.
+    const auto push = [this, colour](const farlands::Vec3& p) {
+        verts_.push_back(p.x);
+        verts_.push_back(p.y);
+        verts_.push_back(p.z);
+        verts_.push_back(colour[0]);
+        verts_.push_back(colour[1]);
+        verts_.push_back(colour[2]);
+        verts_.push_back(1.0f);
+    };
+    // One quad as two triangles, in the same vertex format `add_triangle` writes.
+    const auto quad = [this, &push](const farlands::Vec3& a, const farlands::Vec3& b,
+                                    const farlands::Vec3& c, const farlands::Vec3& d) {
+        const uint32_t base = static_cast<uint32_t>(verts_.size() / kFloatsPerVertex);
+        push(a);
+        push(b);
+        push(c);
+        push(d);
+        indices_.push_back(base);
+        indices_.push_back(base + 1);
+        indices_.push_back(base + 2);
+        indices_.push_back(base);
+        indices_.push_back(base + 2);
+        indices_.push_back(base + 3);
+    };
+    // The eight corners, then the twelve edges. An edge along one axis is drawn as two quads in
+    // the two planes that contain it, so a box seen from any side has a line on it.
+    const float xs[2] = {min.x, max.x};
+    const float ys[2] = {min.y, max.y};
+    const float zs[2] = {min.z, max.z};
+    for (int32_t i = 0; i < 2; ++i) {
+        for (int32_t j = 0; j < 2; ++j) {
+            // Along x: at (y = ys[i], z = zs[j]).
+            quad(farlands::Vec3{min.x, ys[i] - t, zs[j] - t},
+                 farlands::Vec3{max.x, ys[i] - t, zs[j] - t},
+                 farlands::Vec3{max.x, ys[i] + t, zs[j] + t},
+                 farlands::Vec3{min.x, ys[i] + t, zs[j] + t});
+            // Along y: at (x = xs[i], z = zs[j]).
+            quad(farlands::Vec3{xs[i] - t, min.y, zs[j] - t},
+                 farlands::Vec3{xs[i] - t, max.y, zs[j] - t},
+                 farlands::Vec3{xs[i] + t, max.y, zs[j] + t},
+                 farlands::Vec3{xs[i] + t, min.y, zs[j] + t});
+            // Along z: at (x = xs[i], y = ys[j]).
+            quad(farlands::Vec3{xs[i] - t, ys[j] - t, min.z},
+                 farlands::Vec3{xs[i] - t, ys[j] - t, max.z},
+                 farlands::Vec3{xs[i] + t, ys[j] + t, max.z},
+                 farlands::Vec3{xs[i] + t, ys[j] + t, min.z});
+        }
+    }
+}
+
 void Overlay::destroy() {
     if (context_ == nullptr) {
         return;

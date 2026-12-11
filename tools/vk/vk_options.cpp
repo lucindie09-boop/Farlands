@@ -134,6 +134,8 @@ Options parse_options(int argc, char** argv) {
             if (i + 1 < argc && argv[i + 1][0] != '-') options.skin = argv[++i];
         } else if (std::strcmp(arg, "--skin-preview") == 0) {
             options.skin_preview = true;
+        } else if (std::strcmp(arg, "--ui-rules-demo") == 0) {
+            options.ui_rules_demo = true;
         } else if (std::strcmp(arg, "--clips-demo") == 0) {
             options.clips_demo = true;
         } else if (std::strcmp(arg, "--texturepack") == 0 && i + 1 < argc) {
@@ -151,6 +153,12 @@ Options parse_options(int argc, char** argv) {
             options.mob_spawn = true;
         } else if (std::strcmp(arg, "--debug-screen") == 0) {
             options.debug_screen = true;
+        } else if (std::strcmp(arg, "--chunk-borders") == 0) {
+            options.chunk_borders = true;
+        } else if (std::strcmp(arg, "--hitboxes") == 0) {
+            options.hitboxes = true;
+        } else if (std::strcmp(arg, "--seam-probe") == 0) {
+            options.seam_probe = true;
         } else if (std::strcmp(arg, "--chat-line") == 0 && i + 1 < argc) {
             options.chat_lines.emplace_back(argv[++i]);
         } else if (std::strcmp(arg, "--chat-after") == 0 && i + 1 < argc) {

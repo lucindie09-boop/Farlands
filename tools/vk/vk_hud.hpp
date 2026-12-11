@@ -27,7 +27,10 @@
 #include "ui/screen_stack.hpp"
 #include "ui/vitals_bar.hpp"
 #include "ui/craft_cells.hpp"
+#include "ui/debug_mobs_page.hpp"
+#include "ui/debug_report_page.hpp"
 #include "ui/icon_throw.hpp"
+#include "ui/shatter_motion.hpp"
 
 #include <array>
 #include <string>
@@ -49,6 +52,11 @@ namespace detail {
 class ScenePasses;
 
 class ItemDrops;
+
+// `--ui-rules-demo`: brief 40's rules with no window and no GPU -- the eight compass letters,
+// the tooltip's box and place, the curtain's lattice, a burst of shards, the reticle card's
+// spans and the title plate's first lift.
+int run_ui_rules_demo();
 
 class Hud {
 public:
@@ -161,6 +169,14 @@ public:
     // `ui/icon_throw.hpp`'s rule. `layer` is the block atlas layer the slot draws.
     void throw_icon(int32_t layer, float cx, float cy, float size, double side);
 
+    // The compass (`ui/compass_math.hpp`, drawn in `vk_hud_overlay.cpp`): the camera's yaw
+    // this frame. The ten-a-second poll and the four-menu gate are the rule's own.
+    void set_compass_yaw(float radians) { compass_yaw_ = radians; }
+    [[nodiscard]] const char* compass_letter() const { return compass_letter_; }
+    // The tooltip's text for this frame: the hovered row's, or empty. The box and its place
+    // beside the pointer are `ui/tooltip_box.hpp`'s.
+    void set_tooltip(std::string text) { tooltip_ = std::move(text); }
+
     // The F3 screen's numbers, as the driver reads them. The panel's labels and order are
     // `ui/debug_screen.hpp`'s; this is only what a run has to put in them.
     struct DebugReadings {
@@ -184,6 +200,17 @@ public:
     void set_debug_screen(bool open) { debug_open_ = open; }
     [[nodiscard]] bool debug_open() const { return debug_open_; }
     void set_debug_readings(const DebugReadings& readings) { debug_ = readings; }
+    // The F3 screen's mob page and the P page: the crowd's numbers and the engine's report. Both
+    // are drawn as their own columns beside the three the screen already has.
+    void set_debug_mobs(const farlands::ui::debug_mobs::Readings& readings) {
+        debug_mobs_ = readings;
+        debug_mobs_on_ = true;
+    }
+    void set_debug_report(const farlands::ui::debug_report::Readings& readings) {
+        debug_report_ = readings;
+        debug_report_on_ = true;
+    }
+    [[nodiscard]] bool debug_report_page() const { return debug_report_on_; }
     // The FPS counter's own window: frames and seconds since the last reading. Called once a
     // frame by the driver, before `frame`, so the label and the debug screen agree.
     void frame_tick(double dt);
@@ -235,6 +262,29 @@ private:
     // The F3 panel and the FPS label: `vk_hud_debug.cpp`.
     void draw_debug_panel(VkExtent2D extent);
     void draw_fps_counter(VkExtent2D extent);
+    // The brief-40 overlays (`vk_hud_overlay.cpp`): the compass letter, the tooltip, the
+    // shattered hearts and the reticle card on the Gui page.
+    void draw_overlays(VkExtent2D extent);
+    void draw_compass(VkExtent2D extent);
+    void draw_tooltip(VkExtent2D extent);
+    void draw_shatter();
+    void draw_reticle_card(VkExtent2D extent);
+    void update_compass(double dt);
+    void burst_hearts();
+    std::string tooltip_text_of(const VoxelEngine::Inventory& inventory) const;
+    float compass_yaw_ = 0.0f;
+    double compass_since_ = 0.0;
+    const char* compass_letter_ = "N";
+    bool compass_on_screen_ = false;
+    bool compass_printed_ = false;
+    std::string tooltip_;
+    float pointer_x_ = 0.0f;
+    float pointer_y_ = 0.0f;
+    bool pointer_known_ = false;
+    farlands::ui::shatter::Burst shatter_{};
+    bool shatter_reported_ = false;
+    bool hearts_burst_ = false;
+    int64_t reticle_signature_ = 0;
     // The red edge, from `set_hurt` and the health the bars last showed.
     void draw_hurt(VkExtent2D extent);
     // The thrown icons still in the air (`vk_hud_icon_throw.cpp`).
@@ -242,8 +292,7 @@ private:
     farlands::ui::icon_throw::Thrower icon_throw_;
 
     // The hurt window's amount and the health the beat reads, kept from the calls above.
-    float hurt_amount_ = 0.0f;
-    int32_t health_for_hurt_ = 20;
+    float hurt_amount_ = 0.0f;    int32_t health_for_hurt_ = 20;
     double hurt_seconds_ = 0.0;
     // Whether the last frame drew the edge: the change is what prints one line per edge.
     bool hurt_edge_shown_ = false;
@@ -254,6 +303,10 @@ private:
     bool debug_open_ = false;
     bool debug_key_down_ = false;
     DebugReadings debug_{};
+    farlands::ui::debug_mobs::Readings debug_mobs_{};
+    farlands::ui::debug_report::Readings debug_report_{};
+    bool debug_mobs_on_ = false;
+    bool debug_report_on_ = false;
     int32_t fps_frames_ = 0;
     double fps_seconds_ = 0.0;
     int32_t fps_value_ = 0;

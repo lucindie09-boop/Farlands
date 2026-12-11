@@ -8,6 +8,7 @@
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_crowd.hpp"
 #include "tools/vk/vk_edit.hpp"
+#include "tools/vk/vk_hud.hpp"
 #include "tools/vk/vk_launcher.hpp"
 #include "tools/vk/vk_liquid.hpp"
 #include "tools/vk/vk_look.hpp"
@@ -17,6 +18,7 @@
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_paste.hpp"
 #include "tools/vk/vk_scene.hpp"
+#include "tools/vk/vk_seam_probe.hpp"
 #include "tools/vk/vk_skin.hpp"
 #include "tools/vk/vk_widgets.hpp"
 #include "tools/vk/vk_window.hpp"
@@ -56,6 +58,18 @@ int main(int argc, char** argv) {
     // printed with no window and no world.
     if (options.clips_demo) {
         return vk1::detail::run_clips_demo();
+    }
+
+    // `--seam-probe`: one chunk's surface built twice through the mesher, compared by count and
+    // by the upload path's own content hash. Headless: no window and no GPU.
+    if (options.seam_probe) {
+        return vk1::detail::run_seam_probe();
+    }
+
+    // `--ui-rules-demo`: the compass, the tooltip's box, the curtain's lattice, a burst of
+    // shards, the reticle card and the plate's wind -- printed, with no window and no GPU.
+    if (options.ui_rules_demo) {
+        return vk1::detail::run_ui_rules_demo();
     }
 
     // `--ui-demo`: the pointer script through the menu's own entry point, with no window

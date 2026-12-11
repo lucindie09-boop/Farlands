@@ -226,6 +226,28 @@ void Overlay::add_crosshair(VkExtent2D extent) {
         settings_.cross_thickness, settings_.cross_length, settings_.cross_spacing,
         settings_.top_line_enabled, settings_.dot_enabled, settings_.dot_size,
         settings_.cross_rotation, settings_.dot_rotation, settings_.cross_dot_collision);
+    // The settings' own numbers, printed when one of them moves: a run that sets a crosshair row
+    // says what the mark it draws is, which is the binding's only visible proof.
+    {
+        static int32_t reported_length = -1;
+        static int32_t reported_thickness = -1;
+        static int32_t reported_spacing = -1;
+        static bool reported_dot = false;
+        if (settings_.cross_length != reported_length ||
+            settings_.cross_thickness != reported_thickness ||
+            settings_.cross_spacing != reported_spacing || settings_.dot_enabled != reported_dot) {
+            reported_length = settings_.cross_length;
+            reported_thickness = settings_.cross_thickness;
+            reported_spacing = settings_.cross_spacing;
+            reported_dot = settings_.dot_enabled;
+            std::printf("[v1] crosshair: cross %d px long, %d thick, %d gap, %.1f deg; dot %s "
+                        "%d px; contrast %s\n",
+                        settings_.cross_length, settings_.cross_thickness, settings_.cross_spacing,
+                        settings_.cross_rotation, settings_.dot_enabled ? "on" : "off",
+                        settings_.dot_size, settings_.cross_contrast ? "on" : "off");
+            std::fflush(stdout);
+        }
+    }
     crosshair_first_ = static_cast<uint32_t>(verts_.size() / kFloatsPerVertex);
     // Dynamic contrast: the mark takes the colour the shader draws against the block
     // under the aim (`abs(bg - chosen)`), and a halo in the other one keeps its edge

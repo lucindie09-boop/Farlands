@@ -26,7 +26,27 @@ layout(set = 1, binding = 0) uniform EnvironmentBlock {
     vec4 camera;
     vec4 daylight;
     vec4 effects;  // x block noise 0..100, y noise switch, z/w unused
+    // The moving lights: a torch in a body's offhand. xyz position, w radius; then the
+    // colour with its intensity packed in. `light_info.x` is the live count.
+    vec4 lights[4];
+    vec4 light_colors[4];
+    vec4 light_info;
 } env;
+
+// The moving lights' contribution at a world point: the game's quadratic falloff, summed
+// over the live lights and clamped. Zero when no light is live, so a run without a torch
+// pays one comparison a light.
+vec3 entity_light(vec3 world) {
+    int count = int(env.light_info.x + 0.5);
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 4; ++i) {
+        if (i >= count) break;
+        vec4 light = env.lights[i];
+        float reach = clamp(1.0 - length(world - light.xyz) / light.w, 0.0, 1.0);
+        sum += env.light_colors[i].rgb * reach * reach;
+    }
+    return sum;
+}
 
 vec3 aces_tonemap(vec3 x) {
     float a = 2.51;

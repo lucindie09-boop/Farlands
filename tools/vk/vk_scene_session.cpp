@@ -13,6 +13,7 @@
 #include "tools/vk/vk_liquid.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_paste.hpp"
+#include "tools/vk/vk_scene_report.hpp"
 #include "tools/vk/vk_texture_sources.hpp"
 #include "tools/vk/vk_worldgen.hpp"
 
@@ -261,6 +262,9 @@ void install_chat(Hud& hud, const ChatWorld& world) {
         if (world.mobs == nullptr) return "The mobs are not available in this run.";
         return chat_world::mobs_cleared(world.mobs->clear());
     };
+    session.hooks.spikes = [world](bool on) -> std::string {
+        return detail::spike_command(on, world.mobs != nullptr ? world.mobs->alive_count() : 0);
+    };
     session.hooks.time = [world](const std::string& form, bool speed, bool read_only,
                                  double multiplier) -> std::string {
         if (world.env == nullptr) return "The clock is not available in this run.";
@@ -420,6 +424,43 @@ void feed_debug(Hud& hud, const Camera& camera, int32_t chunks, int32_t surfaces
     readings.render_distance = render_distance;
     readings.version = "v0.1";
     hud.set_debug_readings(readings);
+}
+
+void feed_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double frame_ms, double gpu_ms,
+                int32_t draws, StreamedWorld* streamed, double seconds, Environment& env) {
+    // The F3 mob page: the crowd's own numbers, from the crowd.
+    farlands::ui::debug_mobs::Readings readings;
+    readings.bodies = mobs.alive_count();
+    readings.asleep = mobs.asleep_count();
+    readings.awake = readings.bodies - readings.asleep;
+    readings.torches = mobs.torches_carried();
+    readings.routes = mobs.routes_drained();
+    readings.nearest = mobs.nearest_distance(farlands::Vec3{camera.x, camera.y, camera.z});
+    readings.has_nearest = readings.bodies > 0;
+    hud.set_debug_mobs(readings);
+
+    // The P page: the device's counters and the streamer's timings. The lock row is a dash, because
+    // V1 keeps no lock counter for this page.
+    farlands::ui::debug_report::Readings report;
+    report.frame_ms = frame_ms;
+    report.gpu_ms = gpu_ms;
+    report.draws = draws;
+    report.surfaces = draws;
+    report.chunks = streamed != nullptr ? streamed->totals().resident_chunks : 0;
+    report.fill_ms = streamed != nullptr ? streamed->totals().fill_ms : -1.0;
+    report.mesh_ms = -1.0;
+    report.locks = -1;
+    hud.set_debug_report(report);
+
+    // The carried torches reach the world's light: the four nearest, as the chunk shader takes
+    // them, so a torch in a body's offhand throws a pool on the ground.
+    VoxelEngine::EntityLight lights[VoxelEngine::kMaxEntityLights];
+    const int32_t light_count = mobs.carried_lights(farlands::Vec3{camera.x, camera.y, camera.z},
+                                                    lights, VoxelEngine::kMaxEntityLights);
+    env.set_entity_lights(lights, light_count);
+
+    // The spike logger's frame sample: the run's own frame time and the crowd's split.
+    spike_note_frame(frame_ms, seconds, readings.bodies, readings.asleep);
 }
 
 int run_biome_probe(const Options& options) {

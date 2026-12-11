@@ -50,32 +50,6 @@ farlands::Vec3 sub(const farlands::Vec3& a, const farlands::Vec3& b) {
     return farlands::Vec3{a.x - b.x, a.y - b.y, a.z - b.z};
 }
 
-// Where a body can stand at (x, z): the same scan the player's spawn uses -- down from `top` to
-// the first solid cell, then up until the standing box is clear. A column with no ground yet
-// answers false, and the caller asks again next frame.
-bool place_on_ground(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
-                     float x, float z, int32_t top, farlands::Vec3& feet) {
-    const int32_t block_x = static_cast<int32_t>(std::floor(x));
-    const int32_t block_z = static_cast<int32_t>(std::floor(z));
-    for (int32_t y = std::min(top, VoxelEngine::WORLD_HEIGHT_Y - 1); y > 0; --y) {
-        if (static_cast<VoxelEngine::BlockID>(map.get_block_world(block_x, y, block_z)) ==
-            VoxelEngine::BlockIDs::AIR) {
-            continue;
-        }
-        for (int32_t lift = 1; lift <= 4; ++lift) {
-            const farlands::Vec3 candidate{std::floor(x) + 0.5f,
-                                           static_cast<float>(y + lift) + 0.02f,
-                                           std::floor(z) + 0.5f};
-            const farlands::Aabb box(candidate, VoxelEngine::PlayerSim::STANDING_SIZE);
-            if (lift == 4 || !resolver.is_aabb_solid(box)) {
-                feet = candidate;
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 } // namespace
 
 bool Mobs::load() {
@@ -144,160 +118,6 @@ bool Mobs::load() {
     return true;
 }
 
-void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
-                 const farlands::Vec3& eye, const farlands::Vec3& wish, double delta,
-                 bool world_settled, const std::string& name, PlayerBody* player,
-                 ItemDrops& drops) {
-    if (name.empty()) return;
-    if (!load()) return;
-    if (bodies_.empty()) {
-        if (!world_settled) return;
-        const VoxelEngine::MobAttributes* attributes =
-            VoxelEngine::MobRegistry::get_instance().find(name);
-        if (attributes == nullptr) {
-            if (!missing_reported_) {
-                missing_reported_ = true;
-                std::printf("[v1] mob: no entry '%s' in data/mobs.json\n", name.c_str());
-                std::fflush(stdout);
-            }
-            return;
-        }
-        auto body = std::make_unique<Body>();
-        body->name = name;
-        body->attributes = attributes;
-        // On the ground beside the player, the way the player's own body is placed: the feet go
-        // one block above the first solid cell and up until the box is clear.
-        if (!place_on_ground(map, resolver, eye.x + 3.5f, eye.z,
-                             static_cast<int32_t>(std::floor(eye.y - 1.0f)), body->spawn)) {
-            return;
-        }
-        body->sim.reset(body->spawn);
-        body->fight.health = attributes->health;
-        body->wish = wish;
-        body->model_index = model_for(name);
-        if (body->model_index < 0) return;
-        roll_kit(*body);
-        // The mob's own numbers, through the same sim knobs the goblin node sets from the same file.
-        body->sim.set_body_height(attributes->height);
-        body->sim.set_safe_fall_distance(attributes->safe_fall_distance);
-        body->sim.set_fall_damage_multiplier(attributes->fall_damage_multiplier);
-        body->sim.set_knockback_resistance(attributes->knockback_resistance);
-        const double pace = VoxelEngine::mob_pace::move_speed(attributes->speed, "chasing");
-        std::printf("[v1] mob: %s at %.2f,%.2f,%.2f -- height %.2f, speed %.2f (%.2f blocks/s, "
-                    "%.2f of the player's walk), health %.1f, damage %.1f\n",
-                    name.c_str(), static_cast<double>(body->spawn.x),
-                    static_cast<double>(body->spawn.y), static_cast<double>(body->spawn.z),
-                    static_cast<double>(attributes->height),
-                    static_cast<double>(attributes->speed), pace,
-                    VoxelEngine::mob_pace::speed_multiplier(attributes->speed, "chasing"),
-                    static_cast<double>(attributes->health),
-                    static_cast<double>(attributes->damage));
-        std::fflush(stdout);
-        bodies_.push_back(std::move(body));
-        return;
-    }
-
-    for (const std::unique_ptr<Body>& body : bodies_) {
-        // The decisions this frame is worth: the same 20 Hz clock the bodies move on, counted
-        // here so the frame rate cannot change how often a mob thinks or how often it swings.
-        body->tick_accum += delta;
-        const int32_t ticks =
-            static_cast<int32_t>(body->tick_accum / VoxelEngine::mob_loop::kTickSeconds);
-        body->tick_accum -= static_cast<double>(ticks) * VoxelEngine::mob_loop::kTickSeconds;
-        for (int32_t i = 0; i < ticks; ++i) {
-            step_body(*body, map, eye, wish, player, drops);
-        }
-    }
-
-    // D3: the timed spawn is V1's own rule, not the game's, so it runs only when a run asks.
-    if (!timed_spawn_reported_) {
-        timed_spawn_reported_ = true;
-        std::printf("[v1] mob: timed spawn %s -- %s\n", timed_spawn_ ? "on" : "off",
-                    timed_spawn_ ? "one every 200 ticks, 4 at most"
-                                : "one body from --mob, none arrives by itself");
-        std::fflush(stdout);
-    }
-    if (timed_spawn_) {
-        spawn_if_due(map, eye, delta, world_settled, player);
-    }
-
-    VoxelEngine::PlayerInput input;
-    for (const std::unique_ptr<Body>& body : bodies_) {
-        if (body->dead) continue;
-        // The route's next cell, as the body stands now: what it is walking at, and what it would
-        // have to climb to get there. `step_body` (vk_mob_fight.cpp) builds the wish; this adjusts
-        // it for a way that goes up, because a wish along the ground plane cannot climb.
-        const farlands::Vec3 feet = body->sim.get_position();
-        if (body->route_at < body->route.size()) {
-            const farlands::Vec3& next = body->route[body->route_at];
-            const double rise = static_cast<double>(next.y) - static_cast<double>(feet.y);
-            const double flat =
-                std::hypot(static_cast<double>(next.x - feet.x),
-                           static_cast<double>(next.z - feet.z));
-            if (rise > 0.05 && flat > 0.05) {
-                // At the cell itself: the body walks into the step, which is where a jump has a
-                // wall to leave from, instead of strolling past under it.
-                body->wish = farlands::Vec3{static_cast<float>((next.x - feet.x) / flat), 0.0f,
-                                            static_cast<float>((next.z - feet.z) / flat)};
-            }
-            VoxelEngine::mob_jump::Query query;
-            query.speed = body->speed;
-            query.next_rise = rise;
-            query.distance = flat;
-            query.route_rises =
-                body->route_at + 1 < body->route.size() &&
-                static_cast<double>(body->route[body->route_at + 1].y) >
-                    static_cast<double>(next.y) + 0.05;
-            query.on_ground = body->sim.is_on_floor();
-            // Pressed: the body wants to walk but is barely moving, which is what a wall under a
-            // step looks like from here. The sim keeps no such flag of its own.
-            query.pressed = rise > 0.05 && body->speed < VoxelEngine::mob_jump::kHopMinSpeed;
-            query.runup_ticks = body->runup_ticks;
-            if (VoxelEngine::mob_jump::wants_jump(query)) {
-                body->sim.queue_jump();
-                ++body->jumps;
-                body->runup_ticks = 0;
-                std::printf("[v1] mob: %s jumps at %.2f blocks up (jump %d)\n",
-                            body->name.c_str(), rise, body->jumps);
-                std::fflush(stdout);
-            } else if (rise > 0.05) {
-                ++body->runup_ticks;
-            } else {
-                body->runup_ticks = 0;
-            }
-        } else {
-            body->runup_ticks = 0;
-        }
-        input.wish_direction = body->wish;
-        input.yaw = std::atan2(body->wish.x, -body->wish.z);
-        // The ticks this frame is worth: the sim's own 20 Hz clock, as the player's body uses.
-        body->sim.accumulate_and_tick(
-            delta, input, resolver, body->attributes->step_height,
-            static_cast<float>(
-                VoxelEngine::mob_pace::speed_multiplier(body->attributes->speed, "chasing")));
-        const farlands::Vec3 at = body->sim.get_position();
-        body->walked = static_cast<double>(std::hypot(at.x - body->spawn.x, at.z - body->spawn.z));
-        // The sim's velocity is blocks a tick; the walk amount wants blocks a second.
-        const farlands::Vec3 velocity = body->sim.get_velocity();
-        body->speed = std::hypot(static_cast<double>(velocity.x), static_cast<double>(velocity.z)) *
-                      VoxelEngine::mob_rig::kTickRate;
-        VoxelEngine::mob_rig::advance(body->swing,
-                                      VoxelEngine::mob_rig::amount_for_speed(body->speed), delta);
-    }
-    bodies_.erase(std::remove_if(bodies_.begin(), bodies_.end(),
-                                 [](const std::unique_ptr<Body>& body) { return body->dead; }),
-                  bodies_.end());
-    for (const std::unique_ptr<Body>& body : bodies_) {
-        if (!body->reported && body->sim.is_on_floor()) {
-            body->reported = true;
-            const farlands::Vec3 at = body->sim.get_position();
-            std::printf("[v1] mob: %s landed on the ground at %.2f,%.2f,%.2f\n", body->name.c_str(),
-                        static_cast<double>(at.x), static_cast<double>(at.y),
-                        static_cast<double>(at.z));
-            std::fflush(stdout);
-        }
-    }
-}
 
 bool Mobs::spawn_at(const std::string& name, const farlands::Vec3& feet) {
     if (!load()) return false;
@@ -341,6 +161,54 @@ farlands::Vec3 Mobs::first_body_feet() const {
         if (!body->dead) return body->sim.get_position();
     }
     return farlands::Vec3{0.0f, 0.0f, 0.0f};
+}
+
+farlands::Vec3 Mobs::body_feet(int32_t index) const {
+    int32_t seen = 0;
+    for (const std::unique_ptr<Body>& body : bodies_) {
+        if (body->dead) continue;
+        if (seen == index) return body->sim.get_position();
+        ++seen;
+    }
+    return farlands::Vec3{0.0f, 0.0f, 0.0f};
+}
+
+int32_t Mobs::carried_lights(const farlands::Vec3& eye, VoxelEngine::EntityLight* out,
+                             int32_t capacity) const {
+    if (out == nullptr || capacity <= 0) return 0;
+    // Nearest first: the shader's array is the four closest, so a crowd's far torches fall off
+    // rather than the near ones.
+    struct Found {
+        VoxelEngine::EntityLight light;
+        float distance = 0.0f;
+    };
+    Found found[VoxelEngine::kMaxEntityLights];
+    int32_t count = 0;
+    for (const std::unique_ptr<Body>& body : bodies_) {
+        if (body->dead || body->offhand <= 0) continue;
+        const farlands::Vec3 at = body->sim.get_position();
+        Found candidate;
+        candidate.light = VoxelEngine::pack_entity_light(at.x, at.y + 1.0f, at.z, 14, 1.0f, 0.86f,
+                                                         0.55f);
+        const float dx = at.x - eye.x;
+        const float dy = at.y + 1.0f - eye.y;
+        const float dz = at.z - eye.z;
+        candidate.distance = dx * dx + dy * dy + dz * dz;
+        // Insert in order, dropping the farthest once the array is full.
+        int32_t slot = count < VoxelEngine::kMaxEntityLights ? count : VoxelEngine::kMaxEntityLights - 1;
+        if (count == VoxelEngine::kMaxEntityLights && candidate.distance >= found[slot].distance) {
+            continue;
+        }
+        while (slot > 0 && found[slot - 1].distance > candidate.distance) {
+            found[slot] = found[slot - 1];
+            --slot;
+        }
+        found[slot] = candidate;
+        if (count < VoxelEngine::kMaxEntityLights) ++count;
+    }
+    const int32_t written = count < capacity ? count : capacity;
+    for (int32_t i = 0; i < written; ++i) out[i] = found[i].light;
+    return written;
 }
 
 bool Mobs::kill_first(ItemDrops& drops) {
@@ -431,7 +299,10 @@ void Mobs::draw_parts(Overlay& overlay, const farlands::Vec3& eye) const {
             const double joint_z = 0.5 * (static_cast<double>(part.min.z) + static_cast<double>(part.max.z));
             // `.mtl` is not read, so a part's share of the skin comes from its place in the file:
             // two legs read as two legs instead of one flat colour.
-            const float tint = 0.86f + 0.14f * static_cast<float>(part_index % 3);
+            // A torch in the offhand lights the carrier's own faces (`vk_mobs_crowd.cpp`); the
+            // pool it would throw on the ground is the part V1's chunk shader cannot take.
+            const float tint = (0.86f + 0.14f * static_cast<float>(part_index % 3)) *
+                               (1.0f + body->carried_light * 0.6f);
             for (size_t i = 0; i + 2 < part.triangles.size(); i += 3) {
                 Triangle triangle;
                 const auto place = [&feet](const farlands::Vec3& local) {

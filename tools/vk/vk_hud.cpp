@@ -120,6 +120,9 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
 
     if (open_) {
         draw_inventory(extent, inventory);
+        // A hovered slot says what it holds: the game's tooltip reads the control's own text,
+        // and this is the slot's.
+        tooltip_ = tooltip_text_of(inventory);
     }
     if (table_open_) {
         draw_table(extent);
@@ -127,6 +130,9 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     if (menu_.is_open()) {
         menu_.begin(extent);
         menu_.draw(ui_, extent, scale_);
+        // The row under the pointer, in the game's own `Label: value` shape.
+        const std::string row_tip = menu_.hovered_tooltip();
+        if (!row_tip.empty()) tooltip_ = row_tip;
     }
     // The log is the world's too: a menu or a death sheet over the frame is the thing being
     // read, and a line of chat under it would be neither.
@@ -206,11 +212,24 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     } else {
         draw_fps_counter(extent);
     }
+    // The brief-40 overlays go over everything the bars say: the compass letter, a hovered
+    // slot's or row's tooltip, the shattered hearts and the reticle card on the Gui page.
+    draw_overlays(extent);
 }
 
 void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {
     // The beat's own health: the last bars drawn are what the edge reads.
     health_for_hurt_ = half_hearts;
+    // A death drops the row: ten hearts break apart once, and the sheet takes their place.
+    if (half_hearts <= 0 && !hearts_burst_) {
+        hearts_burst_ = true;
+        burst_hearts();
+        std::printf("[v1] shatter: %d shards from 10 hearts, %d px texels\n", shatter_.count,
+                    static_cast<int>(farlands::ui::vitals::kSpriteTexels));
+        std::fflush(stdout);
+    } else if (half_hearts > 0) {
+        hearts_burst_ = false;
+    }
     // The death screen replaces the bars rather than sitting over them: a body at zero
     // health has no hearts to show, and the sheet, the line and the button are the screen.
     if (half_hearts <= 0) {
@@ -282,6 +301,10 @@ void Hud::update_menu_pointer(Window* window, double wheel_notches) {
                    / static_cast<float>(win_w);
     const float py = static_cast<float>(mouse_y_) * static_cast<float>(extent_.height)
                    / static_cast<float>(win_h);
+    // Where the tooltip's box goes: the pointer in the pixels the panel is drawn in.
+    pointer_x_ = px;
+    pointer_y_ = py;
+    pointer_known_ = true;
     // The two edges, from last frame's button state: the menu never sees a held button
     // as a new press.
     const bool down = window->mouse_down(MouseButton::kLeft);

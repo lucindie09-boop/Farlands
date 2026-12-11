@@ -3,11 +3,17 @@
 
 #include "tools/vk/vk_scene_report.hpp"
 
+#include "tools/vk/vk_chat_world.hpp"
+
 #include "core/inventory.hpp"
+#include "core/platform.hpp"
 #include "core/shard_lock.hpp"
 #include "tools/vk/vk_stream.hpp"
+#include "ui/debug_report_page.hpp"
+#include "ui/spike_log.hpp"
 
 #include <cstdio>
+#include <string>
 
 namespace vk1 {
 namespace detail {
@@ -58,6 +64,26 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
         std::printf("[v1] no-bounds: %u chunk surfaces drawn without a cull test\n",
                     stats.unbounded);
     }
+    // The P page's block: the same numbers in the page's own row order, so a run's log can be
+    // read the way the screen reads. The fill and mesh phases are the streamer's; the lock row is
+    // a dash, because V1 keeps no lock counter for this page.
+    {
+        farlands::ui::debug_report::Readings report;
+        report.frame_ms = stats.average();
+        report.gpu_ms = stats.gpu_average();
+        report.draws = static_cast<int32_t>(stats.draws);
+        report.surfaces = bounds.surfaces;
+        report.chunks = bounds.chunks;
+        report.fill_ms = -1.0;
+        report.mesh_ms = -1.0;
+        report.locks = -1;
+        std::printf("[v1] report:\n");
+        for (int32_t row = 0; row < farlands::ui::debug_report::kRowCount; ++row) {
+            const std::string value = farlands::ui::debug_report::row_value(row, report);
+            std::printf("[v1]   %s: %s\n", farlands::ui::debug_report::row_label(row),
+                        value.empty() ? "-" : value.c_str());
+        }
+    }
     // The other half of the shard telemetry: how long the exclusive sections were
     // HELD, split by the work that held them. A reader's wait is one view of the same
     // contention; if the holds come back short while readers waited milliseconds, the
@@ -70,6 +96,99 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
         std::printf("[v1] %s\n", line);
     }
     std::fflush(stdout);
+}
+
+namespace {
+
+// The one log a run has, and the clock its `t=` counts from. `started` is separate from `on` so a
+// log turned on before the first frame still starts at that frame's clock.
+farlands::ui::spike_log::Log g_spike{};
+bool g_spike_started = false;
+double g_spike_clock = 0.0;
+int32_t g_spike_bodies = 0;
+// The summary the last `/spikes off` wrote, appended to the file under the lines.
+std::string g_spike_tail;
+// Where the file lands once the platform has rewritten the prefix; the summary says this rather
+// than the `user://` form, because it is the path a reader can open.
+constexpr const char* kSpikeShownPath = "user/spikes.log";
+
+// The whole file, rewritten: the header, the ring's lines oldest first, and the summary when the
+// log has been turned off. A spike log is a few kilobytes, so a rewrite is cheaper than an
+// append path the platform does not have.
+void write_spike_file() {
+    char header[128] = {};
+    std::snprintf(header, sizeof header,
+                  "# spike log: threshold %.1fx median and +%.1f ms; bodies: %d",
+                  farlands::ui::spike_log::kRatio, farlands::ui::spike_log::kMinExtraMs,
+                  g_spike_bodies);
+    std::string text(header);
+    text += '\n';
+    for (int32_t i = 0; i < g_spike.line_count; ++i) {
+        text += farlands::ui::spike_log::line_at(g_spike, i);
+        text += '\n';
+    }
+    if (!g_spike_tail.empty()) {
+        text += g_spike_tail;
+        text += '\n';
+    }
+    if (!farlands::active_platform().write_bytes(farlands::ui::spike_log::kPath, text.data(),
+                                                 text.size())) {
+        std::printf("[v1] spikes: %s could not be written\n", kSpikeShownPath);
+        std::fflush(stdout);
+    }
+}
+
+} // namespace
+
+void spike_note_frame(double ms, double seconds, int32_t bodies, int32_t awake) {
+    g_spike_clock = seconds;
+    if (!g_spike.on) return;
+    if (!g_spike_started) {
+        farlands::ui::spike_log::reset(g_spike, seconds);
+        g_spike.on = true;
+        g_spike_started = true;
+    }
+    std::string line;
+    if (farlands::ui::spike_log::note(g_spike, ms, seconds,
+                                      farlands::ui::spike_log::Extras{bodies, awake}, line)) {
+        write_spike_file();
+    }
+}
+
+bool spike_logging() { return g_spike.on; }
+
+std::string spike_set(bool on, int32_t bodies) {
+    if (on) {
+        farlands::ui::spike_log::reset(g_spike, g_spike_clock);
+        g_spike.on = true;
+        g_spike_started = true;
+        g_spike_bodies = bodies;
+        g_spike_tail.clear();
+        write_spike_file();
+        std::printf("[v1] spikes: on, threshold %.1fx median and +%.1f ms, %s\n",
+                    farlands::ui::spike_log::kRatio, farlands::ui::spike_log::kMinExtraMs,
+                    kSpikeShownPath);
+        std::fflush(stdout);
+        return std::string();
+    }
+    const std::string summary =
+        farlands::ui::spike_log::format_summary(g_spike, kSpikeShownPath);
+    if (!g_spike.on) return summary;
+    g_spike.on = false;
+    // The summary goes into the file too, as the game's own does, under the lines it summarises.
+    g_spike_tail = "# " + summary;
+    write_spike_file();
+    std::printf("[v1] spikes: off, %s\n", summary.c_str());
+    std::fflush(stdout);
+    return summary;
+}
+
+std::string spike_command(bool on, int32_t bodies) {
+    if (on) {
+        spike_set(true, bodies);
+        return chat_world::spikes_on(bodies);
+    }
+    return chat_world::spikes_off(spike_set(false, bodies));
 }
 
 void print_run_tail(StreamedWorld* streamed, VoxelEngine::Inventory& inventory,

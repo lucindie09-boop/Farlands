@@ -56,6 +56,8 @@ struct ChatHooks {
     // `clear` is `/texturepack off`; an empty `pack` with clear false means "list them".
     std::function<std::string(bool clear, const std::string& pack)> texture_pack;
     std::function<std::string()> clear_mobs;
+    // `/spikes [on|off]`: the spike logger's own switch, and the summary it answers with on off.
+    std::function<std::string(bool on)> spikes;
     // `/time set <form>` when `speed` is false; `/time speed` when it is, and
     // `read_only` when the line carried no multiplier.
     std::function<std::string(const std::string& form, bool speed, bool read_only,

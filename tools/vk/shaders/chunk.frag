@@ -13,9 +13,11 @@
 //
 // Kept from the Shaders menu: the Noisy Blocks grain (block_noise.glslinc).
 //
+// Kept as well: the moving entity lights (`entity_light` in environment.glslinc), which a
+// torch in a body's offhand feeds.
+//
 // Not kept, with what each needs: world bend and the horizon curve (both are
-// Shaders-menu effects, off in the game's defaults), and the player and entity lights
-// (V1 has no held item and no mobs).
+// Shaders-menu effects, off in the game's defaults), and the player's own held-item glow.
 // -----------------------------------------------------------------------------
 
 #include "environment.glslinc"
@@ -100,7 +102,9 @@ void main() {
     float sky_brightness = v_light.a * env.sun_direction.w;
     vec3 sky_temp = mix(vec3(1.0), env.sky_warmth.rgb, env.sun_direction.w);
     vec3 sky_contribution = sky_temp * sky_brightness * env.sky_light_color.rgb;
-    vec3 combined_light = max(block_light, sky_contribution);
+    // The moving lights join the block and sky terms the same way they do in the game: a
+    // torch's pool is a light like any other, so the brightest of the three wins.
+    vec3 combined_light = max(max(block_light, sky_contribution), entity_light(v_world));
 
     vec3 lit_color = texel.rgb * combined_light * ao_tint;
 

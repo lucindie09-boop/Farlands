@@ -94,6 +94,9 @@ public:
     // pointer's hit test and a probe both read this one answer.
     [[nodiscard]] farlands::ui::Rect row_rect(int32_t index) const;
     [[nodiscard]] int32_t hover_row() const { return hover_row_; }
+    // The hovered row as a tooltip's text: `Label: value`, the shape every row prints in,
+    // or an empty string when the pointer is not over a row. The box is the caller's.
+    [[nodiscard]] std::string hovered_tooltip() const;
     // A row's value as the page prints it, for a probe or `--ui-demo`.
     [[nodiscard]] std::string display_row(int32_t index) const { return display(index); }
     // How many rows the panel shows at once.

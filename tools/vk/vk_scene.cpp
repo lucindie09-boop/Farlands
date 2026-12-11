@@ -1,5 +1,4 @@
-// The V1 driver: the camera, the input and the frame loop. One place begins a frame and one
-// ends it, with the Camera3D seam replaced by a struct and a matrix.
+// The V1 driver: the camera, the input and the frame loop.
 
 #include "tools/vk/vk_scene.hpp"
 #include "tools/vk/vk_scene_report.hpp"
@@ -10,7 +9,6 @@
 #include "core/item_registry.hpp"
 #include "core/shard_lock.hpp"
 #include "tools/vk/vk_capture.hpp"
-
 #include "tools/vk/vk_clock.hpp"
 #include "tools/vk/vk_frame_passes.hpp"
 #include "tools/vk/vk_menu_apply.hpp"
@@ -38,6 +36,7 @@
 #include "tools/vk/vk_scene_passes.hpp"
 #include "tools/vk/vk_scene_setup.hpp"
 #include "tools/vk/vk_crosshair_target.hpp"
+#include "tools/vk/vk_debug_marks.hpp"
 #include "tools/vk/vk_scene_session.hpp"
 #include "tools/vk/vk_scene_title.hpp"
 #include "tools/vk/vk_texture_sources.hpp"
@@ -375,19 +374,18 @@ int run(Window* window, int argc, char** argv) {
                 // The game's own update, for this frame, at this camera position.
                 streamed->tick(camera, dt);
                 detail::step_world_scripts(scripts, presented_frames);
-                // The drops, after the world has moved: their bodies collide with this frame's
-                // map, through the game's own resolver and solver.
+                // The drops, after the world has moved: the game's own resolver and solver.
                 drops.step(streamed->collision_resolver(), dt);
                 // A pile underfoot goes into the pack, from the same reach the game uses.
                 drops.take_near(farlands::Vec3{camera.x, camera.y, camera.z}, inventory);
-                // A mob on the game's own body and numbers, decided once a 20 Hz tick: it
-                // notices the player, chases, hits the player's own health, dies into loot.
+                // A mob on the game's own body and numbers, decided once a 20 Hz tick.
                 mobs.drive(streamed->chunk_map(), streamed->collision_resolver(),
                            farlands::Vec3{camera.x, camera.y, camera.z}, options.mob_walk, dt,
                            streamed->totals().settled, options.mob, body.get(), drops);
-                // The pond, once the fill has settled: a lake poured into the world's own
-                // top layer through the editor (tools/vk/vk_pond.hpp). Its chunks remesh on
-                // the next tick, so the frames after this one are the ones that show it.
+                // The debug overlays, when the run asked: the chunk lattice and the body boxes.
+                detail::draw_debug_marks(overlay, camera, mobs, options.chunk_borders,
+                                         options.hitboxes);
+                // The pond, once the fill has settled (tools/vk/vk_pond.hpp).
                 if (streamed->totals().settled) {
                     detail::pour_once(streamed->block_editor(), streamed->chunk_map(), camera,
                                       options.pond, options.cam_fields > 0, pond_done);
@@ -452,8 +450,10 @@ int run(Window* window, int argc, char** argv) {
             detail::feed_debug(passes.hud(), camera,
                                streamed ? streamed->render_distance() * 2 + 1 : 0, drawn, stream_rd,
                                frame.delta_ms, frame.gpu_ms, drawn);
-            // The first frames are pipeline warm-up and, streamed, the fill: a 300 ms boot frame
-            // in the flight's worst case is not the flight.
+            detail::feed_pages(passes.hud(), mobs, camera, frame.delta_ms, frame.gpu_ms, drawn,
+                               streamed.get(), now, env);
+
+            // Warm-up and the fill are not the flight's worst case.
             const bool measuring = streamed ? streamed->totals().settled : warmup_frames <= 0;
             if (!measuring) {
                 if (!streamed && warmup_frames > 0) --warmup_frames;

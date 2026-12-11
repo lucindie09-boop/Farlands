@@ -22,6 +22,8 @@
 
 #include "ui/boot_phase.hpp"
 #include "ui/changelog.hpp"
+#include "ui/curtain_math.hpp"
+#include "ui/title_wind.hpp"
 #include "ui/launcher_cards.hpp"
 #include "ui/launcher_state.hpp"
 #include "ui/v1_settings_file.hpp"
@@ -68,6 +70,17 @@ public:
     // The quads for this frame's UI batch.
     void draw(UiRenderer& ui) const;
 
+    // The title's two clocks (`vk_launcher_scrim.cpp`): the plate's wind, whose squares lift off
+    // and fade back in, and the curtain's lattice, which falls away as the cover eases down.
+    // Called once a frame from the HUD's own tick, because the HUD owns the frame clock.
+    void advance(double dt);
+    [[nodiscard]] const farlands::ui::title_wind::Wind& wind() const { return wind_; }
+    [[nodiscard]] int32_t curtain_cells() const { return curtain_cells_; }
+    // The plate behind the menu's column, a square at a time.
+    void draw_scrim(UiRenderer& ui) const;
+    // The cover, as the game's lattice of black squares rather than one flat page.
+    void draw_curtain(UiRenderer& ui) const;
+
     [[nodiscard]] farlands::ui::launcher::State& state() { return state_; }
     [[nodiscard]] const farlands::ui::launcher::State& state() const { return state_; }
 
@@ -103,6 +116,15 @@ private:
     bool escape_prev_ = false;
     bool arrow_prev_[2] = {false, false};
     farlands::ui::launcher::Action pending_ = farlands::ui::launcher::Action::kNone;
+    // The plate's wind and the curtain's lattice, rebuilt when the window changes size.
+    farlands::ui::title_wind::Wind wind_{};
+    float wind_width_ = 0.0f;
+    float wind_height_ = 0.0f;
+    farlands::ui::curtain::Cell curtain_[12 * 96]{};
+    int32_t curtain_cells_ = 0;
+    float curtain_width_ = 0.0f;
+    float curtain_height_ = 0.0f;
+    bool curtain_reported_ = false;
 };
 
 // The save behind the title, read from `user://chunks/world.meta` through the platform

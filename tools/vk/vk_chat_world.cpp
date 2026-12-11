@@ -2,6 +2,8 @@
 
 #include "tools/vk/vk_chat_world.hpp"
 
+#include "ui/spike_log.hpp"
+
 #include <cstdio>
 
 namespace vk1 {
@@ -34,6 +36,18 @@ std::string time_set(const std::string& form, double day_time) {
 std::string time_speed(double multiplier, double day_seconds, double was_seconds) {
     return "Day speed " + number(multiplier, 2) + "x: a full day takes " +
            number(day_seconds, 1) + "s (was " + number(was_seconds, 1) + "s).";
+}
+
+std::string spikes_on(int32_t bodies) {
+    // The threshold is the rule's own, so the sentence cannot drift from what the logger does.
+    return "Spike logging on: a line per frame over " +
+           number(farlands::ui::spike_log::kRatio, 1) + "x the median and +" +
+           number(farlands::ui::spike_log::kMinExtraMs, 1) + " ms, into " +
+           farlands::ui::spike_log::kPath + " (" + std::to_string(bodies) + " bodies).";
+}
+
+std::string spikes_off(const std::string& summary) {
+    return "Spike logging off. " + summary;
 }
 
 std::string biome_found(const std::string& name, int32_t x, int32_t z, int32_t blocks) {

@@ -23,8 +23,8 @@ void chat_text(void* user, uint32_t codepoint) {
 // they are left out rather than listed and refused.
 const char* const kCommands[] = {"/help",   "/give",   "/tp",     "/up",      "/coords",
                                 "/fly",    "/time",   "/locatebiome", "/summon",
-                                "/clearmobs", "/genstats", "/texturepack", "/paste",
-                                "/clearchat", "/clearinv", "/version"};
+                                "/clearmobs", "/genstats", "/spikes", "/texturepack",
+                                "/paste", "/clearchat", "/clearinv", "/version"};
 
 } // namespace
 
@@ -199,7 +199,7 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
             say(listed, ChatMessage::Kind::kSystem);
             say("/give and /clearinv act on the inventory; /tp, /up, /coords and /fly on "
                 "the body; /summon and /clearmobs on the mobs; /time, /locatebiome, "
-                "/texturepack, /paste and /genstats on the world.",
+                "/texturepack, /paste, /genstats and /spikes on the world.",
                 ChatMessage::Kind::kSystem);
             return;
         }
@@ -279,6 +279,12 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
                     ? hooks_->clear_mobs()
                     : std::string("The mobs are not available in this run."),
                 ChatMessage::Kind::kSuccess);
+            return;
+        case command::Kind::kSpikes:
+            say(hooks_ != nullptr && hooks_->spikes
+                    ? hooks_->spikes(asked.spikes_on)
+                    : std::string("Spike logging is not available in this run."),
+                ChatMessage::Kind::kSystem);
             return;
         case command::Kind::kGenStats: {
             if (hooks_ == nullptr || (asked.reset ? !hooks_->genstats_reset : !hooks_->genstats)) {

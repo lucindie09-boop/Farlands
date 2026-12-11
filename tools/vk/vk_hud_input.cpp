@@ -247,6 +247,10 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     hover_slot_ = farlands::ui::inventory_layout::slot_at(px, py, panel_x, panel_y, panel_scale);
     cursor_x_ = px;
     cursor_y_ = py;
+    // The tooltip's box goes beside the same pointer the hit test reads.
+    pointer_x_ = px;
+    pointer_y_ = py;
+    pointer_known_ = true;
 
     // Q over a slot drops it: one item, or the whole stack with Ctrl. With no slot under
     // the cursor there is nothing to drop, and the press is spent.

@@ -39,6 +39,11 @@ namespace chat_world {
 // "Cleared 2 mobs." and "No mobs to clear."
 [[nodiscard]] std::string mobs_cleared(int32_t count);
 
+// `/spikes`: the sentence that turns the logger on, and the one that turns it off. The summary
+// itself is the logger's own (`ui/spike_log.hpp`), because its numbers are the logger's.
+[[nodiscard]] std::string spikes_on(int32_t bodies);
+[[nodiscard]] std::string spikes_off(const std::string& summary);
+
 // "Texture pack activated: demo", "Texture pack cleared (built-in textures)" and the
 // refusal, plus the listing when `/texturepack` came with no name.
 [[nodiscard]] std::string pack_active(const std::string& name);

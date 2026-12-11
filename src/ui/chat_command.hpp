@@ -48,6 +48,7 @@ enum class Kind : uint8_t {
     kSummon,
     kClearMobs,
     kGenStats,
+    kSpikes,
     kTexturePack,
     kPaste,
     kClearChat,
@@ -98,6 +99,9 @@ struct Command {
 
     // /genstats reset
     bool reset = false;
+
+    // /spikes: on unless the line said `off`.
+    bool spikes_on = true;
 
     // /paste: the file, or the undo and list forms, and the four flags. `keep` fills gaps
     // only (the plan's replace_solid off); `dry` plans and reports without writing.

@@ -66,6 +66,8 @@ void draw_world_passes(const FramePasses& p, bool cull) {
 void draw_hud_passes(const FramePasses& p) {
     // The HUD, last and over everything: the bars, the bar's icons, a pile's marker and
     // the screens themselves.
+    // The compass reads the camera the frame was drawn with, not a second copy of the yaw.
+    if (p.camera != nullptr) p.hud->set_compass_yaw(p.camera->yaw);
     p.hud->frame(p.extent, *p.inventory);
     p.hud->draw_vitals(p.health, p.air, p.max_air);
     p.hud->draw_drops(*p.drops, p.extent, p.view_projection, p.world);

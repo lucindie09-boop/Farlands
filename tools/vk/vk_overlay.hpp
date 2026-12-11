@@ -87,6 +87,12 @@ public:
     void add_triangle(const farlands::Vec3& a, const farlands::Vec3& b, const farlands::Vec3& c,
                       const float colour[3]);
 
+    // A box's twelve edges, in world space, as thin quads: the debug overlays' one shape
+    // (`render/debug_marks.hpp`). Each edge is two quads in two planes, so it reads from any
+    // side; `thickness` is in blocks, and 0.02 is a line a block wide at arm's length.
+    void add_box_outline(const farlands::Vec3& min, const farlands::Vec3& max,
+                         const float colour[3], float thickness = 0.02f);
+
     // The reticle, built for this frame's pixel extent. It has no depth of its own --
     // it sits at the near plane -- so terrain never hides it.
     void add_crosshair(VkExtent2D extent);

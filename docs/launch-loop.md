@@ -13,12 +13,12 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 
 | step | rows | done | partial | not started |
 |---|---|---|---|---|
-| [launch](#launch) | 6 | 4 | 0 | 2 |
+| [launch](#launch) | 6 | 5 | 0 | 1 |
 | [pick](#pick) | 7 | 6 | 0 | 1 |
-| [play](#play) | 110 | 70 | 8 | 32 |
-| [mine](#mine) | 6 | 5 | 0 | 1 |
+| [play](#play) | 110 | 81 | 5 | 24 |
+| [mine](#mine) | 6 | 6 | 0 | 0 |
 | [craft](#craft) | 18 | 18 | 0 | 0 |
-| [fight](#fight) | 41 | 29 | 3 | 9 |
+| [fight](#fight) | 41 | 34 | 3 | 4 |
 | [save](#save) | 26 | 21 | 0 | 5 |
 | [quit](#quit) | 0 | 0 | 0 | 0 |
 
@@ -31,7 +31,7 @@ Start the game and stand on the title screen.
 | The window and the clock: one native window, its events, the monotonic clock everything stamps a time with | done | now | run | [60](../docs/migration-checklist.md) |
 | Looking and the camera: mouse look with a captured mouse, arrow-key look, pitch clamp, first/third person switch | done | now | run | [61](../docs/migration-checklist.md) |
 | Menu layer: the title's state, the covered/revealed transition, and the one player gate (scene `menu_layer.tscn`) | done | now | run | [70](../docs/migration-checklist.md) |
-| Title screen drawing: the plate's grid, the wind that lifts squares, the row textures and the cards' contents | not started | later | none | [72](../docs/migration-checklist.md) |
+| Title screen drawing: the plate's grid, the wind that lifts squares, the row textures and the cards' contents | done | now | run | [72](../docs/migration-checklist.md) |
 | Title screen layout: every number that depends on the window, resolved in interface units | done | now | seen | [73](../docs/migration-checklist.md) |
 | Card sheen: a node that is one travelling band of light on a card's face | not started | last | none | [75](../docs/migration-checklist.md) |
 
@@ -65,17 +65,17 @@ Walk, look and stand in a world that streams.
 | Biome lookup at a point and the nearest-biome search | done | next | run | [89](../docs/migration-checklist.md) |
 | The GDScript API surface over the controller | not started | last | none | [90](../docs/migration-checklist.md) |
 | Block texture array: layer per face picture | done | now | run | [92](../docs/migration-checklist.md) |
-| Chunk border lines (debug) | not started | last | none | [93](../docs/migration-checklist.md) |
-| Entity hitbox boxes (debug) | not started | last | none | [94](../docs/migration-checklist.md) |
+| Chunk border lines (debug) | done | now | run | [93](../docs/migration-checklist.md) |
+| Entity hitbox boxes (debug) | done | now | run | [94](../docs/migration-checklist.md) |
 | Cloud mask generation (the 512x512 tile) | done | now | run | [95](../docs/migration-checklist.md) |
 | Schematic files on disk (`.schem`, `.schematic`, `.nbt`) | done | now | run | [97](../docs/migration-checklist.md) |
 | Item material lighting: the world's light state pushed into an item's own material | done | now | seen | [103](../docs/migration-checklist.md) |
 | The camera the mesh layer takes: inverse transform, inverse projection, the rust-belt far-hole struct | done | now | run | [104](../docs/migration-checklist.md) |
 | The far field's Godot half: its material, the edge clip and the camera's far plane | done | now | run | [105](../docs/migration-checklist.md) |
-| Render seam probe: build one surface both ways and compare what the engine holds | partial | last | run | [106](../docs/migration-checklist.md) |
+| Render seam probe: build one surface both ways and compare what the engine holds | done | now | run | [106](../docs/migration-checklist.md) |
 | The one render device a world makes | done | now | run | [107](../docs/migration-checklist.md) |
 | Render seam: mesh and drawable handles, the index+generation slot table, frame-thread rule | done | now | run | [109](../docs/migration-checklist.md) |
-| Frame report: the viewport's timings and the engine's own monitors | partial | later | seen | [111](../docs/migration-checklist.md) |
+| Frame report: the viewport's timings and the engine's own monitors | done | now | run | [111](../docs/migration-checklist.md) |
 | (shader) `voxel_shader.gdshader` -- the terrain material: sky light, AO, block noise, fog, the material switches | done | now | run | [112](../docs/migration-checklist.md) |
 | (shader) `voxel_shader_water.gdshader` -- the water material: flow, grain, sky light with no AO, shimmer, the sun's glint | done | now | run | [113](../docs/migration-checklist.md) |
 | (shader) `lod_grid.gdshader` -- the far field's tiles, their merge and the horizon's clip | done | now | run | [114](../docs/migration-checklist.md) |
@@ -120,10 +120,10 @@ Walk, look and stand in a world that streams.
 | The model's ClassDB surface: methods, signals, properties for GDScript | not started | last | none | [191](../docs/migration-checklist.md) |
 | Air bar: the breath row, bubbles filled by ticks of air | done | now | seen | [193](../docs/migration-checklist.md) |
 | Respawn: full health, back to the captured spawn, the `respawned` signal | done | now | run | [196](../docs/migration-checklist.md) |
-| Compass: the eight-direction letter top-centre, re-read ten times a second, the four menu flags | not started | later | none | [197](../docs/migration-checklist.md) |
+| Compass: the eight-direction letter top-centre, re-read ten times a second, the four menu flags | done | now | run | [197](../docs/migration-checklist.md) |
 | Crosshair: the span geometry the reticle is drawn from | done | now | run | [253](../docs/migration-checklist.md) |
-| Crosshair settings binding and the shape preview | not started | later | seen | [254](../docs/migration-checklist.md) |
-| Tooltips on a hovered row or slot (scene `tooltips.tscn`) | not started | later | none | [260](../docs/migration-checklist.md) |
+| Crosshair settings binding and the shape preview | done | now | run | [254](../docs/migration-checklist.md) |
+| Tooltips on a hovered row or slot (scene `tooltips.tscn`) | done | now | run | [260](../docs/migration-checklist.md) |
 | Viewmodel root: the hand rig, its state and its transform | done | now | run | [261](../docs/migration-checklist.md) |
 | The arm and its skin | done | now | run | [262](../docs/migration-checklist.md) |
 | The held block or item in the hand | done | now | run | [263](../docs/migration-checklist.md) |
@@ -133,7 +133,7 @@ Walk, look and stand in a world that streams.
 | Skin preview: the 2D portrait the maker and the menu draw, and its paint pass | done | now | run | [269](../docs/migration-checklist.md) |
 | UI art: the panel, button and frame atlas and its nine-slice rules | done | now | none | [270](../docs/migration-checklist.md) |
 | UI scale: one screen scale for every panel (scene `ui_scale.tscn`) | done | next | none | [271](../docs/migration-checklist.md) |
-| Block curtain: the screen wipe that hides a world change | not started | later | none | [272](../docs/migration-checklist.md) |
+| Block curtain: the screen wipe that hides a world change | done | now | run | [272](../docs/migration-checklist.md) |
 | Icon throw: the icon that leaves the hand when an item is used | done | now | run | [274](../docs/migration-checklist.md) |
 | Chat box: the log, the history, the input line, the four colours, the fade after a line | done | now | run | [275](../docs/migration-checklist.md) |
 | Tab completion and the candidate cycle | done | now | seen | [276](../docs/migration-checklist.md) |
@@ -160,10 +160,10 @@ Walk, look and stand in a world that streams.
 | A node put into a Variant without becoming `true` | not started | last | none | [345](../docs/migration-checklist.md) |
 | The boundary between core types and the engine's | not started | last | none | [346](../docs/migration-checklist.md) |
 | F3 screen: GENERAL, PERFORMANCE and SPECS, recomposed once a tick | done | next | run | [352](../docs/migration-checklist.md) |
-| P: the engine's own performance report page, mirrored into columns | not started | later | seen | [354](../docs/migration-checklist.md) |
-| The physics tick's bracket: two markers at the ends of the callback order | not started | later | seen | [355](../docs/migration-checklist.md) |
+| P: the engine's own performance report page, mirrored into columns | done | now | run | [354](../docs/migration-checklist.md) |
+| The physics tick's bracket: two markers at the ends of the callback order | done | now | run | [355](../docs/migration-checklist.md) |
 | The FPS readout, as a label that counts its own frames | done | next | run | [356](../docs/migration-checklist.md) |
-| Spike logger: `/spikes` on, one line per spike into `user://spikes.log`, a summary on off | partial | later | run | [357](../docs/migration-checklist.md) |
+| Spike logger: `/spikes` on, one line per spike into `user://spikes.log`, a summary on off | done | now | run | [357](../docs/migration-checklist.md) |
 | Pose clone tool: a frozen clone of the player model with pivot markers, plus the path debug | not started | later | none | [358](../docs/migration-checklist.md) |
 
 ## mine
@@ -176,7 +176,7 @@ Aim at a block, break it, watch it crack.
 | Ten-stage break animation over the block | done | now | run | [159](../docs/migration-checklist.md) |
 | Break chips (one particle burst per broken block) | done | now | run | [160](../docs/migration-checklist.md) |
 | Place block: the aim test, the merge rules (slab on slab, stairs, snow), the mud variant, the cell-hits-body refusal | done | now | run | [181](../docs/migration-checklist.md) |
-| UI shatter: an icon or panel breaking apart when it is consumed | not started | later | none | [273](../docs/migration-checklist.md) |
+| UI shatter: an icon or panel breaking apart when it is consumed | done | now | run | [273](../docs/migration-checklist.md) |
 | Gui page: the crosshair and the block outline, with their previews | done | next | run | [290](../docs/migration-checklist.md) |
 
 ## craft
@@ -226,18 +226,18 @@ Meet a mob, hit it, take a hit.
 | Idle: a stroll along a planned route | done | now | none | [208](../docs/migration-checklist.md) |
 | Anger, chase and flee, and a blow that has a consequence | done | now | run | [209](../docs/migration-checklist.md) |
 | Route planning: A*, replan, give up after three seconds | done | now | run | [210](../docs/migration-checklist.md) |
-| One route drain shared by every poller | not started | last | none | [211](../docs/migration-checklist.md) |
+| One route drain shared by every poller | done | now | run | [211](../docs/migration-checklist.md) |
 | Movement: steering, step-up, jumps, swimming | done | now | none | [212](../docs/migration-checklist.md) |
 | The per-frame order of a live mob | done | now | run | [213](../docs/migration-checklist.md) |
-| Sleep tiers: a parked body wakes when the player arrives | not started | later | none | [214](../docs/migration-checklist.md) |
-| The crowd node: one poll, the asleep budget, separation dispatch | not started | later | none | [215](../docs/migration-checklist.md) |
-| Body against body: the push solve | not started | later | none | [216](../docs/migration-checklist.md) |
+| Sleep tiers: a parked body wakes when the player arrives | done | now | run | [214](../docs/migration-checklist.md) |
+| The crowd node: one poll, the asleep budget, separation dispatch | done | now | run | [215](../docs/migration-checklist.md) |
+| Body against body: the push solve | partial | now | seen | [216](../docs/migration-checklist.md) |
 | One instanced draw for a crowd | done | now | run | [217](../docs/migration-checklist.md) |
 | Baked walk and run pose tables for a crowd | done | now | run | [218](../docs/migration-checklist.md) |
 | Clip retargeting onto the body's rig | done | now | run | [219](../docs/migration-checklist.md) |
 | Looting: walk to a pile, take one, keep a tool, throw the rest back | done | next | run | [220](../docs/migration-checklist.md) |
 | Equipment dice and the offhand torch | done | next | run | [221](../docs/migration-checklist.md) |
-| Carried torches light the world | not started | later | none | [222](../docs/migration-checklist.md) |
+| Carried torches light the world | done | now | run | [222](../docs/migration-checklist.md) |
 | Loot on death from `data/loot_tables.json` | done | next | run | [223](../docs/migration-checklist.md) |
 | The goblin node and the state its probes read | not started | last | none | [224](../docs/migration-checklist.md) |
 | The goblin's own model: six parts, limb swing | partial | now | seen | [225](../docs/migration-checklist.md) |
@@ -250,7 +250,7 @@ Meet a mob, hit it, take a hit.
 | Tools page: the buttons that open the makers and spawn a mob | not started | later | none | [292](../docs/migration-checklist.md) |
 | `/summon <mob> [amount]` | done | next | run | [318](../docs/migration-checklist.md) |
 | `/clearmobs` | done | now | run | [319](../docs/migration-checklist.md) |
-| F3 mob page: the crowd's frame, its split, the torch gather, the sleep policy | partial | later | run | [353](../docs/migration-checklist.md) |
+| F3 mob page: the crowd's frame, its split, the torch gather, the sleep policy | done | now | run | [353](../docs/migration-checklist.md) |
 
 ## save
 

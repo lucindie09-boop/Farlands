@@ -7,6 +7,8 @@
 #include "tools/vk/vk_window.hpp"
 
 #include "core/chunk_coords.hpp"
+#include "ui/debug_mobs_page.hpp"
+#include "ui/debug_report_page.hpp"
 #include "ui/debug_screen.hpp"
 
 #include <cmath>
@@ -35,6 +37,11 @@ void Hud::frame_tick(double dt) {
     // not freeze the pulse at whatever it was on.
     hurt_seconds_ += dt;
     icon_throw_.advance(dt);
+    // The brief-40 clocks: the compass's ten-a-second poll and the shards still in the air.
+    update_compass(dt);
+    farlands::ui::shatter::advance(shatter_, dt);
+    // The title's two clocks: the plate's wind and the cover's lattice.
+    launcher_.advance(dt);
     fps_seconds_ += dt;
     ++fps_frames_;
     if (fps_counter_interval_ <= 0.0 || fps_seconds_ < fps_counter_interval_) {
@@ -145,6 +152,20 @@ void Hud::draw_debug_panel(VkExtent2D extent) {
         y += place.line_pitch;
     }
 
+    // The mob page, under PERFORMANCE: the crowd's own column, when the run has a crowd.
+    if (debug_mobs_on_) {
+        float mob_y = y + ds::kSectionGapUnits * scale_;
+        draw(place.left_x, mob_y, "MOBS", kHeadingColour);
+        mob_y += place.line_pitch;
+        for (int32_t row = 0; row < farlands::ui::debug_mobs::kRowCount; ++row) {
+            draw(place.left_x, mob_y,
+                 ds::format_row(farlands::ui::debug_mobs::row_label(row),
+                                farlands::ui::debug_mobs::row_value(row, debug_mobs_)),
+                 kNameColour);
+            mob_y += place.line_pitch;
+        }
+    }
+
     // The right column: SPECS, right-aligned to the window's margin.
     float right_y = place.top_y;
     const auto specs = ds::Section::kSpecs;
@@ -156,6 +177,21 @@ void Hud::draw_debug_panel(VkExtent2D extent) {
                                   values[static_cast<int32_t>(specs)][row]),
                    kNameColour);
         right_y += place.line_pitch;
+    }
+
+    // The P page, under SPECS: the engine's report, in the same right-aligned column.
+    if (debug_report_on_) {
+        float report_y = right_y + ds::kSectionGapUnits * scale_;
+        draw_right(place.right_x, report_y, "REPORT", kHeadingColour);
+        report_y += place.line_pitch;
+        for (int32_t row = 0; row < farlands::ui::debug_report::kRowCount; ++row) {
+            draw_right(place.right_x, report_y,
+                       ds::format_row(farlands::ui::debug_report::row_label(row),
+                                      farlands::ui::debug_report::row_value(row,
+                                                                            debug_report_)),
+                       kNameColour);
+            report_y += place.line_pitch;
+        }
     }
 }
 

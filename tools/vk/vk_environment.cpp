@@ -46,6 +46,40 @@ Environment::Environment(float render_distance_blocks, float block_noise)
                                        VoxelEngine::render::kMinRenderDistanceBlocks)),
       block_noise_(std::max(block_noise, 0.0f)) {}
 
+void Environment::set_entity_lights(const VoxelEngine::EntityLight* lights, int32_t count) {
+    const int32_t live = VoxelEngine::clamp_entity_light_count(count);
+    for (int32_t i = 0; i < VoxelEngine::kMaxEntityLights; ++i) {
+        for (int32_t k = 0; k < 4; ++k) {
+            frame_.lights[i][k] = 0.0f;
+            frame_.light_colors[i][k] = 0.0f;
+        }
+        if (i >= live || lights == nullptr) continue;
+        frame_.lights[i][0] = lights[i].x;
+        frame_.lights[i][1] = lights[i].y;
+        frame_.lights[i][2] = lights[i].z;
+        frame_.lights[i][3] = VoxelEngine::kEntityLightRadius;
+        frame_.light_colors[i][0] = lights[i].r;
+        frame_.light_colors[i][1] = lights[i].g;
+        frame_.light_colors[i][2] = lights[i].b;
+    }
+    frame_.light_info[0] = static_cast<float>(live);
+    // One line when the count moves, so a run can say a torch reached the world's light.
+    static int32_t reported = -1;
+    if (live != reported) {
+        reported = live;
+        if (live > 0) {
+            std::printf("[v1] lights: %d entity light(s), first at %.2f,%.2f,%.2f radius %.1f\n",
+                        live, static_cast<double>(frame_.lights[0][0]),
+                        static_cast<double>(frame_.lights[0][1]),
+                        static_cast<double>(frame_.lights[0][2]),
+                        static_cast<double>(VoxelEngine::kEntityLightRadius));
+        } else {
+            std::printf("[v1] lights: no entity light this frame\n");
+        }
+        std::fflush(stdout);
+    }
+}
+
 void Environment::update(double delta, const farlands::Vec3& eye) {
     cycle_.update(delta);
     elapsed_ += static_cast<float>(delta);

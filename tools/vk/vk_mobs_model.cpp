@@ -63,6 +63,11 @@ int32_t Mobs::model_for(const std::string& name) {
 
 void Mobs::print_summary() const {
     if (bodies_.empty()) return;
+    // The crowd's own line: how many the sleep policy parked, and how many carry a torch. A run
+    // that summoned eight bodies and parked none would otherwise read as a crowd that never slept.
+    std::printf("[v1] crowd: %d of %d asleep, %d torches carried, %d routes drained this frame\n",
+                asleep_count(), static_cast<int>(bodies_.size()), torches_now_, route_drained_);
+    std::fflush(stdout);
     for (const std::unique_ptr<Body>& body : bodies_) {
         const farlands::Vec3 at = body->sim.get_position();
         std::printf("[v1] mob: %s is %.2f blocks from %.2f,%.2f,%.2f, standing at "

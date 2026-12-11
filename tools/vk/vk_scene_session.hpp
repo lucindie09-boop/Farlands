@@ -135,6 +135,12 @@ void frame_debug(Hud& hud, Window* window, double dt);
 void feed_debug(Hud& hud, const Camera& camera, int32_t chunks, int32_t surfaces,
                 int32_t render_distance, double frame_ms, double gpu_ms, int32_t draws);
 
+// The F3 mob page, the P page and the spike logger's frame sample: the crowd's numbers, the
+// engine's report and the frame time, handed over once a frame. `streamed` is null in a run
+// without a world, and the report's world rows then print a dash.
+void feed_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double frame_ms, double gpu_ms,
+                int32_t draws, StreamedWorld* streamed, double seconds, Environment& env);
+
 // `--biome x,z` and `--nearest-biome <name>`: the answer, printed, and no window. Returns
 // the process exit code.
 int run_biome_probe(const Options& options);

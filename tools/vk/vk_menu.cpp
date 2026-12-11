@@ -181,6 +181,21 @@ const char* Menu::selected_label() const {
     return row != nullptr ? row->label.data() : "";
 }
 
+std::string Menu::hovered_tooltip() const {
+    if (mode_ == ScreenMode::kPause || hover_row_ < 0) return std::string();
+    const Row* row = row_at(hover_row_);
+    if (row == nullptr) return std::string();
+    // The game's tooltip is the control's own `tooltip_text`; a row's is `Label: value`, the
+    // shape its line already prints in, so a row that needs its number spelled out has one.
+    const std::string value = display(hover_row_);
+    std::string text(row->label);
+    if (!value.empty()) {
+        text += ": ";
+        text += value;
+    }
+    return text;
+}
+
 std::string Menu::display(int32_t index) const {
     if (mode_ == ScreenMode::kPause) {
         return std::string();

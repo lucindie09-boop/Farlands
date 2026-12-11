@@ -171,10 +171,14 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     constexpr float kWaypointReach = 0.55f;
     if (body.has_target && gap > profile->reach &&
         body.fight_tick - body.route_tick >= kReplanTicks) {
-        body.route_tick = body.fight_tick;
-        body.route.clear();
-        body.route_at = 0;
-        plan_route(sampler_for(map), feet, eye, attributes.height, body.route);
+        // One drain for the whole crowd (`vk_mobs_crowd.cpp`): a plan is a bounded Dijkstra, and
+        // a body that cannot get one this frame keeps the route it has and asks again next frame.
+        if (route_budget_left()) {
+            body.route_tick = body.fight_tick;
+            body.route.clear();
+            body.route_at = 0;
+            plan_route(sampler_for(map), feet, eye, attributes.height, body.route);
+        }
     }
     while (body.route_at < body.route.size()) {
         const farlands::Vec3& next = body.route[body.route_at];

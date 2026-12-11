@@ -36,6 +36,24 @@ void print_run_tail(StreamedWorld* streamed, VoxelEngine::Inventory& inventory,
                     const Options& options, const Camera& camera, float flew_start_x,
                     uint32_t flew_frames, uint32_t measured_frames);
 
+// The spike logger (`ui/spike_log.hpp`): `/spikes` turns it on, every frame is handed in here,
+// and a spike writes one line to `user://spikes.log` through the platform. Off by default, and
+// free while off: the frame is only counted when the log is on.
+//
+// `seconds` is the run's own clock, so the file's `t=` is the time since the log started rather
+// than since the process did. `bodies` and `awake` are the crowd's counts, which V1 can measure
+// and the game's line also carries.
+void spike_note_frame(double ms, double seconds, int32_t bodies, int32_t awake);
+[[nodiscard]] bool spike_logging();
+// Turns the log on or off. On writes the file's header; off writes the summary into the file and
+// returns it, which is the line `/spikes off` says. Off when it was already off returns the
+// summary of what the last run of it saw, and writes nothing.
+[[nodiscard]] std::string spike_set(bool on, int32_t bodies);
+// The whole answer `/spikes on|off` says, in the chat's own words (`vk_chat_world.hpp`): the
+// sentence that turns it on, or the summary that turns it off. One call for the chat's dispatch,
+// so the wording and the logger cannot drift apart.
+[[nodiscard]] std::string spike_command(bool on, int32_t bodies);
+
 } // namespace detail
 } // namespace vk1
 

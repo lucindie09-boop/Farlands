@@ -27,7 +27,9 @@
 #include "core/mob_loop.hpp"
 #include "core/mob_rig.hpp"
 #include "core/obj_model.hpp"
+#include "render/entity_lights.hpp"
 #include "engine/player_controller.hpp"
+#include "engine/sleep_policy.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -78,6 +80,25 @@ public:
     // `Overlay::draw_frame`.
     void draw_parts(Overlay& overlay, const farlands::Vec3& eye) const;
 
+    // The crowd's pass, once a frame (`vk_mobs_crowd.cpp`): every body's distance to the player in
+    // one walk, the sleep policy over the whole crowd with its wake budget, the push solve against
+    // every other body, the torches it carries and the one route budget the bodies share. Called
+    // after the 20 Hz decisions and before the sim, so a body parked this frame does not move.
+    void crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta);
+    // The route drain's budget, spent by `step_body` when it replans: one poll a frame, shared by
+    // every body, rather than one plan a body.
+    [[nodiscard]] bool route_budget_left();
+    [[nodiscard]] int32_t asleep_count() const;
+    // The crowd's own numbers for the F3 mob page: the torches it carries, the plans this frame
+    // drained, and how far the nearest body is from `eye`.
+    [[nodiscard]] int32_t torches_carried() const { return torches_now_; }
+    // The carried torches as the chunk shader takes them, nearest to `eye` first, up to
+    // `capacity`. Returns how many were written; the crowd's own gather is what packs them.
+    int32_t carried_lights(const farlands::Vec3& eye, VoxelEngine::EntityLight* out,
+                           int32_t capacity) const;
+    [[nodiscard]] int32_t routes_drained() const { return route_drained_; }
+    [[nodiscard]] float nearest_distance(const farlands::Vec3& eye) const;
+
     // A body put down by the spawn rule (vk_mob_spawn.cpp) rather than by the player's side: the
     // same numbers and the same data as the first one, placed at `feet` with no scan. False with
     // a printed reason when the file has no such mob or the model never loaded.
@@ -95,6 +116,9 @@ public:
     // The first live body's feet, and a death through the same path a blow takes -- for a run
     // that has to see the kit drop without a fight. False when no body is standing.
     [[nodiscard]] farlands::Vec3 first_body_feet() const;
+    // The `index`-th live body's feet, in spawn order: what the hitbox overlay walks so every
+    // body gets a box, not only the first.
+    [[nodiscard]] farlands::Vec3 body_feet(int32_t index) const;
     bool kill_first(ItemDrops& drops);
 
     // `--mob-loot-demo`: one body, one pile at its feet, the game's take/look/keep rule run to
@@ -150,6 +174,13 @@ private:
         bool strolling = false;
         // One line per spell in water, not one per tick.
         bool swim_reported = false;
+        // The sleep policy's own state for this body (`engine/sleep_policy.hpp`), and whether the
+        // policy has it parked. A parked body skips its sim and its wish, which is the whole point.
+        VoxelEngine::SleepSlot sleep{};
+        bool asleep = false;
+        // The torch it carries, as its own faces' light: 0 for none. The world's pool around a
+        // carried torch is not ported -- V1's chunk shader has no entity-light uniform.
+        float carried_light = 0.0f;
         // Which of `models_` this body draws: a zombie is `zombie.obj`, not the goblin's file.
         int32_t model_index = -1;
         // What it carries (core/mob_equipment): the offhand the entry's dice gave it, and what a
@@ -209,6 +240,13 @@ private:
     // D3: off unless `set_timed_spawn(true)`; the first frame says which it is.
     bool timed_spawn_ = false;
     bool timed_spawn_reported_ = false;
+    // The crowd's own numbers for the run's line, and the route drain's per-frame budget.
+    int32_t route_budget_ = 0;
+    int32_t route_drained_ = 0;
+    int32_t asleep_now_ = 0;
+    int32_t torches_now_ = 0;
+    bool crowd_reported_ = false;
+    bool push_reported_ = false;
     // A name the file does not hold is said once: the frame loop would otherwise repeat it.
     bool missing_reported_ = false;
 };

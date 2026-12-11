@@ -130,6 +130,15 @@ struct Options {
     int32_t chat_after = 0;
     // `--debug-screen`: the F3 panel open from the first frame, which a shot can show.
     bool debug_screen = false;
+    // `--chunk-borders`: the debug lattice on every chunk boundary near the camera. Off by
+    // default: it is a debug visual, not a feature of the game's frame.
+    bool chunk_borders = false;
+    // `--hitboxes`: a box around the player and the first live body. Off by default, like the
+    // borders.
+    bool hitboxes = false;
+    // `--seam-probe`: build one chunk's surface twice and compare the two builds, printed and
+    // then exit. Headless: no window, no GPU.
+    bool seam_probe = false;
     // `--mob-spawn`: the timed goblin rule (one every 200 ticks, four at most). Off by
     // default, because the game does not have it (D3).
     bool mob_spawn = false;
@@ -167,6 +176,11 @@ struct Options {
     bool skin_demo = false;
     // `--skin-preview`: the skin's head, front face, as 64 quads at the top-left of the HUD.
     bool skin_preview = false;
+    // `--ui-rules-demo`: brief 40's five UI rules and the reticle card, printed with no window:
+    // the compass's letters, the tooltip's box, the curtain's lattice, a burst of shards and the
+    // plate's first lift.
+    bool ui_rules_demo = false;
+
     // `--clips-demo`: the baked pose tables, the retargeted tracks and the blend tree's
     // weights, printed and then exit. Headless.
     bool clips_demo = false;

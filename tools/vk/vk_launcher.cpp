@@ -201,11 +201,7 @@ void Launcher::draw(UiRenderer& ui) const {
     // The cover outlives the title: a PLAY sets it to 1 and the driver eases it down, so the
     // world arrives through a page of black. With the title gone and the page gone there is
     // nothing to draw.
-    if (cover_ > 0.0f) {
-        const auto alpha = static_cast<uint8_t>(cover_ * 255.0f);
-        ui.add_rect(0.0f, 0.0f, static_cast<float>(extent_.width),
-                    static_cast<float>(extent_.height), UiColour{0, 0, 0, alpha});
-    }
+    draw_curtain(ui);
     if (!active_) return;
     const float scale = launcher_scale(extent_);
     // While the settings screen is up it draws itself; the title adds nothing.
@@ -217,16 +213,8 @@ void Launcher::draw(UiRenderer& ui) const {
     const Rect footer = scaled(layout.footer, scale);
     const Rect wordmark = scaled(layout.wordmark, scale);
 
-    // The quiet zone: one plate over the left of the screen, easing out past the column
-    // rather than covering the world. Three bands, because the batch has no gradient --
-    // 0.55 at the edge, then 0.35 and 0.15, which is the same shape as the game's scrim.
-    const float plate_w = first.x + first.w + 120.0f * scale;
-    ui.add_rect(0.0f, 0.0f, plate_w, static_cast<float>(extent_.height),
-                UiColour{0, 0, 0, 140});
-    ui.add_rect(plate_w, 0.0f, 40.0f * scale, static_cast<float>(extent_.height),
-                UiColour{0, 0, 0, 90});
-    ui.add_rect(plate_w + 40.0f * scale, 0.0f, 40.0f * scale,
-                static_cast<float>(extent_.height), UiColour{0, 0, 0, 40});
+    // The quiet zone: the game's plate, a square at a time, with its wind (`vk_launcher_scrim.cpp`).
+    draw_scrim(ui);
 
     // The wordmark, then the rule under it: one face, no shadow (the game's own title).
     draw_line(ui, wordmark.x, wordmark.y, kWordmark, colours.text, scale * 3.0f);

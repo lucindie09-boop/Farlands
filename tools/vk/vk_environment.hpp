@@ -19,6 +19,7 @@
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"
+#include "render/entity_lights.hpp"
 #include "render/fog_math.hpp"
 #include "tools/vk/vk_allocator.hpp"
 #include "world/day_night_cycle.hpp"
@@ -44,6 +45,12 @@ struct FrameEnvironment {
     float camera[4] = {0.0f, 0.0f, 0.0f, 64.0f};  // xyz eye, w sea level
     float daylight[4] = {1.0f, 0.6f, 3.0f, 1.0f};  // blend, sun elev, fog mode, exposure
     float effects[4] = {25.0f, 1.0f, 0.0f, 1.0f};  // block noise 0..100, noise switch, seconds, textures_enabled
+    // The moving lights -- a torch in a body's offhand -- as the chunk shader takes them:
+    // xyz position and w radius, then the colour with its intensity already packed in.
+    // `light_info[0]` is how many of the four are live; the rest is unused.
+    float lights[4][4] = {};
+    float light_colors[4][4] = {};
+    float light_info[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
 // The hour and the fog settings, and the frame values they produce. The defaults
@@ -70,6 +77,9 @@ public:
     // row has to reach the next frame, not the next run. The grain is the block makers'
     // 0..100 scale, and zero is off -- that is the game's own rule for the switch.
     void set_block_noise(float amount) { block_noise_ = amount > 0.0f ? amount : 0.0f; }
+    // The frame's moving lights, from the crowd's carried torches. The count is clamped to the
+    // shader's array, and the list is nearest first, so the tail is what falls off.
+    void set_entity_lights(const VoxelEngine::EntityLight* lights, int32_t count);
     // The radius the fog ends inside (`render::fog_end`), in blocks: the render distance
     // times the chunk width, which is what a changed render distance moves.
     void set_render_distance_blocks(float blocks) {

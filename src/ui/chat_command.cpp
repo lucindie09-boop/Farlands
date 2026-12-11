@@ -243,6 +243,18 @@ Command parse(const std::string& line) {
         command.kind = Kind::kClearMobs;
         return command;
     }
+    if (head == "spikes") {
+        command.kind = Kind::kSpikes;
+        if (words.size() >= 2) {
+            const std::string form = lower(words[1]);
+            if (words.size() > 2 || (form != "on" && form != "off")) {
+                command.error = "Usage: /spikes [on|off]";
+                return command;
+            }
+            command.spikes_on = form == "on";
+        }
+        return command;
+    }
     if (head == "genstats") {
         command.kind = Kind::kGenStats;
         if (words.size() >= 2) {

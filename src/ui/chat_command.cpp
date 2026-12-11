@@ -186,9 +186,102 @@ Command parse(const std::string& line) {
         return command;
     }
 
+    if (head == "up") {
+        command.kind = Kind::kUp;
+        if (words.size() >= 2) {
+            if (!number(words[1], command.rise) || command.rise <= 0.0) {
+                command.error = "Distance must be a positive number of blocks.";
+                return command;
+            }
+        }
+        return command;
+    }
+    if (head == "time") {
+        command.kind = Kind::kTime;
+        if (words.size() < 2) {
+            command.error = kTimeUsage;
+            return command;
+        }
+        const std::string verb = lower(words[1]);
+        if (verb == "set") {
+            if (words.size() < 3) {
+                command.error = kTimeUsage;
+                return command;
+            }
+            command.time_form = lower(words[2]);
+            if (!is_time_form(command.time_form)) {
+                command.error = "Unknown time: " + words[2] +
+                                " (dawn, day, noon, dusk, night, midnight)";
+            }
+            return command;
+        }
+        if (verb == "speed") {
+            command.time_speed = true;
+            if (words.size() < 3) {
+                command.time_read = true;
+                return command;
+            }
+            if (!number(words[2], command.speed) || command.speed <= 0.0) {
+                command.error = "Speed must be a positive number.";
+                return command;
+            }
+            return command;
+        }
+        command.error = kTimeUsage;
+        return command;
+    }
+    if (head == "locatebiome") {
+        command.kind = Kind::kLocateBiome;
+        if (words.size() < 2) {
+            command.error = "Usage: /locatebiome <biome>";
+            return command;
+        }
+        command.biome = lower(words[1]);
+        return command;
+    }
+    if (head == "clearmobs") {
+        command.kind = Kind::kClearMobs;
+        return command;
+    }
+    if (head == "genstats") {
+        command.kind = Kind::kGenStats;
+        if (words.size() >= 2) {
+            if (words.size() > 2 || lower(words[1]) != "reset") {
+                command.error = "Usage: /genstats [reset]";
+                return command;
+            }
+            command.reset = true;
+        }
+        return command;
+    }
+    if (head == "texturepack") {
+        command.kind = Kind::kTexturePack;
+        if (words.size() < 2) {
+            command.list_pack = true;
+            return command;
+        }
+        const std::string name = lower(words[1]);
+        if (name == "off" || name == "clear") {
+            command.clear_pack = true;
+            return command;
+        }
+        // A pack's folder name keeps its case; only the two keywords are compared low.
+        command.pack = words[1];
+        return command;
+    }
+
     command.kind = Kind::kUnknown;
     command.error = "Unknown command: " + words[0] + " (type /help)";
     return command;
+}
+
+bool is_time_form(const std::string& name) {
+    for (const char* form : kTimeForms) {
+        if (name == form) {
+            return true;
+        }
+    }
+    return false;
 }
 
 } // namespace chat_command

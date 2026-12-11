@@ -15,6 +15,8 @@
 #include "core/mob_behavior.hpp"
 #include "core/mob_pace.hpp"
 #include "pathfinding/nav_types.hpp"
+#include "tools/vk/vk_blocks.hpp"
+#include "tools/vk/vk_items.hpp"
 #include "tools/vk/vk_mob_route.hpp"
 
 #include <algorithm>
@@ -377,6 +379,42 @@ void run_mob_demo() {
     }
     std::printf("[v1] mob-demo: hash 0x%016llx\n", static_cast<unsigned long long>(hash));
     std::fflush(stdout);
+}
+
+int Mobs::run_loot_demo() {
+    Mobs mobs;
+    if (!mobs.load()) return 1;
+    if (!load_block_table()) return 1;
+    const farlands::Vec3 feet{0.5f, 250.0f, 0.5f};
+    if (!mobs.spawn_at("goblin", feet)) return 1;
+    const VoxelEngine::BlockID stone = VoxelEngine::BlockRegistry::get_instance()
+                                           .get_block_id_by_name("stone");
+    if (stone == VoxelEngine::BlockIDs::AIR) {
+        std::printf("[v1] mob-loot: no block named 'stone' in data/block_definitions.json\n");
+        std::fflush(stdout);
+        return 1;
+    }
+    ItemDrops drops;
+    drops.spawn(static_cast<int32_t>(stone), 1,
+                farlands::Vec3{feet.x + 0.4f, feet.y + 0.2f, feet.z}, farlands::Vec3{0.0f, 0.0f, 0.0f});
+    std::printf("[v1] mob-loot: goblin at %.2f,%.2f,%.2f, one stone at %.2f,%.2f,%.2f\n",
+                static_cast<double>(feet.x), static_cast<double>(feet.y),
+                static_cast<double>(feet.z), static_cast<double>(feet.x + 0.4f),
+                static_cast<double>(feet.y + 0.2f), static_cast<double>(feet.z));
+    std::fflush(stdout);
+    // One take, the game's 60-tick look, then the keep or the throw: 70 ticks is enough for
+    // both lines, and stops before the thrown pile is taken a second time.
+    int32_t taken = 0;
+    for (int32_t tick = 0; tick < 70; ++tick) {
+        const int32_t before = mobs.bodies_.front()->loot_taken;
+        mobs.take_loot(*mobs.bodies_.front(), drops);
+        if (before == 0 && mobs.bodies_.front()->loot_taken > 0) ++taken;
+    }
+    const Body& body = *mobs.bodies_.front();
+    std::printf("[v1] mob-loot: taken %d, main hand %d, offhand %d -- %s\n", taken,
+                body.main_hand, body.offhand, taken > 0 ? "the pile was reached" : "no take");
+    std::fflush(stdout);
+    return taken > 0 ? 0 : 1;
 }
 
 } // namespace detail

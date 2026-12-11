@@ -317,7 +317,12 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     }
 
     if (!body.fight.dead) return;
+    finish_death(body, drops);
+}
 
+void Mobs::finish_death(Body& body, ItemDrops& drops) {
+    if (body.dead) return;
+    const farlands::Vec3 feet = body.sim.get_position();
     // The death and the loot, through the game's own table: `LootRegistry::roll` on the mob's
     // name, and each drop becomes one of V1's piles at the body's feet.
     const std::vector<VoxelEngine::LootDrop> loot = VoxelEngine::LootRegistry::get_instance().roll(

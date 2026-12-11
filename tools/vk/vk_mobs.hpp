@@ -88,6 +88,18 @@ public:
     // D3: the timed spawn is a rule the game does not have, so it is off unless a run asks for
     // it. Off, `--mob <name>` still places one body; on, the every-200-ticks rule runs to four.
     void set_timed_spawn(bool on) { timed_spawn_ = on; }
+    // A scripted run's dice, in place of the generator: `0` always wins the kit, `1` never
+    // does. Negative is off, which is every run that does not ask. The line says which.
+    void set_forced_offhand_roll(float roll) { forced_offhand_roll_ = roll; }
+
+    // The first live body's feet, and a death through the same path a blow takes -- for a run
+    // that has to see the kit drop without a fight. False when no body is standing.
+    [[nodiscard]] farlands::Vec3 first_body_feet() const;
+    bool kill_first(ItemDrops& drops);
+
+    // `--mob-loot-demo`: one body, one pile at its feet, the game's take/look/keep rule run to
+    // its answer, printed. Headless; 0 when the pile was taken, 1 otherwise.
+    static int run_loot_demo();
 
     [[nodiscard]] bool empty() const { return bodies_.empty(); }
     void print_summary() const;
@@ -167,6 +179,8 @@ private:
     void roll_kit(Body& body);
     // The loot run's one step (`tools/vk/vk_mob_fight.cpp`): walk, take one, look, decide.
     void take_loot(Body& body, ItemDrops& drops);
+    // What a dead body leaves: the table's roll and the kit it carried, once per body.
+    void finish_death(Body& body, ItemDrops& drops);
     // Where an idle body walks to when something is lying on the ground near it, in the game's own
     // two reaches (`goblin_config.hpp`: kLootIgnoreReach 2.0, kLootForgottenReach 0.5). False when
     // there is nothing, or the body is busy.
@@ -182,6 +196,7 @@ private:
     // The dice the anger window and the loot roll on: one seed, so a demo's two runs are the
     // same run. The game's own rolls are its node's; this is the same generator, seeded.
     std::mt19937 rng_{0x5EED1234u};
+    float forced_offhand_roll_ = -1.0f;
     VoxelEngine::obj::Model model_;
     // One model a name, in the order they were read; a body draws `models_[model_index]`.
     std::vector<VoxelEngine::obj::Model> models_;

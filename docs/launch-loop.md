@@ -18,7 +18,7 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 | [play](#play) | 110 | 34 | 14 | 62 |
 | [mine](#mine) | 6 | 4 | 0 | 2 |
 | [craft](#craft) | 18 | 12 | 0 | 6 |
-| [fight](#fight) | 41 | 17 | 6 | 18 |
+| [fight](#fight) | 41 | 19 | 4 | 18 |
 | [save](#save) | 26 | 14 | 0 | 12 |
 | [quit](#quit) | 0 | 0 | 0 | 0 |
 
@@ -236,9 +236,9 @@ Meet a mob, hit it, take a hit.
 | Baked walk and run pose tables for a crowd | not started | later | none | [218](../docs/migration-checklist.md) |
 | Clip retargeting onto the body's rig | not started | last | none | [219](../docs/migration-checklist.md) |
 | Looting: walk to a pile, take one, keep a tool, throw the rest back | partial | next | none | [220](../docs/migration-checklist.md) |
-| Equipment dice and the offhand torch | partial | next | none | [221](../docs/migration-checklist.md) |
+| Equipment dice and the offhand torch | done | next | run | [221](../docs/migration-checklist.md) |
 | Carried torches light the world | not started | later | none | [222](../docs/migration-checklist.md) |
-| Loot on death from `data/loot_tables.json` | partial | next | none | [223](../docs/migration-checklist.md) |
+| Loot on death from `data/loot_tables.json` | done | next | run | [223](../docs/migration-checklist.md) |
 | The goblin node and the state its probes read | not started | last | none | [224](../docs/migration-checklist.md) |
 | The goblin's own model: six parts, limb swing | partial | now | seen | [225](../docs/migration-checklist.md) |
 | The zombie | done | next | run | [226](../docs/migration-checklist.md) |

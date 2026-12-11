@@ -124,6 +124,13 @@ struct Options {
     // `--mob-spawn`: the timed goblin rule (one every 200 ticks, four at most). Off by
     // default, because the game does not have it (D3).
     bool mob_spawn = false;
+    // `--mob-roll <0..1>`: a forced offhand dice roll, so a run can show a body carrying
+    // its torch. Negative means the generator.
+    float mob_roll = -1.0f;
+    // `--mob-kill`: the first body dies once it stands, so its kit's drop is printed.
+    bool mob_kill = false;
+    // `--mob-loot-demo`: one body, one pile at its feet, the take and the throw, printed.
+    bool mob_loot_demo = false;
     // Opens the pause column (`--pause`) or settings menu (`--menu`) at startup.
     bool menu = false;
     bool pause = false;

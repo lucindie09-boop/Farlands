@@ -306,12 +306,16 @@ bool TextureArray::create(Context& context) {
         return false;
     }
 
-    // Linear filtering and repeat: a block texture is tiled across a face, and the
-    // checker's squares are what makes a wrong uv visible at a glance.
+    // Nearest filtering and repeat, which is the game's sampler for block textures:
+    // `filter_nearest_mipmap` on the terrain, water and LOD arrays (voxel_shader.gdshader:30,
+    // voxel_shader_water.gdshader:37, lod_grid.gdshader:43) and `filter_nearest` on an item's
+    // albedo. There is one mip level, so `maxLod` 0 makes the mipmap mode unused until a later
+    // row adds the chain; it is left LINEAR so that row is a mip build and nothing else.
+    // Repeat stays: a block texture is tiled across a face.
     VkSamplerCreateInfo sampler_info{};
     sampler_info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    sampler_info.magFilter = VK_FILTER_LINEAR;
-    sampler_info.minFilter = VK_FILTER_LINEAR;
+    sampler_info.magFilter = VK_FILTER_NEAREST;
+    sampler_info.minFilter = VK_FILTER_NEAREST;
     sampler_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
     sampler_info.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
@@ -321,6 +325,7 @@ bool TextureArray::create(Context& context) {
         std::fprintf(stderr, "texture array: vkCreateSampler failed\n");
         return false;
     }
+    std::printf("[v1] sampler: blocks mag=nearest min=nearest\n");
 
     // Two bindings, one sampler: 0 is the albedo array and 1 the emissive one, the
     // same pair the game's terrain shader declares.

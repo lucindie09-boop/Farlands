@@ -274,6 +274,12 @@ bool PostChain::create_history() {
     return ok;
 }
 
+bool post_pass_nearest(const std::string& shader) {
+    // The game's own hints, read off the shaders: anime and grain sample the screen nearest;
+    // blur, blur_downsample, godrays, crt, phosphor, invert and sepia are linear.
+    return shader == "anime" || shader == "grain";
+}
+
 bool PostChain::create_pipelines(std::string& why) {
     const VkDevice device = context_->device();
 
@@ -290,6 +296,24 @@ bool PostChain::create_pipelines(std::string& why) {
         why = "vkCreateSampler";
         return false;
     }
+    std::printf("[v1] sampler: post mag=linear min=linear\n");
+
+    // The nearest twin, for the two passes the game declares `filter_nearest`. Same clamp and
+    // same maxLod: the chain's targets have one level, so only the filtering differs.
+    VkSamplerCreateInfo nearest{};
+    nearest.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+    nearest.magFilter = VK_FILTER_NEAREST;
+    nearest.minFilter = VK_FILTER_NEAREST;
+    nearest.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    nearest.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    nearest.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    nearest.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    nearest.maxLod = 0.0f;
+    if (vkCreateSampler(device, &nearest, nullptr, &sampler_nearest_) != VK_SUCCESS) {
+        why = "vkCreateSampler (post nearest)";
+        return false;
+    }
+    std::printf("[v1] sampler: post_nearest mag=nearest min=nearest\n");
 
     VkDescriptorSetLayoutBinding bindings[3]{};
     for (int32_t i = 0; i < 3; ++i) {

@@ -252,6 +252,7 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
         std::fprintf(stderr, "ui: vkCreateSampler failed\n");
         return false;
     }
+    std::printf("[v1] sampler: ui mag=nearest min=nearest\n");
 
     // 0 the hotbar strip, 1 the font, 2 the inventory panel: the three images the
     // screens are made of.

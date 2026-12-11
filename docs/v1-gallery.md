@@ -12,7 +12,7 @@ cite it, or it is a shot the tree no longer needs.
 
 | pictures on disk | cited by a row | of them claimed | no row cites them |
 |---|---|---|---|
-| 36 | 21 | 12 | 15 |
+| 38 | 23 | 14 | 15 |
 
 ## launch
 
@@ -36,6 +36,8 @@ Walk, look and stand in a world that streams.
 
 | picture | how | feature | state | checklist line |
 |---|---|---|---|---|
+| [grass-face-linear](v1-shots/grass-face-linear.png) | claim | Block texture array: layer per face picture | done | [92](migration-checklist.md) |
+| [grass-face-nearest](v1-shots/grass-face-nearest.png) | claim | Block texture array: layer per face picture | done | [92](migration-checklist.md) |
 | [effect-blur](v1-shots/effect-blur.png) | claim | Blur chain: the downsample and blur passes the post effects are built on | done | [132](migration-checklist.md) |
 | [effect-godrays](v1-shots/effect-godrays.png) | claim | God rays, driven: the sun projected to screen space, faded at the horizon and behind the camera | done | [137](migration-checklist.md) |
 | [effect-blur](v1-shots/effect-blur.png) | claim | `blur.gdshader 68`: the upsample half of the dual-Kawase screen blur | done | [139](migration-checklist.md) |

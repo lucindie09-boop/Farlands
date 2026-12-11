@@ -80,6 +80,25 @@ toggle and the camera is a free-flying one); `--edit` aims and edits through the
 A step is complete when it does what the row says with no blocking defect open. Write the result
 into `docs/launch-loop.md`'s row, not into this page.
 
+### The session, as it stands (11 December)
+
+The owner ran `bin/vulkan_v1_release.exe --launcher --player --edit`.
+
+- **Step 1, the title:** seen, and the window opens over the live world.
+- **Step 2, the world and the ground:** fine -- the title's Play opens the world and the body
+  stands on the ground.
+- **Steps 3 to 8:** still owed. Nothing has been reported for walking, mining, the inventory,
+  settings, the second start or the Godot side.
+- **A first attempt failed for a reason that was ours, not the build's**: without `--player`
+  there is no body, so F toggled nothing and the camera stayed a free-flying one; without
+  `--edit` a click did nothing and no outline was drawn. The command above is the corrected
+  one, and this page now starts from it.
+
+Two things the title picture shows are still open questions for the session, because they were
+judged from saved pixels only: the chat line (`v1 chat: /help lists the commands; ...`) is drawn
+across the SETTINGS and QUIT rows, and the held block and the arm are drawn over the lower half
+of the right-hand cards. Neither appears on the game's title.
+
 ## What is left
 
 - Parts 2, 3 and 4, which need the owner's window session: the baseline re-take at the current

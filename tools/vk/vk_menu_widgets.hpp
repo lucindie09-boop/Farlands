@@ -6,13 +6,12 @@
 //
 // `tools/vk/vk_widgets.*` draws the controls a row shares with every other screen (the
 // switch, the slider's track, a button). The two pieces here are the page's: the panel
-// behind it, which is the game's `effect_background.png` nine-slice rule with flat
-// rectangles instead of an image (`ui/ui_art.hpp`), and the spin box the game uses for a
-// whole number -- the value in a framed box with a minus and a plus beside it.
+// behind it, which is the game's `effect_background.png` stretched by the nine-slice rule
+// of `ui/ui_art.hpp`, and the spin box the game uses for a whole number -- the value in a
+// framed box with a minus and a plus beside it.
 //
-// Flat rectangles are what V1's HUD has: no texture, no StyleBox. The rule is the part
-// that survived the port, so the panel's frame is the same thickness in atlas units it
-// is in the game.
+// The panel's image comes from the gui atlas (`vk_ui_atlas.hpp`), so its frame is the same
+// thickness in atlas units it is in the game. A run with no image falls back to rectangles.
 // -----------------------------------------------------------------------------
 
 #include "tools/vk/vk_ui.hpp"
@@ -22,9 +21,9 @@
 namespace vk1 {
 namespace detail {
 
-// The panel, as nine cells: the four corners and the four edges in the frame colour,
-// the centre filled. `scale` multiplies the card's cap, so the frame keeps its width in
-// atlas units at every window size.
+// The panel, as nine cells of the game's own image: the four corners and the four edges keep
+// their texels, the centre fills. `scale` multiplies the image's cap, so the frame keeps its
+// width in atlas units at every window size.
 void draw_slice_panel(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                       UiColour frame, UiColour fill);
 

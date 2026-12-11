@@ -212,3 +212,13 @@ take: the body stands 3.5 blocks off and its take reach is 1.3, so nothing close
 Run 45 first printed `taken 0 -- no take`: the pickup rule waits for a pile to settle, and the
 demo had no world to age it. Aging the pile by hand (`drops.set_age(1.0)`) made the take land, so
 the rule was right and the demo was wrong.
+
+## Brief 23: the UI art and the toggle box
+
+| # | Command | Exit | Proves |
+|---|---------|------|--------|
+| 46 | `bin/vulkan_v1.exe --stream --menu --frames 40 --shot docs/v1-shots/menu.png` | 0 | the panel is the game's own `effect_background.png` stretched by the nine-slice rule, not flat colour; `Settings 1/8 General`; `docs/v1-shots/menu.png` |
+| 47 | `bin/vulkan_v1.exe --stream --menu --menu-page 6 --frames 40 --shot docs/v1-shots/menu-toggle.png` | 0 | the Vulkan page's two toggles are boxes with a knob: Frustum Culling on (knob right, bright), Far Field off (knob left, dim), no word on either row; `docs/v1-shots/menu-toggle.png` |
+
+Run 47 needed `--menu-page`, a new flag: `--menu` always opened General, and a toggle row only
+lives on the Vulkan page. The flag walks the same `]` the keys use.

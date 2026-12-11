@@ -1,9 +1,9 @@
 // The widget layer's painter and the headless pointer demo. See vk_widgets.hpp.
 //
 // Everything here is V1's existing look: the settings screens' white label with its black
-// shadow, their hover tint and their one-pixel frame, in the same 17-unit row. No texture
-// is added: a switch, a track and a frame are rectangles, which is all the screens were
-// drawing before.
+// shadow, their hover tint and their one-pixel frame, in the same 17-unit row. The one image
+// is the toggle's box, which comes from the gui atlas (`vk_ui_atlas.hpp`); the track, the frame
+// and the knob are rectangles.
 
 #include "tools/vk/vk_widgets.hpp"
 
@@ -79,22 +79,34 @@ void draw_value_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
 void draw_toggle_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                      const char* label, bool on, bool selected, bool hovered,
                      const WidgetColours& colours) {
-    const std::string value = on ? "On" : "Off";
-    draw_value_row(ui, rect, scale, label, value, selected, hovered, colours);
-
-    // A small switch left of the value: a frame with a filled or empty inside. The value
-    // word stays, because it is what the settings screens already printed there.
+    draw_row_background(ui, rect, scale, selected, hovered, colours);
     const float text_scale = scale * kTextOfRow;
-    const float value_w = static_cast<float>(text_width(ui.font(), value.c_str())) * text_scale;
-    const float switch_w = 16.0f * scale;
-    const float switch_h = 9.0f * scale;
-    const float switch_x = right_aligned_x(ui, rect, value, scale) - 8.0f * scale - switch_w;
-    const farlands::ui::Rect box{switch_x, rect.y + (rect.h - switch_h) * 0.5f, switch_w,
-                                 switch_h};
-    frame_box(ui, box, scale, colours.frame);
-    const float inset = std::max(1.0f, scale);
-    ui.add_rect(box.x + inset, box.y + inset, box.w - 2.0f * inset, box.h - 2.0f * inset,
-                on ? colours.fill : colours.track);
+    draw_line(ui, rect.x + kRowTextInset * scale, line_top(rect, scale), label, colours.text,
+              text_scale);
+
+    // The switch is a box at the row's right end and nothing else: no word, because the state
+    // is the box's own knob. The box is the game's `button_square.png` from the gui atlas; a run
+    // without that image still gets a framed box.
+    const float side = 13.0f * scale;
+    const farlands::ui::Rect box{rect.right() - kRowTextInset * scale - side,
+                                 rect.y + (rect.h - side) * 0.5f, side, side};
+    const GuiSlice slice = ui.art_button();
+    const float span_u = slice.sprite.u1 - slice.sprite.u0;
+    const float span_v = slice.sprite.v1 - slice.sprite.v0;
+    if (span_u > 0.0f && span_v > 0.0f) {
+        // A dim tint when off: one image, two states, the game's own way of showing both.
+        const UiColour tint = on ? UiColour{} : UiColour{120, 120, 120, 220};
+        ui.add_gui(box.x, box.y, box.w, box.h, slice.sprite.u0, slice.sprite.v0, slice.sprite.u1,
+                   slice.sprite.v1, tint);
+    } else {
+        ui.add_rect(box.x, box.y, box.w, box.h, colours.track);
+        frame_box(ui, box, scale, colours.frame);
+    }
+    // The knob travels: left is off, right is on, and it is the only thing that changes.
+    const float inset = 2.0f * scale;
+    const float knob = std::max(3.0f, side - inset * 2.0f);
+    const float knob_x = on ? box.right() - inset - knob : box.x + inset;
+    ui.add_rect(knob_x, box.y + inset, knob, knob, on ? colours.fill : colours.track);
 }
 
 void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,

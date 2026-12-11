@@ -134,6 +134,9 @@ struct Options {
     // Opens the pause column (`--pause`) or settings menu (`--menu`) at startup.
     bool menu = false;
     bool pause = false;
+    // `--menu-page n`: the settings page the menu opens on (`--menu` alone opens General).
+    // A toggle row lives on the Vulkan page, so a shot of it needs a way there.
+    int32_t menu_page = 0;
     // `--ui-demo`: a fixed pointer script through the pause menu, printed and then exit.
     // It needs no window and no GPU, and it calls the same `Menu::pointer` the frame loop
     // calls, so a click can be checked on a machine with no display.

@@ -8,8 +8,10 @@
 // are four more files -- `heart_full.png`, `heart_half.png`, `heart_empty.png` and `bubble.png`, 9x9
 // each -- so this loads them beside the strip and blits all five into one canvas, with a one-texel
 // gap between them so a nearest-sample at an edge cannot pick up its neighbour. The title's three
-// cards (`Playercard.png`, `Friendscard.png`, `Patchcard.png`) are the last three pieces: they are
-// drawn at one art pixel per pixel, so their place in the atlas is also their size on screen.
+// cards (`Playercard.png`, `Friendscard.png`, `Patchcard.png`) follow: they are drawn at one art
+// pixel per pixel, so their place in the atlas is also their size on screen. The settings page's
+// panel (`effect_background.png`) and the square button (`button_square.png`) are the last two,
+// with the cap a nine-slice stretch keeps beside them.
 //
 // The art is the game's, untouched: this is layout, not drawing. Every sprite's place comes back as
 // atlas units, which is what `UiRenderer::add_gui` takes.
@@ -33,9 +35,13 @@ struct GuiAtlas {
     GuiSprite profile_card;
     GuiSprite friends_card;
     GuiSprite patch_card;
+    // The screens' own art: the settings page's panel (`effect_background.png`) and a square
+    // button (`button_square.png`), each with the cap its corners keep.
+    GuiSlice panel;
+    GuiSlice button;
 };
 
-// Loads the eight files and lays them out side by side. False, with the file named, when one does
+// Loads the ten files and lays them out side by side. False, with the file named, when one does
 // not decode: a HUD with no hearts is worse than a run that says why.
 [[nodiscard]] bool build_gui_atlas(GuiAtlas& out);
 

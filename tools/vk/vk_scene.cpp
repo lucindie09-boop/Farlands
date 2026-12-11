@@ -1,6 +1,5 @@
-// The V1 driver: the camera, the input, and the frame loop. One place begins a frame,
-// every pass records into it, one place ends it -- the engine's own shape, with the
-// Camera3D seam replaced by a struct and a matrix.
+// The V1 driver: the camera, the input, and the frame loop. One place begins a frame and one
+// ends it -- the engine's shape, with the Camera3D seam replaced by a struct and a matrix.
 
 #include "tools/vk/vk_scene.hpp"
 #include "tools/vk/vk_scene_report.hpp"
@@ -289,6 +288,8 @@ int run(Window* window, int argc, char** argv) {
         passes.hud().attach_window(window);
         passes.hud().startup_screens(options.inventory, options.chat, options.menu,
                                      options.table, options.columns, options.pause);
+        // `--menu-page n`: the page a shot wants, through the same `]` the keys use.
+        for (int32_t p = 0; p < options.menu_page; ++p) passes.hud().menu().next_page(1);
         // The bindings: the saved file, then the command line's own lines.
         passes.hud().startup_controls(options.binds, options.press);
 
@@ -480,8 +481,7 @@ int run(Window* window, int argc, char** argv) {
         }
 
         context.wait_idle();
-        // After the idle wait and before the summaries, so the shot line comes first in a log;
-        // all three live in vk_capture.cpp because they re-enter the frame loop.
+        // After the idle wait: the shot first in the log, and all three in vk_capture.cpp.
         write_run_shots(context, frame_passes, presented_frames, options.shot, options.shot_alt,
                         options.shot_control, streamed.get(), options.clock_pinned);
         detail::print_run_tail(streamed.get(), inventory, options, camera, flew_start_x,

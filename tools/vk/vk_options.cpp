@@ -108,6 +108,8 @@ Options parse_options(int argc, char** argv) {
             options.user_dir = argv[++i];
         } else if (std::strcmp(arg, "--menu") == 0) {
             options.menu = true;
+        } else if (std::strcmp(arg, "--menu-page") == 0 && i + 1 < argc) {
+            options.menu_page = static_cast<int32_t>(std::atoi(argv[++i]));
         } else if (std::strcmp(arg, "--pause") == 0) {
             options.pause = true;
         } else if (std::strcmp(arg, "--respawn-after") == 0 && i + 1 < argc) {

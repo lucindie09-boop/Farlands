@@ -1,0 +1,59 @@
+#ifndef FARLANDS_VK_SKIN_HPP
+#define FARLANDS_VK_SKIN_HPP
+
+// -----------------------------------------------------------------------------
+// The skin a V1 body wears, read from disk.
+//
+// The rule is the game's and lives in `src/core/skin_manager.hpp`; this is the part that
+// touches a file: it lists `user/skins/*.png`, adds the shipped `assets/textures/skin.png`
+// as "skin", lets the preferred name win, and decodes the winner with the same PNG reader
+// the block textures use. A skin that will not decode falls back to the shipped one and
+// then to the built-in palette, so a bad file costs a line, not a frame.
+//
+// `--skin-demo` prints what a run would wear without opening a window, and
+// `draw_skin_face` paints the head's front face as 64 solid quads at the top-left of the
+// frame -- the preview a run can show with `--skin-preview`.
+// -----------------------------------------------------------------------------
+
+#include "core/skin_pixels.hpp"
+#include "core/skin_manager.hpp"
+
+#include <array>
+#include <cstdint>
+#include <string>
+
+namespace vk1 {
+class UiRenderer;
+}
+
+namespace vk1 {
+namespace detail {
+
+struct BodySkin {
+    farlands::skin::Image image;
+    farlands::skin::Palette palette;
+    farlands::skin::Choice choice;
+    bool loaded = false;
+};
+
+// The skin this run wears: `preferred` when the install has it, else the shipped skin,
+// else the built-in palette. Never fails; `error` says what went wrong on the way.
+BodySkin load_body_skin(const std::string& preferred, std::string* error = nullptr);
+
+// One line: the file, its size, and the four palette colours.
+void print_skin_line(const BodySkin& skin);
+
+// The head's front face, for the HUD preview.
+std::array<std::array<std::uint8_t, 4>, farlands::skin::kFaceSize * farlands::skin::kFaceSize>
+skin_face(const BodySkin& skin);
+
+// `--skin-demo [name]`: print the choice and its palette. Returns the process code.
+int run_skin_demo(const std::string& preferred);
+
+// The 8x8 face at the top-left, `scale` HUD pixels a texel.
+void draw_skin_face(UiRenderer& ui, std::array<std::array<std::uint8_t, 4>, 64> face, float scale);
+
+} // namespace detail
+} // namespace vk1
+
+#endif // FARLANDS_VK_SKIN_HPP

@@ -6,7 +6,7 @@
 # Standard build (debug)
 scons -j8
 
-# Run tests (1,211 test cases / 424,028 assertions across the 190 `.cpp` files in `tests/`)
+# Run tests (1,228 test cases / 424,285 assertions across the 192 `.cpp` files in `tests/`)
 scons test -j8
 ./bin/run_tests.exe
 

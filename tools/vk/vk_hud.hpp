@@ -75,6 +75,15 @@ public:
 
     void draw(VkCommandBuffer cmd, VkDescriptorSet block_set);
 
+    // `--skin-preview`: the skin's head, front face, at the window's top-left. The texels
+    // come from the skin the body wears (`vk_skin.hpp`), painted as solid quads, so the
+    // preview is the file's own pixels and not a second drawing of a face.
+    void set_skin_face(std::array<std::array<uint8_t, 4>, 64> face) {
+        skin_face_ = face;
+        skin_face_on_ = true;
+    }
+    [[nodiscard]] bool skin_preview_on() const { return skin_face_on_; }
+
     // The digits 1..9 pick a hotbar slot on the press edge, and `held_block` follows the
     // selection so the editor places what the bar shows. The gameplay keys it reads go through
     // the action map (chat and inventory toggles); the digits, Escape and the menu's own keys
@@ -268,6 +277,9 @@ private:
 
     bool open_ = false;
     Launcher launcher_;
+    // The head's 8x8 texels, and whether the preview is drawn.
+    std::array<std::array<uint8_t, 4>, 64> skin_face_{};
+    bool skin_face_on_ = false;
 
     // Escape's own tracking: the edge every frame (see `handle_keys`), and the stack the
     // rule lives in. `kEscapeSlot` is the tracker's slot for it; nothing else uses slot 0.

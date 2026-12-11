@@ -93,6 +93,12 @@ void step_frame_scripts(FrameScripts& scripts);
 // rows a script sets, both through the menu's own path.
 void apply_setup_edits(Hud& hud, const Options& options);
 
+// The body's skin, once a run has its GPU resources: the file's four colours reach the
+// third-person boxes, and `--skin-preview` hands the head's face to the HUD. Split here so
+// the frame's own file stays under the line cap.
+struct SceneResources;
+void start_body_skin(SceneResources& resources, const Options& options);
+
 // The loop's two one-line judgments: die and respawn, and hand the view to the far camera and
 // back. The keys are the HUD's; what a press means is these.
 void maybe_respawn(PlayerBody& body, Hud& hud);

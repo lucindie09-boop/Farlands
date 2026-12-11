@@ -1,6 +1,7 @@
 // The frame loop's small transfer jobs. See vk_scene_session.hpp.
 
 #include "tools/vk/vk_scene_session.hpp"
+#include "tools/vk/vk_scene_setup.hpp"
 
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_chat.hpp"
@@ -57,6 +58,13 @@ std::string position_line(const Camera& camera) {
 struct ChatSession {
     ChatHooks hooks;
 };
+
+void start_body_skin(SceneResources& resources, const Options& options) {
+    resources.third_person.load_skin(options.skin);
+    if (options.skin_preview) {
+        resources.passes.hud().set_skin_face(resources.third_person.skin_face());
+    }
+}
 
 void apply_setup_edits(Hud& hud, const Options& options) {
     // `--menu-page n`: the page a shot wants, through the same `]` the keys use.

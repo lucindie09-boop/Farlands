@@ -2,9 +2,11 @@
 
 #include "render/walk_swing.hpp"
 #include "tools/vk/vk_crosshair_target.hpp"
+#include "tools/vk/vk_skin.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 // The third-person body, as boxes. See the header for why it is boxes and not the rig.
 
@@ -15,9 +17,12 @@ namespace {
 
 using farlands::Vec3;
 
-constexpr float kSkin[3] = {0.85f, 0.65f, 0.50f};
-constexpr float kShirt[3] = {0.25f, 0.45f, 0.75f};
-constexpr float kTrousers[3] = {0.20f, 0.25f, 0.40f};
+// One palette colour as the overlay's three floats, so a texel's byte is its shading.
+void to_float(const std::array<std::uint8_t, 4>& texel, float out[3]) {
+    out[0] = static_cast<float>(texel[0]) / 255.0f;
+    out[1] = static_cast<float>(texel[1]) / 255.0f;
+    out[2] = static_cast<float>(texel[2]) / 255.0f;
+}
 
 // One box, in body-local space, turned about its own pivot on the X axis (a limb's swing),
 // then by the body's yaw, then moved to the body's position. `pivot_y` is the hip or the
@@ -75,6 +80,15 @@ void add_box(Overlay& overlay, const Vec3& centre, const Vec3& half, const float
 
 } // namespace
 
+void ThirdPersonBody::load_skin(const std::string& preferred) {
+    std::string error;
+    const BodySkin skin = load_body_skin(preferred, &error);
+    if (!error.empty()) std::printf("[v1] skin: %s\n", error.c_str());
+    palette_ = skin.palette;
+    face_ = vk1::detail::skin_face(skin);
+    print_skin_line(skin);
+}
+
 void ThirdPersonBody::update(double dt, float x, float y, float z, float yaw, float speed,
                         bool grounded) {
     x_ = x;
@@ -87,7 +101,11 @@ void ThirdPersonBody::update(double dt, float x, float y, float z, float yaw, fl
     swing_ = VoxelEngine::step_walk_swing(swing_, static_cast<double>(speed), dt);
     if (grounded) {
         phase_ = VoxelEngine::walk_phase(phase_, swing_, dt);
-        leg_swing_ = 0.5 * swing_ * std::sin(phase_ * 6.283185307179586);
+        // The baked table at the phase, scaled by the retargeting rule: the clip was made
+        // for a one-block hip and this body's legs are 0.75, so its stride is turned by the
+        // same ratio (`src/core/clip_retarget.hpp`).
+        leg_swing_ = static_cast<double>(VoxelEngine::mob_rig::sample(walk_.leg, phase_)) *
+                     swing_ * (1.0 / 0.75);
         bob_ = 0.03 * std::fabs(std::sin(phase_ * 2.0 * 6.283185307179586)) * swing_;
     } else {
         leg_swing_ *= 0.8;
@@ -103,22 +121,30 @@ void ThirdPersonBody::draw(Overlay& overlay) const {
     const double arm_swing = -leg_swing_ * 0.8;
     // The strike: the main arm reaches forward and the whole arm turns with it.
     const double strike = punch_ * 1.1;
+    float skin_rgb[3] = {};
+    float shirt_rgb[3] = {};
+    float trousers_rgb[3] = {};
+    to_float(palette_.head, skin_rgb);
+    to_float(palette_.body, shirt_rgb);
+    to_float(palette_.leg, trousers_rgb);
+    float arm_rgb[3] = {};
+    to_float(palette_.arm, arm_rgb);
 
     // Legs: hips at 0.75, half a block of swing each way.
-    add_box(overlay, Vec3{-0.12f, 0.375f, 0.0f}, Vec3{0.11f, 0.375f, 0.11f}, kTrousers,
+    add_box(overlay, Vec3{-0.12f, 0.375f, 0.0f}, Vec3{0.11f, 0.375f, 0.11f}, trousers_rgb,
             leg_swing_, 0.75, yaw_, origin);
-    add_box(overlay, Vec3{0.12f, 0.375f, 0.0f}, Vec3{0.11f, 0.375f, 0.11f}, kTrousers,
+    add_box(overlay, Vec3{0.12f, 0.375f, 0.0f}, Vec3{0.11f, 0.375f, 0.11f}, trousers_rgb,
             -leg_swing_, 0.75, yaw_, origin);
     // Torso: 0.75 to 1.35, no swing.
-    add_box(overlay, Vec3{0.0f, 1.05f, 0.0f}, Vec3{0.25f, 0.30f, 0.125f}, kShirt, 0.0, 0.0,
+    add_box(overlay, Vec3{0.0f, 1.05f, 0.0f}, Vec3{0.25f, 0.30f, 0.125f}, shirt_rgb, 0.0, 0.0,
             yaw_, origin);
-    // Head: 1.35 to 1.80.
-    add_box(overlay, Vec3{0.0f, 1.575f, 0.0f}, Vec3{0.225f, 0.225f, 0.225f}, kSkin, 0.0, 0.0,
+    // Head: 1.35 to 1.80, the skin's own head colour.
+    add_box(overlay, Vec3{0.0f, 1.575f, 0.0f}, Vec3{0.225f, 0.225f, 0.225f}, skin_rgb, 0.0, 0.0,
             yaw_, origin);
-    // Arms: shoulders at 1.30, swinging against the legs.
-    add_box(overlay, Vec3{-0.34f, 1.0f, 0.0f}, Vec3{0.09f, 0.30f, 0.09f}, kSkin, arm_swing,
+    // Arms: shoulders at 1.30, swinging against the legs, painted from the skin's arm face.
+    add_box(overlay, Vec3{-0.34f, 1.0f, 0.0f}, Vec3{0.09f, 0.30f, 0.09f}, arm_rgb, arm_swing,
             1.30, yaw_, origin);
-    add_box(overlay, Vec3{0.34f, 1.0f, 0.0f}, Vec3{0.09f, 0.30f, 0.09f}, kSkin,
+    add_box(overlay, Vec3{0.34f, 1.0f, 0.0f}, Vec3{0.09f, 0.30f, 0.09f}, arm_rgb,
             -arm_swing - strike, 1.30, yaw_, origin);
     // The main hand's held block: one cube at the arm's end, turned with the same swing as the
     // arm it is in. Its colour is the block's own layer mean, so stone reads grey and grass

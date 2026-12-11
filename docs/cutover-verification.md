@@ -51,11 +51,22 @@ window and the same machine, so it belongs with the playthrough below.
 The eight launch-loop steps, in order, with the flag or key that reaches each. `docs/launch-loop.md`
 is regenerated from the checklist and lists them; this is the script to follow.
 
+Every step is run from one command:
+
+```text
+bin/vulkan_v1_release.exe --launcher --player --edit
+```
+
+The three flags are not optional, and none of them is on by default. `--launcher` puts the title
+up; `--player` makes the walking body (without it there is no body to leave, so F has nothing to
+toggle and the camera is a free-flying one); `--edit` aims and edits through the game's own editor
+(without it a click does nothing and no block outline is drawn).
+
 | # | Step | How to reach it |
 |---|------|-----------------|
-| 1 | Start the client and see the title | `bin/vulkan_v1_release.exe` |
-| 2 | Open the world and stand on the ground | the title's Play, or `--stream` |
-| 3 | Walk, look and jump | W A S D, the mouse, Space |
+| 1 | Start the client and see the title | the command above |
+| 2 | Open the world and stand on the ground | the title's Play (the body spawns on the ground) |
+| 3 | Walk, look and jump | W A S D, the mouse, Space; F toggles flight once there is a body |
 | 4 | Break a block and place one | left click, right click |
 | 5 | Open the inventory and move an item | E, then drag |
 | 6 | Open the pause menu and change a setting | Escape, then the menu's rows |

@@ -488,3 +488,12 @@ Made on the working tree of 11 December (decision D7: Windows only).
 The package is a folder, not an installer: nothing is compressed and nothing is signed, because a
 zip and a signature belong to the release job. `logs/` holds a note that says what it is for, so
 the empty folder survives a copy.
+
+## Brief 47: the cut-over verification
+
+| # | Command | Exit | Proves |
+|---|---------|------|--------|
+| 114 | `py -3 tools/save_cross_check.py` | 0 | `check a PASS: two dumps of the fixture are identical (14 lines)`; `check b FAIL: V1 changed the save it did not edit`; `save_cross_check: 2 of 3 checks passed`. The twelve differing cells are `surface_water` (block 5) at `y` 285 to 289 around `x` -2, `z` -2: the liquid simulation's writes, persisted through `place_block` |
+
+Check b is a real finding, not a flaky one: it repeats on every run, and the fixture itself has no
+such cells. `docs/cutover-verification.md` says what each part of brief 47 needs and what is open.

@@ -80,6 +80,9 @@ public:
     // The frame's moving lights, from the crowd's carried torches. The count is clamped to the
     // shader's array, and the list is nearest first, so the tail is what falls off.
     void set_entity_lights(const VoxelEngine::EntityLight* lights, int32_t count);
+    // `/squish`: the world bend's amount, 0 off and 1 the full curve. The radius and the rise
+    // are the game's own (256 blocks, 1.0) and ride in the same spare vec4 as the amount.
+    void set_bend(double amount);
     // The radius the fog ends inside (`render::fog_end`), in blocks: the render distance
     // times the chunk width, which is what a changed render distance moves.
     void set_render_distance_blocks(float blocks) {

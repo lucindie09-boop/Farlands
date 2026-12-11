@@ -80,6 +80,13 @@ void Environment::set_entity_lights(const VoxelEngine::EntityLight* lights, int3
     }
 }
 
+void Environment::set_bend(double amount) {
+    const float clamped = static_cast<float>(amount < 0.0 ? 0.0 : (amount > 1.0 ? 1.0 : amount));
+    frame_.light_info[1] = clamped;
+    frame_.light_info[2] = 256.0f;
+    frame_.light_info[3] = 1.0f;
+}
+
 void Environment::update(double delta, const farlands::Vec3& eye) {
     cycle_.update(delta);
     elapsed_ += static_cast<float>(delta);

@@ -587,7 +587,8 @@ else:
                    "overlay.vert", "overlay.frag", "sky.vert", "sky.frag",
                    "water.vert", "water.frag", "clouds.vert", "clouds.frag",
                    "ui.vert", "ui.frag", "post.vert", "post.frag", "blur.frag",
-                   "blur_downsample.frag", "crt.frag", "grain.frag", "phosphor.frag",
+                   "blur_downsample.frag", "crt.frag", "grain.frag", "phosphor.frag", "invert.frag",
+                   "sepia.frag", "anime.frag",
                    "godrays.frag", "viewmodel.vert", "viewmodel.frag"]:
         vk_shaders.append(vk_shader_env.Command(
             "bin/vk/" + shader + ".spv", "tools/vk/shaders/" + shader,

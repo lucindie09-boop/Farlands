@@ -65,6 +65,10 @@ struct ChatHooks {
     std::function<std::string(double rise)> up;
     // `/paste`: the file with its flags, or the undo and list forms. Null in a run with no world.
     std::function<std::string(const PasteAsk& ask)> paste;
+    // `/squish [0..1]`: the world bend's amount, and the line that says what it is now.
+    std::function<std::string(double amount)> squish;
+    // `/testicons`: every block's icon written to `user://icons/`, and the count.
+    std::function<std::string()> test_icons;
 };
 
 // The chat box: the log, the input line, its history and the slash commands V1 can act

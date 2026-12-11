@@ -14,6 +14,7 @@
 //   grade            x saturation, y contrast, z aerial strength, w height fog
 //   camera           xyz eye position,       w sea level
 //   daylight         x day/night blend, y sun elevation, z fog mode, w exposure
+//   light_info       x live entity lights, y world bend amount, z bend radius, w bend rise
 
 layout(set = 1, binding = 0) uniform EnvironmentBlock {
     vec4 sun_direction;
@@ -30,8 +31,49 @@ layout(set = 1, binding = 0) uniform EnvironmentBlock {
     // colour with its intensity packed in. `light_info.x` is the live count.
     vec4 lights[4];
     vec4 light_colors[4];
+    // x live light count, y world bend amount, z bend radius in blocks, w bend rise.
     vec4 light_info;
 } env;
+
+// World Bend: the ground bends around the camera. Ported from
+// assets/shaders/world_bend.gdshaderinc; the numbers are `screen_effect_passes.hpp`'s
+// `bend` namespace, and the vertex shaders that call this are chunk.vert and water.vert.
+//
+// It is not a projection: the vertices move where they are, so the camera's own matrices,
+// culling and collision all go on working on a world whose vertices have moved. The bend is
+// a pure function of a world position, so the two vertices a mesh edge shares with its
+// neighbour's edge move together and the surface stays welded.
+//
+// With the amount at zero this returns the position it was given, which is how the effect
+// ships: the game's switch is off by default.
+vec3 bend_world(vec3 world, float sway, float seconds) {
+    float amount = env.light_info.y;
+    if (amount <= 0.0) {
+        return world;
+    }
+    vec3 relative = world - env.camera.xyz;
+    float horizontal = length(relative.xz);
+    if (horizontal < 0.0001) {
+        return world;
+    }
+    float radius = max(env.light_info.z, 1.0);
+    // The distance mixed with itself wrapped onto a cylinder of `radius`: endless world folds
+    // into a disc of (pi/2)*radius, and the convex mix keeps the map monotone.
+    float wrapped = atan(horizontal / radius) * radius;
+    float closed = mix(horizontal, wrapped, clamp(amount, 0.0, 1.0));
+    // Distance squared over the radius at first, levelling off at `rise * radius`.
+    float ratio = horizontal / radius;
+    float lift = clamp(amount, 0.0, 1.0) * env.light_info.w * radius *
+                 (1.0 - inversesqrt(1.0 + ratio * ratio));
+    relative.xz *= closed / horizontal;
+    relative.y += lift;
+    if (sway > 0.0) {
+        float phase = seconds * 6.28318530718 * 0.6 + relative.y * 0.35;
+        relative.x += sin(phase) * sway;
+        relative.z += cos(phase * 0.9) * sway * 0.7;
+    }
+    return env.camera.xyz + relative;
+}
 
 // The moving lights' contribution at a world point: the game's quadratic falloff, summed
 // over the live lights and clamped. Zero when no light is live, so a run without a torch

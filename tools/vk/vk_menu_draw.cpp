@@ -99,6 +99,9 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     for (int32_t index = 0; index < rows; ++index) {
         const farlands::ui::Rect rect = row_rect(index);
         if (rect.w <= 0.0f) continue;
+        // The search's own answer: a row that does not match is not drawn, and the rows below it
+        // keep their places rather than closing up, which is what the game's filter does.
+        if (!pause && !row_visible(index)) continue;
         const Row& row = *row_at(index);
         const bool selected = index == selected_;
         const bool hovered = index == hover_row_;
@@ -160,6 +163,11 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                                colours);
                 break;
         }
+    }
+
+    // The section rail: the page's own sections down the right edge, the one being read lit.
+    if (!pause) {
+        draw_rail(ui, extent, s);
     }
 
     // A scrollbar beside the body: the page says how much of itself is below the frame, so a

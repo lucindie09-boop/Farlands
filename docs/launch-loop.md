@@ -13,13 +13,13 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 
 | step | rows | done | partial | not started |
 |---|---|---|---|---|
-| [launch](#launch) | 6 | 5 | 0 | 1 |
+| [launch](#launch) | 6 | 6 | 0 | 0 |
 | [pick](#pick) | 7 | 6 | 0 | 1 |
-| [play](#play) | 110 | 81 | 5 | 24 |
+| [play](#play) | 110 | 92 | 5 | 13 |
 | [mine](#mine) | 6 | 6 | 0 | 0 |
 | [craft](#craft) | 18 | 18 | 0 | 0 |
-| [fight](#fight) | 41 | 34 | 3 | 4 |
-| [save](#save) | 26 | 21 | 0 | 5 |
+| [fight](#fight) | 41 | 35 | 3 | 3 |
+| [save](#save) | 26 | 26 | 0 | 0 |
 | [quit](#quit) | 0 | 0 | 0 | 0 |
 
 ## launch
@@ -33,7 +33,7 @@ Start the game and stand on the title screen.
 | Menu layer: the title's state, the covered/revealed transition, and the one player gate (scene `menu_layer.tscn`) | done | now | run | [70](../docs/migration-checklist.md) |
 | Title screen drawing: the plate's grid, the wind that lifts squares, the row textures and the cards' contents | done | now | run | [72](../docs/migration-checklist.md) |
 | Title screen layout: every number that depends on the window, resolved in interface units | done | now | seen | [73](../docs/migration-checklist.md) |
-| Card sheen: a node that is one travelling band of light on a card's face | not started | last | none | [75](../docs/migration-checklist.md) |
+| Card sheen: a node that is one travelling band of light on a card's face | done | now | run | [75](../docs/migration-checklist.md) |
 
 ## pick
 
@@ -86,26 +86,26 @@ Walk, look and stand in a world that streams.
 | (shader) `item_lighting.gdshaderinc` -- item shading: the light an item takes, in hand and on the ground | done | now | seen | [120](../docs/migration-checklist.md) |
 | (shader) `item_shader.gdshader` -- the item material that calls the lighting include | done | now | seen | [121](../docs/migration-checklist.md) |
 | (shader) `skin_uv_overlay.gdshader` -- the skin painter's UV overlay | not started | last | seen | [123](../docs/migration-checklist.md) |
-| (shader) `block_uv_overlay.gdshader` -- the block painter's UV overlay | not started | last | seen | [124](../docs/migration-checklist.md) |
+| (shader) `block_uv_overlay.gdshader` -- the block painter's UV overlay | done | now | run | [124](../docs/migration-checklist.md) |
 | (shader) `pose_pivot_marker.gdshader` -- the pivot debug markers on a rig | not started | last | seen | [125](../docs/migration-checklist.md) |
-| (shader) `world_bend.gdshaderinc` -- the curved-world bend applied to the world materials | not started | last | seen | [126](../docs/migration-checklist.md) |
+| (shader) `world_bend.gdshaderinc` -- the curved-world bend applied to the world materials | done | now | run | [126](../docs/migration-checklist.md) |
 | Blur chain: the downsample and blur passes the post effects are built on | done | now | run | [132](../docs/migration-checklist.md) |
 | The five kinds: a screen pass, a world pass, a previous-frame pass, a world-material effect, a camera effect | done | now | none | [134](../docs/migration-checklist.md) |
 | The frame walk: order, back-buffer copies, the two history viewports, the vertex effects | done | now | run | [135](../docs/migration-checklist.md) |
 | Camera jitter: an effect with no shader, writing and taking back the camera's own offset | done | now | run | [136](../docs/migration-checklist.md) |
 | God rays, driven: the sun projected to screen space, faded at the horizon and behind the camera | done | now | run | [137](../docs/migration-checklist.md) |
-| `anime.gdshader 253`: the world's own picture drawn as an anime frame | not started | last | none | [138](../docs/migration-checklist.md) |
+| `anime.gdshader 253`: the world's own picture drawn as an anime frame | done | now | run | [138](../docs/migration-checklist.md) |
 | `blur.gdshader 68`: the upsample half of the dual-Kawase screen blur | done | now | run | [139](../docs/migration-checklist.md) |
 | `blur_downsample.gdshader 64`: the 5-tap downsample half of the same chain | done | now | run | [140](../docs/migration-checklist.md) |
 | `crosshair_contrast.gdshader 34`: the reticle turned to whatever is behind it | done | next | run | [141](../docs/migration-checklist.md) |
 | `crt.gdshader 327`: the picture integrated down to a 240-line set, with its mask and its bend | done | now | run | [142](../docs/migration-checklist.md) |
 | `godrays.gdshader 128`: radial scatter from the sun's screen position, bounded | done | now | run | [143](../docs/migration-checklist.md) |
 | `grain.gdshader 89`: static over the picture, hashed per screen-pixel cell | done | now | run | [144](../docs/migration-checklist.md) |
-| `invert.gdshader 27`: the picture's colours inverted | not started | last | none | [148](../docs/migration-checklist.md) |
+| `invert.gdshader 27`: the picture's colours inverted | done | now | run | [148](../docs/migration-checklist.md) |
 | `phosphor.gdshader 108`: the trail, from the previous frame's own viewport | done | now | run | [149](../docs/migration-checklist.md) |
-| `section_shadow.gdshader 44`: one settings section's shadow, measured inside a scrolling rect | not started | last | seen | [150](../docs/migration-checklist.md) |
-| `sepia.gdshader 63`: the picture graded to a photograph brown | not started | last | none | [151](../docs/migration-checklist.md) |
-| `ui_sheen.gdshader 112`: a wide warped mottled band sweeping across a card's face | not started | last | none | [152](../docs/migration-checklist.md) |
+| `section_shadow.gdshader 44`: one settings section's shadow, measured inside a scrolling rect | done | now | run | [150](../docs/migration-checklist.md) |
+| `sepia.gdshader 63`: the picture graded to a photograph brown | done | now | run | [151](../docs/migration-checklist.md) |
+| `ui_sheen.gdshader 112`: a wide warped mottled band sweeping across a card's face | done | now | run | [152](../docs/migration-checklist.md) |
 | Bucket: pour and fill at the aim point | done | now | run | [167](../docs/migration-checklist.md) |
 | Procedural liquid textures: the water, lava and acid presets, the settings schema and its clamps | done | now | run | [169](../docs/migration-checklist.md) |
 | Liquid Texture Lab, the generator half: its panel state, the strip files, generation, the live push into the world | not started | last | none | [170](../docs/migration-checklist.md) |
@@ -145,14 +145,14 @@ Walk, look and stand in a world that streams.
 | Lighting page | done | next | run | [287](../docs/migration-checklist.md) |
 | Render page (the graphics rows: fog, clouds, far field, shadows) | partial | now | run | [288](../docs/migration-checklist.md) |
 | Controls page: 15 rebindable actions, capture, reset all | done | next | seen | [289](../docs/migration-checklist.md) |
-| Shaders page: one entry per shader, its on/off and its parameters | not started | later | none | [291](../docs/migration-checklist.md) |
+| Shaders page: one entry per shader, its on/off and its parameters | done | now | run | [291](../docs/migration-checklist.md) |
 | Skin maker page: the skin gallery, the palette, the paint pass | not started | last | none | [293](../docs/migration-checklist.md) |
-| Block maker page: the block gallery, the block's rows, its callbacks | not started | last | none | [294](../docs/migration-checklist.md) |
+| Block maker page: the block gallery, the block's rows, its callbacks | done | now | run | [294](../docs/migration-checklist.md) |
 | Every row of the table kept between runs, and the apply-hook table that says which rows a run honours | done | now | run | [295](../docs/migration-checklist.md) |
 | The row table: one row's kind, label, range, default, value | partial | now | seen | [296](../docs/migration-checklist.md) |
 | The widgets behind a row: toggle, slider, choice, colour, spin box, button | done | now | none | [297](../docs/migration-checklist.md) |
-| Section jumps: the side rail that scrolls to a section | not started | later | none | [298](../docs/migration-checklist.md) |
-| Search over the rows | not started | later | none | [299](../docs/migration-checklist.md) |
+| Section jumps: the side rail that scrolls to a section | done | now | run | [298](../docs/migration-checklist.md) |
+| Search over the rows | done | now | run | [299](../docs/migration-checklist.md) |
 | Settings state: the live values, `build_page`'s cache, the helpers | partial | now | seen | [302](../docs/migration-checklist.md) |
 | The settings host class: the node, its properties, its page keys, and the development scaffolding the `.inc` files carry | partial | now | seen | [303](../docs/migration-checklist.md) |
 | One log sink every core file writes through | not started | last | none | [343](../docs/migration-checklist.md) |
@@ -247,7 +247,7 @@ Meet a mob, hit it, take a hit.
 | Held-item poses from `data/items.json` | done | now | run | [229](../docs/migration-checklist.md) |
 | Swing and use poses | done | now | run | [264](../docs/migration-checklist.md) |
 | The viewmodel's HUD half: hurt shake, the hand's own overlay | done | now | run | [266](../docs/migration-checklist.md) |
-| Tools page: the buttons that open the makers and spawn a mob | not started | later | none | [292](../docs/migration-checklist.md) |
+| Tools page: the buttons that open the makers and spawn a mob | done | now | run | [292](../docs/migration-checklist.md) |
 | `/summon <mob> [amount]` | done | next | run | [318](../docs/migration-checklist.md) |
 | `/clearmobs` | done | now | run | [319](../docs/migration-checklist.md) |
 | F3 mob page: the crowd's frame, its split, the torch gather, the sleep policy | done | now | run | [353](../docs/migration-checklist.md) |
@@ -273,16 +273,16 @@ Keep the world and the settings.
 | `/time set` / `/time speed` | done | now | run | [316](../docs/migration-checklist.md) |
 | `/locatebiome <biome>` | done | now | run | [317](../docs/migration-checklist.md) |
 | `/paste <file> [flags]`, `/paste undo`, `/paste list` | done | now | run | [320](../docs/migration-checklist.md) |
-| `/squish` -- the depth/scale gag on the world | not started | last | none | [321](../docs/migration-checklist.md) |
+| `/squish` -- the depth/scale gag on the world | done | now | run | [321](../docs/migration-checklist.md) |
 | `/genstats` -- generation timings | done | now | run | [322](../docs/migration-checklist.md) |
 | `/texturepack [name]` -- list or activate a pack | done | now | run | [323](../docs/migration-checklist.md) |
 | `/clearchat` | done | now | seen | [324](../docs/migration-checklist.md) |
 | `/clearinv` | done | now | seen | [325](../docs/migration-checklist.md) |
 | `/version` | done | now | seen | [326](../docs/migration-checklist.md) |
-| `/testicons` -- render every block icon to `user://` | not started | last | none | [327](../docs/migration-checklist.md) |
-| Offscreen 3D icon renderer (a turning cube per icon, scene `block_icon_renderer.tscn`) | not started | later | none | [333](../docs/migration-checklist.md) |
-| Block preview mesh and gallery (the Maker's cube) | not started | later | none | [334](../docs/migration-checklist.md) |
-| Creation wand: menu, anchored ghost, confirmed paste | not started | later | seen | [335](../docs/migration-checklist.md) |
+| `/testicons` -- render every block icon to `user://` | done | now | run | [327](../docs/migration-checklist.md) |
+| Offscreen 3D icon renderer (a turning cube per icon, scene `block_icon_renderer.tscn`) | done | now | run | [333](../docs/migration-checklist.md) |
+| Block preview mesh and gallery (the Maker's cube) | done | now | run | [334](../docs/migration-checklist.md) |
+| Creation wand: menu, anchored ghost, confirmed paste | done | now | run | [335](../docs/migration-checklist.md) |
 | `user://` and `res://`: the save directory, the tree root, env and argv | done | now | run | [341](../docs/migration-checklist.md) |
 
 ## quit

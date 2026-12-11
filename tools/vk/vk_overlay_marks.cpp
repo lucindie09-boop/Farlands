@@ -13,6 +13,7 @@
 #include "tools/vk/vk_overlay_marks.hpp"
 #include "render/crosshair_shape.hpp"
 #include "tools/vk/vk_overlay_internal.hpp"
+#include "ui/sheen_math.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -38,6 +39,25 @@ void push_colour(std::vector<float>& out, float x, float y, float z, float r, fl
     out.push_back(g);
     out.push_back(b);
     out.push_back(a);
+}
+
+// One screen-space rectangle, in pixels, at the near plane: the sheen's slices and the
+// section shadow's cells are all this shape, and none of them has a depth of its own.
+void push_screen_quad(std::vector<float>& out, float x, float y, float w, float h, float r,
+                      float g, float b, float a, VkExtent2D extent) {
+    if (extent.width == 0 || extent.height == 0) return;
+    const float width = static_cast<float>(extent.width);
+    const float height = static_cast<float>(extent.height);
+    const float x0 = 2.0f * x / width - 1.0f;
+    const float x1 = 2.0f * (x + w) / width - 1.0f;
+    const float y0 = 1.0f - 2.0f * y / height;
+    const float y1 = 1.0f - 2.0f * (y + h) / height;
+    push_colour(out, x0, y0, 0.0f, r, g, b, a);
+    push_colour(out, x1, y0, 0.0f, r, g, b, a);
+    push_colour(out, x1, y1, 0.0f, r, g, b, a);
+    push_colour(out, x0, y0, 0.0f, r, g, b, a);
+    push_colour(out, x1, y1, 0.0f, r, g, b, a);
+    push_colour(out, x0, y1, 0.0f, r, g, b, a);
 }
 
 // One pixel rectangle from a crosshair span. The script draws a line of `thickness`
@@ -316,6 +336,59 @@ void Overlay::draw_frame(VkCommandBuffer cmd, const float view_projection[16], V
         add_crosshair(extent);
     }
     record(cmd, view_projection);
+}
+
+void Overlay::add_sheen(float x, float y, float w, float h, float seconds, float unit,
+                        VkExtent2D extent) {
+    if (w <= 0.0f || h <= 0.0f) return;
+    // The band is sliced along the card's width: one quad a slice, each with the weight the
+    // band has at that slice's middle. The game's shader measures per fragment and warps the
+    // edge with noise; this is the same band with a straight edge, which at a card's size is
+    // the shape and not the shimmer (see ui/sheen_math.hpp).
+    constexpr int32_t kSlices = 16;
+    const float slice = w / static_cast<float>(kSlices);
+    for (int32_t i = 0; i < kSlices; ++i) {
+        const float left = static_cast<float>(i) * slice;
+        const float weight = farlands::ui::sheen::band_at(left + slice * 0.5f, h * 0.5f, w,
+                                                          seconds, unit,
+                                                          farlands::ui::sheen::kWarp * unit);
+        if (weight <= 0.001f) continue;
+        float rgb[3] = {};
+        farlands::ui::sheen::band_tone(weight, rgb);
+        // The overlay blends src-alpha, so the weight is the alpha and the colour is the
+        // band's own tone: the game's additive blend is the same light at the same strength.
+        const float alpha = weight * farlands::ui::sheen::kStrength;
+        const float r = rgb[0];
+        const float g = rgb[1];
+        const float b = rgb[2];
+        push_screen_quad(verts_, x + left, y, slice, h, r, g, b, alpha, extent);
+    }
+}
+
+void Overlay::add_section_shadow(float x, float y, float w, float h, VkExtent2D extent) {
+    if (w <= 0.0f || h <= 0.0f) return;
+    // The panel is the section grown by the blur and dropped by the offset, and the shadow is
+    // sampled on a grid so every edge softens: the game's shader measures per fragment, and a
+    // grid of 8 is the same plate at a section's size.
+    constexpr int32_t kCells = 8;
+    const farlands::ui::sheen::Rect section{x, y, w, h};
+    const farlands::ui::sheen::Rect panel = farlands::ui::sheen::shadow_panel(
+        section, farlands::ui::sheen::kShadowBlur, farlands::ui::sheen::kShadowOffset);
+    const float cell_w = panel.w / static_cast<float>(kCells);
+    const float cell_h = panel.h / static_cast<float>(kCells);
+    for (int32_t row = 0; row < kCells; ++row) {
+        for (int32_t col = 0; col < kCells; ++col) {
+            const float cx = panel.x + (static_cast<float>(col) + 0.5f) * cell_w;
+            const float cy = panel.y + (static_cast<float>(row) + 0.5f) * cell_h;
+            const float alpha = farlands::ui::sheen::shadow_at(
+                cx, cy, panel, farlands::ui::sheen::kShadowBlur,
+                farlands::ui::sheen::kShadowAlpha);
+            if (alpha <= 0.002f) continue;
+            push_screen_quad(verts_, panel.x + static_cast<float>(col) * cell_w,
+                             panel.y + static_cast<float>(row) * cell_h, cell_w, cell_h, 0.0f,
+                             0.0f, 0.0f, alpha, extent);
+        }
+    }
 }
 
 } // namespace vk1

@@ -1,5 +1,7 @@
 #version 450
 
+#include "environment.glslinc"
+
 // The water surface, in the world. Same four streams and same push constant as the
 // terrain (see chunk.vert): a liquid face is an ordinary chunk vertex, and the only
 // thing the fragment stage needs beyond it is the world position for the fog.
@@ -28,5 +30,8 @@ void main() {
     v_material = in_material;
     v_uv = in_uv;
     v_world = in_position + pc.chunk_origin.xyz;
-    gl_Position = pc.model_view_projection * vec4(in_position, 1.0);
+    // The same bend as the ground, with the water's own sway on top of it.
+    const vec3 world = in_position + pc.chunk_origin.xyz;
+    const vec3 bent = bend_world(world, 1.0, env.effects.z);
+    gl_Position = pc.model_view_projection * vec4(bent - pc.chunk_origin.xyz, 1.0);
 }

@@ -97,6 +97,17 @@ public:
     // it sits at the near plane -- so terrain never hides it.
     void add_crosshair(VkExtent2D extent);
 
+    // A sheen band across a card's face, in screen pixels: the band's own light, sliced along
+    // the sweep so its two edges fade rather than ending on a straight cut. `seconds` is the
+    // run's clock and `unit` the GUI scale in pixels; the rule is `ui/sheen_math.hpp`'s.
+    void add_sheen(float x, float y, float w, float h, float seconds, float unit,
+                   VkExtent2D extent);
+
+    // The drop shadow behind a block of settings rows, in screen pixels: the plate the rows
+    // stand on, fading out over the blur. `ui/sheen_math.hpp`'s rounded box, sampled on a
+    // grid so all four edges soften.
+    void add_section_shadow(float x, float y, float w, float h, VkExtent2D extent);
+
     // Records the frame's marks. Called AFTER the world's own draws, so the outline
     // tests against the depth the terrain wrote and is hidden by a hill in front of it.
     // `has_block` puts a box around that block, `breaking` its crack at `break_stage`;

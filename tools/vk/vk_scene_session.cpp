@@ -265,6 +265,17 @@ void install_chat(Hud& hud, const ChatWorld& world) {
     session.hooks.spikes = [world](bool on) -> std::string {
         return detail::spike_command(on, world.mobs != nullptr ? world.mobs->alive_count() : 0);
     };
+    session.hooks.squish = [world](double amount) -> std::string {
+        if (world.env == nullptr) return "The world is not available in this run.";
+        world.env->set_bend(amount);
+        return chat_world::squished(amount);
+    };
+    session.hooks.test_icons = []() -> std::string {
+        std::string why;
+        const int32_t written = chat_world::write_block_icons("user/icons", why);
+        return written > 0 ? chat_world::icons_written(written, "user://icons/")
+                           : chat_world::icons_failed(why);
+    };
     session.hooks.time = [world](const std::string& form, bool speed, bool read_only,
                                  double multiplier) -> std::string {
         if (world.env == nullptr) return "The clock is not available in this run.";

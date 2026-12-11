@@ -44,6 +44,18 @@ namespace chat_world {
 [[nodiscard]] std::string spikes_on(int32_t bodies);
 [[nodiscard]] std::string spikes_off(const std::string& summary);
 
+// `/squish`: the bend's amount and whether it is on at all. "World bend 0.40 (on)" and the
+// sentence the zero gets.
+[[nodiscard]] std::string squished(double amount);
+
+// `/testicons`: how many icons were written and where, or why none were. The writing itself is
+// `write_block_icons`, which is the only part of this that touches the disk.
+[[nodiscard]] std::string icons_written(int32_t count, const std::string& folder);
+[[nodiscard]] std::string icons_failed(const std::string& why);
+// One PNG per block, 16x16, into `folder` (created when missing). Returns how many were
+// written; `why` says what stopped it when the count is zero.
+int32_t write_block_icons(const std::string& folder, std::string& why);
+
 // "Texture pack activated: demo", "Texture pack cleared (built-in textures)" and the
 // refusal, plus the listing when `/texturepack` came with no name.
 [[nodiscard]] std::string pack_active(const std::string& name);

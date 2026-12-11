@@ -45,9 +45,11 @@ namespace farlands {
 namespace ui {
 namespace launcher {
 
-// Where V1 keeps its own settings. The game's `settings.cfg` is not this path, and the
-// writer here must never be pointed at it.
-inline constexpr const char* kV1SettingsPath = "user://v1_settings.cfg";
+// Where V1 keeps its settings: the game's own `settings.cfg`, adopted at cut-over (D6), so the
+// two builds share one compatibility surface. The old name is read once, when the new file is
+// not there yet, and never written again.
+inline constexpr const char* kV1SettingsPath = "user://settings.cfg";
+inline constexpr const char* kV1LegacySettingsPath = "user://v1_settings.cfg";
 
 // V1's own rows and their defaults. Deliberately a plain struct with named fields: a
 // typo in a key is a compile error at the call site instead of a silently ignored string.
@@ -126,7 +128,7 @@ namespace detail {
 [[nodiscard]] inline std::string format_v1_settings(const V1Settings& settings) {
     std::string text;
     text += "# Farlands V1 settings. One key=value a line; unknown keys are ignored.\n";
-    text += "# This is not the game's settings.cfg -- V1 never writes that file.\n";
+    text += "# This is the game's settings.cfg, adopted at cut-over (D6): the two builds share it.\n";
     text += "look_sensitivity=";
     text += detail::format_number(static_cast<double>(settings.look_sensitivity), 4);
     text += "\n";
@@ -223,6 +225,12 @@ namespace detail {
                                                     const V1Settings& defaults) {
     std::string text;
     if (!platform.read_text(path, text)) {
+        // The one-time import: a run that has only the old file reads it, and the next save
+        // writes the new name. A missing file is still the defaults and no message.
+        if (path == std::string_view(kV1SettingsPath) &&
+            platform.read_text(kV1LegacySettingsPath, text)) {
+            return parse_v1_settings(text, defaults);
+        }
         SettingsLoad out;
         out.values = defaults;
         return out;

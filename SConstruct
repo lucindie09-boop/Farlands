@@ -72,7 +72,10 @@ if sys.platform == "win32":
     env.Append(LINKFLAGS=["/DEBUG:FULL"])
 
 library = env.SharedLibrary("bin/libgdextension{}{}".format(env["suffix"], env["SHLIBSUFFIX"]), source=lib_sources)
-Default(library, cdb)
+# V1 is the default build (brief 45): the extension is built by its own alias, not by a bare
+# `scons`, so a machine that runs `scons` gets the client the migration is for.
+Alias("extension", library)
+Default(cdb)
 
 # Pre-compile sources shared between the library and standalone targets once
 # with env, so cloned envs (debug_env, bench_env, test_env) don't recompile

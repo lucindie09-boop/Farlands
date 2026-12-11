@@ -457,3 +457,21 @@ sidecar `user://liquids/water_anim.json`, because the strip writer is private to
 
 No clone body stands in V1, so the pose tool's markers are drawn for a body the caller names and
 the demo prints the numbers; the route trace is not fed by a live plan.
+
+## Brief 45: the cut-over
+
+Made on the working tree of 11 December, release build (`bin/vulkan_v1_release.exe`).
+
+| # | Command | Exit | Proves |
+|---|---------|------|--------|
+| 109 | `scons` with no arguments | 0 | `scons: done building targets.` and no `libgdextension` line: the default build is V1, and the extension is built only by `scons extension` |
+| 110 | `rm user://settings.cfg`, write `user://v1_settings.cfg` with `look_sensitivity=0.35`, then `bin/vulkan_v1_release.exe --stream --frames 8`; then the same with `--set look_sensitivity=0.4` | 0 | `[v1] settings: 1 of V1's own rows read from user://settings.cfg` -- the old file was read once; the run with `--set` wrote `user://settings.cfg`, whose header now says it is the game's file (D6) |
+| 111 | `scons gates` and `bin/run_tests.exe` | 0 | gates green; 1344 cases, 425,368 assertions, all pass |
+
+The nine rows that describe the extension's own plumbing now say `retired with the extension`
+(D1): the checklist's fourth state, which `check_checklist.py` accepts. Nothing is dropped: the
+rows stay, and the state says why they are not ported.
+
+The settings import is one read: a run that has only `v1_settings.cfg` reads it and reports the new
+path, and the next save writes `settings.cfg`. The old file is not deleted, and it is never written
+again.

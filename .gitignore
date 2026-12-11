@@ -74,3 +74,6 @@ assets/textures/gui/slider_buttontest.png
 __pycache__/
 *.pyc
 user/
+
+# The packaged client (brief 46): a build product, not source.
+dist/

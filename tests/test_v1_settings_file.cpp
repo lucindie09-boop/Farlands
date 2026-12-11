@@ -55,15 +55,15 @@ TEST_CASE("v1 settings: a save and a load round trip every field") {
     CHECK(save_v1_settings(platform, kPath, written, &error));
     CHECK(error.empty());
 
-    // The file is text a person can read: one key a line, and a comment saying what it
-    // is not.
+    // The file is text a person can read: one key a line, and a comment saying which file
+    // it is -- the game's own, adopted at cut-over (D6), not a second one beside it.
     std::string text;
     CHECK(platform.read_text(kPath, text));
     CHECK(text.find("look_sensitivity=0.0065") != std::string::npos);
     CHECK(text.find("frustum_culling=0") != std::string::npos);
     CHECK(text.find("noisy_blocks=12") != std::string::npos);
     CHECK(text.find("far_field=1") != std::string::npos);
-    CHECK(text.find("settings.cfg -- V1 never writes") != std::string::npos);
+    CHECK(text.find("This is the game's settings.cfg") != std::string::npos);
 
     const auto loaded = load_v1_settings(platform, kPath, V1Settings{});
     CHECK(loaded.known == 4);
@@ -168,9 +168,13 @@ TEST_CASE("v1 settings: the formatter and the parser agree on the round trip") {
     CHECK_FALSE(parsed.values.far_field);
 }
 
-TEST_CASE("v1 settings: the path is V1's own, never the game's settings.cfg") {
-    // The one thing a launch of V1 must never do is edit the player's game settings.
+TEST_CASE("v1 settings: the file is the game's settings.cfg, the old name only imported") {
+    // Adopted at cut-over (D6): V1's rows live in the game's own `settings.cfg`, so both
+    // builds share one file and one compatibility surface. `v1_settings.cfg` is the one-time
+    // import -- read while the new file is absent, never written again.
     const std::string path = farlands::ui::launcher::kV1SettingsPath;
-    CHECK(path == "user://v1_settings.cfg");
-    CHECK(path.find("v1_settings.cfg") != std::string::npos);
+    const std::string legacy = farlands::ui::launcher::kV1LegacySettingsPath;
+    CHECK(path == "user://settings.cfg");
+    CHECK(legacy == "user://v1_settings.cfg");
+    CHECK(path != legacy);
 }

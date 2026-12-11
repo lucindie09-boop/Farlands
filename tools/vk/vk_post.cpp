@@ -88,6 +88,7 @@ void PostChain::destroy() {
     if (layout_ != VK_NULL_HANDLE) vkDestroyPipelineLayout(device, layout_, nullptr);
     if (set_layout_ != VK_NULL_HANDLE) vkDestroyDescriptorSetLayout(device, set_layout_, nullptr);
     if (sampler_ != VK_NULL_HANDLE) vkDestroySampler(device, sampler_, nullptr);
+    if (sampler_nearest_ != VK_NULL_HANDLE) vkDestroySampler(device, sampler_nearest_, nullptr);
     destroy_targets();
     context_ = nullptr;
 }
@@ -319,13 +320,17 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
         const VkImageView history = pass.history && history_read_ >= 0
                                         ? history_view_[history_read_]
                                         : blank_view_;
+        // The sampler this pass reads through: the game's hint for its shader, not one choice
+        // for the chain. `anime` and `grain` are nearest; the rest are linear.
+        const VkSampler pass_sampler =
+            post_pass_nearest(pass.shader) ? sampler_nearest_ : sampler_;
         VkDescriptorImageInfo image_info[2]{};
         image_info[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         image_info[0].imageView = source;
-        image_info[0].sampler = sampler_;
+        image_info[0].sampler = pass_sampler;
         image_info[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         image_info[1].imageView = history;
-        image_info[1].sampler = sampler_;
+        image_info[1].sampler = pass_sampler;
         VkDescriptorBufferInfo buffer_info{params_buffer_[i], 0, sizeof(PostParams)};
         VkWriteDescriptorSet writes[3]{};
         for (int32_t w = 0; w < 3; ++w) {

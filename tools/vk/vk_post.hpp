@@ -42,6 +42,11 @@ struct PostParams {
     float p[8][4] = {};
 };
 
+// The passes the game declares `filter_nearest` on their screen texture: `anime.gdshader`
+// and `grain.gdshader`. Every other pass in the registry is linear, so this is the whole
+// list, and it lives beside the sampler it chooses (vk_post_setup.cpp).
+[[nodiscard]] bool post_pass_nearest(const std::string& shader);
+
 class PostChain {
 public:
     struct Frame {
@@ -107,7 +112,10 @@ private:
     std::vector<Pass> passes_;
     std::vector<std::string> pass_ids_;
 
+    // Two samplers, one layout: the linear one the passes read by default, and the nearest one
+    // `post_pass_nearest` names. The set a pass binds carries whichever it chose.
     VkSampler sampler_ = VK_NULL_HANDLE;
+    VkSampler sampler_nearest_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;

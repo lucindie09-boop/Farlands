@@ -2,13 +2,14 @@
 #define FARLANDS_UI_V1_SETTINGS_FILE_HPP
 
 // -----------------------------------------------------------------------------
-// V1's own settings: `user://v1_settings.cfg`, one `key=value` a line.
+// V1's own settings: `user://settings.cfg`, the game's own file, in a format a line of
+// text explains to a person.
 //
-// The game already has a settings file (`settings.cfg`, written by
-// `src/godot_bindings/settings_menu_save.cpp`) with sections and its own format. V1
-// never writes it: read that file with the wrong writer and a launch of V1 edits the
-// player's game settings. So V1's rows -- the ones that are this driver's and not the
-// game's page -- live here, in a format a line of text explains to a person:
+// The name is the game's on purpose (adopted at cut-over, D6): a player's rows are one file
+// whichever build they launched, and the two builds share one compatibility surface. The
+// rows below are V1's, and the game's page rows are written beside them as
+// `section/key=value`. The old name, `user://v1_settings.cfg`, is read once when the new
+// file is not there yet and never written again. The rows V1 owns:
 //
 //     look_sensitivity=0.0030
 //     frustum_culling=1

@@ -35,16 +35,20 @@ is not part of the world, and the check now says so.
 `docs/godot-baseline.md` holds the game's numbers at the same pixel count. V1's side is the same page's
 "The two engines, side by side" section, which holds both columns.
 
-**State: recorded, not re-taken.** The figures are from commit `7aa9b510`. A re-take needs a
-window and the same machine, so it belongs with the playthrough below.
+**State: the Godot side is re-taken, V1's side is not.** `scons timings` on 11 December gives
+boot 1013.50 / 1109.50 / 1764.50 ms, a fill of 20,230 chunks in 1.833 s (11,038 chunks/s), a
+settle at 4.00 s and a flight mean of 3.93 ms. They are in `docs/godot-baseline.md`'s 11
+December take, and they describe the release extension built on 9 December. The paired run,
+`py -3 tools/check_timings.py --compare`, is what puts V1 beside them in one session, and it is
+still owed.
 
 ## 3. The performance gate
 
 `scons timings` compares boot, fill, settle and flight against the ceilings in
 `timings_baseline.txt`.
 
-**State: to run with the playthrough.** It needs a GPU and a window, so it is not part of
-`scons gates`.
+**State: run, green.** `scons timings` on 11 December passes all six ceilings in
+`timings_baseline.txt`, so the build is in band.
 
 ## 4. The G4 playthrough
 

@@ -12,8 +12,9 @@
 namespace vk1 {
 namespace detail {
 
-void Hud::draw_drops(const ItemDrops& drops, VkExtent2D extent, const float view_projection[16]) {
-    drops.draw(ui_, extent, view_projection);
+void Hud::draw_drops(const ItemDrops& drops, VkExtent2D extent, const float view_projection[16],
+                     const VoxelEngine::ChunkMap* world) {
+    drops.draw(ui_, extent, view_projection, world);
 }
 
 } // namespace detail

@@ -66,10 +66,36 @@ int SceneResources::create(Context& context, const char* shader_dir) {
         context.destroy();
         return 5;
     }
+    if (!viewmodel.create(context, textures.descriptor_set_layout(), textures.view(),
+                          textures.sampler(), shader_dir)) {
+        std::fprintf(stderr, "vulkan_v1: could not create the viewmodel\n");
+        sky.destroy();
+        overlay.destroy();
+        passes.destroy();
+        pipeline.destroy();
+        environment.destroy();
+        textures.destroy();
+        context.destroy();
+        return 5;
+    }
+    std::string post_why;
+    if (!post.create(context, shader_dir, post_why)) {
+        std::fprintf(stderr, "vulkan_v1: could not create the post chain: %s\n", post_why.c_str());
+        sky.destroy();
+        overlay.destroy();
+        passes.destroy();
+        pipeline.destroy();
+        environment.destroy();
+        textures.destroy();
+        context.destroy();
+        return 5;
+    }
     return 0;
 }
 
 void SceneResources::destroy() {
+    viewmodel.destroy();
+    post.destroy();
     passes.destroy();
     sky.destroy();
     overlay.destroy();

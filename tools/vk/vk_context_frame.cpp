@@ -90,10 +90,12 @@ bool Context::begin_frame(FrameTarget& out) {
     clears[1].depthStencil = {1.0f, 0};  // far plane, so nothing is occluded by nothing
 
     current_image_ = image_index;
+    // The world draws into the scene target, not the image that is presented: the effect
+    // chain has to read the frame it changes, and a presentable image cannot be sampled.
     VkRenderPassBeginInfo pass{};
     pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-    pass.renderPass = render_pass_;
-    pass.framebuffer = framebuffers_[current_image_];
+    pass.renderPass = scene_pass_;
+    pass.framebuffer = scene_framebuffer_;
     pass.renderArea.extent = extent_;
     pass.clearValueCount = 2;
     pass.pClearValues = clears;
@@ -114,6 +116,37 @@ bool Context::begin_frame(FrameTarget& out) {
     out.delta_ms = last_frame_ms_;
     out.gpu_ms = last_frame_gpu_ms_;
     return true;
+}
+
+void Context::end_scene_pass() {
+    if (command_buffer_ != VK_NULL_HANDLE) {
+        vkCmdEndRenderPass(command_buffer_);
+    }
+}
+
+void Context::begin_present_pass(const FrameTarget& frame) {
+    if (command_buffer_ == VK_NULL_HANDLE || frame.image_index >= framebuffers_.size()) {
+        return;
+    }
+    VkClearValue clears[2] = {clear_color(), VkClearValue{}};
+    clears[1].depthStencil = {1.0f, 0};
+    VkRenderPassBeginInfo pass{};
+    pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    pass.renderPass = render_pass_;
+    pass.framebuffer = framebuffers_[frame.image_index];
+    pass.renderArea.extent = extent_;
+    pass.clearValueCount = 2;
+    pass.pClearValues = clears;
+    vkCmdBeginRenderPass(command_buffer_, &pass, VK_SUBPASS_CONTENTS_INLINE);
+
+    VkViewport viewport{};
+    viewport.width = static_cast<float>(extent_.width);
+    viewport.height = static_cast<float>(extent_.height);
+    viewport.maxDepth = 1.0f;
+    vkCmdSetViewport(command_buffer_, 0, 1, &viewport);
+    VkRect2D scissor{};
+    scissor.extent = extent_;
+    vkCmdSetScissor(command_buffer_, 0, 1, &scissor);
 }
 
 bool Context::end_frame() {

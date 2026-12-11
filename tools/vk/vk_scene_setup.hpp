@@ -6,9 +6,13 @@
 // so the frame driver stays under the 500-line cap.
 // -----------------------------------------------------------------------------
 
+#include "tools/vk/vk_break_chips.hpp"
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_overlay.hpp"
+#include "tools/vk/vk_player_body.hpp"
+#include "tools/vk/vk_viewmodel.hpp"
 #include "tools/vk/vk_pipeline.hpp"
+#include "tools/vk/vk_post.hpp"
 #include "tools/vk/vk_scene_passes.hpp"
 #include "tools/vk/vk_sky.hpp"
 
@@ -28,6 +32,12 @@ struct SceneResources {
     ScenePasses passes;
     Overlay overlay;
     SkyPass sky;
+    // The post chain: every pass between the world and the swapchain image.
+    PostChain post;
+    // The first-person hand, the break chips and the third-person body.
+    Viewmodel viewmodel;
+    BreakChips chips;
+    ThirdPersonBody third_person;
 
     // Creates all GPU resources in order; returns 0 on success or the exit code (3, 4, 5).
     int create(Context& context, const char* shader_dir);

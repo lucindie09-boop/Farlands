@@ -11,7 +11,9 @@
 #include "tools/vk/vk_audio.hpp"
 
 #include "core/block_types.hpp"
+#include "core/item_pose_table.hpp"
 #include "core/item_registry.hpp"
+#include "core/item_use.hpp"
 #include "core/mining.hpp"
 #include "core/mining_progress.hpp"
 #include "tools/vk/vk_actions.hpp"
@@ -182,6 +184,7 @@ AimResult edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
 void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
                       const Camera& camera, int held_block, const PlayerBody* body, bool demo,
                       double now, EditInput& state, Mobs* mobs) {
+    state.placed = false;
     if (demo) {
         // Two one-shot windows, half a second apart: wide enough for a frame to land in
         // them at 6 ms a frame, and late enough that the body has walked its script first.
@@ -192,13 +195,23 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         if (!state.break_down && elapsed >= 5.5 && elapsed < 5.8) {
             state.break_down = true;
             const AimResult aim = aim_down_until_hit(editor, camera);
-            print_edit("broke", aim, break_block(editor, aim));
+            // The chips and the break signal are the frame loop's: tell it what broke.
+            const EditOutcome outcome = break_block(editor, aim);
+            if (outcome.ok) {
+                state.broke = true;
+                state.broke_id = aim.block_id;
+                state.broke_x = static_cast<int32_t>(aim.position.x);
+                state.broke_y = static_cast<int32_t>(aim.position.y);
+                state.broke_z = static_cast<int32_t>(aim.position.z);
+            }
+            print_edit("broke", aim, outcome);
         } else if (state.break_down && !state.place_down && elapsed >= 6.0 && elapsed < 6.3) {
             state.place_down = true;
             const AimResult aim = aim_down_until_hit(editor, camera);
-            print_edit("placed", aim,
-                       place_block(editor, aim, held_block, body,
-                                   farlands::Vec3{camera.x, camera.y, camera.z}));
+            const EditOutcome outcome = place_block(editor, aim, held_block, body,
+                                                   farlands::Vec3{camera.x, camera.y, camera.z});
+            print_edit("placed", aim, outcome);
+            state.placed = outcome.ok;
         }
         return;
     }
@@ -277,6 +290,12 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         if (step.broke) {
             state.has_target = false;
             state.printed_stage = -1;
+            // The chips are the frame loop's: it draws them, so it is told what broke.
+            state.broke = true;
+            state.broke_id = block;
+            state.broke_x = bx;
+            state.broke_y = by;
+            state.broke_z = bz;
             print_edit("broke", aim, break_block(editor, aim));
         }
     } else {
@@ -288,9 +307,28 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         state.punch_cooldown = 0.0f;
     }
     if (place_pressed) {
-        print_edit("placed", aim,
-                   place_block(editor, aim, held_block, body,
-                               farlands::Vec3{camera.x, camera.y, camera.z}));
+        // A held item with a `use` action acts on the press; a held block is placed as before.
+        const VoxelEngine::ItemUseAction* use =
+            VoxelEngine::ItemRegistry::get_instance().get_item_use(
+                static_cast<VoxelEngine::BlockID>(held_block));
+        if (use != nullptr && use->has_use()) {
+            if (VoxelEngine::use_places_block(*use)) {
+                const VoxelEngine::BlockID pour = VoxelEngine::use_block(*use);
+                const EditOutcome outcome = place_block(editor, aim, static_cast<int>(pour), body,
+                                                       farlands::Vec3{camera.x, camera.y, camera.z});
+                print_edit("used (pour)", aim, outcome);
+                state.placed = outcome.ok;
+            } else {
+                std::printf("[v1] use: %s is not ported to V1\n",
+                            VoxelEngine::use_description(*use));
+                std::fflush(stdout);
+            }
+        } else {
+            const EditOutcome outcome = place_block(editor, aim, held_block, body,
+                                                   farlands::Vec3{camera.x, camera.y, camera.z});
+            print_edit("placed", aim, outcome);
+            state.placed = outcome.ok;
+        }
     }
 }
 
@@ -362,6 +400,53 @@ void run_mine_demo(const char* block_name, const char* tool_name, int32_t ticks)
                 broke ? "BROKE" : "held", tick, static_cast<double>(tick) / 60.0,
                 static_cast<double>(VoxelEngine::break_seconds(type.hardness, speed)),
                 static_cast<int>(drop.id), drop.count);
+    std::fflush(stdout);
+}
+
+void run_kit_demo(const char* item_name) {
+    detail::load_block_table();
+    VoxelEngine::ItemRegistry& items = VoxelEngine::ItemRegistry::get_instance();
+    std::ifstream items_file("data/items.json", std::ios::binary);
+    std::ostringstream items_text;
+    items_text << items_file.rdbuf();
+    std::string items_error;
+    if (!items_file || !items.load_from_json(items_text.str(), &items_error)) {
+        std::printf("[v1] kit: items.json not read (%s)\n", items_error.c_str());
+        std::fflush(stdout);
+        return;
+    }
+    VoxelEngine::ItemPoseTable poses;
+    std::string pose_error;
+    poses.load_from_json(items_text.str(), &pose_error);
+    const VoxelEngine::BlockID id = items.get_item_id_by_name(item_name);
+    if (id == VoxelEngine::BlockIDs::AIR) {
+        std::printf("[v1] kit: no item named '%s' in data/items.json\n", item_name);
+        std::fflush(stdout);
+        return;
+    }
+    std::printf("[v1] kit: %s id %d\n", item_name, static_cast<int>(id));
+    const VoxelEngine::ItemUseAction* use = items.get_item_use(id);
+    if (use != nullptr && use->has_use()) {
+        std::printf("[v1] kit: use %s, %s\n", VoxelEngine::use_description(*use),
+                    VoxelEngine::use_is_supported(*use) ? "carried out by V1"
+                                                        : "not ported to V1");
+        if (VoxelEngine::use_places_block(*use)) {
+            const VoxelEngine::BlockType& placed = VoxelEngine::BlockRegistry::get_instance()
+                                                       .get_block(VoxelEngine::use_block(*use));
+            std::printf("[v1] kit: pours %s\n", placed.name != nullptr ? placed.name : "?");
+        }
+    } else {
+        std::printf("[v1] kit: no use action\n");
+    }
+    const VoxelEngine::ItemToolStats* tool = items.get_item_tool(id);
+    if (tool != nullptr && tool->is_tool()) {
+        std::printf("[v1] kit: tool %s, tier %d, speed %.1f\n", tool->tool_class.c_str(),
+                    tool->tier, static_cast<double>(tool->speed));
+    } else {
+        std::printf("[v1] kit: not a tool\n");
+    }
+    const char* pose = VoxelEngine::pose_name(poses.pose_for_id(id));
+    std::printf("[v1] kit: pose %s\n", pose[0] != '\0' ? pose : "none");
     std::fflush(stdout);
 }
 

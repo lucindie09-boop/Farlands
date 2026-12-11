@@ -1,5 +1,5 @@
-// The V1 driver: the camera, the input, and the frame loop. One place begins a frame and one
-// ends it -- the engine's shape, with the Camera3D seam replaced by a struct and a matrix.
+// The V1 driver: the camera, the input and the frame loop. One place begins a frame and one
+// ends it, with the Camera3D seam replaced by a struct and a matrix.
 
 #include "tools/vk/vk_scene.hpp"
 #include "tools/vk/vk_scene_report.hpp"
@@ -15,6 +15,7 @@
 #include "tools/vk/vk_menu_apply.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_edit.hpp"
+#include "tools/vk/vk_far_hole_camera.hpp"
 #include "tools/vk/vk_launcher.hpp"
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_audio.hpp"
@@ -30,6 +31,7 @@
 #include "tools/vk/vk_platform.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_pond.hpp"
+#include "tools/vk/vk_scene_hand.hpp"
 #include "tools/vk/vk_scene_passes.hpp"
 #include "tools/vk/vk_scene_setup.hpp"
 #include "tools/vk/vk_crosshair_target.hpp"
@@ -82,9 +84,9 @@ int run(Window* window, int argc, char** argv) {
         set_texture_pack(options.texture_pack, options.user_dir + "/packs");
     }
     // The two biome answers: no window, no world, one generator and two prints.
-    if (options.biome_fields == 2 || !options.nearest_biome.empty()) {
+    if (options.biome_fields == 2 || !options.nearest_biome.empty())
         return detail::run_biome_probe(options);
-    }
+    if (options.far_hole_demo) return detail::run_far_hole_demo();
     uint32_t width = 0;
     uint32_t height = 0;
     window->framebuffer_size(width, height);
@@ -113,9 +115,8 @@ int run(Window* window, int argc, char** argv) {
 
     detail::SceneResources resources;
     const int setup_code = resources.create(context, shader_dir);
-    if (setup_code != 0) {
-        return setup_code;
-    }
+    if (setup_code != 0) return setup_code;
+    resources.post.set_effects(options.effects);
     TextureArray& textures = resources.textures;
     EnvironmentBuffer& environment = resources.environment;
     ChunkPipeline& pipeline = resources.pipeline;
@@ -157,9 +158,8 @@ int run(Window* window, int argc, char** argv) {
             device.set_culling_enabled(false);
         }
         if (options.cull_fault) device.set_cull_fault(true);  // the sweep's canary
-        // Two shapes of run. The region mode is the original one: build a fixed
-        // neighbourhood once, then draw it. The streaming mode hands the work to
-        // the game's own world and mesh code and keeps the ring around the camera.
+        // Two shapes of run: a fixed neighbourhood built once, or the game's own world and
+        // mesh code keeping a ring around the camera.
         std::unique_ptr<detail::StreamedWorld> streamed;
         detail::SceneBounds bounds;
         bool have_world = true;
@@ -195,9 +195,8 @@ int run(Window* window, int argc, char** argv) {
         }
 
         if (options.stream) {
-            // Above the terrain and looking down the flight line. The ring the
-            // updater fills comes from the terrain's own surface band, not from
-            // this height, so the camera only has to be clear of the ground.
+            // Above the terrain and looking down the flight line: the ring comes from the
+            // terrain's own surface band, so the camera only has to be clear of the ground.
             camera.x = 0.0f;
             camera.y = 300.0f;
             camera.z = 0.0f;
@@ -275,11 +274,13 @@ int run(Window* window, int argc, char** argv) {
         frame_passes.mobs = &mobs;
         frame_passes.overlay = &overlay;
         frame_passes.hud = &passes.hud();
-        frame_passes.drops = &drops;
+        frame_passes.drops = &drops; frame_passes.world = streamed ? &streamed->chunk_map() : nullptr;
         frame_passes.inventory = &inventory;
         frame_passes.aim = &aim;
         frame_passes.camera = &camera;
         frame_passes.edit = &edit_input;
+        frame_passes.post = &resources.post;
+        detail::attach_hand(frame_passes, resources, context);
         FrameStats second;
         FrameStats total;
         // The first frames are the upload, not frames: skip two before measuring.
@@ -307,6 +308,7 @@ int run(Window* window, int argc, char** argv) {
         farlands::ui::BootPhase boot_phase = farlands::ui::BootPhase::kConfig;
         float look_sensitivity = run_launcher.settings.look_sensitivity;
         uint32_t presented_frames = 0;
+        detail::HandState hand_state;
         while (have_world && !window->should_close()) {
             const double frame_start_s = window->now();
             window->poll_events();
@@ -398,15 +400,12 @@ int run(Window* window, int argc, char** argv) {
             // above, and third person only moves the view back along the same look ray.
             if (passes.hud().take_third_person_toggle()) {
                 detail::cycle_third_person(camera);
-                std::printf("[v1] camera: %s\n", camera.third_person_view != 0
-                                                    ? "third person, up to 4 blocks back"
-                                                    : "first person");
+                std::printf("[v1] camera: %s\n", camera.third_person_view != 0 ? "third person, up to 4 blocks back" : "first person");
                 std::fflush(stdout);
             }
-            if (body != nullptr && !free_fly) {
-                detail::apply_third_person(camera,
-                                           streamed ? &streamed->block_editor() : nullptr);
-            }
+            detail::update_hand(resources.viewmodel, resources.chips, resources.third_person,
+                                inventory, camera, body.get(), free_fly, dt, edit_input,
+                                hand_state, streamed ? &streamed->block_editor() : nullptr, &passes.hud(), streamed ? &streamed->chunk_map() : nullptr);
             // A dropped stack leaves the eye along the look ray, at a hand's throw.
             const auto drop = passes.hud().take_drop_request();
             if (drop.any && streamed) {
@@ -431,14 +430,16 @@ int run(Window* window, int argc, char** argv) {
                                      ? static_cast<float>(frame.extent.width) /
                                            static_cast<float>(frame.extent.height)
                                      : 1.0f;
+            detail::apply_camera_jitter(camera, options.effects, static_cast<double>(now));
             detail::view_projection(view_projection, camera, aspect);
             frame_passes.cmd = frame.cmd;
             frame_passes.extent = frame.extent;
             frame_passes.view_projection = view_projection;
             frame_passes.seconds = static_cast<float>(now);
+            frame_passes.sun_direction = env.frame().sun_direction;
             frame_passes.health = body ? body->health() : 20;
             frame_passes.air = body ? body->air_ticks() : 300;
-            detail::draw_frame_passes(frame_passes, true);
+            detail::draw_full_frame(context, frame_passes, frame, true);
             if (!context.end_frame()) {
                 window->framebuffer_size(width, height);
                 if (width > 0 && height > 0) {
@@ -452,9 +453,8 @@ int run(Window* window, int argc, char** argv) {
             detail::feed_debug(passes.hud(), camera,
                                streamed ? streamed->render_distance() * 2 + 1 : 0, drawn, stream_rd,
                                frame.delta_ms, frame.gpu_ms, drawn);
-            // The first frames pay for pipeline and shader warm-up, and a streamed run
-            // waits for the fill: counting those would put a 300 ms boot frame in the
-            // flight's worst case.
+            // The first frames are pipeline warm-up and, streamed, the fill: a 300 ms boot frame
+            // in the flight's worst case is not the flight.
             const bool measuring = streamed ? streamed->totals().settled : warmup_frames <= 0;
             if (!measuring) {
                 if (!streamed && warmup_frames > 0) --warmup_frames;

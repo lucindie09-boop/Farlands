@@ -1,0 +1,63 @@
+#ifndef FARLANDS_VK_PLAYER_BODY_HPP
+#define FARLANDS_VK_PLAYER_BODY_HPP
+
+// -----------------------------------------------------------------------------
+// The third-person body: the player seen from outside.
+//
+// V1 has no glTF loader yet, so this is not `assets/models/player.glb`. It is the game's
+// rig proportions as boxes -- head, torso, two arms, two legs -- with the walk swing the
+// rig's own pose tables give it: legs and arms in opposition, a small bob on each step.
+// The boxes are drawn through the Overlay's world-space triangles, so the body costs no
+// pipeline of its own and is hidden by terrain the way any other world geometry is.
+//
+// The body is only drawn when the camera is outside the player (third person); the caller
+// owns that decision and says so with `set_visible`.
+// -----------------------------------------------------------------------------
+
+#include "tools/vk/vk_overlay.hpp"
+
+namespace vk1 {
+namespace detail {
+
+class ThirdPersonBody {
+public:
+    // Once a frame. `yaw` is in radians, `speed` in blocks per second, and `grounded`
+    // gates the walk swing: a body in the air keeps the pose it left the ground with.
+    void update(double dt, float x, float y, float z, float yaw, float speed, bool grounded);
+    void draw(Overlay& overlay) const;
+    // A punch: the main arm goes forward and comes back over the swing's own 0.225 s, which is
+    // the third-person strike the hand's `swung` signal plays.
+    void punch() { punch_ = 1.0; }
+    // What the main hand holds, from the hotbar: 0 is an empty hand. The mesh is the block's
+    // own cube, coloured from its texture layer's mean, and it swings with the arm.
+    void set_held(int32_t block_id) { held_ = block_id; }
+    [[nodiscard]] int32_t held() const { return held_; }
+    [[nodiscard]] double punch_amount() const { return punch_; }
+
+    void set_visible(bool visible) { visible_ = visible; }
+    [[nodiscard]] bool visible() const { return visible_; }
+    // The walk phase the last update produced, for the run's own line.
+    [[nodiscard]] double phase() const { return phase_; }
+    // The walk blend (0 at rest, 1 at full speed), for a caller that reports it.
+    [[nodiscard]] double swing() const { return swing_; }
+
+private:
+    bool visible_ = false;
+    float x_ = 0.0f;
+    float y_ = 0.0f;
+    float z_ = 0.0f;
+    float yaw_ = 0.0f;
+    double phase_ = 0.0;
+    double swing_ = 0.0;
+    double bob_ = 0.0;
+    // The limb swing the last update produced, in radians: legs +-, arms the other way.
+    double leg_swing_ = 0.0;
+    // The punch's own clock, 1 at the press down to 0 over the swing's 0.225 s.
+    double punch_ = 0.0;
+    int32_t held_ = 0;
+};
+
+} // namespace detail
+} // namespace vk1
+
+#endif // FARLANDS_VK_PLAYER_BODY_HPP

@@ -1,0 +1,17 @@
+// The post chain's interface, declared once: the picture the pass reads, its numbers, and
+// the frame before this one for the passes that ask for it.
+//
+// The block is `detail::PostParams` in tools/vk/vk_post.hpp, and the two must be changed
+// together. `screen` is (width, height, 1/width, 1/height) in pixels; `time` is (seconds,
+// frame, strength, 0); the eight `p` rows are the pass's own, which its file names.
+
+layout(set = 0, binding = 0) uniform sampler2D scene_texture;
+layout(set = 0, binding = 1) uniform Params {
+    vec4 screen;
+    vec4 time;
+    vec4 p[8];
+} params;
+layout(set = 0, binding = 2) uniform sampler2D previous_texture;
+
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 out_colour;

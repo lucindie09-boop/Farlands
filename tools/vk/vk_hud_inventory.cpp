@@ -157,6 +157,21 @@ void Hud::request_drop(VoxelEngine::Inventory& inventory, int32_t slot, bool who
     drop_request_.block_id = id;
     drop_request_.slot = slot;
     drop_request_.count = count;
+    // The icon leaves the slot it came from, as the game's hotbar throws it. The pack's slots
+    // are on a panel the throw would have to cross; a bar slot is the one a press drops from.
+    if (hotbar && id > 0) {
+        const float strip_width = (2.0f + 20.0f * 9.0f) * scale_;
+        const float strip_x = (static_cast<float>(extent_.width) - strip_width) * 0.5f;
+        const float strip_y = static_cast<float>(extent_.height) - 22.0f * scale_ -
+                              8.0f * scale_;
+        const float cx = strip_x + (1.0f + 20.0f * static_cast<float>(slot) + 10.0f) * scale_;
+        const float cy = strip_y + (1.0f + 10.0f) * scale_;
+        const VoxelEngine::BlockType& type = VoxelEngine::BlockRegistry::get_instance().get_block(
+            static_cast<VoxelEngine::BlockID>(id));
+        throw_icon(type.texture_indices[2], cx, cy, 16.0f * scale_, slot % 2 == 0 ? -1.0 : 1.0);
+        std::printf("[v1] icon throw: layer %d from slot %d, %d piece(s) in the air\n",
+                    type.texture_indices[2], slot, icon_throw_.count());
+    }
     std::printf("[v1] drop: slot %d x%d (block %d)\n", slot, count, id);
     std::fflush(stdout);
 }
@@ -168,12 +183,39 @@ void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& invent
     ui_.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
                  static_cast<float>(extent.height), kDimColour);
 
+    // The screen's vignette (`inventory_vignette.gdshader`): black at the outer band, full by
+    // the edge. Four steps a side, because the HUD's batch draws flat quads and the shader's
+    // smoothstep is what those steps approximate.
+    const float screen_w = static_cast<float>(extent.width);
+    const float screen_h = static_cast<float>(extent.height);
+    const float band = (screen_w < screen_h ? screen_w : screen_h) * 0.05f;
+    for (int32_t i = 0; i < 4; ++i) {
+        const float t = static_cast<float>(i + 1) / 4.0f;
+        const auto alpha = static_cast<uint8_t>(0.30f * t * t * 255.0f);
+        const UiColour shade{0, 0, 0, alpha};
+        const float inset = static_cast<float>(i) * band;
+        ui_.add_rect(0.0f, inset, screen_w, band, shade);
+        ui_.add_rect(0.0f, screen_h - inset - band, screen_w, band, shade);
+        ui_.add_rect(inset, 0.0f, band, screen_h, shade);
+        ui_.add_rect(screen_w - inset - band, 0.0f, band, screen_h, shade);
+    }
+
     const float panel_w = kPanelUnitsW;
     const float panel_h = kPanelUnitsH;
     float panel_x = 0.0f;
     float panel_y = 0.0f;
     float ui_scale = 1.0f;
     panel_geometry(panel_x, panel_y, ui_scale);
+    // The panel's drop shadow (`inventory_shadow.gdshader`): black under the box, falling off
+    // over 20 px and shifted 4 px down. Six steps, each wider and fainter, so the halo is a
+    // gradient rather than a frame.
+    const float panel_px_w = panel_w * ui_scale;
+    const float panel_px_h = panel_h * ui_scale;
+    for (int32_t i = 6; i >= 1; --i) {
+        const float grow = 20.0f * static_cast<float>(i) / 6.0f;
+        ui_.add_rect(panel_x - grow, panel_y - grow + 4.0f, panel_px_w + 2.0f * grow,
+                     panel_px_h + 2.0f * grow, UiColour{0, 0, 0, 14});
+    }
     ui_.add_panel(panel_x, panel_y, panel_w * ui_scale, panel_h * ui_scale, 0.0f, 0.0f, 1.0f,
                   1.0f, UiColour{});
 

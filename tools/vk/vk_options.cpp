@@ -104,6 +104,10 @@ Options parse_options(int argc, char** argv) {
             options.clock_pinned = true;
         } else if (std::strcmp(arg, "--press") == 0 && i + 1 < argc) {
             options.press.emplace_back(argv[++i]);
+        } else if (std::strcmp(arg, "--effect") == 0 && i + 1 < argc) {
+            options.effects.emplace_back(argv[++i]);
+        } else if (std::strcmp(arg, "--far-hole-demo") == 0) {
+            options.far_hole_demo = true;
         } else if (std::strcmp(arg, "--user") == 0 && i + 1 < argc) {
             options.user_dir = argv[++i];
         } else if (std::strcmp(arg, "--menu") == 0) {
@@ -145,6 +149,8 @@ Options parse_options(int argc, char** argv) {
             options.settings_demo = true;
         } else if (std::strcmp(arg, "--mob-demo") == 0) {
             options.mob_demo = true;
+        } else if (std::strcmp(arg, "--kit-demo") == 0 && i + 1 < argc) {
+            options.kit_item = argv[++i];
         } else if (std::strcmp(arg, "--mine-demo") == 0 && i + 1 < argc) {
             const char* text = argv[++i];
             const char* comma = std::strchr(text, ',');

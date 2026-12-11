@@ -76,10 +76,14 @@ bool Registry::load_file(const std::string& path, std::string* error) {
         if (!entry.is_object()) continue;
         const auto* id = entry.member("id");
         const auto* kind = entry.member("kind");
-        if (id == nullptr || !id->is_string() || kind == nullptr || !kind->is_string()) continue;
+        if (id == nullptr || !id->is_string()) continue;
         Effect effect;
         effect.id = id->as_string();
-        effect.kind = kind_from_name(kind->as_string());
+        // The game's own default: an entry with no kind is a screen pass
+        // (`shader_overlay.gd` reads `get("kind", "screen")`). Two of the file's entries are
+        // written that way, and dropping them would take two rows off the Shaders page.
+        effect.kind = kind != nullptr && kind->is_string() ? kind_from_name(kind->as_string())
+                                                          : Kind::kScreen;
         // An effect whose kind the stack cannot draw is kept out: the row would print a
         // pass nothing walks, which reads as a working effect that never draws.
         if (effect.kind == Kind::kCount) continue;
@@ -109,10 +113,14 @@ bool Registry::load_text(const std::string& text, std::string* error) {
         if (!entry.is_object()) continue;
         const auto* id = entry.member("id");
         const auto* kind = entry.member("kind");
-        if (id == nullptr || !id->is_string() || kind == nullptr || !kind->is_string()) continue;
+        if (id == nullptr || !id->is_string()) continue;
         Effect effect;
         effect.id = id->as_string();
-        effect.kind = kind_from_name(kind->as_string());
+        // The game's own default: an entry with no kind is a screen pass
+        // (`shader_overlay.gd` reads `get("kind", "screen")`). Two of the file's entries are
+        // written that way, and dropping them would take two rows off the Shaders page.
+        effect.kind = kind != nullptr && kind->is_string() ? kind_from_name(kind->as_string())
+                                                          : Kind::kScreen;
         if (effect.kind == Kind::kCount) continue;
         if (const auto* name = entry.member("name"); name != nullptr && name->is_string()) {
             effect.name = name->as_string();

@@ -17,7 +17,7 @@ its command appears here.
 | # | run | needs | exit | log lines |
 |---|-----|-------|------|-----------|
 | 1 | `scons test` | build only | 0 | -- |
-| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 423,520 assertions |
+| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 423,999 assertions |
 | 3 | `scons v1release` | build only | 0 | -- |
 | 4 | `bin/vulkan_v1.exe --ui-demo` | no window | 0 | 16 |
 | 5 | `bin/vulkan_v1.exe --launcher-demo` | no window | 0 | 17 |
@@ -161,7 +161,7 @@ but print no line about the screen they open, so a row backed by them is backed 
 | 33 | `bin/vulkan_v1_release.exe --biome 100,200` | 0 | `[v1] biome: plains at 100,200` |
 | 34 | `bin/vulkan_v1_release.exe --biome 0,0 --nearest-biome desert` and `--nearest-biome plains` | 0 | `no desert within 864 blocks of 0,0 (0 probes)`; `nearest plains at -164,-160, 164 blocks (1035 probes)` |
 | 35 | `bin/vulkan_v1_release.exe --stream --frames 60 --debug-screen --shot debug-screen.bmp` | 0 | `Chunks: 9 chunks, 35 surfaces`, `Frame: 33.33 ms`, `Draws: 35`; shot in `docs/v1-shots/debug-screen.png` |
-| 36 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1133 cases, 423,520 assertions, all pass |
+| 36 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1133 cases, 423,999 assertions, all pass |
 
 Run 32 is the chat acceptance: each line goes through the box's own input and submit, and
 the four hooks the driver fills answer it. The window still opens, so the lines arrive before
@@ -177,7 +177,7 @@ counter is meant to be hidden while the panel is open, and in run 35's shot the 
 |---|---------|------|--------|
 | 37 | `bin/vulkan_v1_release.exe --settings-demo --user <fresh dir>` | 0 | `wrote user_settings_demo/settings.cfg, ok`; `settings.cfg read back 3 rows, 0 message(s), not imported`; `v1_settings.cfg written ok, imported 3 rows`; `second open read settings.cfg (the import happens once)` |
 | 38 | `bin/vulkan_v1_release.exe --stream --mob goblin --frames 25` and the same with `--mob-spawn` | 0 | `timed spawn off -- one body from --mob, none arrives by itself`; `on -- one every 200 ticks, 4 at most` |
-| 39 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1158 cases, 423,520 assertions, all pass |
+| 39 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1158 cases, 423,999 assertions, all pass |
 
 Run 38 is D3's settlement: the timed spawn is off unless a run asks for it, so the game's own
 world is what V1 draws by default. The idle stroll and the swim stroke are code plus their two
@@ -186,8 +186,9 @@ are marked done on the tests and say so.
 
 Brief 26's hurt edge is drawn as flat bands and its crosshair colour is picked but never fed:
 the shot from `--stream --player --hurt 6` has no red edge, because the hurt window closed before
-the frame the shot reads. The registry and its API are covered by test_screen_effects; no Vulkan
-pass walks the stack.
+the frame the shot reads. Run 48 below is the later fix: the overlay prints the strength it draws
+and the shot is taken while the edge is up. The registry and its API are covered by
+test_screen_effects.
 
 ## Briefs 23, 25 and 26, continued
 
@@ -222,3 +223,57 @@ the rule was right and the demo was wrong.
 
 Run 47 needed `--menu-page`, a new flag: `--menu` always opened General, and a toggle row only
 lives on the Vulkan page. The flag walks the same `]` the keys use.
+
+## Briefs 26, 27 and 28: the hurt edge, the post chain and the effect shaders
+
+| # | Command | Exit | Proves |
+|---|---------|------|--------|
+| 48 | `bin/vulkan_v1.exe --stream --player --hurt 16 --frames 40 --shot docs/v1-shots/hurt.png` | 0 | `[v1] hurt: edge on, strength 0.55 (flash 0.70, beat 0.00), 5 bands a side`; the shot shows the red edge on all four sides at two hearts |
+| 49 | `bin/vulkan_v1.exe --stream --frames 30 --effect grain --shot docs/v1-shots/effect-grain.png` | 0 | `[v1] post: 1 passes -- grain`; the picture is grained all over |
+| 50 | `bin/vulkan_v1.exe --stream --frames 30 --effect crt --shot docs/v1-shots/effect-crt.png` | 0 | `[v1] post: 1 passes -- crt`; the picture is coarsened to the tube's raster with its scanlines |
+| 51 | `bin/vulkan_v1.exe --stream --frames 30 --effect blur --shot docs/v1-shots/effect-blur.png` | 0 | `[v1] post: 6 passes -- blur_downsample@1 blur_downsample@2 blur_downsample@4 blur@4 blur@2 blur`; the picture is blurred |
+| 52 | `bin/vulkan_v1.exe --stream --fly --frames 40 --effect phosphor --shot docs/v1-shots/effect-phosphor.png` | 0 | `[v1] post: 1 passes -- phosphor`; the moving terrain leaves a fading trail |
+| 53 | `bin/vulkan_v1.exe --stream --frames 30 --effect godrays --cam 90,36 --shot docs/v1-shots/effect-godrays.png` | 0 | `[v1] godrays: sun at 0.500,0.500, visibility 0.77, direction 0.81,0.59,0.00, 26 taps`; the sky shows radial shafts from the sun |
+| 54 | `bin/vulkan_v1.exe --stream --inventory --frames 30 --shot docs/v1-shots/inventory-shadow.png` | 0 | the panel has a shadow behind it and the frame is darkened at its edges |
+| 55 | `bin/vulkan_v1.exe --stream --frames 10 --effect camera_jitter` | 0 | `[v1] camera jitter: 0.02 m at 24 Hz, offset 0.001,-0.007 m`; `[v1] post: 0 passes` -- a camera effect draws nothing |
+| 56 | `bin/vulkan_v1.exe --far-hole-demo` | 0 | `[v1] far-hole camera: eye 0.00,300.00,0.00, viewport 1152x648, projection*inverse within 1.19e-07, round trip within 9.54e-07, clip 0.000,0.000,0.990` |
+| 57 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1177 cases, 423,999 assertions, all pass |
+
+Runs 49 to 54 are one effect each, so a picture shows what that pass does and nothing else. The
+chain's own order is the registry's file order; `--effect` names the ids, and `blur` expands to
+its six passes. Run 52 needs the flight: a still frame is bit-for-bit itself under the phosphor
+pass, which is the effect's own rule and not a missing trail.
+
+The effect shots are the frame the run ended on, read back from the swapchain image after the
+composite. Nothing here was watched in a window: the pictures are the evidence, and how the
+effects feel at frame rate is not measured.
+
+## Briefs 29, 30 and 31: the hand, the strike and the body
+
+Made on the working tree of 11 December, debug build (`bin/vulkan_v1.exe`), one GPU run at a
+time. Every command exits 0.
+
+| # | Command | Exit | Proves |
+|---|---------|------|--------|
+| 58 | `bin/vulkan_v1.exe --stream --player --frames 60` | 0 | `[v1] viewmodel: 14 item poses from data/items.json`; `[v1] viewmodel: holding 1, layers top 33 side 33 bottom 33`; `[v1] viewmodel: pose none`; `[v1] hand: body 1 free_fly 0 view 0` |
+| 59 | `bin/vulkan_v1.exe --stream --player --hurt 16 --frames 40 --shot docs/v1-shots/hurt.png` | 0 | `[v1] event: damaged`; `[v1] viewmodel: hurt shake 0.70, arm tilt 7.0 degrees`; `[v1] hurt: edge on, strength 0.55 (flash 0.70, beat 0.00), 5 bands a side` |
+| 60 | `bin/vulkan_v1.exe --stream --player --press Q --frames 60` | 0 | `[v1] icon throw: layer 33 from slot 0, 1 piece(s) in the air`; `[v1] drop: slot 0 x1 (block 1)`; `[v1] drops: 1 in the world` |
+| 61 | `bin/vulkan_v1.exe --stream --player --player-demo --edit --frames 700` | 0 | `[v1] viewmodel: swing 1.00, arm 10.0,-16.0,0.0, hand 1.41,-0.10,-1.59`; `[v1] event: swung`; `[v1] chips: 16 at 0,241,-15, 16 in the air`; `[v1] event: block_broken`; `[v1] event: block_placed` |
+| 62 | `bin/vulkan_v1.exe --stream --player --third-person --frames 30` | 0 | `[v1] camera: third person, up to 4 blocks back`; `[v1] body: box rig, walk 0.00, phase 0.00, punch 0.00, held 2` |
+| 63 | `bin/vulkan_v1.exe --stream --player --hurt 25 --respawn-after 10 --frames 200` | 0 | `[v1] event: died`; `[v1] viewmodel: hurt shake 1.00, arm tilt 10.0 degrees`; `[v1] player: respawned at 0.50,251.02,0.50, 20 of 20 half-hearts, 1 respawn`; `[v1] event: respawned` |
+| 64 | `bin/vulkan_v1.exe --kit-demo water_bucket` | 0 | `[v1] kit: use pour, carried out by V1`; `[v1] kit: pours water`; `[v1] kit: pose ITEM2` |
+| 65 | `bin/vulkan_v1.exe --kit-demo cactus_pickaxe` | 0 | `[v1] kit: no use action`; `[v1] kit: tool pickaxe, tier 1, speed 3.0`; `[v1] kit: pose none` |
+| 66 | `bin/vulkan_v1.exe --kit-demo torch` | 0 | `[v1] kit: tool torch, tier 0, speed 1.0`; `[v1] kit: pose ITEM2` |
+| 67 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1206 cases, 423,999 assertions, all pass |
+
+Run 61 is the one that found a real fault rather than proving a row: the aim-colour rule wrote
+`seen[layer]` into a six-entry array, so the first frame the aim swept over a block whose face
+layer was 6 or above wrote past the end of the stack. It crashed `--player-demo --edit` after
+1.3 s, and only that pair (a moving aim plus the crosshair's colour) reached it. The array is now
+one flag a layer; the same command runs the whole 700 frames.
+
+What these runs do not prove: the thrown icon follows the arc and fades but does not turn (the UI
+batch has no rotated quad); the third-person body is boxes, not `player.glb`, and the run's body
+line is taken before the body has walked a step; the held item's own light has no run, because no
+run has held a block that emits; `item_swapped` has no run either, since the injected keys never
+reach the hotbar's digit handling. Those rows say `[present]`, not `[run: ...]`.

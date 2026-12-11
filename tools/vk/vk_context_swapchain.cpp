@@ -343,7 +343,7 @@ bool Context::recreate_swapchain() {
     }
     render_pass_ = VK_NULL_HANDLE;
     if (!create_swapchain() || !create_render_pass() || !create_depth_resources()
-        || !create_framebuffers()) {
+        || !create_framebuffers() || !create_scene_resources()) {
         return false;
     }
     rebuild_wanted_ = false;

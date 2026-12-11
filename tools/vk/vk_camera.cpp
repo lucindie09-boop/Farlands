@@ -9,6 +9,7 @@
 
 #include "core/block_types.hpp"
 #include "core/look.hpp"
+#include "render/camera_jitter.hpp"
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_window.hpp"
 #include "world/block_editor.hpp"
@@ -83,6 +84,27 @@ void print_flight_summary(const Camera& camera, float start_x, uint32_t frames_f
     std::fflush(stdout);
 }
 
+void apply_camera_jitter(Camera& camera, const std::vector<std::string>& effects,
+                         double seconds) {
+    camera.jitter_x = 0.0f;
+    camera.jitter_y = 0.0f;
+    if (std::find(effects.begin(), effects.end(), "camera_jitter") == effects.end()) {
+        return;
+    }
+    // The registry's own defaults: 0.02 m at 24 shakes a second.
+    float offset[2] = {0.0f, 0.0f};
+    farlands::render::camera_jitter_offset(seconds, 0.02, 24.0, offset);
+    camera.jitter_x = offset[0];
+    camera.jitter_y = offset[1];
+    if (!camera.jitter_announced) {
+        camera.jitter_announced = true;
+        std::printf("[v1] camera jitter: 0.02 m at 24 Hz, offset %.3f,%.3f m\n",
+                    static_cast<double>(camera.jitter_x),
+                    static_cast<double>(camera.jitter_y));
+        std::fflush(stdout);
+    }
+}
+
 void camera_basis(const Camera& camera, float forward[3], float right[3], float up[3]) {
     Vec3 f;
     Vec3 r;
@@ -130,7 +152,11 @@ void view_projection(float out[16], const Camera& camera, float aspect) {
     Vec3 right;
     Vec3 up;
     camera_axes(camera, forward, right, up);
-    const Vec3 eye{camera.x, camera.y, camera.z};
+    // The camera effect's offset is in the camera's own right and up: the eye moves, the
+    // basis does not, so the picture shakes without the view turning.
+    const Vec3 eye{camera.x + right.x * camera.jitter_x + up.x * camera.jitter_y,
+                   camera.y + right.y * camera.jitter_x + up.y * camera.jitter_y,
+                   camera.z + right.z * camera.jitter_x + up.z * camera.jitter_y};
 
     // A right-handed view matrix: its rows are the camera's axes and its
     // translation is those axes dotted with the eye, negated. Column-major, so

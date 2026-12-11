@@ -151,7 +151,9 @@ bool draw_and_capture(Context& context, const detail::FramePasses& passes, bool 
     detail::view_projection(view_projection, *one.camera, aspect);
     one.view_projection = view_projection;
     one.device->begin_frame(frame);
-    detail::draw_frame_passes(one, use_cull);
+    // The same whole frame the loop records: world, chain, composite, HUD. The post chain is
+    // the run's own, so a shot is the picture the window would have shown.
+    detail::draw_full_frame(context, one, frame, use_cull);
     if (!context.end_frame()) {
         return false;
     }

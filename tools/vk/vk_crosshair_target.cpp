@@ -96,7 +96,10 @@ bool aim_colour(int32_t block_id, float rgb[3]) {
         double g = 0.0;
         double b = 0.0;
         int faces = 0;
-        bool seen[6] = {false, false, false, false, false, false};
+        // One flag a layer, not a face: the index written below is a layer number, and a
+        // six-entry array is a stack write past its end for any block whose face is layer 6
+        // or above (it was, and it crashed the aim the first time a grassy block was hit).
+        bool seen[kLayerCount] = {};
         for (int face = 0; face < 6; ++face) {
             const int layer = type.texture_indices[static_cast<size_t>(face)];
             if (layer < 0 || layer >= static_cast<int>(kLayerCount)) continue;

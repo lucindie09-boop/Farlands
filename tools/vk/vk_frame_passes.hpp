@@ -23,10 +23,14 @@
 // At global scope, before `vk1`: a VoxelEngine declared inside `vk1` shadows the real one for
 // every header that resolves `VoxelEngine::` after this one.
 namespace VoxelEngine {
+class ChunkMap;
 class Inventory;
 }
 
 namespace vk1 {
+
+class Context;
+struct FrameTarget;
 
 class EnvironmentBuffer;
 class Overlay;
@@ -36,10 +40,14 @@ class VulkanRenderDevice;
 
 namespace detail {
 
+class BreakChips;
 class CloudPass;
 class Hud;
+class ThirdPersonBody;
+class Viewmodel;
 class ItemDrops;
 class Mobs;
+class PostChain;
 struct AimResult;
 struct Camera;
 struct EditInput;
@@ -61,6 +69,8 @@ struct FramePasses {
     Overlay* overlay = nullptr;
     Hud* hud = nullptr;
     ItemDrops* drops = nullptr;
+    // The streamed map, for the light an item drop takes from the cell it lies in.
+    const VoxelEngine::ChunkMap* world = nullptr;
     const VoxelEngine::Inventory* inventory = nullptr;
     const AimResult* aim = nullptr;
     const Camera* camera = nullptr;
@@ -68,14 +78,38 @@ struct FramePasses {
     const EditInput* edit = nullptr;
     // The cloud sheet's drift clock, in seconds: the frame's own time, pinned or not.
     float seconds = 0.0f;
+    // The sun's direction, xyz from the frame environment: the god rays' source.
+    const float* sun_direction = nullptr;
     int32_t health = 20;
     int32_t air = 300;
     int32_t max_air = 300;
+    // The post chain, when the run has one: the driver fills it in and every frame walks it.
+    PostChain* post = nullptr;
+    // The hand, the chips and the body. The hand draws last, in the scene pass, so terrain
+    // never hides it; the chips and the body are world-space marks.
+    Viewmodel* viewmodel = nullptr;
+    BreakChips* chips = nullptr;
+    ThirdPersonBody* third_person = nullptr;
+    VkRenderPass scene_pass = VK_NULL_HANDLE;
 };
 
-// Draws the frame: sky, clouds, chunks, mob parts, marks, then the HUD. `cull` false turns the
-// device's cull test off and changes nothing else.
-void draw_frame_passes(const FramePasses& passes, bool cull);
+// The world's half of the frame: sky, clouds, chunks, mob parts and marks. It draws into the
+// scene target, so a post pass can read the picture before the HUD goes over it.
+void draw_world_passes(const FramePasses& passes, bool cull);
+
+// The HUD's half: the bars, the icons, the screens. Drawn after the chain's composite, into
+// the swapchain image, which is what keeps a blurred world crisp under a sharp HUD.
+void draw_hud_passes(const FramePasses& passes);
+
+// One whole frame: the world, the chain, the composite, and the HUD. Shared by the run loop
+// and every capture, so a shot cannot be a frame the loop would not have presented.
+void draw_full_frame(Context& context, const FramePasses& passes, const FrameTarget& frame,
+                     bool cull);
+
+// The sun's screen position and how much of it shows, for the god rays: the projection of a
+// direction at infinity, faded out behind the camera, below the horizon and off-frame. Both
+// fades are `ui/godrays_math.hpp`'s, the game's own numbers.
+void sun_screen_source(const FramePasses& passes, float uv[2], float* visibility);
 
 } // namespace detail
 } // namespace vk1

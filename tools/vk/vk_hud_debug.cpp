@@ -34,6 +34,7 @@ void Hud::frame_tick(double dt) {
     // The hurt edge's beat runs on the frame clock, not on the FPS window: a slow frame must
     // not freeze the pulse at whatever it was on.
     hurt_seconds_ += dt;
+    icon_throw_.advance(dt);
     fps_seconds_ += dt;
     ++fps_frames_;
     if (fps_counter_interval_ <= 0.0 || fps_seconds_ < fps_counter_interval_) {

@@ -170,6 +170,9 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         }
     }
 
+    // A thrown stack's icon leaves the slot as one piece and falls past the bar.
+    draw_icon_throw();
+
     // The selected item's name, centred above the bar, with a shadow so it reads on
     // grass as well as on sky.
     const VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();

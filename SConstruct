@@ -598,11 +598,10 @@ else:
             '"{}" -O --target-env=vulkan1.1 -I tools/vk/shaders -o $TARGET $SOURCE'.format(vk_glslc)))
 
     vk_env = env.Clone()
-    # godot-cpp's headers are here for ONE file: the cloud mask's generator
-    # (`src/godot_bindings/cloud_layer_generation.cpp`) hashes `Vector3i` with
-    # `HashMapHasherDefault`, which is header-only arithmetic over variant types. V1
-    # links that file rather than writing a second noise field, so the clouds it draws
-    # are the ones the game draws.
+    # godot-cpp's headers stay on this path for the world, mesh and lighting sources
+    # above, which the extension also builds. V1's own sources need none of them: the
+    # cloud mask moved to `src/render/cloud_layer_generation.cpp` and carries the hash
+    # it used to include.
     vk_env.Append(CPPPATH=[Dir(".").abspath, os.path.join(vk_sdk, "Include"),
                            os.path.join(vk_glfw, "include"),
                            os.path.join("godot-cpp", "include"),
@@ -654,9 +653,10 @@ else:
     vk_world_objects = [
         vk_env.Object("build/v1/stream_" + os.path.splitext(os.path.basename(s))[0] + ".obj", s)
         for s in vk_world_sources]
-    # The cloud mask's generator: the game's own, engine-free apart from a header-only
-    # hash. It compiles into V1's object directory like the lighting sources do.
-    vk_cloud_sources = ["src/godot_bindings/cloud_layer_generation.cpp"]
+    # The cloud mask's generator: the game's own, and V1's, since it moved out of the
+    # Godot directory into `src/render`. It compiles into V1's object directory like the
+    # lighting sources do.
+    vk_cloud_sources = ["src/render/cloud_layer_generation.cpp"]
     vk_cloud_objects = [
         vk_env.Object("build/v1/cloud_" + os.path.splitext(os.path.basename(s))[0] + ".obj", s)
         for s in vk_cloud_sources if os.path.exists(s)]

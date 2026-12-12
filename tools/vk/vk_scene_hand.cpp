@@ -6,6 +6,9 @@
 #include "core/inventory.hpp"
 #include "core/light_packing.hpp"
 #include "core/player_events.hpp"
+#include "core/sound_events.hpp"
+#include "render/player_model.hpp"
+#include "tools/vk/vk_audio.hpp"
 #include "tools/vk/vk_break_chips.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_edit.hpp"
@@ -33,13 +36,29 @@ void report_event(HandState& state, VoxelEngine::PlayerEvent event) {
     std::fflush(stdout);
 }
 
+// The footfall's own clock, one per process. The walk's pose phase passes a leg's plant twice a
+// cycle (`src/render/walk_swing.hpp`: one cycle is 0.4716 s at full swing), and the step sound
+// lands on those two points. `half` is which half of the cycle the pose clock was in last frame,
+// -1 before the first frame; `steps` is what the run's line counts.
+struct FootfallClock {
+    int32_t half = -1;
+    int32_t steps = 0;
+};
+
+// The look direction from the camera's yaw and pitch, the same basis `vk_camera.cpp` builds
+// (`yaw 0` looks down -Z). The listener is the eye, so the ears turn with the view.
+farlands::Vec3 look_direction(const Camera& camera) {
+    const float cp = std::cos(camera.pitch);
+    return farlands::Vec3{std::sin(camera.yaw) * cp, std::sin(camera.pitch),
+                          -std::cos(camera.yaw) * cp};
+}
+
 } // namespace
 
 void attach_hand(FramePasses& passes, SceneResources& resources, Context& context) {
     passes.viewmodel = &resources.viewmodel;
     passes.chips = &resources.chips;
     passes.third_person = &resources.third_person;
-    passes.scene_pass = context.scene_pass();
 }
 
 void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_view,
@@ -66,6 +85,10 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
     const farlands::Vec3 velocity =
         body != nullptr ? body->velocity() : farlands::Vec3{0.0f, 0.0f, 0.0f};
     const bool grounded = body != nullptr && !free_fly && std::fabs(velocity.y) < 0.5f;
+    // The ears are at the eye and turn with the look, before anything this frame is played.
+    // Setting them costs four numbers while the device is closed, which is every run without
+    // `--audio`.
+    audio().set_listener(farlands::Vec3{camera.x, camera.y, camera.z}, look_direction(camera));
     viewmodel.update(inventory, camera, grounded, dt, yaw_delta, pitch_delta);
     // The hurt window's own amount, so the hand shakes while the edge is up. The HUD owns the
     // window; the hand only reads it.
@@ -129,14 +152,64 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
     state.last_slot = slot;
     if (body != nullptr && !free_fly) {
         const farlands::Vec3 feet = body->position();
-        const float speed = std::sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
+        // The walk speed, from the ground the feet cover: the sim's `velocity()` is the push the
+        // last tick applied and reads zero against a wall or between ticks, while the pose and the
+        // footfall both need how fast the body is really walking. The larger of the two, and
+        // clamped, so a teleport does not read as a sprint. The feet move on the 20 Hz tick and
+        // not on every frame, so one frame's delta is either zero or a spike: the reading is
+        // smoothed over a quarter second, longer than a step's half cycle and short enough to
+        // stop with the body.
+        static farlands::Vec3 last_feet{};
+        static bool have_feet = false;
+        static double window_distance = 0.0;
+        static double window_time = 0.0;
+        static float window_speed = 0.0f;
+        float speed = std::sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
+        if (have_feet && dt > 0.0) {
+            const double dx = static_cast<double>(feet.x) - last_feet.x;
+            const double dz = static_cast<double>(feet.z) - last_feet.z;
+            window_distance += std::sqrt(dx * dx + dz * dz);
+            window_time += dt;
+            if (window_time >= 0.25) {
+                window_speed = static_cast<float>(window_distance / window_time);
+                window_distance = 0.0;
+                window_time = 0.0;
+            }
+            speed = std::max(speed, window_speed);
+        }
+        last_feet = feet;
+        have_feet = true;
         body_view.update(dt, feet.x, feet.y, feet.z, camera.yaw, speed, grounded);
+        // The footfall: a step on each leg's plant, which is the pose clock's half-cycle. A body
+        // standing still never leaves half 0, so it makes no sound, and a body in the air keeps
+        // the phase it left the ground with -- `grounded` is the gate. The sound comes from the
+        // feet, not from the ears, so it is the positional path and not the flat one.
+        static FootfallClock footfall;
+        if (grounded && body_view.swing() > 0.05) {
+            const int32_t half = static_cast<int32_t>(body_view.phase() * 2.0);
+            if (footfall.half >= 0 && half != footfall.half) {
+                ++footfall.steps;
+                audio().play_at(farlands::core::sound::Event::Step,
+                                farlands::Vec3{feet.x, feet.y, feet.z});
+                if (footfall.steps == 1 || footfall.steps % 8 == 0) {
+                    std::printf("[v1] audio: %d steps, %lld sounds played, clop at %.2f of "
+                                "full\n",
+                                footfall.steps, static_cast<long long>(audio().played()),
+                                static_cast<double>(farlands::core::sound::sound_for(
+                                                        farlands::core::sound::Event::Step)
+                                                        .volume));
+                    std::fflush(stdout);
+                }
+            }
+            footfall.half = half;
+        }
         body_view.set_visible(camera.third_person_view != 0);
         body_view.set_held(static_cast<int32_t>(inventory.get_selected_block()));
         if (body_view.visible() && !state.body_reported) {
             state.body_reported = true;
-            std::printf("[v1] body: box rig, walk %.2f, phase %.2f, punch %.2f, held %d, at "
-                        "%.2f,%.2f,%.2f\n",
+            std::printf("[v1] body: player.glb's %d parts, walk %.2f, phase %.2f, punch "
+                        "%.2f, held %d, at %.2f,%.2f,%.2f\n",
+                        VoxelEngine::player_model::kPartCount,
                         body_view.swing(), body_view.phase(), body_view.punch_amount(),
                         body_view.held(), static_cast<double>(feet.x),
                         static_cast<double>(feet.y), static_cast<double>(feet.z));

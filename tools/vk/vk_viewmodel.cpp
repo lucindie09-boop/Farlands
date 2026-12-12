@@ -251,9 +251,10 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
         vkDestroyDescriptorSetLayout(context.device(), set_layout, nullptr);
         return false;
     }
-    // The set layout is only needed for the pool's allocation and the pipeline layout; the
-    // set keeps its own reference, so the layout object can go.
-    vkDestroyDescriptorSetLayout(context.device(), set_layout, nullptr);
+    // The pipeline layout does NOT keep the set layout alive: the spec wants it valid for the
+    // layout's whole life, and destroying it here left `layout_` pointing at freed memory, so
+    // `vkCreateGraphicsPipelines` faulted inside the driver the first time the hand was drawn.
+    set_layout_ = set_layout;
     return true;
 }
 
@@ -264,12 +265,14 @@ void Viewmodel::destroy() {
     const VkDevice device = context_->device();
     if (pipeline_ != VK_NULL_HANDLE) vkDestroyPipeline(device, pipeline_, nullptr);
     if (layout_ != VK_NULL_HANDLE) vkDestroyPipelineLayout(device, layout_, nullptr);
+    if (set_layout_ != VK_NULL_HANDLE) vkDestroyDescriptorSetLayout(device, set_layout_, nullptr);
     if (pool_ != VK_NULL_HANDLE) vkDestroyDescriptorPool(device, pool_, nullptr);
     if (buffer_ != VK_NULL_HANDLE) {
         vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
     }
     pipeline_ = VK_NULL_HANDLE;
     layout_ = VK_NULL_HANDLE;
+    set_layout_ = VK_NULL_HANDLE;
     pool_ = VK_NULL_HANDLE;
     set_ = VK_NULL_HANDLE;
     buffer_ = VK_NULL_HANDLE;
@@ -383,6 +386,10 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
                     shake * 10.0);
         std::fflush(stdout);
     }
+    if (pipeline_ != VK_NULL_HANDLE && built_pass_ != pass) {
+        vkDestroyPipeline(device, pipeline_, nullptr);
+        pipeline_ = VK_NULL_HANDLE;
+    }
     if (pipeline_ == VK_NULL_HANDLE) {
         const std::string dir = shader_dir_ != nullptr ? shader_dir_ : ".";
         const VkShaderModule vert = load_shader(device, (dir + "/viewmodel.vert.spv").c_str());
@@ -393,6 +400,7 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
             return;
         }
         pipeline_ = viewmodel::create_pipeline(device, layout_, pass, vert, frag);
+        built_pass_ = pipeline_ != VK_NULL_HANDLE ? pass : VK_NULL_HANDLE;
         vkDestroyShaderModule(device, vert, nullptr);
         vkDestroyShaderModule(device, frag, nullptr);
         if (pipeline_ == VK_NULL_HANDLE) {

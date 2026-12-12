@@ -90,12 +90,12 @@ struct FramePasses {
     Viewmodel* viewmodel = nullptr;
     BreakChips* chips = nullptr;
     ThirdPersonBody* third_person = nullptr;
-    VkRenderPass scene_pass = VK_NULL_HANDLE;
+
 };
 
 // The world's half of the frame: sky, clouds, chunks, mob parts and marks. It draws into the
 // scene target, so a post pass can read the picture before the HUD goes over it.
-void draw_world_passes(const FramePasses& passes, bool cull);
+void draw_world_passes(const FramePasses& passes, Context& context, bool cull);
 
 // The HUD's half: the bars, the icons, the screens. Drawn after the chain's composite, into
 // the swapchain image, which is what keeps a blurred world crisp under a sharp HUD.

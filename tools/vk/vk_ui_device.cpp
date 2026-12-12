@@ -491,8 +491,7 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
         return false;
     }
     std::printf("[v1] ui: %d glyphs at %d px, hotbar atlas %dx%d, inventory atlas %dx%d\n",
-                kGlyphCount, kFontPixelHeight, gui.width, gui.height, panel.width,
-                panel.height);
+                kGlyphCount, kFontPixelHeight, gui.width, gui.height, panel.width, panel.height);
     std::fflush(stdout);
     return true;
 }

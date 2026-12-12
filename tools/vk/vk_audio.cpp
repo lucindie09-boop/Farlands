@@ -13,6 +13,7 @@
 
 #include "tools/vk/vk_audio.hpp"
 
+#include <cmath>
 #include <cstdio>
 
 namespace vk1 {
@@ -88,7 +89,22 @@ void Audio::close() {
 
 bool Audio::ready() const { return impl_ && impl_->engine_open; }
 
-void Audio::play(farlands::core::sound::Event event) {
+void Audio::play(farlands::core::sound::Event event) { play_at(event, listener_eye_); }
+
+void Audio::set_listener(const farlands::Vec3& eye, const farlands::Vec3& forward) {
+    listener_eye_ = eye;
+    listener_forward_ = forward;
+    if (!impl_->engine_open) {
+        return;
+    }
+    // The first listener is the only one: a game has one pair of ears. miniaudio's own default
+    // world up (0, 1, 0) is the one this world uses, so it is left alone.
+    ma_engine_listener_set_position(&impl_->engine, 0, eye.x, eye.y, eye.z);
+    ma_engine_listener_set_direction(&impl_->engine, 0, forward.x, forward.y, forward.z);
+}
+
+void Audio::play_at(farlands::core::sound::Event event, const farlands::Vec3& at) {
+    ++asked_;
     if (!impl_->engine_open) {
         return;
     }
@@ -101,9 +117,28 @@ void Audio::play(farlands::core::sound::Event event) {
     // Restart from the top: a fast click of two blocks in one frame plays the sound twice.
     ma_sound_seek_to_pcm_frame(clip, 0);
     ma_sound_set_volume(clip, sound.volume);
-    ma_sound_start(clip);
-    // A line per play: the device is the part a run cannot see, so the log says the call landed.
-    std::printf("[v1] audio: %s at %.2f of full\n", sound.path, static_cast<double>(sound.volume));
+    // The sound is in the world, not in the mix: at `at`, heard from the listener, and fallen
+    // off between the two distances the rule gives. `positioning_absolute` means the numbers are
+    // world blocks rather than something relative to the camera.
+    ma_sound_set_spatialization_enabled(clip, MA_TRUE);
+    ma_sound_set_positioning(clip, ma_positioning_absolute);
+    ma_sound_set_position(clip, at.x, at.y, at.z);
+    ma_sound_set_attenuation_model(clip, ma_attenuation_model_inverse);
+    ma_sound_set_rolloff(clip, 1.0f);
+    ma_sound_set_min_distance(clip, farlands::core::sound::kHearNear);
+    ma_sound_set_max_distance(clip, farlands::core::sound::kHearFar);
+    if (ma_sound_start(clip) != MA_SUCCESS) {
+        return;
+    }
+    ++played_;
+    // A line per play: the device is the part a run cannot see, so the log says the call landed,
+    // with where it came from and how far that is from the ears.
+    const float dx = at.x - listener_eye_.x;
+    const float dy = at.y - listener_eye_.y;
+    const float dz = at.z - listener_eye_.z;
+    std::printf("[v1] audio: %s at %.2f of full, %.2f blocks from the ears\n", sound.path,
+                static_cast<double>(sound.volume),
+                static_cast<double>(std::sqrt(dx * dx + dy * dy + dz * dz)));
     std::fflush(stdout);
 }
 

@@ -167,11 +167,14 @@ void print_edit(const char* what, const AimResult& aim, const EditOutcome& outco
                 static_cast<double>(aim.place_position.z), aim.block_id,
                 outcome.ok ? "changed" : "refused", outcome.before, outcome.after,
                 outcome.written, outcome.merged ? " (merge)" : "");
-    // The one line of audio the client needs today: a block going in or out makes its sound. It is
-    // played here because this is where an edit reports that it really changed a cell.
+    // A block going in or out makes its sound from the cell it changed, not from the ears: the
+    // listener is the camera, so the same edit across a valley is quieter and one behind the
+    // player comes from behind. Played here because this is where an edit reports that it really
+    // changed a cell.
     if (outcome.ok) {
-        audio().play(std::strcmp(what, "placed") == 0 ? farlands::core::sound::Event::Place
-                                                      : farlands::core::sound::Event::Break);
+        audio().play_at(std::strcmp(what, "placed") == 0 ? farlands::core::sound::Event::Place
+                                                          : farlands::core::sound::Event::Break,
+                         aim.place_position);
     }
     std::fflush(stdout);
 }

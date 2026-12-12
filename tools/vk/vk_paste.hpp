@@ -32,6 +32,9 @@ class BlockEditor;
 }
 
 namespace vk1 {
+
+class Overlay;
+
 namespace detail {
 
 // The driver's camera, declared in vk_scene.hpp.
@@ -42,6 +45,10 @@ struct Options;
 struct PasteOutcome {
     std::string preview;  // file facts, counters and the box
     std::string result;   // what the write did, or the dry run's answer
+    // The plan's box, inclusive, so the driver can draw the ghost of what it just planned.
+    bool has_box = false;
+    int32_t min[3] = {0, 0, 0};
+    int32_t max[3] = {0, 0, 0};
 };
 
 // Loads the game's translation table (`data/minecraft_blocks.json`) and resolves every
@@ -90,6 +97,11 @@ struct PasteScript {
     int32_t frames = 0;
     int32_t paste_frame = 30;
     int32_t undo_frame = 90;
+    // The ghost: the last plan's box, drawn every frame from the plan to the undo. It is the
+    // volume the counters name, so the picture and the line agree.
+    bool has_ghost = false;
+    int32_t min[3] = {0, 0, 0};
+    int32_t max[3] = {0, 0, 0};
 
     [[nodiscard]] bool active() const { return !path.empty(); }
     void step(VoxelEngine::BlockEditor& editor, const Camera& camera);
@@ -97,6 +109,10 @@ struct PasteScript {
 
 // The frame loop's `--paste` script, from the command line.
 [[nodiscard]] PasteScript make_paste_script(const Options& options);
+
+// Adds the pending plan's ghost to the frame: `vk_ghost.hpp`'s cells, in the world. Nothing
+// while no plan is pending, which is every frame before the paste and after its undo.
+void draw_paste_ghost(Overlay& overlay, const PasteScript& script);
 
 // `--schematic <file>`: decode and plan with no window and no GPU, then print. The exit
 // code is the process's.

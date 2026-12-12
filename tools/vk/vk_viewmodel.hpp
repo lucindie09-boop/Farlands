@@ -73,7 +73,14 @@ private:
 
     Context* context_ = nullptr;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
+    // The pipeline layout holds this one, and Vulkan does not keep it alive for the layout: a
+    // destroyed set layout leaves the layout pointing at freed memory, and the driver faults
+    // when it builds the pipeline. Every other pass keeps its own; so does this one.
+    VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
+    // The scene pass `pipeline_` was built against. A resize rebuilds the pass, and a pipeline
+    // built against the old one is not valid for the new one, so the hand rebuilds with it.
+    VkRenderPass built_pass_ = VK_NULL_HANDLE;
     VkDescriptorSet set_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
     const char* shader_dir_ = nullptr;

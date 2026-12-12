@@ -12,6 +12,9 @@
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_texture_sources.hpp"
 
+#include "core/block_types.hpp"
+#include "render/liquid_texture.hpp"
+
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -231,6 +234,45 @@ bool create_array_image(Context& context, uint32_t size, uint32_t count,
 
 } // namespace
 
+namespace {
+
+// The world's liquid faces show the generated strip, not the shipped still: the preset's own
+// first frame goes into the layer the liquid blocks' faces name (`water`, `lava`, `acid` in
+// `data/block_definitions.json`). The animation is `render/liquid_animation.hpp`'s rule and is
+// played by `--liquid-demo` and the lab; the world's faces hold this frame until the array is
+// built again, which is what `/texturepack` does.
+int32_t replace_liquid_layers(const BlockTextures& textures, uint32_t layer_size,
+                              uint32_t layer_count, std::vector<uint8_t>& pixels) {
+    int32_t replaced = 0;
+    for (const char* name : {"water", "lava", "acid"}) {
+        VoxelEngine::liquid::Style style;
+        if (!VoxelEngine::liquid::style_from_name(name, style)) continue;
+        int32_t layer = -1;
+        for (uint32_t i = 0; i < layer_count && i < textures.names.size(); ++i) {
+            if (textures.names[i] == name) {
+                layer = static_cast<int32_t>(i);
+                break;
+            }
+        }
+        // Layer 0 is the array's shared fallback: a block whose face names no picture draws it,
+        // so painting it with a liquid's art would repaint every unnamed face.
+        if (layer <= 0) continue;
+        const VoxelEngine::liquid::Settings settings =
+            VoxelEngine::liquid::style_settings(style, layer_size);
+        const VoxelEngine::liquid::Strip strip = VoxelEngine::liquid::generate(settings);
+        if (strip.width != static_cast<int>(layer_size)) continue;
+        const size_t bytes = static_cast<size_t>(layer_size) * layer_size * 4;
+        std::memcpy(pixels.data() + static_cast<size_t>(layer) * bytes, strip.frame_data(0),
+                    bytes);
+        std::printf("[v1] liquid: layer %d for '%s' shows its preset's first frame\n", layer,
+                    name);
+        ++replaced;
+    }
+    return replaced;
+}
+
+} // namespace
+
 bool TextureArray::build_layer_images(Context& context) {
     // The device is already known: create set it, and reload keeps it.
     const VkDevice device = context.device();
@@ -266,6 +308,27 @@ bool TextureArray::build_layer_images(Context& context) {
                 kLayerCount, block_textures.layer_size, block_textures.real_layers,
                 kLayerCount - block_textures.real_layers, block_textures.named_blocks,
                 block_textures.unnamed_faces);
+    // The liquid layers last, so the shipped `water.png` and `lava.png` are replaced by the
+    // generated art in the same array the mesher already points at.
+    const int32_t liquid_layers =
+        replace_liquid_layers(block_textures, kLayerSize, kLayerCount, pixels);
+    std::printf("[v1] liquid: %d layer(s) from their presets\n", static_cast<int>(liquid_layers));
+    // The layer the water blocks name, so a surface that does not show the preset is traced to
+    // the registry mapping rather than guessed at.
+    VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
+    for (size_t id = 0; id < registry.get_count(); ++id) {
+        const VoxelEngine::BlockType* block =
+            registry.get_block_mutable(static_cast<VoxelEngine::BlockID>(id));
+        if (block == nullptr || block->name == nullptr) continue;
+        if (std::strcmp(block->name, "surface_water") != 0 &&
+            std::strcmp(block->name, "water") != 0) {
+            continue;
+        }
+        std::printf("[v1] liquid: '%s' draws layers %d %d %d %d %d %d\n", block->name,
+                    block->texture_indices[0], block->texture_indices[1],
+                    block->texture_indices[2], block->texture_indices[3],
+                    block->texture_indices[4], block->texture_indices[5]);
+    }
 
     if (!create_array_image(context, kLayerSize, kLayerCount, pixels, image_, allocation_,
                             view_)) {

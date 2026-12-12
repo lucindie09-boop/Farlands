@@ -90,44 +90,6 @@ float ray_body(const farlands::Vec3& origin, const farlands::Vec3& direction,
     return far >= near ? near : -1.0f;
 }
 
-// The id a loot drop's name stands for: blocks first, then items, which is the order the
-// game's own name resolution uses (`core/crafting.cpp`).
-int32_t id_of(const std::string& name) {
-    const VoxelEngine::BlockID block =
-        VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name(name.c_str());
-    if (block != VoxelEngine::BlockIDs::AIR) return block;
-    return VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(name.c_str());
-}
-
-// What an id is called: a block's own name first, then an item's, the order `id_of` resolves in.
-const char* name_of(int32_t id) {
-    const VoxelEngine::BlockType& block =
-        VoxelEngine::BlockRegistry::get_instance().get_block(
-            static_cast<VoxelEngine::BlockID>(id));
-    if (block.name != nullptr) return block.name;
-    const char* item = VoxelEngine::ItemRegistry::get_instance().get_item_name(
-        static_cast<VoxelEngine::BlockID>(id));
-    return item != nullptr ? item : "";
-}
-
-bool is_tool_id(int32_t id) {
-    const VoxelEngine::ItemToolStats* tool = VoxelEngine::ItemRegistry::get_instance()
-                                                 .get_item_tool(static_cast<VoxelEngine::BlockID>(id));
-    return tool != nullptr && tool->is_tool();
-}
-
-// The id this body treats as the torch for its offhand: the item its own entry names, resolved
-// the same way `roll_kit` does (`goblin_loot.cpp:202-210`).
-int32_t torch_id(const VoxelEngine::MobAttributes& attributes) {
-    if (attributes.offhand_item.empty()) return 0;
-    const VoxelEngine::BlockID block =
-        VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name(
-            attributes.offhand_item.c_str());
-    if (block != VoxelEngine::BlockIDs::AIR) return block;
-    return VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(
-        attributes.offhand_item.c_str());
-}
-
 } // namespace
 
 void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye,
@@ -169,7 +131,25 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     ++body.fight_tick;
     constexpr int32_t kReplanTicks = 20;
     constexpr float kWaypointReach = 0.55f;
-    if (body.has_target && gap > profile->reach &&
+    // The give-up clock, before the re-plan: three seconds at the same gap drops the route, and
+    // the refusal the drop leaves behind keeps the next attempt off that same head for two seconds
+    // (the game's `_give_up`, `goblin_move.cpp`: the route goes, because asking again from the same
+    // cell comes back with the same wall).
+    const bool chasing_now = body.has_target && gap > profile->reach;
+    const char* giveup_reason = nullptr;
+    float gained = 0.0f;
+    if (tick_giveup(body.giveup, gap, chasing_now, &giveup_reason, gained)) {
+        body.route.clear();
+        body.route_at = 0;
+        std::printf("[v1] route: %s gave up after %.1f s, %.1f blocks gained, reason '%s' "
+                    "(%d this run)\n",
+                    body.name.c_str(),
+                    static_cast<double>(kGiveUpTicks) * VoxelEngine::mob_loop::kTickSeconds,
+                    static_cast<double>(gained), giveup_reason,
+                    static_cast<int>(body.giveup.gave_up));
+        std::fflush(stdout);
+    }
+    if (chasing_now && body.giveup.refuse_ticks == 0 &&
         body.fight_tick - body.route_tick >= kReplanTicks) {
         // One drain for the whole crowd (`vk_mobs_crowd.cpp`): a plan is a bounded Dijkstra, and
         // a body that cannot get one this frame keeps the route it has and asks again next frame.
@@ -211,8 +191,9 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     if (!body.has_target && sees && gap <= profile->aggro_range) {
         body.has_target = true;
         state.has_target = true;
-        // A stroll is not a fight: the route it planned is dropped for the chase.
+        // A stroll or a loot errand is not a fight: the route it planned is dropped for the chase.
         body.strolling = false;
+        body.looting = false;
         std::uniform_int_distribution<int32_t> anger(attributes.anger_min_ticks,
                                                      attributes.anger_max_ticks);
         body.anger_ticks = anger(rng_);
@@ -276,7 +257,8 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     body.wish = wish;
     body.state = "wandering";
     const float flat = std::hypot(eye.x - feet.x, eye.z - feet.z);
-    const bool routed = (step.chase || body.strolling) && body.route_at < body.route.size();
+    const bool routed =
+        (step.chase || body.strolling || body.looting) && body.route_at < body.route.size();
     if (routed) {
         // The planner's own waypoint, which is the one cell it says leads to the player.
         const farlands::Vec3& next = body.route[body.route_at];
@@ -303,135 +285,58 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     if (!step.chase && !step.flee && !step.press) {
         farlands::Vec3 pile{};
         if (loot_wish(body, drops, pile)) {
-            const float dx = pile.x - feet.x;
-            const float dz = pile.z - feet.z;
+            // A pile it is not standing in is a route, not a wish: the field plans the short way
+            // (a body behind the corner of a fence walks round it), and the take still gates on
+            // the game's own reach (`core/mob_loot::in_reach`). A new pile, or one that moved,
+            // is a new plan; the pile it is already walking to keeps the route it has.
+            const float moved = std::hypot(pile.x - body.loot_target.x, pile.z - body.loot_target.z);
+            if (!body.looting || moved > 0.75f) {
+                if (!body.looting) body.loot_start = feet;
+                body.looting = true;
+                body.loot_target = pile;
+                body.route.clear();
+                body.route_at = 0;
+                float length = std::hypot(pile.x - feet.x, pile.z - feet.z);
+                const char* how = "straight";
+                if (route_budget_left() &&
+                    plan_route(sampler_for(map), feet, pile, attributes.height, body.route)) {
+                    length = 0.0f;
+                    farlands::Vec3 from = feet;
+                    for (const farlands::Vec3& way : body.route) {
+                        length += std::hypot(way.x - from.x, way.z - from.z);
+                        from = way;
+                    }
+                    how = "by its route";
+                }
+                body.loot_route_length = length;
+                std::printf("[v1] loot: %s walks %.2f blocks %s to the pile at %.2f,%.2f,%.2f\n",
+                            body.name.c_str(), static_cast<double>(length), how,
+                            static_cast<double>(pile.x), static_cast<double>(pile.y),
+                            static_cast<double>(pile.z));
+                std::fflush(stdout);
+            }
+            const farlands::Vec3& step_to =
+                body.route_at < body.route.size() ? body.route[body.route_at] : pile;
+            const float dx = step_to.x - feet.x;
+            const float dz = step_to.z - feet.z;
             const float length = std::hypot(dx, dz);
             if (length > 1e-4f) {
                 body.wish = farlands::Vec3{dx / length, 0.0f, dz / length};
             }
-            if (std::strcmp(body.state, "looting") != 0) {
-                // Once a pile, not once a tick: a body at its loot says so and then walks.
-                std::printf("[v1] mob: %s walks to loot at %.2f,%.2f,%.2f\n",
-                            body.name.c_str(), static_cast<double>(pile.x),
-                            static_cast<double>(pile.y), static_cast<double>(pile.z));
-                std::fflush(stdout);
-            }
             body.state = "looting";
+        } else {
+            // Nothing to fetch: the errand is over, and the route it planned goes with it.
+            if (body.looting) {
+                body.looting = false;
+                body.route.clear();
+                body.route_at = 0;
+                body.loot_route_length = 0.0f;
+            }
         }
     }
 
     if (!body.fight.dead) return;
     finish_death(body, drops);
-}
-
-void Mobs::finish_death(Body& body, ItemDrops& drops) {
-    if (body.dead) return;
-    const farlands::Vec3 feet = body.sim.get_position();
-    // The death and the loot, through the game's own table: `LootRegistry::roll` on the mob's
-    // name, and each drop becomes one of V1's piles at the body's feet.
-    const std::vector<VoxelEngine::LootDrop> loot = VoxelEngine::LootRegistry::get_instance().roll(
-        VoxelEngine::mob_loop::loot_table_for(body.name.c_str()), rng_);
-    std::printf("[v1] mob: %s died at %.2f,%.2f,%.2f -- %d loot drop%s\n", body.name.c_str(),
-                static_cast<double>(feet.x), static_cast<double>(feet.y),
-                static_cast<double>(feet.z), static_cast<int>(loot.size()),
-                loot.size() == 1 ? "" : "s");
-    const farlands::Vec3 at{feet.x, feet.y + 0.5f, feet.z};
-    const farlands::Vec3 rise{0.0f, 1.5f, 0.0f};
-    for (const VoxelEngine::LootDrop& drop : loot) {
-        const int32_t id = id_of(drop.item);
-        std::printf("[v1] mob: %s leaves %s x%d (id %d)\n", body.name.c_str(), drop.item.c_str(),
-                    drop.count, id);
-        if (id != VoxelEngine::BlockIDs::AIR) drops.spawn(id, drop.count, at, rise);
-    }
-    // What the body carried goes down with it: a kept tool or a torch is one pile each, and the
-    // count is the line a run reads.
-    int32_t carried = 0;
-    if (body.main_hand > 0) {
-        drops.spawn(body.main_hand, 1, at, rise);
-        ++carried;
-    }
-    if (body.offhand > 0) {
-        drops.spawn(body.offhand, 1, at, rise);
-        ++carried;
-    }
-    if (carried > 0) {
-        std::printf("[v1] mob: %s dropped %d item(s)\n", body.name.c_str(), carried);
-    }
-    std::fflush(stdout);
-    body.dead = true;
-}
-
-void Mobs::take_loot(Body& body, ItemDrops& drops) {
-    if (body.main_hand > 0 || body.dead) return;
-    // The look: three seconds standing with the item before the keep/throw decision.
-    if (body.inspect_ticks > 0) {
-        --body.inspect_ticks;
-        if (body.inspect_ticks > 0) return;
-        const int32_t id = body.loot_taken;
-        const int32_t count = body.loot_taken_count;
-        body.loot_taken = 0;
-        body.loot_taken_count = 0;
-        if (id <= 0) return;
-        const int32_t torch = torch_id(*body.attributes);
-        switch (VoxelEngine::mob_loot::decide(is_tool_id(id), torch > 0 && id == torch,
-                                              body.offhand <= 0)) {
-            case VoxelEngine::mob_loot::Decision::kKeepTorchOffhand:
-                body.offhand = id;
-                body.loot_hand.clear();
-                std::printf("[v1] mob: %s keeps the %s in its offhand\n", body.name.c_str(),
-                            name_of(id));
-                break;
-            case VoxelEngine::mob_loot::Decision::kKeep:
-                body.main_hand = id;
-                body.loot_hand.clear();
-                std::printf("[v1] mob: %s keeps the %s (a tool)\n", body.name.c_str(),
-                            name_of(id));
-                break;
-            case VoxelEngine::mob_loot::Decision::kThrowBack: {
-                const farlands::Vec3 feet = body.sim.get_position();
-                const farlands::Vec3 at{feet.x, feet.y + 1.0f, feet.z};
-                drops.spawn(id, count, at, farlands::Vec3{0.0f, 1.2f, 0.0f});
-                body.loot_hand.clear();
-                std::printf("[v1] mob: %s throws the %s back\n", body.name.c_str(), name_of(id));
-                break;
-            }
-        }
-        std::fflush(stdout);
-        return;
-    }
-    // The take: one pile in the game's own two reaches, into a hand rather than a pack.
-    const farlands::Vec3 feet = body.sim.get_position();
-    farlands::Vec3 pile{};
-    if (!drops.nearest(feet, static_cast<float>(VoxelEngine::mob_loot::kReach), pile)) return;
-    if (!VoxelEngine::mob_loot::in_reach(std::hypot(pile.x - feet.x, pile.z - feet.z),
-                                         static_cast<double>(feet.y) - static_cast<double>(pile.y))) {
-        return;
-    }
-    const int32_t before = drops.count();
-    drops.take_near(feet, body.loot_hand);
-    if (drops.count() >= before) return;
-    int32_t id = 0;
-    int32_t count = 0;
-    for (int32_t slot = 0; slot < VoxelEngine::Inventory::HOTBAR_SIZE && id == 0; ++slot) {
-        const VoxelEngine::InventorySlot& held = body.loot_hand.get_hotbar_slot(slot);
-        if (!held.is_empty()) {
-            id = held.block_id;
-            count = held.count;
-        }
-    }
-    for (int32_t slot = 0; slot < VoxelEngine::Inventory::INVENTORY_SIZE && id == 0; ++slot) {
-        const VoxelEngine::InventorySlot& held = body.loot_hand.get_inventory_slot(slot);
-        if (!held.is_empty()) {
-            id = held.block_id;
-            count = held.count;
-        }
-    }
-    if (id <= 0) return;
-    body.loot_taken = id;
-    body.loot_taken_count = count;
-    body.inspect_ticks = VoxelEngine::mob_loot::kInspectTicks;
-    std::printf("[v1] mob: %s looted %d %s\n", body.name.c_str(), count, name_of(id));
-    std::fflush(stdout);
 }
 
 bool Mobs::aimed(const Camera& camera, double reach) const {

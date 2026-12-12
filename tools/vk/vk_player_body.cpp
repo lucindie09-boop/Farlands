@@ -1,5 +1,6 @@
 #include "tools/vk/vk_player_body.hpp"
 
+#include "render/player_model.hpp"
 #include "render/walk_swing.hpp"
 #include "tools/vk/vk_crosshair_target.hpp"
 #include "tools/vk/vk_skin.hpp"
@@ -8,7 +9,7 @@
 #include <cmath>
 #include <cstdio>
 
-// The third-person body, as boxes. See the header for why it is boxes and not the rig.
+// The third-person body. See the header for why it is the model's boxes, not its skin.
 
 namespace vk1 {
 namespace detail {
@@ -16,6 +17,15 @@ namespace detail {
 namespace {
 
 using farlands::Vec3;
+namespace pm = VoxelEngine::player_model;
+
+// The model's own node order, named: the glb calls both legs "leg", so the index is the limb.
+constexpr int kLeftLeg = 0;
+constexpr int kRightLeg = 1;
+constexpr int kTorso = 2;
+constexpr int kLeftArm = 3;
+constexpr int kRightArm = 4;  // the main hand: the punch and the held block are here
+constexpr int kHead = 5;
 
 // One palette colour as the overlay's three floats, so a texel's byte is its shading.
 void to_float(const std::array<std::uint8_t, 4>& texel, float out[3]) {
@@ -130,30 +140,38 @@ void ThirdPersonBody::draw(Overlay& overlay) const {
     float arm_rgb[3] = {};
     to_float(palette_.arm, arm_rgb);
 
-    // Legs: hips at 0.75, half a block of swing each way.
-    add_box(overlay, Vec3{-0.12f, 0.375f, 0.0f}, Vec3{0.11f, 0.375f, 0.11f}, trousers_rgb,
-            leg_swing_, 0.75, yaw_, origin);
-    add_box(overlay, Vec3{0.12f, 0.375f, 0.0f}, Vec3{0.11f, 0.375f, 0.11f}, trousers_rgb,
-            -leg_swing_, 0.75, yaw_, origin);
-    // Torso: 0.75 to 1.35, no swing.
-    add_box(overlay, Vec3{0.0f, 1.05f, 0.0f}, Vec3{0.25f, 0.30f, 0.125f}, shirt_rgb, 0.0, 0.0,
-            yaw_, origin);
-    // Head: 1.35 to 1.80, the skin's own head colour.
-    add_box(overlay, Vec3{0.0f, 1.575f, 0.0f}, Vec3{0.225f, 0.225f, 0.225f}, skin_rgb, 0.0, 0.0,
-            yaw_, origin);
-    // Arms: shoulders at 1.30, swinging against the legs, painted from the skin's arm face.
-    add_box(overlay, Vec3{-0.34f, 1.0f, 0.0f}, Vec3{0.09f, 0.30f, 0.09f}, arm_rgb, arm_swing,
-            1.30, yaw_, origin);
-    add_box(overlay, Vec3{0.34f, 1.0f, 0.0f}, Vec3{0.09f, 0.30f, 0.09f}, arm_rgb,
-            -arm_swing - strike, 1.30, yaw_, origin);
-    // The main hand's held block: one cube at the arm's end, turned with the same swing as the
-    // arm it is in. Its colour is the block's own layer mean, so stone reads grey and grass
-    // green; the measured grip is the game's, expressed as the hand's own pivot.
+    // Every part from the model's own table (`src/render/player_model.hpp`, baked from
+    // `assets/models/player.glb`): the box is the accessor's bounds, the swing is about the node's
+    // own pivot, both in blocks and in body-local space. The glb has no texture, so the colour is
+    // the skin palette's, as the game does it.
+    const auto add_part = [&](int part, const float colour[3], double swing, double pivot_y) {
+        add_box(overlay, Vec3{pm::centre(part, 0), pm::centre(part, 1), pm::centre(part, 2)},
+                Vec3{pm::half(part, 0), pm::half(part, 1), pm::half(part, 2)}, colour, swing,
+                pivot_y, static_cast<double>(yaw_), origin);
+    };
+    // A swinging limb turns about its node's height; the head and the torso do not swing at all.
+    const auto joint = [](int part) { return static_cast<double>(pm::kParts[part].pivot[1]); };
+
+    // Legs: hips at 0.75, the model's own boxes on either side of the torso.
+    add_part(kLeftLeg, trousers_rgb, leg_swing_, joint(kLeftLeg));
+    add_part(kRightLeg, trousers_rgb, -leg_swing_, joint(kRightLeg));
+    // Torso and head: no swing.
+    add_part(kTorso, shirt_rgb, 0.0, 0.0);
+    add_part(kHead, skin_rgb, 0.0, 0.0);
+    // Arms: shoulders at 1.5, swinging against the legs; the main arm carries the punch.
+    add_part(kLeftArm, arm_rgb, arm_swing, joint(kLeftArm));
+    add_part(kRightArm, arm_rgb, -arm_swing - strike, joint(kRightArm));
+    // The main hand's held block: one cube at the arm's own end, turning with the arm it is in.
+    // Its colour is the block's own layer mean, so stone reads grey and grass green; the measured
+    // grip is the game's, expressed as the hand's own pivot.
     if (held_ > 0) {
         float rgb[3] = {0.75f, 0.70f, 0.60f};
         (void)vk1::aim_colour(held_, rgb);
-        add_box(overlay, Vec3{0.34f, 0.70f, -0.10f}, Vec3{0.11f, 0.11f, 0.11f}, rgb,
-                -arm_swing - strike, 1.30, yaw_, origin);
+        const pm::Part& arm = pm::kParts[kRightArm];
+        const Vec3 hand{pm::centre(kRightArm, 0), arm.pivot[1] + arm.min[1] - 0.05f,
+                        arm.pivot[2] - 0.19f};
+        add_box(overlay, hand, Vec3{0.11f, 0.11f, 0.11f}, rgb, -arm_swing - strike,
+                joint(kRightArm), yaw_, origin);
     }
 }
 

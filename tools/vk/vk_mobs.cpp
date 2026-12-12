@@ -105,8 +105,7 @@ bool Mobs::load() {
     }
     model_loaded_ = true;
     // The goblin's file is the one `load` reads; a second name reads its own on the way in.
-    model_names_.push_back("goblin");
-    models_.push_back(model_);
+    push_model("assets/models/Goblin.obj", "goblin", model_);
     std::printf("[v1] mob: Goblin.obj -- %d parts, %d triangles, bounds "
                 "x %.2f..%.2f, y %.2f..%.2f, z %.2f..%.2f, %.3f blocks tall\n",
                 static_cast<int>(model_.parts.size()), static_cast<int>(model_.triangle_count()),
@@ -271,12 +270,19 @@ void Mobs::draw_parts(Overlay& overlay, const farlands::Vec3& eye) const {
     };
     std::vector<Triangle> triangles;
     triangles.reserve(model_.triangle_count() * bodies_.size());
+    // A body whose picture never loaded samples nothing and keeps the flat tint.
+    static const MobSkin kNoSkin;
     for (const std::unique_ptr<Body>& body : bodies_) {
         if (body->model_index < 0 || body->model_index >= static_cast<int32_t>(models_.size())) {
             continue;
         }
-        // The body's own file: a zombie's parts are not the goblin's.
+        // The body's own file: a zombie's parts are not the goblin's, and its own PNG is beside
+        // it (`tools/vk/vk_mobs_skin.*`). An empty skin is the tint-only body.
         const VoxelEngine::obj::Model& model = models_[static_cast<size_t>(body->model_index)];
+        const MobSkin& skin =
+            static_cast<size_t>(body->model_index) < skins_.size()
+                ? skins_[static_cast<size_t>(body->model_index)]
+                : kNoSkin;
         const farlands::Vec3 feet = body->sim.get_position();
         // The limbs, in the file's own order: the two `leg` parts and the two `arm` parts swing
         // opposed, the legs with the arms. Everything else is drawn where the file put it.
@@ -297,8 +303,9 @@ void Mobs::draw_parts(Overlay& overlay, const farlands::Vec3& eye) const {
             // re-baked.
             const double joint_y = static_cast<double>(part.max.y);
             const double joint_z = 0.5 * (static_cast<double>(part.min.z) + static_cast<double>(part.max.z));
-            // `.mtl` is not read, so a part's share of the skin comes from its place in the file:
-            // two legs read as two legs instead of one flat colour.
+            // `.mtl` is not read. A part with no uv keeps a share of the flat skin from its place
+            // in the file, and every part keeps a step of shade so two neighbours read apart; a
+            // part with the model's own uv takes the picture's colour under this shade.
             // A torch in the offhand lights the carrier's own faces (`vk_mobs_crowd.cpp`); the
             // pool it would throw on the ground is the part V1's chunk shader cannot take.
             const float tint = (0.86f + 0.14f * static_cast<float>(part_index % 3)) *
@@ -331,8 +338,24 @@ void Mobs::draw_parts(Overlay& overlay, const farlands::Vec3& eye) const {
                                     length)
                         : 0.0f;
                 const float light = (0.55f + 0.45f * facing) * tint;
+                // The model's own picture where its corners name a uv: the texel under this
+                // triangle's uv centroid, lit and tinted like the flat colour it replaces. A file
+                // with no uv, or a model with no PNG beside it, keeps `kSkin`.
+                float base[3] = {kSkin[0], kSkin[1], kSkin[2]};
+                if (part.has_uvs() && part.uvs.size() >= i + 3) {
+                    const float u =
+                        (part.uvs[i].x + part.uvs[i + 1].x + part.uvs[i + 2].x) / 3.0f;
+                    const float v =
+                        (part.uvs[i].y + part.uvs[i + 1].y + part.uvs[i + 2].y) / 3.0f;
+                    std::uint8_t texel[3] = {0, 0, 0};
+                    if (skin_texel(skin, u, v, texel)) {
+                        for (int channel = 0; channel < 3; ++channel) {
+                            base[channel] = static_cast<float>(texel[channel]) / 255.0f;
+                        }
+                    }
+                }
                 for (int channel = 0; channel < 3; ++channel) {
-                    triangle.colour[channel] = std::min(1.0f, kSkin[channel] * light);
+                    triangle.colour[channel] = std::min(1.0f, base[channel] * light);
                 }
                 const farlands::Vec3 centre{(triangle.a.x + triangle.b.x + triangle.c.x) / 3.0f,
                                             (triangle.a.y + triangle.b.y + triangle.c.y) / 3.0f,

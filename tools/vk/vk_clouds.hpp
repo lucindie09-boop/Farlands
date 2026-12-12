@@ -8,9 +8,9 @@
 // The mask is not V1's: it is `CloudLayerDetail::cloud_values`, `count_above`,
 // `threshold_for_count` and `generate_mask` -- the same functions the game's
 // `CloudLayer` runs on its generation thread -- linked in from
-// `src/godot_bindings/cloud_layer_generation.cpp`. That file touches no engine
-// object (its only godot-cpp use is `HashMapHasherDefault`, a header-only hash), so
-// V1 gets the same 512x512 tile the game gets, from the same seed.
+// `src/render/cloud_layer_generation.cpp`. That file is in `src/render` and includes no
+// engine header (it carries the hash it used to take from godot-cpp), so V1 gets the
+// same 512x512 tile the game gets, from the same seed.
 //
 // What this replaces is the Godot half: the upload and the material. The geometry is
 // `render/clouds`' port of `CloudLayerDetail::build_cloud_mesh` -- the greedy top and

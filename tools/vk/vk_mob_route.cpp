@@ -28,6 +28,45 @@ constexpr size_t kMaxWaypoints = 48;
 
 } // namespace
 
+bool tick_giveup(RouteGiveup& clock, float gap, bool chasing, const char** reason,
+                 float& gained) {
+    gained = 0.0f;
+    // The refusal runs down whether or not the body is chasing: it is a memory of the wall, and
+    // a body that gave up once is not immediately allowed to walk at it again.
+    if (clock.refuse_ticks > 0) --clock.refuse_ticks;
+    if (!chasing) {
+        // Not chasing is a new attempt next time: the clock starts from wherever the body is.
+        clock.start_gap = 0.0f;
+        clock.best_gap = 0.0f;
+        clock.stalled_ticks = 0;
+        return false;
+    }
+    if (clock.best_gap <= 0.0f) {
+        // The first tick of a route: that gap is the one progress is measured from.
+        clock.start_gap = gap;
+        clock.best_gap = gap;
+        clock.stalled_ticks = 0;
+        return false;
+    }
+    if (gap < clock.best_gap - kProgressBlocks) {
+        clock.best_gap = gap;
+        clock.stalled_ticks = 0;
+        return false;
+    }
+    if (gap < clock.best_gap) clock.best_gap = gap;
+    if (++clock.stalled_ticks < kGiveUpTicks) return false;
+
+    // Three seconds at the same wall: the route goes with it, and the same head is refused.
+    gained = clock.start_gap - clock.best_gap;
+    clock.stalled_ticks = 0;
+    clock.best_gap = 0.0f;
+    clock.start_gap = 0.0f;
+    clock.refuse_ticks = kRefuseTicks;
+    ++clock.gave_up;
+    if (reason != nullptr) *reason = "no progress in 3 s";
+    return true;
+}
+
 VoxelEngine::nav::NavView::Sampler sampler_for(const VoxelEngine::ChunkMap& map) {
     // The game's one rule for what a block is to a body that walks: water is a liquid a body
     // may be in, lava is a wall, a slab is a surface. Nothing here re-decides it.

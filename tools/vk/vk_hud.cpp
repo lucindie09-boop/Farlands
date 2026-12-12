@@ -137,9 +137,10 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         const std::string row_tip = menu_.hovered_tooltip();
         if (!row_tip.empty()) tooltip_ = row_tip;
     }
-    // The log is the world's too: a menu or a death sheet over the frame is the thing being
-    // read, and a line of chat under it would be neither.
-    if (!menu_.is_open() && !dead_) {
+    // The log is the world's too: a menu, a death sheet or the title over the frame is the
+    // thing being read, and a line of chat under it would be neither. The title is the whole
+    // screen, and the game's title has no chat line across its rows.
+    if (!menu_.is_open() && !dead_ && !title_up()) {
         draw_chat(extent);
     }
     // The title, when it is up, is the whole screen: no hotbar, no name over it. The cover it

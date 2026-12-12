@@ -95,6 +95,18 @@ void UiRenderer::add_block_icon(float x, float y, float size, uint8_t layer, UiC
     push_quad(x, y, size, size, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kBlock, layer);
 }
 
+void UiRenderer::add_icon_quad(const float (&corners)[4][2], uint8_t layer, UiColour colour) {
+    const std::size_t first = vertices_.size();
+    // The uvs go down with the square in push_quad's own order, so moving only the positions
+    // leaves each corner on its own texel.
+    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kBlock, layer);
+    static const int order[6] = {0, 1, 2, 0, 2, 3};
+    for (std::size_t i = first, k = 0; i < vertices_.size(); ++i, ++k) {
+        vertices_[i].x = corners[order[k]][0];
+        vertices_[i].y = corners[order[k]][1];
+    }
+}
+
 void UiRenderer::add_solid_quad(const float (&corners)[4][2], UiColour colour) {
     const std::size_t first = vertices_.size();
     push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kSolid, 0);

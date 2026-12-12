@@ -11,10 +11,12 @@
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_edit.hpp"
 #include "tools/vk/vk_environment.hpp"
+#include "tools/vk/vk_far_hole_pass.hpp"
 #include "tools/vk/vk_hud.hpp"
 #include "tools/vk/vk_items.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_overlay.hpp"
+#include "tools/vk/vk_overlay_marks.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_player_body.hpp"
 #include "tools/vk/vk_post.hpp"
@@ -25,16 +27,57 @@
 #include "ui/godrays_math.hpp"
 
 #include <cmath>
+#include <cstdio>
 
 namespace vk1 {
 namespace detail {
 
-void draw_world_passes(const FramePasses& p, bool cull) {
+namespace {
+
+// One line a run, whichever way the answer goes: the fill's band in pixels and the fog colour it
+// paints, or that the fill is off. `draw_world_passes` runs twice for a `--shot-alt` frame, and a
+// second line would read as a second fill.
+bool far_hole_reported = false;
+
+void draw_far_hole(const FramePasses& p) {
+    if (!far_hole_enabled()) {
+        if (!far_hole_reported) {
+            far_hole_reported = true;
+            std::printf("[v1] far hole: off\n");
+            std::fflush(stdout);
+        }
+        return;
+    }
+    if (p.camera == nullptr || p.overlay == nullptr || p.environment == nullptr) {
+        return;
+    }
+    const FrameEnvironment& env = p.environment->last();
+    if (!add_far_hole_fill(*p.overlay, *p.camera, p.extent, env.fog_color)) {
+        return;
+    }
+    if (!far_hole_reported) {
+        far_hole_reported = true;
+        std::printf("[v1] far hole: %d px band filled, far plane %.2f, fog %.2f %.2f %.2f\n",
+                    far_hole_rows(p.extent, *p.camera), static_cast<double>(p.camera->far_plane),
+                    static_cast<double>(env.fog_color[0]), static_cast<double>(env.fog_color[1]),
+                    static_cast<double>(env.fog_color[2]));
+        std::fflush(stdout);
+    }
+}
+
+} // namespace
+
+void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     p.device->set_culling_enabled(cull);
     p.device->set_view_projection(p.view_projection);
     // The sky first, as the background: one full-screen triangle, no depth, so the chunks
     // drawn after it are what decides every pixel they cover.
     p.sky->draw(p.cmd, *p.camera, p.extent, p.environment->descriptor_set());
+    // The far-hole fill: the quad is queued into the overlay's world batch here, so it is the
+    // first triangle of that batch and every mark of the frame comes after it. The batch is drawn
+    // after the terrain and the far field, with depth test on and no depth write, so a block or a
+    // far tile hides the quad and the marks stay on top of it; only the hole keeps the fog colour.
+    draw_far_hole(p);
     // The clouds go on next, and the terrain after them: the sheet writes no depth, so
     // whatever is nearer -- a hill -- draws over it.
     p.clouds->draw(p.cmd, p.view_projection, p.camera->x, p.camera->y, p.camera->z, p.seconds);
@@ -58,8 +101,13 @@ void draw_world_passes(const FramePasses& p, bool cull) {
                               !p.hud->screen_open(), p.seconds);
     }
     // The hand, last and with depth off: the block in it is never cut by the block it faces.
-    if (p.viewmodel != nullptr) {
-        p.viewmodel->draw(p.cmd, p.extent, *p.camera, p.scene_pass);
+    // Not over the title: the camera orbits there, so a hand at the eye is the block and the
+    // arm laid across the title's right-hand cards.
+    // The pass is read here, not carried in `FramePasses`: a resize rebuilds the scene pass,
+    // and a handle captured at startup then names a destroyed pass. The hand builds its
+    // pipeline on its first draw, so that stale handle crashed the driver on CONTINUE.
+    if (p.viewmodel != nullptr && !p.hud->title_up()) {
+        p.viewmodel->draw(p.cmd, p.extent, *p.camera, context.scene_pass());
     }
 }
 
@@ -108,8 +156,24 @@ void sun_screen_source(const FramePasses& p, float uv[2], float* visibility) {
 
 void draw_full_frame(Context& context, const FramePasses& p, const FrameTarget& frame,
                      bool cull) {
-    draw_world_passes(p, cull);
+    // The reticle's contrast: the frame behind it, one frame old, handed to the marks before
+    // they draw. A frame with no sample yet keeps the aimed block's colour as the fallback.
+    float centre[3];
+    if (context.take_centre_sample(centre)) {
+        static float reported[3] = {-1.0f, -1.0f, -1.0f};
+        if (std::abs(centre[0] - reported[0]) > 0.06f ||
+            std::abs(centre[1] - reported[1]) > 0.06f ||
+            std::abs(centre[2] - reported[2]) > 0.06f) {
+            for (int32_t i = 0; i < 3; ++i) reported[i] = centre[i];
+            std::printf("[v1] reticle: frame rgb %.2f %.2f %.2f\n", static_cast<double>(centre[0]),
+                        static_cast<double>(centre[1]), static_cast<double>(centre[2]));
+            std::fflush(stdout);
+        }
+        set_crosshair_background(centre[0], centre[1], centre[2]);
+    }
+    draw_world_passes(p, context, cull);
     context.end_scene_pass();
+    context.record_centre_sample(frame.cmd);
     VkImageView source = context.scene_color_view();
     if (p.post != nullptr) {
         p.post->ensure_size(frame.extent);

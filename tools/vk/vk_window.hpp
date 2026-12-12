@@ -62,6 +62,9 @@ public:
     // display with a scale factor.
     void window_size(uint32_t& width, uint32_t& height) const;
     void framebuffer_size(uint32_t& width, uint32_t& height) const;
+    // Asks the platform for a new window size. The framebuffer follows it, and the next
+    // `begin_frame` rebuilds the swapchain and the scene pass for the new extent.
+    void set_size(uint32_t width, uint32_t height);
 
     void set_resize_callback(ResizeCallback fn, void* user);
     void set_text_callback(TextCallback fn, void* user);

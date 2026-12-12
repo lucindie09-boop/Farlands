@@ -7,6 +7,7 @@
 #include "tools/vk/vk_window.hpp"
 
 #include "core/chunk_coords.hpp"
+#include "core/shard_lock.hpp"
 #include "ui/debug_mobs_page.hpp"
 #include "ui/debug_report_page.hpp"
 #include "ui/debug_screen.hpp"
@@ -168,6 +169,18 @@ void Hud::draw_debug_panel(VkExtent2D extent) {
                  kNameColour);
             mob_y += place.line_pitch;
         }
+        // One row a body under the totals, in spawn order, up to the page's own eight: the crowd
+        // past that prints its totals only, so the column never reaches the hotbar. A row the run
+        // did not fill is skipped rather than drawn as a dash.
+        for (int32_t i = 0; i < debug_mobs_.body_rows &&
+                            i < farlands::ui::debug_mobs::kMaxBodyRows;
+             ++i) {
+            const std::string value = farlands::ui::debug_mobs::body_row_value(i, debug_mobs_);
+            if (value.empty()) continue;
+            draw(place.left_x, mob_y,
+                 ds::format_row(farlands::ui::debug_mobs::body_row_label(i), value), kNameColour);
+            mob_y += place.line_pitch;
+        }
     }
 
     // The right column: SPECS, right-aligned to the window's margin.
@@ -185,14 +198,25 @@ void Hud::draw_debug_panel(VkExtent2D extent) {
 
     // The P page, under SPECS: the engine's report, in the same right-aligned column.
     if (debug_report_on_) {
+        // The lock row is read here as well as when the page is fed: a panel opened between two
+        // feeds still moves, and the tally is two relaxed atomics, not a copy of the streamer's
+        // state.
+        farlands::ui::debug_report::Readings report = debug_report_;
+        {
+            uint64_t waits = 0;
+            uint64_t worst_ns = 0;
+            VoxelEngine::shard_lock_totals::read(waits, worst_ns);
+            report.lock_waits = waits;
+            report.lock_worst_us = static_cast<double>(worst_ns) / 1000.0;
+            report.locks_measured = true;
+        }
         float report_y = right_y + ds::kSectionGapUnits * scale_;
         draw_right(place.right_x, report_y, "REPORT", kHeadingColour);
         report_y += place.line_pitch;
         for (int32_t row = 0; row < farlands::ui::debug_report::kRowCount; ++row) {
             draw_right(place.right_x, report_y,
                        ds::format_row(farlands::ui::debug_report::row_label(row),
-                                      farlands::ui::debug_report::row_value(row,
-                                                                            debug_report_)),
+                                      farlands::ui::debug_report::row_value(row, report)),
                        kNameColour);
             report_y += place.line_pitch;
         }

@@ -307,7 +307,7 @@ int run(Window* window, int argc, char** argv) {
         detail::FrameScripts scripts = detail::make_frame_scripts(
             options, paste, &texture_reload, streamed ? &streamed->block_editor() : nullptr,
             camera, streamed.get(), body.get(), passes.hud(), inventory, edit_input, textures,
-            context);
+            context, *window);
         float cover_fade = 0.0f;
         farlands::ui::BootPhase boot_phase = farlands::ui::BootPhase::kConfig;
         float look_sensitivity = run_launcher.settings.look_sensitivity;
@@ -341,7 +341,7 @@ int run(Window* window, int argc, char** argv) {
                                       &passes.hud().input(), &run_launcher.settings,
                                       &run_launcher.settings_dirty, &run_launcher.table,
                                       &run_launcher.table_applied, &passes.clouds(), &overlay,
-                                      &passes.hud(), &fps_cap};
+                                      &passes.hud(), &fps_cap, &resources.post};
                 apply_menu_changes(passes.hud().menu(), knobs);
                 run_launcher.save_if_dirty();
             }
@@ -385,7 +385,7 @@ int run(Window* window, int argc, char** argv) {
                            streamed->totals().settled, options.mob, body.get(), drops);
                 // The debug overlays, when the run asked: the chunk lattice and the body boxes.
                 detail::draw_debug_marks(overlay, camera, mobs, options.chunk_borders,
-                                         options.hitboxes);
+                                         options.hitboxes, &paste);
                 // The pond, once the fill has settled (tools/vk/vk_pond.hpp).
                 if (streamed->totals().settled) {
                     detail::pour_once(streamed->block_editor(), streamed->chunk_map(), camera,

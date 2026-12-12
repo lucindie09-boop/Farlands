@@ -108,6 +108,11 @@ public:
     // bottom-left. For the shapes a rectangle cannot make: the title's tapered steel rule.
     void add_solid_quad(const float (&corners)[4][2], UiColour colour);
 
+    // A block icon with the same four arbitrary corners, so a caller with an angle can turn it:
+    // the thrown stack's spin (`ui/icon_throw.hpp`). The icon's whole square is the uv, one
+    // corner a corner, in `add_solid_quad`'s order.
+    void add_icon_quad(const float (&corners)[4][2], uint8_t layer, UiColour colour);
+
     // Records the batch. Called last in the frame: the UI is over everything.
     void draw(VkCommandBuffer cmd, VkDescriptorSet block_set);
 

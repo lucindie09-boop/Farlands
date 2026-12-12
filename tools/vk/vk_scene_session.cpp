@@ -13,6 +13,7 @@
 #include "tools/vk/vk_liquid.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_paste.hpp"
+#include "tools/vk/vk_scene_pages.hpp"
 #include "tools/vk/vk_scene_report.hpp"
 #include "tools/vk/vk_texture_sources.hpp"
 #include "tools/vk/vk_worldgen.hpp"
@@ -20,6 +21,7 @@
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
 #include "core/platform.hpp"
+#include "core/shard_lock.hpp"
 
 #include "tools/vk/vk_stream.hpp"
 
@@ -106,8 +108,9 @@ FrameScripts make_frame_scripts(const Options& options, PasteScript& paste, bool
                                 VoxelEngine::BlockEditor* editor, Camera& camera,
                                 StreamedWorld* world, PlayerBody* body, Hud& hud,
                                 VoxelEngine::Inventory& inventory, EditInput& edit,
-                                TextureArray& textures, Context& context) {
+                                TextureArray& textures, Context& context, Window& window) {
     FrameScripts scripts;
+    scripts.window = &window;
     scripts.paste = &paste;
     scripts.chat_pending = !options.chat_lines.empty() && options.chat_after > 0;
     scripts.texture_reload = texture_reload;
@@ -125,6 +128,16 @@ FrameScripts make_frame_scripts(const Options& options, PasteScript& paste, bool
 }
 
 void step_world_scripts(FrameScripts& scripts, uint32_t frame) {
+    // `--resize-after`: the swapchain rebuild a person takes by maximizing, at a frame a run
+    // can name. The next `begin_frame` rebuilds the scene pass for the new extent.
+    if (scripts.window != nullptr && scripts.options != nullptr && !scripts.resized &&
+        scripts.options->resize_after > 0 &&
+        static_cast<int32_t>(frame) >= scripts.options->resize_after) {
+        scripts.resized = true;
+        scripts.window->set_size(1600, 900);
+        std::printf("[v1] window: asked for 1600x900 at frame %u\n", frame);
+        std::fflush(stdout);
+    }
     if (scripts.editor == nullptr || scripts.camera == nullptr) return;
     if (scripts.paste != nullptr && scripts.paste->active()) {
         scripts.paste->step(*scripts.editor, *scripts.camera);
@@ -441,29 +454,8 @@ void feed_debug(Hud& hud, const Camera& camera, int32_t chunks, int32_t surfaces
 
 void feed_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double frame_ms, double gpu_ms,
                 int32_t draws, StreamedWorld* streamed, double seconds, Environment& env) {
-    // The F3 mob page: the crowd's own numbers, from the crowd.
-    farlands::ui::debug_mobs::Readings readings;
-    readings.bodies = mobs.alive_count();
-    readings.asleep = mobs.asleep_count();
-    readings.awake = readings.bodies - readings.asleep;
-    readings.torches = mobs.torches_carried();
-    readings.routes = mobs.routes_drained();
-    readings.nearest = mobs.nearest_distance(farlands::Vec3{camera.x, camera.y, camera.z});
-    readings.has_nearest = readings.bodies > 0;
-    hud.set_debug_mobs(readings);
-
-    // The P page: the device's counters and the streamer's timings. The lock row is a dash, because
-    // V1 keeps no lock counter for this page.
-    farlands::ui::debug_report::Readings report;
-    report.frame_ms = frame_ms;
-    report.gpu_ms = gpu_ms;
-    report.draws = draws;
-    report.surfaces = draws;
-    report.chunks = streamed != nullptr ? streamed->totals().resident_chunks : 0;
-    report.fill_ms = streamed != nullptr ? streamed->totals().fill_ms : -1.0;
-    report.mesh_ms = -1.0;
-    report.locks = -1;
-    hud.set_debug_report(report);
+    // Both debug pages, from what this frame already counted (`tools/vk/vk_scene_pages.cpp`).
+    fill_debug_pages(hud, mobs, camera, frame_ms, gpu_ms, draws, streamed);
 
     // The carried torches reach the world's light: the four nearest, as the chunk shader takes
     // them, so a torch in a body's offhand throws a pool on the ground.
@@ -473,7 +465,7 @@ void feed_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double frame_m
     env.set_entity_lights(lights, light_count);
 
     // The spike logger's frame sample: the run's own frame time and the crowd's split.
-    spike_note_frame(frame_ms, seconds, readings.bodies, readings.asleep);
+    spike_note_frame(frame_ms, seconds, mobs.alive_count(), mobs.asleep_count());
 }
 
 int run_biome_probe(const Options& options) {

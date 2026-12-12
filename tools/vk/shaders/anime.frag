@@ -2,13 +2,17 @@
 // Anime: the world's picture drawn as an anime frame -- flattened colours, banded shading,
 // and ink along the bands' edges.
 //
-// Ported from assets/shaders/anime.gdshader, which is a canvas pass over the finished
-// picture. V1's frame walk has no depth buffer to compare neighbours in, and neither does
-// Godot's canvas, so the ink is the picture's own edges and not the world's geometry: a wall
-// and a sky of one brightness are one flat region here.
+// Ported from assets/shaders/anime.gdshader, a canvas pass over the finished picture.
+//
+// The ink has two sources. The first is the picture's own edges, which is all a canvas pass
+// has. The second is the scene pass's depth, which V1 keeps (`scene_depth`, binding 3): a
+// silhouette is a pixel whose neighbour is further away by a share of the nearer distance, so
+// a wall against the sky draws a line even when the two are one flat brightness. The depth
+// source was added in P3; before it this file said the frame walk had no depth.
 //
 // p[0] is (flatten, radius in pixels, bands, shading); p[1] is (outline, outline width in
-// pixels, saturation, 0).
+// pixels, saturation, 0); p[2] is (near plane, far plane, depth edge share, 0), which the
+// chain fills from the frame it is drawing.
 //
 // The flatten is Kuwahara's: four windows around the pixel, one per quadrant, and the
 // flattest one's mean colour wins. The game averages every pixel of each window; this walks
@@ -60,6 +64,33 @@ float band_at(vec2 at, float bands, float shading) {
     return shaded(dot(texture(scene_texture, at).rgb, kLuma), bands, shading);
 }
 
+// The distance the depth sample at `at` came from, in blocks. The projection is the one
+// `tools/vk/vk_camera.cpp` builds (near 0.1, far the camera's plane), unpicked from the depth
+// the pass stored: a cleared pixel -- the sky -- is 1.0 and lands on the far plane.
+float distance_at(vec2 at) {
+    const float near_plane = max(params.p[2].x, 1.0e-4);
+    const float far_plane = max(params.p[2].y, near_plane + 1.0e-3);
+    const float d = texture(scene_depth, at).r;
+    return (near_plane * far_plane) / max(far_plane - d * (far_plane - near_plane), 1.0e-4);
+}
+
+// The depth edge: how much further the furthest neighbour is than the nearest of the five
+// samples, as a share of that nearest distance. A share, not a number of blocks: a far
+// silhouette inks like a near one, a slope inks neither, and a flat sky inks nothing because a
+// change is what counts, not the value.
+float depth_edge(vec2 at, vec2 step_px) {
+    const float here = distance_at(at);
+    const float x1 = distance_at(at + vec2(step_px.x, 0.0));
+    const float x2 = distance_at(at - vec2(step_px.x, 0.0));
+    const float y1 = distance_at(at + vec2(0.0, step_px.y));
+    const float y2 = distance_at(at - vec2(0.0, step_px.y));
+    const float nearest = max(min(min(x1, x2), min(y1, y2)), 0.05);
+    const float furthest =
+        max(max(abs(here - x1), abs(here - x2)), max(abs(here - y1), abs(here - y2)));
+    const float threshold = max(params.p[2].z, 0.005);
+    return smoothstep(threshold, threshold * 4.0, furthest / nearest);
+}
+
 void main() {
     const float flatten = clamp(params.p[0].x, 0.0, 1.0);
     const float radius = max(params.p[0].y, 1.0);
@@ -98,7 +129,10 @@ void main() {
     // In bands, not in brightness: a jump of a whole flat is one, and the ramp above turns
     // that into ink.
     const float edge = (abs(right - left) + abs(up - down)) * bands;
-    const float weight = smoothstep(kInkFloor, kInkCeil, edge) * outline;
+    // The silhouette's line, from the depth, beside the band line the colour edge gives: a
+    // texture inside one block still takes its band and a wall against the sky takes both.
+    const float silhouette = depth_edge(uv, step_px);
+    const float weight = max(smoothstep(kInkFloor, kInkCeil, edge), silhouette) * outline;
     colour *= 1.0 - weight * (1.0 - kInkDarkest);
 
     // The colour punch last, so the ink is not stretched along with the picture.

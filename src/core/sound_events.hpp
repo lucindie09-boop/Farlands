@@ -46,6 +46,13 @@ struct Sound {
     return Sound{};
 }
 
+// How a sound carries, in blocks: it is at full volume within `kHearNear`, and past
+// `kHearFar` it is gone. A block edit happens within arm's reach and a footfall under the
+// listener, so these are the numbers that make a distant placement quieter than a near one and
+// leave the two close sounds alone. The falloff between them is the device's inverse model.
+inline constexpr float kHearNear = 1.5f;
+inline constexpr float kHearFar = 32.0f;
+
 // The number of distinct clips: the file list's own length.
 inline constexpr int32_t kClipCount = 3;
 

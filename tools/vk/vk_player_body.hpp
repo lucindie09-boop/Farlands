@@ -4,11 +4,14 @@
 // -----------------------------------------------------------------------------
 // The third-person body: the player seen from outside.
 //
-// V1 has no glTF loader yet, so this is not `assets/models/player.glb`. It is the game's
-// rig proportions as boxes -- head, torso, two arms, two legs -- with the walk swing the
-// rig's own pose tables give it: legs and arms in opposition, a small bob on each step.
-// The boxes are drawn through the Overlay's world-space triangles, so the body costs no
-// pipeline of its own and is hidden by terrain the way any other world geometry is.
+// The body is the game's own model: `assets/models/player.glb` is six boxes -- two legs, a
+// torso, two arms and a head -- and `tools/bake_player_model.py` bakes its nodes and accessor
+// bounds into `src/render/player_model.hpp` at build time, so V1 needs no glTF reader at run
+// time. The boxes are the file's sizes and pivots; the colours are the body's skin palette's
+// (the glb has no texture), and the swing is the rig's own pose table: legs and arms in
+// opposition, a small bob on each step. The clips (`Idle.anim`, `Run.anim`) are still the baked
+// approximation, not sampled. The boxes are drawn through the Overlay's world-space triangles,
+// so the body costs no pipeline of its own and is hidden by terrain like any other geometry.
 //
 // The body is only drawn when the camera is outside the player (third person); the caller
 // owns that decision and says so with `set_visible`.

@@ -2,6 +2,8 @@
 
 #include "tools/vk/vk_paste.hpp"
 
+#include "tools/vk/vk_ghost.hpp"
+
 #include "core/platform.hpp"
 #include "schematic/mc_palette.hpp"
 #include "tools/vk/vk_blocks.hpp"
@@ -132,6 +134,15 @@ bool paste_at_cell(VoxelEngine::BlockEditor& editor, int32_t x, int32_t y, int32
         return false;
     }
     out.preview = paste_preview(path, file, plan);
+    if (!plan.empty()) {
+        out.has_box = true;
+        out.min[0] = plan.min_x;
+        out.min[1] = plan.min_y;
+        out.min[2] = plan.min_z;
+        out.max[0] = plan.max_x;
+        out.max[1] = plan.max_y;
+        out.max[2] = plan.max_z;
+    }
     if (plan.empty()) {
         out.result = "the plan is empty, so nothing was written";
         return true;
@@ -226,13 +237,27 @@ void PasteScript::step(VoxelEngine::BlockEditor& editor, const Camera& camera) {
         std::printf("[v1] paste preview: %s\n", outcome.preview.c_str());
         std::printf("[v1] paste: %s\n", outcome.result.c_str());
         std::fflush(stdout);
+        // The ghost of the volume the plan named, from here until the undo puts it back.
+        has_ghost = outcome.has_box;
+        for (int i = 0; i < 3; ++i) {
+            min[i] = outcome.min[i];
+            max[i] = outcome.max[i];
+        }
         pasted = true;
     }
     if (undo_after && pasted && frames == undo_frame) {
         std::printf("[v1] paste: %s\n", paste_undo(editor).c_str());
         std::fflush(stdout);
+        has_ghost = false;
         undone = true;
     }
+}
+
+void draw_paste_ghost(Overlay& overlay, const PasteScript& script) {
+    if (!script.has_ghost) return;
+    const float colour[3] = {0.45f, 0.78f, 1.0f};
+    draw_cell_ghost(overlay, script.min[0], script.min[1], script.min[2], script.max[0],
+                    script.max[1], script.max[2], colour);
 }
 
 int run_schematic_probe(const Options& options) {

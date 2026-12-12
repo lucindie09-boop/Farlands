@@ -545,3 +545,25 @@ rd 32, before and after:
 The fill is now quicker than the game's, which it was not. The remaining 11 late frames are fewer
 but not zero, and the worst frame is still above the game's; nothing here claims the tail is
 gone.
+
+### What the 11 late frames are doing
+
+A probe on the world tick and on the draw flush (`--fly --frames 20000`) printed the section
+totals of every frame over 8 ms. What it showed:
+
+- **Every slow frame is in the world tick.** The draw path never printed, and the GPU's worst
+  frame in the same run was 0.67 ms, so this is the frame thread's CPU work.
+- **Inside the tick: `DirtyMeshQueue` 5 to 20 ms**, draining 200 to 325 chunk rebuilds, and
+  `FarRegionVisibility` 1 to 12 ms. `MeshReprioritize`, `ChunkUnload` and `ChunkLoadUnload` stayed
+  under 1.2 ms, and the mesh queue's own bookkeeping (`MeshQueueOverhead`) under 0.4 ms.
+- **It is the fill's clocks, not the gameplay ones.** The queue's gameplay budget is 0.35 ms and 8
+  rebuilds (`src/core/frame_budgets.hpp:196`, `:107`); the loading budget is 512 rebuilds and
+  multi-millisecond clocks (`:105`, `:201`). A frame that drains 237 rebuilds is on the loading
+  budget. `WorldUpdater` picks it from `LoadingLatch` and `fill_settled_`, and `fill_settled_`
+  needs idle generation (`world_updater.cpp:418-424`), so a camera moving at 32 blocks/s keeps
+  re-entering the loading state for a few blocks at a time.
+
+The change this points at: retire the loading clocks after the first fill settles, with one bool
+in `WorldUpdater`, so they apply to the first fill only. It is not in yet. It needs a decision
+first, because the same clocks are what a teleport or a world switch wants, and `WorldUpdater`
+keeps `budgets` private, so the switch has to live in the updater, not in V1.

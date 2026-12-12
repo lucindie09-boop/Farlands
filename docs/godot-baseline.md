@@ -483,3 +483,41 @@ rather than a measured single cause.
 What this changes on this page: the flight table's "V1's tail is 2.6x the game's" stands, but it
 belongs to streaming, not to the still frame; and the standing comparison's tail row should be read
 as a startup frame.
+
+## The chunk LOD arrives, and V1 takes the lead
+
+The gap this page measured was that V1 never set the mesh manager's LOD distance: every chunk kept
+full detail and was its own drawable. It does now (`tools/vk/vk_stream_lod.cpp`): `lod_distance 6`,
+`lod_detail_level 0.5`, `far_lod_distance 16`, `far_lod_detail_level 0.25` -- Main.tscn's value and
+the manager's three defaults. Same runs, same conditions (rd 32, 1152x648, `--novsync`, fresh
+world), before and after:
+
+| rd 32 | V1 before | V1 after | Game |
+|---|---|---|---|
+| Draw calls | 1,291 | **171** | 229 |
+| Triangles | 2.86 M | **0.93 M** | 1.40 M prims |
+| Standing, mean | 1.19 ms | **0.63 ms** | 0.83 ms |
+| Standing, gpu | 0.55 ms | **0.29 ms** | -- |
+| Flight, mean | 1.46 ms | **0.82 ms** | 1.04 ms |
+| Flight, worst | 75.04 ms | **35.03 ms** | 28.49 ms |
+| Flight, frames over 33.3 ms | 5 | **2** | 0 |
+| Fill | 11,662 chunks/s | 10,381 chunks/s | 11,517 chunks/s |
+
+So on a still frame and in flight V1 now leads the game, and it draws fewer triangles than the game
+at the same radius. Two costs come with it and are not hidden:
+
+- **The fill is 10% slower** (11,662 to 10,381 chunks/s at rd 32), because building reduced meshes
+  and merging regions is extra work for the workers. At rd 16 it is 10,941 against the game's
+  11,285; at rd 8 it is 12,007 against 9,285.
+- **A small radius got slower**: rd 8 goes 0.36 to 0.55 ms and rd 16 0.54 to 0.59, because the
+  manager's per-frame LOD sweeps now run and there is little geometry for them to save. At rd 32
+  the geometry saved is worth far more than the sweep costs (1.19 to 0.63).
+
+The tail is smaller but not gone: the flight still prints a 15 to 37 ms worst frame in every
+second (it was 10 to 104), and 42 of 20,000 frames are over 16.7 ms. That is the frame-thread
+upload on a streaming run, and it is the next thing to budget.
+
+A shot of the result (`--stream --chunks 32 --clock 1 --frames 30 --shot`) shows terrain, trees,
+clouds and the hand with no gaps at the tier boundaries, but one still is not a seam test: the
+boundaries should be compared against the game's picture at the same pose before this row is
+called closed.

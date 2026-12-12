@@ -20,6 +20,11 @@ layout(set = 1, binding = 2) uniform sampler2D u_panel;
 
 layout(location = 0) out vec4 out_color;
 
+// The block array decodes on sample and this pass stores bytes, so an icon encodes back.
+vec3 to_srgb(vec3 c) {
+    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+
 void main() {
     const uint mode = v_extra.y;
     vec4 colour = v_colour;
@@ -28,7 +33,7 @@ void main() {
         if (texel.a < 0.1) {
             discard;
         }
-        colour *= texel;
+        colour *= vec4(to_srgb(texel.rgb), texel.a);
     } else if (mode == 2u) {
         colour *= texture(u_gui, v_uv);
     } else if (mode == 4u) {

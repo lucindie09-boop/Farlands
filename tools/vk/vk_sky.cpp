@@ -164,7 +164,7 @@ bool SkyPass::create(Context& context, VkDescriptorSetLayout environment_layout,
     info.pColorBlendState = &blend;
     info.pDynamicState = &dynamic;
     info.layout = layout_;
-    info.renderPass = context.render_pass();
+    info.renderPass = context.scene_pass();
     info.subpass = 0;
 
     const VkResult result =

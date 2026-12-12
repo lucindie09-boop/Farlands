@@ -23,6 +23,7 @@ bool Context::create_scene_resources() {
     image.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     image.imageType = VK_IMAGE_TYPE_2D;
     image.format = color_format_;
+    image.flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;  // two views, see below
     image.extent = {extent_.width, extent_.height, 1};
     image.mipLevels = 1;
     image.arrayLayers = 1;
@@ -51,8 +52,18 @@ bool Context::create_scene_resources() {
         log_failure("vkCreateImageView (scene colour)");
         return false;
     }
+    // The 3D shaders write linear light, as the game's do: this view encodes it.
+    const VkFormat encoded = color_format_ == VK_FORMAT_B8G8R8A8_UNORM ? VK_FORMAT_B8G8R8A8_SRGB
+                             : color_format_ == VK_FORMAT_R8G8B8A8_UNORM ? VK_FORMAT_R8G8B8A8_SRGB
+                             : color_format_;
+    view.format = encoded;
+    if (vkCreateImageView(device_, &view, nullptr, &scene_render_view_) != VK_SUCCESS) {
+        log_failure("vkCreateImageView (scene render)");
+        return false;
+    }
 
     VkImageCreateInfo depth = image;
+    depth.flags = 0;
     depth.format = depth_format_;
     depth.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
     if (vmaCreateImage(allocator_, &depth, &allocation, &scene_depth_image_,
@@ -70,7 +81,7 @@ bool Context::create_scene_resources() {
 
     VkAttachmentDescription attachments[2]{};
     // Colour: cleared to the sky each frame, and left readable for the effect chain.
-    attachments[0].format = color_format_;
+    attachments[0].format = encoded;
     attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
     attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
     attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -126,7 +137,7 @@ bool Context::create_scene_resources() {
         return false;
     }
 
-    const VkImageView views[] = {scene_view_, scene_depth_view_};
+    const VkImageView views[] = {scene_render_view_, scene_depth_view_};
     VkFramebufferCreateInfo framebuffer{};
     framebuffer.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
     framebuffer.renderPass = scene_pass_;
@@ -153,6 +164,10 @@ void Context::destroy_scene_resources() {
     if (scene_pass_ != VK_NULL_HANDLE) {
         vkDestroyRenderPass(device_, scene_pass_, nullptr);
         scene_pass_ = VK_NULL_HANDLE;
+    }
+    if (scene_render_view_ != VK_NULL_HANDLE) {
+        vkDestroyImageView(device_, scene_render_view_, nullptr);
+        scene_render_view_ = VK_NULL_HANDLE;
     }
     if (scene_view_ != VK_NULL_HANDLE) {
         vkDestroyImageView(device_, scene_view_, nullptr);

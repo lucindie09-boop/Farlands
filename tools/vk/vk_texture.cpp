@@ -156,7 +156,9 @@ bool create_array_image(Context& context, uint32_t size, uint32_t count,
     VkImageCreateInfo image_info{};
     image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     image_info.imageType = VK_IMAGE_TYPE_2D;
-    image_info.format = VK_FORMAT_R8G8B8A8_UNORM;
+    // sRGB, so a sample is decoded to linear before it is filtered or lit: the game's
+    // `source_color`. Without it the scene target encodes the art a second time.
+    image_info.format = VK_FORMAT_R8G8B8A8_SRGB;
     image_info.extent = {size, size, 1};
     image_info.mipLevels = 1;
     image_info.arrayLayers = count;
@@ -218,7 +220,7 @@ bool create_array_image(Context& context, uint32_t size, uint32_t count,
     view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     view_info.image = image;
     view_info.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
-    view_info.format = VK_FORMAT_R8G8B8A8_UNORM;
+    view_info.format = VK_FORMAT_R8G8B8A8_SRGB;
     view_info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, count};
     if (vkCreateImageView(device, &view_info, nullptr, &view) != VK_SUCCESS) {
         std::fprintf(stderr, "texture array: vkCreateImageView failed\n");

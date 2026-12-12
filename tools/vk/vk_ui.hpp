@@ -117,6 +117,15 @@ public:
     // back to rectangles instead of sampling the wrong texels.
     [[nodiscard]] const GuiSlice& art_panel() const { return art_panel_; }
     [[nodiscard]] const GuiSlice& art_button() const { return art_button_; }
+    // The game's widget art: the row button and the slider's track (nine-sliced), the slider's
+    // handle, and the three icon buttons (`undo_button.png`, `export_button.png`,
+    // `import_button.png`), each a whole 20 x 20 sprite stretched to its square.
+    [[nodiscard]] const GuiSlice& art_row_button() const { return art_row_button_; }
+    [[nodiscard]] const GuiSlice& art_slider_track() const { return art_slider_track_; }
+    [[nodiscard]] const GuiSprite& art_slider_handle() const { return art_slider_handle_; }
+    [[nodiscard]] const GuiSprite& art_undo() const { return art_undo_; }
+    [[nodiscard]] const GuiSprite& art_export() const { return art_export_; }
+    [[nodiscard]] const GuiSprite& art_import() const { return art_import_; }
 
 private:
     void push_quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
@@ -140,6 +149,12 @@ private:
     GuiSprite bubble_;
     GuiSlice art_panel_;
     GuiSlice art_button_;
+    GuiSlice art_row_button_;
+    GuiSlice art_slider_track_;
+    GuiSprite art_slider_handle_;
+    GuiSprite art_undo_;
+    GuiSprite art_export_;
+    GuiSprite art_import_;
     VkImage panel_image_ = VK_NULL_HANDLE;
     VmaAllocation panel_allocation_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;

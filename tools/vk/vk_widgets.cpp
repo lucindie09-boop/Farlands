@@ -1,14 +1,17 @@
 // The widget layer's painter. See vk_widgets.hpp; `--ui-demo` lives in vk_menu_demo.cpp.
 //
-// Everything here is V1's existing look: the settings screens' white label with its black
-// shadow, their hover tint and their one-pixel frame, in the same 17-unit row. The one image
-// is the toggle's box, which comes from the gui atlas (`vk_ui_atlas.hpp`); the track, the frame
-// and the knob are rectangles.
+// Every plate here is the game's own image from `assets/textures/gui`, through the HUD's one
+// atlas: `button.png` nine-sliced for a row, a button, the rail and Back/Done;
+// `slider_button.png` for a slider's track with `slider.png` as its handle; the 20 x 20 icon
+// images for a row's reset and a heading's buttons. The text is the settings screens' white
+// with its black shadow, drawn inside the plate.
 
 #include "tools/vk/vk_widgets.hpp"
 
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_menu.hpp"
+
+#include "ui/ui_art.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -20,12 +23,16 @@ namespace detail {
 
 namespace {
 
+namespace art = farlands::ui::art;
+
 // The settings screens' own text scale: 0.55 of the row's scale.
 constexpr float kTextOfRow = 0.55f;
 // The label and the value are inset this far into the row, in row units.
-constexpr float kRowTextInset = 12.0f;
-// The text's top inside a 17-unit row: the old drawing put it 1.5 units down.
-constexpr float kTextDrop = 1.5f;
+constexpr float kRowTextInset = 8.0f;
+// The text's top inside a row: the game centres its font in its 20-unit button, and V1's row
+// is 17 units, so the line sits a little above the middle -- clear of a slider's track at the
+// bottom of the same button.
+constexpr float kTextDrop = 3.5f;
 
 float line_top(const farlands::ui::Rect& rect, float scale) {
     return rect.y + kTextDrop * scale;
@@ -40,8 +47,7 @@ float right_aligned_x(UiRenderer& ui, const farlands::ui::Rect& rect, const std:
 }
 
 // A label cut to the space left of its value, with two dots: a row's cell is half a settings
-// panel wide, so a long name would otherwise print over the number it belongs to. The game's
-// rows fit their cards; this keeps V1's reading rule without moving a label's start.
+// panel wide, so a long name would otherwise print over the number it belongs to.
 std::string fit_label(UiRenderer& ui, const char* label, float available, float text_scale) {
     std::string text(label != nullptr ? label : "");
     if (text.empty() || available <= 0.0f) return text;
@@ -63,6 +69,92 @@ void frame_box(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, UiCo
 
 } // namespace
 
+void draw_nine_slice(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSlice& slice,
+                     float cap_px, UiColour tint) {
+    const float span_u = slice.sprite.u1 - slice.sprite.u0;
+    const float span_v = slice.sprite.v1 - slice.sprite.v0;
+    if (span_u <= 0.0f || span_v <= 0.0f || rect.w <= 0.0f || rect.h <= 0.0f) {
+        return;
+    }
+    const art::Cells cells = art::nine_slice(art::Rect{rect.x, rect.y, rect.w, rect.h}, cap_px);
+    // The sprite's cap as a fraction of its own span, so the corner holds one cap's worth of
+    // texels whatever size the plate is drawn at.
+    const float cu = span_u * slice.cap_u;
+    const float cv = span_v * slice.cap_v;
+    const float u0 = slice.sprite.u0;
+    const float v0 = slice.sprite.v0;
+    const float u1 = slice.sprite.u1;
+    const float v1 = slice.sprite.v1;
+    const auto quad = [&ui, tint](const art::Rect& cell, float ul, float vt, float ur,
+                                  float vb) {
+        if (cell.w <= 0.0f || cell.h <= 0.0f) return;
+        ui.add_gui(cell.x, cell.y, cell.w, cell.h, ul, vt, ur, vb, tint);
+    };
+    quad(cells.corners[0], u0, v0, u0 + cu, v0 + cv);
+    quad(cells.corners[1], u1 - cu, v0, u1, v0 + cv);
+    quad(cells.corners[2], u0, v1 - cv, u0 + cu, v1);
+    quad(cells.corners[3], u1 - cu, v1 - cv, u1, v1);
+    quad(cells.edges[0], u0 + cu, v0, u1 - cu, v0 + cv);
+    quad(cells.edges[1], u1 - cu, v0 + cv, u1, v1 - cv);
+    quad(cells.edges[2], u0 + cu, v1 - cv, u1 - cu, v1);
+    quad(cells.edges[3], u0, v0 + cv, u0 + cu, v1 - cv);
+    quad(cells.centre, u0 + cu, v0 + cv, u1 - cu, v1 - cv);
+}
+
+void draw_sprite(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSprite& sprite,
+                 UiColour tint) {
+    if (sprite.u1 <= sprite.u0 || sprite.v1 <= sprite.v0 || rect.w <= 0.0f || rect.h <= 0.0f) {
+        return;
+    }
+    ui.add_gui(rect.x, rect.y, rect.w, rect.h, sprite.u0, sprite.v0, sprite.u1, sprite.v1, tint);
+}
+
+void draw_button_plate(UiRenderer& ui, const farlands::ui::Rect& rect, bool hovered,
+                       bool pressed) {
+    const float cap = art::kButtonCap;
+    // In atlas units the cap is 4 texels; the button is drawn at the row's own scale, so the
+    // caller's scale comes through the rectangle: cap = 4 units of the art at this size.
+    const float cap_px = std::max(1.0f, rect.h * (cap / 20.0f));
+    draw_nine_slice(ui, rect, ui.art_row_button(), cap_px, UiColour{});
+    if (hovered) {
+        // The game's x1.2 is a modulate on the texture, and this shader's tint only darkens, so
+        // the lift is a white wash: a fifth of white takes a mid grey up by about a fifth, which
+        // is the picture the game's hover makes.
+        ui.add_rect(rect.x, rect.y, rect.w, rect.h, UiColour{255, 255, 255, 51});
+    }
+    if (pressed) {
+        // The game's x0.75, which a fourth of black is exactly: art * (1 - 0.25).
+        ui.add_rect(rect.x, rect.y, rect.w, rect.h, UiColour{0, 0, 0, 64});
+    }
+    // A run without the art keeps a frame, so a widget is never invisible.
+    if (ui.art_row_button().sprite.u1 <= ui.art_row_button().sprite.u0) {
+        frame_box(ui, rect, std::max(1.0f, rect.h / 17.0f), UiColour{255, 255, 255, 120});
+    }
+}
+
+void draw_widget_button(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
+                        const char* label, bool hovered, bool pressed, UiColour text) {
+    draw_button_plate(ui, rect, hovered, pressed);
+    const std::string line = label != nullptr ? label : "";
+    const float text_scale = scale * kTextOfRow;
+    const float width = static_cast<float>(text_width(ui.font(), line.c_str())) * text_scale;
+    draw_line(ui, rect.x + (rect.w - width) * 0.5f, line_top(rect, scale), line, text,
+              text_scale);
+}
+
+void draw_icon_button(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSprite& sprite,
+                      bool hovered, bool pressed, uint8_t alpha) {
+    // The game's icon button is the texture itself stretched to its square, with the same two
+    // states as a button (`make_icon_button`, settings_menu_rows_widgets.cpp:171-197).
+    const UiColour tint{255, 255, 255, alpha};
+    draw_sprite(ui, rect, sprite, tint);
+    if (hovered) ui.add_rect(rect.x, rect.y, rect.w, rect.h, UiColour{255, 255, 255, 50});
+    if (pressed) ui.add_rect(rect.x, rect.y, rect.w, rect.h, UiColour{0, 0, 0, 70});
+    if (sprite.u1 <= sprite.u0) {
+        frame_box(ui, rect, std::max(1.0f, rect.w / 20.0f), UiColour{200, 200, 200, 160});
+    }
+}
+
 void draw_line(UiRenderer& ui, float x, float y, const std::string& text, UiColour colour,
                float scale) {
     // The shadow first, exactly as every settings row and the chat draw a line.
@@ -72,17 +164,15 @@ void draw_line(UiRenderer& ui, float x, float y, const std::string& text, UiColo
 
 void draw_row_background(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                          bool selected, bool hovered, const WidgetColours& colours) {
-    if (!selected && !hovered) return;
-    ui.add_rect(rect.x, rect.y, rect.w, rect.h, colours.hover);
-    const float edge = std::max(1.0f, scale);
-    ui.add_rect(rect.x, rect.y, rect.w, edge, colours.frame);
-    ui.add_rect(rect.x, rect.y + rect.h - edge, rect.w, edge, colours.frame);
+    (void)scale;
+    (void)colours;
+    draw_button_plate(ui, rect, selected || hovered, false);
 }
 
 void draw_value_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                     const char* label, const std::string& value, bool selected, bool hovered,
-                    const WidgetColours& colours) {
-    draw_row_background(ui, rect, scale, selected, hovered, colours);
+                    const WidgetColours& colours, bool pressed) {
+    draw_button_plate(ui, rect, selected || hovered, pressed);
     const float text_scale = scale * kTextOfRow;
     // The value first: its place is what the label has to stay out of.
     const float value_x = right_aligned_x(ui, rect, value, scale);
@@ -95,42 +185,16 @@ void draw_value_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
 
 void draw_toggle_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                      const char* label, bool on, bool selected, bool hovered,
-                     const WidgetColours& colours) {
-    draw_row_background(ui, rect, scale, selected, hovered, colours);
-    const float text_scale = scale * kTextOfRow;
-
-    // The switch is a box at the row's right end and nothing else: no word, because the state
-    // is the box's own knob. The box is the game's `button_square.png` from the gui atlas; a run
-    // without that image still gets a framed box.
-    const float side = 13.0f * scale;
-    const farlands::ui::Rect box{rect.right() - kRowTextInset * scale - side,
-                                 rect.y + (rect.h - side) * 0.5f, side, side};
-    const float start = rect.x + kRowTextInset * scale;
-    const std::string fitted =
-        fit_label(ui, label, box.x - start - 4.0f * scale, text_scale);
-    draw_line(ui, start, line_top(rect, scale), fitted, colours.text, text_scale);
-    const GuiSlice slice = ui.art_button();
-    const float span_u = slice.sprite.u1 - slice.sprite.u0;
-    const float span_v = slice.sprite.v1 - slice.sprite.v0;
-    if (span_u > 0.0f && span_v > 0.0f) {
-        // A dim tint when off: one image, two states, the game's own way of showing both.
-        const UiColour tint = on ? UiColour{} : UiColour{120, 120, 120, 220};
-        ui.add_gui(box.x, box.y, box.w, box.h, slice.sprite.u0, slice.sprite.v0, slice.sprite.u1,
-                   slice.sprite.v1, tint);
-    } else {
-        ui.add_rect(box.x, box.y, box.w, box.h, colours.track);
-        frame_box(ui, box, scale, colours.frame);
-    }
-    // The knob travels: left is off, right is on, and it is the only thing that changes.
-    const float inset = 2.0f * scale;
-    const float knob = std::max(3.0f, side - inset * 2.0f);
-    const float knob_x = on ? box.right() - inset - knob : box.x + inset;
-    ui.add_rect(knob_x, box.y + inset, knob, knob, on ? colours.fill : colours.track);
+                     const WidgetColours& colours, bool pressed) {
+    // The game's toggle is one button whose text carries the value: no switch, no art of its
+    // own (`settings_menu_graphics.cpp:63-72`).
+    draw_value_row(ui, rect, scale, label, on ? "On" : "Off", selected, hovered, colours,
+                   pressed);
 }
 
 void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                      const char* label, const farlands::ui::Slider& slider, bool selected,
-                     bool hovered, const WidgetColours& colours) {
+                     bool hovered, const WidgetColours& colours, bool pressed) {
     // The value is printed with the row's own rule: whole numbers for a step of one or
     // more, two decimals otherwise, the same text `number_text` makes.
     char buffer[32] = {};
@@ -139,39 +203,40 @@ void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
     } else {
         std::snprintf(buffer, sizeof(buffer), "%.2f", slider.value);
     }
-    draw_value_row(ui, rect, scale, label, buffer, selected, hovered, colours);
+    draw_value_row(ui, rect, scale, label, buffer, selected, hovered, colours, pressed);
 
-    // The track is where the pointer maps it (vk_menu_pointer.cpp): the row's right half,
-    // four pixels short of its right edge, so a click and the handle agree.
+    // The track is the game's `slider_button.png` and its handle `slider.png`, both inside the
+    // row's button. The pointer maps the track's right half (`vk_menu_pointer.cpp`), so a
+    // click and the handle agree.
     const float left = rect.x + rect.w * 0.5f;
-    const float right = rect.right() - 4.0f;
+    const float right = rect.right() - kRowTextInset * scale;
     if (right <= left) return;
-    const float track_h = std::max(2.0f, scale);
+    const float track_h = std::max(3.0f, 3.0f * scale);
     const float track_y = rect.bottom() - track_h - 2.0f * scale;
-    ui.add_rect(left, track_y, right - left, track_h, colours.track);
-    ui.add_rect(left, track_y, (right - left) * static_cast<float>(slider.fraction()), track_h,
-                colours.fill);
-    const float handle_w = std::max(2.0f, 4.0f * scale);
-    const float handle_x = left + (right - left) * static_cast<float>(slider.fraction()) -
-                           handle_w * 0.5f;
-    ui.add_rect(handle_x, track_y - scale, handle_w, track_h + 2.0f * scale, colours.frame);
+    const farlands::ui::Rect track{left, track_y, right - left, track_h};
+    draw_nine_slice(ui, track, ui.art_slider_track(), track_h * 0.5f, UiColour{});
+    if (ui.art_slider_track().sprite.u1 <= ui.art_slider_track().sprite.u0) {
+        ui.add_rect(track.x, track.y, track.w, track.h, colours.track);
+    }
+    const float fraction = static_cast<float>(slider.fraction());
+    const float handle_w = std::max(3.0f, 4.0f * scale);
+    const float handle_h = track_h + 4.0f * scale;
+    const farlands::ui::Rect handle{left + (right - left) * fraction - handle_w * 0.5f,
+                                    track_y - 2.0f * scale, handle_w, handle_h};
+    draw_sprite(ui, handle, ui.art_slider_handle(), UiColour{});
+    if (ui.art_slider_handle().u1 <= ui.art_slider_handle().u0) {
+        ui.add_rect(handle.x, handle.y, handle.w, handle.h, colours.frame);
+    }
 }
 
 void draw_button(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, const char* label,
                  bool hovered, const WidgetColours& colours) {
-    ui.add_rect(rect.x, rect.y, rect.w, rect.h, hovered ? colours.hover : colours.track);
-    frame_box(ui, rect, scale, colours.frame);
-    const std::string text = label;
-    const float text_scale = scale * kTextOfRow;
-    const float width = static_cast<float>(text_width(ui.font(), text.c_str())) * text_scale;
-    draw_line(ui, rect.x + (rect.w - width) * 0.5f, line_top(rect, scale), text, colours.text,
-              text_scale);
+    draw_widget_button(ui, rect, scale, label, hovered, false, colours.text);
 }
 
 void draw_text_field(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                      const farlands::ui::TextField& field, const WidgetColours& colours) {
-    ui.add_rect(rect.x, rect.y, rect.w, rect.h, colours.track);
-    frame_box(ui, rect, scale, field.focused ? colours.frame : colours.hint);
+    draw_button_plate(ui, rect, field.focused, false);
     const float text_scale = scale * kTextOfRow;
     const float text_x = rect.x + 4.0f * scale;
     const float text_y = line_top(rect, scale);

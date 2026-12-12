@@ -50,16 +50,24 @@ GuiSprite rect_of(const UiImage& canvas, int32_t x, int32_t y, int32_t width, in
 bool build_gui_atlas(GuiAtlas& out) {
     out = GuiAtlas{};
 
-    Piece pieces[10] = {{"assets/textures/gui/hotbar.png", {}, 0},
-                       {"assets/textures/gui/heart_empty.png", {}, 0},
-                       {"assets/textures/gui/heart_half.png", {}, 0},
-                       {"assets/textures/gui/heart_full.png", {}, 0},
-                       {"assets/textures/gui/bubble.png", {}, 0},
-                       {"assets/textures/gui/Playercard.png", {}, 0},
-                       {"assets/textures/gui/Friendscard.png", {}, 0},
-                       {"assets/textures/gui/Patchcard.png", {}, 0},
-                       {"assets/textures/gui/effect_background.png", {}, 0},
-                       {"assets/textures/gui/button_square.png", {}, 0}};
+    Piece pieces[16] = {{"assets/textures/gui/hotbar.png", {}, 0},
+                        {"assets/textures/gui/heart_empty.png", {}, 0},
+                        {"assets/textures/gui/heart_half.png", {}, 0},
+                        {"assets/textures/gui/heart_full.png", {}, 0},
+                        {"assets/textures/gui/bubble.png", {}, 0},
+                        {"assets/textures/gui/Playercard.png", {}, 0},
+                        {"assets/textures/gui/Friendscard.png", {}, 0},
+                        {"assets/textures/gui/Patchcard.png", {}, 0},
+                        {"assets/textures/gui/effect_background.png", {}, 0},
+                        {"assets/textures/gui/button_square.png", {}, 0},
+                        // The widgets' own art: the row button, the slider's track and handle,
+                        // and the three icon buttons.
+                        {"assets/textures/gui/button.png", {}, 0},
+                        {"assets/textures/gui/slider_button.png", {}, 0},
+                        {"assets/textures/gui/slider.png", {}, 0},
+                        {"assets/textures/gui/undo_button.png", {}, 0},
+                        {"assets/textures/gui/export_button.png", {}, 0},
+                        {"assets/textures/gui/import_button.png", {}, 0}};
     int32_t width = 0;
     int32_t height = 0;
     for (Piece& piece : pieces) {
@@ -104,6 +112,15 @@ bool build_gui_atlas(GuiAtlas& out) {
     };
     out.panel = slice_of(pieces[8], farlands::ui::art::kPanelCap);
     out.button = slice_of(pieces[9], farlands::ui::art::kButtonCap);
+    out.row_button = slice_of(pieces[10], farlands::ui::art::kButtonCap);
+    out.slider_track = slice_of(pieces[11], farlands::ui::art::kSliderCap);
+    out.slider_handle =
+        rect_of(out.image, pieces[12].x, 0, pieces[12].image.width, pieces[12].image.height);
+    out.undo = rect_of(out.image, pieces[13].x, 0, pieces[13].image.width, pieces[13].image.height);
+    out.export_icon =
+        rect_of(out.image, pieces[14].x, 0, pieces[14].image.width, pieces[14].image.height);
+    out.import_icon =
+        rect_of(out.image, pieces[15].x, 0, pieces[15].image.width, pieces[15].image.height);
     return true;
 }
 

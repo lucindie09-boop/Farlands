@@ -76,6 +76,7 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
     const int32_t rail = rail_at_point(x, y);
     const Footer footer = footer_at_point(x, y);
     hover_footer_ = footer == Footer::kNone ? -1 : (footer == Footer::kBack ? 0 : 1);
+    hover_rail_ = rail;
     if (pressed && rail >= 0) {
         jump_to_section(rail);
         hover_row_ = -1;
@@ -99,6 +100,8 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
     hover_row_ = row_at_point(x, y);
     if (pressed && hover_row_ >= 0) {
         selected_ = hover_row_;
+        // The game's pressed state: this row's art darkens while the button is held.
+        pressed_row_ = hover_row_;
         // The reset arrow is its own button at the row's right end: it puts the row back to its
         // default rather than acting on it.
         const Row* row = row_at(hover_row_);
@@ -126,7 +129,10 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
     // A press on the track has already placed the handle above; only the frames after it
     // are a drag, so one press records one change rather than two.
     if (down && !pressed && drag_row_ >= 0) set_slider_from_pointer(drag_row_, x);
-    if (released) drag_row_ = -1;
+    if (!down || released) {
+        drag_row_ = -1;
+        pressed_row_ = -1;
+    }
 }
 
 void Menu::wheel(float notches) {

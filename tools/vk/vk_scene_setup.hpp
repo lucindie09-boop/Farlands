@@ -44,7 +44,8 @@ struct SceneResources {
     void destroy();
 };
 
-// Paces the frame loop to `fps_cap` frames per second when `fps_cap > 0`.
+// Paces the frame loop to `fps_cap` frames per second when `fps_cap > 0`. The cap a menu open
+// asks for is `Menu::frame_cap`, which raises a low one to the menu's floor.
 void pace_frame(double frame_start_s, int32_t fps_cap, const Window& window);
 
 } // namespace detail

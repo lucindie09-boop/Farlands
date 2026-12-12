@@ -29,9 +29,8 @@ namespace {
 
 using farlands::ui::Row;
 
-// The page's art: a band behind the heading, a band above the footer hint, and a thin
-// rule under each. A screen of bare text on one slab reads as a list, not as a page.
-constexpr UiColour kBandColour{36, 36, 42, 235};
+// The one rule this file still draws: the scrollbar's track. Every other line of the page is
+// the game's own button art now, so a band or a frame here would be a fifth look.
 constexpr UiColour kRuleColour{255, 255, 255, 90};
 
 UiColour faded(UiColour colour, float alpha) {
@@ -51,15 +50,6 @@ WidgetColours dim_colours(WidgetColours colours) {
     colours.track = faded(colours.track, kAlpha);
     colours.fill = faded(colours.fill, kAlpha);
     return colours;
-}
-
-// A row's reset arrow: a small left-pointing chevron in its own column at the row's right end.
-void draw_reset_arrow(UiRenderer& ui, const farlands::ui::Rect& rect, float s, UiColour colour) {
-    const float cx = rect.x + rect.w * 0.5f;
-    const float cy = rect.y + rect.h * 0.5f;
-    ui.add_rect(cx - 3.0f * s, cy - 0.5f * s, 3.0f * s, s, colour);
-    ui.add_rect(cx - 3.0f * s, cy - 2.5f * s, s, 2.0f * s, colour);
-    ui.add_rect(cx - 3.0f * s, cy + 0.5f * s, s, 2.0f * s, colour);
 }
 
 // The row's label on the screen, with the plain statement when V1 cannot honour it. A value a
@@ -94,34 +84,28 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     // A dim behind the panel: the world is still there, but the menu is what is being read.
     ui.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
                 static_cast<float>(extent.height), hud_detail::kDimColour);
-    // The panel through the art's nine-slice rule: the game's frame is the same thickness
-    // here as it is at the atlas's own scale, and the middle is a dark slab rather than the
-    // inventory's light grey, because this screen's text is white.
-    const farlands::ui::Rect panel{panel_x, panel_y, panel_w_ * s, kPanelUnitsH * s};
-    draw_slice_panel(ui, panel, s, hud_detail::kFrameColour, kPanelColour);
-    // The heading band and the footer band, each with its rule.
-    const float band = 14.0f * s;
-    ui.add_rect(panel_x, panel_y + kPanelUnitsH * s - band, panel_w_ * s, band, kBandColour);
-    ui.add_rect(panel_x, panel_y + kPanelUnitsH * s - band - s * 0.25f, panel_w_ * s,
-                s * 0.25f, kRuleColour);
-
+    // No plate and no title bar: the game's page is its widgets on the blurred world
+    // (`settings_menu_frame.cpp` draws no background of its own), so a widget's own art is the
+    // only thing that says where it is. The word "Settings" is the plain white label the
+    // game's frame centres at the top, and the pause column has no title at all.
     const WidgetColours colours;
     const bool pause = mode_ == ScreenMode::kPause;
 
-    // The heading names the page. The Settings page is one page of categories, so it needs no
-    // counter; Controls and Shaders are pages of their own and say where they sit.
-    char heading[64] = {};
-    if (pause) {
-        std::snprintf(heading, sizeof(heading), "Paused");
-    } else if (page_ == kSettingsPage) {
-        std::snprintf(heading, sizeof(heading), "Settings");
-    } else {
-        std::snprintf(heading, sizeof(heading), "Settings  %d/%d  %s", page_ + 1, page_count(),
-                      page_title());
+    if (!pause) {
+        // The Settings page is one page of categories, so it needs no counter; Controls and
+        // Shaders are pages of their own and say where they sit.
+        char heading[64] = {};
+        if (page_ == kSettingsPage) {
+            std::snprintf(heading, sizeof(heading), "Settings");
+        } else {
+            std::snprintf(heading, sizeof(heading), "Settings  %d/%d  %s", page_ + 1,
+                          page_count(), page_title());
+        }
+        const float text_scale = s * 0.55f;
+        const float width = static_cast<float>(text_width(ui.font(), heading)) * text_scale;
+        draw_line(ui, panel_x + (panel_w_ * s - width) * 0.5f, panel_y + 4.0f * s, heading,
+                  kCategoryColour, text_scale);
     }
-    const farlands::ui::Rect heading_band{panel_x, panel_y, panel_w_ * s, 14.0f * s};
-    draw_section_band(ui, heading_band, s, heading, kBandColour, hud_detail::kNameColour,
-                      s * 0.55f);
 
     // The page's categories, each a heading band on its own line, before the rows so a hovered
     // row is never covered by the band above it.
@@ -138,7 +122,9 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         if (!pause && !row_visible(index)) continue;
         const Row& row = *row_at(index);
         const bool selected = index == selected_;
-        const bool hovered = index == hover_row_;
+        // A pinned hover is what a still picture shows; a live one comes from the pointer.
+        const bool hovered = hover_pin_ >= 0 ? index == hover_pin_ : index == hover_row_;
+        const bool pressed = index == pressed_row_;
         const std::string label = row_label(row);
         const WidgetColours row_colours = pause ? colours
                                                 : (row_dimmed(index) ? dim_colours(colours)
@@ -151,14 +137,15 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         }
         if (pause) {
             // Every pause entry is a button: its label and nothing to its right.
-            draw_value_row(ui, rect, s, label.c_str(), "", selected, hovered, row_colours);
+            draw_value_row(ui, rect, s, label.c_str(), "", selected, hovered, row_colours,
+                           pressed);
             continue;
         }
         const farlands::ui::Value& value = values_[static_cast<size_t>(value_index(index))];
         switch (row.kind) {
             case RowKind::kToggle:
                 draw_toggle_row(ui, rect, s, label.c_str(), value.flag, selected, hovered,
-                                row_colours);
+                                row_colours, pressed);
                 break;
             case RowKind::kSlider: {
                 farlands::ui::Slider slider;
@@ -168,7 +155,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                 slider.step = row.step;
                 slider.value = value.number;
                 draw_slider_row(ui, content, s, label.c_str(), slider, selected, hovered,
-                                row_colours);
+                                row_colours, pressed);
                 break;
             }
             case RowKind::kChoice: {
@@ -176,7 +163,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                 // it is on the row rather than in the footer's one line.
                 const std::string text = "<  " + display(index) + "  >";
                 draw_value_row(ui, content, s, label.c_str(), text.c_str(), selected, hovered,
-                               row_colours);
+                               row_colours, pressed);
                 break;
             }
             case RowKind::kColour: {
@@ -188,7 +175,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                               static_cast<double>(value.colour.g),
                               static_cast<double>(value.colour.b));
                 draw_value_row(ui, content, s, label.c_str(), text, selected, hovered,
-                               row_colours);
+                               row_colours, pressed);
                 const float side = 8.0f * s;
                 const float sx = content.x + content.w - side - 2.0f * s;
                 const float sy = rect.y + (rect.h - side) * 0.5f;
@@ -205,14 +192,17 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
             }
             default:
                 draw_value_row(ui, content, s, label.c_str(), display(index), selected, hovered,
-                               row_colours);
+                               row_colours, pressed);
                 break;
         }
-        // The reset arrow: every row that carries a value has one, and a button does not.
+        // The reset: the game's own undo icon button at the row's right end, drawn whole
+        // (`undo_button.png`, 20 x 20). Every row that carries a value has one, a button does
+        // not. A dim row's arrow is dim with it.
         if (row.kind != RowKind::kAction) {
             const farlands::ui::Rect reset = reset_rect(index);
             if (reset.w > 0.0f) {
-                draw_reset_arrow(ui, reset, s, selected ? colours.text : colours.hint);
+                draw_icon_button(ui, reset, ui.art_undo(), false, false,
+                                 row_dimmed(index) ? 120 : 255);
             }
         }
     }
@@ -244,13 +234,6 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         }
     }
 
-    // What the keys do, on the page that has no buttons: the pause column explains itself. The
-    // settings page's footer holds Back and Done instead, so a hint line there would be a third
-    // thing in one band.
-    if (pause) {
-        draw_line(ui, panel_x + kTextInset * s, panel_y + kPanelUnitsH * s - 18.0f * s,
-                  "Up/Down select   Enter choose   Escape resumes", kHintColour, s * 0.55f);
-    }
 }
 
 } // namespace detail

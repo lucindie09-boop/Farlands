@@ -2,14 +2,19 @@
 #define FARLANDS_VK_WIDGETS_HPP
 
 // -----------------------------------------------------------------------------
-// The widget layer's painter: `ui/widgets.hpp` holds the state and the hit test, this
-// file draws the same widgets in V1's own look.
+// The widget layer's painter: `ui/widgets.hpp` holds the state and the hit test, this file
+// draws the same widgets from the game's own art.
 //
-// Everything comes from the settings screens as they already are: the panel colours,
-// the white label with its black shadow, the hover tint, the 17-unit row. A toggle is a
-// box with a knob, drawn from the gui atlas's square button; a slider is a track of two
-// rectangles and a handle, a button is its label in a frame, a text field is its text and
-// a caret.
+// The art is the game's gui folder (`button.png`, `slider_button.png`, `slider.png`,
+// `undo_button.png`, `export_button.png`, `import_button.png`), packed into the HUD's one
+// atlas (`vk_ui_atlas.hpp`). A button is its 200 x 20 image nine-sliced, a slider is the
+// track image with the handle image on it, an icon button is its 20 x 20 image stretched to
+// a square.
+//
+// The game's states are `modulate` on the texture: hover x1.2 and pressed x0.75
+// (`settings_menu_rows_widgets.cpp:147-151`, `187-191`). V1's UI shader multiplies the texel
+// by its colour, so a tint can only darken: the hover's x1.2 is a thin white overlay and the
+// pressed x0.75 a black one, which is the same picture to the eye and one draw a state.
 //
 // The numbers are in UI pixels (the renderer's own), so a caller converts from the
 // menu's atlas units once and both the hit test and the drawing read the same rect.
@@ -36,36 +41,66 @@ struct WidgetColours {
     UiColour fill = UiColour{255, 255, 255, 150};
 };
 
+// The game's heading and category colours (`settings_menu_internal.hpp:37-47`): teal for an
+// ordinary heading, near-white for a category, and the amber hint.
+inline constexpr UiColour kHeadingColour{97, 217, 199, 255};   // (0.38, 0.85, 0.78)
+inline constexpr UiColour kCategoryColour{235, 240, 247, 255}; // (0.92, 0.94, 0.97)
+
+// Nine-slice an atlas image into `rect`: the corners keep their cap, the edges stretch, the
+// middle fills. A sprite the atlas could not load, or a rectangle too small for its frame,
+// draws nothing and the caller's rectangle stands.
+void draw_nine_slice(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSlice& slice,
+                     float cap_px, UiColour tint);
+// One whole atlas sprite, stretched to `rect`.
+void draw_sprite(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSprite& sprite,
+                 UiColour tint);
+
+// The game's button plate: its button art in the state the pointer has it in. Hover lightens,
+// pressed darkens, neither is the plain art.
+void draw_button_plate(UiRenderer& ui, const farlands::ui::Rect& rect, bool hovered, bool pressed);
+
+// A button with its label centred: the pause column's entries, the rail's categories, Back
+// and Done. `text` is the game's own colour for the entry (white, or teal when lit).
+void draw_widget_button(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
+                        const char* label, bool hovered, bool pressed, UiColour text);
+
+// An icon button: the game's 20 x 20 sprite stretched to its own square (not nine-sliced, the
+// way `make_icon_button` draws it). `alpha` dims an icon whose action V1 does not have.
+void draw_icon_button(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSprite& sprite,
+                      bool hovered, bool pressed, uint8_t alpha = 255);
+
 // One line of text, drawn twice (shadow first) the way every settings row is.
 void draw_line(UiRenderer& ui, float x, float y, const std::string& text, UiColour colour,
                float scale);
 
-// A row's background: a hover tint and a frame when the pointer or the selection is on
-// it. `selected` is the keyboard's row, `hovered` the pointer's; either draws the tint.
+// A row's background: the plate, brighter while the pointer is on it or the keyboard's
+// selection is.
 void draw_row_background(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                          bool selected, bool hovered, const WidgetColours& colours);
 
-// A full row: background, the label on the left, and a value string on the right.
+// A full row: the button plate, the label on the left and a value string on the right, both
+// inside the button.
 void draw_value_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                     const char* label, const std::string& value, bool selected, bool hovered,
-                    const WidgetColours& colours);
+                    const WidgetColours& colours, bool pressed = false);
 
-// A toggle: its label, and a switch box at the right end whose knob shows the state.
+// A toggle: the same row, its state as the game's own text -- `Label: On`, because the game
+// has no switch art (`settings_menu_graphics.cpp:63-72`).
 void draw_toggle_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                      const char* label, bool on, bool selected, bool hovered,
-                     const WidgetColours& colours);
+                     const WidgetColours& colours, bool pressed = false);
 
-// A slider: the label, the value at the right, and a track with its filled part and a
-// handle between them.
+// A slider: the row's plate and text, then the game's track image under them with its handle
+// at the value's place, both inside the button.
 void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                      const char* label, const farlands::ui::Slider& slider, bool selected,
-                     bool hovered, const WidgetColours& colours);
+                     bool hovered, const WidgetColours& colours, bool pressed = false);
 
-// A button: its label centred in its own frame.
+// A button: its label centred in the game's plate.
 void draw_button(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, const char* label,
                  bool hovered, const WidgetColours& colours);
 
-// A text field: its frame, its text and a caret, brighter while it has focus.
+// A text field: the game's plate, its text and a caret, brighter while it has focus.
 void draw_text_field(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                      const farlands::ui::TextField& field, const WidgetColours& colours);
 

@@ -15,7 +15,7 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 |---|---|---|---|---|
 | [launch](#launch) | 6 | 6 | 0 | 0 |
 | [pick](#pick) | 7 | 6 | 0 | 0 |
-| [play](#play) | 111 | 99 | 5 | 0 |
+| [play](#play) | 114 | 102 | 5 | 0 |
 | [mine](#mine) | 6 | 6 | 0 | 0 |
 | [craft](#craft) | 18 | 18 | 0 | 0 |
 | [fight](#fight) | 41 | 36 | 3 | 1 |
@@ -47,7 +47,7 @@ Choose the world to play.
 | Surface upload from the chunk layout streams | done | now | run | [110](../docs/migration-checklist.md) |
 | Tool loader: the `tool` block of `data/items.json` into tool items, their durability and use (scene `tool_loader.tscn`) | done | now | run | [245](../docs/migration-checklist.md) |
 | Two piles that meet merge; a pile underfoot goes into the pack; pickup reach | done | now | run | [247](../docs/migration-checklist.md) |
-| The extension's entry: registering every class and warming the core at load | retired with the extension | now | none | [343](../docs/migration-checklist.md) |
+| The extension's entry: registering every class and warming the core at load | retired with the extension | now | none | [346](../docs/migration-checklist.md) |
 
 ## play
 
@@ -139,33 +139,36 @@ Walk, look and stand in a world that streams.
 | Tab completion and the candidate cycle | done | now | seen | [276](../docs/migration-checklist.md) |
 | Biome names in chat (the word `/locatebiome` answers with) | done | now | run | [277](../docs/migration-checklist.md) |
 | Pause menu: Resume, Settings, Shaders, Controls, Tools over the dimmed world | done | now | run | [283](../docs/migration-checklist.md) |
-| The settings page itself: the title band, the scrolling body, the footer, the flat page and the card preview | done | now | none | [284](../docs/migration-checklist.md) |
-| General page (render distance, the game's general rows) | done | now | run | [285](../docs/migration-checklist.md) |
-| Sky page | partial | next | run | [286](../docs/migration-checklist.md) |
-| Lighting page | done | next | run | [287](../docs/migration-checklist.md) |
-| Render page (the graphics rows: fog, clouds, far field, shadows) | partial | now | run | [288](../docs/migration-checklist.md) |
-| Controls page: 15 rebindable actions, capture, reset all | done | next | seen | [289](../docs/migration-checklist.md) |
-| Shaders page: one entry per shader, its on/off and its parameters | done | now | run | [291](../docs/migration-checklist.md) |
-| Skin maker page: the skin gallery, the palette, the paint pass | done | now | run | [293](../docs/migration-checklist.md) |
-| Block maker page: the block gallery, the block's rows, its callbacks | done | now | run | [294](../docs/migration-checklist.md) |
-| Every row of the table kept between runs, and the apply-hook table that says which rows a run honours | done | now | run | [295](../docs/migration-checklist.md) |
-| The row table: one row's kind, label, range, default, value | partial | now | seen | [296](../docs/migration-checklist.md) |
-| The widgets behind a row: toggle, slider, choice, colour, spin box, button | done | now | none | [297](../docs/migration-checklist.md) |
-| Section jumps: the side rail that scrolls to a section | done | now | run | [298](../docs/migration-checklist.md) |
-| Search over the rows | done | now | run | [299](../docs/migration-checklist.md) |
-| Dependent rows dim under their parent switch | done | now | none | [300](../docs/migration-checklist.md) |
-| Settings state: the live values, `build_page`'s cache, the helpers | partial | now | seen | [303](../docs/migration-checklist.md) |
-| The settings host class: the node, its properties, its page keys, and the development scaffolding the `.inc` files carry | partial | now | seen | [304](../docs/migration-checklist.md) |
-| One log sink every core file writes through | retired with the extension | now | none | [344](../docs/migration-checklist.md) |
-| Cached scene nodes, held as instance IDs so a freed node cannot dangle | retired with the extension | now | none | [345](../docs/migration-checklist.md) |
-| A node put into a Variant without becoming `true` | retired with the extension | now | none | [346](../docs/migration-checklist.md) |
-| The boundary between core types and the engine's | retired with the extension | now | none | [347](../docs/migration-checklist.md) |
-| F3 screen: GENERAL, PERFORMANCE and SPECS, recomposed once a tick | done | next | run | [353](../docs/migration-checklist.md) |
-| P: the engine's own performance report page, mirrored into columns | done | now | run | [355](../docs/migration-checklist.md) |
-| The physics tick's bracket: two markers at the ends of the callback order | done | now | run | [356](../docs/migration-checklist.md) |
-| The FPS readout, as a label that counts its own frames | done | next | run | [357](../docs/migration-checklist.md) |
-| Spike logger: `/spikes` on, one line per spike into `user://spikes.log`, a summary on off | done | now | run | [358](../docs/migration-checklist.md) |
-| Pose clone tool: a frozen clone of the player model with pivot markers, plus the path debug | done | now | run | [359](../docs/migration-checklist.md) |
+| The settings page itself: the scrolling body, the footer, the page with no plate, and the card preview | done | now | none | [284](../docs/migration-checklist.md) |
+| Every widget from the game's own art, with its hover and pressed brightness | done | now | none | [285](../docs/migration-checklist.md) |
+| The pause column through the same buttons: its entries on the blurred world, no plate | done | now | none | [286](../docs/migration-checklist.md) |
+| A menu paces at a floor of 60 frames a second whatever `fps_cap` says | done | now | run | [287](../docs/migration-checklist.md) |
+| General page (render distance, the game's general rows) | done | now | run | [288](../docs/migration-checklist.md) |
+| Sky page | partial | next | run | [289](../docs/migration-checklist.md) |
+| Lighting page | done | next | run | [290](../docs/migration-checklist.md) |
+| Render page (the graphics rows: fog, clouds, far field, shadows) | partial | now | run | [291](../docs/migration-checklist.md) |
+| Controls page: 15 rebindable actions, capture, reset all | done | next | seen | [292](../docs/migration-checklist.md) |
+| Shaders page: one entry per shader, its on/off and its parameters | done | now | run | [294](../docs/migration-checklist.md) |
+| Skin maker page: the skin gallery, the palette, the paint pass | done | now | run | [296](../docs/migration-checklist.md) |
+| Block maker page: the block gallery, the block's rows, its callbacks | done | now | run | [297](../docs/migration-checklist.md) |
+| Every row of the table kept between runs, and the apply-hook table that says which rows a run honours | done | now | run | [298](../docs/migration-checklist.md) |
+| The row table: one row's kind, label, range, default, value | partial | now | seen | [299](../docs/migration-checklist.md) |
+| The widgets behind a row: toggle, slider, choice, colour, spin box, button | done | now | none | [300](../docs/migration-checklist.md) |
+| Section jumps: the side rail that scrolls to a section | done | now | run | [301](../docs/migration-checklist.md) |
+| Search over the rows | done | now | run | [302](../docs/migration-checklist.md) |
+| Dependent rows dim under their parent switch | done | now | none | [303](../docs/migration-checklist.md) |
+| Settings state: the live values, `build_page`'s cache, the helpers | partial | now | seen | [306](../docs/migration-checklist.md) |
+| The settings host class: the node, its properties, its page keys, and the development scaffolding the `.inc` files carry | partial | now | seen | [307](../docs/migration-checklist.md) |
+| One log sink every core file writes through | retired with the extension | now | none | [347](../docs/migration-checklist.md) |
+| Cached scene nodes, held as instance IDs so a freed node cannot dangle | retired with the extension | now | none | [348](../docs/migration-checklist.md) |
+| A node put into a Variant without becoming `true` | retired with the extension | now | none | [349](../docs/migration-checklist.md) |
+| The boundary between core types and the engine's | retired with the extension | now | none | [350](../docs/migration-checklist.md) |
+| F3 screen: GENERAL, PERFORMANCE and SPECS, recomposed once a tick | done | next | run | [356](../docs/migration-checklist.md) |
+| P: the engine's own performance report page, mirrored into columns | done | now | run | [358](../docs/migration-checklist.md) |
+| The physics tick's bracket: two markers at the ends of the callback order | done | now | run | [359](../docs/migration-checklist.md) |
+| The FPS readout, as a label that counts its own frames | done | next | run | [360](../docs/migration-checklist.md) |
+| Spike logger: `/spikes` on, one line per spike into `user://spikes.log`, a summary on off | done | now | run | [361](../docs/migration-checklist.md) |
+| Pose clone tool: a frozen clone of the player model with pivot markers, plus the path debug | done | now | run | [362](../docs/migration-checklist.md) |
 
 ## mine
 
@@ -178,7 +181,7 @@ Aim at a block, break it, watch it crack.
 | Break chips (one particle burst per broken block) | done | now | run | [160](../docs/migration-checklist.md) |
 | Place block: the aim test, the merge rules (slab on slab, stairs, snow), the mud variant, the cell-hits-body refusal | done | now | run | [181](../docs/migration-checklist.md) |
 | UI shatter: an icon or panel breaking apart when it is consumed | done | now | run | [273](../docs/migration-checklist.md) |
-| Gui page: the crosshair and the block outline, with their previews | done | next | run | [290](../docs/migration-checklist.md) |
+| Gui page: the crosshair and the block outline, with their previews | done | next | run | [293](../docs/migration-checklist.md) |
 
 ## craft
 
@@ -248,10 +251,10 @@ Meet a mob, hit it, take a hit.
 | Held-item poses from `data/items.json` | done | now | run | [229](../docs/migration-checklist.md) |
 | Swing and use poses | done | now | run | [264](../docs/migration-checklist.md) |
 | The viewmodel's HUD half: hurt shake, the hand's own overlay | done | now | run | [266](../docs/migration-checklist.md) |
-| Tools page: the buttons that open the makers and spawn a mob | done | now | run | [292](../docs/migration-checklist.md) |
-| `/summon <mob> [amount]` | done | next | run | [319](../docs/migration-checklist.md) |
-| `/clearmobs` | done | now | run | [320](../docs/migration-checklist.md) |
-| F3 mob page: the crowd's frame, its split, the torch gather, the sleep policy | done | now | run | [354](../docs/migration-checklist.md) |
+| Tools page: the buttons that open the makers and spawn a mob | done | now | run | [295](../docs/migration-checklist.md) |
+| `/summon <mob> [amount]` | done | next | run | [322](../docs/migration-checklist.md) |
+| `/clearmobs` | done | now | run | [323](../docs/migration-checklist.md) |
+| F3 mob page: the crowd's frame, its split, the torch gather, the sleep policy | done | now | run | [357](../docs/migration-checklist.md) |
 
 ## save
 
@@ -262,29 +265,29 @@ Keep the world and the settings.
 | World list page: SINGLEPLAYER opens the saves this install has, with age and seed | done | now | run | [74](../docs/migration-checklist.md) |
 | Liquid texture animation: a per-liquid strip, frame hold in game ticks, the loop rule, the saved strip in `user://liquids` (scene `liquid_animator.tscn`) | done | now | run | [168](../docs/migration-checklist.md) |
 | Inventory glue on the node: hotbar accessors, craft from the 2x2 grid, texture pack switching, the menu-open flags, inventory save/load | done | now | run | [183](../docs/migration-checklist.md) |
-| The codec: a row's value as the string `settings.cfg` stores (bits, shaders, world) | done | next | none | [301](../docs/migration-checklist.md) |
-| `settings.cfg` itself: the one writer, the loader, the defaults it falls back to | done | next | run | [302](../docs/migration-checklist.md) |
-| Command dispatch and the `/help` list | done | next | run | [310](../docs/migration-checklist.md) |
-| `/help` -- list the commands | done | now | run | [311](../docs/migration-checklist.md) |
-| `/give <block> [count]` | done | now | run | [312](../docs/migration-checklist.md) |
-| `/tp <x> <y> <z> [yaw] [pitch]` | done | next | run | [313](../docs/migration-checklist.md) |
-| `/coords` -- the position and look as a `/tp` line | done | next | run | [314](../docs/migration-checklist.md) |
-| `/up [distance]` -- rise and put glass under the feet | done | now | run | [315](../docs/migration-checklist.md) |
-| `/fly [speed]` -- toggle flight | done | next | run | [316](../docs/migration-checklist.md) |
-| `/time set` / `/time speed` | done | now | run | [317](../docs/migration-checklist.md) |
-| `/locatebiome <biome>` | done | now | run | [318](../docs/migration-checklist.md) |
-| `/paste <file> [flags]`, `/paste undo`, `/paste list` | done | now | run | [321](../docs/migration-checklist.md) |
-| `/squish` -- the depth/scale gag on the world | done | now | run | [322](../docs/migration-checklist.md) |
-| `/genstats` -- generation timings | done | now | run | [323](../docs/migration-checklist.md) |
-| `/texturepack [name]` -- list or activate a pack | done | now | run | [324](../docs/migration-checklist.md) |
-| `/clearchat` | done | now | seen | [325](../docs/migration-checklist.md) |
-| `/clearinv` | done | now | seen | [326](../docs/migration-checklist.md) |
-| `/version` | done | now | seen | [327](../docs/migration-checklist.md) |
-| `/testicons` -- render every block icon to `user://` | done | now | run | [328](../docs/migration-checklist.md) |
-| Offscreen 3D icon renderer (a turning cube per icon, scene `block_icon_renderer.tscn`) | done | now | run | [334](../docs/migration-checklist.md) |
-| Block preview mesh and gallery (the Maker's cube) | done | now | run | [335](../docs/migration-checklist.md) |
-| Creation wand: menu, anchored ghost, confirmed paste | done | now | run | [336](../docs/migration-checklist.md) |
-| `user://` and `res://`: the save directory, the tree root, env and argv | done | now | run | [342](../docs/migration-checklist.md) |
+| The codec: a row's value as the string `settings.cfg` stores (bits, shaders, world) | done | next | none | [304](../docs/migration-checklist.md) |
+| `settings.cfg` itself: the one writer, the loader, the defaults it falls back to | done | next | run | [305](../docs/migration-checklist.md) |
+| Command dispatch and the `/help` list | done | next | run | [313](../docs/migration-checklist.md) |
+| `/help` -- list the commands | done | now | run | [314](../docs/migration-checklist.md) |
+| `/give <block> [count]` | done | now | run | [315](../docs/migration-checklist.md) |
+| `/tp <x> <y> <z> [yaw] [pitch]` | done | next | run | [316](../docs/migration-checklist.md) |
+| `/coords` -- the position and look as a `/tp` line | done | next | run | [317](../docs/migration-checklist.md) |
+| `/up [distance]` -- rise and put glass under the feet | done | now | run | [318](../docs/migration-checklist.md) |
+| `/fly [speed]` -- toggle flight | done | next | run | [319](../docs/migration-checklist.md) |
+| `/time set` / `/time speed` | done | now | run | [320](../docs/migration-checklist.md) |
+| `/locatebiome <biome>` | done | now | run | [321](../docs/migration-checklist.md) |
+| `/paste <file> [flags]`, `/paste undo`, `/paste list` | done | now | run | [324](../docs/migration-checklist.md) |
+| `/squish` -- the depth/scale gag on the world | done | now | run | [325](../docs/migration-checklist.md) |
+| `/genstats` -- generation timings | done | now | run | [326](../docs/migration-checklist.md) |
+| `/texturepack [name]` -- list or activate a pack | done | now | run | [327](../docs/migration-checklist.md) |
+| `/clearchat` | done | now | seen | [328](../docs/migration-checklist.md) |
+| `/clearinv` | done | now | seen | [329](../docs/migration-checklist.md) |
+| `/version` | done | now | seen | [330](../docs/migration-checklist.md) |
+| `/testicons` -- render every block icon to `user://` | done | now | run | [331](../docs/migration-checklist.md) |
+| Offscreen 3D icon renderer (a turning cube per icon, scene `block_icon_renderer.tscn`) | done | now | run | [337](../docs/migration-checklist.md) |
+| Block preview mesh and gallery (the Maker's cube) | done | now | run | [338](../docs/migration-checklist.md) |
+| Creation wand: menu, anchored ghost, confirmed paste | done | now | run | [339](../docs/migration-checklist.md) |
+| `user://` and `res://`: the save directory, the tree root, env and argv | done | now | run | [345](../docs/migration-checklist.md) |
 
 ## quit
 

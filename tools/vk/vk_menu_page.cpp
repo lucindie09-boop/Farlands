@@ -185,7 +185,6 @@ void Menu::draw_headings(UiRenderer& ui, float scale) const {
     if (page_ != kSettingsPage || mode_ == ScreenMode::kPause) return;
     const farlands::ui::Rect body = body_rect();
     const float scroll = clamped_scroll();
-    const WidgetColours colours;
     for (int32_t i = 0; i < kSettingsCategoryCount; ++i) {
         const farlands::ui::categories::Category& category = kSettingsCategories[i];
         // A heading lives and dies with the rows under it, which is the search's rule.
@@ -209,10 +208,24 @@ void Menu::draw_headings(UiRenderer& ui, float scale) const {
         if (line + height < body.y || line > body.y + body.h) continue;
         const farlands::ui::Rect band{panel_x_ + kRowInset * scale, line,
                                       panel_w_ * scale - 2.0f * kRowInset * scale, height};
-        draw_section_band(ui, band, scale, std::string(category.title).c_str(),
-                          UiColour{44, 44, 52, 235}, hud_detail::kNameColour, scale * 0.52f);
+        // The game's heading is its label and three icon buttons at the band's right end, with no
+        // plate behind either (`settings_menu_frame.cpp`): reset, then export, then import. The
+        // label is the category's near-white; the teal belongs to the page's own title.
+        draw_line(ui, band.x + 2.0f * scale, band.y + 3.0f * scale,
+                  std::string(category.title), kCategoryColour, scale * 0.52f);
+        const float icon = 10.0f * scale;
+        const float gap = 2.0f * scale;
+        const float icon_y = band.y + (band.h - icon) * 0.5f;
+        const float first = band.right() - 3.0f * icon - 2.0f * gap;
+        // Reset is live; export and import have no codec on this driver yet and are drawn dim,
+        // which is the one place these three buttons differ from the game's page.
+        draw_icon_button(ui, farlands::ui::Rect{first, icon_y, icon, icon}, ui.art_undo(), false,
+                         false, 255);
+        draw_icon_button(ui, farlands::ui::Rect{first + icon + gap, icon_y, icon, icon},
+                         ui.art_export(), false, false, 110);
+        draw_icon_button(ui, farlands::ui::Rect{first + 2.0f * (icon + gap), icon_y, icon, icon},
+                         ui.art_import(), false, false, 110);
     }
-    (void)colours;
 }
 
 void Menu::draw_search(UiRenderer& ui, float scale) const {
@@ -246,17 +259,15 @@ void Menu::draw_rail(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     const float s = scale_ > 0.0f ? scale_ : hud_scale;
     if (s <= 0.0f) return;
     const int32_t lit = active_section();
-    const WidgetColours colours;
     for (int32_t i = 0; i < count; ++i) {
         const farlands::ui::Rect rect = rail_rect(i);
         const bool on = i == lit;
-        ui.add_rect(rect.x, rect.y, rect.w, rect.h, on ? UiColour{60, 60, 70, 240}
-                                                       : UiColour{34, 34, 40, 230});
-        ui.add_rect(rect.x, rect.y, s, rect.h, on ? hud_detail::kNameColour : kHintColour);
-        draw_line(ui, rect.x + 4.0f * s, rect.y + 2.0f * s, section_title(i),
-                  on ? hud_detail::kNameColour : kHintColour, s * 0.48f);
+        // The game's rail is the same button as everything else: the lit entry is that button in
+        // its pressed state with teal text, the rest are plain with white text. One art, so an
+        // entry cannot look like a different kind of thing from the row it jumps to.
+        draw_widget_button(ui, rect, s * 0.9f, section_title(i), i == hover_rail_, on,
+                           on ? kHeadingColour : hud_detail::kNameColour);
     }
-    (void)colours;
 }
 
 } // namespace detail

@@ -133,10 +133,17 @@ void draw_button_plate(UiRenderer& ui, const farlands::ui::Rect& rect, bool hove
 }
 
 void draw_widget_button(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
-                        const char* label, bool hovered, bool pressed, UiColour text) {
+                        const char* label, bool hovered, bool pressed, UiColour text,
+                        float label_inset) {
     draw_button_plate(ui, rect, hovered, pressed);
     const std::string line = label != nullptr ? label : "";
     const float text_scale = scale * kTextOfRow;
+    if (label_inset > 0.0f) {
+        // The game's own button: the label on its content margin, left aligned.
+        draw_line(ui, rect.x + label_inset * scale, line_top(rect, scale), line, text,
+                  text_scale);
+        return;
+    }
     const float width = static_cast<float>(text_width(ui.font(), line.c_str())) * text_scale;
     draw_line(ui, rect.x + (rect.w - width) * 0.5f, line_top(rect, scale), line, text,
               text_scale);

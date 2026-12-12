@@ -2,6 +2,8 @@
 
 #include "tools/vk/vk_launcher.hpp"
 
+#include "tools/vk/vk_hud_internal.hpp"
+#include "tools/vk/vk_launcher_internal.hpp"
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_menu.hpp"
 #include "tools/vk/vk_scene_title.hpp"
@@ -11,7 +13,9 @@
 #include "tools/vk/vk_window.hpp"
 
 #include "core/platform.hpp"
+#include "ui/title_wind.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -26,10 +30,6 @@ using farlands::ui::launcher::Action;
 using farlands::ui::launcher::Layout;
 using farlands::ui::launcher::Screen;
 using farlands::ui::launcher::State;
-
-// The wordmark, because the tree has no display face to measure: one word at three
-// times the label's size, sized to the column the rows share.
-constexpr const char* kWordmark = "FARLANDS";
 
 // The layout's units to pixels. The doc's geometry is in UI units and V1 draws in
 // framebuffer pixels, so one number converts both the drawing and the hit test.
@@ -201,17 +201,16 @@ void Launcher::draw(UiRenderer& ui) const {
 
     const Layout layout = state_.layout();
     WidgetColours colours;
-    const Rect first = scaled(layout.rows[0], scale);
     const Rect footer = scaled(layout.footer, scale);
     const Rect wordmark = scaled(layout.wordmark, scale);
 
     // The quiet zone: the game's plate, a square at a time, with its wind (`vk_launcher_scrim.cpp`).
     draw_scrim(ui);
 
-    // The wordmark, then the rule under it: one face, no shadow (the game's own title).
-    draw_line(ui, wordmark.x, wordmark.y, kWordmark, colours.text, scale * 3.0f);
-    const float rule_y = wordmark.y + wordmark.h;
-    ui.add_rect(wordmark.x, rule_y, wordmark.w, std::max(1.0f, scale), colours.frame);
+    // The wordmark at the size the game fits it to (`TitleScreen::wordmark_size`), with its
+    // eight black borders, and the steel rule under the letters' BASELINE.
+    draw_wordmark(ui, wordmark.x, wordmark.y, scale);
+    draw_title_rule(ui, wordmark.x, layout.rule_y * scale, wordmark.w, scale);
 
     // The rows: the pointer's row and the focused row are the same one, because the
     // state's hover moves the focus, so `selected` and `hovered` are both the focus.
@@ -221,21 +220,26 @@ void Launcher::draw(UiRenderer& ui) const {
         const std::string label = state_.screen() == Screen::kWorlds
                                       ? state_.world_label(i)
                                       : std::string(state_.label(i));
-        draw_button(ui, rect, scale, label.c_str(), focused, colours);
+        draw_title_row(ui, rect, scale, label.c_str(), focused);
     }
 
     // The footer: the version or the selected world's seed, outside the reading path.
-    draw_line(ui, footer.x, footer.y, state_.footer(), colours.hint, scale * 0.85f);
+    draw_line(ui, footer.x, footer.y, state_.footer(), colours.hint,
+              scale * hud_detail::font_scale(farlands::ui::launcher::kFooterUnits));
 
     // The right-hand rail, right-aligned to the window's own margin: the art is drawn 1:1, so
     // the rail's numbers are pixels and not the title column's units.
-    constexpr float kCardMargin = 40.0f;
-    draw_title_cards(ui,
-                     farlands::ui::launcher::compute_cards(
-                         static_cast<float>(extent_.width),
-                         static_cast<float>(extent_.height), kCardMargin,
-                         first.x + first.w),
-                     changelog_);
+    // The rail in the game's units: its top on the wordmark's line, one scrim cell between two
+    // cards, then scaled like everything else (at 2x a 240-unit card is 480 px).
+    farlands::ui::launcher::CardLayout cards = farlands::ui::launcher::compute_cards(
+        static_cast<float>(extent_.width) / scale,
+        static_cast<float>(extent_.height) / scale, layout.margin,
+        (wordmark.x + wordmark.w) / scale, layout.wordmark.y,
+        farlands::ui::title_wind::cell_size(static_cast<float>(extent_.height)) / scale);
+    cards.profile = scaled(cards.profile, scale);
+    cards.friends = scaled(cards.friends, scale);
+    cards.log = scaled(cards.log, scale);
+    draw_title_cards(ui, cards, changelog_);
 
     // The world's phase, while there is one to wait for: the title is what is drawn, so the
     // line says what the streamer is doing instead of leaving a still world unexplained.

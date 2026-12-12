@@ -60,9 +60,12 @@ void draw_sprite(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSprite
 void draw_button_plate(UiRenderer& ui, const farlands::ui::Rect& rect, bool hovered, bool pressed);
 
 // A button with its label centred: the pause column's entries, the rail's categories, Back
-// and Done. `text` is the game's own colour for the entry (white, or teal when lit).
+// and Done. `text` is the game's own colour for the entry (white, or teal when lit). A
+// positive `label_inset` left-aligns the label that many units into the button instead, which
+// is how the game's own title rows are drawn.
 void draw_widget_button(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
-                        const char* label, bool hovered, bool pressed, UiColour text);
+                        const char* label, bool hovered, bool pressed, UiColour text,
+                        float label_inset = 0.0f);
 
 // An icon button: the game's 20 x 20 sprite stretched to its own square (not nine-sliced, the
 // way `make_icon_button` draws it). `alpha` dims an icon whose action V1 does not have.

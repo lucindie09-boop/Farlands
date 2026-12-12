@@ -44,21 +44,36 @@ namespace launcher {
 // most five, and the column is exactly these.
 inline constexpr int32_t kTitleRows = 5;
 
-// The geometry docs/main-menu.md fixes, in UI pixels (its "geometry to start from"
-// table, halved for the 1:1 pixel scale V1 draws in: the doc's units are the game's
-// UI-scale pixels at scale 1).
-inline constexpr float kMargin = 40.0f;
-inline constexpr float kColumnWidth = 200.0f;
-inline constexpr float kRowHeight = 20.0f;
-inline constexpr float kRowGap = 5.0f;
-inline constexpr float kLabelScale = 1.0f;
-// The first row's top: the doc's ~180 units from the top at 1080p, 22 units under the
-// wordmark's rule. It shrinks with the window so a short window does not push QUIT
-// into the footer.
-inline constexpr float kFirstRowY = 140.0f;
-// The footer's own line height, and how far above the bottom edge it sits.
-inline constexpr float kFooterHeight = 7.0f;
-inline constexpr float kFooterGap = 10.0f;
+// The game's title-screen geometry (`title_screen_internal.hpp`, `title_screen_layout.cpp`),
+// in GUI units: at 2x a 40-unit row is 80 px, which is the game's own row.
+inline constexpr float kMargin = 40.0f;          // title_ui::kMargin, capped by 8% of the height
+inline constexpr float kColumnWidth = 200.0f;    // title_ui::kColumn
+inline constexpr float kRowHeight = 40.0f;       // title_ui::kRowH
+inline constexpr float kRowGap = 5.0f;           // title_ui::kRowGap
+inline constexpr float kLabelUnits = 8.0f;       // title_ui::kLabelUnits
+inline constexpr float kRowLabelInset = 6.0f;    // the button's content margin, left and right
+// The wordmark's top (10% of the height, capped at 54) and the two airs the list is placed
+// by: the rule sits 14 units under the letters' baseline, and the first row 22 under the
+// rule.
+inline constexpr float kWordmarkTop = 54.0f;
+inline constexpr float kWordmarkRuleAir = 14.0f;  // title_ui::kWordmarkRuleAir
+inline constexpr float kWordmarkAir = 22.0f;      // title_ui::kWordmarkAir
+// The first row's cap: the rule usually decides where the list starts, and this only holds
+// it up on a tall window.
+inline constexpr float kFirstRowUnits = 120.0f;   // title_ui::kFirstRow
+// The footer's line and how far it is lifted: the game's `kFooterUnits * 1.7` above the
+// window's own margin.
+inline constexpr float kFooterUnits = 7.0f;
+inline constexpr float kFooterLift = 1.7f;
+// `FARLANDS` fitted to the column's width, which is how the game sizes the wordmark. The
+// atlas's advances for the eight letters are 53 texels at its 14.322-px em, so the size that
+// makes the word 200 units wide is 200 * 14.322 / 53 = 54.04.
+inline constexpr float kWordmarkUnits = 54.04f;
+// munro's ascent over its em (hhea 1854 / 2048): where the rule goes under the wordmark.
+inline constexpr float kAscentOfEm = 0.9053f;
+// V1's own floor, not the game's: a window too short for 40-unit rows draws shorter ones
+// rather than let QUIT land on the footer.
+inline constexpr float kMinRowHeight = 24.0f;
 // The ambient backdrop: docs/main-menu.md asks for 0.3-0.8 deg/s of drift, and the
 // game's own title screen drifts at 0.035 rad/s (`MenuLayer::kDriftRadPerSec`).
 inline constexpr float kOrbitRadPerSecond = 0.035f;
@@ -134,11 +149,16 @@ struct Layout {
     Rect rows[kTitleRows]{};
     int32_t count = 0;
     Rect footer{};
+    // The margin this window got (the game's 40, or 8% of the height when that is smaller),
+    // and the wordmark's rule under the letters' baseline.
+    float margin = 0.0f;
+    float rule_y = 0.0f;
 };
 
-// The layout for a window of `width` x `height`. The margin and the first row shrink
-// with the window (the doc's own rule: a 720p screen must not push QUIT into the
-// footer), and the column keeps its width when it fits.
+// The layout for a window of `width` x `height`, in GUI units. The game's two rules for a
+// short window are here: the margin is at most 8% of the height, and the wordmark's top at
+// most 10%. The list starts under the wordmark's rule; on a window too short for full rows,
+// they shrink to `kMinRowHeight` before anything is allowed onto the footer.
 [[nodiscard]] inline Layout compute_layout(float width, float height, int32_t rows) {
     Layout out;
     const int32_t count = std::clamp(rows, 0, kTitleRows);
@@ -146,26 +166,29 @@ struct Layout {
     out.scrim = Rect{0.0f, 0.0f, width, height};
     if (width <= 0.0f || height <= 0.0f) return out;
 
-    const float margin = std::max(16.0f, std::min(kMargin, width * 0.05f));
-    const float column = std::min(kColumnWidth, std::max(60.0f, width - margin * 2.0f));
-    // The whole list has to fit above the footer: shrink the first row rather than let
-    // QUIT land on the version line.
-    const float list_height = static_cast<float>(count) * kRowHeight +
-                              static_cast<float>(std::max(0, count - 1)) * kRowGap;
-    const float footer_y = height - kFooterGap - kFooterHeight;
-    const float first = std::min(kFirstRowY, std::max(kRowHeight * 2.0f,
-                                                      footer_y - list_height));
-    out.rows[0] = Rect{margin, first, column, kRowHeight};
-    for (int32_t i = 1; i < count; ++i) {
-        const float y = first + static_cast<float>(i) * (kRowHeight + kRowGap);
-        out.rows[i] = Rect{margin, y, column, kRowHeight};
+    out.margin = std::min(kMargin, height * 0.08f);
+    const float column = std::min(kColumnWidth, std::max(60.0f, width - out.margin * 2.0f));
+    const float wordmark_y = std::min(kWordmarkTop, height * 0.10f);
+    out.rule_y = wordmark_y + kWordmarkUnits * kAscentOfEm + kWordmarkRuleAir;
+    out.wordmark = Rect{out.margin, wordmark_y, column, kWordmarkUnits};
+    out.footer = Rect{out.margin, height - out.margin - kFooterUnits * kFooterLift, column,
+                      kFooterUnits};
+
+    const float first = std::ceil(std::max(std::min(kFirstRowUnits, height * 0.34f),
+                                           out.rule_y + kWordmarkAir));
+    float row_height = kRowHeight;
+    if (count > 0) {
+        const float available = out.footer.y - first;
+        const float gaps = static_cast<float>(count - 1) * kRowGap;
+        const float need = static_cast<float>(count) * row_height + gaps;
+        if (need > available) {
+            row_height = std::max(kMinRowHeight, (available - gaps) / static_cast<float>(count));
+        }
     }
-    // The wordmark sits above the list on the column's left edge, one straight
-    // vertical reading path: its bottom is 8 units over the first row.
-    const float word_bottom = first - 8.0f;
-    out.wordmark = Rect{margin, std::max(kRowHeight, word_bottom - kRowHeight * 2.0f), column,
-                        std::min(kRowHeight * 2.0f, word_bottom)};
-    out.footer = Rect{margin, footer_y, column, kFooterHeight};
+    for (int32_t i = 0; i < count; ++i) {
+        out.rows[i] = Rect{out.margin, first + static_cast<float>(i) * (row_height + kRowGap),
+                           column, row_height};
+    }
     return out;
 }
 
@@ -227,7 +250,8 @@ public:
             case Item::kMultiplayer: return "MULTIPLAYER";
             case Item::kSettings: return "SETTINGS";
             case Item::kQuit:
-                return quit_confirm_ && focus_ == row ? "QUIT?" : "QUIT";
+                // The game's own second press (`title_screen.cpp`, `arm_quit`).
+                return quit_confirm_ && focus_ == row ? "QUIT?  PRESS AGAIN" : "QUIT";
             case Item::kCount: break;
         }
         return "";

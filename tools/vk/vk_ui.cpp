@@ -95,6 +95,17 @@ void UiRenderer::add_block_icon(float x, float y, float size, uint8_t layer, UiC
     push_quad(x, y, size, size, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kBlock, layer);
 }
 
+void UiRenderer::add_solid_quad(const float (&corners)[4][2], UiColour colour) {
+    const std::size_t first = vertices_.size();
+    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kSolid, 0);
+    // The six vertices, moved onto the quad's own corners in push_quad's winding.
+    static const int order[6] = {0, 1, 2, 0, 2, 3};
+    for (std::size_t i = first, k = 0; i < vertices_.size(); ++i, ++k) {
+        vertices_[i].x = corners[order[k]][0];
+        vertices_[i].y = corners[order[k]][1];
+    }
+}
+
 int32_t UiRenderer::add_text(float x, float y, const std::string& text, UiColour colour,
                              float scale) {
     if (!font_.valid) {
@@ -177,6 +188,10 @@ void UiRenderer::destroy() {
     if (sampler_ != VK_NULL_HANDLE) {
         vkDestroySampler(device, sampler_, nullptr);
         sampler_ = VK_NULL_HANDLE;
+    }
+    if (font_sampler_ != VK_NULL_HANDLE) {
+        vkDestroySampler(device, font_sampler_, nullptr);
+        font_sampler_ = VK_NULL_HANDLE;
     }
     if (panel_view_ != VK_NULL_HANDLE) {
         vkDestroyImageView(device, panel_view_, nullptr);

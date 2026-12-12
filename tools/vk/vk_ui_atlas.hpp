@@ -44,6 +44,9 @@ struct GuiAtlas {
     // its handle (`slider.png`, 8 x 20), and the three 20 x 20 icons a row's reset and a
     // heading's buttons use.
     GuiSlice row_button;
+    // The title rows' own art: `test_menu_button.png`, 200 x 40, which the game stretches to
+    // the row rather than nine-slicing (`title_ui::button_texture`).
+    GuiSprite title_button;
     GuiSlice slider_track;
     GuiSprite slider_handle;
     GuiSprite undo;
@@ -51,7 +54,7 @@ struct GuiAtlas {
     GuiSprite import_icon;
 };
 
-// Loads the sixteen files and lays them out side by side. False, with the file named, when one
+// Loads the seventeen files and lays them out side by side. False, with the file named, when one
 // does not decode: a HUD with no hearts is worse than a run that says why.
 [[nodiscard]] bool build_gui_atlas(GuiAtlas& out);
 

@@ -25,15 +25,12 @@ namespace farlands {
 namespace ui {
 namespace launcher {
 
-// The art's own sizes, in pixels. V1 draws a card at one art pixel per framebuffer
-// pixel, so these are also the drawn sizes.
+// The art's own sizes, in GUI units (`title_screen_internal.hpp`): at 2x a 240-unit card is
+// 480 px, drawn with the rest of the interface.
 inline constexpr float kCardWidth = 240.0f;
 inline constexpr float kProfileCardHeight = 100.0f;
 inline constexpr float kFriendsCardHeight = 180.0f;
 inline constexpr float kLogCardHeight = 100.0f;
-// The air between two cards, one scrim cell in the game. Eight pixels reads as the same
-// gap at 1:1.
-inline constexpr float kCardGap = 8.0f;
 // The closest the rail may come to the column: twenty-four units in the game, and the
 // card is dropped rather than moved when that air is not there.
 inline constexpr float kCardColumnAir = 24.0f;
@@ -57,26 +54,25 @@ struct CardLayout {
     bool visible = false;
 };
 
-// The rail for a window: right-aligned to `margin` from the edge, its top at `margin`,
-// and dropped when its left edge would land within `kCardColumnAir` of `column_right`
-// or its bottom would pass the window's margin. All in pixels, because the art is drawn
-// 1:1.
+// The rail for a window, in GUI units: right-aligned to `margin` from the edge, its top on
+// the wordmark's line (`title_screen_layout.cpp`, `position_profile`), one scrim cell of air
+// between two cards, and dropped whole when its left edge would land within
+// `kCardColumnAir` of `column_right` or its bottom would pass the window's margin.
 [[nodiscard]] inline CardLayout compute_cards(float width, float height, float margin,
-                                              float column_right) {
+                                              float column_right, float top, float gap) {
     CardLayout out;
     if (width <= 0.0f || height <= 0.0f) {
         return out;
     }
     const float right = width - margin;
     const float left = right - kCardWidth;
-    const float top = margin;
     if (left < column_right + kCardColumnAir) {
         return out;
     }
     out.profile = Rect{left, top, kCardWidth, kProfileCardHeight};
-    out.friends = Rect{left, out.profile.y + out.profile.h + kCardGap, kCardWidth,
+    out.friends = Rect{left, out.profile.y + out.profile.h + gap, kCardWidth,
                        kFriendsCardHeight};
-    out.log = Rect{left, out.friends.y + out.friends.h + kCardGap, kCardWidth,
+    out.log = Rect{left, out.friends.y + out.friends.h + gap, kCardWidth,
                    kLogCardHeight};
     if (out.log.y + out.log.h > height - margin) {
         return CardLayout{};

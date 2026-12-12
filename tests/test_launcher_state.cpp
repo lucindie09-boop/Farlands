@@ -204,7 +204,8 @@ TEST_CASE("launcher: QUIT asks first, and a press elsewhere drops the question")
     centre(state, 4, x, y);
     CHECK(click_action(state, x, y) == Action::kNone);
     CHECK(state.quit_confirm());
-    CHECK(std::string(state.label(4)) == "QUIT?");
+    // The game's own wording for the second press (`title_screen.cpp`, `arm_quit`).
+    CHECK(std::string(state.label(4)) == "QUIT?  PRESS AGAIN");
     // A second click on the same row confirms.
     CHECK(click_action(state, x, y) == Action::kQuit);
     CHECK_FALSE(state.quit_confirm());
@@ -243,35 +244,43 @@ TEST_CASE("launcher: SETTINGS is reported and the state comes back to the primar
     CHECK(state.focus() == 0);
 }
 
-TEST_CASE("launcher: the layout is the doc's column, and it fits a short window") {
-    const launcher::Layout layout = launcher::compute_layout(1152.0f, 648.0f, 5);
+TEST_CASE("launcher: the layout is the game's column, and it fits a short window") {
+    // A 1080p window at the game's 2x is 960 x 540 units, the size the title was designed at.
+    const launcher::Layout layout = launcher::compute_layout(960.0f, 540.0f, 5);
     CHECK(layout.count == 5);
+    CHECK(layout.margin == doctest::Approx(40.0f));
     CHECK(layout.rows[0].x == doctest::Approx(40.0f));
     CHECK(layout.rows[0].w == doctest::Approx(200.0f));
-    CHECK(layout.rows[0].h == doctest::Approx(20.0f));
-    // Rows are 20 tall, 5 apart, and go down the page in order.
+    // `title_screen_internal.hpp` kRowH: 40 units, five apart.
+    CHECK(layout.rows[0].h == doctest::Approx(40.0f));
     for (int32_t i = 1; i < layout.count; ++i) {
-        CHECK(layout.rows[i].y == doctest::Approx(layout.rows[i - 1].y + 20.0f + 5.0f));
+        CHECK(layout.rows[i].y == doctest::Approx(layout.rows[i - 1].y + 40.0f + 5.0f));
         CHECK(layout.rows[i].x == doctest::Approx(layout.rows[0].x));
         CHECK(layout.rows[i].w == doctest::Approx(layout.rows[0].w));
     }
-    // The wordmark is above the list, on the same left edge.
-    CHECK(layout.wordmark.y + layout.wordmark.h <= layout.rows[0].y);
-    CHECK(layout.wordmark.x == doctest::Approx(layout.rows[0].x));
-    // The footer is under the last row, on the bottom of the page.
-    CHECK(layout.footer.y > layout.rows[4].y + 20.0f);
-    CHECK(layout.footer.y + layout.footer.h < 648.0f);
+    // The wordmark's top is the game's 54, its rule 14 units under the letters' baseline, and
+    // the list starts 22 units under the rule.
+    CHECK(layout.wordmark.y == doctest::Approx(54.0f));
+    CHECK(layout.rule_y == doctest::Approx(54.0f + launcher::kWordmarkUnits * launcher::kAscentOfEm +
+                                           14.0f));
+    CHECK(layout.rows[0].y == doctest::Approx(std::ceil(layout.rule_y + 22.0f)));
+    CHECK(layout.wordmark.y + layout.wordmark.h <= layout.rule_y);
+    // The footer's line is the margin above the bottom edge, lifted by its own 7 * 1.7.
+    CHECK(layout.footer.y == doctest::Approx(540.0f - 40.0f - 7.0f * 1.7f));
+    CHECK(layout.footer.y + layout.footer.h < 540.0f);
 
-    // A 720p screen: the margin shrinks and QUIT stays above the footer.
-    const launcher::Layout small = launcher::compute_layout(1280.0f, 720.0f, 5);
-    CHECK(small.rows[4].y + 20.0f < small.footer.y);
-    // A window too short for the whole column pulls the list up rather than letting it
-    // run into the footer.
-    const launcher::Layout tiny = launcher::compute_layout(640.0f, 240.0f, 5);
-    CHECK(tiny.rows[4].y + 20.0f <= tiny.footer.y + 0.01f);
-    CHECK(tiny.rows[0].y >= 0.0f);
+    // A 648-pixel window at 2x is 324 units: the game's own title does not fit there, so the
+    // rows shrink rather than land on the footer.
+    const launcher::Layout short_window = launcher::compute_layout(576.0f, 324.0f, 5);
+    CHECK(short_window.rows[0].h < 40.0f);
+    CHECK(short_window.rows[0].h >= launcher::kMinRowHeight);
+    CHECK(short_window.rows[4].y + short_window.rows[4].h <= short_window.footer.y + 0.01f);
+    CHECK(short_window.rows[0].y > short_window.rule_y);
+    // The margin and the wordmark's top are shares of the height on a small window.
+    CHECK(short_window.margin == doctest::Approx(324.0f * 0.08f));
+    CHECK(short_window.wordmark.y == doctest::Approx(324.0f * 0.10f));
     // The world list has two rows and no fifth-row rectangle.
-    const launcher::Layout worlds = launcher::compute_layout(1152.0f, 648.0f, 2);
+    const launcher::Layout worlds = launcher::compute_layout(960.0f, 540.0f, 2);
     CHECK(worlds.count == 2);
     CHECK(worlds.rows[2].w == doctest::Approx(0.0f));
 }

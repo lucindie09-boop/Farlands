@@ -50,7 +50,7 @@ GuiSprite rect_of(const UiImage& canvas, int32_t x, int32_t y, int32_t width, in
 bool build_gui_atlas(GuiAtlas& out) {
     out = GuiAtlas{};
 
-    Piece pieces[16] = {{"assets/textures/gui/hotbar.png", {}, 0},
+    Piece pieces[17] = {{"assets/textures/gui/hotbar.png", {}, 0},
                         {"assets/textures/gui/heart_empty.png", {}, 0},
                         {"assets/textures/gui/heart_half.png", {}, 0},
                         {"assets/textures/gui/heart_full.png", {}, 0},
@@ -67,7 +67,10 @@ bool build_gui_atlas(GuiAtlas& out) {
                         {"assets/textures/gui/slider.png", {}, 0},
                         {"assets/textures/gui/undo_button.png", {}, 0},
                         {"assets/textures/gui/export_button.png", {}, 0},
-                        {"assets/textures/gui/import_button.png", {}, 0}};
+                        {"assets/textures/gui/import_button.png", {}, 0},
+                        // The title's own row art, which is a different picture from the
+                        // settings screens' `button.png`.
+                        {"assets/textures/gui/test_menu_button.png", {}, 0}};
     int32_t width = 0;
     int32_t height = 0;
     for (Piece& piece : pieces) {
@@ -121,6 +124,8 @@ bool build_gui_atlas(GuiAtlas& out) {
         rect_of(out.image, pieces[14].x, 0, pieces[14].image.width, pieces[14].image.height);
     out.import_icon =
         rect_of(out.image, pieces[15].x, 0, pieces[15].image.width, pieces[15].image.height);
+    out.title_button =
+        rect_of(out.image, pieces[16].x, 0, pieces[16].image.width, pieces[16].image.height);
     return true;
 }
 

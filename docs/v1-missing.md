@@ -7,8 +7,8 @@ is a fresh, wider pass: six readers, one area each, comparing the Godot files ag
 12 December, and keeping only what both sides of the code could show. It found three things no page
 had.
 
-Read each row's kind as: **missing** (nothing does it), **substitute** (V1 draws or does something
-simpler), **unwired** (the rule and the drawing exist, no caller), **unproven** (the code exists, no
+Read each row's kind as: **missing** (nothing does it), **closed** (fixed after this review, the row
+says how), **substitute** (V1 draws or does something simpler), **unwired** (the rule and the drawing exist, no caller), **unproven** (the code exists, no
 run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or more of one person.
 
 ## The five that matter most
@@ -21,9 +21,11 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 2. **There is no fluid simulation.** No `FluidSim` and no `post_block_changed` anywhere in
    `tools/vk`. A bucket writes its block and it stays where it is: water never spreads its diamond,
    lava never pools, acid never drains. The bucket row reads `done` because the write is the game's.
-3. **No chunk mesh LOD and no region merging.** V1 never calls `set_lod_distance`, so every chunk
-   keeps full detail and is its own drawable: 1,291 draws and 2.86 M triangles against the game's
-   229 draws and 1.40 M. Measured, with the numbers in `docs/godot-baseline.md`.
+3. **No chunk mesh LOD and no region merging.** V1 never called `set_lod_distance`, so every chunk
+   kept full detail and was its own drawable: 1,291 draws and 2.86 M triangles against the game's
+   229 draws and 1.40 M. **Closed on 12 December** (`tools/vk/vk_stream_lod.cpp`): 171 draws,
+   0.93 M triangles, a 0.63 ms still frame against the game's 0.83. The fill paid 10%. Numbers in
+   `docs/godot-baseline.md`.
 4. **Chunks reach the disk only at exit.** `save_state` (which flushes dirty chunks) is called from
    one place, the end of the run (`vk_scene_report.cpp`). The game flushes during play.
 5. **The Skin and Block makers cannot paint.** Both pages draw and answer; the paint passes (brush,
@@ -42,9 +44,9 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 
 | gap | the game | V1 today | kind | size |
 |---|---|---|---|---|
-| Per-chunk distance LOD | `Main.tscn:199` `lod_distance = 6`; `mesh_manager_lifecycle.cpp:379-395` | never set: `vk_stream.cpp` calls `set_mesh_render_distance` only, so detail is 1.0 everywhere | missing | S |
-| Region merging (4x4 mid, 8x8 far) | `mesh_manager_far.cpp:17-30`, `mesh_manager.hpp:294` | inert for the same reason; one draw a chunk (`vk_render_device_draw.cpp:116-125`) | missing | S |
-| LOD transition remesh | `mesh_manager.cpp:115-258`, 512 a frame cap | returns at the first line, `lod_distance <= 0` | missing | S |
+| Per-chunk distance LOD | `Main.tscn:199` `lod_distance = 6`; `mesh_manager_lifecycle.cpp:379-395` | set in `vk_stream_lod.cpp` (12 December), detail tiers live | closed | S |
+| Region merging (4x4 mid, 8x8 far) | `mesh_manager_far.cpp:17-30`, `mesh_manager.hpp:294` | live: 171 drawables at rd 32, one a region | closed | S |
+| LOD transition remesh | `mesh_manager.cpp:115-258`, 512 a frame cap | runs; it is why rd 8 costs 0.19 ms more than before | closed | S |
 | MSAA 3D | `settings_menu_render_page.cpp:100-101` | swapchain made once at one sample count (`vk_apply_render.cpp:6-7`) | missing | M |
 | Block-array mipmaps and bias | `chunk_manager_render.cpp:87`, live rebuild | one mip level (`vk_texture.cpp:377`) | missing | M |
 | Texture and vertex compression | `chunk_manager_properties.cpp:389-390` | `vk_apply_render.cpp:10-11` says no hook | missing | M |

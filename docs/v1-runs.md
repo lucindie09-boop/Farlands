@@ -714,3 +714,12 @@ handle change run 154 prints.
 Still open: the other passes (sky, clouds, overlay, water and the chunk pipeline) are built against
 the pass that existed at startup. After a resize they are stale for drawing too; the driver
 tolerated that in these runs, but they should be rebuilt with the pass. That is not done.
+
+## The chunk LOD: four runs
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 157 | `bin/vulkan_v1_release.exe --novsync --novalidation --stream --chunks 32 --frames 4000` | 0 | `1,291 -> 171 draw calls` and `2.86 M -> 0.93 M triangles` at rd 32; `1.19 -> 0.63 ms` mean and `gpu 0.55 -> 0.29 ms`, against the game's 229, 1.40 M and 0.83 |
+| 158 | the same at `--chunks 8` and `--chunks 16` | 0 | rd 8 `0.36 -> 0.55 ms` (106 draws) and rd 16 `0.54 -> 0.59 ms` (128): the manager's LOD sweeps cost 0.19 ms where there is little geometry to save |
+| 159 | `--novsync --novalidation --stream --chunks 32 --fly --frames 20000` | 0 | flight `1.46 -> 0.82 ms` mean, worst `75.04 -> 35.03 ms`, frames over 33.3 `5 -> 2`; a per-second worst of 15 to 37 ms says the upload hitches are smaller, not gone |
+| 160 | `--novsync --novalidation --stream --chunks 32 --clock 1 --frames 30 --shot lod.bmp` | 0 | `[v1] shot: ... 1152x648`; the picture shows terrain, trees, clouds and the hand with no gap at a tier boundary (one still is not a seam test) |

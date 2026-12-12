@@ -178,7 +178,7 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, b
     s.mesh.set_performance_timer(&s.perf_timer);
     s.mesh.set_async_epoch(s.world.get_epoch_ptr());
     s.mesh.set_render_device(&device);
-    s.mesh.set_mesh_render_distance(render_distance);
+    apply_game_lod(s.mesh, s.updater, render_distance);
     // Buried-chunk culling: without this a chunk at the edge of the ring emits a
     // wall of faces into the void where the next chunk does not exist yet, which is
     // exactly the geometry a streamed world has to not draw.

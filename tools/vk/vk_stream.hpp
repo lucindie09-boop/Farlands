@@ -24,6 +24,8 @@
 namespace VoxelEngine {
 class BlockEditor;
 class Inventory;
+class MeshManager;
+class WorldUpdater;
 }
 
 #include <cstdint>
@@ -36,6 +38,11 @@ namespace vk1 {
 class VulkanRenderDevice;
 
 namespace detail {
+
+// The game's own streaming LOD tiers, applied to the updater that pushes them to the
+// mesh manager. Values and reasoning: vk_stream_lod.cpp.
+void apply_game_lod(VoxelEngine::MeshManager& mesh, VoxelEngine::WorldUpdater& updater,
+                    int32_t render_distance);
 
 // What the streaming half built, for the summary lines. Counts are read at the
 // moment the question is asked, not accumulated, because a streamed world shrinks

@@ -30,8 +30,8 @@
 namespace vk1 {
 namespace detail {
 
-// The panel is the inventory's: the same 218 x 207 atlas, three quarters of the window's
-// height, centred. Two screens that belong to the same game should not be two sizes.
+// The panel is the inventory's: the same 218 x 207 atlas at the screen's scale, centred. Two
+// screens that belong to the same game should not be two sizes.
 inline constexpr float kPanelUnitsW = hud_detail::kPanelUnitsW;
 inline constexpr float kPanelUnitsH = hud_detail::kPanelUnitsH;
 // The settings page's own box, the game's 400 units: two cells of 172 (a 150-unit option, the

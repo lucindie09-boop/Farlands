@@ -107,7 +107,7 @@ public:
     static constexpr int32_t kVisibleRows = 8;
 
     // Lay the panel out for this frame: where it sits and where each row's line goes.
-    void begin(VkExtent2D extent);
+    void begin(VkExtent2D extent, float scale);
     // Add the panel's quads. `hud_scale` is the HUD's own pixels-per-unit scale, so the menu
     // grows with the window the way the hotbar does.
     void draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const;

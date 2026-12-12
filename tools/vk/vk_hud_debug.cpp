@@ -68,11 +68,13 @@ void Hud::draw_fps_counter(VkExtent2D extent) {
     if (!ui_.font_ready() || extent.width == 0) {
         return;
     }
-    const float text_scale = scale_ * 0.5f;
-    const std::string text = std::to_string(fps_value_) + " fps";
-    const float width = static_cast<float>(text_width(ui_.font(), text.c_str())) * text_scale;
-    const float x = static_cast<float>(extent.width) - width - 12.0f * scale_;
-    const float y = 8.0f * scale_;
+    const float text_scale = scale_ * hud_detail::font_scale(hud_detail::kFpsFontUnits);
+    // The game's own words (`FpsCounter::_process`: "FPS: " then the count) in the game's own
+    // place: `Main.tscn` puts the label's box on the frame's top-left corner, left aligned, so
+    // the readout's first line starts on the corner at every scale.
+    const std::string text = "FPS: " + std::to_string(fps_value_);
+    const float x = 0.0f;
+    const float y = 0.0f;
     // A shadow first, so the counter reads on a bright sky the same way the item name does.
     ui_.add_text(x + text_scale, y + text_scale, text, kShadowColour, text_scale);
     ui_.add_text(x, y, text, kNameColour, text_scale);
@@ -83,7 +85,9 @@ void Hud::draw_debug_panel(VkExtent2D extent) {
         return;
     }
     namespace ds = farlands::ui::debug_screen;
-    const float text_scale = scale_ * 0.5f;
+    // The game's own size for the report (`debug_screen_internal.hpp` kFontUnits); 0.5 was
+    // 7.16 units, a tenth smaller than the game's 8.
+    const float text_scale = scale_ * hud_detail::font_scale(hud_detail::kDebugFontUnits);
     const float line_height = static_cast<float>(ui_.font().line_height) * text_scale;
     const ds::Placement place = ds::place(static_cast<float>(extent.width), scale_, line_height);
 

@@ -30,8 +30,8 @@ void Launcher::advance(double dt) {
     const float width = static_cast<float>(extent_.width);
     const float height = static_cast<float>(extent_.height);
     if (width <= 0.0f || height <= 0.0f) return;
-    const float scale = launcher_scale(extent_);
-    if (width != wind_width_ || height != wind_height_) {
+    const float scale = scale_;
+    if (width != wind_width_ || height != wind_height_ || scale != wind_.scale) {
         wind_width_ = width;
         wind_height_ = height;
         farlands::ui::title_wind::build(wind_, width, height);

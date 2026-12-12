@@ -2,18 +2,16 @@
 #define FARLANDS_UI_UI_SCALE_HPP
 
 // -----------------------------------------------------------------------------
-// One screen scale for every panel (the game's `ui_scale.tscn` / `ui_scale.cpp`).
+// One screen scale for every panel, the game's (`godot_bindings/ui_scale.hpp`):
+// a whole number of pixels per interface unit, whatever the window's size.
+// "GUI Scale 2x" is two pixels a unit on a 648-pixel window and on a 1440 one.
 //
-// The game's rule is two steps: a chosen value is rounded to a whole number and
-// kept between 1 and 4, and every panel asks that one node for its origin. V1's
-// HUD did the same arithmetic inline in `vk_hud.cpp`: a base of height / 216 with
-// a floor of 2, times half-integers for the General page's four choices. That is
-// one rule written in two files and untestable in either.
-//
-// This header is the rule, engine-free and header-only: `choice_multiplier`
-// turns the row's choice into V1's half-steps (choice 1 is the automatic size),
-// `screen_scale` composes the window's height with it, and `chosen` is the
-// game's own clamp for a value the UIScale node holds.
+// V1 used to derive its scale from the window's height (height / 216, floor 2, and a
+// separate three-quarters-of-the-height rule for the inventory and the settings page), so a
+// 999-pixel window drew the hotbar at 4.6x against the game's 2x. The game's rule is two
+// steps: a chosen value is rounded to a whole number and kept inside the clamp, and a panel
+// asks that one node for its origin, snapped to whole units. This header is both steps,
+// engine-free and header-only, so V1 and its tests read the same arithmetic.
 // -----------------------------------------------------------------------------
 
 #include <algorithm>
@@ -24,29 +22,36 @@ namespace farlands {
 namespace ui {
 namespace ui_scale {
 
-// The height the HUD was designed at: 3x on a 648-pixel-tall window.
-inline constexpr float kReferenceHeight = 216.0f;
-// The smallest scale the HUD draws at, so a short window is still readable.
-inline constexpr float kMinScale = 2.0f;
+// The game's `UIScale::kDefault`, used until a choice is stored.
+inline constexpr float kDefaultScale = 2.0f;
+// The game's clamp on a stored value (`UIScale::kMin`, `kMax`).
+inline constexpr float kMinScale = 1.0f;
+inline constexpr float kMaxScale = 8.0f;
 
-// General > Gui Scale is a choice of 1x..4x on top of the automatic size. Choice 1
-// is V1's own automatic size (1.0); 0 is half of it, and 3 is twice it.
-[[nodiscard]] inline float choice_multiplier(int32_t choice) {
-    if (choice < 0) return 1.0f;
-    return static_cast<float>(choice + 1) * 0.5f;
+// General > GUI Scale is a choice index 0..3, meaning 1x..4x; -1 is no choice yet.
+[[nodiscard]] inline float screen_scale(int32_t choice) {
+    return choice < 0 ? kDefaultScale : static_cast<float>(std::min(choice, 3) + 1);
 }
 
-// The HUD's scale for a window: its height against the design height, never below
-// the floor, times the choice's multiplier.
-[[nodiscard]] inline float screen_scale(float viewport_height, int32_t choice) {
-    float scale = viewport_height / kReferenceHeight;
-    if (scale < kMinScale) scale = kMinScale;
-    return scale * choice_multiplier(choice);
-}
-
-// The game's UIScale: a value rounded to a whole number and clamped to 1..4.
+// The game's `UIScale::set_scale`: rounded to a whole number, then clamped.
 [[nodiscard]] inline float chosen(float value) {
-    return std::clamp(std::round(value), 1.0f, 4.0f);
+    return std::clamp(std::round(value), kMinScale, kMaxScale);
+}
+
+// The game's `UIScale::centered_origin`: the pixel offset that centres a `panel_units`-wide
+// panel in a `viewport_px`-wide viewport, snapped to whole units. The naive
+// `(viewport - panel_px) / 2` lands a panel on a half pixel whenever the viewport is odd,
+// which shows as a seam and resampled art.
+[[nodiscard]] inline float centered_origin(float viewport_px, float panel_units, float scale) {
+    return std::floor((std::floor(viewport_px / scale) - panel_units) * 0.5f) * scale;
+}
+
+// The game's `UIScale::edge_origin`: a `panel_units`-wide row `inset_units` in from the far
+// edge, on the same whole-unit grid. The hotbar uses inset 0, so its bottom edge sits on the
+// screen's own.
+[[nodiscard]] inline float edge_origin(float viewport_px, float panel_units, float inset_units,
+                                       float scale) {
+    return (std::floor(viewport_px / scale) - panel_units - inset_units) * scale;
 }
 
 } // namespace ui_scale

@@ -74,14 +74,6 @@ void print_step(const char* step, const Launcher& launcher, Action action) {
 
 } // namespace
 
-float launcher_scale(VkExtent2D extent) {
-    // The HUD's own rule (`Hud::frame`), so a title label and a hotbar slot are the same
-    // size: 3x at 648 px tall, never below 2x.
-    float scale = static_cast<float>(extent.height) / 216.0f;
-    if (scale < 2.0f) scale = 2.0f;
-    return scale;
-}
-
 std::string world_meta_path() { return "user://chunks/world.meta"; }
 
 farlands::ui::launcher::World read_world() {
@@ -154,7 +146,7 @@ farlands::ui::launcher::Action Launcher::drive(Window& window) {
     if (win_w == 0 || win_h == 0 || extent_.width == 0 || extent_.height == 0) {
         return Action::kNone;
     }
-    const float scale = launcher_scale(extent_);
+    const float scale = scale_;
     // The layout lives in UI units and the pointer arrives in framebuffer pixels, so the
     // extent is converted once and every rect below is the layout's own.
     state_.set_extent(static_cast<float>(extent_.width) / scale,
@@ -203,7 +195,7 @@ void Launcher::draw(UiRenderer& ui) const {
     // nothing to draw.
     draw_curtain(ui);
     if (!active_) return;
-    const float scale = launcher_scale(extent_);
+    const float scale = scale_;
     // While the settings screen is up it draws itself; the title adds nothing.
     if (state_.screen() == Screen::kSettings) return;
 

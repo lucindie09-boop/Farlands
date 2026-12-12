@@ -36,6 +36,9 @@ constexpr float kCell = 20.0f;
 constexpr float kBorder = 1.0f;
 constexpr float kStripHeight = 22.0f;
 constexpr int32_t kSlots = VoxelEngine::Inventory::HOTBAR_SIZE;
+// The strip's width in the same units, 182: what `centered_origin` and `edge_origin` are
+// asked for, because the game places the panel by its texture's size.
+constexpr float kStripUnitsW = kBorder * 2.0f + kCell * static_cast<float>(kSlots);
 
 } // namespace
 
@@ -99,8 +102,13 @@ void Hud::startup_screens(bool inventory, bool chat, bool menu, bool table, int3
 
 void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     extent_ = extent;
+    // One rule for every panel (`ui/ui_scale.hpp`), the game's: a whole number of pixels per
+    // unit from the General page's GUI Scale choice, whatever the window's size. Worked out
+    // first, because the title and the menu are laid out with it.
+    scale_ = farlands::ui::ui_scale::screen_scale(gui_scale_choice_);
     // The title's own layout, in the units its hit test takes. Set before it draws, so the
     // first frame is laid out for the window that is actually open.
+    launcher_.set_scale(scale_);
     launcher_.set_extent(extent);
     ui_.begin(extent);
     // The hurt edge sits under everything the HUD says: a hit tints the frame, it does not
@@ -108,11 +116,6 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     if (!screen_open()) {
         draw_hurt(extent);
     }
-
-    // One rule for every panel (`ui/ui_scale.hpp`): the window's height against the
-    // design height, the floor, and the General page's choice on top.
-    scale_ = farlands::ui::ui_scale::screen_scale(static_cast<float>(extent.height),
-                                                  gui_scale_choice_);
 
     if (skin_face_on_) {
         detail::draw_skin_face(ui_, skin_face_, scale_);
@@ -128,7 +131,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         draw_table(extent);
     }
     if (menu_.is_open()) {
-        menu_.begin(extent);
+        menu_.begin(extent, scale_);
         menu_.draw(ui_, extent, scale_);
         // The row under the pointer, in the game's own `Label: value` shape.
         const std::string row_tip = menu_.hovered_tooltip();
@@ -152,11 +155,15 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         return;
     }
 
-    const float strip_width = (kBorder * 2.0f + kCell * static_cast<float>(kSlots)) * scale_;
+    const float strip_width = kStripUnitsW * scale_;
     const float strip_height = kStripHeight * scale_;
-    const float strip_x = (static_cast<float>(extent.width) - strip_width) * 0.5f;
-    const float strip_y = static_cast<float>(extent.height) - strip_height
-                        - 8.0f * scale_;
+    // `Hotbar::panel_rect`: centred on the scale grid, then flush with the bottom edge
+    // (`edge_origin` with inset 0). Both are whole units, so the bar and its slots sit on the
+    // screen's pixels at any window size.
+    const float strip_x = farlands::ui::ui_scale::centered_origin(
+        static_cast<float>(extent.width), kStripUnitsW, scale_);
+    const float strip_y = farlands::ui::ui_scale::edge_origin(
+        static_cast<float>(extent.height), kStripHeight, 0.0f, scale_);
 
     // The bar itself: the game's own atlas, one quad.
     ui_.add_hotbar(strip_x, strip_y, strip_width, strip_height);
@@ -195,11 +202,15 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         const std::string name = VoxelEngine::name_for(
             static_cast<int32_t>(selected), type.name != nullptr ? type.name : "", {});
         if (!name.empty()) {
-            const float text_scale = scale_ * 0.75f;
+            const float text_scale = scale_ * hud_detail::font_scale(hud_detail::kNameFontUnits);
             const float width = static_cast<float>(
                 detail::text_width(ui_.font(), name.c_str())) * text_scale;
             const float text_x = (static_cast<float>(extent.width) - width) * 0.5f;
-            const float text_y = strip_y - 22.0f * scale_;
+            // `HotbarDetail::kNameAboveUnits`: the game draws the name's BASELINE 30 units
+            // above the bar's top edge, and the two ascents cancel here -- the atlas's
+            // ascent at the 10-unit draw size is 9.07 units, the game's font ascent 9.05 --
+            // so the line's top lands on the same 30 units.
+            const float text_y = strip_y - hud_detail::kNameAboveUnits * scale_;
             ui_.add_text(text_x + text_scale, text_y + text_scale, name, kShadowColour,
                          text_scale);
             ui_.add_text(text_x, text_y, name, kNameColour, text_scale);
@@ -242,11 +253,13 @@ void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {
     if (screen_open()) {
         return;
     }
-    const float strip_width = (kBorder * 2.0f + kCell * static_cast<float>(kSlots)) * scale_;
+    const float strip_width = kStripUnitsW * scale_;
     const float strip_height = kStripHeight * scale_;
-    const float strip_x = (static_cast<float>(extent_.width) - strip_width) * 0.5f;
-    const float strip_y =
-        static_cast<float>(extent_.height) - strip_height - 8.0f * scale_;
+    // The same placement as `draw_hotbar`: the rows sit on the bar's own top edge.
+    const float strip_x = farlands::ui::ui_scale::centered_origin(
+        static_cast<float>(extent_.width), kStripUnitsW, scale_);
+    const float strip_y = farlands::ui::ui_scale::edge_origin(
+        static_cast<float>(extent_.height), kStripHeight, 0.0f, scale_);
     // The rows sit on one baseline two units above the bar, on the bar's own art grid: a 9-texel
     // sprite on an 8-texel pitch, so neighbours share their outline column.
     const float size = static_cast<float>(farlands::ui::vitals::kSpriteTexels) * scale_;
@@ -274,9 +287,12 @@ void Hud::draw(VkCommandBuffer cmd, VkDescriptorSet block_set) { ui_.draw(cmd, b
 
 void Hud::set_gui_scale_choice(int32_t choice) {
     gui_scale_choice_ = choice < 0 ? -1 : std::min(choice, 3);
+    // The choice is an index into the page's four rows (1x..4x). With none stored, the game's
+    // own default stands: `UIScale::kDefault` is 2x, whatever the window's size.
     std::printf("[v1] settings: gui scale %s\n",
-                gui_scale_choice_ < 0 ? "auto"
-                                      : (std::to_string(gui_scale_choice_ + 1) + "x").c_str());
+                gui_scale_choice_ < 0
+                    ? "2x (default)"
+                    : (std::to_string(gui_scale_choice_ + 1) + "x").c_str());
     std::fflush(stdout);
 }
 

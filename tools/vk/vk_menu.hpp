@@ -26,6 +26,9 @@
 #include "ui/shaders_page.hpp"
 #include "ui/widgets.hpp"
 
+#include <cstddef>
+#include <string_view>
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -124,6 +127,9 @@ public:
     void set_value_from_text(const char* key, const std::string& text);
     [[nodiscard]] int32_t row_count() const;
     [[nodiscard]] int32_t selected() const { return selected_; }
+    // The page index of a row by key, or -1: a probe and the demo name a row by its key, not by
+    // the order a table happens to be in.
+    [[nodiscard]] int32_t index_of(const char* key) const;
 
     // One row that moved, by the key the parent wires its knob to.
     struct Change {
@@ -156,6 +162,32 @@ public:
     // it. An empty needle shows every row, which is the page as it was built.
     void set_search(const std::string& text);
     [[nodiscard]] const std::string& search_text() const { return search_; }
+
+    // --- The search field (brief 49) ---
+    // The field above the page takes the keyboard's characters while the Settings page is up.
+    // It starts focused, so typing filters without a click, and a click on it focuses it again.
+    void set_search_focused(bool focused) { search_focused_ = focused; }
+    [[nodiscard]] bool search_focused() const { return search_focused_; }
+    // One typed character: appended when it is printable ASCII and the field is focused. The
+    // font is ASCII, so anything else has no glyph and is dropped at the door.
+    void type_char(uint32_t codepoint);
+    void search_backspace();
+    [[nodiscard]] farlands::ui::Rect search_rect() const;
+
+    // --- Reset, Back and Done (brief 49) ---
+    // The reset arrow at a row's right end: the row back to its schema default, as one change.
+    // Every kind but a button carries a value, so every kind but a button has an arrow.
+    void reset_row(int32_t index);
+    [[nodiscard]] farlands::ui::Rect reset_rect(int32_t index) const;
+    // A row drawn dim because a switch it depends on is off (`ui/settings_dim.hpp`). Dim is a
+    // hint: the row stays usable.
+    [[nodiscard]] bool row_dimmed(int32_t index) const;
+    // Back and Done, under the page. Back is the game's: to the pause column. Done closes the
+    // screen onto the world. The driver reads the press (`take_footer`) after acting on it.
+    enum class Footer : uint8_t { kNone = 0, kBack, kDone };
+    void press_footer(Footer button);
+    [[nodiscard]] Footer take_footer();
+    [[nodiscard]] farlands::ui::Rect footer_rect(Footer button) const;
     [[nodiscard]] bool row_visible(int32_t index) const;
     [[nodiscard]] int32_t visible_rows() const;
     // The rail: the current page's sections, the one the body is standing in, and a jump.
@@ -163,10 +195,15 @@ public:
     [[nodiscard]] const char* section_title(int32_t index) const;
     [[nodiscard]] int32_t active_section() const;
     void jump_to_section(int32_t index);
-    // The rail itself: one small plate a section down the panel's left edge, the lit one
-    // brighter. `vk_menu_draw.cpp` calls it after the rows; a page with one section draws
-    // nothing, which is the game's own rule for a page that fits its pane.
+    // The rail itself: one labelled button a category down the panel's right side, the lit one
+    // brighter, each one clickable. `vk_menu_draw.cpp` calls it after the rows; a page with one
+    // section draws nothing, which is the game's own rule for a page that fits its pane.
     void draw_rail(UiRenderer& ui, VkExtent2D extent, float hud_scale) const;
+    [[nodiscard]] farlands::ui::Rect rail_rect(int32_t index) const;
+    // The body's line grid: a heading a category, then a line a row pair. A page of sections
+    // has one row a line, so its line is its index.
+    [[nodiscard]] int32_t line_of(int32_t index) const;
+    [[nodiscard]] int32_t line_count() const;
 
 private:
     // The row at an index in the page's flattened order (sections one after another).
@@ -188,8 +225,18 @@ private:
     // The stored offset, clamped to the body and shifted so the selected row is inside it.
     // The drawing, the pointer and the scrollbar all read this one answer.
     [[nodiscard]] float clamped_scroll() const;
-    // The row under a point, or -1.
+    // The row under a point, or -1. A row the filter hides is not under any point.
     [[nodiscard]] int32_t row_at_point(float x, float y) const;
+    // The rail button and the footer button under a point, or -1 / kNone.
+    [[nodiscard]] int32_t rail_at_point(float x, float y) const;
+    [[nodiscard]] Footer footer_at_point(float x, float y) const;
+    // The page's categories (the Settings page) or sections: the rail's entries.
+    void draw_headings(UiRenderer& ui, float scale) const;
+    void draw_search(UiRenderer& ui, float scale) const;
+    void draw_footer(UiRenderer& ui, float scale) const;
+    [[nodiscard]] float panel_scale() const;
+    // The row a key names on the page being drawn, or -1.
+    [[nodiscard]] int32_t find_row(std::string_view key) const;
     // One row's action, by index: what the pointer presses and the keys already press.
     void toggle_row(int32_t index);
     void press_row(int32_t index);
@@ -198,10 +245,17 @@ private:
     // The row the pointer has down on a slider drag, or -1.
     int32_t drag_row_ = -1;
     int32_t hover_row_ = -1;
+    // Which footer button the pointer is over: -1 none, 0 Back, 1 Done.
+    int32_t hover_footer_ = -1;
+    bool search_focused_ = true;
+    Footer pending_footer_ = Footer::kNone;
     // The body's offset in UI pixels, moved by the wheel and clamped by the list.
     float scroll_ = 0.0f;
     // The same index into `values_`, which holds every page's rows in page order.
     [[nodiscard]] int32_t value_index(int32_t index) const;
+    // What a pause-column entry does. One body for Enter and the pointer, so a click on Settings
+    // and Enter on it open the same page.
+    void run_pause_action(PauseAction action);
     // The line the row's control prints: "On"/"Off", "25", "3 / 6".
     [[nodiscard]] std::string display(int32_t index) const;
 
@@ -234,6 +288,10 @@ private:
     // Where the last `begin` put the panel, in framebuffer pixels and atlas units.
     float panel_x_ = 0.0f;
     float panel_y_ = 0.0f;
+    // The panel's width in atlas units. The settings page takes the game's 400; the pause column
+    // keeps the inventory's 218, because its buttons are one column and a wide slab would be
+    // mostly empty. A window too narrow for 400 falls back to 218.
+    float panel_w_ = 218.0f;
     float scale_ = 1.0f;
 };
 

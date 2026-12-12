@@ -280,12 +280,37 @@ void Hud::set_gui_scale_choice(int32_t choice) {
     std::fflush(stdout);
 }
 
+namespace {
+
+// The window's text callback, with the HUD as its data: V1 opens one window and one HUD, so
+// there is one of these and no global.
+void hud_text(void* user, uint32_t codepoint) {
+    if (user != nullptr) {
+        static_cast<Hud*>(user)->on_text(codepoint);
+    }
+}
+
+} // namespace
+
+void Hud::on_text(uint32_t codepoint) {
+    // A settings page over the world takes the characters as its search's needle; the chat box
+    // takes every other one, which is the only other screen that types.
+    if (menu_.is_open() && !menu_.is_pause()) {
+        menu_.type_char(codepoint);
+        return;
+    }
+    chat_.on_char(codepoint);
+}
+
 void Hud::attach_window(Window* window) {
     if (window == nullptr || window_ == window) {
         return;
     }
     window_ = window;
     chat_.attach(window);
+    // `chat_.attach` installs the chat's own callback; the settings search types into the same
+    // stream, so the HUD takes it and forwards to whichever screen is up.
+    window->set_text_callback(hud_text, this);
 }
 
 void Hud::update_menu_pointer(Window* window, double wheel_notches) {

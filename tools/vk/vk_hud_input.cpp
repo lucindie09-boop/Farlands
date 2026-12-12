@@ -153,7 +153,7 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         static constexpr Key kMenuKeys[6] = {Key::kUp,          Key::kDown,
                                             Key::kLeft,        Key::kRight,
                                             Key::kLeftBracket, Key::kRightBracket};
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < 6; ++i) {
             const bool down = window->key_down(kMenuKeys[i]);
             if (down && !menu_key_down_[i]) {
                 const bool vertical = i < 2;
@@ -169,6 +169,13 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
             }
             menu_key_down_[i] = down;
         }
+        // Backspace edits the search field while the Settings page is up. On the press edge like
+        // every other key, so a held key deletes one character, not the line.
+        const bool backspace_down = window->key_down(Key::kBackspace);
+        if (backspace_down && !menu_backspace_down_) {
+            menu_.search_backspace();
+        }
+        menu_backspace_down_ = backspace_down;
     }
 
     // Enter presses the selected row when it is a button -- V1's Quit. On the press edge and

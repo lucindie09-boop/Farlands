@@ -104,8 +104,9 @@ int main(int argc, char** argv) {
     // otherwise opens at.
     if (options.ui_demo) {
         vk1::detail::Menu menu;
-        vk1::detail::run_ui_demo(menu, VkExtent2D{1152, 648});
-        return 0;
+        // The demo answers 0 only when every step matched its hand-worked prediction, so a
+        // check in a script is the exit code.
+        return vk1::detail::run_ui_demo(menu, VkExtent2D{1152, 648});
     }
 
     // `--launcher-demo`: the title's pointer and key script, with no window and no GPU. It

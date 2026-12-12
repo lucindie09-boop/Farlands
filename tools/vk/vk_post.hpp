@@ -22,6 +22,9 @@
 
 #include "core/base_types.hpp"
 #include "tools/vk/vk_allocator.hpp"
+// The menu's panel blur, declared beside the chain it rebuilds: `vk_scene.cpp` calls it and
+// does not have to grow a second include line for the one call.
+#include "tools/vk/vk_panel_blur.hpp"
 
 #include <string>
 #include <vector>

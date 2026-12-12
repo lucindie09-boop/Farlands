@@ -155,6 +155,13 @@ struct Options {
     // `--menu-page n`: the settings page the menu opens on (`--menu` alone opens General).
     // A toggle row lives on the Vulkan page, so a shot of it needs a way there.
     int32_t menu_page = 0;
+    // `--menu-hover n`: pin the hover to row n. A shot has no pointer in it, so the hover state
+    // the pictures must show needs a way to be held still. Negative means no pin.
+    int32_t menu_hover = -1;
+    // `--window WxH`: the framebuffer a run opens at. The default is the 1152x648 the briefs
+    // measure at; 1894x954 is the other size the owner holds against the game's pictures.
+    int32_t window_w = 1152;
+    int32_t window_h = 648;
     // `--ui-demo`: a fixed pointer script through the pause menu, printed and then exit.
     // It needs no window and no GPU, and it calls the same `Menu::pointer` the frame loop
     // calls, so a click can be checked on a machine with no display.

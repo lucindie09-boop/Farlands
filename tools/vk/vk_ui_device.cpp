@@ -219,6 +219,12 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     bubble_ = atlas.bubble;
     art_panel_ = atlas.panel;
     art_button_ = atlas.button;
+    art_row_button_ = atlas.row_button;
+    art_slider_track_ = atlas.slider_track;
+    art_slider_handle_ = atlas.slider_handle;
+    art_undo_ = atlas.undo;
+    art_export_ = atlas.export_icon;
+    art_import_ = atlas.import_icon;
     UiImage panel;
     const bool have_panel = load_ui_image(kPanelPath, panel);
     if (!build_font_atlas(kFontPath, kFontPixelHeight, font_)) {

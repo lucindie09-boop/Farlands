@@ -12,7 +12,7 @@ cite it, or it is a shot the tree no longer needs.
 
 | pictures on disk | cited by a row | of them claimed | no row cites them |
 |---|---|---|---|
-| 40 | 25 | 16 | 15 |
+| 46 | 31 | 16 | 15 |
 
 ## launch
 
@@ -54,11 +54,17 @@ Walk, look and stand in a world that streams.
 | [chat](v1-shots/chat.png) | run | Chat box: the log, the history, the input line, the four colours, the fade after a line | done | [275](migration-checklist.md) |
 | [pause-menu-blur](v1-shots/pause-menu-blur.png) | claim | Pause menu: Resume, Settings, Shaders, Controls, Tools over the dimmed world | done | [283](migration-checklist.md) |
 | [pause-menu](v1-shots/pause-menu.png) | claim | Pause menu: Resume, Settings, Shaders, Controls, Tools over the dimmed world | done | [283](migration-checklist.md) |
-| [settings-page-blur](v1-shots/settings-page-blur.png) | named | The settings page itself: the title band, the scrolling body, the footer, the flat page and the card preview | done | [284](migration-checklist.md) |
-| [menu-toggle](v1-shots/menu-toggle.png) | named | The widgets behind a row: toggle, slider, choice, colour, spin box, button | done | [297](migration-checklist.md) |
-| [settings-page-blur](v1-shots/settings-page-blur.png) | claim | Section jumps: the side rail that scrolls to a section | done | [298](migration-checklist.md) |
-| [settings-page-blur](v1-shots/settings-page-blur.png) | claim | Dependent rows dim under their parent switch | done | [300](migration-checklist.md) |
-| [debug-screen](v1-shots/debug-screen.png) | run | F3 screen: GENERAL, PERFORMANCE and SPECS, recomposed once a tick | done | [353](migration-checklist.md) |
+| [widgets-page](v1-shots/widgets-page.png) | named | The settings page itself: the scrolling body, the footer, the page with no plate, and the card preview | done | [284](migration-checklist.md) |
+| [widgets-hover-1894](v1-shots/widgets-hover-1894.png) | named | Every widget from the game's own art, with its hover and pressed brightness | done | [285](migration-checklist.md) |
+| [widgets-hover](v1-shots/widgets-hover.png) | named | Every widget from the game's own art, with its hover and pressed brightness | done | [285](migration-checklist.md) |
+| [widgets-page-1894](v1-shots/widgets-page-1894.png) | named | Every widget from the game's own art, with its hover and pressed brightness | done | [285](migration-checklist.md) |
+| [widgets-page](v1-shots/widgets-page.png) | named | Every widget from the game's own art, with its hover and pressed brightness | done | [285](migration-checklist.md) |
+| [widgets-pause-1894](v1-shots/widgets-pause-1894.png) | named | The pause column through the same buttons: its entries on the blurred world, no plate | done | [286](migration-checklist.md) |
+| [widgets-pause](v1-shots/widgets-pause.png) | named | The pause column through the same buttons: its entries on the blurred world, no plate | done | [286](migration-checklist.md) |
+| [menu-toggle](v1-shots/menu-toggle.png) | named | The widgets behind a row: toggle, slider, choice, colour, spin box, button | done | [300](migration-checklist.md) |
+| [settings-page-blur](v1-shots/settings-page-blur.png) | claim | Section jumps: the side rail that scrolls to a section | done | [301](migration-checklist.md) |
+| [settings-page-blur](v1-shots/settings-page-blur.png) | claim | Dependent rows dim under their parent switch | done | [303](migration-checklist.md) |
+| [debug-screen](v1-shots/debug-screen.png) | run | F3 screen: GENERAL, PERFORMANCE and SPECS, recomposed once a tick | done | [356](migration-checklist.md) |
 
 ## mine
 

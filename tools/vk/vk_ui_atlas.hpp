@@ -35,14 +35,24 @@ struct GuiAtlas {
     GuiSprite profile_card;
     GuiSprite friends_card;
     GuiSprite patch_card;
-    // The screens' own art: the settings page's panel (`effect_background.png`) and a square
+    // The screens' own art: the settings page's plate (`effect_background.png`) and a square
     // button (`button_square.png`), each with the cap its corners keep.
     GuiSlice panel;
     GuiSlice button;
+    // The game's widgets, from the same gui folder: the settings row's button
+    // (`button.png`, 200 x 20, cap 4), the slider's track (`slider_button.png`, 200 x 20),
+    // its handle (`slider.png`, 8 x 20), and the three 20 x 20 icons a row's reset and a
+    // heading's buttons use.
+    GuiSlice row_button;
+    GuiSlice slider_track;
+    GuiSprite slider_handle;
+    GuiSprite undo;
+    GuiSprite export_icon;
+    GuiSprite import_icon;
 };
 
-// Loads the ten files and lays them out side by side. False, with the file named, when one does
-// not decode: a HUD with no hearts is worse than a run that says why.
+// Loads the sixteen files and lays them out side by side. False, with the file named, when one
+// does not decode: a HUD with no hearts is worse than a run that says why.
 [[nodiscard]] bool build_gui_atlas(GuiAtlas& out);
 
 // One of the title's three cards as atlas units: 0 profile, 1 friends, 2 patch. The sprite is

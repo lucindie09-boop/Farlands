@@ -68,6 +68,8 @@ void start_body_skin(SceneResources& resources, const Options& options) {
 }
 
 void apply_setup_edits(Hud& hud, const Options& options) {
+    // `--menu-hover n`: the hover the picture is asked to show, held on one row.
+    hud.menu().set_hover_pin(options.menu_hover);
     // `--menu-page n`: the page a shot wants, through the same `]` the keys use.
     for (int32_t page = 0; page < options.menu_page; ++page) hud.menu().next_page(1);
     // `--set key=value`: the rows a script wants, set through the menu's own path.

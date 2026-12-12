@@ -311,6 +311,13 @@ std::string Menu::display(int32_t index) const {
     return std::string();
 }
 
+int32_t Menu::frame_cap(int32_t fps_cap) const {
+    // The menu's floor: this many frames a second whatever the world's cap says.
+    constexpr int32_t kMenuMinFps = 60;
+    if (!open_ || fps_cap <= 0) return fps_cap;
+    return fps_cap < kMenuMinFps ? kMenuMinFps : fps_cap;
+}
+
 void Menu::begin(VkExtent2D extent) {
     // The inventory's own placement, so the two screens sit in the same box.
     scale_ = static_cast<float>(extent.height) * 0.75f / kPanelUnitsH;

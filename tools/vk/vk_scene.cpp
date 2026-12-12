@@ -477,7 +477,7 @@ int run(Window* window, int argc, char** argv) {
             if (options.frames > 0 && static_cast<int32_t>(total.frames) >= options.frames) {
                 window->request_close();
             }
-            detail::pace_frame(frame_start_s, fps_cap, *window);
+            detail::pace_frame(frame_start_s, passes.hud().menu().frame_cap(fps_cap), *window);
         }
 
         context.wait_idle();

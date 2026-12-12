@@ -173,6 +173,15 @@ public:
     void type_char(uint32_t codepoint);
     void search_backspace();
     [[nodiscard]] farlands::ui::Rect search_rect() const;
+    // A hover pinned to one row for a still picture (`--menu-hover`): a shot has no pointer in it,
+    // so the hover state the brief asks to see would otherwise be invisible. Negative clears it.
+    void set_hover_pin(int32_t row) { hover_pin_ = row; }
+    [[nodiscard]] int32_t hover_pin() const { return hover_pin_; }
+    // The frame cap the loop should pace this frame to. A menu draws no world, so the cap the
+    // world's `fps_cap` row sets must not make the screens unusable: with a menu open the cap
+    // is raised to a floor of 60, and a cap of zero stays uncapped. The game has no such floor
+    // -- `Engine::set_max_fps` slows its menus with the world -- so this is V1's own rule.
+    [[nodiscard]] int32_t frame_cap(int32_t fps_cap) const;
 
     // --- Reset, Back and Done (brief 49) ---
     // The reset arrow at a row's right end: the row back to its schema default, as one change.
@@ -245,6 +254,11 @@ private:
     // The row the pointer has down on a slider drag, or -1.
     int32_t drag_row_ = -1;
     int32_t hover_row_ = -1;
+    // Brief 50: the rail entry under the pointer and the row a press is on, so the rail's lit
+    // entry and a pressed widget can be drawn in the game's art. And the pinned hover above.
+    int32_t hover_rail_ = -1;
+    int32_t pressed_row_ = -1;
+    int32_t hover_pin_ = -1;
     // Which footer button the pointer is over: -1 none, 0 Back, 1 Done.
     int32_t hover_footer_ = -1;
     bool search_focused_ = true;

@@ -114,6 +114,18 @@ Options parse_options(int argc, char** argv) {
             options.menu = true;
         } else if (std::strcmp(arg, "--menu-page") == 0 && i + 1 < argc) {
             options.menu_page = static_cast<int32_t>(std::atoi(argv[++i]));
+        } else if (std::strcmp(arg, "--menu-hover") == 0 && i + 1 < argc) {
+            options.menu_hover = static_cast<int32_t>(std::atoi(argv[++i]));
+        } else if (std::strcmp(arg, "--window") == 0 && i + 1 < argc) {
+            int width = 0;
+            int height = 0;
+            if (std::sscanf(argv[++i], "%dx%d", &width, &height) == 2 && width > 0 &&
+                height > 0) {
+                options.window_w = width;
+                options.window_h = height;
+            } else {
+                std::fprintf(stderr, "vulkan_v1: --window wants WxH, got '%s'\n", argv[i]);
+            }
         } else if (std::strcmp(arg, "--pause") == 0) {
             options.pause = true;
         } else if (std::strcmp(arg, "--respawn-after") == 0 && i + 1 < argc) {

@@ -82,23 +82,24 @@ func _run() -> void:
 		return
 	main = scene.instantiate()
 	root.add_child(main)
-	# Same boot as probe_fps_settle: the title is presentation, so hide it and
-	# release the gate by hand. `_booted` is absent until the menu has booted, so
-	# it is compared rather than wrapped in `bool()`.
+	# The real Continue press, exactly as probe_fps_settle now does it. `_booted` and
+	# `_release` were never MenuLayer members, so this block used to hide the title and
+	# leave the menu processing over the world: the flight's frame times carried the
+	# menu's cost (0.83 ms of a still frame in the real world against 3.2 ms through the
+	# old boot). Press the title's own handler and wait for the transition.
 	current_scene = main
 	await process_frame
 	await process_frame
 	var menu := root.get_node_or_null("MenuLayer")
 	if menu != null:
-		var title := menu.get("_title") as CanvasItem
-		var curtain := menu.get("_curtain") as CanvasItem
-		if title != null:
-			title.hide()
-		if curtain != null:
-			curtain.hide()
-		if menu.get("_booted") == true:
-			menu.call("_release")
-			menu.set_process(false)
+		if menu.has_method("_on_start"):
+			menu.call("_on_start")
+		var deadline := Time.get_ticks_msec() + 30000
+		while Time.get_ticks_msec() < deadline:
+			var title := menu.get("_title") as CanvasItem
+			if (title == null or not title.visible) and not bool(menu.get("_busy")):
+				break
+			await process_frame
 
 	cm = main.get_node_or_null("ChunkManager")
 	player = main.get_node_or_null("Player")

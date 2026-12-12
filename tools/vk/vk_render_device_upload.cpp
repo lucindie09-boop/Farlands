@@ -216,7 +216,9 @@ void VulkanRenderDevice::reap_uploads(bool all) {
         }
         vkDestroyFence(device, batch.fence, nullptr);
         vkDestroyCommandPool(device, batch.pool, nullptr);
-        vmaDestroyBuffer(context_->allocator(), batch.staging, batch.staging_allocation);
+        // The GPU has read these: they are the next surface's staging space.
+        release_blocks(std::move(batch.blocks));
+        batch.blocks.clear();
         if (i + 1 == in_flight_.size()) {
             in_flight_.pop_back();
             continue;
@@ -244,34 +246,17 @@ bool VulkanRenderDevice::flush_uploads() {
         std::fprintf(stderr, "vulkan_v1: no graphics queue family for the upload\n");
         ++failed_uploads_;
         pending_copies_.clear();
-        pending_bytes_.clear();
+        release_blocks(std::move(staging_blocks_));
+        staging_blocks_.clear();
         return false;
     }
 
-    // One staging buffer for the whole batch, sized from what is actually pending. It
-    // is still asked for as host-coherent: at this size the cache flush a non-coherent
-    // memory type would need is not worth a second code path, and `--draw-tiny` runs
-    // are not sensitive to it either.
-    const VkDeviceSize staging_bytes = static_cast<VkDeviceSize>(pending_bytes_.size());
-    VkBuffer staging = VK_NULL_HANDLE;
-    VmaAllocation staging_allocation = VK_NULL_HANDLE;
-    if (!create_buffer(staging_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging,
-                       staging_allocation)) {
-        ++failed_uploads_;
-        pending_copies_.clear();
-        pending_bytes_.clear();
-        return false;
-    }
-
-    void* mapped = nullptr;
-    bool ok = vmaMapMemory(context_->allocator(), staging_allocation, &mapped) == VK_SUCCESS;
-    if (ok) {
-        std::memcpy(mapped, pending_bytes_.data(), static_cast<size_t>(staging_bytes));
-        vmaUnmapMemory(context_->allocator(), staging_allocation);
-    } else {
-        std::fprintf(stderr, "vulkan_v1: the staging buffer could not be mapped\n");
-    }
-
+    // Nothing is allocated and nothing is copied here: the bytes were written straight into
+    // the mapped staging arena when the surface was staged (`staging_write`), so this
+    // function's work is the command buffer and the submit. Those two costs -- one VMA
+    // allocation of the whole batch and one copy of it, both on the frame thread -- are what
+    // the streaming flight's 15 to 37 ms hitches were.
+    bool ok = true;
     VkCommandPoolCreateInfo pool_info{};
     pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
     pool_info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
@@ -303,7 +288,7 @@ bool VulkanRenderDevice::flush_uploads() {
             region.srcOffset = copy.offset;
             region.dstOffset = 0;
             region.size = copy.size;
-            vkCmdCopyBuffer(cmd, staging, copy.destination, 1, &region);
+            vkCmdCopyBuffer(cmd, copy.source, copy.destination, 1, &region);
         }
         // The barrier the per-surface version was missing. A fence orders the transfer
         // against the HOST; it does not make the writes visible to the vertex fetch in a
@@ -341,8 +326,8 @@ bool VulkanRenderDevice::flush_uploads() {
         InFlight batch;
         batch.fence = fence;
         batch.pool = pool;
-        batch.staging = staging;
-        batch.staging_allocation = staging_allocation;
+        batch.blocks = std::move(staging_blocks_);
+        staging_blocks_.clear();
         for (const PendingCopy& copy : pending_copies_) {
             batch.destinations.push_back(copy.destination);
         }
@@ -357,10 +342,10 @@ bool VulkanRenderDevice::flush_uploads() {
         if (pool != VK_NULL_HANDLE) {
             vkDestroyCommandPool(device, pool, nullptr);
         }
-        vmaDestroyBuffer(context_->allocator(), staging, staging_allocation);
+        release_blocks(std::move(staging_blocks_));
+        staging_blocks_.clear();
     }
     pending_copies_.clear();
-    pending_bytes_.clear();
     return ok;
 }
 
@@ -399,12 +384,18 @@ VulkanRenderDevice::Surface VulkanRenderDevice::stage_surface(const render::Surf
         return surface;
     }
 
-    // Appended into the batch at a 4-byte boundary, which is what vkCmdCopyBuffer wants
-    // of a srcOffset; the 16-byte alignment inside the surface is for the destination
-    // and is unchanged.
-    const uint64_t staging_offset = align_to(pending_bytes_.size(), 4);
-    pending_bytes_.resize(static_cast<size_t>(staging_offset + total), 0);
-    uint8_t* base = pending_bytes_.data() + staging_offset;
+    // Written straight into the mapped block, at a 4-byte boundary, which is what
+    // vkCmdCopyBuffer wants of a srcOffset; the 16-byte alignment inside the surface is for
+    // the destination and is unchanged.
+    VkDeviceSize staging_offset = 0;
+    VkBuffer staging_buffer = VK_NULL_HANDLE;
+    uint8_t* base = nullptr;
+    if (!staging_write(total, staging_offset, staging_buffer, base)) {
+        vmaDestroyBuffer(context_->allocator(), surface.buffer, surface.allocation);
+        surface.buffer = VK_NULL_HANDLE;
+        surface.allocation = VK_NULL_HANDLE;
+        return Surface{};
+    }
     for (uint32_t i = 0; i < stream_count; ++i) {
         const render::VertexStream& stream = view.streams[i];
         std::memcpy(base + offsets[i], stream.data,
@@ -415,6 +406,7 @@ VulkanRenderDevice::Surface VulkanRenderDevice::stage_surface(const render::Surf
     }
     PendingCopy copy;
     copy.destination = surface.buffer;
+    copy.source = staging_buffer;
     copy.offset = staging_offset;
     copy.size = total;
     pending_copies_.push_back(copy);

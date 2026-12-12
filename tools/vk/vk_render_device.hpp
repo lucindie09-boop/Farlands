@@ -68,6 +68,11 @@ public:
     // scene driver sets it once per frame; the godot backend would take it from
     // the camera node instead.
     void set_view_projection(const float view_projection[16]);
+    // The eye, for the one order a device can get right on its own: the water's material
+    // blends (`blend_mix`, `depth_draw_always` in the game's own water shader), so water is
+    // drawn after every opaque surface and back to front. The game gets that from the
+    // engine's transparent pass; V1 sorts here.
+    void set_eye_position(float x, float y, float z);
 
     // The render::RenderDevice surface.
     render::MeshHandle create_mesh() override;
@@ -211,11 +216,33 @@ private:
     // bytes and the batched submit that moves them.
     // One copy still to be recorded: the destination buffer exists already (an
     // allocation only), the bytes sit in `pending_bytes_` at `offset`.
+    // A host-visible block of staging bytes, mapped once and written directly by
+    // `stage_surface`: the surface's packed bytes land here, and the copy the GPU runs reads
+    // from here. That is one write and no second copy, and nothing is allocated at flush. A
+    // block travels with the batch that reads it and comes back to `free_blocks_` when the
+    // fence signals.
+    struct StagingBlock {
+        VkBuffer buffer = VK_NULL_HANDLE;
+        VmaAllocation allocation = VK_NULL_HANDLE;
+        void* mapped = nullptr;
+        VkDeviceSize capacity = 0;
+        VkDeviceSize used = 0;
+    };
+
     struct PendingCopy {
         VkBuffer destination = VK_NULL_HANDLE;
+        VkBuffer source = VK_NULL_HANDLE;
         VkDeviceSize offset = 0;
         VkDeviceSize size = 0;
     };
+
+    // Room for `size` bytes in the staging arena, 4-byte aligned. False when no block could
+    // be made or reused; `offset` is inside `buffer` and `data` is the mapped address.
+    bool staging_write(VkDeviceSize size, VkDeviceSize& offset, VkBuffer& buffer, uint8_t*& data);
+    // Gives blocks back for reuse, and drops the ones past the free list's ceiling.
+    void release_blocks(std::vector<StagingBlock>&& blocks);
+    // Unmaps and destroys every staging block this device still holds (teardown only).
+    void destroy_blocks();
 
     Surface stage_surface(const render::SurfaceView& view);
     void destroy_surface(Surface& surface);
@@ -232,7 +259,8 @@ private:
 
     // The draw half (vk_render_device_draw.cpp). Non-const because it counts the
     // surfaces it recorded, which is what the driver prints.
-    void record_drawable(VkCommandBuffer cmd, const DrawableSlot& drawable, const MeshSlot& mesh);
+    void record_drawable(VkCommandBuffer cmd, const DrawableSlot& drawable, const MeshSlot& mesh,
+                         bool water_pass);
 
     // The layout of the pipeline bound by the last recorded surface of this flush, so
     // the bind and the descriptor-set bind happen when the pipeline CHANGES rather than
@@ -250,6 +278,10 @@ private:
     LodDrawParams lod_params_{};
     const WaterPipeline* water_pipeline_ = nullptr;
     render::MaterialId water_material_ = render::kInvalidMaterial;
+    // Where the frame is drawn from, for the water's back-to-front order. Not known until the
+    // driver says so, and the list order stands in for it until then.
+    float eye_[3] = {0.0f, 0.0f, 0.0f};
+    bool eye_known_ = false;
 
     FrameTarget frame_{};
     bool frame_open_ = false;
@@ -279,7 +311,10 @@ private:
     std::vector<const void*> materials_;
     // The upload batch: every staged surface's bytes in one host buffer, and the
     // copies that will move them. Appended per surface, drained by `flush_uploads`.
-    std::vector<uint8_t> pending_bytes_;
+    // The staging arena: the block being filled is last, and the blocks that have landed and
+    // can be filled again wait in `free_blocks_`.
+    std::vector<StagingBlock> staging_blocks_;
+    std::vector<StagingBlock> free_blocks_;
     std::vector<PendingCopy> pending_copies_;
     // A batch already submitted. Its fence, command pool and staging buffer have to
     // outlive the submission, so they live here and are freed once the fence signals:
@@ -288,8 +323,8 @@ private:
     struct InFlight {
         VkFence fence = VK_NULL_HANDLE;
         VkCommandPool pool = VK_NULL_HANDLE;
-        VkBuffer staging = VK_NULL_HANDLE;
-        VmaAllocation staging_allocation = VK_NULL_HANDLE;
+        // The staging bytes this batch reads: they may not be reused until the fence signals.
+        std::vector<StagingBlock> blocks;
         // The buffers this batch copies into: one destroyed meanwhile has to wait for the
         // copy rather than free memory the GPU is still writing.
         std::vector<VkBuffer> destinations;

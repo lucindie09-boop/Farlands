@@ -70,6 +70,8 @@ void draw_far_hole(const FramePasses& p) {
 void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     p.device->set_culling_enabled(cull);
     p.device->set_view_projection(p.view_projection);
+    // Where the eye is, for the water's back-to-front order (see `VulkanRenderDevice::flush`).
+    p.device->set_eye_position(p.camera->x, p.camera->y, p.camera->z);
     // The sky first, as the background: one full-screen triangle, no depth, so the chunks
     // drawn after it are what decides every pixel they cover.
     p.sky->draw(p.cmd, *p.camera, p.extent, p.environment->descriptor_set());

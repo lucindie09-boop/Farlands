@@ -335,3 +335,151 @@ What is still not like-for-like, and should be said rather than smoothed over:
   the number to compare; the wall times are not.
 - Frame times are GPU readings: read them to one significant figure, and re-take them after
   any change to the load path.
+
+## The 12 December retake
+
+> **The game's column in this section is inflated -- see [the correction](#standing-still-and-the-fill-rate-corrected).**
+> Its probe never pressed Continue, so the menu kept processing over the world and the frame
+> times carried the menu's cost. The V1 column stands; V1 has no menu.
+
+Taken on 2026-12-12 with `py -3 tools/check_timings.py --compare --pairs 3`, the release
+extension rebuilt from this tree (`bin/libgdextension.windows.template_release.x86_64.dll`,
+2026-12-12 16:5x) and `bin/vulkan_v1_release.exe` from the same tree. Both engines ran
+`--novsync`, 1152x648, render distance 32, a fresh world at seed 12345, flying +X at 32 blocks/s;
+the tool alternates which engine flies first, so a drift over the session lands on both. It
+compares every difference with the spread between runs of the same binary, and all three
+differences below were outside that spread.
+
+The noise check ran first and passed: fill settled at 1.70 s (ceiling 2.90 s) and the steady
+worst frame was 5.07 ms, under the probe's 8 ms ceiling but above the 4-5 ms a quiet run records,
+so the tool calls these numbers provisional.
+
+| Flying, 32 blocks/s, rd 32 | Game | V1 |
+|---|---|---|
+| Mean frame, three runs | 3.64 ms (3.62 / 3.67 / 3.64) | 1.42 ms (1.42 / 1.42 / 1.35) |
+| Worst frame, three runs | 26.57 ms (26.57 / 27.06 / 25.58) | 98.85 ms (86.07 / 106.22 / 98.85) |
+| Frames over 33.3 ms | 0 / 0 / 0 | 8 / 6 / 7 |
+| Flight | 640.1 blocks, 5,491 frames | 365.7 blocks, 6,698 frames |
+| Fill, noise check | 1.70 s | -- |
+| Settle, steady worst frame | 5.07 ms (the run's own worst was 106.26 ms, the world coming up) | -- |
+
+The tool's verdicts, word for word:
+
+- `mean: game 3.64 ms against v1 1.42 ms is outside the noise (difference 2.22 ms, widest spread 0.07 ms)`
+- `worst: game 26.57 ms against v1 98.85 ms is outside the noise (difference 72.28 ms, widest spread 20.15 ms)`
+- `over 33.3 ms: game 0.00 frames against v1 7.00 frames is outside the noise (difference 7.00 frames, widest spread 2.00 frames)`
+
+So the shape is the 2026-12-09 retake's: **the mean frame is V1's** by 2.2 ms, and **the tail is
+V1's** -- ~100 ms worst frames and six to eight frames over 33.3 ms per flight, against none on
+the game's side. The mean is where it was (1.42 against 1.31 and 1.41); the tail is 30 to 40 ms
+worse than that take's 63.27 / 76.75 ms, and this page does not attribute that: the same
+machine called the worst frame noise a week ago on a wider spread, and the run was provisional.
+
+Two things to hold against it, unchanged from the last retake: V1's flight is shorter (366
+against 640 blocks) because its frame count comes from a calibration run and its own rate moved
+between the two, so its `over 33.3` count is if anything understated; and V1's camera looks 20
+degrees down where the game's player looks level, so the frusta differ at the edges.
+
+## Standing still, and the fill rate (corrected)
+
+The first version of this section reported the game's still frame as 3.20 ms at rd 32, and that
+was wrong. The probe it read, `probe_fps_settle.gd`, hid the title and called `menu._release()`,
+but neither `_release` nor `_booted` was ever a member of `MenuLayer`: the call did nothing, the
+menu kept processing over the world, and the "steady frame" it printed was the menu's. The real
+Continue path measures **0.83 ms** for the same world (`probes/probe_played_fps.gd`, which presses
+the title's own `_on_start()` and waits for the transition). `probe_fps_settle.gd` and
+`probe_fly.gd` now take that path too; `probe_start_fill.gd` still uses the old hand-off, which
+does not change its fill numbers but does change any frame number read from it.
+
+| rd 32, standing still | Game | V1 |
+|---|---|---|
+| Still frame, mean | **0.83 ms** (~1,200 fps) | 1.19 ms (~840 fps) |
+| Still frame, worst | 2.20 ms (settled seconds) / 3.48 ms (8 s as played) | 29.84 ms (4,000 frames) |
+| Draw calls | 229 | 1,291 |
+| Fill | 11,517 chunks/s (20,230 in 1.756 s) | 11,662 chunks/s (23,968 in 2.055 s) |
+| Fill, rd 16 | 11,285 chunks/s (6,573 in 0.582 s) | 12,230 chunks/s (7,273 in 0.595 s) |
+| Fill, rd 8 | 9,285 chunks/s (2,449 in 0.264 s) | 11,976 chunks/s (2,449 in 0.204 s) |
+
+- **The fill rate is level between the engines**: V1 is 8% ahead at rd 16 and 1% ahead at rd 32,
+  and 29% ahead at rd 8, where the game's fixed boot cost is a larger share of a small load. V1
+  fills more chunks at rd 32 (23,968 against 20,230) in more wall time, so per chunk it is level.
+- **The still frame is the game's**: 0.83 ms against V1's 1.19 ms -- the opposite of what the
+  broken probe said (3.20 against 1.19).
+- **The tail is still V1's**: a 29.84 ms worst standing frame against the game's 2.20 to 3.48 ms.
+
+The rd 8 and rd 16 still-frame rows are not tabulated: the world's saved render distance overwrites
+the probe's, and 12 s was not long enough for the unload to finish (`loaded=7165` at rd 8 and
+`loaded=9382` at rd 16 against 20,230 at rd 32), so only the rd 32 row describes a settled world.
+
+Reproduce:
+
+```text
+RD=32 SECS=12 probes/run_probe_shot.sh probes/probe_fps_settle.gd 420
+probes/run_probe_shot.sh probes/probe_played_fps.gd 300
+./bin/vulkan_v1_release.exe --novsync --novalidation --stream --chunks 32 --frames 4000
+```
+
+## The flight, re-flown through the real Continue
+
+The same boot bug was in `probe_fly.gd`, so every game-side flight number on this page (3.51, 3.55,
+3.64 ms) was measured with the menu processing over the world. One pair after the fix, rd 32, 32
+blocks/s:
+
+| Flight, rd 32 | Game | V1 |
+|---|---|---|
+| Mean frame | **1.04 ms** (640 blocks, 19,094 frames) | 1.46 ms (4,267 frames) |
+| Worst frame | 28.49 ms | 75.04 ms |
+| Frames over 33.3 ms | 0 | 5 |
+
+The game's flight mean drops from 3.64 ms to 1.04 ms, so V1's 1.46 ms is 40% above it rather than
+below it. V1's column is unchanged by the fix because V1 has no menu. What survives is the tail: V1
+hits 75.04 ms where the game hits 28.49, and crosses 33.3 ms five times where the game does not.
+
+This also touches the gate: `timings_baseline.txt`'s `fps_settle_s 6.0` and `fly_mean_ms 5.6` were
+recorded against the inflated probe. They are ceilings and the corrected numbers sit far below them,
+so `scons timings` still passes, but they were measured on the wrong frame and `--write` is what
+should replace them.
+
+## Why the game is ahead on the mean, and where V1's lows come from
+
+V1 is 0.3 to 0.4 ms behind on a still frame and 0.4 ms behind in flight. Profiling by the runs'
+own per-second lines says the two gaps have different causes, and that one of them is not a gap
+at all.
+
+**The mean is geometry.** At rd 32 with the far field off, the game draws **229 calls and 1.40 M
+primitives** for 20,230 chunks; V1 draws **1,291 calls, 8.58 M vertices and 2.86 M triangles**
+for 23,968 chunks. V1's own GPU time is 0.61 to 0.63 ms of its 1.10 to 1.14 ms frame, and the
+game's whole frame is 0.83 ms. So V1 is not slower per triangle -- it draws about twice as many,
+because the game's three LOD tiers and merged regions cut distant geometry while V1's near field
+draws full-detail chunk surfaces to the edge of the ring.
+
+That is a feature gap, not a slow path. `MeshManager` gives each chunk a detail tier by distance
+(`lod_distance = 6` in Main.tscn starts the mid tier, `far_lod_distance` the far one), builds the
+reduced mesh, and merges LOD-reduced chunks into one surface per region -- 4x4 chunks for mid LOD
+and 8x8 for far (`mesh_manager.hpp`'s `region_size_xz`), so the whole view is 229 drawables. V1's
+chunk path has neither: `record_drawable` issues one indexed draw per chunk surface and there is no
+`lod_distance` anywhere in `tools/vk`, so 1,291 visible chunks are 1,291 full-detail draws. V1 does
+have a merged far field (`src/lod`), but it starts beyond the loaded ring and was off in this run. `--nocull` is not the experiment for
+this: it left the draw count at 1,291 in `--stream` mode, so the flag does not reach the device
+on that path.
+
+**The standing lows were a measurement artifact, not a V1 weakness.** A 50,000-frame standing run
+(60 s, rd 32) prints one second at a time: the **first** second carries a 47.26 ms frame and the
+second a 10.94 ms one, and every second after them has a worst frame of **1.5 to 4.98 ms** with a
+mean of 1.10 to 1.29 ms. The 43.18 and 26.53 ms "worst" quoted from the shorter runs are that
+startup frame (the first frame at full detail, 881 -> 1,291 surfaces) and one 26.53 ms event that
+did not recur. Against the game's steady worst of 2.20 to 3.48 ms, V1's steady worst is the same
+order of magnitude. The earlier verdict -- "the tail is still V1's" -- was wrong for the standing
+case: it compared V1's whole-run worst with the game's settled worst.
+
+**The flight lows are real, and they are streaming.** A 30,000-frame flight prints a worst frame
+of **10 to 104 ms in every single second**, while its mean stays at 1.35 to 1.78 ms; the early
+seconds are the worst (38 to 104 ms) and later ones settle to 10 to 17 ms. The game's flight has
+one 28.49 ms frame in 19,094. V1's own run line says its region uploads on the frame thread, and
+the hitch rate follows how many chunks arrive; the game budgets that work per frame. What was not
+instrumented is the upload itself, so the frame-thread upload is the design match for the pattern
+rather than a measured single cause.
+
+What this changes on this page: the flight table's "V1's tail is 2.6x the game's" stands, but it
+belongs to streaming, not to the still frame; and the standing comparison's tail row should be read
+as a startup frame.

@@ -112,18 +112,20 @@ func _run() -> void:
 	await process_frame
 	var menu := root.get_node_or_null("MenuLayer")
 	if menu != null:
-		var title := menu.get("_title") as CanvasItem
-		var curtain := menu.get("_curtain") as CanvasItem
-		if title != null:
-			title.hide()
-		if curtain != null:
-			curtain.hide()
-		# `bool(null)` is not callable, and `_booted` is absent until the menu has
-		# booted -- which is what killed this probe silently before it printed
-		# anything, leaving it to be killed at the 120 s and 420 s timeouts.
-		if menu.get("_booted") == true:
-			menu.call("_release")
-			menu.set_process(false)
+		# THE REAL PRESS, not a hidden title. `_booted` and `_release` were never
+		# members of MenuLayer, so this block silently hid the title and left the menu
+		# processing over the world: the 3.2 ms "steady frame" it used to report was
+		# the menu's, not the world's (the same world through the real Continue path
+		# measures 0.83 ms at rd 32 -- probes/probe_played_fps.gd). Press Continue and
+		# wait for the transition, and leave the menu processing as the game does.
+		if menu.has_method("_on_start"):
+			menu.call("_on_start")
+		var deadline := Time.get_ticks_msec() + 30000
+		while Time.get_ticks_msec() < deadline:
+			var title := menu.get("_title") as CanvasItem
+			if (title == null or not title.visible) and not bool(menu.get("_busy")):
+				break
+			await process_frame
 
 	cm = main.get_node_or_null("ChunkManager")
 	if cm == null:

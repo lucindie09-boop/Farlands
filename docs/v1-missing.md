@@ -1,0 +1,126 @@
+# What V1 is missing: a Godot-to-Vulkan review
+
+`docs/migration-checklist.md` maps every feature to V1 and nearly every row says `done`. A `done`
+row means the game's own rule is **called**, not that the picture, the behaviour or the speed is
+the same. `docs/v1-gaps.md` collects the substitutes that were known when it was written. This page
+is a fresh, wider pass: six readers, one area each, comparing the Godot files against `tools/vk` on
+12 December, and keeping only what both sides of the code could show. It found three things no page
+had.
+
+Read each row's kind as: **missing** (nothing does it), **substitute** (V1 draws or does something
+simpler), **unwired** (the rule and the drawing exist, no caller), **unproven** (the code exists, no
+run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or more of one person.
+
+## The five that matter most
+
+1. **Block shapes are never loaded.** `tools/vk/vk_blocks.cpp` reads `data/block_definitions.json`
+   and never `data/block_shapes.json`; nothing in `tools/vk` calls `load_shapes_from_json`. So a
+   slab, stair, wall, fence, pole or torch is a full cube in meshing, collision and the held block.
+   This is a correctness gap, not a look gap: `docs/v1-gaps.md` already names the held block, but
+   the world geometry is the bigger half.
+2. **There is no fluid simulation.** No `FluidSim` and no `post_block_changed` anywhere in
+   `tools/vk`. A bucket writes its block and it stays where it is: water never spreads its diamond,
+   lava never pools, acid never drains. The bucket row reads `done` because the write is the game's.
+3. **No chunk mesh LOD and no region merging.** V1 never calls `set_lod_distance`, so every chunk
+   keeps full detail and is its own drawable: 1,291 draws and 2.86 M triangles against the game's
+   229 draws and 1.40 M. Measured, with the numbers in `docs/godot-baseline.md`.
+4. **Chunks reach the disk only at exit.** `save_state` (which flushes dirty chunks) is called from
+   one place, the end of the run (`vk_scene_report.cpp`). The game flushes during play.
+5. **The Skin and Block makers cannot paint.** Both pages draw and answer; the paint passes (brush,
+   fill, box, undo, the galleries) are absent, so the two editors are demonstrations.
+
+## A. Correctness and data
+
+| gap | the game | V1 today | kind | size |
+|---|---|---|---|---|
+| Block shapes table | `block_types_load.cpp:263-276` resolves every block's shape against `data/block_shapes.json` | `vk_blocks.cpp:23-38` loads definitions only; no shape loader in `tools/vk` | missing | L |
+| Fluid simulation | `src/fluids/`, rules in README; the sim's stats are read by the chunk manager | nothing: `vk_stream.cpp:7` says so; a pour writes one block | missing | L |
+| Chunk flush during play | `world_updater.cpp:379-383` flushes every interval | one flush at exit (`vk_stream.cpp:426-437`, called at `vk_scene_report.cpp:218`) | missing | M |
+| The core's log sink | the extension installs a sink; core errors print | no `install_log_sink` in `tools/vk`, so a bad shape or recipe is silent | missing | S |
+
+## B. Rendering
+
+| gap | the game | V1 today | kind | size |
+|---|---|---|---|---|
+| Per-chunk distance LOD | `Main.tscn:199` `lod_distance = 6`; `mesh_manager_lifecycle.cpp:379-395` | never set: `vk_stream.cpp` calls `set_mesh_render_distance` only, so detail is 1.0 everywhere | missing | S |
+| Region merging (4x4 mid, 8x8 far) | `mesh_manager_far.cpp:17-30`, `mesh_manager.hpp:294` | inert for the same reason; one draw a chunk (`vk_render_device_draw.cpp:116-125`) | missing | S |
+| LOD transition remesh | `mesh_manager.cpp:115-258`, 512 a frame cap | returns at the first line, `lod_distance <= 0` | missing | S |
+| MSAA 3D | `settings_menu_render_page.cpp:100-101` | swapchain made once at one sample count (`vk_apply_render.cpp:6-7`) | missing | M |
+| Block-array mipmaps and bias | `chunk_manager_render.cpp:87`, live rebuild | one mip level (`vk_texture.cpp:377`) | missing | M |
+| Texture and vertex compression | `chunk_manager_properties.cpp:389-390` | `vk_apply_render.cpp:10-11` says no hook | missing | M |
+| Water ordering | separate surface and material, sorted into the transparent pass | drawn inline in chunk order (`vk_frame_passes.cpp:70-112`) | substitute | S |
+| World bend / horizon cull boxes | `update_world_cull` every frame at `chunk_manager.cpp:196` | no caller: a chunk the bend pulls into view is still culled | missing | M |
+| World horizon curve | `world_horizon.gdshaderinc` | `chunk.frag:19` says not kept | missing | M |
+| Moon | `sky_controller.hpp:108-120` | `sky.frag:15-17` says left out | missing | S |
+| Textured sun and stars | `sky_controller.hpp:31-33, 101, 142` | disc from colour, stars from a hash | substitute | S |
+| Held-item glow on the world | `voxel_shader.gdshader` takes the held light | `chunk.frag:19` lists it as not kept | missing | S |
+| Liquid strip animation | `liquid_animator.cpp:73-76` pushes each frame | preset's frame 0 until the array rebuilds (`vk_texture.cpp:240,267`) | missing | M |
+| Mob body shading | `body_batch.gdshader` | one light a triangle in the overlay (`vk_mobs.cpp:374-384`) | substitute | M |
+| Item emission and rim | `item_shader.gdshader` + include | folded into the caller's light (`viewmodel.frag:4-5`) | substitute | S |
+| Hurt vignette | `hurt_vignette.gdshader` | five flat bands a side (`vk_hud_hurt.cpp:73-90`) | substitute | S |
+| Card sheen | `ui_sheen.gdshader` on each card | `add_sheen` defined, no caller (`vk_overlay_marks.cpp:341`) | unwired | S |
+| Section shadow | `section_shadow.gdshader` per section | `add_section_shadow` defined, no caller (`vk_overlay_marks.cpp:368`) | unwired | S |
+| Painter's grids and pivot markers | three overlay shaders | rules exist (`skin_uv_overlay.hpp`, `block_uv_overlay.hpp`, `pose_marker.hpp`), no call | unwired | S |
+
+## C. Gameplay
+
+| gap | the game | V1 today | kind | size |
+|---|---|---|---|---|
+| The dummy body | `dummy.cpp`, K spawns it, it blocks the break aim and is punchable | only the knockback numbers printed (`vk_pose_tools.cpp:71-89`) | missing | M |
+| Item use kinds: dummy egg, goblin egg, fishing rod | `player_controller_interact.cpp:219-229`, `item_registry.hpp:75-83` | the dispatch handles `pour` and `fill` only (`vk_edit.cpp:321-334`) | missing | S |
+| The wand tool | `wand.cpp`, two anchors and a ghost | `draw_wand_ghost` has no caller and no input path (`vk_block_tools.cpp:190`) | unwired | S |
+| Shift-click transfer | `inventory_input.cpp:73-85, 234` | `vk_hud_inventory.cpp:109-121` reads buttons only | missing | S |
+| Body clips and blend tree | `player_model_clips.cpp:153-171` | baked pose table, clips not sampled (`vk_player_body.hpp:24-26`) | substitute | M |
+| Body wears the skin atlas | `player_model_skin.cpp:63` | four palette colours (`vk_player_body.hpp:49-52`) | substitute | M |
+| Head tracks the aim | `player_model.cpp:275` | the update takes yaw only (`vk_player_body.hpp:44`) | missing | S |
+| Offhand item in the body's hand | `player_model_hands.cpp:165` | `set_held` only | missing | S |
+| Inspect pose | `player_model_hands.cpp:318` | nothing | missing | S |
+| Equip animation on a swap | `viewmodel.cpp:215`, 0.25 s ease | no equip state in `vk_viewmodel.hpp` | missing | S |
+| F12 pose adjuster | `viewmodel_hud.cpp:60` | compile-time constants (`vk_viewmodel.hpp:96-101`) | missing | S |
+| ITEM and ITEM3 poses | `viewmodel.hpp:225-227` | only ITEM2 seats differently (`vk_viewmodel.cpp:295-297`) | substitute | S |
+| Hand: shaped block, item sprite, arm skin | `viewmodel_item.cpp:240,258`, `viewmodel_arm.cpp:130` | one cube a block, a skin tone (`vk_viewmodel.hpp:15-17`) | substitute | S |
+| Pose clone tool | `pose_clone_debug.hpp:17-19` | markers only (`vk_pose_tools.hpp:9-11`) | missing | M |
+
+## D. Editors
+
+| gap | the game | V1 today | kind | size |
+|---|---|---|---|---|
+| Skin painter | `skin_preview_paint.cpp:126,161,203`, undo `skin_preview.hpp:71` | "the paint pass is not in this build" (`vk_skin_tools.cpp:83`) | missing | L |
+| Block painter | `block_preview_paint.cpp:114-321` | prints that the painting is absent (`vk_block_tools.hpp:9-11`) | missing | L |
+| Liquid Texture Lab as a screen | `liquid_texture_lab_ui.cpp:67`, live push `liquid_texture_lab_live.cpp:46,124` | a headless demo (`vk_liquid_lab.cpp:98`) | missing | L |
+| Skin gallery | `settings_menu_maker_gallery.cpp:162` | a list of names (`vk_skin.hpp:8-11`) | missing | M |
+| Block gallery cards | `settings_menu_maker_blocks.cpp:152` | `draw_gallery` has no caller (`vk_block_tools.cpp:196`) | unwired | S |
+| Skin preview as a 3D body | `skin_preview.hpp:36,50-52` | an 8x8 face top-left (`vk_skin.hpp:14,53-54`) | substitute | S |
+
+## E. Settings, evidence and plumbing
+
+| gap | the game | V1 today | kind | size |
+|---|---|---|---|---|
+| Crosshair and outline share codes | `settings_menu_codec.cpp:47,84,138,172` | "no codec on this driver yet", rows dim (`vk_menu_page.cpp:220`) | missing | M |
+| Shader stack's saved state | `settings_menu_save.cpp:90-112` writes `[shaders]` and restores it | nothing reads that section (`vk_apply.cpp:14-16`) | missing | M |
+| Rebinds shared with the game | `settings_menu_save.cpp:113-116` uses `settings.cfg` | a second file, `user://v1_controls.cfg` (`vk_actions.hpp:391-396`) | missing | S |
+| MSAA, mipmaps, bias, compression stored and applied | `settings_menu_save.cpp:74-86` | stored, printed "not applied" (`vk_apply.cpp:52-66`) | substitute | M |
+| P report's Proc and Mem | `system_stats.hpp` samples both | a dash, and the reason printed (`vk_scene_report.cpp:100-105`) | missing | S |
+| Save cross-check, other direction | V1 opens the game's save (run 149) | the game has not opened V1's (`docs/save-cross-check.md`) | unproven | S |
+| `--nocull` on `--stream` | -- | parsed, but never reaches the device: a `--nocull` run still printed 3,278 culled | unwired | S |
+
+## What is not missing
+
+Checked and present, so a reader does not go looking: audio (the game has none; V1's miniaudio and
+three clips are its own), the cloud layer (now the game's own mesh with walls, three layers), all
+four fog modes, the far field's merged grid (`src/lod`, `--far`), buried-chunk culling, upload dedup
+by content hash, incremental partial remesh, the inventory and the 3x3 crafting table, mining with
+tool speed, buckets' pour and fill, mob behaviours, item merge/pickup/throw, death and respawn, the
+compass, chat with completion, the death screen, the tooltip, the search and section rail, the
+favourite-page rows, the pause menu, the boot phases, the texture pack reader and the skin reader.
+
+## How this was made, and what it does not prove
+
+Six read-only readers, one area each, each told to keep only rows with a file and line on both sides
+or an explicit "nothing does this in `tools/vk`" with its search. Nothing was built or run for this
+page, so every row is a reading of code, not a measurement -- the one exception is the LOD row,
+whose frame and draw counts come from `docs/godot-baseline.md`'s runs on 12 December.
+
+What it cannot see: a gap where both sides have code that does the same thing differently, and a
+substitute that looks right until it is on screen. `docs/v1-gaps.md`'s evidence lists (what no run or
+picture proves, and the half-walked launch loop) still stand and are not repeated here.

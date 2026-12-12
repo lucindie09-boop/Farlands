@@ -1,9 +1,9 @@
-// The pause menu's pointer and its scroll window. Split from vk_menu.cpp at the 500-line
-// cap along its own responsibility: this file maps a point to a row and acts on it, the
-// keys stay in vk_menu.cpp, and the painting is vk_menu_draw.cpp.
+// The pause menu's pointer: which row, rail button or footer button a point names, and what a
+// press does to it. The geometry is `vk_menu_page.cpp`; the keys are `vk_menu.cpp`.
 //
-// A pointer press starts the same work the keys start (`toggle_row`, `press_row`), so
-// nothing about the keyboard's rule changes: the pointer is a second way to the one path.
+// A pointer press starts the same work the keys start (`toggle_row`, `press_row`), so nothing
+// about the keyboard's rule changes: the pointer is a second way to the one path. The rail and
+// the footer stand outside the body, so they take a press before any row can.
 
 #include "tools/vk/vk_menu.hpp"
 
@@ -21,63 +21,11 @@ namespace detail {
 using farlands::ui::Row;
 using farlands::ui::RowKind;
 
-farlands::ui::Rect Menu::body_rect() const {
-    const float s = scale_ > 0.0f ? scale_ : 1.0f;
-    const float top = panel_y_ + kBodyTopUnits * s;
-    const float bottom = panel_y_ + kBodyBottomUnits * s;
-    return farlands::ui::Rect{panel_x_, top, kPanelUnitsW * s,
-                              std::max(0.0f, bottom - top)};
-}
-
-float Menu::max_scroll() const {
-    const float s = scale_ > 0.0f ? scale_ : 1.0f;
-    const float content = static_cast<float>(row_count()) * kRowAdvance * s;
-    return std::max(0.0f, content - body_rect().h);
-}
-
-float Menu::clamped_scroll() const {
-    const float s = scale_ > 0.0f ? scale_ : 1.0f;
-    const farlands::ui::Rect body = body_rect();
-    const float limit = max_scroll();
-    float scroll = std::clamp(scroll_, 0.0f, limit);
-    // The window always shows the selection: Up/Down must never land on a row that is not on
-    // screen. The shift is not stored, so the wheel keeps its own place when the selection
-    // moves back into it.
-    if (row_count() > 0) {
-        const float top = panel_y_ + kFirstSectionY * s - scroll +
-                          static_cast<float>(selected_) * kRowAdvance * s;
-        const float bottom = top + kRowAdvance * s;
-        if (top < body.y) {
-            scroll = std::max(0.0f, scroll - (body.y - top));
-        } else if (bottom > body.y + body.h) {
-            scroll = std::min(limit, scroll + (bottom - (body.y + body.h)));
-        }
-    }
-    return scroll;
-}
-
-farlands::ui::Rect Menu::row_rect(int32_t index) const {
-    if (index < 0 || index >= row_count()) return farlands::ui::Rect{};
-    const float s = scale_ > 0.0f ? scale_ : 1.0f;
-    const farlands::ui::Rect body = body_rect();
-    const float scroll = clamped_scroll();
-    const float line = panel_y_ + (kFirstSectionY + static_cast<float>(index) * kRowAdvance) * s -
-                       scroll;
-    const float inset = kRowInset * s;
-    const farlands::ui::Rect rect{panel_x_ + inset,
-                                  line - (kRowAdvance - 14.0f) * 0.5f * s,
-                                  kPanelUnitsW * s - 2.0f * inset, kRowAdvance * s};
-    // Clipped by the body, not drawn over it: a row outside the frame is no row at all, for the
-    // painter and for the click alike.
-    if (rect.y < body.y - 0.5f || rect.y + rect.h > body.y + body.h + 0.5f) {
-        return farlands::ui::Rect{};
-    }
-    return rect;
-}
-
 int32_t Menu::row_at_point(float x, float y) const {
     const int32_t rows = row_count();
     for (int32_t index = 0; index < rows; ++index) {
+        // A row the filter hides is not under any point: a click cannot reach what is not drawn.
+        if (!row_visible(index)) continue;
         if (row_rect(index).contains(x, y)) return index;
     }
     return -1;
@@ -94,6 +42,11 @@ void Menu::toggle_row(int32_t index) {
 void Menu::press_row(int32_t index) {
     const Row* row = row_at(index);
     if (row == nullptr || row->kind != RowKind::kAction) return;
+    if (mode_ == ScreenMode::kPause) {
+        // A click runs the entry the same way Enter does: one body for both.
+        run_pause_action(pause_action_of(row->key));
+        return;
+    }
     pending_.push_back(Change{std::string(row->key), 1.0});
 }
 
@@ -101,10 +54,11 @@ void Menu::set_slider_from_pointer(int32_t index, float x) {
     const Row* row = row_at(index);
     if (row == nullptr || row->kind != RowKind::kSlider) return;
     const farlands::ui::Rect rect = row_rect(index);
-    // The track is the right half of the row, where the value is printed: the same half
-    // the painter draws it in.
+    const float s = panel_scale();
+    // The track is the right half of the row, where the value is printed, and it stops short of
+    // the reset arrow: the arrow is a button, not the end of the track.
     const float left = rect.x + rect.w * 0.5f;
-    const float right = rect.right() - 4.0f;
+    const float right = rect.right() - (kResetWUnits + 4.0f) * s;
     const double t = right > left
                          ? std::clamp((x - left) / (right - left), 0.0f, 1.0f)
                          : 0.0;
@@ -116,10 +70,43 @@ void Menu::set_slider_from_pointer(int32_t index, float x) {
 
 void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
     if (!open_) return;
+
+    // The rail and the footer stand outside the body, so they are answered first and no row can
+    // take a press that was aimed at one of them.
+    const int32_t rail = rail_at_point(x, y);
+    const Footer footer = footer_at_point(x, y);
+    hover_footer_ = footer == Footer::kNone ? -1 : (footer == Footer::kBack ? 0 : 1);
+    if (pressed && rail >= 0) {
+        jump_to_section(rail);
+        hover_row_ = -1;
+        drag_row_ = -1;
+        return;
+    }
+    if (pressed && footer != Footer::kNone) {
+        press_footer(footer);
+        hover_row_ = -1;
+        drag_row_ = -1;
+        return;
+    }
+    // The search field above the page: a click on it takes the keyboard's characters.
+    if (page_ == kSettingsPage && mode_ != ScreenMode::kPause &&
+        search_rect().contains(x, y)) {
+        if (pressed) search_focused_ = true;
+        hover_row_ = -1;
+        return;
+    }
+
     hover_row_ = row_at_point(x, y);
     if (pressed && hover_row_ >= 0) {
         selected_ = hover_row_;
+        // The reset arrow is its own button at the row's right end: it puts the row back to its
+        // default rather than acting on it.
         const Row* row = row_at(hover_row_);
+        if (row != nullptr && row->kind != RowKind::kAction &&
+            reset_rect(hover_row_).contains(x, y)) {
+            reset_row(hover_row_);
+            return;
+        }
         if (row != nullptr) {
             switch (row->kind) {
                 case RowKind::kToggle: toggle_row(hover_row_); break;
@@ -144,7 +131,7 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
 
 void Menu::wheel(float notches) {
     if (!open_ || notches == 0.0f) return;
-    const float s = scale_ > 0.0f ? scale_ : 1.0f;
+    const float s = panel_scale();
     const float step = kRowAdvance * s * std::max(1.0f, std::fabs(notches));
     // Start from what is on screen, not from a stale stored offset the keys may have shifted:
     // one notch after an Up/Down must move the view by one row, not jump back.
@@ -160,12 +147,10 @@ void Menu::wheel(float notches) {
     int32_t nearest = -1;
     float nearest_gap = 0.0f;
     for (int32_t index = 0; index < row_count(); ++index) {
-        const float line = panel_y_ + (kFirstSectionY + static_cast<float>(index) * kRowAdvance) * s -
-                           scroll_;
-        const float top = line - (kRowAdvance - 14.0f) * 0.5f * s;
-        const float bottom = top + kRowAdvance * s;
-        if (top < body.y - 0.5f || bottom > body.y + body.h + 0.5f) continue;
-        const float gap = std::fabs((top + bottom) * 0.5f - centre);
+        if (!row_visible(index)) continue;
+        const farlands::ui::Rect rect = row_rect(index);
+        if (rect.w <= 0.0f) continue;
+        const float gap = std::fabs((rect.y + rect.h * 0.5f) - centre);
         if (nearest < 0 || gap < nearest_gap) {
             nearest = index;
             nearest_gap = gap;

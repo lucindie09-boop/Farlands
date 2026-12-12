@@ -5,6 +5,8 @@
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_menu_internal.hpp"
 
+#include "ui/settings_dim.hpp"
+
 #include <algorithm>
 #include <cstdio>
 #include <limits>
@@ -20,7 +22,7 @@ Menu::Menu() {
     // Every row starts at the schema's own default, so a page opens on the values the game
     // ships rather than on zeros -- and a value is a page's row, so `[` and `]` never move
     // one.
-    for (int32_t page = 0; page < kMenuPageCount; ++page) {
+    for (int32_t page = 0; page < page_count(); ++page) {
         const int32_t rows = page_row_count(page);
         for (int32_t i = 0; i < rows; ++i) {
             values_.push_back(farlands::ui::default_value(*page_row_at(page, i)));
@@ -44,11 +46,15 @@ int32_t Menu::row_count() const {
     return mode_ == ScreenMode::kPause ? kPauseRowCount : page_row_count(page_);
 }
 
-int32_t Menu::page_count() const { return kMenuPageCount + (has_shaders_page_ ? 1 : 0); }
+int32_t Menu::page_count() const {
+    return kShadersPage + (has_shaders_page_ ? 1 : 0);
+}
 
 const char* Menu::page_title() const {
-    const farlands::ui::table::Page* page = current_page();
-    return page != nullptr ? page->title.data() : "";
+    if (page_ == kSettingsPage) return "Settings";
+    if (page_ == kShadersPage && has_shaders_page_) return shaders_page_.title.data();
+    const int32_t which = page_ - 1;
+    return which >= 0 && which < kMenuPageCount ? kMenuPages[which].title.data() : "";
 }
 
 void Menu::next_page(int32_t direction) {
@@ -64,6 +70,8 @@ void Menu::next_page(int32_t direction) {
     // and the pointer's old row says nothing about the new page.
     selected_ = 0;
     hover_row_ = -1;
+    scroll_ = 0.0f;
+    if (page_ != kSettingsPage) search_focused_ = false;
 }
 
 void Menu::move_selection(int32_t direction) {
@@ -112,28 +120,31 @@ void Menu::adjust(int32_t direction) {
     pending_.push_back(Change{std::string(row->key), number_of(*row, current)});
 }
 
+void Menu::run_pause_action(PauseAction action) {
+    pending_pause_action_ = action;
+    switch (action) {
+        case PauseAction::kResume: close(); break;
+        case PauseAction::kSettings: open_settings(); break;
+        case PauseAction::kControls: open_controls(); break;
+        case PauseAction::kShaders:
+            open_settings();
+            page_ = has_shaders_page_ ? kShadersPage : kSettingsPage;
+            break;
+        case PauseAction::kTools:
+        case PauseAction::kQuit:
+        case PauseAction::kNone:
+            // The driver owns Quit and Tools; the list stays up until it answers.
+            break;
+    }
+}
+
 void Menu::activate() {
     const Row* row = row_at(selected_);
     if (row == nullptr || row->kind != RowKind::kAction) {
         return;
     }
     if (mode_ == ScreenMode::kPause) {
-        const PauseAction action = pause_action_of(row->key);
-        pending_pause_action_ = action;
-        switch (action) {
-            case PauseAction::kResume: close(); break;
-            case PauseAction::kSettings: open_settings(); break;
-            case PauseAction::kControls: open_controls(); break;
-            case PauseAction::kShaders:
-                open_settings();
-                page_ = kShadersPage;
-                break;
-            case PauseAction::kTools:
-            case PauseAction::kQuit:
-            case PauseAction::kNone:
-                // The driver owns Quit and Tools; the list stays up until it answers.
-                break;
-        }
+        run_pause_action(pause_action_of(row->key));
         return;
     }
     // A button carries no value, so the press is the change: 1.0 says it happened, and the
@@ -183,6 +194,67 @@ const char* Menu::row_key(int32_t row) const {
 const char* Menu::selected_label() const {
     const Row* row = row_at(selected_);
     return row != nullptr ? row->label.data() : "";
+}
+
+int32_t Menu::find_row(std::string_view key) const {
+    if (mode_ == ScreenMode::kPause) return -1;
+    const int32_t rows = row_count();
+    for (int32_t i = 0; i < rows; ++i) {
+        const Row* row = row_at(i);
+        if (row != nullptr && row->key == key) return i;
+    }
+    return -1;
+}
+
+int32_t Menu::index_of(const char* key) const {
+    return key != nullptr ? find_row(key) : -1;
+}
+
+void Menu::type_char(uint32_t codepoint) {
+    if (!open_ || mode_ == ScreenMode::kPause || !search_focused_) return;
+    // The font atlas is ASCII 32..126, so a character outside it has nothing to draw with.
+    if (codepoint < 32 || codepoint > 126) return;
+    if (search_.size() >= 48) return;  // the field's own bound, the game's `max_length`
+    search_.push_back(static_cast<char>(codepoint));
+    refresh_filter();
+}
+
+void Menu::search_backspace() {
+    if (search_.empty()) return;
+    search_.pop_back();
+    refresh_filter();
+}
+
+void Menu::reset_row(int32_t index) {
+    if (mode_ == ScreenMode::kPause) return;
+    const Row* row = row_at(index);
+    if (row == nullptr || row->kind == RowKind::kAction) return;
+    farlands::ui::Value& current = values_[static_cast<size_t>(value_index(index))];
+    current = farlands::ui::default_value(*row);
+    // A reset is a change like a key press: the parent applies it through the same table.
+    Change change{std::string(row->key), number_of(*row, current)};
+    if (row->kind == RowKind::kColour) {
+        change.colour = current.colour;
+        change.has_colour = true;
+    }
+    pending_.push_back(change);
+}
+
+bool Menu::row_dimmed(int32_t index) const {
+    const Row* row = row_at(index);
+    if (row == nullptr || mode_ == ScreenMode::kPause) return false;
+    return farlands::ui::dim::dimmed(row->key, [this](std::string_view parent_key) {
+        const int32_t at = find_row(parent_key);
+        // A parent the page does not hold is on: a missing row must not dim one.
+        if (at < 0) return true;
+        const Row* parent = row_at(at);
+        if (parent == nullptr) return true;
+        const farlands::ui::Value& value = values_[static_cast<size_t>(value_index(at))];
+        // A bool parent is on when true; a number parent when it is not zero -- the game's own
+        // two readings in `repaint_needs`.
+        if (parent->kind == RowKind::kToggle) return value.flag;
+        return number_of(*parent, value) != 0.0;
+    });
 }
 
 std::string Menu::hovered_tooltip() const {
@@ -245,7 +317,16 @@ void Menu::begin(VkExtent2D extent) {
     if (scale_ <= 0.0f) {
         scale_ = 1.0f;
     }
-    panel_x_ = (static_cast<float>(extent.width) - kPanelUnitsW * scale_) * 0.5f;
+    // The settings page is the game's box, 400 units wide with the two columns; the pause column
+    // keeps the inventory's width. A narrow window falls back to 218 rather than a panel wider
+    // than the screen. The rail's 52 units stand beside the page, so the pair is centred.
+    const float rail_units = kRailWidthUnits + kRailGapUnits + 4.0f;
+    const bool wide = mode_ != ScreenMode::kPause;
+    panel_w_ = wide ? std::clamp(static_cast<float>(extent.width) / scale_ - rail_units,
+                                 kPanelUnitsW, kSettingsPanelWUnits)
+                    : kPanelUnitsW;
+    const float total_w = panel_w_ + (wide ? rail_units : 0.0f);
+    panel_x_ = (static_cast<float>(extent.width) - total_w * scale_) * 0.5f;
     panel_y_ = (static_cast<float>(extent.height) - kPanelUnitsH * scale_) * 0.5f;
     if (!values_.empty() && selected_ > row_count() - 1) {
         selected_ = row_count() - 1;

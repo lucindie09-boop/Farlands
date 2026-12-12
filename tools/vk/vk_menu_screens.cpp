@@ -39,7 +39,7 @@ void Menu::open_settings() {
     pause_back_ = open_ && mode_ == ScreenMode::kPause;
     open_ = true;
     mode_ = ScreenMode::kSettings;
-    page_ = kGeneralPage;
+    page_ = kSettingsPage;
     selected_ = 0;
     hover_row_ = -1;
     drag_row_ = -1;

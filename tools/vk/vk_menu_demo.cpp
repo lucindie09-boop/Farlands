@@ -1,0 +1,164 @@
+// `--ui-demo`: a fixed script through the settings screen's own entry points -- the same
+// `Menu::pointer`, `type_char`, `reset_row`, `jump_to_section` and footer presses the frame loop
+// calls -- with the state printed after each step beside a hand-worked prediction.
+//
+// The prediction is the point. A run without a window has to check the screen, not only watch
+// it: every step prints `got` and `expect`, and a mismatch makes the process exit 1. The
+// expected numbers are worked out from the table, not recorded from the code --
+// 4 + 15 + 16 + 2 + 8 + 6 = 51 game rows and 5 V1 rows, 7 headings, and 36 lines of two
+// columns: 3 + 9 + 9 + 2 + 5 + 4 + 4.
+//
+// The script, in the brief's order: open, click a rail button, type a search, reset a row,
+// Back, Done.
+
+#include "tools/vk/vk_menu.hpp"
+
+#include "tools/vk/vk_menu_internal.hpp"
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+namespace vk1 {
+namespace detail {
+
+namespace {
+
+int failures = 0;
+int checks = 0;
+
+void check_text(const char* step, const char* what, const std::string& got,
+                const std::string& want) {
+    const bool ok = got == want;
+    ++checks;
+    std::printf("[v1] ui-demo: %-12s %-10s got=%-10s expect=%-10s %s\n", step, what,
+                got.c_str(), want.c_str(), ok ? "PASS" : "FAIL");
+    if (!ok) ++failures;
+}
+
+void check_int(const char* step, const char* what, int got, int want) {
+    check_text(step, what, std::to_string(got), std::to_string(want));
+}
+
+// Drains the changes a step produced, so the next step starts clean and a change is not counted
+// twice. The demo prints nothing about them: the applied table is `vk_menu_apply.cpp`'s.
+void drain(Menu& menu) {
+    std::vector<Menu::Change> changes;
+    menu.take_changes(changes);
+}
+
+// The page's own state, printed the same way for every step.
+void state(const char* step, const Menu& menu) {
+    std::printf("[v1] ui-demo: %-12s page=%d/%d mode=%s categories=%d rows=%d visible=%d "
+                "selected=%d active=%d search='%s' open=%d\n",
+                step, menu.page_index() + 1, menu.page_count(),
+                menu.is_pause() ? "pause" : "page", menu.section_count(), menu.row_count(),
+                menu.visible_rows(), menu.selected(), menu.active_section(),
+                menu.search_text().c_str(), menu.is_open() ? 1 : 0);
+}
+
+void click(Menu& menu, const farlands::ui::Rect& rect) {
+    const float x = rect.x + rect.w * 0.5f;
+    const float y = rect.y + rect.h * 0.5f;
+    menu.pointer(x, y, true, true, false);
+    menu.pointer(x, y, false, false, true);
+}
+
+} // namespace
+
+int run_ui_demo(Menu& menu, VkExtent2D extent) {
+    failures = 0;
+    checks = 0;
+    menu.open();
+    menu.begin(extent);
+    std::printf("[v1] ui-demo: %ux%u, the merged Settings page\n", extent.width, extent.height);
+    std::printf("[v1] ui-demo: prediction page=1/4 categories=7 rows=56 lines=36 active=0\n");
+    state("open", menu);
+    check_int("open", "page", menu.page_index() + 1, 1);
+    check_int("open", "pages", menu.page_count(), 4);
+    check_int("open", "categories", menu.section_count(), 7);
+    check_int("open", "rows", menu.row_count(), 56);
+    check_int("open", "lines", menu.line_count(), 36);
+    check_int("open", "active", menu.active_section(), 0);
+
+    // Keyboard: the first row is GUI Scale, a choice of four opened at 2x (index 1). Right
+    // moves it one option; Left puts it back.
+    check_text("keys", "scale", menu.display_row(0), "2 / 4");
+    menu.adjust(1);
+    drain(menu);
+    check_text("keys", "right", menu.display_row(0), "3 / 4");
+    menu.adjust(-1);
+    drain(menu);
+    check_text("keys", "left", menu.display_row(0), "2 / 4");
+    menu.move_selection(1);
+    check_int("keys", "down", menu.selected(), 1);
+    menu.move_selection(-1);
+    check_int("keys", "up", menu.selected(), 0);
+
+    // A rail press: Lighting is category 4 (General, Block Outline, Crosshair, Sky, Lighting,
+    // Render, V1: Vulkan), whose first row is 4 + 15 + 16 + 2 = 37.
+    click(menu, menu.rail_rect(4));
+    state("rail", menu);
+    check_int("rail", "active", menu.active_section(), 4);
+    check_int("rail", "selected", menu.selected(), 37);
+    check_text("rail", "title", menu.section_title(menu.active_section()), "Lighting");
+
+    // Typing into the search field: "fog" is on one label only, the Render page's Fog Mode, so
+    // one row is shown and the headings of the other categories go with their rows.
+    menu.type_char('f');
+    menu.type_char('o');
+    menu.type_char('g');
+    state("search", menu);
+    check_text("search", "text", menu.search_text(), "fog");
+    check_int("search", "visible", menu.visible_rows(), 1);
+    check_text("search", "hit", menu.row_key(menu.index_of("fog_mode")), "fog_mode");
+    check_int("search", "nothing", menu.visible_rows() == 0 ? 1 : 0, 0);
+
+    // Backspace back to the page as it was.
+    menu.search_backspace();
+    menu.search_backspace();
+    menu.search_backspace();
+    check_text("clear", "text", menu.search_text(), "");
+    check_int("clear", "visible", menu.visible_rows(), 56);
+
+    // A reset arrow: Block Outline's Outline Opacity is set to half and put back to its default
+    // of 1.0. Its row is 4 + 3 = 7, and it is on screen once the rail has jumped to Block
+    // Outline (category 1, heading line 3).
+    click(menu, menu.rail_rect(1));
+    const int32_t opacity = menu.index_of("outline_opacity");
+    check_int("reset", "row", opacity, 7);
+    menu.set_number("outline_opacity", 0.5);
+    drain(menu);
+    check_text("reset", "set", menu.display_row(opacity), "0.50");
+    click(menu, menu.reset_rect(opacity));
+    state("reset", menu);
+    check_text("reset", "default", menu.display_row(opacity), "1.00");
+
+    // Back: the game's own button, to the pause column. The page is kept, the mode is not.
+    click(menu, menu.footer_rect(Menu::Footer::kBack));
+    state("back", menu);
+    check_int("back", "pause", menu.is_pause() ? 1 : 0, 1);
+    check_int("back", "rows", menu.row_count(), 6);
+
+    // Back to the page from the pause column, through the pause action the game's own Settings
+    // entry runs (row 1 of the pause column).
+    menu.move_selection(1);
+    menu.activate();
+    state("settings", menu);
+    check_int("settings", "page", menu.page_index() + 1, 1);
+    check_int("settings", "from pause", menu.settings_from_pause() ? 1 : 0, 1);
+
+    // Done closes the screen onto the world; the footer press is the same one the pointer makes.
+    click(menu, menu.footer_rect(Menu::Footer::kDone));
+    state("done", menu);
+    check_int("done", "open", menu.is_open() ? 1 : 0, 0);
+    check_text("done", "reported", menu.take_footer() == Menu::Footer::kDone ? "done" : "other",
+               "done");
+
+    std::printf("[v1] ui-demo: %d checks, %d failed\n", checks, failures);
+    std::fflush(stdout);
+    return failures == 0 ? 0 : 1;
+}
+
+} // namespace detail
+} // namespace vk1

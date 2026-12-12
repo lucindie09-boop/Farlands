@@ -98,6 +98,11 @@ public:
     // stay fixed, because the game binds none of them as an action either.
     void handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& held_block);
 
+    // One typed character from the window's text callback. The settings page over the world takes
+    // it as its search's needle; the chat box takes every other one, which is the only other
+    // screen that types.
+    void on_text(uint32_t codepoint);
+
     // The action map: the frame loop polls it once a frame and hands it to everything that
     // reads input, and the menu draws its binding names out of it. The HUD owns it because the
     // HUD is the object that already reads keys every frame and owns the screens.
@@ -360,6 +365,8 @@ private:
     // presses a button row (V1's Quit) or arms a binding row.
     bool menu_key_down_[6] = {};
     bool menu_enter_down_ = false;
+    // Backspace's press edge on the settings page's search field.
+    bool menu_backspace_down_ = false;
 
     // The action map, and the rebind capture: kCount means not armed. While armed, the next
     // key or mouse button becomes the binding and every other reader stands still.

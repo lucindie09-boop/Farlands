@@ -45,12 +45,13 @@ its command appears here.
 **3. `scons v1release`** -- the release build of V1. Last line:
 `scons: done building targets.` Exit 0.
 
-**4. `bin/vulkan_v1.exe --ui-demo`** -- the pointer and key script through V1's settings screen,
-no window. First: `[v1] ui-demo: 1152x648, panel scale left of the first row, 4 rows on page 0`.
-Last: `[v1] ui-demo: click quit   page=7/8 selected=4 key=quit value= hover=4`. Exit 0.
-What it shows: a slider dragged (`distance=33` then `distance=64`), the wheel moving the
-selection, a page change (`page Vulkan  page=7/8`), a toggle clicked
-(`frustum_culling value=Off`), and quit pressed.
+**4. `bin/vulkan_v1.exe --ui-demo`** -- the script through V1's merged Settings page, no window.
+First: `[v1] ui-demo: 1152x648, the merged Settings page`. The second line is the hand-worked
+prediction: `[v1] ui-demo: prediction page=1/4 categories=7 rows=56 lines=36 active=0`.
+Last: `[v1] ui-demo: 29 checks, 0 failed`. Exit 0.
+What it checks: a rail click lighting `Lighting` and selecting row 37, `fog` filtering 56 rows
+to 1, a reset arrow putting `outline_opacity` back to `1.00`, Back to the pause column and Done
+closing the screen. A step that does not match prints FAIL and makes the run exit 1.
 
 **5. `bin/vulkan_v1.exe --launcher-demo`** -- the title screen's own script over a save.
 First: `[v1] launcher: title over the live world, one save, seed 12345, 2 h ago`.

@@ -1,4 +1,4 @@
-// The widget layer's painter and the headless pointer demo. See vk_widgets.hpp.
+// The widget layer's painter. See vk_widgets.hpp; `--ui-demo` lives in vk_menu_demo.cpp.
 //
 // Everything here is V1's existing look: the settings screens' white label with its black
 // shadow, their hover tint and their one-pixel frame, in the same 17-unit row. The one image
@@ -39,6 +39,20 @@ float right_aligned_x(UiRenderer& ui, const farlands::ui::Rect& rect, const std:
     return rect.right() - kRowTextInset * scale - width;
 }
 
+// A label cut to the space left of its value, with two dots: a row's cell is half a settings
+// panel wide, so a long name would otherwise print over the number it belongs to. The game's
+// rows fit their cards; this keeps V1's reading rule without moving a label's start.
+std::string fit_label(UiRenderer& ui, const char* label, float available, float text_scale) {
+    std::string text(label != nullptr ? label : "");
+    if (text.empty() || available <= 0.0f) return text;
+    const auto width = [&ui, text_scale](const std::string& value) {
+        return static_cast<float>(text_width(ui.font(), value.c_str())) * text_scale;
+    };
+    if (width(text) <= available) return text;
+    while (!text.empty() && width(text + "..") > available) text.pop_back();
+    return text + "..";
+}
+
 void frame_box(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, UiColour colour) {
     const float edge = std::max(1.0f, scale);
     ui.add_rect(rect.x, rect.y, rect.w, edge, colour);
@@ -70,10 +84,13 @@ void draw_value_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                     const WidgetColours& colours) {
     draw_row_background(ui, rect, scale, selected, hovered, colours);
     const float text_scale = scale * kTextOfRow;
-    draw_line(ui, rect.x + kRowTextInset * scale, line_top(rect, scale), label, colours.text,
-              text_scale);
-    draw_line(ui, right_aligned_x(ui, rect, value, scale), line_top(rect, scale), value,
-              colours.text, text_scale);
+    // The value first: its place is what the label has to stay out of.
+    const float value_x = right_aligned_x(ui, rect, value, scale);
+    draw_line(ui, value_x, line_top(rect, scale), value, colours.text, text_scale);
+    const float start = rect.x + kRowTextInset * scale;
+    const std::string fitted =
+        fit_label(ui, label, value_x - start - 4.0f * scale, text_scale);
+    draw_line(ui, start, line_top(rect, scale), fitted, colours.text, text_scale);
 }
 
 void draw_toggle_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
@@ -81,8 +98,6 @@ void draw_toggle_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
                      const WidgetColours& colours) {
     draw_row_background(ui, rect, scale, selected, hovered, colours);
     const float text_scale = scale * kTextOfRow;
-    draw_line(ui, rect.x + kRowTextInset * scale, line_top(rect, scale), label, colours.text,
-              text_scale);
 
     // The switch is a box at the row's right end and nothing else: no word, because the state
     // is the box's own knob. The box is the game's `button_square.png` from the gui atlas; a run
@@ -90,6 +105,10 @@ void draw_toggle_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
     const float side = 13.0f * scale;
     const farlands::ui::Rect box{rect.right() - kRowTextInset * scale - side,
                                  rect.y + (rect.h - side) * 0.5f, side, side};
+    const float start = rect.x + kRowTextInset * scale;
+    const std::string fitted =
+        fit_label(ui, label, box.x - start - 4.0f * scale, text_scale);
+    draw_line(ui, start, line_top(rect, scale), fitted, colours.text, text_scale);
     const GuiSlice slice = ui.art_button();
     const float span_u = slice.sprite.u1 - slice.sprite.u0;
     const float span_v = slice.sprite.v1 - slice.sprite.v0;
@@ -180,73 +199,6 @@ void draw_list_frame(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
     const float at = list.max_offset() > 0.0f ? list.offset / list.max_offset() : 0.0f;
     ui.add_rect(rect.right() - bar_w - scale, rect.y + travel * at, bar_w, bar_h,
                 colours.fill);
-}
-
-void run_ui_demo(Menu& menu, VkExtent2D extent) {
-    // The same `Menu::pointer` the frame loop calls, with a fixed script: a move, a press,
-    // a drag, a release, two wheel notches and two clicks. The page is `General` first
-    // (rows: GUI Scale, Render Distance, FPS Cap, FPS Counter Update Interval), then six
-    // pages on to `Vulkan` (Frustum Culling, Far Field, Noisy Blocks, Look Sensitivity,
-    // Quit). Printing the state after every step is what a run without a window checks.
-    menu.open();
-    menu.begin(extent);
-    std::printf("[v1] ui-demo: %ux%u, panel scale left of the first row, %d rows on page %d\n",
-                extent.width, extent.height, menu.row_count(), menu.page_index());
-
-    auto changes = [&menu]() {
-        std::vector<Menu::Change> out;
-        menu.take_changes(out);
-        for (const Menu::Change& change : out) {
-            std::printf("[v1] ui-demo:   changed %s=%.3f\n", change.key.c_str(), change.value);
-        }
-    };
-    auto state = [&menu](const char* step) {
-        std::printf("[v1] ui-demo: %-12s page=%d/%d selected=%d key=%s value=%s hover=%d\n",
-                    step, menu.page_index() + 1, menu.page_count(), menu.selected(),
-                    menu.row_key(menu.selected()), menu.display_row(menu.selected()).c_str(),
-                    menu.hover_row());
-    };
-
-    state("start");
-
-    // Row 1 is Render Distance (2..64, step 1). The track is the row's right half; its
-    // middle is half way, which is 2 + 62/2 = 33.
-    const farlands::ui::Rect row = menu.row_rect(1);
-    const float track_left = row.x + row.w * 0.5f;
-    const float track_right = row.right() - 4.0f;
-    const float middle = (track_left + track_right) * 0.5f;
-    const float row_y = row.y + row.h * 0.5f;
-    std::printf("[v1] ui-demo: row 1 rect x=%.2f y=%.2f w=%.2f h=%.2f track=[%.2f, %.2f]\n",
-                row.x, row.y, row.w, row.h, track_left, track_right);
-
-    menu.pointer(middle, row_y, false, false, false);
-    state("hover row 1");
-    menu.pointer(middle, row_y, true, true, false);
-    changes();
-    state("press 50%");
-    menu.pointer(track_right, row_y, true, false, false);
-    changes();
-    state("drag right");
-    menu.pointer(track_right, row_y, false, false, true);
-    state("release");
-
-    menu.wheel(-2.0f);
-    state("wheel down 2");
-    menu.wheel(1.0f);
-    state("wheel up 1");
-
-    for (int32_t i = 0; i < 6; ++i) menu.next_page(1);
-    state("page Vulkan");
-    const farlands::ui::Rect toggle = menu.row_rect(0);
-    menu.pointer(toggle.x + toggle.w * 0.5f, toggle.y + toggle.h * 0.5f, true, true, false);
-    menu.pointer(toggle.x + toggle.w * 0.5f, toggle.y + toggle.h * 0.5f, false, false, true);
-    changes();
-    state("click toggle");
-    const farlands::ui::Rect quit = menu.row_rect(4);
-    menu.pointer(quit.x + quit.w * 0.5f, quit.y + quit.h * 0.5f, true, true, false);
-    menu.pointer(quit.x + quit.w * 0.5f, quit.y + quit.h * 0.5f, false, false, true);
-    changes();
-    state("click quit");
 }
 
 } // namespace detail

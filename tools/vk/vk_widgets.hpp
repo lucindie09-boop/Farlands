@@ -74,11 +74,12 @@ void draw_text_field(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
 void draw_list_frame(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                      const farlands::ui::ScrollList& list, const WidgetColours& colours);
 
-// `--ui-demo`: a fixed, documented pointer script through the pause menu -- the same
-// `Menu::pointer` the frame loop calls -- printing the state after each step so a run
-// without a window can check a click. See `vk_widgets.cpp` for the sequence.
+// `--ui-demo`: a fixed, documented script through the settings screen -- the same
+// `Menu::pointer`, typing and footer presses the frame loop calls -- printing the state after
+// each step beside a hand-worked prediction. 0 when every step matched. Defined in
+// `vk_menu_demo.cpp`, which owns the sequence.
 class Menu;
-void run_ui_demo(Menu& menu, VkExtent2D extent);
+int run_ui_demo(Menu& menu, VkExtent2D extent);
 
 } // namespace detail
 } // namespace vk1

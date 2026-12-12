@@ -1,9 +1,9 @@
-// The settings page's filter, its section rail and the Shaders page: the adapter half of brief 41.
+// The settings page's filter and its rail: the adapter half of briefs 41 and 49.
 //
 // The rules are engine-free headers (`src/ui/settings_search.hpp`, `settings_jumps.hpp`,
-// `shaders_page.hpp`); this file is what a screen needs around them -- the page's rows read through
-// one place, the filter's cached answer, the rail's sections and the jump that moves the body --
-// plus the headless demo that prints the same answers.
+// `settings_categories.hpp`, `shaders_page.hpp`); this file is what a screen needs around them --
+// the page's rows read through one place, the filter's cached answer, the rail's entries and the
+// jump that moves the body -- plus the headless demo that prints the same answers.
 //
 // The Shaders page is the one page the static table cannot hold: its rows are the file's strings,
 // so they live in the menu and are appended after the last static page. Every reader of a page's
@@ -16,20 +16,26 @@
 #include "tools/vk/vk_menu_internal.hpp"
 
 #include "core/json_file.hpp"
+#include "ui/settings_categories.hpp"
 #include "ui/settings_jumps.hpp"
-#include "ui/tools_page.hpp"
 #include "ui/settings_search.hpp"
 #include "ui/shaders_page.hpp"
+#include "ui/tools_page.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace vk1 {
 namespace detail {
 
 namespace {
+
+namespace categories = farlands::ui::categories;
+namespace jumps = farlands::ui::jumps;
 
 // The plate's halo above a section, in atlas units: the game's `kUnitSectionShadowBlur`. A jump
 // stops this much short of the section so the plate stays whole, and a target inside it is the
@@ -38,17 +44,39 @@ constexpr float kSectionHaloUnits = 4.0f;
 // The rail's own bound: a page with more sections than this is a page nobody can read anyway.
 constexpr int32_t kMaxRailSections = 32;
 
+// The rail's entries for a page: the Settings page's categories, with each one's heading line as
+// its first "row", or a table page's own sections. One function for both readers -- the lit
+// entry and the jump -- so a scroll and a press cannot disagree about where a section starts.
+int32_t rail_entries(int32_t page, const farlands::ui::table::Page* table_page,
+                     jumps::Section* out, int32_t capacity) {
+    if (out == nullptr || capacity <= 0) return 0;
+    if (page == kSettingsPage) {
+        if (kSettingsCategoryCount > capacity) return 0;
+        for (int32_t i = 0; i < kSettingsCategoryCount; ++i) {
+            out[i].title = kSettingsCategories[i].title;
+            out[i].first_row = categories::heading_line(kSettingsCategories, kSettingsCategoryCount,
+                                                        static_cast<size_t>(i));
+            out[i].row_count = categories::rows_of(kSettingsCategories[i]);
+        }
+        return kSettingsCategoryCount;
+    }
+    if (table_page == nullptr) return 0;
+    int32_t count = 0;
+    if (!jumps::sections_of(*table_page, out, capacity, count)) return 0;
+    return count;
+}
+
 } // namespace
 
 const farlands::ui::Row* Menu::page_row_at(int32_t page, int32_t index) const {
-    if (page == kMenuPageCount && has_shaders_page_) {
+    if (page == kShadersPage && has_shaders_page_) {
         return farlands::ui::table::page_row(shaders_page_, static_cast<size_t>(index));
     }
     return menu_row_at(page, index);
 }
 
 int32_t Menu::page_row_count(int32_t page) const {
-    if (page == kMenuPageCount && has_shaders_page_) {
+    if (page == kShadersPage && has_shaders_page_) {
         return static_cast<int32_t>(farlands::ui::table::page_row_count(shaders_page_));
     }
     return menu_row_count(page);
@@ -63,10 +91,11 @@ int32_t Menu::page_first_value_of(int32_t page) const {
 }
 
 const farlands::ui::table::Page* Menu::current_page() const {
-    if (page_ == kMenuPageCount && has_shaders_page_) {
+    if (page_ == kShadersPage && has_shaders_page_) {
         return &shaders_page_;
     }
-    return page_ >= 0 && page_ < kMenuPageCount ? &kMenuPages[page_] : nullptr;
+    const int32_t which = page_ - 1;
+    return which >= 0 && which < kMenuPageCount ? &kMenuPages[which] : nullptr;
 }
 
 bool Menu::load_shaders_page(const std::string& path) {
@@ -133,11 +162,16 @@ int32_t Menu::visible_rows() const {
 }
 
 int32_t Menu::section_count() const {
+    if (page_ == kSettingsPage) return kSettingsCategoryCount;
     const farlands::ui::table::Page* page = current_page();
     return page != nullptr ? static_cast<int32_t>(page->section_count) : 0;
 }
 
 const char* Menu::section_title(int32_t index) const {
+    if (page_ == kSettingsPage) {
+        if (index < 0 || index >= kSettingsCategoryCount) return "";
+        return kSettingsCategories[index].title.data();
+    }
     const farlands::ui::table::Page* page = current_page();
     if (page == nullptr || index < 0 || index >= static_cast<int32_t>(page->section_count)) {
         return "";
@@ -146,52 +180,36 @@ const char* Menu::section_title(int32_t index) const {
 }
 
 int32_t Menu::active_section() const {
-    const farlands::ui::table::Page* page = current_page();
-    if (page == nullptr) return -1;
-    farlands::ui::jumps::Section sections[kMaxRailSections];
-    int32_t count = 0;
-    if (!farlands::ui::jumps::sections_of(*page, sections, kMaxRailSections, count)) return -1;
-    // The body's top edge as a row: the scroll in pixels over the row's own pitch.
-    const float pitch = kRowAdvance * (scale_ > 0.0f ? scale_ : 1.0f);
-    const int32_t first = pitch > 0.0f ? static_cast<int32_t>(scroll_ / pitch) : 0;
-    return farlands::ui::jumps::active(sections, count, first);
+    if (mode_ == ScreenMode::kPause) return -1;
+    jumps::Section entries[kMaxRailSections];
+    const int32_t count = rail_entries(page_, current_page(), entries, kMaxRailSections);
+    if (count <= 0) return -1;
+    // The body's top edge as a row: the scroll in pixels over the line's own pitch, plus the
+    // plate's halo -- the game's own edge, which is why a jump to a heading lights that heading
+    // even though it stops just short of it.
+    const float s = panel_scale();
+    const float pitch = kRowAdvance * s;
+    const float halo = kSectionHaloUnits * s;
+    const int32_t first = pitch > 0.0f ? static_cast<int32_t>((clamped_scroll() + halo) / pitch) : 0;
+    return jumps::active(entries, count, first);
 }
 
 void Menu::jump_to_section(int32_t index) {
-    const farlands::ui::table::Page* page = current_page();
-    if (page == nullptr) return;
-    farlands::ui::jumps::Section sections[kMaxRailSections];
-    int32_t count = 0;
-    if (!farlands::ui::jumps::sections_of(*page, sections, kMaxRailSections, count)) return;
+    if (mode_ == ScreenMode::kPause) return;
+    jumps::Section entries[kMaxRailSections];
+    const int32_t count = rail_entries(page_, current_page(), entries, kMaxRailSections);
     if (index < 0 || index >= count) return;
-    const float pitch = kRowAdvance * (scale_ > 0.0f ? scale_ : 1.0f);
-    const float halo = kSectionHaloUnits * (scale_ > 0.0f ? scale_ : 1.0f);
-    scroll_ = farlands::ui::jumps::jump_offset(sections[index], pitch, halo);
-}
-
-void Menu::draw_rail(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
-    (void)extent;
-    const int32_t count = section_count();
-    if (count <= 1) return;
-    const float s = scale_ > 0.0f ? scale_ : hud_scale;
-    if (s <= 0.0f) return;
-    const float panel_x = scale_ > 0.0f
-                              ? panel_x_
-                              : (static_cast<float>(extent.width) - kPanelUnitsW * s) * 0.5f;
-    const float panel_y = scale_ > 0.0f
-                              ? panel_y_
-                              : (static_cast<float>(extent.height) - kPanelUnitsH * s) * 0.5f;
-    const int32_t lit = active_section();
-    // The rail is a column of plates inside the panel's left frame: 3 units wide, 10 tall, one
-    // every 14 units from the first section's line.
-    const float width = 3.0f * s;
-    const float height = 10.0f * s;
-    const float x = panel_x + 2.0f * s;
-    for (int32_t i = 0; i < count; ++i) {
-        const float y = panel_y + (kFirstSectionY + static_cast<float>(i) * 14.0f) * s;
-        const UiColour colour = i == lit ? UiColour{235, 235, 235, 255} : kHintColour;
-        ui.add_rect(x, y, width, height, colour);
-    }
+    const float s = panel_scale();
+    const float pitch = kRowAdvance * s;
+    const float halo = kSectionHaloUnits * s;
+    scroll_ = jumps::jump_offset(entries[index], pitch, halo);
+    // The selection follows the jump: the entry's first row, so Enter names something the
+    // player can see. On the Settings page that is the category's first row, not its heading.
+    selected_ = page_ == kSettingsPage
+                    ? categories::first_row(kSettingsCategories, kSettingsCategoryCount,
+                                            static_cast<size_t>(index))
+                    : std::max(0, entries[index].first_row);
+    hover_row_ = -1;
 }
 
 int run_brief41_demo() {
@@ -232,7 +250,7 @@ int run_brief41_demo() {
     }
 
     // The filter, over the Render page: the game's own substring rule, and the empty answer.
-    const farlands::ui::table::Page& render = kMenuPages[3];
+    const farlands::ui::table::Page& render = farlands::ui::table::kPages[3];
     std::vector<farlands::ui::Row> rows;
     for (size_t i = 0; i < farlands::ui::table::page_row_count(render); ++i) {
         rows.push_back(*farlands::ui::table::page_row(render, i));
@@ -252,26 +270,36 @@ int run_brief41_demo() {
                 none.nothing_matched() ? "on" : "off");
 
     // The rail, on the same page: its sections, the lit one at two scrolls, and a jump.
-    farlands::ui::jumps::Section sections[kMaxRailSections];
+    jumps::Section sections[kMaxRailSections];
     int32_t count = 0;
-    if (!farlands::ui::jumps::sections_of(render, sections, kMaxRailSections, count)) {
+    if (!jumps::sections_of(render, sections, kMaxRailSections, count)) {
         std::printf("[v1] rail: the page has more sections than the rail holds\n");
         std::fflush(stdout);
         return 1;
     }
     std::printf("[v1] rail: %d sections, rail %s\n", count,
-                farlands::ui::jumps::shown(static_cast<int32_t>(rows.size()), Menu::kVisibleRows)
-                    ? "shown"
-                    : "hidden");
+                jumps::shown(static_cast<int32_t>(rows.size()), Menu::kVisibleRows) ? "shown"
+                                                                                   : "hidden");
     for (int32_t i = 0; i < count; ++i) {
         std::printf("[v1] rail: section %d '%s' from row %d, %d rows\n", i,
                     sections[i].title.data(), sections[i].first_row, sections[i].row_count);
     }
     std::printf("[v1] rail: lit at the top %d, lit at row 9 %d, jump to section 1 %.1f px\n",
-                farlands::ui::jumps::active(sections, count, 0),
-                farlands::ui::jumps::active(sections, count, 9),
-                static_cast<double>(farlands::ui::jumps::jump_offset(
-                    sections[count > 1 ? 1 : 0], kRowAdvance, kSectionHaloUnits)));
+                jumps::active(sections, count, 0), jumps::active(sections, count, 9),
+                static_cast<double>(jumps::jump_offset(sections[count > 1 ? 1 : 0], kRowAdvance,
+                                                       kSectionHaloUnits)));
+
+    // The merged page's rail: seven categories, the seventh V1's own.
+    std::printf("[v1] merged page: %d categories, %d rows, %d lines\n", kSettingsCategoryCount,
+                kSettingsRowCount,
+                categories::line_count(kSettingsCategories, kSettingsCategoryCount));
+    for (int32_t i = 0; i < kSettingsCategoryCount; ++i) {
+        std::printf("[v1] merged page: category %d '%s' heading line %d, %d rows\n", i,
+                    kSettingsCategories[i].title.data(),
+                    categories::heading_line(kSettingsCategories, kSettingsCategoryCount,
+                                             static_cast<size_t>(i)),
+                    categories::rows_of(kSettingsCategories[i]));
+    }
 
     // The Tools page: four rows, and the two makers this build does not have say so.
     std::printf("[v1] tools page: %d rows, %d available\n",

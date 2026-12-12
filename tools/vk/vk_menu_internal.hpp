@@ -1,19 +1,21 @@
 #ifndef FARLANDS_VK_MENU_INTERNAL_HPP
 #define FARLANDS_VK_MENU_INTERNAL_HPP
 
-// What the menu's files share: the panel's numbers in atlas units, its two colours, the row
-// pages the screen walks, and the one conversion from a row's `Value` to the number a knob
-// takes.
+// What the menu's files share: the page's numbers in atlas units, its colours, the pages the
+// screen walks, and the one conversion from a row's `Value` to the number a knob takes.
+//
+// The shape is the game's (`SettingsMenu::build_settings_page`, settings_menu_pages.cpp:152):
+// ONE scrolling Settings page whose categories are the headings of `settings_areas()`, plus the
+// pages that stand apart from it -- Controls, the file's Shaders page and V1's own bindings.
+// V1's Vulkan rows are the page's last category, labelled as V1's because no game page has them.
 //
 // `inline` because more than one translation unit reads them; a `const` in an anonymous
 // namespace would be a second copy in each file, which is the thing this tree avoids.
-//
-// Split out of `vk_menu.cpp` at the line cap: that file owns the screen's state machine, this
-// header owns the tables it reads.
 
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_menu.hpp"
 
+#include "ui/settings_categories.hpp"
 #include "ui/settings_schema.hpp"
 #include "ui/settings_table.hpp"
 #include "ui/v1_settings_table.hpp"
@@ -32,18 +34,37 @@ namespace detail {
 // height, centred. Two screens that belong to the same game should not be two sizes.
 inline constexpr float kPanelUnitsW = hud_detail::kPanelUnitsW;
 inline constexpr float kPanelUnitsH = hud_detail::kPanelUnitsH;
+// The settings page's own box, the game's 400 units: two cells of 172 (a 150-unit option, the
+// 20-unit reset column and their gap) plus the frame and the scrollbar. The inventory's 218 is
+// one column wide and cuts every label in half at this scale.
+inline constexpr float kSettingsPanelWUnits = 400.0f;
 
-// The list's own numbers, in atlas units: a heading, then per section a title and a line
-// a row.
+// The body's line grid, in atlas units: a heading band, then a line a row pair. The pitch is the
+// game's row advance; a heading is a line of its own.
 inline constexpr float kHeadingY = 8.0f;
 inline constexpr float kFirstSectionY = 34.0f;
-inline constexpr float kSectionTitleAdvance = 20.0f;
 inline constexpr float kRowAdvance = 17.0f;
-inline constexpr float kSectionGap = 12.0f;
 inline constexpr float kRowInset = 6.0f;
 inline constexpr float kTextInset = 12.0f;
+// The gap between the two cells of a line: the game's `kUnitColGap`.
+inline constexpr float kColumnGap = 6.0f;
+// The search field, between the heading band and the body.
+inline constexpr float kSearchTopUnits = 16.5f;
+inline constexpr float kSearchHeightUnits = 10.0f;
+// The rail's buttons, outside the panel on the right: one a category, the lit one brighter.
+inline constexpr float kRailWidthUnits = 44.0f;
+inline constexpr float kRailHeightUnits = 12.0f;
+inline constexpr float kRailAdvanceUnits = 14.0f;
+inline constexpr float kRailGapUnits = 4.0f;
+// Back and Done, in the footer band under the body.
+inline constexpr float kFooterButtonWUnits = 40.0f;
+inline constexpr float kFooterButtonHUnits = 11.0f;
+inline constexpr float kFooterGapUnits = 6.0f;
+// A row's reset arrow: the game's `kUnitUndoW` column at the row's right end.
+inline constexpr float kResetWUnits = 10.0f;
 // The body is the page between the heading band and the footer: its first row's top and the
-// footer band's top, both in atlas units from the panel's top edge.
+// footer band's top, both in atlas units from the panel's top edge. The search field sits in
+// the band above the body, so the body starts below it.
 inline constexpr float kBodyTopUnits = kFirstSectionY - (kRowAdvance - 14.0f) * 0.5f;
 inline constexpr float kBodyBottomUnits = kPanelUnitsH - 22.0f;
 
@@ -102,7 +123,7 @@ inline constexpr farlands::ui::Row kVulkanRows[] = {
     // The way out. Escape used to quit the program from the frame loop; with a captured cursor
     // it closes the top screen instead, so the quit needs a home and this is it: a button,
     // pressed with Enter (`Menu::activate`). The game's own Controls page has no such row --
-    // Godot's window does -- which is why it lives on V1's page and not in the table.
+    // Godot's window does -- which is why it lives on V1's category and not in the table.
     {"quit", "Quit", farlands::ui::RowKind::kAction},
 };
 
@@ -144,12 +165,12 @@ inline constexpr farlands::ui::Section kBindSections[] = {
 };
 
 inline constexpr farlands::ui::Section kVulkanSections[] = {
-    {"Vulkan", "vulkan", kVulkanRows, sizeof(kVulkanRows) / sizeof(kVulkanRows[0])},
+    {"V1: Vulkan", "vulkan", kVulkanRows, sizeof(kVulkanRows) / sizeof(kVulkanRows[0])},
 };
 
-// The pause column: the game's own five entries, in its order. Each is a button, and the
-// action it names is handed back to the driver (`take_pause_action`) rather than performed
-// here -- the HUD owns the screens and the window, the menu owns only the list.
+// The pause column: the game's own five entries, in its order, and V1's Quit. Each is a
+// button, and the action it names is handed back to the driver (`take_pause_action`) rather
+// than performed here -- the HUD owns the screens and the window, the menu owns only the list.
 inline constexpr farlands::ui::Row kPauseRows[] = {
     {"pause_resume", "Resume", farlands::ui::RowKind::kAction},
     {"pause_settings", "Settings", farlands::ui::RowKind::kAction},
@@ -162,13 +183,6 @@ inline constexpr farlands::ui::Row kPauseRows[] = {
 inline constexpr int32_t kPauseRowCount =
     static_cast<int32_t>(sizeof(kPauseRows) / sizeof(kPauseRows[0]));
 
-// The page a pause action opens: the game's Settings lands on General (page 0), Shaders on
-// the sky/shaders page, Controls on V1's own bindings page. Named here so the indices are
-// not four numbers scattered through the screen.
-inline constexpr int32_t kGeneralPage = 0;
-inline constexpr int32_t kShadersPage = 1;
-inline constexpr int32_t kControlsPage = 7;
-
 [[nodiscard]] inline Menu::PauseAction pause_action_of(std::string_view key) {
     if (key == "pause_resume") return Menu::PauseAction::kResume;
     if (key == "pause_settings") return Menu::PauseAction::kSettings;
@@ -179,41 +193,73 @@ inline constexpr int32_t kControlsPage = 7;
     return Menu::PauseAction::kNone;
 }
 
-// The pages, in the order `[` and `]` walk: the game's, then the driver's. `Page` and the
-// helpers that walk a page are in `ui/settings_table.hpp`, shared with any other client.
+// The pages, in the order `[` and `]` walk. Page 0 is the merged Settings page; this array is
+// every page after it except the runtime Shaders page, which is appended when the file loads.
 using farlands::ui::table::kPages;
 using farlands::ui::table::Page;
 
-// `V1 Controls` and not `Controls`: the game's own table already has a page of that name, and two
-// pages with one title are two pages a player cannot tell apart.
+// The Settings page's categories: the game's six, then V1's own. The seventh is labelled
+// `V1: Vulkan` so no heading pretends to be the game's.
+inline constexpr const farlands::ui::Section* kVulkanParts[] = {&kVulkanSections[0]};
+inline constexpr farlands::ui::categories::Category kSettingsCategories[] = {
+    farlands::ui::categories::kCategories[0],
+    farlands::ui::categories::kCategories[1],
+    farlands::ui::categories::kCategories[2],
+    farlands::ui::categories::kCategories[3],
+    farlands::ui::categories::kCategories[4],
+    farlands::ui::categories::kCategories[5],
+    {"V1: Vulkan", kVulkanParts, 1},
+};
+
+inline constexpr int32_t kSettingsCategoryCount =
+    static_cast<int32_t>(sizeof(kSettingsCategories) / sizeof(kSettingsCategories[0]));
+
+inline constexpr int32_t kSettingsRowCount =
+    farlands::ui::categories::row_count(kSettingsCategories, sizeof(kSettingsCategories) /
+                                                               sizeof(kSettingsCategories[0]));
+
+// The static pages after Settings: the game's Controls (it has its own page in the game) and
+// V1's bindings. `V1 Controls` and not `Controls`: two pages with one title are two pages a
+// player cannot tell apart.
 inline constexpr Page kMenuPages[] = {
-    kPages[0], kPages[1], kPages[2], kPages[3], kPages[4], kPages[5],
-    {"Vulkan", kVulkanSections, sizeof(kVulkanSections) / sizeof(kVulkanSections[0])},
+    kPages[4],
     {"V1 Controls", kBindSections, sizeof(kBindSections) / sizeof(kBindSections[0])},
 };
 
 inline constexpr int32_t kMenuPageCount =
     static_cast<int32_t>(sizeof(kMenuPages) / sizeof(kMenuPages[0]));
 
+inline constexpr int32_t kSettingsPage = 0;
+inline constexpr int32_t kControlsPage = 1;
+inline constexpr int32_t kV1ControlsPage = 1 + kMenuPageCount - 1;
+inline constexpr int32_t kShadersPage = 1 + kMenuPageCount;
+
 inline const farlands::ui::Row* menu_row_at(int32_t page, int32_t index) {
-    if (page < 0 || page >= kMenuPageCount || index < 0) {
+    if (page == kSettingsPage) {
+        return farlands::ui::categories::row_at(kSettingsCategories, kSettingsCategoryCount,
+                                                index);
+    }
+    const int32_t which = page - 1;
+    if (which < 0 || which >= kMenuPageCount || index < 0) {
         return nullptr;
     }
-    return farlands::ui::table::page_row(kMenuPages[page], static_cast<size_t>(index));
+    return farlands::ui::table::page_row(kMenuPages[which], static_cast<size_t>(index));
 }
 
 inline int32_t menu_row_count(int32_t page) {
-    if (page < 0 || page >= kMenuPageCount) {
+    if (page == kSettingsPage) return kSettingsRowCount;
+    const int32_t which = page - 1;
+    if (which < 0 || which >= kMenuPageCount) {
         return 0;
     }
-    return static_cast<int32_t>(farlands::ui::table::page_row_count(kMenuPages[page]));
+    return static_cast<int32_t>(farlands::ui::table::page_row_count(kMenuPages[which]));
 }
 
 // Where a page's first row sits in `values_`: the pages hold one contiguous run each, so
 // the offset is the sum of the pages before it.
 inline int32_t page_first_value(int32_t page) {
     int32_t first = 0;
-    for (int32_t i = 0; i < page && i < kMenuPageCount; ++i) {
+    for (int32_t i = 0; i < page; ++i) {
         first += menu_row_count(i);
     }
     return first;

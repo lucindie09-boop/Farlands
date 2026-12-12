@@ -26,6 +26,7 @@
 // does not have to grow a second include line for the one call.
 #include "tools/vk/vk_panel_blur.hpp"
 
+#include <cstdio>
 #include <string>
 #include <vector>
 #include <vulkan/vulkan.h>
@@ -45,6 +46,11 @@ struct PostParams {
     float p[8][4] = {};
 };
 
+// The anime ink's depth threshold: a silhouette is a place where a neighbour is further away by
+// this share of the nearer surface's distance. A share, not a number of blocks, so a far wall
+// inks like a near one and a slow slope inks neither. `anime.frag` reads it from p[2].z.
+inline constexpr float kAnimeDepthEdge = 0.08f;
+
 // The passes the game declares `filter_nearest` on their screen texture: `anime.gdshader`
 // and `grain.gdshader`. Every other pass in the registry is linear, so this is the whole
 // list, and it lives beside the sampler it chooses (vk_post_setup.cpp).
@@ -61,6 +67,12 @@ public:
         float sun_visibility = 0.0f;
         // The direction itself, for the one line that says where the source was.
         float sun_direction[3] = {0.0f, 1.0f, 0.0f};
+        // The projection the scene pass drew with, for a pass that reads the depth: the anime
+        // turns a depth sample into a distance with it. The defaults are the camera's own
+        // (`tools/vk/vk_camera.cpp`: near 0.1; `Camera::far_plane`: 2000 blocks), so a caller
+        // that does not set them still gets an ink line that matches the frame.
+        float near_plane = 0.1f;
+        float far_plane = 2000.0f;
     };
 
     // `shader_dir` holds every pass's SPIR-V, compiled from tools/vk/shaders. False with
@@ -77,6 +89,13 @@ public:
     // line's word, not a crash. The method prints one line: the passes it will draw.
     void set_effects(const std::vector<std::string>& ids);
 
+    // The Sky page's two rows. The god rays are the game's `GodRaysOverlay`, a node of its own
+    // rather than a `data/shaders.json` entry, so the pass is added and removed here instead of
+    // coming from a list. `quality` is the row's percent (25..200), the same number the game's
+    // `ray_samples` takes; it buys taps, not brightness.
+    void set_godrays(bool on);
+    void set_godrays_quality(int percent);
+
     // Draws every pass into the ping-pong targets, after `Context::end_scene_pass` and
     // before `Context::begin_present_pass`. Returns the image holding the final picture:
     // the scene target itself when no pass is on.
@@ -89,6 +108,9 @@ public:
     [[nodiscard]] bool active() const { return !passes_.empty(); }
 
 private:
+    // Builds `passes_` from `base_ids_` plus the god rays when they are on. `set_effects` stores
+    // the list and calls this, so the two rows and the command line share one builder.
+    void rebuild();
     // One recorded pass: its pipeline's name, its numbers, and whether it reads the frame
     // before this one (the phosphor trail).
     struct Pass {
@@ -158,7 +180,38 @@ private:
     std::vector<Pipeline> pipelines_;
     uint32_t frame_index_ = 0;
     bool godrays_reported_ = false;
+    // One line a run about the anime's depth ink, so a run says whether the pass could read the
+    // depth instead of a reader having to guess from the picture.
+    bool anime_reported_ = false;
+    // What `set_effects` was last asked for, and the two Sky rows' state on top of it.
+    std::vector<std::string> base_ids_;
+    bool effects_started_ = false;
+    bool godrays_on_ = false;
+    int godrays_quality_ = 25;
 };
+
+// The anime pass's own numbers: the projection's two planes and the edge share go into p[2], and
+// the first frame says once whether there was a depth image to read at all, so a run answers that
+// question instead of a reader guessing from the picture. `anime.frag` owns the rule that reads it.
+inline void set_anime_depth_params(bool is_anime, const PostChain::Frame& frame,
+                                   bool depth_available, PostParams& params, bool& reported) {
+    if (!is_anime) return;
+    params.p[2][0] = frame.near_plane;
+    params.p[2][1] = frame.far_plane;
+    params.p[2][2] = kAnimeDepthEdge;
+    params.p[2][3] = 0.0f;
+    if (reported) return;
+    reported = true;
+    if (depth_available) {
+        std::printf("[v1] anime: depth ink on, near %.2f far %.2f, edge %.3f\n",
+                    static_cast<double>(frame.near_plane),
+                    static_cast<double>(frame.far_plane),
+                    static_cast<double>(kAnimeDepthEdge));
+    } else {
+        std::printf("[v1] anime: depth ink off, no depth image\n");
+    }
+    std::fflush(stdout);
+}
 
 } // namespace detail
 } // namespace vk1

@@ -1,23 +1,55 @@
 // The Sky page's apply hooks. See vk_apply.hpp.
 //
-//   godrays          -> the god-ray overlay's switch. V1's sky pass draws no god-ray overlay
-//                       (`GODRAYS_OVERLAY`'s pass is not ported), so the row moves nothing:
-//                       no hook.
-//   godrays_quality  -> that overlay's quality: no hook, for the same reason.
+//   godrays          -> the god-ray pass's switch. The pass is the game's `GodRaysOverlay`, a
+//                       node of its own rather than a `data/shaders.json` entry, so the chain
+//                       adds and removes it by name (`PostChain::set_godrays`).
+//   godrays_quality  -> the same pass's tap count. The row is the game's percent (25..200) and
+//                       `ui/godrays_math.hpp`'s `ray_samples` turns it into taps for the frame's
+//                       own height, so a smaller window gets more taps and the march stays
+//                       smooth. The number buys smoothness, not brightness.
 //
-// The file stays with an empty table so the page has its own place in the contract: the
-// screen reports both rows as "not applied in V1" from `print_not_applied`.
+// The rest of the page's rows -- the sky and cloud colours, the two cloud numbers -- are in
+// vk_apply_lighting.cpp, which is where the environment and the cloud pass live.
 
 #include "tools/vk/vk_apply.hpp"
 
+#include "tools/vk/vk_post.hpp"
+
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 
 namespace vk1 {
 namespace detail {
+namespace {
+
+bool apply_godrays(const farlands::ui::Value& value, const MenuKnobs& knobs) {
+    if (knobs.post == nullptr) return false;
+    knobs.post->set_godrays(value.flag);
+    std::printf("[v1] settings: god rays %s\n", value.flag ? "on" : "off");
+    std::fflush(stdout);
+    return true;
+}
+
+bool apply_godrays_quality(const farlands::ui::Value& value, const MenuKnobs& knobs) {
+    if (knobs.post == nullptr) return false;
+    const int percent = static_cast<int>(value.number);
+    knobs.post->set_godrays_quality(percent);
+    std::printf("[v1] settings: god ray quality %d%%\n", percent);
+    std::fflush(stdout);
+    return true;
+}
+
+const ApplyHook kHooks[] = {
+    {"godrays", apply_godrays},
+    {"godrays_quality", apply_godrays_quality},
+};
+
+} // namespace
+
 const ApplyHook* sky_hooks(size_t& count) {
-    // No row of this page has a hook yet; the comment at the top says why each one.
-    count = 0;
-    return nullptr;
+    count = sizeof(kHooks) / sizeof(kHooks[0]);
+    return kHooks;
 }
 
 } // namespace detail

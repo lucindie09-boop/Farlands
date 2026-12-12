@@ -130,6 +130,9 @@ public:
         return open_ || table_open_ || menu_.is_open() || chat_.is_open() ||
                launcher_.active() || dead_;
     }
+    // The title is up: the world's own lines and the hand stay off. The game's title has
+    // neither a chat line nor a held block over it.
+    [[nodiscard]] bool title_up() const { return launcher_.active(); }
     // The title screen. It lives here because the HUD already owns the one UI batch, the
     // pointer and the screens; the driver decides what its actions mean.
     [[nodiscard]] Launcher& launcher() { return launcher_; }
@@ -295,6 +298,8 @@ private:
     // The thrown icons still in the air (`vk_hud_icon_throw.cpp`).
     void draw_icon_throw();
     farlands::ui::icon_throw::Thrower icon_throw_;
+    // The spin's own line, once a run: the first piece drawn at an angle says which one.
+    bool icon_throw_angle_reported_ = false;
 
     // The hurt window's amount and the health the beat reads, kept from the calls above.
     float hurt_amount_ = 0.0f;    int32_t health_for_hurt_ = 20;

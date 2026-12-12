@@ -136,8 +136,13 @@ public:
 
     [[nodiscard]] VkDescriptorSetLayout descriptor_set_layout() const { return set_layout_; }
     [[nodiscard]] VkDescriptorSet descriptor_set() const { return set_; }
+    // The values the last `update` wrote, for a pass that has to colour a surface the shaders do
+    // not reach: the far-hole fill takes the frame's own fog colour from here, so the band it
+    // paints is the colour a surface at that distance is already fogged to.
+    [[nodiscard]] const detail::FrameEnvironment& last() const { return frame_; }
 
 private:
+    detail::FrameEnvironment frame_{};
     Context* context_ = nullptr;
     VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;

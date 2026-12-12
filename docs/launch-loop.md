@@ -15,10 +15,10 @@ checklist's `[run: ...]`), **seen** means the code exists and no run shows it
 |---|---|---|---|---|
 | [launch](#launch) | 6 | 6 | 0 | 0 |
 | [pick](#pick) | 7 | 6 | 0 | 0 |
-| [play](#play) | 114 | 102 | 5 | 0 |
+| [play](#play) | 114 | 103 | 4 | 0 |
 | [mine](#mine) | 6 | 6 | 0 | 0 |
 | [craft](#craft) | 18 | 18 | 0 | 0 |
-| [fight](#fight) | 41 | 36 | 3 | 1 |
+| [fight](#fight) | 41 | 38 | 2 | 0 |
 | [save](#save) | 26 | 26 | 0 | 0 |
 | [quit](#quit) | 0 | 0 | 0 | 0 |
 
@@ -144,7 +144,7 @@ Walk, look and stand in a world that streams.
 | The pause column through the same buttons: its entries on the blurred world, no plate | done | now | none | [286](../docs/migration-checklist.md) |
 | A menu paces at a floor of 60 frames a second whatever `fps_cap` says | done | now | run | [287](../docs/migration-checklist.md) |
 | General page (render distance, the game's general rows) | done | now | run | [288](../docs/migration-checklist.md) |
-| Sky page | partial | next | run | [289](../docs/migration-checklist.md) |
+| Sky page | done | done | run | [289](../docs/migration-checklist.md) |
 | Lighting page | done | next | run | [290](../docs/migration-checklist.md) |
 | Render page (the graphics rows: fog, clouds, far field, shadows) | partial | now | run | [291](../docs/migration-checklist.md) |
 | Controls page: 15 rebindable actions, capture, reset all | done | next | seen | [292](../docs/migration-checklist.md) |
@@ -214,7 +214,7 @@ Meet a mob, hit it, take a hit.
 
 | feature | state | when | evidence | checklist line |
 |---|---|---|---|---|
-| (shader) `body_shader.gdshader` -- a mob's skinned body | partial | later | run | [118](../docs/migration-checklist.md) |
+| (shader) `body_shader.gdshader` -- a mob's skinned body | done | later | run | [118](../docs/migration-checklist.md) |
 | `hurt_vignette.gdshader 32`: the red edge on a hit and the low-health beat | done | next | run | [145](../docs/migration-checklist.md) |
 | Hold-to-break: the break curve, its progress, the crack stage, the punch cooldown's mining half | done | now | run | [161](../docs/migration-checklist.md) |
 | Player body: gravity, walk, sprint, sneak, jump, step-up, swim and sink, fall damage, 20 Hz tick with an interpolated eye | done | now | run | [177](../docs/migration-checklist.md) |
@@ -244,10 +244,10 @@ Meet a mob, hit it, take a hit.
 | Carried torches light the world | done | now | run | [222](../docs/migration-checklist.md) |
 | Loot on death from `data/loot_tables.json` | done | next | run | [223](../docs/migration-checklist.md) |
 | The goblin node and the state its probes read | retired with the extension | now | none | [224](../docs/migration-checklist.md) |
-| The goblin's own model: six parts, limb swing | partial | now | seen | [225](../docs/migration-checklist.md) |
+| The goblin's own model: six parts, limb swing | done | now | run | [225](../docs/migration-checklist.md) |
 | The zombie | done | next | run | [226](../docs/migration-checklist.md) |
 | The training dummy | done | now | run | [227](../docs/migration-checklist.md) |
-| The navigation trace and its dev overlay | not started | last | none | [228](../docs/migration-checklist.md) |
+| The navigation trace and its dev overlay | partial | now | run | [228](../docs/migration-checklist.md) |
 | Held-item poses from `data/items.json` | done | now | run | [229](../docs/migration-checklist.md) |
 | Swing and use poses | done | now | run | [264](../docs/migration-checklist.md) |
 | The viewmodel's HUD half: hurt shake, the hand's own overlay | done | now | run | [266](../docs/migration-checklist.md) |

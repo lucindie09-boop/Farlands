@@ -8,6 +8,7 @@
 #include "ui/debug_report_page.hpp"
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 TEST_CASE("the mob page's rows are the crowd's own order") {
@@ -39,13 +40,37 @@ TEST_CASE("the mob page prints its readings and a dash for a missing one") {
     CHECK(page::row_value(5, readings) == "12.3 blocks");
 }
 
+TEST_CASE("the mob page's body rows are one a body and bounded") {
+    namespace page = farlands::ui::debug_mobs;
+    CHECK(page::kMaxBodyRows == 8);
+    page::Readings readings;
+    // A row the run did not fill prints nothing, not a dash the run invented.
+    CHECK(page::body_row_value(0, readings).empty());
+    readings.body_rows = 2;
+    readings.rows[0].used = true;
+    std::snprintf(readings.rows[0].name, sizeof readings.rows[0].name, "goblin");
+    readings.rows[0].distance = 3.25f;
+    readings.rows[1].used = true;
+    std::snprintf(readings.rows[1].name, sizeof readings.rows[1].name, "zombie");
+    readings.rows[1].distance = 12.0f;
+    CHECK(page::body_row_label(0) == "Body 1");
+    CHECK(page::body_row_value(0, readings) == "goblin, 3.2 blocks");
+    CHECK(page::body_row_value(1, readings) == "zombie, 12.0 blocks");
+    // Past the filled rows and past the page's own bound, there is nothing to draw.
+    CHECK(page::body_row_value(2, readings).empty());
+    CHECK(page::body_row_value(page::kMaxBodyRows, readings).empty());
+}
+
 TEST_CASE("the report page's rows are the engine's own order") {
     namespace page = farlands::ui::debug_report;
-    CHECK(page::kRowCount == 8);
+    CHECK(page::kRowCount == 11);
     CHECK(std::strcmp(page::row_label(0), "Frame") == 0);
     CHECK(std::strcmp(page::row_label(4), "Chunks") == 0);
-    CHECK(std::strcmp(page::row_label(7), "Locks") == 0);
-    CHECK(std::strcmp(page::row_label(8), "") == 0);
+    CHECK(std::strcmp(page::row_label(7), "Objs") == 0);
+    CHECK(std::strcmp(page::row_label(8), "Proc") == 0);
+    CHECK(std::strcmp(page::row_label(9), "Mem") == 0);
+    CHECK(std::strcmp(page::row_label(10), "Locks") == 0);
+    CHECK(std::strcmp(page::row_label(11), "") == 0);
 }
 
 TEST_CASE("the report page prints milliseconds and counts") {
@@ -58,12 +83,24 @@ TEST_CASE("the report page prints milliseconds and counts") {
     readings.chunks = 9;
     readings.fill_ms = 120.4;
     readings.mesh_ms = 8.0;
-    readings.locks = 41;
+    readings.objects = 35;
     CHECK(page::row_value(0, readings) == "16.67 ms");
     CHECK(page::row_value(1, readings) == "4.20 ms");
     CHECK(page::row_value(2, readings) == "35");
     CHECK(page::row_value(5, readings) == "120 ms");
-    CHECK(page::row_value(7, readings) == "41");
+    CHECK(page::row_value(7, readings) == "35");
+    // The monitors have no reading yet, and neither has a run that measured no lock.
+    CHECK(page::row_value(8, readings).empty());
+    CHECK(page::row_value(9, readings).empty());
+    CHECK(page::row_value(10, readings).empty());
+    readings.locks_measured = true;
+    readings.lock_waits = 12345;
+    readings.lock_worst_us = 49.0;
+    CHECK(page::row_value(10, readings) == "12345 waits, 49 us worst");
+    readings.proc_percent = 12.6;
+    readings.mem_mb = 812.0;
+    CHECK(page::row_value(8, readings) == "13 %");
+    CHECK(page::row_value(9, readings) == "812 MB");
 }
 
 TEST_CASE("the tick bracket averages, keeps its worst and reports on cadence") {

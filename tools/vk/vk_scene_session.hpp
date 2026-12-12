@@ -77,6 +77,9 @@ struct FrameScripts {
     EditInput* edit = nullptr;
     TextureArray* textures = nullptr;
     Context* context = nullptr;
+    // `--resize-after`: the window the step asks for a new size, and whether it has.
+    Window* window = nullptr;
+    bool resized = false;
 };
 
 // Fills the pointers above. `paste` and `texture_reload` are the loop's own, because the loop
@@ -85,7 +88,7 @@ FrameScripts make_frame_scripts(const Options& options, PasteScript& paste, bool
                                 VoxelEngine::BlockEditor* editor, Camera& camera,
                                 StreamedWorld* world, PlayerBody* body, Hud& hud,
                                 VoxelEngine::Inventory& inventory, EditInput& edit,
-                                TextureArray& textures, Context& context);
+                                TextureArray& textures, Context& context, Window& window);
 void step_world_scripts(FrameScripts& scripts, uint32_t frame);
 void step_frame_scripts(FrameScripts& scripts);
 

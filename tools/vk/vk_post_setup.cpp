@@ -315,8 +315,11 @@ bool PostChain::create_pipelines(std::string& why) {
     }
     std::printf("[v1] sampler: post_nearest mag=nearest min=nearest\n");
 
-    VkDescriptorSetLayoutBinding bindings[3]{};
-    for (int32_t i = 0; i < 3; ++i) {
+    // Four bindings: the picture a pass reads, its params, the frame before this one and the
+    // scene pass's depth. The depth is the newest, and the passes that do not name it in their
+    // shader still get their own set written with a 1x1 stand-in, so every set is complete.
+    VkDescriptorSetLayoutBinding bindings[4]{};
+    for (int32_t i = 0; i < 4; ++i) {
         bindings[i].binding = static_cast<uint32_t>(i);
         bindings[i].descriptorCount = 1;
         bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -325,7 +328,7 @@ bool PostChain::create_pipelines(std::string& why) {
     }
     VkDescriptorSetLayoutCreateInfo layout_info{};
     layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layout_info.bindingCount = 3;
+    layout_info.bindingCount = 4;
     layout_info.pBindings = bindings;
     if (vkCreateDescriptorSetLayout(device, &layout_info, nullptr, &set_layout_) != VK_SUCCESS) {
         why = "vkCreateDescriptorSetLayout (post)";
@@ -344,7 +347,7 @@ bool PostChain::create_pipelines(std::string& why) {
     // kMaxPasses sets and two more: the composite and room for a frame that swaps a set.
     VkDescriptorPoolSize sizes[2]{};
     sizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    sizes[0].descriptorCount = kMaxPasses * 2 + 4;
+    sizes[0].descriptorCount = kMaxPasses * 3 + 6;
     sizes[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     sizes[1].descriptorCount = kMaxPasses + 2;
     VkDescriptorPoolCreateInfo pool_info{};

@@ -13,10 +13,12 @@
 //
 // The body is `assets/models/Goblin.obj`, read by `core/obj_model.*` and drawn as its own
 // triangles -- eleven parts, 90 of them -- through the overlay's flat-shaded pipeline, because
-// that is the one V1 already has for world-space geometry that is not a chunk. What is missing is
-// the rig: the parts are drawn in the pose the file stores, so the body is a body standing still,
-// not one walking. `.mtl` is not read either, so each part takes a tint from its place in the
-// file and its faces are lit by one fixed light.
+// that is the one V1 already has for world-space geometry that is not a chunk. The parts are
+// turned about their own joints by `core/mob_rig`, and a triangle whose corners name a uv takes
+// the colour of the model's own PNG (the texel under its uv centroid, `tools/vk/vk_mobs_skin.*`);
+// a part with no uv keeps a tint from its place in the file. `.mtl` is not read. The overlay's
+// path takes one colour a triangle, so the picture is flat-shaded per triangle, not sampled per
+// pixel, and the faces are lit by one fixed light.
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"
@@ -27,6 +29,8 @@
 #include "core/mob_loop.hpp"
 #include "core/mob_rig.hpp"
 #include "core/obj_model.hpp"
+#include "tools/vk/vk_mob_route.hpp"
+#include "tools/vk/vk_mobs_skin.hpp"
 #include "render/entity_lights.hpp"
 #include "engine/player_controller.hpp"
 #include "engine/sleep_policy.hpp"
@@ -154,6 +158,18 @@ private:
         size_t route_at = 0;
         int32_t fight_tick = 0;
         int32_t route_tick = -1000;
+        // The chase's give-up clock (`tools/vk/vk_mob_route.*`): three seconds without closing the
+        // gap drops the route and refuses the same head for two seconds after it.
+        RouteGiveup giveup{};
+        // The loot run: whether the body is walking to a pile, which pile, and how long the walk
+        // to it is. A pile is forgotten when something to chase appears, which is the game's own
+        // order (`goblin_think.cpp`: a target first, the loot after it).
+        bool looting = false;
+        farlands::Vec3 loot_target{};
+        // Where the errand started walking: the run's line reports what the body covered, which a
+        // re-plan from the last waypoint would otherwise shorten.
+        farlands::Vec3 loot_start{};
+        float loot_route_length = 0.0f;
         farlands::Vec3 wish{};
         const char* state = "idle";
         bool dead = false;
@@ -209,6 +225,10 @@ private:
     // The model for a mob's name, read once and kept (`tools/vk/vk_mobs_model.cpp`). -1 with a
     // printed reason when the tree has no file for it.
     int32_t model_for(const std::string& name);
+    // One model and the PNG beside it, in the order they were read: the name, the picture and the
+    // run's line about both (`tools/vk/vk_mobs_model.cpp`).
+    void push_model(const std::string& model_path, const std::string& name,
+                    const VoxelEngine::obj::Model& model);
     // The entry's own offhand dice (`core/mob_equipment`), rolled once at spawn.
     void roll_kit(Body& body);
     // The loot run's one step (`tools/vk/vk_mob_fight.cpp`): walk, take one, look, decide.
@@ -232,8 +252,10 @@ private:
     std::mt19937 rng_{0x5EED1234u};
     float forced_offhand_roll_ = -1.0f;
     VoxelEngine::obj::Model model_;
-    // One model a name, in the order they were read; a body draws `models_[model_index]`.
+    // One model a name, in the order they were read; a body draws `models_[model_index]` and
+    // samples `skins_[model_index]` when that picture loaded.
     std::vector<VoxelEngine::obj::Model> models_;
+    std::vector<MobSkin> skins_;
     std::vector<std::string> model_names_;
     bool loaded_ = false;
     bool model_loaded_ = false;

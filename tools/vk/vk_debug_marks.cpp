@@ -6,7 +6,9 @@
 #include "core/chunk_coords.hpp"
 #include "render/debug_marks.hpp"
 #include "tools/vk/vk_mobs.hpp"
+#include "tools/vk/vk_nav_trace.hpp"
 #include "tools/vk/vk_overlay.hpp"
+#include "tools/vk/vk_paste.hpp"
 #include "tools/vk/vk_scene.hpp"
 
 #include <cstdio>
@@ -24,8 +26,15 @@ constexpr float kHitboxColour[3] = {1.0f, 0.35f, 0.35f};
 } // namespace
 
 void draw_debug_marks(Overlay& overlay, const Camera& camera, const Mobs& mobs, bool borders,
-                      bool hitboxes) {
+                      bool hitboxes, const PasteScript* paste) {
+    // The paste's ghost is not a debug mark: it is the preview of a write the player asked for,
+    // so it draws whether or not this run asked for the two debug overlays.
+    if (paste != nullptr) draw_paste_ghost(overlay, *paste);
+    // The nav trace is fed every frame, whatever the two flags say: its printed line is about the
+    // run, and a run that never asked for a box still wants it. Only the drawing waits for a flag.
+    nav_trace::frame(mobs);
     if (!borders && !hitboxes) return;
+    nav_trace::overlay(overlay);
     // The line is printed when what it counts changes: the first frame draws no chunks and no
     // bodies, and a run that spawns a mob later should say so rather than keep the first answer.
     static int32_t reported_boxes = -1;

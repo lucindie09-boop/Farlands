@@ -76,13 +76,33 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
         report.chunks = bounds.chunks;
         report.fill_ms = -1.0;
         report.mesh_ms = -1.0;
-        report.locks = -1;
+        report.objects = static_cast<int32_t>(stats.draws);
+        // The session's shard waits, from `core/shard_lock.hpp`'s non-draining tally: every
+        // contended acquisition, and the longest one. `Proc` and `Mem` stay a dash -- see the
+        // reason line below.
+        {
+            uint64_t lock_waits = 0;
+            uint64_t lock_worst_ns = 0;
+            VoxelEngine::shard_lock_totals::read(lock_waits, lock_worst_ns);
+            report.lock_waits = lock_waits;
+            report.lock_worst_us = static_cast<double>(lock_worst_ns) / 1000.0;
+            report.locks_measured = true;
+        }
         std::printf("[v1] report:\n");
         for (int32_t row = 0; row < farlands::ui::debug_report::kRowCount; ++row) {
             const std::string value = farlands::ui::debug_report::row_value(row, report);
             std::printf("[v1]   %s: %s\n", farlands::ui::debug_report::row_label(row),
                         value.empty() ? "-" : value.c_str());
         }
+        std::printf("[v1] locks: %llu waits, %.0f us worst\n",
+                    static_cast<unsigned long long>(report.lock_waits), report.lock_worst_us);
+        // The engine's own two monitors, which V1 cannot answer yet: their reader exists
+        // (`debug/system_stats.hpp`, with the platform half in `system_stats_windows.cpp` and
+        // `system_stats_posix.cpp`) but neither file is in V1's link, which is `SConstruct`'s
+        // `shared_sources` and not this file's to change. Printed once so the dashes on the page
+        // are explained by the run rather than guessed at.
+        std::printf("[v1] monitors: Proc and Mem print a dash -- debug/system_stats* is not in "
+                    "V1's link (SConstruct shared_sources); the page says so\n");
     }
     // The other half of the shard telemetry: how long the exclusive sections were
     // HELD, split by the work that held them. A reader's wait is one view of the same

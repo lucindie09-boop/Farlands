@@ -35,6 +35,11 @@ struct Options {
     // Draw the far field beyond the loaded world (`src/lod`). It needs `--stream`: the
     // mode continues a loaded world, and the fixed-region run has no ring to continue.
     bool far = false;
+    // `--far-hole`: the band where the world's geometry stops short of the far plane, filled
+    // with the frame's fog colour, so the horizon reads as distance instead of as sky
+    // (`tools/vk/vk_far_hole_pass.*`). The far field turns the same fill on by itself; this flag
+    // is for a run that wants it without the far field.
+    bool far_hole = false;
     bool cull = true;        // frustum-cull the chunk surfaces; --nocull is the A/B
     // `--cull-fault`: make the cull test wrong on purpose -- it drops the chunks the
     // camera can see and draws the ones it cannot. Off by default, so a normal run is
@@ -162,6 +167,10 @@ struct Options {
     // measure at; 1894x954 is the other size the owner holds against the game's pictures.
     int32_t window_w = 1152;
     int32_t window_h = 648;
+    // `--resize-after N`: ask the window for 1600x900 after N presented frames, so a run can
+    // take the swapchain rebuild a person takes by maximizing. The scene pass is rebuilt with
+    // it, which is the state the hand's pipeline has to be built against.
+    int32_t resize_after = 0;
     // `--ui-demo`: a fixed pointer script through the pause menu, printed and then exit.
     // It needs no window and no GPU, and it calls the same `Menu::pointer` the frame loop
     // calls, so a click can be checked on a machine with no display.
@@ -172,6 +181,11 @@ struct Options {
     // `--launcher-demo`: the title's pointer and key script, printed and then exit. No
     // window, no GPU, same `Launcher::update` the frame loop calls.
     bool launcher_demo = false;
+    // `--launcher-start [frames]`: press the title's primary row once the world behind it is
+    // ready, or after that many frames, so a run can enter the world without a key press.
+    // The frame after it is the one a person sees when they press CONTINUE.
+    bool launcher_start = false;
+    int32_t launcher_start_frames = 0;
     // `--third-person`: the body's camera four blocks back on the look ray, so a scripted
     // run can show the view without a key press. The aim ray stays the eye's.
     bool third_person = false;

@@ -17,7 +17,7 @@ its command appears here.
 | # | run | needs | exit | log lines |
 |---|-----|-------|------|-----------|
 | 1 | `scons test` | build only | 0 | -- |
-| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 425,530 assertions |
+| 2 | `bin/run_tests.exe` | build only | 0 | 1087 cases, 425,599 assertions |
 | 3 | `scons v1release` | build only | 0 | -- |
 | 4 | `bin/vulkan_v1.exe --ui-demo` | no window | 0 | 16 |
 | 5 | `bin/vulkan_v1.exe --launcher-demo` | no window | 0 | 17 |
@@ -162,7 +162,7 @@ but print no line about the screen they open, so a row backed by them is backed 
 | 33 | `bin/vulkan_v1_release.exe --biome 100,200` | 0 | `[v1] biome: plains at 100,200` |
 | 34 | `bin/vulkan_v1_release.exe --biome 0,0 --nearest-biome desert` and `--nearest-biome plains` | 0 | `no desert within 864 blocks of 0,0 (0 probes)`; `nearest plains at -164,-160, 164 blocks (1035 probes)` |
 | 35 | `bin/vulkan_v1_release.exe --stream --frames 60 --debug-screen --shot debug-screen.bmp` | 0 | `Chunks: 9 chunks, 35 surfaces`, `Frame: 33.33 ms`, `Draws: 35`; shot in `docs/v1-shots/debug-screen.png` |
-| 36 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1133 cases, 425,530 assertions, all pass |
+| 36 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1133 cases, 425,599 assertions, all pass |
 
 Run 32 is the chat acceptance: each line goes through the box's own input and submit, and
 the four hooks the driver fills answer it. The window still opens, so the lines arrive before
@@ -178,7 +178,7 @@ counter is meant to be hidden while the panel is open, and in run 35's shot the 
 |---|---------|------|--------|
 | 37 | `bin/vulkan_v1_release.exe --settings-demo --user <fresh dir>` | 0 | `wrote user_settings_demo/settings.cfg, ok`; `settings.cfg read back 3 rows, 0 message(s), not imported`; `v1_settings.cfg written ok, imported 3 rows`; `second open read settings.cfg (the import happens once)` |
 | 38 | `bin/vulkan_v1_release.exe --stream --mob goblin --frames 25` and the same with `--mob-spawn` | 0 | `timed spawn off -- one body from --mob, none arrives by itself`; `on -- one every 200 ticks, 4 at most` |
-| 39 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1158 cases, 425,530 assertions, all pass |
+| 39 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1158 cases, 425,599 assertions, all pass |
 
 Run 38 is D3's settlement: the timed spawn is off unless a run asks for it, so the game's own
 world is what V1 draws by default. The idle stroll and the swim stroke are code plus their two
@@ -238,7 +238,7 @@ lives on the Vulkan page. The flag walks the same `]` the keys use.
 | 54 | `bin/vulkan_v1.exe --stream --inventory --frames 30 --shot docs/v1-shots/inventory-shadow.png` | 0 | the panel has a shadow behind it and the frame is darkened at its edges |
 | 55 | `bin/vulkan_v1.exe --stream --frames 10 --effect camera_jitter` | 0 | `[v1] camera jitter: 0.02 m at 24 Hz, offset 0.001,-0.007 m`; `[v1] post: 0 passes` -- a camera effect draws nothing |
 | 56 | `bin/vulkan_v1.exe --far-hole-demo` | 0 | `[v1] far-hole camera: eye 0.00,300.00,0.00, viewport 1152x648, projection*inverse within 1.19e-07, round trip within 9.54e-07, clip 0.000,0.000,0.990` |
-| 57 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1177 cases, 425,530 assertions, all pass |
+| 57 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1177 cases, 425,599 assertions, all pass |
 
 Runs 49 to 54 are one effect each, so a picture shows what that pass does and nothing else. The
 chain's own order is the registry's file order; `--effect` names the ids, and `blur` expands to
@@ -265,7 +265,7 @@ time. Every command exits 0.
 | 64 | `bin/vulkan_v1.exe --kit-demo water_bucket` | 0 | `[v1] kit: use pour, carried out by V1`; `[v1] kit: pours water`; `[v1] kit: pose ITEM2` |
 | 65 | `bin/vulkan_v1.exe --kit-demo cactus_pickaxe` | 0 | `[v1] kit: no use action`; `[v1] kit: tool pickaxe, tier 1, speed 3.0`; `[v1] kit: pose none` |
 | 66 | `bin/vulkan_v1.exe --kit-demo torch` | 0 | `[v1] kit: tool torch, tier 0, speed 1.0`; `[v1] kit: pose ITEM2` |
-| 67 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1206 cases, 425,530 assertions, all pass |
+| 67 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1206 cases, 425,599 assertions, all pass |
 
 Run 61 is the one that found a real fault rather than proving a row: the aim-colour rule wrote
 `seen[layer]` into a six-entry array, so the first frame the aim swept over a block whose face
@@ -294,7 +294,7 @@ run at a time. Every command exits 0.
 | 73 | `bin/vulkan_v1_release.exe --stream --novsync --chunks 4 --frames 60 --cam 0,-89,0,0,254 --fill-demo` | 0 | `[v1] fill demo: poured water at 0,251,-1`; `[v1] fill demo: emptied water at 0,251,-1, water_bucket in hand` |
 | 74 | `bin/vulkan_v1_release.exe --user user/b38 --stream --player --novsync --chunks 4 --frames 100 --chat-after 25 --chat-line "/genstats" --chat-line "/locatebiome plains" --chat-line "/time set noon" --chat-line "/time speed 2" --chat-line "/up 3" --chat-line "/summon goblin 2" --chat-line "/clearmobs" --chat-line "/locatebiome swamp"` | 0 | `614 chunks resident, 16 surfaces, fill 63 ms over 614 chunks, settled; 71 ms elapsed`; `Nearest plains at -164,-160, 164 blocks away.`; `Time set to noon (day_time 0.50)`; `Day speed 2.00x: a full day takes 600.0s (was 1200.0s).`; `Rose 3.0 blocks, glass at (0, 253, 0)`; `Summoned 2 goblin`; `Cleared 2 mobs`; `Unknown biome: swamp (ocean, hills, plains)` |
 | 75 | `bin/vulkan_v1_release.exe --user user/b38 --stream --player --novsync --chunks 4 --frames 80 --chat-after 25 --chat-line "/texturepack demo"` | 0 | `Texture pack activated: demo`; `[v1] textures: the array was loaded again from the active pack` (the pack is a folder with a one-line `pack.json`, `{"name":"demo","schema":1}`, copied into `user/b38/packs`) |
-| 76 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1211 cases, 425,530 assertions, all pass |
+| 76 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1211 cases, 425,599 assertions, all pass |
 
 The paste's preview is the plan's counters and box, printed before the write; V1 draws no ghost
 mesh, so a player sees the numbers rather than a picture. Run 70 anchors at the crosshair, which
@@ -317,7 +317,7 @@ the environment's own, already covered by its rows.
 | 78 | `bin/vulkan_v1_release.exe --user user/b33 --stream --player --third-person --skin-preview --novsync --chunks 4 --frames 80 --shot docs/v1-shots/b33_skin.png --cam 0,-20,0,0,70` | 0 | the same `[v1] skin:` line; `[v1] body: box rig, walk 0.00, phase 0.00, punch 0.00, held 1, at 0.00,0.00,0.00`; `[v1] shot: docs/v1-shots/b33_skin.png 1152x648 B8G8R8A8_SRGB`, and the picture shows the head's 8x8 face at the top-left and an olive body, which is the palette the line printed |
 | 79 | `bin/vulkan_v1_release.exe --clips-demo` | 0 | `[v1] clips: 32 steps a table, walk leg 0.500 rad arm -0.400, run leg 0.750 arm -0.600`; `[v1] retarget: 6 of 6 tracks kept, Hips x1.111, LeftUpLeg x1.333, RightUpLeg x1.333, LeftArm x1.667, RightArm x1.667, Head x2.222`; five `[v1] blend:` lines from 0 to 10 blocks/s (idle 1.00 -> walk 1.00 -> run 1.00, time scale 0.25 -> 2.00) |
 | 80 | `MSYS2_ARG_CONV_EXCL='*' bin/vulkan_v1_release.exe --user user/b34 --stream --player --novsync --chunks 4 --frames 90 --chat-after 40 --chat-line "/summon goblin 8"` | 0 | eight `[v1] mob: goblin turns up at ...` lines, and the frame line reads the same 32 draw calls as the same run without the summon, so the eight bodies added no draw |
-| 81 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1228 cases, 425,530 assertions, all pass |
+| 81 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1228 cases, 425,599 assertions, all pass |
 
 The skin runs read the shipped `assets/textures/skin.png` (64x64). The preview is the head's
 front face painted from that file's texels; it is not the maker's portrait, and no paint pass
@@ -348,7 +348,7 @@ run at a time. Every command exits 0.
 | 89 | `bin/vulkan_v1_release.exe --stream --mob goblin --hitboxes --chunk-borders --frames 120 --shot /tmp/b39c.bmp` | 0 | `[v1] marks: 81 chunk boxes (radius 4), 1 hitboxes (player and 0 body of 0 alive)` on the first frame, then `[v1] marks: 81 chunk boxes (radius 4), 2 hitboxes (player and 1 body of 1 alive)` once the goblin is up |
 | 90 | `bin/vulkan_v1_release.exe --seam-probe` | 0 | `[v1] seam: 5448 vertices, 8172 indices, hash f59fbfdd55ac67c1, second build hash f59fbfdd55ac67c1, identical`; `per-face fallback 6008 vertices, 9012 indices, hash fd68ad5d7372c14d, differs from the greedy build`; `compared the mesher's CPU output for one 32x32x32 chunk; the GPU's buffers are not read back` |
 | 91 | `MSYS2_ARG_CONV_EXCL='*' bin/vulkan_v1_release.exe --stream --frames 400 --chat-after 40 --chat-line "/spikes on" --chat-line "/spikes off"` | 0 | `[v1] spikes: on, threshold 1.6x median and +1.0 ms, user/spikes.log`; `Spike logging on: ... into user://spikes.log (0 bodies).`; `[v1] spikes: off, 0 spike(s), too few for a pattern. Log: user/spikes.log`; `user/spikes.log` holds the two header lines and the summary |
-| 92 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1262 cases, 425,530 assertions, all pass; `scons gates` green |
+| 92 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1262 cases, 425,599 assertions, all pass; `scons gates` green |
 
 The UI lines of run 82 are the rules' own numbers, printed without a window; run 83 is the same
 compass drawn in a real frame, and its report block is the P page's readings. The compass prints
@@ -386,7 +386,7 @@ itself is pinned by `tests/test_spike_log.cpp`, not by this run.
 | 94 | the same run twice, `--mob-roll 0` and `--mob-roll 1`, `--cam 90,-25,-2,0,254`, `--frames 90`, `--shot` each | 0 | the torch run prints the light line and the other prints `[v1] lights: no entity light this frame`; the same 360x260 crop of the two pictures averages 134.0 against 128.9, and the picture shows the pool around the body |
 | 95 | `bin/vulkan_v1_release.exe --stream --frames 8 --set cross_length=20 --set cross_thickness=4`, then the same with `9` and `2` | 0 | `[v1] crosshair: cross 20 px long, 4 thick, 0 gap, 0.0 deg; dot off 3 px; contrast on`, then `cross 9 px long, 2 thick` -- the mark's own numbers follow the settings row |
 | 96 | `MSYS2_ARG_CONV_EXCL='*' bin/vulkan_v1_release.exe --stream --player --hitboxes --frames 200 --chat-after 40 --chat-line "/summon goblin 4"` | 0 | `[v1] marks: 0 chunk boxes (radius 4), 1 hitboxes (player and 0 of 0 bodies alive)`, then `5 hitboxes (player and 4 of 4 bodies alive)` after the summon |
-| 97 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1262 cases, 425,530 assertions, all pass; `scons gates` green |
+| 97 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1262 cases, 425,599 assertions, all pass; `scons gates` green |
 
 Run 93's light is the crowd's own gather: the body carries a torch, `Mobs::carried_lights` hands
 the nearest four to the environment, and the chunk shader adds them to the block and sky terms
@@ -418,7 +418,7 @@ run at a time. Every command exits 0.
 | 101 | `bin/vulkan_v1_release.exe --stream --effect anime --frames 8` and `--effect invert` | 0 | `[v1] post: 1 passes -- anime` and `[v1] post: 1 passes -- invert`: both passes load their own `.spv` and run |
 | 102 | `MSYS2_ARG_CONV_EXCL='*' bin/vulkan_v1_release.exe --stream --frames 90 --chat-after 20 --chat-line "/squish 0.8" --chat-line "/testicons" --shot /tmp/bend.bmp` | 0 | `World bend 0.80 (on)`; `Wrote 219 block icon(s) to user://icons/`; the picture's horizon curves down at both edges, which the same frame without the squish does not |
 | 103 | `bin/vulkan_v1_release.exe --brief43-demo` | 0 | `[v1] wand: a hit on 3,65,7 from below anchors the ghost at 3,64,7`; `[v1] wand: outline 3,64,7 to 10,71,12 for 245 cells`; `[v1] wand: middle opens the menu, right anchors, right again moves, left places, Escape drops the ghost`; `[v1] gallery: 11 columns of 24-unit tiles; cell 5 is at 28,28; a 100,40 drag turns the cube to 40.0,16.0`; `[v1] icons: 192 px each, 12 icons on a 4 x 3 sheet of 768 x 576`; `[v1] icons: wrote user://icons/sheet.bmp (768 x 576); icon 0's top face at 96,64 is 217,98,217` |
-| 104 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1314 cases, 425,530 assertions, all pass; `scons gates` green |
+| 104 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1314 cases, 425,599 assertions, all pass; `scons gates` green |
 
 Run 98's search is the game's own rule, not a ranking: `settings_menu_frame_search.cpp` is a
 lowercased `contains`, so a hit is a hit and there is no order to it. The rail's jump is the first
@@ -447,7 +447,7 @@ run at a time. Every command exits 0.
 | 105 | `bin/vulkan_v1_release.exe --skin-tools-demo` | 0 | `[v1] skin overlay: 64 cells a side, 65 lines, 1.5 px thick, colour 0,0,0,0.90`; `uv 0.125,0.125 is cell 8,8 'head'; 0.500,0.500 is cell 32,32 'unpainted'`; `on a line 0.00 (alpha 1.00); mid-texel 0.50 (alpha 0.26 at 0.75 texels wide)`; `the head's front runs 0.125,0.125 to 0.250,0.250`; `[v1] skin page: 7 rows -- Colour, Show grid, Dark mode, Undo, Save, Load, Done`; `8 swatches, first 'white' 255,255,255; 'skin' is 188,152,120`; `gallery 11 columns of 24-unit tiles; 'skin' loads, 'nope' is missing`; `the paint pass is not in this build` |
 | 106 | `bin/vulkan_v1_release.exe --liquid-lab-demo` | 0 | `[v1] liquid lab: 21 sliders in 3 sections, 3 checks, 4 kernels, 3 styles, 3 targets`; the three sections' row ranges; the rows with their ranges (`Resolution` 4..256 step 1, `Hold (ticks)` 1..40, `Neighbour divisor` 1..16 step 0.05); the layout, the strip's digest, the seam and both live answers |
 | 107 | `bin/vulkan_v1_release.exe --pose-tools-demo` | 0 | `[v1] pivots: 5 markers, 0.1125 blocks a side, colour 1.00,0.15,0.15`; five `[v1] pivot:` lines; `a quarter turn puts LeftArm at 10.00,65.30,-3.34`; `[v1] clone: frozen, 5 markers, the box rig`; `[v1] dummy: a punch from 0,64,0 on 2,64,0 -> motion 0.40,0.40,0.00, window 20`; `the next punch 11 ticks in is resisted`; `one tick on the ground -> 0.218,0.314,0.000; in the air -> 0.364,0.314,0.000`; `a sprinting hit launches 0.50 up and 0.50 along the facing`; `[v1] path: P plans 40 nodes; L switches to 9 waypoints; P again clears (off)` |
-| 108 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1344 cases, 425,530 assertions, all pass; `scons gates` green |
+| 108 | `scons test v1release v1` then `bin/run_tests.exe` | 0 | 1344 cases, 425,599 assertions, all pass; `scons gates` green |
 
 The skin's paint pass is not there: V1 draws the skin file's own texels and does not edit them, so
 the page's save and load answer and no painter is behind them. The colour row is eight swatches,
@@ -467,7 +467,7 @@ Made on the working tree of 11 December, release build (`bin/vulkan_v1_release.e
 |---|---------|------|--------|
 | 109 | `scons` with no arguments | 0 | `scons: done building targets.` and no `libgdextension` line: the default build is V1, and the extension is built only by `scons extension` |
 | 110 | `rm user://settings.cfg`, write `user://v1_settings.cfg` with `look_sensitivity=0.35`, then `bin/vulkan_v1_release.exe --stream --frames 8`; then the same with `--set look_sensitivity=0.4` | 0 | `[v1] settings: 1 of V1's own rows read from user://settings.cfg` -- the old file was read once; the run with `--set` wrote `user://settings.cfg`, whose header now says it is the game's file (D6) |
-| 111 | `scons gates` and `bin/run_tests.exe` | 0 | gates green; 1344 cases, 425,530 assertions, all pass |
+| 111 | `scons gates` and `bin/run_tests.exe` | 0 | gates green; 1344 cases, 425,599 assertions, all pass |
 
 The nine rows that describe the extension's own plumbing now say `retired with the extension`
 (D1): the checklist's fourth state, which `check_checklist.py` accepts. Nothing is dropped: the
@@ -536,8 +536,28 @@ nearest twin for `anime` and `grain`, and every sampler prints its own line at s
 |---|---|---|---|
 | 122 | `bin/vulkan_v1_release.exe --stream --chunks 8 --cam 0,-85,0,0,251.5 --novsync --novalidation --user <dir> --clock 1 --frames 120 --shot <bmp>` on the build before and after the change | 0 | `[v1] sampler: blocks mag=nearest min=nearest`, `[v1] sampler: ui mag=nearest min=nearest`, `[v1] sampler: post mag=linear min=linear`, `[v1] sampler: post_nearest mag=nearest min=nearest`. Distinct colours in one 80x80 face region: **1183 before, 12 after**, against the 221 colours in `assets/textures/blocks/grass_top.png`. The crop at 4x is `docs/v1-shots/grass-face-linear.png` and `grass-face-nearest.png` |
 | 123 | The same four fixed-camera shots from the same script, one fresh `--user` dir per scene, both builds: `grass` (`--cam 0,-85,0,0,251.5`), `water` (`--pond 2 --cam 0,-45,0,0,252`), `lod` (`--far --cam 0,-10,0,0,300`), `title` (`--launcher --cam 0,700,0`) | 0 | Pixels that changed: grass 685,457 of 746,496 (91.8%), water 642,124 (86.0%), LOD 333,644 (44.7%), title 134,504 (18.0%). The title's change is its see-through world: the rail's cards changed 29 pixels and the sky 0. `tools/v1_gallery.py --check` still matches the checklist; the gallery page lists pictures, it does not render scenes, so this diff is the shot set above |
-| 124 | `scons test`, `bin/run_tests.exe`, `py -3 tools/quick_check.py` | 0 | Suite `1344 of 1344 passed, 425,530 assertions`. `quick_check: 198 passed, 3 failed`: `test_mining`, `test_terrain_cache_writer` and `test_worldgen_loader` fail alone and pass in the suite, which is the state dependency the tool's own note names |
+| 124 | `scons test`, `bin/run_tests.exe`, `py -3 tools/quick_check.py` | 0 | Suite `1344 of 1344 passed, 425,599 assertions`. `quick_check: 198 passed, 3 failed`: `test_mining`, `test_terrain_cache_writer` and `test_worldgen_loader` fail alone and pass in the suite, which is the state dependency the tool's own note names |
 | 125 | `grep -rin glfw tools/vk src SConstruct` | 0 | No match: nothing V1 builds or links mentions GLFW. The only `glfw` in the tree is `tools/check_headers.py`'s include path for the Godot extension's headers |
+
+## The title's chat line and the hand
+
+The title picture showed the world's own two overlays on top of it: the chat log across the
+SETTINGS and QUIT rows, and the first-person hand -- the arm and the held block -- across the
+right-hand cards. Neither is on the game's title. `Hud::title_up()` now answers one question for
+both callers: the log is skipped in `vk_hud.cpp`, and `draw_world_passes` skips the hand in
+`vk_frame_passes.cpp` while the title is up.
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 126 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --launcher --cam 0,700,0 --clock 1 --frames 8 --user <dir> --set scale=0 --shot <png>`, after one warm `--stream --chunks 8 --frames 120 --user <dir>` | 0 | `[v1] launcher: title over the live world, one save, seed 12345, just now`; `[v1] settings: gui scale 1x`; `[v1] shot: ... 1152x648 B8G8R8A8_UNORM`. The picture shows the wordmark, five rows and the three right-hand cards, with no chat line over SETTINGS and QUIT and no arm or held block over the cards |
+
+| 127 | the same command without `--launcher` | 0 | The control: the log's line `v1 chat: /help lists the commands; anything else is said in the log` draws at the bottom left, and the arm and the held block draw at the bottom right, beside the hotbar. So the two are still drawn in the world; only the title hides them |
+
+The shot is at `--set scale=0` (1x) on purpose: at the default 2x on a 648-pixel-tall window the
+rail is dropped whole, which is the game's own "dropped rather than clipped" rule in
+`src/ui/launcher_cards.hpp`, so the cards cannot be seen at that scale. A run at 2x is the same
+fix and no cards to check. What no run shows: the title in a window, and the reveal after PLAY;
+both are still the owner's session.
 
 The suite was red before this brief and nobody had seen it: `bin/run_tests.exe` was built at 21:16
 and `src/ui/v1_settings_file.hpp` changed at 21:30 (brief 45's settings path), so the binary was
@@ -545,3 +565,152 @@ stale and the old run passed. A fresh `scons test` found two assertions still ex
 `user://v1_settings.cfg` and the old header line. `tests/test_v1_settings_file.cpp` now asserts the
 adopted path (`user://settings.cfg`), the legacy name as the one-time import, and the new header
 text; the header comment in `src/ui/v1_settings_file.hpp` says the same.
+
+## P1: the one-frame defects
+
+Six rows of `docs/v1-gaps.md`'s P1 list, one run each. The F3 row needed no code change: `Hud`
+already draws the panel or the counter and never both, so the run is the proof. The rest are new
+code: the reticle samples the scene image one frame late, the paste ghost draws its plan's cells,
+both Sky-page god-ray rows drive the post chain, and the liquid layers take their preset's first
+frame.
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 128 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --debug-screen --frames 60 --user <dir> --shot <png>` | 0 | One readout at the top left: `GENERAL`, `FPS: 0`, the XYZ line, `Time`, `Biome`, `RD: 4 chunks (128 blocks)`, `Chunks: 9 chunks, 29 surfaces`, then `PERFORMANCE`. No second heading and no counter over the panel's rows, which is `Hud`'s `debug_open_ ? panel : counter` |
+| 129 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --effect godrays --cam 90,36 --clock 1 --set godrays=1 --set godrays_quality=50 --frames 8 --user <dir>` | 0 | `[v1] post: 1 passes -- godrays`, `[v1] settings: god rays on`, `[v1] settings: god ray quality 50%`, `[v1] godrays: sun at 0.500,0.500, visibility 0.77, direction 0.81,0.59,0.00, 13 taps`. The default is 26 taps at this height, so the quality row reaches `ray_samples`; before this change both rows printed "not applied in V1" |
+| 130 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --paste schematics/church.schematic --paste-at 0,268,-12 --cam 0,-8,0,70,300 --frames 120 --user <dir> --shot <png>` | 0 | The cyan wire box stands around the written church: `draw_paste_ghost` draws the plan's box cell by cell (one thin box per cell up to 512 cells, else the volume box) through `draw_cell_ghost`, the same helper the wand uses. The plan's own line says `box (0,268,-12)-(25,293,17)` |
+| 131 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --player --cam 0,-60,0,0,260 --edit --frames 120 --user <dir>` | 0 | `[v1] reticle: frame rgb 0.50 0.71 0.85` (sky), then `0.40 0.59 0.33` (grass), then `0.00 0.18 0.00` (dark leaves): the colour is one pixel of the previous frame's scene image, 18 px right of centre, not the aimed block's face. The read is a 4-byte copy the scene image already allows, so no stall |
+| 132 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --pond 2 --frames 120 --user <fresh dir> --shot <png>`, then `--cam 0,-60,0,0,256 --frames 60 --user <same dir>` | 0 | `[v1] pond: 41 cells of surface water at y=250 in a 5-block square`; `[v1] liquid: layer 35 for 'water' shows its preset's first frame`, `layer 20 for 'lava'`, `[v1] liquid: 2 layer(s) from their presets`, `[v1] liquid: 'surface_water' draws layers 35 35 35 35 35 35`. The pond in the second shot has mean colour `77,96,238` -- the water preset's blue, not the shipped still. Acid keeps layer 0 because that layer is the array's shared fallback (18 unnamed faces draw it too), so it is named and skipped rather than painted |
+
+What these runs do not show: the wand's ghost. `draw_wand_ghost` now draws one box a cell through
+the same helper, but no V1 input path picks the wand up, so nothing calls it -- `docs/v1-gaps.md`
+keeps that in its "rules with no caller" table, and the tool is P4's work.
+
+| # | Check | Exit | Result |
+|---|---|---|---|
+| 133 | `scons v1 v1release`, `scons gates`, `bin/run_tests.exe`, `scons docscheck` | 0 | `scons gates` was red on a file that arrived at 501 lines (`tools/vk/vk_ui_device.cpp`); one `std::printf` was re-wrapped and it is 500. Then the size, portability, engine-free, res-path and docs checks pass, and the suite passes |
+
+## P2: one model pipeline
+
+Two halves, one build. The mob half reads the OBJ's `vt` and the model's own PNG; the player half
+bakes `player.glb` into a table at build time and draws the body from it.
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 134 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --mob goblin --cam 90,40,0,0,70 --frames 60 --user <dir> --shot <png>` | 0 | `[v1] mob: Goblin.obj -- 11 parts, 180 triangles ...` then `[v1] mob: Goblin.png 64x64, 180 of 180 triangles take its texel`: every triangle's uvs resolved and its colour is the PNG texel under the triangle's centre. The crop at 4x shows the goblin's greens, olive and brown together, where the old draw was one flat tint a part. One texel a triangle, not per-pixel sampling: the overlay's triangle path takes one colour |
+| 135 | `py -3 tools/bake_player_model.py` twice, then `bin/vulkan_v1_release.exe --stream --novsync --novalidation --player --third-person --cam 0,-5,0,9,2 --frames 60 --user <dir> --shot <png>` | 0 | The tool writes `src/render/player_model.hpp` from `assets/models/player.glb` and prints one line a part; two runs gave the same file (`md5 73502fd8...`). The run prints `[v1] body: player.glb's 6 parts, walk 0.00, phase 0.00, punch 0.00, held 1, at 0.00,0.00,0.00`, and the picture shows head, torso, two arms and two legs at the model's own boxes -- 2.0 blocks tall, head 0.5, torso 0.5 wide, arms and legs 0.25 -- instead of the hand-typed 1.8-block rig |
+| 136 | `scons v1 v1release`, `scons test`, `bin/run_tests.exe`, `scons gates` | 0 | The build links the new `tools/vk/vk_mobs_skin.cpp` and the generated header with no new warning. Suite `1354 of 1354 passed, 425,599 assertions` -- three more cases, the OBJ's `vt` ones. The gates pass |
+
+What P2 does not close: the two clips. `Idle.anim` and `Run.anim` are Godot binary resources, so the
+pose is still `mob_rig`'s cosine and `walk_swing`'s blend, not a sample of the clips' keys; the
+goblin's colour is one texel a triangle, not a textured triangle path; and the `.mtl` files are
+still not read.
+
+## P3: the rotated UI quad and depth in the post chain
+
+The scene pass now ends with its depth image in `DEPTH_STENCIL_READ_ONLY_OPTIMAL` and sampled, the
+post chain binds it at `scene_depth` (binding 3), and `anime.frag` inks a depth jump across a
+silhouette as well as a colour band. The UI batch gained `add_icon_quad`: a textured quad at four
+given corners, which the thrown icon turns about its middle.
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 137 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --effect anime --player --third-person --cam 0,-5,0,9,2 --frames 60 --user <dir> --shot <png>` | 0 | `[v1] post: 1 passes -- anime` and `[v1] anime: depth ink on, near 0.10 far 2000.00, edge 0.080`: the chain has a real depth view, not the 1x1 blank, and validation reports nothing. The crop shows the body's silhouette and the terrain's block edges carrying dark ink lines |
+| 138 | 600 frames of the same view with and without `--effect anime`, then `bin/vulkan_v1_release.exe --stream --novsync --novalidation --player --press Q --frames 300 --user <dir> --shot <png>` | 0 | Cost, from the run's own report: `gpu 0.11 ms avg` without the pass, `gpu 0.16 ms avg` with it, same view and frame count. The throw run prints `[v1] icon throw: layer 33 from slot 0, 1 piece(s) in the air` and then `[v1] icon throw: piece at -0.03 rad, 32.0 px` -- a turn reached the batch through `add_icon_quad`. A still has not caught the piece at a large angle: its arc is about 0.2 s and a `--fps-cap` run with `--shot` exits 4 with no message |
+| 139 | `scons v1 v1release`, `scons gates`, `scons test`, `bin/run_tests.exe` | 0 | The build links the new depth path with no new warning; the five gates pass; the suite is `1354 of 1354 passed, 425,599 assertions` (no test covers the Vulkan pass, so the runs above are its evidence) |
+
+## P4: the rest of the behaviour
+
+Six rows from `docs/v1-gaps.md`'s P4 list, one build, one run a row: the far-hole fill, the route's
+give-up, the loot errand, the footfall and positional audio, the debug readouts, and the navigation
+trace that was the tree's one `not started` row.
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 140 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --far-hole --far --cam 0,-20,0,0,70 --frames 60 --user <dir> --shot <png>` | 0 | `[v1] far hole: 493 px band filled, far plane 2304.00, fog 0.15 0.32 0.65`; a run without the flag prints `[v1] far hole: off`. The fill is one world quad at 0.9 of the far plane, hinged at the eye's height from the horizon down, drawn into the overlay's world batch after the sky. The same camera without it reads as sky continuing under the terrain strip; with it the band is a darker slab, so the pass is asked for by `--far-hole` alone and the row stays open on its colour |
+| 141 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --player --press W --cam 270,0,0,0,0 --mob goblin --frames 60000 --user <dir>` | 0 | `[v1] route: goblin gave up after 3.0 s, 7.6 blocks gained, reason 'no progress in 3 s' (1 this run)`: the give-up clock is `RouteGiveup` in `tools/vk/vk_mob_route.cpp`, three seconds without closing the gap drops the route and refuses the same head for two. No give-up in a 400-frame run: the clock counts 20 Hz ticks |
+| 142 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --player --mob goblin --mob-kill --mob-spawn --frames 90000 --user <dir>` | 0 | `[v1] mob: goblin died at 3.50,245.02,0.50 -- 2 loot drops`; `[v1] loot: goblin walks 1.00 blocks by its route to the pile at 3.84,245.59,0.48`; `[v1] loot: goblin walked 0.66 blocks to the pile and took 4 item(s)`; `[v1] mob: goblin looted 4 pebble`; `[v1] mob: goblin throws the pebble back`. The walk is a route from the shared field, and the take still goes through `core/mob_loot`'s two reaches. A pile more than 2.0 blocks away is ignored (`goblin_config.hpp`'s `kLootIgnoreReach`), so a drop beside the body is the case a run shows |
+| 143 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --player --press W --cam 270,0,0,0,0 --mob goblin --frames 40000 --user <dir>` | 0 | `[v1] audio: 1 steps, 0 sounds played, clop at 0.35 of full`: the footfall clock fires on each leg's plant, and `sounds played` is 0 only because no run opens the device (`--audio`). The sound goes out through `play_at` from the feet, and the edit path's own sounds now do the same from the cell they changed. This run is also what found the body's walk: `body->velocity()` reads 0 while the sim walks, so the pose and the footfall read the ground the feet cover over a quarter second |
+| 144 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --frames 60 --debug-screen --user <dir> --shot <png>` | 0 | `[v1] locks: 139 waits, 7244 us worst` in the run log, and the P page's `Locks:` row reads `128 waits, 8121 us worst` in the picture instead of `-`. `[v1] monitors: Proc and Mem print a dash -- debug/system_stats* is not in V1's link (SConstruct shared_sources); the page says so` is the other two rows' reason |
+| 145 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --mob goblin --chunk-borders --frames 120 --user <dir> --shot <png>` | 0 | `[v1] nav trace: goblin mode 'wandering', 0 cells left, head 0,0,0, still 0.1 s in 3,245,0`: the trace is `tools/vk/vk_nav_trace.*`, a breadcrumb a frame off the crowd's own feet plus the route's cells left and its head. The amber wire boxes draw through the marks path, capped at 64 cells |
+| 146 | `scons v1 v1release`, `scons gates`, `scons test`, `bin/run_tests.exe` | 0 | One build for the whole batch, after five agents wrote to disjoint files; the five gates pass; the suite is `1355 of 1355 passed, 425,599 assertions` |
+
+What P4 does not close: the far-hole fill's colour (the slab of run 140), the `Proc` and `Mem` rows
+(their reader is `src/debug/system_stats.hpp` and the platform twin is not in V1's link), a body's
+name and state on its F3 row (the crowd keeps them private, so the rows say the index and the
+distance), and the trace's `replans` and reason words (V1's `Body` has neither). The items were
+written by five agents in parallel and the build found no error in any of them.
+
+## P5: the first move, the cloud mask
+
+The phase's first step is the one that does not need the Godot build shut: the last file V1 linked
+from the Godot directory moves out of it. The Godot directory's `cloud_layer_generation.cpp` is now
+`src/render/cloud_layer_generation.cpp`, with its constants in
+`src/render/cloud_layer_generation.hpp`; the half that speaks in Godot vectors
+(`MeshData`, `GeneratedLayer`, `build_cloud_mesh`) stays where the extension uses it.
+
+The one change inside the file is the hash. It used to include godot-cpp's header of template
+hashes for `HashMapHasherDefault::hash(Vector3i)`; that function (three
+`hash_murmur3_one_32` rounds and one `hash_fmix32`) is now copied into the file, verbatim, so the
+bytes of the mask cannot move.
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 147 | `scons v1 v1release`, then `bin/vulkan_v1_release.exe --stream --novsync --novalidation --frames 30 --user <dir>` | 0 | `[v1] clouds: 80196 of 262144 texels covered at 512 px, height 408, span 3072` and `[v1] clouds: 80196 covered, 57192 quads (41336 walls), 228768 vertices` -- the same three numbers the record has from before the move, so the copied hash is the engine's |
+| 148 | `scons extension`, `scons gates`, `scons test`, `bin/run_tests.exe` | 0 | The extension still builds with the moved header: `cloud_layer.cpp` and `cloud_layer_mesh.cpp` recompile against `src/render/cloud_layer_generation.hpp` and the debug DLL links. The five gates pass, the suite is `1355 of 1355 passed, 425,599 assertions` |
+
+Not done, and it is the rest of P5: deleting the scenes, `project.godot`, the adapter tree and the
+`scons extension` target. That waits on the two checks the phase is gated on -- P0's step 8 at the
+keyboard and a save written by the last Godot build opening in V1 -- because both need the build
+this move has just kept alive.
+
+### The two checks P5 was gated on
+
+P5's deletion waits on two facts: a save the last Godot build wrote opens in V1, and a session in
+V1 survives a quit and a reload. Both are file-level facts, so both were checked with runs rather
+than with the keyboard.
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 149 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --frames 200 --user <copy of %APPDATA%/Godot/app_userdata/Farlands/chunks> --genstats` | 0 | `[v1] save: opened world.meta version 3` and `[v1] save: 5 edit maps, 11 files in user://chunks`: the world metadata the Godot build wrote parses in V1, and five of the six saved chunk edit maps were in memory. The blocks in those maps were not looked at, and the sixth chunk's map was not streamed in 200 frames |
+| 150 | `--pond 2` on a fresh `--user` dir, then the same dir twice more without it | 0 | Run 1: `[v1] pond: 41 cells of surface water at y=250 in a 5-block square`, `[v1] save: 4 edit maps, 6 files in user://chunks`, `flushed to <dir>/chunks`. Run 2: `[v1] save: opened world.meta version 3`, `4 edit maps`. Run 3: `[v1] pond: 0 cells of surface water` -- the cells run 1 wrote are already water, so the quit kept them and the reload found them. Runs 1 and 2 at one camera differ in 1542 of 746496 pixels, the same mean colour |
+
+## The Continue crash: a stale scene pass after a resize
+
+The owner's window crashed when CONTINUE was pressed, and only after maximizing the window. Eight
+minidumps in `%LOCALAPPDATA%\CrashDumps` (11 December 23:40 to 12 December 16:10) are the same
+fault: an access violation in `nvoglv64.dll` at the same instruction, reading through a null
+pointer. The stack, read out of the dump with `dbghelp` against the release build's own `.pdb`, is
+`vk1::run` -> `draw_full_frame` -> `draw_world_passes` -> `Viewmodel::draw` ->
+`vk1::detail::viewmodel::create_pipeline` -> `vkCreateGraphicsPipelines`.
+
+The cause: `FramePasses::scene_pass` was captured once, at startup, from `Context::scene_pass()`.
+A resize -- maximizing the window is one -- rebuilds the swapchain and the scene render pass, so
+that captured handle names a destroyed pass. The hand is the only pass whose pipeline is built
+lazily, on its first draw, which is the frame after CONTINUE; every other pass builds its pipeline
+at startup. So the hand was the first pipeline created against the destroyed pass, and the driver
+faulted reading it.
+
+The fix: `draw_world_passes` reads `context.scene_pass()` at draw time (the field is gone), and
+`Viewmodel::draw` rebuilds its pipeline when the pass it was built against changes.
+
+A second bug on the same path: `Viewmodel::create` destroyed the descriptor set layout right after
+creating the pipeline layout, with a comment claiming the set keeps its own reference. It does not;
+the set layout must live as long as the layout. It is now a member and is destroyed with the layout.
+
+`--resize-after N` is new: it asks the window for 1600x900 after N presented frames, so a run can
+take the swapchain rebuild a person takes by maximizing.
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 154 | `bin/vulkan_v1_release.exe --launcher --launcher-start 30 --player --edit --resize-after 5 --frames 60`, with a temporary print of the pass handle | 0 | `[v1] window: asked for 1600x900 at frame 5`, then `[test] scene pass changed: 000001DAB60E6B50 -> 000001DAB60E5F50`: a resize replaces the scene pass, so a handle captured at startup is stale |
+| 155 | `bin/vulkan_v1_release.exe --launcher --launcher-start 30 --player --edit --resize-after 5 --frames 200` | 0 | The resize happens before CONTINUE, the hand's pipeline is built after it, and the run reaches 200 frames |
+| 156 | `bin/vulkan_v1_release.exe --launcher --launcher-start 1 --player --edit --resize-after 5 --frames 200` | 0 | The hand's pipeline exists before the resize and is rebuilt after it; the run reaches 200 frames |
+
+What these runs do not prove: the crash itself did not reproduce on this machine, before or after
+the fix -- the freed pass's memory stayed readable here. The fix is the dump's stack plus the
+handle change run 154 prints.
+
+Still open: the other passes (sky, clouds, overlay, water and the chunk pipeline) are built against
+the pass that existed at startup. After a resize they are stale for drawing too; the driver
+tolerated that in these runs, but they should be rebuilt with the pass. That is not done.

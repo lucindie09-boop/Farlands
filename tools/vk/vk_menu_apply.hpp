@@ -37,6 +37,7 @@ namespace detail {
 class CloudPass;
 class Environment;
 class Hud;
+class PostChain;
 class StreamedWorld;
 }
 
@@ -73,6 +74,8 @@ struct MenuKnobs {
     Overlay* overlay = nullptr;
     Hud* hud = nullptr;
     int32_t* fps_cap = nullptr;
+    // The post chain, for the Sky page's two god-ray rows.
+    PostChain* post = nullptr;
 };
 
 // Applies every change the menu has recorded since the last call, in order, and prints

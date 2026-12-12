@@ -24,6 +24,7 @@ documents are the map; the substance of a system is here.
 | How should the main menu look, and what is the evidence for it? | [main-menu.md](main-menu.md) |
 | How should the settings screen be organised, and what is the evidence? | [settings-menu.md](settings-menu.md) |
 | Which features still have to move from the Godot game to V1, and in what order? | [migration-checklist.md](migration-checklist.md) |
+| What still differs from the Godot game, and how is it being closed? | [v1-gaps.md](v1-gaps.md) |
 
 ## By system
 

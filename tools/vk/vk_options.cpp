@@ -2,6 +2,8 @@
 
 #include "tools/vk/vk_options.hpp"
 
+#include "tools/vk/vk_far_hole_pass.hpp"
+
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -108,6 +110,8 @@ Options parse_options(int argc, char** argv) {
             options.effects.emplace_back(argv[++i]);
         } else if (std::strcmp(arg, "--far-hole-demo") == 0) {
             options.far_hole_demo = true;
+        } else if (std::strcmp(arg, "--far-hole") == 0) {
+            options.far_hole = true;
         } else if (std::strcmp(arg, "--user") == 0 && i + 1 < argc) {
             options.user_dir = argv[++i];
         } else if (std::strcmp(arg, "--menu") == 0) {
@@ -126,6 +130,8 @@ Options parse_options(int argc, char** argv) {
             } else {
                 std::fprintf(stderr, "vulkan_v1: --window wants WxH, got '%s'\n", argv[i]);
             }
+        } else if (std::strcmp(arg, "--resize-after") == 0 && i + 1 < argc) {
+            options.resize_after = std::atoi(argv[++i]);
         } else if (std::strcmp(arg, "--pause") == 0) {
             options.pause = true;
         } else if (std::strcmp(arg, "--respawn-after") == 0 && i + 1 < argc) {
@@ -136,6 +142,12 @@ Options parse_options(int argc, char** argv) {
             options.launcher = true;
         } else if (std::strcmp(arg, "--launcher-demo") == 0) {
             options.launcher_demo = true;
+        } else if (std::strcmp(arg, "--launcher-start") == 0) {
+            options.launcher_start = true;
+            // The wait is optional: `--launcher-start 300` presses after 300 frames.
+            if (i + 1 < argc && argv[i + 1][0] != '-') {
+                options.launcher_start_frames = std::atoi(argv[++i]);
+            }
         } else if (std::strcmp(arg, "--third-person") == 0) {
             options.third_person = true;
         } else if (std::strcmp(arg, "--skin") == 0 && i + 1 < argc) {
@@ -256,6 +268,11 @@ Options parse_options(int argc, char** argv) {
     if (options.launcher) {
         options.stream = true;
     }
+    // One rule for the far-hole fill: `--far-hole` asks for it and nothing else turns it on. The
+    // band is painted with the fog's colour, and in a sunny frame that reads as a slab against the
+    // far tiles (`docs/v1-gaps.md`, the far-hole row, has the shot), so it stays off until the
+    // fill is the far field's own colour. Set here because `FramePasses` has no bitmap switch.
+    set_far_hole_enabled(options.far_hole);
     return options;
 }
 

@@ -236,6 +236,9 @@ void EnvironmentBuffer::destroy() {
 }
 
 void EnvironmentBuffer::update(const detail::FrameEnvironment& frame) {
+    // Kept on the CPU as well as written to the buffer: a pass that has to paint the fog's own
+    // colour (the far-hole fill) reads it from here.
+    frame_ = frame;
     if (context_ == nullptr || buffer_ == VK_NULL_HANDLE) {
         return;
     }

@@ -30,6 +30,28 @@ class ChunkMap; // friend of both lock types below
 inline constexpr size_t kShardCount = 64;
 static_assert(kShardCount <= 64, "lock_order_checker's held-shard bitset is 64 wide");
 
+// Every wait on any shard, for the P page's `Locks` row: one count and one worst
+// wait, for the whole session. NOT drained, unlike ShardLockStats below: the
+// page is drawn while the run is going, so its number has to be the session's,
+// and a drained counter would show the report interval instead. Two relaxed
+// atomics on the contended path only; the uncontended path never reaches here.
+namespace shard_lock_totals {
+inline std::atomic<uint64_t> g_waits{0};
+inline std::atomic<uint64_t> g_wait_max_ns{0};
+
+inline void record(uint64_t ns) {
+    g_waits.fetch_add(1, std::memory_order_relaxed);
+    uint64_t m = g_wait_max_ns.load(std::memory_order_relaxed);
+    while (ns > m && !g_wait_max_ns.compare_exchange_weak(m, ns, std::memory_order_relaxed)) {}
+}
+
+// The session's numbers so far, read without clearing them.
+inline void read(uint64_t& waits, uint64_t& worst_ns) {
+    waits = g_waits.load(std::memory_order_relaxed);
+    worst_ns = g_wait_max_ns.load(std::memory_order_relaxed);
+}
+} // namespace shard_lock_totals
+
 // Per-shard lock telemetry, read by the perf report to attribute the main
 // thread's spike frames. Every counter is relaxed: each field is independently
 // consistent, but two fields are never consistent with each other, which is
@@ -45,6 +67,7 @@ struct ShardLockStats {
     std::atomic<uint64_t> excl_hold_max_ns{0};
 
     void record_wait(bool exclusive, uint64_t ns) {
+        shard_lock_totals::record(ns);
         if (exclusive) {
             excl_contended.fetch_add(1, std::memory_order_relaxed);
             excl_wait_total_ns.fetch_add(ns, std::memory_order_relaxed);

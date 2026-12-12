@@ -238,7 +238,7 @@ twice, and the coast is where the samples' own crossing is. The whole sequence, 
 - **Night sky & starfield**: Dynamic procedural twinkling starfield during night sun elevations
 - **Cloud layers**: Three Minecraft-style cloud volumes with a default 256-block spacing
   (y=408, 664 and 920): each is a 6,144-unit volume (two 3,072 tiles), four blocks thick, with a
-  generated 256×256 blocky alpha mask (periodic value noise in `src/godot_bindings/cloud_layer_generation.cpp`, no
+  generated 256×256 blocky alpha mask (periodic value noise in `src/render/cloud_layer_generation.cpp`, no
   texture asset) whose cells cover 12×12 blocks. Settings → Sky selects 0–3 layers (0 hides
   every volume and leaves the sky bare) and a 16–512-block spacing. The 28-cell base lattice
   and 0.58 threshold give about 30% cover in many separate patches rather than one continuous

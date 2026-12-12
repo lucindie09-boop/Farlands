@@ -1,27 +1,61 @@
-// The cloud mask, without a node: a periodic lattice sampled three times into a
-// 256x256 tile, the tile duplicated to the 512x512 mask, and the threshold picked so
-// an upper layer keeps the share of cover it is meant to. This is the file the
-// generation thread runs; it creates no Godot object and calls no engine function.
+// The cloud mask, without a node: a periodic lattice sampled three times into a 256x256 tile,
+// the tile duplicated to the 512x512 mask, and the threshold picked so an upper layer keeps the
+// share of cover it is meant to. This is the file the generation thread runs, and the file V1
+// links; it creates no Godot object, calls no engine function and includes no engine header.
+//
+// Moved here from `src/godot_bindings/` when the extension is retired. The arithmetic is the
+// same text it was, byte for byte, because the mask's bytes are a game constant: the one change
+// is that `HashMapHasherDefault::hash(Vector3i)` is now below, copied from godot-cpp's
+// `templates/hashfuncs.hpp` (MurmurHash3, public domain) instead of included from it.
 
-#include "godot_bindings/cloud_layer_internal.hpp"
-
-#include <godot_cpp/templates/hashfuncs.hpp>
+#include "render/cloud_layer_generation.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-using namespace godot;
 using namespace CloudLayerDetail;
 
 namespace {
+
+// --- The engine's hash, copied -------------------------------------------------------------
+// `HASH_MURMUR3_SEED`, `hash_murmur3_one_32` and `hash_fmix32` are godot-cpp's own lines, and
+// `vector3i_hash` is `HashMapHasherDefault::hash(const Vector3i&)`: three 32-bit rounds and one
+// final mix. They stay here so the mask this file makes is the mask the game made, and so the
+// file needs no engine header to make it.
+constexpr uint32_t kMurmur3Seed = 0x7F07C65;
+
+uint32_t hash_murmur3_one_32(uint32_t in, uint32_t seed = kMurmur3Seed) {
+    in *= 0xcc9e2d51;
+    in = (in << 15) | (in >> 17);
+    in *= 0x1b873593;
+    seed ^= in;
+    seed = (seed << 13) | (seed >> 19);
+    seed = seed * 5 + 0xe6546b64;
+    return seed;
+}
+
+uint32_t hash_fmix32(uint32_t h) {
+    h ^= h >> 16;
+    h *= 0x85ebca6b;
+    h ^= h >> 13;
+    h *= 0xc2b2ae35;
+    h ^= h >> 16;
+    return h;
+}
+
+uint32_t vector3i_hash(int x, int y, int z) {
+    uint32_t h = hash_murmur3_one_32(static_cast<uint32_t>(x));
+    h = hash_murmur3_one_32(static_cast<uint32_t>(y), h);
+    h = hash_murmur3_one_32(static_cast<uint32_t>(z), h);
+    return hash_fmix32(h);
+}
 
 double cell_value(int x, int y, int period, int64_t seed_value) {
     const int wx = ((x % period) + period) % period;
     const int wy = ((y % period) + period) % period;
     // The script built a Vector3i, whose components are 32-bit: a seed beyond that
     // range truncated there too.
-    const uint32_t h =
-        HashMapHasherDefault::hash(Vector3i(wx, wy, static_cast<int>(seed_value)));
+    const uint32_t h = vector3i_hash(wx, wy, static_cast<int>(seed_value));
     return static_cast<double>(h & 0xffff) / 65535.0;
 }
 

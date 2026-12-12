@@ -113,8 +113,9 @@ today, so a reader can see which step is being worked on.
    heading reads `Settings 2/7 Sky`, and the list scrolls to keep the selection inside the eight
    rows it can draw (`docs/v1-shots/menu-pages.png`). A row V1 has no hook for says so in the log
    (`godrays (lighting/godrays) is not applied in V1`) instead of pretending to work, and so does
-   a key the table does not hold (`no row 'bogus'`). Six of the 51 table rows are deliberately
-   unhooked: the god rays and their quality, MSAA, mipmaps and their bias, and mesh compression.
+   a key the table does not hold (`no row 'bogus'`). Four of the 51 table rows are deliberately
+   unhooked: MSAA, mipmaps and their bias, and mesh compression. The god rays and their quality
+   are hooked now (`PostChain::set_godrays`), so the Sky page is applied whole.
    The pause column is its own screen over the world: Resume, Settings, Shaders, Controls and
    Tools, opened by Escape or `--pause` (`docs/v1-shots/pause-menu.png`), with Quit and Tools
    answered by the driver.
@@ -427,8 +428,8 @@ What the renderer itself still owes, inside those steps:
    blocks (`light_torch*`) are not in this build's block table, and the four `light_*_emit`
    names have no file at all. The clouds are `tools/vk/vk_clouds.*` on `shaders/clouds.*`:
    the mask is `CloudLayerDetail::cloud_values` and friends, linked from
-   `src/godot_bindings/cloud_layer_generation.cpp` (its only engine use is a header-only
-   hash), and 80,196 of its 262,144 texels are cloud. Not ported there: the four-block
+   `src/render/cloud_layer_generation.cpp` (it carries its own copy of the hash it used to take
+   from godot-cpp), and 80,196 of its 262,144 texels are cloud. Not ported there: the four-block
    extrusion and its walls (`build_cloud_mesh`) and the two upper layers.
 4. **HUD and inventory**, which is the largest genuinely new surface, and the point at which V1
    stops being a measurement tool. Started: the 2D renderer (`tools/vk/vk_ui.*`, split into the

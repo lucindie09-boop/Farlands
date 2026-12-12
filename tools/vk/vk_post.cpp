@@ -193,9 +193,31 @@ void PostChain::default_params(const std::string& id, PostParams& params) {
 }
 
 void PostChain::set_effects(const std::vector<std::string>& ids) {
+    base_ids_ = ids;
+    // A run that names the god rays on its command line starts with them on; after this, only
+    // the two Sky rows move them.
+    if (!effects_started_) {
+        effects_started_ = true;
+        godrays_on_ = std::find(ids.begin(), ids.end(), "godrays") != ids.end();
+    }
+    rebuild();
+}
+
+void PostChain::set_godrays(bool on) {
+    godrays_on_ = on;
+    rebuild();
+}
+
+void PostChain::set_godrays_quality(int percent) {
+    godrays_quality_ = std::clamp(percent, 1, 1000);
+    // The pass prints its tap count once; a new quality is a new count worth printing.
+    godrays_reported_ = false;
+}
+
+void PostChain::rebuild() {
     passes_.clear();
     pass_ids_.clear();
-    if (ids.empty()) {
+    if (base_ids_.empty() && !godrays_on_) {
         std::printf("[v1] post: no effect, the picture goes straight to the window\n");
         std::fflush(stdout);
         return;
@@ -206,8 +228,8 @@ void PostChain::set_effects(const std::vector<std::string>& ids) {
         std::fprintf(stderr, "post: cannot read data/shaders.json: %s\n", error.c_str());
         return;
     }
-    const auto requested = [&ids](const std::string& id) {
-        return std::find(ids.begin(), ids.end(), id) != ids.end();
+    const auto requested = [this](const std::string& id) {
+        return std::find(base_ids_.begin(), base_ids_.end(), id) != base_ids_.end();
     };
     for (const effects::Effect& effect : registry.effects()) {
         if (!requested(effect.id)) {
@@ -250,8 +272,8 @@ void PostChain::set_effects(const std::vector<std::string>& ids) {
     }
     // The god rays' driver is not a registry entry -- the game's own `godrays_overlay` is a
     // separate node from `ShaderOverlay` -- so a run may ask for it by name and get the pass.
-    if (requested("godrays") && std::find(pass_ids_.begin(), pass_ids_.end(), "godrays")
-            == pass_ids_.end()) {
+    if ((godrays_on_ || requested("godrays")) &&
+        std::find(pass_ids_.begin(), pass_ids_.end(), "godrays") == pass_ids_.end()) {
         Pass pass{"godrays", {}, false};
         default_params("godrays", pass.params);
         passes_.push_back(pass);
@@ -298,7 +320,8 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
         if (pass.shader == "godrays") {
             params.p[0][0] = frame.sun_uv[0];
             params.p[0][1] = frame.sun_uv[1];
-            params.p[0][2] = static_cast<float>(VoxelEngine::ray_samples(height, 100, 0));
+            params.p[0][2] =
+                static_cast<float>(VoxelEngine::ray_samples(height, godrays_quality_, 0));
             params.p[0][3] = frame.sun_visibility;
             if (!godrays_reported_) {
                 godrays_reported_ = true;
@@ -314,6 +337,9 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
                 std::fflush(stdout);
             }
         }
+        set_anime_depth_params(pass.shader == "anime", frame,
+                               context_->scene_depth_view() != VK_NULL_HANDLE, params,
+                               anime_reported_);
         std::memcpy(params_mapped_[i], &params, sizeof(PostParams));
         vmaFlushAllocation(context_->allocator(), params_allocation_[i], 0, VK_WHOLE_SIZE);
 
@@ -324,28 +350,30 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
         // for the chain. `anime` and `grain` are nearest; the rest are linear.
         const VkSampler pass_sampler =
             post_pass_nearest(pass.shader) ? sampler_nearest_ : sampler_;
-        VkDescriptorImageInfo image_info[2]{};
-        image_info[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        image_info[0].imageView = source;
-        image_info[0].sampler = pass_sampler;
-        image_info[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        image_info[1].imageView = history;
-        image_info[1].sampler = pass_sampler;
+        const bool has_depth = context_->scene_depth_view() != VK_NULL_HANDLE;
+        const VkDescriptorImageInfo image_info[3] = {
+            {pass_sampler, source, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {pass_sampler, history, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {pass_sampler, has_depth ? context_->scene_depth_view() : blank_view_,
+             has_depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
+                       : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        };
         VkDescriptorBufferInfo buffer_info{params_buffer_[i], 0, sizeof(PostParams)};
-        VkWriteDescriptorSet writes[3]{};
-        for (int32_t w = 0; w < 3; ++w) {
+        VkWriteDescriptorSet writes[4]{};
+        for (int32_t w = 0; w < 4; ++w) {
             writes[w].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             writes[w].dstSet = pass_set_[i];
             writes[w].dstBinding = static_cast<uint32_t>(w);
             writes[w].descriptorCount = 1;
+            if (w == 1) {
+                writes[w].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+                writes[w].pBufferInfo = &buffer_info;
+            } else {
+                writes[w].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                writes[w].pImageInfo = &image_info[w == 0 ? 0 : w - 1];
+            }
         }
-        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        writes[0].pImageInfo = &image_info[0];
-        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        writes[1].pBufferInfo = &buffer_info;
-        writes[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        writes[2].pImageInfo = &image_info[1];
-        vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
+        vkUpdateDescriptorSets(device, 4, writes, 0, nullptr);
 
         VkClearValue clear{};
         clear.color.float32[3] = 1.0f;
@@ -432,28 +460,27 @@ void PostChain::composite(VkCommandBuffer cmd, VkExtent2D extent, VkImageView so
     if (pipeline == VK_NULL_HANDLE || composite_set_ == VK_NULL_HANDLE) {
         return;
     }
-    VkDescriptorImageInfo image_info[2]{};
-    image_info[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    image_info[0].imageView = source;
-    image_info[0].sampler = sampler_;
-    image_info[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    image_info[1].imageView = blank_view_;
-    image_info[1].sampler = sampler_;
+    const VkDescriptorImageInfo image_info[3] = {
+        {sampler_, source, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        {sampler_, blank_view_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        {sampler_, blank_view_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+    };
     VkDescriptorBufferInfo buffer_info{params_buffer_[0], 0, sizeof(PostParams)};
-    VkWriteDescriptorSet writes[3]{};
-    for (int32_t w = 0; w < 3; ++w) {
+    VkWriteDescriptorSet writes[4]{};
+    for (int32_t w = 0; w < 4; ++w) {
         writes[w].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[w].dstSet = composite_set_;
         writes[w].dstBinding = static_cast<uint32_t>(w);
         writes[w].descriptorCount = 1;
+        if (w == 1) {
+            writes[w].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            writes[w].pBufferInfo = &buffer_info;
+        } else {
+            writes[w].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[w].pImageInfo = &image_info[w == 0 ? 0 : w - 1];
+        }
     }
-    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    writes[0].pImageInfo = &image_info[0];
-    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    writes[1].pBufferInfo = &buffer_info;
-    writes[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    writes[2].pImageInfo = &image_info[1];
-    vkUpdateDescriptorSets(context_->device(), 3, writes, 0, nullptr);
+    vkUpdateDescriptorSets(context_->device(), 4, writes, 0, nullptr);
 
     VkViewport viewport{};
     viewport.width = static_cast<float>(extent.width);

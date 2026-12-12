@@ -94,10 +94,11 @@ The owner ran `bin/vulkan_v1_release.exe --launcher --player --edit`.
   `--edit` a click did nothing and no outline was drawn. The command above is the corrected
   one, and this page now starts from it.
 
-Two things the title picture shows are still open questions for the session, because they were
-judged from saved pixels only: the chat line (`v1 chat: /help lists the commands; ...`) is drawn
-across the SETTINGS and QUIT rows, and the held block and the arm are drawn over the lower half
-of the right-hand cards. Neither appears on the game's title.
+Two things the title picture showed were open questions for the session, because they were
+judged from saved pixels only: the chat line (`v1 chat: /help lists the commands; ...`) across
+the SETTINGS and QUIT rows, and the held block and the arm over the lower half of the right-hand
+cards. Neither appears on the game's title, and both are fixed: `Hud::title_up()` keeps the log
+and the hand off while the title is up (`docs/v1-runs.md`, run 126).
 
 ## What is left
 

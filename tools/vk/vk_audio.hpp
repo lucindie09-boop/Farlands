@@ -10,8 +10,10 @@
 // A run opens the device only when it asks (`--audio`): a measurement run should not touch the
 // sound card, and a slow device is a stall in the frame it happens in.
 
+#include "core/base_types.hpp"
 #include "core/sound_events.hpp"
 
+#include <cstdint>
 #include <memory>
 
 namespace vk1 {
@@ -31,7 +33,23 @@ public:
     [[nodiscard]] bool ready() const;
 
     // Plays the sound the event makes (`core/sound_events.hpp`). Silent when the device is closed.
+    // The sound sits at the listener: for a sound made somewhere in the world, use `play_at`.
     void play(farlands::core::sound::Event event);
+
+    // Where the ears are, and which way they face: the eye and the look direction, set once a
+    // frame before anything is played. Kept even when the device is closed, so a run that opens
+    // the device later still has them.
+    void set_listener(const farlands::Vec3& eye, const farlands::Vec3& forward);
+
+    // A sound made at a place in the world: a footfall, or a block going in a cell. The device
+    // places it against the listener and falls it off between `kHearNear` and `kHearFar`
+    // (`core/sound_events.hpp`). Silent when the device is closed, and counted either way.
+    void play_at(farlands::core::sound::Event event, const farlands::Vec3& at);
+
+    // How many plays were asked for and how many the device actually made. A run prints them,
+    // because a silent run and a run with no sound device look the same otherwise.
+    [[nodiscard]] std::int64_t asked() const { return asked_; }
+    [[nodiscard]] std::int64_t played() const { return played_; }
 
     // Loads every clip and prints what came out of it -- the file, its length in seconds and its
     // sample rate. This is the headless proof that the three .mp3 files really decode.
@@ -40,6 +58,11 @@ public:
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
+    // The listener, in blocks: the eye, and the look direction. `play` sits a sound here.
+    farlands::Vec3 listener_eye_{0.0f, 0.0f, 0.0f};
+    farlands::Vec3 listener_forward_{0.0f, 0.0f, -1.0f};
+    std::int64_t asked_ = 0;
+    std::int64_t played_ = 0;
 };
 
 // One per process: the block editor's own path reaches it without a new parameter through four

@@ -10,6 +10,7 @@
 #include "render/block_preview_math.hpp"
 #include "render/block_uv_overlay.hpp"
 #include "render/wand_ghost.hpp"
+#include "tools/vk/vk_ghost.hpp"
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_overlay.hpp"
 #include "ui/block_maker_page.hpp"
@@ -187,11 +188,9 @@ const char* answer_word(ghost::Answer answer) {
 }  // namespace
 
 void draw_wand_ghost(Overlay& overlay, const ghost::Cell& min, const ghost::Cell& max) {
-    const farlands::Vec3 low{static_cast<float>(min.x), static_cast<float>(min.y),
-                             static_cast<float>(min.z)};
-    const farlands::Vec3 high{static_cast<float>(max.x), static_cast<float>(max.y),
-                              static_cast<float>(max.z)};
-    overlay.add_box_outline(low, high, kGhostColour);
+    // The wand's plan is the region between its two anchors, and `max` is the outline's far
+    // corner, so the cells are `min`..`max - 1` on each axis. Small enough to read as cells.
+    draw_cell_ghost(overlay, min.x, min.y, min.z, max.x - 1, max.y - 1, max.z - 1, kGhostColour);
 }
 
 void draw_gallery(Overlay& overlay, int32_t count, int32_t columns, float x, float y, float z) {

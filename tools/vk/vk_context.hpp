@@ -64,9 +64,25 @@ public:
     // the presentable one, and the swapchain is what `--shot` reads.
     void end_scene_pass();
     void begin_present_pass(const FrameTarget& frame);
+
+    // The reticle's contrast source: one pixel of the frame behind it, copied out of the scene
+    // image at the end of a frame and read at the start of the next. A frame of age is not
+    // perceptible on a reticle, and reading last frame's copy is what keeps this from stalling
+    // the GPU on a map. `record` is recorded after `end_scene_pass`; `take` returns false until
+    // one frame has been copied.
+    void record_centre_sample(VkCommandBuffer cmd);
+    [[nodiscard]] bool take_centre_sample(float rgb[3]);
     [[nodiscard]] VkImageView scene_color_view() const { return scene_view_; }
     [[nodiscard]] VkImage scene_color_image() const { return scene_image_; }
     [[nodiscard]] VkExtent2D scene_extent() const { return extent_; }
+    // The scene pass's depth, for a pass after it: the anime's ink is the first reader. The view
+    // is written by `end_scene_pass` and left in DEPTH_STENCIL_READ_ONLY_OPTIMAL, which is the
+    // layout every chain pass samples it in. Null when this device's depth format has no sampled
+    // image feature, so a caller binds its own stand-in and the pass draws as it did before.
+    [[nodiscard]] VkImageView scene_depth_view() const {
+        return scene_depth_sampled_ ? scene_depth_view_ : VK_NULL_HANDLE;
+    }
+    [[nodiscard]] VkFormat scene_depth_format() const { return depth_format_; }
 
     // The present mode to ASK for when the swapchain is (re)built. FIFO is the
     // default because it is the one mode every surface must support; `--novsync`
@@ -170,8 +186,18 @@ private:
     VkImage scene_depth_image_ = VK_NULL_HANDLE;
     VmaAllocation scene_depth_allocation_ = VK_NULL_HANDLE;
     VkImageView scene_depth_view_ = VK_NULL_HANDLE;
+    // Whether that depth image was created with SAMPLED usage: `create_scene_resources` asks the
+    // format for the feature first, so `scene_depth_view()` answers null rather than binding an
+    // image the device cannot sample.
+    bool scene_depth_sampled_ = false;
     VkRenderPass scene_pass_ = VK_NULL_HANDLE;
     VkFramebuffer scene_framebuffer_ = VK_NULL_HANDLE;
+    // The one-pixel read-back the reticle's contrast reads: a host-visible buffer, four bytes,
+    // written by `record_centre_sample` and read by `take_centre_sample` a frame later.
+    VkBuffer centre_buffer_ = VK_NULL_HANDLE;
+    VmaAllocation centre_allocation_ = VK_NULL_HANDLE;
+    void* centre_mapped_ = nullptr;
+    bool centre_written_ = false;
 
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
     VkCommandBuffer command_buffer_ = VK_NULL_HANDLE;

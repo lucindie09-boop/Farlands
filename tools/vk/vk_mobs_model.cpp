@@ -6,6 +6,7 @@
 #include "tools/vk/vk_mobs.hpp"
 
 #include "tools/vk/vk_mob_files.hpp"
+#include "tools/vk/vk_nav_trace.hpp"
 
 #include <cctype>
 #include <cmath>
@@ -52,13 +53,22 @@ int32_t Mobs::model_for(const std::string& name) {
                     static_cast<int>(model.triangle_count()),
                     static_cast<double>(model.height()));
         std::fflush(stdout);
-        models_.push_back(std::move(model));
-        model_names_.push_back(name);
+        push_model("assets/models/" + file, name, model);
         return static_cast<int32_t>(models_.size()) - 1;
     }
     std::printf("[v1] mob: no model for '%s' (assets/models/%s)\n", name.c_str(), flat.c_str());
     std::fflush(stdout);
     return -1;
+}
+
+void Mobs::push_model(const std::string& model_path, const std::string& name,
+                      const VoxelEngine::obj::Model& model) {
+    // The picture is read beside the model, in the same call: a body whose PNG went missing says
+    // so on the way in rather than turning up flat-shaded with no explanation.
+    models_.push_back(model);
+    skins_.push_back(load_mob_skin(model_path, model));
+    model_names_.push_back(name);
+    print_mob_skin(skins_.back(), model_path);
 }
 
 void Mobs::print_summary() const {
@@ -68,6 +78,7 @@ void Mobs::print_summary() const {
     std::printf("[v1] crowd: %d of %d asleep, %d torches carried, %d routes drained this frame\n",
                 asleep_count(), static_cast<int>(bodies_.size()), torches_now_, route_drained_);
     std::fflush(stdout);
+    int32_t body_index = 0;
     for (const std::unique_ptr<Body>& body : bodies_) {
         const farlands::Vec3 at = body->sim.get_position();
         std::printf("[v1] mob: %s is %.2f blocks from %.2f,%.2f,%.2f, standing at "
@@ -77,6 +88,16 @@ void Mobs::print_summary() const {
                     static_cast<double>(at.x), static_cast<double>(at.y),
                     static_cast<double>(at.z),
                     body->sim.is_on_floor() ? "on the floor" : "not on the floor");
+        // The navigation trace: the route this body still has, the cell its head is in, and how
+        // long it has stood in the cell it is in. `route_at` is the waypoint it is walking to, so
+        // what is left is that one and every waypoint after it.
+        const size_t walked_cells = body->route_at < body->route.size() ? body->route_at
+                                                                        : body->route.size();
+        const int32_t cells_left = static_cast<int32_t>(body->route.size() - walked_cells);
+        const bool has_head = cells_left > 0;
+        nav_trace::report(body_index, body->name.c_str(), body->state, cells_left, has_head,
+                          has_head ? body->route[walked_cells] : farlands::Vec3{});
+        ++body_index;
 
         // What the walk did to the parts: the first leg's lowest corner at two moments a quarter
         // cycle apart, so the line is a distance between two poses rather than a claim.

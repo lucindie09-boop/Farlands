@@ -201,6 +201,13 @@ void Window::window_size(uint32_t& width, uint32_t& height) const {
     height = static_cast<uint32_t>(h > 0 ? h : 0);
 }
 
+void Window::set_size(uint32_t width, uint32_t height) {
+    if (native_ != nullptr && width > 0 && height > 0) {
+        glfwSetWindowSize(static_cast<GLFWwindow*>(native_), static_cast<int>(width),
+                          static_cast<int>(height));
+    }
+}
+
 void Window::framebuffer_size(uint32_t& width, uint32_t& height) const {
     int w = 0;
     int h = 0;

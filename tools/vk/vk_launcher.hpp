@@ -172,6 +172,12 @@ struct RunLauncher {
     farlands::ui::table_file::Store table{};
     bool title_up = false;
     bool settings_dirty = false;
+    // `--launcher-start`: the primary row is pressed once, when the world is ready or after
+    // the run's own wait.
+    bool start_requested = false;
+    bool start_sent = false;
+    int32_t start_frames = 0;
+    int32_t frames_up = 0;
     // Set on the first frame the knobs exist: the saved rows V1 can honour are applied then.
     bool table_applied = false;
 

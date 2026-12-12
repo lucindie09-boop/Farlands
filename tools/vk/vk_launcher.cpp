@@ -338,11 +338,24 @@ void RunLauncher::begin(const Options& options, Launcher& launcher) {
                 farlands::ui::table_file::default_store())
                 .store;
     title_up = options.launcher;
+    start_requested = options.launcher_start;
+    start_frames = options.launcher_start_frames;
     if (title_up) launcher.open(read_world());
 }
 
 bool RunLauncher::frame(Launcher& launcher, Window& window, Menu& menu) {
     if (!title_up) return false;
+    // `--launcher-start`: the same press the primary row takes from Enter, once, so a run
+    // can enter the world with no keyboard at all. It waits for the world behind the title,
+    // which is when a person presses CONTINUE: the title has been drawn by then.
+    ++frames_up;
+    const bool waited = start_frames > 0 ? frames_up >= start_frames : launcher.world_ready();
+    if (start_requested && !start_sent && waited) {
+        start_sent = true;
+        farlands::ui::Input press;
+        press.activate = true;
+        launcher.update(press, false);
+    }
     title_up = launcher_step(launcher, window, menu);
     return title_up;
 }

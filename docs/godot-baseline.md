@@ -521,3 +521,27 @@ A shot of the result (`--stream --chunks 32 --clock 1 --frames 30 --shot`) shows
 clouds and the hand with no gaps at the tier boundaries, but one still is not a seam test: the
 boundaries should be compared against the game's picture at the same pose before this row is
 called closed.
+
+### The upload stops copying on the frame thread
+
+The upload path used to append a surface's bytes to a growing vector, then allocate one staging
+buffer the size of the whole batch and copy the batch into it, every flush. Both costs were the
+frame thread's, and the streaming flight showed them: a 15 to 37 ms worst frame every second.
+
+The bytes now go straight into a mapped 4 MB staging block when the surface is staged, and a
+block travels with the batch that reads it and comes back for reuse when its fence signals. A
+flush allocates nothing and copies nothing; it records the copies and submits them. Same runs,
+rd 32, before and after:
+
+| rd 32 | before | after | Game |
+|---|---|---|---|
+| Standing, mean | 0.63 ms | **0.58 ms** | 0.83 ms |
+| Flight, mean | 0.82 ms | **0.60 ms** | 1.04 ms |
+| Flight, worst | 35.03 ms | **32.65 ms** | 28.49 ms |
+| Flight, frames over 16.7 ms | 42 of 20,000 | **11 of 20,000** | 0 of 19,094 |
+| Flight, frames over 33.3 ms | 2 | **0** | 0 |
+| Fill | 10,381 chunks/s | **11,722 chunks/s** | 11,517 chunks/s |
+
+The fill is now quicker than the game's, which it was not. The remaining 11 late frames are fewer
+but not zero, and the worst frame is still above the game's; nothing here claims the tail is
+gone.

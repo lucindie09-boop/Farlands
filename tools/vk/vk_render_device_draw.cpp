@@ -18,6 +18,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
+#include <vector>
 
 namespace vk1 {
 namespace {
@@ -85,12 +87,50 @@ void VulkanRenderDevice::flush() {
         if (mesh == nullptr || mesh->surfaces.empty()) {
             continue;
         }
-        record_drawable(cmd, drawable, *mesh);
+        record_drawable(cmd, drawable, *mesh, false);
+    }
+    // The water after it, back to front. The game's water material is `blend_mix` with
+    // `depth_draw_always` (`assets/shaders/voxel_shader_water.gdshader:2`), and the engine
+    // sorts such surfaces into its transparent pass; V1 has no engine to do it, so the pass
+    // is this loop. One entry a drawable, because a chunk has one water surface; the order
+    // inside a drawable is the mesher's and does not matter.
+    std::vector<std::pair<const DrawableSlot*, const MeshSlot*>> water;
+    for (const DrawableSlot& drawable : drawables_) {
+        if (!drawable.live || !drawable.visible || !drawable.mesh.is_valid()) {
+            continue;
+        }
+        const MeshSlot* mesh = find_mesh(drawable.mesh);
+        if (mesh == nullptr) {
+            continue;
+        }
+        for (const Surface& surface : mesh->surfaces) {
+            if (water_material_ != render::kInvalidMaterial && surface.material == water_material_) {
+                water.emplace_back(&drawable, mesh);
+                break;
+            }
+        }
+    }
+    if (!water.empty()) {
+        if (eye_known_) {
+            std::stable_sort(water.begin(), water.end(),
+                             [this](const auto& a, const auto& b) {
+                                 const auto distance_sq = [this](const DrawableSlot& d) {
+                                     const float dx = d.transform[12] - eye_[0];
+                                     const float dy = d.transform[13] - eye_[1];
+                                     const float dz = d.transform[14] - eye_[2];
+                                     return dx * dx + dy * dy + dz * dz;
+                                 };
+                                 return distance_sq(*a.first) > distance_sq(*b.first);
+                             });
+        }
+        for (const auto& entry : water) {
+            record_drawable(cmd, *entry.first, *entry.second, true);
+        }
     }
 }
 
 void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot& drawable,
-                                         const MeshSlot& mesh) {
+                                         const MeshSlot& mesh, bool water_pass) {
     float model_view_projection[16];
     multiply(view_projection_, drawable.transform, model_view_projection);
     const VkDescriptorSet textures = textures_->descriptor_set();
@@ -125,6 +165,12 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
         // same sets, same push block, different blend and depth-draw state.
         const bool water = !far_field && water_pipeline_ != nullptr
                         && surface.material == water_material_;
+        // One blend state a pass: the opaque pass draws everything else and the water pass
+        // draws only the water, after it (`flush`). Tested here, before the counters, so a
+        // surface is counted once in the pass that draws it.
+        if (water != water_pass) {
+            continue;
+        }
         // Culled here rather than drawn and discarded: the point is fewer draws, and a
         // skipped surface records no bind, no push and no draw. The far field's tiles
         // cover the whole horizon and are four calls; they are never tested.

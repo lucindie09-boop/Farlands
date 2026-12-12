@@ -80,6 +80,7 @@ VulkanRenderDevice::~VulkanRenderDevice() {
     // Nothing may outlive the device: a batch that never landed still owns a fence, a
     // command pool and a staging buffer, and the context is destroyed after this object.
     reap_uploads(true);
+    destroy_blocks();
 }
 
 bool VulkanRenderDevice::no_live_handles() const {
@@ -235,6 +236,13 @@ void VulkanRenderDevice::set_drawable_visible(render::DrawableHandle drawable, b
     if (slot != nullptr) {
         slot->visible = visible;
     }
+}
+
+void VulkanRenderDevice::set_eye_position(float x, float y, float z) {
+    eye_[0] = x;
+    eye_[1] = y;
+    eye_[2] = z;
+    eye_known_ = true;
 }
 
 void VulkanRenderDevice::set_drawable_transform(render::DrawableHandle drawable,

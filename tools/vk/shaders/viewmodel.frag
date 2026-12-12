@@ -25,7 +25,7 @@ void main() {
         float layer = v_face < 0.5 ? pc.flags.x : (v_face < 1.5 ? pc.flags.z : pc.flags.y);
         colour = texture(blocks, vec3(v_uv, layer)).rgb;
     } else {
-        colour = vec3(0.85, 0.65, 0.5);
+        colour = pow(vec3(0.85, 0.65, 0.5), vec3(2.2));  // a screen colour, decoded
     }
     out_colour = vec4(colour * pc.light.rgb, 1.0);
 }

@@ -236,7 +236,7 @@ bool ChunkPipeline::create(Context& context, VkDescriptorSetLayout texture_layou
     info.pColorBlendState = &blend;
     info.pDynamicState = &dynamic;
     info.layout = layout_;
-    info.renderPass = context.render_pass();
+    info.renderPass = context.scene_pass();
     info.subpass = 0;
 
     const VkResult result =

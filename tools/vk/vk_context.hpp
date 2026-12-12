@@ -166,6 +166,7 @@ private:
     VkImage scene_image_ = VK_NULL_HANDLE;
     VmaAllocation scene_allocation_ = VK_NULL_HANDLE;
     VkImageView scene_view_ = VK_NULL_HANDLE;
+    VkImageView scene_render_view_ = VK_NULL_HANDLE;  // the sRGB view the 3D pass draws into
     VkImage scene_depth_image_ = VK_NULL_HANDLE;
     VmaAllocation scene_depth_allocation_ = VK_NULL_HANDLE;
     VkImageView scene_depth_view_ = VK_NULL_HANDLE;

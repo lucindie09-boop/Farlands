@@ -207,7 +207,7 @@ bool Overlay::create(Context& context, const char* shader_dir) {
     info.pColorBlendState = &blend;
     info.pDynamicState = &dynamic;
     info.layout = layout_;
-    info.renderPass = context.render_pass();
+    info.renderPass = context.scene_pass();
     info.subpass = 0;
 
     const VkResult result =

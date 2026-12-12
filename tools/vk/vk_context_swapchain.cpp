@@ -43,12 +43,11 @@ bool Context::create_swapchain() {
         std::fprintf(stderr, "vulkan_v1: the surface offers no format\n");
         return false;
     }
-    // sRGB if it is offered, because the light bytes are sRGB-ish shades and a
-    // linear-only swapchain would make every surface look washed out; the first
-    // format otherwise is what the surface says it can do.
+    // UNORM: the 2D layer and the post passes work on sRGB bytes, as the game's canvas
+    // does. Only the 3D pass encodes, through its own sRGB view (vk_context_scene.cpp).
     VkSurfaceFormatKHR chosen = formats.front();
     for (const VkSurfaceFormatKHR& format : formats) {
-        if (format.format == VK_FORMAT_B8G8R8A8_SRGB
+        if (format.format == VK_FORMAT_B8G8R8A8_UNORM
             && format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
             chosen = format;
             break;

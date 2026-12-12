@@ -250,14 +250,18 @@ void VulkanRenderDevice::set_drawable_transform(render::DrawableHandle drawable,
 
 void VulkanRenderDevice::set_drawable_bounds(render::DrawableHandle drawable,
                                              const render::Bounds& bounds) {
-    // The per-instance box, grown by whichever world effect moves the geometry (the
-    // engine's own cull passes use it). V1 culls by the MESH's box instead, because
-    // its chunk shader has no world bend or horizon curve to grow it for: those are
-    // the Godot game's effects, and a box grown for a shader this device does not run
-    // would cull less rather than more. If V1's shaders gain them, this is the box to
-    // test against, not the mesh's.
-    (void)drawable;
-    (void)bounds;
+    // The per-instance box, grown by whichever world effect moves the geometry. V1's chunk
+    // and water shaders both run `bend_world` (`tools/vk/shaders/environment.glslinc`), so
+    // this is the box the cull test has to use: the mesh's own box describes where the
+    // world is BEFORE the shader curves it, and a chunk the bend pulls into view would be
+    // culled while it is on screen. The mesh's space, like `set_mesh_bounds`, so the draw
+    // path places it by the drawable's transform.
+    DrawableSlot* slot = find_drawable(drawable);
+    if (slot == nullptr) {
+        return;
+    }
+    slot->bounds = bounds;
+    slot->has_bounds = true;
 }
 
 void VulkanRenderDevice::set_drawable_cast_shadows(render::DrawableHandle drawable, bool cast) {

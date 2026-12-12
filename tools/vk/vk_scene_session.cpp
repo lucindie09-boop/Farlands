@@ -283,6 +283,7 @@ void install_chat(Hud& hud, const ChatWorld& world) {
     session.hooks.squish = [world](double amount) -> std::string {
         if (world.env == nullptr) return "The world is not available in this run.";
         world.env->set_bend(amount);
+        if (world.world != nullptr) world.world->set_world_bend(static_cast<float>(amount));
         return chat_world::squished(amount);
     };
     session.hooks.test_icons = []() -> std::string {

@@ -194,6 +194,12 @@ private:
                                0.0f, 1.0f, 0.0f, 0.0f,
                                0.0f, 0.0f, 1.0f, 0.0f,
                                0.0f, 0.0f, 0.0f, 1.0f};
+        // The seam's per-drawable cull box: the mesh's own box grown for the world bend, in
+        // the mesh's space, which the transform above then places (the bend's own box is
+        // local too -- `tests/test_world_bend.cpp` says so). Kept only when the seam
+        // supplied one; otherwise the test uses the mesh's box, which is the same thing.
+        render::Bounds bounds{};
+        bool has_bounds = false;
     };
 
     MeshSlot* find_mesh(render::MeshHandle handle);

@@ -155,11 +155,10 @@ int run(Window* window, int argc, char** argv) {
         if (options.draw_tiny) {
             device.set_draw_tiny(true);
         }
-        // Before anything is uploaded, so the whole run is either culled or not and
-        // the two are the same binary: `--nocull` is the A/B pair for the draw count.
-        if (!run_launcher.settings.frustum_culling) {
-            device.set_culling_enabled(false);
-        }
+        // Before anything is uploaded, so the whole run is either culled or not and the two
+        // are the same binary: `--nocull` is the A/B pair, and the saved row is the default.
+        const bool culling = options.cull && run_launcher.settings.frustum_culling;
+        if (!culling) device.set_culling_enabled(false);
         if (options.cull_fault) device.set_cull_fault(true);  // the sweep's canary
         // Two shapes of run: a fixed neighbourhood built once, or the game's own world and
         // mesh code keeping a ring around the camera.
@@ -437,7 +436,7 @@ int run(Window* window, int argc, char** argv) {
             frame_passes.sun_direction = env.frame().sun_direction;
             frame_passes.health = body ? body->health() : 20;
             frame_passes.air = body ? body->air_ticks() : 300;
-            detail::draw_full_frame(context, frame_passes, frame, true);
+            detail::draw_full_frame(context, frame_passes, frame, culling);
             if (!context.end_frame()) {
                 window->framebuffer_size(width, height);
                 if (width > 0 && height > 0) {

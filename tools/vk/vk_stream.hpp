@@ -44,6 +44,11 @@ namespace detail {
 void apply_game_lod(VoxelEngine::MeshManager& mesh, VoxelEngine::WorldUpdater& updater,
                     int32_t render_distance);
 
+// The eye's two per-frame destinations: the updater's idea of the player, and the cull
+// boxes the world's vertex shaders move out from under it (see vk_stream_cull.cpp).
+void place_eye(VoxelEngine::WorldUpdater& updater, VoxelEngine::MeshManager& mesh,
+               const Camera& camera);
+
 // What the streaming half built, for the summary lines. Counts are read at the
 // moment the question is asked, not accumulated, because a streamed world shrinks
 // as well as grows when the camera leaves a ring.
@@ -144,6 +149,9 @@ public:
     [[nodiscard]] int32_t render_distance() const;
     [[nodiscard]] bool set_far_field(bool on);
     [[nodiscard]] bool far_field_on() const;
+    // `/squish`: the world bend's amount, told to the mesh manager as well as to the shader,
+    // so the cull boxes grow with the curve the shader actually draws.
+    void set_world_bend(float amount);
 
 private:
     // Builds the far field on the first call and enables it; false with a reason when its

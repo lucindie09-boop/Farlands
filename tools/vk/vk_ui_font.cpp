@@ -32,10 +32,11 @@ int32_t text_width(const FontAtlas& atlas, const char* text) {
 
 namespace {
 
-// A cell has to hold the widest glyph at this size; 2x the em is past anything Munro
-// draws at this scale, and the 95 cells are laid out in a 16-wide grid.
+// A cell has to hold the widest glyph at this size; 1.5x the em is past anything Munro
+// draws at this scale, and the 95 cells are laid out in a 16-wide grid. The cell follows the
+// raster height `vk_ui_device.cpp` builds at (36), so a glyph's ink is never clipped.
 constexpr int32_t kColumns = 16;
-constexpr int32_t kCell = 32;
+constexpr int32_t kCell = 48;
 
 std::vector<uint8_t> read_file(const char* path) {
     std::ifstream file(path, std::ios::binary);

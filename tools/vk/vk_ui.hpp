@@ -104,6 +104,10 @@ public:
     // size. Returns the width it used.
     int32_t add_text(float x, float y, const std::string& text, UiColour colour, float scale);
 
+    // A filled quad with four arbitrary corners in the order top-left, top-right, bottom-right,
+    // bottom-left. For the shapes a rectangle cannot make: the title's tapered steel rule.
+    void add_solid_quad(const float (&corners)[4][2], UiColour colour);
+
     // Records the batch. Called last in the frame: the UI is over everything.
     void draw(VkCommandBuffer cmd, VkDescriptorSet block_set);
 
@@ -122,6 +126,9 @@ public:
     // `import_button.png`), each a whole 20 x 20 sprite stretched to its square.
     [[nodiscard]] const GuiSlice& art_row_button() const { return art_row_button_; }
     [[nodiscard]] const GuiSlice& art_slider_track() const { return art_slider_track_; }
+    // The title rows' own art: the game's 200 x 40 `test_menu_button.png`, which is not the
+    // settings screens' 200 x 20 `button.png`.
+    [[nodiscard]] const GuiSprite& art_title_button() const { return art_title_button_; }
     [[nodiscard]] const GuiSprite& art_slider_handle() const { return art_slider_handle_; }
     [[nodiscard]] const GuiSprite& art_undo() const { return art_undo_; }
     [[nodiscard]] const GuiSprite& art_export() const { return art_export_; }
@@ -136,6 +143,9 @@ private:
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
     VkDescriptorSet set_ = VK_NULL_HANDLE;
     VkSampler sampler_ = VK_NULL_HANDLE;
+    // The font's own sampler: linear, because a line of text is drawn at sizes the fixed raster
+    // is not (see `vk_ui_device.cpp`).
+    VkSampler font_sampler_ = VK_NULL_HANDLE;
     VkImageView gui_view_ = VK_NULL_HANDLE;
     VkImage gui_image_ = VK_NULL_HANDLE;
     VmaAllocation gui_allocation_ = VK_NULL_HANDLE;
@@ -151,6 +161,7 @@ private:
     GuiSlice art_button_;
     GuiSlice art_row_button_;
     GuiSlice art_slider_track_;
+    GuiSprite art_title_button_;
     GuiSprite art_slider_handle_;
     GuiSprite art_undo_;
     GuiSprite art_export_;

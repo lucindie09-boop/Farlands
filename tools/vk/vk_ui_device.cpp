@@ -21,7 +21,10 @@ namespace {
 constexpr uint32_t kMaxQuads = 4096;
 constexpr uint32_t kVerticesPerQuad = 6;
 constexpr const char* kFontPath = "assets/fonts/munro.ttf";
-constexpr int32_t kFontPixelHeight = 16;
+// The raster height the font is built at: the game draws its text at the GUI scale's own size, so
+// this is a compromise between the small labels (16 px of em at 2x) and the title's wordmark
+// (108 px), with linear sampling smoothing the difference.
+constexpr int32_t kFontPixelHeight = 36;
 // The inventory screen's atlas: the panel, its 36 slots and the crafting boxes.
 constexpr const char* kPanelPath = "assets/textures/gui/inventory.png";
 
@@ -220,6 +223,7 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     art_panel_ = atlas.panel;
     art_button_ = atlas.button;
     art_row_button_ = atlas.row_button;
+    art_title_button_ = atlas.title_button;
     art_slider_track_ = atlas.slider_track;
     art_slider_handle_ = atlas.slider_handle;
     art_undo_ = atlas.undo;
@@ -258,7 +262,19 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
         std::fprintf(stderr, "ui: vkCreateSampler failed\n");
         return false;
     }
-    std::printf("[v1] sampler: ui mag=nearest min=nearest\n");
+    // The font is the one image that is not pixel art at its own size: a line of text is drawn
+    // at whatever the GUI scale asks for, and the game's own renderer antialiases it there.
+    // Nearest sampling would staple a 32-pix raster into stair steps; linear is the closest a
+    // fixed raster gets to the game's text at every size.
+    VkSamplerCreateInfo font_sampler_info = sampler_info;
+    font_sampler_info.magFilter = VK_FILTER_LINEAR;
+    font_sampler_info.minFilter = VK_FILTER_LINEAR;
+    font_sampler_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    if (vkCreateSampler(device, &font_sampler_info, nullptr, &font_sampler_) != VK_SUCCESS) {
+        std::fprintf(stderr, "ui: vkCreateSampler (font) failed\n");
+        return false;
+    }
+    std::printf("[v1] sampler: ui mag=nearest min=nearest, font mag=linear\n");
 
     // 0 the hotbar strip, 1 the font, 2 the inventory panel: the three images the
     // screens are made of.
@@ -304,7 +320,7 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     images[0].sampler = sampler_;
     images[0].imageView = gui_view_;
     images[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    images[1].sampler = sampler_;
+    images[1].sampler = font_sampler_;
     images[1].imageView = font_.valid ? font_view_ : gui_view_;
     images[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     images[2].sampler = sampler_;

@@ -28,10 +28,10 @@ inline constexpr float kPanelUnitsW = 218.0f;
 inline constexpr float kPanelUnitsH = 207.0f;
 
 // The game sizes text in units: a label's `font_size` is its units times the screen's scale, in
-// pixels of the em. V1's font atlas is rasterised at 16 px of line height, which is 14.3 px of
-// em for munro.ttf, so a draw scale of 1.0 is a 14.3-pixel em. `font_scale(10)` is the draw
+// pixels of the em. V1's font atlas is rasterised at 36 px of line height, which is 32.2 px of
+// em for munro.ttf, so a draw scale of 1.0 is a 32.2-pixel em. `font_scale(10)` is the draw
 // scale of a 10-unit label (the hotbar's name, the compass); multiply it by the screen scale.
-inline constexpr float kFontEmPixels = 14.32f;
+inline constexpr float kFontEmPixels = 32.22f;
 inline constexpr float font_scale(float units) { return units / kFontEmPixels; }
 // The game's own sizes: `hotbar_internal.hpp` kNameFontUnits, `compass_hud.hpp` kFontUnits and
 // `fps_counter.cpp` kFontUnits.

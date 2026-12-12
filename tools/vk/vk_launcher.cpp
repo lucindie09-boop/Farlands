@@ -326,10 +326,13 @@ void save_settings_if_changed(const farlands::ui::launcher::V1Settings& values,
 }
 
 void RunLauncher::begin(const Options& options, Launcher& launcher) {
-    // The run's own flags are the defaults, so `--nocull`, `--noise` and `--far` still
-    // mean what they meant; the file is what a previous session chose.
+    // The run's own flags are the defaults, so `--noise` and `--far` still mean what they
+    // meant; the file is what a previous session chose. `--nocull` is not one of them: it is a
+    // diagnostic override for this run, applied by the frame loop (`vk_scene.cpp`), and
+    // writing it into the file would leave the next session with culling off and no trace of
+    // why it got that way.
     settings.look_sensitivity = kDefaultLookSensitivity;
-    settings.frustum_culling = options.cull;
+    settings.frustum_culling = true;
     settings.noisy_blocks = options.noise;
     settings.far_field = options.far;
     load_settings_for_run(settings);

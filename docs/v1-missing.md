@@ -51,7 +51,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 | Block-array mipmaps and bias | `chunk_manager_render.cpp:87`, live rebuild | one mip level (`vk_texture.cpp:377`) | missing | M |
 | Texture and vertex compression | `chunk_manager_properties.cpp:389-390` | `vk_apply_render.cpp:10-11` says no hook | missing | M |
 | Water ordering | separate surface and material, sorted into the transparent pass | drawn inline in chunk order (`vk_frame_passes.cpp:70-112`) | substitute | S |
-| World bend / horizon cull boxes | `update_world_cull` every frame at `chunk_manager.cpp:196` | no caller: a chunk the bend pulls into view is still culled | missing | M |
+| World bend / horizon cull boxes | `update_world_cull` every frame at `chunk_manager.cpp:196` | wired 12 December: `place_eye` refreshes the boxes, `/squish` sets the bend, and the device now culls against the seam's box (158 drawn with the bend on, 128 without) | closed | M |
 | World horizon curve | `world_horizon.gdshaderinc` | `chunk.frag:19` says not kept | missing | M |
 | Moon | `sky_controller.hpp:108-120` | `sky.frag:15-17` says left out | missing | S |
 | Textured sun and stars | `sky_controller.hpp:31-33, 101, 142` | disc from colour, stars from a hash | substitute | S |
@@ -104,7 +104,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 | MSAA, mipmaps, bias, compression stored and applied | `settings_menu_save.cpp:74-86` | stored, printed "not applied" (`vk_apply.cpp:52-66`) | substitute | M |
 | P report's Proc and Mem | `system_stats.hpp` samples both | a dash, and the reason printed (`vk_scene_report.cpp:100-105`) | missing | S |
 | Save cross-check, other direction | V1 opens the game's save (run 149) | the game has not opened V1's (`docs/save-cross-check.md`) | unproven | S |
-| `--nocull` on `--stream` | -- | parsed, but never reaches the device: a `--nocull` run still printed 3,278 culled | unwired | S |
+| `--nocull` on `--stream` | -- | closed 12 December: the loop passed a hard-coded `true` to `draw_full_frame` every frame, which overrode the flag. At rd 32 the pair is now 482 draws against 171 | closed | S |
 
 ## What is not missing
 

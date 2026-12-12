@@ -94,20 +94,22 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
     float model_view_projection[16];
     multiply(view_projection_, drawable.transform, model_view_projection);
     const VkDescriptorSet textures = textures_->descriptor_set();
-    // The mesh's box in world space. `set_mesh_bounds` gives it in the mesh's own
-    // space -- for a chunk that is its box at the origin -- and the drawable's
-    // transform places it. Every chunk transform in this tree is a pure translation
-    // (drawable_transform in mesh_manager_internal.hpp), so the box moves and does
-    // not need re-orienting; a rotated drawable would need its corners transformed,
-    // and none exists to get this wrong on.
+    // The box the cull test measures, in world space. The drawable's own when the seam
+    // supplied one (`set_drawable_bounds`: the mesh's box grown for the world bend), else the
+    // mesh's box; both are in the mesh's space, and the drawable's transform places them.
+    // Every chunk transform in this tree is a pure translation (drawable_transform in
+    // mesh_manager_internal.hpp), so the box moves and does not need re-orienting; a rotated
+    // drawable would need its corners transformed, and none exists to get this wrong on.
     frustum::Aabb world_box{};
+    const bool seam_box = drawable.has_bounds;
     // Fail open: no camera installed yet means no culling, rather than six planes
     // extracted from the identity culling everything in the world.
-    const bool cullable = culling_enabled_ && cull_planes_valid_ && mesh.has_bounds;
+    const bool cullable = culling_enabled_ && cull_planes_valid_ && (seam_box || mesh.has_bounds);
     if (cullable) {
+        const render::Bounds& box = seam_box ? drawable.bounds : mesh.bounds;
         for (int axis = 0; axis < 3; ++axis) {
-            world_box.center[axis] = mesh.bounds.center[axis] + drawable.transform[12 + axis];
-            world_box.half_extents[axis] = mesh.bounds.half_extents[axis];
+            world_box.center[axis] = box.center[axis] + drawable.transform[12 + axis];
+            world_box.half_extents[axis] = box.half_extents[axis];
         }
     }
     static_assert((render::kChunkStreamCount == 4) && (render::kLodStreamCount == 4),
@@ -128,7 +130,7 @@ void VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
         // cover the whole horizon and are four calls; they are never tested.
         // Counted, not culled: a mesh that never got a box shows whatever it has, so it
         // is drawn and is outside the tested/culled ratio that the summary prints.
-        if (culling_enabled_ && !mesh.has_bounds) {
+        if (culling_enabled_ && !seam_box && !mesh.has_bounds) {
             ++unbounded_surfaces_;
         }
         if (cullable && !far_field) {

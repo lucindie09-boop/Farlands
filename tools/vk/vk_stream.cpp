@@ -12,6 +12,8 @@
 
 #include "tools/vk/vk_stream.hpp"
 
+#include "tools/vk/vk_stream_internal.hpp"
+
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_platform.hpp"
@@ -63,69 +65,6 @@ double ms_between(std::chrono::steady_clock::time_point from,
 }
 
 } // namespace
-
-struct StreamedWorld::Impl {
-    // Declared in reverse destruction order, which is the order the game uses: the
-    // pool goes FIRST here so it is destroyed LAST, after the world and the mesh
-    // manager that hold pointers into it and may still be finishing work when they
-    // go. A pool torn down before its users is a join on threads touching freed
-    // memory.
-    //
-    // Sized like the game's own pool and not smaller: see `default_worker_count()`
-    // above. A four-thread V1 was a different budget policy under the same code, which
-    // is a measurement of the policy rather than of the driver.
-    ThreadPool pool{default_worker_count()};
-    PerformanceTimer perf_timer;
-    // Then in destruction order: the updater goes first because it calls into all
-    // three, the propagator and the mesh manager go before the world whose map they
-    // read.
-    ChunkWorld world;
-    // The body's collision resolver, declared right after the world because it holds
-    // a pointer into that world's map. The player body is the only user.
-    VoxelEngine::CollisionResolver resolver{&world.get_chunk_map()};
-    MeshManager mesh;
-    LightPropagator light;
-    // The game's editor over all three: the selection ray, and the write path that takes
-    // the 3x3x3 exclusive band, moves the light and marks the subchunk dirty. Declared
-    // after them because it holds their addresses.
-    VoxelEngine::BlockEditor editor{&world, &mesh, &light};
-    WorldUpdater updater;
-    // The game's own worldgen documents, kept here as well as handed to the updater: the far
-    // field asks for the biome table and the updater does not hand its copy back out
-    // (`VoxelEngineController::lod_grid_biomes` is the same arrangement). Without
-    // biomes.json there is no ocean, so the world has no surface water at all.
-    detail::WorldGenConfig worldgen;
-    // The far field, when the run asks for it. Declared after the world so it dies
-    // before it, and after the pool for the same reason everything else is: its tile
-    // builds run on that pool, and a grid destroyed under its own workers would be the
-    // teardown fault `~StreamedWorld` exists to prevent. The presenter is declared
-    // before the grid because the grid holds a pointer to it, and the pipeline before
-    // the presenter because the presenter draws with it (the device keeps a pointer to
-    // the pipeline as well, and dies after all three).
-    LodPipeline lod_pipeline;
-    std::unique_ptr<LodPresenter> lod_presenter;
-    LodGrid far_grid;
-    bool far_on = false;
-
-    VulkanRenderDevice* device = nullptr;
-    // Where the far field's pipeline is built from when the menu turns it on: the camera and
-    // shader directory the start call was given, so a toggle and `--far` build the mode
-    // through one body of code.
-    Camera* camera = nullptr;
-    const char* shader_dir = nullptr;
-    bool lod_built = false;
-    int32_t render_distance = 4;
-    render::MaterialId material = render::kInvalidMaterial;
-
-    uint64_t chunks_processed_total = 0;
-    std::chrono::steady_clock::time_point started_at{};
-    double elapsed_ms = 0.0;
-    double fill_ms = 0.0;
-    int32_t fill_chunks = 0;
-    bool settled = false;
-    // True when a save was on disk at start, so the run's line can say which world it is.
-    bool had_save = false;
-};
 
 StreamedWorld::StreamedWorld() = default;
 
@@ -333,7 +272,7 @@ bool StreamedWorld::far_field_on() const { return impl_ != nullptr && impl_->far
 void StreamedWorld::tick(const Camera& camera, double delta) {
     if (!impl_) return;
     Impl& s = *impl_;
-    s.updater.set_player_position(farlands::Vec3{camera.x, camera.y, camera.z});
+    place_eye(s.updater, s.mesh, camera);
     // The whole per-frame pipeline, in the game's own order: generation sweep,
     // completion drains (install, light, dirty), mesh queue, upload, unload.
     s.updater.update(false, s.world.get_epoch(), s.chunks_processed_total, delta);

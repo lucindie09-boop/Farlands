@@ -27,6 +27,23 @@ inline constexpr UiColour kHoverColour{255, 255, 255, 60};
 inline constexpr float kPanelUnitsW = 218.0f;
 inline constexpr float kPanelUnitsH = 207.0f;
 
+// The game sizes text in units: a label's `font_size` is its units times the screen's scale, in
+// pixels of the em. V1's font atlas is rasterised at 16 px of line height, which is 14.3 px of
+// em for munro.ttf, so a draw scale of 1.0 is a 14.3-pixel em. `font_scale(10)` is the draw
+// scale of a 10-unit label (the hotbar's name, the compass); multiply it by the screen scale.
+inline constexpr float kFontEmPixels = 14.32f;
+inline constexpr float font_scale(float units) { return units / kFontEmPixels; }
+// The game's own sizes: `hotbar_internal.hpp` kNameFontUnits, `compass_hud.hpp` kFontUnits and
+// `fps_counter.cpp` kFontUnits.
+inline constexpr float kNameFontUnits = 10.0f;
+inline constexpr float kCompassFontUnits = 10.0f;
+inline constexpr float kFpsFontUnits = 15.0f;
+// Where the held item's name goes: the game's `HotbarDetail::kNameAboveUnits`, the distance
+// from the bar's top edge to the label's baseline.
+inline constexpr float kNameAboveUnits = 30.0f;
+// The F3 panel's own text size, the game's `debug_screen_internal.hpp` kFontUnits.
+inline constexpr float kDebugFontUnits = 8.0f;
+
 // One stack's limit, the number the game's screens pass to the same click rules.
 inline constexpr int32_t kMaxStack = 64;
 

@@ -6,6 +6,7 @@
 #include "tools/vk/vk_menu_internal.hpp"
 
 #include "ui/settings_dim.hpp"
+#include "ui/ui_scale.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -318,23 +319,23 @@ int32_t Menu::frame_cap(int32_t fps_cap) const {
     return fps_cap < kMenuMinFps ? kMenuMinFps : fps_cap;
 }
 
-void Menu::begin(VkExtent2D extent) {
-    // The inventory's own placement, so the two screens sit in the same box.
-    scale_ = static_cast<float>(extent.height) * 0.75f / kPanelUnitsH;
-    if (scale_ <= 0.0f) {
-        scale_ = 1.0f;
-    }
+void Menu::begin(VkExtent2D extent, float scale) {
+    // The screen's scale, the same one the hotbar and the inventory use: two screens that
+    // belong to the same game should not be two sizes.
+    scale_ = scale > 0.0f ? scale : 1.0f;
     // The settings page is the game's box, 400 units wide with the two columns; the pause column
     // keeps the inventory's width. A narrow window falls back to 218 rather than a panel wider
     // than the screen. The rail's 52 units stand beside the page, so the pair is centred.
     const float rail_units = kRailWidthUnits + kRailGapUnits + 4.0f;
+    const float width_units = std::floor(static_cast<float>(extent.width) / scale_);
     const bool wide = mode_ != ScreenMode::kPause;
-    panel_w_ = wide ? std::clamp(static_cast<float>(extent.width) / scale_ - rail_units,
-                                 kPanelUnitsW, kSettingsPanelWUnits)
+    panel_w_ = wide ? std::clamp(width_units - rail_units, kPanelUnitsW, kSettingsPanelWUnits)
                     : kPanelUnitsW;
     const float total_w = panel_w_ + (wide ? rail_units : 0.0f);
-    panel_x_ = (static_cast<float>(extent.width) - total_w * scale_) * 0.5f;
-    panel_y_ = (static_cast<float>(extent.height) - kPanelUnitsH * scale_) * 0.5f;
+    panel_x_ = farlands::ui::ui_scale::centered_origin(static_cast<float>(extent.width),
+                                                       total_w, scale_);
+    panel_y_ = farlands::ui::ui_scale::centered_origin(static_cast<float>(extent.height),
+                                                       kPanelUnitsH, scale_);
     if (!values_.empty() && selected_ > row_count() - 1) {
         selected_ = row_count() - 1;
     }

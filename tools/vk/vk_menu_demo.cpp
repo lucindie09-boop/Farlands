@@ -14,6 +14,7 @@
 #include "tools/vk/vk_menu.hpp"
 
 #include "tools/vk/vk_menu_internal.hpp"
+#include "ui/ui_scale.hpp"
 
 #include <cstdio>
 #include <string>
@@ -70,7 +71,7 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     failures = 0;
     checks = 0;
     menu.open();
-    menu.begin(extent);
+    menu.begin(extent, farlands::ui::ui_scale::screen_scale(-1));
     std::printf("[v1] ui-demo: %ux%u, the merged Settings page\n", extent.width, extent.height);
     std::printf("[v1] ui-demo: prediction page=1/4 categories=7 rows=56 lines=36 active=0\n");
     state("open", menu);

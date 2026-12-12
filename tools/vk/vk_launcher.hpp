@@ -43,11 +43,6 @@ class Menu;
 struct Camera;
 struct Options;
 
-// The UI scale the title is laid out at: the HUD's own rule (3x on a 648-pixel-tall
-// window, growing with the screen), so the menu, the hotbar and the title agree about
-// how big a label is.
-[[nodiscard]] float launcher_scale(VkExtent2D extent);
-
 class Launcher {
 public:
     // The title comes up over this world. `open` is called once, after the world has
@@ -57,6 +52,10 @@ public:
     void close();
     // Where the screen is laid out: framebuffer pixels, the units the cursor arrives in.
     void set_extent(VkExtent2D extent) { extent_ = extent; }
+    // The screen's scale, set by the HUD each frame (`ui/ui_scale.hpp`): the title is laid out in
+    // the same units as the hotbar and the menu, so a label is the same size on all three.
+    void set_scale(float scale) { scale_ = scale > 0.0f ? scale : 1.0f; }
+    [[nodiscard]] float scale() const { return scale_; }
     [[nodiscard]] VkExtent2D extent() const { return extent_; }
 
     // One frame of pointer and keys from the window. The button's edges are computed
@@ -110,6 +109,7 @@ private:
     bool world_ready_ = false;
     float cover_ = 0.0f;
     VkExtent2D extent_{1152, 648};
+    float scale_ = 2.0f;
     bool active_ = false;
     bool mouse_down_prev_ = false;
     bool enter_prev_ = false;

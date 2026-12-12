@@ -302,7 +302,7 @@ private:
     // Whether the last frame drew the edge: the change is what prints one line per edge.
     bool hurt_edge_shown_ = false;
 
-    float scale_ = 3.0f;
+    float scale_ = 2.0f;
     int32_t gui_scale_choice_ = -1;
     double fps_counter_interval_ = 0.25;
     bool debug_open_ = false;

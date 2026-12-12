@@ -88,11 +88,14 @@ void Hud::draw_compass(VkExtent2D extent) {
     const bool blocked = farlands::ui::compass::menus_block(
         chat_.is_open(), open_, menu_.is_open(), table_open_);
     if (blocked || dead_ || launcher_.active()) return;
-    const float text_scale = scale_;
+    const float text_scale = scale_ * hud_detail::font_scale(hud_detail::kCompassFontUnits);
     const std::string text(compass_letter_);
     const float width = static_cast<float>(text_width(ui_.font(), text.c_str())) * text_scale;
     const float x = (static_cast<float>(extent.width) - width) * 0.5f;
-    const float y = static_cast<float>(farlands::ui::compass::kTopUnits) * scale_;
+    // The game's `pos` is the BASELINE (`draw_string` takes one), 7 units below the frame's top
+    // edge; this batch's `add_text` takes the line's top, so the ascent comes off it.
+    const float y = static_cast<float>(farlands::ui::compass::kTopUnits) * scale_ -
+                    static_cast<float>(ui_.font().ascent) * text_scale;
     // A dark shadow in place of the game's outline: one batch has no outlined text.
     ui_.add_text(x + text_scale * 0.25f, y + text_scale * 0.25f, text, kShadowColour,
                  text_scale);

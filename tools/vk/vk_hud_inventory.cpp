@@ -10,6 +10,7 @@
 #include "core/block_types.hpp"
 #include "ui/block_icon_art.hpp"
 #include "ui/inventory_layout.hpp"
+#include "ui/ui_scale.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -44,11 +45,13 @@ void Hud::draw_slot_contents(const VoxelEngine::InventorySlot& item, float x, fl
 }
 
 void Hud::panel_geometry(float& x, float& y, float& scale) const {
-    // 218 x 207 units of the panel's own atlas, drawn at three quarters of the
-    // window's height, which keeps it inside the frame at every size.
-    scale = static_cast<float>(extent_.height) * 0.75f / kPanelUnitsH;
-    x = (static_cast<float>(extent_.width) - kPanelUnitsW * scale) * 0.5f;
-    y = (static_cast<float>(extent_.height) - kPanelUnitsH * scale) * 0.5f;
+    // 218 x 207 units of the panel's own atlas at the screen's scale, centred the way the
+    // game's `UIScale::centered_origin` does, so every slot lands on a whole pixel.
+    scale = scale_;
+    x = farlands::ui::ui_scale::centered_origin(static_cast<float>(extent_.width),
+                                                kPanelUnitsW, scale);
+    y = farlands::ui::ui_scale::centered_origin(static_cast<float>(extent_.height),
+                                                kPanelUnitsH, scale);
 }
 
 void Hud::draw_stack(const farlands::ui::craft_cells::Stack& stack, float x, float y,

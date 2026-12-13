@@ -32,7 +32,9 @@ inline constexpr UiColour kNameColour{255, 255, 255, 235};
 inline constexpr UiColour kFrameColour{255, 255, 255, 220};
 inline constexpr UiColour kShadowColour{0, 0, 0, 120};
 inline constexpr UiColour kCountColour{255, 255, 255, 255};
-inline constexpr UiColour kDimColour{0, 0, 0, 140};
+// The screens' scrim: the game's 35% black, which both the pack (`inventory_internal.hpp`
+// kDimAlpha) and the settings page (`kPanelDimAlpha`) open over the world.
+inline constexpr UiColour kDimColour{0, 0, 0, 89};
 // The game's text shadow under a name or a count, `Color(0.09, 0.09, 0.09)`.
 inline constexpr UiColour kDropShadowColour{23, 23, 23, 255};
 

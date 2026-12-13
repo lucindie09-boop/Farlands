@@ -196,8 +196,8 @@ Open the pack, make something.
 | Inventory block icons: 16x16 art sampled from the array | done | now | run | [108](../docs/migration-checklist.md) |
 | (shader) `viewmodel_shader.gdshader` -- the first-person hand and the held item | done | now | run | [122](../docs/migration-checklist.md) |
 | The screen-effect stack: the registry of `data/shaders.json`, its public API and one node per effect | done | now | run | [133](../docs/migration-checklist.md) |
-| `inventory_shadow.gdshader 35`: the soft halo behind the inventory panel | done | now | none | [146](../docs/migration-checklist.md) |
-| `inventory_vignette.gdshader 34`: the darkening behind the open inventory | done | now | none | [147](../docs/migration-checklist.md) |
+| `inventory_shadow.gdshader 35`: the soft halo behind the inventory panel | done | now | run | [146](../docs/migration-checklist.md) |
+| `inventory_vignette.gdshader 34`: the darkening behind the open inventory | done | now | run | [147](../docs/migration-checklist.md) |
 | Item use: a held item's `use` action from `data/items.json` on right click | done | now | run | [179](../docs/migration-checklist.md) |
 | The held item's own light | done | now | seen | [180](../docs/migration-checklist.md) |
 | Hands and the third-person strike: the hotbar-fed main hand, the measured grip, the swing | done | now | run | [188](../docs/migration-checklist.md) |

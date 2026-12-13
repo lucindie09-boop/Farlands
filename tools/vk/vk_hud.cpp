@@ -123,12 +123,6 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         detail::draw_skin_face(ui_, skin_face_, scale_);
     }
 
-    if (open_) {
-        draw_inventory(extent, inventory);
-        // A hovered slot says what it holds: the game's tooltip reads the control's own text,
-        // and this is the slot's.
-        tooltip_ = tooltip_text_of(inventory);
-    }
     if (table_open_) {
         draw_table(extent);
     }
@@ -218,6 +212,13 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         draw_debug_panel(extent);
     } else {
         draw_fps_counter(extent);
+    }
+    // The pack's screen draws here, after the bar, the name and the counter it dims: the game's
+    // inventory node comes after the HUD's own children, so its scrim, vignette and shadow lie
+    // over them. Its tooltip follows with the overlays, over the panel.
+    if (open_) {
+        draw_inventory(extent, inventory);
+        tooltip_ = tooltip_text_of(inventory);
     }
     // The menu comes last, over the bars: the game keeps its FPS counter, chat, hotbar and
     // hearts under the page, and its dim is on top of them, so they show through it.

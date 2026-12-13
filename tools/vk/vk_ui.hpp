@@ -112,6 +112,10 @@ public:
     // A filled quad with four arbitrary corners in the order top-left, top-right, bottom-right,
     // bottom-left. For the shapes a rectangle cannot make: the title's tapered steel rule.
     void add_solid_quad(const float (&corners)[4][2], UiColour colour);
+    // The same quad with a colour at each corner, interpolated across it: one band of a
+    // shader's falloff is this, its two edges at their own alphas rather than a step between
+    // them (`vk_hud_inventory_effects.cpp`).
+    void add_solid_quad_colours(const float (&corners)[4][2], const UiColour (&colours)[4]);
 
     // A block icon with the same four arbitrary corners, so a caller with an angle can turn it:
     // the thrown stack's spin (`ui/icon_throw.hpp`). The icon's whole square is the uv, one

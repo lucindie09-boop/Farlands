@@ -135,6 +135,23 @@ void UiRenderer::add_solid_quad(const float (&corners)[4][2], UiColour colour) {
     }
 }
 
+void UiRenderer::add_solid_quad_colours(const float (&corners)[4][2],
+                                        const UiColour (&colours)[4]) {
+    const std::size_t first = vertices_.size();
+    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, colours[0], UiMode::kSolid, 0);
+    // The six vertices, moved onto the quad's own corners and given their own corner's colour.
+    static const int order[6] = {0, 1, 2, 0, 2, 3};
+    for (std::size_t i = first, k = 0; i < vertices_.size(); ++i, ++k) {
+        const int corner = order[k];
+        vertices_[i].x = corners[corner][0];
+        vertices_[i].y = corners[corner][1];
+        vertices_[i].r = colours[corner].r;
+        vertices_[i].g = colours[corner].g;
+        vertices_[i].b = colours[corner].b;
+        vertices_[i].a = colours[corner].a;
+    }
+}
+
 int32_t UiRenderer::add_text(float x, float y, const std::string& text, UiColour colour,
                              float scale) {
     if (!font_.valid) {

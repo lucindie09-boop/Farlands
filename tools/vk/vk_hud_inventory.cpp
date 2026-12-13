@@ -193,7 +193,7 @@ void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& invent
     // (`Inventory::build_overlays` inserts its three just before the screen).
     ui_.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
                  static_cast<float>(extent.height), kDimColour);
-    add_inventory_vignette(ui_, extent);
+    add_screen_vignette(ui_, extent);
 
     float panel_x = 0.0f;
     float panel_y = 0.0f;

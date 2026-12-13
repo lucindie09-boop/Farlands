@@ -96,6 +96,15 @@ public:
     void set_godrays(bool on);
     void set_godrays_quality(int percent);
 
+    // Screen Blur's two numbers, in the registry's own keys: `blur_amount` is the reach (0 leaves
+    // the frame untouched, 1 is two and a half times the reference offset) and `blur_radius` the
+    // reference offset in pixels. The chain carries them on every one of its six passes, as the
+    // game's BlurChain pushes them to every material; a change patches the passes already built
+    // rather than rebuilding the list, so a screen that borrows the pass costs no pass list.
+    void set_blur(float amount, float radius);
+    [[nodiscard]] float blur_amount() const { return blur_amount_; }
+    [[nodiscard]] float blur_radius() const { return blur_radius_; }
+
     // Draws every pass into the ping-pong targets, after `Context::end_scene_pass` and
     // before `Context::begin_present_pass`. Returns the image holding the final picture:
     // the scene target itself when no pass is on.
@@ -188,6 +197,10 @@ private:
     bool effects_started_ = false;
     bool godrays_on_ = false;
     int godrays_quality_ = 25;
+    // Screen Blur's own pair: `data/shaders.json`'s `blur` defaults until a screen holds the
+    // pass at its own numbers (0.6 and 1.4, the game's panel pair).
+    float blur_amount_ = 0.2f;
+    float blur_radius_ = 1.8f;
 };
 
 // The anime pass's own numbers: the projection's two planes and the edge share go into p[2], and

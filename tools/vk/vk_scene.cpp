@@ -324,7 +324,8 @@ int run(Window* window, int argc, char** argv) {
             detail::maybe_kill_first(mobs, drops, options.mob_kill);
             detail::feed_hurt(passes.hud(), body.get());
             passes.hud().handle_keys(window, inventory, held_block);
-            detail::sync_panel_blur(resources.post, options.effects, passes.hud().menu().is_open());
+            detail::sync_panel_blur(resources.post, options.effects,
+                                    detail::blur_screen_open(passes.hud()), window);
             if (body != nullptr) detail::maybe_respawn(*body, passes.hud());
             // What the title's own input asked for: QUIT, PLAY, or the settings screen.
             const bool title_before = run_launcher.title_up;

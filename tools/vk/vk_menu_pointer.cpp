@@ -136,6 +136,44 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
         hover_row_ = -1;
         return;
     }
+    // The scrollbar: a press on the grabber drags it, a press on the track pages toward the
+    // click, which is what a Godot VScrollBar does. It stands over the body's margin, so no
+    // row takes a press aimed at the bar.
+    if (!drag_scroll_ && max_scroll() > 0.0f && scrollbar_rect().contains(x, y)) {
+        if (!pressed) {
+            hover_row_ = -1;
+            return;
+        }
+        const farlands::ui::Rect knob = scroll_grabber_rect();
+        if (knob.contains(x, y)) {
+            drag_scroll_ = true;
+            scroll_grab_offset_ = y - knob.y;
+        } else {
+            // A page a press: toward the click from where the grabber stands.
+            const float page = body_rect().h;
+            scroll_ = std::clamp(clamped_scroll() + (y < knob.y ? -page : page), 0.0f,
+                                 max_scroll());
+        }
+        hover_row_ = -1;
+        drag_row_ = -1;
+        return;
+    }
+    if (drag_scroll_) {
+        if (!down) {
+            drag_scroll_ = false;
+        } else {
+            const farlands::ui::Rect track = scrollbar_rect();
+            const farlands::ui::Rect knob = scroll_grabber_rect();
+            const float travel = track.h - knob.h;
+            if (travel > 0.0f) {
+                const float t = std::clamp((y - scroll_grab_offset_ - track.y) / travel, 0.0f,
+                                           1.0f);
+                scroll_ = t * max_scroll();
+            }
+        }
+        hover_row_ = -1;
+        return;
+    }
     // A heading's three buttons stand on the band above its rows, so they take a press before
     // any row can: the section's reset, its code out, its code in.
     if (pressed && page_ == kSettingsPage && mode_ != ScreenMode::kPause) {

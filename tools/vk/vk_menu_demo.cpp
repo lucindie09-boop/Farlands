@@ -5,8 +5,8 @@
 // The prediction is the point. A run without a window has to check the screen, not only watch
 // it: every step prints `got` and `expect`, and a mismatch makes the process exit 1. The
 // expected numbers are worked out from the table, not recorded from the code --
-// 4 + 15 + 16 + 2 + 8 + 6 = 51 game rows and 5 V1 rows, 7 headings, and 36 lines of two
-// columns: 3 + 9 + 9 + 2 + 5 + 4 + 4.
+// 4 + 15 + 16 + 10 + 6 + 15 = 66 game rows and 5 V1 rows, 8 headings, and 45 lines of two
+// columns: 3 + 9 + 10 + 6 + 4 + 9 + 4.
 //
 // The script, in the brief's order: open, click a rail button, type a search, reset a row,
 // Back, Done.
@@ -73,13 +73,13 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     menu.open();
     menu.begin(extent, farlands::ui::ui_scale::screen_scale(-1));
     std::printf("[v1] ui-demo: %ux%u, the merged Settings page\n", extent.width, extent.height);
-    std::printf("[v1] ui-demo: prediction page=1/4 categories=7 rows=56 lines=36 active=0\n");
+    std::printf("[v1] ui-demo: prediction page=1/4 categories=7 rows=71 lines=45 active=0\n");
     state("open", menu);
     check_int("open", "page", menu.page_index() + 1, 1);
     check_int("open", "pages", menu.page_count(), 4);
     check_int("open", "categories", menu.section_count(), 7);
-    check_int("open", "rows", menu.row_count(), 56);
-    check_int("open", "lines", menu.line_count(), 36);
+    check_int("open", "rows", menu.row_count(), 71);
+    check_int("open", "lines", menu.line_count(), 45);
     check_int("open", "active", menu.active_section(), 0);
 
     // Keyboard: the first row is GUI Scale, a choice of four opened at 2x (index 1). Right
@@ -96,17 +96,39 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     menu.move_selection(-1);
     check_int("keys", "up", menu.selected(), 0);
 
+    // The scrollbar, before anything moves the selection: a press on the track pages by the
+    // body's height, a press on the grabber drags it, and a press above the grabber pages back
+    // up. The two things the game's VScrollBar does.
+    const farlands::ui::Rect track = menu.scrollbar_rect();
+    const float body_h = menu.body_height_px();
+    const float limit = menu.scroll_limit_px();
+    menu.pointer(track.x + track.w * 0.5f, track.y + track.h - 2.0f, true, true, false);
+    check_int("scrollbar", "page", static_cast<int>(std::lround(menu.scroll_px())),
+              static_cast<int>(std::lround(body_h)));
+    menu.pointer(track.x + track.w * 0.5f, track.y + track.h - 2.0f, false, false, true);
+    const farlands::ui::Rect grab = menu.scroll_grabber_rect();
+    menu.pointer(grab.x + grab.w * 0.5f, grab.y + grab.h * 0.5f, true, true, false);
+    menu.pointer(track.x + track.w * 0.5f, track.y + track.h * 0.5f, true, false, false);
+    check_int("scrollbar", "drag", static_cast<int>(std::lround(menu.scroll_px())),
+              static_cast<int>(std::lround(limit * 0.5f)));
+    menu.pointer(track.x + track.w * 0.5f, track.y + track.h * 0.5f, false, false, true);
+    menu.pointer(track.x + track.w * 0.5f, track.y + 2.0f, true, true, false);
+    menu.pointer(track.x + track.w * 0.5f, track.y + 2.0f, false, false, true);
+    check_int("scrollbar", "up", static_cast<int>(std::lround(menu.scroll_px())), 0);
+
     // A rail press: Sky is category 3 (General, Block Outline, Crosshair, Sky, Render,
-    // Advanced Rendering (V1)), whose first row is 4 + 15 + 16 = 35. Lighting's rows are Sky's
-    // now, so there is no sixth game category to press.
+    // Advanced Rendering, Vulkan), whose first row is 4 + 15 + 16 = 35. Lighting's rows are
+    // Sky's now; Advanced Rendering is its own category and comes after Render.
     click(menu, menu.rail_rect(3));
     state("rail", menu);
     check_int("rail", "active", menu.active_section(), 3);
     check_int("rail", "selected", menu.selected(), 35);
     check_text("rail", "title", menu.section_title(menu.active_section()), "Sky");
 
-    // Typing into the search field: "fog" is on one label only, the Render page's Fog Mode, so
-    // one row is shown and the headings of the other categories go with their rows.
+    // Typing into the search field: the game's field takes the keyboard on a press, so a press
+    // on it comes first. "fog" is on one label only, the Render page's Fog Mode, so one row is
+    // shown and the headings of the other categories go with their rows.
+    click(menu, menu.search_rect());
     menu.type_char('f');
     menu.type_char('o');
     menu.type_char('g');
@@ -121,7 +143,7 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     menu.search_backspace();
     menu.search_backspace();
     check_text("clear", "text", menu.search_text(), "");
-    check_int("clear", "visible", menu.visible_rows(), 56);
+    check_int("clear", "visible", menu.visible_rows(), 71);
 
     // A reset arrow: Block Outline's Outline Opacity is set to half and put back to its default
     // of 1.0. Its row is 4 + 3 = 7, and it is on screen once the rail has jumped to Block

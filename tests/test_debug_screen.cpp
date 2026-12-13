@@ -39,12 +39,12 @@ TEST_CASE("debug screen: a row is a label and its reading, in a fixed order") {
 TEST_CASE("debug screen: the layout is the margin and the two columns") {
     using namespace farlands::ui::debug_screen;
     CHECK(kMarginUnits == 4.0f);
-    CHECK(kLinePitchUnits == 10.0f);
     const Placement p = place(1152.0f, 3.0f, 16.0f);
     CHECK(p.left_x == 12.0f);
     CHECK(p.right_x == 1152.0f - 12.0f);
     CHECK(p.top_y == 12.0f);
-    CHECK(p.line_pitch > 0.0f);
+    // One line a row: the pitch is the font's own line height, with no extra air.
+    CHECK(p.line_pitch == 16.0f);
     // A window narrower than two margins still has its right column left of its left one; the
     // caller drops the panel in that case rather than drawing a crossed column.
     const Placement narrow = place(4.0f, 1.0f, 16.0f);

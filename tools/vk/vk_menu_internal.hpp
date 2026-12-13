@@ -45,9 +45,12 @@ inline constexpr float kSettingsPanelWUnits = 400.0f;
 // a header band, then a line a row pair. A row is the game's 20-unit button and 4 units under it,
 // a heading a line of its own, and a section ends with its 24-unit gap.
 inline constexpr float kHeadingY = 8.0f;
-// The first heading's line. The title is centred above it at 4, the search field sits between
-// them (12 to 32), so the body starts under the search field's 20-unit box.
-inline constexpr float kFirstSectionY = 40.0f;
+// The page's own stack, top to bottom (`build_scrolling_page`): a 20-unit title band, the 20-unit
+// search field under it, the 8-unit gap and margin under that, then the box. The box carries a
+// 14-unit pad inside its scroll -- the plate's 10-unit halo and 4 more -- so the content starts on
+// the 62nd unit and the first row on the 90th.
+inline constexpr float kTitleBandUnits = 20.0f;
+inline constexpr float kFirstSectionY = 54.0f;
 inline constexpr float kRowHeightUnits = farlands::ui::geometry::kRowH;
 inline constexpr float kRowAdvance = farlands::ui::geometry::kRowAdvance;
 // The game leaves 6 units more than the bare pitch between a heading and its first row.
@@ -70,9 +73,12 @@ inline constexpr float kSearchTopUnits = 12.0f;
 inline constexpr float kSearchWidthUnits = farlands::ui::geometry::kSearchW;
 inline constexpr float kSearchHeightUnits = farlands::ui::geometry::kSearchH;
 // The rail's buttons, outside the panel on the right: one a category, the lit one brighter.
-// The rail's buttons are as wide as the game's longest entry, "Advanced Rendering", because a
-// 44-unit column cut that word in half and left it with no plate at all.
-inline constexpr float kRailWidthUnits = 96.0f;
+// The game sizes the column from its longest entry, `Advanced Rendering`, plus the button's
+// bevel and 4 units of air a side (`jump_w = name_w + kButtonCapTexels * 4.0`,
+// `settings_menu_frame.cpp:109`). Measured on the game's own settings screenshot, the button is
+// 141 px across at that window's 1.6875 px a unit, so 84 units. This page's own sixth title is
+// `Vulkan`, which fits inside that.
+inline constexpr float kRailWidthUnits = 84.0f;
 inline constexpr float kRailHeightUnits = 20.0f;
 inline constexpr float kRailAdvanceUnits = 24.0f;
 inline constexpr float kRailGapUnits = farlands::ui::geometry::kGap;
@@ -85,18 +91,24 @@ inline constexpr float kFooterGapUnits = farlands::ui::geometry::kColGap;
 inline constexpr float kResetWUnits = farlands::ui::geometry::kResetW;
 // The body is the page between the header band and the footer: its first row's top and the
 // footer band's top, both in interface units from the panel's top edge. The search field sits in
-// the band above the body, so the body starts below it. The bottom is live -- the pane takes its
-// height from the window -- so the pages read `body_bottom_units()` (`vk_menu_geometry.hpp`) and
-// this constant is only the inventory-sized fallback.
-inline constexpr float kBodyTopUnits = kFirstSectionY - (kRowAdvance - kRowHeightUnits) * 0.5f;
+// the band above the body, so the body starts below it -- 8 units under the field's 20-unit box,
+// which is the game's 48th unit -- while the heading under it starts 14 units further in. The
+// bottom is live -- the pane takes its height from the window -- so the pages read
+// `body_bottom_units()` (`vk_menu_geometry.hpp`) and this constant is only the inventory-sized
+// fallback.
+inline constexpr float kBodyTopUnits = 40.0f;
 inline constexpr float kBodyBottomUnits = kPanelUnitsH - 32.0f;
 
 // A line's top in interface units from the pane's top edge: the first section's line, the row
 // grid, and a section gap for every section above it. The page's geometry, its plates and its
-// jumps all place a line this way, so the 24-unit gap is added in one place rather than three.
+// jumps all place a line this way, so the gap is added in one place rather than three.
+//
+// The gap is the game's 28 units and not its 24-unit `kUnitSectionGap`: the VBox puts its own
+// 4-unit separation on both sides of the gap node (`build_scrolling_page`), and the node carries
+// the rest, so a section stands 4 + 20 + 4 under the last row of the one above it.
 [[nodiscard]] inline float line_units(int32_t line, int32_t category) {
     return kFirstSectionY + static_cast<float>(line) * kRowAdvance +
-           static_cast<float>(category) * kSectionGapUnits;
+           static_cast<float>(category) * (kSectionGapUnits + farlands::ui::geometry::kRowGap);
 }
 
 // The footer's grey: readable on the panel without shouting.
@@ -129,12 +141,10 @@ inline std::string number_text(const farlands::ui::Row& row, double value) {
     if (row.step >= 1.0 || row.step == 0.0) {
         std::snprintf(buffer, sizeof(buffer), "%.0f", value);
     } else {
+        // Two decimals, whole numbers included: the game prints `Outline Thickness: 0.35` and
+        // `Outline Opacity: 1.00` from `String::num(value, 2)`, and a trimmed `1.0` beside it
+        // was one screen printing a value the other does not.
         std::snprintf(buffer, sizeof(buffer), "%.2f", value);
-        // The game trims the trailing zeros but keeps one decimal: 0.1, 1.0, 2.0.
-        std::string trimmed(buffer);
-        if (trimmed.size() > 2 && trimmed.back() == '0') trimmed.pop_back();
-        if (!trimmed.empty() && trimmed.back() == '.') trimmed += '0';
-        return trimmed;
     }
     return std::string(buffer);
 }
@@ -234,8 +244,9 @@ inline constexpr int32_t kPauseRowCount =
 using farlands::ui::table::kPages;
 using farlands::ui::table::Page;
 
-// The Settings page's categories: the game's six, then V1's own. The seventh is labelled
-// `V1: Vulkan` so no heading pretends to be the game's.
+// The Settings page's categories: the game's six, then V1's own. The last is labelled
+// `Vulkan` so no heading pretends to be the game's, and so its rail button -- which the game
+// sizes from its own longest title, `Advanced Rendering` -- fits the same width.
 inline constexpr const farlands::ui::Section* kVulkanParts[] = {&kVulkanSections[0]};
 inline constexpr farlands::ui::categories::Category kSettingsCategories[] = {
     farlands::ui::categories::kCategories[0],
@@ -243,7 +254,8 @@ inline constexpr farlands::ui::categories::Category kSettingsCategories[] = {
     farlands::ui::categories::kCategories[2],
     farlands::ui::categories::kCategories[3],
     farlands::ui::categories::kCategories[4],
-    {"Advanced Rendering (V1)", kVulkanParts, 1},
+    farlands::ui::categories::kCategories[5],
+    {"Vulkan", kVulkanParts, 1},
 };
 
 inline constexpr int32_t kSettingsCategoryCount =

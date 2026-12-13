@@ -69,18 +69,18 @@ TEST_CASE("any of the four menus hides the compass") {
 TEST_CASE("a tooltip is sized by its lines and sits above the pointer") {
     using namespace farlands::ui::tooltip;
     const Box one = size_of(1, 40.0, 2.0);
-    // (40 + 6) units wide, one 8-unit line plus 6 units of padding tall, at 2x.
-    CHECK(near(one.w, 92.0, 1e-9));
-    CHECK(near(one.h, 28.0, 1e-9));
+    // (40 + 8) units wide, one 8-unit line plus 8 units of padding tall, at 2x.
+    CHECK(near(one.w, 96.0, 1e-9));
+    CHECK(near(one.h, 32.0, 1e-9));
     CHECK(near(one.alpha, 0.9, 1e-9));
     const Box two = size_of(2, 40.0, 2.0);
-    CHECK(near(two.h, 44.0, 1e-9));
+    CHECK(near(two.h, 48.0, 1e-9));
     // No lines is still one line's box: an empty tooltip is the caller's decision.
-    CHECK(near(size_of(0, 40.0, 2.0).h, 28.0, 1e-9));
+    CHECK(near(size_of(0, 40.0, 2.0).h, 32.0, 1e-9));
 
     const Box placed = place(one, 100.0, 200.0, 800.0, 600.0, 2.0);
     CHECK(near(placed.x, 128.0, 1e-9));   // 14 units right of the pointer, at 2x
-    CHECK(near(placed.y, 172.0, 1e-9));   // its bottom edge level with the pointer
+        CHECK(near(placed.y, 168.0, 1e-9));  // its bottom edge level with the pointer
 }
 
 TEST_CASE("a tooltip is pulled back inside the screen") {

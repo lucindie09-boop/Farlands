@@ -163,6 +163,12 @@ struct Options {
     // `--menu-hover n`: pin the hover to row n. A shot has no pointer in it, so the hover state
     // the pictures must show needs a way to be held still. Negative means no pin.
     int32_t menu_hover = -1;
+    // `--menu-scroll px`: the body's offset a shot is taken at, so a picture can show a part of
+    // the page that is below the fold.
+    float menu_scroll = 0.0f;
+    // `--menu-select n`: the row the page opens on, so a shot can show the part of the page a
+    // row sits in.
+    int32_t menu_select = -1;
     // `--window WxH`: the framebuffer a run opens at. The default is the 1152x648 the briefs
     // measure at; 1894x954 is the other size the owner holds against the game's pictures.
     int32_t window_w = 1152;

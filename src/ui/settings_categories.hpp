@@ -18,14 +18,14 @@
 //
 // The categories are the game's own areas, in `settings_areas()` order:
 //
-//   General, Block Outline, Crosshair, Sky, Render
+//   General, Block Outline, Crosshair, Sky, Render, Advanced Rendering
 //
 // `Sky` is one area in the game and holds ten rows split across `[render]` and `[lighting]`
 // (`build_sky_sections`, `settings_menu_graphics_page.cpp:42`), so it is one heading over two
 // sections here. The game's sixth area, "Advanced Rendering"
 // (`build_lighting_sections`, `settings_menu_render.cpp:261`: ground light, ambient occlusion,
-// image tone, the level-of-detail ladder), has no rows in this table yet, so it is not listed:
-// a heading with nothing under it would be a divider, not a category.
+// image tone, the level-of-detail ladder), is three lists under one heading -- Light, Image and
+// Level of Detail -- and its rows live in `settings_table_advanced.hpp`.
 //
 // ---- The two columns ------------------------------------------------------
 //
@@ -72,6 +72,10 @@ inline constexpr const Section* kSkyParts[] = {&table::kSkySections[0],
                                                &table::kLightingSections[0]};
 inline constexpr const Section* kRenderParts[] = {&table::kRenderSections[0],
                                                   &table::kRenderSections[1]};
+// The game's Advanced Rendering area: its three lists, in the page's own order.
+inline constexpr const Section* kAdvancedParts[] = {&table::kAdvancedLightSections[0],
+                                                    &table::kAdvancedImageSections[0],
+                                                    &table::kAdvancedLodSections[0]};
 
 // The two split points, from the lengths of the game's own lists: `outline_pairs` holds eight
 // rows and `fill_pairs` seven (`settings_menu_pages_sections.cpp:286-296`); `cross_pairs` nine
@@ -87,6 +91,8 @@ inline constexpr Category kCategories[] = {
      kCrosshairSplit},
     {"Sky", kSkyParts, sizeof(kSkyParts) / sizeof(kSkyParts[0])},
     {"Render", kRenderParts, sizeof(kRenderParts) / sizeof(kRenderParts[0])},
+    // The game's sixth area. No split: its three lists are one row-major run of fifteen rows.
+    {"Advanced Rendering", kAdvancedParts, sizeof(kAdvancedParts) / sizeof(kAdvancedParts[0])},
 };
 
 inline constexpr size_t kCategoryCount = sizeof(kCategories) / sizeof(kCategories[0]);

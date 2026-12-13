@@ -24,7 +24,9 @@ namespace farlands::ui::tooltip {
 
 inline constexpr double kFontUnits = 7.0;
 inline constexpr double kLineUnits = 8.0;
-inline constexpr double kPaddingUnits = 3.0;
+// The game's `kTooltipPad` (4 units), which the stylebox and the drawing both use, so the model
+// of the box agrees with the pixels (`src/godot_bindings/ui_art.cpp`).
+inline constexpr double kPaddingUnits = 4.0;
 // 14 units to the right of the pointer, and its bottom edge level with it: the game's own
 // two numbers, which its probes hold.
 inline constexpr double kOffsetX = 14.0;

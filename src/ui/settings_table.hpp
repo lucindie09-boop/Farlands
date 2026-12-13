@@ -21,6 +21,7 @@
 // - every codec section, hint label and preview widget: page chrome, not a row.
 
 #include "ui/settings_schema.hpp"
+#include "ui/settings_table_advanced.hpp"
 #include "ui/settings_table_controls.hpp"
 #include "ui/settings_table_general.hpp"
 #include "ui/settings_table_render.hpp"

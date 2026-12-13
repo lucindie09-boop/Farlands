@@ -12,6 +12,7 @@
 
 #include "core/block_types.hpp"
 #include "ui/crafting_table_layout.hpp"
+#include "ui/ui_scale.hpp"
 
 #include <cstdio>
 #include <cstdint>
@@ -79,8 +80,12 @@ void Hud::draw_table(VkExtent2D extent) {
     const float scale = scale_;
     const float width = static_cast<float>(kPanelWidth) * scale;
     const float height = static_cast<float>(kPanelHeight) * scale;
-    const float panel_x = (static_cast<float>(extent.width) - width) * 0.5f;
-    const float panel_y = (static_cast<float>(extent.height) - height) * 0.5f;
+    // Centred on the game's whole-unit grid, not on a half pixel: an odd viewport would leave the
+    // panel's art resampled (`UIScale::centered_origin`).
+    const float panel_x = farlands::ui::ui_scale::centered_origin(
+        static_cast<float>(extent.width), static_cast<float>(kPanelWidth), scale);
+    const float panel_y = farlands::ui::ui_scale::centered_origin(
+        static_cast<float>(extent.height), static_cast<float>(kPanelHeight), scale);
 
     // The panel, in the game's own background brown rather than its art: the UI pass has one gui
     // texture and it is the inventory's.

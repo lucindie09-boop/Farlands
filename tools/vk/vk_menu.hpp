@@ -94,6 +94,21 @@ public:
     void wheel(float notches);
     // The body's current offset in UI pixels, for a scrollbar or a probe.
     [[nodiscard]] float scroll_px() const { return scroll_; }
+    // `--menu-scroll px` and `--menu-select n`: the offset and the row a shot opens at, so a
+    // picture can show a part of the page below the fold.
+    void apply_shot_setup(float px, int32_t row) {
+        scroll_ = px;
+        if (row >= 0) selected_ = row;
+    }
+    // The body's height and how far the list may travel, in pixels: what a scrollbar drag and
+    // a probe need, without opening the layout itself.
+    [[nodiscard]] float body_height_px() const { return body_rect().h; }
+    [[nodiscard]] float scroll_limit_px() const { return max_scroll(); }
+    // The game's scrollbar: a 6-unit track inside the scroll's right edge and the grabber
+    // inside it. The pointer drags the grabber and pages on a press on the track, which is
+    // what a Godot VScrollBar does.
+    [[nodiscard]] farlands::ui::Rect scrollbar_rect() const;
+    [[nodiscard]] farlands::ui::Rect scroll_grabber_rect() const;
     // Where a visible row sits, in UI pixels; an empty rect when it is scrolled out. The
     // pointer's hit test and a probe both read this one answer.
     [[nodiscard]] farlands::ui::Rect row_rect(int32_t index) const;
@@ -208,6 +223,9 @@ public:
     // brighter, each one clickable. `vk_menu_draw.cpp` calls it after the rows; a page with one
     // section draws nothing, which is the game's own rule for a page that fits its pane.
     void draw_rail(UiRenderer& ui, VkExtent2D extent, float hud_scale) const;
+    // The one plate the whole rail stands on, before its buttons: the game gives the jump
+    // column the same section shadow a section gets (`build_section_jumps`).
+    void draw_rail_shadow(UiRenderer& ui, VkExtent2D extent, float hud_scale) const;
     [[nodiscard]] farlands::ui::Rect rail_rect(int32_t index) const;
     // The body's line grid: a heading a category, then a line a row pair. A page of sections
     // has one row a line, so its line is its index.
@@ -275,6 +293,11 @@ private:
     void set_slider_from_pointer(int32_t index, float x);
     // The row the pointer has down on a slider drag, or -1.
     int32_t drag_row_ = -1;
+    // A press on the scrollbar's grabber holds it until the button comes up.
+    // `scroll_grab_offset_` is how far into the grabber the press landed, so the grabber does
+    // not jump under the pointer.
+    bool drag_scroll_ = false;
+    float scroll_grab_offset_ = 0.0f;
     int32_t hover_row_ = -1;
     // Brief 50: the rail entry under the pointer and the row a press is on, so the rail's lit
     // entry and a pressed widget can be drawn in the game's art. And the pinned hover above.

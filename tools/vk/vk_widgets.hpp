@@ -35,6 +35,9 @@ namespace detail {
 // The colour a row's text is drawn in, and the shadow behind it: the settings screens'
 // own two.
 struct WidgetColours {
+    // The plate's own tint: the game modulates a whole control, so a row whose parent switch is
+    // off takes its button art down with its text (`kDependentAlpha`).
+    UiColour plate = UiColour{};
     UiColour text = UiColour{255, 255, 255, 235};
     UiColour shadow = UiColour{0, 0, 0, 120};
     UiColour hover = UiColour{255, 255, 255, 60};
@@ -59,8 +62,10 @@ void draw_sprite(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSprite
                  UiColour tint);
 
 // The game's button plate: its button art in the state the pointer has it in. Hover lightens,
-// pressed darkens, neither is the plain art.
-void draw_button_plate(UiRenderer& ui, const farlands::ui::Rect& rect, bool hovered, bool pressed);
+// pressed darkens, neither is the plain art. `tint` is the art's own modulate, so a dim row's
+// plate is drawn at the dim's alpha with its two states.
+void draw_button_plate(UiRenderer& ui, const farlands::ui::Rect& rect, bool hovered, bool pressed,
+                       UiColour tint = UiColour{});
 
 // A button with its label centred: the pause column's entries, the rail's categories, Back
 // and Done. `text` is the game's own colour for the entry (white, or teal when lit). A
@@ -78,6 +83,11 @@ void draw_icon_button(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiS
 // One line of menu text. The game's buttons and labels draw no shadow.
 void draw_line(UiRenderer& ui, float x, float y, const std::string& text, UiColour colour,
                float scale);
+
+// A round-ended bar: the game's scrollbar draws its track and its grabber as pills, half the
+// bar's width at each end (`settings_menu_frame.cpp:256-264`). `radius` is in pixels and is
+// clamped to what the rect can hold.
+void draw_pill(UiRenderer& ui, const farlands::ui::Rect& rect, UiColour colour, float radius);
 
 // A row's background: the plate, brighter while the pointer is on it or the keyboard's
 // selection is.

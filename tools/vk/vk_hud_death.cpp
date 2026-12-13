@@ -9,8 +9,10 @@
 #include "tools/vk/vk_hud.hpp"
 
 #include "tools/vk/vk_hud_internal.hpp"
+#include "tools/vk/vk_widgets.hpp"
 #include "tools/vk/vk_window.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -20,12 +22,15 @@ namespace {
 
 using farlands::ui::Rect;
 
-// The button in HUD units: 120 by 18 at a scale of 1, centred, a little below the middle.
-constexpr float kButtonWidth = 120.0f;
-constexpr float kButtonHeight = 18.0f;
-constexpr UiColour kSheetColour{90, 0, 0, 150};
-constexpr UiColour kButtonColour{48, 48, 52, 235};
-constexpr UiColour kButtonHoverColour{78, 78, 84, 235};
+// `death_screen.cpp`, in GUI units: a 24-unit caption, 12 units of space and a 200 x 20
+// button, stacked in the middle of the screen over dark red at 55%.
+constexpr float kTitleUnits = 24.0f;
+constexpr float kSeparationUnits = 12.0f;
+constexpr float kButtonWidth = 200.0f;
+constexpr float kButtonHeight = 20.0f;
+// The caption's line height: the atlas's line over its em, at the caption's size.
+constexpr float kTitleLineUnits = kTitleUnits * 36.0f / hud_detail::kFontEmPixels;
+constexpr UiColour kSheetColour{115, 0, 0, 140};
 
 } // namespace
 
@@ -37,7 +42,9 @@ Rect Hud::respawn_button_rect() const {
     }
     const float w = kButtonWidth * scale_;
     const float h = kButtonHeight * scale_;
-    return Rect{(width - w) * 0.5f, height * 0.55f, w, h};
+    const float above = (kTitleLineUnits + kSeparationUnits) * scale_;
+    return Rect{std::floor((width - w) * 0.5f), std::floor((height - above - h) * 0.5f + above),
+                w, h};
 }
 
 void Hud::handle_death_input(Window* window) {
@@ -89,26 +96,25 @@ void Hud::draw_death_screen(VkExtent2D extent) {
     }
     ui_.add_rect(0.0f, 0.0f, width, height, kSheetColour);
 
-    const float title_scale = scale_ * 2.0f;
-    const std::string title = "You died!";
-    const float title_width = static_cast<float>(text_width(ui_.font(), title.c_str())) * title_scale;
-    ui_.add_text((width - title_width) * 0.5f, height * 0.4f, title, UiColour{}, title_scale);
-
     const Rect button = respawn_button_rect();
-    ui_.add_rect(button.x, button.y, button.w, button.h,
-                 death_hover_ ? kButtonHoverColour : kButtonColour);
-    const float edge = scale_ * 0.5f;
-    ui_.add_rect(button.x, button.y, button.w, edge, hud_detail::kFrameColour);
-    ui_.add_rect(button.x, button.y + button.h - edge, button.w, edge, hud_detail::kFrameColour);
-    ui_.add_rect(button.x, button.y, edge, button.h, hud_detail::kFrameColour);
-    ui_.add_rect(button.x + button.w - edge, button.y, edge, button.h, hud_detail::kFrameColour);
+    const float title_scale = scale_ * hud_detail::font_scale(kTitleUnits);
+    const std::string title = "You died!";
+    const float title_width =
+        static_cast<float>(text_width(ui_.font(), title.c_str())) * title_scale;
+    const float title_x = std::floor((width - title_width) * 0.5f);
+    const float title_y = button.y - (kTitleLineUnits + kSeparationUnits) * scale_;
+    ui_.add_text(title_x + scale_, title_y + scale_, title, UiColour{0, 0, 0, 153}, title_scale);
+    ui_.add_text(title_x, title_y, title, UiColour{}, title_scale);
 
-    const float text_scale = scale_ * 0.65f;
+    draw_button_plate(ui_, button, death_hover_, false);
+    const float text_scale = scale_ * hud_detail::font_scale(hud_detail::kMenuFontUnits);
     const std::string label = "Respawn";
-    const float label_width = static_cast<float>(text_width(ui_.font(), label.c_str())) * text_scale;
+    const float label_width =
+        static_cast<float>(text_width(ui_.font(), label.c_str())) * text_scale;
     ui_.add_text(button.x + (button.w - label_width) * 0.5f,
-                 button.y + (button.h - static_cast<float>(ui_.font().line_height) * text_scale) * 0.5f,
-                 label, hud_detail::kNameColour, text_scale);
+                 button.y + (button.h - static_cast<float>(ui_.font().line_height) * text_scale) *
+                                0.5f,
+                 label, UiColour{}, text_scale);
 }
 
 } // namespace detail

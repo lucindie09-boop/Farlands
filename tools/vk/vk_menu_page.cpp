@@ -14,6 +14,7 @@
 
 #include "tools/vk/vk_menu_internal.hpp"
 #include "tools/vk/vk_menu_widgets.hpp"
+#include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_widgets.hpp"
 
 #include "ui/settings_jumps.hpp"
@@ -211,8 +212,10 @@ void Menu::draw_headings(UiRenderer& ui, float scale) const {
         // The game's heading is its label and three icon buttons at the band's right end, with no
         // plate behind either (`settings_menu_frame.cpp`): reset, then export, then import. The
         // label is the category's near-white; the teal belongs to the page's own title.
-        draw_line(ui, band.x + 2.0f * scale, band.y + 3.0f * scale,
-                  std::string(category.title), kCategoryColour, scale * 0.52f);
+        const float text_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
+        const float text_h = static_cast<float>(ui.font().line_height) * text_scale;
+        draw_line(ui, band.x + 2.0f * scale, band.y + (band.h - text_h) * 0.5f,
+                  std::string(category.title), kCategoryColour, text_scale);
         const float icon = 10.0f * scale;
         const float gap = 2.0f * scale;
         const float icon_y = band.y + (band.h - icon) * 0.5f;
@@ -238,8 +241,10 @@ void Menu::draw_search(UiRenderer& ui, float scale) const {
     draw_text_field(ui, field.rect, scale, field, colours);
     // The placeholder, when nothing is typed: the game's own words for the field.
     if (search_.empty()) {
-        draw_line(ui, field.rect.x + 4.0f * scale, field.rect.y + 2.0f * scale, "Search settings",
-                  kHintColour, scale * 0.5f);
+        const float text_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
+        const float text_h = static_cast<float>(ui.font().line_height) * text_scale;
+        draw_line(ui, field.rect.x + 4.0f * scale, field.rect.y + (field.rect.h - text_h) * 0.5f,
+                  "Search settings", kHintColour, text_scale);
     }
 }
 

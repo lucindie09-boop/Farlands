@@ -72,7 +72,7 @@ void draw_widget_button(UiRenderer& ui, const farlands::ui::Rect& rect, float sc
 void draw_icon_button(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSprite& sprite,
                       bool hovered, bool pressed, uint8_t alpha = 255);
 
-// One line of text, drawn twice (shadow first) the way every settings row is.
+// One line of menu text. The game's buttons and labels draw no shadow.
 void draw_line(UiRenderer& ui, float x, float y, const std::string& text, UiColour colour,
                float scale);
 

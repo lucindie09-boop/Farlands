@@ -12,16 +12,29 @@
 
 #include <cstdint>
 
+namespace VoxelEngine {
+struct BlockType;
+}
+
+namespace vk1::detail {
+
+// A block's icon as the game renders it (vk_hud_icon.cpp), filling a `size` square at x, y and
+// turned `angle` radians about its middle.
+void add_iso_icon(UiRenderer& ui, float x, float y, float size, const VoxelEngine::BlockType& type,
+                  uint8_t alpha = 255, float angle = 0.0f);
+
+} // namespace vk1::detail
+
 namespace vk1::detail::hud_detail {
 
-// The name's colour, and the frame around the selected slot: the game's own white on
-// a soft black, which reads on grass and on sky.
+// The name's colour, the white of a frame, and a soft black.
 inline constexpr UiColour kNameColour{255, 255, 255, 235};
 inline constexpr UiColour kFrameColour{255, 255, 255, 220};
 inline constexpr UiColour kShadowColour{0, 0, 0, 120};
 inline constexpr UiColour kCountColour{255, 255, 255, 255};
 inline constexpr UiColour kDimColour{0, 0, 0, 140};
-inline constexpr UiColour kHoverColour{255, 255, 255, 60};
+// The game's text shadow under a name or a count, `Color(0.09, 0.09, 0.09)`.
+inline constexpr UiColour kDropShadowColour{23, 23, 23, 255};
 
 // The inventory panel's own size in its atlas (`assets/textures/gui/inventory.png`).
 inline constexpr float kPanelUnitsW = 218.0f;
@@ -38,9 +51,18 @@ inline constexpr float font_scale(float units) { return units / kFontEmPixels; }
 inline constexpr float kNameFontUnits = 10.0f;
 inline constexpr float kCompassFontUnits = 10.0f;
 inline constexpr float kFpsFontUnits = 15.0f;
+// The name shows for this long after the selection changes, fading over the last part of it
+// (`hotbar_internal.hpp` kNameHold, kNameFade).
+inline constexpr double kNameHoldSeconds = 2.5;
+inline constexpr double kNameFadeSeconds = 0.5;
 // Where the held item's name goes: the game's `HotbarDetail::kNameAboveUnits`, the distance
 // from the bar's top edge to the label's baseline.
 inline constexpr float kNameAboveUnits = 30.0f;
+// The settings, pause and death screens' buttons and labels (`settings_menu.hpp` kUnitFont), a
+// tooltip line (`ui_art.cpp`), the hotbar's stack count (`hotbar_draw.cpp`) and the title's
+// own status line (`title_screen_internal.hpp` kFooterUnits).
+inline constexpr float kMenuFontUnits = 8.0f;
+inline constexpr float kFooterFontUnits = 7.0f;
 // The F3 panel's own text size, the game's `debug_screen_internal.hpp` kFontUnits.
 inline constexpr float kDebugFontUnits = 8.0f;
 
@@ -48,13 +70,12 @@ inline constexpr float kDebugFontUnits = 8.0f;
 inline constexpr int32_t kMaxStack = 64;
 
 // The chat's own four voices, the node's `chat_detail::color_*` values as bytes, and the
-// box its input line sits in.
+// box its input line sits in (black at 55%).
 inline constexpr UiColour kChatSystemColour{255, 217, 102, 255};
 inline constexpr UiColour kChatPlayerColour{255, 255, 255, 255};
 inline constexpr UiColour kChatErrorColour{255, 115, 115, 255};
 inline constexpr UiColour kChatSuccessColour{153, 242, 153, 255};
-inline constexpr UiColour kChatBoxColour{0, 0, 0, 150};
-inline constexpr UiColour kChatInputColour{235, 235, 235, 255};
+inline constexpr UiColour kChatBoxColour{0, 0, 0, 140};
 
 } // namespace vk1::detail::hud_detail
 

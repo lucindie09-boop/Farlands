@@ -1,13 +1,16 @@
-// The gui atlas: see vk_ui_atlas.hpp. Ten of the game's own images, blitted into one.
+// The gui atlas: see vk_ui_atlas.hpp. The game's own images, blitted into one.
 
 #include "tools/vk/vk_ui_atlas.hpp"
 
 #include "tools/vk/vk_ui.hpp"
 
+#include "ui/inventory_layout.hpp"
 #include "ui/ui_art.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 namespace vk1 {
 namespace detail {
@@ -34,6 +37,53 @@ void blit(UiImage& canvas, const UiImage& piece, int32_t at_x) {
     }
 }
 
+// The hotbar's slot fill, in the strip's texels (`hotbar_internal.hpp` kSlotFill*).
+constexpr int32_t kFillX = 3;
+constexpr int32_t kFillY = 3;
+constexpr int32_t kFillSide = 16;
+
+struct Rgb {
+    float r;
+    float g;
+    float b;
+};
+
+// A crop of `art` in which the pixels of one fill colour are recoloured and everything else (the
+// frame, the bevel) is copied untouched. `to` null lightens each fill pixel by a fifth, which is
+// Godot's `Color::lightened(0.2)`; otherwise the fill becomes `to`.
+UiImage recoloured(const UiImage& art, int32_t at_x, int32_t at_y, int32_t side, Rgb fill,
+                   const Rgb* to) {
+    UiImage out;
+    out.width = side;
+    out.height = side;
+    out.pixels.assign(static_cast<size_t>(side) * side * 4u, 0u);
+    constexpr float kTolerance =
+        static_cast<float>(farlands::ui::inventory_layout::kFillTolerance);
+    for (int32_t y = 0; y < side; ++y) {
+        for (int32_t x = 0; x < side; ++x) {
+            if (at_x + x >= art.width || at_y + y >= art.height) continue;
+            const uint8_t* source =
+                art.pixels.data() + (static_cast<size_t>(at_y + y) * art.width + at_x + x) * 4u;
+            uint8_t* target = out.pixels.data() + (static_cast<size_t>(y) * side + x) * 4u;
+            std::memcpy(target, source, 4u);
+            const float channel[3] = {source[0] / 255.0f, source[1] / 255.0f,
+                                      source[2] / 255.0f};
+            if (std::fabs(channel[0] - fill.r) > kTolerance ||
+                std::fabs(channel[1] - fill.g) > kTolerance ||
+                std::fabs(channel[2] - fill.b) > kTolerance) {
+                continue;
+            }
+            const float next[3] = {to != nullptr ? to->r : channel[0] + (1.0f - channel[0]) * 0.2f,
+                                   to != nullptr ? to->g : channel[1] + (1.0f - channel[1]) * 0.2f,
+                                   to != nullptr ? to->b : channel[2] + (1.0f - channel[2]) * 0.2f};
+            for (int32_t c = 0; c < 3; ++c) {
+                target[c] = static_cast<uint8_t>(next[c] * 255.0f + 0.5f);
+            }
+        }
+    }
+    return out;
+}
+
 GuiSprite rect_of(const UiImage& canvas, int32_t x, int32_t y, int32_t width, int32_t height) {
     GuiSprite sprite;
     const auto width_f = static_cast<float>(canvas.width);
@@ -50,7 +100,7 @@ GuiSprite rect_of(const UiImage& canvas, int32_t x, int32_t y, int32_t width, in
 bool build_gui_atlas(GuiAtlas& out) {
     out = GuiAtlas{};
 
-    Piece pieces[17] = {{"assets/textures/gui/hotbar.png", {}, 0},
+    Piece pieces[19] = {{"assets/textures/gui/hotbar.png", {}, 0},
                         {"assets/textures/gui/heart_empty.png", {}, 0},
                         {"assets/textures/gui/heart_half.png", {}, 0},
                         {"assets/textures/gui/heart_full.png", {}, 0},
@@ -70,7 +120,9 @@ bool build_gui_atlas(GuiAtlas& out) {
                         {"assets/textures/gui/import_button.png", {}, 0},
                         // The title's own row art, which is a different picture from the
                         // settings screens' `button.png`.
-                        {"assets/textures/gui/test_menu_button.png", {}, 0}};
+                        {"assets/textures/gui/test_menu_button.png", {}, 0},
+                        {"assets/textures/gui/crafting_table.png", {}, 0},
+                        {"assets/textures/gui/tooltip.png", {}, 0}};
     int32_t width = 0;
     int32_t height = 0;
     for (Piece& piece : pieces) {
@@ -83,11 +135,40 @@ bool build_gui_atlas(GuiAtlas& out) {
         if (piece.image.height > height) height = piece.image.height;
     }
 
+    // The recoloured slots, after the files. The colours are the game's own: the hotbar's fill
+    // and highlight, and the inventory's three fill bases.
+    UiImage inventory;
+    if (!load_ui_image("assets/textures/gui/inventory.png", inventory)) {
+        std::fprintf(stderr, "ui: the gui atlas is missing inventory.png\n");
+        return false;
+    }
+    namespace layout = farlands::ui::inventory_layout;
+    const Rgb selected{0.227f, 0.224f, 0.027f};
+    const layout::CraftCell craft = layout::craft_cell(0);
+    std::vector<Piece> crops = {
+        {"", recoloured(pieces[0].image, kFillX, kFillY, kFillSide,
+                        Rgb{0.149f, 0.145f, 0.0196f}, &selected), 0},
+        {"", recoloured(inventory, static_cast<int32_t>(layout::kGridLeft),
+                        static_cast<int32_t>(layout::kMainGridTop),
+                        static_cast<int32_t>(layout::kSlotSizePx),
+                        Rgb{0.494f, 0.490f, 0.490f}, nullptr), 0},
+        {"", recoloured(inventory, craft.tx, craft.ty, craft.size,
+                        Rgb{0.494118f, 0.490196f, 0.494118f}, nullptr), 0},
+        {"", recoloured(inventory, layout::kCraftOutX, layout::kCraftOutY, layout::kCraftOutSize,
+                        Rgb{0.494118f, 0.490196f, 0.498039f}, nullptr), 0}};
+    for (Piece& crop : crops) {
+        crop.x = width;
+        width += crop.image.width + kGap;
+    }
+
     out.image.width = width;
     out.image.height = height;
     out.image.pixels.assign(static_cast<size_t>(width) * height * 4u, 0u);
     for (const Piece& piece : pieces) {
         blit(out.image, piece.image, piece.x);
+    }
+    for (const Piece& crop : crops) {
+        blit(out.image, crop.image, crop.x);
     }
 
     out.hotbar = rect_of(out.image, pieces[0].x, 0, pieces[0].image.width, pieces[0].image.height);
@@ -117,6 +198,8 @@ bool build_gui_atlas(GuiAtlas& out) {
     out.button = slice_of(pieces[9], farlands::ui::art::kButtonCap);
     out.row_button = slice_of(pieces[10], farlands::ui::art::kButtonCap);
     out.slider_track = slice_of(pieces[11], farlands::ui::art::kSliderCap);
+    // `ui_art.cpp` kTooltipCap.
+    out.tooltip = slice_of(pieces[18], 2.0f);
     out.slider_handle =
         rect_of(out.image, pieces[12].x, 0, pieces[12].image.width, pieces[12].image.height);
     out.undo = rect_of(out.image, pieces[13].x, 0, pieces[13].image.width, pieces[13].image.height);
@@ -126,6 +209,14 @@ bool build_gui_atlas(GuiAtlas& out) {
         rect_of(out.image, pieces[15].x, 0, pieces[15].image.width, pieces[15].image.height);
     out.title_button =
         rect_of(out.image, pieces[16].x, 0, pieces[16].image.width, pieces[16].image.height);
+    out.table = rect_of(out.image, pieces[17].x, 0, pieces[17].image.width, pieces[17].image.height);
+    const auto crop_of = [&out](const Piece& crop) {
+        return rect_of(out.image, crop.x, 0, crop.image.width, crop.image.height);
+    };
+    out.slot_selected = crop_of(crops[0]);
+    out.slot_hover = crop_of(crops[1]);
+    out.craft_hover = crop_of(crops[2]);
+    out.out_hover = crop_of(crops[3]);
     return true;
 }
 

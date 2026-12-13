@@ -12,6 +12,8 @@
 #include "ui/inventory_layout.hpp"
 #include "ui/ui_scale.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -22,25 +24,30 @@ namespace detail {
 using namespace hud_detail;
 
 void Hud::draw_slot_contents(const VoxelEngine::InventorySlot& item, float x, float y,
-                             float side, float icon_scale) {
+                             float side, float icon_scale, const CountAt* count_at) {
     if (item.is_empty()) {
         return;
     }
     const VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
     const auto block = static_cast<VoxelEngine::BlockID>(item.block_id);
-    // The top face is the picture a block is recognised by, which is the one the icon
-    // shows, in the box every surface puts a slot's icon in.
-    const int layer = registry.get_block(block).texture_indices[2];
+    // The box every surface puts a slot's icon in.
     const VoxelEngine::IconBox box = VoxelEngine::icon_box(x, y, side, side, icon_scale);
-    ui_.add_block_icon(static_cast<float>(box.x), static_cast<float>(box.y),
-                       static_cast<float>(box.size), static_cast<uint8_t>(layer), UiColour{});
+    add_iso_icon(ui_, static_cast<float>(box.x), static_cast<float>(box.y),
+                 static_cast<float>(box.size), registry.get_block(block));
     if (item.count > 1) {
+        // `draw_item_count`: one unit inside the corner, on a dark shadow a unit down and right.
+        const CountAt at =
+            count_at != nullptr ? *count_at : CountAt{x + side, y + side, side * 0.5f};
         const std::string count = std::to_string(item.count);
-        const float text_scale = icon_scale * 0.5f;
+        const float text_scale = std::round(at.size) / hud_detail::kFontEmPixels;
+        const float margin = std::max(1.0f, icon_scale);
         const float width =
             static_cast<float>(text_width(ui_.font(), count.c_str())) * text_scale;
-        ui_.add_text(x + side - width - 2.0f * icon_scale, y + side - 9.0f * icon_scale, count,
-                     kCountColour, text_scale);
+        const float line = static_cast<float>(ui_.font().line_height) * text_scale;
+        const float text_x = at.right - margin - width;
+        const float text_y = at.bottom - margin - line;
+        ui_.add_text(text_x + margin, text_y + margin, count, kDropShadowColour, text_scale);
+        ui_.add_text(text_x, text_y, count, kCountColour, text_scale);
     }
 }
 
@@ -55,14 +62,14 @@ void Hud::panel_geometry(float& x, float& y, float& scale) const {
 }
 
 void Hud::draw_stack(const farlands::ui::craft_cells::Stack& stack, float x, float y,
-                     float side, float icon_scale) {
+                     float side, float icon_scale, const CountAt* count_at) {
     if (!farlands::ui::craft_cells::holding(stack)) {
         return;
     }
     VoxelEngine::InventorySlot item;
     item.block_id = stack.id;
     item.count = stack.count;
-    draw_slot_contents(item, x, y, side, icon_scale);
+    draw_slot_contents(item, x, y, side, icon_scale, count_at);
 }
 
 void Hud::craft_cells_state(VoxelEngine::CraftCellState* out) const {
@@ -163,17 +170,14 @@ void Hud::request_drop(VoxelEngine::Inventory& inventory, int32_t slot, bool who
     // The icon leaves the slot it came from, as the game's hotbar throws it. The pack's slots
     // are on a panel the throw would have to cross; a bar slot is the one a press drops from.
     if (hotbar && id > 0) {
-        const float strip_width = (2.0f + 20.0f * 9.0f) * scale_;
-        const float strip_x = (static_cast<float>(extent_.width) - strip_width) * 0.5f;
-        const float strip_y = static_cast<float>(extent_.height) - 22.0f * scale_ -
-                              8.0f * scale_;
+        float strip_x = 0.0f;
+        float strip_y = 0.0f;
+        hotbar_origin(strip_x, strip_y);
         const float cx = strip_x + (1.0f + 20.0f * static_cast<float>(slot) + 10.0f) * scale_;
         const float cy = strip_y + (1.0f + 10.0f) * scale_;
-        const VoxelEngine::BlockType& type = VoxelEngine::BlockRegistry::get_instance().get_block(
-            static_cast<VoxelEngine::BlockID>(id));
-        throw_icon(type.texture_indices[2], cx, cy, 16.0f * scale_, slot % 2 == 0 ? -1.0 : 1.0);
-        std::printf("[v1] icon throw: layer %d from slot %d, %d piece(s) in the air\n",
-                    type.texture_indices[2], slot, icon_throw_.count());
+        throw_icon(id, cx, cy, 16.0f * scale_, slot % 2 == 0 ? -1.0 : 1.0);
+        std::printf("[v1] icon throw: block %d from slot %d, %d piece(s) in the air\n", id, slot,
+                    icon_throw_.count());
     }
     std::printf("[v1] drop: slot %d x%d (block %d)\n", slot, count, id);
     std::fflush(stdout);
@@ -222,12 +226,21 @@ void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& invent
     ui_.add_panel(panel_x, panel_y, panel_w * ui_scale, panel_h * ui_scale, 0.0f, 0.0f, 1.0f,
                   1.0f, UiColour{});
 
-    // The hover sits under the icon: over the atlas the slot already drew, but a tint
-    // is the only mark the screen needs for "this is the slot the cursor is on".
+    // The hover sits under the icon: the slot's own art with its fill lightened.
+    const auto lit = [this](const layout::Rect& rect, const GuiSprite& sprite) {
+        ui_.add_gui(static_cast<float>(rect.x), static_cast<float>(rect.y),
+                    static_cast<float>(rect.w), static_cast<float>(rect.h), sprite.u0,
+                    sprite.v0, sprite.u1, sprite.v1, UiColour{});
+    };
     if (hover_slot_ >= 0) {
-        const layout::Rect hover = layout::slot_rect(hover_slot_, panel_x, panel_y, ui_scale);
-        ui_.add_rect(static_cast<float>(hover.x), static_cast<float>(hover.y),
-                     static_cast<float>(hover.w), static_cast<float>(hover.h), kHoverColour);
+        lit(layout::slot_rect(hover_slot_, panel_x, panel_y, ui_scale), ui_.art_slot_hover());
+    }
+    const int32_t hover_craft =
+        pointer_known_ ? layout::craft_slot_at(cursor_x_, cursor_y_, panel_x, panel_y, ui_scale)
+                       : -1;
+    if (hover_craft >= 0) {
+        lit(layout::craft_rect(hover_craft, panel_x, panel_y, ui_scale),
+            hover_craft < layout::kCraftCells ? ui_.art_craft_hover() : ui_.art_out_hover());
     }
 
     // The 36 slots in the atlas's own order: the hotbar is its first row, the pack
@@ -239,18 +252,6 @@ void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& invent
                                        : inventory.get_inventory_slot(slot - layout::kHotbarSize);
         draw_slot_contents(item, static_cast<float>(rect.x), static_cast<float>(rect.y),
                            static_cast<float>(rect.w), ui_scale);
-        if (slot == inventory.get_selected_slot()) {
-            const float thin = ui_scale;
-            ui_.add_rect(static_cast<float>(rect.x) - thin, static_cast<float>(rect.y) - thin,
-                         static_cast<float>(rect.w) + 2.0f * thin, thin, kFrameColour);
-            ui_.add_rect(static_cast<float>(rect.x) - thin,
-                         static_cast<float>(rect.y + rect.h),
-                         static_cast<float>(rect.w) + 2.0f * thin, thin, kFrameColour);
-            ui_.add_rect(static_cast<float>(rect.x) - thin, static_cast<float>(rect.y), thin,
-                         static_cast<float>(rect.h), kFrameColour);
-            ui_.add_rect(static_cast<float>(rect.x + rect.w), static_cast<float>(rect.y), thin,
-                         static_cast<float>(rect.h), kFrameColour);
-        }
     }
 
     // The crafting grid: the four inputs, then the result the game's recipe book makes
@@ -274,16 +275,6 @@ void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& invent
         const float side = 16.0f * ui_scale;
         draw_stack(hand_, cursor_x_ - side * 0.5f, cursor_y_ - side * 0.5f, side, ui_scale);
     }
-
-    // The heading, in the game's font, in the panel's empty band above the crafting
-    // grid: the atlas has no title area, and the left of the panel is the helmet and the
-    // character preview.
-    const char* title = "Inventory";
-    const float text_scale = ui_scale * 0.6f;
-    const float title_x = panel_x + 118.0f * ui_scale;
-    const float title_y = panel_y + 14.0f * ui_scale;
-    ui_.add_text(title_x + text_scale, title_y + text_scale, title, kShadowColour, text_scale);
-    ui_.add_text(title_x, title_y, title, kNameColour, text_scale);
 }
 
 } // namespace detail

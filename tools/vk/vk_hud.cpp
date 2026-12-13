@@ -18,6 +18,7 @@
 #include "ui/ui_scale.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -116,6 +117,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     if (!screen_open()) {
         draw_hurt(extent);
     }
+    announce_held(inventory);
 
     if (skin_face_on_) {
         detail::draw_skin_face(ui_, skin_face_, scale_);
@@ -158,13 +160,9 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
 
     const float strip_width = kStripUnitsW * scale_;
     const float strip_height = kStripHeight * scale_;
-    // `Hotbar::panel_rect`: centred on the scale grid, then flush with the bottom edge
-    // (`edge_origin` with inset 0). Both are whole units, so the bar and its slots sit on the
-    // screen's pixels at any window size.
-    const float strip_x = farlands::ui::ui_scale::centered_origin(
-        static_cast<float>(extent.width), kStripUnitsW, scale_);
-    const float strip_y = farlands::ui::ui_scale::edge_origin(
-        static_cast<float>(extent.height), kStripHeight, 0.0f, scale_);
+    float strip_x = 0.0f;
+    float strip_y = 0.0f;
+    hotbar_origin(strip_x, strip_y);
 
     // The bar itself: the game's own atlas, one quad.
     ui_.add_hotbar(strip_x, strip_y, strip_width, strip_height);
@@ -172,33 +170,33 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         const float cell_x = strip_x + (kBorder + kCell * static_cast<float>(slot)) * scale_;
         const float cell_y = strip_y + kBorder * scale_;
         const float cell_side = kCell * scale_;
+        // The 16-unit fill inside the cell: where the lit slot, the icon and the count sit.
+        const float fill_x = cell_x + 2.0f * scale_;
+        const float fill_y = cell_y + 2.0f * scale_;
+        const float fill_side = 16.0f * scale_;
 
-        draw_slot_contents(inventory.get_hotbar_slot(slot), cell_x, cell_y, cell_side, scale_);
-
+        // The selected slot is its own art with the fill lit, under the icon.
+        const GuiSprite& lit = ui_.art_slot_selected();
         if (slot == inventory.get_selected_slot()) {
-            // A one-pixel frame, drawn as four thin rectangles: the atlas has no
-            // selection sprite of its own that this build decodes, and a frame reads
-            // the same at every scale.
-            const float thin = scale_;
-            ui_.add_rect(cell_x - thin, cell_y - thin, cell_side + 2.0f * thin, thin,
-                         kFrameColour);
-            ui_.add_rect(cell_x - thin, cell_y + cell_side, cell_side + 2.0f * thin, thin,
-                         kFrameColour);
-            ui_.add_rect(cell_x - thin, cell_y, thin, cell_side, kFrameColour);
-            ui_.add_rect(cell_x + cell_side, cell_y, thin, cell_side, kFrameColour);
+            ui_.add_gui(fill_x, fill_y, fill_side, fill_side, lit.u0, lit.v0, lit.u1, lit.v1,
+                        UiColour{});
         }
+        const CountAt count{fill_x + fill_side, fill_y + fill_side, fill_side * 0.5f};
+        draw_slot_contents(inventory.get_hotbar_slot(slot), cell_x, cell_y, cell_side, scale_,
+                           &count);
     }
 
     // A thrown stack's icon leaves the slot as one piece and falls past the bar.
     draw_icon_throw();
 
-    // The selected item's name, centred above the bar, with a shadow so it reads on
-    // grass as well as on sky.
+    // The held item's name, centred above the bar for a moment after it changes.
     const VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
     const VoxelEngine::BlockID selected = inventory.get_selected_block();
+    const double remaining = hud_detail::kNameHoldSeconds - (now_ - name_at_);
+    const double fade = std::clamp(remaining / hud_detail::kNameFadeSeconds, 0.0, 1.0);
     // No name while a screen is open: the panel reaches down to the bar, and the two
     // lines would sit on top of each other.
-    if (selected != VoxelEngine::BlockIDs::AIR && !open_ && !menu_.is_open()) {
+    if (selected != VoxelEngine::BlockIDs::AIR && !open_ && !menu_.is_open() && fade > 0.0) {
         const VoxelEngine::BlockType& type = registry.get_block(selected);
         const std::string name = VoxelEngine::name_for(
             static_cast<int32_t>(selected), type.name != nullptr ? type.name : "", {});
@@ -206,15 +204,19 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
             const float text_scale = scale_ * hud_detail::font_scale(hud_detail::kNameFontUnits);
             const float width = static_cast<float>(
                 detail::text_width(ui_.font(), name.c_str())) * text_scale;
-            const float text_x = (static_cast<float>(extent.width) - width) * 0.5f;
+            const float text_x = std::floor(strip_x + (strip_width - width) * 0.5f);
             // `HotbarDetail::kNameAboveUnits`: the game draws the name's BASELINE 30 units
             // above the bar's top edge, and the two ascents cancel here -- the atlas's
             // ascent at the 10-unit draw size is 9.07 units, the game's font ascent 9.05 --
             // so the line's top lands on the same 30 units.
             const float text_y = strip_y - hud_detail::kNameAboveUnits * scale_;
-            ui_.add_text(text_x + text_scale, text_y + text_scale, name, kShadowColour,
-                         text_scale);
-            ui_.add_text(text_x, text_y, name, kNameColour, text_scale);
+            const float offset = std::max(1.0f, scale_);
+            UiColour shadow = hud_detail::kDropShadowColour;
+            UiColour ink{255, 255, 255, 255};
+            shadow.a = static_cast<uint8_t>(fade * 255.0);
+            ink.a = shadow.a;
+            ui_.add_text(text_x + offset, text_y + offset, name, shadow, text_scale);
+            ui_.add_text(text_x, text_y, name, ink, text_scale);
         }
     }
 
@@ -255,12 +257,9 @@ void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {
         return;
     }
     const float strip_width = kStripUnitsW * scale_;
-    const float strip_height = kStripHeight * scale_;
-    // The same placement as `draw_hotbar`: the rows sit on the bar's own top edge.
-    const float strip_x = farlands::ui::ui_scale::centered_origin(
-        static_cast<float>(extent_.width), kStripUnitsW, scale_);
-    const float strip_y = farlands::ui::ui_scale::edge_origin(
-        static_cast<float>(extent_.height), kStripHeight, 0.0f, scale_);
+    float strip_x = 0.0f;
+    float strip_y = 0.0f;
+    hotbar_origin(strip_x, strip_y);
     // The rows sit on one baseline two units above the bar, on the bar's own art grid: a 9-texel
     // sprite on an 8-texel pitch, so neighbours share their outline column.
     const float size = static_cast<float>(farlands::ui::vitals::kSpriteTexels) * scale_;
@@ -276,12 +275,38 @@ void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {
     // The breath row is right-aligned to the bar's far edge, and only while the breath is not
     // full: a player on dry land shows no bubbles at all.
     if (farlands::ui::vitals::air_visible(air_ticks, max_air)) {
+        // Left to right from the row's own start (`Airbar::bubble_origin`), so it empties
+        // from the right.
+        const float row_width =
+            pitch * static_cast<float>(farlands::ui::vitals::kBubbleCount - 1) + size;
         for (int32_t index = 0; index < farlands::ui::vitals::kBubbleCount; ++index) {
-            const float x = strip_x + strip_width - size - pitch * static_cast<float>(index);
+            const float x = strip_x + strip_width - row_width + pitch * static_cast<float>(index);
             ui_.add_bubble(x, row_y, size,
                            farlands::ui::vitals::bubble_filled(air_ticks, max_air, index));
         }
     }
+}
+
+void Hud::hotbar_origin(float& x, float& y) const {
+    // Centred on the scale grid, then flush with the bottom edge (`edge_origin` with inset 0).
+    // Both are whole units, so the bar and its slots sit on the screen's pixels at any size.
+    x = farlands::ui::ui_scale::centered_origin(static_cast<float>(extent_.width), kStripUnitsW,
+                                                scale_);
+    y = farlands::ui::ui_scale::edge_origin(static_cast<float>(extent_.height), kStripHeight,
+                                            0.0f, scale_);
+}
+
+void Hud::announce_held(const VoxelEngine::Inventory& inventory) {
+    // The game's rule (`Hotbar::needs_redraw_body`): a new selection says its name, and so does
+    // something different arriving in the selected slot. The slot the run starts on does not
+    // introduce itself.
+    const int32_t slot = inventory.get_selected_slot();
+    const auto block = static_cast<int32_t>(inventory.get_selected_block());
+    if (name_slot_ >= 0 && (slot != name_slot_ || block != name_block_)) {
+        name_at_ = now_;
+    }
+    name_slot_ = slot;
+    name_block_ = block;
 }
 
 void Hud::draw(VkCommandBuffer cmd, VkDescriptorSet block_set) { ui_.draw(cmd, block_set); }

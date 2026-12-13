@@ -7,8 +7,8 @@
 // The first screen of step 4, and the one that changes every frame. The geometry is
 // the game's: `assets/textures/gui/hotbar.png` is nine 20-unit cells with a one-unit
 // border (182 = 2 + 9 * 20), and an item's icon is `ui/block_icon_art.hpp`'s
-// `icon_box` -- 16 art units centred in the cell -- painted from the block texture
-// array at the layer the registry gives the block's top face. The slots and their
+// `icon_box` -- 16 art units centred in the cell -- drawn as the game's three-face
+// render of the block (vk_hud_icon.cpp). The slots and their
 // contents come from `core/inventory.hpp`, the same `Inventory` the game persists.
 //
 // The name over the bar is `ui/item_names.hpp`'s, so the HUD says what the game
@@ -64,7 +64,7 @@ public:
     void destroy();
 
     // Builds the frame's quads: the bar scaled for the screen, every slot's icon and
-    // count, a frame around the selected slot, and the name above it.
+    // count, the selected slot's lit fill, and the held item's name above it.
     void frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory);
     // The item drops' billboards, in this frame's batch (vk_hud_items.cpp). A drop is a quad
     // of the block atlas, so it belongs in the one UI draw rather than a second pipeline.
@@ -174,8 +174,8 @@ public:
     [[nodiscard]] float hurt_amount() const { return hurt_amount_; }
 
     // The icon a dropped stack leaves behind: the slot's own art, thrown out of the HUD by
-    // `ui/icon_throw.hpp`'s rule. `layer` is the block atlas layer the slot draws.
-    void throw_icon(int32_t layer, float cx, float cy, float size, double side);
+    // `ui/icon_throw.hpp`'s rule. `block_id` is the block the slot held.
+    void throw_icon(int32_t block_id, float cx, float cy, float size, double side);
 
     // The compass (`ui/compass_math.hpp`, drawn in `vk_hud_overlay.cpp`): the camera's yaw
     // this frame. The ten-a-second poll and the four-menu gate are the rule's own.
@@ -248,12 +248,28 @@ private:
     // Where the inventory panel lands in the frame, in framebuffer pixels and the
     // atlas units-to-pixels scale. The drawing and the cursor hit test share it.
     void panel_geometry(float& x, float& y, float& scale) const;
-    // One slot's icon and count, in a box the caller has already placed.
+    // Where a stack's count is pinned: the box corner it sits inside, and its text size in
+    // pixels. The game's sizes it from the box, half its side.
+    struct CountAt {
+        float right = 0.0f;
+        float bottom = 0.0f;
+        float size = 0.0f;
+    };
+    // One slot's icon and count, in a box the caller has already placed. With no `count_at`
+    // the count takes the box's own corner and half its side.
     void draw_slot_contents(const VoxelEngine::InventorySlot& item, float x, float y,
-                            float side, float icon_scale);
+                            float side, float icon_scale, const CountAt* count_at = nullptr);
     // The same for a crafting cell or the stack in the hand.
     void draw_stack(const farlands::ui::craft_cells::Stack& stack, float x, float y, float side,
-                    float icon_scale);
+                    float icon_scale, const CountAt* count_at = nullptr);
+    // The hotbar strip's top left, `Hotbar::panel_rect`: everything that sits on the bar reads
+    // it from here.
+    void hotbar_origin(float& x, float& y) const;
+    // The held item's name: when it was last announced, and the slot it was announced for.
+    void announce_held(const VoxelEngine::Inventory& inventory);
+    int32_t name_slot_ = -1;
+    int32_t name_block_ = 0;
+    double name_at_ = -1.0e9;
     // Takes `whole` or one item out of a hotbar or pack slot and records the request. A
     // slot number is the pack screen's own: 0..8 is the bar, the rest is the pack.
     void request_drop(VoxelEngine::Inventory& inventory, int32_t slot, bool whole);

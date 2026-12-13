@@ -182,11 +182,11 @@ void draw_heading_icons(UiRenderer& ui, const farlands::ui::Rect& band, float sc
     // Export, import, then reset: the game's order, and every one of them live -- V1 has the
     // codec behind the first two (`vk_menu_codes.cpp`), and the third resets the section.
     const float title_w = heading_title_width(ui, scale, title);
-    draw_icon_button(ui, heading_icon_rect(band, scale, title_w, 0), ui.art_export(), false, false,
+    draw_icon_button(ui, heading_icon_rect(band, scale, title_w, 1), ui.art_export(), false, false,
                      255);
-    draw_icon_button(ui, heading_icon_rect(band, scale, title_w, 1), ui.art_import(), false, false,
+    draw_icon_button(ui, heading_icon_rect(band, scale, title_w, 2), ui.art_import(), false, false,
                      255);
-    draw_icon_button(ui, heading_icon_rect(band, scale, title_w, 2), ui.art_undo(), false, false,
+    draw_icon_button(ui, heading_icon_rect(band, scale, title_w, 0), ui.art_undo(), false, false,
                      255);
 }
 

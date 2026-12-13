@@ -346,9 +346,11 @@ void Menu::begin(VkExtent2D extent, float scale) {
     const bool wide = mode_ != ScreenMode::kPause;
     panel_w_ = wide ? std::clamp(width_units - rail_units, kPanelUnitsW, kSettingsPanelWUnits)
                     : kPanelUnitsW;
-    const float total_w = panel_w_ + (wide ? rail_units : 0.0f);
+    // The page is centred on the window, as the game centres its page box; the rail stands
+    // beside it and overhangs to the right, so the footer centres with the page too.
+    (void)rail_units;
     panel_x_ = farlands::ui::ui_scale::centered_origin(static_cast<float>(extent.width),
-                                                       total_w, scale_);
+                                                       panel_w_, scale_);
     // The height is the window's, which is the game's page: it stretches to the viewport
     // (`settings_menu_frame.cpp`) rather than keeping the inventory's 207 units, so a tall window
     // shows the page's 20 rows instead of its 11. Two margins come off, and the result is held to

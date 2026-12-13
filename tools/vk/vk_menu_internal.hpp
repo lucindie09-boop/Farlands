@@ -119,6 +119,11 @@ inline std::string number_text(const farlands::ui::Row& row, double value) {
         std::snprintf(buffer, sizeof(buffer), "%.0f", value);
     } else {
         std::snprintf(buffer, sizeof(buffer), "%.2f", value);
+        // The game trims the trailing zeros but keeps one decimal: 0.1, 1.0, 2.0.
+        std::string trimmed(buffer);
+        if (trimmed.size() > 2 && trimmed.back() == '0') trimmed.pop_back();
+        if (!trimmed.empty() && trimmed.back() == '.') trimmed += '0';
+        return trimmed;
     }
     return std::string(buffer);
 }

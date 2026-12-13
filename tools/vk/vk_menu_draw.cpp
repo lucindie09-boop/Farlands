@@ -110,16 +110,6 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     // A dim behind the panel: the world is still there, but the menu is what is being read.
     ui.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
                 static_cast<float>(extent.height), hud_detail::kDimColour);
-    // The page's card: the game's pane is one translucent slab behind every section, so the
-    // world shows through it but the rows never stand on the world itself.
-    if (mode_ != ScreenMode::kPause) {
-        // Down to just under the footer's buttons: the body's own box ends a band above them,
-        // and a card that stopped there would cut the last row in half.
-        const float top = panel_y_ - 2.0f * s;
-        const float bottom = body_rect().y + body_rect().h + 32.0f * s;
-        ui.add_rect(panel_x_ - 3.0f * s, top, panel_w_ * s + 6.0f * s, bottom - top,
-                    UiColour{18, 18, 22, 176});
-    }
     // No plate and no title bar: the game's page is its widgets on the blurred world
     // (`settings_menu_frame.cpp` draws no background of its own), so a widget's own art is the
     // only thing that says where it is. The word "Settings" is the plain white label the
@@ -196,7 +186,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                 slider.max = row.max_value;
                 slider.step = row.step;
                 slider.value = value.number;
-                draw_slider_row(ui, content, s, label.c_str(), slider, row.unit, selected,
+                draw_slider_row(ui, rect, s, label.c_str(), slider, row.unit, selected,
                                 hovered, row_colours, pressed);
                 break;
             }
@@ -226,7 +216,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
             const farlands::ui::Rect reset = reset_rect(index);
             if (reset.w > 0.0f) {
                 draw_icon_button(ui, reset, ui.art_undo(), false, false,
-                                 row_dimmed(index) ? 120 : 255);
+                                 255);
             }
         }
     }
@@ -251,7 +241,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         if (limit > 0.0f) {
             const farlands::ui::Rect body = body_rect();
             const float track_w = 6.0f * s;
-            const float track_x = panel_x + panel_w_ * s - kRowInset * s - track_w;
+            const float track_x = panel_x_ + panel_w_ * s - track_w;
             const float track_h = body.h;
             const float knob_h = std::max(10.0f * s, track_h * (track_h / (track_h + limit)));
             const float t = std::clamp(clamped_scroll() / limit, 0.0f, 1.0f);

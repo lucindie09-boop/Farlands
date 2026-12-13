@@ -55,15 +55,18 @@ inline constexpr UiColour kCategoryColour{235, 240, 247, 255}; // (0.92, 0.94, 0
 // Nine-slice an atlas image into `rect`: the corners keep their cap, the edges stretch, the
 // middle fills. A sprite the atlas could not load, or a rectangle too small for its frame,
 // draws nothing and the caller's rectangle stands.
+// `mask` draws the tint clipped to the art's coverage instead of the art itself, which is how a
+// hover's white wash keeps the plate's rounded corners.
 void draw_nine_slice(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSlice& slice,
-                     float cap_px, UiColour tint);
+                     float cap_px, UiColour tint, bool mask = false);
 // One whole atlas sprite, stretched to `rect`.
 void draw_sprite(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSprite& sprite,
                  UiColour tint);
 
 // The game's button plate: its button art in the state the pointer has it in. Hover lightens,
 // pressed darkens, neither is the plain art. `tint` is the art's own modulate, so a dim row's
-// plate is drawn at the dim's alpha with its two states.
+// plate is drawn at the dim's alpha with its two states. A row that is only selected keeps the
+// plain art: the game's buttons do not stay lit after a click.
 void draw_button_plate(UiRenderer& ui, const farlands::ui::Rect& rect, bool hovered, bool pressed,
                        UiColour tint = UiColour{});
 

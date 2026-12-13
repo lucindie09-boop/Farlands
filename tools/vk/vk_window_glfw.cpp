@@ -113,6 +113,16 @@ void forward_scroll(GLFWwindow* window, double dx, double dy) {
     (void)dx;
 }
 
+// The pointer entering or leaving the window. The position callback keeps its last value after
+// the pointer leaves, so a hover that read only the position would never clear.
+void forward_cursor_enter(GLFWwindow* window, int entered) {
+    Window* self = self_of(window);
+    if (self == nullptr) {
+        return;
+    }
+    self->dispatch_cursor_enter(entered == GLFW_TRUE);
+}
+
 void forward_focus(GLFWwindow* window, int focused) {
     Window* self = self_of(window);
     if (self == nullptr) {
@@ -155,6 +165,7 @@ bool Window::create(uint32_t width, uint32_t height, const char* title) {
     glfwSetFramebufferSizeCallback(window, forward_resize);
     glfwSetCharCallback(window, forward_text);
     glfwSetCursorPosCallback(window, forward_cursor);
+    glfwSetCursorEnterCallback(window, forward_cursor_enter);
     glfwSetScrollCallback(window, forward_scroll);
     glfwSetWindowFocusCallback(window, forward_focus);
     return true;
@@ -263,6 +274,10 @@ void Window::dispatch_text(uint32_t codepoint) {
     if (text_fn_ != nullptr) {
         text_fn_(text_user_, codepoint);
     }
+}
+
+void Window::dispatch_cursor_enter(bool inside) {
+    mouse_inside_ = inside;
 }
 
 void Window::dispatch_focus(bool focused) {

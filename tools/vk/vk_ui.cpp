@@ -155,6 +155,11 @@ void UiRenderer::add_gui(float x, float y, float w, float h, float u0, float v0,
     push_quad(x, y, w, h, u0, v0, u1, v1, colour, UiMode::kGui, 0);
 }
 
+void UiRenderer::add_gui_mask(float x, float y, float w, float h, float u0, float v0, float u1,
+                              float v1, UiColour colour) {
+    push_quad(x, y, w, h, u0, v0, u1, v1, colour, UiMode::kMask, 0);
+}
+
 void UiRenderer::add_panel(float x, float y, float w, float h, float u0, float v0, float u1,
                            float v1, UiColour colour) {
     push_quad(x, y, w, h, u0, v0, u1, v1, colour, UiMode::kPanel, 0);

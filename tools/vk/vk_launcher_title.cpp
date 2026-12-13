@@ -84,7 +84,14 @@ void draw_title_row(UiRenderer& ui, const Rect& rect, float scale, const char* l
         ui.add_rect(rect.x, rect.y, rect.w, rect.h, UiColour{35, 39, 45, 255});
     }
     if (hovered) {
-        ui.add_rect(rect.x, rect.y, rect.w, rect.h, UiColour{255, 255, 255, 51});
+        // The game's hover is a modulate on the art, so the lift takes the art's own shape.
+        const GuiSprite& art = ui.art_title_button();
+        if (art.u1 > art.u0) {
+            ui.add_gui_mask(rect.x, rect.y, rect.w, rect.h, art.u0, art.v0, art.u1, art.v1,
+                            UiColour{255, 255, 255, 51});
+        } else {
+            ui.add_rect(rect.x, rect.y, rect.w, rect.h, UiColour{255, 255, 255, 51});
+        }
     }
     // The game's label is plain white with no outline (`title_screen_rows.cpp`): a shadow here
     // would put a grey second edge on the art's own frame.

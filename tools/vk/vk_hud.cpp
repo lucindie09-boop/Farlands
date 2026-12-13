@@ -366,11 +366,17 @@ void Hud::update_menu_pointer(Window* window, double wheel_notches) {
         return;
     }
     window->cursor_pos(mouse_x_, mouse_y_);
-    // Window pixels to framebuffer pixels, the ratio the inventory's own hit test uses.
-    const float px = static_cast<float>(mouse_x_) * static_cast<float>(extent_.width)
-                   / static_cast<float>(win_w);
-    const float py = static_cast<float>(mouse_y_) * static_cast<float>(extent_.height)
-                   / static_cast<float>(win_h);
+    // Window pixels to framebuffer pixels, the ratio the inventory's own hit test uses. Off the
+    // window there is nothing to hover, and the backend keeps its last position, so the pointer
+    // is put somewhere no widget contains: no button stays lit once the pointer leaves.
+    const float px = window->mouse_inside()
+                         ? static_cast<float>(mouse_x_) * static_cast<float>(extent_.width) /
+                               static_cast<float>(win_w)
+                         : -1.0f;
+    const float py = window->mouse_inside()
+                         ? static_cast<float>(mouse_y_) * static_cast<float>(extent_.height) /
+                               static_cast<float>(win_h)
+                         : -1.0f;
     // Where the tooltip's box goes: the pointer in the pixels the panel is drawn in.
     pointer_x_ = px;
     pointer_y_ = py;

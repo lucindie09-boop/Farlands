@@ -40,12 +40,6 @@ void draw_section_band(UiRenderer& ui, const farlands::ui::Rect& rect, float sca
 void draw_spin_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, const char* label,
                    const farlands::ui::Slider& slider, bool selected, bool hovered);
 
-// The pane's edge fade: the game's 12-unit mask at the body's top and bottom, so a row that
-// scrolls out thins away instead of being cut. Free function, not a `Menu` member, because it
-// is drawn over the rows -- after the loop in `vk_menu_draw.cpp`, which is one call the parent
-// adds. `body` is `Menu::body_rect()`.
-void draw_pane_fade(UiRenderer& ui, const farlands::ui::Rect& body, float scale);
-
 // A section heading: its title, then the game's three icon buttons beside the text in its
 // order -- export, import, reset (`settings_menu_frame.cpp`) -- each 10 units with a 2-unit
 // gap. They are live: V1 has the codec (`vk_menu_codes.cpp`), so none is dim. The rect and the

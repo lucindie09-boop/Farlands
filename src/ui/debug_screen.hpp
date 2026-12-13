@@ -16,6 +16,7 @@
 // -----------------------------------------------------------------------------
 
 #include <cstdint>
+
 #include <string>
 
 namespace farlands {
@@ -36,11 +37,11 @@ inline constexpr int32_t kSectionCount = 3;
 // size without asking which section it is drawing.
 inline constexpr int32_t kMaxRows = 6;
 
-// The layout's own units, at 1x: the screen's margin from the top-left corner, the gap
-// between two rows' baselines, and the gap between sections. The game's screen is drawn at
-// the HUD's interface scale, so a drawing multiplies these by that scale.
+// The layout's own units, at 1x: the screen's margin from the top-left corner and the gap
+// between sections. The game's screen is drawn at the HUD's interface scale, so a drawing
+// multiplies these by that scale. There is no row pitch here: a section's rows are consecutive
+// lines of one label (`debug_screen_sections.cpp`), so they stand exactly one font line apart.
 inline constexpr float kMarginUnits = 4.0f;
-inline constexpr float kLinePitchUnits = 10.0f;
 inline constexpr float kSectionGapUnits = 4.0f;
 
 // The name over a section's rows: upper case, the game's own words.
@@ -115,9 +116,9 @@ struct Placement {
     out.left_x = kMarginUnits * scale;
     out.right_x = width - kMarginUnits * scale;
     out.top_y = kMarginUnits * scale;
-    // One more row's worth of air for every four units of the pitch, so the constant is the
-    // only place the spacing is decided.
-    out.line_pitch = line_height * (1.0f + kLinePitchUnits / 40.0f);
+    // A row is a line of its section's label, so the pitch is the line's own height and nothing
+    // is added to it (`debug_screen_sections.cpp` gives every section VBox a 0 separation).
+    out.line_pitch = line_height;
     return out;
 }
 

@@ -40,16 +40,18 @@ inline float panel_units_h() {
     return measured > 0.0f ? measured : kFallbackPanelH;
 }
 
-// The footer's band at the pane's bottom: the game's 20-unit button and the 8-unit margin under
-// it. Back and Done are 20 tall, so the body stops a gap above them.
+// The footer's band at the pane's bottom: the game's 20-unit button, its bottom edge on the page's
+// bottom less the 8-unit margin -- which the pane already stands off from the window
+// (`build_scrolling_page` puts the action row at -(kUnitButtonH + kUnitMargin) + kUnitMargin).
 inline float footer_top_units() {
-    return panel_units_h() - farlands::ui::geometry::kMargin -
-           farlands::ui::geometry::kButtonH;
+    return panel_units_h() - farlands::ui::geometry::kButtonH;
 }
 
-// The body's last unit: the footer's top less the gap between the two.
+// The body's last unit: the game's box stops 40 units short of the page's bottom -- its footer
+// band is the 20-unit button, the 8-unit margin above and below it, and the 4-unit pane grow it
+// keeps back -- so the buttons stand 12 units under it.
 inline float body_bottom_units() {
-    return footer_top_units() - farlands::ui::geometry::kGap;
+    return panel_units_h() - 32.0f;
 }
 
 } // namespace detail

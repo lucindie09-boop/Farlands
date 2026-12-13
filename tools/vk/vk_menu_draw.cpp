@@ -42,9 +42,11 @@ UiColour faded(UiColour colour, float alpha) {
 }
 
 // The same colours at the dim row's alpha: a row whose parent switch is off is drawn at 0.55,
-// the game's `kDependentAlpha`, and stays usable.
+// the game's `kDependentAlpha`, and stays usable. The game modulates the whole control, so the
+// plate goes down with the text.
 WidgetColours dim_colours(WidgetColours colours) {
     constexpr float kAlpha = farlands::ui::dim::kAlpha;
+    colours.plate = faded(colours.plate, kAlpha);
     colours.text = faded(colours.text, kAlpha);
     colours.shadow = faded(colours.shadow, kAlpha);
     colours.frame = faded(colours.frame, kAlpha);
@@ -134,10 +136,23 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         }
         const float text_scale = s * hud_detail::font_scale(hud_detail::kMenuFontUnits);
         const float width = static_cast<float>(text_width(ui.font(), heading)) * text_scale;
-        draw_line(ui, panel_x + (panel_w_ * s - width) * 0.5f, panel_y + 4.0f * s, heading,
+        // The game's title band is the page's first 20 units and the line is centred in it, which
+        // leaves 6 units of air under the text before the search field starts on the 20th
+        // (`build_scrolling_page`). The page's top is the margin above the pane.
+        const float band_top = panel_y - farlands::ui::geometry::kMargin * s;
+        draw_line(ui, panel_x + (panel_w_ * s - width) * 0.5f,
+                  band_top + (kTitleBandUnits - hud_detail::kMenuFontUnits) * 0.5f * s, heading,
                   kCategoryColour, text_scale);
     }
 
+    // The pane's edge treatment: the game's mask over everything that scrolls, so a row and the
+    // plate under it thin out over the last 12 units instead of stopping at the pane's
+    // rectangle. Set before the plates because the game's mask is over them too, and cleared
+    // before the search, the rail and the footer, which stand outside it.
+    const farlands::ui::Rect pane = body_rect();
+    if (!pause) {
+        ui.set_alpha_fade(pane.y, pane.y + pane.h, farlands::ui::geometry::kPaneFade * s);
+    }
     // The plate behind each section first, then the bands on it, then the rows: the shadow is
     // the plate the rows stand on, so it has to be under everything that stands on it.
     draw_section_shadows(ui, s);
@@ -181,7 +196,9 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         const farlands::ui::Value& value = values_[static_cast<size_t>(value_index(index))];
         switch (row.kind) {
             case RowKind::kToggle:
-                draw_toggle_row(ui, rect, s, label.c_str(), value.flag, selected, hovered,
+                // The option's own width, like a slider's track: a toggle is one button 150 units
+                // wide, with the reset's gap and the reset beside it.
+                draw_toggle_row(ui, content, s, label.c_str(), value.flag, selected, hovered,
                                 row_colours, pressed);
                 break;
             case RowKind::kSlider: {
@@ -218,7 +235,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         }
         // The reset: the game's own undo icon button at the row's right end, drawn whole
         // (`undo_button.png`, 20 x 20). Every row that carries a value has one, a button does
-        // not. A dim row's arrow is dim with it.
+        // not. It is its own control in the game, so a dim row's arrow stays full.
         if (row.kind != RowKind::kAction) {
             const farlands::ui::Rect reset = reset_rect(index);
             if (reset.w > 0.0f) {
@@ -228,12 +245,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         }
     }
 
-    // The pane's edges thin out, over the rows: the game's 12-unit fade. The pause page has no
-    // pane -- its buttons stand on their own over the dimmed world (`build_pause_page`), so it
-    // gets no fade.
-    if (!pause) {
-        draw_pane_fade(ui, body_rect(), s);
-    }
+    ui.clear_alpha_fade();
     // The search field above the page, its text and its caret, and the share code's message
     // under it when the page has one.
     draw_search(ui, s);
@@ -246,20 +258,15 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     draw_footer(ui, s);
 
     // A scrollbar beside the body: the page says how much of itself is below the frame, so a
-    // list that continues is not mistaken for a list that ended.
-    if (!pause) {
-        const float limit = max_scroll();
-        if (limit > 0.0f) {
-            const farlands::ui::Rect body = body_rect();
-            const float track_w = 6.0f * s;
-            const float track_x = panel_x_ + panel_w_ * s - track_w;
-            const float track_h = body.h;
-            const float knob_h = std::max(10.0f * s, track_h * (track_h / (track_h + limit)));
-            const float t = std::clamp(clamped_scroll() / limit, 0.0f, 1.0f);
-            const float knob_y = body.y + (track_h - knob_h) * t;
-            // The game has one 6-unit pill and no track behind it.
-            ui.add_rect(track_x, knob_y, track_w, knob_h, hud_detail::kFrameColour);
-        }
+    // list that continues is not mistaken for a list that ended. The game's VScrollBar is two
+    // pills -- a black track at 45% and a light grabber at 90%, each round-ended by half the
+    // bar's width (`settings_menu_frame.cpp:256-264`).
+    if (!pause && max_scroll() > 0.0f) {
+        const farlands::ui::Rect track = scrollbar_rect();
+        const farlands::ui::Rect knob = scroll_grabber_rect();
+        const float radius = track.w * 0.5f;
+        draw_pill(ui, track, UiColour{0, 0, 0, 115}, radius);
+        draw_pill(ui, knob, UiColour{199, 204, 217, 230}, radius);
     }
 
 }

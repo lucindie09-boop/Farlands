@@ -162,9 +162,11 @@ farlands::ui::Rect heading_icon_rect(const farlands::ui::Rect& band, float scale
     const float icon = kHeadingIconW * scale;
     const float gap = kHeadingIconGap * scale;
     // The id is `press_share`'s (0 reset, 1 export, 2 import); the slot is the game's order.
-    (void)title_w;
     const int32_t slot = which == 0 ? 2 : which - 1;
-    const float left = band.x + band.w - 3.0f * icon - 2.0f * gap;
+    // The game's heading row is a shrink-centred HBox -- the label then its three icons, 2 units
+    // apart (`make_heading_row`) -- so the icons follow the text rather than ending on the grid's
+    // right edge.
+    const float left = band.x + title_w + gap;
     const float top = band.y + (band.h - icon) * 0.5f;
     return farlands::ui::Rect{left + static_cast<float>(slot) * (icon + gap), top, icon, icon};
 }

@@ -45,62 +45,101 @@ namespace sheen = farlands::ui::sheen;
 // `kUnitSectionShadowBlur`, `kUnitSectionShadowOffset`); the corner radius is the game's own 6.
 constexpr float kPlateAlpha = 0.3375f;
 constexpr float kPlateBlur = 10.0f;
+constexpr float kPlateCorner = 6.0f;
 constexpr float kPlateDrop = 2.0f;
-// Eight strips a side of the box: each carries its two edges' alphas, so the ramp is the shader's
-// smoothstep to within half a level of 255.
-constexpr int32_t kShadowBands = 8;
-// The pane's own fade, the game's `kUnitPaneFade`: the rows meet the frame's top and bottom
-// over this many units rather than on a hard line.
-constexpr float kPaneFadeUnits = 12.0f;
-// One band a unit of the fade: a ramp that reads as a gradient at 1x and still steps gently at 2x.
-constexpr int32_t kFadeSteps = 12;
-
-UiColour black_at(float alpha) {
-    const float a = alpha * 255.0f;
-    return UiColour{0, 0, 0, static_cast<uint8_t>(a > 255.0f ? 255.0f : (a < 0.0f ? 0.0f : a))};
+// The halo is cut into this many cells a side, and each rounded corner into this many: the
+// shader's rounded box is then the grid's own corners, each carrying the alpha there. The plain
+// face is its own cell, and that cell's corners have to sit *inside* the corner radius -- a cell
+// whose corners are the section's own corners carries the corner's reduced alpha (0.285, not
+// 0.3375) across the whole face, which is a plate that reads weaker than the game's.
+constexpr int32_t kHaloSteps = 5;
+constexpr int32_t kCornerSteps = 2;
+// The game's `section_shadow.gdshader` at a pixel: the rounded box's distance -- negative inside,
+// positive outside, the corner radius taken out of both half extents and added back outside the
+// length -- and the black the shader writes there. The box is the section dropped by its own 2
+// units, so the halo hangs lower than it stands above.
+float plate_alpha_at(float px, float py, const sheen::Rect& section, float blur, float corner,
+                     float drop) {
+    const float cx = section.x + section.w * 0.5f;
+    const float cy = section.y + section.h * 0.5f + drop;
+    const float hx = std::max(0.0f, section.w * 0.5f - corner);
+    const float hy = std::max(0.0f, section.h * 0.5f - corner);
+    const float qx = std::fabs(px - cx) - hx;
+    const float qy = std::fabs(py - cy) - hy;
+    const float ox = std::max(qx, 0.0f);
+    const float oy = std::max(qy, 0.0f);
+    const float outside = std::sqrt(ox * ox + oy * oy);
+    const float inside = std::min(std::max(qx, qy), 0.0f);
+    const float distance = outside + inside - corner;
+    return kPlateAlpha * (1.0f - fx::smoothstep(0.0f, blur, std::max(distance, 0.0f)));
 }
 
-// The plate behind one section, in screen pixels: the section's own face with the shadow's
-// falloff above and below it. A section spans the pane's full width, so what the shader shows
-// inside the pane is its vertical profile: strips across the pane, each with its two edges'
-// alphas, rather than a grid of cells. The corner radius shows only in the 6 units at the
-// section's own ends, where the pane's edge crops it. `clip` is the pane: the halo reaches past
+// The plate behind one section, in screen pixels: the section's own face and the halo the shader
+// puts round it, on all four sides and round its corners. The node the game hands the shader is
+// the section grown by the halo, so the plate is a grid over that node -- `kHaloSteps` cells
+// across each halo, one across the face -- and every corner of a cell carries the shader's own
+// alpha there, which the batch blends across the cell. `clip` is the pane: the halo reaches past
 // the section, and the game's scroll is what stops it.
 void push_plate(UiRenderer& ui, const sheen::Rect& section, const sheen::Rect& clip, float unit) {
     if (section.w <= 0.0f || section.h <= 0.0f) return;
     const float blur = kPlateBlur * unit;
+    const float corner = kPlateCorner * unit;
     const float drop = kPlateDrop * unit;
     if (!(blur > 0.0f)) return;
-    const float left = std::max(section.x, clip.x);
-    const float right = std::min(section.x + section.w, clip.x + clip.w);
-    if (right - left <= 0.5f) return;
-    // The box the shader measures from is the section dropped by its own 2 units.
-    const float top = section.y + drop;
-    const float bottom = section.y + section.h + drop;
-    const auto black_at_y = [&](float y) {
-        const float edge = y < top ? (top - y) : (y > bottom ? (y - bottom) : 0.0f);
-        return fx::alpha_byte(fx::shadow_at_distance(edge, blur, kPlateAlpha));
+    // The box the shader measures from, and the node's own edges: the halo in `kHaloSteps` cells
+    // a side, a corner band, the face, the far corner band, the far halo.
+    const float box_top = section.y + drop;
+    const float box_bottom = section.y + section.h + drop;
+    // A section shorter or narrower than two radii has no plain face to cut out.
+    const float radius = std::max(corner, std::min(corner, std::min(section.w, section.h) * 0.5f));
+    constexpr int32_t kEdges = kHaloSteps * 2 + kCornerSteps * 2 + 2;
+    float xs[kEdges] = {};
+    float ys[kEdges] = {};
+    // One axis' edges: halo, corner band, face, far corner band, far halo. Cells between a
+    // repeated pair collapse to zero width and are dropped by the loop below.
+    const auto fill_axis = [&](float* e, float lo, float hi) {
+        int32_t n = 0;
+        for (int32_t i = 0; i <= kHaloSteps; ++i) {
+            e[n++] = lo - blur + blur * static_cast<float>(i) / static_cast<float>(kHaloSteps);
+        }
+        for (int32_t i = 1; i <= kCornerSteps; ++i) {
+            e[n++] = lo + radius * static_cast<float>(i) / static_cast<float>(kCornerSteps);
+        }
+        e[n++] = hi - radius;
+        for (int32_t i = kCornerSteps - 1; i >= 1; --i) {
+            e[n++] = hi - radius * static_cast<float>(i) / static_cast<float>(kCornerSteps);
+        }
+        e[n++] = hi;
+        for (int32_t i = 1; i <= kHaloSteps; ++i) {
+            e[n++] = hi + blur * static_cast<float>(i) / static_cast<float>(kHaloSteps);
+        }
     };
-    const auto strip = [&](float y0, float y1) {
-        const float a = std::max(std::min(y0, y1), clip.y);
-        const float b = std::min(std::max(y0, y1), clip.y + clip.h);
-        if (b - a <= 0.5f) return;
-        const float corners[4][2] = {{left, a}, {right, a}, {right, b}, {left, b}};
-        const uint8_t at_top = black_at_y(a);
-        const uint8_t at_bottom = black_at_y(b);
-        const UiColour colours[4] = {{0, 0, 0, at_top}, {0, 0, 0, at_top},
-                                     {0, 0, 0, at_bottom}, {0, 0, 0, at_bottom}};
-        ui.add_solid_quad_colours(corners, colours);
-    };
-    for (int32_t band = 0; band < kShadowBands; ++band) {
-        const float inner = blur * static_cast<float>(band) / static_cast<float>(kShadowBands);
-        const float outer = blur * static_cast<float>(band + 1) / static_cast<float>(kShadowBands);
-        strip(top - outer, top - inner);
-        strip(bottom + inner, bottom + outer);
+    fill_axis(xs, section.x, section.x + section.w);
+    fill_axis(ys, box_top, box_bottom);
+    for (int32_t row = 0; row + 1 < kEdges; ++row) {
+        for (int32_t col = 0; col + 1 < kEdges; ++col) {
+            const float x0 = xs[col];
+            const float x1 = xs[col + 1];
+            const float y0 = ys[row];
+            const float y1 = ys[row + 1];
+            const uint8_t a00 = fx::alpha_byte(plate_alpha_at(x0, y0, section, blur, corner, drop));
+            const uint8_t a10 = fx::alpha_byte(plate_alpha_at(x1, y0, section, blur, corner, drop));
+            const uint8_t a11 = fx::alpha_byte(plate_alpha_at(x1, y1, section, blur, corner, drop));
+            const uint8_t a01 = fx::alpha_byte(plate_alpha_at(x0, y1, section, blur, corner, drop));
+            if (a00 == 0 && a10 == 0 && a11 == 0 && a01 == 0) continue;
+            // The pane clips the halo at its own edge, the way the game's scroll does.
+            const float left = std::max(x0, clip.x);
+            const float right = std::min(x1, clip.x + clip.w);
+            const float top = std::max(y0, clip.y);
+            const float bottom = std::min(y1, clip.y + clip.h);
+            if (right - left <= 0.5f || bottom - top <= 0.5f) continue;
+            const float corners[4][2] = {
+                {left, top}, {right, top}, {right, bottom}, {left, bottom}};
+            const UiColour colours[4] = {{0, 0, 0, a00}, {0, 0, 0, a10}, {0, 0, 0, a11},
+                                         {0, 0, 0, a01}};
+            ui.add_solid_quad_colours(corners, colours);
+        }
     }
-    // The section's own face, where the shader's distance is inside the box and its black is the
-    // plate's: one strip, flat alpha.
-    strip(top, bottom);
 }
 
 // Prints the plate's numbers once, on the first page that draws them.
@@ -112,6 +151,25 @@ void note_plate_once() {
 }
 
 } // namespace
+
+// The game gives the section-jump column the same plate a section gets: one ColorRect with the
+// section_shadow shader behind the whole column, the rect the buttons' own span, grown by the
+// halo and dropped by the offset (`build_section_jumps`, `settings_menu_frame_jumps.cpp:94-117`).
+void Menu::draw_rail_shadow(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
+    const int32_t count = section_count();
+    if (count <= 1) return;
+    const float s = scale_ > 0.0f ? scale_ : hud_scale;
+    if (s <= 0.0f) return;
+    // The column is its buttons and the gap between them: `kUnitButtonH * n + kUnitGap * (n - 1)`.
+    const float column_h =
+        (static_cast<float>(count) * kRailAdvanceUnits - kRailGapUnits) * s;
+    const sheen::Rect column{panel_x_ + (panel_w_ + kRailGapUnits) * s,
+                             panel_y_ + kBodyTopUnits * s, kRailWidthUnits * s, column_h};
+    // The rail stands in the page's margin, not in the pane, so nothing clips it but the screen.
+    const sheen::Rect screen{0.0f, 0.0f, static_cast<float>(extent.width),
+                             static_cast<float>(extent.height)};
+    push_plate(ui, column, screen, s);
+}
 
 void Menu::draw_section_shadows(UiRenderer& ui, float scale) const {
     if (page_ != kSettingsPage || mode_ == ScreenMode::kPause) return;
@@ -127,18 +185,19 @@ void Menu::draw_section_shadows(UiRenderer& ui, float scale) const {
         const int32_t heading = categories::heading_line(kSettingsCategories,
                                                         kSettingsCategoryCount,
                                                         static_cast<size_t>(i));
-        const int32_t lines = 1 + (categories::rows_of(category) + 1) / 2;
+        // The category's own line count, not half its rows rounded up: a category of two lists is
+        // as tall as its longer list (`lines_of`), so Crosshair's nine left rows stand a line
+        // further down than its seven right ones.
+        const int32_t lines = categories::lines_of(category);
         // The plate starts on the same line grid the rows and the heading use, the section gap
         // included: without it a plate starts one gap above its own heading.
         const float top = panel_y_ + line_units(heading, i) * scale - scroll;
-        // The rows stand 6 units off the heading, so the plate runs 6 units past its last line.
-        const float height =
-            (static_cast<float>(lines) * kRowAdvance + kHeadingGapUnits) * scale;
-        // Clipped by the body like the rows are: a section half outside the frame is drawn
-        // as the half that is inside it, and none of it is drawn over the footer.
-        const float first = std::max(top, body.y);
-        const float last = std::min(top + height, body.y + body.h);
-        if (last - first <= 0.5f) continue;
+        // The section ends on its last row's bottom, which is the heading's 4-unit gap and the
+        // rows' own pitch: the game's plate is the heading row and the grids, nothing more.
+        const float height = static_cast<float>(lines) * kRowAdvance * scale;
+        // A section wholly outside the frame is skipped; a half-out one keeps its true box, so
+        // the halo stays on the section's own edge and the pane is what cuts it.
+        if (top + height <= body.y || top >= body.y + body.h) continue;
         // The section is the rows' own grid -- the game's 352 units, 24 in from the box's edges
         // -- and the pane is the clip: the halo reaches past the section and the scroll stops it.
         // A page of one cell has a narrower grid, and its plate follows it.
@@ -149,30 +208,8 @@ void Menu::draw_section_shadows(UiRenderer& ui, float scale) const {
         const float grid_x = panel_x_ + (two_columns ? kGridInsetUnits
                                                      : (panel_w_ - kCellWidthUnits) * 0.5f) *
                                             scale;
-        const sheen::Rect section{grid_x, first, grid_w * scale, last - first};
+        const sheen::Rect section{grid_x, top, grid_w * scale, height};
         push_plate(ui, section, pane, scale);
-    }
-}
-
-void draw_pane_fade(UiRenderer& ui, const farlands::ui::Rect& body, float scale) {
-    // The game fades its pane's top and bottom edges by 12 units: a row that scrolls out
-    // thins into the frame instead of being cut. Drawn after the rows, over them, in the dim
-    // the page already puts behind the panel, so the fade is the pane's own edge and not a
-    // second colour.
-    if (body.h <= 0.0f || scale <= 0.0f) return;
-    const float depth = std::min(kPaneFadeUnits * scale, body.h * 0.5f);
-    if (depth <= 0.0f) return;
-    const float step = depth / static_cast<float>(kFadeSteps);
-    const float full = static_cast<float>(hud_detail::kDimColour.a) / 255.0f;
-    for (int32_t i = 0; i < kFadeSteps; ++i) {
-        // The step's place in the ramp: the frame's edge band is the strongest, the last one
-        // inside the pane is gone.
-        const float inward = 1.0f - (static_cast<float>(i) + 0.5f) / static_cast<float>(kFadeSteps);
-        const UiColour top = black_at(full * inward);
-        const UiColour bottom = black_at(full * (1.0f - inward));
-        ui.add_rect(body.x, body.y + static_cast<float>(i) * step, body.w, step + 0.5f, top);
-        ui.add_rect(body.x, body.y + body.h - static_cast<float>(i + 1) * step, body.w,
-                    step + 0.5f, bottom);
     }
 }
 

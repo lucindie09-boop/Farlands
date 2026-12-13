@@ -137,25 +137,55 @@ void draw_sprite(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSprite
 }
 
 void draw_button_plate(UiRenderer& ui, const farlands::ui::Rect& rect, bool hovered,
-                       bool pressed) {
+                       bool pressed, UiColour tint) {
     const float cap = art::kButtonCap;
     // In atlas units the cap is 4 texels; the button is drawn at the row's own scale, so the
     // caller's scale comes through the rectangle: cap = 4 units of the art at this size.
     const float cap_px = std::max(1.0f, rect.h * (cap / 20.0f));
-    draw_nine_slice(ui, rect, ui.art_row_button(), cap_px, UiColour{});
+    draw_nine_slice(ui, rect, ui.art_row_button(), cap_px, tint);
+    // The game's modulate covers the whole control, so the two state washes take the tint's
+    // alpha too: a dim row's hover is as faint as its plate.
+    const float dim = static_cast<float>(tint.a) / 255.0f;
+    const auto wash = [dim](uint8_t alpha) {
+        const float a = static_cast<float>(alpha) * dim;
+        return static_cast<uint8_t>(a <= 0.0f ? 0.0f : (a >= 255.0f ? 255.0f : a + 0.5f));
+    };
     if (hovered) {
         // The game's x1.2 is a modulate on the texture, and this shader's tint only darkens, so
         // the lift is a white wash: a fifth of white takes a mid grey up by about a fifth, which
         // is the picture the game's hover makes.
-        ui.add_rect(rect.x, rect.y, rect.w, rect.h, UiColour{255, 255, 255, 51});
+        ui.add_rect(rect.x, rect.y, rect.w, rect.h, UiColour{255, 255, 255, wash(51)});
     }
     if (pressed) {
         // The game's x0.75, which a fourth of black is exactly: art * (1 - 0.25).
-        ui.add_rect(rect.x, rect.y, rect.w, rect.h, UiColour{0, 0, 0, 64});
+        ui.add_rect(rect.x, rect.y, rect.w, rect.h, UiColour{0, 0, 0, wash(64)});
     }
     // A run without the art keeps a frame, so a widget is never invisible.
     if (ui.art_row_button().sprite.u1 <= ui.art_row_button().sprite.u0) {
-        frame_box(ui, rect, std::max(1.0f, rect.h / 17.0f), UiColour{255, 255, 255, 120});
+        frame_box(ui, rect, std::max(1.0f, rect.h / 17.0f), UiColour{255, 255, 255, wash(120)});
+    }
+}
+
+void draw_pill(UiRenderer& ui, const farlands::ui::Rect& rect, UiColour colour, float radius) {
+    if (rect.w <= 0.0f || rect.h <= 0.0f) return;
+    const float r = std::min(radius, std::min(rect.w, rect.h) * 0.5f);
+    if (r < 0.5f) {
+        ui.add_rect(rect.x, rect.y, rect.w, rect.h, colour);
+        return;
+    }
+    // The straight body between the two end centres, then each end a pixel row at a time:
+    // its width is the circle's own, so the end is round rather than stepped.
+    ui.add_rect(rect.x, rect.y + r, rect.w, rect.h - 2.0f * r, colour);
+    const int32_t steps = static_cast<int32_t>(std::ceil(r));
+    for (int32_t i = 0; i < steps; ++i) {
+        const float dy = r - static_cast<float>(i) - 0.5f;
+        // A pixel row is a tangent strip: the circle's width at the row's own middle.
+        const float half = std::sqrt(std::max(0.0f, r * r - dy * dy));
+        const float inset = rect.w * 0.5f - half;
+        const float y = static_cast<float>(i);
+        ui.add_rect(rect.x + inset, rect.y + y, rect.w - 2.0f * inset, 1.0f, colour);
+        ui.add_rect(rect.x + inset, rect.y + rect.h - 1.0f - y, rect.w - 2.0f * inset, 1.0f,
+                    colour);
     }
 }
 
@@ -197,14 +227,13 @@ void draw_line(UiRenderer& ui, float x, float y, const std::string& text, UiColo
 void draw_row_background(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                          bool selected, bool hovered, const WidgetColours& colours) {
     (void)scale;
-    (void)colours;
-    draw_button_plate(ui, rect, selected || hovered, false);
+    draw_button_plate(ui, rect, selected || hovered, false, colours.plate);
 }
 
 void draw_value_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                     const char* label, const std::string& value, bool selected, bool hovered,
                     const WidgetColours& colours, bool pressed) {
-    draw_button_plate(ui, rect, selected || hovered, pressed);
+    draw_button_plate(ui, rect, selected || hovered, pressed, colours.plate);
     draw_row_text(ui, rect, scale, label, value, colours.text);
 }
 
@@ -233,7 +262,7 @@ void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
         const float track_h = rect.h;
         const float cap = track_h * (art::kSliderCap / 20.0f);
         const farlands::ui::Rect track{left, rect.y, right - left, track_h};
-        draw_nine_slice(ui, track, ui.art_slider_track(), cap, UiColour{});
+        draw_nine_slice(ui, track, ui.art_slider_track(), cap, colours.plate);
         if (ui.art_slider_track().sprite.u1 <= ui.art_slider_track().sprite.u0) {
             ui.add_rect(track.x, track.y, track.w, track.h, colours.track);
         }
@@ -245,7 +274,7 @@ void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
         const float handle_w = std::max(1.0f, track_h * (8.0f / 20.0f));
         const farlands::ui::Rect handle{left + (right - left - handle_w) * fraction, rect.y,
                                         handle_w, track_h};
-        draw_sprite(ui, handle, ui.art_slider_handle(), UiColour{});
+        draw_sprite(ui, handle, ui.art_slider_handle(), colours.plate);
         if (ui.art_slider_handle().u1 <= ui.art_slider_handle().u0) {
             ui.add_rect(handle.x, handle.y, handle.w, handle.h, colours.frame);
         }
@@ -271,27 +300,15 @@ void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
 void draw_colour_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                      const char* label, farlands::Color colour, bool selected, bool hovered,
                      const WidgetColours& colours, bool pressed) {
-    draw_button_plate(ui, rect, selected || hovered, pressed);
+    draw_button_plate(ui, rect, selected || hovered, pressed, colours.plate);
     // A colour that is not opaque shows the checker through it, so its alpha is visible
-    // rather than guessed at from a number.
-    // A dim row's colour is drawn at the dim's alpha, so its checker shows through where the
-    // row no longer states its colour.
+    // rather than guessed at from a number. Only the colour's own alpha counts: a dim row's
+    // colour is drawn at the dim's alpha over the plate, and a checker behind it read as a
+    // missing texture rather than as a dim row.
     const float fade = static_cast<float>(colours.text.a) / 255.0f;
-    if (colour.a * fade < 0.999f) {
-        const float cell = std::max(1.0f, 4.0f * scale);
-        const UiColour light{150, 150, 150, 255};
-        const UiColour dark{100, 100, 100, 255};
-        const int32_t columns = static_cast<int32_t>(std::ceil(rect.w / cell));
-        const int32_t rows = static_cast<int32_t>(std::ceil(rect.h / cell));
-        for (int32_t row = 0; row < rows; ++row) {
-            for (int32_t column = 0; column < columns; ++column) {
-                const float x = rect.x + static_cast<float>(column) * cell;
-                const float y = rect.y + static_cast<float>(row) * cell;
-                const float w = std::min(cell, rect.right() - x);
-                const float h = std::min(cell, rect.bottom() - y);
-                ui.add_rect(x, y, w, h, ((row + column) % 2 == 0) ? light : dark);
-            }
-        }
+    if (colour.a < 0.999f) {
+        // One quad: the shader draws the checker's cells, as the game's own shader does.
+        ui.add_checker(rect.x, rect.y, rect.w, rect.h, std::max(1.0f, 4.0f * scale));
     }
     ui.add_rect(rect.x, rect.y, rect.w, rect.h,
                 UiColour{channel_byte(colour.r), channel_byte(colour.g), channel_byte(colour.b),
@@ -320,7 +337,18 @@ void draw_button(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, co
 
 void draw_text_field(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                      const farlands::ui::TextField& field, const WidgetColours& colours) {
-    draw_button_plate(ui, rect, field.focused, false);
+    // The game's field is a LineEdit styled with the slider's track art and the same 4-texel
+    // cap, not a row button (`UIArt::style_line_edit(..., track = true)`), so the search reads
+    // as one of the page's own controls.
+    const float cap = rect.h * (art::kSliderCap / 20.0f);
+    draw_nine_slice(ui, rect, ui.art_slider_track(), cap, UiColour{});
+    if (ui.art_slider_track().sprite.u1 <= ui.art_slider_track().sprite.u0) {
+        ui.add_rect(rect.x, rect.y, rect.w, rect.h, colours.track);
+    }
+    if (field.focused) {
+        // The game's focus stylebox is the same art lifted to 1.15, which a fifth of white is.
+        ui.add_rect(rect.x, rect.y, rect.w, rect.h, UiColour{255, 255, 255, 51});
+    }
     const float text_scale = scale * kTextOfRow;
     const float text_x = rect.x + 4.0f * scale;
     const float text_y = line_top(ui, rect, scale);

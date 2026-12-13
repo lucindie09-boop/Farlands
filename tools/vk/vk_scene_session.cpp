@@ -70,8 +70,9 @@ void start_body_skin(SceneResources& resources, const Options& options) {
 }
 
 void apply_setup_edits(Hud& hud, const Options& options) {
-    // `--menu-hover n`: the hover the picture is asked to show, held on one row.
+    // `--menu-hover n`, `--menu-scroll px` and `--menu-select n`: the state a shot asks for.
     hud.menu().set_hover_pin(options.menu_hover);
+    hud.menu().apply_shot_setup(options.menu_scroll, options.menu_select);
     // `--menu-page n`: the page a shot wants, through the same `]` the keys use.
     for (int32_t page = 0; page < options.menu_page; ++page) hud.menu().next_page(1);
     // `--code <text>`: a share code applied by the page's own import path.
@@ -87,10 +88,9 @@ void apply_setup_edits(Hud& hud, const Options& options) {
 }
 
 void maybe_respawn(PlayerBody& body, Hud& hud) {
-    if (body.dead() && hud.take_respawn_requested()) {
-        body.respawn();
-        hud.set_dead(false);
-    }
+    if (!body.dead() || !hud.take_respawn_requested()) return;
+    body.respawn();
+    hud.set_dead(false);
 }
 
 void toggle_camera_view(Camera& camera) {

@@ -6,6 +6,9 @@
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_texture_sources.hpp"
 
+#include "ui/inventory_effects.hpp"
+
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -18,8 +21,15 @@ namespace {
 // The same numbers vk_ui_device.cpp sizes the buffer with. They are the batch's own
 // contract, so both halves state them; a full batch drops the extra quads instead of
 // writing past the buffer.
+//
+// A checker is one quad, not one per cell: the shader draws the pattern (`UiMode::kChecker`),
+// which is how the game does it. A cell per quad filled the batch at the settings page's
+// Advanced Rendering area and dropped the rows after the fill.
 constexpr uint32_t kMaxQuads = 4096;
 constexpr uint32_t kVerticesPerQuad = 6;
+// A quad that reaches into the edge mask is cut into slices this tall, so the ramp is the game's
+// own per-pixel one and not a straight line across a whole row.
+constexpr float kFadeSlice = 2.0f;
 
 } // namespace
 
@@ -33,9 +43,78 @@ bool load_ui_image(const char* path, UiImage& out) {
 }
 
 
+float UiRenderer::fade_at(float y) const {
+    if (fade_depth_ <= 0.0f) return 1.0f;
+    namespace fx = farlands::ui::inventory_effects;
+    return std::min(fx::smoothstep(0.0f, fade_depth_, y - fade_top_),
+                    fx::smoothstep(0.0f, fade_depth_, fade_bottom_ - y));
+}
+
+void UiRenderer::fade_quads(std::size_t first) {
+    if (fade_depth_ <= 0.0f) return;
+    for (std::size_t i = first; i < vertices_.size(); ++i) {
+        const float a = static_cast<float>(vertices_[i].a) * fade_at(vertices_[i].y);
+        vertices_[i].a = static_cast<uint8_t>(a <= 0.0f ? 0.0f : (a >= 255.0f ? 255.0f : a + 0.5f));
+    }
+}
+
+void UiRenderer::set_alpha_fade(float top, float bottom, float depth) {
+    fade_top_ = top;
+    fade_bottom_ = bottom;
+    fade_depth_ = std::max(depth, 0.0f);
+}
+
+void UiRenderer::clear_alpha_fade() {
+    fade_top_ = 0.0f;
+    fade_bottom_ = 0.0f;
+    fade_depth_ = 0.0f;
+}
+
 void UiRenderer::push_quad(float x, float y, float w, float h, float u0, float v0, float u1,
-                           float v1, UiColour colour, UiMode mode, uint8_t layer) {
+                           float v1, UiColour colour, UiMode mode, uint8_t layer, bool fade) {
+    if (!fade || fade_depth_ <= 0.0f || !(h > 0.0f)) {
+        push_quad_raw(x, y, w, h, u0, v0, u1, v1, colour, mode, layer);
+        return;
+    }
+    // A quad that reaches into a band is cut into `kFadeSlice`-pixel slices and clipped to the
+    // pane, the way the game's scroll clips its children: the mask is a per-pixel one, so the
+    // ramp is the shader's own and not a straight line from the row's top to its bottom.
+    const float top_inner = fade_top_ + fade_depth_;
+    const float bottom_inner = fade_bottom_ - fade_depth_;
+    const bool crosses = (y < top_inner && y + h > fade_top_) ||
+                         (y < fade_bottom_ && y + h > bottom_inner);
+    if (!crosses) {
+        push_quad_raw(x, y, w, h, u0, v0, u1, v1, colour, mode, layer);
+        return;
+    }
+    const float first_y = std::max(y, fade_top_);
+    const float last_y = std::min(y + h, fade_bottom_);
+    const float span = last_y - first_y;
+    if (span <= 0.0f) return;
+    const int32_t slices = std::max(1, static_cast<int32_t>(span / kFadeSlice + 0.999f));
+    for (int32_t i = 0; i < slices; ++i) {
+        const float a = static_cast<float>(i) / static_cast<float>(slices);
+        const float b = static_cast<float>(i + 1) / static_cast<float>(slices);
+        const float slice_y0 = first_y + span * a;
+        const float slice_y1 = first_y + span * b;
+        // The v each slice edge stands on, so a stretched texture keeps its own rows.
+        const float va = (slice_y0 - y) / h;
+        const float vb = (slice_y1 - y) / h;
+        const std::size_t start = vertices_.size();
+        push_quad_raw(x, slice_y0, w, slice_y1 - slice_y0, u0, v0 + (v1 - v0) * va, u1,
+                      v0 + (v1 - v0) * vb, colour, mode, layer);
+        fade_quads(start);
+    }
+}
+
+void UiRenderer::push_quad_raw(float x, float y, float w, float h, float u0, float v0, float u1,
+                               float v1, UiColour colour, UiMode mode, uint8_t layer) {
     if (quad_count_ >= kMaxQuads) {
+        static bool warned = false;
+        if (!warned) {
+            warned = true;
+            std::fprintf(stderr, "[vk] ui batch full: %u quads\n", quad_count_);
+        }
         return;  // the batch is full: a frame that needs more than this is a bug
     }
     // Two triangles, in the order the UI has always been wound: clockwise on screen
@@ -62,6 +141,13 @@ void UiRenderer::push_quad(float x, float y, float w, float h, float u0, float v
 
 void UiRenderer::add_rect(float x, float y, float w, float h, UiColour colour) {
     push_quad(x, y, w, h, 0.0f, 0.0f, 0.0f, 0.0f, colour, UiMode::kSolid, 0);
+}
+
+void UiRenderer::add_checker(float x, float y, float w, float h, float cell) {
+    // The pattern is the shader's, so the quad is one whatever the row's size: `layer` carries
+    // the cell in pixels, which is the game's 4 units at the row's scale.
+    const uint8_t size = static_cast<uint8_t>(cell < 1.0f ? 1.0f : (cell > 255.0f ? 255.0f : cell));
+    push_quad(x, y, w, h, 0.0f, 0.0f, 0.0f, 0.0f, UiColour{}, UiMode::kChecker, size);
 }
 
 void UiRenderer::add_gui(float x, float y, float w, float h, float u0, float v0, float u1,
@@ -93,19 +179,21 @@ void UiRenderer::add_bubble(float x, float y, float size, bool filled) {
 
 void UiRenderer::add_lit_face(const float (&corners)[4][2], uint8_t layer, float gain,
                               float sheen, uint8_t alpha) {
+    // `push_quad` keeps the mask off: a corner's alpha is only right once the quad is placed.
     const auto byte = [](float value) {
         return static_cast<uint8_t>(value <= 0.0f ? 0.0f : (value >= 1.0f ? 255.0f
                                                                           : value * 255.0f + 0.5f));
     };
     const UiColour light{byte(gain * 0.5f), byte(sheen * 8.0f), 0, alpha};
     const std::size_t first = vertices_.size();
-    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, light, UiMode::kLit, layer);
+    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, light, UiMode::kLit, layer, false);
     // The quad's six vertices, moved onto the face's corners in push_quad's own winding.
     static const int order[6] = {0, 1, 2, 0, 2, 3};
     for (std::size_t i = first, k = 0; i < vertices_.size(); ++i, ++k) {
         vertices_[i].x = corners[order[k]][0];
         vertices_[i].y = corners[order[k]][1];
     }
+    fade_quads(first);
 }
 
 void UiRenderer::add_block_icon(float x, float y, float size, uint8_t layer, UiColour colour) {
@@ -116,29 +204,32 @@ void UiRenderer::add_icon_quad(const float (&corners)[4][2], uint8_t layer, UiCo
     const std::size_t first = vertices_.size();
     // The uvs go down with the square in push_quad's own order, so moving only the positions
     // leaves each corner on its own texel.
-    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kBlock, layer);
+    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kBlock, layer,
+              false);
     static const int order[6] = {0, 1, 2, 0, 2, 3};
     for (std::size_t i = first, k = 0; i < vertices_.size(); ++i, ++k) {
         vertices_[i].x = corners[order[k]][0];
         vertices_[i].y = corners[order[k]][1];
     }
+    fade_quads(first);
 }
 
 void UiRenderer::add_solid_quad(const float (&corners)[4][2], UiColour colour) {
     const std::size_t first = vertices_.size();
-    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kSolid, 0);
+    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kSolid, 0, false);
     // The six vertices, moved onto the quad's own corners in push_quad's winding.
     static const int order[6] = {0, 1, 2, 0, 2, 3};
     for (std::size_t i = first, k = 0; i < vertices_.size(); ++i, ++k) {
         vertices_[i].x = corners[order[k]][0];
         vertices_[i].y = corners[order[k]][1];
     }
+    fade_quads(first);
 }
 
 void UiRenderer::add_solid_quad_colours(const float (&corners)[4][2],
                                         const UiColour (&colours)[4]) {
     const std::size_t first = vertices_.size();
-    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, colours[0], UiMode::kSolid, 0);
+    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, colours[0], UiMode::kSolid, 0, false);
     // The six vertices, moved onto the quad's own corners and given their own corner's colour.
     static const int order[6] = {0, 1, 2, 0, 2, 3};
     for (std::size_t i = first, k = 0; i < vertices_.size(); ++i, ++k) {
@@ -150,6 +241,7 @@ void UiRenderer::add_solid_quad_colours(const float (&corners)[4][2],
         vertices_[i].b = colours[corner].b;
         vertices_[i].a = colours[corner].a;
     }
+    fade_quads(first);
 }
 
 int32_t UiRenderer::add_text(float x, float y, const std::string& text, UiColour colour,

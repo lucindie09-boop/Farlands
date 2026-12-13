@@ -23,6 +23,7 @@ void Menu::open() {
     // A pointer state from the last time it was up says nothing about this time.
     hover_row_ = -1;
     drag_row_ = -1;
+    drag_scroll_ = false;
 }
 
 void Menu::open_pause() {
@@ -32,6 +33,7 @@ void Menu::open_pause() {
     selected_ = 0;
     hover_row_ = -1;
     drag_row_ = -1;
+    drag_scroll_ = false;
 }
 
 void Menu::open_settings() {
@@ -43,6 +45,7 @@ void Menu::open_settings() {
     selected_ = 0;
     hover_row_ = -1;
     drag_row_ = -1;
+    drag_scroll_ = false;
 }
 
 void Menu::open_controls() {
@@ -53,6 +56,7 @@ void Menu::open_controls() {
     selected_ = 0;
     hover_row_ = -1;
     drag_row_ = -1;
+    drag_scroll_ = false;
 }
 
 void Menu::back_to_pause() {
@@ -61,6 +65,7 @@ void Menu::back_to_pause() {
     selected_ = 0;
     hover_row_ = -1;
     drag_row_ = -1;
+    drag_scroll_ = false;
 }
 
 Menu::PauseAction Menu::take_pause_action() {
@@ -75,6 +80,7 @@ void Menu::close() {
     pause_back_ = false;
     hover_row_ = -1;
     drag_row_ = -1;
+    drag_scroll_ = false;
 }
 
 } // namespace detail

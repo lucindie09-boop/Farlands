@@ -162,11 +162,11 @@ farlands::ui::Rect Menu::reset_rect(int32_t index) const {
     const farlands::ui::Rect rect = row_rect(index);
     if (rect.w <= 0.0f) return farlands::ui::Rect{};
     const float s = panel_scale();
-    // The game's reset is a 20-unit button as tall as the row it belongs to (`kUnitUndoW`), so it
-    // fills the row's height instead of floating inside it.
+    // The game's reset is a 20-unit button as tall as the row it belongs to (`kUnitUndoW`), and its
+    // right edge is the cell's: the cell is the option, the 2-unit gap and the reset, 172 units
+    // together (`make_row_cell`), so the gap stands between the two and nothing is left over.
     const float w = kResetWUnits * s;
-    return farlands::ui::Rect{rect.right() - w - farlands::ui::geometry::kOptionGap * s, rect.y, w,
-                              rect.h};
+    return farlands::ui::Rect{rect.right() - w, rect.y, w, rect.h};
 }
 
 farlands::ui::Rect Menu::search_rect() const {
@@ -180,9 +180,10 @@ farlands::ui::Rect Menu::search_rect() const {
 
 farlands::ui::Rect Menu::footer_rect(Footer button) const {
     const float s = panel_scale();
-    // The game's two buttons are 200 x 20 and share the pane between them: half its width each,
-    // less the one gap, and the 20-unit band at the pane's bottom.
-    const float w = std::max(0.0f, (panel_w_ - kFooterGapUnits) * 0.5f);
+    // The game's action row is two 200-unit buttons with one 8-unit gap between them, centred on
+    // the page (`build_scrolling_page`). Together they are 408 units, so they stand 4 units past
+    // the 400-unit pane on each side rather than shrinking to fit it.
+    const float w = farlands::ui::geometry::kButtonW;
     const float total = 2.0f * w + kFooterGapUnits;
     const float first = panel_x_ + (panel_w_ - total) * 0.5f * s;
     const float y = panel_y_ + footer_top_units() * s;
@@ -191,6 +192,29 @@ farlands::ui::Rect Menu::footer_rect(Footer button) const {
     }
     return farlands::ui::Rect{first + (w + kFooterGapUnits) * s, y, w * s,
                               kFooterButtonHUnits * s};
+}
+
+farlands::ui::Rect Menu::scrollbar_rect() const {
+    const float s = panel_scale();
+    const farlands::ui::Rect body = body_rect();
+    // The game's bar sits inside the scroll's right edge, which the box's own pad and the bar's
+    // width stand off the pane: on a 400-unit box the track runs 390..396, not on the edge.
+    const float x = panel_x_ + (panel_w_ - farlands::ui::geometry::kBoxPad -
+                                farlands::ui::geometry::kScrollbarW) *
+                                  s;
+    return farlands::ui::Rect{x, body.y, farlands::ui::geometry::kScrollbarW * s, body.h};
+}
+
+farlands::ui::Rect Menu::scroll_grabber_rect() const {
+    const farlands::ui::Rect track = scrollbar_rect();
+    const float limit = max_scroll();
+    if (track.h <= 0.0f || limit <= 0.0f) return farlands::ui::Rect{};
+    // The grabber is the part of the bar the body is of the list, and never shorter than 10
+    // units: a shorter one is a press nobody can catch.
+    const float s = panel_scale();
+    const float knob = std::max(10.0f * s, track.h * (track.h / (track.h + limit)));
+    const float t = std::clamp(clamped_scroll() / limit, 0.0f, 1.0f);
+    return farlands::ui::Rect{track.x, track.y + (track.h - knob) * t, track.w, knob};
 }
 
 farlands::ui::Rect Menu::rail_rect(int32_t index) const {
@@ -324,17 +348,20 @@ void Menu::draw_rail(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     if (count <= 1) return;
     const float s = scale_ > 0.0f ? scale_ : hud_scale;
     if (s <= 0.0f) return;
+    draw_rail_shadow(ui, extent, s);
     const int32_t lit = active_section();
     for (int32_t i = 0; i < count; ++i) {
         const farlands::ui::Rect rect = rail_rect(i);
         const bool on = i == lit;
-        // A drop shadow, two units down and right: the game's rail buttons stand off the world.
-        ui.add_rect(rect.x + 2.0f * s, rect.y + 2.0f * s, rect.w, rect.h,
-                    UiColour{0, 0, 0, 110});
+        // No per-button drop shadow: the game's rail buttons are plain buttons standing on the
+        // column's own section plate, and a second shadow under each was a black square the
+        // plate does not have.
         // The game's rail is the same button as everything else: the lit entry is that button in
         // its pressed state with teal text, the rest are plain with white text. One art, so an
         // entry cannot look like a different kind of thing from the row it jumps to.
-        draw_widget_button(ui, rect, s * 0.9f, section_title(i), i == hover_rail_, on,
+        // The rail's label is the game's `kUnitFont`, the same 8 units a row's label uses: a
+        // smaller label made a narrower column that no longer matched the game's.
+        draw_widget_button(ui, rect, s, section_title(i), i == hover_rail_, on,
                            on ? kHeadingColour : hud_detail::kNameColour);
     }
 }

@@ -46,6 +46,7 @@ enum class UiMode : uint8_t {
     kFont = 3,    // the font atlas, as coverage
     kPanel = 4,   // the inventory screen's atlas
     kLit = 5,     // the block array at `layer`, lit: red is gain / 2, green is sheen * 8
+    kChecker = 6, // the transparency checker, drawn as a pattern: `layer` is its cell in pixels
 };
 
 struct UiVertex {
@@ -86,6 +87,9 @@ public:
     // The three kinds of quad. All in pixels; `w`/`h` may be negative for a flipped
     // quad, which the inventory's dragged icon uses.
     void add_rect(float x, float y, float w, float h, UiColour colour);
+    // The checker a see-through colour shows through, as one quad: the shader draws the pattern
+    // from the pixel position, so a row's checker is one quad and not one per cell.
+    void add_checker(float x, float y, float w, float h, float cell);
     void add_gui(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
                  UiColour colour);
     // A piece of the inventory screen's atlas (`assets/textures/gui/inventory.png`),
@@ -122,6 +126,13 @@ public:
     // corner a corner, in `add_solid_quad`'s order.
     void add_icon_quad(const float (&corners)[4][2], uint8_t layer, UiColour colour);
 
+    // The edge mask the game lays over a scrolling page (`settings_menu_frame.cpp`,
+    // `pane_fade_texture`): a quad's alpha is scaled to 0 on the pane's own top and bottom edges
+    // and back to 1 `depth` pixels inside it, smoothly. Set it around the page's content and
+    // clear it after, so the title, the rail, the search and the footer stay outside the mask.
+    void set_alpha_fade(float top, float bottom, float depth);
+    void clear_alpha_fade();
+
     // Records the batch. Called last in the frame: the UI is over everything.
     void draw(VkCommandBuffer cmd, VkDescriptorSet block_set);
 
@@ -157,7 +168,14 @@ public:
 
 private:
     void push_quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
-                   UiColour colour, UiMode mode, uint8_t layer);
+                   UiColour colour, UiMode mode, uint8_t layer, bool fade = true);
+    // One quad, unmasked and unclipped: what `push_quad` falls back to outside the mask's band.
+    void push_quad_raw(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
+                       UiColour colour, UiMode mode, uint8_t layer);
+    // The mask's own value at a row of pixels: 1 with no mask set.
+    [[nodiscard]] float fade_at(float y) const;
+    // Scales the alpha of the six vertices from `first` by the mask at each one's own y.
+    void fade_quads(std::size_t first);
 
     Context* context_ = nullptr;
     VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
@@ -205,6 +223,10 @@ private:
     uint32_t quad_count_ = 0;
     float extent_width_ = 0.0f;
     float extent_height_ = 0.0f;
+    // The edge mask's band, in pixels; a depth of 0 is no mask.
+    float fade_top_ = 0.0f;
+    float fade_bottom_ = 0.0f;
+    float fade_depth_ = 0.0f;
     FontAtlas font_;
 };
 

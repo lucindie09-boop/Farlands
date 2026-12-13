@@ -8,6 +8,7 @@
 layout(location = 0) in vec2 v_uv;
 layout(location = 1) in vec4 v_colour;
 layout(location = 2) flat in uvec2 v_extra;
+layout(location = 3) in vec2 v_px;
 
 // Set 0 is the world's texture array -- the same set the terrain binds, so an icon is
 // the block's own art and not a second picture of it.
@@ -49,6 +50,14 @@ void main() {
     } else if (mode == 3u) {
         // Coverage, not colour: the font atlas is one channel.
         colour.a *= texture(u_font, v_uv).r;
+    } else if (mode == 6u) {
+        // The transparency checker, which the game draws as a shader pattern rather than as a
+        // cell per quad: `v_extra.x` is the cell in pixels, and the pattern comes from the pixel
+        // position so a quad cut into slices keeps one continuous checker.
+        const float cell = max(1.0, float(v_extra.x));
+        const vec2 cellpos = floor(v_px / cell);
+        const float odd = mod(cellpos.x + cellpos.y, 2.0);
+        colour.rgb = mix(vec3(100.0 / 255.0), vec3(150.0 / 255.0), odd);
     }
     if (colour.a <= 0.0) {
         discard;

@@ -6,6 +6,7 @@
 #include "tools/vk/vk_hud.hpp"
 
 #include "tools/vk/vk_hud_internal.hpp"
+#include "tools/vk/vk_widgets.hpp"
 
 #include "render/crosshair_preview.hpp"
 #include "ui/compass_math.hpp"
@@ -15,9 +16,11 @@
 
 #include "core/block_types.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace vk1 {
 namespace detail {
@@ -26,10 +29,7 @@ namespace {
 
 using namespace hud_detail;
 
-// The hotbar's own numbers, which the hearts' row and the card both sit on.
-constexpr float kCell = 20.0f;
-constexpr float kBorder = 1.0f;
-constexpr float kStripHeight = 22.0f;
+// The bar's slot count: a hovered slot below it is the bar's, the rest the pack's.
 constexpr int32_t kSlots = VoxelEngine::Inventory::HOTBAR_SIZE;
 
 UiColour to_ui(const farlands::ui::shatter::Shard& shard, float alpha) {
@@ -78,7 +78,6 @@ std::string Hud::tooltip_text_of(const VoxelEngine::Inventory& inventory) const 
     std::string name = VoxelEngine::name_for(item.block_id,
                                              type.name != nullptr ? type.name : "", {});
     if (name.empty()) name = "Block";
-    if (item.count > 1) name += " x" + std::to_string(item.count);
     return name;
 }
 
@@ -103,63 +102,59 @@ void Hud::draw_compass(VkExtent2D extent) {
 }
 
 void Hud::draw_tooltip(VkExtent2D extent) {
+    namespace tooltip = farlands::ui::tooltip;
     if (tooltip_.empty() || !ui_.font_ready() || !pointer_known_) return;
-    const float text_scale = scale_ * 0.5f;
-    const int32_t lines = farlands::ui::tooltip::line_count(tooltip_.c_str(),
-                                                            static_cast<int32_t>(
-                                                                tooltip_.size()));
+    const int32_t lines = tooltip::line_count(tooltip_.c_str(),
+                                              static_cast<int32_t>(tooltip_.size()));
     if (lines <= 0) return;
-    const float width = static_cast<float>(text_width(ui_.font(), tooltip_.c_str())) *
-                        text_scale;
-    // The rule is in GUI units: the text's own width is handed in as units of the scale the
-    // box keeps, so the two never drift apart.
-    farlands::ui::tooltip::Box box = farlands::ui::tooltip::size_of(
-        lines, static_cast<double>(width) / scale_, scale_);
-    box = farlands::ui::tooltip::place(box, pointer_x_, pointer_y_,
-                                       static_cast<double>(extent.width),
-                                       static_cast<double>(extent.height), scale_);
-    const uint8_t alpha = static_cast<uint8_t>(box.alpha * 255.0);
-    // The house panel: a near-solid dark box with a one-unit frame, which is the game's
-    // `UIArt::tooltip_panel` at this size.
-    ui_.add_rect(static_cast<float>(box.x), static_cast<float>(box.y),
-                 static_cast<float>(box.w), static_cast<float>(box.h),
-                 UiColour{12, 12, 16, alpha});
-    const float edge = scale_;
-    ui_.add_rect(static_cast<float>(box.x), static_cast<float>(box.y),
-                 static_cast<float>(box.w), edge, UiColour{80, 84, 96, alpha});
-    ui_.add_rect(static_cast<float>(box.x),
-                 static_cast<float>(box.y + box.h) - edge, static_cast<float>(box.w), edge,
-                 UiColour{80, 84, 96, alpha});
-    ui_.add_rect(static_cast<float>(box.x), static_cast<float>(box.y), edge,
-                 static_cast<float>(box.h), UiColour{80, 84, 96, alpha});
-    ui_.add_rect(static_cast<float>(box.x + box.w) - edge, static_cast<float>(box.y), edge,
-                 static_cast<float>(box.h), UiColour{80, 84, 96, alpha});
-    // The text, one line at a time, a padding in from the frame.
-    float y = static_cast<float>(box.y) +
-              static_cast<float>(farlands::ui::tooltip::kPaddingUnits) * scale_;
-    std::string line;
+    // `Tooltips`: 7 units of Munro in `tooltip.png`'s frame with 4 units of padding, the whole
+    // box at 90%.
+    const float text_scale = std::round(tooltip::kFontUnits * scale_) / hud_detail::kFontEmPixels;
+    const float line_height = static_cast<float>(ui_.font().line_height) * text_scale;
+    const float pad = 4.0f * scale_;
+
+    std::vector<std::string> rows(1);
     for (const char c : tooltip_) {
         if (c == '\n') {
-            ui_.add_text(static_cast<float>(box.x) +
-                             static_cast<float>(farlands::ui::tooltip::kPaddingUnits) * scale_,
-                         y, line, UiColour{255, 255, 255, 255}, text_scale);
-            line.clear();
-            y += static_cast<float>(farlands::ui::tooltip::kLineUnits) * scale_;
+            rows.emplace_back();
             continue;
         }
-        line.push_back(c);
+        rows.back().push_back(c);
     }
-    ui_.add_text(static_cast<float>(box.x) +
-                     static_cast<float>(farlands::ui::tooltip::kPaddingUnits) * scale_,
-                 y, line, UiColour{255, 255, 255, 255}, text_scale);
+    float widest = 0.0f;
+    for (const std::string& row : rows) {
+        widest = std::max(widest, static_cast<float>(text_width(ui_.font(), row.c_str())) *
+                                      text_scale);
+    }
+    tooltip::Box box;
+    box.w = std::ceil(widest + static_cast<float>(tooltip::kTextSlack) + 2.0f * pad);
+    box.h = std::ceil(line_height * static_cast<float>(lines) + 2.0f * pad);
+    // The offset beside the pointer is in pixels, not units, so the rule is asked at scale 1.
+    box = tooltip::place(box, pointer_x_, pointer_y_, static_cast<double>(extent.width),
+                         static_cast<double>(extent.height), 1.0);
+    const float x = std::floor(static_cast<float>(box.x));
+    const float y = std::floor(static_cast<float>(box.y));
+    const auto alpha = static_cast<uint8_t>(tooltip::kAlpha * 255.0);
+    draw_nine_slice(ui_,
+                    farlands::ui::Rect{x, y, static_cast<float>(box.w),
+                                       static_cast<float>(box.h)},
+                    ui_.art_tooltip(), 2.0f * scale_, UiColour{255, 255, 255, alpha});
+    float row_y = y + pad;
+    for (const std::string& row : rows) {
+        // One line is centred in the box, several are a left-aligned block.
+        const float row_x =
+            lines == 1 ? x + (static_cast<float>(box.w) - widest) * 0.5f : x + pad;
+        ui_.add_text(row_x + 1.0f, row_y + 1.0f, row, UiColour{0, 0, 0, 172}, text_scale);
+        ui_.add_text(row_x, row_y, row, UiColour{255, 255, 255, alpha}, text_scale);
+        row_y += line_height;
+    }
 }
 
 void Hud::burst_hearts() {
     namespace vitals = farlands::ui::vitals;
-    const float strip_width = (kBorder * 2.0f + kCell * static_cast<float>(kSlots)) * scale_;
-    const float strip_height = kStripHeight * scale_;
-    const float strip_x = (static_cast<float>(extent_.width) - strip_width) * 0.5f;
-    const float strip_y = static_cast<float>(extent_.height) - strip_height - 8.0f * scale_;
+    float strip_x = 0.0f;
+    float strip_y = 0.0f;
+    hotbar_origin(strip_x, strip_y);
     const float size = static_cast<float>(vitals::kSpriteTexels) * scale_;
     const float pitch = static_cast<float>(vitals::kSpritePitchTexels) * scale_;
     const float row_y = strip_y - static_cast<float>(vitals::kGapAboveHotbar +

@@ -87,8 +87,25 @@ void UiRenderer::add_heart(float x, float y, float size, int32_t state) {
 void UiRenderer::add_bubble(float x, float y, float size, bool filled) {
     // A depleted bubble is the same sprite under a dark modulate, the game's own choice: it keeps
     // one file per row rather than two.
-    const UiColour colour = filled ? UiColour{} : UiColour{110, 110, 110, 200};
+    const UiColour colour = filled ? UiColour{} : UiColour{71, 77, 92, 255};
     add_gui(x, y, size, size, bubble_.u0, bubble_.v0, bubble_.u1, bubble_.v1, colour);
+}
+
+void UiRenderer::add_lit_face(const float (&corners)[4][2], uint8_t layer, float gain,
+                              float sheen, uint8_t alpha) {
+    const auto byte = [](float value) {
+        return static_cast<uint8_t>(value <= 0.0f ? 0.0f : (value >= 1.0f ? 255.0f
+                                                                          : value * 255.0f + 0.5f));
+    };
+    const UiColour light{byte(gain * 0.5f), byte(sheen * 8.0f), 0, alpha};
+    const std::size_t first = vertices_.size();
+    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, light, UiMode::kLit, layer);
+    // The quad's six vertices, moved onto the face's corners in push_quad's own winding.
+    static const int order[6] = {0, 1, 2, 0, 2, 3};
+    for (std::size_t i = first, k = 0; i < vertices_.size(); ++i, ++k) {
+        vertices_[i].x = corners[order[k]][0];
+        vertices_[i].y = corners[order[k]][1];
+    }
 }
 
 void UiRenderer::add_block_icon(float x, float y, float size, uint8_t layer, UiColour colour) {

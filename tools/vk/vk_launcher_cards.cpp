@@ -128,7 +128,8 @@ void draw_title_status(UiRenderer& ui, const farlands::ui::Rect& footer, float s
     const std::string line = std::string(farlands::ui::boot_phase_label(phase)) + " " +
                              std::to_string(farlands::ui::boot_phase_index(phase)) + "/5";
     draw_line(ui, footer.x, footer.y + footer.h + 2.0f * scale, line,
-              UiColour{189, 196, 209, 255}, scale * 0.45f);
+              UiColour{189, 196, 209, 255},
+              scale * hud_detail::font_scale(hud_detail::kFooterFontUnits));
 }
 
 } // namespace detail

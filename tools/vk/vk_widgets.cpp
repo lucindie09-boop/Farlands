@@ -25,17 +25,15 @@ namespace {
 
 namespace art = farlands::ui::art;
 
-// The settings screens' own text scale: 0.55 of the row's scale.
-constexpr float kTextOfRow = 0.55f;
+// The settings screens' own text size, 8 units, as a draw scale per screen scale.
+constexpr float kTextOfRow = hud_detail::font_scale(hud_detail::kMenuFontUnits);
 // The label and the value are inset this far into the row, in row units.
 constexpr float kRowTextInset = 8.0f;
-// The text's top inside a row: the game centres its font in its 20-unit button, and V1's row
-// is 17 units, so the line sits a little above the middle -- clear of a slider's track at the
-// bottom of the same button.
-constexpr float kTextDrop = 3.5f;
 
-float line_top(const farlands::ui::Rect& rect, float scale) {
-    return rect.y + kTextDrop * scale;
+// The text's top inside a row: the game's button centres its line.
+float line_top(UiRenderer& ui, const farlands::ui::Rect& rect, float scale) {
+    const float line = static_cast<float>(ui.font().line_height) * scale * kTextOfRow;
+    return rect.y + (rect.h - line) * 0.5f;
 }
 
 // A string right-aligned against the row's right inset, in pixels.
@@ -140,12 +138,12 @@ void draw_widget_button(UiRenderer& ui, const farlands::ui::Rect& rect, float sc
     const float text_scale = scale * kTextOfRow;
     if (label_inset > 0.0f) {
         // The game's own button: the label on its content margin, left aligned.
-        draw_line(ui, rect.x + label_inset * scale, line_top(rect, scale), line, text,
+        draw_line(ui, rect.x + label_inset * scale, line_top(ui, rect, scale), line, text,
                   text_scale);
         return;
     }
     const float width = static_cast<float>(text_width(ui.font(), line.c_str())) * text_scale;
-    draw_line(ui, rect.x + (rect.w - width) * 0.5f, line_top(rect, scale), line, text,
+    draw_line(ui, rect.x + (rect.w - width) * 0.5f, line_top(ui, rect, scale), line, text,
               text_scale);
 }
 
@@ -164,8 +162,6 @@ void draw_icon_button(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiS
 
 void draw_line(UiRenderer& ui, float x, float y, const std::string& text, UiColour colour,
                float scale) {
-    // The shadow first, exactly as every settings row and the chat draw a line.
-    ui.add_text(x + scale, y + scale, text, hud_detail::kShadowColour, scale);
     ui.add_text(x, y, text, colour, scale);
 }
 
@@ -183,11 +179,11 @@ void draw_value_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
     const float text_scale = scale * kTextOfRow;
     // The value first: its place is what the label has to stay out of.
     const float value_x = right_aligned_x(ui, rect, value, scale);
-    draw_line(ui, value_x, line_top(rect, scale), value, colours.text, text_scale);
+    draw_line(ui, value_x, line_top(ui, rect, scale), value, colours.text, text_scale);
     const float start = rect.x + kRowTextInset * scale;
     const std::string fitted =
         fit_label(ui, label, value_x - start - 4.0f * scale, text_scale);
-    draw_line(ui, start, line_top(rect, scale), fitted, colours.text, text_scale);
+    draw_line(ui, start, line_top(ui, rect, scale), fitted, colours.text, text_scale);
 }
 
 void draw_toggle_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
@@ -246,7 +242,7 @@ void draw_text_field(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
     draw_button_plate(ui, rect, field.focused, false);
     const float text_scale = scale * kTextOfRow;
     const float text_x = rect.x + 4.0f * scale;
-    const float text_y = line_top(rect, scale);
+    const float text_y = line_top(ui, rect, scale);
     draw_line(ui, text_x, text_y, field.text, colours.text, text_scale);
     if (field.focused) {
         // The caret sits at the end of the text: this field has no selection or caret

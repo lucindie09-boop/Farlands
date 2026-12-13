@@ -220,15 +220,13 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     hotbar_ = atlas.hotbar;
     heart_ = atlas.heart;
     bubble_ = atlas.bubble;
-    art_panel_ = atlas.panel;
-    art_button_ = atlas.button;
-    art_row_button_ = atlas.row_button;
-    art_title_button_ = atlas.title_button;
-    art_slider_track_ = atlas.slider_track;
-    art_slider_handle_ = atlas.slider_handle;
-    art_undo_ = atlas.undo;
-    art_export_ = atlas.export_icon;
-    art_import_ = atlas.import_icon;
+    art_panel_ = atlas.panel; art_button_ = atlas.button; art_row_button_ = atlas.row_button;
+    art_title_button_ = atlas.title_button; art_slider_track_ = atlas.slider_track;
+    art_slider_handle_ = atlas.slider_handle; art_undo_ = atlas.undo;
+    art_export_ = atlas.export_icon; art_import_ = atlas.import_icon;
+    art_table_ = atlas.table; art_tooltip_ = atlas.tooltip;
+    art_slot_selected_ = atlas.slot_selected; art_slot_hover_ = atlas.slot_hover;
+    art_craft_hover_ = atlas.craft_hover; art_out_hover_ = atlas.out_hover;
     UiImage panel;
     const bool have_panel = load_ui_image(kPanelPath, panel);
     if (!build_font_atlas(kFontPath, kFontPixelHeight, font_)) {

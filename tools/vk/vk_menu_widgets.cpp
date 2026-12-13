@@ -3,6 +3,7 @@
 #include "tools/vk/vk_menu_widgets.hpp"
 
 #include "tools/vk/vk_menu_internal.hpp"
+#include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_widgets.hpp"
 
 #include "ui/ui_art.hpp"
@@ -88,7 +89,7 @@ void draw_spin_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, 
     const WidgetColours colours;
     draw_row_background(ui, rect, scale, selected, hovered, colours);
     draw_line(ui, rect.x + 6.0f * scale, rect.y + 4.0f * scale, label, colours.text,
-              scale * 0.55f);
+              scale * hud_detail::font_scale(hud_detail::kMenuFontUnits));
 
     // The box holds the value; the two buttons are the same height and a square each, at
     // the row's right end -- the order a spin box has: [ - ] [ value ] [ + ].
@@ -112,7 +113,7 @@ void draw_spin_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, 
         ui.add_rect(x, top + side - edge, side, edge, colours.frame);
         ui.add_rect(x, top, edge, side, colours.frame);
         ui.add_rect(x + side - edge, top, edge, side, colours.frame);
-        const float glyph_scale = scale * 0.5f;
+        const float glyph_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
         const float width = static_cast<float>(text_width(ui.font(), glyph)) * glyph_scale;
         draw_line(ui, x + (side - width) * 0.5f, top + side * 0.18f, glyph, colours.text,
                   glyph_scale);
@@ -125,7 +126,7 @@ void draw_spin_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, 
     ui.add_rect(box_x, top + side - edge, box_w, edge, colours.frame);
     ui.add_rect(box_x, top, edge, side, colours.frame);
     ui.add_rect(box_x + box_w - edge, top, edge, side, colours.frame);
-    const float text_scale = scale * 0.5f;
+    const float text_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
     const float width = static_cast<float>(text_width(ui.font(), value)) * text_scale;
     draw_line(ui, box_x + (box_w - width) * 0.5f, top + side * 0.18f, value, colours.text,
               text_scale);

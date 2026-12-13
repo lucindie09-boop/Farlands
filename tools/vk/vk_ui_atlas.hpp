@@ -52,9 +52,20 @@ struct GuiAtlas {
     GuiSprite undo;
     GuiSprite export_icon;
     GuiSprite import_icon;
+    // The crafting table's own panel (`crafting_table.png`, 218 x 205).
+    GuiSprite table;
+    // The tooltip's frame (`tooltip.png`), with the two-texel cap its corners keep.
+    GuiSlice tooltip;
+    // The game's selection and hover textures: a crop of the slot's own art with only its fill
+    // recoloured (`hotbar.cpp` build_fill_highlight_texture, `inventory_slots.cpp`
+    // build_hover_texture), made here the same way.
+    GuiSprite slot_selected;
+    GuiSprite slot_hover;
+    GuiSprite craft_hover;
+    GuiSprite out_hover;
 };
 
-// Loads the seventeen files and lays them out side by side. False, with the file named, when one
+// Loads the game's files and lays them out side by side. False, with the file named, when one
 // does not decode: a HUD with no hearts is worse than a run that says why.
 [[nodiscard]] bool build_gui_atlas(GuiAtlas& out);
 

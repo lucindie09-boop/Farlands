@@ -45,6 +45,7 @@ enum class UiMode : uint8_t {
     kGui = 2,     // the hotbar strip
     kFont = 3,    // the font atlas, as coverage
     kPanel = 4,   // the inventory screen's atlas
+    kLit = 5,     // the block array at `layer`, lit: red is gain / 2, green is sheen * 8
 };
 
 struct UiVertex {
@@ -92,6 +93,10 @@ public:
     void add_panel(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
                    UiColour colour);
     void add_block_icon(float x, float y, float size, uint8_t layer, UiColour colour);
+    // One face of a 3D icon: four corners, clockwise on screen from the texture's top left, lit
+    // in linear light as `albedo * gain + sheen` (`gain` below 2, `sheen` below 0.125).
+    void add_lit_face(const float (&corners)[4][2], uint8_t layer, float gain, float sheen,
+                      uint8_t alpha);
     // One heart of the health row, `state` in `farlands::ui::vitals::Heart`'s order (0 empty,
     // 1 half, 2 full), and one bubble of the breath row. Both are the game's own 9x9 art, which
     // the atlas put beside the hotbar strip.
@@ -138,6 +143,13 @@ public:
     [[nodiscard]] const GuiSprite& art_undo() const { return art_undo_; }
     [[nodiscard]] const GuiSprite& art_export() const { return art_export_; }
     [[nodiscard]] const GuiSprite& art_import() const { return art_import_; }
+    // The crafting table's panel, and the game's recoloured slot crops.
+    [[nodiscard]] const GuiSprite& art_table() const { return art_table_; }
+    [[nodiscard]] const GuiSlice& art_tooltip() const { return art_tooltip_; }
+    [[nodiscard]] const GuiSprite& art_slot_selected() const { return art_slot_selected_; }
+    [[nodiscard]] const GuiSprite& art_slot_hover() const { return art_slot_hover_; }
+    [[nodiscard]] const GuiSprite& art_craft_hover() const { return art_craft_hover_; }
+    [[nodiscard]] const GuiSprite& art_out_hover() const { return art_out_hover_; }
 
 private:
     void push_quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
@@ -171,6 +183,12 @@ private:
     GuiSprite art_undo_;
     GuiSprite art_export_;
     GuiSprite art_import_;
+    GuiSprite art_table_;
+    GuiSlice art_tooltip_;
+    GuiSprite art_slot_selected_;
+    GuiSprite art_slot_hover_;
+    GuiSprite art_craft_hover_;
+    GuiSprite art_out_hover_;
     VkImage panel_image_ = VK_NULL_HANDLE;
     VmaAllocation panel_allocation_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;

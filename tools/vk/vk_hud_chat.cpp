@@ -6,6 +6,7 @@
 
 #include "tools/vk/vk_hud_internal.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -23,6 +24,35 @@ UiColour chat_colour(ChatMessage::Kind kind) {
         case ChatMessage::Kind::kSystem: break;
     }
     return hud_detail::kChatSystemColour;
+}
+
+// `chat_internal.hpp`: the margin, the input box's height and the two font sizes, in pixels.
+constexpr float kMargin = 8.0f;
+constexpr float kInputHeight = 40.0f;
+constexpr float kLogFontPx = 20.0f;
+constexpr float kInputFontPx = 22.0f;
+
+// A line broken at its spaces to fit `width` font-atlas pixels. A word wider than that keeps a
+// row of its own.
+std::vector<std::string> wrap_words(const FontAtlas& font, const std::string& text, float width) {
+    std::vector<std::string> rows;
+    std::string row;
+    std::size_t at = 0;
+    while (at < text.size()) {
+        std::size_t end = text.find(' ', at);
+        if (end == std::string::npos) end = text.size();
+        const std::string word = text.substr(at, end - at);
+        const std::string joined = row.empty() ? word : row + " " + word;
+        if (!row.empty() && static_cast<float>(text_width(font, joined.c_str())) > width) {
+            rows.push_back(row);
+            row = word;
+        } else {
+            row = joined;
+        }
+        at = end + 1;
+    }
+    rows.push_back(row);
+    return rows;
 }
 
 } // namespace
@@ -46,55 +76,64 @@ void Hud::draw_chat(VkExtent2D extent) {
         return;
     }
     const std::vector<ChatMessage>& lines = chat_.messages();
-    if (lines.empty()) {
-        return;
-    }
-    // A closed log stays up for a few seconds after its last line, then goes: the same
-    // behaviour as the node's fading log, on the window's clock.
-    constexpr double kLogHoldSeconds = 8.0;
     const bool open = chat_.is_open();
-    if (!open && now_ - chat_.last_say_time() > kLogHoldSeconds) {
+    if (lines.empty() && !open) {
         return;
     }
+    // The game's chat ignores the GUI scale (`Chat::chat_scale`): its numbers are pixels. The
+    // box is the lower-left third of the screen (`Main.tscn`), and the log stays up.
+    const float node_w = std::floor(static_cast<float>(extent.width) / 3.0f);
+    const float node_top = std::floor(static_cast<float>(extent.height) * (2.0f / 3.0f));
+    const float bottom_y = static_cast<float>(extent.height) - kInputHeight - kMargin - 10.0f;
+    const float log_scale = kLogFontPx / hud_detail::kFontEmPixels;
+    const float line_height = static_cast<float>(ui_.font().line_height) * log_scale;
+    const float ascent = static_cast<float>(ui_.font().ascent) * log_scale;
+    const float wrap_width = std::max(node_w - 2.0f * kMargin, 1.0f);
 
-    const float text_scale = scale_ * 0.5f;
-    const float line_height = 11.0f * scale_;
-    const float input_height = 14.0f * scale_;
-    const float left = 6.0f * scale_;
-    // Above the hotbar, not over it: the bar is where the player reads the slot they picked
-    // while they type, and the game puts the input line on top of nothing.
-    const float bottom = static_cast<float>(extent.height) - 34.0f * scale_;
-    // The input line sits at the bottom while the box is open, and the log above it.
-    float log_bottom = bottom;
     if (open) {
-        const float box_top = bottom - input_height;
-        ui_.add_rect(left, box_top, static_cast<float>(extent.width) - 2.0f * left,
-                     input_height, hud_detail::kChatBoxColour);
-        const float text_y = box_top + 4.0f * scale_;
-        const float width = static_cast<float>(text_width(ui_.font(), chat_.input().c_str())) *
-                            text_scale;
-        ui_.add_text(left + 4.0f * scale_, text_y, chat_.input(), hud_detail::kChatInputColour,
-                     text_scale);
-        // The caret blinks on the clock rather than on a frame count, so its rate does not
-        // follow the frame rate.
-        if (std::fmod(now_, 1.0) < 0.5) {
-            ui_.add_rect(left + 4.0f * scale_ + width + scale_ * 0.5f, text_y - scale_ * 0.5f,
-                         scale_ * 0.6f, 9.0f * scale_, hud_detail::kChatInputColour);
+        const float box_x = kMargin;
+        const float box_y = static_cast<float>(extent.height) - kMargin - kInputHeight;
+        const float box_w = wrap_width;
+        // A dark field with a 4-pixel rounded corner, drawn as rows so no pixel is covered
+        // twice.
+        static constexpr float kInset[4] = {3.0f, 1.0f, 1.0f, 0.0f};
+        for (int32_t row = 0; row < 4; ++row) {
+            const float inset = kInset[row];
+            const float at = static_cast<float>(row);
+            ui_.add_rect(box_x + inset, box_y + at, box_w - 2.0f * inset, 1.0f,
+                         hud_detail::kChatBoxColour);
+            ui_.add_rect(box_x + inset, box_y + kInputHeight - 1.0f - at, box_w - 2.0f * inset,
+                         1.0f, hud_detail::kChatBoxColour);
         }
-        log_bottom = box_top - line_height * 0.5f;
+        ui_.add_rect(box_x, box_y + 4.0f, box_w, kInputHeight - 8.0f, hud_detail::kChatBoxColour);
+
+        const float input_scale = kInputFontPx / hud_detail::kFontEmPixels;
+        const float text_h = static_cast<float>(ui_.font().line_height) * input_scale;
+        const float text_x = box_x + 12.0f;
+        const float text_y = std::floor(box_y + (kInputHeight - text_h) * 0.5f);
+        ui_.add_text(text_x, text_y, chat_.input(), UiColour{255, 255, 255, 255}, input_scale);
+        // The caret blinks on the clock rather than on a frame count, half a second each way.
+        if (std::fmod(now_, 1.0) < 0.5) {
+            const float width = static_cast<float>(
+                                    text_width(ui_.font(), chat_.input().c_str())) *
+                                input_scale;
+            ui_.add_rect(text_x + width, text_y, 1.0f, text_h, UiColour{255, 255, 255, 255});
+        }
     }
 
-    // Bottom-up, newest last, so the newest line is the one nearest the input box.
-    const std::size_t visible = open ? 10u : 6u;
-    std::size_t first = lines.size() > visible ? lines.size() - visible : 0;
-    for (std::size_t i = first; i < lines.size(); ++i) {
-        const float y = log_bottom - static_cast<float>(lines.size() - i) * line_height;
-        // A shadow under every line: the log sits on grass, stone and sky, and the node's
-        // own chat draws its text the same way.
-        ui_.add_text(left + 2.0f * scale_ + text_scale, y + text_scale, lines[i].text,
-                     hud_detail::kShadowColour, text_scale);
-        ui_.add_text(left + 2.0f * scale_, y, lines[i].text, chat_colour(lines[i].kind),
-                     text_scale);
+    // Newest at the bottom, each message wrapped at its words, up to the box's top.
+    float baseline = bottom_y;
+    for (std::size_t i = lines.size(); i > 0 && baseline >= node_top; --i) {
+        const ChatMessage& message = lines[i - 1];
+        const std::vector<std::string> rows =
+            wrap_words(ui_.font(), message.text, wrap_width / log_scale);
+        for (std::size_t row = rows.size(); row > 0 && baseline >= node_top; --row) {
+            const float y = baseline - ascent;
+            ui_.add_text(kMargin + 1.0f, y + 1.0f, rows[row - 1], hud_detail::kDropShadowColour,
+                         log_scale);
+            ui_.add_text(kMargin, y, rows[row - 1], chat_colour(message.kind), log_scale);
+            baseline -= line_height;
+        }
     }
 }
 

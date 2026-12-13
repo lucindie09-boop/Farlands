@@ -11,6 +11,7 @@
 
 #include "tools/vk/vk_menu_internal.hpp"
 #include "tools/vk/vk_menu_widgets.hpp"
+#include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_widgets.hpp"
 
 #include "tools/vk/vk_apply.hpp"
@@ -101,7 +102,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
             std::snprintf(heading, sizeof(heading), "Settings  %d/%d  %s", page_ + 1,
                           page_count(), page_title());
         }
-        const float text_scale = s * 0.55f;
+        const float text_scale = s * hud_detail::font_scale(hud_detail::kMenuFontUnits);
         const float width = static_cast<float>(text_width(ui.font(), heading)) * text_scale;
         draw_line(ui, panel_x + (panel_w_ * s - width) * 0.5f, panel_y + 4.0f * s, heading,
                   kCategoryColour, text_scale);

@@ -54,6 +54,14 @@ inline constexpr float kRowAdvance = farlands::ui::geometry::kRowAdvance;
 inline constexpr float kHeadingGapUnits = 6.0f;
 inline constexpr float kSectionGapUnits = farlands::ui::geometry::kSectionGap;
 inline constexpr float kRowInset = farlands::ui::geometry::kMargin;
+// A row's cell, and where the grid of them starts: the game's 172-unit cell (a 150-unit option,
+// a 2-unit gap and the 20-unit reset column) with its two columns standing 24 units in from the
+// 400-unit box's edges, which is what centres the 352-unit grid in it.
+inline constexpr float kCellWidthUnits = farlands::ui::geometry::kCellW;
+inline constexpr float kGridInsetUnits = farlands::ui::geometry::kGridInset;
+inline constexpr float kGridWidthUnits = farlands::ui::geometry::kGridW;
+// The pause column's one button, the game's `kUnitButtonW` wide and centred (`build_pause_page`).
+inline constexpr float kPauseButtonWUnits = farlands::ui::geometry::kButtonW;
 inline constexpr float kTextInset = 12.0f;
 // The gap between the two cells of a line: the game's `kUnitColGap`.
 inline constexpr float kColumnGap = farlands::ui::geometry::kColGap;
@@ -71,7 +79,8 @@ inline constexpr float kRailGapUnits = farlands::ui::geometry::kGap;
 // Back and Done, in the footer band under the body: the game's 20 units tall, the width shared
 // between them.
 inline constexpr float kFooterButtonHUnits = farlands::ui::geometry::kButtonH;
-inline constexpr float kFooterGapUnits = farlands::ui::geometry::kGap;
+// The two footer buttons are the page's action row: the game separates them by `kUnitColGap`.
+inline constexpr float kFooterGapUnits = farlands::ui::geometry::kColGap;
 // A row's reset arrow: the game's `kUnitUndoW` column at the row's right end.
 inline constexpr float kResetWUnits = farlands::ui::geometry::kResetW;
 // The body is the page between the header band and the footer: its first row's top and the

@@ -91,13 +91,16 @@ void Menu::set_slider_from_pointer(int32_t index, float x) {
     if (row == nullptr || row->kind != RowKind::kSlider) return;
     const farlands::ui::Rect rect = row_rect(index);
     const float s = panel_scale();
-    // The track is the row's full inner width, as the game's is, and it stops short of the reset
-    // arrow: the arrow is a button, not the end of the track.
-    const float inset = 8.0f * s;
-    const float left = rect.x + inset;
-    const float right = rect.right() - (kResetWUnits + 2.0f) * s - inset;
-    const double t = right > left
-                         ? std::clamp((x - left) / (right - left), 0.0f, 1.0f)
+    // The track is the option's own 150 units -- the rect `draw_slider_row` paints, the reset
+    // standing beside it -- and the handle's centre travels the track less the handle's own
+    // width, as the game's does (`center_grabber` off): a press on the track's left end is the
+    // minimum and one on its right end the maximum.
+    const float width =
+        std::max(0.0f, rect.w - (kResetWUnits + farlands::ui::geometry::kOptionGap) * s);
+    const float handle = rect.h * (8.0f / 20.0f);
+    const float span = width - handle;
+    const double t = span > 0.0f
+                         ? std::clamp((x - rect.x - handle * 0.5f) / span, 0.0f, 1.0f)
                          : 0.0;
     const double number = row->min_value + t * (row->max_value - row->min_value);
     farlands::ui::Value& current = values_[static_cast<size_t>(value_index(index))];

@@ -6,6 +6,7 @@
 #include "tools/vk/vk_hud.hpp"
 
 #include "tools/vk/vk_hud_internal.hpp"
+#include "tools/vk/vk_hud_inventory_effects.hpp"
 
 #include "core/block_types.hpp"
 #include "ui/block_icon_art.hpp"
@@ -187,45 +188,21 @@ void Hud::request_drop(VoxelEngine::Inventory& inventory, int32_t slot, bool who
 void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     namespace layout = farlands::ui::inventory_layout;
 
-    // A dim behind the panel so the world does not read through the slots.
+    // The three marks behind the panel, in the game's own order: the 0.35 scrim over the whole
+    // frame, the edge vignette over that, then the panel's drop shadow, then the panel itself
+    // (`Inventory::build_overlays` inserts its three just before the screen).
     ui_.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
                  static_cast<float>(extent.height), kDimColour);
+    add_inventory_vignette(ui_, extent);
 
-    // The screen's vignette (`inventory_vignette.gdshader`): black at the outer band, full by
-    // the edge. Four steps a side, because the HUD's batch draws flat quads and the shader's
-    // smoothstep is what those steps approximate.
-    const float screen_w = static_cast<float>(extent.width);
-    const float screen_h = static_cast<float>(extent.height);
-    const float band = (screen_w < screen_h ? screen_w : screen_h) * 0.05f;
-    for (int32_t i = 0; i < 4; ++i) {
-        const float t = static_cast<float>(i + 1) / 4.0f;
-        const auto alpha = static_cast<uint8_t>(0.30f * t * t * 255.0f);
-        const UiColour shade{0, 0, 0, alpha};
-        const float inset = static_cast<float>(i) * band;
-        ui_.add_rect(0.0f, inset, screen_w, band, shade);
-        ui_.add_rect(0.0f, screen_h - inset - band, screen_w, band, shade);
-        ui_.add_rect(inset, 0.0f, band, screen_h, shade);
-        ui_.add_rect(screen_w - inset - band, 0.0f, band, screen_h, shade);
-    }
-
-    const float panel_w = kPanelUnitsW;
-    const float panel_h = kPanelUnitsH;
     float panel_x = 0.0f;
     float panel_y = 0.0f;
     float ui_scale = 1.0f;
     panel_geometry(panel_x, panel_y, ui_scale);
-    // The panel's drop shadow (`inventory_shadow.gdshader`): black under the box, falling off
-    // over 20 px and shifted 4 px down. Six steps, each wider and fainter, so the halo is a
-    // gradient rather than a frame.
-    const float panel_px_w = panel_w * ui_scale;
-    const float panel_px_h = panel_h * ui_scale;
-    for (int32_t i = 6; i >= 1; --i) {
-        const float grow = 20.0f * static_cast<float>(i) / 6.0f;
-        ui_.add_rect(panel_x - grow, panel_y - grow + 4.0f, panel_px_w + 2.0f * grow,
-                     panel_px_h + 2.0f * grow, UiColour{0, 0, 0, 14});
-    }
-    ui_.add_panel(panel_x, panel_y, panel_w * ui_scale, panel_h * ui_scale, 0.0f, 0.0f, 1.0f,
-                  1.0f, UiColour{});
+    const float panel_px_w = kPanelUnitsW * ui_scale;
+    const float panel_px_h = kPanelUnitsH * ui_scale;
+    add_inventory_shadow(ui_, panel_x, panel_y, panel_px_w, panel_px_h, ui_scale);
+    ui_.add_panel(panel_x, panel_y, panel_px_w, panel_px_h, 0.0f, 0.0f, 1.0f, 1.0f, UiColour{});
 
     // The hover sits under the icon: the slot's own art with its fill lightened.
     const auto lit = [this](const layout::Rect& rect, const GuiSprite& sprite) {

@@ -222,7 +222,8 @@ void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
                      std::string_view unit, bool selected, bool hovered,
                      const WidgetColours& colours, bool pressed) {
     // No button under the track: the game's slider art IS the row, so a plate here would be a
-    // second frame around the same rectangle. The thumb is nearly the row's height.
+    // second frame around the same rectangle. The track is the row's whole height (20 units, the
+    // art's own 200 x 20), its cap the art's 4 texels.
     (void)selected;
     (void)hovered;
     (void)pressed;
@@ -230,17 +231,20 @@ void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
     const float right = rect.right();
     if (right > left) {
         const float track_h = rect.h;
-        const float track_y = rect.y + (rect.h - track_h) * 0.5f;
-        const farlands::ui::Rect track{left, track_y, right - left, track_h};
-        draw_nine_slice(ui, track, ui.art_slider_track(), track_h * 0.5f, UiColour{});
+        const float cap = track_h * (art::kSliderCap / 20.0f);
+        const farlands::ui::Rect track{left, rect.y, right - left, track_h};
+        draw_nine_slice(ui, track, ui.art_slider_track(), cap, UiColour{});
         if (ui.art_slider_track().sprite.u1 <= ui.art_slider_track().sprite.u0) {
             ui.add_rect(track.x, track.y, track.w, track.h, colours.track);
         }
+        // The game's thumb is `slider.png`, 8 x 20, at the row's own scale, and its travel is
+        // the track's width LESS its own (`center_grabber` off): its leftmost pixel sits on the
+        // track's leftmost at the minimum and its rightmost on the track's rightmost at the
+        // maximum, rather than half of it hanging off each end.
         const float fraction = static_cast<float>(slider.fraction());
-        const float handle_w = std::max(4.0f, 4.0f * scale);
-        const float handle_h = std::max(4.0f, rect.h - 2.0f * scale);
-        const farlands::ui::Rect handle{left + (right - left) * fraction - handle_w * 0.5f,
-                                        track_y - scale, handle_w, handle_h};
+        const float handle_w = std::max(1.0f, track_h * (8.0f / 20.0f));
+        const farlands::ui::Rect handle{left + (right - left - handle_w) * fraction, rect.y,
+                                        handle_w, track_h};
         draw_sprite(ui, handle, ui.art_slider_handle(), UiColour{});
         if (ui.art_slider_handle().u1 <= ui.art_slider_handle().u0) {
             ui.add_rect(handle.x, handle.y, handle.w, handle.h, colours.frame);

@@ -108,13 +108,32 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
     const float s = panel_scale();
     const farlands::ui::Rect body = body_rect();
     const float scroll = clamped_scroll();
-    const float inset = kRowInset * s;
-    // The Settings page is two cells a line, the game's `columns = 2`; a page of sections is
-    // one cell, which is what the Controls and Shaders pages are.
+    // The Settings page is the game's two-column grid: 172-unit cells, 8 units apart, standing
+    // 24 units in from the box's edges, which is what centres the 352-unit grid in the 400-unit
+    // box. The pause column is the game's one 200-unit button, centred (`build_pause_page`); a
+    // page of sections is one cell, centred in the same box.
     const bool two_columns = page_ == kSettingsPage && mode_ != ScreenMode::kPause;
-    const float full = panel_w_ * s - 2.0f * inset;
+    const float cell = kCellWidthUnits * s;
     const float gap = kColumnGap * s;
-    const float width = two_columns ? (full - gap) * 0.5f : full;
+    float width = cell;
+    float left = panel_x_ + (panel_w_ - kCellWidthUnits) * 0.5f * s;
+    if (mode_ == ScreenMode::kPause) {
+        width = kPauseButtonWUnits * s;
+        left = panel_x_ + (panel_w_ - kPauseButtonWUnits) * 0.5f * s;
+    } else if (two_columns) {
+        left = panel_x_ + kGridInsetUnits * s;
+    }
+    if (mode_ == ScreenMode::kPause) {
+        // The game centres the column on the page: its buttons and their 4-unit gaps, `col_h`
+        // tall, anchored to the middle (`build_pause_page`).
+        const float window_h = 2.0f * panel_y_ + kPanelUnitsH * s;
+        const float rows = static_cast<float>(row_count());
+        const float column_h =
+            (rows * kRowHeightUnits + (rows - 1.0f) * farlands::ui::geometry::kGap) * s;
+        const float top = (window_h - column_h) * 0.5f;
+        return farlands::ui::Rect{left, top + static_cast<float>(index) * kRowAdvance * s, width,
+                                  kRowHeightUnits * s};
+    }
     const int32_t column = two_columns
                                ? categories::place_of(kSettingsCategories, kSettingsCategoryCount,
                                                       index).column
@@ -129,8 +148,8 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
     const float line = panel_y_ +
                        (line_units(line_of(index), category) -
                         (kRowAdvance - kRowHeightUnits) * 0.5f + kHeadingGapUnits) * s - scroll;
-    const farlands::ui::Rect rect{panel_x_ + inset + static_cast<float>(column) * (width + gap),
-                                  line, width, kRowHeightUnits * s};
+    const farlands::ui::Rect rect{left + static_cast<float>(column) * (cell + gap), line, width,
+                                  kRowHeightUnits * s};
     // Clipped by the body, not drawn over it: a row outside the frame is no row at all, for the
     // painter and for the click alike.
     if (rect.y < body.y - 0.5f || rect.y + rect.h > body.y + body.h + 0.5f) {
@@ -146,7 +165,8 @@ farlands::ui::Rect Menu::reset_rect(int32_t index) const {
     // The game's reset is a 20-unit button as tall as the row it belongs to (`kUnitUndoW`), so it
     // fills the row's height instead of floating inside it.
     const float w = kResetWUnits * s;
-    return farlands::ui::Rect{rect.right() - w - 2.0f * s, rect.y, w, rect.h};
+    return farlands::ui::Rect{rect.right() - w - farlands::ui::geometry::kOptionGap * s, rect.y, w,
+                              rect.h};
 }
 
 farlands::ui::Rect Menu::search_rect() const {
@@ -241,8 +261,10 @@ void Menu::draw_headings(UiRenderer& ui, float scale) const {
                            scroll;
         const float height = farlands::ui::geometry::kHeadingH * scale;
         if (line + height < body.y || line > body.y + body.h) continue;
-        const farlands::ui::Rect band{panel_x_ + kRowInset * scale, line,
-                                      panel_w_ * scale - 2.0f * kRowInset * scale, height};
+        // The heading's band is the rows' grid, not the pane: its label starts on the same edge
+        // as the row plates and its icons end on the same edge as the reset column.
+        const farlands::ui::Rect band{panel_x_ + kGridInsetUnits * scale, line,
+                                      kGridWidthUnits * scale, height};
         // The game's heading is its label and its three icon buttons beside it, no plate behind
         // either (`settings_menu_frame.cpp`): export, import, reset, each 10 units. All three are
         // live, because V1 has the codec (`vk_menu_codes.cpp`).

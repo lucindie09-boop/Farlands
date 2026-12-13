@@ -169,7 +169,8 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         // row rather than a mark on top of the value.
         farlands::ui::Rect content = rect;
         if (!pause && row.kind != RowKind::kAction) {
-            content.w = std::max(0.0f, rect.w - (kResetWUnits + 2.0f) * s);
+            content.w = std::max(
+                0.0f, rect.w - (kResetWUnits + farlands::ui::geometry::kOptionGap) * s);
         }
         if (pause) {
             // Every pause entry is a button: its label and nothing to its right.
@@ -185,12 +186,14 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                 break;
             case RowKind::kSlider: {
                 farlands::ui::Slider slider;
-                slider.rect = rect;
+                slider.rect = content;
                 slider.min = row.min_value;
                 slider.max = row.max_value;
                 slider.step = row.step;
                 slider.value = value.number;
-                draw_slider_row(ui, rect, s, label.c_str(), slider, row.unit, selected,
+                // The track is the option's own 150 units, not the cell: the reset stands
+                // beside it rather than on the end of it.
+                draw_slider_row(ui, content, s, label.c_str(), slider, row.unit, selected,
                                 hovered, row_colours, pressed);
                 break;
             }

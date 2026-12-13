@@ -139,9 +139,18 @@ void Menu::draw_section_shadows(UiRenderer& ui, float scale) const {
         const float first = std::max(top, body.y);
         const float last = std::min(top + height, body.y + body.h);
         if (last - first <= 0.5f) continue;
+        // The section is the rows' own grid -- the game's 352 units, 24 in from the box's edges
+        // -- and the pane is the clip: the halo reaches past the section and the scroll stops it.
+        // A page of one cell has a narrower grid, and its plate follows it.
         const sheen::Rect pane{panel_x_ + kRowInset * scale, body.y,
                                panel_w_ * scale - 2.0f * kRowInset * scale, body.h};
-        push_plate(ui, sheen::Rect{pane.x, first, pane.w, last - first}, pane, scale);
+        const bool two_columns = page_ == kSettingsPage;
+        const float grid_w = two_columns ? kGridWidthUnits : kCellWidthUnits;
+        const float grid_x = panel_x_ + (two_columns ? kGridInsetUnits
+                                                     : (panel_w_ - kCellWidthUnits) * 0.5f) *
+                                            scale;
+        const sheen::Rect section{grid_x, first, grid_w * scale, last - first};
+        push_plate(ui, section, pane, scale);
     }
 }
 

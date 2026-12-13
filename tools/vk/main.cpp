@@ -15,6 +15,7 @@
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_menu.hpp"
 #include "tools/vk/vk_menu_apply.hpp"
+#include "tools/vk/vk_menu_codes.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_liquid_lab.hpp"
@@ -120,6 +121,25 @@ int main(int argc, char** argv) {
     // `--settings-demo`: three rows through V1's settings file and the apply table, printed.
     if (options.settings_demo) {
         vk1::detail::run_settings_demo();
+        return 0;
+    }
+
+    // `--export-codes`: the crosshair's and the outline's share codes, each imported back.
+    if (options.export_codes) {
+        vk1::detail::run_codes_demo();
+        return 0;
+    }
+
+    // `--shift-demo`: one shift-click and one shift-drag through the pack's own rule.
+    if (options.shift_demo) {
+        // The block table first: a stack's name comes out of the registry, and it is empty
+        // until the table is read.
+        vk1::detail::load_block_table();
+        VoxelEngine::Inventory inventory;
+        vk1::detail::Hud::seed(inventory);
+        int32_t held_block = VoxelEngine::BlockIDs::STONE;
+        vk1::detail::Hud hud;
+        hud.shift_demo(inventory, held_block);
         return 0;
     }
 

@@ -87,22 +87,22 @@ const VoxelEngine::CraftingRecipe* Hud::craft_preview() const {
     return VoxelEngine::match_grid(recipes_, cells, 2);
 }
 
-void Hud::take_output() {
+bool Hud::take_output() {
     const VoxelEngine::CraftingRecipe* recipe = preview_;
     if (recipe == nullptr) {
-        return;
+        return false;
     }
     const int32_t result_id = static_cast<int32_t>(recipe->result.block_id);
     if (farlands::ui::craft_cells::holding(hand_) && hand_.id != result_id) {
-        return;
+        return false;
     }
     if (hand_.count + recipe->result.count > kMaxStack) {
-        return;
+        return false;
     }
     VoxelEngine::CraftCellState cells[4];
     craft_cells_state(cells);
     if (!VoxelEngine::consume_grid(*recipe, cells, 2)) {
-        return;
+        return false;
     }
     for (int32_t i = 0; i < 4; ++i) {
         craft_[i].id = static_cast<int32_t>(cells[i].id);
@@ -111,6 +111,7 @@ void Hud::take_output() {
     }
     hand_.id = result_id;
     hand_.count += recipe->result.count;
+    return true;
 }
 
 void Hud::click_slot(VoxelEngine::Inventory& inventory, int32_t slot, bool right,

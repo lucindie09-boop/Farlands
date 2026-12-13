@@ -115,6 +115,10 @@ struct RamSummary {
 // per-process counter (or this read failed); the counters need two collections
 // before they answer.
 [[nodiscard]] bool platform_gpu_percent(double& out);
+// Fill `out` with this process's working set: the pages it has resident now, which
+// is the figure a task manager's memory column shows. One read, no interval, so a
+// caller may ask every frame. False when the platform cannot say.
+[[nodiscard]] bool platform_working_set_bytes(std::uint64_t& out);
 // The card's own video memory in bytes, which Godot has no monitor for: the
 // engine reports what it has ALLOCATED (RENDER_VIDEO_MEM_USED), never the
 // capacity to read it against. False where the platform cannot say, so the HUD

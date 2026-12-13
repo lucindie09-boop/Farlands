@@ -61,7 +61,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 | Item emission and rim | `item_shader.gdshader` + include | folded into the caller's light (`viewmodel.frag:4-5`) | substitute | S |
 | Hurt vignette | `hurt_vignette.gdshader` | five flat bands a side (`vk_hud_hurt.cpp:73-90`) | substitute | S |
 | Card sheen | `ui_sheen.gdshader` on each card | `add_sheen` defined, no caller (`vk_overlay_marks.cpp:341`) | unwired | S |
-| Section shadow | `section_shadow.gdshader` per section | `add_section_shadow` defined, no caller (`vk_overlay_marks.cpp:368`) | unwired | S |
+| Section shadow | `section_shadow.gdshader` per section | done, run 175: one plate a category in the UI batch (`vk_menu_shadow.cpp`), the `sheen_math` rule on an 8x8 grid, placed off `clamped_scroll()`. The plate is the same rule as `Overlay::add_section_shadow` (`vk_overlay_marks.cpp:368`) because the overlay's batch is built before the menu has a rect | S |
 | Painter's grids and pivot markers | three overlay shaders | rules exist (`skin_uv_overlay.hpp`, `block_uv_overlay.hpp`, `pose_marker.hpp`), no call | unwired | S |
 
 ## C. Gameplay
@@ -71,7 +71,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 | The dummy body | `dummy.cpp`, K spawns it, it blocks the break aim and is punchable | only the knockback numbers printed (`vk_pose_tools.cpp:71-89`) | missing | M |
 | Item use kinds: dummy egg, goblin egg, fishing rod | `player_controller_interact.cpp:219-229`, `item_registry.hpp:75-83` | the dispatch handles `pour` and `fill` only (`vk_edit.cpp:321-334`) | missing | S |
 | The wand tool | `wand.cpp`, two anchors and a ghost | `draw_wand_ghost` has no caller and no input path (`vk_block_tools.cpp:190`) | unwired | S |
-| Shift-click transfer | `inventory_input.cpp:73-85, 234` | `vk_hud_inventory.cpp:109-121` reads buttons only | missing | S |
+| Shift-click transfer | `inventory_input.cpp:73-85, 234` | done, run 172: shift takes the press edge in `vk_hud_input.cpp` (cell -> pack, output -> craft-all, slot -> the other range) and arms the drag, which moves every slot the pointer enters; the rule is `src/ui/inventory_quick_move.hpp`, the screen's half `vk_hud_shift.cpp` | S |
 | Body clips and blend tree | `player_model_clips.cpp:153-171` | baked pose table, clips not sampled (`vk_player_body.hpp:24-26`) | substitute | M |
 | Body wears the skin atlas | `player_model_skin.cpp:63` | four palette colours (`vk_player_body.hpp:49-52`) | substitute | M |
 | Head tracks the aim | `player_model.cpp:275` | the update takes yaw only (`vk_player_body.hpp:44`) | missing | S |
@@ -87,22 +87,22 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 
 | gap | the game | V1 today | kind | size |
 |---|---|---|---|---|
-| Skin painter | `skin_preview_paint.cpp:126,161,203`, undo `skin_preview.hpp:71` | "the paint pass is not in this build" (`vk_skin_tools.cpp:83`) | missing | L |
+| Skin painter | `skin_preview_paint.cpp:126,161,203`, undo `skin_preview.hpp:71` | done in code, run 173: `src/render/skin_paint.hpp` (brush, fill, box, a 64-stroke undo) paints `vk_skin_paint.cpp`'s image, and `--skin-tools-demo` draws, boxes, fills and undoes. No page draws the canvas yet: V1 has no Skin Maker screen | L |
 | Block painter | `block_preview_paint.cpp:114-321` | prints that the painting is absent (`vk_block_tools.hpp:9-11`) | missing | L |
 | Liquid Texture Lab as a screen | `liquid_texture_lab_ui.cpp:67`, live push `liquid_texture_lab_live.cpp:46,124` | a headless demo (`vk_liquid_lab.cpp:98`) | missing | L |
 | Skin gallery | `settings_menu_maker_gallery.cpp:162` | a list of names (`vk_skin.hpp:8-11`) | missing | M |
-| Block gallery cards | `settings_menu_maker_blocks.cpp:152` | `draw_gallery` has no caller (`vk_block_tools.cpp:196`) | unwired | S |
+| Block gallery cards | `settings_menu_maker_blocks.cpp:152` | done in code, run 174: `vk_block_tools_gallery.cpp` draws the game's 96-unit cards with the block as three lit faces (`vk_block_icon.hpp`, the projection the HUD shares) and its hit test. No page calls it yet | S |
 | Skin preview as a 3D body | `skin_preview.hpp:36,50-52` | an 8x8 face top-left (`vk_skin.hpp:14,53-54`) | substitute | S |
 
 ## E. Settings, evidence and plumbing
 
 | gap | the game | V1 today | kind | size |
 |---|---|---|---|---|
-| Crosshair and outline share codes | `settings_menu_codec.cpp:47,84,138,172` | "no codec on this driver yet", rows dim (`vk_menu_page.cpp:220`) | missing | M |
+| Crosshair and outline share codes | `settings_menu_codec.cpp:47,84,138,172` | done, runs 171 and 175: `vk_menu_codes.cpp` keeps the game's byte layout and base32, so both codes round-trip (`FC-` 26 bytes, `FO-` 30); the heading's export and import are live, export prints the code, import reads the search field or `--code` | M |
 | Shader stack's saved state | `settings_menu_save.cpp:90-112` writes `[shaders]` and restores it | nothing reads that section (`vk_apply.cpp:14-16`) | missing | M |
 | Rebinds shared with the game | `settings_menu_save.cpp:113-116` uses `settings.cfg` | a second file, `user://v1_controls.cfg` (`vk_actions.hpp:391-396`) | missing | S |
 | MSAA, mipmaps, bias, compression stored and applied | `settings_menu_save.cpp:74-86` | stored, printed "not applied" (`vk_apply.cpp:52-66`) | substitute | M |
-| P report's Proc and Mem | `system_stats.hpp` samples both | a dash, and the reason printed (`vk_scene_report.cpp:100-105`) | missing | S |
+| P report's Proc and Mem | `system_stats.hpp` samples both | done, run 175: the platform halves are in `shared_sources`, `platform_working_set_bytes` is new, and `vk_monitor.hpp` reports the change over a 500 ms interval on the page and over 100 ms at the end of a run (`Proc: 82 %`, `Mem: 607 MB`) | S |
 | Save cross-check, other direction | V1 opens the game's save (run 149) | the game has not opened V1's (`docs/save-cross-check.md`) | unproven | S |
 | `--nocull` on `--stream` | -- | closed 12 December: the loop passed a hard-coded `true` to `draw_full_frame` every frame, which overrode the flag. At rd 32 the pair is now 482 draws against 171 | closed | S |
 

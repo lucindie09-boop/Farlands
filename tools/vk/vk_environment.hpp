@@ -51,6 +51,14 @@ struct FrameEnvironment {
     float lights[4][4] = {};
     float light_colors[4][4] = {};
     float light_info[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    // The Horizon Curve and the moon: x on, y planet radius in blocks, z moon phase, w unused.
+    // The defaults are `data/shaders.json`'s `horizon` entry -- 1500 blocks, off -- and the
+    // phase the game opens on.
+    float sky_extra[4] = {0.0f, 1500.0f, 0.5f, 0.0f};
+    // The held item's glow on the world: rgb the block's light colour times its strength, and
+    // w the reach in blocks. A reach of 0 is off, which is the game's own default for a hand
+    // holding nothing that emits.
+    float held_light[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
 // The hour and the fog settings, and the frame values they produce. The defaults
@@ -83,6 +91,15 @@ public:
     // `/squish`: the world bend's amount, 0 off and 1 the full curve. The radius and the rise
     // are the game's own (256 blocks, 1.0) and ride in the same spare vec4 as the amount.
     void set_bend(double amount);
+    // The Horizon Curve: `data/shaders.json`'s `world_horizon_on` and `world_horizon_radius`.
+    // The drop itself is `environment.glslinc`'s `horizon_world`, which the world's two vertex
+    // shaders call beside the bend, so this only carries the two numbers.
+    void set_horizon(bool on, float radius);
+    // The moon's phase, 0 a new moon and 0.5 full: the game's `moon_phase`.
+    void set_moon_phase(float phase) { frame_.sky_extra[2] = std::clamp(phase, 0.0f, 1.0f); }
+    // The held item's glow on the world: the block's light colour times its strength, and the
+    // reach in blocks. `strength` 0 turns the term off, which is a hand holding a plain block.
+    void set_held_light(const farlands::Color& colour, float strength, float reach);
     // The radius the fog ends inside (`render::fog_end`), in blocks: the render distance
     // times the chunk width, which is what a changed render distance moves.
     void set_render_distance_blocks(float blocks) {

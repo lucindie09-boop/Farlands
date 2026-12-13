@@ -22,9 +22,12 @@
 
 #include "tools/vk/vk_ui.hpp"
 
+#include "core/base_types.hpp"
+
 #include "ui/widgets.hpp"
 
 #include <string>
+#include <string_view>
 
 namespace vk1 {
 namespace detail {
@@ -81,8 +84,8 @@ void draw_line(UiRenderer& ui, float x, float y, const std::string& text, UiColo
 void draw_row_background(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                          bool selected, bool hovered, const WidgetColours& colours);
 
-// A full row: the button plate, the label on the left and a value string on the right, both
-// inside the button.
+// A full row: the button plate, and ONE centred line, `Label: value`, which is how every one
+// of the game's rows prints itself. An empty value leaves the label alone (a pause entry).
 void draw_value_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
                     const char* label, const std::string& value, bool selected, bool hovered,
                     const WidgetColours& colours, bool pressed = false);
@@ -93,11 +96,21 @@ void draw_toggle_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
                      const char* label, bool on, bool selected, bool hovered,
                      const WidgetColours& colours, bool pressed = false);
 
-// A slider: the row's plate and text, then the game's track image under them with its handle
-// at the value's place, both inside the button.
+// A slider: the whole row is the track. The game's track image runs across the row's inner
+// width, its handle at the value's fraction, and the centred line reads
+// `Label: number unit` -- `unit` is the row's own suffix (" chunks", " FPS"), empty when it
+// has none.
 void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
-                     const char* label, const farlands::ui::Slider& slider, bool selected,
-                     bool hovered, const WidgetColours& colours, bool pressed = false);
+                     const char* label, const farlands::ui::Slider& slider,
+                     std::string_view unit, bool selected, bool hovered,
+                     const WidgetColours& colours, bool pressed = false);
+
+// A colour row: the row is filled with the colour itself (a checker shows through one that
+// is not opaque), and the name sits on top in white with a black outline -- the game's own
+// colour row. No numbers.
+void draw_colour_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
+                     const char* label, farlands::Color colour, bool selected, bool hovered,
+                     const WidgetColours& colours, bool pressed = false);
 
 // A button: its label centred in the game's plate.
 void draw_button(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, const char* label,

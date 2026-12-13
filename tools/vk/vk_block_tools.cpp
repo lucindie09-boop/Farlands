@@ -35,8 +35,6 @@ namespace {
 
 // The ghost's own colour: a cold cyan, which is not a colour any block in the world has.
 constexpr float kGhostColour[3] = {0.35f, 0.85f, 1.0f};
-// The gallery's tiles: the same cyan, dimmer, because a page of twelve of them is a lot of light.
-constexpr float kGalleryColour[3] = {0.25f, 0.55f, 0.75f};
 
 // The icon's cube: a hexagon of three diamonds, sized to sit inside the 192-pixel cell with a
 // margin. The numbers are the icon's own, not the world's.
@@ -193,17 +191,6 @@ void draw_wand_ghost(Overlay& overlay, const ghost::Cell& min, const ghost::Cell
     draw_cell_ghost(overlay, min.x, min.y, min.z, max.x - 1, max.y - 1, max.z - 1, kGhostColour);
 }
 
-void draw_gallery(Overlay& overlay, int32_t count, int32_t columns, float x, float y, float z) {
-    if (count <= 0 || columns <= 0) return;
-    for (int32_t i = 0; i < count; ++i) {
-        // The rule's own cell, a block a tile with a block between them.
-        const preview::Cell cell = preview::gallery_cell(i, columns, 1, 1);
-        const farlands::Vec3 low{x + static_cast<float>(cell.x), y, z + static_cast<float>(cell.y)};
-        const farlands::Vec3 high{low.x + 1.0f, low.y + 1.0f, low.z + 1.0f};
-        overlay.add_box_outline(low, high, kGalleryColour);
-    }
-}
-
 bool write_icon_sheet(const char* path, int32_t count) {
     if (path == nullptr || count <= 0) return false;
     // Four a row, which is the sheet the demo prints and the maker's gallery's own width.
@@ -267,6 +254,29 @@ int run_brief43_demo() {
     std::printf("[v1] gallery: %d columns of 24-unit tiles; cell 5 is at %d,%d; a 100,40 drag "
                 "turns the cube to %.1f,%.1f\n",
                 preview::gallery_columns(320, 24, 4), cell.x, cell.y, orbit.yaw, orbit.pitch);
+
+    // The cards the page draws, and the click that picks one: the game's 96-unit card with 4
+    // between, as many as a 320-unit body holds, the block as a lit cube on each. A click in the
+    // gap answers nothing, which is the hit test's far edge rule.
+    constexpr float kCard = 96.0f;
+    constexpr float kGap = 4.0f;
+    const int32_t card_columns = preview::gallery_columns(320, 96, 4);
+    GalleryTile cards[12] = {};
+    const int32_t laid = gallery_tiles(0.0f, 0.0f, kCard, kGap, card_columns, 12, cards, 12);
+    const int32_t gap_pick = gallery_hit(cards, laid, 98.0f, 2.0f);
+    const int32_t card_pick = gallery_hit(cards, laid, 102.0f, 2.0f);
+    // The painter's grid, as the page's switch would draw it: the rule's own lines a side, in
+    // `block_uv_overlay.gdshader`'s colour.
+    std::printf("[v1] uv: block grid %d lines a side at %.1f px, black at 0.90, over the preview "
+                "card\n",
+                VoxelEngine::block_uv::line_count(VoxelEngine::block_uv::kCells),
+                VoxelEngine::block_uv::kLineThickness);
+    std::printf("[v1] gallery cards: %d cards on %d columns of %.0f-unit cards, each a lit cube; "
+                "card 1 at %.0f,%.0f; a click at 98,2 picks %d (the gap), at 102,2 card %d "
+                "(block %d)\n",
+                laid, card_columns, static_cast<double>(kCard), static_cast<double>(cards[1].x),
+                static_cast<double>(cards[1].y), gap_pick, card_pick,
+                card_pick >= 0 ? cards[card_pick].block_id : 0);
 
     // --- the icons ------------------------------------------------------------
     const int32_t count = 12;

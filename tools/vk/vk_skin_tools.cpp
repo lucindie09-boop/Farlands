@@ -7,9 +7,12 @@
 #include "tools/vk/vk_skin_tools.hpp"
 
 #include "render/skin_uv_overlay.hpp"
+#include "tools/vk/vk_skin.hpp"
+#include "tools/vk/vk_skin_paint.hpp"
 #include "tools/vk/vk_ui.hpp"
 #include "ui/skin_maker_page.hpp"
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 
@@ -17,6 +20,7 @@ namespace vk1 {
 namespace detail {
 
 namespace uv = VoxelEngine::skin_uv;
+namespace paint = VoxelEngine::skin_paint;
 namespace page = farlands::ui::skin_maker;
 
 void draw_skin_grid(UiRenderer& ui, float x, float y, float side, int32_t cells, bool on) {
@@ -79,9 +83,63 @@ int run_skin_tools_demo() {
                 page::gallery_columns(320),
                 page::pick_of("skin", saved, 2) == page::Pick::kLoad ? "loads" : "is missing",
                 page::pick_of("nope", saved, 2) == page::Pick::kLoad ? "loads" : "is missing");
-    // The one thing the page cannot do, said rather than left out.
-    std::printf("[v1] skin page: the paint pass is not in this build -- V1 draws the skin's own "
-                "texels and does not edit them\n");
+    // --- the paint pass -------------------------------------------------------
+    // Every tool, on the run's own skin, with the swatch the page would paint in. The canvas is
+    // the head's front face, which is the part V1 draws.
+    const BodySkin body = load_body_skin("skin");
+    const page::Swatch* skin_swatch = page::swatch_for("skin");
+    const page::Swatch* hair_swatch = page::swatch_for("hair");
+    const std::array<std::uint8_t, 4> skin_colour{skin_swatch->r, skin_swatch->g, skin_swatch->b,
+                                                  255};
+    const std::array<std::uint8_t, 4> hair_colour{hair_swatch->r, hair_swatch->g, hair_swatch->b,
+                                                  255};
+    SkinPainter painter = make_skin_painter(body.image, skin_colour);
+    std::printf("[v1] skin paint: canvas head front %dx%d at %d,%d of a %dx%d image, tools %s, "
+                "%s and %s\n",
+                painter.face.w, painter.face.h, painter.face.x, painter.face.y, painter.image.width,
+                painter.image.height, paint::tool_name(paint::Tool::kDraw),
+                paint::tool_name(paint::Tool::kFill), paint::tool_name(paint::Tool::kBox));
+
+    // DRAW: a press, a drag of three texels, and the release. One stroke, one undo step.
+    const int32_t press_texels = skin_press(painter, 9, 9);
+    const int32_t drag_texels = skin_drag(painter, 12, 9);
+    skin_release(painter, 12, 9);
+    std::printf("[v1] skin paint: draw radius %d painted %d texels in %d stroke, undo depth %d\n",
+                painter.radius, press_texels + drag_texels, painter.strokes, painter.history.depth());
+
+    // BOX: three texels by two, in the next swatch, so the two tools' work can be told apart.
+    cycle_skin_tool(painter);
+    cycle_skin_tool(painter);
+    painter.colour = hair_colour;
+    skin_press(painter, 9, 12);
+    skin_drag(painter, 11, 13);
+    const int32_t box_texels = skin_release(painter, 11, 13);
+    std::printf("[v1] skin paint: box %dx%d painted %d texels, undo depth %d\n", 3, 2, box_texels,
+                painter.history.depth());
+
+    // FILL: the whole face the canvas shows, in the skin swatch again. Two presses: box -> draw
+    // -> fill, which is the page's own button in its order.
+    cycle_skin_tool(painter);
+    cycle_skin_tool(painter);
+    painter.colour = skin_colour;
+    const int32_t fill_texels = skin_press(painter, 10, 10);
+    skin_release(painter, 10, 10);
+    const std::array<std::uint8_t, 4> corner = painter.image.at(painter.face.x, painter.face.y);
+    std::printf("[v1] skin paint: fill painted %d texels of the face, corner now %u,%u,%u,%u, "
+                "undo depth %d\n",
+                fill_texels, corner[0], corner[1], corner[2], corner[3], painter.history.depth());
+
+    // UNDO: the fill goes, one step back to the box's texels.
+    const bool undone = skin_undo(painter);
+    const std::array<std::uint8_t, 4> back = painter.image.at(painter.face.x, painter.face.y);
+    std::printf("[v1] skin paint: undo %s, corner back to %u,%u,%u,%u, undo depth %d\n",
+                undone ? "restored the fill" : "had nothing to restore", back[0], back[1], back[2],
+                back[3], painter.history.depth());
+    // The palette the body wears is read off the painted image, so an edit reaches the body.
+    const farlands::skin::Palette painted_palette = skin_palette(painter);
+    std::printf("[v1] skin paint: palette head %u,%u,%u after the edits, %d strokes held\n",
+                painted_palette.head[0], painted_palette.head[1], painted_palette.head[2],
+                painter.history.depth());
     std::fflush(stdout);
     return 0;
 }

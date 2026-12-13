@@ -14,8 +14,10 @@
 
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_menu.hpp"
+#include "tools/vk/vk_menu_geometry.hpp"
 
 #include "ui/settings_categories.hpp"
+#include "ui/settings_geometry.hpp"
 #include "ui/settings_schema.hpp"
 #include "ui/settings_table.hpp"
 #include "ui/v1_settings_table.hpp"
@@ -39,34 +41,52 @@ inline constexpr float kPanelUnitsH = hud_detail::kPanelUnitsH;
 // one column wide and cuts every label in half at this scale.
 inline constexpr float kSettingsPanelWUnits = 400.0f;
 
-// The body's line grid, in atlas units: a heading band, then a line a row pair. The pitch is the
-// game's row advance; a heading is a line of its own.
+// The body's line grid, in interface units from the game's own measure (`settings_geometry.hpp`):
+// a header band, then a line a row pair. A row is the game's 20-unit button and 4 units under it,
+// a heading a line of its own, and a section ends with its 24-unit gap.
 inline constexpr float kHeadingY = 8.0f;
-inline constexpr float kFirstSectionY = 34.0f;
-inline constexpr float kRowAdvance = 17.0f;
-inline constexpr float kRowInset = 6.0f;
+// The first heading's line. The title is centred above it at 4, the search field sits between
+// them (12 to 32), so the body starts under the search field's 20-unit box.
+inline constexpr float kFirstSectionY = 40.0f;
+inline constexpr float kRowHeightUnits = farlands::ui::geometry::kRowH;
+inline constexpr float kRowAdvance = farlands::ui::geometry::kRowAdvance;
+inline constexpr float kSectionGapUnits = farlands::ui::geometry::kSectionGap;
+inline constexpr float kRowInset = farlands::ui::geometry::kMargin;
 inline constexpr float kTextInset = 12.0f;
 // The gap between the two cells of a line: the game's `kUnitColGap`.
-inline constexpr float kColumnGap = 6.0f;
-// The search field, between the heading band and the body.
-inline constexpr float kSearchTopUnits = 16.5f;
-inline constexpr float kSearchHeightUnits = 10.0f;
+inline constexpr float kColumnGap = farlands::ui::geometry::kColGap;
+// The search field, between the title and the body: the game's 172.5 x 20, centred.
+inline constexpr float kSearchTopUnits = 12.0f;
+inline constexpr float kSearchWidthUnits = farlands::ui::geometry::kSearchW;
+inline constexpr float kSearchHeightUnits = farlands::ui::geometry::kSearchH;
 // The rail's buttons, outside the panel on the right: one a category, the lit one brighter.
-inline constexpr float kRailWidthUnits = 44.0f;
-inline constexpr float kRailHeightUnits = 12.0f;
-inline constexpr float kRailAdvanceUnits = 14.0f;
-inline constexpr float kRailGapUnits = 4.0f;
-// Back and Done, in the footer band under the body.
-inline constexpr float kFooterButtonWUnits = 40.0f;
-inline constexpr float kFooterButtonHUnits = 11.0f;
-inline constexpr float kFooterGapUnits = 6.0f;
+// The rail's buttons are as wide as the game's longest entry, "Advanced Rendering", because a
+// 44-unit column cut that word in half and left it with no plate at all.
+inline constexpr float kRailWidthUnits = 96.0f;
+inline constexpr float kRailHeightUnits = 20.0f;
+inline constexpr float kRailAdvanceUnits = 24.0f;
+inline constexpr float kRailGapUnits = farlands::ui::geometry::kGap;
+// Back and Done, in the footer band under the body: the game's 20 units tall, the width shared
+// between them.
+inline constexpr float kFooterButtonHUnits = farlands::ui::geometry::kButtonH;
+inline constexpr float kFooterGapUnits = farlands::ui::geometry::kGap;
 // A row's reset arrow: the game's `kUnitUndoW` column at the row's right end.
-inline constexpr float kResetWUnits = 10.0f;
-// The body is the page between the heading band and the footer: its first row's top and the
-// footer band's top, both in atlas units from the panel's top edge. The search field sits in
-// the band above the body, so the body starts below it.
-inline constexpr float kBodyTopUnits = kFirstSectionY - (kRowAdvance - 14.0f) * 0.5f;
-inline constexpr float kBodyBottomUnits = kPanelUnitsH - 22.0f;
+inline constexpr float kResetWUnits = farlands::ui::geometry::kResetW;
+// The body is the page between the header band and the footer: its first row's top and the
+// footer band's top, both in interface units from the panel's top edge. The search field sits in
+// the band above the body, so the body starts below it. The bottom is live -- the pane takes its
+// height from the window -- so the pages read `body_bottom_units()` (`vk_menu_geometry.hpp`) and
+// this constant is only the inventory-sized fallback.
+inline constexpr float kBodyTopUnits = kFirstSectionY - (kRowAdvance - kRowHeightUnits) * 0.5f;
+inline constexpr float kBodyBottomUnits = kPanelUnitsH - 32.0f;
+
+// A line's top in interface units from the pane's top edge: the first section's line, the row
+// grid, and a section gap for every section above it. The page's geometry, its plates and its
+// jumps all place a line this way, so the 24-unit gap is added in one place rather than three.
+[[nodiscard]] inline float line_units(int32_t line, int32_t category) {
+    return kFirstSectionY + static_cast<float>(line) * kRowAdvance +
+           static_cast<float>(category) * kSectionGapUnits;
+}
 
 // The footer's grey: readable on the panel without shouting.
 inline constexpr UiColour kHintColour{190, 190, 190, 255};
@@ -207,8 +227,7 @@ inline constexpr farlands::ui::categories::Category kSettingsCategories[] = {
     farlands::ui::categories::kCategories[2],
     farlands::ui::categories::kCategories[3],
     farlands::ui::categories::kCategories[4],
-    farlands::ui::categories::kCategories[5],
-    {"V1: Vulkan", kVulkanParts, 1},
+    {"Advanced Rendering (V1)", kVulkanParts, 1},
 };
 
 inline constexpr int32_t kSettingsCategoryCount =

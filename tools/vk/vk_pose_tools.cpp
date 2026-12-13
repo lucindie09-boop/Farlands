@@ -26,13 +26,21 @@ constexpr float kTraceSize = 0.25f;
 
 } // namespace
 
-void draw_pose_markers(Overlay& overlay, const farlands::Vec3& feet, double yaw) {
-    for (int32_t i = 0; i < marker::kPivotCount; ++i) {
+int32_t pose_marker_boxes(const farlands::Vec3& feet, double yaw, MarkerBox* out, int32_t max_boxes) {
+    if (out == nullptr || max_boxes <= 0) return 0;
+    const int32_t count = marker::kPivotCount < max_boxes ? marker::kPivotCount : max_boxes;
+    for (int32_t i = 0; i < count; ++i) {
         const farlands::Vec3 at = marker::world_pivot(marker::kPivots[i], feet, yaw);
-        farlands::Vec3 min;
-        farlands::Vec3 max;
-        marker::marker_box(at, min, max);
-        overlay.add_box_outline(min, max, marker::kMarkerColour);
+        marker::marker_box(at, out[i].min, out[i].max);
+    }
+    return count;
+}
+
+void draw_pose_markers(Overlay& overlay, const farlands::Vec3& feet, double yaw) {
+    MarkerBox boxes[marker::kPivotCount];
+    const int32_t count = pose_marker_boxes(feet, yaw, boxes, marker::kPivotCount);
+    for (int32_t i = 0; i < count; ++i) {
+        overlay.add_box_outline(boxes[i].min, boxes[i].max, marker::kMarkerColour);
     }
 }
 
@@ -67,6 +75,15 @@ int run_pose_tools_demo() {
                 static_cast<double>(turned.z));
     std::printf("[v1] clone: %s, %d markers, the box rig\n", page::kFrozen ? "frozen" : "moving",
                 static_cast<int>(marker::kPivotCount));
+    // The boxes the drawer pushes, built by the same call it uses, so the run and the frame agree.
+    MarkerBox drawn[marker::kPivotCount];
+    const int32_t boxes = pose_marker_boxes(feet, 0.0, drawn, marker::kPivotCount);
+    std::printf("[v1] pose: %d markers drawn as wire boxes, %.4f blocks wide; Hips from "
+                "%.3f,%.3f,%.3f to %.3f,%.3f,%.3f\n",
+                boxes, static_cast<double>(marker::kMarkerSize),
+                static_cast<double>(drawn[0].min.x), static_cast<double>(drawn[0].min.y),
+                static_cast<double>(drawn[0].min.z), static_cast<double>(drawn[0].max.x),
+                static_cast<double>(drawn[0].max.y), static_cast<double>(drawn[0].max.z));
 
     // --- the dummy's knockback ------------------------------------------------
     const farlands::Vec3 victim{2.0f, 64.0f, 0.0f};

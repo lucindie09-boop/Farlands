@@ -11,6 +11,7 @@
 #include "tools/vk/vk_context.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -87,6 +88,27 @@ void Environment::set_bend(double amount) {
     frame_.light_info[3] = 1.0f;
 }
 
+void Environment::set_horizon(bool on, float radius) {
+    frame_.sky_extra[0] = on ? 1.0f : 0.0f;
+    frame_.sky_extra[1] = radius > 0.0f ? radius : 0.0f;
+    std::printf("[v1] horizon: radius %.0f blocks, %s\n", static_cast<double>(frame_.sky_extra[1]),
+                on && radius > 0.0f ? "on" : "off");
+    std::fflush(stdout);
+}
+
+void Environment::set_held_light(const farlands::Color& colour, float strength, float reach) {
+    const float amount = strength > 0.0f ? strength : 0.0f;
+    frame_.held_light[0] = colour.r * amount;
+    frame_.held_light[1] = colour.g * amount;
+    frame_.held_light[2] = colour.b * amount;
+    frame_.held_light[3] = amount > 0.0f && reach > 0.0f ? reach : 0.0f;
+    std::printf("[v1] glow: held light %.2f,%.2f,%.2f reach %.1f blocks, strength %.2f\n",
+                static_cast<double>(colour.r), static_cast<double>(colour.g),
+                static_cast<double>(colour.b), static_cast<double>(frame_.held_light[3]),
+                static_cast<double>(amount));
+    std::fflush(stdout);
+}
+
 void Environment::update(double delta, const farlands::Vec3& eye) {
     cycle_.update(delta);
     elapsed_ += static_cast<float>(delta);
@@ -138,6 +160,18 @@ void Environment::update(double delta, const farlands::Vec3& eye) {
     frame_.effects[1] = block_noise_ > 0.0f ? 1.0f : 0.0f;
     frame_.effects[2] = elapsed_;  // seconds, the water's flow clock
     frame_.effects[3] = textures_enabled_ ? 1.0f : 0.0f;  // the checker when off
+
+    // The moon's phase is the cycle's own, so the sky follows the hour without a second clock.
+    frame_.sky_extra[2] = cycle_.get_moon_phase();
+    static bool said_moon = false;
+    if (!said_moon) {
+        said_moon = true;
+        std::printf("[v1] sky: moon at phase %.2f, opposite the sun, %.0f%% lit\n",
+                    static_cast<double>(frame_.sky_extra[2]),
+                    static_cast<double>(50.0 * (1.0 - std::cos(
+                        6.28318530718 * static_cast<double>(frame_.sky_extra[2])))));
+        std::fflush(stdout);
+    }
 }
 
 } // namespace detail

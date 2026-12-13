@@ -1,0 +1,85 @@
+#ifndef FARLANDS_VK_MONITOR_HPP
+#define FARLANDS_VK_MONITOR_HPP
+
+// -----------------------------------------------------------------------------
+// This process's own CPU share and working set, for the P page's `Proc` and `Mem` rows.
+//
+// The game samples at 500 ms and caches (`debug/system_stats_binding.cpp`), because the OS
+// answers a percentage from an interval: two reads too close together divide a few ticks of
+// process time by a few ticks of wall time and report 0 or 100, neither of which the process
+// was doing. The same interval here, and the same rule -- the first read only seeds the CPU
+// baseline and leaves the share alone.
+//
+// The working set needs no interval: it is one read of what is resident now, so it is taken
+// every time the caller asks.
+// -----------------------------------------------------------------------------
+
+#include "debug/system_stats.hpp"
+
+#include <chrono>
+#include <cstdint>
+
+namespace vk1 {
+namespace detail {
+
+// The interval the CPU counters need behind them before a share is stable.
+inline constexpr std::uint64_t kMonitorIntervalUsec = 500'000;
+
+[[nodiscard]] inline std::uint64_t monitor_now_usec() {
+    using steady = std::chrono::steady_clock;
+    return static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(steady::now().time_since_epoch())
+            .count());
+}
+
+class ProcessMonitor {
+public:
+    // `proc_percent` and `mem_mb` are left as they were when the platform cannot answer, so a
+    // caller's dash survives a failed read rather than becoming a zero nobody measured.
+    void read(double& proc_percent, double& mem_mb) {
+        read_memory(mem_mb);
+        const std::uint64_t now = monitor_now_usec();
+        if (seeded_ && now - last_usec_ < kMonitorIntervalUsec) {
+            return;
+        }
+        last_usec_ = now;
+        sample_cpu(proc_percent);
+    }
+
+    // One reading now, whatever the interval: the report line asks for it after the run, where
+    // the caller has already waited the interval out.
+    void read_now(double& proc_percent, double& mem_mb) {
+        read_memory(mem_mb);
+        last_usec_ = monitor_now_usec();
+        sample_cpu(proc_percent);
+    }
+
+private:
+    void read_memory(double& mem_mb) {
+        std::uint64_t bytes = 0;
+        if (farlands::platform_working_set_bytes(bytes) && bytes > 0) {
+            mem_mb = static_cast<double>(bytes) / (1024.0 * 1024.0);
+        }
+    }
+
+    void sample_cpu(double& proc_percent) {
+        farlands::CpuSample current;
+        if (!farlands::platform_cpu_sample(current)) {
+            return;
+        }
+        if (seeded_) {
+            proc_percent = static_cast<double>(current.percent_since(previous_));
+        }
+        previous_ = current;
+        seeded_ = true;
+    }
+
+    farlands::CpuSample previous_{};
+    std::uint64_t last_usec_ = 0;
+    bool seeded_ = false;
+};
+
+} // namespace detail
+} // namespace vk1
+
+#endif // FARLANDS_VK_MONITOR_HPP

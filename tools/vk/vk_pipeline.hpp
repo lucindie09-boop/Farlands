@@ -68,6 +68,9 @@ public:
     // The array and its sampler, for a pass that makes its own set (the viewmodel).
     VkImageView view() const { return view_; }
     VkSampler sampler() const { return sampler_; }
+    // The array itself, for a caller that writes one layer: the liquid strip's next frame is a
+    // 16x16 copy into a single subresource (`vk_liquid_frames.cpp`), not a rebuild.
+    VkImage image() const { return image_; }
 
 private:
     Context* context_ = nullptr;

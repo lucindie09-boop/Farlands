@@ -42,6 +42,12 @@ namespace VoxelEngine {
 class ChunkMap;
 }
 
+// The shift transfer's plan is passed by reference only, so `vk_hud_shift.cpp` is where the
+// rule's own header is read.
+namespace farlands::ui::quick_move {
+struct Plan;
+}
+
 namespace vk1 {
 
 class Context;
@@ -166,6 +172,10 @@ public:
     // Both are one-shot: read once a frame, cleared by the read, like the respawn request.
     [[nodiscard]] DropRequest take_drop_request();
     [[nodiscard]] bool take_third_person_toggle();
+    // The shift gestures without a mouse, so a run can prove them from a flag: one shift-click
+    // on the first filled slot, then a drag across the three slots after it. Both go through
+    // the same `shift_move` the input path calls.
+    void shift_demo(VoxelEngine::Inventory& inventory, int& held_block);
 
     // The hurt overlay (`vk_hud_hurt.cpp`): the red edge a hit raises and the low-health
     // beat. The driver hands in the hurt window's amount, 0..1, once a frame; the health the
@@ -277,11 +287,23 @@ private:
     [[nodiscard]] const VoxelEngine::CraftingRecipe* craft_preview() const;
     // The cells as the crafting code reads them.
     void craft_cells_state(VoxelEngine::CraftCellState* out) const;
-    // A click on the output cell: takes one result into the hand when it fits.
-    void take_output();
+    // A click on the output cell: takes one result into the hand when it fits, and says
+    // whether it did -- the shift-click's craft-all takes it again and again.
+    bool take_output();
     // A click on one of the 36 slots, on the press edge.
     void click_slot(VoxelEngine::Inventory& inventory, int32_t slot, bool right,
                     int& held_block);
+
+    // Shift on the screen (`vk_hud_shift.cpp`; the rule is `ui/inventory_quick_move.hpp`):
+    // the whole stack goes to the other range. Each returns how many items moved.
+    int32_t shift_move(VoxelEngine::Inventory& inventory, int32_t slot, int& held_block);
+    // Shift on a crafting cell: its stack goes to the pack and the cell keeps the rest.
+    int32_t shift_craft_to_pack(VoxelEngine::Inventory& inventory, int32_t cell);
+    // Shift on the output: the grid is taken again and again while it still makes a result.
+    int32_t shift_craft_all();
+    // A plan's writes, applied to the 36 slots in the screen's order.
+    void apply_shift_plan(VoxelEngine::Inventory& inventory,
+                          const farlands::ui::quick_move::Plan& plan);
 
     // The F3 panel and the FPS label: `vk_hud_debug.cpp`.
     void draw_debug_panel(VkExtent2D extent);
@@ -371,6 +393,14 @@ private:
     int32_t hover_slot_ = -1;
     bool select_down_ = false;
     bool right_down_ = false;
+    // The shift drag: the press armed it, `drag_last_slot_` is the target the last move was
+    // for (a slot of the 36, or `kDragCraftBase` plus a crafting cell), and `drag_moves_`
+    // counts the slots it has moved since the press.
+    bool shift_drag_ = false;
+    int32_t drag_last_slot_ = -1;
+    int32_t drag_moves_ = 0;
+    // Above the 36 slots, so one number names either kind of target.
+    static constexpr int32_t kDragCraftBase = 100;
     VkExtent2D extent_{};
     // The recipes the game ships, read from the same data/recipes.json the game reads.
     VoxelEngine::RecipeBook recipes_;

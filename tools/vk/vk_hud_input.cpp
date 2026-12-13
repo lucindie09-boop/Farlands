@@ -266,28 +266,77 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     }
 
     // A click on the press edge: the crafting cells take the game's click rules, the
-    // output takes one result, and the 36 slots move their stacks the same way.
+    // output takes one result, and the 36 slots move their stacks the same way. Shift turns
+    // the left press into a transfer instead, and it has the highest priority: the game's
+    // `handle_drag_action` reads the modifier before any hold-based action.
     const bool select = window->mouse_down(MouseButton::kLeft);
     const bool right = window->mouse_down(MouseButton::kRight);
     const bool left_edge = select && !select_down_;
     const bool right_edge = right && !right_down_;
+    const bool shift = window->key_down(Key::kLeftShift);
+    const int32_t craft_cell = farlands::ui::inventory_layout::craft_slot_at(
+        px, py, panel_x, panel_y, panel_scale);
+    const bool over_craft = craft_cell >= 0 &&
+                            craft_cell < farlands::ui::inventory_layout::kCraftCells;
     if (left_edge || right_edge) {
         const bool is_right = right_edge;
-        const int32_t craft_cell = farlands::ui::inventory_layout::craft_slot_at(
-            px, py, panel_x, panel_y, panel_scale);
-        if (craft_cell >= 0 && craft_cell < farlands::ui::inventory_layout::kCraftCells) {
+        if (over_craft) {
             const auto cell = static_cast<size_t>(craft_cell);
             if (is_right) {
                 farlands::ui::craft_cells::right_click(craft_[cell], hand_, kMaxStack);
+            } else if (shift) {
+                shift_craft_to_pack(inventory, craft_cell);
             } else {
                 farlands::ui::craft_cells::left_click(craft_[cell], hand_, kMaxStack);
             }
         } else if (craft_cell == farlands::ui::inventory_layout::kCraftOutput) {
             if (!is_right) {
-                take_output();
+                // Shift on the output crafts as many results as the grid allows, which is
+                // the game's `take_craft_output(craft_all)`.
+                if (shift) {
+                    shift_craft_all();
+                } else {
+                    take_output();
+                }
             }
         } else if (hover_slot_ >= 0) {
-            click_slot(inventory, hover_slot_, is_right, held_block);
+            if (!is_right && shift) {
+                shift_move(inventory, hover_slot_, held_block);
+            } else {
+                click_slot(inventory, hover_slot_, is_right, held_block);
+            }
+        }
+        // With shift, the press also arms the drag: every new target the pointer crosses
+        // moves too, so one gesture empties a whole row. `drag_last_slot_` starts at the
+        // target this press has already moved.
+        drag_moves_ = 0;
+        shift_drag_ = left_edge && shift;
+        drag_last_slot_ = !shift_drag_     ? -1
+                        : over_craft       ? kDragCraftBase + craft_cell
+                        : hover_slot_ >= 0 ? hover_slot_
+                                           : -1;
+    }
+    // The drag's own branch, while the button is held.
+    if (shift_drag_) {
+        const int32_t target = over_craft      ? kDragCraftBase + craft_cell
+                             : hover_slot_ >= 0 ? hover_slot_
+                                                : -1;
+        if (select && target >= 0 && target != drag_last_slot_) {
+            drag_last_slot_ = target;
+            const bool moved = target >= kDragCraftBase
+                                   ? shift_craft_to_pack(inventory, target - kDragCraftBase) > 0
+                                   : shift_move(inventory, target, held_block) > 0;
+            if (moved) ++drag_moves_;
+        }
+        if (!select) {
+            // The release ends the gesture wherever it lands, as the game's does.
+            if (drag_moves_ > 0) {
+                std::printf("[v1] shift-drag: %d slot(s)\n", drag_moves_);
+                std::fflush(stdout);
+            }
+            shift_drag_ = false;
+            drag_last_slot_ = -1;
+            drag_moves_ = 0;
         }
     }
     select_down_ = select;

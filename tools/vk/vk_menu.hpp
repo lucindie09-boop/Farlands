@@ -214,6 +214,19 @@ public:
     [[nodiscard]] int32_t line_of(int32_t index) const;
     [[nodiscard]] int32_t line_count() const;
 
+    // --- The share codes (brief 51) ---
+    //
+    // The crosshair's `FC-` code and the block outline's `FO-`, in the game's own byte layout
+    // (`vk_menu_codes.cpp`): a version byte, the area's fields, base32 in fives. The heading's
+    // export and import buttons write and read them; the import goes in as row changes, so it
+    // reaches the world on the same path an arrow key does.
+    [[nodiscard]] std::string export_share_code(bool outline) const;
+    bool import_share_code(const std::string& text);
+    // The last export or import's message for the page, or an empty string.
+    [[nodiscard]] const std::string& share_note() const { return share_note_; }
+    // A row's colour by key, for a caller that has to read one back (the codes above).
+    [[nodiscard]] farlands::Color colour_of(const char* key) const;
+
 private:
     // The row at an index in the page's flattened order (sections one after another).
     [[nodiscard]] const farlands::ui::Row* row_at(int32_t index) const;
@@ -241,6 +254,15 @@ private:
     [[nodiscard]] Footer footer_at_point(float x, float y) const;
     // The page's categories (the Settings page) or sections: the rail's entries.
     void draw_headings(UiRenderer& ui, float scale) const;
+    // The plate behind each section, drawn before the headings and the rows (vk_menu_shadow.cpp).
+    void draw_section_shadows(UiRenderer& ui, float scale) const;
+    // The share code's message under the search field (vk_menu_draw.cpp).
+    void draw_share_note(UiRenderer& ui, float scale) const;
+    // Where one of a heading's three buttons sits: 0 reset, 1 export, 2 import.
+    [[nodiscard]] farlands::ui::Rect share_icon_rect(int32_t category, int32_t which) const;
+    // A press on one of a heading's three buttons: the section's reset, the code out, the
+    // code in from the search field.
+    void press_share(int32_t category, int32_t which);
     void draw_search(UiRenderer& ui, float scale) const;
     void draw_footer(UiRenderer& ui, float scale) const;
     [[nodiscard]] float panel_scale() const;
@@ -295,10 +317,16 @@ private:
     // The filter: the needle as typed, the answer for the page it was computed on, and how many
     // rows that answer shows.
     std::string search_;
+    // The last code this page wrote, so the message can show it, and the last message itself.
+    std::string share_code_;
+    std::string share_note_;
     mutable std::vector<uint8_t> visible_;
     mutable int32_t visible_count_ = 0;
     mutable int32_t filter_page_ = -1;
     mutable std::string filter_needle_;
+    // The three heading icons' rects, in press order (reset, export, import), measured by
+    // `draw_headings` so the pointer's hit test and the painter share one place.
+    mutable farlands::ui::Rect share_icons_[8][3] = {};
     // Where the last `begin` put the panel, in framebuffer pixels and atlas units.
     float panel_x_ = 0.0f;
     float panel_y_ = 0.0f;

@@ -6,18 +6,20 @@
 // `render/skin_uv_overlay.hpp` and `ui/skin_maker_page.hpp`; this pair draws the grid and prints
 // what the page came out as.
 //
-// What V1 does not have: the paint pass. The preview's texels are the skin file's own, which V1
-// draws and does not edit, so the page's save and load answer and there is no painter behind
-// them yet.
+// The paint pass is beside this pair: `vk_skin_paint.cpp` holds the run's image, the tool, the
+// colour and the undo stack, and `render/skin_paint.hpp` is the rule. `--skin-tools-demo` paints
+// a stroke with each tool and prints what each one changed.
+//
+// What the pass still needs is a page: V1 has no Skin Maker screen to put the canvas on, so the
+// canvas and its pointer are ready and nothing draws them yet.
 // -----------------------------------------------------------------------------
 
 #include <cstdint>
 
 namespace vk1 {
+namespace detail {
 
 class UiRenderer;
-
-namespace detail {
 
 // The grid over a face drawn at (x, y) with `side` pixels a side: one line a texel edge, in the
 // shader's own colour. `on` is the page's switch, and a face with no grid draws nothing.

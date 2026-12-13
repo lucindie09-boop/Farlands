@@ -10,10 +10,9 @@
 // so its numbers are the device's own counters and the streamer's timings; the page's shape is
 // what this header pins, so the two screens read the same way.
 //
-// Three rows are the engine's own monitors, and V1 answers them only when the platform reader is
-// in its link (`src/debug/system_stats.hpp`): `Proc` is this process's share of the CPU, `Mem` its
-// working set. Both are a dash twice over -- a negative reading is one the run does not have, and
-// no run has one until the platform sources are linked (see `vk_scene_report.cpp`'s reason line).
+// Three rows are the engine's own monitors, read in V1 from `src/debug/system_stats.hpp` (both
+// platform halves are in the link): `Proc` is this process's share of the CPU, `Mem` its working
+// set. A negative reading is one the run does not have, and it prints as a dash.
 //
 // `Objs` is the objects the frame drew, which V1 does know; `Locks` is every shard wait of the
 // session and the longest one, from `core/shard_lock.hpp`'s non-draining tally.

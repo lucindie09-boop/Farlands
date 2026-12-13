@@ -4,6 +4,7 @@
 
 #include "tools/vk/vk_hud.hpp"
 #include "tools/vk/vk_mobs.hpp"
+#include "tools/vk/vk_monitor.hpp"
 #include "tools/vk/vk_stream.hpp"
 
 #include "core/shard_lock.hpp"
@@ -47,8 +48,8 @@ void fill_debug_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double f
     }
     hud.set_debug_mobs(readings);
 
-    // The P page: the device's counters and the streamer's timings, the objects the frame drew and
-    // the session's shard waits. The two engine monitors stay a dash until their reader is linked.
+    // The P page: the device's counters and the streamer's timings, the objects the frame drew,
+    // the session's shard waits, and this process's own CPU share and working set.
     farlands::ui::debug_report::Readings report;
     report.frame_ms = frame_ms;
     report.gpu_ms = gpu_ms;
@@ -58,8 +59,13 @@ void fill_debug_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double f
     report.fill_ms = streamed != nullptr ? streamed->totals().fill_ms : -1.0;
     report.mesh_ms = -1.0;
     // What the frame drew, which V1 does know, and the session's shard waits for the `Locks` row.
-    // `Proc` and `Mem` stay a dash: their reader (`debug/system_stats*`) is not in V1's link.
+    // `Proc` and `Mem` come from the platform reader at the binding's own 500 ms interval, so the
+    // monitor outlives the frame: a share is a change between two of these refreshes.
     report.objects = draws;
+    {
+        static ProcessMonitor monitor;
+        monitor.read(report.proc_percent, report.mem_mb);
+    }
     {
         uint64_t lock_waits = 0;
         uint64_t lock_worst_ns = 0;

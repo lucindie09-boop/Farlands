@@ -9,6 +9,7 @@
 #include "ui/ui_art.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 
@@ -130,6 +131,63 @@ void draw_spin_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, 
     const float width = static_cast<float>(text_width(ui.font(), value)) * text_scale;
     draw_line(ui, box_x + (box_w - width) * 0.5f, top + side * 0.18f, value, colours.text,
               text_scale);
+}
+
+namespace {
+
+// The game's heading icons: `kUnitHeadingIconW` a button, `kUnitRowGap` between them, and a
+// little air after the title (`settings_menu_frame.cpp`).
+constexpr float kHeadingIconW = 10.0f;
+constexpr float kHeadingIconGap = 2.0f;
+constexpr float kHeadingIconInset = 4.0f;
+
+void note_icons_once() {
+    static bool printed = false;
+    if (printed) return;
+    printed = true;
+    std::printf("[v1] chrome: heading icons 10 units, export import reset, beside the title\n");
+}
+
+} // namespace
+
+float heading_title_width(UiRenderer& ui, float scale, std::string_view title) {
+    const float text_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
+    const std::string text(title);
+    return static_cast<float>(text_width(ui.font(), text.c_str())) * text_scale;
+}
+
+farlands::ui::Rect heading_icon_rect(const farlands::ui::Rect& band, float scale, float title_w,
+                                     int32_t which) {
+    if (which < 0 || which > 2 || band.w <= 0.0f) return farlands::ui::Rect{};
+    const float icon = kHeadingIconW * scale;
+    const float gap = kHeadingIconGap * scale;
+    // The id is `press_share`'s (0 reset, 1 export, 2 import); the slot is the game's order.
+    const int32_t slot = which == 0 ? 2 : which - 1;
+    const float left = band.x + 2.0f * scale + title_w + kHeadingIconInset * scale;
+    const float top = band.y + (band.h - icon) * 0.5f;
+    return farlands::ui::Rect{left + static_cast<float>(slot) * (icon + gap), top, icon, icon};
+}
+
+void draw_heading_icons(UiRenderer& ui, const farlands::ui::Rect& band, float scale,
+                        std::string_view title) {
+    if (band.w <= 0.0f) return;
+    note_icons_once();
+    // The label, centred in the band the way the game's heading label is: the icons follow it
+    // rather than sitting at the panel's far edge, so the three belong to this section and not
+    // to the page.
+    const float text_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
+    const float text_h = static_cast<float>(ui.font().line_height) * text_scale;
+    draw_line(ui, band.x + 2.0f * scale, band.y + (band.h - text_h) * 0.5f, std::string(title),
+              kCategoryColour, text_scale);
+    // Export, import, then reset: the game's order, and every one of them live -- V1 has the
+    // codec behind the first two (`vk_menu_codes.cpp`), and the third resets the section.
+    const float title_w = heading_title_width(ui, scale, title);
+    draw_icon_button(ui, heading_icon_rect(band, scale, title_w, 0), ui.art_export(), false, false,
+                     255);
+    draw_icon_button(ui, heading_icon_rect(band, scale, title_w, 1), ui.art_import(), false, false,
+                     255);
+    draw_icon_button(ui, heading_icon_rect(band, scale, title_w, 2), ui.art_undo(), false, false,
+                     255);
 }
 
 } // namespace detail

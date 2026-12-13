@@ -11,6 +11,7 @@
 #include <dxgi.h>  // the adapter's dedicated memory: Godot has no VRAM capacity monitor
 #include <pdh.h>
 #include <pdhmsg.h>  // PDH_MORE_DATA, the size-probe result of the array read
+#include <psapi.h>   // GetProcessMemoryInfo: this process's working set
 
 #include <cwchar>
 #include <string>
@@ -141,6 +142,23 @@ bool platform_gpu_percent(double& out) {
         sum += value.doubleValue;
     }
     out = clamp_gpu_percent(sum);
+    return true;
+}
+
+bool platform_working_set_bytes(std::uint64_t& out) {
+    // The process's resident pages, not its commit charge: the commit is what the
+    // allocator asked for, and a row that reports it reads far above what the box
+    // is actually holding.
+    PROCESS_MEMORY_COUNTERS_EX counters{};
+    if (GetProcessMemoryInfo(GetCurrentProcess(),
+                             reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
+                             sizeof counters) == 0) {
+        return false;
+    }
+    if (counters.WorkingSetSize == 0) {
+        return false;
+    }
+    out = static_cast<std::uint64_t>(counters.WorkingSetSize);
     return true;
 }
 

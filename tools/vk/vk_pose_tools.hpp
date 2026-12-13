@@ -23,6 +23,17 @@ class Overlay;
 
 namespace detail {
 
+// One marker's box, in blocks: the rule's own cube round a pivot.
+struct MarkerBox {
+    farlands::Vec3 min;
+    farlands::Vec3 max;
+};
+
+// The clone's markers as geometry, one box a joint, for a body whose feet are at `feet` and whose
+// body is turned by `yaw`. Fills up to `max_boxes` and returns how many; the demo prints them, so
+// the drawer and the run read the same boxes.
+int32_t pose_marker_boxes(const farlands::Vec3& feet, double yaw, MarkerBox* out, int32_t max_boxes);
+
 // The clone's pivot markers: one wire box a joint, at the rig's own pivots for a body whose feet
 // are at `feet` and whose body is turned by `yaw`.
 void draw_pose_markers(Overlay& overlay, const farlands::Vec3& feet, double yaw);

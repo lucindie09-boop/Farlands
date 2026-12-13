@@ -12,6 +12,7 @@ layout(push_constant) uniform Push {
     mat4 mvp;
     vec4 light;
     vec4 flags;
+    vec4 finish;  // read by the fragment stage only; kept here so both blocks agree
 } pc;
 
 layout(location = 0) out vec2 v_uv;

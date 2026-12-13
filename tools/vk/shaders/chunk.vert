@@ -54,6 +54,6 @@ void main() {
     v_world = in_position + pc.chunk_origin.xyz;
     // World Bend: past the bend's radius the ground curves away and lifts. With the amount at
     // zero this is the identity, so a run that never asks for it pays one comparison.
-    const vec3 bent = bend_world(v_world, 0.0, 0.0);
+    const vec3 bent = horizon_world(bend_world(v_world, 0.0, 0.0));
     gl_Position = pc.model_view_projection * vec4(bent - pc.chunk_origin.xyz, 1.0);
 }

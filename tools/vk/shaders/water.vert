@@ -32,6 +32,6 @@ void main() {
     v_world = in_position + pc.chunk_origin.xyz;
     // The same bend as the ground, with the water's own sway on top of it.
     const vec3 world = in_position + pc.chunk_origin.xyz;
-    const vec3 bent = bend_world(world, 1.0, env.effects.z);
+    const vec3 bent = horizon_world(bend_world(world, 1.0, env.effects.z));
     gl_Position = pc.model_view_projection * vec4(bent - pc.chunk_origin.xyz, 1.0);
 }

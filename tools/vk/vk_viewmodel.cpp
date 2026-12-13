@@ -357,12 +357,6 @@ void Viewmodel::punch() {
 
 void Viewmodel::place() { swing_place_ = 1.0; }
 
-void Viewmodel::set_eye_light(float r, float g, float b) {
-    eye_light_[0] = r;
-    eye_light_[1] = g;
-    eye_light_[2] = b;
-}
-
 void Viewmodel::set_hurt(float amount) {
     hurt_ = std::clamp(amount, 0.0f, 1.0f);
     if (hurt_ <= 0.0f) {
@@ -435,7 +429,8 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
         push.light[channel] = std::max(eye_light_[channel], glow_);
     }
     push.light[3] = 1.0f;
-
+    // The world's finishing, which the fragment stage applies after the face shade.
+    for (int channel = 0; channel < 3; ++channel) push.finish[channel] = grade_[channel];
 
     // The game's hand lives under a viewmodel camera of its own; V1 draws with the world camera,
     // so the game's offsets are mapped into a hand-sized box in front of the eye. The motion is

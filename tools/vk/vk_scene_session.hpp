@@ -142,7 +142,8 @@ void feed_debug(Hud& hud, const Camera& camera, int32_t chunks, int32_t surfaces
 // engine's report and the frame time, handed over once a frame. `streamed` is null in a run
 // without a world, and the report's world rows then print a dash.
 void feed_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double frame_ms, double gpu_ms,
-                int32_t draws, StreamedWorld* streamed, double seconds, Environment& env);
+                int32_t draws, StreamedWorld* streamed, double seconds, Environment& env,
+                int32_t held_block = 0);
 
 // `--biome x,z` and `--nearest-biome <name>`: the answer, printed, and no window. Returns
 // the process exit code.

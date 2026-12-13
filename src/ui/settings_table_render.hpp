@@ -22,17 +22,28 @@ namespace farlands::ui::table {
 
 // `build_render_sections`, the Atmosphere section. One row: the fog mode, cycled through
 // Off, Edge, Linear, Exponential by its button, and stored as that index.
+//
+// The four names are the button's own text (`settings_menu_render_page.cpp:50`), so the row
+// prints `Fog Mode: Exponential` rather than its index.
+inline constexpr const char* kFogModeNames[] = {"Off", "Edge", "Linear", "Exponential"};
+
 inline constexpr Row kRenderAtmosphereRows[] = {
     // `on_fog_pressed`: advances ChunkManager::get/set_fog_mode and wraps at four. The
     // stored default is 3, Exponential, which is the FogController's own mode.
-    {"fog_mode", "Fog Mode", RowKind::kChoice, 0.0, 3.0, 1.0, 4, 3, 0.0, false},
+    {"fog_mode", "Fog Mode", RowKind::kChoice, 0.0, 3.0, 1.0, 4, 3, 0.0, false,
+     farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}, {}, kFogModeNames},
 };
 
 // `build_render_sections`, the Quality section.
+//
+// Viewport.msaa_3d's four values as the page names them (`settings_menu_render_page.cpp:62`).
+inline constexpr const char* kMsaaNames[] = {"Off", "2x", "4x", "8x"};
+
 inline constexpr Row kRenderQualityRows[] = {
     // `on_msaa_pressed`: cycles Viewport.msaa_3d, whose enum values 0..3 are the labels
     // Off, 2x, 4x, 8x, so the index is the property value. Off is the stored default.
-    {"msaa_3d", "MSAA 3D", RowKind::kChoice, 0.0, 3.0, 1.0, 4, 0, 0.0, false},
+    {"msaa_3d", "MSAA 3D", RowKind::kChoice, 0.0, 3.0, 1.0, 4, 0, 0.0, false,
+     farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}, {}, kMsaaNames},
     // `on_mipmaps_pressed`: flips ChunkManager::get/set_mipmaps_enabled. On by default,
     // and the switch also decides whether the bias row below is editable.
     {"mipmaps_enabled", "Mipmaps", RowKind::kToggle, 0.0, 1.0, 0.0, 0, 0, 0.0, true},

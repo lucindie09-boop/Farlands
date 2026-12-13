@@ -16,8 +16,11 @@
 // Kept as well: the moving entity lights (`entity_light` in environment.glslinc), which a
 // torch in a body's offhand feeds.
 //
-// Not kept, with what each needs: world bend and the horizon curve (both are
-// Shaders-menu effects, off in the game's defaults), and the player's own held-item glow.
+// Kept as well: the held item's glow on the world (`held_item_glow`), which joins the block
+// and sky terms the way the game's `voxel_shader` lets a carried light in.
+//
+// Not kept: the world bend and the horizon curve, which move vertices and so live in the
+// vertex shaders (`environment.glslinc`'s `bend_world` and `horizon_world`).
 // -----------------------------------------------------------------------------
 
 #include "environment.glslinc"
@@ -105,6 +108,8 @@ void main() {
     // The moving lights join the block and sky terms the same way they do in the game: a
     // torch's pool is a light like any other, so the brightest of the three wins.
     vec3 combined_light = max(max(block_light, sky_contribution), entity_light(v_world));
+    // The held item's own light: a torch in the player's hand lights the ground it is carried over.
+    combined_light = max(combined_light, held_item_glow(v_world));
 
     vec3 lit_color = texel.rgb * combined_light * ao_tint;
 

@@ -27,9 +27,18 @@ namespace {
 // Advanced Rendering area and dropped the rows after the fill.
 constexpr uint32_t kMaxQuads = 4096;
 constexpr uint32_t kVerticesPerQuad = 6;
-// A quad that reaches into the edge mask is cut into slices this tall, so the ramp is the game's
+// A quad that reaches into an edge band is cut into slices this tall, so the ramp is the game's
 // own per-pixel one and not a straight line across a whole row.
 constexpr float kFadeSlice = 2.0f;
+
+// One colour between two, `t` of the way from `a` to `b`.
+UiColour mix_colour(UiColour a, UiColour b, float t) {
+    const auto lerp = [t](uint8_t p, uint8_t q) {
+        return static_cast<uint8_t>(static_cast<float>(p) +
+                                    (static_cast<float>(q) - static_cast<float>(p)) * t + 0.5f);
+    };
+    return UiColour{lerp(a.r, b.r), lerp(a.g, b.g), lerp(a.b, b.b), lerp(a.a, b.a)};
+}
 
 } // namespace
 
@@ -58,52 +67,52 @@ void UiRenderer::fade_quads(std::size_t first) {
     }
 }
 
-void UiRenderer::set_alpha_fade(float top, float bottom, float depth) {
+void UiRenderer::set_pane_fade(float top, float bottom, float depth) {
     fade_top_ = top;
     fade_bottom_ = bottom;
     fade_depth_ = std::max(depth, 0.0f);
+    clip_top_ = top;
+    clip_bottom_ = bottom;
+    clip_on_ = bottom > top;
 }
 
-void UiRenderer::clear_alpha_fade() {
+void UiRenderer::clear_pane_fade() {
     fade_top_ = 0.0f;
     fade_bottom_ = 0.0f;
     fade_depth_ = 0.0f;
+    clip_on_ = false;
 }
 
 void UiRenderer::push_quad(float x, float y, float w, float h, float u0, float v0, float u1,
-                           float v1, UiColour colour, UiMode mode, uint8_t layer, bool fade) {
-    if (!fade || fade_depth_ <= 0.0f || !(h > 0.0f)) {
+                           float v1, UiColour colour, UiMode mode, uint8_t layer) {
+    if (!clip_on_ || h == 0.0f) {
         push_quad_raw(x, y, w, h, u0, v0, u1, v1, colour, mode, layer);
         return;
     }
-    // A quad that reaches into a band is cut into `kFadeSlice`-pixel slices and clipped to the
-    // pane, the way the game's scroll clips its children: the mask is a per-pixel one, so the
-    // ramp is the shader's own and not a straight line from the row's top to its bottom.
-    const float top_inner = fade_top_ + fade_depth_;
-    const float bottom_inner = fade_bottom_ - fade_depth_;
-    const bool crosses = (y < top_inner && y + h > fade_top_) ||
-                         (y < fade_bottom_ && y + h > bottom_inner);
-    if (!crosses) {
-        push_quad_raw(x, y, w, h, u0, v0, u1, v1, colour, mode, layer);
+    // The pane's edge, both halves of the game's treatment: nothing past the edge at all, and
+    // what reaches into the band thins out over it (`pane_fade_texture`'s smoothstep). The v
+    // moves with the cut, so a nine-slice keeps the rows of its art that are still showing.
+    const float top = std::max(std::min(y, y + h), clip_top_);
+    const float bottom = std::min(std::max(y, y + h), clip_bottom_);
+    if (!(bottom > top)) return;
+    const auto v_at = [&](float at) { return v0 + (v1 - v0) * ((at - y) / h); };
+    const bool in_band = fade_depth_ > 0.0f &&
+                         (top < fade_top_ + fade_depth_ || bottom > fade_bottom_ - fade_depth_);
+    if (!in_band) {
+        push_quad_raw(x, top, w, bottom - top, u0, v_at(top), u1, v_at(bottom), colour, mode,
+                      layer);
         return;
     }
-    const float first_y = std::max(y, fade_top_);
-    const float last_y = std::min(y + h, fade_bottom_);
-    const float span = last_y - first_y;
-    if (span <= 0.0f) return;
+    // Slices, so each one carries the band's own alpha at its own y rather than one value for
+    // the whole row.
+    const float span = bottom - top;
     const int32_t slices = std::max(1, static_cast<int32_t>(span / kFadeSlice + 0.999f));
     for (int32_t i = 0; i < slices; ++i) {
-        const float a = static_cast<float>(i) / static_cast<float>(slices);
-        const float b = static_cast<float>(i + 1) / static_cast<float>(slices);
-        const float slice_y0 = first_y + span * a;
-        const float slice_y1 = first_y + span * b;
-        // The v each slice edge stands on, so a stretched texture keeps its own rows.
-        const float va = (slice_y0 - y) / h;
-        const float vb = (slice_y1 - y) / h;
-        const std::size_t start = vertices_.size();
-        push_quad_raw(x, slice_y0, w, slice_y1 - slice_y0, u0, v0 + (v1 - v0) * va, u1,
-                      v0 + (v1 - v0) * vb, colour, mode, layer);
-        fade_quads(start);
+        const float a = top + span * static_cast<float>(i) / static_cast<float>(slices);
+        const float b = top + span * static_cast<float>(i + 1) / static_cast<float>(slices);
+        const std::size_t first = vertices_.size();
+        push_quad_raw(x, a, w, b - a, u0, v_at(a), u1, v_at(b), colour, mode, layer);
+        fade_quads(first);
     }
 }
 
@@ -191,14 +200,13 @@ void UiRenderer::add_lit_face(const float (&corners)[4][2], uint8_t layer, float
     };
     const UiColour light{byte(gain * 0.5f), byte(sheen * 8.0f), 0, alpha};
     const std::size_t first = vertices_.size();
-    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, light, UiMode::kLit, layer, false);
+    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, light, UiMode::kLit, layer);
     // The quad's six vertices, moved onto the face's corners in push_quad's own winding.
     static const int order[6] = {0, 1, 2, 0, 2, 3};
     for (std::size_t i = first, k = 0; i < vertices_.size(); ++i, ++k) {
         vertices_[i].x = corners[order[k]][0];
         vertices_[i].y = corners[order[k]][1];
     }
-    fade_quads(first);
 }
 
 void UiRenderer::add_block_icon(float x, float y, float size, uint8_t layer, UiColour colour) {
@@ -209,44 +217,109 @@ void UiRenderer::add_icon_quad(const float (&corners)[4][2], uint8_t layer, UiCo
     const std::size_t first = vertices_.size();
     // The uvs go down with the square in push_quad's own order, so moving only the positions
     // leaves each corner on its own texel.
-    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kBlock, layer,
-              false);
+    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kBlock, layer);
     static const int order[6] = {0, 1, 2, 0, 2, 3};
     for (std::size_t i = first, k = 0; i < vertices_.size(); ++i, ++k) {
         vertices_[i].x = corners[order[k]][0];
         vertices_[i].y = corners[order[k]][1];
     }
+}
+
+void UiRenderer::push_colour_quad(const float (&corners)[4][2], const UiColour (&colours)[4]) {
+    if (quad_count_ >= kMaxQuads) {
+        static bool warned = false;
+        if (!warned) {
+            warned = true;
+            std::fprintf(stderr, "[vk] ui batch full: %u quads\n", quad_count_);
+        }
+        return;
+    }
+    // The six vertices at the shape's own corners, each with its own corner's colour, in the
+    // winding `push_quad_raw` uses.
+    static const int order[6] = {0, 1, 2, 0, 2, 3};
+    const std::size_t first = vertices_.size();
+    for (const int corner : order) {
+        UiVertex vertex{};
+        vertex.x = corners[corner][0];
+        vertex.y = corners[corner][1];
+        vertex.r = colours[corner].r;
+        vertex.g = colours[corner].g;
+        vertex.b = colours[corner].b;
+        vertex.a = colours[corner].a;
+        vertex.mode = static_cast<uint8_t>(UiMode::kSolid);
+        vertices_.push_back(vertex);
+    }
+    ++quad_count_;
     fade_quads(first);
 }
 
 void UiRenderer::add_solid_quad(const float (&corners)[4][2], UiColour colour) {
-    const std::size_t first = vertices_.size();
-    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, colour, UiMode::kSolid, 0, false);
-    // The six vertices, moved onto the quad's own corners in push_quad's winding.
-    static const int order[6] = {0, 1, 2, 0, 2, 3};
-    for (std::size_t i = first, k = 0; i < vertices_.size(); ++i, ++k) {
-        vertices_[i].x = corners[order[k]][0];
-        vertices_[i].y = corners[order[k]][1];
-    }
-    fade_quads(first);
+    const UiColour colours[4] = {colour, colour, colour, colour};
+    add_solid_quad_colours(corners, colours);
 }
 
 void UiRenderer::add_solid_quad_colours(const float (&corners)[4][2],
                                         const UiColour (&colours)[4]) {
-    const std::size_t first = vertices_.size();
-    push_quad(0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, colours[0], UiMode::kSolid, 0, false);
-    // The six vertices, moved onto the quad's own corners and given their own corner's colour.
-    static const int order[6] = {0, 1, 2, 0, 2, 3};
-    for (std::size_t i = first, k = 0; i < vertices_.size(); ++i, ++k) {
-        const int corner = order[k];
-        vertices_[i].x = corners[corner][0];
-        vertices_[i].y = corners[corner][1];
-        vertices_[i].r = colours[corner].r;
-        vertices_[i].g = colours[corner].g;
-        vertices_[i].b = colours[corner].b;
-        vertices_[i].a = colours[corner].a;
+    const float top = std::min(std::min(corners[0][1], corners[1][1]),
+                               std::min(corners[2][1], corners[3][1]));
+    const float bottom = std::max(std::max(corners[0][1], corners[1][1]),
+                                  std::max(corners[2][1], corners[3][1]));
+    const float cut_top = clip_on_ ? std::max(top, clip_top_) : top;
+    const float cut_bottom = clip_on_ ? std::min(bottom, clip_bottom_) : bottom;
+    if (!(cut_bottom > cut_top)) {
+        return;  // wholly outside the pane: the game's clip drops it too
     }
-    fade_quads(first);
+    const bool in_band = fade_depth_ > 0.0f &&
+                         (cut_top < fade_top_ + fade_depth_ || cut_bottom > fade_bottom_ - fade_depth_);
+    if (!clip_on_ && !in_band) {
+        push_colour_quad(corners, colours);
+        return;
+    }
+    // A shape that the pane cuts or the band reaches is drawn in slices: each one's left and
+    // right edges and their colours are read at its own y, so a plate fades with the rows that
+    // stand on it instead of thinning out as one quad.
+    const auto edge = [&](int32_t a, int32_t b, float y, float& x, UiColour& colour) {
+        const float dy = corners[b][1] - corners[a][1];
+        const float t = dy == 0.0f ? 0.0f : std::clamp((y - corners[a][1]) / dy, 0.0f, 1.0f);
+        x = corners[a][0] + (corners[b][0] - corners[a][0]) * t;
+        colour = mix_colour(colours[a], colours[b], t);
+    };
+    const auto band = [](float y0, float y1) {
+        const float span = y1 - y0;
+        return span <= 0.0f ? 1 : std::max(1, static_cast<int32_t>(span / kFadeSlice + 0.999f));
+    };
+    const auto draw = [&](float y0, float y1, int32_t slices) {
+        if (!(y1 > y0)) return;
+        const float span = y1 - y0;
+        for (int32_t i = 0; i < slices; ++i) {
+            const float a = y0 + span * static_cast<float>(i) / static_cast<float>(slices);
+            const float b = y0 + span * static_cast<float>(i + 1) / static_cast<float>(slices);
+            float xl0 = 0.0f, xl1 = 0.0f, xr0 = 0.0f, xr1 = 0.0f;
+            UiColour cl0{}, cl1{}, cr0{}, cr1{};
+            // The left edge is top-left (0) to bottom-left (3), the right one top-right (1) to
+            // bottom-right (2), in the corner order the callers use.
+            edge(0, 3, a, xl0, cl0);
+            edge(0, 3, b, xl1, cl1);
+            edge(1, 2, a, xr0, cr0);
+            edge(1, 2, b, xr1, cr1);
+            const float slice[4][2] = {{xl0, a}, {xr0, a}, {xr1, b}, {xl1, b}};
+            const UiColour slice_colours[4] = {cl0, cr0, cr1, cl1};
+            push_colour_quad(slice, slice_colours);
+        }
+    };
+    if (fade_depth_ <= 0.0f) {
+        draw(cut_top, cut_bottom, 1);
+        return;
+    }
+    // Only the two bands are sliced; everything between them is one quad, so a plate is not a
+    // hundred pieces of itself. The three pieces have to stay inside the shape: a cell of the
+    // plate's grid is often shorter than a band, and a middle piece measured from the far band
+    // stretched that cell down the whole pane.
+    const float band_end = std::clamp(fade_top_ + fade_depth_, cut_top, cut_bottom);
+    const float middle_end = std::clamp(fade_bottom_ - fade_depth_, band_end, cut_bottom);
+    draw(cut_top, band_end, band(cut_top, band_end));
+    draw(band_end, middle_end, 1);
+    draw(middle_end, cut_bottom, band(middle_end, cut_bottom));
 }
 
 int32_t UiRenderer::add_text(float x, float y, const std::string& text, UiColour colour,

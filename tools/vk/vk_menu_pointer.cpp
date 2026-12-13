@@ -25,6 +25,13 @@ using farlands::ui::RowKind;
 
 int32_t Menu::row_at_point(float x, float y) const {
     const int32_t rows = row_count();
+    // A row that crosses the pane's edge is drawn only up to it, so a point past the edge belongs
+    // to nothing, not to the part of the row the pane has already cut away. The pause column has
+    // no pane fade, so nothing of it is cut.
+    if (mode_ != ScreenMode::kPause) {
+        const farlands::ui::Rect body = body_rect();
+        if (y < body.y || y >= body.y + body.h) return -1;
+    }
     for (int32_t index = 0; index < rows; ++index) {
         // A row the filter hides is not under any point: a click cannot reach what is not drawn.
         if (!row_visible(index)) continue;
@@ -151,8 +158,8 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
         } else {
             // A page a press: toward the click from where the grabber stands.
             const float page = body_rect().h;
-            scroll_ = std::clamp(clamped_scroll() + (y < knob.y ? -page : page), 0.0f,
-                                 max_scroll());
+            scroll_ = std::clamp(scroll_ + (y < knob.y ? -page : page), 0.0f, max_scroll());
+            follow_view();
         }
         hover_row_ = -1;
         drag_row_ = -1;
@@ -169,6 +176,9 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
                 const float t = std::clamp((y - scroll_grab_offset_ - track.y) / travel, 0.0f,
                                            1.0f);
                 scroll_ = t * max_scroll();
+                // The selection comes along, so the view keeps the offset the pointer set
+                // instead of being pulled back to a row the drag has left behind.
+                follow_view();
             }
         }
         hover_row_ = -1;
@@ -228,6 +238,35 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
     }
 }
 
+void Menu::follow_view() {
+    // The view moved: the selection follows the row nearest the middle of the body, so Enter
+    // still names something on screen and the next step has room to move. A row's own line is
+    // read from the stored offset and not through `clamped_scroll`, which would pull the view
+    // straight back to the row being left.
+    if (row_count() <= 0) return;
+    const float s = panel_scale();
+    const farlands::ui::Rect body = body_rect();
+    const float centre = body.y + body.h * 0.5f;
+    const bool settings = page_ == kSettingsPage && mode_ != ScreenMode::kPause;
+    int32_t nearest = -1;
+    float nearest_gap = 0.0f;
+    for (int32_t index = 0; index < row_count(); ++index) {
+        if (!row_visible(index)) continue;
+        const int32_t category =
+            settings ? farlands::ui::categories::category_of(kSettingsCategories,
+                                                            kSettingsCategoryCount, index)
+                     : 0;
+        const float top =
+            panel_y_ + line_units(line_of(index), std::max(0, category)) * s - scroll_;
+        const float gap = std::fabs(top + kRowAdvance * s * 0.5f - centre);
+        if (nearest < 0 || gap < nearest_gap) {
+            nearest = index;
+            nearest_gap = gap;
+        }
+    }
+    if (nearest >= 0) selected_ = nearest;
+}
+
 void Menu::wheel(float notches) {
     if (!open_ || notches == 0.0f) return;
     const float s = panel_scale();
@@ -237,25 +276,7 @@ void Menu::wheel(float notches) {
     scroll_ = clamped_scroll();
     // Up moves the list down: the offset falls towards the head of the page.
     scroll_ = std::clamp(scroll_ + (notches > 0.0f ? -step : step), 0.0f, max_scroll());
-    // The body moved away from the selection: it follows the row nearest the middle of the
-    // body, so Enter still names something on screen and the next notch has room to move. The
-    // offset is read without `clamped_scroll`, which would pull the view straight back to the
-    // row the wheel is leaving.
-    const farlands::ui::Rect body = body_rect();
-    const float centre = body.y + body.h * 0.5f;
-    int32_t nearest = -1;
-    float nearest_gap = 0.0f;
-    for (int32_t index = 0; index < row_count(); ++index) {
-        if (!row_visible(index)) continue;
-        const farlands::ui::Rect rect = row_rect(index);
-        if (rect.w <= 0.0f) continue;
-        const float gap = std::fabs((rect.y + rect.h * 0.5f) - centre);
-        if (nearest < 0 || gap < nearest_gap) {
-            nearest = index;
-            nearest_gap = gap;
-        }
-    }
-    if (nearest >= 0) selected_ = nearest;
+    follow_view();
 }
 
 } // namespace detail

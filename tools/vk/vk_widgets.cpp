@@ -221,13 +221,15 @@ void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
                      const char* label, const farlands::ui::Slider& slider,
                      std::string_view unit, bool selected, bool hovered,
                      const WidgetColours& colours, bool pressed) {
-    draw_button_plate(ui, rect, selected || hovered, pressed);
-    // The whole row is the track, as in the game: it runs from the row's left inset to its
-    // right one, so the handle travels the row's full width under the text.
-    const float left = rect.x + kRowTextInset * scale;
-    const float right = rect.right() - kRowTextInset * scale;
+    // No button under the track: the game's slider art IS the row, so a plate here would be a
+    // second frame around the same rectangle. The thumb is nearly the row's height.
+    (void)selected;
+    (void)hovered;
+    (void)pressed;
+    const float left = rect.x;
+    const float right = rect.right();
     if (right > left) {
-        const float track_h = std::max(3.0f, rect.h * 0.75f);
+        const float track_h = rect.h;
         const float track_y = rect.y + (rect.h - track_h) * 0.5f;
         const farlands::ui::Rect track{left, track_y, right - left, track_h};
         draw_nine_slice(ui, track, ui.art_slider_track(), track_h * 0.5f, UiColour{});
@@ -235,8 +237,8 @@ void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
             ui.add_rect(track.x, track.y, track.w, track.h, colours.track);
         }
         const float fraction = static_cast<float>(slider.fraction());
-        const float handle_w = std::max(3.0f, 4.0f * scale);
-        const float handle_h = track_h + 2.0f * scale;
+        const float handle_w = std::max(4.0f, 4.0f * scale);
+        const float handle_h = std::max(4.0f, rect.h - 2.0f * scale);
         const farlands::ui::Rect handle{left + (right - left) * fraction - handle_w * 0.5f,
                                         track_y - scale, handle_w, handle_h};
         draw_sprite(ui, handle, ui.art_slider_handle(), UiColour{});
@@ -251,6 +253,11 @@ void draw_slider_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
         std::snprintf(buffer, sizeof(buffer), "%.0f", slider.value);
     } else {
         std::snprintf(buffer, sizeof(buffer), "%.2f", slider.value);
+        // The game trims the trailing zeros but keeps one decimal: 0.1, 1.0, 2.0.
+        std::string trimmed(buffer);
+        if (trimmed.size() > 2 && trimmed.back() == '0') trimmed.pop_back();
+        if (!trimmed.empty() && trimmed.back() == '.') trimmed += '0';
+        std::snprintf(buffer, sizeof(buffer), "%s", trimmed.c_str());
     }
     std::string value(buffer);
     if (!unit.empty()) value.append(unit.data(), unit.size());
@@ -263,7 +270,10 @@ void draw_colour_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
     draw_button_plate(ui, rect, selected || hovered, pressed);
     // A colour that is not opaque shows the checker through it, so its alpha is visible
     // rather than guessed at from a number.
-    if (colour.a < 0.999f) {
+    // A dim row's colour is drawn at the dim's alpha, so its checker shows through where the
+    // row no longer states its colour.
+    const float fade = static_cast<float>(colours.text.a) / 255.0f;
+    if (colour.a * fade < 0.999f) {
         const float cell = std::max(1.0f, 4.0f * scale);
         const UiColour light{150, 150, 150, 255};
         const UiColour dark{100, 100, 100, 255};
@@ -281,20 +291,21 @@ void draw_colour_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
     }
     ui.add_rect(rect.x, rect.y, rect.w, rect.h,
                 UiColour{channel_byte(colour.r), channel_byte(colour.g), channel_byte(colour.b),
-                         channel_byte(colour.a)});
+                         static_cast<uint8_t>(channel_byte(colour.a) * fade)});
     // The name on top, in white with a black ring: the row can be any colour, so no single
     // shadow is enough.
     const float text_scale = scale * kTextOfRow;
     const std::string line(label != nullptr ? label : "");
     const std::string fitted =
         fit_label(ui, line.c_str(), rect.w - 2.0f * kRowTextInset * scale, text_scale);
-    const float x = centered_x(ui, rect, fitted, scale);
+    // The caption is the row's label, not its value: the game pads it 4 units from the left.
+    const float x = rect.x + 4.0f * scale;
     const float y = line_top(ui, rect, scale);
     const UiColour outline{0, 0, 0, 255};
-    draw_line(ui, x - kOutlineOffset * scale, y, fitted, outline, text_scale);
-    draw_line(ui, x + kOutlineOffset * scale, y, fitted, outline, text_scale);
-    draw_line(ui, x, y - kOutlineOffset * scale, fitted, outline, text_scale);
-    draw_line(ui, x, y + kOutlineOffset * scale, fitted, outline, text_scale);
+    draw_line(ui, x - scale, y, fitted, outline, text_scale);
+    draw_line(ui, x + scale, y, fitted, outline, text_scale);
+    draw_line(ui, x, y - scale, fitted, outline, text_scale);
+    draw_line(ui, x, y + scale, fitted, outline, text_scale);
     draw_line(ui, x, y, fitted, colours.text, text_scale);
 }
 

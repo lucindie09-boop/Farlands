@@ -283,7 +283,7 @@ private:
     int32_t hover_pin_ = -1;
     // Which footer button the pointer is over: -1 none, 0 Back, 1 Done.
     int32_t hover_footer_ = -1;
-    bool search_focused_ = true;
+    bool search_focused_ = false;
     Footer pending_footer_ = Footer::kNone;
     // The body's offset in UI pixels, moved by the wheel and clamped by the list.
     float scroll_ = 0.0f;

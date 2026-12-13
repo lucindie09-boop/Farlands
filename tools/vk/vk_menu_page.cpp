@@ -250,9 +250,9 @@ void Menu::draw_headings(UiRenderer& ui, float scale) const {
         // The same three places, cached for the pointer: it has no renderer, so the title's width
         // can only come from here. The cache is in press order -- reset, export, import.
         const float title_w = heading_title_width(ui, scale, category.title);
-        share_icons_[i][0] = heading_icon_rect(band, scale, title_w, 2);
-        share_icons_[i][1] = heading_icon_rect(band, scale, title_w, 0);
-        share_icons_[i][2] = heading_icon_rect(band, scale, title_w, 1);
+        share_icons_[i][0] = heading_icon_rect(band, scale, title_w, 0);
+        share_icons_[i][1] = heading_icon_rect(band, scale, title_w, 1);
+        share_icons_[i][2] = heading_icon_rect(band, scale, title_w, 2);
     }
 }
 

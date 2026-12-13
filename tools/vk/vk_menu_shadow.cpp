@@ -147,7 +147,7 @@ void note_plate_once() {
     static bool printed = false;
     if (printed) return;
     printed = true;
-    std::printf("[v1] chrome: plates 0.34 blur 10 drop 2, edge fade 12\n");
+    std::printf("[v1] chrome: plates 0.34 blur 10 drop 2, edge fade 12 inside the pane\n");
 }
 
 } // namespace

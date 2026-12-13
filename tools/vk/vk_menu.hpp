@@ -94,12 +94,19 @@ public:
     void wheel(float notches);
     // The body's current offset in UI pixels, for a scrollbar or a probe.
     [[nodiscard]] float scroll_px() const { return scroll_; }
+    // The selection follows the view after the wheel or the bar moved it: the row nearest the
+    // body's middle. `clamped_scroll` keeps the selection on screen, so without this the two
+    // would fight and a drag would stop moving the list.
+    void follow_view();
     // `--menu-scroll px` and `--menu-select n`: the offset and the row a shot opens at, so a
     // picture can show a part of the page below the fold.
     void apply_shot_setup(float px, int32_t row) {
         scroll_ = px;
         if (row >= 0) selected_ = row;
     }
+    // The offset the page is drawn at: the stored one, shifted only to keep the selection on
+    // screen. A probe compares it with `scroll_px` to catch a view that does not follow the bar.
+    [[nodiscard]] float view_scroll_px() const { return clamped_scroll(); }
     // The body's height and how far the list may travel, in pixels: what a scrollbar drag and
     // a probe need, without opening the layout itself.
     [[nodiscard]] float body_height_px() const { return body_rect().h; }

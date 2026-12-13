@@ -114,7 +114,30 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     menu.pointer(track.x + track.w * 0.5f, track.y + track.h * 0.5f, false, false, true);
     menu.pointer(track.x + track.w * 0.5f, track.y + 2.0f, true, true, false);
     menu.pointer(track.x + track.w * 0.5f, track.y + 2.0f, false, false, true);
-    check_int("scrollbar", "up", static_cast<int>(std::lround(menu.scroll_px())), 0);
+    // A page back up from half the list: one body's height, not the head of the page.
+    check_int("scrollbar", "up", static_cast<int>(std::lround(menu.scroll_px())),
+              static_cast<int>(std::lround(limit * 0.5f - body_h)));
+
+    // A drag a step at a time to the bottom of the track: the page follows every step and the
+    // list reaches its end. A view held back by the selection stops part way, which is a drag
+    // that goes no further however far the pointer moves.
+    const farlands::ui::Rect grab2 = menu.scroll_grabber_rect();
+    // From where the press lands, the grabber's middle, so every step moves the list one way.
+    const float grab_x = grab2.x + grab2.w * 0.5f;
+    const float grab_y = grab2.y + grab2.h * 0.5f;
+    menu.pointer(grab_x, grab_y, true, true, false);
+    float last_view = menu.view_scroll_px();
+    int32_t backwards = 0;
+    for (int32_t step = 1; step <= 20; ++step) {
+        const float y = grab_y + (track.bottom() - grab_y) * static_cast<float>(step) / 20.0f;
+        menu.pointer(grab_x, y, true, false, false);
+        if (menu.view_scroll_px() < last_view - 0.5f) ++backwards;
+        last_view = menu.view_scroll_px();
+    }
+    check_int("scrollbar", "drag-view", static_cast<int>(std::lround(menu.view_scroll_px())),
+              static_cast<int>(std::lround(limit)));
+    check_int("scrollbar", "drag-back", backwards, 0);
+    menu.pointer(grab_x, track.bottom(), false, false, true);
 
     // A rail press: Sky is category 3 (General, Block Outline, Crosshair, Sky, Render,
     // Advanced Rendering, Vulkan), whose first row is 4 + 15 + 16 = 35. Lighting's rows are

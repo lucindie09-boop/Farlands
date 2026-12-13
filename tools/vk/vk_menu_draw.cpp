@@ -146,12 +146,12 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     }
 
     // The pane's edge treatment: the game's mask over everything that scrolls, so a row and the
-    // plate under it thin out over the last 12 units instead of stopping at the pane's
+    // plate under it thin out over the last 12 units and nothing shows past the pane's
     // rectangle. Set before the plates because the game's mask is over them too, and cleared
     // before the search, the rail and the footer, which stand outside it.
     const farlands::ui::Rect pane = body_rect();
     if (!pause) {
-        ui.set_alpha_fade(pane.y, pane.y + pane.h, farlands::ui::geometry::kPaneFade * s);
+        ui.set_pane_fade(pane.y, pane.y + pane.h, farlands::ui::geometry::kPaneFade * s);
     }
     // The plate behind each section first, then the bands on it, then the rows: the shadow is
     // the plate the rows stand on, so it has to be under everything that stands on it.
@@ -164,10 +164,10 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     for (int32_t index = 0; index < rows; ++index) {
         const farlands::ui::Rect rect = row_rect(index);
         if (rect.w <= 0.0f) continue;
-        // A row that would end below the body is not drawn: a half row under the fade reads as
-        // a broken row, not as one more below the edge.
+        // A row wholly below the pane is not drawn; one that straddles an edge is cut there by
+        // the pane's clip, so the part still on the page shows.
         const farlands::ui::Rect body = body_rect();
-        if (rect.y + rect.h > body.y + body.h + 12.0f * s) continue;
+        if (rect.y >= body.y + body.h) continue;
         // The search's own answer: a row that does not match is not drawn, and the rows below it
         // keep their places rather than closing up, which is what the game's filter does.
         if (!pause && !row_visible(index)) continue;
@@ -245,7 +245,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         }
     }
 
-    ui.clear_alpha_fade();
+    ui.clear_pane_fade();
     // The search field above the page, its text and its caret, and the share code's message
     // under it when the page has one.
     draw_search(ui, s);

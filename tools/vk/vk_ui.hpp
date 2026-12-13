@@ -132,12 +132,14 @@ public:
     // corner a corner, in `add_solid_quad`'s order.
     void add_icon_quad(const float (&corners)[4][2], uint8_t layer, UiColour colour);
 
-    // The edge mask the game lays over a scrolling page (`settings_menu_frame.cpp`,
-    // `pane_fade_texture`): a quad's alpha is scaled to 0 on the pane's own top and bottom edges
-    // and back to 1 `depth` pixels inside it, smoothly. Set it around the page's content and
-    // clear it after, so the title, the rail, the search and the footer stay outside the mask.
-    void set_alpha_fade(float top, float bottom, float depth);
-    void clear_alpha_fade();
+    // The pane's two edges, both halves of the game's treatment (`settings_menu_frame.cpp`,
+    // `pane_fade_texture`): a quad is cut at `top` and `bottom`, so nothing stands outside the
+    // pane, and its alpha is scaled by the band's smoothstep from 0 on the edge to 1 `depth`
+    // pixels inside it, so a row scrolling out thins away instead of stopping at a line. Set it
+    // around the page's content and clear it after, so the title, the rail, the search, the
+    // scrollbar and the footer stay outside it.
+    void set_pane_fade(float top, float bottom, float depth);
+    void clear_pane_fade();
 
     // Records the batch. Called last in the frame: the UI is over everything.
     void draw(VkCommandBuffer cmd, VkDescriptorSet block_set);
@@ -174,14 +176,17 @@ public:
 
 private:
     void push_quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
-                   UiColour colour, UiMode mode, uint8_t layer, bool fade = true);
-    // One quad, unmasked and unclipped: what `push_quad` falls back to outside the mask's band.
+                   UiColour colour, UiMode mode, uint8_t layer);
+    // One quad, uncut: what `push_quad` falls back to outside the pane's edges.
     void push_quad_raw(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
                        UiColour colour, UiMode mode, uint8_t layer);
-    // The mask's own value at a row of pixels: 1 with no mask set.
+    // The band's own value at a row of pixels: 1 with no band set.
     [[nodiscard]] float fade_at(float y) const;
-    // Scales the alpha of the six vertices from `first` by the mask at each one's own y.
+    // Scales the alpha of the six vertices from `first` by the band at each one's own y.
     void fade_quads(std::size_t first);
+    // One quad at four given corners with a colour at each, faded by the band: the piece of a
+    // shape that `add_solid_quad_colours` hands in.
+    void push_colour_quad(const float (&corners)[4][2], const UiColour (&colours)[4]);
 
     Context* context_ = nullptr;
     VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
@@ -229,7 +234,10 @@ private:
     uint32_t quad_count_ = 0;
     float extent_width_ = 0.0f;
     float extent_height_ = 0.0f;
-    // The edge mask's band, in pixels; a depth of 0 is no mask.
+    // The pane's edges, in pixels; `clip_on_` false is no cut and a depth of 0 is no band.
+    float clip_top_ = 0.0f;
+    float clip_bottom_ = 0.0f;
+    bool clip_on_ = false;
     float fade_top_ = 0.0f;
     float fade_bottom_ = 0.0f;
     float fade_depth_ = 0.0f;

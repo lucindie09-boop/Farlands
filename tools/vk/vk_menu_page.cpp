@@ -150,9 +150,11 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
                         (kRowAdvance - kRowHeightUnits) * 0.5f + kHeadingGapUnits) * s - scroll;
     const farlands::ui::Rect rect{left + static_cast<float>(column) * (cell + gap), line, width,
                                   kRowHeightUnits * s};
-    // Clipped by the body, not drawn over it: a row outside the frame is no row at all, for the
-    // painter and for the click alike.
-    if (rect.y < body.y - 0.5f || rect.y + rect.h > body.y + body.h + 0.5f) {
+    // A row may stand across the pane's edge, and then it is drawn: the pane's fade thins it out
+    // over the last 12 units, which is the game's edge. Dropping a half-out row here left the
+    // painter no row at all, so a button vanished at the line instead of fading under it. Only a
+    // row wholly outside the frame is no row.
+    if (rect.y + rect.h <= body.y || rect.y >= body.y + body.h) {
         return farlands::ui::Rect{};
     }
     return rect;
@@ -213,7 +215,9 @@ farlands::ui::Rect Menu::scroll_grabber_rect() const {
     // units: a shorter one is a press nobody can catch.
     const float s = panel_scale();
     const float knob = std::max(10.0f * s, track.h * (track.h / (track.h + limit)));
-    const float t = std::clamp(clamped_scroll() / limit, 0.0f, 1.0f);
+    // The bar's place is the stored offset, not `clamped_scroll`: the bar stands where the list
+    // is, and a shift that only keeps the selection on screen is not a scroll of the list.
+    const float t = std::clamp(scroll_ / limit, 0.0f, 1.0f);
     return farlands::ui::Rect{track.x, track.y + (track.h - knob) * t, track.w, knob};
 }
 

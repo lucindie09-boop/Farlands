@@ -12,6 +12,7 @@
 #include "tools/vk/vk_menu_internal.hpp"
 #include "tools/vk/vk_menu_widgets.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
+#include "tools/vk/vk_hud_inventory_effects.hpp"
 #include "tools/vk/vk_widgets.hpp"
 
 #include "tools/vk/vk_apply.hpp"
@@ -110,6 +111,9 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     // A dim behind the panel: the world is still there, but the menu is what is being read.
     ui.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
                 static_cast<float>(extent.height), hud_detail::kDimColour);
+    // The game drops the inventory's vignette over its 35% scrim (`SettingsMenu::_ready` adds
+    // `bg_` and then `MenuVignette` at 0.62 and 0.30), under every page.
+    add_screen_vignette(ui, extent);
     // No plate and no title bar: the game's page is its widgets on the blurred world
     // (`settings_menu_frame.cpp` draws no background of its own), so a widget's own art is the
     // only thing that says where it is. The word "Settings" is the plain white label the
@@ -221,8 +225,12 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         }
     }
 
-    // The pane's edges thin out, over the rows: the game's 12-unit fade.
-    draw_pane_fade(ui, body_rect(), s);
+    // The pane's edges thin out, over the rows: the game's 12-unit fade. The pause page has no
+    // pane -- its buttons stand on their own over the dimmed world (`build_pause_page`), so it
+    // gets no fade.
+    if (!pause) {
+        draw_pane_fade(ui, body_rect(), s);
+    }
     // The search field above the page, its text and its caret, and the share code's message
     // under it when the page has one.
     draw_search(ui, s);

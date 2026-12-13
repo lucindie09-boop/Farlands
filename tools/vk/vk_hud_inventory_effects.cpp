@@ -1,5 +1,5 @@
-// The inventory screen's vignette and drop shadow as bands of quads: see the header beside this
-// file for why they are bands and `src/ui/inventory_effects.hpp` for the numbers.
+// The screen's vignette and the inventory panel's drop shadow as bands of quads: see the header
+// beside this file for why they are bands and `src/ui/inventory_effects.hpp` for the numbers.
 
 #include "tools/vk/vk_hud_inventory_effects.hpp"
 
@@ -34,7 +34,7 @@ void add_band(UiRenderer& ui, float ax, float ay, float bx, float by, float cx, 
 
 } // namespace
 
-void add_inventory_vignette(UiRenderer& ui, VkExtent2D extent) {
+void add_screen_vignette(UiRenderer& ui, VkExtent2D extent) {
     if (extent.width == 0 || extent.height == 0) return;
     // The shader's `p = uv * 2 - 1` is an ellipse in pixels: radius 1 at the middle of every
     // edge, which is what the two half extents below are.

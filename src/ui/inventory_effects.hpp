@@ -16,6 +16,12 @@
 // scrim, vignette, shadow, panel, and the HUD the node comes after -- the hotbar, the bars, the
 // chat -- is under all three.
 //
+// The settings page's backdrop is the same treatment: `SettingsMenu::_ready` adds the same 35%
+// scrim and its own vignette node at the same two numbers (`kPanelVignetteStart`,
+// `kPanelVignetteAlpha`), both under every page. What it drops over the scrim is the shadow rule
+// again, once per section and with the fill left on (`section_shadow.gdshader`: alpha 0.3375, a
+// 10-unit blur, a 2-unit drop, a 6-unit corner, and the rows stand on the plate).
+//
 // V1 has no shaders on the HUD's batch, so `tools/vk/vk_hud_inventory_effects.cpp` tessellates
 // these two falloffs into rings: the alpha here is what each ring is coloured with, and this
 // header is what a test or a demo can hold without a frame.
@@ -60,13 +66,15 @@ inline constexpr float kShadowAlpha = 0.3375f;
     return vignette_at_radius(std::sqrt(px * px + py * py));
 }
 
-// The shadow's black at a distance outside the panel's dropped box: full at the edge, nothing
-// at `blur`.
-[[nodiscard]] inline float shadow_at_distance(float distance, float blur) {
+// The shadow's black at a distance outside the dropped box: `alpha` at the edge, nothing at
+// `blur`. `alpha` is the panel's 0.3375 for both readers -- the pack's shadow and a settings
+// section's plate -- and is a parameter so the rule is one function and not two copies.
+[[nodiscard]] inline float shadow_at_distance(float distance, float blur,
+                                             float alpha = kShadowAlpha) {
     if (!(blur > 0.0f)) {
-        return distance > 0.0f ? 0.0f : kShadowAlpha;
+        return distance > 0.0f ? 0.0f : alpha;
     }
-    return kShadowAlpha * (1.0f - smoothstep(0.0f, blur, distance));
+    return alpha * (1.0f - smoothstep(0.0f, blur, distance));
 }
 
 // The shadow's black at a pixel. `panel_*` is the panel's rect in pixels; `offset_px` drops it

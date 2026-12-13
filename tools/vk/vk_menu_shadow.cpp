@@ -25,6 +25,7 @@
 #include "tools/vk/vk_ui.hpp"
 #include "tools/vk/vk_menu_widgets.hpp"
 
+#include "ui/inventory_effects.hpp"
 #include "ui/sheen_math.hpp"
 
 #include <algorithm>
@@ -37,82 +38,69 @@ namespace detail {
 namespace {
 
 namespace categories = farlands::ui::categories;
+namespace fx = farlands::ui::inventory_effects;
 namespace sheen = farlands::ui::sheen;
 
 // The game's section-shadow numbers, in interface units (`kSectionShadowAlpha`,
-// `kUnitSectionShadowBlur`, `kUnitSectionShadowCorner`, `kUnitSectionShadowOffset`).
+// `kUnitSectionShadowBlur`, `kUnitSectionShadowOffset`); the corner radius is the game's own 6.
 constexpr float kPlateAlpha = 0.3375f;
 constexpr float kPlateBlur = 10.0f;
-constexpr float kPlateCorner = 6.0f;
 constexpr float kPlateDrop = 2.0f;
-// A section's plate is 8 by 8 cells: the game measures its shadow per fragment, and a grid
-// this size is the same soft box at a section's height.
-constexpr int32_t kShadowCells = 8;
+// Eight strips a side of the box: each carries its two edges' alphas, so the ramp is the shader's
+// smoothstep to within half a level of 255.
+constexpr int32_t kShadowBands = 8;
 // The pane's own fade, the game's `kUnitPaneFade`: the rows meet the frame's top and bottom
 // over this many units rather than on a hard line.
 constexpr float kPaneFadeUnits = 12.0f;
 // One band a unit of the fade: a ramp that reads as a gradient at 1x and still steps gently at 2x.
 constexpr int32_t kFadeSteps = 12;
 
-// The rounded box's distance at a pixel, in the plate's units: negative inside, positive
-// outside, and following the corner radius rather than only at the tip. `sheen::box_distance`
-// is the same rule with the game's global offset and no corner, so a plate whose numbers are
-// the game's own needs its own copy of the four lines rather than a change to the shared one.
-float plate_distance(float px, float py, const sheen::Rect& panel, float corner) {
-    const float cx = panel.x + panel.w * 0.5f;
-    const float cy = panel.y + panel.h * 0.5f + kPlateDrop;
-    const float hx = std::max(0.0f, panel.w * 0.5f - corner);
-    const float hy = std::max(0.0f, panel.h * 0.5f - corner);
-    const float qx = std::fabs(px - cx) - hx;
-    const float qy = std::fabs(py - cy) - hy;
-    const float outside = std::sqrt((qx > 0.0f ? qx * qx : 0.0f) + (qy > 0.0f ? qy * qy : 0.0f));
-    const float inside = (qx > qy ? qx : qy) < 0.0f ? (qx > qy ? qx : qy) : 0.0f;
-    return outside + inside - corner;
-}
-
-// The plate's alpha at a pixel: the fill inside the box, a smooth falloff to nothing at `blur`
-// outside it.
-float plate_alpha(float px, float py, const sheen::Rect& panel, float blur, float corner,
-                  float alpha) {
-    const float distance = plate_distance(px, py, panel, corner);
-    if (!(blur > 0.0f)) return distance <= 0.0f ? alpha : 0.0f;
-    if (distance <= 0.0f) return alpha;
-    if (distance >= blur) return 0.0f;
-    const float t = 1.0f - distance / blur;
-    return alpha * t * t * (3.0f - 2.0f * t);
-}
-
 UiColour black_at(float alpha) {
     const float a = alpha * 255.0f;
     return UiColour{0, 0, 0, static_cast<uint8_t>(a > 255.0f ? 255.0f : (a < 0.0f ? 0.0f : a))};
 }
 
-// The plate behind one section, in screen pixels. `clip` is the pane: the blur reaches past
-// the section's own rect, and the game's window is the thing that stops it, so the cells are
-// cut at the frame the way the rows are rather than painted over the world.
+// The plate behind one section, in screen pixels: the section's own face with the shadow's
+// falloff above and below it. A section spans the pane's full width, so what the shader shows
+// inside the pane is its vertical profile: strips across the pane, each with its two edges'
+// alphas, rather than a grid of cells. The corner radius shows only in the 6 units at the
+// section's own ends, where the pane's edge crops it. `clip` is the pane: the halo reaches past
+// the section, and the game's scroll is what stops it.
 void push_plate(UiRenderer& ui, const sheen::Rect& section, const sheen::Rect& clip, float unit) {
     if (section.w <= 0.0f || section.h <= 0.0f) return;
     const float blur = kPlateBlur * unit;
-    const float corner = kPlateCorner * unit;
-    const sheen::Rect box = sheen::shadow_panel(section, blur, kPlateDrop * unit);
-    const float cell_w = box.w / static_cast<float>(kShadowCells);
-    const float cell_h = box.h / static_cast<float>(kShadowCells);
-    for (int32_t row = 0; row < kShadowCells; ++row) {
-        for (int32_t col = 0; col < kShadowCells; ++col) {
-            const float cx = box.x + (static_cast<float>(col) + 0.5f) * cell_w;
-            const float cy = box.y + (static_cast<float>(row) + 0.5f) * cell_h;
-            const float alpha = plate_alpha(cx, cy, box, blur, corner, kPlateAlpha);
-            if (alpha <= 0.002f) continue;
-            const float left = std::max(box.x + static_cast<float>(col) * cell_w, clip.x);
-            const float right = std::min(box.x + static_cast<float>(col + 1) * cell_w,
-                                         clip.x + clip.w);
-            const float top = std::max(box.y + static_cast<float>(row) * cell_h, clip.y);
-            const float bottom = std::min(box.y + static_cast<float>(row + 1) * cell_h,
-                                          clip.y + clip.h);
-            if (right - left <= 0.5f || bottom - top <= 0.5f) continue;
-            ui.add_rect(left, top, right - left, bottom - top, black_at(alpha));
-        }
+    const float drop = kPlateDrop * unit;
+    if (!(blur > 0.0f)) return;
+    const float left = std::max(section.x, clip.x);
+    const float right = std::min(section.x + section.w, clip.x + clip.w);
+    if (right - left <= 0.5f) return;
+    // The box the shader measures from is the section dropped by its own 2 units.
+    const float top = section.y + drop;
+    const float bottom = section.y + section.h + drop;
+    const auto black_at_y = [&](float y) {
+        const float edge = y < top ? (top - y) : (y > bottom ? (y - bottom) : 0.0f);
+        return fx::alpha_byte(fx::shadow_at_distance(edge, blur, kPlateAlpha));
+    };
+    const auto strip = [&](float y0, float y1) {
+        const float a = std::max(std::min(y0, y1), clip.y);
+        const float b = std::min(std::max(y0, y1), clip.y + clip.h);
+        if (b - a <= 0.5f) return;
+        const float corners[4][2] = {{left, a}, {right, a}, {right, b}, {left, b}};
+        const uint8_t at_top = black_at_y(a);
+        const uint8_t at_bottom = black_at_y(b);
+        const UiColour colours[4] = {{0, 0, 0, at_top}, {0, 0, 0, at_top},
+                                     {0, 0, 0, at_bottom}, {0, 0, 0, at_bottom}};
+        ui.add_solid_quad_colours(corners, colours);
+    };
+    for (int32_t band = 0; band < kShadowBands; ++band) {
+        const float inner = blur * static_cast<float>(band) / static_cast<float>(kShadowBands);
+        const float outer = blur * static_cast<float>(band + 1) / static_cast<float>(kShadowBands);
+        strip(top - outer, top - inner);
+        strip(bottom + inner, bottom + outer);
     }
+    // The section's own face, where the shader's distance is inside the box and its black is the
+    // plate's: one strip, flat alpha.
+    strip(top, bottom);
 }
 
 // Prints the plate's numbers once, on the first page that draws them.
@@ -120,7 +108,7 @@ void note_plate_once() {
     static bool printed = false;
     if (printed) return;
     printed = true;
-    std::printf("[v1] chrome: plates 0.34 blur 10 corner 6, edge fade 12, offsets 2\n");
+    std::printf("[v1] chrome: plates 0.34 blur 10 drop 2, edge fade 12\n");
 }
 
 } // namespace

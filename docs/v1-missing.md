@@ -61,7 +61,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 | Item emission and rim | `item_shader.gdshader` + include | folded into the caller's light (`viewmodel.frag:4-5`) | substitute | S |
 | Hurt vignette | `hurt_vignette.gdshader` | five flat bands a side (`vk_hud_hurt.cpp:73-90`) | substitute | S |
 | Card sheen | `ui_sheen.gdshader` on each card | `add_sheen` defined, no caller (`vk_overlay_marks.cpp:341`) | unwired | S |
-| Section shadow | `section_shadow.gdshader` per section | done, run 175: one plate a category in the UI batch (`vk_menu_shadow.cpp`), the `sheen_math` rule on an 8x8 grid, placed off `clamped_scroll()`. The plate is the same rule as `Overlay::add_section_shadow` (`vk_overlay_marks.cpp:368`) because the overlay's batch is built before the menu has a rect | S |
+| Section shadow | `section_shadow.gdshader` per section | done, run 175: one plate a category in the UI batch (`vk_menu_shadow.cpp`), the `inventory_effects` rule as eight strips a side with the alpha carried across each band, placed off `clamped_scroll()`. `Overlay::add_section_shadow` (`vk_overlay_marks.cpp:368`) holds the same rule for the overlay's batch, which is built before the menu has a rect | S |
 | Painter's grids and pivot markers | three overlay shaders | rules exist (`skin_uv_overlay.hpp`, `block_uv_overlay.hpp`, `pose_marker.hpp`), no call | unwired | S |
 
 ## C. Gameplay

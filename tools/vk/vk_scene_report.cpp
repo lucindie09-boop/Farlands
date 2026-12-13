@@ -8,12 +8,15 @@
 #include "core/inventory.hpp"
 #include "core/platform.hpp"
 #include "core/shard_lock.hpp"
+#include "tools/vk/vk_monitor.hpp"
 #include "tools/vk/vk_stream.hpp"
 #include "ui/debug_report_page.hpp"
 #include "ui/spike_log.hpp"
 
+#include <chrono>
 #include <cstdio>
 #include <string>
+#include <thread>
 
 namespace vk1 {
 namespace detail {
@@ -65,8 +68,8 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
                     stats.unbounded);
     }
     // The P page's block: the same numbers in the page's own row order, so a run's log can be
-    // read the way the screen reads. The fill and mesh phases are the streamer's; the lock row is
-    // a dash, because V1 keeps no lock counter for this page.
+    // read the way the screen reads. The fill phase is the streamer's, the lock row the session's
+    // own tally, and `Proc` and `Mem` this process's, read from the platform.
     {
         farlands::ui::debug_report::Readings report;
         report.frame_ms = stats.average();
@@ -77,9 +80,18 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
         report.fill_ms = -1.0;
         report.mesh_ms = -1.0;
         report.objects = static_cast<int32_t>(stats.draws);
+        // The process's own CPU share and working set. The share is a change between two reads
+        // and this block runs once, at the end of a run, so the interval is waited out here: 100
+        // ms of a finished run costs no frame, and the alternatives are a dash or a ratio of two
+        // reads a microsecond apart, which is 0 % or 100 % and neither of them true.
+        {
+            static ProcessMonitor monitor;
+            monitor.read(report.proc_percent, report.mem_mb);
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            monitor.read_now(report.proc_percent, report.mem_mb);
+        }
         // The session's shard waits, from `core/shard_lock.hpp`'s non-draining tally: every
-        // contended acquisition, and the longest one. `Proc` and `Mem` stay a dash -- see the
-        // reason line below.
+        // contended acquisition, and the longest one.
         {
             uint64_t lock_waits = 0;
             uint64_t lock_worst_ns = 0;
@@ -96,13 +108,20 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
         }
         std::printf("[v1] locks: %llu waits, %.0f us worst\n",
                     static_cast<unsigned long long>(report.lock_waits), report.lock_worst_us);
-        // The engine's own two monitors, which V1 cannot answer yet: their reader exists
-        // (`debug/system_stats.hpp`, with the platform half in `system_stats_windows.cpp` and
-        // `system_stats_posix.cpp`) but neither file is in V1's link, which is `SConstruct`'s
-        // `shared_sources` and not this file's to change. Printed once so the dashes on the page
-        // are explained by the run rather than guessed at.
-        std::printf("[v1] monitors: Proc and Mem print a dash -- debug/system_stats* is not in "
-                    "V1's link (SConstruct shared_sources); the page says so\n");
+        // The two engine monitors as a line of their own, because the page's rows print when it is
+        // opened and this is the run's one reading of both. `debug/system_stats*` is in V1's link
+        // now (`SConstruct`'s `shared_sources`), so the rows read a number or a dash that means
+        // the platform could not answer.
+        char proc_text[32] = "-";
+        char mem_text[32] = "-";
+        if (report.proc_percent >= 0.0) {
+            std::snprintf(proc_text, sizeof proc_text, "%.0f %%", report.proc_percent);
+        }
+        if (report.mem_mb > 0.0) {
+            std::snprintf(mem_text, sizeof mem_text, "%.0f MB", report.mem_mb);
+        }
+        std::printf("[v1] monitors: proc %s, mem %s (this process, over 100 ms)\n", proc_text,
+                    mem_text);
     }
     // The other half of the shard telemetry: how long the exclusive sections were
     // HELD, split by the work that held them. A reader's wait is one view of the same

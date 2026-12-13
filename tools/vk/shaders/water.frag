@@ -11,8 +11,9 @@
 // game's 0.85 base with a view-angle fade at the shoreline, restored to opaque a few
 // blocks out so looking across a lake does not fade it to nothing.
 //
-// Not kept: world bend and the horizon curve (off in the game's defaults), and the
-// player and entity lights (V1 has no held item and no mobs).
+// Not kept: world bend and the horizon curve, which move vertices and so live in the vertex
+// shaders (`environment.glslinc`'s `bend_world` and `horizon_world`), and the player's held
+// light, which the terrain shader takes and a liquid surface does not.
 // -----------------------------------------------------------------------------
 
 #include "environment.glslinc"

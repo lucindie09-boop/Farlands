@@ -12,6 +12,7 @@
 
 #include "tools/vk/vk_menu.hpp"
 
+#include "tools/vk/vk_menu_codes.hpp"
 #include "tools/vk/vk_menu_internal.hpp"
 #include "tools/vk/vk_menu_widgets.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
@@ -34,6 +35,15 @@ namespace categories = farlands::ui::categories;
 // stops this much short of the heading so the plate stays whole.
 constexpr float kSectionHaloUnits = 4.0f;
 
+// The body's content height in interface units: the last row's bottom less the body's top. It is
+// the same grid `line_units` walks (`vk_menu_internal.hpp`), so the scrollbar cannot disagree
+// with the rows.
+float content_units(int32_t lines, int32_t categories) {
+    if (lines <= 0) return 0.0f;
+    return line_units(lines - 1, categories > 0 ? categories - 1 : 0) + kRowAdvance -
+           kBodyTopUnits;
+}
+
 } // namespace
 
 float Menu::panel_scale() const { return scale_ > 0.0f ? scale_ : 1.0f; }
@@ -41,7 +51,7 @@ float Menu::panel_scale() const { return scale_ > 0.0f ? scale_ : 1.0f; }
 farlands::ui::Rect Menu::body_rect() const {
     const float s = panel_scale();
     const float top = panel_y_ + kBodyTopUnits * s;
-    const float bottom = panel_y_ + kBodyBottomUnits * s;
+    const float bottom = panel_y_ + body_bottom_units() * s;
     return farlands::ui::Rect{panel_x_, top, panel_w_ * s, std::max(0.0f, bottom - top)};
 }
 
@@ -61,7 +71,10 @@ int32_t Menu::line_count() const {
 
 float Menu::max_scroll() const {
     const float s = panel_scale();
-    const float content = static_cast<float>(line_count()) * kRowAdvance * s;
+    const int32_t sections = page_ == kSettingsPage && mode_ != ScreenMode::kPause
+                                 ? kSettingsCategoryCount
+                                 : 1;
+    const float content = content_units(line_count(), sections) * s;
     return std::max(0.0f, content - body_rect().h);
 }
 
@@ -74,8 +87,12 @@ float Menu::clamped_scroll() const {
     // screen. The shift is not stored, so the wheel keeps its own place when the selection
     // moves back into it.
     if (row_count() > 0) {
-        const float top = panel_y_ + (kFirstSectionY + static_cast<float>(line_of(selected_)) *
-                                                       kRowAdvance) * s - scroll;
+        const int32_t category = page_ == kSettingsPage && mode_ != ScreenMode::kPause
+                                     ? categories::category_of(kSettingsCategories,
+                                                               kSettingsCategoryCount, selected_)
+                                     : 0;
+        const float top = panel_y_ +
+                          line_units(line_of(selected_), std::max(0, category)) * s - scroll;
         const float bottom = top + kRowAdvance * s;
         if (top < body.y) {
             scroll = std::max(0.0f, scroll - (body.y - top));
@@ -91,8 +108,6 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
     const float s = panel_scale();
     const farlands::ui::Rect body = body_rect();
     const float scroll = clamped_scroll();
-    const float line = panel_y_ + (kFirstSectionY + static_cast<float>(line_of(index)) *
-                                                    kRowAdvance) * s - scroll;
     const float inset = kRowInset * s;
     // The Settings page is two cells a line, the game's `columns = 2`; a page of sections is
     // one cell, which is what the Controls and Shaders pages are.
@@ -104,9 +119,18 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
                                ? categories::place_of(kSettingsCategories, kSettingsCategoryCount,
                                                       index).column
                                : 0;
+    // The section's own gap: a row sits 24 units lower for every heading above it, which is what
+    // `line_units` adds and what the headings below use, so a plate and its rows cannot drift.
+    const int32_t category = two_columns
+                                 ? std::max(0, categories::category_of(kSettingsCategories,
+                                                                       kSettingsCategoryCount,
+                                                                       index))
+                                 : 0;
+    const float line = panel_y_ +
+                       (line_units(line_of(index), category) -
+                        (kRowAdvance - kRowHeightUnits) * 0.5f) * s - scroll;
     const farlands::ui::Rect rect{panel_x_ + inset + static_cast<float>(column) * (width + gap),
-                                  line - (kRowAdvance - 14.0f) * 0.5f * s, width,
-                                  kRowAdvance * s};
+                                  line, width, kRowHeightUnits * s};
     // Clipped by the body, not drawn over it: a row outside the frame is no row at all, for the
     // painter and for the click alike.
     if (rect.y < body.y - 0.5f || rect.y + rect.h > body.y + body.h + 0.5f) {
@@ -119,27 +143,34 @@ farlands::ui::Rect Menu::reset_rect(int32_t index) const {
     const farlands::ui::Rect rect = row_rect(index);
     if (rect.w <= 0.0f) return farlands::ui::Rect{};
     const float s = panel_scale();
+    // The game's reset is a 20-unit button as tall as the row it belongs to (`kUnitUndoW`), so it
+    // fills the row's height instead of floating inside it.
     const float w = kResetWUnits * s;
-    return farlands::ui::Rect{rect.right() - w - 2.0f * s, rect.y + s, w, rect.h - 2.0f * s};
+    return farlands::ui::Rect{rect.right() - w - 2.0f * s, rect.y, w, rect.h};
 }
 
 farlands::ui::Rect Menu::search_rect() const {
     const float s = panel_scale();
-    const float width = (panel_w_ - 2.5f * kTextInset) * s;
-    return farlands::ui::Rect{panel_x_ + kTextInset * s, panel_y_ + kSearchTopUnits * s, width,
-                              kSearchHeightUnits * s};
+    // The game's field is 172.5 units wide and centred over the pane, not the pane's full width:
+    // a search box as wide as the page would read as another section.
+    const float width = std::min(kSearchWidthUnits, panel_w_ - 2.0f * kTextInset) * s;
+    const float x = panel_x_ + ((panel_w_ - width / s) * 0.5f) * s;
+    return farlands::ui::Rect{x, panel_y_ + kSearchTopUnits * s, width, kSearchHeightUnits * s};
 }
 
 farlands::ui::Rect Menu::footer_rect(Footer button) const {
     const float s = panel_scale();
-    const float total = 2.0f * kFooterButtonWUnits + kFooterGapUnits;
+    // The game's two buttons are 200 x 20 and share the pane between them: half its width each,
+    // less the one gap, and the 20-unit band at the pane's bottom.
+    const float w = std::max(0.0f, (panel_w_ - kFooterGapUnits) * 0.5f);
+    const float total = 2.0f * w + kFooterGapUnits;
     const float first = panel_x_ + (panel_w_ - total) * 0.5f * s;
-    const float y = panel_y_ + (kPanelUnitsH - 18.0f) * s;
+    const float y = panel_y_ + footer_top_units() * s;
     if (button == Footer::kBack) {
-        return farlands::ui::Rect{first, y, kFooterButtonWUnits * s, kFooterButtonHUnits * s};
+        return farlands::ui::Rect{first, y, w * s, kFooterButtonHUnits * s};
     }
-    return farlands::ui::Rect{first + (kFooterButtonWUnits + kFooterGapUnits) * s, y,
-                              kFooterButtonWUnits * s, kFooterButtonHUnits * s};
+    return farlands::ui::Rect{first + (w + kFooterGapUnits) * s, y, w * s,
+                              kFooterButtonHUnits * s};
 }
 
 farlands::ui::Rect Menu::rail_rect(int32_t index) const {
@@ -201,34 +232,38 @@ void Menu::draw_headings(UiRenderer& ui, float scale) const {
             }
         }
         if (!any) continue;
-        const float line =
-            panel_y_ + (kFirstSectionY + static_cast<float>(categories::heading_line(
-                                             kSettingsCategories, kSettingsCategoryCount,
-                                             static_cast<size_t>(i))) * kRowAdvance) * scale - scroll;
-        const float height = (kRowAdvance - 2.0f) * scale;
+        const float line = panel_y_ +
+                           line_units(categories::heading_line(kSettingsCategories,
+                                                               kSettingsCategoryCount,
+                                                               static_cast<size_t>(i)),
+                                      i) *
+                               scale -
+                           scroll;
+        const float height = farlands::ui::geometry::kHeadingH * scale;
         if (line + height < body.y || line > body.y + body.h) continue;
         const farlands::ui::Rect band{panel_x_ + kRowInset * scale, line,
                                       panel_w_ * scale - 2.0f * kRowInset * scale, height};
-        // The game's heading is its label and three icon buttons at the band's right end, with no
-        // plate behind either (`settings_menu_frame.cpp`): reset, then export, then import. The
-        // label is the category's near-white; the teal belongs to the page's own title.
-        const float text_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
-        const float text_h = static_cast<float>(ui.font().line_height) * text_scale;
-        draw_line(ui, band.x + 2.0f * scale, band.y + (band.h - text_h) * 0.5f,
-                  std::string(category.title), kCategoryColour, text_scale);
-        const float icon = 10.0f * scale;
-        const float gap = 2.0f * scale;
-        const float icon_y = band.y + (band.h - icon) * 0.5f;
-        const float first = band.right() - 3.0f * icon - 2.0f * gap;
-        // Reset is live; export and import have no codec on this driver yet and are drawn dim,
-        // which is the one place these three buttons differ from the game's page.
-        draw_icon_button(ui, farlands::ui::Rect{first, icon_y, icon, icon}, ui.art_undo(), false,
-                         false, 255);
-        draw_icon_button(ui, farlands::ui::Rect{first + icon + gap, icon_y, icon, icon},
-                         ui.art_export(), false, false, 110);
-        draw_icon_button(ui, farlands::ui::Rect{first + 2.0f * (icon + gap), icon_y, icon, icon},
-                         ui.art_import(), false, false, 110);
+        // The game's heading is its label and its three icon buttons beside it, no plate behind
+        // either (`settings_menu_frame.cpp`): export, import, reset, each 10 units. All three are
+        // live, because V1 has the codec (`vk_menu_codes.cpp`).
+        draw_heading_icons(ui, band, scale, category.title);
+        // The same three places, cached for the pointer: it has no renderer, so the title's width
+        // can only come from here. The cache is in press order -- reset, export, import.
+        const float title_w = heading_title_width(ui, scale, category.title);
+        share_icons_[i][0] = heading_icon_rect(band, scale, title_w, 2);
+        share_icons_[i][1] = heading_icon_rect(band, scale, title_w, 0);
+        share_icons_[i][2] = heading_icon_rect(band, scale, title_w, 1);
     }
+}
+
+farlands::ui::Rect Menu::share_icon_rect(int32_t category, int32_t which) const {
+    if (page_ != kSettingsPage || mode_ == ScreenMode::kPause) return farlands::ui::Rect{};
+    if (category < 0 || category >= kSettingsCategoryCount || which < 0 || which > 2) {
+        return farlands::ui::Rect{};
+    }
+    // The rects `draw_headings` measured this frame, beside the title, in press order. A heading
+    // outside the pane cached nothing, so its icons are no button in either place.
+    return share_icons_[category][which];
 }
 
 void Menu::draw_search(UiRenderer& ui, float scale) const {
@@ -243,8 +278,12 @@ void Menu::draw_search(UiRenderer& ui, float scale) const {
     if (search_.empty()) {
         const float text_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
         const float text_h = static_cast<float>(ui.font().line_height) * text_scale;
-        draw_line(ui, field.rect.x + 4.0f * scale, field.rect.y + (field.rect.h - text_h) * 0.5f,
-                  "Search settings", kHintColour, text_scale);
+        // Centred, as the game's field is: the words are the field's, not a label's.
+        const float width =
+            static_cast<float>(text_width(ui.font(), "Search settings")) * text_scale;
+        draw_line(ui, field.rect.x + (field.rect.w - width) * 0.5f,
+                  field.rect.y + (field.rect.h - text_h) * 0.5f, "Search settings", kHintColour,
+                  text_scale);
     }
 }
 

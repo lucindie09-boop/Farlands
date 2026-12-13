@@ -56,6 +56,23 @@ WidgetColours dim_colours(WidgetColours colours) {
 // The row's label on the screen, with the plain statement when V1 cannot honour it. A value a
 // person can move and nothing reads must say so where it is moved, not only in a log line:
 // the game's rows come from the hook table, so a new hook removes the words by itself.
+// The option's own name when the table carries it ("2x", "Exponential"), else the page's
+// index form ("2 / 4"): a row with four options and no names prints as it did before.
+std::string option_text(const Row& row, int32_t choice, const std::string& fallback) {
+    if (row.choices == nullptr || choice < 0 || choice >= row.options) return fallback;
+    const char* const name = row.choices[choice];
+    return std::string(name != nullptr ? name : "");
+}
+
+// One line, the first frame the page is drawn: what a row now prints, so a run says it.
+void print_rows_once() {
+    static bool printed = false;
+    if (printed) return;
+    printed = true;
+    std::printf("[v1] rows: centred label: value, units from the table, option names, "
+                "filled colour rows\n");
+}
+
 std::string row_label(const Row& row) {
     std::string label(row.label);
     if (!is_table_row(row.key)) return label; // V1's own rows: applied in vk_menu_apply.cpp.
@@ -67,6 +84,14 @@ std::string row_label(const Row& row) {
 } // namespace
 
 using farlands::ui::RowKind;
+
+void Menu::draw_share_note(UiRenderer& ui, float scale) const {
+    if (page_ != kSettingsPage || mode_ == ScreenMode::kPause || share_note_.empty()) return;
+    const farlands::ui::Rect field = search_rect();
+    const float text_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
+    draw_line(ui, field.x + 2.0f * scale, field.y + field.h + 2.0f * scale, share_note_,
+              kHintColour, text_scale);
+}
 
 void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     if (!open_) {
@@ -85,10 +110,21 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     // A dim behind the panel: the world is still there, but the menu is what is being read.
     ui.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
                 static_cast<float>(extent.height), hud_detail::kDimColour);
+    // The page's card: the game's pane is one translucent slab behind every section, so the
+    // world shows through it but the rows never stand on the world itself.
+    if (mode_ != ScreenMode::kPause) {
+        // Down to just under the footer's buttons: the body's own box ends a band above them,
+        // and a card that stopped there would cut the last row in half.
+        const float top = panel_y_ - 2.0f * s;
+        const float bottom = body_rect().y + body_rect().h + 32.0f * s;
+        ui.add_rect(panel_x_ - 3.0f * s, top, panel_w_ * s + 6.0f * s, bottom - top,
+                    UiColour{18, 18, 22, 176});
+    }
     // No plate and no title bar: the game's page is its widgets on the blurred world
     // (`settings_menu_frame.cpp` draws no background of its own), so a widget's own art is the
     // only thing that says where it is. The word "Settings" is the plain white label the
     // game's frame centres at the top, and the pause column has no title at all.
+    print_rows_once();
     const WidgetColours colours;
     const bool pause = mode_ == ScreenMode::kPause;
 
@@ -108,8 +144,9 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                   kCategoryColour, text_scale);
     }
 
-    // The page's categories, each a heading band on its own line, before the rows so a hovered
-    // row is never covered by the band above it.
+    // The plate behind each section first, then the bands on it, then the rows: the shadow is
+    // the plate the rows stand on, so it has to be under everything that stands on it.
+    draw_section_shadows(ui, s);
     draw_headings(ui, s);
 
     // The rows, through the widgets. `row_rect` is the pointer's own answer for where a
@@ -118,6 +155,10 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     for (int32_t index = 0; index < rows; ++index) {
         const farlands::ui::Rect rect = row_rect(index);
         if (rect.w <= 0.0f) continue;
+        // A row that would end below the body is not drawn: a half row under the fade reads as
+        // a broken row, not as one more below the edge.
+        const farlands::ui::Rect body = body_rect();
+        if (rect.y + rect.h > body.y + body.h + 12.0f * s) continue;
         // The search's own answer: a row that does not match is not drawn, and the rows below it
         // keep their places rather than closing up, which is what the game's filter does.
         if (!pause && !row_visible(index)) continue;
@@ -155,42 +196,24 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
                 slider.max = row.max_value;
                 slider.step = row.step;
                 slider.value = value.number;
-                draw_slider_row(ui, content, s, label.c_str(), slider, selected, hovered,
-                                row_colours, pressed);
+                draw_slider_row(ui, content, s, label.c_str(), slider, row.unit, selected,
+                                hovered, row_colours, pressed);
                 break;
             }
             case RowKind::kChoice: {
-                // The game's choice row shows the option between arrows, so the key that moves
-                // it is on the row rather than in the footer's one line.
-                const std::string text = "<  " + display(index) + "  >";
-                draw_value_row(ui, content, s, label.c_str(), text.c_str(), selected, hovered,
-                               row_colours, pressed);
-                break;
-            }
-            case RowKind::kColour: {
-                // The colour itself as a swatch, then its three numbers: a row of numbers alone
-                // says nothing about what it paints.
-                char text[64] = {};
-                std::snprintf(text, sizeof(text), "%.2f %.2f %.2f",
-                              static_cast<double>(value.colour.r),
-                              static_cast<double>(value.colour.g),
-                              static_cast<double>(value.colour.b));
+                // The game's choice row prints the option's own name ("GUI Scale: 2x"); the
+                // arrows that move it are the footer's line, as they are for a slider.
+                const std::string text = option_text(row, value.choice, display(index));
                 draw_value_row(ui, content, s, label.c_str(), text, selected, hovered,
                                row_colours, pressed);
-                const float side = 8.0f * s;
-                const float sx = content.x + content.w - side - 2.0f * s;
-                const float sy = rect.y + (rect.h - side) * 0.5f;
-                ui.add_rect(sx - s * 0.5f, sy - s * 0.5f, side + s, side + s,
-                            hud_detail::kFrameColour);
-                const auto byte = [](float channel) {
-                    const float clamped = channel < 0.0f ? 0.0f : (channel > 1.0f ? 1.0f : channel);
-                    return static_cast<uint8_t>(clamped * 255.0f + 0.5f);
-                };
-                ui.add_rect(sx, sy, side, side,
-                            UiColour{byte(value.colour.r), byte(value.colour.g),
-                                     byte(value.colour.b), 255});
                 break;
             }
+            case RowKind::kColour:
+                // The row is the colour itself, its name outlined on top: the game's colour
+                // row, and no numbers.
+                draw_colour_row(ui, content, s, label.c_str(), value.colour, selected, hovered,
+                                row_colours, pressed);
+                break;
             default:
                 draw_value_row(ui, content, s, label.c_str(), display(index), selected, hovered,
                                row_colours, pressed);
@@ -208,8 +231,12 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         }
     }
 
-    // The search field above the page, its text and its caret.
+    // The pane's edges thin out, over the rows: the game's 12-unit fade.
+    draw_pane_fade(ui, body_rect(), s);
+    // The search field above the page, its text and its caret, and the share code's message
+    // under it when the page has one.
     draw_search(ui, s);
+    draw_share_note(ui, s);
     // The category rail outside the panel's right edge, the one being read lit.
     if (!pause) {
         draw_rail(ui, extent, s);
@@ -223,15 +250,14 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         const float limit = max_scroll();
         if (limit > 0.0f) {
             const farlands::ui::Rect body = body_rect();
-            const float track_w = 2.0f * s;
+            const float track_w = 6.0f * s;
             const float track_x = panel_x + panel_w_ * s - kRowInset * s - track_w;
             const float track_h = body.h;
             const float knob_h = std::max(10.0f * s, track_h * (track_h / (track_h + limit)));
             const float t = std::clamp(clamped_scroll() / limit, 0.0f, 1.0f);
             const float knob_y = body.y + (track_h - knob_h) * t;
-            ui.add_rect(track_x, body.y, track_w, track_h, kRuleColour);
-            ui.add_rect(track_x - s * 0.5f, knob_y, track_w + s, knob_h,
-                        hud_detail::kFrameColour);
+            // The game has one 6-unit pill and no track behind it.
+            ui.add_rect(track_x, knob_y, track_w, knob_h, hud_detail::kFrameColour);
         }
     }
 

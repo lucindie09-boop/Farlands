@@ -74,6 +74,8 @@ void apply_setup_edits(Hud& hud, const Options& options) {
     hud.menu().set_hover_pin(options.menu_hover);
     // `--menu-page n`: the page a shot wants, through the same `]` the keys use.
     for (int32_t page = 0; page < options.menu_page; ++page) hud.menu().next_page(1);
+    // `--code <text>`: a share code applied by the page's own import path.
+    if (!options.share_code.empty()) hud.menu().import_share_code(options.share_code);
     // `--set key=value`: the rows a script wants, set through the menu's own path.
     for (const Options::SettingEdit& edit : options.settings) {
         if (!edit.text.empty()) {
@@ -454,7 +456,8 @@ void feed_debug(Hud& hud, const Camera& camera, int32_t chunks, int32_t surfaces
 }
 
 void feed_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double frame_ms, double gpu_ms,
-                int32_t draws, StreamedWorld* streamed, double seconds, Environment& env) {
+                int32_t draws, StreamedWorld* streamed, double seconds, Environment& env,
+                int32_t held_block) {
     // Both debug pages, from what this frame already counted (`tools/vk/vk_scene_pages.cpp`).
     fill_debug_pages(hud, mobs, camera, frame_ms, gpu_ms, draws, streamed);
 
@@ -464,6 +467,16 @@ void feed_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double frame_m
     const int32_t light_count = mobs.carried_lights(farlands::Vec3{camera.x, camera.y, camera.z},
                                                     lights, VoxelEngine::kMaxEntityLights);
     env.set_entity_lights(lights, light_count);
+
+    // The held block's own glow, out of the table: a torch in the hand lights the ground the
+    // way a carried one does, at the game's 8-block reach.
+    float held_light = 0.0f;
+    if (held_block > 0) {
+        const VoxelEngine::BlockType& block = VoxelEngine::BlockRegistry::get_instance().get_block(
+            static_cast<VoxelEngine::BlockID>(held_block));
+        held_light = static_cast<float>(block.light_level) / 15.0f;
+    }
+    env.set_held_light(farlands::Color{1.0f, 0.85f, 0.6f, 1.0f}, held_light, 8.0f);
 
     // The spike logger's frame sample: the run's own frame time and the crowd's split.
     spike_note_frame(frame_ms, seconds, mobs.alive_count(), mobs.asleep_count());

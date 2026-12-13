@@ -195,7 +195,7 @@ struct RunLauncher {
 // artwork cannot know, and the changelog's lines in the patch card. `cards` is
 // `launcher::compute_cards`'s answer for this frame; an invisible rail draws nothing.
 void draw_title_cards(UiRenderer& ui, const farlands::ui::launcher::CardLayout& cards,
-                      const farlands::ui::Changelog& changelog);
+                      const farlands::ui::Changelog& changelog, float unit);
 
 // The boot phase under the footer, while the world is still coming up. Drawn by the same
 // file as the cards, because both are the title's status rather than its menu.

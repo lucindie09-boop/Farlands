@@ -238,9 +238,9 @@ namespace {
 
 // The world's liquid faces show the generated strip, not the shipped still: the preset's own
 // first frame goes into the layer the liquid blocks' faces name (`water`, `lava`, `acid` in
-// `data/block_definitions.json`). The animation is `render/liquid_animation.hpp`'s rule and is
-// played by `--liquid-demo` and the lab; the world's faces hold this frame until the array is
-// built again, which is what `/texturepack` does.
+// `data/block_definitions.json`). This is the frame the array starts on; the strip then steps in
+// place, one 16x16 copy a hold time, in `vk_liquid_frames.cpp` -- no rebuild, and `/texturepack`
+// still builds every layer again.
 int32_t replace_liquid_layers(const BlockTextures& textures, uint32_t layer_size,
                               uint32_t layer_count, std::vector<uint8_t>& pixels) {
     int32_t replaced = 0;

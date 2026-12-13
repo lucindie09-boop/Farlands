@@ -43,23 +43,21 @@ bool parent_on(std::string_view key, const char* const* off_keys, int count) {
 }  // namespace
 
 TEST_CASE("the merged page has the game's six areas, in its order, with the rows joined") {
-    // General, Block Outline, Crosshair, Sky, Lighting, Render.
-    CHECK(categories::kCategoryCount == 6);
+    // General, Block Outline, Crosshair, Sky (with Lighting's rows), Render.
+    CHECK(categories::kCategoryCount == 5);
     CHECK(categories::kCategories[0].title == "General");
     CHECK(categories::kCategories[1].title == "Block Outline");
     CHECK(categories::kCategories[2].title == "Crosshair");
     CHECK(categories::kCategories[3].title == "Sky");
-    CHECK(categories::kCategories[4].title == "Lighting");
-    CHECK(categories::kCategories[5].title == "Render");
+    CHECK(categories::kCategories[4].title == "Render");
 
-    // 4 + 15 + 16 + 2 + 8 + 6 rows. General's two sections are one heading, so the page is
+    // 4 + 15 + 16 + 10 + 6 rows. General's two sections are one heading, so the page is
     // shorter than the six pages it replaces by six title lines and five page breaks.
     CHECK(categories::rows_of(categories::kCategories[0]) == 4);
     CHECK(categories::rows_of(categories::kCategories[1]) == 15);
     CHECK(categories::rows_of(categories::kCategories[2]) == 16);
-    CHECK(categories::rows_of(categories::kCategories[3]) == 2);
-    CHECK(categories::rows_of(categories::kCategories[4]) == 8);
-    CHECK(categories::rows_of(categories::kCategories[5]) == 6);
+    CHECK(categories::rows_of(categories::kCategories[3]) == 10);
+    CHECK(categories::rows_of(categories::kCategories[4]) == 6);
     CHECK(categories::row_count(categories::kCategories, categories::kCategoryCount) == 51);
 
     // The first row of each category, by the key the table's page held.
@@ -71,8 +69,6 @@ TEST_CASE("the merged page has the game's six areas, in its order, with the rows
           "cross_enabled");
     CHECK(categories::row_at(categories::kCategories, categories::kCategoryCount, 35)->key ==
           "godrays");
-    CHECK(categories::row_at(categories::kCategories, categories::kCategoryCount, 37)->key ==
-          "day_zenith_color");
     CHECK(categories::row_at(categories::kCategories, categories::kCategoryCount, 45)->key ==
           "fog_mode");
     CHECK(categories::row_at(categories::kCategories, categories::kCategoryCount, 51) == nullptr);
@@ -97,47 +93,45 @@ TEST_CASE("a row keeps the cfg address of the section it came from") {
     CHECK(categories::section_of(categories::kCategories[1], 0)->cfg_section == "gui");
 }
 
-TEST_CASE("a heading takes a line and the rows fill two columns, row-major") {
-    // General: one heading line, then four rows on two lines.
-    CHECK(categories::heading_line(categories::kCategories, 6, 0) == 0);
-    CHECK(categories::heading_line(categories::kCategories, 6, 1) == 3);
-    CHECK(categories::heading_line(categories::kCategories, 6, 2) == 12);
-    CHECK(categories::heading_line(categories::kCategories, 6, 3) == 21);
-    CHECK(categories::heading_line(categories::kCategories, 6, 4) == 23);
-    CHECK(categories::heading_line(categories::kCategories, 6, 5) == 28);
-    // 3 + 9 + 9 + 2 + 5 + 4 lines.
-    CHECK(categories::line_count(categories::kCategories, 6) == 32);
+TEST_CASE("a heading takes a line and the rows fill the game's columns") {
+    // General: one heading line, then four rows on two lines, row-major.
+    CHECK(categories::heading_line(categories::kCategories, 5, 0) == 0);
+    CHECK(categories::heading_line(categories::kCategories, 5, 1) == 3);
+    CHECK(categories::heading_line(categories::kCategories, 5, 2) == 12);
+    CHECK(categories::heading_line(categories::kCategories, 5, 3) == 22);
+    CHECK(categories::heading_line(categories::kCategories, 5, 4) == 28);
+    // 3 + 9 + 10 + 6 + 4 lines: Block Outline's eight left rows and seven right rows share
+    // nine lines, and Crosshair's two lists ten.
+    CHECK(categories::line_count(categories::kCategories, 5) == 32);
 
     // General's four rows: (1,0) (1,1) (2,0) (2,1).
-    const categories::Place first = categories::place_of(categories::kCategories, 6, 0);
-    CHECK(first.line == 1);
-    CHECK(first.column == 0);
-    const categories::Place second = categories::place_of(categories::kCategories, 6, 1);
-    CHECK(second.line == 1);
-    CHECK(second.column == 1);
-    const categories::Place third = categories::place_of(categories::kCategories, 6, 2);
-    CHECK(third.line == 2);
-    CHECK(third.column == 0);
-    // A category with an odd row count leaves the right cell of its last line empty, and the
-    // next heading starts on the line after it.
-    const categories::Place outline_last = categories::place_of(categories::kCategories, 6, 18);
-    CHECK(outline_last.line == 11);
-    CHECK(outline_last.column == 0);
-    const categories::Place sky_first = categories::place_of(categories::kCategories, 6, 35);
-    CHECK(sky_first.line == 22);
-    CHECK(sky_first.column == 0);
-    // Render's first row is the row after its heading.
-    const categories::Place render_first = categories::place_of(categories::kCategories, 6, 45);
+    CHECK(categories::place_of(categories::kCategories, 5, 0).line == 1);
+    CHECK(categories::place_of(categories::kCategories, 5, 1).column == 1);
+    CHECK(categories::place_of(categories::kCategories, 5, 2).line == 2);
+
+    // Block Outline fills its left column first, then its right: the game's pairing.
+    const categories::Place outline_first = categories::place_of(categories::kCategories, 5, 4);
+    CHECK(outline_first.line == 4);
+    CHECK(outline_first.column == 0);
+    const categories::Place outline_right = categories::place_of(categories::kCategories, 5, 12);
+    CHECK(outline_right.line == 4);
+    CHECK(outline_right.column == 1);
+
+    // Sky took Lighting's rows; Render still follows it.
+    const categories::Place cross_first = categories::place_of(categories::kCategories, 5, 19);
+    CHECK(cross_first.line == 13);
+    CHECK(cross_first.column == 0);
+    const categories::Place render_first = categories::place_of(categories::kCategories, 5, 45);
     CHECK(render_first.line == 29);
     CHECK(render_first.column == 0);
 
     // And the category a page index belongs to.
-    CHECK(categories::category_of(categories::kCategories, 6, 0) == 0);
-    CHECK(categories::category_of(categories::kCategories, 6, 3) == 0);
-    CHECK(categories::category_of(categories::kCategories, 6, 4) == 1);
-    CHECK(categories::category_of(categories::kCategories, 6, 35) == 3);
-    CHECK(categories::category_of(categories::kCategories, 6, 50) == 5);
-    CHECK(categories::category_of(categories::kCategories, 6, 51) == -1);
+    CHECK(categories::category_of(categories::kCategories, 5, 0) == 0);
+    CHECK(categories::category_of(categories::kCategories, 5, 3) == 0);
+    CHECK(categories::category_of(categories::kCategories, 5, 4) == 1);
+    CHECK(categories::category_of(categories::kCategories, 5, 35) == 3);
+    CHECK(categories::category_of(categories::kCategories, 5, 50) == 4);
+    CHECK(categories::category_of(categories::kCategories, 5, 51) == -1);
 }
 
 TEST_CASE("every dimmed row names a parent the page holds, and every parent a row") {

@@ -96,13 +96,14 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     menu.move_selection(-1);
     check_int("keys", "up", menu.selected(), 0);
 
-    // A rail press: Lighting is category 4 (General, Block Outline, Crosshair, Sky, Lighting,
-    // Render, V1: Vulkan), whose first row is 4 + 15 + 16 + 2 = 37.
-    click(menu, menu.rail_rect(4));
+    // A rail press: Sky is category 3 (General, Block Outline, Crosshair, Sky, Render,
+    // Advanced Rendering (V1)), whose first row is 4 + 15 + 16 = 35. Lighting's rows are Sky's
+    // now, so there is no sixth game category to press.
+    click(menu, menu.rail_rect(3));
     state("rail", menu);
-    check_int("rail", "active", menu.active_section(), 4);
-    check_int("rail", "selected", menu.selected(), 37);
-    check_text("rail", "title", menu.section_title(menu.active_section()), "Lighting");
+    check_int("rail", "active", menu.active_section(), 3);
+    check_int("rail", "selected", menu.selected(), 35);
+    check_text("rail", "title", menu.section_title(menu.active_section()), "Sky");
 
     // Typing into the search field: "fog" is on one label only, the Render page's Fog Mode, so
     // one row is shown and the headings of the other categories go with their rows.

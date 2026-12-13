@@ -7,12 +7,14 @@
 
 #include "tools/vk/vk_menu.hpp"
 
+#include "tools/vk/vk_menu_codes.hpp"
 #include "tools/vk/vk_menu_internal.hpp"
 
 #include "ui/settings_table.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <string>
 
 namespace vk1 {
@@ -29,6 +31,40 @@ int32_t Menu::row_at_point(float x, float y) const {
         if (row_rect(index).contains(x, y)) return index;
     }
     return -1;
+}
+
+void Menu::press_share(int32_t category, int32_t which) {
+    if (category < 0 || category >= kSettingsCategoryCount) return;
+    if (which == 0) {
+        // The section's reset: every row it owns goes back to its schema default, one reset a
+        // row, which is the same path the row's own arrow takes.
+        const int32_t first = farlands::ui::categories::first_row(
+            kSettingsCategories, kSettingsCategoryCount, static_cast<size_t>(category));
+        const int32_t rows = farlands::ui::categories::rows_of(kSettingsCategories[category]);
+        for (int32_t i = 0; i < rows; ++i) reset_row(first + i);
+        share_note_ = "Section reset";
+        std::printf("[v1] code: section '%s' reset, %d rows\n",
+                    std::string(kSettingsCategories[category].title).c_str(), rows);
+        return;
+    }
+    const int32_t area = share_area_of_category(category);
+    // A section with no codec draws its two buttons dim, and pressing one does nothing.
+    if (area < 0) return;
+    const bool outline = area == 1;
+    if (which == 1) {
+        share_code_ = export_share_code(outline);
+        share_note_ = "Code in the log";
+        std::printf("[v1] code: %s %s\n", outline ? "outline" : "crosshair", share_code_.c_str());
+        return;
+    }
+    // The import reads the search field: V1 has no clipboard, and that field is the one place on
+    // this page a person can put text.
+    if (search_.empty()) {
+        share_note_ = "Type a code in the search field";
+        std::printf("[v1] code: no text to import -- the page's search field is empty\n");
+        return;
+    }
+    import_share_code(search_);
 }
 
 void Menu::toggle_row(int32_t index) {
@@ -55,10 +91,11 @@ void Menu::set_slider_from_pointer(int32_t index, float x) {
     if (row == nullptr || row->kind != RowKind::kSlider) return;
     const farlands::ui::Rect rect = row_rect(index);
     const float s = panel_scale();
-    // The track is the right half of the row, where the value is printed, and it stops short of
-    // the reset arrow: the arrow is a button, not the end of the track.
-    const float left = rect.x + rect.w * 0.5f;
-    const float right = rect.right() - (kResetWUnits + 4.0f) * s;
+    // The track is the row's full inner width, as the game's is, and it stops short of the reset
+    // arrow: the arrow is a button, not the end of the track.
+    const float inset = 8.0f * s;
+    const float left = rect.x + inset;
+    const float right = rect.right() - (kResetWUnits + 2.0f) * s - inset;
     const double t = right > left
                          ? std::clamp((x - left) / (right - left), 0.0f, 1.0f)
                          : 0.0;
@@ -95,6 +132,21 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
         if (pressed) search_focused_ = true;
         hover_row_ = -1;
         return;
+    }
+    // A heading's three buttons stand on the band above its rows, so they take a press before
+    // any row can: the section's reset, its code out, its code in.
+    if (pressed && page_ == kSettingsPage && mode_ != ScreenMode::kPause) {
+        for (int32_t category = 0; category < kSettingsCategoryCount; ++category) {
+            for (int32_t which = 0; which < 3; ++which) {
+                const farlands::ui::Rect icon = share_icon_rect(category, which);
+                if (icon.w > 0.0f && icon.contains(x, y)) {
+                    press_share(category, which);
+                    hover_row_ = -1;
+                    drag_row_ = -1;
+                    return;
+                }
+            }
+        }
     }
 
     hover_row_ = row_at_point(x, y);

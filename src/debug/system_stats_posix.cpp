@@ -81,6 +81,27 @@ bool platform_gpu_percent(double& out) {
     return false;
 }
 
+bool platform_working_set_bytes(std::uint64_t& out) {
+    // /proc/self/statm: field 1 is the mapped pages, field 2 the resident ones, and a
+    // page is sysconf(_SC_PAGESIZE) bytes. resident here is the same figure ps reports
+    // as RSS.
+    std::ifstream statm("/proc/self/statm");
+    if (!statm.is_open()) {
+        return false;
+    }
+    std::uint64_t mapped_pages = 0;
+    std::uint64_t resident_pages = 0;
+    if (!(statm >> mapped_pages >> resident_pages) || resident_pages == 0) {
+        return false;
+    }
+    const long page_size = sysconf(_SC_PAGESIZE);
+    if (page_size <= 0) {
+        return false;
+    }
+    out = resident_pages * static_cast<std::uint64_t>(page_size);
+    return true;
+}
+
 bool platform_memory_spec(RamSummary& out) {
     // The same table Windows exposes, with no header in front of it -- and
     // root-only (mode 0400) on most distributions, so this usually reports

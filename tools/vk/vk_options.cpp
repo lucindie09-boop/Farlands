@@ -203,6 +203,12 @@ Options parse_options(int argc, char** argv) {
             options.nearest_biome = argv[++i];
         } else if (std::strcmp(arg, "--settings-demo") == 0) {
             options.settings_demo = true;
+        } else if (std::strcmp(arg, "--export-codes") == 0) {
+            options.export_codes = true;
+        } else if (std::strcmp(arg, "--shift-demo") == 0) {
+            options.shift_demo = true;
+        } else if (std::strcmp(arg, "--code") == 0 && i + 1 < argc) {
+            options.share_code = argv[++i];
         } else if (std::strcmp(arg, "--mob-demo") == 0) {
             options.mob_demo = true;
         } else if (std::strcmp(arg, "--kit-demo") == 0 && i + 1 < argc) {

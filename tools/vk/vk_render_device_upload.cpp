@@ -47,6 +47,8 @@
 
 #include "tools/vk/vk_render_device.hpp"
 
+#include "tools/vk/vk_liquid_frames.hpp"
+
 #include <cstdio>
 #include <cstring>
 #include <utility>
@@ -229,6 +231,13 @@ void VulkanRenderDevice::reap_uploads(bool all) {
 }
 
 bool VulkanRenderDevice::flush_uploads() {
+    // The world's liquid faces step here: flush is once a frame and this is the last moment
+    // before the frame's draws sample the array. One 16x16 frame into one layer, only when
+    // the strip's hold is up (`vk_liquid_frames.cpp`).
+    if (textures_ != nullptr) {
+        detail::liquid_frames_begin(*context_, *textures_);
+        detail::liquid_frames_step(*context_, *textures_);
+    }
     // A frame that staged nothing still reaps, so a finished batch's staging memory goes
     // back to the allocator whether or not this frame had work of its own.
     reap_uploads(false);

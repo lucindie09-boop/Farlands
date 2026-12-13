@@ -239,7 +239,7 @@ void Launcher::draw(UiRenderer& ui) const {
     cards.profile = scaled(cards.profile, scale);
     cards.friends = scaled(cards.friends, scale);
     cards.log = scaled(cards.log, scale);
-    draw_title_cards(ui, cards, changelog_);
+    draw_title_cards(ui, cards, changelog_, scale);
 
     // The world's phase, while there is one to wait for: the title is what is drawn, so the
     // line says what the streamer is doing instead of leaving a still world unexplained.

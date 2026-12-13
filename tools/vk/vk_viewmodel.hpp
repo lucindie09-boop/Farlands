@@ -46,6 +46,10 @@ public:
     // The light the hand is drawn with: the frame's sky light, and the held block's own
     // emission when it has one (a torch in hand is not a dark torch).
     void set_eye_light(float r, float g, float b);
+    // The world's finishing, so the hand takes the same one its ground does: saturation and
+    // contrast are 1 and the darkness colour 0 at their defaults, which is no change. The
+    // game's item model reads these off the same uniforms (`item_lighting.gdshaderinc`).
+    void set_grade(float saturation, float contrast, float darkness = 0.0f);
     // The hurt window's amount, 0..1: the hand shakes while it is up, which is the game's
     // viewmodel HUD half. Zero is a steady hand.
     void set_hurt(float amount);
@@ -67,6 +71,7 @@ private:
         float mvp[16];
         float light[4];
         float flags[4];  // top layer, side layer, bottom layer, use texture
+        float finish[4];  // saturation, contrast, darkness, unused
     };
 
     void step_swing(double dt);
@@ -96,6 +101,9 @@ private:
     float hurt_ = 0.0f;
     bool hurt_reported_ = false;
     float eye_light_[3] = {1.0f, 1.0f, 1.0f};
+    // The finishing the hand is drawn with: identity until a caller sets it.
+    float grade_[3] = {1.0f, 1.0f, 0.0f};
+    bool grade_reported_ = false;
     // The held block's own emission, 0..1: a torch raises the hand's light.
     float glow_ = 0.0f;
     bool swing_reported_ = false;

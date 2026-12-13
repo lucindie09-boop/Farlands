@@ -68,7 +68,8 @@ if sys.platform == "win32":
     # performance counters the F3 screen's GPU row reads (debug/system_stats_*).
     # dbghelp: minidump symbolisation (debug/crash_dump*); pdh: the GPU Engine
     # counters (debug/system_stats_windows.cpp); dxgi: the adapter's VRAM total.
-    env.Append(LIBS=["dbghelp", "pdh", "dxgi"])
+    # psapi: this process's working set, the P page's `Mem` row (debug/system_stats_windows.cpp).
+    env.Append(LIBS=["dbghelp", "pdh", "dxgi", "psapi"])
     env.Append(LINKFLAGS=["/DEBUG:FULL"])
 
 library = env.SharedLibrary("bin/libgdextension{}{}".format(env["suffix"], env["SHLIBSUFFIX"]), source=lib_sources)
@@ -196,6 +197,10 @@ shared_sources = [
     "src/schematic/mc_palette_resolve.cpp",
     "src/schematic/paste_plan.cpp",
     "src/lod/lod_surface.cpp",
+    # The process's own CPU share and working set, which the P page's `Proc` and `Mem` rows
+    # read: the same readers the game's F3 screen uses, now in V1's link as well.
+    "src/debug/system_stats_windows.cpp",
+    "src/debug/system_stats_posix.cpp",
 ]
 # Remove any non-existent .cpp files (like crc32.cpp which is header-only)
 shared_sources = [s for s in shared_sources if os.path.exists(str(s))]

@@ -9,11 +9,14 @@
 // sun's two glow lobes widened by that haze, the atmospheric extinction that dims a
 // low sun, the sun's DISC, and the stars.
 //
-// Not kept: the sun, moon and star TEXTURES. Each is a sprite the game loads from
-// assets/textures (sun_texture, star_texture); V1 has no PNG decoder and no asset
-// pipeline, so the disc is drawn from the sun's own colour and the stars from the
-// hash the game uses to place them. The moon is left out for now; it is the same
-// disc with the opposite direction and a dimmer tint.
+// Kept as well: the MOON, opposite the sun, with its phase's terminator and its halo, dimmed
+// by the day the way the game's `moon_dim` is (`src/render/sky_controller.hpp:108-120`).
+//
+// Not kept: the sun's, the moon's and the stars' TEXTURES. Each is a sprite the game loads
+// from `assets/textures/atmosphere` (sun.png, north_star.png, and sun.png again for the moon);
+// V1 draws the two discs from the sun's own colour and the stars from the game's placement
+// hash. Binding those images needs the sky pass's own descriptor set, which is `vk_sky.cpp`'s
+// and not this file's.
 // -----------------------------------------------------------------------------
 
 #include "environment.glslinc"
@@ -76,6 +79,34 @@ void main() {
         vec3 sun_color = mix(zenith_sun, warm_sun, horizon_factor * horizon_factor);
         float disc = smoothstep(0.99993, 0.99997, sun_dot);
         base_sky += sun_color * disc * 2.0 * sun_vis * sun_extinction;
+    }
+
+    // The moon: the same disc as the sun's, at the opposite direction, with its phase's
+    // terminator and the game's halo. Its lit fraction is 0.5 * (1 - cos(2*pi*phase)), so 0 and
+    // 1 are a new moon and 0.5 is full; the terminator is drawn as a straight edge across the
+    // orb, which at this size reads as the crescent the texture would show.
+    {
+        const vec3 moon_fwd = -sun_fwd;
+        const float moon_dot = dot(dir, moon_fwd);
+        const float moon_vis = smoothstep(-0.08, 0.08, moon_fwd.y);
+        if (moon_dot > 0.0 && moon_vis > 0.0) {
+            const vec3 up_ref = abs(moon_fwd.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+            const vec3 moon_right = normalize(cross(moon_fwd, up_ref));
+            const vec3 moon_up = cross(moon_right, moon_fwd);
+            // The orb is 0.13 across in its own tangent basis, the game's angular size.
+            const vec2 orb = vec2(dot(dir, moon_right), dot(dir, moon_up)) / moon_dot / 0.13 + 0.5;
+            const float radius = length(orb - 0.5);
+            const float disc = 1.0 - smoothstep(0.46, 0.5, radius);
+            const float phase = clamp(env.sky_extra.z, 0.0, 1.0);
+            const float fraction = 0.5 * (1.0 - cos(6.28318530718 * phase));
+            const float edge = 0.5 - fraction;
+            const float lit = smoothstep(edge - 0.04, edge + 0.04, orb.x);
+            // The day washes it out; the game's own moon_dim is 1 - blend * 0.75.
+            const float moon_dim = 1.0 - blend * 0.75;
+            const vec3 moon_tint = vec3(0.92, 0.93, 0.88);
+            const float halo = exp(-radius * 5.0) * 0.02;
+            base_sky += (moon_tint * (disc * lit * 1.5) + vec3(halo)) * moon_vis * moon_dim;
+        }
     }
 
     // Stars: the game's hash puts them on a 100-cell grid of directions and fades

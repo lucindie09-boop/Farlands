@@ -5,7 +5,7 @@
 // The settings page's structure, without a screen.
 //
 // The game's half is `SettingsMenu::settings_areas()`
-// (`src/godot_bindings/settings_menu_pages.cpp:109-140`): ONE scrolling page whose six areas
+// (`src/godot_bindings/settings_menu_pages.cpp:112-136`): ONE scrolling page whose six areas
 // each become a category heading followed by that area's rows, laid into a two-column grid.
 // A category is not a page: the rail lists the categories, the wheel scrolls the one page, and
 // a heading is just another line inside it.
@@ -16,18 +16,29 @@
 // `render/*`. Flattening them into one `Section` would write the wrong address for one half,
 // so a category points at the sections and reads through them.
 //
-// The categories are the game's own pages, in `settings_areas()` order:
+// The categories are the game's own areas, in `settings_areas()` order:
 //
-//   General, Block Outline, Crosshair, Sky, Lighting, Render
+//   General, Block Outline, Crosshair, Sky, Render
 //
-// `Sky` and `Lighting` are one area in the game (its ten rows are split across `[render]` and
-// `[lighting]`); they are two headings here because the table's Lighting section is a separate
-// page today. The game's sixth area, "Advanced Rendering" (ground light, ambient occlusion,
-// image tone and the level-of-detail ladder), has no rows in this table yet, so it is not
-// listed: a heading with nothing under it would be a divider, not a category.
+// `Sky` is one area in the game and holds ten rows split across `[render]` and `[lighting]`
+// (`build_sky_sections`, `settings_menu_graphics_page.cpp:42`), so it is one heading over two
+// sections here. The game's sixth area, "Advanced Rendering"
+// (`build_lighting_sections`, `settings_menu_render.cpp:261`: ground light, ambient occlusion,
+// image tone, the level-of-detail ladder), has no rows in this table yet, so it is not listed:
+// a heading with nothing under it would be a divider, not a category.
 //
-// The rows are laid out two to a line, filling row-major, which is the game's `columns = 2`.
-// A heading takes a whole line, and each category starts again in the left column.
+// ---- The two columns ------------------------------------------------------
+//
+// The game builds the body as one grid of two columns (`columns = 2`,
+// `settings_menu_frame.cpp:75`), so a plain category fills row-major: row 0 left, row 1 right,
+// row 2 left. General is that shape -- GUI Scale | Render Distance on one line.
+//
+// A category made of TWO lists is different: the game interleaves them before the grid sees
+// them (`interleave(outline_rows, fill_rows)`, `settings_menu_pages_sections.cpp:306`;
+// `interleave(cross_rows, dot_rows)`, `:144`), so the first list fills the left column and the
+// second fills the right, one list row beside the other. Block Outline is `Show Outline` on
+// the left and `Show Overlay` on the right, not `Outline Colour` beside it. `Category::split`
+// is where that second list starts; without it the category fills row-major.
 // -----------------------------------------------------------------------------
 
 #include "ui/settings_table.hpp"
@@ -40,11 +51,14 @@ namespace farlands::ui::categories {
 
 using farlands::ui::Section;
 
-// One heading and the table sections its rows come from.
+// One heading and the table sections its rows come from. `split` is the index of the first row
+// of the category's second list: rows before it take the left column, rows from it the right.
+// Zero means no second list, so the rows fill the two columns in order.
 struct Category {
     std::string_view title;
     const Section* const* parts = nullptr;
     size_t part_count = 0;
+    int32_t split = 0;
 };
 
 // General: the game's `build_general_sections()` is two `cfg` sections under one heading.
@@ -52,17 +66,26 @@ inline constexpr const Section* kGeneralParts[] = {&table::kGeneralSections[0],
                                                    &table::kGeneralSections[1]};
 inline constexpr const Section* kOutlineParts[] = {&table::kOutlineSections[0]};
 inline constexpr const Section* kCrosshairParts[] = {&table::kCrosshairSections[0]};
-inline constexpr const Section* kSkyParts[] = {&table::kSkySections[0]};
-inline constexpr const Section* kLightingParts[] = {&table::kLightingSections[0]};
+// The game's Sky area: the god rays and the cloud knobs under `[render]`, then the six sky and
+// cloud colours and the two cloud numbers under `[lighting]`.
+inline constexpr const Section* kSkyParts[] = {&table::kSkySections[0],
+                                               &table::kLightingSections[0]};
 inline constexpr const Section* kRenderParts[] = {&table::kRenderSections[0],
                                                   &table::kRenderSections[1]};
 
+// The two split points, from the lengths of the game's own lists: `outline_pairs` holds eight
+// rows and `fill_pairs` seven (`settings_menu_pages_sections.cpp:286-296`); `cross_pairs` nine
+// and `dot_pairs` seven (`:104-116`).
+inline constexpr int32_t kOutlineSplit = 8;
+inline constexpr int32_t kCrosshairSplit = 9;
+
 inline constexpr Category kCategories[] = {
     {"General", kGeneralParts, sizeof(kGeneralParts) / sizeof(kGeneralParts[0])},
-    {"Block Outline", kOutlineParts, sizeof(kOutlineParts) / sizeof(kOutlineParts[0])},
-    {"Crosshair", kCrosshairParts, sizeof(kCrosshairParts) / sizeof(kCrosshairParts[0])},
+    {"Block Outline", kOutlineParts, sizeof(kOutlineParts) / sizeof(kOutlineParts[0]),
+     kOutlineSplit},
+    {"Crosshair", kCrosshairParts, sizeof(kCrosshairParts) / sizeof(kCrosshairParts[0]),
+     kCrosshairSplit},
     {"Sky", kSkyParts, sizeof(kSkyParts) / sizeof(kSkyParts[0])},
-    {"Lighting", kLightingParts, sizeof(kLightingParts) / sizeof(kLightingParts[0])},
     {"Render", kRenderParts, sizeof(kRenderParts) / sizeof(kRenderParts[0])},
 };
 
@@ -134,17 +157,29 @@ inline constexpr size_t kCategoryCount = sizeof(kCategories) / sizeof(kCategorie
 
 // Where a row sits in the body: the line it shares with at most one other row (`column` 0 on
 // the left, 1 on the right). A category heading takes the line before its first pair, so the
-// line of a row is its heading's line, plus one, plus half its index.
+// line of a row is its heading's line, plus one, plus its own index in its column.
 struct Place {
     int32_t line = 0;
     int32_t column = 0;
 };
 
+// The lines a category occupies: the heading's line, then one a pair of rows. A split category
+// is as tall as its longer list, because both lists start on the heading's next line.
+[[nodiscard]] constexpr int32_t lines_of(const Category& category) {
+    const int32_t rows = rows_of(category);
+    const int32_t split = category.split > 0 && category.split <= rows ? category.split : 0;
+    if (split > 0) {
+        const int32_t right = rows - split;
+        return 1 + (split > right ? split : right);
+    }
+    return 1 + (rows + 1) / 2;
+}
+
 // The line a category's heading sits on.
 [[nodiscard]] constexpr int32_t heading_line(const Category* list, size_t count, size_t which) {
     int32_t line = 0;
     for (size_t i = 0; i < count && i < which; ++i) {
-        line += 1 + (rows_of(list[i]) + 1) / 2;
+        line += lines_of(list[i]);
     }
     return line;
 }
@@ -153,7 +188,7 @@ struct Place {
 [[nodiscard]] constexpr int32_t line_count(const Category* list, size_t count) {
     int32_t lines = 0;
     for (size_t i = 0; i < count; ++i) {
-        lines += 1 + (rows_of(list[i]) + 1) / 2;
+        lines += lines_of(list[i]);
     }
     return lines;
 }
@@ -168,12 +203,22 @@ struct Place {
         const int32_t here = rows_of(list[i]);
         if (index < seen + here) {
             const int32_t within = index - seen;
-            place.line = line + 1 + within / 2;
-            place.column = within % 2;
+            const int32_t split =
+                list[i].split > 0 && list[i].split <= here ? list[i].split : 0;
+            if (split == 0) {
+                place.line = line + 1 + within / 2;
+                place.column = within % 2;
+            } else if (within < split) {
+                place.line = line + 1 + within;
+                place.column = 0;
+            } else {
+                place.line = line + 1 + (within - split);
+                place.column = 1;
+            }
             return place;
         }
         seen += here;
-        line += 1 + (here + 1) / 2;
+        line += lines_of(list[i]);
     }
     place.line = line > 0 ? line - 1 : 0;
     return place;

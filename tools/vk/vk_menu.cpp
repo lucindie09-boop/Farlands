@@ -187,6 +187,21 @@ double Menu::value_of(const char* key) const {
     return std::numeric_limits<double>::quiet_NaN();
 }
 
+farlands::Color Menu::colour_of(const char* key) const {
+    if (key == nullptr) return farlands::Color{1.0f, 1.0f, 1.0f, 1.0f};
+    for (int32_t page = 0; page < page_count(); ++page) {
+        const int32_t rows = page_row_count(page);
+        for (int32_t i = 0; i < rows; ++i) {
+            const Row* row = page_row_at(page, i);
+            if (row != nullptr && row->key == key) {
+                return values_[static_cast<size_t>(page_first_value_of(page) + i)].colour;
+            }
+        }
+    }
+    // A key the table does not hold reads as white, which is what the codes' defaults are.
+    return farlands::Color{1.0f, 1.0f, 1.0f, 1.0f};
+}
+
 const char* Menu::row_key(int32_t row) const {
     const Row* schema_row = row_at(row);
     return schema_row != nullptr ? schema_row->key.data() : "";
@@ -334,8 +349,30 @@ void Menu::begin(VkExtent2D extent, float scale) {
     const float total_w = panel_w_ + (wide ? rail_units : 0.0f);
     panel_x_ = farlands::ui::ui_scale::centered_origin(static_cast<float>(extent.width),
                                                        total_w, scale_);
-    panel_y_ = farlands::ui::ui_scale::centered_origin(static_cast<float>(extent.height),
-                                                       kPanelUnitsH, scale_);
+    // The height is the window's, which is the game's page: it stretches to the viewport
+    // (`settings_menu_frame.cpp`) rather than keeping the inventory's 207 units, so a tall window
+    // shows the page's 20 rows instead of its 11. Two margins come off, and the result is held to
+    // a sane floor and ceiling: a window too short for the metrics still draws a usable page.
+    const float window_h = std::floor(static_cast<float>(extent.height) / scale_);
+    const float pane_h = std::clamp(window_h - 2.0f * farlands::ui::geometry::kMargin, 160.0f,
+                                    1200.0f);
+    panel_y_ = farlands::ui::ui_scale::centered_origin(static_cast<float>(extent.height), pane_h,
+                                                       scale_);
+    // The live box the page's geometry and its hit tests read (`vk_menu_geometry.hpp`): the
+    // members above keep the width and the corner, this holds the height they cannot.
+    panel_box() = PanelBox{panel_x_, panel_y_, panel_w_, pane_h};
+    static bool layout_printed = false;
+    if (!layout_printed) {
+        layout_printed = true;
+        const int32_t rows = static_cast<int32_t>(
+            (body_bottom_units() - kBodyTopUnits) / kRowAdvance);
+        std::printf("[v1] layout: row %.0f + %.0f, section gap %.0f, panel %.0f x %.0f units, "
+                    "%d rows a screen\n",
+                    static_cast<double>(kRowHeightUnits),
+                    static_cast<double>(kRowAdvance - kRowHeightUnits),
+                    static_cast<double>(kSectionGapUnits), static_cast<double>(panel_w_),
+                    static_cast<double>(pane_h), rows);
+    }
     if (!values_.empty() && selected_ > row_count() - 1) {
         selected_ = row_count() - 1;
     }

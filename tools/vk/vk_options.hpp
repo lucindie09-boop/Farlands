@@ -227,6 +227,15 @@ struct Options {
     // `--settings-demo`: three settings rows set, saved to V1's own file, read back, and each
     // reported as applied or not. Headless, so the file's round trip is checkable.
     bool settings_demo = false;
+    // `--export-codes`: the crosshair's and the block outline's share codes out of the page's own
+    // tables, each imported back, printed and then exit. Headless (`run_codes_demo`).
+    bool export_codes = false;
+    // `--code <text>`: a share code to apply to the settings rows by the same path the page's
+    // import button uses. Empty means nothing to import; the caller hands it to the menu.
+    std::string share_code;
+    // `--shift-demo`: one shift-click and one shift-drag through the inventory's own rule,
+    // printed. Headless: it needs the pack and nothing else.
+    bool shift_demo = false;
     // `--mine-demo <block>,<tool>[,<ticks>]`: hold the button on a named block with a
     // named tool for N ticks and print the stage and the drop. Headless on purpose.
     std::string mine_block;

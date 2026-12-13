@@ -451,7 +451,7 @@ int run(Window* window, int argc, char** argv) {
                                streamed ? streamed->render_distance() * 2 + 1 : 0, drawn, stream_rd,
                                frame.delta_ms, frame.gpu_ms, drawn);
             detail::feed_pages(passes.hud(), mobs, camera, frame.delta_ms, frame.gpu_ms, drawn,
-                               streamed.get(), now, env);
+                               streamed.get(), now, env, held_block);
 
             // Warm-up and the fill are not the flight's worst case.
             const bool measuring = streamed ? streamed->totals().settled : warmup_frames <= 0;

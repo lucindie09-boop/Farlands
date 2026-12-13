@@ -15,8 +15,9 @@
 // saved setting and a row here are the same thing under the same name.
 //
 // The reference for a row is `Row`: key, label, kind, min, max, step, options,
-// default_choice, default_number, default_flag, default_colour. A row states only the
-// fields its kind uses.
+// default_choice, default_number, default_flag, default_colour, unit, choices. A row states
+// only the fields its kind uses. `unit` and `choices` are what the page prints beside the
+// number, and are copied from the game's own `make_slider` suffix and button text.
 
 #include "ui/settings_schema.hpp"
 
@@ -27,16 +28,24 @@ namespace farlands::ui::table {
 // GUI Scale is a `Button` that cycles 1x..4x (`on_gui_scale_pressed`, which moves the
 // `/root/UIScale` node), stored as `gui/scale`. The page shows the live scale, so the
 // schema's default is the shipped one, 2x -- index 1 of the four.
+//
+// The button's own text: `String::num_int64(llround(global_scale())) + "x"`, and the scale
+// is 1..4, so the four names are the four indices plus one.
+inline constexpr const char* kGuiScaleNames[] = {"1x", "2x", "3x", "4x"};
+
 inline constexpr Row kGeneralRows[] = {
     // SettingsMenu::set_global_scale, the UIScale node's scale. Values are 1x..4x.
-    {"scale", "GUI Scale", RowKind::kChoice, 0.0, 3.0, 0.0, 4, 1},
+    {"scale", "GUI Scale", RowKind::kChoice, 0.0, 3.0, 0.0, 4, 1, 0.0, false,
+     farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}, {}, kGuiScaleNames},
     // ChunkManager::set_render_distance, 2..64 chunks, snapped to whole chunks.
-    {"distance", "Render Distance", RowKind::kSlider, 2.0, 64.0, 1.0, 0, 0, 32.0},
+    {"distance", "Render Distance", RowKind::kSlider, 2.0, 64.0, 1.0, 0, 0, 32.0, false,
+     farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}, " chunks"},
     // Engine::set_max_fps; 0 is "no cap", which is what the page shows at its left end.
-    {"fps_cap", "FPS Cap", RowKind::kSlider, 0.0, 300.0, 1.0, 0, 0, 0.0},
+    {"fps_cap", "FPS Cap", RowKind::kSlider, 0.0, 300.0, 1.0, 0, 0, 0.0, false,
+     farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}, " FPS"},
     // The readout's repaint period, applied to the FPS counter's own `update_interval`.
     {"fps_counter_interval", "FPS Counter Update Interval", RowKind::kSlider, 0.05, 2.0,
-     0.05, 0, 0, 0.25},
+     0.05, 0, 0, 0.25, false, farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}, " s"},
 };
 
 // The page's two titled groups: the scale on its own, then the three performance rows. Both
@@ -88,7 +97,7 @@ inline constexpr Row kLightingRows[] = {
     {"cloud_layers", "Cloud Layers", RowKind::kSlider, 0.0, 3.0, 1.0, 0, 0, 3.0},
     // The gap between those layers, in blocks, on a 16-block grid.
     {"cloud_layer_spacing", "Cloud Layer Spacing", RowKind::kSlider, 16.0, 512.0, 16.0, 0,
-     0, 256.0},
+     0, 256.0, false, farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}, " blocks"},
 };
 
 inline constexpr Section kSkySections[] = {

@@ -489,7 +489,7 @@ int run(Window* window, int argc, char** argv) {
         drops.print_summary();
         mobs.print_summary();
         if (body) body->print_summary();
-        print_stats("ran", total, bounds);
+        print_stats("ran", total, bounds, true);
     }
 
     resources.destroy();

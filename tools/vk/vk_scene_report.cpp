@@ -30,7 +30,8 @@ const char* present_mode_name(VkPresentModeKHR mode) {
     }
 }
 
-void print_stats(const char* label, const FrameStats& stats, const SceneBounds& bounds) {
+void print_stats(const char* label, const FrameStats& stats, const SceneBounds& bounds,
+                 bool with_report) {
     std::printf("[v1] %s %u frames: %.2f ms avg, %.2f ms worst, gpu %.2f ms avg, gpu %.2f ms "
                 "worst; %d columns, %d chunks, %d surfaces, %u draw calls, %u vertices, "
                 "%u triangles\n",
@@ -66,6 +67,13 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
     if (stats.unbounded > 0) {
         std::printf("[v1] no-bounds: %u chunk surfaces drawn without a cull test\n",
                     stats.unbounded);
+    }
+    // The seconds line stops here: the P page's block below waits 100 ms between two reads of
+    // the process's CPU share, and that wait is a stutter on the frame it lands in. It is the end
+    // of the run's block only, which is what `with_report` says.
+    if (!with_report) {
+        std::fflush(stdout);
+        return;
     }
     // The P page's block: the same numbers in the page's own row order, so a run's log can be
     // read the way the screen reads. The fill phase is the streamer's, the lock row the session's

@@ -45,6 +45,10 @@ void main() {
         colour = vec4(to_srgb(clamp(lit, 0.0, 1.0)), texel.a * v_colour.a);
     } else if (mode == 2u) {
         colour *= texture(u_gui, v_uv);
+    } else if (mode == 7u) {
+        // The tint alone, clipped to the image's coverage: a hover is the button art's own shape,
+        // so its rounded corners stay rounded instead of taking a rectangle over them.
+        colour.a *= texture(u_gui, v_uv).a;
     } else if (mode == 4u) {
         colour *= texture(u_panel, v_uv);
     } else if (mode == 3u) {

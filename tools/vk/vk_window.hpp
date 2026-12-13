@@ -99,6 +99,9 @@ public:
     // out, and this is what keeps the frame loop from capturing it again while the window is
     // still in the background.
     [[nodiscard]] bool focused() const { return focused_; }
+    // Whether the pointer is over the window. A backend keeps reporting the last position it
+    // saw after the pointer leaves, so a hover read from `cursor_pos` alone would stay lit.
+    [[nodiscard]] bool mouse_inside() const { return mouse_inside_; }
 
     // The backend's own entry points: its callbacks land here, and nothing else
     // in tools/vk calls them.
@@ -106,6 +109,7 @@ public:
     void dispatch_text(uint32_t codepoint);
     void dispatch_focus(bool focused);
     void dispatch_cursor(double x, double y);
+    void dispatch_cursor_enter(bool inside);
     void dispatch_wheel(double notches);
 
 private:
@@ -123,6 +127,7 @@ private:
     // capture and cleared by the first movement after it, which is the jump.
     bool captured_ = false;
     bool focused_ = true;
+    bool mouse_inside_ = true;
     bool discard_next_ = false;
     double last_x_ = 0.0;
     double last_y_ = 0.0;

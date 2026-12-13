@@ -47,6 +47,7 @@ enum class UiMode : uint8_t {
     kPanel = 4,   // the inventory screen's atlas
     kLit = 5,     // the block array at `layer`, lit: red is gain / 2, green is sheen * 8
     kChecker = 6, // the transparency checker, drawn as a pattern: `layer` is its cell in pixels
+    kMask = 7,    // a tint clipped to the gui image's own coverage, for a hover's white wash
 };
 
 struct UiVertex {
@@ -92,6 +93,11 @@ public:
     void add_checker(float x, float y, float w, float h, float cell);
     void add_gui(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
                  UiColour colour);
+    // The same piece of the gui atlas, but only its coverage: the colour is drawn where the texel
+    // is opaque. A hover's white wash is the button art's own shape, not the rectangle round it
+    // (the game's hover is a modulate on the texture, so its corners are the art's).
+    void add_gui_mask(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
+                      UiColour colour);
     // A piece of the inventory screen's atlas (`assets/textures/gui/inventory.png`),
     // which holds the panel, its slots and the crafting boxes.
     void add_panel(float x, float y, float w, float h, float u0, float v0, float u1, float v1,

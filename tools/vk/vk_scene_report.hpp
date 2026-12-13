@@ -23,8 +23,12 @@ namespace detail {
 // The mode the swapchain was created with, as the line spells it.
 const char* present_mode_name(VkPresentModeKHR mode);
 
-// The run's numbers, under `label`. Called every second and once at the end.
-void print_stats(const char* label, const FrameStats& stats, const SceneBounds& bounds);
+// The run's numbers, under `label`. Called every second and once at the end. `with_report` adds
+// the P page's block, the lock row and the monitors, which are the end-of-run tail: the monitors'
+// share needs a 100 ms wait between two reads, and a line printed every second must cost the frame
+// nothing. False for the once-a-second line.
+void print_stats(const char* label, const FrameStats& stats, const SceneBounds& bounds,
+                 bool with_report = false);
 
 class StreamedWorld;
 

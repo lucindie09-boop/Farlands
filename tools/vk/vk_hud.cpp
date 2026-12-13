@@ -132,17 +132,10 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     if (table_open_) {
         draw_table(extent);
     }
-    if (menu_.is_open()) {
-        menu_.begin(extent, scale_);
-        menu_.draw(ui_, extent, scale_);
-        // The row under the pointer, in the game's own `Label: value` shape.
-        const std::string row_tip = menu_.hovered_tooltip();
-        if (!row_tip.empty()) tooltip_ = row_tip;
-    }
     // The log is the world's too: a menu, a death sheet or the title over the frame is the
     // thing being read, and a line of chat under it would be neither. The title is the whole
     // screen, and the game's title has no chat line across its rows.
-    if (!menu_.is_open() && !dead_ && !title_up()) {
+    if (!dead_ && !title_up()) {
         draw_chat(extent);
     }
     // The title, when it is up, is the whole screen: no hotbar, no name over it. The cover it
@@ -154,7 +147,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     }
     // A menu or the death sheet replaces the HUD: the bar and the name belong to the frame
     // the player is driving, and one of those screens is what is being read instead.
-    if (menu_.is_open() || dead_) {
+    if (dead_) {
         return;
     }
 
@@ -225,6 +218,15 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         draw_debug_panel(extent);
     } else {
         draw_fps_counter(extent);
+    }
+    // The menu comes last, over the bars: the game keeps its FPS counter, chat, hotbar and
+    // hearts under the page, and its dim is on top of them, so they show through it.
+    if (menu_.is_open()) {
+        menu_.begin(extent, scale_);
+        menu_.draw(ui_, extent, scale_);
+        // The row under the pointer, in the game's own `Label: value` shape.
+        const std::string row_tip = menu_.hovered_tooltip();
+        if (!row_tip.empty()) tooltip_ = row_tip;
     }
     // The brief-40 overlays go over everything the bars say: the compass letter, a hovered
     // slot's or row's tooltip, the shattered hearts and the reticle card on the Gui page.

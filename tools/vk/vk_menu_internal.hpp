@@ -50,6 +50,8 @@ inline constexpr float kHeadingY = 8.0f;
 inline constexpr float kFirstSectionY = 40.0f;
 inline constexpr float kRowHeightUnits = farlands::ui::geometry::kRowH;
 inline constexpr float kRowAdvance = farlands::ui::geometry::kRowAdvance;
+// The game leaves 6 units more than the bare pitch between a heading and its first row.
+inline constexpr float kHeadingGapUnits = 6.0f;
 inline constexpr float kSectionGapUnits = farlands::ui::geometry::kSectionGap;
 inline constexpr float kRowInset = farlands::ui::geometry::kMargin;
 inline constexpr float kTextInset = 12.0f;

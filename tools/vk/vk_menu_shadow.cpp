@@ -140,10 +140,12 @@ void Menu::draw_section_shadows(UiRenderer& ui, float scale) const {
                                                         kSettingsCategoryCount,
                                                         static_cast<size_t>(i));
         const int32_t lines = 1 + (categories::rows_of(category) + 1) / 2;
-        const float top = panel_y_ + (kFirstSectionY + static_cast<float>(heading) * kRowAdvance) *
-                                        scale -
-                          scroll;
-        const float height = static_cast<float>(lines) * kRowAdvance * scale;
+        // The plate starts on the same line grid the rows and the heading use, the section gap
+        // included: without it a plate starts one gap above its own heading.
+        const float top = panel_y_ + line_units(heading, i) * scale - scroll;
+        // The rows stand 6 units off the heading, so the plate runs 6 units past its last line.
+        const float height =
+            (static_cast<float>(lines) * kRowAdvance + kHeadingGapUnits) * scale;
         // Clipped by the body like the rows are: a section half outside the frame is drawn
         // as the half that is inside it, and none of it is drawn over the footer.
         const float first = std::max(top, body.y);

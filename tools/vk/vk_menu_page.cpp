@@ -128,7 +128,7 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
                                  : 0;
     const float line = panel_y_ +
                        (line_units(line_of(index), category) -
-                        (kRowAdvance - kRowHeightUnits) * 0.5f) * s - scroll;
+                        (kRowAdvance - kRowHeightUnits) * 0.5f + kHeadingGapUnits) * s - scroll;
     const farlands::ui::Rect rect{panel_x_ + inset + static_cast<float>(column) * (width + gap),
                                   line, width, kRowHeightUnits * s};
     // Clipped by the body, not drawn over it: a row outside the frame is no row at all, for the
@@ -306,6 +306,9 @@ void Menu::draw_rail(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     for (int32_t i = 0; i < count; ++i) {
         const farlands::ui::Rect rect = rail_rect(i);
         const bool on = i == lit;
+        // A drop shadow, two units down and right: the game's rail buttons stand off the world.
+        ui.add_rect(rect.x + 2.0f * s, rect.y + 2.0f * s, rect.w, rect.h,
+                    UiColour{0, 0, 0, 110});
         // The game's rail is the same button as everything else: the lit entry is that button in
         // its pressed state with teal text, the rest are plain with white text. One art, so an
         // entry cannot look like a different kind of thing from the row it jumps to.

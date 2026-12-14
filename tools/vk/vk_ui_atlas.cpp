@@ -100,7 +100,7 @@ GuiSprite rect_of(const UiImage& canvas, int32_t x, int32_t y, int32_t width, in
 bool build_gui_atlas(GuiAtlas& out) {
     out = GuiAtlas{};
 
-    Piece pieces[19] = {{"assets/textures/gui/hotbar.png", {}, 0},
+    Piece pieces[20] = {{"assets/textures/gui/hotbar.png", {}, 0},
                         {"assets/textures/gui/heart_empty.png", {}, 0},
                         {"assets/textures/gui/heart_half.png", {}, 0},
                         {"assets/textures/gui/heart_full.png", {}, 0},
@@ -122,7 +122,9 @@ bool build_gui_atlas(GuiAtlas& out) {
                         // settings screens' `button.png`.
                         {"assets/textures/gui/test_menu_button.png", {}, 0},
                         {"assets/textures/gui/crafting_table.png", {}, 0},
-                        {"assets/textures/gui/tooltip.png", {}, 0}};
+                        {"assets/textures/gui/tooltip.png", {}, 0},
+                        // The shader row's own square: the button that opens that shader's page.
+                        {"assets/textures/gui/settings_button.png", {}, 0}};
     int32_t width = 0;
     int32_t height = 0;
     for (Piece& piece : pieces) {
@@ -207,6 +209,8 @@ bool build_gui_atlas(GuiAtlas& out) {
         rect_of(out.image, pieces[14].x, 0, pieces[14].image.width, pieces[14].image.height);
     out.import_icon =
         rect_of(out.image, pieces[15].x, 0, pieces[15].image.width, pieces[15].image.height);
+    out.settings_icon =
+        rect_of(out.image, pieces[19].x, 0, pieces[19].image.width, pieces[19].image.height);
     out.title_button =
         rect_of(out.image, pieces[16].x, 0, pieces[16].image.width, pieces[16].image.height);
     out.table = rect_of(out.image, pieces[17].x, 0, pieces[17].image.width, pieces[17].image.height);

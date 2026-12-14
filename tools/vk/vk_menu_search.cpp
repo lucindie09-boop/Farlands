@@ -70,6 +70,11 @@ int32_t rail_entries(int32_t page, const farlands::ui::table::Page* table_page,
 
 const farlands::ui::Row* Menu::page_row_at(int32_t page, int32_t index) const {
     if (page == kShadersPage && has_shaders_page_) {
+        if (shader_open_ >= 0 && shader_open_ < static_cast<int32_t>(shader_detail_pages_.size())) {
+            return farlands::ui::table::page_row(
+                shader_detail_pages_[static_cast<size_t>(shader_open_)],
+                static_cast<size_t>(index));
+        }
         return farlands::ui::table::page_row(shaders_page_, static_cast<size_t>(index));
     }
     return menu_row_at(page, index);
@@ -77,6 +82,10 @@ const farlands::ui::Row* Menu::page_row_at(int32_t page, int32_t index) const {
 
 int32_t Menu::page_row_count(int32_t page) const {
     if (page == kShadersPage && has_shaders_page_) {
+        if (shader_open_ >= 0 && shader_open_ < static_cast<int32_t>(shader_detail_pages_.size())) {
+            return static_cast<int32_t>(farlands::ui::table::page_row_count(
+                shader_detail_pages_[static_cast<size_t>(shader_open_)]));
+        }
         return static_cast<int32_t>(farlands::ui::table::page_row_count(shaders_page_));
     }
     return menu_row_count(page);
@@ -92,6 +101,9 @@ int32_t Menu::page_first_value_of(int32_t page) const {
 
 const farlands::ui::table::Page* Menu::current_page() const {
     if (page_ == kShadersPage && has_shaders_page_) {
+        if (shader_open_ >= 0 && shader_open_ < static_cast<int32_t>(shader_detail_pages_.size())) {
+            return &shader_detail_pages_[static_cast<size_t>(shader_open_)];
+        }
         return &shaders_page_;
     }
     const int32_t which = page_ - 1;
@@ -116,6 +128,25 @@ bool Menu::load_shaders_page(const std::string& path) {
     // The page's values join the flat list, one a row, so `[` and `]` never move one.
     for (const farlands::ui::Row& row : shaders_rows_.rows) {
         values_.push_back(farlands::ui::default_value(row));
+    }
+    // Each shader's own page, and where its values start: they follow the list's, so a page's
+    // values stay one contiguous run. The title is the shader's name, kept in that page's own
+    // strings because the document that named it does not outlive this call.
+    shader_detail_rows_.reserve(document.entries.size());
+    shader_detail_pages_.reserve(document.entries.size());
+    shader_value_first_.reserve(document.entries.size());
+    int32_t first = static_cast<int32_t>(values_.size());
+    for (const farlands::ui::shaders_page::Entry& entry : document.entries) {
+        shader_detail_rows_.emplace_back();
+        farlands::ui::shaders_page::Page& page = shader_detail_rows_.back();
+        farlands::ui::shaders_page::build_detail(entry, page);
+        const std::string_view title = page.keep(entry.name);
+        shader_detail_pages_.push_back(farlands::ui::shaders_page::page_of(page, title));
+        shader_value_first_.push_back(first);
+        for (const farlands::ui::Row& row : page.rows) {
+            values_.push_back(farlands::ui::default_value(row));
+            ++first;
+        }
     }
     return true;
 }
@@ -163,6 +194,9 @@ int32_t Menu::visible_rows() const {
 
 int32_t Menu::section_count() const {
     if (page_ == kSettingsPage) return kSettingsCategoryCount;
+    // The game's Shaders page asks for no jump column: `build_shaders_page` leaves `jumps`
+    // false, so the page has no rail buttons, no lit entry and no plate behind them.
+    if (page_ == kShadersPage) return 0;
     const farlands::ui::table::Page* page = current_page();
     return page != nullptr ? static_cast<int32_t>(page->section_count) : 0;
 }

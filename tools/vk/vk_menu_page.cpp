@@ -48,6 +48,10 @@ float content_units(int32_t lines, int32_t categories) {
 
 float Menu::panel_scale() const { return scale_ > 0.0f ? scale_ : 1.0f; }
 
+bool Menu::grid_page() const {
+    return page_ == kSettingsPage || (page_ == kShadersPage && has_shaders_page_);
+}
+
 farlands::ui::Rect Menu::body_rect() const {
     const float s = panel_scale();
     const float top = panel_y_ + kBodyTopUnits * s;
@@ -57,8 +61,13 @@ farlands::ui::Rect Menu::body_rect() const {
 
 int32_t Menu::line_of(int32_t index) const {
     if (index < 0) return 0;
-    if (page_ != kSettingsPage || mode_ == ScreenMode::kPause) return index;
-    return categories::place_of(kSettingsCategories, kSettingsCategoryCount, index).line;
+    if (mode_ == ScreenMode::kPause) return index;
+    if (page_ == kSettingsPage) {
+        return categories::place_of(kSettingsCategories, kSettingsCategoryCount, index).line;
+    }
+    if (!grid_page()) return index;
+    const farlands::ui::table::Page* page = current_page();
+    return page != nullptr ? page_place_of(*page, index).line : index;
 }
 
 int32_t Menu::line_count() const {
@@ -66,14 +75,21 @@ int32_t Menu::line_count() const {
     if (page_ == kSettingsPage) {
         return categories::line_count(kSettingsCategories, kSettingsCategoryCount);
     }
-    return row_count();
+    if (!grid_page()) return row_count();
+    const farlands::ui::table::Page* page = current_page();
+    return page != nullptr ? page_line_count(*page) : row_count();
 }
 
 float Menu::max_scroll() const {
     const float s = panel_scale();
-    const int32_t sections = page_ == kSettingsPage && mode_ != ScreenMode::kPause
-                                 ? kSettingsCategoryCount
-                                 : 1;
+    int32_t sections = 1;
+    if (mode_ != ScreenMode::kPause) {
+        if (page_ == kSettingsPage) {
+            sections = kSettingsCategoryCount;
+        } else if (grid_page() && current_page() != nullptr) {
+            sections = static_cast<int32_t>(current_page()->section_count);
+        }
+    }
     const float content = content_units(line_count(), sections) * s;
     return std::max(0.0f, content - body_rect().h);
 }
@@ -87,10 +103,15 @@ float Menu::clamped_scroll() const {
     // screen. The shift is not stored, so the wheel keeps its own place when the selection
     // moves back into it.
     if (row_count() > 0) {
-        const int32_t category = page_ == kSettingsPage && mode_ != ScreenMode::kPause
-                                     ? categories::category_of(kSettingsCategories,
-                                                               kSettingsCategoryCount, selected_)
-                                     : 0;
+        int32_t category = 0;
+        if (mode_ != ScreenMode::kPause) {
+            if (page_ == kSettingsPage) {
+                category = categories::category_of(kSettingsCategories, kSettingsCategoryCount,
+                                                   selected_);
+            } else if (grid_page() && current_page() != nullptr) {
+                category = page_section_of(*current_page(), selected_);
+            }
+        }
         const float top = panel_y_ +
                           line_units(line_of(selected_), std::max(0, category)) * s - scroll;
         const float bottom = top + kRowAdvance * s;
@@ -112,7 +133,7 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
     // 24 units in from the box's edges, which is what centres the 352-unit grid in the 400-unit
     // box. The pause column is the game's one 200-unit button, centred (`build_pause_page`); a
     // page of sections is one cell, centred in the same box.
-    const bool two_columns = page_ == kSettingsPage && mode_ != ScreenMode::kPause;
+    const bool two_columns = grid_page() && mode_ != ScreenMode::kPause;
     const float cell = kCellWidthUnits * s;
     const float gap = kColumnGap * s;
     float width = cell;
@@ -138,17 +159,20 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
         return farlands::ui::Rect{left, top + static_cast<float>(index) * kRowAdvance * s, width,
                                   kRowHeightUnits * s};
     }
-    const int32_t column = two_columns
-                               ? categories::place_of(kSettingsCategories, kSettingsCategoryCount,
-                                                      index).column
-                               : 0;
     // The section's own gap: a row sits 24 units lower for every heading above it, which is what
     // `line_units` adds and what the headings below use, so a plate and its rows cannot drift.
-    const int32_t category = two_columns
-                                 ? std::max(0, categories::category_of(kSettingsCategories,
-                                                                       kSettingsCategoryCount,
-                                                                       index))
-                                 : 0;
+    int32_t column = 0;
+    int32_t category = 0;
+    if (two_columns) {
+        if (page_ == kSettingsPage) {
+            column = categories::place_of(kSettingsCategories, kSettingsCategoryCount, index).column;
+            category = std::max(0, categories::category_of(kSettingsCategories,
+                                                           kSettingsCategoryCount, index));
+        } else if (const farlands::ui::table::Page* page = current_page(); page != nullptr) {
+            column = page_place_of(*page, index).column;
+            category = std::max(0, page_section_of(*page, index));
+        }
+    }
     const float line = panel_y_ +
                        (line_units(line_of(index), category) -
                         (kRowAdvance - kRowHeightUnits) * 0.5f + kHeadingGapUnits) * s - scroll;
@@ -162,6 +186,29 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
         return farlands::ui::Rect{};
     }
     return rect;
+}
+
+int32_t Menu::section_of_row(int32_t index) const {
+    if (mode_ == ScreenMode::kPause) return 0;
+    if (page_ == kSettingsPage) {
+        return std::max(0, categories::category_of(kSettingsCategories, kSettingsCategoryCount,
+                                                   index));
+    }
+    if (!grid_page()) return 0;
+    const farlands::ui::table::Page* page = current_page();
+    return page != nullptr ? std::max(0, page_section_of(*page, index)) : 0;
+}
+
+farlands::ui::Rect Menu::shader_icon_rect(int32_t index) const {
+    const farlands::ui::Rect rect = row_rect(index);
+    if (rect.w <= 0.0f) return farlands::ui::Rect{};
+    const float s = panel_scale();
+    // The game's shader row is a pair: the switch gives the settings square its 20 units and the
+    // 2-unit gap beside it up (`build_shader_rows`), so the square is the option's last 20 units.
+    const float option_w =
+        std::max(0.0f, rect.w - (kResetWUnits + farlands::ui::geometry::kOptionGap) * s);
+    const float icon = kResetWUnits * s;
+    return farlands::ui::Rect{rect.x + option_w - icon, rect.y, icon, rect.h};
 }
 
 farlands::ui::Rect Menu::reset_rect(int32_t index) const {
@@ -255,9 +302,15 @@ void Menu::press_footer(Footer button) {
     if (button == Footer::kNone) return;
     pending_footer_ = button;
     if (button == Footer::kBack) {
-        // The game's Back: to the pause column. This screen may have been opened straight from
-        // the world (Escape with nothing up), and the pause column is still where Back goes.
-        back_to_pause();
+        // The game's Back: a shader's own page returns to the Shaders list (`build_shader_page`
+        // binds Back to `show_page_shaders`), and the list to the pause column. This screen may
+        // have been opened straight from the world (Escape with nothing up), and the pause column
+        // is still where Back goes.
+        if (shader_open_ >= 0) {
+            close_shader_page();
+        } else {
+            back_to_pause();
+        }
     } else {
         close();
     }
@@ -269,8 +322,46 @@ Menu::Footer Menu::take_footer() {
     return footer;
 }
 
+// A table page's headings: the section's title on its own line, and nothing beside it. The
+// game's shader headings carry the codec's export and import icons on the first one
+// (`build_shaders_page`); V1 has no shader codec, so the heading is its label.
+void Menu::draw_table_headings(UiRenderer& ui, float scale) const {
+    const farlands::ui::table::Page* page = current_page();
+    if (page == nullptr) return;
+    const farlands::ui::Rect body = body_rect();
+    const float scroll = clamped_scroll();
+    for (int32_t i = 0; i < static_cast<int32_t>(page->section_count); ++i) {
+        // A section with no title has no heading: a shader's own page starts on its first row.
+        if (page->sections[i].title.empty()) continue;
+        // A heading lives and dies with the rows under it, which is the search's rule.
+        bool any = search_.empty();
+        if (!any) {
+            const int32_t first = page_first_row(*page, i);
+            for (int32_t r = 0; r < static_cast<int32_t>(page->sections[i].row_count); ++r) {
+                if (row_visible(first + r)) {
+                    any = true;
+                    break;
+                }
+            }
+        }
+        if (!any) continue;
+        const float line =
+            panel_y_ + line_units(page_heading_line(*page, i), i) * scale - scroll;
+        const float height = farlands::ui::geometry::kHeadingH * scale;
+        if (line + height < body.y || line > body.y + body.h) continue;
+        const farlands::ui::Rect band{panel_x_ + kGridInsetUnits * scale, line,
+                                      kGridWidthUnits * scale, height};
+        draw_heading_label(ui, band, scale, page->sections[i].title);
+    }
+}
+
 void Menu::draw_headings(UiRenderer& ui, float scale) const {
-    if (page_ != kSettingsPage || mode_ == ScreenMode::kPause) return;
+    if (mode_ == ScreenMode::kPause) return;
+    if (page_ == kShadersPage && has_shaders_page_) {
+        draw_table_headings(ui, scale);
+        return;
+    }
+    if (page_ != kSettingsPage) return;
     const farlands::ui::Rect body = body_rect();
     const float scroll = clamped_scroll();
     for (int32_t i = 0; i < kSettingsCategoryCount; ++i) {

@@ -52,6 +52,9 @@ struct GuiAtlas {
     GuiSprite undo;
     GuiSprite export_icon;
     GuiSprite import_icon;
+    // `settings_button.png`: the square a shader's row carries to open that shader's own page
+    // (`make_icon_button(settings_menu_detail::settings_texture())`).
+    GuiSprite settings_icon;
     // The crafting table's own panel (`crafting_table.png`, 218 x 205).
     GuiSprite table;
     // The tooltip's frame (`tooltip.png`), with the two-texel cap its corners keep.

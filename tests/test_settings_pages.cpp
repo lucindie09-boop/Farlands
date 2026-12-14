@@ -163,35 +163,41 @@ TEST_CASE("the shaders file becomes one switch a shader and one row a parameter"
 
     shaders::Page page;
     shaders::build(document, page);
-    // Three switches and four parameters: the two kinds each have a shader.
-    CHECK(page.rows.size() == 7);
+    // One row a shader: its parameters live on its own page, not on the list.
+    CHECK(page.rows.size() == 3);
     CHECK(page.sections.size() == 2);
     CHECK(page.sections[0].title == "World Shaders");
-    CHECK(page.sections[0].row_count == 5);
+    CHECK(page.sections[0].row_count == 2);
     CHECK(page.sections[1].title == "Colour Filters");
-    CHECK(page.sections[1].row_count == 2);
-    // The switch is the shader's name, keyed by its own key.
+    CHECK(page.sections[1].row_count == 1);
+    // The row is the shader's name, keyed by its own switch, and it names the shader it opens.
     CHECK(page.rows[0].label == "Hand Drawn");
     CHECK(page.rows[0].key == "shader_anime_on");
     CHECK(page.rows[0].kind == farlands::ui::RowKind::kToggle);
-    // Then its parameters, in the file's order, with the file's ranges.
-    CHECK(page.rows[1].key == "anime_flatten");
-    CHECK(page.rows[1].label == "Flat Colour");
-    CHECK(page.rows[1].kind == farlands::ui::RowKind::kSlider);
-    CHECK(page.rows[1].min_value == 0.0);
-    CHECK(page.rows[1].max_value == 1.0);
-    CHECK(page.rows[1].step == doctest::Approx(0.05));
-    CHECK(page.rows[1].default_number == doctest::Approx(0.8));
-    CHECK(page.rows[2].key == "anime_radius");
-    CHECK(page.rows[2].max_value == 3.0);
-    // The second shader's switch carries the file's own enable key.
-    CHECK(page.rows[3].key == "world_bend_on");
-    CHECK(page.rows[4].key == "world_bend");
-    // The filter kind's shader is on, and its own switch comes before its parameter.
-    CHECK(page.rows[5].key == "shader_sepia_on");
-    CHECK(page.rows[5].kind == farlands::ui::RowKind::kToggle);
-    CHECK(page.rows[6].key == "sepia_strength");
-    CHECK(page.rows[6].default_number == doctest::Approx(1.0));
+    CHECK(page.rows[1].key == "world_bend_on");
+    CHECK(page.rows[2].key == "shader_sepia_on");
+    CHECK(page.shader_of_row.size() == 3);
+    CHECK(page.shader_of_row[0] == 0);
+    CHECK(page.shader_of_row[1] == 1);
+    CHECK(page.shader_of_row[2] == 2);
+
+    // A shader's own page: its parameters in the file's order, with the file's ranges, and no
+    // switch of its own -- that would be the same switch twice, one page apart.
+    shaders::Page detail;
+    shaders::build_detail(document.entries[0], detail);
+    CHECK(detail.rows.size() == 2);
+    CHECK(detail.sections.size() == 1);
+    CHECK(detail.sections[0].title.empty());
+    CHECK(detail.sections[0].row_count == 2);
+    CHECK(detail.rows[0].key == "anime_flatten");
+    CHECK(detail.rows[0].label == "Flat Colour");
+    CHECK(detail.rows[0].kind == farlands::ui::RowKind::kSlider);
+    CHECK(detail.rows[0].min_value == 0.0);
+    CHECK(detail.rows[0].max_value == 1.0);
+    CHECK(detail.rows[0].step == doctest::Approx(0.05));
+    CHECK(detail.rows[0].default_number == doctest::Approx(0.8));
+    CHECK(detail.rows[1].key == "anime_radius");
+    CHECK(detail.rows[1].max_value == 3.0);
 }
 
 TEST_CASE("a kind with no shader is not a section, and a bad file is refused") {

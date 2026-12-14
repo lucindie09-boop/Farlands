@@ -190,6 +190,10 @@ struct Page {
     std::deque<std::string> strings;
     std::vector<farlands::ui::Row> rows;
     std::vector<farlands::ui::Section> sections;
+    // The shader each row of the list page stands for, as an index into the document's entries:
+    // the row's settings button opens that shader's own page. Empty on a shader's page, whose
+    // rows are its uniforms and open nothing.
+    std::vector<int32_t> shader_of_row;
 
     [[nodiscard]] std::string_view keep(std::string_view text) {
         strings.emplace_back(text);
@@ -197,15 +201,16 @@ struct Page {
     }
 };
 
-// One row a shader's switch, then one row a parameter, grouped by kind in the registry's order.
-// A kind with no shader is not a section, which is the game's own rule.
+// One row a shader -- its switch -- grouped by kind in the registry's order. A kind with no
+// shader is not a section, which is the game's own rule. The parameters are NOT here: the game
+// keeps them on the shader's own page, behind the settings button its row carries
+// (`build_shader_rows`, `build_shader_page`).
 inline void build(const Document& document, Page& out) {
     out = Page{};
     // The rows are counted first so the vector never reallocates: a section's `rows` pointer is
     // taken once, after the last row is in.
-    size_t total = 0;
-    for (const Entry& entry : document.entries) total += 1 + entry.params.size();
-    out.rows.reserve(total);
+    out.rows.reserve(document.entries.size());
+    out.shader_of_row.reserve(document.entries.size());
     out.sections.reserve(document.kinds.size() + 1);
 
     // The kinds the file declares, then any kind a shader names that the list forgot, in the order
@@ -229,7 +234,8 @@ inline void build(const Document& document, Page& out) {
 
     for (const Kind& kind : kinds) {
         const size_t first = out.rows.size();
-        for (const Entry& entry : document.entries) {
+        for (size_t e = 0; e < document.entries.size(); ++e) {
+            const Entry& entry = document.entries[e];
             if (entry.kind != kind.id) continue;
             farlands::ui::Row toggle;
             toggle.key = out.keep(entry.switch_key());
@@ -237,22 +243,7 @@ inline void build(const Document& document, Page& out) {
             toggle.kind = farlands::ui::RowKind::kToggle;
             toggle.default_flag = entry.enabled;
             out.rows.push_back(toggle);
-            for (const Param& param : entry.params) {
-                farlands::ui::Row row;
-                row.key = out.keep(param.key);
-                row.label = out.keep(param.label);
-                if (param.is_bool) {
-                    row.kind = farlands::ui::RowKind::kToggle;
-                    row.default_flag = param.default_flag;
-                } else {
-                    row.kind = farlands::ui::RowKind::kSlider;
-                    row.min_value = param.min_value;
-                    row.max_value = param.max_value;
-                    row.step = param.step;
-                    row.default_number = param.default_number;
-                }
-                out.rows.push_back(row);
-            }
+            out.shader_of_row.push_back(static_cast<int32_t>(e));
         }
         if (out.rows.size() == first) continue;
         farlands::ui::Section section;
@@ -262,6 +253,37 @@ inline void build(const Document& document, Page& out) {
         section.row_count = out.rows.size() - first;
         out.sections.push_back(section);
     }
+}
+
+// One shader's own page: one row per uniform in the file's order, and nothing else. In
+// particular no switch of its own -- that would be the same switch twice, one page apart -- and
+// no heading, which is the game's own empty section title (`build_shader_page`).
+inline void build_detail(const Entry& entry, Page& out) {
+    out = Page{};
+    out.rows.reserve(entry.params.size());
+    out.sections.reserve(1);
+    for (const Param& param : entry.params) {
+        farlands::ui::Row row;
+        row.key = out.keep(param.key);
+        row.label = out.keep(param.label);
+        if (param.is_bool) {
+            row.kind = farlands::ui::RowKind::kToggle;
+            row.default_flag = param.default_flag;
+        } else {
+            row.kind = farlands::ui::RowKind::kSlider;
+            row.min_value = param.min_value;
+            row.max_value = param.max_value;
+            row.step = param.step;
+            row.default_number = param.default_number;
+        }
+        out.rows.push_back(row);
+    }
+    farlands::ui::Section section;
+    section.title = out.keep(std::string_view{});
+    section.cfg_section = out.keep(kCfgSection);
+    section.rows = out.rows.data();
+    section.row_count = out.rows.size();
+    out.sections.push_back(section);
 }
 
 // The page as the menu's own type, for a caller that wants to hand it to a page walker.

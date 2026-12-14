@@ -69,7 +69,11 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         screens_.sync(ui::Screen::kTable, table_open_);
         screens_.sync(ui::Screen::kChat, chat_.is_open());
         if (escape_press) {
-            if (!screens_.escape()) {
+            // A shader's own page is one level inside the menu: Escape closes it and leaves the
+            // menu up, which is the game's own Back (`build_shader_page` binds it to the list).
+            if (screens_.top() == ui::Screen::kMenu && menu_.shader_open()) {
+                menu_.close_shader_page();
+            } else if (!screens_.escape()) {
                 // With nothing over the world, Escape opens the pause column: the game's own
                 // rule, and Resume is what takes it back down.
                 menu_.open_pause();

@@ -41,7 +41,14 @@ const Row* Menu::row_at(int32_t index) const {
     return page_row_at(page_, index);
 }
 
-int32_t Menu::value_index(int32_t index) const { return page_first_value_of(page_) + index; }
+int32_t Menu::value_index(int32_t index) const {
+    // A shader's own page is not one of the pages `page_first_value_of` walks: its values are
+    // appended after the list's, and its own first index is what this reads.
+    if (shader_open_ >= 0 && shader_open_ < static_cast<int32_t>(shader_value_first_.size())) {
+        return shader_value_first_[static_cast<size_t>(shader_open_)] + index;
+    }
+    return page_first_value_of(page_) + index;
+}
 
 int32_t Menu::row_count() const {
     return mode_ == ScreenMode::kPause ? kPauseRowCount : page_row_count(page_);
@@ -52,6 +59,9 @@ int32_t Menu::page_count() const {
 }
 
 const char* Menu::page_title() const {
+    if (shader_open_ >= 0 && shader_open_ < static_cast<int32_t>(shader_detail_pages_.size())) {
+        return shader_detail_pages_[static_cast<size_t>(shader_open_)].title.data();
+    }
     if (page_ == kSettingsPage) return "Settings";
     if (page_ == kShadersPage && has_shaders_page_) return shaders_page_.title.data();
     const int32_t which = page_ - 1;
@@ -62,6 +72,8 @@ void Menu::next_page(int32_t direction) {
     if (direction == 0 || mode_ == ScreenMode::kPause) {
         return;
     }
+    // A shader's own page is not a page of the walk: `[` and `]` leave it for the list first.
+    if (shader_open_ >= 0) close_shader_page();
     const int32_t next = std::clamp(page_ + (direction > 0 ? 1 : -1), 0, page_count() - 1);
     if (next == page_) {
         return;
@@ -119,6 +131,31 @@ void Menu::adjust(int32_t direction) {
     // end): re-applying is idempotent, and a knob applied twice costs less than one that
     // goes unapplied because the row happened to be there already.
     pending_.push_back(Change{std::string(row->key), number_of(*row, current)});
+}
+
+int32_t Menu::shader_row_page(int32_t index) const {
+    if (page_ != kShadersPage || !has_shaders_page_ || shader_open_ >= 0) return -1;
+    if (index < 0 || index >= static_cast<int32_t>(shaders_rows_.shader_of_row.size())) {
+        return -1;
+    }
+    return shaders_rows_.shader_of_row[static_cast<size_t>(index)];
+}
+
+void Menu::open_shader_page(int32_t which) {
+    if (which < 0 || which >= static_cast<int32_t>(shader_detail_pages_.size())) return;
+    shader_open_ = which;
+    selected_ = 0;
+    hover_row_ = -1;
+    scroll_ = 0.0f;
+    search_focused_ = false;
+}
+
+void Menu::close_shader_page() {
+    if (shader_open_ < 0) return;
+    shader_open_ = -1;
+    selected_ = 0;
+    hover_row_ = -1;
+    scroll_ = 0.0f;
 }
 
 void Menu::run_pause_action(PauseAction action) {

@@ -98,9 +98,10 @@ public:
     // body's middle. `clamped_scroll` keeps the selection on screen, so without this the two
     // would fight and a drag would stop moving the list.
     void follow_view();
-    // `--menu-scroll px` and `--menu-select n`: the offset and the row a shot opens at, so a
-    // picture can show a part of the page below the fold.
-    void apply_shot_setup(float px, int32_t row) {
+    // `--menu-scroll px`, `--menu-select n` and `--menu-shader n`: the offset, the row and the
+    // shader's own page a shot opens at, so a picture can show a part of the page below the fold.
+    void apply_shot_setup(float px, int32_t row, int32_t shader = -1) {
+        if (shader >= 0) open_shader_page(shader);
         scroll_ = px;
         if (row >= 0) selected_ = row;
     }
@@ -180,6 +181,15 @@ public:
     // shape the loader expects, and the menu then has its own pages only.
     bool load_shaders_page(const std::string& path);
     [[nodiscard]] bool has_shaders_page() const { return has_shaders_page_; }
+    // A shader's own page: the list holds one row a shader, and the settings square on that row
+    // opens the page its uniforms live on (`build_shader_page`). Back there returns to the list.
+    [[nodiscard]] bool shader_open() const { return shader_open_ >= 0; }
+    // The shader a list row stands for, or -1: the row that carries a settings square.
+    [[nodiscard]] int32_t shader_row_page(int32_t index) const;
+    void open_shader_page(int32_t which);
+    void close_shader_page();
+    // The square's own rect on a row: the painter and the pointer share one place.
+    [[nodiscard]] farlands::ui::Rect shader_icon_rect(int32_t index) const;
     // The filter: the needle is trimmed and lowercased, and a row is shown when its label holds
     // it. An empty needle shows every row, which is the page as it was built.
     void set_search(const std::string& text);
@@ -237,6 +247,10 @@ public:
     // The body's line grid: a heading a category, then a line a row pair. A page of sections
     // has one row a line, so its line is its index.
     [[nodiscard]] int32_t line_of(int32_t index) const;
+    // True for a page the game builds as its two-column grid with a heading a section: the
+    // Settings page, and the file's Shaders page (`build_shaders_page` passes `columns = 2`).
+    // The Controls page is V1's own one-column list, so it is not one.
+    [[nodiscard]] bool grid_page() const;
     [[nodiscard]] int32_t line_count() const;
 
     // --- The share codes (brief 51) ---
@@ -267,6 +281,8 @@ private:
     [[nodiscard]] const farlands::ui::table::Page* current_page() const;
     // The body the rows live in, in UI pixels: below the heading band, above the footer.
     [[nodiscard]] farlands::ui::Rect body_rect() const;
+    // The section a row belongs to on the page being drawn, or 0 for a page of one section.
+    [[nodiscard]] int32_t section_of_row(int32_t index) const;
     // How far the body may scroll: the list's height less the body's, or zero.
     [[nodiscard]] float max_scroll() const;
     // The stored offset, clamped to the body and shifted so the selected row is inside it.
@@ -279,6 +295,8 @@ private:
     [[nodiscard]] Footer footer_at_point(float x, float y) const;
     // The page's categories (the Settings page) or sections: the rail's entries.
     void draw_headings(UiRenderer& ui, float scale) const;
+    // The same for a table page's sections: the heading's label at its line, no icons.
+    void draw_table_headings(UiRenderer& ui, float scale) const;
     // The plate behind each section, drawn before the headings and the rows (vk_menu_shadow.cpp).
     void draw_section_shadows(UiRenderer& ui, float scale) const;
     // The share code's message under the search field (vk_menu_draw.cpp).
@@ -344,6 +362,12 @@ private:
     farlands::ui::shaders_page::Page shaders_rows_;
     farlands::ui::table::Page shaders_page_{};
     bool has_shaders_page_ = false;
+    // The shaders' own pages: each one's uniform rows, the page that groups them, and where that
+    // page's values start in `values_`. `shader_open_` is the shader whose page is up, or -1.
+    std::vector<farlands::ui::shaders_page::Page> shader_detail_rows_;
+    std::vector<farlands::ui::table::Page> shader_detail_pages_;
+    std::vector<int32_t> shader_value_first_;
+    int32_t shader_open_ = -1;
     // The filter: the needle as typed, the answer for the page it was computed on, and how many
     // rows that answer shows.
     std::string search_;

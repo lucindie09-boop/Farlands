@@ -46,6 +46,10 @@ void draw_spin_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, 
 // painter share one place per icon, so a click and the icon that shows it cannot drift.
 void draw_heading_icons(UiRenderer& ui, const farlands::ui::Rect& band, float scale,
                         std::string_view title);
+// The same heading without its icons: the label on the band's left edge, which is where the
+// game's heading label starts. A page whose headings carry no codec draws this one.
+void draw_heading_label(UiRenderer& ui, const farlands::ui::Rect& band, float scale,
+                        std::string_view title);
 // The same icon's rect, for the pointer's hit test, which has no renderer of its own: it
 // passes the title's width in pixels (`heading_title_width`) rather than measuring twice.
 // `which` is the id `Menu::press_share` already uses -- 0 reset, 1 export, 2 import -- and the

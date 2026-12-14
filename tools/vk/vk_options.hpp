@@ -160,6 +160,8 @@ struct Options {
     // `--menu-page n`: the settings page the menu opens on (`--menu` alone opens General).
     // A toggle row lives on the Vulkan page, so a shot of it needs a way there.
     int32_t menu_page = 0;
+    // `--menu-shader n`: a shader's own page, the one its settings square opens. -1 for none.
+    int32_t menu_shader = -1;
     // `--menu-hover n`: pin the hover to row n. A shot has no pointer in it, so the hover state
     // the pictures must show needs a way to be held still. Negative means no pin.
     int32_t menu_hover = -1;

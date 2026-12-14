@@ -146,6 +146,14 @@ public:
     // is a change like any other, so `--set render_distance=12` reaches the world through the
     // same path the arrow keys use.
     void set_number(const char* key, double value);
+    // The Shaders page's rows as the settings file's `[shaders]` block, and the restore of one
+    // (`vk_menu_shaders.cpp`). A member because the page's rows are the menu's own; the free
+    // functions beside it are what the save and load call.
+    [[nodiscard]] std::string shader_cfg_block() const;
+    int32_t restore_shader_cfg(std::string_view text);
+    // Whether a key names a row of the Shaders page: such a row has no apply hook, its state is
+    // saved in the stack's own block, and the parent marks the file dirty for it.
+    [[nodiscard]] bool is_shader_row(const char* key) const;
     void set_colour(const char* key, const farlands::Color& colour);
     void set_value_from_text(const char* key, const std::string& text);
     [[nodiscard]] int32_t row_count() const;
@@ -367,6 +375,8 @@ private:
     std::vector<farlands::ui::shaders_page::Page> shader_detail_rows_;
     std::vector<farlands::ui::table::Page> shader_detail_pages_;
     std::vector<int32_t> shader_value_first_;
+    // Each shader's id, in the same order: the settings file names a param `<id>_<key>`.
+    std::vector<std::string> shader_detail_ids_;
     int32_t shader_open_ = -1;
     // The filter: the needle as typed, the answer for the page it was computed on, and how many
     // rows that answer shows.

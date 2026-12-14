@@ -7,6 +7,7 @@
 #include "tools/vk/vk_launcher_sheen.hpp"
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_menu.hpp"
+#include "tools/vk/vk_menu_shaders.hpp"
 #include "tools/vk/vk_scene_title.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_scene.hpp"
@@ -302,14 +303,14 @@ void load_settings_for_run(farlands::ui::launcher::V1Settings& values) {
 }
 
 bool save_settings_for_run(const farlands::ui::launcher::V1Settings& values,
-                           const farlands::ui::table_file::Store& table) {
-    // One file, one write: V1's four keys first, then one line per row of the game's table.
+                           const farlands::ui::table_file::Store& table, const Menu& menu) {
+    // One file, one write: V1's four keys, the table's rows, then the Shaders page's block.
     std::string text = farlands::ui::launcher::format_v1_settings(values);
     text += farlands::ui::table_file::format_body(table);
-    if (!farlands::active_platform().atomic_write_text(
-            farlands::ui::launcher::kV1SettingsPath, text)) {
-        std::printf("[v1] settings: could not write %s\n",
-                    farlands::ui::launcher::kV1SettingsPath);
+    text += shader_cfg_block(menu);
+    if (!farlands::active_platform().atomic_write_text(farlands::ui::launcher::kV1SettingsPath,
+                                                       text)) {
+        std::printf("[v1] settings: could not write %s\n", farlands::ui::launcher::kV1SettingsPath);
         std::fflush(stdout);
         return false;
     }
@@ -326,10 +327,11 @@ bool save_settings_for_run(const farlands::ui::launcher::V1Settings& values,
 }
 
 void save_settings_if_changed(const farlands::ui::launcher::V1Settings& values,
-                              const farlands::ui::table_file::Store& table, bool& dirty) {
+                              const farlands::ui::table_file::Store& table, bool& dirty,
+                              const Menu& menu) {
     if (!dirty) return;
     dirty = false;
-    (void)save_settings_for_run(values, table);
+    (void)save_settings_for_run(values, table, menu);
 }
 
 void RunLauncher::begin(const Options& options, Launcher& launcher) {
@@ -370,8 +372,8 @@ bool RunLauncher::frame(Launcher& launcher, Window& window, Menu& menu) {
     return title_up;
 }
 
-void RunLauncher::save_if_dirty() {
-    save_settings_if_changed(settings, table, settings_dirty);
+void RunLauncher::save_if_dirty(const Menu& menu) {
+    save_settings_if_changed(settings, table, settings_dirty, menu);
 }
 
 void run_launcher_demo() {

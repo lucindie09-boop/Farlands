@@ -389,6 +389,12 @@ public:
             virtual_keys_[index] = down;
         }
     }
+    // Whether a virtual source holds this key. F3 is read straight off the window, so a key the
+    // window never saw needs this to reach the same read: `--press F3` opens the panel.
+    [[nodiscard]] bool virtual_key_down(Key key) const {
+        const auto index = static_cast<size_t>(key);
+        return key != Key::kUnknown && index < virtual_keys_.size() && virtual_keys_[index];
+    }
 
     // The game's `settings.cfg`, whose `[controls]` section is where a binding lives now: read at
     // startup, written after every rebind. Every other line of the file is kept as it was, so the

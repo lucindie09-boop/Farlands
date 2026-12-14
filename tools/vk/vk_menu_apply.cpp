@@ -4,12 +4,15 @@
 #include "tools/vk/vk_menu_apply.hpp"
 
 #include "core/look.hpp"
+#include "core/platform.hpp"
 #include "tools/vk/vk_apply.hpp"
+#include "tools/vk/vk_menu_shaders.hpp"
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_stream.hpp"
 #include "tools/vk/vk_window.hpp"
+#include "ui/v1_settings_file.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -182,11 +185,28 @@ int32_t apply_menu_changes(Menu& menu, const MenuKnobs& knobs) {
     if (knobs.table != nullptr && knobs.table_applied != nullptr && !*knobs.table_applied) {
         *knobs.table_applied = true;
         apply_saved_table(*knobs.table, knobs);
+        // The Shaders page's rows are not in the table's flat store: they ride in the `[shaders]`
+        // block of the same file, which is the game's own shape for them.
+        std::string text;
+        if (farlands::active_platform().read_text(farlands::ui::launcher::kV1SettingsPath, text)) {
+            restore_shader_cfg(text, menu);
+        }
     }
     std::vector<Menu::Change> changes;
     menu.take_changes(changes);
     int32_t applied = 0;
     for (const Menu::Change& change : changes) {
+        // A Shaders page row has no apply hook: its state is the page's, saved in the stack's own
+        // `[shaders]` block (`vk_menu_shaders.cpp`). Marking the file dirty is what writes it,
+        // and the next run restores it from that block.
+        if (menu.is_shader_row(change.key.c_str())) {
+            if (knobs.v1_settings_dirty != nullptr) *knobs.v1_settings_dirty = true;
+            std::printf("[v1] settings: %s = %.2f saved for the shader stack\n",
+                        change.key.c_str(), change.value);
+            std::fflush(stdout);
+            ++applied;
+            continue;
+        }
         if (apply_menu_change(change, knobs)) ++applied;
     }
     return applied;

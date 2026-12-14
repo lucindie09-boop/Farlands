@@ -7,10 +7,12 @@
 #include "ui/settings_search.hpp"
 #include "ui/shaders_page.hpp"
 #include "ui/tools_page.hpp"
+#include "ui/v1_settings_table.hpp"
 
 #include <ostream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace search = farlands::ui::search;
 namespace jumps = farlands::ui::jumps;
@@ -227,8 +229,8 @@ TEST_CASE("the tools page keeps every row and says which ones this build answers
     CHECK(farlands::ui::tools_page::kEntryCount == 4);
     CHECK(std::string(farlands::ui::tools_page::kEntries[0].key) == "tool_block_maker");
     CHECK(std::string(farlands::ui::tools_page::kEntries[3].key) == "tool_spawn_mob");
-    // V1 has the block tools and the spawn; the skin maker and the liquid lab are refused with a
-    // sentence rather than dropped.
+    // All four answer: the three makers are screens and the spawn prints its sentence. A row is
+    // refused by name rather than dropped if a build ever loses one.
     CHECK(farlands::ui::tools_page::available_count() == 4);
     CHECK(farlands::ui::tools_page::kEntries[1].available);
     CHECK(std::string(farlands::ui::tools_page::kEntries[1].answer).find("skin maker") !=
@@ -237,4 +239,27 @@ TEST_CASE("the tools page keeps every row and says which ones this build answers
     CHECK(farlands::ui::tools_page::find("tool_liquid_lab") != nullptr);
     CHECK(farlands::ui::tools_page::find("tool_nothing") == nullptr);
     CHECK(farlands::ui::tools_page::find(nullptr) == nullptr);
+}
+
+TEST_CASE("the shaders block round-trips through the settings file's text") {
+    // The game's shape, in V1's flat file: a `[shaders]` header and one `key=value` a row.
+    const std::vector<shaders::CfgRow> rows{{"anime_flatten", "0.8"}, {"world_bend_on", "0"}};
+    const std::string text = std::string("[render]\ndistance=16\n") + shaders::format_cfg(rows);
+    std::vector<shaders::CfgRow> read;
+    shaders::parse_cfg(text, read);
+    CHECK(read.size() == 2);
+    CHECK(read[0].key == "anime_flatten");
+    CHECK(read[0].text == "0.8");
+    CHECK(read[1].key == "world_bend_on");
+    // A line outside the block belongs to another section and is not read here.
+    std::vector<shaders::CfgRow> none;
+    shaders::parse_cfg("[render]\ndistance=16\n", none);
+    CHECK(none.empty());
+    // And the block is invisible to the table's own parser: its header is not a row, and its keys
+    // carry no `/`, so a shader row never lands in the table's store as a half-known key.
+    const farlands::ui::table_file::Load loaded =
+        farlands::ui::table_file::parse_file(text, farlands::ui::table_file::default_store());
+    CHECK(loaded.store.find("shaders/anime_flatten") == nullptr);
+    // The header is not a malformed row: a block V1 writes is a file V1 reads without a message.
+    CHECK(loaded.messages.empty());
 }

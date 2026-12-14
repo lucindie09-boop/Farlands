@@ -20,6 +20,7 @@
 #include "core/mining_progress.hpp"
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_blocks.hpp"
+#include "tools/vk/vk_edit_internal.hpp"
 #include "engine/player_controller.hpp"
 #include "tools/vk/vk_player.hpp"
 #include "world/block_editor.hpp"
@@ -224,6 +225,13 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
     // one break at the end of it, not one per frame.
     const bool break_down = actions.down(Action::kMouseLeft);
     const bool place_pressed = actions.pressed(Action::kMouseRight);
+    // The held item's own use, read once for both buttons: a wand's two clicks are its anchor and
+    // its confirm rather than a placement and a swing, and the eggs and the rod are not placements
+    // at all. One read, so the two buttons cannot disagree about what is in hand.
+    const VoxelEngine::ItemUseAction* use =
+        VoxelEngine::ItemRegistry::get_instance().get_item_use(
+            static_cast<VoxelEngine::BlockID>(held_block));
+    const bool wand_in_hand = use != nullptr && use->is_wand();
     state.break_down = break_down;
     state.place_down = actions.down(Action::kMouseRight);
 
@@ -246,7 +254,17 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
     // the punch's reach, and the block behind it is left whole. The swing's number is the held
     // item's own, the same rule the game's damage chain uses.
     const bool on_mob = mobs != nullptr && mobs->aimed(camera, VoxelEngine::mob_loop::kPunchReach);
-    if (break_down && on_mob) {
+    if (break_down && wand_in_hand) {
+        // A wand's left click confirms the ghost; it does not swing (`use_wand_place`).
+        if (actions.pressed(Action::kMouseLeft)) {
+            use_wand_place(editor, state);
+        }
+        // No mining and no punch while a wand is in hand: the tool owns the button.
+        VoxelEngine::mining_reset(state.mining);
+        state.has_target = false;
+        state.printed_stage = -1;
+        state.punch_cooldown = 0.0f;
+    } else if (break_down && on_mob) {
         // No crack: the mining progress belongs to the block that is not being struck.
         VoxelEngine::mining_reset(state.mining);
         state.has_target = false;
@@ -312,39 +330,10 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         state.punch_cooldown = 0.0f;
     }
     if (place_pressed) {
-        // A held item with a `use` action acts on the press; a held block is placed as before.
-        const VoxelEngine::ItemUseAction* use =
-            VoxelEngine::ItemRegistry::get_instance().get_item_use(
-                static_cast<VoxelEngine::BlockID>(held_block));
-        if (use != nullptr && use->has_use()) {
-            if (VoxelEngine::use_places_block(*use)) {
-                const VoxelEngine::BlockID pour = VoxelEngine::use_block(*use);
-                const EditOutcome outcome = place_block(editor, aim, static_cast<int>(pour), body,
-                                                       farlands::Vec3{camera.x, camera.y, camera.z});
-                print_edit("used (pour)", aim, outcome);
-                state.placed = outcome.ok;
-            } else if (use->is_fill()) {
-                const FillOutcome fill = fill_bucket(editor, aim);
-                if (fill.ok) {
-                    state.filled = true;
-                    state.filled_item = fill.item;
-                    std::printf("[v1] used (fill): emptied %s at %d,%d,%d -> %s\n",
-                                fill.liquid_name, fill.x, fill.y, fill.z, fill.item);
-                } else {
-                    std::printf("[v1] use: fill needs a liquid source under the crosshair\n");
-                }
-                std::fflush(stdout);
-            } else {
-                std::printf("[v1] use: %s is not ported to V1\n",
-                            VoxelEngine::use_description(*use));
-                std::fflush(stdout);
-            }
-        } else {
-            const EditOutcome outcome = place_block(editor, aim, held_block, body,
-                                                   farlands::Vec3{camera.x, camera.y, camera.z});
-            print_edit("placed", aim, outcome);
-            state.placed = outcome.ok;
-        }
+        // The item in hand's own press: a wand anchors its ghost, a bucket pours or fills, a rod
+        // swaps, an egg says what it needs, and a block is placed. One subject, in
+        // `vk_edit_use.cpp`, because the dispatch and the frame's buttons are two.
+        use_press(editor, aim, camera, body, held_block, use, state);
     }
 }
 

@@ -88,6 +88,14 @@ void add_box(Overlay& overlay, const Vec3& centre, const Vec3& half, const float
     }
 }
 
+// The game's inspect lift, `PlayerModelDetail::kHeldArmPitch`: 18 degrees, turned by the
+// player's `inspect_sign` of -1 (`PlayerModel::inspect_sign`), so the arm comes up and forward.
+constexpr double kHeldArmPitch = 18.0 * 3.14159265358979323846 / 180.0;
+constexpr double kInspectSign = -1.0;
+// The arc sine's own domain: the aim's elevation cannot pass straight up or down, which is the
+// clamp `aim_pitch()` gets from `std::asin`.
+constexpr double kHalfPi = 1.57079632679489661923;
+
 } // namespace
 
 void ThirdPersonBody::load_skin(const std::string& preferred) {
@@ -101,10 +109,16 @@ void ThirdPersonBody::load_skin(const std::string& preferred) {
 
 void ThirdPersonBody::update(double dt, float x, float y, float z, float yaw, float speed,
                         bool grounded) {
+    update(dt, x, y, z, yaw, 0.0f, speed, grounded);
+}
+
+void ThirdPersonBody::update(double dt, float x, float y, float z, float yaw, float pitch,
+                        float speed, bool grounded) {
     x_ = x;
     y_ = y;
     z_ = z;
     yaw_ = yaw;
+    pitch_ = pitch;
     // The game's own walk blend: the swing eases toward the speed's share of a full swing,
     // and the phase advances by that blend's rate. A body that stops lets the legs come back
     // under it instead of freezing mid-stride.
@@ -149,18 +163,26 @@ void ThirdPersonBody::draw(Overlay& overlay) const {
                 Vec3{pm::half(part, 0), pm::half(part, 1), pm::half(part, 2)}, colour, swing,
                 pivot_y, static_cast<double>(yaw_), origin);
     };
-    // A swinging limb turns about its node's height; the head and the torso do not swing at all.
+    // A swinging limb turns about its node's height, which is the head's neck too; the torso
+    // does not turn at all.
     const auto joint = [](int part) { return static_cast<double>(pm::kParts[part].pivot[1]); };
+
+    // The head turns with the aim, not with the camera: the game gives it the aim's own
+    // elevation about the neck (`PlayerModel::track_head_look`), and `aim_pitch()` holds that
+    // to the arc sine's domain, so the head never passes straight up or down.
+    const double head_pitch = std::clamp(static_cast<double>(pitch_), -kHalfPi, kHalfPi);
+    // The inspect pose lifts the main arm by the game's 18 degrees, held item and all.
+    const double inspect_lift = inspect_ ? kHeldArmPitch * kInspectSign : 0.0;
 
     // Legs: hips at 0.75, the model's own boxes on either side of the torso.
     add_part(kLeftLeg, trousers_rgb, leg_swing_, joint(kLeftLeg));
     add_part(kRightLeg, trousers_rgb, -leg_swing_, joint(kRightLeg));
-    // Torso and head: no swing.
+    // The torso does not swing; the head takes the aim's pitch about its own pivot.
     add_part(kTorso, shirt_rgb, 0.0, 0.0);
-    add_part(kHead, skin_rgb, 0.0, 0.0);
+    add_part(kHead, skin_rgb, head_pitch, joint(kHead));
     // Arms: shoulders at 1.5, swinging against the legs; the main arm carries the punch.
     add_part(kLeftArm, arm_rgb, arm_swing, joint(kLeftArm));
-    add_part(kRightArm, arm_rgb, -arm_swing - strike, joint(kRightArm));
+    add_part(kRightArm, arm_rgb, -arm_swing - strike + inspect_lift, joint(kRightArm));
     // The main hand's held block: one cube at the arm's own end, turning with the arm it is in.
     // Its colour is the block's own layer mean, so stone reads grey and grass green; the measured
     // grip is the game's, expressed as the hand's own pivot.
@@ -170,8 +192,19 @@ void ThirdPersonBody::draw(Overlay& overlay) const {
         const pm::Part& arm = pm::kParts[kRightArm];
         const Vec3 hand{pm::centre(kRightArm, 0), arm.pivot[1] + arm.min[1] - 0.05f,
                         arm.pivot[2] - 0.19f};
-        add_box(overlay, hand, Vec3{0.11f, 0.11f, 0.11f}, rgb, -arm_swing - strike,
-                joint(kRightArm), yaw_, origin);
+        add_box(overlay, hand, Vec3{0.11f, 0.11f, 0.11f}, rgb,
+                -arm_swing - strike + inspect_lift, joint(kRightArm), yaw_, origin);
+    }
+    // The offhand: the same grip in the other hand, turned with that arm. The model's left arm
+    // is mirrored, so the seat is its own centre and the same reach forward.
+    if (offhand_ > 0) {
+        float rgb[3] = {0.75f, 0.70f, 0.60f};
+        (void)vk1::aim_colour(offhand_, rgb);
+        const pm::Part& arm = pm::kParts[kLeftArm];
+        const Vec3 hand{pm::centre(kLeftArm, 0), arm.pivot[1] + arm.min[1] - 0.05f,
+                        arm.pivot[2] - 0.19f};
+        add_box(overlay, hand, Vec3{0.11f, 0.11f, 0.11f}, rgb, arm_swing, joint(kLeftArm), yaw_,
+                origin);
     }
 }
 

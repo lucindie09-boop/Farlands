@@ -29,7 +29,10 @@ void main() {
         float layer = v_face < 0.5 ? pc.flags.x : (v_face < 1.5 ? pc.flags.z : pc.flags.y);
         colour = texture(blocks, vec3(v_uv, layer)).rgb;
     } else {
-        colour = pow(vec3(0.85, 0.65, 0.5), vec3(2.2));  // a screen colour, decoded
+        // The arm: the caller's own tone in the three slots the block's layers use, a screen
+        // colour decoded the way the hand's skin was. The default is the tone this stage used
+        // to carry, so a run that sets no skin draws what it drew before.
+        colour = pow(max(pc.flags.xyz, vec3(0.0)), vec3(2.2));
     }
     // The item's face shade, from a normal that TURNS: the squared components are the weights
     // that keep the terrain's own table exact on the six axes (+/-X 0.6, top 1.0, bottom 0.5,

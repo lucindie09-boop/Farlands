@@ -9,6 +9,7 @@
 #include "tools/vk/vk_hud.hpp"
 
 #include "tools/vk/vk_actions.hpp"
+#include "tools/vk/vk_block_gallery.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
 
 #include "ui/inventory_layout.hpp"
@@ -69,9 +70,13 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         screens_.sync(ui::Screen::kTable, table_open_);
         screens_.sync(ui::Screen::kChat, chat_.is_open());
         if (escape_press) {
-            // A shader's own page is one level inside the menu: Escape closes it and leaves the
-            // menu up, which is the game's own Back (`build_shader_page` binds it to the list).
-            if (screens_.top() == ui::Screen::kMenu && menu_.shader_open()) {
+            // The block maker's gallery is a screen of its own over the world, opened by a menu
+            // row: Escape closes it and leaves the world as it was.
+            if (block_gallery().is_open()) {
+                block_gallery().close();
+            } else if (screens_.top() == ui::Screen::kMenu && menu_.shader_open()) {
+                // A shader's own page is one level inside the menu: Escape closes it and leaves
+                // the menu up, which is the game's own Back (`build_shader_page`).
                 menu_.close_shader_page();
             } else if (!screens_.escape()) {
                 // With nothing over the world, Escape opens the pause column: the game's own
@@ -93,6 +98,27 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
                 if (!screens_.contains(ui::Screen::kChat) && chat_.is_open()) chat_.close();
             }
         }
+    }
+
+    // The block maker's gallery, while the Tools page has it open: a held left button picks the
+    // card under the cursor, and no other screen or key is read until it closes, which is what
+    // the game's maker page does with the pointer.
+    if (block_gallery().is_open()) {
+        hover_slot_ = -1;
+        if (window->mouse_down(MouseButton::kLeft)) {
+            uint32_t win_w = 0;
+            uint32_t win_h = 0;
+            window->window_size(win_w, win_h);
+            window->cursor_pos(mouse_x_, mouse_y_);
+            if (win_w != 0 && win_h != 0) {
+                const float px = static_cast<float>(mouse_x_) *
+                                 static_cast<float>(extent_.width) / static_cast<float>(win_w);
+                const float py = static_cast<float>(mouse_y_) *
+                                 static_cast<float>(extent_.height) / static_cast<float>(win_h);
+                block_gallery().press(px, py);
+            }
+        }
+        return;
     }
 
     // toggle_chat opens the chat, and a slash opens it with the slash already typed -- the
@@ -207,7 +233,12 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
             window->request_close();
             break;
         case Menu::PauseAction::kTools:
-            std::printf("[v1] pause: the tools page is not built yet\n");
+            // The game's pause column opens the block maker from its Tools entry; V1 opens the
+            // block gallery, which is that page's cards and its preview. The menu goes with the
+            // press, so the gallery is the screen the pointer answers.
+            block_gallery().open();
+            menu_.close();
+            std::printf("[v1] tools: the block gallery\n");
             std::fflush(stdout);
             break;
         default:

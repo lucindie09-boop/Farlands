@@ -5,10 +5,12 @@
 
 #include "core/chunk_coords.hpp"
 #include "render/debug_marks.hpp"
+#include "tools/vk/vk_block_tools.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_nav_trace.hpp"
 #include "tools/vk/vk_overlay.hpp"
 #include "tools/vk/vk_paste.hpp"
+#include "tools/vk/vk_pose_tools.hpp"
 #include "tools/vk/vk_scene.hpp"
 
 #include <cstdio>
@@ -30,6 +32,9 @@ void draw_debug_marks(Overlay& overlay, const Camera& camera, const Mobs& mobs, 
     // The paste's ghost is not a debug mark: it is the preview of a write the player asked for,
     // so it draws whether or not this run asked for the two debug overlays.
     if (paste != nullptr) draw_paste_ghost(overlay, *paste);
+    // The wand's ghost is the same kind of mark: a plan the player is holding, drawn from the
+    // anchor to the place or the cancel. It draws nothing while the wand has no plan.
+    draw_wand_tool(overlay);
     // The nav trace is fed every frame, whatever the two flags say: its printed line is about the
     // run, and a run that never asked for a box still wants it. Only the drawing waits for a flag.
     nav_trace::frame(mobs);
@@ -65,6 +70,9 @@ void draw_debug_marks(Overlay& overlay, const Camera& camera, const Mobs& mobs, 
             VoxelEngine::debug_marks::body_box(player_feet);
         overlay.add_box_outline(player.min, player.max, kHitboxColour);
         ++bodies;
+        // The rig's five pivots, drawn with the boxes they belong to: the game's
+        // `pose_pivot_marker.gdshader` marks the same five points on the player's rig.
+        draw_pose_markers(overlay, player_feet, static_cast<double>(camera.yaw));
         // Every live body, in spawn order: the crowd's own count is what the loop walks.
         const int32_t alive = mobs.alive_count();
         for (int32_t i = 0; i < alive; ++i) {

@@ -5,11 +5,14 @@
 // The sky pass: one full-screen triangle drawn BEFORE the world, so the chunks
 // cover it and nothing has to sort.
 //
-// It carries no geometry and no texture. The fragment stage builds the ray from the
-// camera's own basis (pushed as three vectors) and runs the game's sky shader over
-// it, reading the environment from set 0 -- the same buffer the chunk pipeline reads
-// at set 1, bound at a different index by this pipeline's layout.
+// It carries no geometry. The fragment stage builds the ray from the camera's own basis (pushed
+// as three vectors) and runs the game's sky shader over it. Set 0 is the sky's own two images --
+// `assets/textures/atmosphere/sun.png`, which the game draws the sun and the moon with, and
+// `north_star.png`, which it draws every star with -- and set 1 the environment, the same buffer
+// the chunk pipeline reads.
 // -----------------------------------------------------------------------------
+
+#include "tools/vk/vk_allocator.hpp"
 
 #include <vulkan/vulkan.h>
 
@@ -34,8 +37,23 @@ public:
               VkDescriptorSet environment);
 
 private:
+    // The two images, their samplers and the set that carries them. Built once with the
+    // pipeline; a file that does not decode becomes one white texel, so the binding is always
+    // one the shader may read.
+    bool build_textures(Context& context);
+
     Context* context_ = nullptr;
-    VkDescriptorSetLayout empty_layout_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout texture_layout_ = VK_NULL_HANDLE;
+    VkDescriptorPool pool_ = VK_NULL_HANDLE;
+    VkDescriptorSet set_ = VK_NULL_HANDLE;
+    VkImage sun_image_ = VK_NULL_HANDLE;
+    VmaAllocation sun_allocation_ = VK_NULL_HANDLE;
+    VkImageView sun_view_ = VK_NULL_HANDLE;
+    VkSampler sun_sampler_ = VK_NULL_HANDLE;
+    VkImage star_image_ = VK_NULL_HANDLE;
+    VmaAllocation star_allocation_ = VK_NULL_HANDLE;
+    VkImageView star_view_ = VK_NULL_HANDLE;
+    VkSampler star_sampler_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
 };

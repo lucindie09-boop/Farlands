@@ -34,7 +34,6 @@ namespace {
 // middle too (`hurt_vignette.gdshader`'s `edge_power` and `wash` defaults).
 constexpr float kEdgePower = 2.4f;
 constexpr float kWash = 0.22f;
-constexpr float kMaxAlpha = 0.55f;
 // Steps from the outer edge inwards: 48 steps is a 6 px band at 648 lines, which reads as a
 // falloff rather than as steps, and it is 192 quads.
 constexpr int32_t kSteps = 48;
@@ -77,16 +76,18 @@ void Hud::draw_hurt(VkExtent2D extent) {
                          VoxelEngine::kHurtBeatPeriod;
     const double amplitude = VoxelEngine::hurt_beat_amplitude(health_for_hurt_);
     const float low = static_cast<float>(amplitude * VoxelEngine::hurt_beat(phase));
-    // The two are not added: a hit's flash and the low-health beat are the same edge, and
-    // the stronger one is what shows. The beat's own floor keeps it visible on a still
-    // frame, which is how `--hurt 16` proves the edge in a shot.
+    // The two are added, which is the shader's own line: `flash` and the low-health `pulse`
+    // both raise the same edge. The beat's own floor keeps it visible on a still frame, which
+    // is how `--hurt 16` proves the edge in a shot.
     const float flash = hurt_amount_;
     const float pulse = low;
-    const float strength = std::clamp(std::max(flash * 0.85f, pulse * 0.70f), 0.0f, kMaxAlpha);
+    // The shader's own amount, taken where it is largest -- `edge` is 1 at the screen's edge
+    // midpoints -- so the line below prints what the frame really draws.
+    const float strength = std::clamp(flash + pulse, 0.0f, 1.0f);
     // The shader's fields, kept apart only by which term they multiply: the wash is the whole
     // screen at `flash * wash`, and the rim carries the rest.
     const float wash = flash * kWash;
-    const float rim = std::clamp(flash * (1.0f - kWash) + pulse, 0.0f, 1.0f) * 0.85f;
+    const float rim = std::clamp(flash * (1.0f - kWash) + pulse, 0.0f, 1.0f);
     // One line per edge, not per frame: a run with no words about the edge proves nothing, and
     // a line every frame would bury the rest of the log.
     const bool showing = strength > 0.002f;

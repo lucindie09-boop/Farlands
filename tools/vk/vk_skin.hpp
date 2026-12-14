@@ -11,8 +11,15 @@
 // then to the built-in palette, so a bad file costs a line, not a frame.
 //
 // `--skin-demo` prints what a run would wear without opening a window, and
-// `draw_skin_face` paints the head's front face as 64 solid quads at the top-left of the
-// frame -- the preview a run can show with `--skin-preview`.
+// `draw_skin_body` paints the game's player body -- head, body, two arms, two legs, each box
+// sampling its own faces of the 64x64 atlas -- turned and lit as one figure. The game's half is
+// `godot_bindings/skin_preview.hpp`: a real `player_model` instance under a camera, and the same
+// 64x64 atlas.
+//
+// `draw_skin_face` is the older preview: the head's front face as 64 solid quads, which is what
+// `Hud::set_skin_face` still hands over. `draw_skin_body` takes the run's image, so a caller that
+// has one draws the whole body instead; the two stand side by side until the HUD carries the
+// image.
 // -----------------------------------------------------------------------------
 
 #include "core/skin_pixels.hpp"
@@ -52,6 +59,14 @@ int run_skin_demo(const std::string& preferred);
 
 // The 8x8 face at the top-left, `scale` HUD pixels a texel.
 void draw_skin_face(UiRenderer& ui, std::array<std::array<std::uint8_t, 4>, 64> face, float scale);
+
+// The game's player body, standing in a box `height` pixels tall whose top-left corner is at
+// (x, y): the classic 8x8x8 head, 8x12x4 body and 4x12x4 arms and legs, every one of their six
+// faces read from the skin's own atlas island and drawn as its own texels. `yaw` and `pitch` are
+// degrees, the game's own preview camera being -35 and 14 (`skin_preview.hpp`'s `yaw_`, `pitch_`).
+// A skin with no image draws nothing, which is what a run without `--skin-preview` asks for.
+void draw_skin_body(UiRenderer& ui, const farlands::skin::Image& image, float x, float y,
+                    float height, float yaw = -35.0f, float pitch = 14.0f);
 
 } // namespace detail
 } // namespace vk1

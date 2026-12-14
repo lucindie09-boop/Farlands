@@ -19,6 +19,7 @@
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_liquid_lab.hpp"
+#include "tools/vk/vk_log_sink.hpp"
 #include "tools/vk/vk_menu_search.hpp"
 #include "tools/vk/vk_pose_tools.hpp"
 #include "tools/vk/vk_skin_tools.hpp"
@@ -33,6 +34,12 @@
 #include <cstdio>
 
 int main(int argc, char** argv) {
+    // The core's own diagnostics, on the console from here on: without a sink they are dropped
+    // (`src/core/base_types.hpp`), so a block shape, a recipe or a save line that could not be
+    // read said nothing at all. Installed before the first table is read, and before a demo
+    // that reads one: the file's own words are part of what the run says.
+    vk1::detail::install_console_log_sink();
+
     // `--look-demo dx,dy` is answered before anything platform-shaped exists: the angles come
     // from `core/look.hpp` and from nothing else, so the check runs on a machine with no
     // display and no GPU. It is the same call the captured mouse makes in the frame loop.

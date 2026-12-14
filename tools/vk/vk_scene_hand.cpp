@@ -179,7 +179,9 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
         }
         last_feet = feet;
         have_feet = true;
-        body_view.update(dt, feet.x, feet.y, feet.z, camera.yaw, speed, grounded);
+        // The head takes the aim's elevation too, which is the game's `track_head_look`
+        // (`player_model.cpp:275`): the camera's pitch is the aim's, on V1's ray.
+        body_view.update(dt, feet.x, feet.y, feet.z, camera.yaw, camera.pitch, speed, grounded);
         // The footfall: a step on each leg's plant, which is the pose clock's half-cycle. A body
         // standing still never leaves half 0, so it makes no sound, and a body in the air keeps
         // the phase it left the ground with -- `grounded` is the gate. The sound comes from the

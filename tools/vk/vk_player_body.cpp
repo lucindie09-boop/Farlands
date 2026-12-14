@@ -189,8 +189,10 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
     // halfway out of rest (`player_anim::part_pose`'s `half_run`).
     // The body's own yaw (`engine/body_yaw.hpp`): the legs, torso and arms all ride it, so a
     // turn reads as a body turning. The chest's twist from the strike is added on top.
+    // The chest's twist is the game's own angle (its positive turns the front toward -X), so it
+    // is subtracted from a V1 angle (`vk_player_body_geometry.hpp`).
     const double body_turn = static_cast<double>(body_yaw_);
-    const double chest_turn = body_turn + chest_angle;
+    const double chest_turn = body_turn - chest_angle;
     // The blend's inputs: the run's phase and the idle's own clock, plus the hit's lean.
     const double idle_phase = idle_time_ /
                               static_cast<double>(VoxelEngine::player_anim::kIdleLength);
@@ -288,8 +290,16 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
     Turn torso_turn = clip_turn(kTorso, false);
     torso_turn.turn = chest_turn;
     add_part(kTorso, part_skins[kTorso], torso_turn);
+    // The head rides the BODY, as it does in the game: the controller turns the model's pivot by
+    // the body's yaw (`player_controller_input.cpp`), so the head's box swings with the shoulders
+    // and only the gap between the body and the look is its own turn about the neck. A head whose
+    // box-turn was 0 stayed at the body's UNTURNED spot while the shoulders turned under it, and
+    // its yaw then swung it about a neck that was no longer where the torso's was.
+    // The chest's twist is NOT the head's carrier: the game turns the torso and the two arms in
+    // `ChestTwist` and leaves the head out of it, so the body's own yaw is what the head rides.
+    const double head_yaw = static_cast<double>(yaw_) - body_turn;
     add_part(kHead, part_skins[kHead],
-             Turn{head_pitch, 0.0, static_cast<double>(yaw_), lean});
+             Turn{head_pitch, 0.0, head_yaw, body_turn, lean});
     // Arms: the baked run's tracks plus the idle's hang, the main arm carrying the strike and
     // the holding arm's halved run, and the other one answering the chest's twist.
     Turn off_turn = clip_turn(kLeftArm, false);
@@ -299,7 +309,8 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
     Turn main_turn = clip_turn(kRightArm, held_ > 0);
     main_turn.swing += strike_pitch + inspect_lift;
     main_turn.roll += strike_roll;
-    main_turn.yaw += strike_yaw;
+    // The strike's yaw is the game's angle too, so it enters V1's turn with its sign flipped.
+    main_turn.yaw -= strike_yaw;
     main_turn.turn = chest_turn;
     add_part(kRightArm, part_skins[kRightArm], main_turn);
     // The game's `PlayerModel::seat`, ported: the holding arm's own box is the ruler. A block

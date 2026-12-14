@@ -72,10 +72,12 @@ void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& h
         const double rolled_y = pivot.y + rx * sin_roll + ry * cos_roll;
         const double lx = rolled_x - pivot.x;
         const double lz = swung_z - pivot.z;
-        const double yawed_x = pivot.x + lx * cos_yaw + lz * sin_yaw;
-        const double yawed_z = pivot.z - lx * sin_yaw + lz * cos_yaw;
-                const double turned_x = yawed_x * cos_turn + yawed_z * sin_turn;
-        const double body_z = -yawed_x * sin_turn + yawed_z * cos_turn;
+        // Positive turns the front (-Z) toward +X, which is V1's own yaw: the look ray is
+        // `(sin yaw, sin pitch, -cos yaw)` and the camera's yaw grows to the right.
+        const double yawed_x = pivot.x + lx * cos_yaw - lz * sin_yaw;
+        const double yawed_z = pivot.z + lx * sin_yaw + lz * cos_yaw;
+        const double turned_x = yawed_x * cos_turn - yawed_z * sin_turn;
+        const double body_z = yawed_x * sin_turn + yawed_z * cos_turn;
         // The hit's lean is the last turn, about the body's own feet: positive leans toward +Z,
         // which is backwards for a body that faces -Z, so the top of the figure goes away from
         // the blow and its feet stay where they are.

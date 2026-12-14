@@ -17,6 +17,11 @@ void build_cube(float* out);
 // fragment stage samples the item's one layer and keeps the art's own UVs.
 void build_sprite(float* out);
 
+// The arm's box: the cube's own six faces, each with its sleeve island's uv for a skin of
+// `atlas_size` texels a side (`ui/arm_sleeve_uv.hpp`). The face index stays 2 (a side), which
+// the skin branch does not read.
+void build_arm(float* out, int atlas_size);
+
 // The hand's pipeline: no depth, no cull, dynamic viewport and scissor, one 96-byte push
 // constant. Split out of `vk_viewmodel.cpp` at the 500-line cap; the state is the same.
 // `samples` is the scene pass's count: a pipeline is built for the pass's multisample state as

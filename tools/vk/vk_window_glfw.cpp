@@ -295,6 +295,13 @@ double Window::take_wheel() {
     return notches;
 }
 
+void Window::dispatch_relative_motion(double dx, double dy) {
+    // GLFW reports the cursor's positions, not its motion, so the delta comes from
+    // `dispatch_cursor`; this entry point is SDL3's.
+    (void)dx;
+    (void)dy;
+}
+
 void Window::dispatch_cursor(double x, double y) {
     // A free cursor is the player's own business, and so is whatever moves it.
     if (!captured_) {

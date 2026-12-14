@@ -10,11 +10,19 @@ one place, sorts them by kind, and gives the order to close them.
 
 | kind | what it means | example |
 |---|---|---|
-| substitute | the rule is ported; V1 draws or plays something simpler | the hurt edge is five flat bands, not `hurt_vignette.gdshader` |
+| substitute | the rule is ported; V1 draws or plays something simpler | the screen wipe's squares fall in V1's own upright-column rule, not Godot's rigid-body solver |
 | unwired | the rule and its caller exist; nothing calls it | `Overlay::add_sheen` has no card to draw on |
-| unproved | the code exists; no run or picture shows it | the health bar has no line in any run |
-| structural | V1's own layers lack something the engine gave for free | no glTF reader, no rotated UI quad, no depth in the post chain |
+| unproved | the code exists; no run or picture shows it | the air row has no line in any run; no run hovers a tooltip |
+| structural | V1's own layers lack something the engine gave for free | a second window backend (Linux, Android) |
 | leftover | the Godot extension is still in the tree and still builds | `scons extension`, `project.godot`, 300-plus adapter files |
+
+The page was fact-checked against the code on 14 December 2026. Every row of sections A to D was
+re-read; the rows that text had called open, and that the code already closed, were rewritten to
+say so. What is left open is: the screen wipe's physics approximation, a second window backend,
+the evidence items in section C, and the extension's retirement in P5. The card sheen is dropped:
+the owner does not want it. Closed on 14 December from this list: the held block's own shape (both
+hands), the third-person grip (an engine-free `src/render/player_grip.hpp` seats the held thing at
+the arm's measured hand point), and the nav trace's `replans` count and reason word.
 
 A substitute is not a defect on its own -- several were chosen for cost. What makes it a gap is
 that the game showed something else, and a player can tell.
@@ -26,18 +34,18 @@ Ordered by how much of the game's look it holds. Effort is `S` under about a day
 
 | what differs | V1 today | the game | effort |
 |---|---|---|---|
-| Third-person body | the glb's own boxes and pivots baked at build time; the walk blend, the strike curve (rise with its aim term, lateral turn, roll, chest twist, the other arm), the half arm swing while the hand is filled and the head look are the game's own numbers; the clips are still the baked walk (`tools/vk/vk_player_body.cpp`) | `player.glb` with its clips played | M |
-| Mob bodies | each triangle takes one texel of `Goblin.png`; the `.mtl` is not read and the triangle path has no per-pixel texture | Godot's importer applies the PNG across every face | S |
-| The hand | one box arm in a skin tone; a held item is the block's cube (`tools/vk/vk_viewmodel.cpp`) | the arm mesh with its skin, and a flat sprite for an item | M |
-| Liquid faces | the preset's own first frame is in the atlas layer; the strip does not step with the ticks (`tools/vk/vk_texture.cpp`) | the animated strip, frame held in ticks | M |
-| Cloud layer | one flat sheet at the cloud height (`tools/vk/vk_clouds.cpp`) | extruded four-block walls and the two upper layers | M |
-| Far field beyond the clip | the fill is drawn (`tools/vk/vk_far_hole_pass.cpp`, run 140) as one quad at 0.9 of the far plane, but its fog colour reads as a darker slab against the far tiles, so `--far-hole` asks for it and a plain run has none | the fill in the far field's own colour | L |
+| Third-person body | **closed 14 December**: the clips are sampled. `tools/bake_player_animations.py` bakes `Idle.anim` and `Run.anim` into `src/render/player_animations.hpp` (32 phases, six parts), and `player_anim::part_pose` returns each part's turn from the run, the idle delta and the half run; `tools/vk/vk_player_body.cpp` draws it. The boxes and pivots are the baked glb, the walk blend, strike curve and head look are the game's numbers | `player.glb` with its clips played | M |
+| Mob bodies | each triangle takes one texel of `Goblin.png` ONLY when the model has no uv or no PNG; a part with both goes to the textured pass (`tools/vk/vk_skin_pass.*`, per pixel). The `.mtl` is not read | Godot's importer applies the PNG across every face | S |
+| The hand | **closed 14 December**: the arm samples the player's skin atlas per pixel (`Viewmodel::set_skin`, binding 1 of the hand's own set, `src/ui/arm_sleeve_uv.hpp` for the sleeve islands and the game's `_flip_arm_mesh_uvs`), and a held item is an extruded sprite from the item layers (`tools/vk/vk_item_art.*`) | the arm mesh with its skin, and a flat sprite for an item | M |
+| Liquid faces | **closed 14 December**: `tools/vk/vk_liquid_frames.cpp` steps each strip on a 20 Hz clock from the upload path and writes the layer, mips and all (`docs/v1-missing.md`: run 181, `layer 35 frame 1 of 32`) | the animated strip, frame held in ticks | M |
+| Cloud layer | **closed**: the game's own greedy mesh with a wall under every covered edge (`tools/vk/vk_clouds.cpp`, `41336 walls of 57192 quads`) | extruded four-block walls and the two upper layers | M |
+| Far field beyond the clip | **closed 14 December**: the fill runs the far tier's own ACES tonemap and sRGB encode (`tools/vk/vk_far_hole_pass.cpp`, `far_hole_fill_colour`), so a fill fragment and a fogged tile write the same byte; the residual is the tile's lit albedo near the hole. It stays opt-in behind `--far-hole` | the fill in the far field's own colour | L |
 | Anime ink | the picture's colour edges *and* the scene depth's jumps: the depth image is sampled by the chain now, so a silhouette against a flat sky inks (`tools/vk/vk_post.cpp`, `anime.frag`) | the game's own depth term, and the anime's cost on the frame report | S |
-| Item lighting | the light term only; no rim, no specular (`tools/vk/vk_items.cpp`) | both, from `item_lighting.gdshaderinc` | S |
-| Screen wipe | the menu cover is one plain page; the curtain's squares are placed by rule (`src/ui/curtain_math.hpp`) | a block lattice dropped with 2D physics | M |
-| Thrown icon, heart shards | the icon turns (`UiRenderer::add_icon_quad`, four given corners); a heart shard has no angle in `src/ui/shatter_motion.hpp`, so it still cannot | rotated quads, and a shard angle in the rule | S |
-| Settings page | no card preview; a shader's parameters sit under its switch (`tools/vk/vk_menu.cpp`) | the preview card, and the shader's own sub-page | S |
-| Render page | MSAA, mipmaps, bias and compression are named and not applied -- a restart by design, and the note says so | applied through Godot's project settings | -- |
+| Item lighting | **not a gap**: `assets/shaders/item_lighting.gdshaderinc` has no rim and no specular; the game's item model is the cell's light, the face shade and the finish, which V1 has (`tools/vk/vk_items.cpp`, `viewmodel.frag`) | both, from `item_lighting.gdshaderinc` | S |
+| Screen wipe | closed 14 December, with a limit: the cover is now a falling pile of black squares (`src/ui/curtain_fall.hpp`, drawn by `tools/vk/vk_launcher_scrim.cpp`), covered when 90% is on screen and the top is still, then the lattice falls away in rows. It is V1's own upright-column rule, not Godot's rigid-body solver | a block lattice dropped with 2D physics | M |
+| Thrown icon, heart shards | closed: the icon turns (`UiRenderer::add_icon_quad`, four given corners, runs 137-139); a heart shard has no angle because the game's own shards do not turn either (`src/godot_bindings/ui_shatter.hpp`) | rotated quads, and a shard angle in the rule | S |
+| Settings page | **closed 14 December**: a shader's parameters are their own sub-page (`vk_menu_shaders.cpp`). The game's "cards" are its `FARLANDS_SETTINGS_RAIL` / `--settings-cards` preview (`settings_menu_state.cpp:141`), not its shipped page, so V1's plain page is the game's page | the preview card, and the shader's own sub-page | S |
+| Render page | closed 14 December: MSAA, mipmaps, bias and compression all have hooks (`tools/vk/vk_apply_render.cpp`), and MSAA is a pass rebuild rather than a restart | applied through Godot's project settings | -- |
 | Makers | closed 14 December: the Skin Maker, the block maker and the Liquid Lab are screens that paint, save and load (`tools/vk/vk_skin_maker.cpp`, `vk_block_gallery.cpp`, `vk_liquid_screen.cpp`; runs 184-190). The pointer path is code and a hit test, not a run | all three edit pixels | L |
 
 The title screen's two picture defects -- the chat line across SETTINGS and QUIT, and the held
@@ -47,31 +55,31 @@ the title is up, and `docs/v1-runs.md` has the shot (runs 126 and 127).
 The rest of P1's one-frame defects are closed, each with a run in `docs/v1-runs.md` (128 to 133):
 the F3 panel and the FPS counter take turns at the same corner (the code already did; the run
 shows one readout), the reticle samples the frame behind it, the paste ghost draws its plan's
-cells, and both Sky-page god-ray rows drive the pass. Two notes come with that:
+cells, and both Sky-page god-ray rows drive the pass. Two notes that were here are closed and
+checked:
 
-- **Liquid faces show the preset's first frame, not its strip.** `vk_texture.cpp` writes each
-  preset's frame 0 into the layer its blocks name, so the water and lava faces are the game's own
-generated art (the acid preset shares layer 0 with every unnamed face, so it is left alone). The
-  strip still does not step: stepping it needs an upload per tick, which is a command buffer of its
-own. That is the row still open above.
-- **The wand's ghost has no caller at all**, so no run can show it; see the table below.
+- **Liquid faces step.** `tools/vk/vk_liquid_frames.cpp` advances each strip on its 20 Hz clock
+  from the upload path and writes the layer, mips included (run 181).
+- **The wand's ghost is drawn.** `tools/vk/vk_edit_use.cpp` anchors and places with the wand and
+  `tools/vk/vk_debug_marks.cpp` draws the per-cell ghost; the only residual is that no page picks
+  the build file.
 
 ## B. Rules that exist with no caller
 
-These cost one draw or one call each, and the rule is already tested. They are the cheapest way to
-close a row that reads `done` but shows nothing.
+Re-checked on 14 December against the code. One rule is still unwired; the rest of this table was
+outdated.
 
 | rule | file | what is missing |
 |---|---|---|
-| card sheen | `src/ui/sheen_math.hpp` | no card calls `Overlay::add_sheen` |
-| section shadow | `src/ui/sheen_math.hpp` | no menu calls `add_section_shadow` |
-| skin painter grid | `src/render/skin_uv_overlay.hpp` | the preview draws the face, not the grid |
-| block painter grid | `src/render/block_uv_overlay.hpp` | the gallery draws wire cubes |
-| pivot markers | `src/render/pose_marker.hpp` | no clone body stands for them |
-| dummy body | `src/engine/dummy_knockback.hpp` | the rule is printed, nothing spawns it |
-| tooltip | `src/ui/tooltip_box.hpp` | no run hovers a row with the mouse |
-| bobbing hand, held light | `tools/vk/vk_viewmodel.cpp` | no run has held a block that emits |
-| the wand's ghost | `tools/vk/vk_block_tools.cpp` | `draw_wand_ghost` has no caller: V1 has no wand tool in its input path, so the per-cell ghost exists and no run can see it |
+| card sheen | `src/ui/sheen_math.hpp` | **dropped by the owner**: not wanted. `Overlay::add_sheen` stays defined and unused |
+| section shadow | `src/ui/sheen_math.hpp` | the menu draws its own plates (`tools/vk/vk_menu_shadow.cpp`); only `Overlay::add_section_shadow` has no caller |
+| skin painter grid | `src/render/skin_uv_overlay.hpp` | closed: `draw_skin_grid` is called by `tools/vk/vk_skin_paint.cpp` |
+| block painter grid | `src/render/block_uv_overlay.hpp` | closed: `draw_block_grid` is called by `tools/vk/vk_block_painter.cpp` and `vk_block_gallery.cpp` |
+| pivot markers | `src/render/pose_marker.hpp` | closed: `draw_pose_markers` is called by `tools/vk/vk_debug_marks.cpp` and `vk_pose_clone.cpp` |
+| dummy body | `src/engine/dummy_knockback.hpp` | closed: `tools/vk/vk_dummy.*`, spawned from the dummy egg in `vk_edit_use.cpp` |
+| tooltip | `src/ui/tooltip_box.hpp` | drawn (`vk_hud_overlay.cpp`); **evidence only**: no run hovers a row with the mouse |
+| bobbing hand, held light | `tools/vk/vk_viewmodel.cpp` | code present (`bob_`, `glow_`); **evidence only**: no run has held a block that emits |
+| the wand's ghost | `tools/vk/vk_block_tools.cpp` | closed: `draw_wand_ghost` is called from `tools/vk/vk_block_tools.cpp` and the wand input is in `vk_edit_use.cpp`; no page picks the build file yet |
 
 ## C. What no run or picture proves
 
@@ -81,8 +89,8 @@ already.
 - **The launch loop is half walked.** Steps 1 and 2 of the eight in `docs/launch-loop.md` were run
   by the owner. Mining, the inventory, the pause menu, a second start and the Godot side (3 to 8)
   have not been run by a person at the keyboard.
-- **The health and air bars** have a picture and no line: `--hurt 25` and `--air 120` print nothing
-  about either row.
+- **The health and air bars**: the health row now prints `[v1] health: ...` (`tools/vk/vk_player.cpp`),
+  so only the air row has a picture and no `[v1] air` line.
 - **The goblin on screen** has no run; the model, the parts and the swing are code plus a test.
 - **Two bodies pushing** has never printed `pushed apart`: a body stops at the player first.
 - **A body waking** has never been watched; the sleeping side has (the camera flew away).
@@ -110,21 +118,22 @@ them.
 
 | missing | what it blocks | first move |
 |---|---|---|
-| a glTF reader | the player body, its skin, its clips | bake `assets/models/player.glb` to a V1 mesh and a pose table at build time, with a tool beside `tools/rebake_player_pivots.py`; a runtime reader only if a clip has to be sampled |
-| per-pixel texture in the overlay's triangle path | the mob skins' faces, which take one texel a triangle now | a uv attribute on `Overlay::add_triangle` and one textured pass for world triangles |
+| a glTF reader | the player body, its skin, its clips | closed 14 December: the bake route was chosen and done -- `tools/bake_player_model.py` writes `src/render/player_model.hpp` and `tools/bake_player_animations.py` writes `src/render/player_animations.hpp`; no runtime reader is needed |
+| per-pixel texture in the overlay's triangle path | the mob skins' faces, which take one texel a triangle now | closed 14 December: `SkinPass` is the textured pass (`tools/vk/vk_skin_pass.*`, `shaders/skin.frag`), and `tools/vk/vk_mobs_draw.cpp` sends a part with uv and PNG to it; only a part with neither falls back to one texel a triangle, and the `.mtl` is not read |
 | an angle on a heart shard | the shards' own turn | not a gap: the game's own shards do not turn either (`src/godot_bindings/ui_shatter.hpp:76`: "at that size a square covers the same pixels at every angle"), so `src/ui/shatter_motion.hpp` matches it and the two builds draw the same shards |
 | a lock counter | the P report's `Locks: -` row | done, run 144: `shard_lock_totals` counts the waits and the worst one, and the row reads `128 waits, 8121 us worst` |
-| a reader for the engine's monitors | the `proc`, `ph`, `mem`, `objs` rows of the P page | open: `src/debug/system_stats.hpp` samples them, but the platform twin is not in V1's `shared_sources`, so `Proc` and `Mem` print a dash and the page prints that reason |
+| a reader for the engine's monitors | the `proc`, `ph`, `mem`, `objs` rows of the P page | closed: `tools/vk/vk_monitor.hpp` reports `Proc` and `Mem`, printed by `tools/vk/vk_scene_report.cpp`, and the platform files are in `shared_sources` |
 | per-body rows on the F3 mob page | debugging a crowd | done, run 144: one row a body, eight at most. The row says the body's index and its distance: the crowd keeps each body's name and state private |
-| a second window backend | Linux and Android, which no machine here has built | GLFW is behind `tools/vk/vk_window.hpp`; SDL3 is a file, not a change |
+| a second window backend | Linux and Android, which no machine here has built | **written 14 December, not built here**: `tools/vk/vk_window_sdl.cpp` is the SDL3 backend of `tools/vk/vk_window.hpp`. SConstruct compiles it instead of the GLFW file when `VK_WINDOW=sdl` is set (`SDL3_DIR`, default `C:/SDL3-devel-3.4.22-VC/SDL3-3.4.22`, must hold the SDL3 headers and the x64 SDL3 import library). It answers the same seam inside the game's own `main.cpp` (`SDL_MAIN_HANDLED`); a run needs `SDL3.dll` beside the exe or on `PATH`. Linux and Android still have not been built by any machine here |
 | positional audio | a sound at its source | done, run 143: `Audio::play_at` sets the world position against the camera's ears, and the footfall and the block edits both play from their own place |
-| a tree with no Godot in it | the point of the migration | see the last phase |
+| a tree with no Godot in it | the point of the migration | open, and it is P5: `tools/vk/vk_clouds.cpp` included `godot_bindings/cloud_layer_internal.hpp` (a godot-cpp header) until 14 December; it now includes `render/cloud_layer_generation.hpp`, and no file in `tools/vk` includes a Godot header. `src/godot_bindings` itself is still in the tree and still builds |
 
 No file in V1's link lives in the Godot directory any more. The last one was the cloud mask's
 generator, and it moved to `src/render/cloud_layer_generation.cpp`: the hash it used to take from
 godot-cpp is copied into it, and the mask came out byte-identical (`80196 of 262144 texels covered`,
 `57192 quads`, `228768 vertices`). What is left of that file in `src/godot_bindings` is the mesh
-half, which speaks in Godot vectors and leaves with the extension.
+half, which speaks in Godot vectors and leaves with the extension. One V1 file still reached into
+it (`vk_clouds.cpp`, for the mask functions) until 14 December; that include is gone.
 
 ## The plan
 
@@ -230,12 +239,11 @@ each leg's plant and every sound plays from its own place, the `Locks` row count
 waits, and `tools/vk/vk_nav_trace.*` is the trace that closes the one `not started` row. The batch
 was five agents on disjoint files and one build found no error in any of them.
 
-Four limits, each in its run's row of `docs/v1-runs.md`. The far-hole fill is drawn and measured
-(493 px of band, one quad at 0.9 of the far plane) but it paints a darker slab against the far
-tiles, so `--far-hole` asks for it and no ordinary run has it. `Proc` and `Mem` still print a dash
-because `src/debug/system_stats.hpp`'s platform half is not in V1's link. A body's F3 row has its
-index and distance but not its name or state. And the trace has no `replans` count or reason word,
-because V1's `Body` carries neither.
+The limits as they stand after the 14 December check: the far-hole fill's colour now matches the
+far tier (ACES tonemap and sRGB encode in `far_hole_fill_colour`), and it stays opt-in behind
+`--far-hole`. `Proc` and `Mem` print their numbers (`tools/vk/vk_monitor.hpp`). A body's F3 row has
+its index and distance but not its name or state. The trace now prints its `replans` count and
+reason word (closed 14 December, set in `tools/vk/vk_mob_fight.cpp`).
 
 ### P5 -- Retire the extension (the end, and only after P0 to P4)
 

@@ -20,6 +20,7 @@
 
 #include "core/inventory.hpp"
 #include "core/item_pose_table.hpp"
+#include "core/skin_pixels.hpp"
 #include "tools/vk/vk_allocator.hpp"
 #include "tools/vk/vk_scene.hpp"
 
@@ -78,6 +79,11 @@ public:
     // The arm's colour: the game's arm wears the player's skin. The caller that reads a skin
     // hands its tone here; the default is the tone the shader used to carry.
     void set_arm_tone(float r, float g, float b);
+    // The arm's sleeve: the player's own skin atlas, per pixel, the way the game's
+    // `viewmodel_arm.cpp` puts the skin texture on the arm's material. Builds the hand's own
+    // copy of the image (binding 1), rewrites the arm's sleeve uv for this atlas, and from
+    // then on the arm is drawn from it; a run that never calls it keeps the flat tone.
+    void set_skin(const farlands::skin::Image& image);
 
     // After the world's marks, inside the scene pass: the hand is never occluded by terrain.
     void draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camera, VkRenderPass pass);
@@ -189,6 +195,17 @@ private:
     const char* adjust_mode_ = "ARM";
     // The arm's tone, as the screen colours the shader decodes (the game's skin texture).
     float arm_tone_[3] = {0.85f, 0.65f, 0.5f};
+    // The arm's skin: the hand's own copy of the player's atlas (`set_skin`), its sampler and
+    // the descriptor set's second binding. `skin_ready_` is false until a skin has arrived, so
+    // a run with none draws the tone as it always did.
+    VkImage skin_image_ = VK_NULL_HANDLE;
+    VmaAllocation skin_allocation_ = VK_NULL_HANDLE;
+    VkImageView skin_view_ = VK_NULL_HANDLE;
+    VkSampler skin_sampler_ = VK_NULL_HANDLE;
+    bool skin_ready_ = false;
+    bool arm_skin_reported_ = false;
+    int32_t skin_width_ = 0;
+    int32_t skin_height_ = 0;
 };
 
 } // namespace detail

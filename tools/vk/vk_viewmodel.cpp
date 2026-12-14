@@ -5,6 +5,7 @@
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
 #include "core/viewmodel_math.hpp"
+#include "ui/arm_sleeve_uv.hpp"
 #include "tools/vk/vk_item_art.hpp"
 #include "tools/vk/vk_context.hpp"
 
@@ -316,12 +317,35 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
     model_matrix(model, arm, arm_rot, 0.12, 0.12, 0.42);
     multiply(push.mvp, projection, model);
     // The arm's own colour: the game's arm wears the player's skin, so the tone rides in the
-    // three slots the block's layers use, which the fragment stage reads when `flags.w` is 0.
+    // three slots the block's layers use, which the fragment stage reads when `flags.w` is 0
+    // (and as the fallback for a skin texel that is unpainted, when it is 2).
     for (int channel = 0; channel < 3; ++channel) push.flags[channel] = arm_tone_[channel];
-    push.flags[3] = 0.0f;
+    const bool arm_skin = skin_ready_ && skin_view_ != VK_NULL_HANDLE;
+    push.flags[3] = arm_skin ? 2.0f : 0.0f;
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                        0, sizeof(Push), &push);
-    vkCmdDraw(cmd, 36, 1, 0, 0);
+    if (arm_skin) {
+        // The arm's own vertices, after the cube and the sprite in the same buffer: each face
+        // carries its sleeve island's uv (`ui/arm_sleeve_uv.hpp`), rebuilt for the atlas in use.
+        const VkDeviceSize arm_offset = static_cast<VkDeviceSize>(72 * 9 * sizeof(float));
+        vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &arm_offset);
+        if (!arm_skin_reported_) {
+            arm_skin_reported_ = true;
+            const farlands::ui::arm_sleeve::FaceUv side =
+                farlands::ui::arm_sleeve::face_uv(0, skin_width_);
+            std::printf("[v1] viewmodel: arm skin %dx%d, sleeve u %.3f..%.3f v %.3f..%.3f\n",
+                        skin_width_, skin_height_, static_cast<double>(side.u0),
+                        static_cast<double>(side.u1), static_cast<double>(side.v0),
+                        static_cast<double>(side.v1));
+            std::fflush(stdout);
+        }
+        vkCmdDraw(cmd, 36, 1, 0, 0);
+        // The held thing below is the cube or the sprite: back to the buffer's start.
+        const VkDeviceSize zero = 0;
+        vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &zero);
+    } else {
+        vkCmdDraw(cmd, 36, 1, 0, 0);
+    }
 
     // The swap draws the art it is leaving for the first half of the 0.25 s, as the game does.
     const int32_t* drawn = (is_swapping_ && equip_ < 0.5) ? prev_layers_ : layers_;

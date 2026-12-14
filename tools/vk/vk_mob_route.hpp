@@ -42,6 +42,12 @@ struct RouteGiveup {
     int32_t stalled_ticks = 0;  // ticks since the gap last closed
     int32_t refuse_ticks = 0;   // ticks left in which the same head is refused
     int32_t gave_up = 0;        // routes this body has dropped this run
+    // The navigation trace's tally, on the same struct the body already carries so there is no
+    // second per-body route state: how many times a route was planned again or dropped, and the
+    // last reason word for it, printed by `nav_trace::report`. The game keeps the same pair as
+    // `needs_replan_` and `replan_reason_` on the goblin; V1 counts them. Empty until one happens.
+    int32_t replans = 0;
+    const char* last_reason = "";
 };
 
 // One tick of the clock. `gap` is the body's distance to its target this tick and `chasing`

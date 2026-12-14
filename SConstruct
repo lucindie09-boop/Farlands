@@ -570,10 +570,20 @@ def _find_vulkan_sdk():
 vk_sdk = _find_vulkan_sdk()
 vk_glfw = os.environ.get("GLFW_DIR", "C:/glfw-3.5.1")
 vk_glfw_include = os.path.join(vk_glfw, "include", "GLFW", "glfw3.h")
+# The window backend: GLFW by default, SDL3 when VK_WINDOW=sdl. The two files answer the same
+# seam (`tools/vk/vk_window.hpp`) and the build compiles exactly one of them.
+vk_window = os.environ.get("VK_WINDOW", "glfw").strip().lower()
+vk_use_sdl = vk_window == "sdl"
+vk_sdl = os.environ.get("SDL3_DIR", "C:/SDL3-devel-3.4.22-VC/SDL3-3.4.22")
+vk_sdl_include = os.path.join(vk_sdl, "include", "SDL3", "SDL.h")
+vk_sdl_lib = os.path.join(vk_sdl, "lib", "x64", "SDL3.lib")
+vk_window_ok = (os.path.exists(vk_sdl_include) and os.path.exists(vk_sdl_lib)
+                if vk_use_sdl else os.path.exists(vk_glfw_include))
 
-if vk_sdk is None or not os.path.exists(vk_glfw_include):
+if vk_sdk is None or not vk_window_ok:
     print("vk: skipping bin/vulkan_v1 -- need the Vulkan SDK (headers, vulkan-1.lib, "
-          "glslc) and GLFW's include/GLFW/glfw3.h; set VULKAN_SDK / GLFW_DIR to point at them")
+          "glslc) and a window backend: GLFW's include/GLFW/glfw3.h (GLFW_DIR) or, with "
+          "VK_WINDOW=sdl, SDL3's include/SDL3/SDL.h and lib/SDL3.lib (SDL3_DIR)")
 else:
     # GLFW is built from the installed source tree: the precompiled libraries are a
     # separate download and there is no CMake in this toolchain. Only the Win32
@@ -586,7 +596,14 @@ else:
         "win32_init.c", "win32_joystick.c", "win32_module.c", "win32_monitor.c",
         "win32_thread.c", "win32_time.c", "win32_window.c", "wgl_context.c",
     ]]
-    vk_glfw_sources = [s for s in vk_glfw_sources if os.path.exists(s)]
+    vk_glfw_sources = [] if vk_use_sdl else [s for s in vk_glfw_sources if os.path.exists(s)]
+    # One window backend: the other file is left out of the glob below so the two never define
+    # the same `vk1::Window` twice.
+    vk_other_backend = "vk_window_glfw.cpp" if vk_use_sdl else "vk_window_sdl.cpp"
+
+    def _vk_tool_sources():
+        return [s for s in Glob("tools/vk/*.cpp")
+                if os.path.basename(str(s)) != vk_other_backend]
 
     vk_glslc = os.path.join(vk_sdk, "Bin", "glslc.exe")
     vk_shader_env = env.Clone()
@@ -609,12 +626,17 @@ else:
     # cloud mask moved to `src/render/cloud_layer_generation.cpp` and carries the hash
     # it used to include.
     vk_env.Append(CPPPATH=[Dir(".").abspath, os.path.join(vk_sdk, "Include"),
-                           os.path.join(vk_glfw, "include"),
                            os.path.join("godot-cpp", "include"),
                            os.path.join("godot-cpp", "gen", "include")])
-    # GLFW compiles as C with the Win32 backend selected; that define is what its
-    # internal headers branch on, and CMake is normally the thing that sets it.
-    vk_env.Append(CPPDEFINES=["_GLFW_WIN32"])
+    if vk_use_sdl:
+        vk_env.Append(CPPPATH=[os.path.join(vk_sdl, "include")])
+        vk_env.Append(LIBPATH=[os.path.join(vk_sdl, "lib", "x64")])
+        vk_env.Append(LIBS=["SDL3"])
+    else:
+        vk_env.Append(CPPPATH=[os.path.join(vk_glfw, "include")])
+        # GLFW compiles as C with the Win32 backend selected; that define is what its
+        # internal headers branch on, and CMake is normally the thing that sets it.
+        vk_env.Append(CPPDEFINES=["_GLFW_WIN32"])
     vk_env.Append(LIBPATH=[os.path.join(vk_sdk, "Lib")])
     vk_env.Append(LIBS=["vulkan-1", "user32", "gdi32", "shell32"])
     # The lighting pass is engine-free (`scons enginefree` holds `src/lighting`) and V1
@@ -668,7 +690,7 @@ else:
         for s in vk_cloud_sources if os.path.exists(s)]
     vk_prog = vk_env.Program(
         "bin/vulkan_v1",
-        Glob("tools/vk/*.cpp") + vk_glfw_sources + shared_objects + vk_light_objects
+        _vk_tool_sources() + vk_glfw_sources + shared_objects + vk_light_objects
         + vk_world_objects + vk_cloud_objects + [chunk_data_object])
     vk_env.Depends(vk_prog, vk_shaders)
     Alias("v1", vk_prog)
@@ -690,7 +712,7 @@ else:
         base = os.path.splitext(os.path.basename(str(source)))[0]
         return vk_rel.Object("build/v1rel/" + base + ".obj", source)
 
-    vk_rel_sources = (list(Glob("tools/vk/*.cpp")) + list(shared_sources)
+    vk_rel_sources = (list(_vk_tool_sources()) + list(shared_sources)
                       + [File(s) for s in vk_light_sources]
                       + [File(str(s)) for s in vk_world_sources]
                       + [File("src/core/chunk_data.cpp")]

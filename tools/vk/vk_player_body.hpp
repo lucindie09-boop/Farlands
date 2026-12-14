@@ -88,6 +88,9 @@ public:
     // skin leaves unpainted, and the HUD's preview takes the head's own texels. A body that never
     // loads one keeps the built-in tan-and-blue set.
     void load_skin(const std::string& preferred);
+    // The atlas the body wears, so the first-person hand can wear the same one (`--skin` moves
+    // both): an empty image when no skin was loaded.
+    [[nodiscard]] const farlands::skin::Image& skin_image() const { return skin_image_; }
     void set_palette(const farlands::skin::Palette& palette) { palette_ = palette; }
     [[nodiscard]] const farlands::skin::Palette& palette() const { return palette_; }
     [[nodiscard]] std::array<std::array<std::uint8_t, 4>, 64> skin_face() const { return face_; }
@@ -123,6 +126,8 @@ private:
     VoxelEngine::ItemPoseTable item_poses_;
     // The skin array layer this body registered; -1 until the first draw.
     mutable int32_t skin_layer_ = -1;
+    // One line a run with the held item's seat, said by the first draw that has one.
+    mutable bool grip_reported_ = false;
     farlands::skin::Palette palette_{};
     std::array<std::array<std::uint8_t, 4>, 64> face_{};
     // The 64x64 atlas itself, so a face can be sampled where it stands: the palette is four

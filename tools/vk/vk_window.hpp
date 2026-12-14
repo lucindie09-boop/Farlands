@@ -109,6 +109,9 @@ public:
     void dispatch_text(uint32_t codepoint);
     void dispatch_focus(bool focused);
     void dispatch_cursor(double x, double y);
+    // A backend whose captured mode reports relative motion (SDL3's relative mode) hands
+    // the movement here; the GLFW backend gets it from the cursor positions instead.
+    void dispatch_relative_motion(double dx, double dy);
     void dispatch_cursor_enter(bool inside);
     void dispatch_wheel(double notches);
 
@@ -135,6 +138,8 @@ private:
     double pending_dy_ = 0.0;
     // The wheel's notches since the frame last asked.
     double wheel_pending_ = 0.0;
+    // A close request the backend's event loop set: SDL has no close flag to query.
+    bool close_requested_ = false;
 };
 
 } // namespace vk1

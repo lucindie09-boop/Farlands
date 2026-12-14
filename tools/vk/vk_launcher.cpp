@@ -4,6 +4,7 @@
 
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_launcher_internal.hpp"
+#include "tools/vk/vk_launcher_sheen.hpp"
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_menu.hpp"
 #include "tools/vk/vk_scene_title.hpp"
@@ -147,6 +148,8 @@ farlands::ui::launcher::Action Launcher::drive(Window& window) {
         return Action::kNone;
     }
     const float scale = scale_;
+    // `draw` is handed no clock: the window's own time is the sheen's fallback.
+    sheen_seconds_ = static_cast<float>(window.now());
     // The layout lives in UI units and the pointer arrives in framebuffer pixels, so the
     // extent is converted once and every rect below is the layout's own.
     state_.set_extent(static_cast<float>(extent_.width) / scale,
@@ -189,7 +192,8 @@ void Launcher::set_cover(float cover) {
     cover_ = cover < 0.0f ? 0.0f : (cover > 1.0f ? 1.0f : cover);
 }
 
-void Launcher::draw(UiRenderer& ui) const {
+void Launcher::draw(UiRenderer& ui, float seconds) const {
+    const float sheen_seconds = seconds >= 0.0f ? seconds : sheen_seconds_;
     // The cover outlives the title: a PLAY sets it to 1 and the driver eases it down, so the
     // world arrives through a page of black. With the title gone and the page gone there is
     // nothing to draw.
@@ -240,6 +244,9 @@ void Launcher::draw(UiRenderer& ui) const {
     cards.friends = scaled(cards.friends, scale);
     cards.log = scaled(cards.log, scale);
     draw_title_cards(ui, cards, changelog_, scale);
+    // The cards' sheen: the band the game sweeps across each card's face (`ui_sheen.gdshader`),
+    // on the run's clock when the caller has one (`vk_launcher_sheen.hpp`).
+    draw_title_sheen(ui, cards, sheen_seconds, scale);
 
     // The world's phase, while there is one to wait for: the title is what is drawn, so the
     // line says what the streamer is doing instead of leaving a still world unexplained.

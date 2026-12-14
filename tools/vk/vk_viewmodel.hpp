@@ -10,9 +10,12 @@
 // file is the glue the game's `viewmodel.cpp` is: it reads the hotbar, builds the two boxes,
 // and draws them after the world with the light the eye is in.
 //
-// What is not ported: the shaped-block meshes (a slab is drawn as a cube), the extruded item
-// sprite (an item is drawn as its block's cube), and the skin texture on the arm (a skin
-// tone). The pose, the swing and the light are the game's.
+// What is ported: the block's own shape (its collision boxes, one box face each), the equip
+// animation (a quarter second, the old art first and the hand dipping), the three item seats
+// (`data/items.json`'s pose names, whose Z term is what tells ITEM, ITEM2 and ITEM3 apart), the
+// F12 pose adjuster's live values, and an arm colour a caller can set from the skin.
+// What is not: the extruded item sprite -- V1 has no items atlas, so an item draws its block's
+// shape, which is the game's own fallback when an item has no texture.
 // -----------------------------------------------------------------------------
 
 #include "core/inventory.hpp"
@@ -23,6 +26,7 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <string>
 
 namespace vk1 {
 
@@ -57,6 +61,24 @@ public:
     // block or an unposed item. Kept for the run's own line.
     [[nodiscard]] const char* held_pose() const { return pose_; }
 
+    // --- The pose adjuster (F12 in the game) ---
+    //
+    // The game's HUD tunes the arm, the block and each item's seat live (`viewmodel_hud.cpp`):
+    // F12 toggles it, B cycles ARM -> BLOCK -> ITEM -> ITEM2 -> ITEM3, and R/F A/D W/S T/G
+    // I/K/J/L/U/O move the mode's seven values. V1 keeps the same values live and prints the
+    // readout; the keys belong to the frame loop, so `vk_hud_input.cpp` calls these three.
+    void toggle_pose_adjuster();
+    void cycle_pose_mode();
+    // `index` 0..6: rotation X/Y/Z, scale, then position X/Y/Z -- the game's own order.
+    void pose_adjust(int32_t index, double delta);
+    [[nodiscard]] bool pose_adjuster_visible() const { return adjust_visible_; }
+    [[nodiscard]] const char* pose_adjust_mode() const { return adjust_mode_; }
+    // The mode's seven values as one line: the HUD's own readout.
+    [[nodiscard]] std::string pose_adjust_text() const;
+    // The arm's colour: the game's arm wears the player's skin. The caller that reads a skin
+    // hands its tone here; the default is the tone the shader used to carry.
+    void set_arm_tone(float r, float g, float b);
+
     // After the world's marks, inside the scene pass: the hand is never occluded by terrain.
     void draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camera, VkRenderPass pass);
 
@@ -75,6 +97,17 @@ private:
     };
 
     void step_swing(double dt);
+    // The equip clock: 0 at the swap, 1 at rest, the game's `dt / 0.25` ease (`viewmodel.cpp`).
+    void step_equip(double dt);
+    // The equip animation's start: the id being left, the art it wore, the clock at zero.
+    void note_swap();
+    // The held thing's swing this frame, from the pose's own `s` and angle: a block by the
+    // block's rest and peak, an item by its seat.
+    void held_transform(double s, double angle);
+    // The held item's seat: the game's ITEM table, whose Z term is what ITEM2 and ITEM3 lower
+    // by 90 and 40 degrees (`viewmodel.cpp:131-152`). V1 has no extruded sprite, so the Z tilt
+    // is the part of the seat it can carry -- and the part that tells the three apart.
+    [[nodiscard]] double item_seat_z() const;
 
     Context* context_ = nullptr;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
@@ -117,10 +150,40 @@ private:
     bool has_last_pos_ = false;
     double sway_[3] = {0.0, 0.0, 0.0};
     double bob_offset_[3] = {0.0, 0.0, 0.0};
+    // The pose the swing produced this frame: the arm's rotation and shoulder, the block's
+    // position and rotation. The rest values under them are the game's own, live so the
+    // adjuster can move them.
     double arm_rot_[3] = {10.0, -16.0, 0.0};
     double arm_pos_[3] = {1.41, -0.1, -1.59};
     double block_pos_[3] = {0.15, -0.36, 0.23};
     double block_rot_[3] = {0.0, -7.0, 0.0};
+    double arm_rest_rot_[3] = {10.0, -16.0, 0.0};
+    double arm_rest_pos_[3] = {1.41, -0.1, -1.59};
+    double arm_scale_ = 1.17;
+    double block_rest_rot_[3] = {0.0, -7.0, 0.0};
+    double block_rest_pos_[3] = {0.15, -0.36, 0.23};
+    double block_scale_ = 0.83;
+    // The game's ITEM table: rot (0, -692, 422), pos (0, 0.09, 0.46), scale 1.17, peak rot
+    // (-20, -660, 372), peak pos (-0.66, -0.03, -0.16). ITEM2 and ITEM3 lower the Z term of
+    // both the rest and the peak by 90 and 40 degrees (`kItem2ZDelta`, `kItem3ZDelta`).
+    double item_rest_pos_[3] = {0.0, 0.09, 0.46};
+    double item_scale_ = 1.17;
+    // The adjuster's own tilt, added to the mode's (0, -90, -40).
+    double item_tilt_[3] = {0.0, 0.0, 0.0};
+    double item_peak_z_ = 372.0;
+    double item_peak_pos_[3] = {-0.66, -0.03, -0.16};
+    // The equip clock and the id it is leaving, so the swap draws the old art first and the
+    // hand dips the way the game's does.
+    double equip_ = 1.0;
+    bool is_swapping_ = false;
+    int32_t prev_held_id_ = 0;
+    int32_t prev_layers_[3] = {0, 0, 0};
+    // The hand's Y from the game's equip offset, in game units.
+    double equip_offset_ = -0.25;
+    bool adjust_visible_ = false;
+    const char* adjust_mode_ = "ARM";
+    // The arm's tone, as the screen colours the shader decodes (the game's skin texture).
+    float arm_tone_[3] = {0.85f, 0.65f, 0.5f};
 };
 
 } // namespace detail

@@ -66,8 +66,10 @@ public:
     // in launcher_state take. `input` is in the screen's own units (layout pixels).
     farlands::ui::launcher::Action update(const farlands::ui::Input& input, bool back);
 
-    // The quads for this frame's UI batch.
-    void draw(UiRenderer& ui) const;
+    // The quads for this frame's UI batch. `seconds` is the run's clock for the cards' sheen: a
+    // caller that has the run's own clock passes it, so `--clock` holds the band still. The
+    // default is the title's own wall clock, which is what a run without one sees.
+    void draw(UiRenderer& ui, float seconds = -1.0f) const;
 
     // The title's two clocks (`vk_launcher_scrim.cpp`): the plate's wind, whose squares lift off
     // and fade back in, and the curtain's lattice, which falls away as the cover eases down.
@@ -111,6 +113,9 @@ private:
     VkExtent2D extent_{1152, 648};
     float scale_ = 2.0f;
     bool active_ = false;
+    // The title's own clock for the cards' sheen, read from the window each frame `drive` runs:
+    // the fallback for a caller that does not pass the run's clock.
+    float sheen_seconds_ = 0.0f;
     bool mouse_down_prev_ = false;
     bool enter_prev_ = false;
     bool escape_prev_ = false;

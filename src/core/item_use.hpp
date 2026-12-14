@@ -9,10 +9,15 @@
 // renderer can carry out and what a kind is called in a run's own line, so the
 // windowed renderer and the Godot adapter cannot drift on the answer.
 //
-// V1 can carry out `pour` only: it writes a block into the cell the crosshair names,
-// which is the editor's own placement path. `fill` needs the liquid lab's reader,
-// `wand` needs the game's wand layer, and `dummy` / `goblin` need the entities
-// themselves, so those are reported as unsupported rather than silently ignored.
+// `use_is_supported` answers for a WRITE into the world, so only `pour` is true: that is
+// the one kind whose whole effect is `BlockEditor::place_block`.
+//
+// V1's edit path acts on more than that rule names (`tools/vk/vk_edit_use.cpp`): `fill`
+// empties a source through `core/bucket_fill.hpp`, a `swap` (a rod and its thrown form)
+// puts the partner item in the held slot, and `wand` is its own tool over the paste plan
+// (`tools/vk/vk_block_tools.cpp`'s `WandTool`). The two eggs are refused: no call in
+// `tools/vk` makes the body they ask for, so the press names the entity and the missing
+// layer instead of writing the item into the world as a block.
 
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"

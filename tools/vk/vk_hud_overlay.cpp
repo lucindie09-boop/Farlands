@@ -5,6 +5,7 @@
 
 #include "tools/vk/vk_hud.hpp"
 
+#include "tools/vk/vk_block_gallery.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_widgets.hpp"
 
@@ -354,6 +355,9 @@ int run_ui_rules_demo() {
 }
 
 void Hud::draw_overlays(VkExtent2D extent) {
+    // The block maker's gallery, while the Tools page has it open: the game's cards over the
+    // world, with the picked block's preview under them.
+    draw_block_gallery(ui_, extent, scale_);
     draw_shatter();
     draw_tooltip(extent);
     draw_reticle_card(extent);

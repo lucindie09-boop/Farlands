@@ -11,10 +11,12 @@
 // changing, which is the reason the state is an array and not a call to the window.
 //
 // The names are the game's own (`project.godot` `[input]`), so a log line, a settings row and
-// the game's action list say the same word. The bindings are V1's, and they are written in
-// `user://v1_controls.cfg`, one line an action: `move_forward=W`. A missing line, an unknown
-// action and an unknown key all fall back to the default and say so once -- a file that lost
-// half its lines must not leave half the player unable to walk.
+// the game's action list say the same word. The bindings are kept in the game's own
+// `user://settings.cfg` under `[controls]`, in the text the game's `ConfigFile` writes, so a
+// rebind is shared with the game instead of living in a file of V1's (`vk_actions_cfg.hpp`). The
+// older `user://v1_controls.cfg` is read once and imported, so an upgrade keeps its bindings. A
+// missing line, an unknown action and an unknown key all fall back to the default and say so once
+// -- a file that lost half its lines must not leave half the player unable to walk.
 //
 // The text form is the only form the file has, so `Binding::name` and `Binding::from_name`
 // are the two functions a save and a load share, and the tests pin that they round trip.
@@ -388,10 +390,13 @@ public:
         }
     }
 
-    // `user://v1_controls.cfg`: read at startup, written after every rebind. Never
-    // `settings.cfg`, which is the game's file and holds the game's own settings.
-    static constexpr const char* kFilePath = "user://v1_controls.cfg";
-    // False when there was no file (a first run, which is not an error).
+    // The game's `settings.cfg`, whose `[controls]` section is where a binding lives now: read at
+    // startup, written after every rebind. Every other line of the file is kept as it was, so the
+    // write cannot cost the game a setting.
+    static constexpr const char* kFilePath = "user://settings.cfg";
+    // The file V1 wrote before this one: read once, when the game's has no bindings yet.
+    static constexpr const char* kLegacyFilePath = "user://v1_controls.cfg";
+    // False when there was no file at all (a first run, which is not an error).
     bool load_file();
     bool save_file() const;
 

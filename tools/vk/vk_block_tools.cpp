@@ -13,6 +13,7 @@
 #include "tools/vk/vk_ghost.hpp"
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_overlay.hpp"
+#include "tools/vk/vk_paste.hpp"
 #include "ui/block_maker_page.hpp"
 
 #include <cstdio>
@@ -190,6 +191,90 @@ void draw_wand_ghost(Overlay& overlay, const ghost::Cell& min, const ghost::Cell
     // corner, so the cells are `min`..`max - 1` on each axis. Small enough to read as cells.
     draw_cell_ghost(overlay, min.x, min.y, min.z, max.x - 1, max.y - 1, max.z - 1, kGhostColour);
 }
+
+int32_t WandTool::cells() const {
+    // The plan's own count, which is the cube the ghost draws: `(max - min + 1)` on each axis.
+    return has_ghost_ ? ghost::cells_of(min_, max_) : 0;
+}
+
+bool WandTool::anchor(VoxelEngine::BlockEditor& editor, int32_t x, int32_t y, int32_t z,
+                      std::string* error) {
+    if (path_.empty()) {
+        // A wand with no file picked takes the first build file the paste path names: the game's
+        // wand menu is a screen of its own and V1 has no page for it yet, so the tool still has
+        // something to place when the item is used. `set_file` overrides this.
+        const std::vector<std::string> files = paste_files();
+        if (!files.empty()) path_ = files.front();
+    }
+    if (path_.empty()) {
+        if (error != nullptr) *error = "the wand has no build file picked";
+        has_ghost_ = false;
+        return false;
+    }
+    // A plan, not a write: the ghost is the counters' own volume, so a move cannot change the
+    // world and the picture and the line agree.
+    PasteOutcome out;
+    std::string why;
+    if (!paste_at_cell(editor, x, y, z, path_, options_, true, out, why)) {
+        if (error != nullptr) *error = why;
+        has_ghost_ = false;
+        return false;
+    }
+    has_ghost_ = out.has_box;
+    if (!has_ghost_) {
+        // An empty plan is no ghost: an outline around nothing would be a click that writes
+        // nothing, which is worse than saying so.
+        if (error != nullptr) *error = out.result.empty() ? "the plan is empty" : out.result;
+        return false;
+    }
+    anchor_ = ghost::Cell{x, y, z};
+    min_ = ghost::Cell{out.min[0], out.min[1], out.min[2]};
+    max_ = ghost::Cell{out.max[0], out.max[1], out.max[2]};
+    return true;
+}
+
+bool WandTool::place(VoxelEngine::BlockEditor& editor, std::string* error) {
+    if (!has_ghost_) {
+        if (error != nullptr) *error = "no ghost to place";
+        return false;
+    }
+    // The same cell the plan was made at, so the write is the box the ghost showed. The undo is
+    // the editor's own: the wand and `/paste` share one record.
+    PasteOutcome out;
+    std::string why;
+    if (!paste_at_cell(editor, anchor_.x, anchor_.y, anchor_.z, path_, options_, false, out, why)) {
+        if (error != nullptr) *error = why;
+        return false;
+    }
+    has_ghost_ = false;
+    if (!out.has_box) {
+        if (error != nullptr) *error = out.result.empty() ? "the plan is empty" : out.result;
+        return false;
+    }
+    return true;
+}
+
+void WandTool::cancel() {
+    // The ghost alone goes: an anchor writes nothing, so there is nothing to put back.
+    has_ghost_ = false;
+}
+
+void WandTool::draw(Overlay& overlay) const {
+    if (!has_ghost_) return;
+    // The plan's box and the outline one cell out on every axis, because a box that ended on its
+    // cells would cut the last one in half (`wand_ghost::outline_max`).
+    draw_wand_ghost(overlay, min_, ghost::outline_max(max_));
+}
+
+WandTool& wand_tool() {
+    // One wand a process: the item's press and the frame's draw have to reach the same ghost, and
+    // a plain struct holds it without the frame loop's own state having to grow. Nothing in it
+    // touches the extension's interface, so a function-local static is safe here.
+    static WandTool tool;
+    return tool;
+}
+
+void draw_wand_tool(Overlay& overlay) { wand_tool().draw(overlay); }
 
 bool write_icon_sheet(const char* path, int32_t count) {
     if (path == nullptr || count <= 0) return false;

@@ -3,6 +3,9 @@
 
 #include "tools/vk/vk_sky.hpp"
 
+#include "tools/vk/vk_sky_image.hpp"
+
+#include "tools/vk/vk_allocator.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_scene.hpp"
 
@@ -44,6 +47,11 @@ VkShaderModule load_shader(VkDevice device, const std::string& path) {
     return module;
 }
 
+// The game's own files: `sun.png` is the sun and, as `sky_controller.hpp` uses it, the moon too;
+// `north_star.png` is every star and the north star itself.
+constexpr const char* kSunPath = "assets/textures/atmosphere/sun.png";
+constexpr const char* kStarPath = "assets/textures/atmosphere/north_star.png";
+
 } // namespace
 
 bool SkyPass::create(Context& context, VkDescriptorSetLayout environment_layout,
@@ -60,20 +68,16 @@ bool SkyPass::create(Context& context, VkDescriptorSetLayout environment_layout,
         return false;
     }
 
-    // Set 1 is the environment, the same layout the chunk pipeline binds; set 0 is
-    // declared empty because a shader may not use a set index without the pipeline
-    // layout carrying every index below it.
-    VkDescriptorSetLayoutCreateInfo empty_info{};
-    empty_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    empty_info.bindingCount = 0;
-    if (vkCreateDescriptorSetLayout(device, &empty_info, nullptr, &empty_layout_) != VK_SUCCESS) {
-        std::fprintf(stderr, "sky: vkCreateDescriptorSetLayout failed\n");
+    // Set 0 is the sky's own two images -- the game's `sun_texture` and `star_texture` -- and
+    // set 1 the environment the chunk pipeline binds too.
+    if (!build_textures(context)) {
+        std::fprintf(stderr, "sky: the sky's textures could not be built\n");
         vkDestroyShaderModule(device, vert, nullptr);
         vkDestroyShaderModule(device, frag, nullptr);
         return false;
     }
 
-    const VkDescriptorSetLayout sets[2] = {empty_layout_, environment_layout};
+    const VkDescriptorSetLayout sets[2] = {texture_layout_, environment_layout};
     // Three vec4s: the camera's forward, and its right and up already scaled.
     VkPushConstantRange push{};
     push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
@@ -179,11 +183,111 @@ bool SkyPass::create(Context& context, VkDescriptorSetLayout environment_layout,
     return true;
 }
 
+// The sky's two images and the sampler set that carries them: set 0, binding 0 the sun and
+// binding 1 the stars, at the filters the game asks for -- `filter_nearest` on the sun, the
+// default on the stars -- and clamped, because a body's quad never repeats.
+bool SkyPass::build_textures(Context& context) {
+    const VkDevice device = context.device();
+    if (!detail::upload_sky_image(context, kSunPath, sun_image_, sun_allocation_, sun_view_) ||
+        !detail::upload_sky_image(context, kStarPath, star_image_, star_allocation_, star_view_)) {
+        return false;
+    }
+
+    VkSamplerCreateInfo sampler_info{};
+    sampler_info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+    sampler_info.magFilter = VK_FILTER_NEAREST;
+    sampler_info.minFilter = VK_FILTER_NEAREST;
+    sampler_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    sampler_info.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sampler_info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    if (vkCreateSampler(device, &sampler_info, nullptr, &sun_sampler_) != VK_SUCCESS) {
+        std::fprintf(stderr, "sky: vkCreateSampler failed\n");
+        return false;
+    }
+    // The stars are drawn at a few pixels each and the game leaves them on the default filter,
+    // which is linear: nearest would staple `north_star.png` into a hard square.
+    VkSamplerCreateInfo star_info = sampler_info;
+    star_info.magFilter = VK_FILTER_LINEAR;
+    star_info.minFilter = VK_FILTER_LINEAR;
+    if (vkCreateSampler(device, &star_info, nullptr, &star_sampler_) != VK_SUCCESS) {
+        std::fprintf(stderr, "sky: vkCreateSampler (stars) failed\n");
+        return false;
+    }
+
+    VkDescriptorSetLayoutBinding bindings[2]{};
+    for (int i = 0; i < 2; ++i) {
+        bindings[i].binding = static_cast<uint32_t>(i);
+        bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        bindings[i].descriptorCount = 1;
+        bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo set_info{};
+    set_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    set_info.bindingCount = 2;
+    set_info.pBindings = bindings;
+    if (vkCreateDescriptorSetLayout(device, &set_info, nullptr, &texture_layout_) != VK_SUCCESS) {
+        std::fprintf(stderr, "sky: vkCreateDescriptorSetLayout failed\n");
+        return false;
+    }
+    VkDescriptorPoolSize pool_size{};
+    pool_size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    pool_size.descriptorCount = 2;
+    VkDescriptorPoolCreateInfo pool_info{};
+    pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    pool_info.maxSets = 1;
+    pool_info.poolSizeCount = 1;
+    pool_info.pPoolSizes = &pool_size;
+    if (vkCreateDescriptorPool(device, &pool_info, nullptr, &pool_) != VK_SUCCESS) {
+        std::fprintf(stderr, "sky: vkCreateDescriptorPool failed\n");
+        return false;
+    }
+    VkDescriptorSetAllocateInfo allocate{};
+    allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    allocate.descriptorPool = pool_;
+    allocate.descriptorSetCount = 1;
+    allocate.pSetLayouts = &texture_layout_;
+    if (vkAllocateDescriptorSets(device, &allocate, &set_) != VK_SUCCESS) {
+        std::fprintf(stderr, "sky: vkAllocateDescriptorSets failed\n");
+        return false;
+    }
+    VkDescriptorImageInfo images[2]{};
+    images[0].sampler = sun_sampler_;
+    images[0].imageView = sun_view_;
+    images[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    images[1].sampler = star_sampler_;
+    images[1].imageView = star_view_;
+    images[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    VkWriteDescriptorSet writes[2]{};
+    for (int i = 0; i < 2; ++i) {
+        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[i].dstSet = set_;
+        writes[i].dstBinding = static_cast<uint32_t>(i);
+        writes[i].descriptorCount = 1;
+        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[i].pImageInfo = &images[i];
+    }
+    vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+    return true;
+}
+
 void SkyPass::destroy() {
     if (context_ == nullptr) {
         return;
     }
     const VkDevice device = context_->device();
+    VmaAllocator allocator = context_->allocator();
+    if (sun_view_ != VK_NULL_HANDLE) vkDestroyImageView(device, sun_view_, nullptr);
+    if (star_view_ != VK_NULL_HANDLE) vkDestroyImageView(device, star_view_, nullptr);
+    if (sun_sampler_ != VK_NULL_HANDLE) vkDestroySampler(device, sun_sampler_, nullptr);
+    if (star_sampler_ != VK_NULL_HANDLE) vkDestroySampler(device, star_sampler_, nullptr);
+    if (sun_image_ != VK_NULL_HANDLE) vmaDestroyImage(allocator, sun_image_, sun_allocation_);
+    if (star_image_ != VK_NULL_HANDLE) vmaDestroyImage(allocator, star_image_, star_allocation_);
+    if (pool_ != VK_NULL_HANDLE) vkDestroyDescriptorPool(device, pool_, nullptr);
+    if (texture_layout_ != VK_NULL_HANDLE) {
+        vkDestroyDescriptorSetLayout(device, texture_layout_, nullptr);
+        texture_layout_ = VK_NULL_HANDLE;
+    }
     if (pipeline_ != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, pipeline_, nullptr);
         pipeline_ = VK_NULL_HANDLE;
@@ -191,10 +295,6 @@ void SkyPass::destroy() {
     if (layout_ != VK_NULL_HANDLE) {
         vkDestroyPipelineLayout(device, layout_, nullptr);
         layout_ = VK_NULL_HANDLE;
-    }
-    if (empty_layout_ != VK_NULL_HANDLE) {
-        vkDestroyDescriptorSetLayout(device, empty_layout_, nullptr);
-        empty_layout_ = VK_NULL_HANDLE;
     }
     context_ = nullptr;
 }
@@ -226,6 +326,10 @@ void SkyPass::draw(VkCommandBuffer cmd, const detail::Camera& camera, VkExtent2D
     push.forward[3] = tan_half;
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+    if (set_ != VK_NULL_HANDLE) {
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0,
+                                nullptr);
+    }
     if (environment != VK_NULL_HANDLE) {
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 1, 1, &environment,
                                 0, nullptr);

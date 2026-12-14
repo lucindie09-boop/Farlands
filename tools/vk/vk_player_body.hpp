@@ -32,6 +32,12 @@ public:
     // Once a frame. `yaw` is in radians, `speed` in blocks per second, and `grounded`
     // gates the walk swing: a body in the air keeps the pose it left the ground with.
     void update(double dt, float x, float y, float z, float yaw, float speed, bool grounded);
+    // The same, with the aim's pitch: the head turns with it, which is the game's
+    // `PlayerModel::track_head_look` and its `aim_pitch()` -- the head takes the aim's own
+    // elevation about the neck, not the camera's. `pitch` is in radians, positive up, the same
+    // value the camera carries. The shorter form keeps the head level.
+    void update(double dt, float x, float y, float z, float yaw, float pitch, float speed,
+                bool grounded);
     void draw(Overlay& overlay) const;
     // A punch: the main arm goes forward and comes back over the swing's own 0.225 s, which is
     // the third-person strike the hand's `swung` signal plays.
@@ -40,6 +46,15 @@ public:
     // own cube, coloured from its texture layer's mean, and it swings with the arm.
     void set_held(int32_t block_id) { held_ = block_id; }
     [[nodiscard]] int32_t held() const { return held_; }
+    // The other hand: the game's offhand slot (`PlayerModel::hold_offhand`), drawn in the left
+    // hand and swung with that arm. 0 is an empty hand.
+    void set_offhand(int32_t block_id) { offhand_ = block_id; }
+    [[nodiscard]] int32_t offhand() const { return offhand_; }
+    // The game's inspect pose (`PlayerModel::set_inspect_pose`): the main arm lifts by
+    // `PlayerModelDetail::kHeldArmPitch`, 18 degrees, times the player's `inspect_sign` of -1,
+    // so the held item comes up and forward to be read.
+    void set_inspect(bool on) { inspect_ = on; }
+    [[nodiscard]] bool inspecting() const { return inspect_; }
     [[nodiscard]] double punch_amount() const { return punch_; }
 
     void set_visible(bool visible) { visible_ = visible; }
@@ -63,6 +78,8 @@ private:
     float y_ = 0.0f;
     float z_ = 0.0f;
     float yaw_ = 0.0f;
+    // The aim's elevation the head takes, in radians, positive up.
+    float pitch_ = 0.0f;
     double phase_ = 0.0;
     double swing_ = 0.0;
     double bob_ = 0.0;
@@ -71,6 +88,8 @@ private:
     // The punch's own clock, 1 at the press down to 0 over the swing's 0.225 s.
     double punch_ = 0.0;
     int32_t held_ = 0;
+    int32_t offhand_ = 0;
+    bool inspect_ = false;
     // The walk's pose, baked once: the legs read the table at the phase instead of a cosine
     // per frame, which is the form a crowd's pass would read.
     VoxelEngine::mob_rig::PoseTable walk_ = VoxelEngine::mob_rig::bake_pose_table();

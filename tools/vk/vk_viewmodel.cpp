@@ -284,6 +284,7 @@ void Viewmodel::update(const VoxelEngine::Inventory& inventory, const Camera& ca
                        bool grounded, double dt, double mouse_dx, double mouse_dy) {
     const int32_t id = static_cast<int32_t>(inventory.get_selected_block());
     if (id != held_id_) {
+        note_swap();
         held_id_ = id;
         const auto block = static_cast<VoxelEngine::BlockID>(id);
         const auto& definition = VoxelEngine::BlockRegistry::get_instance().get_block(block);
@@ -292,8 +293,8 @@ void Viewmodel::update(const VoxelEngine::Inventory& inventory, const Camera& ca
         layers_[2] = definition.texture_indices[3];  // bottom
         std::printf("[v1] viewmodel: holding %d, layers top %d side %d bottom %d\n", id,
                     layers_[0], layers_[1], layers_[2]);
-        // The pose the item names: the game matches it by name, and only ITEM2 changes the
-        // seat of the art, so that is the one this hand reads.
+        // The pose the item names: the game matches it by name, and ITEM2 and ITEM3 lower the
+        // seat's Z term by 90 and 40 degrees, which is what this hand reads.
         pose_ = VoxelEngine::pose_name(poses_.pose_for_id(block));
         std::printf("[v1] viewmodel: pose %s\n", pose_[0] != '\0' ? pose_ : "none");
         std::fflush(stdout);
@@ -310,6 +311,7 @@ void Viewmodel::update(const VoxelEngine::Inventory& inventory, const Camera& ca
 
     swing_ = std::max(0.0, swing_ - dt / kSwingSeconds);
     swing_place_ = std::max(0.0, swing_place_ - dt / kSwingSeconds);
+    step_equip(dt);
 
     const double eye[3] = {camera.x, camera.y, camera.z};
     const VoxelEngine::BobResult bob = VoxelEngine::step_walk_bob(
@@ -327,24 +329,17 @@ void Viewmodel::update(const VoxelEngine::Inventory& inventory, const Camera& ca
     VoxelEngine::SwingPose pose;
     const double peak_rot[3] = {10.0, 30.0, -5.0};
     const double peak_pos[3] = {0.1, 0.19, -1.59};
-    VoxelEngine::compute_swing_pose(swing_, swing_place_, kSwingPunch, 0.0, false, 10.0, -16.0,
-                                    0.0, 1.41, -0.1, -1.59, bob_offset_, peak_rot, peak_pos, pose);
+    VoxelEngine::compute_swing_pose(swing_, swing_place_, kSwingPunch, equip_, is_swapping_,
+                                    arm_rest_rot_[0], arm_rest_rot_[1], arm_rest_rot_[2],
+                                    arm_rest_pos_[0], arm_rest_pos_[1], arm_rest_pos_[2],
+                                    bob_offset_, peak_rot, peak_pos, pose);
     for (int i = 0; i < 3; ++i) {
         arm_rot_[i] = pose.arm_rot[i];
         arm_pos_[i] = pose.arm_pos[i];
     }
+    equip_offset_ = pose.hand_bob_pos[1];
 
-    const double block_peak_rot[3] = {-70.0, 30.0, 45.0};
-    const double block_peak_pos[3] = {-0.65, -0.02, -0.16};
-    double out_pos[3];
-    double out_rot[3];
-    VoxelEngine::compute_swing_transform(pose.swing_s, pose.swing_angle, 0.15, -0.36, 0.23, 0.0,
-                                         -7.0, 0.0, block_peak_pos, block_peak_rot, out_pos,
-                                         out_rot);
-    for (int i = 0; i < 3; ++i) {
-        block_pos_[i] = out_pos[i];
-        block_rot_[i] = out_rot[i];
-    }
+    held_transform(pose.swing_s, pose.swing_angle);
 }
 
 void Viewmodel::punch() {
@@ -436,34 +431,39 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
     // so the game's offsets are mapped into a hand-sized box in front of the eye. The motion is
     // still the game's: only the frame it is expressed in changes.
     const double block[3] = {0.42 + block_pos_[0] * 0.2 - shake * 0.02,
-                             -0.18 + block_pos_[1] * 0.2 + shake * 0.01,
+                             -0.18 + block_pos_[1] * 0.2 + shake * 0.01 +
+                                 (equip_offset_ + 0.25) * 0.2,
                              -0.85 + block_pos_[2] * 0.2};
     const double arm[3] = {0.48 + (arm_pos_[0] - 1.41) * 0.2 + shake * 0.01,
-                           -0.38 + (arm_pos_[1] + 0.1) * 0.2 - shake * 0.02,
+                           -0.38 + (arm_pos_[1] + 0.1) * 0.2 - shake * 0.02 +
+                               (equip_offset_ + 0.25) * 0.2,
                            -0.70 + (arm_pos_[2] + 1.59) * 0.2};
     const double arm_rot[3] = {arm_rot_[0] + shake * 10.0, arm_rot_[1], arm_rot_[2]};
     // The arm first: the block is nearer the eye and must win where they overlap.
     float model[16];
     model_matrix(model, arm, arm_rot, 0.12, 0.12, 0.42);
     multiply(push.mvp, projection, model);
-    push.flags[0] = 0.0f;
-    push.flags[1] = 0.0f;
-    push.flags[2] = 0.0f;
+    // The arm's own colour: the game's arm wears the player's skin, so the tone rides in the
+    // three slots the block's layers use, which the fragment stage reads when `flags.w` is 0.
+    for (int channel = 0; channel < 3; ++channel) push.flags[channel] = arm_tone_[channel];
     push.flags[3] = 0.0f;
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                        0, sizeof(Push), &push);
     vkCmdDraw(cmd, 36, 1, 0, 0);
 
-    push.flags[0] = static_cast<float>(layers_[0]);
-    push.flags[1] = static_cast<float>(layers_[1]);
-    push.flags[2] = static_cast<float>(layers_[2]);
+    // The swap draws the art it is leaving for the first half of the 0.25 s, as the game does.
+    const int32_t* drawn = (is_swapping_ && equip_ < 0.5) ? prev_layers_ : layers_;
+    push.flags[0] = static_cast<float>(drawn[0]);
+    push.flags[1] = static_cast<float>(drawn[1]);
+    push.flags[2] = static_cast<float>(drawn[2]);
     push.flags[3] = 1.0f;
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                        0, sizeof(Push), &push);
     // The held block's own boxes, not one cube for every shape: a slab is the half-height box
     // `block_shapes.json` gives it, drawn in the hand's own frame.
+    const int32_t shown = (is_swapping_ && equip_ < 0.5) ? prev_held_id_ : held_id_;
     const VoxelEngine::BlockType& type = VoxelEngine::BlockRegistry::get_instance().get_block(
-        static_cast<VoxelEngine::BlockID>(held_id_));
+        static_cast<VoxelEngine::BlockID>(shown));
     const std::vector<VoxelEngine::BlockAABB> boxes = type.get_collision_boxes();
     if (boxes.empty()) {
         model_matrix(model, block, block_rot_, 0.12, 0.12, 0.12);

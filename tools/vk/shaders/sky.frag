@@ -4,19 +4,24 @@
 // The sky: the port of the game's own sky shader
 // (`src/render/sky_controller.hpp`, `SKY_SHADER_SRC`).
 //
-// Kept, in the game's order: the horizon-to-zenith grade for the day and the night
-// side separately (so the day picker cannot tint the night), the turbidity haze, the
-// sun's two glow lobes widened by that haze, the atmospheric extinction that dims a
-// low sun, the sun's DISC, and the stars.
+// Every block below is the game's, in the game's order and with the game's numbers: the
+// horizon-to-zenith grade for the day and the night side separately (so the day picker cannot
+// tint the night), the turbidity haze, the sun's two glow lobes widened by that haze, the
+// atmospheric extinction that dims a low sun, the TEXTURED sun, the TEXTURED moon opposite it,
+// the textured stars, and the north star.
 //
-// Kept as well: the MOON, opposite the sun, with its phase's terminator and its halo, dimmed
-// by the day the way the game's `moon_dim` is (`src/render/sky_controller.hpp:108-120`).
+// The two textures are `assets/textures/atmosphere/sun.png` (the sun, and the moon again, which
+// is the game's own choice) and `north_star.png` (every star, and the north star itself). They
+// arrive in set 0, binding 0 and 1, at the samplers the game asks for: the sun is
+// `filter_nearest`, the stars take the default.
 //
-// Not kept: the sun's, the moon's and the stars' TEXTURES. Each is a sprite the game loads
-// from `assets/textures/atmosphere` (sun.png, north_star.png, and sun.png again for the moon);
-// V1 draws the two discs from the sun's own colour and the stars from the game's placement
-// hash. Binding those images needs the sky pass's own descriptor set, which is `vk_sky.cpp`'s
-// and not this file's.
+// The game's uniforms map onto V1's environment buffer one for one:
+//   blend           -> env.daylight.x        exposure        -> env.daylight.w
+//   sun_direction   -> env.sun_direction.xyz day_horizon     -> env.horizon_color.rgb
+//   night_horizon   -> vec3(0) (the game's default), zenith  -> env.zenith_color.rgb
+//   sky_turbidity   -> env.sky_light_color.w TIME            -> env.effects.z (frame seconds)
+//   moon_phase      -> env.sky_extra.z (declared and carried; the game's own shader declares it
+//                      and never reads it, so neither does this one)
 // -----------------------------------------------------------------------------
 
 #include "environment.glslinc"
@@ -29,9 +34,13 @@ layout(push_constant) uniform Push {
     vec4 view_up;     // xyz up * tan
 } pc;
 
+// Set 0: the sky's own two images. Binding 0 is the sun's, sampled nearest, and binding 1 the
+// stars', which the game leaves at the default filter.
+layout(set = 0, binding = 0) uniform sampler2D sun_texture;
+layout(set = 0, binding = 1) uniform sampler2D star_texture;
+
 layout(location = 0) out vec4 out_color;
 
-// The game's star placement hash.
 float hash3(vec3 p) {
     return fract(sin(dot(p, vec3(12.9898, 78.233, 45.543))) * 43758.5453);
 }
@@ -40,95 +49,125 @@ void main() {
     // NDC y is DOWN in Vulkan, so the top of the frame is -1 and the world's up is
     // the negative of it. Getting this backwards is a sky with its horizon at the
     // top, which is why it is written out.
-    vec3 dir = normalize(pc.forward.xyz + v_ndc.x * pc.view_right.xyz
-                         - v_ndc.y * pc.view_up.xyz);
+    const vec3 dir = normalize(pc.forward.xyz + v_ndc.x * pc.view_right.xyz
+                               - v_ndc.y * pc.view_up.xyz);
 
+    const float blend = env.daylight.x;
+    const float exposure = env.daylight.w;
     const vec3 sun_fwd = normalize(env.sun_direction.xyz);
     const float sun_elevation = sun_fwd.y;
     const float sun_dot = max(dot(dir, sun_fwd), 0.0);
-    const float blend = env.daylight.x;
-    const float turbidity = env.sky_light_color.w;
+    const float sky_turbidity = env.sky_light_color.w;
 
     // Turbidity widens the sun's glow.
-    float haze = clamp(turbidity * 1.4 - 0.2, 0.0, 1.0);
+    float haze = clamp(sky_turbidity * 1.4 - 0.2, 0.0, 1.0);
     haze *= smoothstep(0.0, 0.35, blend);
 
-    // Day and night grade from their own live horizon to the same zenith.
+    // Day and night grade from their own live horizon to the zenith. Keeping the two uniforms
+    // separate means the day picker cannot tint the night side.
     float day_up = smoothstep(0.0, 0.65, max(dir.y, 0.0));
     vec3 day_sky = mix(env.horizon_color.rgb, env.zenith_color.rgb, day_up);
     float night = 1.0 - blend;
-    vec3 night_horizon = vec3(0.0);
-    vec3 night_sky = mix(night_horizon, env.zenith_color.rgb, day_up);
+    float night_up = smoothstep(0.0, 0.65, max(dir.y, 0.0));
+    vec3 night_sky = mix(vec3(0.0), env.zenith_color.rgb, night_up);
     vec3 base_sky = mix(day_sky, night_sky, night);
 
-    // The sun's glow, widened by the haze, then dimmed by the air it shines through.
+    // Sun glow widens with turbidity.
     float sun_glow_w = mix(1.0, 2.2, haze);
     float sun_glow = pow(sun_dot, 20.0) * 0.04 + pow(sun_dot, 60.0 / sun_glow_w) * 0.08;
     float sun_vis = smoothstep(-0.08, 0.08, sun_elevation);
+    // Atmospheric extinction: a low sun is seen through more air, so its disc and glow are
+    // dimmed through the band above the horizon.
     float sun_extinction = mix(0.35, 1.0, smoothstep(0.0, 0.85, sun_elevation));
     base_sky += vec3(1.0) * sun_glow * sun_vis * sun_extinction;
 
-    // The disc. The game's is a textured quad 0.13 across in its own tangent basis;
-    // this one is the same angular size, soft at the edge, in the sun's own warm
-    // colour. `get_sun_color()` warms from cream at the zenith to orange at the
-    // horizon, so the low sun is the orange one.
-    {
-        const vec3 warm_sun = vec3(1.0, 0.60, 0.18);
-        const vec3 zenith_sun = vec3(1.0, 0.85, 0.60);
-        float horizon_factor = clamp(1.0 - abs(sun_elevation) * 2.0, 0.0, 1.0);
-        vec3 sun_color = mix(zenith_sun, warm_sun, horizon_factor * horizon_factor);
-        float disc = smoothstep(0.99993, 0.99997, sun_dot);
-        base_sky += sun_color * disc * 2.0 * sun_vis * sun_extinction;
+    // The game's own tangent basis for both bodies: right off the world's up and a nudge, then
+    // up off that.
+    vec3 sun_right = normalize(cross(vec3(0.0, 1.0, 0.0), sun_fwd + vec3(0.001, 0.0, 0.0)));
+    vec3 sun_up_vec = cross(sun_fwd, sun_right);
+
+    // Sun, from its texture: a quad 0.13 across in that basis.
+    if (dot(dir, sun_fwd) > 0.0 && sun_vis > 0.0) {
+        vec2 suv = vec2(dot(dir, sun_right), dot(dir, sun_up_vec)) / dot(dir, sun_fwd);
+        vec2 tex_uv = suv / 0.13 + 0.5;
+        float edge = 1.0 - smoothstep(0.0, 0.04, min(min(tex_uv.x, 1.0 - tex_uv.x),
+                                                     min(tex_uv.y, 1.0 - tex_uv.y)));
+        float in_range = float(tex_uv.x >= -0.01 && tex_uv.x <= 1.01 && tex_uv.y >= -0.01
+                               && tex_uv.y <= 1.01);
+        vec4 texel = texture(sun_texture, tex_uv);
+        float alpha = texel.a * (1.0 - edge * 0.4) * in_range;
+        vec3 sun_tex_col = texel.rgb * 2.0;
+        base_sky += (sun_tex_col * alpha + exp(-length(suv) * 5.0) * 0.04) * sun_vis
+                    * sun_extinction;
     }
 
-    // The moon: the same disc as the sun's, at the opposite direction, with its phase's
-    // terminator and the game's halo. Its lit fraction is 0.5 * (1 - cos(2*pi*phase)), so 0 and
-    // 1 are a new moon and 0.5 is full; the terminator is drawn as a straight edge across the
-    // orb, which at this size reads as the crescent the texture would show.
-    {
-        const vec3 moon_fwd = -sun_fwd;
-        const float moon_dot = dot(dir, moon_fwd);
-        const float moon_vis = smoothstep(-0.08, 0.08, moon_fwd.y);
-        if (moon_dot > 0.0 && moon_vis > 0.0) {
-            const vec3 up_ref = abs(moon_fwd.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-            const vec3 moon_right = normalize(cross(moon_fwd, up_ref));
-            const vec3 moon_up = cross(moon_right, moon_fwd);
-            // The orb is 0.13 across in its own tangent basis, the game's angular size.
-            const vec2 orb = vec2(dot(dir, moon_right), dot(dir, moon_up)) / moon_dot / 0.13 + 0.5;
-            const float radius = length(orb - 0.5);
-            const float disc = 1.0 - smoothstep(0.46, 0.5, radius);
-            const float phase = clamp(env.sky_extra.z, 0.0, 1.0);
-            const float fraction = 0.5 * (1.0 - cos(6.28318530718 * phase));
-            const float edge = 0.5 - fraction;
-            const float lit = smoothstep(edge - 0.04, edge + 0.04, orb.x);
-            // The day washes it out; the game's own moon_dim is 1 - blend * 0.75.
-            const float moon_dim = 1.0 - blend * 0.75;
-            const vec3 moon_tint = vec3(0.92, 0.93, 0.88);
-            const float halo = exp(-radius * 5.0) * 0.02;
-            base_sky += (moon_tint * (disc * lit * 1.5) + vec3(halo)) * moon_vis * moon_dim;
-        }
+    // Moon, from the same texture, mirrored across the basis and at the sun's opposite.
+    vec3 moon_dir = -sun_fwd;
+    float moon_dot = max(dot(dir, moon_dir), 0.0);
+    float moon_vis = smoothstep(-0.08, 0.08, moon_dir.y);
+    float moon_dim = 1.0 - blend * 0.75;
+    if (moon_dot > 0.0 && moon_vis > 0.0) {
+        vec2 muv = vec2(-dot(dir, sun_right), dot(dir, sun_up_vec)) / dot(dir, moon_dir);
+        vec2 tex_uv = muv / 0.13 + 0.5;
+        float edge = 1.0 - smoothstep(0.0, 0.04, min(min(tex_uv.x, 1.0 - tex_uv.x),
+                                                     min(tex_uv.y, 1.0 - tex_uv.y)));
+        float in_range = float(tex_uv.x >= -0.01 && tex_uv.x <= 1.01 && tex_uv.y >= -0.01
+                               && tex_uv.y <= 1.01);
+        vec4 texel = texture(sun_texture, tex_uv);
+        float alpha = texel.a * (1.0 - edge * 0.4) * in_range;
+        float halo = exp(-length(muv) * 5.0) * 0.02;
+        base_sky += (texel.rgb * alpha * 1.5 + halo) * moon_vis * moon_dim;
     }
 
-    // Stars: the game's hash puts them on a 100-cell grid of directions and fades
-    // them in as the night does. Without the star texture each is a soft white dot.
+    // Stars: the game's hash puts them on a 100-cell grid of directions, each a star sprite in
+    // its own little basis, twinkling on the frame clock.
     float star_vis = 1.0 - smoothstep(0.3, 0.8, blend);
     if (star_vis > 0.001 && dir.y > -0.05) {
         vec3 cell = floor(dir * 100.0);
         float h = hash3(cell);
         if (h > 0.997) {
-            vec3 offset = vec3(
+            vec3 sr = vec3(
                 fract(sin(dot(cell + vec3(1.0, 0.0, 0.0), vec3(12.9898, 78.233, 45.543))) * 43758.5453),
                 fract(sin(dot(cell + vec3(0.0, 1.0, 0.0), vec3(43.123, 21.789, 98.765))) * 43758.5453),
                 fract(sin(dot(cell + vec3(0.0, 0.0, 1.0), vec3(65.432, 34.567, 12.345))) * 43758.5453)
             ) - 0.5;
-            vec3 star_dir = normalize(cell + offset);
-            float size = 0.002 + h * 0.003;
-            if (length(dir - star_dir) < size) {
-                base_sky += vec3(0.95) * star_vis * 2.0;
+            vec3 sw = normalize(cell + sr);
+            float ss = 0.002 + h * 0.003;
+            if (length(dir - sw) < ss) {
+                vec3 up_ref = abs(sw.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+                vec3 sri = normalize(cross(sw, up_ref));
+                vec3 sup = cross(sri, sw);
+                vec2 tev = vec2(dot(dir, sri), dot(dir, sup)) / ss + 0.5;
+                float ir = float(tev.x >= -0.01 && tev.x <= 1.01 && tev.y >= -0.01
+                                 && tev.y <= 1.01);
+                vec4 tex = texture(star_texture, tev);
+                float a = tex.a * ir;
+                if (a > 0.01) {
+                    float t = 0.85 + 0.15 * sin(env.effects.z * 2.5 + h * 1000.0);
+                    base_sky += tex.rgb * a * t * star_vis * 4.0;
+                }
             }
         }
     }
 
-    base_sky = aces_tonemap(base_sky * env.daylight.w);
+    // The north star: one fixed direction, eight times as bright.
+    if (star_vis > 0.001 && dir.y > -0.05) {
+        vec3 ns = normalize(vec3(0.0, 0.6, -0.8));
+        float sd = length(dir - ns);
+        if (sd < 0.011) {
+            vec3 up_ref = abs(ns.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+            vec3 sri = normalize(cross(ns, up_ref));
+            vec3 sup = cross(sri, ns);
+            vec2 tev = vec2(dot(dir, sri), dot(dir, sup)) / 0.011 + 0.5;
+            float ir = float(tev.x >= -0.01 && tev.x <= 1.01 && tev.y >= -0.01 && tev.y <= 1.01);
+            vec4 tex = texture(star_texture, tev);
+            float a = tex.a * ir;
+            if (a > 0.01) {
+                base_sky += tex.rgb * a * star_vis * 8.0;
+            }
+        }
+    }
+
+    base_sky = aces_tonemap(base_sky * exposure);
     out_color = vec4(max(base_sky, vec3(0.0)), 1.0);
 }

@@ -198,8 +198,13 @@ int32_t apply_menu_changes(Menu& menu, const MenuKnobs& knobs) {
     for (const Menu::Change& change : changes) {
         // A Shaders page row has no apply hook: its state is the page's, saved in the stack's own
         // `[shaders]` block (`vk_menu_shaders.cpp`). Marking the file dirty is what writes it,
-        // and the next run restores it from that block.
-        if (menu.is_shader_row(change.key.c_str())) {
+        // and the next run restores it from that block. The change's own page decides it: the CRT
+        // shader's `contrast` and `saturation` share their keys with the game's Image rows, and a
+        // key alone would send the world's row to the shader stack and the shader's to the world.
+        // A switch row has no other home, so a key that is not the table's still counts as the
+        // stack's.
+        if (change.shader ||
+            (!is_table_row(change.key) && menu.is_shader_row(change.key.c_str()))) {
             if (knobs.v1_settings_dirty != nullptr) *knobs.v1_settings_dirty = true;
             std::printf("[v1] settings: %s = %.2f saved for the shader stack\n",
                         change.key.c_str(), change.value);

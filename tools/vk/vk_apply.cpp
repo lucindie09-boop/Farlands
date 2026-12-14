@@ -13,8 +13,8 @@ using PageTable = const ApplyHook* (*)(size_t&);
 
 // Every page's file, in the table's page order. A page with no hook is still here: its
 // absence is a statement, not an omission.
-const PageTable kPageTables[] = {general_hooks, sky_hooks, lighting_hooks, render_hooks, gui_hooks,
-                                 maker_hooks};
+const PageTable kPageTables[] = {general_hooks, sky_hooks, lighting_hooks, render_hooks,
+                                 advanced_hooks, gui_hooks, maker_hooks};
 
 } // namespace
 

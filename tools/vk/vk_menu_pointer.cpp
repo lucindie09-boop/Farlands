@@ -79,7 +79,9 @@ void Menu::toggle_row(int32_t index) {
     if (row == nullptr || row->kind != RowKind::kToggle) return;
     farlands::ui::Value& current = values_[static_cast<size_t>(value_index(index))];
     current = farlands::ui::clamp_to_row(*row, farlands::ui::Value::of_flag(!current.flag));
-    pending_.push_back(Change{std::string(row->key), number_of(*row, current)});
+    Change change{std::string(row->key), number_of(*row, current)};
+    change.shader = shader_open_ >= 0;
+    pending_.push_back(change);
 }
 
 void Menu::press_row(int32_t index) {
@@ -112,7 +114,9 @@ void Menu::set_slider_from_pointer(int32_t index, float x) {
     const double number = row->min_value + t * (row->max_value - row->min_value);
     farlands::ui::Value& current = values_[static_cast<size_t>(value_index(index))];
     current = farlands::ui::clamp_to_row(*row, farlands::ui::Value::of_number(number));
-    pending_.push_back(Change{std::string(row->key), number_of(*row, current)});
+    Change change{std::string(row->key), number_of(*row, current)};
+    change.shader = shader_open_ >= 0;
+    pending_.push_back(change);
 }
 
 void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {

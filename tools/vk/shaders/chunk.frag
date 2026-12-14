@@ -92,9 +92,10 @@ void main() {
     ao *= face_shade(world_normal);
 
     // The AO tint: a fully occluded face darkens toward the AO colour instead of
-    // toward black. Its default is black, which is the same darkening.
-    const vec3 ao_color = vec3(0.0);
-    const float ao_strength = 1.0;
+    // toward black. Its default is black, which is the same darkening. Both numbers are
+    // the Advanced Rendering page's rows, so a run reads them from the frame's block.
+    vec3 ao_color = env.ao.rgb;
+    float ao_strength = env.ao.w;
     float ao_amount = clamp((1.0 - ao) * ao_strength, 0.0, 1.0);
     vec3 ao_tint = mix(ao_color, vec3(1.0), 1.0 - ao_amount);
 
@@ -115,7 +116,7 @@ void main() {
 
     // The darkness floor: where no light reaches, the texel is tinted by the
     // darkness colour rather than going to nothing. Default black, so no change.
-    const vec3 darkness_color = vec3(0.0);
+    vec3 darkness_color = env.darkness.rgb;
     float light_amount = clamp(max(max(combined_light.r, combined_light.g),
                                    combined_light.b), 0.0, 1.0);
     lit_color += texel.rgb * darkness_color * (1.0 - light_amount);

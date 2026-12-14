@@ -84,6 +84,11 @@ struct StreamedWorld::Impl {
     std::unique_ptr<LodPresenter> lod_presenter;
     VoxelEngine::LodGrid far_grid;
     bool far_on = false;
+    // The far field's two Advanced Rendering rows as the menu set them, kept here so a value
+    // moved before the mode is built is applied on the build (`enable_far_field`).
+    int32_t far_spacing = 32;
+    // -1 leaves the grid's own ladder reach alone.
+    int32_t far_outer_rings = -1;
 
     VulkanRenderDevice* device = nullptr;
     // Where the far field's pipeline is built from when the menu turns it on: the camera and

@@ -130,7 +130,9 @@ void Menu::adjust(int32_t direction) {
     // Recorded even when the clamp left the value where it was (a slider already at its
     // end): re-applying is idempotent, and a knob applied twice costs less than one that
     // goes unapplied because the row happened to be there already.
-    pending_.push_back(Change{std::string(row->key), number_of(*row, current)});
+    Change change{std::string(row->key), number_of(*row, current)};
+    change.shader = shader_open_ >= 0;
+    pending_.push_back(change);
 }
 
 int32_t Menu::shader_row_page(int32_t index) const {
@@ -286,6 +288,7 @@ void Menu::reset_row(int32_t index) {
     current = farlands::ui::default_value(*row);
     // A reset is a change like a key press: the parent applies it through the same table.
     Change change{std::string(row->key), number_of(*row, current)};
+    change.shader = shader_open_ >= 0;
     if (row->kind == RowKind::kColour) {
         change.colour = current.colour;
         change.has_colour = true;

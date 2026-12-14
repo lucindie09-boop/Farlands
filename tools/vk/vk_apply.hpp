@@ -17,6 +17,8 @@
 //   vk_apply_lighting.cpp   Lighting: day/night sky & horizon & cloud colours, cloud_layers, cloud_layer_spacing
 //   vk_apply_render.cpp     Render:   fog_mode, textures_enabled
 //   vk_apply_gui.cpp        Gui:      crosshair and block outline settings
+//   vk_apply_advanced.cpp   Advanced Rendering: ground lights, AO, darkness, grade, smooth
+//                           lighting, the four LOD tiers and the far field's three rows
 //
 // V1's own rows -- frustum_culling, noisy_blocks, far_field, look_sensitivity, quit and the
 // bindings -- are not the game's table and stay in vk_menu_apply.cpp.
@@ -49,6 +51,7 @@ const ApplyHook* sky_hooks(size_t& count);
 const ApplyHook* lighting_hooks(size_t& count);
 const ApplyHook* render_hooks(size_t& count);
 const ApplyHook* gui_hooks(size_t& count);
+const ApplyHook* advanced_hooks(size_t& count);
 // The makers' three `[gui]` rows: two of them are V1's screens, the third is the game's.
 const ApplyHook* maker_hooks(size_t& count);
 

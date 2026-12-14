@@ -10,13 +10,42 @@
 
 #include "tools/vk/vk_menu_internal.hpp"
 
+#include "ui/v1_settings_table.hpp"
+
 #include <cstdio>
 #include <string>
 
 namespace vk1 {
 namespace detail {
 
-void Menu::set_number(const char* key, double value) {
+void Menu::seed_from_store(const farlands::ui::table_file::Store& store) {
+    size_t seeded = 0;
+    // The row is found by its key across every page, through the same private accessors the
+    // setters use: a free helper cannot see them, and a key is unique across the table's rows.
+    farlands::ui::table_file::for_each_row(
+        [this, &store, &seeded](const farlands::ui::Row& row, const std::string& path) {
+            const farlands::ui::table_file::Entry* entry = store.find(path);
+            if (entry == nullptr || !entry->stored) return;
+            farlands::ui::Value value;
+            if (!farlands::ui::table_file::parse_value(row, entry->text, value)) return;
+            for (int32_t page = 0; page < page_count(); ++page) {
+                const int32_t rows = page_row_count(page);
+                for (int32_t i = 0; i < rows; ++i) {
+                    const farlands::ui::Row* here = page_row_at(page, i);
+                    if (here == nullptr || here->key != row.key) continue;
+                    const auto at = static_cast<size_t>(page_first_value_of(page) + i);
+                    if (at >= values_.size()) return;
+                    values_[at] = farlands::ui::clamp_to_row(row, value);
+                    ++seeded;
+                    return;
+                }
+            }
+        });
+    std::printf("[v1] settings: %zu saved rows shown on the screen\n", seeded);
+    std::fflush(stdout);
+}
+
+void Menu::set_number(const char* key, double value, bool record) {
     // Every page, not only the one on screen: a key names a row wherever it is, which is
     // what `--set` and the run's own `--chunks` need.
     for (int32_t page = 0; page < page_count(); ++page) {
@@ -33,7 +62,12 @@ void Menu::set_number(const char* key, double value) {
             set.flag = value != 0.0;
             const auto index = static_cast<size_t>(page_first_value_of(page) + i);
             values_[index] = farlands::ui::clamp_to_row(*row, set);
-            pending_.push_back(Change{std::string(row->key), number_of(*row, values_[index])});
+            // A display-only set stops here: the value is the screen's, and nothing applies it
+            // back over the run's own state.
+            if (record) {
+                pending_.push_back(
+                    Change{std::string(row->key), number_of(*row, values_[index])});
+            }
             return;
         }
     }
@@ -50,7 +84,9 @@ void Menu::set_number(const char* key, double value) {
             set.number = value;
             set.flag = value != 0.0;
             values_[first + i] = farlands::ui::clamp_to_row(row, set);
-            pending_.push_back(Change{std::string(row.key), number_of(row, values_[first + i])});
+            Change change{std::string(row.key), number_of(row, values_[first + i])};
+            change.shader = true;
+            pending_.push_back(change);
             return;
         }
     }
@@ -127,6 +163,7 @@ void Menu::set_value_from_text(const char* key, const std::string& text) {
             }
             values_[first + i] = farlands::ui::clamp_to_row(row, set);
             Change change{std::string(row.key), number_of(row, values_[first + i])};
+            change.shader = true;
             if (row.kind == farlands::ui::RowKind::kColour) {
                 change.colour = values_[first + i].colour;
                 change.has_colour = true;

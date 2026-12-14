@@ -141,8 +141,8 @@ void Environment::update(double delta, const farlands::Vec3& eye) {
     frame_.zenith_color[2] = zenith.b;
     frame_.zenith_color[3] = fog_density_;
 
-    frame_.grade[0] = 1.0f;  // saturation
-    frame_.grade[1] = 1.0f;  // contrast
+    frame_.grade[0] = saturation_;
+    frame_.grade[1] = contrast_;
     frame_.grade[2] = 0.35f;  // aerial strength, the shader's default
     frame_.grade[3] = height_fog_density_;
 
@@ -160,6 +160,13 @@ void Environment::update(double delta, const farlands::Vec3& eye) {
     frame_.effects[1] = block_noise_ > 0.0f ? 1.0f : 0.0f;
     frame_.effects[2] = elapsed_;  // seconds, the water's flow clock
     frame_.effects[3] = textures_enabled_ ? 1.0f : 0.0f;  // the checker when off
+
+    // The Advanced Rendering page's AO and darkness rows, which the chunk shader reads rather
+    // than carrying as constants.
+    store3(frame_.ao, ao_color_);
+    frame_.ao[3] = ao_strength_;
+    store3(frame_.darkness, darkness_color_);
+    frame_.darkness[3] = 0.0f;
 
     // The moon's phase is the cycle's own, so the sky follows the hour without a second clock.
     frame_.sky_extra[2] = cycle_.get_moon_phase();

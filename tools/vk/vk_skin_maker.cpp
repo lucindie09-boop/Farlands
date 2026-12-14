@@ -377,6 +377,24 @@ void SkinMakerScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
                 layout.canvas.w + 4.0f * scale, layout.canvas.h + 4.0f * scale, kCanvasBack);
     draw_skin_canvas(ui, painter_state_, layout.canvas.x, layout.canvas.y, layout.canvas.w,
                      grid_);
+    // The page's noise slider: a grain over the canvas, one texel a square. It is a picture of
+    // the setting rather than a change to the paint, which is what the game's preview noise is.
+    if (noise_ > 0.0f && painter_state_.face.w > 0 && painter_state_.face.h > 0) {
+        const float step = layout.canvas.w / static_cast<float>(painter_state_.face.w);
+        const std::uint8_t alpha = static_cast<std::uint8_t>(
+            std::min(noise_ * 0.55f, 55.0f));
+        for (int32_t ty = 0; ty < painter_state_.face.h; ++ty) {
+            for (int32_t tx = 0; tx < painter_state_.face.w; ++tx) {
+                const std::uint32_t hash = static_cast<std::uint32_t>(tx * 73856093) ^
+                                           static_cast<std::uint32_t>(ty * 19349663);
+                const bool light = (hash >> 8) % 2u == 0u;
+                ui.add_rect(layout.canvas.x + static_cast<float>(tx) * step,
+                            layout.canvas.y + static_cast<float>(ty) * step, step, step,
+                            light ? UiColour{255, 255, 255, alpha}
+                                  : UiColour{0, 0, 0, alpha});
+            }
+        }
+    }
 
     const page::Swatch* swatches = page::swatches();
     for (int32_t i = 0; i < page::kSwatchCount; ++i) {

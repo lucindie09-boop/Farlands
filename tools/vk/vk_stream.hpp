@@ -153,6 +153,18 @@ public:
     // so the cull boxes grow with the curve the shader actually draws.
     void set_world_bend(float amount);
 
+    // The Advanced Rendering page's world rows, each the game's own knob on the object that
+    // honours it: the smooth-lighting switch on the mesh builder, the four LOD tiers on the
+    // updater and the mesh manager together, and the far field's spacing and reach on its grid.
+    // A far-field number stored before the mode is built is kept and applied when it is.
+    void set_smooth_lighting(bool on);
+    void set_lod_distance(int32_t chunks);
+    void set_lod_detail_level(float level);
+    void set_far_lod_distance(int32_t chunks);
+    void set_far_lod_detail_level(float level);
+    void set_far_grid_spacing(int32_t blocks);
+    void set_far_grid_outer_rings(int32_t rings);
+
 private:
     // Builds the far field on the first call and enables it; false with a reason when its
     // pipeline will not build, which is the same failure `start` reports.

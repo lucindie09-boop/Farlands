@@ -18,7 +18,8 @@ namespace detail {
 
 namespace {
 
-constexpr uint32_t kMaxQuads = 4096;
+// The batch builder's own limit (`vk_ui.cpp`): the vertex buffer has to hold every quad it keeps.
+constexpr uint32_t kMaxQuads = 8192;
 constexpr uint32_t kVerticesPerQuad = 6;
 constexpr const char* kFontPath = "assets/fonts/munro.ttf";
 // The raster height the font is built at: the game draws its text at the GUI scale's own size, so

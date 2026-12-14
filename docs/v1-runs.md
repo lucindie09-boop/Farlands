@@ -820,3 +820,30 @@ game needs a person at the mouse. What V1 itself can show is below.
 | # | Command | Exit | Proves |
 |---|---|---|---|
 | 205 | `py -3 tools/bake_player_model.py`, then `--stream --chunks 4 --player --third-person --frames 60 --shot` | 0 | The bake prints `pivot (-0.309375, 1.35, 0.084375) box (-0.084375, -0.675, -0.1125) .. (0.084375, 0, 0.1125) blocks` for an arm and `1.800 blocks tall (0.0..1.8)`: the glb read at the game's 0.05625 blocks a unit, so the neck and both shoulders are at 1.35 and the shoulders 0.309375 out, where Godot draws them. The run still prints `[v1] body: player.glb's 6 parts ...` and the shot shows the body standing on the ground at its new height. `run_tests.exe` 1,370 cases, 425,669 assertions, 0 failed, with the marker table now read off the body's own pivots |
+
+## The head's look and the slim arm (14 December)
+
+Three things the body got wrong, all in the boxes rather than in the numbers they come from:
+
+- The yaw. `vk_player_body_geometry.cpp` turned a box about +Y the way Godot's own basis does, so a
+  positive yaw moved the model's front toward -X while V1's camera yaw -- and `vk_mobs_head.hpp`'s
+  `turn_yaw`, and `render/pose_marker.hpp`'s `world_pivot` -- move it toward +X. The head looked one
+  way and the player the other, and the markers sat on the mirror side of the shoulders. `place` now
+  turns the way V1 measures yaw, and the two angles that come from the game's own code (the chest's
+  twist and the strike's lateral yaw) are subtracted instead of added.
+- The head's `Turn` was written with four numbers where the struct has five, so the hit's lean landed
+  in the body-turn slot and the head never leaned: a hit twisted the head off its shoulders.
+- The arms' skin islands were the CLASSIC ones, 4 texels square. `player.glb`'s arms are 3 wide
+  (a slim body), so a slim skin's front and back islands are 3 wide and its sides 4: the four islands
+  run 4+3+4+3 from 40, not 4+4+4+4 to 55, and the left arm's live at 32..45 rather than in the empty
+  48..63 block.
+- The head did not ride the body. Its box-turn was 0, so the head stayed at the body's UNTURNED
+  spot and swung there while the torso and arms turned under it -- a head turning about its own
+  point instead of about the neck it shares with the torso. The game is the hierarchy: the
+  controller turns the model's pivot by the body's yaw (`player_controller_input.cpp`) and the head
+  is outside `ChestTwist`, so the head now rides the body's turn and its own yaw is only the gap to
+  the look (`vk_player_body.cpp`).
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 206 | `--stream --chunks 4 --novsync --novalidation --player --third-person --press F5 --cam 90,0 --frames 50 --shot <bmp>`, and the same at `--cam 0,25` in both views | 0 | The front view at a quarter turn still shows the head's face and the torso's front, which the mirrored turn cannot: the body and the head now face where the look ray points. The zoom shows the arms' sleeves reading one island a face with no bleed from the next, and the head sitting on its neck. `assets/textures/skin.png` was measured first: its arm tops are 3+3 painted texels at 44 and 47 and its arm sides end at 53 |

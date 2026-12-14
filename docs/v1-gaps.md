@@ -185,7 +185,15 @@ and pivots. The bake first read the glb at Blockbench's 16 units to the block, w
 2.0 blocks tall and put the neck and both shoulders at 1.5; the game draws the same model at
 `Main.tscn`'s 0.05625 blocks a unit, so every joint is 0.9 of that. The bake now uses the game's
 scale -- 1.8 blocks tall, hips 0.675, torso 1.0125, neck and shoulders 1.35, shoulders 0.309375
-of a block out -- and `render/pose_marker.hpp` reads the same table instead of its own numbers. Still open, and named above: the two clips are not sampled (they are
+of a block out -- and `render/pose_marker.hpp` reads the same table instead of its own numbers.
+Run 206 closed three box-level faults on top of that: the yaw turned a box the way Godot's basis
+does, so the head looked away from the look ray and the pivot markers stood on the mirror side
+(`vk_player_body_geometry.cpp` now turns the way `vk_mobs_head.hpp` and the camera measure yaw, and
+the game's own chest twist and strike yaw enter it with their sign flipped); the head's `Turn` was
+missing a field, so the hit's lean turned the head instead of leaning it; and the arms read the
+classic 4-texel skin squares where `player.glb`'s arms are 3 wide, so a slim skin needs the 4+3+4+3
+islands from 40 and the left arm's own at 32..45 (`vk_player_body_skin.cpp`, `core/skin_pixels.hpp`).
+The pivots themselves were already the file's own. Still open, and named above: the two clips are not sampled (they are
 Godot binary resources, so the pose stays `mob_rig`'s cosine), the mob's colour is one texel a
 triangle, and the `.mtl` files are not read.
 

@@ -29,6 +29,11 @@ struct BodyFace {
 // the strike's roll on Z and its yaw on Y about that same pivot, and then the body's yaw -- plus
 // the chest's twist -- about the body's vertical axis. `lean` is last because it is the only turn
 // applied to the WHOLE body about its feet.
+//
+// `yaw` and `turn` are V1's own angles, not the game's: a positive one turns the model's front
+// (-Z) toward +X, the same rule as `vk_mobs_head.hpp`'s `turn_yaw` and `render/pose_marker.hpp`'s
+// `world_pivot`, and the same one the camera's yaw follows. The game's angles grow the other way,
+// so a value ported from `player_model.cpp` is negated where it is added here.
 struct Turn {
     double swing = 0.0;
     double roll = 0.0;

@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <thread>
 
 // -----------------------------------------------------------------------------
 // V1's context, part three: one frame, recorded, submitted and presented.
@@ -30,8 +31,15 @@ VkClearValue clear_color() {
 } // namespace
 
 bool Context::begin_frame(FrameTarget& out) {
-    if (device_ == VK_NULL_HANDLE || swapchain_ == VK_NULL_HANDLE) {
+    if (device_ == VK_NULL_HANDLE) {
         return false;
+    }
+    // A missing swapchain is a rebuild to make, not a reason to give up: `recreate_swapchain`
+    // destroys the old one before it builds the new one, so a rebuild that failed while the
+    // window was minimized (a minimized surface has no size) leaves none. A guard here returned
+    // false before the rebuild below was ever reached, and the window never drew again.
+    if (swapchain_ == VK_NULL_HANDLE) {
+        rebuild_wanted_ = true;
     }
     if (vkWaitForFences(device_, 1, &in_flight_, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
         log_failure("vkWaitForFences");
@@ -44,13 +52,33 @@ bool Context::begin_frame(FrameTarget& out) {
     // Before the acquire, never after: a signalled image_available_ that nothing
     // waits on would have to be reused, and a rebuild must not abandon one.
     if (rebuild_wanted_) {
-        recreate_swapchain();
+        if (!recreate_swapchain()) {
+            // Nothing to draw into: the window is minimized or its surface has no size yet. Wait a
+            // moment and try again on the next frame rather than spinning on it.
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
         return false;
     }
 
     uint32_t image_index = 0;
-    const VkResult acquired = vkAcquireNextImageKHR(device_, swapchain_, UINT64_MAX,
-                                                   image_available_, VK_NULL_HANDLE, &image_index);
+    // The desktop compositor can keep a swapchain's images while the window is minimized or
+    // fully covered by another window. An acquire that waits for one forever is a window that
+    // comes back frozen, with no event looked at: the wait is bounded, and a timeout is a frame
+    // that is not drawn. The loop polls the window's events and asks again, so a window that
+    // comes back to the front acquires its next image and carries on.
+    constexpr uint64_t kAcquireTimeoutNs = 250'000'000ull;
+    const VkResult acquired = vkAcquireNextImageKHR(
+        device_, swapchain_, kAcquireTimeoutNs, image_available_, VK_NULL_HANDLE, &image_index);
+    if (acquired == VK_TIMEOUT || acquired == VK_NOT_READY) {
+        static bool told = false;
+        if (!told) {
+            told = true;
+            std::fprintf(stderr,
+                         "[v1] swapchain: no image in 250 ms (the window is minimized or "
+                         "covered); the frame is skipped until one is free\n");
+        }
+        return false;  // the semaphore was not signalled: nothing waits on it
+    }
     if (acquired == VK_ERROR_OUT_OF_DATE_KHR) {
         rebuild_wanted_ = true;  // the semaphore was not signalled: nothing waits on it
         return false;

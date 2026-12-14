@@ -25,7 +25,10 @@ namespace {
 // A checker is one quad, not one per cell: the shader draws the pattern (`UiMode::kChecker`),
 // which is how the game does it. A cell per quad filled the batch at the settings page's
 // Advanced Rendering area and dropped the rows after the fill.
-constexpr uint32_t kMaxQuads = 4096;
+// A scrolling settings page is the heaviest frame the batch carries: at 2560x1440 it reached 3846
+// quads, and a page whose rows and plates all cross an edge band went past the old 4096 and lost
+// the quads drawn last -- the footer's buttons and the scrollbar's grabber.
+constexpr uint32_t kMaxQuads = 8192;
 constexpr uint32_t kVerticesPerQuad = 6;
 // A quad that reaches into an edge band is cut into slices this tall, so the ramp is the game's
 // own per-pixel one and not a straight line across a whole row.
@@ -96,24 +99,34 @@ void UiRenderer::push_quad(float x, float y, float w, float h, float u0, float v
     const float bottom = std::min(std::max(y, y + h), clip_bottom_);
     if (!(bottom > top)) return;
     const auto v_at = [&](float at) { return v0 + (v1 - v0) * ((at - y) / h); };
-    const bool in_band = fade_depth_ > 0.0f &&
-                         (top < fade_top_ + fade_depth_ || bottom > fade_bottom_ - fade_depth_);
-    if (!in_band) {
-        push_quad_raw(x, top, w, bottom - top, u0, v_at(top), u1, v_at(bottom), colour, mode,
-                      layer);
+    const auto draw = [&](float from, float to, int32_t slices) {
+        if (!(to > from)) return;
+        const float span = to - from;
+        for (int32_t i = 0; i < slices; ++i) {
+            const float a = from + span * static_cast<float>(i) / static_cast<float>(slices);
+            const float b = from + span * static_cast<float>(i + 1) / static_cast<float>(slices);
+            const std::size_t first = vertices_.size();
+            push_quad_raw(x, a, w, b - a, u0, v_at(a), u1, v_at(b), colour, mode, layer);
+            fade_quads(first);
+        }
+    };
+    const auto slices_for = [](float from, float to) {
+        const float span = to - from;
+        return span <= 0.0f ? 1
+                            : std::max(1, static_cast<int32_t>(span / kFadeSlice + 0.999f));
+    };
+    if (fade_depth_ <= 0.0f) {
+        draw(top, bottom, 1);
         return;
     }
-    // Slices, so each one carries the band's own alpha at its own y rather than one value for
-    // the whole row.
-    const float span = bottom - top;
-    const int32_t slices = std::max(1, static_cast<int32_t>(span / kFadeSlice + 0.999f));
-    for (int32_t i = 0; i < slices; ++i) {
-        const float a = top + span * static_cast<float>(i) / static_cast<float>(slices);
-        const float b = top + span * static_cast<float>(i + 1) / static_cast<float>(slices);
-        const std::size_t first = vertices_.size();
-        push_quad_raw(x, a, w, b - a, u0, v_at(a), u1, v_at(b), colour, mode, layer);
-        fade_quads(first);
-    }
+    // Only the two bands are sliced, so each slice carries the band's own alpha at its own y
+    // and everything between the bands stays one quad: a batch has no room for a row drawn a
+    // hundred times over.
+    const float band_end = std::clamp(fade_top_ + fade_depth_, top, bottom);
+    const float middle_end = std::clamp(fade_bottom_ - fade_depth_, band_end, bottom);
+    draw(top, band_end, slices_for(top, band_end));
+    draw(band_end, middle_end, 1);
+    draw(middle_end, bottom, slices_for(middle_end, bottom));
 }
 
 void UiRenderer::push_quad_raw(float x, float y, float w, float h, float u0, float v0, float u1,

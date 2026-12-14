@@ -199,11 +199,15 @@ farlands::ui::Rect Menu::footer_rect(Footer button) const {
 farlands::ui::Rect Menu::scrollbar_rect() const {
     const float s = panel_scale();
     const farlands::ui::Rect body = body_rect();
-    // The game's bar sits inside the scroll's right edge, which the box's own pad and the bar's
-    // width stand off the pane: on a 400-unit box the track runs 390..396, not on the edge.
-    const float x = panel_x_ + (panel_w_ - farlands::ui::geometry::kBoxPad -
-                                farlands::ui::geometry::kScrollbarW) *
-                                  s;
+    // The game's bar is inside the scroll's right edge, and that edge is the box's pad and the
+    // bar's width in from the box's own right edge (`settings_menu_frame.cpp`'s `set_offset`:
+    // `-(kUnitBoxPad + kUnitScrollbarW)`). On a 400-unit box the track runs 384..390: its right
+    // edge 10 units in from the box's, its left edge 8 clear of the 352-unit row column that ends
+    // on 376.
+    const float right = panel_x_ + (panel_w_ - farlands::ui::geometry::kBoxPad -
+                                    farlands::ui::geometry::kScrollbarW) *
+                                      s;
+    const float x = right - farlands::ui::geometry::kScrollbarW * s;
     return farlands::ui::Rect{x, body.y, farlands::ui::geometry::kScrollbarW * s, body.h};
 }
 

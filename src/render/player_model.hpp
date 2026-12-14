@@ -7,8 +7,8 @@
 // that tool again after the model changes; a hand edit here is lost on the next run.
 //
 // What the file holds, in the file's own units and in blocks: six nodes, one box each,
-// 16 units to the block, so the body is 2.0 blocks tall
-// (2.0 at the head's top, 0.0 at the feet). There are no skins, no animations
+// 17.78 units to the block, so the body is 1.8 blocks tall
+// (1.8 at the head's top, 0.0 at the feet). There are no skins, no animations
 // and no images in the glb: the game colours these boxes from the body's skin palette, so
 // a part's own colour is not in this table.
 //
@@ -29,9 +29,9 @@
 namespace VoxelEngine {
 namespace player_model {
 
-inline constexpr float kUnitsPerBlock = 16.0f;
+inline constexpr float kUnitsPerBlock = 17.7778f;
 inline constexpr int kPartCount = 6;
-inline constexpr float kHeightBlocks = 2.0f;
+inline constexpr float kHeightBlocks = 1.8f;
 
 // One part of the body, in blocks and in body-local space: the node's pivot, and the
 // box around the mesh as the file's accessor declares it, relative to that pivot.
@@ -43,12 +43,12 @@ struct Part {
 };
 
 inline constexpr Part kParts[kPartCount] = {
-    {"leg", {-0.125f, 0.75f, 0.09375f}, {-0.125f, -0.75f, -0.125f}, {0.125f, 0.0f, 0.125f}},
-    {"leg", {0.125f, 0.75f, 0.09375f}, {-0.125f, -0.75f, -0.125f}, {0.125f, 0.0f, 0.125f}},
-    {"torso", {0.0f, 1.125f, 0.0f}, {-0.25f, -0.375f, -0.03125f}, {0.25f, 0.375f, 0.21875f}},
-    {"arm", {-0.34375f, 1.5f, 0.09375f}, {-0.09375f, -0.75f, -0.125f}, {0.09375f, 0.0f, 0.125f}},
-    {"arm", {0.34375f, 1.5f, 0.09375f}, {-0.09375f, -0.75f, -0.125f}, {0.09375f, 0.0f, 0.125f}},
-    {"head", {0.0f, 1.5f, 0.09375f}, {-0.25f, 0.0f, -0.25f}, {0.25f, 0.5f, 0.25f}},
+    {"leg", {-0.1125f, 0.675f, 0.084375f}, {-0.1125f, -0.675f, -0.1125f}, {0.1125f, 0.0f, 0.1125f}},
+    {"leg", {0.1125f, 0.675f, 0.084375f}, {-0.1125f, -0.675f, -0.1125f}, {0.1125f, 0.0f, 0.1125f}},
+    {"torso", {0.0f, 1.0125f, 0.0f}, {-0.225f, -0.3375f, -0.028125f}, {0.225f, 0.3375f, 0.196875f}},
+    {"arm", {-0.309375f, 1.35f, 0.084375f}, {-0.084375f, -0.675f, -0.1125f}, {0.084375f, 0.0f, 0.1125f}},
+    {"arm", {0.309375f, 1.35f, 0.084375f}, {-0.084375f, -0.675f, -0.1125f}, {0.084375f, 0.0f, 0.1125f}},
+    {"head", {0.0f, 1.35f, 0.084375f}, {-0.225f, 0.0f, -0.225f}, {0.225f, 0.45f, 0.225f}},
 };
 
 // The centre of a part's box, in the same space: pivot + (min + max) / 2.

@@ -20,6 +20,7 @@
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"
+#include "render/player_model.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -31,9 +32,10 @@ namespace VoxelEngine::pose_marker {
 enum class Kind : int32_t { kHips = 0, kChest, kNeck, kShoulderLeft, kShoulderRight };
 
 // A marker's place, in the rig's own space: blocks from the feet, x to the body's right and z
-// toward its face. The numbers are `vk_player_body`'s joints: the legs swing about 0.75, the
-// torso runs 0.75 to 1.35, the head sits on 1.35, and the arms swing about 1.30 from shoulders a
-// third of a block out.
+// toward its face. The numbers are the body's own pivots (`render/player_model.hpp`, baked from
+// `player.glb` at the game's 0.05625 blocks a glb unit): the legs swing about 0.675, the torso's
+// pivot is 1.0125, and the head and both arms hang from 1.35 -- the neck and the two shoulders,
+// a shoulder 0.309375 of a block out and every one of them 0.084375 toward the face.
 struct Pivot {
     Kind kind;
     const char* name;
@@ -42,12 +44,19 @@ struct Pivot {
     float z;
 };
 
+// Read off the body's own table, so a marker can never sit anywhere the body does not turn: the
+// legs' node 0, the torso's 2, the head's 5 and the arms' 3 and 4.
 inline constexpr Pivot kPivots[] = {
-    {Kind::kHips, "Hips", 0.0f, 0.75f, 0.0f},
-    {Kind::kChest, "Spine", 0.0f, 1.05f, 0.0f},
-    {Kind::kNeck, "Neck", 0.0f, 1.35f, 0.0f},
-    {Kind::kShoulderLeft, "LeftArm", -0.34f, 1.30f, 0.0f},
-    {Kind::kShoulderRight, "RightArm", 0.34f, 1.30f, 0.0f},
+    {Kind::kHips, "Hips", player_model::kParts[0].pivot[0], player_model::kParts[0].pivot[1],
+     player_model::kParts[0].pivot[2]},
+    {Kind::kChest, "Spine", player_model::kParts[2].pivot[0], player_model::kParts[2].pivot[1],
+     player_model::kParts[2].pivot[2]},
+    {Kind::kNeck, "Neck", player_model::kParts[5].pivot[0], player_model::kParts[5].pivot[1],
+     player_model::kParts[5].pivot[2]},
+    {Kind::kShoulderLeft, "LeftArm", player_model::kParts[3].pivot[0],
+     player_model::kParts[3].pivot[1], player_model::kParts[3].pivot[2]},
+    {Kind::kShoulderRight, "RightArm", player_model::kParts[4].pivot[0],
+     player_model::kParts[4].pivot[1], player_model::kParts[4].pivot[2]},
 };
 inline constexpr int32_t kPivotCount = static_cast<int32_t>(sizeof(kPivots) / sizeof(kPivots[0]));
 

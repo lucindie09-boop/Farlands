@@ -26,7 +26,7 @@ Ordered by how much of the game's look it holds. Effort is `S` under about a day
 
 | what differs | V1 today | the game | effort |
 |---|---|---|---|
-| Third-person body | the glb's own six boxes and pivots, baked into a table at build time; the clips are still the baked walk and the colour is the skin palette (`tools/vk/vk_player_body.cpp`) | `player.glb` with its clips played | M |
+| Third-person body | the glb's own boxes and pivots baked at build time; the walk blend, the strike curve (rise with its aim term, lateral turn, roll, chest twist, the other arm), the half arm swing while the hand is filled and the head look are the game's own numbers; the clips are still the baked walk (`tools/vk/vk_player_body.cpp`) | `player.glb` with its clips played | M |
 | Mob bodies | each triangle takes one texel of `Goblin.png`; the `.mtl` is not read and the triangle path has no per-pixel texture | Godot's importer applies the PNG across every face | S |
 | The hand | one box arm in a skin tone; a held item is the block's cube (`tools/vk/vk_viewmodel.cpp`) | the arm mesh with its skin, and a flat sprite for an item | M |
 | Liquid faces | the preset's own first frame is in the atlas layer; the strip does not step with the ticks (`tools/vk/vk_texture.cpp`) | the animated strip, frame held in ticks | M |

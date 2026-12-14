@@ -87,7 +87,9 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     // The break chips and the third-person body are world-space marks: terrain in front of
     // them hides them, as it should.
     if (p.chips != nullptr) p.chips->draw(*p.overlay);
-    if (p.third_person != nullptr) p.third_person->draw(*p.overlay);
+    if (p.third_person != nullptr) {
+        p.third_person->draw(*p.overlay, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
+    }
     // The marks go on after the world, so the outline is hidden by terrain in front of it and
     // the reticle is not occluded by anything. A mob's own parts, in world space, come before
     // the marks that sit over the world.

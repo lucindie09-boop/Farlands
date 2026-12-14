@@ -9,8 +9,8 @@
 // bounds into `src/render/player_model.hpp` at build time, so V1 needs no glTF reader at run
 // time. The boxes are the file's sizes and pivots; the colours are the body's skin palette's
 // (the glb has no texture), and the swing is the rig's own pose table: legs and arms in
-// opposition, a small bob on each step. The clips (`Idle.anim`, `Run.anim`) are still the baked
-// approximation, not sampled. The boxes are drawn through the Overlay's world-space triangles,
+// opposition. The clips (`Idle.anim`, `Run.anim`) are still the baked approximation, not
+// sampled, and the body has no bob of its own: the game's clips carry no root motion. The boxes are drawn through the Overlay's world-space triangles,
 // so the body costs no pipeline of its own and is hidden by terrain like any other geometry.
 //
 // The body is only drawn when the camera is outside the player (third person); the caller
@@ -29,8 +29,9 @@ namespace detail {
 
 class ThirdPersonBody {
 public:
-    // Once a frame. `yaw` is in radians, `speed` in blocks per second, and `grounded`
-    // gates the walk swing: a body in the air keeps the pose it left the ground with.
+    // Once a frame. `yaw` is in radians and `speed` in blocks per second. `grounded` is not
+    // read: the game's walk blend takes the speed alone (`PlayerModel::animate_body`), so the legs
+    // keep cycling in a jump, and it is kept for the caller's shape.
     void update(double dt, float x, float y, float z, float yaw, float speed, bool grounded);
     // The same, with the aim's pitch: the head turns with it, which is the game's
     // `PlayerModel::track_head_look` and its `aim_pitch()` -- the head takes the aim's own
@@ -38,10 +39,13 @@ public:
     // value the camera carries. The shorter form keeps the head level.
     void update(double dt, float x, float y, float z, float yaw, float pitch, float speed,
                 bool grounded);
-    void draw(Overlay& overlay) const;
-    // A punch: the main arm goes forward and comes back over the swing's own 0.225 s, which is
-    // the third-person strike the hand's `swung` signal plays.
-    void punch() { punch_ = 1.0; }
+    // `eye` is the camera's position: the overlay's batch tests depth but never writes it, so
+    // the body culls its own back faces against the eye and stays a solid box.
+    void draw(Overlay& overlay, const farlands::Vec3& eye) const;
+    // A punch at the signal's own strength: the third-person strike the hand's `swung` signal
+    // plays, one curve over the game's 0.3 s (`PlayerModel::on_swung` / `apply_hand_swing`).
+    void punch() { swing_hand(1.0); }
+    void swing_hand(double strength);
     // What the main hand holds, from the hotbar: 0 is an empty hand. The mesh is the block's
     // own cube, coloured from its texture layer's mean, and it swings with the arm.
     void set_held(int32_t block_id) { held_ = block_id; }
@@ -82,11 +86,13 @@ private:
     float pitch_ = 0.0f;
     double phase_ = 0.0;
     double swing_ = 0.0;
-    double bob_ = 0.0;
+
     // The limb swing the last update produced, in radians: legs +-, arms the other way.
     double leg_swing_ = 0.0;
-    // The punch's own clock, 1 at the press down to 0 over the swing's 0.225 s.
+    // The strike's own clock, 1 at the press down to 0 over its 0.3 s, and the strength the
+    // press carried: every turn of the stroke is scaled by it.
     double punch_ = 0.0;
+    double punch_strength_ = 1.0;
     int32_t held_ = 0;
     int32_t offhand_ = 0;
     bool inspect_ = false;

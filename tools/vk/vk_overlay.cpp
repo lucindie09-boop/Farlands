@@ -212,11 +212,21 @@ bool Overlay::create(Context& context, const char* shader_dir) {
 
     const VkResult result =
         vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline_);
+    // The same pipeline with the depth write on, for a figure built from quads -- the body. A
+    // mark must not occlude anything, so its depth is only tested; a figure's own faces must
+    // occlude each other, or its near faces are painted over by its far ones.
+    VkPipelineDepthStencilStateCreateInfo solid_depth = depth;
+    solid_depth.depthWriteEnable = VK_TRUE;
+    VkGraphicsPipelineCreateInfo solid_info = info;
+    solid_info.pDepthStencilState = &solid_depth;
+    const VkResult solid_result =
+        vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &solid_info, nullptr,
+                                  &solid_pipeline_);
     vkDestroyShaderModule(device, vert, nullptr);
     vkDestroyShaderModule(device, frag, nullptr);
-    if (result != VK_SUCCESS) {
-        std::fprintf(stderr, "overlay: vkCreateGraphicsPipelines failed (%d)\n",
-                     static_cast<int>(result));
+    if (result != VK_SUCCESS || solid_result != VK_SUCCESS) {
+        std::fprintf(stderr, "overlay: vkCreateGraphicsPipelines failed (%d, %d)\n",
+                     static_cast<int>(result), static_cast<int>(solid_result));
         return false;
     }
 
@@ -316,6 +326,10 @@ void Overlay::destroy() {
         vkDestroyPipeline(device, pipeline_, nullptr);
         pipeline_ = VK_NULL_HANDLE;
     }
+    if (solid_pipeline_ != VK_NULL_HANDLE) {
+        vkDestroyPipeline(device, solid_pipeline_, nullptr);
+        solid_pipeline_ = VK_NULL_HANDLE;
+    }
     if (layout_ != VK_NULL_HANDLE) {
         vkDestroyPipelineLayout(device, layout_, nullptr);
         layout_ = VK_NULL_HANDLE;
@@ -380,6 +394,9 @@ void Overlay::record(VkCommandBuffer cmd, const float view_projection[16]) {
         std::memcpy(static_cast<char*>(mapped) + vertex_bytes, indices_.data(),
                     static_cast<size_t>(index_bytes));
     }
+    // The allocation is host-visible but not promised coherent: a frame the GPU reads before the
+    // writes have reached memory is a frame of old triangles.
+    vmaFlushAllocation(context_->allocator(), allocation_, 0, VK_WHOLE_SIZE);
     vmaUnmapMemory(context_->allocator(), allocation_);
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
@@ -387,9 +404,19 @@ void Overlay::record(VkCommandBuffer cmd, const float view_projection[16]) {
     vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &offset);
 
     if (!indices_.empty()) {
-        vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, 64, view_projection);
         vkCmdBindIndexBuffer(cmd, buffer_, vertex_bytes, VK_INDEX_TYPE_UINT32);
-        vkCmdDrawIndexed(cmd, static_cast<uint32_t>(indices_.size()), 1, 0, 0, 0);
+        vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, 64, view_projection);
+        // Three runs: the marks before the solids, the solids themselves (which write depth),
+        // and the marks after them.
+        const uint32_t solid_end = solid_first_ + solid_count_;
+        const auto draw_run = [&](VkPipeline pipeline, uint32_t first, uint32_t count) {
+            if (count == 0) return;
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            vkCmdDrawIndexed(cmd, count, 1, first, 0, 0);
+        };
+        draw_run(pipeline_, 0, solid_first_);
+        draw_run(solid_pipeline_, solid_first_, solid_count_);
+        draw_run(pipeline_, solid_end, static_cast<uint32_t>(indices_.size()) - solid_end);
     }
     if (crosshair_count_ > 0) {
         // Already in clip space: the identity, so the shader's multiply is a no-op.
@@ -404,6 +431,8 @@ void Overlay::record(VkCommandBuffer cmd, const float view_projection[16]) {
     indices_.clear();
     crosshair_first_ = 0;
     crosshair_count_ = 0;
+    solid_first_ = 0;
+    solid_count_ = 0;
 }
 
 } // namespace vk1

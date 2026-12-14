@@ -227,6 +227,15 @@ struct Options {
     bool dummy_demo = false;
     bool dummy_ahead = false;
 
+    // The Tools page's screens, for a shot: 0 none (the pause column opens the page), 1 the block
+    // maker, 2 the skin maker, 3 the liquid lab, 4 the Tools page itself.
+    int32_t maker_screen = 0;
+    // `--skin-maker-demo`, `--block-painter-demo`, `--liquid-lab-screen-demo`: the three makers'
+    // own rules -- painting, saving, reading back -- printed with no window and no GPU.
+    bool skin_maker_demo = false;
+    bool block_painter_demo = false;
+    bool liquid_lab_screen_demo = false;
+
     // `--clips-demo`: the baked pose tables, the retargeted tracks and the blend tree's
     // weights, printed and then exit. Headless.
     bool clips_demo = false;

@@ -29,6 +29,7 @@
 namespace vk1 {
 
 class Overlay;
+class SkinPass;
 
 namespace detail {
 
@@ -60,7 +61,7 @@ public:
     // pipeline tests depth and writes none: that is what lets a cube inside the body -- a
     // shoulder, a hip, the neck -- read through it, which is the whole point of the markers and
     // the reason the game's marker shader has its depth test off.
-    void draw(Overlay& overlay, const farlands::Vec3& eye) const;
+    void draw(Overlay& overlay, SkinPass& skins, const farlands::Vec3& eye) const;
 
 private:
     std::optional<ThirdPersonBody> body_;
@@ -81,7 +82,7 @@ void pose_clone_clear();
 [[nodiscard]] double pose_clone_swing();
 // Draw the clone and its markers. One call in the world's pass, after the mobs and before the
 // marks that sit over the world (`vk_frame_passes.cpp`).
-void pose_clone_draw(Overlay& overlay, const farlands::Vec3& eye);
+void pose_clone_draw(Overlay& overlay, SkinPass& skins, const farlands::Vec3& eye);
 // The rig's own counts, for the run's line: six boxes (`render/player_model.hpp`) and the five
 // joints `render/pose_marker.hpp` marks.
 [[nodiscard]] int32_t pose_clone_box_count();

@@ -33,7 +33,14 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 4. **Chunks reach the disk only at exit.** `save_state` (which flushes dirty chunks) is called from
    one place, the end of the run (`vk_scene_report.cpp`). The game flushes during play.
 5. **The Skin and Block makers cannot paint.** Both pages draw and answer; the paint passes (brush,
-   fill, box, undo, the galleries) are absent, so the two editors are demonstrations.
+   fill, box, undo, the galleries) are absent, so the two editors are demonstrations. **Closed on
+   14 December**: both makers are screens now. The Skin Maker paints the head's front face through
+   the painter's own rules and saves a real PNG through a new writer (`tools/vk/vk_png_write.*`),
+   the block maker paints a block face and saves a texture pack, and the gallery's cards draw each
+   saved skin as the game's player body. The Tools page opens all three makers (and the Liquid
+   Lab, which is a screen too). Runs 184 to 190. The pointer path itself was not walked by a run:
+   there is no way to press a mouse button headless, so what a pointer does on these pages is code
+   and a hit test, not evidence.
 
 ## A. Correctness and data
 
@@ -91,12 +98,13 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 
 | gap | the game | V1 today | kind | size |
 |---|---|---|---|---|
-| Skin painter | `skin_preview_paint.cpp:126,161,203`, undo `skin_preview.hpp:71` | done in code, run 173: `src/render/skin_paint.hpp` (brush, fill, box, a 64-stroke undo) paints `vk_skin_paint.cpp`'s image, and `--skin-tools-demo` draws, boxes, fills and undoes. No page draws the canvas yet: V1 has no Skin Maker screen | L |
-| Block painter | `block_preview_paint.cpp:114-321` | prints that the painting is absent (`vk_block_tools.hpp:9-11`) | missing | L |
-| Liquid Texture Lab as a screen | `liquid_texture_lab_ui.cpp:67`, live push `liquid_texture_lab_live.cpp:46,124` | a headless demo (`vk_liquid_lab.cpp:98`) | missing | L |
-| Skin gallery | `settings_menu_maker_gallery.cpp:162` | a list of names (`vk_skin.hpp:8-11`) | missing | M |
-| Block gallery cards | `settings_menu_maker_blocks.cpp:152` | done in code, run 174: `vk_block_tools_gallery.cpp` draws the game's 96-unit cards with the block as three lit faces (`vk_block_icon.hpp`, the projection the HUD shares) and its hit test. No page calls it yet | S |
-| Skin preview as a 3D body | `skin_preview.hpp:36,50-52` | an 8x8 face top-left (`vk_skin.hpp:14,53-54`) | substitute | S |
+| Skin painter | `skin_preview_paint.cpp:126,161,203`, undo `skin_preview.hpp:71` | done, 14 December: `vk_skin_maker.cpp` is the page -- the head's front face as a texel canvas painted through `vk_skin_paint.cpp`'s press/drag/release, eight swatches, the seven rows of `ui/skin_maker_page.hpp`, and Save writing `user/skins/<name>.png` with the new `vk_png_write.cpp`, read back by `load_body_skin` (run 184) | closed | L |
+| Block painter | `block_preview_paint.cpp:114-321` | done, 14 December: `vk_block_painter.cpp` seeds the picked block's own texture, paints it with the shared draw/fill/box/undo rules, draws the cube from the painted image, and saves a texture pack (`user://packs/v1paint/`) that load reads back (run 185) | closed | L |
+| Liquid Texture Lab as a screen | `liquid_texture_lab_ui.cpp:67`, live push `liquid_texture_lab_live.cpp:46,124` | done, 14 December: `vk_liquid_screen.cpp` draws the panel at `ui/liquid_lab_panel.hpp`'s placements, 21 sliders, three checks and three option rows, regenerates on the game's 0.12 s debounce, and shows LIVE, TILED 3x3 and SHEET plus eight thumbnails. Save writes the strip and its sidecar; Live answers by width (run 186, and the picture of run 189) | closed | L |
+| Skin gallery | `settings_menu_maker_gallery.cpp:162` | done, 14 December: the Skin Maker's gallery draws each saved skin as the game's player body (`draw_skin_body`), and a click loads it (the skin picture of run 187) | closed | M |
+| Block gallery cards | `settings_menu_maker_blocks.cpp:152` | done, 14 December: the cards, their hit test and the preview are the block maker's screen, opened from the Tools page (run 188) | closed | S |
+| Skin preview as a 3D body | `skin_preview.hpp:36,50-52` | done in the maker's gallery, 14 December: a saved skin is drawn as the body. The plain HUD `--skin-preview` still draws the 8x8 face | closed | S |
+| The Tools page as a screen | `settings_menu_pages.cpp:264` | done, 14 December: `vk_tools_screen.cpp` draws the four rows of `ui/tools_page.hpp`, opens a maker on a press, and a maker's Escape returns to the page (run 190) | closed | S |
 
 ## E. Settings, evidence and plumbing
 

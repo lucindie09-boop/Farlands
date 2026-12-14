@@ -108,8 +108,8 @@ Walk, look and stand in a world that streams.
 | `ui_sheen.gdshader 112`: a wide warped mottled band sweeping across a card's face | done | now | run | [152](../docs/migration-checklist.md) |
 | Bucket: pour and fill at the aim point | done | now | run | [167](../docs/migration-checklist.md) |
 | Procedural liquid textures: the water, lava and acid presets, the settings schema and its clamps | done | now | run | [169](../docs/migration-checklist.md) |
-| Liquid Texture Lab, the generator half: its panel state, the strip files, generation, the live push into the world | done | now | run | [170](../docs/migration-checklist.md) |
-| Liquid Texture Lab, the widget half: the slider panel and its layout | done | now | run | [171](../docs/migration-checklist.md) |
+| Liquid Texture Lab, the generator half: its panel state, the strip files, generation, the live push into the world | done | now | none | [170](../docs/migration-checklist.md) |
+| Liquid Texture Lab, the widget half: the slider panel and its layout | done | now | none | [171](../docs/migration-checklist.md) |
 | Fly mode: `toggle_fly_mode`, the free camera, its own speed | done | now | run | [178](../docs/migration-checklist.md) |
 | The node rebuilding its missing `Player/PlayerModel` child | retired with the extension | now | none | [184](../docs/migration-checklist.md) |
 | Third-person body: the rig's pivots (chest, shoulders, neck), `player.glb`, the body material | done | now | run | [185](../docs/migration-checklist.md) |
@@ -149,8 +149,8 @@ Walk, look and stand in a world that streams.
 | Render page (the graphics rows: fog, clouds, far field, shadows) | partial | now | run | [291](../docs/migration-checklist.md) |
 | Controls page: 15 rebindable actions, capture, reset all | done | next | seen | [292](../docs/migration-checklist.md) |
 | Shaders page: one entry per shader, its on/off and its parameters | done | now | run | [294](../docs/migration-checklist.md) |
-| Skin maker page: the skin gallery, the palette, the paint pass | done | now | run | [296](../docs/migration-checklist.md) |
-| Block maker page: the block gallery, the block's rows, its callbacks | done | now | run | [297](../docs/migration-checklist.md) |
+| Skin maker page: the skin gallery, the palette, the paint pass | done | now | none | [296](../docs/migration-checklist.md) |
+| Block maker page: the block gallery, the block's rows, its callbacks | done | now | none | [297](../docs/migration-checklist.md) |
 | Every row of the table kept between runs, and the apply-hook table that says which rows a run honours | done | now | run | [298](../docs/migration-checklist.md) |
 | The row table: one row's kind, label, range, default, value | partial | now | seen | [299](../docs/migration-checklist.md) |
 | The widgets behind a row: toggle, slider, choice, colour, spin box, button | done | now | none | [300](../docs/migration-checklist.md) |

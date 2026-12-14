@@ -34,6 +34,7 @@ struct FrameTarget;
 
 class EnvironmentBuffer;
 class Overlay;
+class SkinPass;
 class SkyPass;
 class TextureArray;
 class VulkanRenderDevice;
@@ -67,6 +68,8 @@ struct FramePasses {
     TextureArray* textures = nullptr;
     Mobs* mobs = nullptr;
     Overlay* overlay = nullptr;
+    // The textured bodies' pass: the player's skin, the goblins and their held things.
+    SkinPass* skins = nullptr;
     Hud* hud = nullptr;
     ItemDrops* drops = nullptr;
     // The streamed map, for the light an item drop takes from the cell it lies in.

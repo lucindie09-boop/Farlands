@@ -49,6 +49,7 @@ class CollisionResolver;
 namespace vk1 {
 
 class Overlay;
+class SkinPass;
 
 namespace detail {
 
@@ -80,10 +81,10 @@ public:
     // One player swing on the body `aimed` found, in half-hearts (the item's own number).
     // Returns what it took, and says so in one line.
     float player_swing(const Camera& camera, double reach, float half_hearts);
-    // Every body's parts as triangles in world space, back to front so a near part is drawn over
-    // a far one (the overlay's pipeline tests depth but does not write it). Call before
-    // `Overlay::draw_frame`.
-    void draw_parts(Overlay& overlay, const farlands::Vec3& eye) const;
+    // Every body's parts as triangles in world space. A part with a uv and a loaded PNG goes to
+    // the textured pass, which samples the mob's own skin layer and writes depth; a part without
+    // one stays a flat overlay triangle, sorted back to front. Call before `Overlay::draw_frame`.
+    void draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& eye) const;
 
     // The crowd's pass, once a frame (`vk_mobs_crowd.cpp`): every body's distance to the player in
     // one walk, the sleep policy over the whole crowd with its wake budget, the push solve against
@@ -287,6 +288,9 @@ private:
     // One line a run about how the bodies are shaded, said by the first draw that had parts.
     mutable bool shade_reported_ = false;
     VoxelEngine::obj::Model model_;
+    // The skin array layer of each loaded model, -2 until asked and -1 when the picture did not
+    // load. `draw_parts` is const; registering a layer is a startup cost, not a per-frame one.
+    mutable std::vector<int32_t> skin_layers_;
     // One model a name, in the order they were read; a body draws `models_[model_index]` and
     // samples `skins_[model_index]` when that picture loaded.
     std::vector<VoxelEngine::obj::Model> models_;

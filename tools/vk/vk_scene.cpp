@@ -294,8 +294,8 @@ int run(Window* window, int argc, char** argv) {
         int32_t warmup_frames = 2;
         detail::start_audio(options.audio, options.audio_probe, options.audio_play);
         passes.hud().attach_window(window);
-        passes.hud().startup_screens(options.inventory, options.chat, options.menu,
-                                     options.table, options.columns, options.pause);
+        passes.hud().startup_screens(options.inventory, options.chat, options.menu, options.table,
+                                     options.columns, options.pause, options.maker_screen);
         detail::apply_setup_edits(passes.hud(), options);
         // The bindings: the saved file, then the command line's own lines.
         passes.hud().startup_controls(options.binds, options.press);

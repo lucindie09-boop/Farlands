@@ -229,9 +229,9 @@ TEST_CASE("the tools page keeps every row and says which ones this build answers
     CHECK(std::string(farlands::ui::tools_page::kEntries[3].key) == "tool_spawn_mob");
     // V1 has the block tools and the spawn; the skin maker and the liquid lab are refused with a
     // sentence rather than dropped.
-    CHECK(farlands::ui::tools_page::available_count() == 2);
-    CHECK_FALSE(farlands::ui::tools_page::kEntries[1].available);
-    CHECK(std::string(farlands::ui::tools_page::kEntries[1].answer).find("not in this build") !=
+    CHECK(farlands::ui::tools_page::available_count() == 4);
+    CHECK(farlands::ui::tools_page::kEntries[1].available);
+    CHECK(std::string(farlands::ui::tools_page::kEntries[1].answer).find("skin maker") !=
           std::string::npos);
     // A key names its row, and a key the page does not hold is null.
     CHECK(farlands::ui::tools_page::find("tool_liquid_lab") != nullptr);

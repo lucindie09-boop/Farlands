@@ -70,10 +70,20 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         screens_.sync(ui::Screen::kTable, table_open_);
         screens_.sync(ui::Screen::kChat, chat_.is_open());
         if (escape_press) {
-            // The block maker's gallery is a screen of its own over the world, opened by a menu
-            // row: Escape closes it and leaves the world as it was.
-            if (block_gallery().is_open()) {
+            // The Tools page and its three makers are screens of their own over the world: Escape
+            // closes one, and a maker goes back to the page that opened it rather than to the
+            // world, which is the game's own Back.
+            if (tools_screen().is_open()) {
+                tools_screen().close();
+            } else if (skin_maker().is_open()) {
+                skin_maker().close();
+                tools_screen().open();
+            } else if (liquid_lab_screen().is_open()) {
+                liquid_lab_screen().close();
+                tools_screen().open();
+            } else if (block_gallery().is_open()) {
                 block_gallery().close();
+                tools_screen().open();
             } else if (screens_.top() == ui::Screen::kMenu && menu_.shader_open()) {
                 // A shader's own page is one level inside the menu: Escape closes it and leaves
                 // the menu up, which is the game's own Back (`build_shader_page`).
@@ -100,22 +110,33 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         }
     }
 
-    // The block maker's gallery, while the Tools page has it open: a held left button picks the
-    // card under the cursor, and no other screen or key is read until it closes, which is what
-    // the game's maker page does with the pointer.
-    if (block_gallery().is_open()) {
+    // The Tools page and its three makers, while one is up: the pointer is the only input they
+    // take, and no other screen or key is read until it closes, which is what the game's maker
+    // pages do. The pointer is handed in every frame, not only while a button is down, because
+    // the screens track the press and the release themselves.
+    if (maker_open()) {
         hover_slot_ = -1;
-        if (window->mouse_down(MouseButton::kLeft)) {
-            uint32_t win_w = 0;
-            uint32_t win_h = 0;
-            window->window_size(win_w, win_h);
-            window->cursor_pos(mouse_x_, mouse_y_);
-            if (win_w != 0 && win_h != 0) {
-                const float px = static_cast<float>(mouse_x_) *
-                                 static_cast<float>(extent_.width) / static_cast<float>(win_w);
-                const float py = static_cast<float>(mouse_y_) *
-                                 static_cast<float>(extent_.height) / static_cast<float>(win_h);
-                block_gallery().press(px, py);
+        uint32_t win_w = 0;
+        uint32_t win_h = 0;
+        window->window_size(win_w, win_h);
+        window->cursor_pos(mouse_x_, mouse_y_);
+        if (win_w != 0 && win_h != 0) {
+            const float px = static_cast<float>(mouse_x_) *
+                             static_cast<float>(extent_.width) / static_cast<float>(win_w);
+            const float py = static_cast<float>(mouse_y_) *
+                             static_cast<float>(extent_.height) / static_cast<float>(win_h);
+            pointer_x_ = px;
+            pointer_y_ = py;
+            pointer_known_ = true;
+            if (tools_screen().is_open()) {
+                tools_screen().pointer(*window, px, py);
+            } else if (skin_maker().is_open()) {
+                skin_maker().pointer(*window, px, py);
+            } else if (liquid_lab_screen().is_open()) {
+                liquid_lab_screen().scroll(wheel_notches);
+                liquid_lab_screen().pointer(*window, px, py);
+            } else if (block_gallery().is_open()) {
+                block_gallery().pointer(*window, px, py);
             }
         }
         return;
@@ -233,12 +254,12 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
             window->request_close();
             break;
         case Menu::PauseAction::kTools:
-            // The game's pause column opens the block maker from its Tools entry; V1 opens the
-            // block gallery, which is that page's cards and its preview. The menu goes with the
-            // press, so the gallery is the screen the pointer answers.
-            block_gallery().open();
+            // The game's pause column opens its Tools page from this entry; V1 opens the same
+            // page, whose rows are the three makers and the spawn. The menu goes with the press,
+            // so the page is the screen the pointer answers.
+            tools_screen().open();
             menu_.close();
-            std::printf("[v1] tools: the block gallery\n");
+            std::printf("[v1] tools: the Tools page\n");
             std::fflush(stdout);
             break;
         default:

@@ -40,6 +40,59 @@ void build_cube(float* out) {
     }
 }
 
+void build_sprite(float* out) {
+    // A flat quad with a little depth: an item is a picture, not a box. Every face is a side
+    // face, so the fragment stage picks the single layer the caller pushes.
+    struct Face {
+        float normal[3];
+        float corners[4][3];
+        float uv[4][2];
+    };
+    constexpr float kHalf = 0.5f;
+    constexpr float kThin = 0.03f;
+    const Face faces[6] = {
+        {{0, 0, 1},
+         {{-kHalf, -kHalf, kThin}, {kHalf, -kHalf, kThin}, {kHalf, kHalf, kThin},
+          {-kHalf, kHalf, kThin}},
+         {{0, 1}, {1, 1}, {1, 0}, {0, 0}}},
+        {{0, 0, -1},
+         {{kHalf, -kHalf, -kThin}, {-kHalf, -kHalf, -kThin}, {-kHalf, kHalf, -kThin},
+          {kHalf, kHalf, -kThin}},
+         {{0, 1}, {1, 1}, {1, 0}, {0, 0}}},
+        {{1, 0, 0},
+         {{kHalf, -kHalf, -kThin}, {kHalf, -kHalf, kThin}, {kHalf, kHalf, kThin},
+          {kHalf, kHalf, -kThin}},
+         {{0, 1}, {1, 1}, {1, 0}, {0, 0}}},
+        {{-1, 0, 0},
+         {{-kHalf, -kHalf, kThin}, {-kHalf, -kHalf, -kThin}, {-kHalf, kHalf, -kThin},
+          {-kHalf, kHalf, kThin}},
+         {{0, 1}, {1, 1}, {1, 0}, {0, 0}}},
+        {{0, 1, 0},
+         {{-kHalf, kHalf, kThin}, {kHalf, kHalf, kThin}, {kHalf, kHalf, -kThin},
+          {-kHalf, kHalf, -kThin}},
+         {{0, 1}, {1, 1}, {1, 0}, {0, 0}}},
+        {{0, -1, 0},
+         {{-kHalf, -kHalf, -kThin}, {kHalf, -kHalf, -kThin}, {kHalf, -kHalf, kThin},
+          {-kHalf, -kHalf, kThin}},
+         {{0, 1}, {1, 1}, {1, 0}, {0, 0}}},
+    };
+    const int order[6] = {0, 1, 2, 0, 2, 3};
+    int at = 0;
+    for (const Face& face : faces) {
+        for (int index : order) {
+            out[at++] = face.corners[index][0];
+            out[at++] = face.corners[index][1];
+            out[at++] = face.corners[index][2];
+            out[at++] = face.normal[0];
+            out[at++] = face.normal[1];
+            out[at++] = face.normal[2];
+            out[at++] = face.uv[index][0];
+            out[at++] = face.uv[index][1];
+            out[at++] = 2.0f;
+        }
+    }
+}
+
 } // namespace viewmodel
 } // namespace detail
 } // namespace vk1

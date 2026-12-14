@@ -5,8 +5,11 @@
 // Which library makes the window is the seam's business (vk_window.hpp): this
 // file does not name one, and the backend is the only file that does.
 
+#include "tools/vk/vk_block_painter.hpp"
 #include "tools/vk/vk_block_tools.hpp"
 #include "tools/vk/vk_blocks.hpp"
+#include "tools/vk/vk_liquid_screen.hpp"
+#include "tools/vk/vk_skin_maker.hpp"
 #include "tools/vk/vk_crowd.hpp"
 #include "tools/vk/vk_dummy.hpp"
 #include "tools/vk/vk_edit.hpp"
@@ -109,6 +112,19 @@ int main(int argc, char** argv) {
     }
     if (options.dummy_demo) {
         return vk1::detail::run_dummy_demo();
+    }
+    // The three makers' own rules, headless: a painted skin, a painted block face and the liquid
+    // panel, each saved and read back. The block painter needs the registry, so its table loads
+    // here, before there is a window to draw into.
+    if (options.skin_maker_demo) {
+        return vk1::detail::run_skin_maker_demo();
+    }
+    if (options.liquid_lab_screen_demo) {
+        return vk1::detail::run_liquid_lab_screen_demo();
+    }
+    if (options.block_painter_demo) {
+        vk1::detail::load_block_table();
+        return vk1::detail::run_block_painter_demo();
     }
 
     // `--ui-demo`: the pointer script through the menu's own entry point, with no window

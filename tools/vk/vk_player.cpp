@@ -39,6 +39,9 @@ PlayerBody::PlayerBody() = default;
 
 void PlayerBody::spawn(const farlands::Vec3& feet) {
     sim_.reset(feet);
+    rendered_eye_height_ = VoxelEngine::PlayerSim::STANDING_EYE;
+    jump_prev_ = false;
+    hurt_push_local_ = farlands::Vec3{};
     spawned_ = true;
     // Where a death sends the body back to, which is where it was put. The game records the same
     // thing when its node is ready (`player_controller.cpp:285`).
@@ -47,6 +50,8 @@ void PlayerBody::spawn(const farlands::Vec3& feet) {
 
 void PlayerBody::teleport(const farlands::Vec3& feet) {
     sim_.reset(feet);
+    rendered_eye_height_ = VoxelEngine::PlayerSim::STANDING_EYE;
+    jump_prev_ = false;
     spawned_ = true;
 }
 
@@ -149,6 +154,9 @@ void PlayerBody::respawn() {
     health_ = farlands::ui::vitals::kMaxHealth;
     // `reset` puts the body back with no velocity: the same call the spawn uses.
     sim_.reset(spawn_point_);
+    rendered_eye_height_ = VoxelEngine::PlayerSim::STANDING_EYE;
+    jump_prev_ = false;
+    hurt_push_local_ = farlands::Vec3{};
     window_ = VoxelEngine::mob_hurt::Window{};
     ++respawns_;
     std::printf("[v1] player: respawned at %.2f,%.2f,%.2f, %d of %d half-hearts, %d respawn%s\n",
@@ -159,7 +167,7 @@ void PlayerBody::respawn() {
 }
 
 void PlayerBody::step(const ActionMap& actions, float yaw, double delta, Camera& camera,
-                      VoxelEngine::CollisionResolver& resolver) {
+                      VoxelEngine::CollisionResolver& resolver, float speed_multiplier) {
     // A body with no ground under it yet has nowhere to be: it waits rather than
     // falls through the world that is still filling.
     if (!spawned_) return;
@@ -186,26 +194,73 @@ void PlayerBody::step(const ActionMap& actions, float yaw, double delta, Camera&
 
     VoxelEngine::PlayerInput input;
     input.wish_direction = wish;
+    last_wish_ = wish;
     // The four the sim reads as flags come from the same map, so a rebound key, a pad or a
     // script all arrive here as the action's own bit.
     input.jump_pressed = has(Action::kJump);
     input.sprint_held = has(Action::kSprint);
     input.sneak_held = has(Action::kSneak);
     input.move_forward_held = has(Action::kMoveForward);
-    input.yaw = yaw;
+    // The sim's sprint-jump boost is written in the engine's yaw convention (forward is
+    // (-sin, -cos)); V1's yaw grows toward +X, the mirror of it. Passing the raw V1 angle
+    // mirrored the boost's X term, so any heading off the Z axis launched the body sideways.
+    input.yaw = -yaw;
 
-    step_with_input(input, delta, camera, resolver);
+    step_with_input(input, delta, camera, resolver, speed_multiplier);
 }
 
 void PlayerBody::step_with_input(const VoxelEngine::PlayerInput& input, double delta,
-                                 Camera& camera, VoxelEngine::CollisionResolver& resolver) {
+                                 Camera& camera, VoxelEngine::CollisionResolver& resolver,
+                                 float speed_multiplier) {
     if (!spawned_) return;
     // A dead body does not walk: the node's gate is the death screen, and V1's is this line.
     if (dead()) return;
+    last_wish_ = input.wish_direction;
+    // The jump goes in on the press edge, like the node's `is_action_just_pressed`
+    // (`player_controller_input.cpp`): the sim latches it, so a tap shorter than one 50 ms
+    // tick still jumps. Passing the held state alone dropped those taps.
+    if (input.jump_pressed && !jump_prev_) sim_.queue_jump();
+    jump_prev_ = input.jump_pressed;
     // The fixed 20 Hz tick and however many of them this frame is worth. The sim
     // also reports how far into the next tick the frame sits, which is what makes
     // the eye smooth at a frame rate that is not the tick rate.
-    sim_.accumulate_and_tick(delta, input, resolver, VoxelEngine::PlayerSim::STEP_HEIGHT);
+    sim_.accumulate_and_tick(delta, input, resolver, VoxelEngine::PlayerSim::STEP_HEIGHT,
+                             speed_multiplier);
+
+    // Everything the sim's own ticks hurt the body by: a landing, a drown, suffocation,
+    // a cactus. They were queued and never drained, so V1's health never moved.
+    const VoxelEngine::DamageEvents damage = sim_.consume_damage_events();
+    if (damage.health_delta > 0.0f) {
+        const int32_t before = health_;
+        health_ = std::max(0, health_ - static_cast<int32_t>(std::lround(damage.health_delta)));
+        std::printf("[v1] health: the world took %.1f half-hearts, %d of %d left\n",
+                    static_cast<double>(damage.health_delta), health_,
+                    farlands::ui::vitals::kMaxHealth);
+        if (health_ <= 0 && before > 0) {
+            const farlands::Vec3 at = position();
+            std::printf("[v1] health: the body died at %.2f,%.2f,%.2f, 0 of %d half-hearts\n",
+                        static_cast<double>(at.x), static_cast<double>(at.y),
+                        static_cast<double>(at.z), farlands::ui::vitals::kMaxHealth);
+        }
+        std::fflush(stdout);
+    }
+    if (damage.hurt) {
+        // The lean's bearing: away from an attacker, or one side picked for a hit with no
+        // attacker -- the node's own two cases. It is turned into the body's frame here
+        // because `hurt_lean_view` works in that frame.
+        if (damage.by_attacker) {
+            const farlands::Vec3 away =
+                VoxelEngine::knockback_direction(position(), damage.attacker_position);
+            // Godot's frame: right = (cos, 0, -sin), back = (sin, 0, cos).
+            const float c = std::cos(input.yaw);
+            const float s = std::sin(input.yaw);
+            hurt_push_local_ = farlands::Vec3{away.x * c - away.z * s, 0.0f,
+                                              away.x * s + away.z * c};
+        } else {
+            hurt_side_ = -hurt_side_;
+            hurt_push_local_ = farlands::Vec3{hurt_side_, 0.0f, 0.0f};
+        }
+    }
     // The hurt window runs on the sim's own ticks, not on the frame's: a frame worth three ticks
     // closes three ticks of it, which is what keeps a 20 Hz rule at 20 Hz whatever the frame rate.
     const uint64_t now = sim_.get_tick_count();
@@ -214,10 +269,38 @@ void PlayerBody::step_with_input(const VoxelEngine::PlayerInput& input, double d
         ++window_tick_;
     }
 
-    const farlands::Vec3 eye = sim_.get_camera_position(sim_.get_accumulator_fraction());
+    // The eye the node draws: the interpolated feet plus an eye height eased toward the
+    // sim's target (`rendered_eye_height_`), so a crouch lowers the view over a few frames
+    // instead of snapping. The horizontal position is the sim's own interpolated camera.
+    const float partial = sim_.get_accumulator_fraction();
+    const farlands::Vec3 feet = sim_.get_render_position(partial);
+    const farlands::Vec3 eye = sim_.get_camera_position(partial);
+    const float target = sim_.get_eye_height();
+    rendered_eye_height_ +=
+        (target - rendered_eye_height_) *
+        static_cast<float>(1.0 - std::pow(0.0001, static_cast<double>(delta)));
     camera.x = eye.x;
-    camera.y = eye.y;
+    camera.y = feet.y + rendered_eye_height_;
     camera.z = eye.z;
+    // The body drive owns the drawn camera from here; the front view's flip is re-applied
+    // by `apply_third_person` after the aim has read the eye's ray.
+    camera.view_flipped = false;
+    // The hit's lean, cosmetic and between ticks like the node's: zero when the window is
+    // closed, so writing it every frame is the ordinary case.
+    const float fraction = std::clamp(
+        sim_.get_render_hurt_anim_ticks(partial) / static_cast<float>(VoxelEngine::kHurtAnimTime),
+        0.0f, 1.0f);
+    const farlands::Mat3 lean =
+        VoxelEngine::hurt_lean_view(farlands::Mat3{}, hurt_push_local_, fraction);
+    camera.lean[0] = lean.x.x;
+    camera.lean[1] = lean.x.y;
+    camera.lean[2] = lean.x.z;
+    camera.lean[3] = lean.y.x;
+    camera.lean[4] = lean.y.y;
+    camera.lean[5] = lean.y.z;
+    camera.lean[6] = lean.z.x;
+    camera.lean[7] = lean.z.y;
+    camera.lean[8] = lean.z.z;
 }
 
 void PlayerBody::drive(Window* window, ActionMap& actions, double now, double delta,
@@ -284,7 +367,7 @@ void PlayerBody::drive(Window* window, ActionMap& actions, double now, double de
             jump_peak_y_ = position().y;
         }
         if (jump_started_ && position().y > jump_peak_y_) jump_peak_y_ = position().y;
-        step(actions, camera.yaw, delta, camera, resolver);
+        step(actions, camera.yaw, delta, camera, resolver, options.speed_multiplier);
         const uint64_t tick_now = ticks();
         if (tick_now != demo_printed_tick_ && tick_now % 20 == 0) {
             demo_printed_tick_ = tick_now;
@@ -304,7 +387,7 @@ void PlayerBody::drive(Window* window, ActionMap& actions, double now, double de
     // The arrow keys' look first, so the wish direction is the yaw this frame ends on; the
     // mouse's look is applied by the frame loop after the body has stepped.
     update_look(window, camera, delta);
-    step(actions, camera.yaw, delta, camera, resolver);
+    step(actions, camera.yaw, delta, camera, resolver, options.speed_multiplier);
 }
 
 void PlayerBody::print_summary() const {

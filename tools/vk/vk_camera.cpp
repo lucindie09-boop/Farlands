@@ -53,14 +53,18 @@ void multiply(float out[16], const float a[16], const float b[16]) {
     }
 }
 
-// The camera's basis: forward from yaw and pitch, right horizontal, up from the
-// two. Yaw 0 looks down -Z, which is the engine's own convention for a camera
-// looking along its -Z axis.
-void camera_axes(const Camera& camera, Vec3& forward, Vec3& right, Vec3& up) {
-    const float cy = std::cos(camera.yaw);
-    const float sy = std::sin(camera.yaw);
-    const float cp = std::cos(camera.pitch);
-    const float sp = std::sin(camera.pitch);
+// The camera's basis before the hit's lean: forward from yaw and pitch, right
+// horizontal, up from the two. Yaw 0 looks down -Z. A front view (the game's third
+// view 2) turns the drawn basis round and flips the pitch, matching `from_euler(-pitch,
+// pi)` on the node.
+void camera_axes_raw(const Camera& camera, Vec3& forward, Vec3& right, Vec3& up) {
+    const float yaw = camera.view_flipped ? camera.yaw + 3.14159265358979323846f
+                                          : camera.yaw;
+    const float pitch = camera.view_flipped ? -camera.pitch : camera.pitch;
+    const float cy = std::cos(yaw);
+    const float sy = std::sin(yaw);
+    const float cp = std::cos(pitch);
+    const float sp = std::sin(pitch);
     forward = Vec3{sy * cp, sp, -cy * cp};
     // cross(forward, world up), which stays well defined because pitch is clamped
     // short of straight up and straight down.
@@ -70,6 +74,28 @@ void camera_axes(const Camera& camera, Vec3& forward, Vec3& right, Vec3& up) {
         right = Vec3{right.x / length, right.y / length, right.z / length};
     }
     up = cross(right, forward);
+}
+
+// The drawn basis: the raw one with the hit's lean turned into it. The lean is a
+// camera-frame rotation (`Camera::lean`, columns), so it is applied on the right: what
+// it does to the frame's three axes is what it does to the view.
+void camera_axes(const Camera& camera, Vec3& forward, Vec3& right, Vec3& up) {
+    camera_axes_raw(camera, forward, right, up);
+    const float* m = camera.lean;
+    const bool identity = m[0] == 1.0f && m[1] == 0.0f && m[2] == 0.0f &&
+                          m[3] == 0.0f && m[4] == 1.0f && m[5] == 0.0f &&
+                          m[6] == 0.0f && m[7] == 0.0f && m[8] == 1.0f;
+    if (identity) return;
+    const Vec3 back{-forward.x, -forward.y, -forward.z};
+    const auto turn = [&](int column) {
+        return Vec3{right.x * m[column] + up.x * m[column + 1] + back.x * m[column + 2],
+                    right.y * m[column] + up.y * m[column + 1] + back.y * m[column + 2],
+                    right.z * m[column] + up.z * m[column + 1] + back.z * m[column + 2]};
+    };
+    right = turn(0);
+    up = turn(3);
+    const Vec3 new_back = turn(6);
+    forward = Vec3{-new_back.x, -new_back.y, -new_back.z};
 }
 
 } // namespace
@@ -122,9 +148,15 @@ void camera_basis(const Camera& camera, float forward[3], float right[3], float 
 }
 
 void camera_forward(const Camera& camera, float out[3]) {
-    float right[3] = {1.0f, 0.0f, 0.0f};
-    float up[3] = {0.0f, 1.0f, 0.0f};
-    camera_basis(camera, out, right, up);
+    // The aim's ray, never the drawn basis: a hit's lean and the front view's flip are
+    // cosmetic, and a crosshair that moved with them would mark another block.
+    Vec3 forward;
+    Vec3 right;
+    Vec3 up;
+    camera_axes_raw(camera, forward, right, up);
+    out[0] = forward.x;
+    out[1] = forward.y;
+    out[2] = forward.z;
 }
 
 void view_projection(float out[16], const Camera& camera, float aspect) {
@@ -203,27 +235,34 @@ float camera_clear_distance(const VoxelEngine::BlockEditor& editor, const Vec3& 
 } // namespace
 
 void cycle_third_person(Camera& camera) {
-    camera.third_person_view = camera.third_person_view == 0 ? 1 : 0;
+    camera.third_person_view = (camera.third_person_view + 1) % 3;
 }
 
 void apply_third_person(Camera& camera, const VoxelEngine::BlockEditor* editor) {
     if (camera.third_person_view == 0) {
+        camera.view_flipped = false;
         return;
     }
     Vec3 forward;
     Vec3 right;
     Vec3 up;
-    camera_axes(camera, forward, right, up);
+    // Raw axes: this is the eye's look ray, before the front view turns the drawn basis
+    // around and before a hit leans it.
+    camera_axes_raw(camera, forward, right, up);
     (void)right;
     (void)up;
     const Vec3 eye{camera.x, camera.y, camera.z};
-    const Vec3 back{-forward.x, -forward.y, -forward.z};
+    // View 1 sits behind the eye looking forward; view 2 sits in front looking back.
+    const bool front = camera.third_person_view == 2;
+    const Vec3 away = front ? forward
+                            : Vec3{-forward.x, -forward.y, -forward.z};
     const float distance = editor != nullptr
-                               ? camera_clear_distance(*editor, eye, back, kThirdPersonOffset)
+                               ? camera_clear_distance(*editor, eye, away, kThirdPersonOffset)
                                : kThirdPersonOffset;
-    camera.x = eye.x + back.x * distance;
-    camera.y = eye.y + back.y * distance;
-    camera.z = eye.z + back.z * distance;
+    camera.x = eye.x + away.x * distance;
+    camera.y = eye.y + away.y * distance;
+    camera.z = eye.z + away.z * distance;
+    camera.view_flipped = front;
 }
 
 void update_look(Window* window, Camera& camera, double dt) {

@@ -8,8 +8,8 @@
 // same module the game's drop node uses), and how it moves comes from the game's own
 // `engine/item_body_solver.hpp` over the streamed world's `CollisionResolver`. V1 owns
 // the list, the frame's substeps and the drawing -- and the drawing is a projected
-// billboard of the block's own atlas layer, not the game's rotating cube: V1 has no
-// per-item mesh pipeline, so it draws what it can and says so.
+// billboard of the block's top layer or the item's own sprite layer (`tools/vk/vk_item_art.*`),
+// not the game's rotating mesh.
 //
 // What is NOT here yet, and is the game's own rule to port before this is parity: the
 // merge pass, the pickup, the throw's spawn offsets, the collect flight and the fade.

@@ -10,6 +10,7 @@
 #include "core/light_packing.hpp"
 #include "engine/collision_resolver.hpp"
 #include "engine/item_body_solver.hpp"
+#include "tools/vk/vk_item_art.hpp"
 #include "tools/vk/vk_ui.hpp"
 
 #include <algorithm>
@@ -62,10 +63,11 @@ VoxelEngine::item_body::Pile pile_of(const ItemDrop& drop) {
     return pile;
 }
 
+// A block's top face, or an item's sprite: a pile can hold either, and an item id is not a
+// block index (`BlockRegistry::get_block` must not see one).
 uint8_t atlas_layer(int32_t block_id) {
-    const VoxelEngine::BlockType& type = VoxelEngine::BlockRegistry::get_instance().get_block(
-        static_cast<VoxelEngine::BlockID>(block_id));
-    return static_cast<uint8_t>(type.texture_indices[2]);
+    const int32_t layer = item_art::layer_for_id(block_id);
+    return static_cast<uint8_t>(layer > 0 ? layer : 0);
 }
 
 } // namespace

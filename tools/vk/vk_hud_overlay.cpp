@@ -355,9 +355,12 @@ int run_ui_rules_demo() {
 }
 
 void Hud::draw_overlays(VkExtent2D extent) {
-    // The block maker's gallery, while the Tools page has it open: the game's cards over the
-    // world, with the picked block's preview under them.
+    // The Tools page and its three makers, while one is open: the game's rows, cards and panels
+    // over the world, each a screen of its own.
+    draw_tools_screen(ui_, extent, scale_);
     draw_block_gallery(ui_, extent, scale_);
+    draw_skin_maker(ui_, extent, scale_);
+    draw_liquid_lab(ui_, extent, scale_);
     draw_shatter();
     draw_tooltip(extent);
     draw_reticle_card(extent);

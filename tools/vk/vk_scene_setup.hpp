@@ -14,6 +14,7 @@
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_post.hpp"
 #include "tools/vk/vk_scene_passes.hpp"
+#include "tools/vk/vk_skin_pass.hpp"
 #include "tools/vk/vk_sky.hpp"
 
 #include <cstdint>
@@ -31,6 +32,8 @@ struct SceneResources {
     ChunkPipeline pipeline;
     ScenePasses passes;
     Overlay overlay;
+    // The textured bodies: the player's skin, the goblins' skins and the things they hold.
+    SkinPass skins;
     SkyPass sky;
     // The post chain: every pass between the world and the swapchain image.
     PostChain post;

@@ -5,10 +5,10 @@
 // The Tools page as data: the buttons that open a maker, and the one that spawns a mob.
 //
 // The game's half is `SettingsMenu::build_tools_page` (`settings_menu_pages.cpp`): four buttons,
-// each one a maker's screen or the spawn. V1 has one of the four makers -- the block tools -- so
-// the page keeps all four rows and says which ones this build answers. A row that is not there
-// is refused with a sentence rather than dropped, which is the same rule the chat's commands
-// follow: nothing is silently missing.
+// each one a maker's screen or the spawn. All four answer in V1: the three makers are screens
+// (`vk_tools_screen.cpp`) and the spawn row's sentence is printed by the page. A row that is not
+// there is refused with a sentence rather than dropped, which is the same rule the chat's
+// commands follow: nothing is silently missing.
 //
 // The rows are data, so a test can pin them without a window, and the menu draws them through
 // the same row widgets every other page uses.
@@ -31,8 +31,8 @@ struct Entry {
 // The page's rows, in the game's order: the three makers, then the spawn.
 inline constexpr Entry kEntries[] = {
     {"tool_block_maker", "Block Maker", true, "Opening the block tools"},
-    {"tool_skin_maker", "Skin Maker", false, "The skin maker is not in this build"},
-    {"tool_liquid_lab", "Liquid Lab", false, "The liquid lab is not in this build"},
+    {"tool_skin_maker", "Skin Maker", true, "Opening the skin maker"},
+    {"tool_liquid_lab", "Liquid Lab", true, "Opening the liquid lab"},
     {"tool_spawn_mob", "Spawn a Goblin", true, "Summoned 1 goblin"},
 };
 

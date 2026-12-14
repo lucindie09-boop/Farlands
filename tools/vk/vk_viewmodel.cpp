@@ -3,7 +3,9 @@
 #include "tools/vk/vk_viewmodel_internal.hpp"
 
 #include "core/block_types.hpp"
+#include "core/item_registry.hpp"
 #include "core/viewmodel_math.hpp"
+#include "tools/vk/vk_item_art.hpp"
 #include "tools/vk/vk_context.hpp"
 
 #include <algorithm>
@@ -31,10 +33,6 @@ constexpr double kSwingPunch = 1.0;
 constexpr double kSwingPlace = 0.75;
 constexpr double kArmScale = 1.17;
 constexpr double kBlockScale = 0.83;
-// The cube's 36 vertices. A file-local array rather than a member: the header declares
-// `build_cube()` but no buffer for it, and the header is not this file's to change.
-float g_cube[36 * 9];
-
 VkShaderModule load_shader(VkDevice device, const char* path) {
     std::FILE* file = std::fopen(path, "rb");
     if (file == nullptr) {
@@ -145,141 +143,6 @@ void projection_of(float out[16], const Camera& camera, float aspect) {
 
 } // namespace
 
-bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
-                       VkImageView array_view, VkSampler array_sampler, const char* shader_dir) {
-    (void)block_layout;  // the hand owns its own one-binding layout: it samples one array
-    context_ = &context;
-    shader_dir_ = shader_dir;
-    viewmodel::build_cube(g_cube);
-    // The item poses are the game's file, read the way the game reads it: by name, upper-cased.
-    std::ifstream items_file("data/items.json", std::ios::binary);
-    std::ostringstream items_text;
-    items_text << items_file.rdbuf();
-    std::string pose_error;
-    if (!items_file || !poses_.load_from_json(items_text.str(), &pose_error)) {
-        std::fprintf(stderr, "viewmodel: items.json poses not read (%s)\n", pose_error.c_str());
-    } else {
-        std::printf("[v1] viewmodel: %d item poses from data/items.json\n", poses_.size());
-    }
-
-    VkBufferCreateInfo buffer_info{};
-    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer_info.size = 36 * 9 * sizeof(float);
-    buffer_info.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
-    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    VmaAllocationCreateInfo allocation_info{};
-    allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
-    allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
-    if (vmaCreateBuffer(context.allocator(), &buffer_info, &allocation_info, &buffer_,
-                        &allocation_, nullptr) != VK_SUCCESS) {
-        std::fprintf(stderr, "viewmodel: vmaCreateBuffer failed\n");
-        return false;
-    }
-    void* mapped = nullptr;
-    if (vmaMapMemory(context.allocator(), allocation_, &mapped) != VK_SUCCESS) {
-        std::fprintf(stderr, "viewmodel: the cube did not map\n");
-        return false;
-    }
-    std::memcpy(mapped, g_cube, sizeof(g_cube));
-    vmaUnmapMemory(context.allocator(), allocation_);
-
-    VkDescriptorSetLayoutBinding binding{};
-    binding.binding = 0;
-    binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    binding.descriptorCount = 1;
-    binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-    VkDescriptorSetLayoutCreateInfo layout_info{};
-    layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layout_info.bindingCount = 1;
-    layout_info.pBindings = &binding;
-    VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
-    if (vkCreateDescriptorSetLayout(context.device(), &layout_info, nullptr, &set_layout)
-        != VK_SUCCESS) {
-        std::fprintf(stderr, "viewmodel: descriptor set layout failed\n");
-        return false;
-    }
-
-    VkDescriptorPoolSize pool_size{};
-    pool_size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    pool_size.descriptorCount = 1;
-    VkDescriptorPoolCreateInfo pool_info{};
-    pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool_info.maxSets = 1;
-    pool_info.poolSizeCount = 1;
-    pool_info.pPoolSizes = &pool_size;
-    if (vkCreateDescriptorPool(context.device(), &pool_info, nullptr, &pool_) != VK_SUCCESS) {
-        std::fprintf(stderr, "viewmodel: descriptor pool failed\n");
-        vkDestroyDescriptorSetLayout(context.device(), set_layout, nullptr);
-        return false;
-    }
-    VkDescriptorSetAllocateInfo allocate{};
-    allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    allocate.descriptorPool = pool_;
-    allocate.descriptorSetCount = 1;
-    allocate.pSetLayouts = &set_layout;
-    if (vkAllocateDescriptorSets(context.device(), &allocate, &set_) != VK_SUCCESS) {
-        std::fprintf(stderr, "viewmodel: descriptor set failed\n");
-        vkDestroyDescriptorSetLayout(context.device(), set_layout, nullptr);
-        return false;
-    }
-    VkDescriptorImageInfo image{};
-    image.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    image.imageView = array_view;
-    image.sampler = array_sampler;
-    VkWriteDescriptorSet write{};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = set_;
-    write.dstBinding = 0;
-    write.descriptorCount = 1;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    write.pImageInfo = &image;
-    vkUpdateDescriptorSets(context.device(), 1, &write, 0, nullptr);
-
-    VkPushConstantRange range{};
-    range.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    range.offset = 0;
-    range.size = sizeof(Push);
-    VkPipelineLayoutCreateInfo pipeline_layout{};
-    pipeline_layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    pipeline_layout.setLayoutCount = 1;
-    pipeline_layout.pSetLayouts = &set_layout;
-    pipeline_layout.pushConstantRangeCount = 1;
-    pipeline_layout.pPushConstantRanges = &range;
-    if (vkCreatePipelineLayout(context.device(), &pipeline_layout, nullptr, &layout_)
-        != VK_SUCCESS) {
-        std::fprintf(stderr, "viewmodel: pipeline layout failed\n");
-        vkDestroyDescriptorSetLayout(context.device(), set_layout, nullptr);
-        return false;
-    }
-    // The pipeline layout does NOT keep the set layout alive: the spec wants it valid for the
-    // layout's whole life, and destroying it here left `layout_` pointing at freed memory, so
-    // `vkCreateGraphicsPipelines` faulted inside the driver the first time the hand was drawn.
-    set_layout_ = set_layout;
-    return true;
-}
-
-void Viewmodel::destroy() {
-    if (context_ == nullptr) {
-        return;
-    }
-    const VkDevice device = context_->device();
-    if (pipeline_ != VK_NULL_HANDLE) vkDestroyPipeline(device, pipeline_, nullptr);
-    if (layout_ != VK_NULL_HANDLE) vkDestroyPipelineLayout(device, layout_, nullptr);
-    if (set_layout_ != VK_NULL_HANDLE) vkDestroyDescriptorSetLayout(device, set_layout_, nullptr);
-    if (pool_ != VK_NULL_HANDLE) vkDestroyDescriptorPool(device, pool_, nullptr);
-    if (buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
-    }
-    pipeline_ = VK_NULL_HANDLE;
-    layout_ = VK_NULL_HANDLE;
-    set_layout_ = VK_NULL_HANDLE;
-    pool_ = VK_NULL_HANDLE;
-    set_ = VK_NULL_HANDLE;
-    buffer_ = VK_NULL_HANDLE;
-    allocation_ = VK_NULL_HANDLE;
-    context_ = nullptr;
-}
-
 void Viewmodel::update(const VoxelEngine::Inventory& inventory, const Camera& camera,
                        bool grounded, double dt, double mouse_dx, double mouse_dy) {
     const int32_t id = static_cast<int32_t>(inventory.get_selected_block());
@@ -287,26 +150,34 @@ void Viewmodel::update(const VoxelEngine::Inventory& inventory, const Camera& ca
         note_swap();
         held_id_ = id;
         const auto block = static_cast<VoxelEngine::BlockID>(id);
-        const auto& definition = VoxelEngine::BlockRegistry::get_instance().get_block(block);
-        layers_[0] = definition.texture_indices[2];  // top
-        layers_[1] = definition.texture_indices[0];  // side (+X)
-        layers_[2] = definition.texture_indices[3];  // bottom
-        std::printf("[v1] viewmodel: holding %d, layers top %d side %d bottom %d\n", id,
-                    layers_[0], layers_[1], layers_[2]);
-        // The pose the item names: the game matches it by name, and ITEM2 and ITEM3 lower the
-        // seat's Z term by 90 and 40 degrees, which is what this hand reads.
+        held_is_item_ = VoxelEngine::ItemRegistry::get_instance().is_item(block);
         pose_ = VoxelEngine::pose_name(poses_.pose_for_id(block));
-        std::printf("[v1] viewmodel: pose %s\n", pose_[0] != '\0' ? pose_ : "none");
-        std::fflush(stdout);
-        // The held item's own light: a torch in the hand is not a dark torch.
-        glow_ = definition.light_level > 0
-                    ? static_cast<float>(definition.light_level) / 15.0f
-                    : 0.0f;
-        if (glow_ > 0.0f) {
-            std::printf("[v1] viewmodel: the held block gives light %d/15\n",
-                        static_cast<int>(definition.light_level));
-            std::fflush(stdout);
+        glow_ = 0.0f;
+        if (held_is_item_) {
+            // An item has one picture, not six faces: all three slots are its sprite layer.
+            const int32_t layer = item_art::layer_for_item_id(id);
+            layers_[0] = layers_[1] = layers_[2] = layer > 0 ? layer : 0;
+            std::printf("[v1] viewmodel: holding item %d, sprite layer %d, pose %s\n", id,
+                        layers_[0], pose_[0] != '\0' ? pose_ : "none");
+        } else {
+            const auto& definition =
+                VoxelEngine::BlockRegistry::get_instance().get_block(block);
+            layers_[0] = definition.texture_indices[2];  // top
+            layers_[1] = definition.texture_indices[0];  // side (+X)
+            layers_[2] = definition.texture_indices[3];  // bottom
+            std::printf("[v1] viewmodel: holding %d, layers top %d side %d bottom %d\n", id,
+                        layers_[0], layers_[1], layers_[2]);
+            std::printf("[v1] viewmodel: pose %s\n", pose_[0] != '\0' ? pose_ : "none");
+            // The held block's own light: a torch in the hand is not a dark torch.
+            glow_ = definition.light_level > 0
+                        ? static_cast<float>(definition.light_level) / 15.0f
+                        : 0.0f;
+            if (glow_ > 0.0f) {
+                std::printf("[v1] viewmodel: the held block gives light %d/15\n",
+                            static_cast<int>(definition.light_level));
+            }
         }
+        std::fflush(stdout);
     }
 
     swing_ = std::max(0.0, swing_ - dt / kSwingSeconds);
@@ -461,8 +332,22 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                        0, sizeof(Push), &push);
     // The held block's own boxes, not one cube for every shape: a slab is the half-height box
-    // `block_shapes.json` gives it, drawn in the hand's own frame.
+    // `block_shapes.json` gives it, drawn in the hand's own frame. An item is one extruded
+    // sprite instead, drawn from the second mesh in the buffer.
     const int32_t shown = (is_swapping_ && equip_ < 0.5) ? prev_held_id_ : held_id_;
+    const bool shown_is_item =
+        (is_swapping_ && equip_ < 0.5) ? prev_held_is_item_ : held_is_item_;
+    if (shown_is_item) {
+        const VkDeviceSize sprite_offset = static_cast<VkDeviceSize>(36 * 9 * sizeof(float));
+        vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &sprite_offset);
+        model_matrix(model, block, block_rot_, 0.18, 0.18, 0.18);
+        multiply(push.mvp, projection, model);
+        vkCmdPushConstants(cmd, layout_,
+                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                           sizeof(Push), &push);
+        vkCmdDraw(cmd, 36, 1, 0, 0);
+        return;
+    }
     const VoxelEngine::BlockType& type = VoxelEngine::BlockRegistry::get_instance().get_block(
         static_cast<VoxelEngine::BlockID>(shown));
     const std::vector<VoxelEngine::BlockAABB> boxes = type.get_collision_boxes();

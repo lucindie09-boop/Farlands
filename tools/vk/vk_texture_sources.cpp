@@ -4,6 +4,8 @@
 
 #include "tools/vk/vk_texture_sources.hpp"
 
+#include "tools/vk/vk_item_art.hpp"
+
 #include "core/block_types.hpp"
 #include "core/json_file.hpp"
 #include "core/platform.hpp"
@@ -262,6 +264,13 @@ bool load_block_textures(uint32_t layer_size, uint32_t layer_count, BlockTexture
         }
         ++out.real_layers;
     }
+
+    // The item sprites, above every block layer: the same array, so a HUD icon, a drop and
+    // the first-person hand sample one texture instead of three. Nothing below this line
+    // changes a block layer index.
+    (void)item_art::append_item_layers(layer_size, layer_count,
+                                       static_cast<uint32_t>(next_layer), out);
+
     if (!pack_name().empty()) {
         std::printf("[v1] texturepack: %s, %u faces resolved\n",
                     pack != nullptr ? pack->name.c_str() : pack_name().c_str(), packed_faces);

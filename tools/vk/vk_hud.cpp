@@ -13,6 +13,7 @@
 #include "tools/vk/vk_skin.hpp"
 
 #include "core/block_types.hpp"
+#include "core/item_registry.hpp"
 #include "ui/inventory_layout.hpp"
 #include "ui/item_names.hpp"
 #include "ui/ui_scale.hpp"
@@ -78,7 +79,7 @@ bool Hud::create(Context& context, VkDescriptorSetLayout block_layout, const cha
 void Hud::destroy() { ui_.destroy(); }
 
 void Hud::startup_screens(bool inventory, bool chat, bool menu, bool table, int32_t columns,
-                          bool pause) {
+                          bool pause, int32_t maker) {
     // The menu's render distance starts at the run's own, so the screen tells the truth
     // about the frame the player is looking at.
     if (columns > 0) {
@@ -98,6 +99,15 @@ void Hud::startup_screens(bool inventory, bool chat, bool menu, bool table, int3
     }
     if (table && open_table()) {
         set_inventory_open(false);
+    }
+    // The Tools page and the three makers, from the command line: a shot has no pointer to open
+    // them with, and the pause column is a click away only for a person.
+    switch (maker) {
+        case 1: block_gallery().open(); break;
+        case 2: skin_maker().open(); break;
+        case 3: liquid_lab_screen().open(); break;
+        case 4: tools_screen().open(); break;
+        default: break;
     }
 }
 
@@ -145,6 +155,15 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         return;
     }
 
+    // The Tools page and its makers are the whole screen: the bar, the hearts and the held
+    // item's name belong to the frame the player is driving, and a maker's panel reaches down
+    // over the bar.
+    if (maker_open()) {
+        draw_fps_counter(extent);
+        draw_overlays(extent);
+        return;
+    }
+
     const float strip_width = kStripUnitsW * scale_;
     const float strip_height = kStripHeight * scale_;
     float strip_x = 0.0f;
@@ -184,9 +203,16 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // No name while a screen is open: the panel reaches down to the bar, and the two
     // lines would sit on top of each other.
     if (selected != VoxelEngine::BlockIDs::AIR && !open_ && !menu_.is_open() && fade > 0.0) {
-        const VoxelEngine::BlockType& type = registry.get_block(selected);
-        const std::string name = VoxelEngine::name_for(
-            static_cast<int32_t>(selected), type.name != nullptr ? type.name : "", {});
+        // An item id is not a block index: its name comes from its own registry.
+        std::string name;
+        if (VoxelEngine::ItemRegistry::get_instance().is_item(selected)) {
+            const char* raw = VoxelEngine::ItemRegistry::get_instance().get_item_name(selected);
+            name = VoxelEngine::name_for(static_cast<int32_t>(selected), raw != nullptr ? raw : "", {});
+        } else {
+            const VoxelEngine::BlockType& type = registry.get_block(selected);
+            name = VoxelEngine::name_for(
+                static_cast<int32_t>(selected), type.name != nullptr ? type.name : "", {});
+        }
         if (!name.empty()) {
             const float text_scale = scale_ * hud_detail::font_scale(hud_detail::kNameFontUnits);
             const float width = static_cast<float>(

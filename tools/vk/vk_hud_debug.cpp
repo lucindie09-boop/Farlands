@@ -61,7 +61,10 @@ void Hud::handle_debug_key(Window* window) {
     // The window's F3, or the one `--press F3` holds: the panel is opened by a key the window
     // reads directly, so the virtual key has to reach the same test or the flag is a no-op.
     const bool down = window->key_down(Key::kF3) || input_.virtual_key_down(Key::kF3);
-    if (down && !debug_key_down_) {
+    // Gameplay only: the game's debug screen toggles with the mouse captured and leaves the key
+    // to whatever is open otherwise (`debug_screen.cpp:74-97`). The edge is tracked either way so
+    // a key held while a page is up cannot read as a new press when it closes.
+    if (down && !debug_key_down_ && window->cursor_captured()) {
         debug_open_ = !debug_open_;
         std::printf("[v1] debug: panel %s\n", debug_open_ ? "open" : "closed");
         std::fflush(stdout);

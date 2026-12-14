@@ -13,8 +13,8 @@
 //   far_field        -> StreamedWorld::set_far_field     (built on first use)
 //   look_sensitivity -> the frame loop's own float         (V1's row, not the game's)
 //   quit             -> Window::request_close             (V1's button: Escape's old job)
-//   bind_<action>    -> ActionMap::bind                   (armed by the HUD, not here)
-//   reset_bindings   -> ActionMap::reset_to_defaults      and a save
+//   <action>         -> ActionMap::bind                   (armed by the HUD, not here)
+//   reset_all        -> ActionMap::reset_to_defaults      and a save
 //
 // A row with no entry prints one line saying so rather than pretending: a setting the
 // player can move and nothing can see is worse than one that is missing.

@@ -1,16 +1,14 @@
 // The settings page's geometry and its chrome: the body's line grid, the two columns, the
 // reset arrow's column, the rail of category buttons, the search field and Back / Done.
 //
-// Split from `vk_menu.cpp` and `vk_menu_pointer.cpp` at the line cap along one responsibility:
-// this file answers WHERE everything is and draws the parts that are not a row. The rows and
-// the keys stay in `vk_menu.cpp`, the pointer's decisions in `vk_menu_pointer.cpp`, the filter
-// in `vk_menu_search.cpp`.
-//
-// The numbers are the game's (`settings_menu_frame.cpp`): a heading a category, rows two to a
-// line, the reset column paid for by every row, the rail outside the page on the right and the
-// two buttons in the footer band.
+// Split from `vk_menu.cpp` and `vk_menu_pointer.cpp` at the line cap: this file answers WHERE
+// everything is and draws the parts that are not a row. The numbers are the game's
+// (`settings_menu_frame.cpp`): a heading a category, rows two to a line, the reset column paid
+// for by every row, the rail outside the page on the right and the two buttons in the footer.
 
 #include "tools/vk/vk_menu.hpp"
+
+#include "tools/vk/vk_actions.hpp"
 
 #include "tools/vk/vk_menu_codes.hpp"
 #include "tools/vk/vk_menu_internal.hpp"
@@ -31,8 +29,25 @@ namespace {
 
 namespace categories = farlands::ui::categories;
 
-// The plate's halo above a section, in atlas units: the game's `kUnitSectionShadowBlur`. A jump
-// stops this much short of the heading so the plate stays whole.
+// The share codec reads the crosshair's `cross_`/`dot_` rows and the outline's `outline_` ones
+// (`vk_menu_codes.cpp`), so only those two headings carry the game's export and import icons.
+bool category_has_codec(const categories::Category& category) {
+    for (size_t p = 0; p < category.part_count; ++p) {
+        const farlands::ui::Section& part = *category.parts[p];
+        for (size_t r = 0; r < part.row_count; ++r) {
+            const std::string_view key = part.rows[r].key;
+            if (key.rfind("cross_", 0) == 0 || key.rfind("dot_", 0) == 0) return true;
+            if (key.rfind("outline_", 0) == 0) return true;
+        }
+    }
+    return false;
+}
+
+// The two icons a heading without the codec leaves out, in atlas units: export and import, each
+// 10 units with a 2-unit gap (`vk_menu_widgets.cpp`'s `kHeadingIconW` and `kHeadingIconGap`).
+constexpr float kHeadingIconPairUnits = 24.0f;
+
+// The plate's halo above a section, in atlas units: the game's `kUnitSectionShadowBlur`.
 constexpr float kSectionHaloUnits = 4.0f;
 
 // The body's content height in interface units: the last row's bottom less the body's top. It is
@@ -49,7 +64,10 @@ float content_units(int32_t lines, int32_t categories) {
 float Menu::panel_scale() const { return scale_ > 0.0f ? scale_ : 1.0f; }
 
 bool Menu::grid_page() const {
-    return page_ == kSettingsPage || (page_ == kShadersPage && has_shaders_page_);
+    // Every settings page is the game's two columns of cells; only the pause column is one
+    // wide button.
+    return page_ == kSettingsPage || page_ == kControlsPage ||
+           (page_ == kShadersPage && has_shaders_page_);
 }
 
 farlands::ui::Rect Menu::body_rect() const {
@@ -100,8 +118,7 @@ float Menu::clamped_scroll() const {
     const float limit = max_scroll();
     float scroll = std::clamp(scroll_, 0.0f, limit);
     // The window always shows the selection: Up/Down must never land on a row that is not on
-    // screen. The shift is not stored, so the wheel keeps its own place when the selection
-    // moves back into it.
+    // screen. The shift is not stored, so the wheel keeps its place when the selection moves.
     if (row_count() > 0) {
         int32_t category = 0;
         if (mode_ != ScreenMode::kPause) {
@@ -129,27 +146,30 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
     const float s = panel_scale();
     const farlands::ui::Rect body = body_rect();
     const float scroll = clamped_scroll();
-    // The Settings page is the game's two-column grid: 172-unit cells, 8 units apart, standing
-    // 24 units in from the box's edges, which is what centres the 352-unit grid in the 400-unit
-    // box. The pause column is the game's one 200-unit button, centred (`build_pause_page`); a
-    // page of sections is one cell, centred in the same box.
+    // A page's cell is its widest row's -- the usual 172, a binding's 192, a shader bool's 202 --
+    // and the column step is that cell, so both columns start on one edge.
     const bool two_columns = grid_page() && mode_ != ScreenMode::kPause;
-    const float cell = kCellWidthUnits * s;
+    const bool bind_cells = page_ == kControlsPage;
+    const bool shader_page = shader_open_ >= 0;
+    const farlands::ui::Row* here = shader_page ? row_at(index) : nullptr;
+    const bool wide_toggle = here != nullptr && here->kind == farlands::ui::RowKind::kToggle;
+    const float cell = (bind_cells ? kBindCellWidthUnits
+                                   : (shader_page ? kShaderCellWidthUnits : kCellWidthUnits)) *
+                       s;
     const float gap = kColumnGap * s;
-    float width = cell;
-    float left = panel_x_ + (panel_w_ - kCellWidthUnits) * 0.5f * s;
+    float width = (shader_page && !wide_toggle) ? kCellWidthUnits * s : cell;
+    // The grid is centred in the page: this page's two cells and their gap (352 units on
+    // Settings, 392 on Controls, 412 on a shader's page), not always the usual 172.
+    const float grid_w = bind_cells
+                             ? kBindGridWidthUnits
+                             : (shader_page ? kShaderGridWidthUnits
+                                            : (two_columns ? kGridWidthUnits : kCellWidthUnits));
+    float left = panel_x_ + std::max(kGridInsetUnits, (panel_w_ - grid_w) * 0.5f) * s;
     if (mode_ == ScreenMode::kPause) {
+        // The column is centred in the window, not the pane: measuring the pane read the
+        // inventory's 207 units and put it 129 too high.
         width = kPauseButtonWUnits * s;
         left = panel_x_ + (panel_w_ - kPauseButtonWUnits) * 0.5f * s;
-    } else if (two_columns) {
-        left = panel_x_ + kGridInsetUnits * s;
-    }
-    if (mode_ == ScreenMode::kPause) {
-        // The game centres the column on the page: its buttons and their 4-unit gaps, `col_h`
-        // tall, anchored to the middle (`build_pause_page`). The page is the whole viewport, so
-        // the column is centred in the window and not in the pane: measuring the window as
-        // `2 * panel_y_ + kPanelUnitsH * s` read the inventory's 207 units as the pane's height
-        // and put the column 129 units too high.
         const float window_h = window_px_h() > 0.0f ? window_px_h()
                                                     : 2.0f * panel_y_ + panel_units_h() * s;
         const float rows = static_cast<float>(row_count());
@@ -159,8 +179,7 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
         return farlands::ui::Rect{left, top + static_cast<float>(index) * kRowAdvance * s, width,
                                   kRowHeightUnits * s};
     }
-    // The section's own gap: a row sits 24 units lower for every heading above it, which is what
-    // `line_units` adds and what the headings below use, so a plate and its rows cannot drift.
+    // A row sits 24 units lower for every heading above it, which is what `line_units` adds.
     int32_t column = 0;
     int32_t category = 0;
     if (two_columns) {
@@ -178,10 +197,8 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
                         (kRowAdvance - kRowHeightUnits) * 0.5f + kHeadingGapUnits) * s - scroll;
     const farlands::ui::Rect rect{left + static_cast<float>(column) * (cell + gap), line, width,
                                   kRowHeightUnits * s};
-    // A row may stand across the pane's edge, and then it is drawn: the pane's fade thins it out
-    // over the last 12 units, which is the game's edge. Dropping a half-out row here left the
-    // painter no row at all, so a button vanished at the line instead of fading under it. Only a
-    // row wholly outside the frame is no row.
+    // A row that stands across the pane's edge is still drawn, faded by the pane over the last 12
+    // units; only a row wholly outside the frame is no row.
     if (rect.y + rect.h <= body.y || rect.y >= body.y + body.h) {
         return farlands::ui::Rect{};
     }
@@ -211,6 +228,16 @@ farlands::ui::Rect Menu::shader_icon_rect(int32_t index) const {
     return farlands::ui::Rect{rect.x + option_w - icon, rect.y, icon, rect.h};
 }
 
+bool Menu::row_has_reset(int32_t index) const {
+    const farlands::ui::Row* row = row_at(index);
+    if (row == nullptr || mode_ == ScreenMode::kPause) return false;
+    // A binding row is a button with a value, so the game's undo stands beside it as it does
+    // beside every other value. Reset All and Quit carry no value and get none.
+    if (row->key == "reset_all") return true;
+    if (row->kind != farlands::ui::RowKind::kAction) return true;
+    return action_from_row_key(row->key) != Action::kCount;
+}
+
 farlands::ui::Rect Menu::reset_rect(int32_t index) const {
     const farlands::ui::Rect rect = row_rect(index);
     if (rect.w <= 0.0f) return farlands::ui::Rect{};
@@ -224,8 +251,7 @@ farlands::ui::Rect Menu::reset_rect(int32_t index) const {
 
 farlands::ui::Rect Menu::search_rect() const {
     const float s = panel_scale();
-    // The game's field is 172.5 units wide and centred over the pane, not the pane's full width:
-    // a search box as wide as the page would read as another section.
+    // The game's field is 172.5 units wide and centred over the pane, not as wide as the page.
     const float width = std::min(kSearchWidthUnits, panel_w_ - 2.0f * kTextInset) * s;
     const float x = panel_x_ + ((panel_w_ - width / s) * 0.5f) * s;
     return farlands::ui::Rect{x, panel_y_ + kSearchTopUnits * s, width, kSearchHeightUnits * s};
@@ -233,9 +259,7 @@ farlands::ui::Rect Menu::search_rect() const {
 
 farlands::ui::Rect Menu::footer_rect(Footer button) const {
     const float s = panel_scale();
-    // The game's action row is two 200-unit buttons with one 8-unit gap between them, centred on
-    // the page (`build_scrolling_page`). Together they are 408 units, so they stand 4 units past
-    // the 400-unit pane on each side rather than shrinking to fit it.
+    // The game's action row: two 200-unit buttons and their 8-unit gap, centred on the page.
     const float w = farlands::ui::geometry::kButtonW;
     const float total = 2.0f * w + kFooterGapUnits;
     const float first = panel_x_ + (panel_w_ - total) * 0.5f * s;
@@ -250,11 +274,7 @@ farlands::ui::Rect Menu::footer_rect(Footer button) const {
 farlands::ui::Rect Menu::scrollbar_rect() const {
     const float s = panel_scale();
     const farlands::ui::Rect body = body_rect();
-    // The game's bar is inside the scroll's right edge, and that edge is the box's pad and the
-    // bar's width in from the box's own right edge (`settings_menu_frame.cpp`'s `set_offset`:
-    // `-(kUnitBoxPad + kUnitScrollbarW)`). On a 400-unit box the track runs 384..390: its right
-    // edge 10 units in from the box's, its left edge 8 clear of the 352-unit row column that ends
-    // on 376.
+    // The game's bar stands the box's pad and its own width in from the box's right edge.
     const float right = panel_x_ + (panel_w_ - farlands::ui::geometry::kBoxPad -
                                     farlands::ui::geometry::kScrollbarW) *
                                       s;
@@ -270,8 +290,7 @@ farlands::ui::Rect Menu::scroll_grabber_rect() const {
     // units: a shorter one is a press nobody can catch.
     const float s = panel_scale();
     const float knob = std::max(10.0f * s, track.h * (track.h / (track.h + limit)));
-    // The bar's place is the stored offset, not `clamped_scroll`: the bar stands where the list
-    // is, and a shift that only keeps the selection on screen is not a scroll of the list.
+    // The bar stands where the stored offset is, not where `clamped_scroll` put the list.
     const float t = std::clamp(scroll_ / limit, 0.0f, 1.0f);
     return farlands::ui::Rect{track.x, track.y + (track.h - knob) * t, track.w, knob};
 }
@@ -349,15 +368,21 @@ void Menu::draw_table_headings(UiRenderer& ui, float scale) const {
             panel_y_ + line_units(page_heading_line(*page, i), i) * scale - scroll;
         const float height = farlands::ui::geometry::kHeadingH * scale;
         if (line + height < body.y || line > body.y + body.h) continue;
-        const farlands::ui::Rect band{panel_x_ + kGridInsetUnits * scale, line,
-                                      kGridWidthUnits * scale, height};
-        draw_heading_label(ui, band, scale, page->sections[i].title);
+        const bool bind_cells = page_ == kControlsPage;
+        const float inset = bind_cells ? kBindGridInsetUnits : kGridInsetUnits;
+        const float grid_w = bind_cells ? kBindGridWidthUnits : kGridWidthUnits;
+        const farlands::ui::Rect band{panel_x_ + inset * scale, line, grid_w * scale, height};
+        // The game heads the bindings with its area's name, `Controls`, not the table's title.
+        draw_heading_label(ui, band, scale,
+                           bind_cells ? page_title() : page->sections[i].title);
     }
 }
 
 void Menu::draw_headings(UiRenderer& ui, float scale) const {
     if (mode_ == ScreenMode::kPause) return;
-    if (page_ == kShadersPage && has_shaders_page_) {
+    // A table page draws its own sections' titles: the Shaders list, and the game's Controls page,
+    // whose first section is titled `Key Binds`.
+    if ((page_ == kShadersPage && has_shaders_page_) || page_ == kControlsPage) {
         draw_table_headings(ui, scale);
         return;
     }
@@ -392,16 +417,25 @@ void Menu::draw_headings(UiRenderer& ui, float scale) const {
         // as the row plates and its icons end on the same edge as the reset column.
         const farlands::ui::Rect band{panel_x_ + kGridInsetUnits * scale, line,
                                       kGridWidthUnits * scale, height};
-        // The game's heading is its label and its three icon buttons beside it, no plate behind
-        // either (`settings_menu_frame.cpp`): export, import, reset, each 10 units. All three are
-        // live, because V1 has the codec (`vk_menu_codes.cpp`).
-        draw_heading_icons(ui, band, scale, category.title);
-        // The same three places, cached for the pointer: it has no renderer, so the title's width
-        // can only come from here. The cache is in press order -- reset, export, import.
-        const float title_w = heading_title_width(ui, scale, category.title);
+        // The game's heading is its label and its icon buttons, no plate behind either: export,
+        // import, reset, each 10 units. Only the crosshair and the outline own a codec.
+        const bool codec = category_has_codec(category);
+        float title_w = heading_title_width(ui, scale, category.title);
+        if (codec) {
+            draw_heading_icons(ui, band, scale, category.title);
+            share_icons_[i][1] = heading_icon_rect(band, scale, title_w, 1);
+            share_icons_[i][2] = heading_icon_rect(band, scale, title_w, 2);
+        } else {
+            // No codec: the heading is its label and the reset, which follows the text rather
+            // than standing two icons further right.
+            draw_heading_label(ui, band, scale, category.title);
+            share_icons_[i][1] = farlands::ui::Rect{};
+            share_icons_[i][2] = farlands::ui::Rect{};
+            title_w -= kHeadingIconPairUnits * scale;
+            draw_icon_button(ui, heading_icon_rect(band, scale, title_w, 0), ui.art_undo(), false,
+                             false, 255);
+        }
         share_icons_[i][0] = heading_icon_rect(band, scale, title_w, 0);
-        share_icons_[i][1] = heading_icon_rect(band, scale, title_w, 1);
-        share_icons_[i][2] = heading_icon_rect(band, scale, title_w, 2);
     }
 }
 
@@ -410,8 +444,7 @@ farlands::ui::Rect Menu::share_icon_rect(int32_t category, int32_t which) const 
     if (category < 0 || category >= kSettingsCategoryCount || which < 0 || which > 2) {
         return farlands::ui::Rect{};
     }
-    // The rects `draw_headings` measured this frame, beside the title, in press order. A heading
-    // outside the pane cached nothing, so its icons are no button in either place.
+    // The rects `draw_headings` measured this frame, in press order; a hidden one is empty.
     return share_icons_[category][which];
 }
 
@@ -456,14 +489,8 @@ void Menu::draw_rail(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     for (int32_t i = 0; i < count; ++i) {
         const farlands::ui::Rect rect = rail_rect(i);
         const bool on = i == lit;
-        // No per-button drop shadow: the game's rail buttons are plain buttons standing on the
-        // column's own section plate, and a second shadow under each was a black square the
-        // plate does not have.
-        // The game's rail is the same button as everything else: the lit entry is that button in
-        // its pressed state with teal text, the rest are plain with white text. One art, so an
-        // entry cannot look like a different kind of thing from the row it jumps to.
-        // The rail's label is the game's `kUnitFont`, the same 8 units a row's label uses: a
-        // smaller label made a narrower column that no longer matched the game's.
+        // The game's rail is the same button as everything else on a plate: the lit entry is its
+        // pressed state with teal text, the rest plain with white, all in the game's 8-unit font.
         draw_widget_button(ui, rect, s, section_title(i), i == hover_rail_, on,
                            on ? kHeadingColour : hud_detail::kNameColour);
     }

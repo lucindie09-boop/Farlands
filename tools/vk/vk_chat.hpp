@@ -100,6 +100,9 @@ public:
     void on_char(uint32_t codepoint);
     // The keys the box takes while it is open. `pressed` is true on the press edge.
     void on_key(Key key, bool pressed);
+    // A held Tab or Up cycles by itself, one match per 0.1875 seconds, which is the game's own
+    // `kTabCycleDelay` (`chat_internal.hpp:23`). The HUD calls this every frame with its clock.
+    void tick(double now);
     // True once, on the frame Enter was pressed, so the HUD can hand the line over with
     // the inventory in reach (only the owner of the inventory can run /give).
     [[nodiscard]] bool take_submit();
@@ -136,6 +139,9 @@ private:
     // The candidates a Tab cycle is walking, and where it is in them.
     std::vector<std::string> matches_;
     int32_t match_index_ = -1;
+    // The cycle key being held, and when it cycles next. kKeyCount is no key held.
+    Key repeat_key_ = Key::kKeyCount;
+    double repeat_next_ = 0.0;
 };
 
 } // namespace vk1::detail

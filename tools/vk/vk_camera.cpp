@@ -10,6 +10,7 @@
 #include "core/block_types.hpp"
 #include "core/look.hpp"
 #include "render/camera_jitter.hpp"
+#include "tools/vk/vk_post.hpp"
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_window.hpp"
 #include "world/block_editor.hpp"
@@ -107,25 +108,33 @@ void print_flight_summary(const Camera& camera, float start_x, uint32_t frames_f
     std::fflush(stdout);
 }
 
-void apply_camera_jitter(Camera& camera, const std::vector<std::string>& effects,
-                         double seconds) {
+void apply_camera_jitter(Camera& camera, const std::vector<std::string>& effects, float strength,
+                         float rate, double seconds) {
     camera.jitter_x = 0.0f;
     camera.jitter_y = 0.0f;
-    if (std::find(effects.begin(), effects.end(), "camera_jitter") == effects.end()) {
+    if (std::find(effects.begin(), effects.end(), "camera_jitter") == effects.end() ||
+        strength <= 0.0f) {
         return;
     }
-    // The registry's own defaults: 0.02 m at 24 shakes a second.
+    // The Shaders page's two rows: 0.02 m at 24 shakes a second are the registry's defaults.
     float offset[2] = {0.0f, 0.0f};
-    farlands::render::camera_jitter_offset(seconds, 0.02, 24.0, offset);
+    farlands::render::camera_jitter_offset(seconds, static_cast<double>(strength),
+                                           static_cast<double>(rate), offset);
     camera.jitter_x = offset[0];
     camera.jitter_y = offset[1];
     if (!camera.jitter_announced) {
         camera.jitter_announced = true;
-        std::printf("[v1] camera jitter: 0.02 m at 24 Hz, offset %.3f,%.3f m\n",
+        std::printf("[v1] camera jitter: %.3f m at %.0f Hz, offset %.3f,%.3f m\n",
+                    static_cast<double>(strength), static_cast<double>(rate),
                     static_cast<double>(camera.jitter_x),
                     static_cast<double>(camera.jitter_y));
         std::fflush(stdout);
     }
+}
+
+void apply_camera_jitter(Camera& camera, const PostChain& post, double seconds) {
+    apply_camera_jitter(camera, post.effect_ids(), post.camera_jitter_strength(),
+                        post.camera_jitter_rate(), seconds);
 }
 
 void camera_basis(const Camera& camera, float forward[3], float right[3], float up[3]) {

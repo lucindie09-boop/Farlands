@@ -59,12 +59,13 @@ public:
 
 private:
     // The rows' own order in one column: the table's sliders, then the three checks, the three
-    // option buttons, and the four actions. `kRowItems` is how many a scroll walks.
+    // option buttons, and the five actions -- the name, Roll, Save, Live, Close. `kRowItems` is
+    // how many a scroll walks.
     static constexpr int32_t kSliderRows = VoxelEngine::liquid_lab::kSliderCount;
     static constexpr int32_t kCheckRows =
         VoxelEngine::liquid_lab::kCheckCount + VoxelEngine::liquid_lab::kLoopCheckCount;
     static constexpr int32_t kOptionRows = 3;
-    static constexpr int32_t kActionRows = 4;
+    static constexpr int32_t kActionRows = 5;
     static constexpr int32_t kRowItems =
         kSliderRows + kCheckRows + kOptionRows + kActionRows;
 
@@ -72,6 +73,9 @@ private:
     // often than that: a drag across a slider is one generate, not one a frame.
     void mark_changed();
     void regenerate();
+    // A new seed for the Roll row: the game's `randi() & 0x7fffffff`
+    // (`liquid_texture_lab_panel.cpp:277-281`), from a counter that moves every press.
+    [[nodiscard]] std::uint32_t roll_seed();
     // The setting the row at `item` edits. False past the sliders.
     bool set_slider_value(int32_t index, double value);
     [[nodiscard]] double slider_value(int32_t index) const;
@@ -114,6 +118,8 @@ private:
     // The Live row's answer, kept from the last press, so the row can show it.
     char live_line_[192] = "Live: press to push into the world";
     int32_t generated_once_ = 0;
+    // The Roll row's own state: the seed the next press hands out.
+    std::uint32_t roll_state_ = 0;
 };
 
 // The process's one screen: the Tools page's Liquid Lab row opens it, the HUD draws it.

@@ -150,6 +150,25 @@ void PostChain::set_effects(const std::vector<std::string>& ids) {
     rebuild();
 }
 
+void PostChain::set_effect_on(const std::string& id, bool on) {
+    const auto at = std::find(base_ids_.begin(), base_ids_.end(), id);
+    const bool listed = at != base_ids_.end();
+    if (on == listed) {
+        // Already where the switch wants it: the chain is right, and a rebuild would print a
+        // list the run did not change.
+        return;
+    }
+    if (on) {
+        base_ids_.push_back(id);
+    } else {
+        base_ids_.erase(at);
+    }
+    // The god rays' pass is added and removed by the Sky rows, but a run that names them here is
+    // the same request: the flag follows the list so the two cannot disagree.
+    if (id == "godrays") godrays_on_ = on;
+    rebuild();
+}
+
 void PostChain::set_godrays(bool on) {
     godrays_on_ = on;
     rebuild();
@@ -211,6 +230,7 @@ void PostChain::rebuild() {
             }
             Pass last{"blur", {}, false};
             default_params("blur", last.params);
+            apply_overrides("blur", last.params);
             last.params.p[0][0] = 1.0f;
             last.params.p[0][1] = blur_radius_;
             last.params.p[0][2] = blur_amount_;
@@ -220,6 +240,9 @@ void PostChain::rebuild() {
         }
         Pass pass{effect.id, {}, effect.id == "phosphor"};
         default_params(effect.id, pass.params);
+        // The page's own numbers on top of the file's: a slider set before this rebuild keeps
+        // its value, and the switch only decides whether the pass runs.
+        apply_overrides(effect.id, pass.params);
         passes_.push_back(pass);
         pass_ids_.push_back(effect.id);
     }

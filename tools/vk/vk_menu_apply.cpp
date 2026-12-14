@@ -6,6 +6,7 @@
 #include "core/look.hpp"
 #include "core/platform.hpp"
 #include "tools/vk/vk_apply.hpp"
+#include "tools/vk/vk_apply_shaders.hpp"
 #include "tools/vk/vk_menu_shaders.hpp"
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_environment.hpp"
@@ -162,9 +163,9 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
         std::fflush(stdout);
         return true;
     }
-    // V1's binding rows are armed by the HUD (it owns the next key, and the capture), so the
-    // only one that reaches this table is Reset All.
-    if (key == "reset_bindings") {
+    // A binding row is armed by the HUD (it owns the next key, and the capture), so the only one
+    // that reaches this table is Reset All -- the game's own key for it, and V1's older one.
+    if (key == "reset_all" || key == "reset_bindings") {
         if (knobs.actions == nullptr) return false;
         knobs.actions->reset_to_defaults();
         knobs.actions->save_file();
@@ -191,6 +192,9 @@ int32_t apply_menu_changes(Menu& menu, const MenuKnobs& knobs) {
         if (farlands::active_platform().read_text(farlands::ui::launcher::kV1SettingsPath, text)) {
             restore_shader_cfg(text, menu);
         }
+        // Restoring only puts the numbers in the page; this hands them to the things that
+        // honour them, so a saved switch is on before the first frame.
+        apply_shader_state(menu, knobs);
     }
     std::vector<Menu::Change> changes;
     menu.take_changes(changes);
@@ -205,9 +209,12 @@ int32_t apply_menu_changes(Menu& menu, const MenuKnobs& knobs) {
         // stack's.
         if (change.shader ||
             (!is_table_row(change.key) && menu.is_shader_row(change.key.c_str()))) {
+            // Applied first, then saved: a run shows the effect now, and the file keeps it for
+            // the next one.
+            const bool honoured = apply_shader_row(menu, change.key, true, change.value, knobs);
             if (knobs.v1_settings_dirty != nullptr) *knobs.v1_settings_dirty = true;
-            std::printf("[v1] settings: %s = %.2f saved for the shader stack\n",
-                        change.key.c_str(), change.value);
+            std::printf("[v1] settings: %s = %.2f %s the shader stack\n", change.key.c_str(),
+                        change.value, honoured ? "applied by" : "saved for");
             std::fflush(stdout);
             ++applied;
             continue;

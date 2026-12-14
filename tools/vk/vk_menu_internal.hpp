@@ -68,6 +68,31 @@ inline constexpr float kPauseButtonWUnits = farlands::ui::geometry::kButtonW;
 inline constexpr float kTextInset = 12.0f;
 // The gap between the two cells of a line: the game's `kUnitColGap`.
 inline constexpr float kColumnGap = farlands::ui::geometry::kColGap;
+// The Controls page's cell, which is wider than every other page's: its button is the game's
+// option plus 20 units (`make_widget_button(String(""), kUnitOptionW + 20.0)` in
+// `settings_menu_controls.cpp`), so a cell is a 170-unit button, the 2-unit gap and the 20-unit
+// undo -- 192 units -- and two of them with their 8-unit gap are 392, which the page's own
+// 440-unit box (kBindPanelWUnits) then stands 24 in from its edges like every other page.
+inline constexpr float kBindOptionWUnits = farlands::ui::geometry::kOptionW + 20.0f;
+inline constexpr float kBindCellWidthUnits =
+    kBindOptionWUnits + farlands::ui::geometry::kOptionGap + farlands::ui::geometry::kResetW;
+inline constexpr float kBindGridWidthUnits = kBindCellWidthUnits * 2.0f + kColumnGap;
+inline constexpr float kBindGridInsetUnits = 24.0f;
+// The game sizes the page's box from its grid: `box_w = grid_w + 48`
+// (`settings_menu_frame.cpp:137-161`), so the Controls page's box is 440 units and its 392-unit
+// grid still stands 24 in from each edge. Every other page keeps the 400-unit box.
+inline constexpr float kBindPanelWUnits = kBindGridWidthUnits + 48.0f;
+// A shader's own page: the game gives its bool row a fixed 180-unit button
+// (`make_widget_button(String(""), 180.0)` in `settings_menu_pages_settings.cpp:330`), so that
+// row's cell is a 180-unit button, the 2-unit gap and the 20-unit undo -- 202 units -- and the
+// page's grid, which must cover it, is 412 in a 460-unit box. Every other row on that page keeps
+// the usual 172-unit cell.
+inline constexpr float kShaderOptionWUnits = 180.0f;
+inline constexpr float kShaderCellWidthUnits =
+    kShaderOptionWUnits + farlands::ui::geometry::kOptionGap + farlands::ui::geometry::kResetW;
+inline constexpr float kShaderGridWidthUnits = kShaderCellWidthUnits * 2.0f + kColumnGap;
+inline constexpr float kShaderGridInsetUnits = 24.0f;
+inline constexpr float kShaderPanelWUnits = kShaderGridWidthUnits + 48.0f;
 // The search field, between the title and the body: the game's 172.5 x 20, centred.
 inline constexpr float kSearchTopUnits = 12.0f;
 inline constexpr float kSearchWidthUnits = farlands::ui::geometry::kSearchW;
@@ -96,7 +121,7 @@ inline constexpr float kResetWUnits = farlands::ui::geometry::kResetW;
 // bottom is live -- the pane takes its height from the window -- so the pages read
 // `body_bottom_units()` (`vk_menu_geometry.hpp`) and this constant is only the inventory-sized
 // fallback.
-inline constexpr float kBodyTopUnits = 40.0f;
+inline constexpr float kBodyTopUnits = 36.0f;
 inline constexpr float kBodyBottomUnits = kPanelUnitsH - 32.0f;
 
 // A line's top in interface units from the pane's top edge: the first section's line, the row
@@ -254,27 +279,9 @@ inline constexpr farlands::ui::Row kVulkanRows[] = {
     {"quit", "Quit", farlands::ui::RowKind::kAction},
 };
 
-// The bindable actions, one button a row: the page the player rebinds on. A binding row's key is
-// `bind_<action>`, which is how the HUD tells "arm this" from "press this" -- both are buttons.
-// Reset All is here rather than on the game's Controls page because it resets V1's bindings, not
-// the game's node's.
-inline constexpr farlands::ui::Row kBindRows[] = {
-    {"bind_move_forward", "Move Forward", farlands::ui::RowKind::kAction},
-    {"bind_move_back", "Move Back", farlands::ui::RowKind::kAction},
-    {"bind_move_left", "Move Left", farlands::ui::RowKind::kAction},
-    {"bind_move_right", "Move Right", farlands::ui::RowKind::kAction},
-    {"bind_jump", "Jump", farlands::ui::RowKind::kAction},
-    {"bind_sprint", "Sprint", farlands::ui::RowKind::kAction},
-    {"bind_sneak", "Sneak", farlands::ui::RowKind::kAction},
-    {"bind_mouse_click_left", "Break / Attack", farlands::ui::RowKind::kAction},
-    {"bind_mouse_click_right", "Place / Use", farlands::ui::RowKind::kAction},
-    {"bind_fly_toggle", "Toggle Flight", farlands::ui::RowKind::kAction},
-    {"bind_toggle_inventory", "Inventory", farlands::ui::RowKind::kAction},
-    {"bind_drop_item", "Drop Item", farlands::ui::RowKind::kAction},
-    {"bind_toggle_chat", "Chat", farlands::ui::RowKind::kAction},
-    {"bind_toggle_third_person", "Third Person", farlands::ui::RowKind::kAction},
-    // V1's own slots: the game reads its digits in code, so these nine are the only rows here
-    // with no game action behind them.
+// The nine hotbar keys are V1's own -- the game reads its digits in code and binds nothing to
+// them -- so they are on V1's `Vulkan` category rather than in the game's Controls list.
+inline constexpr farlands::ui::Row kHotbarRows[] = {
     {"bind_hotbar_1", "Hotbar 1", farlands::ui::RowKind::kAction},
     {"bind_hotbar_2", "Hotbar 2", farlands::ui::RowKind::kAction},
     {"bind_hotbar_3", "Hotbar 3", farlands::ui::RowKind::kAction},
@@ -284,27 +291,27 @@ inline constexpr farlands::ui::Row kBindRows[] = {
     {"bind_hotbar_7", "Hotbar 7", farlands::ui::RowKind::kAction},
     {"bind_hotbar_8", "Hotbar 8", farlands::ui::RowKind::kAction},
     {"bind_hotbar_9", "Hotbar 9", farlands::ui::RowKind::kAction},
-    {"reset_bindings", "Reset All Bindings", farlands::ui::RowKind::kAction},
 };
 
-inline constexpr farlands::ui::Section kBindSections[] = {
-    {"Controls", "controls", kBindRows, sizeof(kBindRows) / sizeof(kBindRows[0])},
+inline constexpr farlands::ui::Section kHotbarSections[] = {
+    {"V1: Hotbar", "vulkan", kHotbarRows, sizeof(kHotbarRows) / sizeof(kHotbarRows[0])},
 };
 
 inline constexpr farlands::ui::Section kVulkanSections[] = {
     {"V1: Vulkan", "vulkan", kVulkanRows, sizeof(kVulkanRows) / sizeof(kVulkanRows[0])},
 };
 
-// The pause column: the game's own five entries, in its order, and V1's Quit. Each is a
-// button, and the action it names is handed back to the driver (`take_pause_action`) rather
-// than performed here -- the HUD owns the screens and the window, the menu owns only the list.
+// The pause column: the game's own five entries, in its order (`build_pause_page`), and no
+// sixth. V1 used to add a Quit here; the way out is the Quit row on the `Vulkan` settings
+// category, so the column is the game's. Each entry is a button, and the action it names is
+// handed back to the driver (`take_pause_action`) rather than performed here -- the HUD owns the
+// screens and the window, the menu owns only the list.
 inline constexpr farlands::ui::Row kPauseRows[] = {
     {"pause_resume", "Resume", farlands::ui::RowKind::kAction},
     {"pause_settings", "Settings", farlands::ui::RowKind::kAction},
     {"pause_shaders", "Shaders", farlands::ui::RowKind::kAction},
     {"pause_controls", "Controls", farlands::ui::RowKind::kAction},
     {"pause_tools", "Tools", farlands::ui::RowKind::kAction},
-    {"pause_quit", "Quit", farlands::ui::RowKind::kAction},
 };
 
 inline constexpr int32_t kPauseRowCount =
@@ -322,13 +329,19 @@ inline constexpr int32_t kPauseRowCount =
 
 // The pages, in the order `[` and `]` walk. Page 0 is the merged Settings page; this array is
 // every page after it except the runtime Shaders page, which is appended when the file loads.
+//
+// One page follows it: the game's own Controls page. Its rows are the game's table
+// (`kControlSections`), whose keys are the action names themselves, so a row's value is the live
+// binding and its undo is that action's default. V1 used to carry a second, hand-written copy of
+// the same list; the table says everything that copy said, so the copy is gone.
 using farlands::ui::table::kPages;
 using farlands::ui::table::Page;
 
 // The Settings page's categories: the game's six, then V1's own. The last is labelled
 // `Vulkan` so no heading pretends to be the game's, and so its rail button -- which the game
 // sizes from its own longest title, `Advanced Rendering` -- fits the same width.
-inline constexpr const farlands::ui::Section* kVulkanParts[] = {&kVulkanSections[0]};
+inline constexpr const farlands::ui::Section* kVulkanParts[] = {&kVulkanSections[0],
+                                                                &kHotbarSections[0]};
 inline constexpr farlands::ui::categories::Category kSettingsCategories[] = {
     farlands::ui::categories::kCategories[0],
     farlands::ui::categories::kCategories[1],
@@ -336,7 +349,7 @@ inline constexpr farlands::ui::categories::Category kSettingsCategories[] = {
     farlands::ui::categories::kCategories[3],
     farlands::ui::categories::kCategories[4],
     farlands::ui::categories::kCategories[5],
-    {"Vulkan", kVulkanParts, 1},
+    {"Vulkan", kVulkanParts, 2},
 };
 
 inline constexpr int32_t kSettingsCategoryCount =
@@ -349,17 +362,13 @@ inline constexpr int32_t kSettingsRowCount =
 // The static pages after Settings: the game's Controls (it has its own page in the game) and
 // V1's bindings. `V1 Controls` and not `Controls`: two pages with one title are two pages a
 // player cannot tell apart.
-inline constexpr Page kMenuPages[] = {
-    kPages[4],
-    {"V1 Controls", kBindSections, sizeof(kBindSections) / sizeof(kBindSections[0])},
-};
+inline constexpr Page kMenuPages[] = {kPages[4]};
 
 inline constexpr int32_t kMenuPageCount =
     static_cast<int32_t>(sizeof(kMenuPages) / sizeof(kMenuPages[0]));
 
 inline constexpr int32_t kSettingsPage = 0;
 inline constexpr int32_t kControlsPage = 1;
-inline constexpr int32_t kV1ControlsPage = 1 + kMenuPageCount - 1;
 inline constexpr int32_t kShadersPage = 1 + kMenuPageCount;
 
 inline const farlands::ui::Row* menu_row_at(int32_t page, int32_t index) {

@@ -172,6 +172,18 @@ void LiquidLabScreen::mark_changed() {
     changed_at_ = farlands::active_platform().monotonic_seconds();
 }
 
+std::uint32_t LiquidLabScreen::roll_seed() {
+    // A counter that starts from the clock, so two runs do not roll the same strip, and moves
+    // every press: the game asks `randi()`, and this needs no global random state.
+    if (roll_state_ == 0) {
+        roll_state_ = static_cast<std::uint32_t>(
+            farlands::active_platform().monotonic_seconds() * 1000000.0);
+        if (roll_state_ == 0) roll_state_ = 0x2545F491u;
+    }
+    roll_state_ = roll_state_ * 1664525u + 1013904223u;
+    return roll_state_ & 0x7FFFFFFFu;
+}
+
 void LiquidLabScreen::regenerate() {
     strip_ = liquid::generate(settings_);
     generated_ = true;
@@ -352,16 +364,24 @@ void LiquidLabScreen::press_row(int32_t item, float px) {
         return;
     }
     index -= kOptionRows;
-    // The four actions: the name, Save, Live, Close.
+    // The five actions: the name, Roll, Save, Live, Close. Roll stands beside the name because
+    // the game puts it beside the seed field the name stands in for.
     if (index == 0) {
         std::printf("[v1] liquid lab screen: the strip saves as '%s'\n", lab::kDefaultName);
         return;
     }
     if (index == 1) {
-        save();
+        settings_.seed = roll_seed();
+        std::printf("[v1] liquid lab screen: roll seed %u\n", settings_.seed);
+        std::fflush(stdout);
+        mark_changed();
         return;
     }
     if (index == 2) {
+        save();
+        return;
+    }
+    if (index == 3) {
         const std::string answer = lab::live_answer(kWorldLayerWidth, strip_.width);
         std::snprintf(live_line_, sizeof live_line_, "%s", answer.c_str());
         std::printf("[v1] liquid lab screen: %s\n", answer.c_str());

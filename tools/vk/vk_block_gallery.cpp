@@ -53,6 +53,18 @@ constexpr UiColour kPlateFrame{89, 89, 102, 255};
 constexpr UiColour kHintText{190, 190, 190, 255};
 constexpr UiColour kTrackColour{255, 255, 255, 60};
 
+// The tool button's word. The game's button carries DRAW, FILL or BOX in capitals
+// (`settings_menu_maker_callbacks.cpp:63`), and its art does not print the tool's own
+// lower-case name.
+std::string game_tool_word(VoxelEngine::skin_paint::Tool tool) {
+    switch (tool) {
+        case VoxelEngine::skin_paint::Tool::kDraw: return "DRAW";
+        case VoxelEngine::skin_paint::Tool::kFill: return "FILL";
+        case VoxelEngine::skin_paint::Tool::kBox: return "BOX";
+    }
+    return "DRAW";
+}
+
 // ---- The painted cube ----------------------------------------------------------
 //
 // `vk_block_icon.hpp`'s camera and light: the same screen axes, the same three faces and the
@@ -428,8 +440,7 @@ void BlockGallery::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
     // The rows, in the page's own words and art.
     const WidgetColours colours{};
     const float text_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
-    const std::string tool_label =
-        std::string("Tool: ") + VoxelEngine::skin_paint::tool_name(painter_.tool);
+    const std::string tool_label = game_tool_word(painter_.tool);
     draw_button(ui, tool_row_, scale, tool_label.c_str(), false, colours);
     // The noise row is the page's slider: its label on the plate, and a track whose knob is the
     // value. The value is stored and drawn; it does not touch the pixels (the V1 limitation).
@@ -445,15 +456,20 @@ void BlockGallery::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
     ui.add_rect(knob - 2.0f * scale, noise_row_.y + 3.0f * scale, 4.0f * scale, noise_row_.h -
                                                                                      6.0f * scale,
                 kPanelFrame);
-    draw_button(ui, undo_row_, scale, "Undo", false, colours);
-    draw_button(ui, grid_row_, scale, painter_.grid ? "Grid: on" : "Grid: off", false, colours);
-    draw_button(ui, save_row_, scale, "Save", false, colours);
-    draw_button(ui, load_row_, scale, "Load", false, colours);
+    draw_button(ui, undo_row_, scale, "UNDO", false, colours);
+    // The game's UV OVERLAY is a toggle button: its word never changes and its pressed art says
+    // the state, so the off button is the same word dimmed.
+    WidgetColours grid_colours = colours;
+    if (!painter_.grid) {
+        grid_colours.text.a = 150;
+        grid_colours.plate.a = 170;
+    }
+    draw_button(ui, grid_row_, scale, "UV OVERLAY", false, grid_colours);
+    draw_button(ui, save_row_, scale, "SAVE", false, colours);
+    draw_button(ui, load_row_, scale, "LOAD", false, colours);
 
-    // The hint line: the screen's name and the key that leaves it, as the game's pages hint.
-    draw_line(ui, panel_.x + kPadUnits * scale, hint_y_,
-              "Block Maker   -   paint the face, the cube follows   -   Escape closes", kHintText,
-              text_scale);
+    // The hint line: the game's own words, bottom-left on both maker pages (`maker_exit_hint`).
+    draw_line(ui, panel_.x + kPadUnits * scale, hint_y_, "ESC to exit", kHintText, text_scale);
 }
 
 void draw_block_gallery(UiRenderer& ui, VkExtent2D extent, float scale) {

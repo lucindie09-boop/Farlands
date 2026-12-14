@@ -130,12 +130,14 @@ inline constexpr std::string_view kBindRowPrefix = "bind_";
     return std::string(kBindRowPrefix) + action_name(action);
 }
 
-// The action a row key names, or kCount when the key is not a binding row.
+// The action a row key names, or kCount when the key is not a binding row. The game's own
+// Controls table names a row by its action (`move_forward`), and V1's older rows say
+// `bind_move_forward`, so both spellings reach the same action.
 [[nodiscard]] inline Action action_from_row_key(std::string_view key) {
-    if (key.substr(0, kBindRowPrefix.size()) != kBindRowPrefix) {
-        return Action::kCount;
+    if (key.substr(0, kBindRowPrefix.size()) == kBindRowPrefix) {
+        return action_from_name(key.substr(kBindRowPrefix.size()));
     }
-    return action_from_name(key.substr(kBindRowPrefix.size()));
+    return action_from_name(key);
 }
 
 // One key or one mouse button. A binding is never both, and never empty: `valid()` is what a
@@ -230,6 +232,17 @@ public:
         for (const ActionDefault& entry : kActionDefaults) {
             bindings_[static_cast<size_t>(entry.action)] = entry.binding;
         }
+    }
+
+    // One action back to its default, which is the game's undo beside a binding row.
+    void reset_action(Action action) {
+        if (!in_range(action)) return;
+        for (const ActionDefault& entry : kActionDefaults) {
+            if (entry.action != action) continue;
+            bindings_[static_cast<size_t>(action)] = entry.binding;
+            return;
+        }
+        bindings_[static_cast<size_t>(action)] = Binding{};
     }
 
     [[nodiscard]] Binding binding(Action action) const {

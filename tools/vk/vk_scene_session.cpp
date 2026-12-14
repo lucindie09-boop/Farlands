@@ -130,8 +130,7 @@ FrameScripts make_frame_scripts(const Options& options, PasteScript& paste, bool
 }
 
 void step_world_scripts(FrameScripts& scripts, uint32_t frame) {
-    // `--resize-after`: the swapchain rebuild a person takes by maximizing, at a frame a run
-    // can name. The next `begin_frame` rebuilds the scene pass for the new extent.
+    // `--resize-after`: maximizing's swapchain rebuild, at the frame the run names.
     if (scripts.window != nullptr && scripts.options != nullptr && !scripts.resized &&
         scripts.options->resize_after > 0 &&
         static_cast<int32_t>(frame) >= scripts.options->resize_after) {
@@ -156,8 +155,7 @@ void step_world_scripts(FrameScripts& scripts, uint32_t frame) {
         scripts.chat_pending = false;
         run_chat_script(*scripts.hud, *scripts.inventory, scripts.options->chat_lines);
     }
-    // A bucket that filled: the item table names the filled bucket, and the slot that held
-    // the empty one now holds it.
+    // A filled bucket: the item table names it, and the empty bucket's slot holds it.
     if (scripts.edit != nullptr && scripts.edit->filled && scripts.inventory != nullptr) {
         const VoxelEngine::BlockID item =
             VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(
@@ -215,8 +213,7 @@ void install_chat(Hud& hud, const ChatWorld& world) {
         if (world.free_fly == nullptr) return "not available in this run";
         *world.free_fly = !*world.free_fly;
         if (speed_given) {
-            // The free camera has one speed pair (24 and 120 blocks a second); a number the
-            // run cannot honour is said rather than silently ignored.
+            // One speed pair (24 and 120); a number the run cannot honour is said, not ignored.
             return std::string(*world.free_fly ? "Flying" : "Walking") +
                    " -- the free camera keeps its own 24/120 blocks a second";
         }
@@ -283,7 +280,8 @@ void install_chat(Hud& hud, const ChatWorld& world) {
     };
     session.hooks.squish = [world](double amount) -> std::string {
         if (world.env == nullptr) return "The world is not available in this run.";
-        world.env->set_bend(amount);
+        // The shader's own radius and rise, which are `data/shaders.json`'s defaults.
+        world.env->set_bend(amount, 256.0f, 1.0f);
         if (world.world != nullptr) world.world->set_world_bend(static_cast<float>(amount));
         return chat_world::squished(amount);
     };
@@ -389,6 +387,9 @@ void install_chat(Hud& hud, const ChatWorld& world) {
         return chat_world::risen(rise, cx, cy, cz, placed);
     };
     hud.chat().set_hooks(&session.hooks);
+    // The Tools page's two spawn rows run the chat's own `/summon`, so a press and a command
+    // place the same body at the same feet.
+    tools_screen().set_summon(session.hooks.summon);
 }
 
 void run_chat_script(Hud& hud, VoxelEngine::Inventory& inventory,

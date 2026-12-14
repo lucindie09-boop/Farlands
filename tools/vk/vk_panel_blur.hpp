@@ -7,8 +7,8 @@
 // while a screen is up -- at the panel's numbers, 0.6 strength and 1.4 offset, which both screens
 // share -- and `blur_end` puts the player's values back. The game's `ShaderOverlay::handle_input`
 // turns the same registry entry on and off with N while the mouse is captured. V1 has one blur
-// and no per-screen copies of it, so both cases are the chain's `blur` effect added to the run's
-// own list, at the numbers the case calls for. The frame loop calls this once a frame; it reads
+// and no per-screen copies of it, so both cases are the chain's `blur` effect added to the
+// chain's own list, at the numbers the case calls for. The frame loop calls this once a frame; it reads
 // the chain's state itself and does nothing until a screen opens or closes or N is pressed,
 // because `PostChain::set_effects` rebuilds the pass list and reads `data/shaders.json`.
 
@@ -30,10 +30,10 @@ class PostChain;
 [[nodiscard]] bool blur_screen_open(Hud& hud);
 
 // Brings the chain in line with `open` (a screen holds the pass) and with the N key when
-// `window` is not null. `base` is the run's own effect list, which the chain was built with.
-// Defined in vk_panel_blur.cpp; split from vk_scene.cpp at the line cap.
-void sync_panel_blur(PostChain& post, const std::vector<std::string>& base, bool open,
-                     Window* window);
+// `window` is not null. It edits the chain's own list and keeps no copy of it, so a switch set
+// on the Shaders page is still on when a screen closes. Defined in vk_panel_blur.cpp; split
+// from vk_scene.cpp at the line cap.
+void sync_panel_blur(PostChain& post, bool open, Window* window);
 
 }  // namespace detail
 }  // namespace vk1

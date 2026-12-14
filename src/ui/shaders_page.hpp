@@ -275,6 +275,10 @@ inline void build_detail(const Entry& entry, Page& out) {
             row.max_value = param.max_value;
             row.step = param.step;
             row.default_number = param.default_number;
+            // The file's unit, printed after the number as the game's `make_slider(..., suffix)`
+            // does (`settings_menu_widgets.cpp:110`): " px", " hz", " blocks". A bool's button
+            // carries no unit, so only a slider takes one. The view points into `strings`.
+            row.unit = out.keep(param.suffix);
         }
         out.rows.push_back(row);
     }

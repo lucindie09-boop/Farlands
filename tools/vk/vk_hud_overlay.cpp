@@ -362,6 +362,8 @@ void Hud::draw_overlays(VkExtent2D extent) {
     draw_skin_maker(ui_, extent, scale_);
     draw_liquid_lab(ui_, extent, scale_);
     draw_shatter();
+    // The F12 pose adjuster's line, while it is up: the game's own panel, one line of it.
+    draw_pose_tune(extent);
     draw_tooltip(extent);
     draw_reticle_card(extent);
     draw_compass(extent);

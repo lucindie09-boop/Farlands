@@ -60,6 +60,8 @@ farlands::Vec3 look_direction(const Camera& camera) {
 
 void attach_hand(FramePasses& passes, SceneResources& resources, Context& context) {
     passes.viewmodel = &resources.viewmodel;
+    // The HUD reads the pose adjuster's keys and draws its line, so it needs the same object.
+    passes.hud->set_viewmodel(&resources.viewmodel);
     passes.chips = &resources.chips;
     passes.third_person = &resources.third_person;
     passes.skins = &resources.skins;

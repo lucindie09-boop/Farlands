@@ -64,7 +64,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 | Water ordering | separate surface and material, sorted into the transparent pass | drawn inline in chunk order (`vk_frame_passes.cpp:70-112`) | substitute | S |
 | World bend / horizon cull boxes | `update_world_cull` every frame at `chunk_manager.cpp:196` | wired 12 December: `place_eye` refreshes the boxes, `/squish` sets the bend, and the device now culls against the seam's box (158 drawn with the bend on, 128 without) | closed | M |
 | World horizon curve | `world_horizon.gdshaderinc` | **stale row**: the curve is in `environment.glslinc`'s `horizon_world`, called by `chunk.vert:57` and `water.vert:35` beside `bend_world` (runs 163-165) | closed | M |
-| Moon | `sky_controller.hpp:108-120` | `sky.frag:15-17` says left out | missing | S |
+| Moon | `sky_controller.hpp:108-120` | not a gap: the game hands `moon_phase` to its sky and the sky's own GLSL (`src/render/sky_controller.hpp`, the moon block at 108-120) never reads it; V1's `sky.frag:23` says the same and does the same. Both draw the moon disc, neither draws a phase | closed | S |
 | Textured sun and stars | `sky_controller.hpp:31-33, 101, 142` | disc from colour, stars from a hash | substitute | S |
 | Held-item glow on the world | `voxel_shader.gdshader` takes the held light | **stale row**: `chunk.frag:112` joins `held_item_glow(v_world)` to the block and sky terms | closed | S |
 | Liquid strip animation | `liquid_animator.cpp:73-76` pushes each frame | **stale row**: `vk_liquid_frames.cpp` steps each strip on a 20 Hz clock from `flush_uploads`, and now writes through `TextureArray::write_layer`, so the layer's mips move with the frame (run 181: `layer 35 frame 1 of 32`) | closed | M |
@@ -88,8 +88,8 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 | Head tracks the aim | `player_model.cpp:275` | done, 14 December: `ThirdPersonBody::update` takes the aim's pitch (`vk_player_body.hpp:48-56`) and the head turns about the neck by the game's `track_head_look` and `aim_pitch()` (`vk_player_body.cpp:274`) [present] | closed | S |
 | Offhand item in the body's hand | `player_model_hands.cpp:165` | `set_held` only | missing | S |
 | Inspect pose | `player_model_hands.cpp:318` | nothing | missing | S |
-| Equip animation on a swap | `viewmodel.cpp:215`, 0.25 s ease | no equip state in `vk_viewmodel.hpp` | missing | S |
-| F12 pose adjuster | `viewmodel_hud.cpp:60` | compile-time constants (`vk_viewmodel.hpp:96-101`) | missing | S |
+| Equip animation on a swap | `viewmodel.cpp:215`, 0.25 s ease | done: the equip clock and its ease are `vk_viewmodel.hpp:100-102` and `vk_viewmodel_pose.cpp:57` (`equip_`, `step_equip`, `dt / 0.25`), and a swap draws the old art first | closed | S |
+| F12 pose adjuster | `viewmodel_hud.cpp:60` | done, 14 December: the arithmetic was there with no caller (`vk_viewmodel_pose.cpp`: toggle, mode cycle, seven fields, readout). `vk_hud_pose.cpp` is the caller -- F12 opens it, `B` cycles ARM/BLOCK/ITEM/ITEM2/ITEM3, the digits 1-7 pick a field and Up/Down move it -- and the HUD draws its two lines (`vk_hud_pose.cpp`). V1's keys are its own, because the game's letters are the walk keys. Runs 203 and 204 | closed | S |
 | ITEM and ITEM3 poses | `viewmodel.hpp:225-227` | only ITEM2 seats differently (`vk_viewmodel.cpp:295-297`) | substitute | S |
 | Hand: shaped block, item sprite, arm skin | `viewmodel_item.cpp:240,258`, `viewmodel_arm.cpp:130` | one cube a block, a skin tone (`vk_viewmodel.hpp:15-17`) | substitute | S |
 | Pose clone tool | `pose_clone_debug.hpp:17-19` | done, 14 December: `tools/vk/vk_pose_clone.*` is the body a clone needs -- a frozen copy of `ThirdPersonBody`'s pose with a bright cube at every rig joint (`render/pose_marker.hpp`) -- and the rules and rows are `ui/pose_clone_page.hpp`'s [present] | closed | M |

@@ -46,6 +46,7 @@ inline constexpr int64_t kGodotSpecial = 1 << 22;
 [[nodiscard]] inline int64_t godot_keycode(Key key) {
     switch (key) {
         case Key::kSpace: return 32;
+        case Key::kB: return 'B';
         case Key::kEscape: return kGodotSpecial + 0x01;
         case Key::kTab: return kGodotSpecial + 0x02;
         case Key::kBackspace: return kGodotSpecial + 0x04;
@@ -62,6 +63,8 @@ inline constexpr int64_t kGodotSpecial = 1 << 22;
         case Key::kF3: return kGodotSpecial + 0x1E;
         case Key::kF4: return kGodotSpecial + 0x1F;
         case Key::kF5: return kGodotSpecial + 0x20;
+        // The game's F12 (a rebind can name it); the key also drives the pose adjuster.
+        case Key::kF12: return kGodotSpecial + 0x27;
         // The printable keys are their own ASCII codes, which is Godot's rule too.
         case Key::kSlash: return '/';
         case Key::kLeftBracket: return '[';

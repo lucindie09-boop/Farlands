@@ -27,6 +27,9 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     }
     attach_window(window);
     now_ = window->now();
+    // The F12 pose adjuster reads its own keys here, before anything can return: the keys are
+    // edges, and an early return in between would turn a tap into a held key.
+    handle_pose_keys(window);
 
     // Escape's press edge, read EVERY frame and before anything can return: a tracker that
     // a return skips does not measure an edge, it measures how long the key was held by the

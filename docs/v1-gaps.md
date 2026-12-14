@@ -112,7 +112,7 @@ them.
 |---|---|---|
 | a glTF reader | the player body, its skin, its clips | bake `assets/models/player.glb` to a V1 mesh and a pose table at build time, with a tool beside `tools/rebake_player_pivots.py`; a runtime reader only if a clip has to be sampled |
 | per-pixel texture in the overlay's triangle path | the mob skins' faces, which take one texel a triangle now | a uv attribute on `Overlay::add_triangle` and one textured pass for world triangles |
-| an angle on a heart shard | the shards' own turn | `src/ui/shatter_motion.hpp` carries no angle, so the batch's new rotated quad has nothing to draw for them |
+| an angle on a heart shard | the shards' own turn | not a gap: the game's own shards do not turn either (`src/godot_bindings/ui_shatter.hpp:76`: "at that size a square covers the same pixels at every angle"), so `src/ui/shatter_motion.hpp` matches it and the two builds draw the same shards |
 | a lock counter | the P report's `Locks: -` row | done, run 144: `shard_lock_totals` counts the waits and the worst one, and the row reads `128 waits, 8121 us worst` |
 | a reader for the engine's monitors | the `proc`, `ph`, `mem`, `objs` rows of the P page | open: `src/debug/system_stats.hpp` samples them, but the platform twin is not in V1's `shared_sources`, so `Proc` and `Mem` print a dash and the page prints that reason |
 | per-body rows on the F3 mob page | debugging a crowd | done, run 144: one row a body, eight at most. The row says the body's index and its distance: the crowd keeps each body's name and state private |

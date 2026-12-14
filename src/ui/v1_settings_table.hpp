@@ -4,9 +4,12 @@
 // -----------------------------------------------------------------------------
 // Every row of the game's settings table, as text in V1's own settings file.
 //
-// The table (`ui/settings_table.hpp`) is the game's: 43 rows over six pages, each with
-// the `section/key` address `settings.cfg` stores it under, plus the makers' three `[gui]` rows
-// (`kMakerRows`), which the game saves with the table and no page holds. V1 keeps its own file
+// The table (`ui/settings_table.hpp` through `ui/settings_categories.hpp`) is the game's: 66
+// rows over six headings, each with the `section/key` address `settings.cfg` stores it under,
+// plus the makers' three `[gui]` rows (`kMakerRows`), which the game saves with the table and no
+// page holds. The walk is the categories' and not the table's pages, because the page has SEVEN
+// areas -- Advanced Rendering is the categories' and not a `table::Page` -- and a walk that
+// missed it left its fifteen rows drawn by the screen and stored by nobody. V1 keeps its own file
 // (`v1_settings.cfg`) and never writes `settings.cfg`, so a row a person moves in V1 has
 // to live here or it is lost on the next launch.
 //
@@ -39,6 +42,7 @@
 #include <vector>
 
 #include "core/platform.hpp"
+#include "ui/settings_categories.hpp"
 #include "ui/settings_schema.hpp"
 #include "ui/settings_table.hpp"
 
@@ -93,16 +97,18 @@ inline constexpr size_t kMakerRowCount = sizeof(kMakerRows) / sizeof(kMakerRows[
 // The section the game stores them under.
 inline constexpr const char* kMakerSection = "gui";
 
-// Every row of every page, in page order, through `fn(row, "section/key")`. The address
+// Every row of every heading, in the page's order, through `fn(row, "section/key")`. The address
 // comes from the SECTION the row is listed in, which is where `settings.cfg` stores it:
-// two rows of the Sky page are under `[render]` and the rest under `[lighting]`. The makers'
-// three rows come last, under `[gui]`.
+// two rows of the Sky area are under `[render]` and the rest under `[lighting]`. The walk is
+// `categories::kCategories` and not `table::kPages`, because Advanced Rendering is a category
+// made of three sections and not a page of the table. The makers' three rows come last, under
+// `[gui]`.
 template <typename Fn>
 void for_each_row(Fn&& fn) {
-    for (size_t page = 0; page < table::kPageCount; ++page) {
-        const table::Page& current = table::kPages[page];
-        for (size_t s = 0; s < current.section_count; ++s) {
-            const Section& section = current.sections[s];
+    for (size_t c = 0; c < categories::kCategoryCount; ++c) {
+        const categories::Category& category = categories::kCategories[c];
+        for (size_t part = 0; part < category.part_count; ++part) {
+            const Section& section = *category.parts[part];
             for (size_t index = 0; index < section.row_count; ++index) {
                 const Row& row = section.rows[index];
                 if (row.kind == RowKind::kAction) continue;

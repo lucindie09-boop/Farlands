@@ -237,6 +237,9 @@ bool StreamedWorld::enable_far_field(std::string& why) {
         // its biomes: the far horizon and the ground under it must be the same numbers.
         s.far_grid.set_config(s.worldgen.terrain.seed, s.updater.get_terrain_params(),
                               s.worldgen.biomes);
+        // The spacing and the reach the menu set before the mode existed, applied now.
+        s.far_grid.set_base_spacing(s.far_spacing);
+        if (s.far_outer_rings >= 0) s.far_grid.set_outer_rings(s.far_outer_rings);
         s.lod_built = true;
     }
     set_render_distance(

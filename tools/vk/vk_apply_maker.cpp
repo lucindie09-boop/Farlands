@@ -1,10 +1,8 @@
 // The makers' rows: what honours a stored value when a run starts. See vk_apply.hpp.
 //
-// Two of the three keys `src/ui/v1_settings_table.hpp` adds under `[gui]` are rows V1's screens
-// draw, so the file's value goes straight into the screen before anything is opened: the Skin
-// Maker's dark mode and the block maker's noise. The third, `gui/skin_noise`, is the game's skin
-// page slider and V1's canvas has no noise generator behind it, so it is stored and left for the
-// game; `print_not_applied` says so once.
+// The three keys `src/ui/v1_settings_table.hpp` adds under `[gui]` are rows V1's screens draw, so
+// the file's value goes straight into the screen before anything is opened: the Skin Maker's
+// dark mode and noise, and the block maker's noise.
 
 #include "tools/vk/vk_apply.hpp"
 
@@ -32,8 +30,18 @@ bool apply_block_noise(const farlands::ui::Value& value, const MenuKnobs&) {
     return true;
 }
 
+// The Skin Maker's own noise slider, which the game's page saves under `gui/skin_noise`. V1's
+// canvas grain with it, so the row is not a value nothing reads.
+bool apply_skin_noise(const farlands::ui::Value& value, const MenuKnobs&) {
+    skin_maker().set_noise(static_cast<float>(value.number));
+    std::printf("[v1] settings: skin maker noise %.0f\n", value.number);
+    std::fflush(stdout);
+    return true;
+}
+
 const ApplyHook kHooks[] = {
     {"skin_dark_mode", apply_skin_dark_mode},
+    {"skin_noise", apply_skin_noise},
     {"block_noise", apply_block_noise},
 };
 

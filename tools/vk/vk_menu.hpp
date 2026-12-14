@@ -33,6 +33,14 @@
 #include <string>
 #include <vector>
 
+namespace farlands {
+namespace ui {
+namespace table_file {
+struct Store;
+}
+} // namespace ui
+} // namespace farlands
+
 namespace vk1 {
 class ActionMap;
 
@@ -144,8 +152,13 @@ public:
     // Start a row at the value the run was given -- a run with `--chunks 13` must not open
     // a menu that says 6. Clamped by the row's own rule, and unknown keys are ignored. A set
     // is a change like any other, so `--set render_distance=12` reaches the world through the
-    // same path the arrow keys use.
-    void set_number(const char* key, double value);
+    // same path the arrow keys use. `record` false only shows the value: a row seeded from the
+    // run's own state must not be applied back over it.
+    void set_number(const char* key, double value, bool record = true);
+    // The rows a previous run stored, shown on the screen: the menu opens on the values the run
+    // is using rather than on the table's defaults, which is what a saved render distance or LOD
+    // tier is worth. Nothing is recorded, so this is a display and not a second apply.
+    void seed_from_store(const farlands::ui::table_file::Store& store);
     // The Shaders page's rows as the settings file's `[shaders]` block, and the restore of one
     // (`vk_menu_shaders.cpp`). A member because the page's rows are the menu's own; the free
     // functions beside it are what the save and load call.
@@ -168,6 +181,10 @@ public:
         double value = 0.0;
         farlands::Color colour{1.0f, 1.0f, 1.0f, 1.0f};
         bool has_colour = false;
+        // True when the row belongs to a shader's own page. A shader parameter may carry a key
+        // the game's table also uses -- the CRT shader's `contrast` and `saturation` are the
+        // game's Image rows' keys -- so the page it came from decides where the change goes.
+        bool shader = false;
     };
     // Takes and clears the changes since the last call: every `adjust` and every
     // `set_number`, in the order they happened. The screen owns no knob, so this is how a

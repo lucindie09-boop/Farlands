@@ -17,8 +17,12 @@
 
 #include "tools/vk/vk_stream.hpp"
 
+#include "tools/vk/vk_stream_internal.hpp"
+
 #include "mesh/mesh_manager.hpp"
 #include "world/world_updater.hpp"
+
+#include <cstdio>
 
 namespace vk1 {
 namespace detail {
@@ -30,6 +34,89 @@ void apply_game_lod(VoxelEngine::MeshManager& mesh, VoxelEngine::WorldUpdater& u
     updater.set_lod_detail_level(0.5f);
     updater.set_far_lod_distance(16);
     updater.set_far_lod_detail_level(0.25f);
+    mesh.set_lod_distance(6);
+    mesh.set_lod_detail_level(0.5f);
+    mesh.set_far_lod_distance(16);
+    mesh.set_far_lod_detail_level(0.25f);
+    // One line, because a ladder that cannot reduce (LOD distance past the render distance, or a
+    // detail level of 1) looks exactly like a ladder that is broken. These are the DEFAULTS: a
+    // saved row is applied a moment later and prints its own line, which is the one to read.
+    std::printf("[v1] lod defaults: distance %d chunks, detail %.2f, far %d, far detail %.2f, "
+                "render distance %d%s\n",
+                6, 0.5, 16, 0.25, render_distance,
+                6 >= render_distance ? " -- no chunk is far enough to be reduced" : "");
+    std::fflush(stdout);
+}
+
+// The four LOD tiers and the smooth-lighting switch change how a chunk is MESHED, and the mesh
+// manager keeps the surface it built until the chunk is dirty again. A value written to the
+// manager alone therefore reaches the chunks that stream in later and leaves every resident chunk
+// at its old tier, which reads as a row that does nothing. `mark_all_chunks_dirty` rebuilds them,
+// once a value that really moved -- a drag delivers a change a frame and the queue dedups, but a
+// repeat of the value already in force has nothing to rebuild.
+void StreamedWorld::set_smooth_lighting(bool on) {
+    if (!impl_) return;
+    if (impl_->mesh.is_smooth_lighting_enabled() == on) return;
+    impl_->mesh.set_smooth_lighting(on);
+    impl_->mesh.mark_all_chunks_dirty();
+    std::printf("[v1] settings: smooth lighting %s\n", on ? "on" : "off");
+    std::fflush(stdout);
+}
+
+void StreamedWorld::set_lod_distance(int32_t chunks) {
+    if (!impl_ || chunks < 0) return;
+    impl_->updater.set_lod_distance(chunks);
+    if (impl_->mesh.get_lod_distance() == chunks) return;
+    impl_->mesh.set_lod_distance(chunks);
+    impl_->mesh.mark_all_chunks_dirty();
+    std::printf("[v1] settings: LOD distance %d chunks\n", chunks);
+    std::fflush(stdout);
+}
+
+void StreamedWorld::set_lod_detail_level(float level) {
+    if (!impl_) return;
+    impl_->updater.set_lod_detail_level(level);
+    if (impl_->mesh.get_lod_detail_level() == level) return;
+    impl_->mesh.set_lod_detail_level(level);
+    impl_->mesh.mark_all_chunks_dirty();
+    std::printf("[v1] settings: LOD detail level %.3f\n", static_cast<double>(level));
+    std::fflush(stdout);
+}
+
+void StreamedWorld::set_far_lod_distance(int32_t chunks) {
+    if (!impl_ || chunks < 0) return;
+    impl_->updater.set_far_lod_distance(chunks);
+    if (impl_->mesh.get_far_lod_distance() == chunks) return;
+    impl_->mesh.set_far_lod_distance(chunks);
+    impl_->mesh.mark_all_chunks_dirty();
+    std::printf("[v1] settings: far LOD distance %d chunks\n", chunks);
+    std::fflush(stdout);
+}
+
+void StreamedWorld::set_far_lod_detail_level(float level) {
+    if (!impl_) return;
+    impl_->updater.set_far_lod_detail_level(level);
+    if (impl_->mesh.get_far_lod_detail_level() == level) return;
+    impl_->mesh.set_far_lod_detail_level(level);
+    impl_->mesh.mark_all_chunks_dirty();
+    std::printf("[v1] settings: far LOD detail level %.3f\n", static_cast<double>(level));
+    std::fflush(stdout);
+}
+
+void StreamedWorld::set_far_grid_spacing(int32_t blocks) {
+    if (!impl_ || blocks <= 0) return;
+    impl_->far_spacing = blocks;
+    if (impl_->lod_built) impl_->far_grid.set_base_spacing(blocks);
+    std::printf("[v1] settings: far grid spacing %d blocks\n", blocks);
+    std::fflush(stdout);
+}
+
+void StreamedWorld::set_far_grid_outer_rings(int32_t rings) {
+    if (!impl_ || rings < 0) return;
+    impl_->far_outer_rings = rings;
+    if (impl_->lod_built) impl_->far_grid.set_outer_rings(rings);
+    std::printf("[v1] settings: far reach %d rings\n", rings);
+    std::fflush(stdout);
 }
 
 } // namespace detail

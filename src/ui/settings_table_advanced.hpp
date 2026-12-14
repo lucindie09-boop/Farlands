@@ -69,8 +69,10 @@ inline constexpr Row kAdvancedImageRows[] = {
 // ladder, and the seed grid the far field is drawn as. Moved here from Render, which is why
 // their stored prefix is still `[render]`.
 inline constexpr Row kAdvancedLodRows[] = {
-    // `on_lighting_slider("lod_distance")` -> set_lod_distance, whole chunks.
-    {"lod_distance", "LOD Distance", RowKind::kSlider, 0.0, 64.0, 1.0, 0, 0, 0.0, false,
+    // `on_lighting_slider("lod_distance")` -> set_lod_distance, whole chunks. The default is
+    // `Main.tscn`'s own 6: a ladder that starts at 0 meshes every chunk at full detail, which
+    // is the picture V1 shipped before the tiers were wired, not the game's.
+    {"lod_distance", "LOD Distance", RowKind::kSlider, 0.0, 64.0, 1.0, 0, 0, 6.0, false,
      farlands::Color{1.0f, 1.0f, 1.0f, 1.0f}, " chunks"},
     // `on_lighting_slider("lod_detail")` -> set_lod_detail_level, 0.125..1 on 0.005.
     {"lod_detail_level", "LOD Detail Level", RowKind::kSlider, 0.125, 1.0, 0.005, 0, 0, 0.5},

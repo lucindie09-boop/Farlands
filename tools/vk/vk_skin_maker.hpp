@@ -50,6 +50,11 @@ public:
     // before the screen opens, and the row's press marks it for the save.
     [[nodiscard]] bool dark() const { return dark_; }
     void set_dark(bool dark) { dark_ = dark; }
+    // The page's noise slider (`gui/skin_noise`), 0..100: it grain the canvas reads, the way the
+    // game's own `SkinPreview::set_noise` grain its preview. It is a display effect and never
+    // touches the painted texels, so a save writes what was painted.
+    [[nodiscard]] float noise() const { return noise_; }
+    void set_noise(float amount) { noise_ = amount > 0.0f ? amount : 0.0f; }
 
     // The pointer, in framebuffer pixels, once every frame while open: a press paints the
     // canvas through the painter's own press/drag/release, and the press edge picks a swatch, a
@@ -92,6 +97,7 @@ private:
     int32_t selected_card_ = 0;
     bool grid_ = true;
     bool dark_ = false;
+    float noise_ = 0.0f;
     int32_t swatch_ = 2;
     // The pointer's own hover, so a row reads as pressable before it is pressed.
     int32_t hover_row_ = -1;

@@ -59,6 +59,12 @@ struct FrameEnvironment {
     // w the reach in blocks. A reach of 0 is off, which is the game's own default for a hand
     // holding nothing that emits.
     float held_light[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    // The Advanced Rendering page's two AO rows and its darkness row, as the chunk shader takes
+    // them: rgb the AO tint and w its strength, then rgb the floor a face falls to where no
+    // light reaches. The defaults are the game's (a black tint at full strength, a black
+    // floor), which is the same darkening the shader used to hard-code.
+    float ao[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    float darkness[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
 // The hour and the fog settings, and the frame values they produce. The defaults
@@ -121,6 +127,20 @@ public:
     void set_day_horizon_color(const farlands::Color& c) { cycle_.set_day_horizon_color(c); }
     void set_night_horizon_color(const farlands::Color& c) { cycle_.set_night_horizon_color(c); }
 
+    // The ground's own sky-light colour, which is the pair the game's Day/Night Ground Light
+    // rows write: the cycle blends them by the hour, and `update` already sends that blend to
+    // the shaders as `sky_light_color`.
+    void set_day_sky_color(const farlands::Color& c) { cycle_.set_day_color(c); }
+    void set_night_sky_color(const farlands::Color& c) { cycle_.set_night_color(c); }
+
+    // The Advanced Rendering page's five picture rows: the AO tint and its strength, the
+    // darkness floor, and the colour grade the fog chain ends in.
+    void set_ao_color(const farlands::Color& c) { ao_color_ = c; }
+    void set_ao_strength(float strength) { ao_strength_ = std::clamp(strength, 0.0f, 2.0f); }
+    void set_darkness_color(const farlands::Color& c) { darkness_color_ = c; }
+    void set_contrast(float contrast) { contrast_ = std::clamp(contrast, 0.0f, 2.0f); }
+    void set_saturation(float saturation) { saturation_ = std::clamp(saturation, 0.0f, 2.0f); }
+
 private:
     VoxelEngine::DayNightCycle cycle_;
     float render_distance_blocks_ = 512.0f;
@@ -133,6 +153,12 @@ private:
     bool textures_enabled_ = true;
     farlands::Color day_zenith_color_{0.06f, 0.20f, 0.85f, 1.0f};
     farlands::Color night_zenith_color_{0.001f, 0.004f, 0.015f, 1.0f};
+    farlands::Color ao_color_{0.0f, 0.0f, 0.0f, 1.0f};
+    float ao_strength_ = 1.0f;
+    farlands::Color darkness_color_{0.0f, 0.0f, 0.0f, 1.0f};
+    // The file's defaults are 1 and 1: the grade is the identity until a row moves it.
+    float contrast_ = 1.0f;
+    float saturation_ = 1.0f;
     // Seconds since the run opened. The water's flow drifts by it (the game's
     // `TIME`), so it is the frame clock and not the hour.
     float elapsed_ = 0.0f;

@@ -362,7 +362,8 @@ void Menu::begin(VkExtent2D extent, float scale) {
                                                        scale_);
     // The live box the page's geometry and its hit tests read (`vk_menu_geometry.hpp`): the
     // members above keep the width and the corner, this holds the height they cannot.
-    panel_box() = PanelBox{panel_x_, panel_y_, panel_w_, pane_h};
+    panel_box() = PanelBox{panel_x_, panel_y_, panel_w_, pane_h,
+                           static_cast<float>(extent.height)};
     static bool layout_printed = false;
     if (!layout_printed) {
         layout_printed = true;

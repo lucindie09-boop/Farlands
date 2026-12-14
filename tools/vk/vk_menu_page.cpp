@@ -125,8 +125,12 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
     }
     if (mode_ == ScreenMode::kPause) {
         // The game centres the column on the page: its buttons and their 4-unit gaps, `col_h`
-        // tall, anchored to the middle (`build_pause_page`).
-        const float window_h = 2.0f * panel_y_ + kPanelUnitsH * s;
+        // tall, anchored to the middle (`build_pause_page`). The page is the whole viewport, so
+        // the column is centred in the window and not in the pane: measuring the window as
+        // `2 * panel_y_ + kPanelUnitsH * s` read the inventory's 207 units as the pane's height
+        // and put the column 129 units too high.
+        const float window_h = window_px_h() > 0.0f ? window_px_h()
+                                                    : 2.0f * panel_y_ + panel_units_h() * s;
         const float rows = static_cast<float>(row_count());
         const float column_h =
             (rows * kRowHeightUnits + (rows - 1.0f) * farlands::ui::geometry::kGap) * s;

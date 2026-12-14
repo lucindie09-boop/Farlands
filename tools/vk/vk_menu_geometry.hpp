@@ -17,12 +17,14 @@ namespace vk1 {
 namespace detail {
 
 // One pane: the screen x, y and width in pixels, and the height, which is the number this file
-// exists for.
+// exists for. `window_h` is the whole viewport in pixels, because the pause column is centred on
+// the page and the game's page is the viewport, not the pane.
 struct PanelBox {
     float x = 0.0f;
     float y = 0.0f;
     float w = 0.0f;
     float h = 0.0f;
+    float window_h = 0.0f;
 };
 
 // The one box, a function-local static so every translation unit that reads it reads the same
@@ -38,6 +40,11 @@ inline constexpr float kFallbackPanelH = 207.0f;
 inline float panel_units_h() {
     const float measured = panel_box().h;
     return measured > 0.0f ? measured : kFallbackPanelH;
+}
+
+// The viewport's height in pixels: the page the pause column is centred in.
+inline float window_px_h() {
+    return panel_box().window_h > 0.0f ? panel_box().window_h : 0.0f;
 }
 
 // The footer's band at the pane's bottom: the game's 20-unit button, its bottom edge on the page's

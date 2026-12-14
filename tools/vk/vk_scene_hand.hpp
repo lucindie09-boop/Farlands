@@ -57,7 +57,8 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
                  const VoxelEngine::Inventory& inventory, Camera& camera,
                  const PlayerBody* body, bool free_fly, double dt, EditInput& edit,
                  HandState& state, const VoxelEngine::BlockEditor* editor,
-                 const Hud* hud = nullptr, const VoxelEngine::ChunkMap* world = nullptr);
+                 const Hud* hud = nullptr, const VoxelEngine::ChunkMap* world = nullptr,
+                 bool pose_clone_lock = false, bool dummy_ahead = false);
 
 } // namespace detail
 } // namespace vk1

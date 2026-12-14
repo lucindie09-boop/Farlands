@@ -57,27 +57,18 @@ constexpr const char* kStarPath = "assets/textures/atmosphere/north_star.png";
 bool SkyPass::create(Context& context, VkDescriptorSetLayout environment_layout,
                      const char* shader_dir) {
     context_ = &context;
+    environment_layout_ = environment_layout;
+    shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
     const VkDevice device = context.device();
-    const std::string dir = shader_dir != nullptr ? shader_dir : "bin/vk";
-
-    const VkShaderModule vert = load_shader(device, dir + "/sky.vert.spv");
-    const VkShaderModule frag = load_shader(device, dir + "/sky.frag.spv");
-    if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE) {
-        if (vert != VK_NULL_HANDLE) vkDestroyShaderModule(device, vert, nullptr);
-        if (frag != VK_NULL_HANDLE) vkDestroyShaderModule(device, frag, nullptr);
-        return false;
-    }
 
     // Set 0 is the sky's own two images -- the game's `sun_texture` and `star_texture` -- and
     // set 1 the environment the chunk pipeline binds too.
     if (!build_textures(context)) {
         std::fprintf(stderr, "sky: the sky's textures could not be built\n");
-        vkDestroyShaderModule(device, vert, nullptr);
-        vkDestroyShaderModule(device, frag, nullptr);
         return false;
     }
 
-    const VkDescriptorSetLayout sets[2] = {texture_layout_, environment_layout};
+    const VkDescriptorSetLayout sets[2] = {texture_layout_, environment_layout_};
     // Three vec4s: the camera's forward, and its right and up already scaled.
     VkPushConstantRange push{};
     push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
@@ -92,8 +83,34 @@ bool SkyPass::create(Context& context, VkDescriptorSetLayout environment_layout,
     layout_info.pPushConstantRanges = &push;
     if (vkCreatePipelineLayout(device, &layout_info, nullptr, &layout_) != VK_SUCCESS) {
         std::fprintf(stderr, "sky: vkCreatePipelineLayout failed\n");
-        vkDestroyShaderModule(device, vert, nullptr);
-        vkDestroyShaderModule(device, frag, nullptr);
+        return false;
+    }
+    return build_pipeline(context.scene_pass());
+}
+
+void SkyPass::sync_scene_pass(VkRenderPass pass, uint64_t generation) {
+    if (context_ == nullptr || pipeline_ == VK_NULL_HANDLE) {
+        return;
+    }
+    if (stamp_.matches(pass, generation)) {
+        return;
+    }
+    // The sky is the first pass of the frame, so a stale handle here is the first thing a
+    // rebuilt pass would be asked to draw with.
+    vkDestroyPipeline(context_->device(), pipeline_, nullptr);
+    pipeline_ = VK_NULL_HANDLE;
+    if (build_pipeline(pass)) {
+        detail::report_scene_pass_rebuild("sky");
+    }
+}
+
+bool SkyPass::build_pipeline(VkRenderPass pass) {
+    const VkDevice device = context_->device();
+    const VkShaderModule vert = load_shader(device, shader_dir_ + "/sky.vert.spv");
+    const VkShaderModule frag = load_shader(device, shader_dir_ + "/sky.frag.spv");
+    if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE) {
+        if (vert != VK_NULL_HANDLE) vkDestroyShaderModule(device, vert, nullptr);
+        if (frag != VK_NULL_HANDLE) vkDestroyShaderModule(device, frag, nullptr);
         return false;
     }
 
@@ -129,7 +146,9 @@ bool SkyPass::create(Context& context, VkDescriptorSetLayout environment_layout,
 
     VkPipelineMultisampleStateCreateInfo multisample{};
     multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    // The scene pass's count: even a sky has to match its pass, and at 4x its gradient is the
+    // one thing on screen that visibly stair-steps.
+    multisample.rasterizationSamples = context_->sample_count_flag();
 
     // No depth at all: the sky is the background, and the world drawn after it with
     // a depth test is what decides who wins -- never the sky.
@@ -168,7 +187,7 @@ bool SkyPass::create(Context& context, VkDescriptorSetLayout environment_layout,
     info.pColorBlendState = &blend;
     info.pDynamicState = &dynamic;
     info.layout = layout_;
-    info.renderPass = context.scene_pass();
+    info.renderPass = pass;
     info.subpass = 0;
 
     const VkResult result =
@@ -180,6 +199,7 @@ bool SkyPass::create(Context& context, VkDescriptorSetLayout environment_layout,
                      static_cast<int>(result));
         return false;
     }
+    stamp_.set(pass, context_->scene_pass_generation());
     return true;
 }
 

@@ -3,6 +3,7 @@
 #include "render/player_model.hpp"
 #include "render/walk_swing.hpp"
 #include "tools/vk/vk_crosshair_target.hpp"
+#include "tools/vk/vk_player_body_skin.hpp"
 #include "tools/vk/vk_skin.hpp"
 
 #include <algorithm>
@@ -28,13 +29,6 @@ constexpr int kLeftArm = 3;
 constexpr int kRightArm = 4;  // the main hand: the punch and the held block are here
 constexpr int kHead = 5;
 
-// One palette colour as the overlay's three floats, so a texel's byte is its shading.
-void to_float(const std::array<std::uint8_t, 4>& texel, float out[3]) {
-    out[0] = static_cast<float>(texel[0]) / 255.0f;
-    out[1] = static_cast<float>(texel[1]) / 255.0f;
-    out[2] = static_cast<float>(texel[2]) / 255.0f;
-}
-
 // One face of the body, in world space with its shaded colour: what `draw` sorts and hands to
 // the overlay.
 struct BodyFace {
@@ -50,11 +44,15 @@ struct BodyFace {
 // yaw -- plus the chest's twist -- about the body's vertical axis. `PlayerModel` composes the
 // strike as X*Y*Z about the shoulder; the boxes compose X, then Z, then Y, which is the same
 // within the stroke's small angles.
+//
+// `lean` is last because it is the only turn applied to the WHOLE body about its feet: a hit
+// moves the figure, not one limb, so it is composed after every joint (`vk_player_body_motion.hpp`).
 struct Turn {
     double swing = 0.0;
     double roll = 0.0;
     double yaw = 0.0;
     double turn = 0.0;
+    double lean = 0.0;
 };
 
 // One box, in body-local space, turned by `turn` about its own pivot, then moved to the body's
@@ -67,7 +65,7 @@ struct Turn {
 // box. The faces come back unsorted: `draw` paints them far to near, which is what makes one
 // limb's face cover the box behind it.
 void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& half,
-                   const float colour[3], const Vec3& pivot, const Turn& turn,
+                   const PartSkin& skin, const Vec3& pivot, const Turn& turn,
                    const Vec3& origin, const Vec3& eye) {
     const double cos_swing = std::cos(turn.swing);
     const double sin_swing = std::sin(turn.swing);
@@ -94,11 +92,21 @@ void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& h
         const double lz = swung_z - pivot.z;
         const double yawed_x = pivot.x + lx * cos_yaw + lz * sin_yaw;
         const double yawed_z = pivot.z - lx * sin_yaw + lz * cos_yaw;
-        const double turned_x = yawed_x * cos_turn + yawed_z * sin_turn;
+                const double turned_x = yawed_x * cos_turn + yawed_z * sin_turn;
         const double body_z = -yawed_x * sin_turn + yawed_z * cos_turn;
-        return Vec3{static_cast<float>(turned_x + origin.x),
-                    static_cast<float>(rolled_y + origin.y),
-                    static_cast<float>(body_z + origin.z)};
+        // The hit's lean is the last turn, about the body's own feet: positive leans toward +Z,
+        // which is backwards for a body that faces -Z, so the top of the figure goes away from
+        // the blow and its feet stay where they are.
+        double lean_y = rolled_y;
+        double lean_z = body_z;
+        if (turn.lean != 0.0) {
+            const double cos_lean = std::cos(turn.lean);
+            const double sin_lean = std::sin(turn.lean);
+            lean_y = rolled_y * cos_lean - body_z * sin_lean;
+            lean_z = rolled_y * sin_lean + body_z * cos_lean;
+        }
+        return Vec3{static_cast<float>(turned_x + origin.x), static_cast<float>(lean_y + origin.y),
+                    static_cast<float>(lean_z + origin.z)};
     };
 
     Vec3 corners[8];
@@ -129,7 +137,8 @@ void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& h
         {1, 5, 7, 3, 0.75f},  // right, +X
         {0, 4, 6, 2, 0.75f},  // left, -X
     };
-    for (const Face& face : kFaces) {
+    for (int face_index = 0; face_index < 6; ++face_index) {
+        const Face& face = kFaces[face_index];
         const Vec3& a = corners[face.a];
         const Vec3& b = corners[face.b];
         const Vec3& c = corners[face.c];
@@ -148,9 +157,12 @@ void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& h
         if (outward_x * to_eye_x + outward_y * to_eye_y + outward_z * to_eye_z <= 0.0f) {
             continue;
         }
+        // This face's own colour from the atlas, then the shade: each face of a skin's box is
+        // painted on its own island, so the head's brow is darker than its crown.
+        const float* face_rgb = skin.face[face_index];
         out.push_back(BodyFace{a, b, c, d,
-                               {colour[0] * face.shade, colour[1] * face.shade,
-                                colour[2] * face.shade}});
+                               {face_rgb[0] * face.shade, face_rgb[1] * face.shade,
+                                face_rgb[2] * face.shade}});
     }
 }
 
@@ -200,6 +212,9 @@ void ThirdPersonBody::load_skin(const std::string& preferred) {
     if (!error.empty()) std::printf("[v1] skin: %s\n", error.c_str());
     palette_ = skin.palette;
     face_ = vk1::detail::skin_face(skin);
+    // The atlas itself, not only its four means: every face of every box is sampled from it where
+    // it is drawn (`vk_player_body_skin.cpp`).
+    skin_image_ = skin.image;
     print_skin_line(skin);
 }
 
@@ -228,11 +243,25 @@ void ThirdPersonBody::update(double dt, float x, float y, float z, float yaw, fl
     leg_swing_ = static_cast<double>(VoxelEngine::mob_rig::sample(walk_.leg, phase_)) *
                  swing_ * (1.0 / 0.75);
     punch_ = std::max(0.0, punch_ - dt / kStrikeSeconds);
+    // The idle's arm roll runs always, standing and walking alike, which is how the game's blend
+    // tree adds it (`AnimationNodeAdd2` at a fixed weight); it is never a channel of a foot.
+    idle_.advance(dt);
+    // The torso's lag and the hit's lean are stepped HERE, once a frame, and read by `draw`: a
+    // draw can run twice for one frame (the `--shot-alt` pass), and a rule stepped in a draw would
+    // run at the redraw's rate.
+    torso_.step(static_cast<double>(yaw_), dt);
+    hurt_lean_.advance(dt);
 }
 
 void ThirdPersonBody::swing_hand(double strength) {
     punch_ = 1.0;
     punch_strength_ = std::clamp(strength, 0.0, 1.0);
+}
+
+void ThirdPersonBody::set_hurt(float amount) {
+    // The caller feeds this every frame from the HUD's own number, so a zero is the ordinary case
+    // and is not a hit: only a value above zero opens the ten-tick window again.
+    hurt_lean_.set(amount);
 }
 
 void ThirdPersonBody::draw(Overlay& overlay, const Vec3& eye) const {
@@ -273,31 +302,48 @@ void ThirdPersonBody::draw(Overlay& overlay, const Vec3& eye) const {
     // The game swaps the run clip for a half-length one while the main hand is filled
     // (`PlayerModel::set_held_swing` and `kHeldArmSwing`), so the holding arm swings half.
     const double walk_arm = -arm_swing * (held_ > 0 ? kHeldArmSwing : 1.0);
-    // The body's yaw, and the same turn plus the chest's twist for the parts the chest carries.
+    // The body's yaw, and the turn the chest carries: the torso follows the body's yaw instead of
+    // snapping to it (`TorsoLag`), so the legs keep `body_turn` and everything above the waist
+    // takes the lagged angle. That is the game's body-yaw lag, and it is what makes a turn read as
+    // a body turning rather than a figure spinning on one axis.
     const double body_turn = static_cast<double>(yaw_);
-    const double chest_turn = body_turn + chest_angle;
-    float skin_rgb[3] = {};
-    float shirt_rgb[3] = {};
-    float trousers_rgb[3] = {};
-    to_float(palette_.head, skin_rgb);
-    to_float(palette_.body, shirt_rgb);
-    to_float(palette_.leg, trousers_rgb);
-    float arm_rgb[3] = {};
-    to_float(palette_.arm, arm_rgb);
+    const double torso_turn = torso_.angle;
+    const double chest_turn = torso_turn + chest_angle;
+    // The idle layer's roll and the hit's lean, both added over the walk above.
+    const double idle_roll = idle_.roll;
+    const double lean = hurt_lean_.angle();
+    // Every face of every box from the skin's own atlas, and the palette on a face the skin does
+    // not paint (`vk_player_body_skin.cpp`). Recomputed a draw: 36 small rectangles, which is less
+    // work than the triangles they colour, and it keeps a reloaded skin correct with no cache.
+    PartSkin part_skins[pm::kPartCount];
+    const std::array<std::uint8_t, 4>* const fallbacks[pm::kPartCount] = {
+        &palette_.leg, &palette_.leg, &palette_.body, &palette_.arm, &palette_.arm, &palette_.head};
+    for (int part = 0; part < pm::kPartCount; ++part) {
+        body_part_skin(skin_image_, part, *fallbacks[part], part_skins[part]);
+    }
+    // One colour on all six faces, for the things that are not skin: the block in each hand.
+    const auto plain_skin = [](const float rgb[3], PartSkin& out) {
+        for (int face = 0; face < 6; ++face) {
+            out.face[face][0] = rgb[0];
+            out.face[face][1] = rgb[1];
+            out.face[face][2] = rgb[2];
+        }
+    };
 
     // Every part from the model's own table (`src/render/player_model.hpp`, baked from
     // `assets/models/player.glb`): the box is the accessor's bounds, the swing is about the node's
-    // own pivot, both in blocks and in body-local space. The glb has no texture, so the colour is
-    // the skin palette's, as the game does it.
+    // own pivot, both in blocks and in body-local space. The glb carries no texture, so a face's
+    // colour comes from the SKIN's atlas, which is where the game's body gets it too; the palette
+    // only fills the faces the skin leaves unpainted.
     // A swinging limb turns about its node's own pivot, which is the hip, the shoulder or the
     // head's neck; the torso takes only the chest's twist.
     const auto joint = [](int part) {
         const pm::Part& p = pm::kParts[part];
         return Vec3{p.pivot[0], p.pivot[1], p.pivot[2]};
     };
-    const auto add_part = [&](int part, const float colour[3], const Turn& turn) {
+    const auto add_part = [&](int part, const PartSkin& skin, const Turn& turn) {
         add_box_faces(faces, Vec3{pm::centre(part, 0), pm::centre(part, 1), pm::centre(part, 2)},
-                      Vec3{pm::half(part, 0), pm::half(part, 1), pm::half(part, 2)}, colour,
+                      Vec3{pm::half(part, 0), pm::half(part, 1), pm::half(part, 2)}, skin,
                       joint(part), turn, origin, eye);
     };
 
@@ -308,42 +354,47 @@ void ThirdPersonBody::draw(Overlay& overlay, const Vec3& eye) const {
     // The inspect pose lifts the main arm by the game's 18 degrees, held item and all.
     const double inspect_lift = inspect_ ? kHeldArmPitch * kInspectSign : 0.0;
 
-    // Legs: hips at 0.75, the model's own boxes on either side of the torso.
-    const Turn leg_turn{leg_swing_, 0.0, 0.0, body_turn};
-    add_part(kLeftLeg, trousers_rgb, leg_turn);
-    add_part(kRightLeg, trousers_rgb, Turn{-leg_swing_, 0.0, 0.0, body_turn});
+    // Legs: hips at 0.75, the model's own boxes on either side of the torso, on the BODY's yaw.
+    const Turn leg_turn{leg_swing_, 0.0, 0.0, body_turn, lean};
+    add_part(kLeftLeg, part_skins[kLeftLeg], leg_turn);
+    add_part(kRightLeg, part_skins[kRightLeg], Turn{-leg_swing_, 0.0, 0.0, body_turn, lean});
     // The torso does not swing; the head takes the aim's pitch about its own pivot.
-    add_part(kTorso, shirt_rgb, Turn{0.0, 0.0, 0.0, chest_turn});
-    add_part(kHead, skin_rgb, Turn{head_pitch, 0.0, 0.0, chest_turn});
-    // Arms: shoulders at 1.5, swinging against the legs. The main arm carries the strike and the
-    // other one answers the chest's twist, as `apply_hand_swing` turns both.
-    const Turn off_turn{arm_swing + other_pitch, 0.0, 0.0, chest_turn};
-    add_part(kLeftArm, arm_rgb, off_turn);
-    const Turn main_turn{walk_arm + strike_pitch + inspect_lift, strike_roll, strike_yaw,
-                         chest_turn};
-    add_part(kRightArm, arm_rgb, main_turn);
+    add_part(kTorso, part_skins[kTorso], Turn{0.0, 0.0, 0.0, chest_turn, lean});
+    add_part(kHead, part_skins[kHead], Turn{head_pitch, 0.0, 0.0, chest_turn, lean});
+    // Arms: shoulders at 1.5, swinging against the legs. The idle's roll is added over that swing
+    // for both (mirrored, which is the hang the note measures), the main arm carries the strike,
+    // and the other one answers the chest's twist, as `apply_hand_swing` turns both.
+    const Turn off_turn{arm_swing + other_pitch, -idle_roll, 0.0, chest_turn, lean};
+    add_part(kLeftArm, part_skins[kLeftArm], off_turn);
+    const Turn main_turn{walk_arm + strike_pitch + inspect_lift, strike_roll + idle_roll,
+                         strike_yaw, chest_turn, lean};
+    add_part(kRightArm, part_skins[kRightArm], main_turn);
     // The main hand's held block: one cube at the arm's own end, turning with the arm it is in.
     // Its colour is the block's own layer mean, so stone reads grey and grass green; the measured
     // grip is the game's, expressed as the hand's own pivot.
     if (held_ > 0) {
         float rgb[3] = {0.75f, 0.70f, 0.60f};
         (void)vk1::aim_colour(held_, rgb);
+        PartSkin block_skin;
+        plain_skin(rgb, block_skin);
         const pm::Part& arm = pm::kParts[kRightArm];
         const Vec3 hand{pm::centre(kRightArm, 0), arm.pivot[1] + arm.min[1] - 0.05f,
                         arm.pivot[2] - 0.19f};
-        add_box_faces(faces, hand, Vec3{0.11f, 0.11f, 0.11f}, rgb, joint(kRightArm), main_turn,
-                      origin, eye);
+        add_box_faces(faces, hand, Vec3{0.11f, 0.11f, 0.11f}, block_skin, joint(kRightArm),
+                      main_turn, origin, eye);
     }
     // The offhand: the same grip in the other hand, turned with that arm. The model's left arm
     // is mirrored, so the seat is its own centre and the same reach forward.
     if (offhand_ > 0) {
         float rgb[3] = {0.75f, 0.70f, 0.60f};
         (void)vk1::aim_colour(offhand_, rgb);
+        PartSkin block_skin;
+        plain_skin(rgb, block_skin);
         const pm::Part& arm = pm::kParts[kLeftArm];
         const Vec3 hand{pm::centre(kLeftArm, 0), arm.pivot[1] + arm.min[1] - 0.05f,
                         arm.pivot[2] - 0.19f};
-        add_box_faces(faces, hand, Vec3{0.11f, 0.11f, 0.11f}, rgb, joint(kLeftArm), off_turn,
-                      origin, eye);
+        add_box_faces(faces, hand, Vec3{0.11f, 0.11f, 0.11f}, block_skin, joint(kLeftArm),
+                      off_turn, origin, eye);
     }
     // Far to near: the overlay writes no depth, so the face drawn last is the one on top. The
     // parts overlap in projection (an arm's top face sits over the head's lower half from

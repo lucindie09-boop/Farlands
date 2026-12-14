@@ -8,6 +8,8 @@
 #include "render/render_device.hpp"
 #include "tools/vk/vk_break_chips.hpp"
 #include "tools/vk/vk_clouds.hpp"
+#include "tools/vk/vk_dummy.hpp"
+#include "tools/vk/vk_pose_clone.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_edit.hpp"
 #include "tools/vk/vk_environment.hpp"
@@ -69,6 +71,17 @@ void draw_far_hole(const FramePasses& p) {
 
 void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     p.device->set_culling_enabled(cull);
+    // The pass this frame draws into, and its generation, read HERE rather than carried in the
+    // bundle. A resize keeps the pass, so these calls are four comparisons an ordinary frame; an
+    // MSAA change rebuilds it, and a pipeline still naming the old one is what faulted the driver
+    // on CONTINUE (the 11-12 December dumps). Every pipeline built against the pass is in this
+    // list: the sky, the clouds, the overlay's two, and the device's chunk, water and far field.
+    const VkRenderPass scene_pass = context.scene_pass();
+    const uint64_t scene_generation = context.scene_pass_generation();
+    if (p.sky != nullptr) p.sky->sync_scene_pass(scene_pass, scene_generation);
+    if (p.clouds != nullptr) p.clouds->sync_scene_pass(scene_pass, scene_generation);
+    if (p.overlay != nullptr) p.overlay->sync_scene_pass(scene_pass, scene_generation);
+    p.device->sync_scene_pass(scene_pass, scene_generation);
     p.device->set_view_projection(p.view_projection);
     // Where the eye is, for the water's back-to-front order (see `VulkanRenderDevice::flush`).
     p.device->set_eye_position(p.camera->x, p.camera->y, p.camera->z);
@@ -93,7 +106,18 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     // The marks go on after the world, so the outline is hidden by terrain in front of it and
     // the reticle is not occluded by anything. A mob's own parts, in world space, come before
     // the marks that sit over the world.
+    // The sky half of a body's light, from this frame's environment: the cell's own light comes
+    // from the world map inside `draw_parts`, and without the hour a body at dusk would be lit
+    // as at noon (`vk_mobs_shade.cpp`).
+    if (p.environment != nullptr) {
+        const FrameEnvironment& world_env = p.environment->last();
+        p.mobs->set_sky_light(world_env.sun_direction[3], world_env.sky_light_color);
+    }
     p.mobs->draw_parts(*p.overlay, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
+    // The two stand-in bodies, world-space like the mobs: the dummy the egg put down and the
+    // frozen pose clone, when a run has either. Both are one call from their own files.
+    dummy_draw(*p.overlay, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
+    pose_clone_draw(*p.overlay, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
     // The crack's stage comes from the same `MiningState` the break advances, so the picture
     // on the block and the progress that breaks it cannot disagree. A dead body has no aim to
     // mark and no reticle to place: the death screen replaces the world's marks with its own.

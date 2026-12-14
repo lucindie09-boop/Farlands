@@ -40,12 +40,8 @@ struct Layer {
 };
 
 struct State {
-    VmaAllocator allocator = VK_NULL_HANDLE;
     VkImage image = VK_NULL_HANDLE;
     std::vector<Layer> layers;
-    VkBuffer buffer = VK_NULL_HANDLE;
-    VmaAllocation allocation = VK_NULL_HANDLE;
-    uint8_t* mapped = nullptr;
     double accum = 0.0;
     double printed = -1.0;
     double worst_ms = 0.0;
@@ -77,121 +73,13 @@ int32_t layer_of_block(const char* name) {
     return -1;
 }
 
-bool ensure_buffer(Context& context) {
-    if (g_state.buffer != VK_NULL_HANDLE) return true;
-    const VkDeviceSize bytes =
-        static_cast<VkDeviceSize>(kLayerSize) * kLayerSize * 4u;
-    VkBufferCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    info.size = bytes;
-    info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-    info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    VmaAllocationCreateInfo alloc{};
-    alloc.usage = VMA_MEMORY_USAGE_AUTO;
-    alloc.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
-                  VMA_ALLOCATION_CREATE_MAPPED_BIT;
-    VmaAllocationInfo info_out{};
-    if (vmaCreateBuffer(context.allocator(), &info, &alloc, &g_state.buffer,
-                        &g_state.allocation, &info_out) != VK_SUCCESS) {
-        std::fprintf(stderr, "vulkan_v1: the liquid frame's staging buffer failed\n");
-        g_state.buffer = VK_NULL_HANDLE;
-        g_state.allocation = VK_NULL_HANDLE;
-        return false;
-    }
-    g_state.mapped = static_cast<uint8_t*>(info_out.pMappedData);
-    if (g_state.mapped == nullptr &&
-        vmaMapMemory(context.allocator(), g_state.allocation,
-                     reinterpret_cast<void**>(&g_state.mapped)) != VK_SUCCESS) {
-        std::fprintf(stderr, "vulkan_v1: the liquid frame's staging buffer did not map\n");
-        return false;
-    }
-    return true;
-}
-
-// One layer's new frame: write the bytes, then one command buffer that takes the layer out of
-// the shader's layout, copies, and puts it back. The queue is waited on, because the frame's
-// own draws read the array right after this and a fence per copy is the same wait by hand.
-bool copy_frame(Context& context, const TextureArray& array, const Layer& layer) {
-    if (!ensure_buffer(context)) return false;
-    const VkDeviceSize bytes = static_cast<VkDeviceSize>(kLayerSize) * kLayerSize * 4u;
-    std::memcpy(g_state.mapped, layer.strip.frame_data(layer.animator.frame()),
-                static_cast<size_t>(bytes));
-    vmaFlushAllocation(context.allocator(), g_state.allocation, 0, bytes);
-
-    VkCommandPoolCreateInfo pool_info{};
-    pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-    pool_info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
-    pool_info.queueFamilyIndex = context.graphics_queue_family();
-    VkCommandPool pool = VK_NULL_HANDLE;
-    if (vkCreateCommandPool(context.device(), &pool_info, nullptr, &pool) != VK_SUCCESS) {
-        return false;
-    }
-    VkCommandBufferAllocateInfo cmd_info{};
-    cmd_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    cmd_info.commandPool = pool;
-    cmd_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    cmd_info.commandBufferCount = 1;
-    VkCommandBuffer cmd = VK_NULL_HANDLE;
-    if (vkAllocateCommandBuffers(context.device(), &cmd_info, &cmd) != VK_SUCCESS) {
-        vkDestroyCommandPool(context.device(), pool, nullptr);
-        return false;
-    }
-    VkCommandBufferBeginInfo begin{};
-    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    if (vkBeginCommandBuffer(cmd, &begin) != VK_SUCCESS) {
-        vkDestroyCommandPool(context.device(), pool, nullptr);
-        return false;
-    }
-
-    const auto barrier = [&](VkImageLayout from, VkImageLayout to, VkAccessFlags src_access,
-                             VkAccessFlags dst_access, VkPipelineStageFlags src_stage,
-                             VkPipelineStageFlags dst_stage) {
-        VkImageMemoryBarrier step{};
-        step.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        step.oldLayout = from;
-        step.newLayout = to;
-        step.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        step.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        step.image = array.image();
-        step.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1,
-                                 static_cast<uint32_t>(layer.layer), 1};
-        step.srcAccessMask = src_access;
-        step.dstAccessMask = dst_access;
-        vkCmdPipelineBarrier(cmd, src_stage, dst_stage, 0, 0, nullptr, 0, nullptr, 1, &step);
-    };
-    barrier(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
-            VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-            VK_PIPELINE_STAGE_TRANSFER_BIT);
-
-    VkBufferImageCopy region{};
-    region.bufferOffset = 0;
-    region.bufferRowLength = 0;
-    region.bufferImageHeight = 0;
-    region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0,
-                               static_cast<uint32_t>(layer.layer), 1};
-    region.imageOffset = {0, 0, 0};
-    region.imageExtent = {static_cast<uint32_t>(kLayerSize),
-                          static_cast<uint32_t>(kLayerSize), 1};
-    vkCmdCopyBufferToImage(cmd, g_state.buffer, array.image(),
-                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-
-    barrier(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
-            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
-    if (vkEndCommandBuffer(cmd) != VK_SUCCESS) {
-        vkDestroyCommandPool(context.device(), pool, nullptr);
-        return false;
-    }
-
-    VkSubmitInfo submit{};
-    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers = &cmd;
-    const bool ok = vkQueueSubmit(context.queue(), 1, &submit, VK_NULL_HANDLE) == VK_SUCCESS &&
-                    vkQueueWaitIdle(context.queue()) == VK_SUCCESS;
-    vkDestroyCommandPool(context.device(), pool, nullptr);
-    return ok;
+// One layer's new frame, through the array's own layer write: that call encodes the pixels for
+// the array's format and rebuilds that layer's mip levels. A raw 16x16 copy -- which is what
+// this was -- would leave the chain on the frame the array was built with, and would write the
+// wrong bytes entirely once Compression puts the array in BC1 (vk_pipeline.hpp's note).
+bool copy_frame(Context& context, TextureArray& array, const Layer& layer) {
+    return array.write_layer(context, layer.layer,
+                             layer.strip.frame_data(layer.animator.frame()));
 }
 
 } // namespace
@@ -203,7 +91,6 @@ int32_t liquid_frames_begin(Context& context, const TextureArray& array) {
         return static_cast<int32_t>(g_state.layers.size());
     }
     reset();
-    g_state.allocator = context.allocator();
     g_state.image = image;
     // The strip is re-found on a new image, so the vector is sized once: an animator holds a
     // pointer to its own layer's strip, and a reallocation would leave it dangling.
@@ -236,7 +123,7 @@ int32_t liquid_frames_begin(Context& context, const TextureArray& array) {
     return found;
 }
 
-int32_t liquid_frames_step(Context& context, const TextureArray& array) {
+int32_t liquid_frames_step(Context& context, TextureArray& array) {
     if (g_state.layers.empty() || array.image() != g_state.image) return 0;
     const auto now = std::chrono::steady_clock::now();
     static auto last = now;
@@ -281,13 +168,8 @@ int32_t liquid_frames_step(Context& context, const TextureArray& array) {
 }
 
 void liquid_frames_destroy() {
-    if (g_state.buffer != VK_NULL_HANDLE && g_state.allocator != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(g_state.allocator, g_state.buffer, g_state.allocation);
-    }
-    g_state.buffer = VK_NULL_HANDLE;
-    g_state.allocation = VK_NULL_HANDLE;
-    g_state.mapped = nullptr;
-    g_state.allocator = VK_NULL_HANDLE;
+    // Nothing of this file's own outlives a run: the layer writes go through the array, whose
+    // staging is its own. The maps are dropped so a rebuilt array starts its strips again.
     reset();
 }
 

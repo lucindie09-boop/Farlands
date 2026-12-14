@@ -13,20 +13,32 @@
 #include "tools/vk/vk_render_device.hpp"
 
 #include "tools/vk/vk_pipeline.hpp"
+// The water and far-field pipelines are only ever held by pointer here, but `sync_scene_pass`
+// calls into them, so this file needs their definitions as well as the declarations.
+#include "tools/vk/vk_water.hpp"
 
 #include <cstdio>
 #include <utility>
 
 namespace vk1 {
 
-VulkanRenderDevice::VulkanRenderDevice(Context& context, const ChunkPipeline& pipeline,
-                                       const TextureArray& textures,
-                                       const LodPipeline* lod_pipeline)
+VulkanRenderDevice::VulkanRenderDevice(Context& context, ChunkPipeline& pipeline,
+                                       TextureArray& textures,
+                                       LodPipeline* lod_pipeline)
     : context_(&context), pipeline_(&pipeline), textures_(&textures) {
     set_lod_pipeline(lod_pipeline);
 }
 
-void VulkanRenderDevice::set_lod_pipeline(const LodPipeline* lod_pipeline) {
+void VulkanRenderDevice::sync_scene_pass(VkRenderPass pass, uint64_t generation) {
+    // The three pipelines a flush can bind, in the order a frame meets them. Each keeps its own
+    // stamp and rebuilds only when the pass really moved, so this is three comparisons a frame
+    // in the ordinary case.
+    if (pipeline_ != nullptr) pipeline_->sync_scene_pass(pass, generation);
+    if (water_pipeline_ != nullptr) water_pipeline_->sync_scene_pass(pass, generation);
+    if (lod_pipeline_ != nullptr) lod_pipeline_->sync_scene_pass(pass, generation);
+}
+
+void VulkanRenderDevice::set_lod_pipeline(LodPipeline* lod_pipeline) {
     lod_pipeline_ = lod_pipeline;
     // The far field's material is registered ONCE, here, and its id is what the
     // presenter hands the grid: a surface wearing it is recorded with the far field's
@@ -38,7 +50,7 @@ void VulkanRenderDevice::set_lod_pipeline(const LodPipeline* lod_pipeline) {
                                             : render::kInvalidMaterial;
 }
 
-void VulkanRenderDevice::set_water_pipeline(const WaterPipeline* water_pipeline) {
+void VulkanRenderDevice::set_water_pipeline(WaterPipeline* water_pipeline) {
     water_pipeline_ = water_pipeline;
     // Its own key, a distinct function-local static, so the id cannot collide with the
     // far field's -- the two would otherwise share one registered material and the draw

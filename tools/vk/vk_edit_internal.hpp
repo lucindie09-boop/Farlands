@@ -9,21 +9,34 @@
 // decides anything the other does, so the split changes no rule, only where it is written.
 
 #include "core/item_registry.hpp"
+#include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_edit.hpp"
 
 namespace vk1 {
 namespace detail {
 
+class Mobs;
+
 // One right press, with the item in hand's `use` already resolved (`use` is null for an item
 // with none, and for a block). Writes through the editor's own path, or says why it wrote
 // nothing, and sets the state flag the frame loop reads.
+//
+// `mobs` is the goblin egg's half: the egg asks the same runner the run's bodies come from for
+// one more, so the body it makes is the mob the rest of the frame already drives. Null in a run
+// with no mobs, which the egg reports.
 void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Camera& camera,
                const PlayerBody* body, int held_block, const VoxelEngine::ItemUseAction* use,
-               EditInput& state);
+               EditInput& state, Mobs* mobs);
 
 // A wand's left click: the ghost the tool drew is written, and the frame's `placed` says whether
 // the world changed.
 void use_wand_place(VoxelEngine::BlockEditor& editor, EditInput& state);
+
+// The left button while a dummy stands under the crosshair (`vk_dummy.hpp`): the same swing
+// cadence a body gets, the held item's own number, and no mining -- the block behind the dummy
+// keeps its faces. `eye` and `look` are the frame's aim ray, already computed by the caller.
+void dummy_break_press(const ActionMap& actions, const Camera& camera, int held_block,
+                       float delta, EditInput& state, const float eye[3], const float look[3]);
 
 } // namespace detail
 } // namespace vk1

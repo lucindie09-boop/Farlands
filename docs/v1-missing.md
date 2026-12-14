@@ -13,14 +13,18 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 
 ## The five that matter most
 
-1. **Block shapes are never loaded.** `tools/vk/vk_blocks.cpp` reads `data/block_definitions.json`
-   and never `data/block_shapes.json`; nothing in `tools/vk` calls `load_shapes_from_json`. So a
-   slab, stair, wall, fence, pole or torch is a full cube in meshing, collision and the held block.
-   This is a correctness gap, not a look gap: `docs/v1-gaps.md` already names the held block, but
-   the world geometry is the bigger half.
-2. **There is no fluid simulation.** No `FluidSim` and no `post_block_changed` anywhere in
-   `tools/vk`. A bucket writes its block and it stays where it is: water never spreads its diamond,
-   lava never pools, acid never drains. The bucket row reads `done` because the write is the game's.
+1. **Block shapes were never loaded.** **Closed on 14 December**: `tools/vk/vk_blocks.cpp` now reads
+   `data/block_shapes.json` and then `data/block_definitions.json` -- the order the extension's own
+   bootstrap uses, and the definitions resolve each block's "shape" against that table. The run
+   says `[v1] shapes: read data/block_shapes.json` and `[v1] blocks: 177 ... , 136 with their own
+   shape`; with the file unread that count is zero.
+2. **There was no fluid simulation.** **Closed on 14 December**: `tools/vk/vk_stream.cpp` builds the
+   `FluidStateTable` from the block table after it loads and hands it to the updater, with the two
+   edit listeners (`set_edit_listener`, and the POSTED `set_worker_edit_listener`) pointed at it, as
+   `VoxelEngineController`'s constructor does. `--pond` now pours LIVE water, so a run shows the
+   spread and the save: 46 states found, 311 cells poured, `0,250,6` holds `water_runoff_1` one
+   cell outside the poured square, and a second run that pours nothing opens the flood from the
+   edit maps (`218 settled`, water still at `-4,250,0`).
 3. **No chunk mesh LOD and no region merging.** V1 never called `set_lod_distance`, so every chunk
    kept full detail and was its own drawable: 1,291 draws and 2.86 M triangles against the game's
    229 draws and 1.40 M. **Closed on 12 December** (`tools/vk/vk_stream_lod.cpp`): 171 draws,
@@ -35,10 +39,10 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 
 | gap | the game | V1 today | kind | size |
 |---|---|---|---|---|
-| Block shapes table | `block_types_load.cpp:263-276` resolves every block's shape against `data/block_shapes.json` | `vk_blocks.cpp:23-38` loads definitions only; no shape loader in `tools/vk` | missing | L |
-| Fluid simulation | `src/fluids/`, rules in README; the sim's stats are read by the chunk manager | nothing: `vk_stream.cpp:7` says so; a pour writes one block | missing | L |
+| Block shapes table | `block_types_load.cpp:263-276` resolves every block's shape against `data/block_shapes.json` | done, 14 December: `vk_blocks.cpp` reads the shapes file first, then the definitions, and reports how many blocks ended up with their own geometry | closed | L |
+| Fluid simulation | `src/fluids/`, rules in README; the sim's stats are read by the chunk manager | done, 14 December: `vk_stream.cpp` builds the state table and wires both edit listeners; `--pond` pours live water and `print_summary` reports the sim's ticks, writes, pending and settled cells | closed | L |
 | Chunk flush during play | `world_updater.cpp:379-383` flushes every interval | one flush at exit (`vk_stream.cpp:426-437`, called at `vk_scene_report.cpp:218`) | missing | M |
-| The core's log sink | the extension installs a sink; core errors print | no `install_log_sink` in `tools/vk`, so a bad shape or recipe is silent | missing | S |
+| The core's log sink | the extension installs a sink; core errors print | done, 14 December: `main.cpp` installs the console sink before the first table, so a block naming an unknown shape prints `[v1] log error: ...` and a recipe naming an unknown block prints `WARNING: recipes.json entry 0: ...` | closed | S |
 
 ## B. Rendering
 
@@ -47,17 +51,17 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 | Per-chunk distance LOD | `Main.tscn:199` `lod_distance = 6`; `mesh_manager_lifecycle.cpp:379-395` | set in `vk_stream_lod.cpp` (12 December), detail tiers live | closed | S |
 | Region merging (4x4 mid, 8x8 far) | `mesh_manager_far.cpp:17-30`, `mesh_manager.hpp:294` | live: 171 drawables at rd 32, one a region | closed | S |
 | LOD transition remesh | `mesh_manager.cpp:115-258`, 512 a frame cap | runs; it is why rd 8 costs 0.19 ms more than before | closed | S |
-| MSAA 3D | `settings_menu_render_page.cpp:100-101` | swapchain made once at one sample count (`vk_apply_render.cpp:6-7`) | missing | M |
-| Block-array mipmaps and bias | `chunk_manager_render.cpp:87`, live rebuild | one mip level (`vk_texture.cpp:377`) | missing | M |
-| Texture and vertex compression | `chunk_manager_properties.cpp:389-390` | `vk_apply_render.cpp:10-11` says no hook | missing | M |
+| MSAA 3D | `settings_menu_render_page.cpp:100-101` | done, 14 December: the scene target is multisampled with a resolve into the post chain's source, `Context::set_sample_count` clamps the row to what the device offers, and every pipeline follows the pass (run 177: `msaa: 4 samples`, five `pass: rebuilt` lines) | closed | M |
+| Block-array mipmaps and bias | `chunk_manager_render.cpp:87`, live rebuild | done, 14 December: the array carries a 16/8/4/2/1 chain built the way `Image::generate_mipmaps` builds it, and the sampler's `maxLod` and `mipLodBias` are the two rows (run 176, 179) | closed | M |
+| Texture and vertex compression | `chunk_manager_properties.cpp:389-390` | done, 14 December: the block and emissive arrays rebuild in BC1 when the row is on (run 178; 3 levels, since a block-compressed image may not go under 4x4). The vertex streams were already the packed layout the seam names, so the vertex half had nothing to toggle | closed | M |
 | Water ordering | separate surface and material, sorted into the transparent pass | drawn inline in chunk order (`vk_frame_passes.cpp:70-112`) | substitute | S |
 | World bend / horizon cull boxes | `update_world_cull` every frame at `chunk_manager.cpp:196` | wired 12 December: `place_eye` refreshes the boxes, `/squish` sets the bend, and the device now culls against the seam's box (158 drawn with the bend on, 128 without) | closed | M |
-| World horizon curve | `world_horizon.gdshaderinc` | `chunk.frag:19` says not kept | missing | M |
+| World horizon curve | `world_horizon.gdshaderinc` | **stale row**: the curve is in `environment.glslinc`'s `horizon_world`, called by `chunk.vert:57` and `water.vert:35` beside `bend_world` (runs 163-165) | closed | M |
 | Moon | `sky_controller.hpp:108-120` | `sky.frag:15-17` says left out | missing | S |
 | Textured sun and stars | `sky_controller.hpp:31-33, 101, 142` | disc from colour, stars from a hash | substitute | S |
-| Held-item glow on the world | `voxel_shader.gdshader` takes the held light | `chunk.frag:19` lists it as not kept | missing | S |
-| Liquid strip animation | `liquid_animator.cpp:73-76` pushes each frame | preset's frame 0 until the array rebuilds (`vk_texture.cpp:240,267`) | missing | M |
-| Mob body shading | `body_batch.gdshader` | one light a triangle in the overlay (`vk_mobs.cpp:374-384`) | substitute | M |
+| Held-item glow on the world | `voxel_shader.gdshader` takes the held light | **stale row**: `chunk.frag:112` joins `held_item_glow(v_world)` to the block and sky terms | closed | S |
+| Liquid strip animation | `liquid_animator.cpp:73-76` pushes each frame | **stale row**: `vk_liquid_frames.cpp` steps each strip on a 20 Hz clock from `flush_uploads`, and now writes through `TextureArray::write_layer`, so the layer's mips move with the frame (run 181: `layer 35 frame 1 of 32`) | closed | M |
+| Mob body shading | `body_batch.gdshader` | done, 14 December: each part takes the light of its OWN cell (`vk_mobs_shade.cpp`) and the game's squared-component face shade on its outward normal, instead of one tone a triangle (run 182). Still one texel a triangle: a per-pixel body needs a textured pipeline the overlay does not have | substitute | M |
 | Item emission and rim | `item_shader.gdshader` + include | folded into the caller's light (`viewmodel.frag:4-5`) | substitute | S |
 | Hurt vignette | `hurt_vignette.gdshader` | five flat bands a side (`vk_hud_hurt.cpp:73-90`) | substitute | S |
 | Card sheen | `ui_sheen.gdshader` on each card | `add_sheen` defined, no caller (`vk_overlay_marks.cpp:341`) | unwired | S |
@@ -101,7 +105,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 | Crosshair and outline share codes | `settings_menu_codec.cpp:47,84,138,172` | done, runs 171 and 175: `vk_menu_codes.cpp` keeps the game's byte layout and base32, so both codes round-trip (`FC-` 26 bytes, `FO-` 30); the heading's export and import are live, export prints the code, import reads the search field or `--code` | M |
 | Shader stack's saved state | `settings_menu_save.cpp:90-112` writes `[shaders]` and restores it | nothing reads that section (`vk_apply.cpp:14-16`) | missing | M |
 | Rebinds shared with the game | `settings_menu_save.cpp:113-116` uses `settings.cfg` | a second file, `user://v1_controls.cfg` (`vk_actions.hpp:391-396`) | missing | S |
-| MSAA, mipmaps, bias, compression stored and applied | `settings_menu_save.cpp:74-86` | stored, printed "not applied" (`vk_apply.cpp:52-66`) | substitute | M |
+| MSAA, mipmaps, bias, compression stored and applied | `settings_menu_save.cpp:74-86` | done, 14 December: all four rows have a hook in `vk_apply_render.cpp` and reach the live Context and block arrays (runs 176-179) | closed | M |
 | P report's Proc and Mem | `system_stats.hpp` samples both | done, run 175: the platform halves are in `shared_sources`, `platform_working_set_bytes` is new, and `vk_monitor.hpp` reports the change over a 500 ms interval on the page and over 100 ms at the end of a run (`Proc: 82 %`, `Mem: 607 MB`) | S |
 | Save cross-check, other direction | V1 opens the game's save (run 149) | the game has not opened V1's (`docs/save-cross-check.md`) | unproven | S |
 | `--nocull` on `--stream` | -- | closed 12 December: the loop passed a hard-coded `true` to `draw_full_frame` every frame, which overrode the flag. At rd 32 the pair is now 482 draws against 171 | closed | S |

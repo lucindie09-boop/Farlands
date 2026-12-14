@@ -17,9 +17,11 @@
 // its merged levels are drawn with, and the device picks it per surface by material.
 // -----------------------------------------------------------------------------
 
+#include "tools/vk/vk_scene_pass.hpp"
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <string>
 
 namespace vk1 {
 
@@ -73,12 +75,21 @@ public:
     bool create(Context& context, VkDescriptorSetLayout texture_layout, const char* shader_dir);
     void destroy();
 
+    // The far field draws into the same scene pass as the terrain, so it carries the same
+    // stamp and rebuilds with it (see ChunkPipeline::sync_scene_pass).
+    void sync_scene_pass(VkRenderPass pass, uint64_t generation);
+
     void bind(VkCommandBuffer cmd) const;
     VkPipeline pipeline() const { return pipeline_; }
     VkPipelineLayout layout() const { return layout_; }
 
 private:
+    bool build_pipeline(VkRenderPass pass);
+
     Context* context_ = nullptr;
+    VkDescriptorSetLayout texture_layout_ = VK_NULL_HANDLE;
+    std::string shader_dir_;
+    detail::ScenePassStamp stamp_{};
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
 };

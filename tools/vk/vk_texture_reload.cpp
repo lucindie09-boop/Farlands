@@ -50,24 +50,9 @@ bool TextureArray::reload(Context& context) {
     if (!build_layer_images(context)) {
         return false;
     }
-    const VkDevice device = context.device();
-    VkDescriptorImageInfo image_descriptors[2]{};
-    image_descriptors[0].sampler = sampler_;
-    image_descriptors[0].imageView = view_;
-    image_descriptors[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    image_descriptors[1].sampler = sampler_;
-    image_descriptors[1].imageView = emissive_view_;
-    image_descriptors[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    VkWriteDescriptorSet writes[2]{};
-    for (int i = 0; i < 2; ++i) {
-        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[i].dstSet = set_;
-        writes[i].dstBinding = static_cast<uint32_t>(i);
-        writes[i].descriptorCount = 1;
-        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        writes[i].pImageInfo = &image_descriptors[i];
-    }
-    vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+    // The set names the two views and the sampler, and `build_layer_images` just replaced one of
+    // each: the same write the sampler's own rebuild does (`vk_texture_mips_format.cpp`).
+    update_descriptor_set();
     return true;
 }
 

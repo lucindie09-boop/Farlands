@@ -212,6 +212,8 @@ bool Context::create_depth_resources() {
 }
 
 bool Context::create_render_pass() {
+    // What this pass was built for, so `recreate_swapchain` can tell a rebuild from a resize.
+    present_pass_color_ = color_format_;
     VkAttachmentDescription attachments[2]{};
     // Colour: cleared to the sky each frame, then handed to the swapchain.
     attachments[0].format = color_format_;
@@ -335,14 +337,24 @@ bool Context::recreate_swapchain() {
     }
     vkDeviceWaitIdle(device_);
     destroy_swapchain_views();
-    // The pass names the colour format, so a new swapchain can need a new pass:
-    // both go and both come back.
-    if (render_pass_ != VK_NULL_HANDLE) {
-        vkDestroyRenderPass(device_, render_pass_, nullptr);
+    if (!create_swapchain()) {
+        return false;
     }
-    render_pass_ = VK_NULL_HANDLE;
-    if (!create_swapchain() || !create_render_pass() || !create_depth_resources()
-        || !create_framebuffers() || !create_scene_resources()) {
+    // The PRESENT pass names the colour format and nothing about the size, so a resize keeps
+    // it and the chain's composite pipelines stay valid. Only a surface that hands back a
+    // different format -- a window moved to another display, on a driver that does that --
+    // needs it rebuilt, and the scene pass follows the same rule. The framebuffers come after
+    // this, because they name the pass.
+    if (render_pass_ == VK_NULL_HANDLE || present_pass_color_ != color_format_) {
+        if (render_pass_ != VK_NULL_HANDLE) {
+            vkDestroyRenderPass(device_, render_pass_, nullptr);
+            render_pass_ = VK_NULL_HANDLE;
+        }
+        if (!create_render_pass()) {
+            return false;
+        }
+    }
+    if (!create_depth_resources() || !create_framebuffers() || !create_scene_resources()) {
         return false;
     }
     rebuild_wanted_ = false;

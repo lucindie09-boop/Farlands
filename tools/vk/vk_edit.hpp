@@ -126,6 +126,9 @@ struct EditInput {
     // The punch's clock while a body is under the crosshair: a press swings, and a held button
     // swings again every `mob_loop::kPunchInterval`. Cleared when no body is aimed.
     float punch_cooldown = 0.0f;
+    // A dummy stood under the crosshair this frame: the block behind it is not aimed, not
+    // mined, not outlined, and a placement against it is refused (`vk_dummy.hpp`).
+    bool on_dummy = false;
     int32_t swings = 0;  // every swing this run made, for the log
 };
 

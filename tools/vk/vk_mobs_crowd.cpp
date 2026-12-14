@@ -10,6 +10,9 @@
 #include "tools/vk/vk_mobs.hpp"
 
 #include "core/block_types.hpp"
+// The player is a body in the push solve, so this file needs its whole type and not the
+// forward declaration `vk_mobs.hpp` carries.
+#include "tools/vk/vk_player.hpp"
 #include "engine/entity_push.hpp"
 #include "engine/sleep_policy.hpp"
 
@@ -83,6 +86,9 @@ int32_t Mobs::asleep_count() const {
 }
 
 void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta) {
+    // The map the draw shades from, kept for the same reason `drive` keeps it: the crowd is the
+    // last thing to see this frame's world before the frame is recorded.
+    map_ = &map;
     // This frame's route budget, shared by every body: reset here, spent in `step_body`.
     route_budget_ = kRoutesPerFrame;
     route_drained_ = 0;
@@ -152,37 +158,90 @@ void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& ey
     asleep_now_ = asleep;
 
     // The push solve: every pair that touches, in one call, summed into one delta a body. The
-    // player is not in the list -- their own body is the game's `PlayerSim` and the resolver
-    // already stops a mob at them -- so a crowd separates from itself here.
+    // crowd separates from itself here, and from the player, who is one of the bodies (see below).
     std::vector<VoxelEngine::PushBody> push_bodies;
-    push_bodies.reserve(live.size());
-    std::vector<size_t> push_index;
+    push_bodies.reserve(live.size() + 1);
+    // `-1` is the player. The player IS a body in this solve -- `entity_push.hpp` says so: "the
+    // player is a body in the list rather than a special case" -- and a mob that walks into them
+    // has to be pushed off rather than sharing their cell. Their own delta is computed and then
+    // dropped: `PlayerBody` has no push entry point yet, so the second half of the game's shove
+    // (the player pulled by a body) is the part this port leaves open, and it is said here rather
+    // than done badly.
+    std::vector<int32_t> push_index;
     for (size_t i = 0; i < live.size(); ++i) {
         if (live[i]->asleep) continue;
         VoxelEngine::PushBody body;
         body.feet = feet[i];
         body.size = VoxelEngine::PlayerSim::STANDING_SIZE;
         push_bodies.push_back(body);
-        push_index.push_back(i);
+        push_index.push_back(static_cast<int32_t>(i));
+    }
+    if (player_ != nullptr && !player_->dead()) {
+        VoxelEngine::PushBody body;
+        body.feet = player_->position();
+        body.size = VoxelEngine::PlayerSim::STANDING_SIZE;
+        push_bodies.push_back(body);
+        push_index.push_back(-1);
     }
     if (push_bodies.size() > 1) {
         std::vector<farlands::Vec3> deltas(push_bodies.size());
         VoxelEngine::push_apart_all(push_bodies.data(), push_bodies.size(), deltas.data(),
                                     deltas.size());
         int32_t pushed = 0;
+        double largest = 0.0;
+        size_t largest_at = push_bodies.size();
         for (size_t i = 0; i < deltas.size(); ++i) {
             if (deltas[i].x == 0.0f && deltas[i].z == 0.0f) continue;
-            live[push_index[i]]->sim.push(deltas[i]);
+            const double magnitude = std::hypot(static_cast<double>(deltas[i].x),
+                                                static_cast<double>(deltas[i].z));
+            if (magnitude > largest) {
+                largest = magnitude;
+                largest_at = i;
+            }
+            if (push_index[i] < 0) continue;  // the player: no push entry point of their own
+            live[static_cast<size_t>(push_index[i])]->sim.push(deltas[i]);
             ++pushed;
         }
-        // The first frame that pushes, whatever the summary has already said: a crowd summoned
-        // after the run started is the only time this line has anything to report.
-        if (pushed > 0 && !push_reported_) {
-            push_reported_ = true;
-            std::printf("[v1] crowd: %d of %d bodies pushed apart this frame\n", pushed,
-                        static_cast<int>(push_bodies.size()));
-            std::fflush(stdout);
+        // The body the largest push was against: the nearest other box, which is the one it is
+        // standing in. `-1` on `largest_at` means nothing was pushed at all.
+        int32_t against = -1;
+        if (largest_at < push_bodies.size()) {
+            double nearest = 1.0e9;
+            for (size_t i = 0; i < push_bodies.size(); ++i) {
+                if (i == largest_at) continue;
+                const double gap = std::hypot(
+                    static_cast<double>(push_bodies[i].feet.x - push_bodies[largest_at].feet.x),
+                    static_cast<double>(push_bodies[i].feet.z - push_bodies[largest_at].feet.z));
+                if (gap < nearest) {
+                    nearest = gap;
+                    against = push_index[i];
+                }
+            }
         }
+        // One line when a push STARTS, with the frame's own numbers: a pressed crowd pushes every
+        // frame, and a line a frame is a flood rather than evidence. A crowd that separates and
+        // presses again says so again.
+        if (pushed > 0 && largest > 0.0) {
+            if (!pushing_) {
+                pushing_ = true;
+                if (against >= 0) {
+                    std::printf("[v1] crowd: pushed %d of %d apart (largest %.3f blocks, body %d "
+                                "against body %d)\n",
+                                pushed, static_cast<int>(push_bodies.size()), largest,
+                                push_index[largest_at], against);
+                } else {
+                    std::printf("[v1] crowd: pushed %d of %d apart (largest %.3f blocks, body %d "
+                                "against the player)\n",
+                                pushed, static_cast<int>(push_bodies.size()), largest,
+                                push_index[largest_at]);
+                }
+                std::fflush(stdout);
+            }
+        } else {
+            pushing_ = false;
+        }
+    } else {
+        pushing_ = false;
     }
 
     // The torches: a body whose offhand is an item packs one light at its own chest. V1's chunk

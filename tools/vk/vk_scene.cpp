@@ -341,7 +341,7 @@ int run(Window* window, int argc, char** argv) {
                                       &passes.hud().input(), &run_launcher.settings,
                                       &run_launcher.settings_dirty, &run_launcher.table,
                                       &run_launcher.table_applied, &passes.clouds(), &overlay,
-                                      &passes.hud(), &fps_cap, &resources.post};
+                                      &passes.hud(), &fps_cap, &resources.post, &textures};
                 apply_menu_changes(passes.hud().menu(), knobs);
                 run_launcher.save_if_dirty();
             }
@@ -402,7 +402,7 @@ int run(Window* window, int argc, char** argv) {
             if (passes.hud().take_third_person_toggle()) detail::toggle_camera_view(camera);
             detail::update_hand(resources.viewmodel, resources.chips, resources.third_person,
                                 inventory, camera, body.get(), free_fly, dt, edit_input,
-                                hand_state, streamed ? &streamed->block_editor() : nullptr, &passes.hud(), streamed ? &streamed->chunk_map() : nullptr);
+                                hand_state, streamed ? &streamed->block_editor() : nullptr, &passes.hud(), streamed ? &streamed->chunk_map() : nullptr, options.pose_clone, options.dummy_ahead);
             // A dropped stack leaves the eye along the look ray, at a hand's throw.
             const auto drop = passes.hud().take_drop_request();
             if (drop.any && streamed) {

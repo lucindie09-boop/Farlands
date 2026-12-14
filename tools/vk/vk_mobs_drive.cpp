@@ -61,6 +61,12 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
                  const farlands::Vec3& eye, const farlands::Vec3& wish, double delta,
                  bool world_settled, const std::string& name, PlayerBody* player,
                  ItemDrops& drops) {
+    // The world the next draw shades the parts from: `draw_parts` is const and is handed only the
+    // overlay, so the frame's own map is kept here, where every body's decision already reads it.
+    map_ = &map;
+    // The crowd's push list takes the player as one of its bodies (`vk_mobs_crowd.cpp`), and this
+    // is the one call a frame that is handed them.
+    player_ = player;
     if (name.empty()) return;
     if (!load()) return;
     if (bodies_.empty()) {
@@ -119,6 +125,7 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
         body->tick_accum -= static_cast<double>(ticks) * VoxelEngine::mob_loop::kTickSeconds;
         for (int32_t i = 0; i < ticks; ++i) {
             step_body(*body, map, eye, wish, player, drops);
+            update_look(*body, eye, player != nullptr && !player->dead());
         }
     }
 
@@ -231,6 +238,50 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
                         static_cast<double>(at.z));
             std::fflush(stdout);
         }
+    }
+}
+
+void Mobs::update_look(Body& body, const farlands::Vec3& eye, bool look_at_player) {
+    // The body's own turn: toward what it is walking at, at the game's 10-degree-a-tick step. The
+    // yaw is the SIM's own (`input.yaw` below), from the same wish, so the parts and the movement
+    // agree about which way the body faces. A body with nowhere to walk keeps the facing it had.
+    const double wish_flat =
+        std::hypot(static_cast<double>(body.wish.x), static_cast<double>(body.wish.z));
+    if (wish_flat > 1.0e-3) {
+        const double want =
+            std::atan2(static_cast<double>(body.wish.x), -static_cast<double>(body.wish.z));
+        body.facing = mob_head::step_toward(body.facing, want, mob_head::kTurnPerTick);
+    }
+    // The head's turn: the rest of the way to the eye it is looking at, measured from the body's
+    // own facing. The neck is taken at 0.8 of the body's height -- where the model's head part
+    // sits -- which is all a pitch needs: an eye a few degrees off head height moves the angle by
+    // a fraction of a degree. A body with no player looks where it walks, head level.
+    const farlands::Vec3 feet = body.sim.get_position();
+    const double height =
+        body.attributes != nullptr ? static_cast<double>(body.attributes->height) : 1.8;
+    const farlands::Vec3 neck{feet.x,
+                              static_cast<float>(static_cast<double>(feet.y) + height * 0.8),
+                              feet.z};
+    const double want_yaw = look_at_player ? mob_head::yaw_to(neck, eye) : body.facing;
+    const double want_pitch = look_at_player ? mob_head::pitch_to(neck, eye) : 0.0;
+    // Relative to the body, inside the game's two limits: 1.309 rad of yaw (75 degrees) and 0.698
+    // of pitch (40), `goblin_model_internal.hpp`'s own numbers.
+    const double relative = mob_head::shortest_arc(body.facing, want_yaw);
+    const double yaw_want =
+        std::clamp(relative, -mob_head::kYawLimit, mob_head::kYawLimit);
+    const double pitch_want =
+        std::clamp(want_pitch, -mob_head::kPitchLimit, mob_head::kPitchLimit);
+    body.head.yaw = mob_head::step_toward(body.head.yaw, yaw_want, mob_head::kTurnPerTick);
+    body.head.pitch = mob_head::step_toward(body.head.pitch, pitch_want, mob_head::kTurnPerTick);
+
+    // One line a run, about the rule rather than about one body.
+    if (!head_reported_ && (body.head.yaw != 0.0 || body.head.pitch != 0.0)) {
+        head_reported_ = true;
+        std::printf("[v1] mobs: head look on body 0 -- %.1f degrees of yaw, %.1f of pitch, "
+                    "turning %.1f a tick\n",
+                    body.head.yaw * 57.29577951308232, body.head.pitch * 57.29577951308232,
+                    mob_head::kTurnPerTick * 57.29577951308232);
+        std::fflush(stdout);
     }
 }
 

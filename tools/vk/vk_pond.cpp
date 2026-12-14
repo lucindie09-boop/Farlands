@@ -66,8 +66,11 @@ int32_t fill_pond(VoxelEngine::BlockEditor& editor, const VoxelEngine::ChunkMap&
                 continue;  // already liquid: leave it as it is
             }
             for (int32_t fill = y + 1; fill <= surface_y; ++fill) {
+                // The LIVE source, not the still `surface_water` worldgen emits: V1 ticks
+                // the fluid simulation now, so the sheet is water the sim owns and its rim
+                // spreads outward as runoff instead of ending at a square's edge.
                 editor.place_block(centre_x + dx, fill, centre_z + dz,
-                                   VoxelEngine::BlockIDs::SURFACE_WATER);
+                                   VoxelEngine::BlockIDs::WATER);
                 ++written;
             }
         }
@@ -84,7 +87,7 @@ bool pour_once(VoxelEngine::BlockEditor& editor, const VoxelEngine::ChunkMap& ma
     int32_t surface_y = 0;
     const int32_t written = fill_pond(editor, map, static_cast<int32_t>(std::floor(camera.x)),
                                       static_cast<int32_t>(std::floor(camera.z)), radius, surface_y);
-    std::printf("[v1] pond: %d cells of surface water at y=%d in a %d-block square\n", written,
+    std::printf("[v1] pond: %d cells of live water at y=%d in a %d-block square\n", written,
                 surface_y, radius * 2 + 1);
     std::fflush(stdout);
     if (written > 0 && !keep_camera) {

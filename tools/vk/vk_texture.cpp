@@ -5,11 +5,14 @@
 // magenta/black checker where it does not, so no index can fall off the array and
 // a wrong one is loud. Which layer is which picture, and the PNG decode behind
 // it, are `vk_texture_sources.hpp`'s job: this file moves bytes to the device and
-// nothing else.
+// nothing else -- and since the Mipmaps and Compression rows, not even that on its
+// own: the chain, the BC1 encoding and the upload are `vk_texture_mips.cpp`'s, and the
+// sampler and format are built around the same `ArrayFormat`.
 
 #include "tools/vk/vk_pipeline.hpp"
 
 #include "tools/vk/vk_context.hpp"
+#include "tools/vk/vk_texture_mips.hpp"
 #include "tools/vk/vk_texture_sources.hpp"
 
 #include "core/block_types.hpp"
@@ -29,224 +32,18 @@ namespace {
 constexpr uint32_t kLayerSize = 16;
 constexpr uint32_t kLayerCount = 256;
 
-// A graphics queue family. `Context` does not publish the one its queue came
-// from, so this picks the first family with the graphics bit -- the one the
-// context must have picked too on any single-graphics-family device. More than
-// one is reported, because that is the case where the assumption could bite.
-uint32_t pick_graphics_family(VkPhysicalDevice physical) {
-    uint32_t count = 0;
-    vkGetPhysicalDeviceQueueFamilyProperties(physical, &count, nullptr);
-    std::vector<VkQueueFamilyProperties> families(count);
-    vkGetPhysicalDeviceQueueFamilyProperties(physical, &count, families.data());
-    uint32_t chosen = UINT32_MAX;
-    uint32_t graphics_families = 0;
-    for (uint32_t i = 0; i < count; ++i) {
-        if ((families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0u) {
-            ++graphics_families;
-            if (chosen == UINT32_MAX) chosen = i;
-        }
-    }
-    if (graphics_families > 1) {
-        std::fprintf(stderr,
-                     "texture array: %u graphics queue families; uploading through family %u\n",
-                     graphics_families, chosen);
-    }
-    return chosen;
-}
-
-// Copies the staged bytes into the image and leaves it readable by the shader:
-// one submit, waited on, because this runs once at startup.
-bool upload_image(VkDevice device, VkQueue queue, VkImage image, VkBuffer staging,
-                  uint32_t family) {
-    VkCommandPoolCreateInfo pool_info{};
-    pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-    pool_info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
-    pool_info.queueFamilyIndex = family;
-    VkCommandPool pool = VK_NULL_HANDLE;
-    if (vkCreateCommandPool(device, &pool_info, nullptr, &pool) != VK_SUCCESS) {
-        std::fprintf(stderr, "texture array: vkCreateCommandPool failed\n");
-        return false;
-    }
-
-    VkCommandBufferAllocateInfo allocate{};
-    allocate.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    allocate.commandPool = pool;
-    allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    allocate.commandBufferCount = 1;
-    VkCommandBuffer cmd = VK_NULL_HANDLE;
-    if (vkAllocateCommandBuffers(device, &allocate, &cmd) != VK_SUCCESS) {
-        std::fprintf(stderr, "texture array: vkAllocateCommandBuffers failed\n");
-        vkDestroyCommandPool(device, pool, nullptr);
-        return false;
-    }
-
-    VkCommandBufferBeginInfo begin{};
-    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(cmd, &begin);
-
-    VkImageMemoryBarrier to_transfer{};
-    to_transfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    to_transfer.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    to_transfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    to_transfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    to_transfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    to_transfer.image = image;
-    to_transfer.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, kLayerCount};
-    to_transfer.srcAccessMask = 0;
-    to_transfer.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                         &to_transfer);
-
-    VkBufferImageCopy region{};
-    region.bufferOffset = 0;
-    region.bufferRowLength = 0;
-    region.bufferImageHeight = 0;
-    region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, kLayerCount};
-    region.imageOffset = {0, 0, 0};
-    region.imageExtent = {kLayerSize, kLayerSize, 1};
-    vkCmdCopyBufferToImage(cmd, staging, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
-                           &region);
-
-    VkImageMemoryBarrier to_shader = to_transfer;
-    to_shader.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    to_shader.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    to_shader.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    to_shader.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                         &to_shader);
-    vkEndCommandBuffer(cmd);
-
-    VkSubmitInfo submit{};
-    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers = &cmd;
-    VkFenceCreateInfo fence_info{};
-    fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    VkFence fence = VK_NULL_HANDLE;
-    vkCreateFence(device, &fence_info, nullptr, &fence);
-    const VkResult submitted = vkQueueSubmit(queue, 1, &submit, fence);
-    if (submitted == VK_SUCCESS) {
-        vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
-    }
-    vkDestroyFence(device, fence, nullptr);
-    vkDestroyCommandPool(device, pool, nullptr);
-    if (submitted != VK_SUCCESS) {
-        std::fprintf(stderr, "texture array: vkQueueSubmit failed (%d)\n",
-                     static_cast<int>(submitted));
-        return false;
-    }
-    return true;
-}
-
-// One array image, uploaded and left readable: the albedo array and the emissive
-// array are the same object with different pixels, so the walk from bytes to a
-// sampled `sampler2DArray` is written once.
-bool create_array_image(Context& context, uint32_t size, uint32_t count,
-                        const std::vector<uint8_t>& pixels, VkImage& image,
-                        VmaAllocation& allocation, VkImageView& view) {
-    const VkPhysicalDevice physical = context.physical_device();
-    const VkDevice device = context.device();
-    const VkDeviceSize image_bytes = static_cast<VkDeviceSize>(size) * size * 4u * count;
-    if (pixels.size() != static_cast<std::size_t>(image_bytes)) {
-        std::fprintf(stderr, "texture array: %zu bytes for an image of %llu\n", pixels.size(),
-                     static_cast<unsigned long long>(image_bytes));
-        return false;
-    }
-
-    VkImageCreateInfo image_info{};
-    image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    image_info.imageType = VK_IMAGE_TYPE_2D;
-    // sRGB, so a sample is decoded to linear before it is filtered or lit: the game's
-    // `source_color`. Without it the scene target encodes the art a second time.
-    image_info.format = VK_FORMAT_R8G8B8A8_SRGB;
-    image_info.extent = {size, size, 1};
-    image_info.mipLevels = 1;
-    image_info.arrayLayers = count;
-    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
-    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
-    image_info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    // One image, one VMA suballocation: an array is a quarter of a megabyte and lives
-    // for the whole run, so it is exactly what a pool is for.
-    VmaAllocationCreateInfo image_allocation{};
-    image_allocation.usage = VMA_MEMORY_USAGE_AUTO;
-    if (vmaCreateImage(context.allocator(), &image_info, &image_allocation, &image, &allocation,
-                       nullptr) != VK_SUCCESS) {
-        std::fprintf(stderr, "texture array: vmaCreateImage failed\n");
-        return false;
-    }
-
-    // The staging buffer is as large as the whole image: one upload, one copy. VMA
-    // picks a host-visible, host-coherent type for it because the flag below says the
-    // host writes it sequentially and never reads it back.
-    VkBufferCreateInfo buffer_info{};
-    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer_info.size = image_bytes;
-    buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    VkBuffer staging = VK_NULL_HANDLE;
-    VmaAllocation staging_allocation = VK_NULL_HANDLE;
-    VmaAllocationCreateInfo staging_info{};
-    staging_info.usage = VMA_MEMORY_USAGE_AUTO;
-    staging_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
-    bool staged = false;
-    if (vmaCreateBuffer(context.allocator(), &buffer_info, &staging_info, &staging,
-                        &staging_allocation, nullptr) != VK_SUCCESS) {
-        std::fprintf(stderr, "texture array: vmaCreateBuffer (staging) failed\n");
-        return false;
-    }
-    void* mapped = nullptr;
-    if (vmaMapMemory(context.allocator(), staging_allocation, &mapped) == VK_SUCCESS) {
-        std::memcpy(mapped, pixels.data(), static_cast<std::size_t>(image_bytes));
-        vmaUnmapMemory(context.allocator(), staging_allocation);
-        staged = true;
-    }
-    if (!staged) {
-        std::fprintf(stderr, "texture array: the staging buffer could not be filled\n");
-    } else {
-        const uint32_t family = pick_graphics_family(physical);
-        if (family == UINT32_MAX || !upload_image(device, context.queue(), image, staging, family)) {
-            std::fprintf(stderr, "texture array: the upload failed\n");
-            staged = false;
-        }
-    }
-    vmaDestroyBuffer(context.allocator(), staging, staging_allocation);
-    if (!staged) {
-        return false;
-    }
-
-    VkImageViewCreateInfo view_info{};
-    view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    view_info.image = image;
-    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
-    view_info.format = VK_FORMAT_R8G8B8A8_SRGB;
-    view_info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, count};
-    if (vkCreateImageView(device, &view_info, nullptr, &view) != VK_SUCCESS) {
-        std::fprintf(stderr, "texture array: vkCreateImageView failed\n");
-        return false;
-    }
-    return true;
-}
-
-} // namespace
-
-namespace {
-
 // The world's liquid faces show the generated strip, not the shipped still: the preset's own
 // first frame goes into the layer the liquid blocks' faces name (`water`, `lava`, `acid` in
 // `data/block_definitions.json`). This is the frame the array starts on; the strip then steps in
-// place, one 16x16 copy a hold time, in `vk_liquid_frames.cpp` -- no rebuild, and `/texturepack`
-// still builds every layer again.
+// place, one layer at a time, in `vk_liquid_frames.cpp` -- no rebuild, and `/texturepack` still
+// builds every layer again.
 int32_t replace_liquid_layers(const BlockTextures& textures, uint32_t layer_size,
                               uint32_t layer_count, std::vector<uint8_t>& pixels) {
     int32_t replaced = 0;
     for (const char* name : {"water", "lava", "acid"}) {
         VoxelEngine::liquid::Style style;
         if (!VoxelEngine::liquid::style_from_name(name, style)) continue;
+
         int32_t layer = -1;
         for (uint32_t i = 0; i < layer_count && i < textures.names.size(); ++i) {
             if (textures.names[i] == name) {
@@ -274,8 +71,6 @@ int32_t replace_liquid_layers(const BlockTextures& textures, uint32_t layer_size
 } // namespace
 
 bool TextureArray::build_layer_images(Context& context) {
-    // The device is already known: create set it, and reload keeps it.
-    const VkDevice device = context.device();
     const VkDeviceSize layer_bytes =
         static_cast<VkDeviceSize>(kLayerSize) * kLayerSize * 4u;
     const VkDeviceSize image_bytes = layer_bytes * kLayerCount;
@@ -330,13 +125,20 @@ bool TextureArray::build_layer_images(Context& context) {
                     block->texture_indices[4], block->texture_indices[5]);
     }
 
-    if (!create_array_image(context, kLayerSize, kLayerCount, pixels, image_, allocation_,
-                            view_)) {
+    // The storage format the two settings rows choose, carried through to the sampler so the two
+    // cannot describe different arrays.
+    ArrayFormat format;
+    format.size = kLayerSize;
+    format.count = kLayerCount;
+    format.compressed = compressed_;
+    format.mipmaps = mipmaps_enabled_;
+    if (!create_array_image(context, format, pixels, image_, allocation_, view_)) {
         return false;
     }
 
-    // The emissive array, uploaded the same way, and reported the same way: a count
-    // of the layers that came from disk is how a missing glow texture is noticed.
+    // The emissive array, in the same format for the same reason: the terrain shader samples the
+    // two arrays through one sampler, and a chain one of them lacks would be a level the other
+    // does not have.
     BlockEmissive emissive;
     if (!load_block_emissive_textures(kLayerSize, kLayerCount, emissive)) {
         std::fprintf(stderr, "texture array: no emissive layers could be built\n");
@@ -351,7 +153,8 @@ bool TextureArray::build_layer_images(Context& context) {
         }
         std::memcpy(emissive_pixels.data() + layer * layer_bytes, source.data(), layer_bytes);
     }
-    if (!create_array_image(context, kLayerSize, kLayerCount, emissive_pixels, emissive_image_,
+    ArrayFormat emissive_format = format;
+    if (!create_array_image(context, emissive_format, emissive_pixels, emissive_image_,
                             emissive_allocation_, emissive_view_)) {
         return false;
     }
@@ -359,38 +162,29 @@ bool TextureArray::build_layer_images(Context& context) {
                 "an index\n",
                 emissive.real_layers, emissive.named_faces);
 
+    // What the array actually ended up as: `create_array_image` may have refused BC1 on a device
+    // that cannot sample it, and the row's own state follows the image rather than the request.
+    format_ = format;
+    levels_ = format_.levels();
+    compressed_ = format_.compressed;
     return true;
 }
 
 bool TextureArray::create(Context& context) {
     context_ = &context;
-    const VkPhysicalDevice physical = context.physical_device();
-    const VkDevice device = context.device();
 
     if (!build_layer_images(context)) {
         return false;
     }
 
-    // Nearest filtering and repeat, which is the game's sampler for block textures:
-    // `filter_nearest_mipmap` on the terrain, water and LOD arrays (voxel_shader.gdshader:30,
-    // voxel_shader_water.gdshader:37, lod_grid.gdshader:43) and `filter_nearest` on an item's
-    // albedo. There is one mip level, so `maxLod` 0 makes the mipmap mode unused until a later
-    // row adds the chain; it is left LINEAR so that row is a mip build and nothing else.
-    // Repeat stays: a block texture is tiled across a face.
-    VkSamplerCreateInfo sampler_info{};
-    sampler_info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    sampler_info.magFilter = VK_FILTER_NEAREST;
-    sampler_info.minFilter = VK_FILTER_NEAREST;
-    sampler_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-    sampler_info.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    sampler_info.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    sampler_info.maxLod = 0.0f;
-    if (vkCreateSampler(device, &sampler_info, nullptr, &sampler_) != VK_SUCCESS) {
-        std::fprintf(stderr, "texture array: vkCreateSampler failed\n");
+    // The sampler comes from the two filter rows over the chain that was just built, so an array
+    // created after `--set mipmaps_enabled=0` or a compression toggle opens with the row's own
+    // answer rather than with the defaults.
+    if (!build_sampler(context, true)) {
         return false;
     }
-    std::printf("[v1] sampler: blocks mag=nearest min=nearest\n");
+
+    const VkDevice device = context.device();
 
     // Two bindings, one sampler: 0 is the albedo array and 1 the emissive one, the
     // same pair the game's terrain shader declares.
@@ -433,23 +227,8 @@ bool TextureArray::create(Context& context) {
         return false;
     }
 
-    VkDescriptorImageInfo image_descriptors[2]{};
-    image_descriptors[0].sampler = sampler_;
-    image_descriptors[0].imageView = view_;
-    image_descriptors[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    image_descriptors[1].sampler = sampler_;
-    image_descriptors[1].imageView = emissive_view_;
-    image_descriptors[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    VkWriteDescriptorSet writes[2]{};
-    for (int i = 0; i < 2; ++i) {
-        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[i].dstSet = set_;
-        writes[i].dstBinding = static_cast<uint32_t>(i);
-        writes[i].descriptorCount = 1;
-        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        writes[i].pImageInfo = &image_descriptors[i];
-    }
-    vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+    // The set exists now, so the two views and the sampler can be written into it.
+    update_descriptor_set();
     return true;
 }
 

@@ -282,6 +282,24 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
                    / static_cast<float>(win_w);
     const float py = static_cast<float>(mouse_y_) * static_cast<float>(extent_.height)
                    / static_cast<float>(win_h);
+    // The table is a screen of its own: its nine cells are drawn from `crafting_table_layout`
+    // at its own origin, so the press is hit-tested there and the pack's four-cell test never
+    // sees a click made over the 3x3. The two down flags are kept current so that the frame
+    // after the table closes does not read as a fresh edge.
+    if (table_open_) {
+        const bool table_select = window->mouse_down(MouseButton::kLeft);
+        const bool table_right = window->mouse_down(MouseButton::kRight);
+        // The drawn cursor reads the same two numbers the press does.
+        cursor_x_ = px;
+        cursor_y_ = py;
+        if ((table_select && !select_down_) || (table_right && !right_down_)) {
+            table_click(px, py, table_right && !right_down_);
+        }
+        select_down_ = table_select;
+        right_down_ = table_right;
+        hover_slot_ = -1;
+        return;
+    }
     float panel_x = 0.0f;
     float panel_y = 0.0f;
     float panel_scale = 1.0f;

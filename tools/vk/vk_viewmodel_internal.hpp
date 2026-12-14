@@ -15,9 +15,11 @@ void build_cube(float* out);
 
 // The hand's pipeline: no depth, no cull, dynamic viewport and scissor, one 96-byte push
 // constant. Split out of `vk_viewmodel.cpp` at the 500-line cap; the state is the same.
+// `samples` is the scene pass's count: a pipeline is built for the pass's multisample state as
+// well as for the pass itself, so the hand follows an MSAA change with everything else.
 [[nodiscard]] VkPipeline create_pipeline(VkDevice device, VkPipelineLayout layout,
                                          VkRenderPass pass, VkShaderModule vert,
-                                         VkShaderModule frag);
+                                         VkShaderModule frag, VkSampleCountFlagBits samples);
 
 } // namespace viewmodel
 } // namespace detail

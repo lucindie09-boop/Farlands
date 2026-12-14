@@ -178,6 +178,12 @@ Options parse_options(int argc, char** argv) {
             options.liquid_lab_demo = true;
         } else if (std::strcmp(arg, "--pose-tools-demo") == 0) {
             options.pose_tools_demo = true;
+        } else if (std::strcmp(arg, "--pose-clone") == 0) {
+            options.pose_clone = true;
+        } else if (std::strcmp(arg, "--dummy-demo") == 0) {
+            options.dummy_demo = true;
+        } else if (std::strcmp(arg, "--dummy") == 0) {
+            options.dummy_ahead = true;
         } else if (std::strcmp(arg, "--clips-demo") == 0) {
             options.clips_demo = true;
         } else if (std::strcmp(arg, "--texturepack") == 0 && i + 1 < argc) {

@@ -38,19 +38,24 @@ public:
     // `lod_pipeline` is the far field's second pipeline, or null for a run that does
     // not draw one. It is installed through `set_lod_pipeline` in practice -- the
     // streaming world builds it after this device exists -- so both are supported.
-    VulkanRenderDevice(Context& context, const ChunkPipeline& pipeline,
-                       const TextureArray& textures, const LodPipeline* lod_pipeline = nullptr);
+    VulkanRenderDevice(Context& context, ChunkPipeline& pipeline,
+                       TextureArray& textures, LodPipeline* lod_pipeline = nullptr);
     ~VulkanRenderDevice() override;
 
     // Installs (or clears) the far field's pipeline and registers its material, whose
     // id `lod_material` reports. Registering twice is a lookup, so a second call with
     // the same pipeline is free; clearing it invalidates the id.
-    void set_lod_pipeline(const LodPipeline* lod_pipeline);
+    void set_lod_pipeline(LodPipeline* lod_pipeline);
     [[nodiscard]] render::MaterialId lod_material() const { return lod_material_; }
     // Installs (or clears) the water pipeline and registers its material, the same way
     // the far field's is installed: a surface wearing the returned id is recorded with
     // that pipeline instead of the chunk one. Calling it twice is a lookup.
-    void set_water_pipeline(const WaterPipeline* water_pipeline);
+    void set_water_pipeline(WaterPipeline* water_pipeline);
+    // Keeps every pipeline this device draws with valid after the scene pass is rebuilt (an
+    // MSAA change; a resize does not rebuild it). The chunk, water and far-field pipelines all
+    // name that pass, so they all follow it; the frame's pass list calls this once a frame,
+    // before anything is drawn.
+    void sync_scene_pass(VkRenderPass pass, uint64_t generation);
     [[nodiscard]] render::MaterialId water_material() const { return water_material_; }
     // The values the far field's shader takes beyond the vertex data (clip disc, water
     // layer, fog band). The presenter writes them; the draw pushes them, because a
@@ -269,14 +274,18 @@ private:
     // back at bfa9c6d and after), which is what this field exists to undo.
     VkPipelineLayout bound_layout_ = VK_NULL_HANDLE;
     Context* context_ = nullptr;
-    const ChunkPipeline* pipeline_ = nullptr;
-    const TextureArray* textures_ = nullptr;
+    // Non-const: a pipeline that follows the scene pass rebuilds itself, and the device is
+    // what owns the call for the three it draws with.
+    ChunkPipeline* pipeline_ = nullptr;
+    // Mutable: the liquid strip rewrites one layer of it a frame through
+    // `TextureArray::write_layer` (`vk_liquid_frames.cpp`).
+    TextureArray* textures_ = nullptr;
     // The frame environment's descriptor set (set 1), bound beside the texture array.
     VkDescriptorSet environment_ = VK_NULL_HANDLE;
-    const LodPipeline* lod_pipeline_ = nullptr;
+    LodPipeline* lod_pipeline_ = nullptr;
     render::MaterialId lod_material_ = render::kInvalidMaterial;
     LodDrawParams lod_params_{};
-    const WaterPipeline* water_pipeline_ = nullptr;
+    WaterPipeline* water_pipeline_ = nullptr;
     render::MaterialId water_material_ = render::kInvalidMaterial;
     // Where the frame is drawn from, for the water's back-to-front order. Not known until the
     // driver says so, and the list order stands in for it until then.

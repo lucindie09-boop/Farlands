@@ -7,10 +7,15 @@
 // The body is the game's own model: `assets/models/player.glb` is six boxes -- two legs, a
 // torso, two arms and a head -- and `tools/bake_player_model.py` bakes its nodes and accessor
 // bounds into `src/render/player_model.hpp` at build time, so V1 needs no glTF reader at run
-// time. The boxes are the file's sizes and pivots; the colours are the body's skin palette's
-// (the glb has no texture), and the swing is the rig's own pose table: legs and arms in
-// opposition. The clips (`Idle.anim`, `Run.anim`) are still the baked approximation, not
-// sampled, and the body has no bob of its own: the game's clips carry no root motion. The boxes are drawn through the Overlay's world-space triangles,
+// time. The boxes are the file's sizes and pivots and the walk is the rig's own pose table: legs
+// and arms in opposition. Every face of every box samples its own island of the 64x64 skin
+// atlas (`vk_player_body_skin.cpp`), which is what the game's body does; the four palette
+// colours are what a face falls back to where the skin has no painted texel. Over that walk the
+// body adds the idle's arm roll, the torso's lag behind the body's yaw and a hit's lean
+// (`vk_player_body_motion.hpp`) -- the three motions the game gets from its blend tree and its
+// hurt animation, here as rules. The clips themselves (`Idle.anim`, `Run.anim`) are still not
+// sampled: they are Godot resources, and the walk is the baked pose table. The boxes are drawn
+// through the Overlay's world-space triangles,
 // so the body costs no pipeline of its own and is hidden by terrain like any other geometry.
 //
 // The body is only drawn when the camera is outside the player (third person); the caller
@@ -20,6 +25,7 @@
 #include "core/pose_table.hpp"
 #include "core/skin_manager.hpp"
 #include "tools/vk/vk_overlay.hpp"
+#include "tools/vk/vk_player_body_motion.hpp"
 
 #include <array>
 #include <cstdint>
@@ -46,6 +52,12 @@ public:
     // plays, one curve over the game's 0.3 s (`PlayerModel::on_swung` / `apply_hand_swing`).
     void punch() { swing_hand(1.0); }
     void swing_hand(double strength);
+    // A hit's lean: `amount` is 0..1, the same number `Hud::set_hurt` takes, and it restarts the
+    // ten-tick hurt window. The body tips back along its own axis and settles, by
+    // `src/engine/player_damage.hpp`'s curve scaled to a body's six degrees, so a hit seen from
+    // outside lasts exactly as long as the view's own lean. A zero is not a hit: it is ignored.
+    void set_hurt(float amount);
+    [[nodiscard]] float hurt() const { return hurt_lean_.amount; }
     // What the main hand holds, from the hotbar: 0 is an empty hand. The mesh is the block's
     // own cube, coloured from its texture layer's mean, and it swings with the arm.
     void set_held(int32_t block_id) { held_ = block_id; }
@@ -63,9 +75,10 @@ public:
 
     void set_visible(bool visible) { visible_ = visible; }
     [[nodiscard]] bool visible() const { return visible_; }
-    // The skin this body wears, loaded from disk (`--skin` picks the name): its head, torso,
-    // arms and legs take the palette's four colours, and the HUD's preview takes the head's
-    // own texels. A body that never loads one keeps the built-in tan-and-blue set.
+    // The skin this body wears, loaded from disk (`--skin` picks the name): every face of every
+    // box samples its island of the 64x64 atlas, the four palette colours stand in on a face the
+    // skin leaves unpainted, and the HUD's preview takes the head's own texels. A body that never
+    // loads one keeps the built-in tan-and-blue set.
     void load_skin(const std::string& preferred);
     void set_palette(const farlands::skin::Palette& palette) { palette_ = palette; }
     [[nodiscard]] const farlands::skin::Palette& palette() const { return palette_; }
@@ -101,6 +114,14 @@ private:
     VoxelEngine::mob_rig::PoseTable walk_ = VoxelEngine::mob_rig::bake_pose_table();
     farlands::skin::Palette palette_{};
     std::array<std::array<std::uint8_t, 4>, 64> face_{};
+    // The 64x64 atlas itself, so a face can be sampled where it stands: the palette is four
+    // colours for six boxes, and a skin's head is not one colour. Empty until a skin loads.
+    farlands::skin::Image skin_image_{};
+    // The idle's arm roll, the torso's yaw behind the body's, and the hit's lean
+    // (`vk_player_body_motion.hpp`). The first two are always running; the lean runs its window.
+    IdleSway idle_{};
+    TorsoLag torso_{};
+    HurtLean hurt_lean_{};
 };
 
 } // namespace detail

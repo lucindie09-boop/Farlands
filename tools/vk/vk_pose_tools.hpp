@@ -4,11 +4,8 @@
 // -----------------------------------------------------------------------------
 // Brief 44's pose half: the clone's pivot markers, the path debug's trace and the dummy's
 // knockback. The rules are `render/pose_marker.hpp`, `engine/dummy_knockback.hpp` and
-// `ui/pose_clone_page.hpp`; this pair only draws them and prints what a run can check.
-//
-// What V1 does not have: the clone body itself. The markers are drawn for a body the caller
-// names, and no V1 body stands on the ground yet, so a run prints the rules' numbers rather than
-// a clone's.
+// `ui/pose_clone_page.hpp`; this pair draws them and prints what a run can check, and the clone
+// body itself -- a frozen copy of the player's pose -- is `vk_pose_clone.hpp`, beside this one.
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"

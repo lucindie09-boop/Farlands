@@ -8,6 +8,7 @@
 #include "tools/vk/vk_block_tools.hpp"
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_crowd.hpp"
+#include "tools/vk/vk_dummy.hpp"
 #include "tools/vk/vk_edit.hpp"
 #include "tools/vk/vk_hud.hpp"
 #include "tools/vk/vk_launcher.hpp"
@@ -105,6 +106,9 @@ int main(int argc, char** argv) {
     }
     if (options.pose_tools_demo) {
         return vk1::detail::run_pose_tools_demo();
+    }
+    if (options.dummy_demo) {
+        return vk1::detail::run_dummy_demo();
     }
 
     // `--ui-demo`: the pointer script through the menu's own entry point, with no window

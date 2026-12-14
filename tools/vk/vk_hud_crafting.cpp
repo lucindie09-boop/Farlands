@@ -1,31 +1,75 @@
 // The crafting table's 3x3 screen: the game's own grid geometry (ui/crafting_table_layout.hpp),
-// the game's own click and recipe rules (ui/craft_cells.hpp, core/crafting.hpp), and the panel
-// drawn as frames around the cells.
+// the game's own click and recipe rules (ui/craft_cells.hpp, core/crafting.hpp), the game's own
+// panel art, and the cursor that says which cell the pointer is over.
 //
-// What it does not have yet: the table's own panel art (the UI pass samples one gui texture, and
-// that texture is the inventory's) and a cursor of its own, so the cells are drawn and matched but
-// not clicked.
+// The art is `assets/textures/gui/crafting_table.png` -- 218 x 205 texels, the exact size the
+// layout header names, because that header was written from the game's own screen. The UI atlas
+// already carries it (`GuiRenderer::art_table`), so the panel is one quad and needs no second
+// texture in the pass; the cells, their frames and the arrow are all in the picture.
+//
+// With the art up, the synthetic grey cell boxes the screen drew first are GONE: they were the
+// stand-in for this file, and drawing them over the art would hide the cells the art already
+// shows. Only the fallback (an atlas without the file) still draws them, so a run without the
+// picture is a plain but readable grid.
+//
+// The cursor is the game's own hover: a pixel-copy of the cell's art with only its #7e7d7d fill
+// lightened (`vk_ui_atlas.cpp`, the same crops the inventory's 2x2 grid uses). An input cell is
+// 18 units and that crop is an 18-unit cell, so it is drawn 1:1. The table's output cell is 26
+// units while the crop is the inventory's 17-unit one, so the output's hover is CENTRED at its
+// own 17 units rather than stretched to 26: a stretched 17-texel crop of a 1-pixel frame reads
+// as a fat border, and the game never asks a crop to scale.
 
 #include "tools/vk/vk_hud.hpp"
 
 #include "tools/vk/vk_hud_internal.hpp"
+#include "tools/vk/vk_hud_inventory_effects.hpp"
 
 #include "core/block_types.hpp"
 #include "ui/crafting_table_layout.hpp"
+#include "ui/inventory_layout.hpp"
 #include "ui/ui_scale.hpp"
 
-#include <cstdio>
+#include <cstddef>
 #include <cstdint>
+#include <cstdio>
 
 namespace vk1 {
 namespace detail {
 
 using namespace hud_detail;
 
+namespace {
+
+// The panel's own picture: the file the game's screen draws and the layout header measures.
+constexpr const char* kTableArtFile = "crafting_table.png";
+
+// One line a run. The pointer is what the line is about, so it is said by the first DRAW (the
+// open happens before a frame exists and before the pointer has a position). A table that is
+// opened twice says it again, which is why `open_table` clears it.
+bool g_reported = false;
+// The art's own lesson, also one line: an atlas without the file is a different picture, and a
+// silent one would look like a layout bug.
+bool g_missing_art_reported = false;
+
+// Whether a sprite names a real piece of the atlas. A file the atlas could not load comes back
+// as a zero-size sprite, which is the one thing a GuiSprite cannot say about itself.
+bool sprite_has_area(const GuiSprite& sprite) {
+    return sprite.u1 > sprite.u0 && sprite.v1 > sprite.v0;
+}
+
+// The output hover crop is the inventory's, not the table's (see the file's header): the atlas
+// builds its four recoloured crops from `inventory.png`, and the output's is that screen's
+// 17-unit box. Drawn at its own size, so its 1-pixel frame stays 1 pixel.
+constexpr float kOutHoverArtUnits =
+    static_cast<float>(farlands::ui::inventory_layout::kCraftOutSize);
+
+} // namespace
+
 bool Hud::open_table() {
     // The first recipe the table's grid can make: a shaped pattern wider than the inventory's own
     // 2x2, which is the reason the table exists. The cells are filled from its pattern, so the
     // screen shows a grid that really matches.
+    g_reported = false;
     const VoxelEngine::CraftingRecipe* seeded = nullptr;
     for (const VoxelEngine::CraftingRecipe& recipe : recipes_.recipes()) {
         if (recipe.type != VoxelEngine::CraftingRecipe::Type::Shaped) continue;
@@ -34,14 +78,14 @@ bool Hud::open_table() {
         break;
     }
     table_cells_ = {};
+    seeded_shape_width_ = 0;
     if (seeded == nullptr) {
         std::printf("[v1] table: no recipe needs a %dx%d grid\n",
                     farlands::ui::crafting_table_layout::kCells,
                     farlands::ui::crafting_table_layout::kCells);
         return false;
     }
-    for (int32_t row = 0; row < seeded->shape_height; ++row) {
-        for (int32_t column = 0; column < seeded->shape_width; ++column) {
+    for (int32_t row = 0; row < seeded->shape_height; ++row) {        for (int32_t column = 0; column < seeded->shape_width; ++column) {
             const VoxelEngine::BlockID id =
                 seeded->shaped_cells[static_cast<size_t>(row * seeded->shape_width + column)];
             if (id == VoxelEngine::BlockIDs::AIR) continue;
@@ -50,28 +94,34 @@ bool Hud::open_table() {
             table_cells_[static_cast<size_t>(index)].count = 1;
         }
     }
+    seeded_shape_width_ = seeded->shape_width;
     table_open_ = true;
 
     // The proof: the same grid read back through the game's matcher.
-    VoxelEngine::CraftCellState grid[farlands::ui::crafting_table_layout::kCellCount] = {};
-    for (int32_t i = 0; i < farlands::ui::crafting_table_layout::kCellCount; ++i) {
+    return refresh_table_result();
+}
+
+bool Hud::refresh_table_result() {
+    using namespace farlands::ui::crafting_table_layout;
+    VoxelEngine::CraftCellState grid[kCellCount] = {};
+    for (int32_t i = 0; i < kCellCount; ++i) {
         grid[i].id = static_cast<VoxelEngine::BlockID>(table_cells_[static_cast<size_t>(i)].id);
         grid[i].count = table_cells_[static_cast<size_t>(i)].count;
     }
-    const VoxelEngine::CraftingRecipe* made = VoxelEngine::match_grid(
-        recipes_, grid, farlands::ui::crafting_table_layout::kCells);
+    const VoxelEngine::CraftingRecipe* made = VoxelEngine::match_grid(recipes_, grid, kCells);
     if (made == nullptr) {
-        std::printf("[v1] table: a %dx%d grid of %d blocks matches no recipe\n",
-                    farlands::ui::crafting_table_layout::kCells,
-                    farlands::ui::crafting_table_layout::kCells, seeded->shape_width);
-        return true;
+        table_recipe_ = nullptr;
+        table_result_ = {};
+        std::printf("[v1] table: a %dx%d grid of %d blocks matches no recipe\n", kCells, kCells,
+                    seeded_shape_width_);
+        return false;
     }
+    table_recipe_ = made;
     table_result_.id = made->result.block_id;
     table_result_.count = made->result.count;
     std::printf("[v1] table: the %dx%d pattern makes %d x %d in the %dx%d grid\n",
                 made->shape_width, made->shape_height, made->result.count, made->result.block_id,
-                farlands::ui::crafting_table_layout::kCells,
-                farlands::ui::crafting_table_layout::kCells);
+                kCells, kCells);
     return true;
 }
 
@@ -87,28 +137,158 @@ void Hud::draw_table(VkExtent2D extent) {
     const float panel_y = farlands::ui::ui_scale::centered_origin(
         static_cast<float>(extent.height), static_cast<float>(kPanelHeight), scale);
 
-    // The panel, in the game's own background brown rather than its art: the UI pass has one gui
-    // texture and it is the inventory's.
-    ui_.add_rect(panel_x, panel_y, width, height, UiColour{198, 168, 118, 255});
-    ui_.add_rect(panel_x, panel_y, width, 2.0f * scale, UiColour{60, 44, 24, 255});
+    // What the pack does behind its panel, for the same reason: a table over an undimmed world
+    // reads as a picture of a table rather than as a screen.
+    ui_.add_rect(0.0f, 0.0f, static_cast<float>(extent.width),
+                 static_cast<float>(extent.height), kDimColour);
+    add_screen_vignette(ui_, extent);
+    add_inventory_shadow(ui_, panel_x, panel_y, width, height, scale);
 
+    // The panel: the game's own picture, one quad. Without it the screen keeps the flat fill and
+    // the grey cell boxes it drew before the art was wired, which is still a readable grid.
+    const GuiSprite& panel_art = ui_.art_table();
+    const bool art = sprite_has_area(panel_art);
+    if (art) {
+        ui_.add_gui(panel_x, panel_y, width, height, panel_art.u0, panel_art.v0, panel_art.u1,
+                    panel_art.v1, UiColour{});
+    } else {
+        if (!g_missing_art_reported) {
+            g_missing_art_reported = true;
+            std::printf("[v1] crafting: %s is not in the UI atlas, the panel is drawn flat\n",
+                        kTableArtFile);
+            std::fflush(stdout);
+        }
+        ui_.add_rect(panel_x, panel_y, width, height, UiColour{198, 168, 118, 255});
+        ui_.add_rect(panel_x, panel_y, width, 2.0f * scale, UiColour{60, 44, 24, 255});
+    }
+
+    // The cursor: the cell the pointer is over, in the panel's own units. The pointer is in
+    // framebuffer pixels, so the panel's origin and the screen's scale are what turn one into the
+    // other -- the same conversion `crafting_table_layout::cell_at` documents.
+    int32_t hover_cell = -1;
+    bool hover_output = false;
+    if (pointer_known_) {
+        const float local_x = (cursor_x_ - panel_x) / scale;
+        const float local_y = (cursor_y_ - panel_y) / scale;
+        hover_cell = cell_at(static_cast<double>(local_x), static_cast<double>(local_y));
+        // The output is its own box, outside the 3x3 the grid's own rule covers: the same
+        // rectangle the icons are drawn in below.
+        hover_output = !(local_x < static_cast<float>(kOutX) ||
+                         local_y < static_cast<float>(kOutY) ||
+                         local_x >= static_cast<float>(kOutX + kOutSize) ||
+                         local_y >= static_cast<float>(kOutY + kOutSize));
+        if (hover_output) hover_cell = -1;
+    }
+
+    if (!g_reported) {
+        g_reported = true;
+        // The output is cell `kCellCount` (9) in the game's own numbering -- the nine inputs are
+        // 0..8 and the preview is the tenth box -- so one number names either box unambiguously.
+        std::printf("[v1] crafting: panel %s at %dx%d, cursor on cell %d\n", kTableArtFile,
+                    kPanelWidth, kPanelHeight, hover_output ? kCellCount : hover_cell);
+        std::fflush(stdout);
+    }
+
+    const float side = static_cast<float>(kCellSize) * scale;
     for (int32_t cell = 0; cell < kCellCount; ++cell) {
         const float x = panel_x + static_cast<float>(cell_x(cell)) * scale;
         const float y = panel_y + static_cast<float>(cell_y(cell)) * scale;
-        const float side = static_cast<float>(kCellSize) * scale;
-        ui_.add_rect(x, y, side, side, UiColour{139, 139, 139, 255});
-        ui_.add_rect(x + scale, y + scale, side - 2.0f * scale, side - 2.0f * scale,
-                     UiColour{78, 78, 78, 255});
+        if (art) {
+            // The hover replaces the cell's own fill only, under the icon, which is the game's
+            // order (`draw_craft_cell` draws the hover, then the stack).
+            if (hover_cell == cell) {
+                const GuiSprite& lit = ui_.art_craft_hover();
+                if (sprite_has_area(lit)) {
+                    ui_.add_gui(x, y, side, side, lit.u0, lit.v0, lit.u1, lit.v1, UiColour{});
+                }
+            }
+        } else {
+            ui_.add_rect(x, y, side, side, UiColour{139, 139, 139, 255});
+            ui_.add_rect(x + scale, y + scale, side - 2.0f * scale, side - 2.0f * scale,
+                         UiColour{78, 78, 78, 255});
+        }
         draw_stack(table_cells_[static_cast<size_t>(cell)], x, y, side, scale);
     }
 
     const float out_x = panel_x + static_cast<float>(kOutX) * scale;
     const float out_y = panel_y + static_cast<float>(kOutY) * scale;
     const float out_side = static_cast<float>(kOutSize) * scale;
-    ui_.add_rect(out_x, out_y, out_side, out_side, UiColour{139, 139, 139, 255});
-    ui_.add_rect(out_x + scale, out_y + scale, out_side - 2.0f * scale, out_side - 2.0f * scale,
-                 UiColour{78, 78, 78, 255});
+    if (art) {
+        if (hover_output) {
+            // Centred at the crop's own 17 units, not stretched to the cell's 26: see the file's
+            // header for why a stretched frame reads as a fat one.
+            const GuiSprite& lit = ui_.art_out_hover();
+            const float lit_side = static_cast<float>(kOutHoverArtUnits) * scale;
+            const float inset = (out_side - lit_side) * 0.5f;
+            if (sprite_has_area(lit)) {
+                ui_.add_gui(out_x + inset, out_y + inset, lit_side, lit_side, lit.u0, lit.v0,
+                            lit.u1, lit.v1, UiColour{});
+            }
+        }
+    } else {
+        ui_.add_rect(out_x, out_y, out_side, out_side, UiColour{139, 139, 139, 255});
+        ui_.add_rect(out_x + scale, out_y + scale, out_side - 2.0f * scale,
+                     out_side - 2.0f * scale, UiColour{78, 78, 78, 255});
+    }
     draw_stack(table_result_, out_x, out_y, out_side, scale);
+}
+
+// The table's own press. Until this existed the pointer over the drawn 3x3 went to the PACK's
+// hit test (`inventory_layout::craft_slot_at`, four cells at another origin), so a click on a
+// table cell moved a stack nobody could see and the screen answered nothing -- a cursor over
+// cells that do not click is worse than no cursor. The nine cells and the output are hit-tested
+// with the same numbers `draw_table` draws them at, so the cursor and the click cannot disagree.
+bool Hud::table_click(float px, float py, bool right) {
+    using namespace farlands::ui::crafting_table_layout;
+    if (!table_open_) return false;
+    const float scale = scale_;
+    const float panel_x = farlands::ui::ui_scale::centered_origin(
+        static_cast<float>(extent_.width), static_cast<float>(kPanelWidth), scale);
+    const float panel_y = farlands::ui::ui_scale::centered_origin(
+        static_cast<float>(extent_.height), static_cast<float>(kPanelHeight), scale);
+    const double local_x = static_cast<double>((px - panel_x) / scale);
+    const double local_y = static_cast<double>((py - panel_y) / scale);
+    const int32_t cell = cell_at(local_x, local_y);
+    if (cell >= 0) {
+        farlands::ui::craft_cells::Stack& target = table_cells_[static_cast<size_t>(cell)];
+        if (right) {
+            farlands::ui::craft_cells::right_click(target, hand_, kMaxStack);
+        } else {
+            farlands::ui::craft_cells::left_click(target, hand_, kMaxStack);
+        }
+        refresh_table_result();
+        return true;
+    }
+    // The output is its own box outside the 3x3, the same rectangle the preview is drawn in.
+    if (local_x < static_cast<double>(kOutX) || local_y < static_cast<double>(kOutY) ||
+        local_x >= static_cast<double>(kOutX + kOutSize) ||
+        local_y >= static_cast<double>(kOutY + kOutSize)) {
+        return false;
+    }
+    // A result takes one craft: the same hand rules and the same `consume_grid` the pack's 2x2
+    // uses, because the two screens differ in how many cells they have and not in the rule.
+    if (right || table_recipe_ == nullptr || table_result_.count <= 0) return true;
+    if (farlands::ui::craft_cells::holding(hand_) && hand_.id != table_result_.id) return true;
+    if (hand_.count + table_result_.count > kMaxStack) return true;
+    VoxelEngine::CraftCellState grid[kCellCount] = {};
+    for (int32_t i = 0; i < kCellCount; ++i) {
+        grid[i].id = static_cast<VoxelEngine::BlockID>(table_cells_[static_cast<size_t>(i)].id);
+        grid[i].count = table_cells_[static_cast<size_t>(i)].count;
+    }
+    if (!VoxelEngine::consume_grid(*table_recipe_, grid, kCells)) return true;
+    for (int32_t i = 0; i < kCellCount; ++i) {
+        table_cells_[static_cast<size_t>(i)].id = static_cast<int32_t>(grid[i].id);
+        table_cells_[static_cast<size_t>(i)].count = grid[i].count;
+        if (grid[i].count <= 0) {
+            farlands::ui::craft_cells::clear(table_cells_[static_cast<size_t>(i)]);
+        }
+    }
+    hand_.id = table_result_.id;
+    hand_.count += table_result_.count;
+    std::printf("[v1] table: took %d x %d into the hand\n", table_result_.count, hand_.id);
+    std::fflush(stdout);
+    refresh_table_result();
+    return true;
 }
 
 } // namespace detail

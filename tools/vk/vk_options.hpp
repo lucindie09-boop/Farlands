@@ -219,6 +219,13 @@ struct Options {
     bool skin_tools_demo = false;
     bool liquid_lab_demo = false;
     bool pose_tools_demo = false;
+    // `--pose-clone`: the tool's own K key, for a run that has no keyboard: one frozen copy of
+    // the player's pose, put down once the body has stepped its frame.
+    bool pose_clone = false;
+    // `--dummy-demo`: the dummy's rules headless. `--dummy`: one put down three blocks ahead of
+    // the eye at the first frame, so a shot has a body in it and the swing path is live.
+    bool dummy_demo = false;
+    bool dummy_ahead = false;
 
     // `--clips-demo`: the baked pose tables, the retargeted tracks and the blend tree's
     // weights, printed and then exit. Headless.

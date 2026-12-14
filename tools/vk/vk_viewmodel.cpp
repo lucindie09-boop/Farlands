@@ -388,7 +388,8 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
             if (frag != VK_NULL_HANDLE) vkDestroyShaderModule(device, frag, nullptr);
             return;
         }
-        pipeline_ = viewmodel::create_pipeline(device, layout_, pass, vert, frag);
+        pipeline_ = viewmodel::create_pipeline(device, layout_, pass, vert, frag,
+                                               context_->sample_count_flag());
         built_pass_ = pipeline_ != VK_NULL_HANDLE ? pass : VK_NULL_HANDLE;
         vkDestroyShaderModule(device, vert, nullptr);
         vkDestroyShaderModule(device, frag, nullptr);

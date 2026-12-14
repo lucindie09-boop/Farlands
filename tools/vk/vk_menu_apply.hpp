@@ -29,6 +29,9 @@
 namespace vk1 {
 
 class ActionMap;
+// The block and emissive arrays: the Render page's Mipmaps, Mipmap Bias and Compression rows
+// read and rebuild them, so a row moved mid-run changes the picture on the next frame.
+class TextureArray;
 class VulkanRenderDevice;
 class Window;
 
@@ -76,6 +79,9 @@ struct MenuKnobs {
     int32_t* fps_cap = nullptr;
     // The post chain, for the Sky page's two god-ray rows.
     PostChain* post = nullptr;
+    // The block texture arrays, for the Render page's Mipmaps, Mipmap Bias and Compression rows.
+    // Null in a run that never built them.
+    TextureArray* textures = nullptr;
 };
 
 // Applies every change the menu has recorded since the last call, in order, and prints

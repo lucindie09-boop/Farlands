@@ -132,10 +132,9 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     // mark and no reticle to place: the death screen replaces the world's marks with its own.
     const bool breaking = p.edit != nullptr && p.edit->has_target && p.edit->mining.active;
     if (p.health > 0) {
-        p.overlay->draw_frame(p.cmd, p.view_projection, p.extent, p.aim->hit, p.aim->position.x,
+        p.overlay->draw_frame(p.cmd, p.view_projection, p.aim->hit, p.aim->position.x,
                               p.aim->position.y, p.aim->position.z, breaking,
-                              p.edit != nullptr ? p.edit->mining.stage : 0,
-                              !p.hud->screen_open(), p.seconds);
+                              p.edit != nullptr ? p.edit->mining.stage : 0, p.seconds);
     }
     // The hand, last and with depth off: the block in it is never cut by the block it faces.
     // Not over the title: the camera orbits there, so a hand at the eye is the block and the
@@ -153,6 +152,13 @@ void draw_hud_passes(const FramePasses& p) {
     // the screens themselves.
     // The compass reads the camera the frame was drawn with, not a second copy of the yaw.
     if (p.camera != nullptr) p.hud->set_compass_yaw(p.camera->yaw);
+    // The reticle, built before the HUD's own drawing: over the world and under every screen,
+    // which is where the game's canvas puts it. It is built here and not with the world's marks
+    // because each of its pixels takes the frame under itself, and the frame is only final here;
+    // a screen or the title owns the screen, so a mark under it would be neither.
+    if (p.health > 0 && !p.hud->screen_open() && p.overlay != nullptr) {
+        build_crosshair_marks(p.overlay->settings(), p.extent);
+    }
     p.hud->frame(p.extent, *p.inventory);
     p.hud->draw_vitals(p.health, p.air, p.max_air);
     p.hud->draw_drops(*p.drops, p.extent, p.view_projection, p.world);
@@ -193,24 +199,16 @@ void sun_screen_source(const FramePasses& p, float uv[2], float* visibility) {
 
 void draw_full_frame(Context& context, const FramePasses& p, const FrameTarget& frame,
                      bool cull) {
-    // The reticle's contrast: the frame behind it, one frame old, handed to the marks before
-    // they draw. A frame with no sample yet keeps the aimed block's colour as the fallback.
-    float centre[3];
-    if (context.take_centre_sample(centre)) {
-        static float reported[3] = {-1.0f, -1.0f, -1.0f};
-        if (std::abs(centre[0] - reported[0]) > 0.06f ||
-            std::abs(centre[1] - reported[1]) > 0.06f ||
-            std::abs(centre[2] - reported[2]) > 0.06f) {
-            for (int32_t i = 0; i < 3; ++i) reported[i] = centre[i];
-            std::printf("[v1] reticle: frame rgb %.2f %.2f %.2f\n", static_cast<double>(centre[0]),
-                        static_cast<double>(centre[1]), static_cast<double>(centre[2]));
-            std::fflush(stdout);
-        }
-        set_crosshair_background(centre[0], centre[1], centre[2]);
+    // The reticle's contrast: the block of the frame behind it, one frame old, handed to the
+    // marks before they draw. A frame with no copy yet keeps the aimed block's colour.
+    FrameTile tile;
+    if (context.take_frame_tile(tile)) {
+        set_crosshair_frame(tile.bytes, tile.width, tile.height, tile.origin_x, tile.origin_y,
+                            tile.rgba_order);
     }
     draw_world_passes(p, context, cull);
     context.end_scene_pass();
-    context.record_centre_sample(frame.cmd);
+    context.record_frame_tile(frame.cmd);
     VkImageView source = context.scene_color_view();
     if (p.post != nullptr) {
         p.post->ensure_size(frame.extent);

@@ -25,6 +25,18 @@ class Window;
 // What one recorded frame needs. Produced by `Context::begin_frame` and consumed
 // by the render device and the scene driver, so this struct is the contract
 // between them.
+// One frame's copy of the pixels behind the reticle: the scene image's own bytes, still linear
+// UNORM, and where they sit on the screen. `rgba_order` is the other byte order, for a machine
+// whose scene image is R8G8B8A8 rather than the usual B8G8R8A8.
+struct FrameTile {
+    const uint8_t* bytes = nullptr;
+    int32_t width = 0;
+    int32_t height = 0;
+    int32_t origin_x = 0;
+    int32_t origin_y = 0;
+    bool rgba_order = false;
+};
+
 struct FrameTarget {
     VkCommandBuffer cmd = VK_NULL_HANDLE;
     uint32_t image_index = 0;
@@ -65,13 +77,14 @@ public:
     void end_scene_pass();
     void begin_present_pass(const FrameTarget& frame);
 
-    // The reticle's contrast source: one pixel of the frame behind it, copied out of the scene
-    // image at the end of a frame and read at the start of the next. A frame of age is not
-    // perceptible on a reticle, and reading last frame's copy is what keeps this from stalling
-    // the GPU on a map. `record` is recorded after `end_scene_pass`; `take` returns false until
-    // one frame has been copied.
-    void record_centre_sample(VkCommandBuffer cmd);
-    [[nodiscard]] bool take_centre_sample(float rgb[3]);
+    // The reticle's contrast source: the block of the frame around the screen's centre, copied
+    // out of the scene image at the end of a frame and read at the start of the next. The mark
+    // reads the pixel under each of its own pixels, so one pixel is not enough; the block is
+    // copied whole. A frame of age is not perceptible on a reticle, and reading last frame's
+    // copy is what keeps this from stalling the GPU on a map. `record` is recorded after
+    // `end_scene_pass`; `take` returns false until one frame has been copied.
+    void record_frame_tile(VkCommandBuffer cmd);
+    [[nodiscard]] bool take_frame_tile(FrameTile& tile);
     [[nodiscard]] VkImageView scene_color_view() const { return scene_view_; }
     [[nodiscard]] VkImage scene_color_image() const { return scene_image_; }
     [[nodiscard]] VkExtent2D scene_extent() const { return extent_; }
@@ -235,12 +248,16 @@ private:
     // The present pass's colour format, so its rebuild follows the same rule as the scene's: a
     // resize keeps it, and with it the chain's composite pipelines.
     VkFormat present_pass_color_ = VK_FORMAT_UNDEFINED;
-    // The one-pixel read-back the reticle's contrast reads: a host-visible buffer, four bytes,
-    // written by `record_centre_sample` and read by `take_centre_sample` a frame later.
-    VkBuffer centre_buffer_ = VK_NULL_HANDLE;
-    VmaAllocation centre_allocation_ = VK_NULL_HANDLE;
-    void* centre_mapped_ = nullptr;
-    bool centre_written_ = false;
+    // The read-back the reticle's contrast reads: a host-visible buffer holding a block of the
+    // frame, written by `record_frame_tile` and read by `take_frame_tile` a frame later.
+    VkBuffer tile_buffer_ = VK_NULL_HANDLE;
+    VmaAllocation tile_allocation_ = VK_NULL_HANDLE;
+    void* tile_mapped_ = nullptr;
+    bool tile_written_ = false;
+    int32_t tile_width_ = 0;
+    int32_t tile_height_ = 0;
+    int32_t tile_origin_x_ = 0;
+    int32_t tile_origin_y_ = 0;
 
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
     VkCommandBuffer command_buffer_ = VK_NULL_HANDLE;

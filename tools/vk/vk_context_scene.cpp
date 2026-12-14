@@ -3,6 +3,10 @@
 #include <algorithm>
 #include <cstdio>
 
+// The block of the frame the reticle's contrast reads. The longest row it can draw is far
+// shorter than this, and a copy of a 192 x 192 block is a few hundred kilobytes a frame.
+constexpr int32_t kFrameTileSide = 192;
+
 // -----------------------------------------------------------------------------
 // V1's scene target: the image the world draws into, apart from the one presented.
 //
@@ -77,24 +81,25 @@ bool Context::create_scene_resources() {
         return false;
     }
 
-    // The reticle's sample: four host-visible bytes, the one pixel the contrast rule reads.
-    VkBufferCreateInfo centre{};
-    centre.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    centre.size = 4;
-    centre.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-    centre.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    VmaAllocationCreateInfo centre_allocation{};
-    centre_allocation.usage = VMA_MEMORY_USAGE_AUTO;
-    centre_allocation.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
-                              VMA_ALLOCATION_CREATE_MAPPED_BIT;
-    VmaAllocationInfo centre_info{};
-    if (vmaCreateBuffer(allocator_, &centre, &centre_allocation, &centre_buffer_,
-                        &centre_allocation_, &centre_info) != VK_SUCCESS) {
-        log_failure("vmaCreateBuffer (centre sample)");
+    // The reticle's sample: the block of the frame around the centre, host-visible, because
+    // every pixel of the mark reads the pixel behind itself.
+    VkBufferCreateInfo tile{};
+    tile.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    tile.size = static_cast<VkDeviceSize>(kFrameTileSide) * kFrameTileSide * 4;
+    tile.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    tile.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VmaAllocationCreateInfo tile_allocation{};
+    tile_allocation.usage = VMA_MEMORY_USAGE_AUTO;
+    tile_allocation.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
+                            VMA_ALLOCATION_CREATE_MAPPED_BIT;
+    VmaAllocationInfo tile_info{};
+    if (vmaCreateBuffer(allocator_, &tile, &tile_allocation, &tile_buffer_, &tile_allocation_,
+                        &tile_info) != VK_SUCCESS) {
+        log_failure("vmaCreateBuffer (frame tile)");
         return false;
     }
-    centre_mapped_ = centre_info.pMappedData;
-    centre_written_ = false;
+    tile_mapped_ = tile_info.pMappedData;
+    tile_written_ = false;
 
     VkImageViewCreateInfo view{};
     view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
@@ -371,12 +376,12 @@ void Context::destroy_scene_attachments() {
         scene_msaa_depth_view_ = VK_NULL_HANDLE;
     }
     scene_depth_sampled_ = false;
-    if (centre_buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(allocator_, centre_buffer_, centre_allocation_);
-        centre_buffer_ = VK_NULL_HANDLE;
-        centre_allocation_ = VK_NULL_HANDLE;
-        centre_mapped_ = nullptr;
-        centre_written_ = false;
+    if (tile_buffer_ != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(allocator_, tile_buffer_, tile_allocation_);
+        tile_buffer_ = VK_NULL_HANDLE;
+        tile_allocation_ = VK_NULL_HANDLE;
+        tile_mapped_ = nullptr;
+        tile_written_ = false;
     }
     if (scene_image_ != VK_NULL_HANDLE) {
         vmaDestroyImage(allocator_, scene_image_, scene_allocation_);
@@ -415,10 +420,20 @@ void Context::destroy_scene_resources() {
     scene_pass_samples_ = VK_SAMPLE_COUNT_1_BIT;
 }
 
-void Context::record_centre_sample(VkCommandBuffer cmd) {
-    if (centre_buffer_ == VK_NULL_HANDLE || cmd == VK_NULL_HANDLE) {
+void Context::record_frame_tile(VkCommandBuffer cmd) {
+    if (tile_buffer_ == VK_NULL_HANDLE || cmd == VK_NULL_HANDLE || extent_.width == 0) {
         return;
     }
+    // The block around the screen's centre, as large as the frame allows: the reticle is drawn
+    // there, and its longest row is far shorter than this. A window smaller than the block gets
+    // the whole window.
+    const int32_t screen_w = static_cast<int32_t>(extent_.width);
+    const int32_t screen_h = static_cast<int32_t>(extent_.height);
+    tile_width_ = std::min(kFrameTileSide, screen_w);
+    tile_height_ = std::min(kFrameTileSide, screen_h);
+    tile_origin_x_ = std::clamp(screen_w / 2 - tile_width_ / 2, 0, screen_w - tile_width_);
+    tile_origin_y_ = std::clamp(screen_h / 2 - tile_height_ / 2, 0, screen_h - tile_height_);
+
     // The pass left the image readable for the chain, so the copy takes it from there and
     // hands it back in the same layout the chain's first pass expects.
     VkImageMemoryBarrier to_transfer{};
@@ -437,15 +452,11 @@ void Context::record_centre_sample(VkCommandBuffer cmd) {
 
     VkBufferImageCopy region{};
     region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    // Past the reticle's own arm, not on it: the mark is drawn into this image, so the centre
-    // pixel is the mark and not what it sits on. The default arm is nine pixels and grows with
-    // the crosshair's length row, so the offset is a little further than that.
-    const int32_t offset_x = std::min(static_cast<int32_t>(extent_.width) - 1,
-                                      static_cast<int32_t>(extent_.width / 2) + 18);
-    region.imageOffset = {offset_x, static_cast<int32_t>(extent_.height / 2), 0};
-    region.imageExtent = {1, 1, 1};
-    vkCmdCopyImageToBuffer(cmd, scene_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                           centre_buffer_, 1, &region);
+    region.imageOffset = {tile_origin_x_, tile_origin_y_, 0};
+    region.imageExtent = {static_cast<uint32_t>(tile_width_),
+                          static_cast<uint32_t>(tile_height_), 1};
+    vkCmdCopyImageToBuffer(cmd, scene_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, tile_buffer_,
+                           1, &region);
 
     VkImageMemoryBarrier back = to_transfer;
     back.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
@@ -455,29 +466,23 @@ void Context::record_centre_sample(VkCommandBuffer cmd) {
     vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1,
                          &back);
-    centre_written_ = true;
+    tile_written_ = true;
 }
 
-bool Context::take_centre_sample(float rgb[3]) {
-    if (centre_buffer_ == VK_NULL_HANDLE || centre_mapped_ == nullptr || !centre_written_) {
+bool Context::take_frame_tile(FrameTile& tile) {
+    if (tile_buffer_ == VK_NULL_HANDLE || tile_mapped_ == nullptr || !tile_written_) {
         return false;
     }
     // The frame's fence has signalled inside `begin_frame`, so the copy's bytes are the ones
     // written for the previous frame.
-    vmaInvalidateAllocation(allocator_, centre_allocation_, 0, 4);
-    const auto* bytes = static_cast<const uint8_t*>(centre_mapped_);
-    // The scene image is linear UNORM: B8G8R8A8 on every surface V1 has run on, and the
-    // other byte order handled so a machine with R8G8B8A8 is not a wrong colour.
-    if (color_format_ == VK_FORMAT_R8G8B8A8_UNORM) {
-        rgb[0] = static_cast<float>(bytes[0]) / 255.0f;
-        rgb[1] = static_cast<float>(bytes[1]) / 255.0f;
-        rgb[2] = static_cast<float>(bytes[2]) / 255.0f;
-    } else {
-        rgb[0] = static_cast<float>(bytes[2]) / 255.0f;
-        rgb[1] = static_cast<float>(bytes[1]) / 255.0f;
-        rgb[2] = static_cast<float>(bytes[0]) / 255.0f;
-    }
-    return true;
+    vmaInvalidateAllocation(allocator_, tile_allocation_, 0, VK_WHOLE_SIZE);
+    tile.bytes = static_cast<const uint8_t*>(tile_mapped_);
+    tile.width = tile_width_;
+    tile.height = tile_height_;
+    tile.origin_x = tile_origin_x_;
+    tile.origin_y = tile_origin_y_;
+    tile.rgba_order = color_format_ == VK_FORMAT_R8G8B8A8_UNORM;
+    return tile.width > 0 && tile.height > 0;
 }
 
 } // namespace vk1

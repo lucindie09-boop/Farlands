@@ -447,19 +447,9 @@ void Overlay::record(VkCommandBuffer cmd, const float view_projection[16]) {
         draw_run(solid_pipeline_, solid_first_, solid_count_);
         draw_run(pipeline_, solid_end, static_cast<uint32_t>(indices_.size()) - solid_end);
     }
-    if (crosshair_count_ > 0) {
-        // Already in clip space: the identity, so the shader's multiply is a no-op.
-        static const float kIdentity[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
-                                            0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
-        vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, 64, kIdentity);
-        vkCmdDraw(cmd, crosshair_count_, 1, crosshair_first_, 0);
-    }
-
     // The next frame starts from an empty list; what was added here is drawn once.
     verts_.clear();
     indices_.clear();
-    crosshair_first_ = 0;
-    crosshair_count_ = 0;
     solid_first_ = 0;
     solid_count_ = 0;
 }

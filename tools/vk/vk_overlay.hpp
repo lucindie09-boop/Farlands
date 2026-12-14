@@ -107,9 +107,9 @@ public:
     void add_box_outline(const farlands::Vec3& min, const farlands::Vec3& max,
                          const float colour[3], float thickness = 0.02f);
 
-    // The reticle, built for this frame's pixel extent. It has no depth of its own --
-    // it sits at the near plane -- so terrain never hides it.
-    void add_crosshair(VkExtent2D extent);
+    // The reticle is no longer this class's: it is drawn as screen pixels after the world is
+    // final, so each of its pixels reads the frame under itself (`draw_crosshair_marks`, in
+    // vk_overlay_marks.cpp, through the HUD's rectangle batching).
 
     // A sheen band across a card's face, in screen pixels: the band's own light, sliced along
     // the sweep so its two edges fade rather than ending on a straight cut. `seconds` is the
@@ -124,13 +124,10 @@ public:
 
     // Records the frame's marks. Called AFTER the world's own draws, so the outline
     // tests against the depth the terrain wrote and is hidden by a hill in front of it.
-    // `has_block` puts a box around that block, `breaking` its crack at `break_stage`;
-    // the reticle is drawn unless `show_crosshair` says a screen owns the screen -- a menu or
-    // the title over the world is what is being read, and a reticle under it would be neither.
-    void draw_frame(VkCommandBuffer cmd, const float view_projection[16], VkExtent2D extent,
-                    bool has_block, float block_x, float block_y, float block_z,
-                    bool breaking, int32_t break_stage, bool show_crosshair,
-                    float seconds = 0.0f);
+    // `has_block` puts a box around that block, `breaking` its crack at `break_stage`.
+    void draw_frame(VkCommandBuffer cmd, const float view_projection[16], bool has_block,
+                    float block_x, float block_y, float block_z, bool breaking,
+                    int32_t break_stage, float seconds = 0.0f);
 
     [[nodiscard]] OverlaySettings& settings() { return settings_; }
     [[nodiscard]] const OverlaySettings& settings() const { return settings_; }
@@ -182,11 +179,9 @@ private:
     std::vector<std::vector<float>> crack_positions_;
     std::vector<std::vector<uint32_t>> crack_indices_;
 
-    // This frame's buffer contents: the boxes, then the crosshair.
+    // This frame's buffer contents: the boxes, the crack and the bodies.
     std::vector<float> verts_;
     std::vector<uint32_t> indices_;
-    uint32_t crosshair_first_ = 0;
-    uint32_t crosshair_count_ = 0;
     // The solid quads' own run of indices, drawn with `solid_pipeline_`.
     uint32_t solid_first_ = 0;
     uint32_t solid_count_ = 0;

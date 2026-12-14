@@ -89,6 +89,10 @@ already.
 - **The tooltip** has no hover run; its box is a rule with a printed size.
 - **The save cross-check** proves V1's direction only; the other direction needs the Godot build
   (`docs/save-cross-check.md`).
+- **Phase 6's two Godot-side checks** have not run -- a V1 save opened in the game, and a fresh A/B
+  baseline at the current commit. There is no Godot build on this machine: no `Godot*.exe` on any
+  disk here, and the project folder is the only Farlands tree. Both wait for a machine that has it.
+  V1's own half of Phase 6 did run: the play-time chunk flush is recorded as run 202.
 - **`--press F3`** used to leave the panel shut: F3 is read straight off the window's key state, and
   the injected key never reached it. Closed in run 191: `ActionMap::virtual_key_down` is OR'd into
   that read, so `--press F3` prints `[v1] debug: panel open` and the picture of the run shows the

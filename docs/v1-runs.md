@@ -797,3 +797,13 @@ unless the row says otherwise.
 | 199 | `--stream --chunks 2 --frames 20 --set distance=12` in a fresh `--user <dir>` | 0 | `[v1] settings: saved look 0.0030, culling 1, noise 25, far field 0, 3 stored rows`, and the file holds `gui/skin_dark_mode=0` and `gui/block_noise=0`: a save reads the makers' screens into the store before it writes |
 | 200 | the same file hand-edited to `gui/skin_dark_mode=1` and `gui/block_noise=40`, `--frames 25` | 0 | `[v1] settings: skin maker dark mode on`, `[v1] settings: block maker noise 40`, `3 of 3 saved rows applied at startup`: the two hooks put the file's values into the screens |
 | 201 | the same directory, `--frames 60 --skin-maker --shot <bmp>` | 0 | `[v1] settings: skin maker dark mode on`, and the picture shows the maker's panel black with `Dark mode: On` on its third row: the stored value reached the screen, not only the log. A later save (`--set distance=13`) keeps `gui/skin_dark_mode=1` and `gui/block_noise=40` |
+
+## Phase 6: evidence (14 December)
+
+The launch loop's by-hand walk and the two Godot-side checks (a V1 save opened in Godot, and a
+fresh A/B baseline) have not run: the Godot build is not on this machine, and a walk through the
+game needs a person at the mouse. What V1 itself can show is below.
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 202 | `--stream --chunks 4 --pond 2 --frames 3000` started in the background, with `user://chunks` counted once a second | 0 | the play-time flush writes while the run is alive: the chunk files went 1, 5, 6 in the first seconds and `[v1] save:` had not printed yet, then the exit save left 10. The interval is `WorldUpdater::flush_dirty`'s (`core/frame_budgets.hpp:364`, 5 s), reached from `update` every frame |

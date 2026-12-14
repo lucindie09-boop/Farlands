@@ -48,7 +48,7 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 |---|---|---|---|---|
 | Block shapes table | `block_types_load.cpp:263-276` resolves every block's shape against `data/block_shapes.json` | done, 14 December: `vk_blocks.cpp` reads the shapes file first, then the definitions, and reports how many blocks ended up with their own geometry | closed | L |
 | Fluid simulation | `src/fluids/`, rules in README; the sim's stats are read by the chunk manager | done, 14 December: `vk_stream.cpp` builds the state table and wires both edit listeners; `--pond` pours live water and `print_summary` reports the sim's ticks, writes, pending and settled cells | closed | L |
-| Chunk flush during play | `world_updater.cpp:379-383` flushes every interval | one flush at exit (`vk_stream.cpp:426-437`, called at `vk_scene_report.cpp:218`) | missing | M |
+| Chunk flush during play | `world_updater.cpp:379-383` flushes every interval | done, 14 December: the play-time flush was in the path already -- `WorldUpdater::update` ends in `flush_dirty`, whose interval is `core/frame_budgets.hpp:364`'s 5 s -- and run 202 watched it write: with `--pond 2` the files in `user://chunks` went 1, 5, 6 while the process was still running and before `[v1] save:` printed, and the exit save made it 10 | closed | M |
 | The core's log sink | the extension installs a sink; core errors print | done, 14 December: `main.cpp` installs the console sink before the first table, so a block naming an unknown shape prints `[v1] log error: ...` and a recipe naming an unknown block prints `WARNING: recipes.json entry 0: ...` | closed | S |
 
 ## B. Rendering
@@ -79,20 +79,20 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
 
 | gap | the game | V1 today | kind | size |
 |---|---|---|---|---|
-| The dummy body | `dummy.cpp`, K spawns it, it blocks the break aim and is punchable | only the knockback numbers printed (`vk_pose_tools.cpp:71-89`) | missing | M |
-| Item use kinds: dummy egg, goblin egg, fishing rod | `player_controller_interact.cpp:219-229`, `item_registry.hpp:75-83` | the dispatch handles `pour` and `fill` only (`vk_edit.cpp:321-334`) | missing | S |
+| The dummy body | `dummy.cpp`, K spawns it, it blocks the break aim and is punchable | done, 14 December: `tools/vk/vk_dummy.cpp` is the game's figure -- the player model's six boxes, frozen -- and the dummy egg puts it down through the item-use path (`vk_edit_use.cpp:117`); it blocks the break aim (`vk_edit.cpp:189`) and takes the player's swings (`vk_edit.cpp:265`) [present] | closed | M |
+| Item use kinds: dummy egg, goblin egg, fishing rod | `player_controller_interact.cpp:219-229`, `item_registry.hpp:75-83` | done, 14 December: the dispatch answers the dummy egg (the dummy body), the goblin egg (`Mobs::spawn_at`) and the rod's swap as well as `pour` and `fill` (`vk_edit_use.cpp:105-150`) [present] | closed | S |
 | The wand tool | `wand.cpp`, two anchors and a ghost | `draw_wand_ghost` has no caller and no input path (`vk_block_tools.cpp:190`) | unwired | S |
 | Shift-click transfer | `inventory_input.cpp:73-85, 234` | done, run 172: shift takes the press edge in `vk_hud_input.cpp` (cell -> pack, output -> craft-all, slot -> the other range) and arms the drag, which moves every slot the pointer enters; the rule is `src/ui/inventory_quick_move.hpp`, the screen's half `vk_hud_shift.cpp` | S |
 | Body clips and blend tree | `player_model_clips.cpp:153-171` | baked pose table, clips not sampled (`vk_player_body.hpp:24-26`) | substitute | M |
 | Body wears the skin atlas | `player_model_skin.cpp:63` | four palette colours (`vk_player_body.hpp:49-52`) | substitute | M |
-| Head tracks the aim | `player_model.cpp:275` | the update takes yaw only (`vk_player_body.hpp:44`) | missing | S |
+| Head tracks the aim | `player_model.cpp:275` | done, 14 December: `ThirdPersonBody::update` takes the aim's pitch (`vk_player_body.hpp:48-56`) and the head turns about the neck by the game's `track_head_look` and `aim_pitch()` (`vk_player_body.cpp:274`) [present] | closed | S |
 | Offhand item in the body's hand | `player_model_hands.cpp:165` | `set_held` only | missing | S |
 | Inspect pose | `player_model_hands.cpp:318` | nothing | missing | S |
 | Equip animation on a swap | `viewmodel.cpp:215`, 0.25 s ease | no equip state in `vk_viewmodel.hpp` | missing | S |
 | F12 pose adjuster | `viewmodel_hud.cpp:60` | compile-time constants (`vk_viewmodel.hpp:96-101`) | missing | S |
 | ITEM and ITEM3 poses | `viewmodel.hpp:225-227` | only ITEM2 seats differently (`vk_viewmodel.cpp:295-297`) | substitute | S |
 | Hand: shaped block, item sprite, arm skin | `viewmodel_item.cpp:240,258`, `viewmodel_arm.cpp:130` | one cube a block, a skin tone (`vk_viewmodel.hpp:15-17`) | substitute | S |
-| Pose clone tool | `pose_clone_debug.hpp:17-19` | markers only (`vk_pose_tools.hpp:9-11`) | missing | M |
+| Pose clone tool | `pose_clone_debug.hpp:17-19` | done, 14 December: `tools/vk/vk_pose_clone.*` is the body a clone needs -- a frozen copy of `ThirdPersonBody`'s pose with a bright cube at every rig joint (`render/pose_marker.hpp`) -- and the rules and rows are `ui/pose_clone_page.hpp`'s [present] | closed | M |
 
 ## D. Editors
 

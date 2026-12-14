@@ -16,7 +16,11 @@
 // -----------------------------------------------------------------------------
 
 #include "core/inventory.hpp"
+#include "tools/vk/vk_block_gallery.hpp"
 #include "tools/vk/vk_hud_shatter.hpp"
+#include "tools/vk/vk_liquid_screen.hpp"
+#include "tools/vk/vk_skin_maker.hpp"
+#include "tools/vk/vk_tools_screen.hpp"
 #include "tools/vk/vk_chat.hpp"
 #include "tools/vk/vk_launcher.hpp"
 #include "tools/vk/vk_menu.hpp"
@@ -135,7 +139,13 @@ public:
     // four flags and get the order wrong in one place.
     [[nodiscard]] bool screen_open() const {
         return open_ || table_open_ || menu_.is_open() || chat_.is_open() ||
-               launcher_.active() || dead_;
+               launcher_.active() || dead_ || maker_open();
+    }
+    // The Tools page and the three maker screens it opens: they take the pointer and stop the
+    // world's own keys, the same way the pause column does.
+    [[nodiscard]] bool maker_open() const {
+        return tools_screen().is_open() || block_gallery().is_open() ||
+               skin_maker().is_open() || liquid_lab_screen().is_open();
     }
     // The title is up: the world's own lines and the hand stay off. The game's title has
     // neither a chat line nor a held block over it.
@@ -147,8 +157,10 @@ public:
     [[nodiscard]] Menu& menu() { return menu_; }
     // Open the screens a run asked for on its command line: a shot cannot press a key, and
     // these four are the ones with a flag behind them.
+    // `maker` opens one of the Tools page's screens on the first frame: 1 the block maker, 2 the
+    // skin maker, 3 the liquid lab, 4 the page itself. A shot cannot press the pause column.
     void startup_screens(bool inventory, bool chat, bool menu, bool table, int32_t columns,
-                         bool pause = false);
+                         bool pause = false, int32_t maker = 0);
 
     // GUI scale choice from General > GUI Scale (0..3 -> 1x..4x, -1 = window auto).
     void set_gui_scale_choice(int32_t choice);

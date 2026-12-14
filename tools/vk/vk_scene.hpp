@@ -89,10 +89,18 @@ struct Camera {
     // plane short of the horizon clips away geometry the mode spent quads on; the
     // presenter puts this value back when the mode goes off.
     float far_plane = 2000.0f;
-    // 0 is the eye itself; 1 is the camera four blocks behind the eye, on the look ray.
-    // The game's third view (in front, looking back) is not offered: V1's camera is also
-    // its aim ray, so turning it around would move the block the crosshair marks.
+    // 0 is the eye itself; 1 is the camera four blocks behind the eye, on the look ray;
+    // 2 is the game's front view, four blocks in front looking back. The drawn camera
+    // turns around for view 2 but the aim ray does not: the edit path aims from the eye
+    // before `apply_third_person` runs, and `camera_forward` ignores the flip.
     int third_person_view = 0;
+    // True only while the drawn basis is the front view's (the game's `from_euler(-pitch,
+    // pi)`). `camera_axes` turns the drawn basis around; `camera_forward` stays the aim.
+    bool view_flipped = false;
+    // A hit's lean, applied to the drawn basis and not to the aim: a camera-frame 3x3
+    // rotation in columns, identity when no hit is up. `PlayerBody` writes it from
+    // `engine/player_damage.hpp`'s `hurt_lean_view` each frame.
+    float lean[9] = {1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f};
     // The camera effect's own offset, in metres, written before the frame is drawn and
     // taken back after it. Zero unless `--effect camera_jitter` asked for it.
     float jitter_x = 0.0f;
@@ -108,14 +116,16 @@ struct Camera {
 void apply_camera_jitter(Camera& camera, const std::vector<std::string>& effects,
                          double seconds);
 
-// 0 -> 1 -> 0. One place decides what the toggle cycles, so the driver does not repeat it.
+// 0 -> 1 -> 2 -> 0 (first, behind, in front). One place decides what the toggle cycles,
+// so the driver does not repeat it.
 void cycle_third_person(Camera& camera);
 
 // Applies the requested view after the eye has been written for this frame: first person
-// leaves the position alone, third person puts it `kThirdPersonOffset` back along the look
-// ray, pulled in before a solid cell when an editor is given. The ray the edit path aims
-// with stays the eye ray -- only the drawn camera moves. Call once per frame, after the
-// body writes the eye and before the view-projection is built.
+// leaves the position alone, third person puts it `kThirdPersonOffset` back (view 1) or
+// forward (view 2) along the look ray, pulled in before a solid cell when an editor is
+// given. View 2 also flips the drawn basis to look back. The ray the edit path aims with
+// stays the eye ray -- only the drawn camera moves. Call once per frame, after the body
+// writes the eye and before the view-projection is built.
 void apply_third_person(Camera& camera, const VoxelEngine::BlockEditor* editor);
 
 // The scripted flight's speed, in blocks per second: one number for the loop that moves

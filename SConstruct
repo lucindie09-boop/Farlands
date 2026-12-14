@@ -597,7 +597,8 @@ else:
                    "ui.vert", "ui.frag", "post.vert", "post.frag", "blur.frag",
                    "blur_downsample.frag", "crt.frag", "grain.frag", "phosphor.frag", "invert.frag",
                    "sepia.frag", "anime.frag",
-                   "godrays.frag", "viewmodel.vert", "viewmodel.frag"]:
+                   "godrays.frag", "viewmodel.vert", "viewmodel.frag",
+                   "skin.vert", "skin.frag"]:
         vk_shaders.append(vk_shader_env.Command(
             "bin/vk/" + shader + ".spv", "tools/vk/shaders/" + shader,
             '"{}" -O --target-env=vulkan1.1 -I tools/vk/shaders -o $TARGET $SOURCE'.format(vk_glslc)))

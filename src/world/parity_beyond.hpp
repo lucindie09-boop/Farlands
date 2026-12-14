@@ -52,6 +52,10 @@ struct BeyondParityReport {
     int32_t player_ticks = 0;
     // Where the walk ended, in blocks: the distance from where it started.
     float player_walked = 0.0f;
+    // The second walk, on a non-zero heading so the sprint-jump boost's direction is pinned
+    // (at yaw 0 the boost has no X term and a mirrored convention looks correct).
+    int32_t player_yaw_ticks = 0;
+    float player_yaw_walked = 0.0f;
     int32_t item_piles = 0;
     int32_t item_count = 0;
     int32_t item_merged = 0;

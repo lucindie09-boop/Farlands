@@ -9,6 +9,7 @@
 
 #include "godot_bindings/convert.hpp"
 #include "godot_bindings/player_controller_internal.hpp"
+#include "engine/body_yaw.hpp"
 #include "engine/collision_resolver.hpp"
 #include "engine/voxel_engine_controller.hpp"
 
@@ -147,30 +148,16 @@ void PlayerController::_process(double delta) {
     float partial = sim_.get_accumulator_fraction();
     set_global_position(convert::to_godot(sim_.get_render_position(partial)));
 
-    // Minecraft-style body yaw (body-yaw): while walking the body eases
-    // toward the travel direction; standing still it holds, so the head turns
-    // up to ±75° before dragging the body along. Applied to the model pivot —
-    // the camera and the head's camera-tracking stay on the true look dir.
+    // Minecraft-style body yaw (body-yaw): while walking the body eases toward the
+    // travel direction; standing still it holds, so the head can lead the body until
+    // the clamp drags it along. The rule is engine-free (`engine/body_yaw.hpp`) so
+    // V1's third-person body runs the same one instead of a second guess.
     {
         const float look_yaw = get_rotation().y;
-        const float wish_len = pi.wish_direction.length();
-        // Body turn follows horizontal movement whether on the ground or
-        // midair (vanilla gates the body turn on movement only; the
-        // on-ground check there only drives the limb-swing speed).
-        if (wish_len > 0.01f) {
-            // pi.wish_direction is already a world-space XZ direction (built
-            // from the player's world basis columns above), so it must NOT be
-            // rotated by the player's basis again — that double-rotation made
-            // the torso face the wrong way whenever the player was turned.
-            const Vector3 world_wish = convert::to_godot(pi.wish_direction);
-            const float travel_yaw = std::atan2(-world_wish.x, -world_wish.z);
-            const float ease = 1.0f - std::pow(1.0f - kBodyTurnPerTick,
-                                               static_cast<float>(delta) * 20.0f);
-            body_yaw_ += wrap_pi(travel_yaw - body_yaw_) * ease;
-        }
-        const float look_diff = wrap_pi(look_yaw - body_yaw_);
-        if (look_diff > kBodyMaxYaw) body_yaw_ = look_yaw - kBodyMaxYaw;
-        else if (look_diff < -kBodyMaxYaw) body_yaw_ = look_yaw + kBodyMaxYaw;
+        body_yaw_ = step_body_yaw(body_yaw_, look_yaw, pi.wish_direction,
+                                  static_cast<float>(delta),
+                                  VoxelEngine::kBodyTurnPerTick,
+                                  VoxelEngine::kBodyMaxYaw);
         if (model_pivot_) {
             model_pivot_->set_rotation(Vector3(0, wrap_pi(body_yaw_ - look_yaw), 0));
         }

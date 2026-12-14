@@ -35,11 +35,17 @@ struct PartSkin {
     float face[6][3] = {};
     // False where the atlas had no painted texel for that face, so the palette's colour was used.
     bool from_atlas[6] = {};
+    // The skin island of each face, normalised to 0..1, in the body's quad corner order
+    // (bottom-left, bottom-right, top-right, top-left). Only read when `from_atlas`.
+    float uv[6][4][2] = {};
+    // The texture a face reads: 0 the skin array, 1 the block array, 2 a plain colour.
+    int layer[6] = {};
+    int source[6] = {};
 };
 
 // `part` is the model's own node index (`src/render/player_model.hpp`): 0 left leg, 1 right leg,
 // 2 torso, 3 left arm, 4 right arm, 5 head. An image that is empty, smaller than the layout, or
-// unpainted on a face leaves that face on `fallback`.
+// unpainted on a face leaves that face on `fallback` (source 2, no uv).
 void body_part_skin(const farlands::skin::Image& image, int part,
                     const std::array<std::uint8_t, 4>& fallback, PartSkin& out);
 

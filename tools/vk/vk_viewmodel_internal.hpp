@@ -13,6 +13,10 @@ namespace viewmodel {
 // Fills `out` with 36 vertices of 9 floats: pos3, normal3, uv2, face (0 = +Y, 1 = -Y, 2 = side).
 void build_cube(float* out);
 
+// The same layout for an item: a thin extruded sprite, every vertex a side face (2), so the
+// fragment stage samples the item's one layer and keeps the art's own UVs.
+void build_sprite(float* out);
+
 // The hand's pipeline: no depth, no cull, dynamic viewport and scissor, one 96-byte push
 // constant. Split out of `vk_viewmodel.cpp` at the 500-line cap; the state is the same.
 // `samples` is the scene pass's count: a pipeline is built for the pass's multisample state as

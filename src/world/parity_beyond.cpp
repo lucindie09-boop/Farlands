@@ -175,6 +175,57 @@ int32_t player_phase(std::string& out, const BeyondParityConfig& config, Region&
     return ticks;
 }
 
+// The same walk on a heading that is not along either Z hemisphere's axis. The sprint-jump
+// boost is `(-sin yaw, -cos yaw)` in the engine's convention; at yaw 0 its X term vanishes,
+// so a caller that passes a mirrored yaw still lands in the right place and every other
+// heading goes sideways. Walking at 0.9 rad and sprint-jumping pins that term.
+int32_t player_yaw_phase(std::string& out, const BeyondParityConfig& config, Region& region,
+                         BeyondParityReport& report) {
+    CollisionResolver resolver(&region.map);
+    PlayerSim body;
+    const farlands::Vec3 wish{0.0f, 0.0f, -1.0f};
+    const farlands::Vec3 start{static_cast<float>(kCentreX) + 0.5f,
+                               static_cast<float>(region.pad_y) + 2.0f,
+                               static_cast<float>(kCentreZ) + 8.5f};
+    body.reset(start);
+
+    uint64_t hash = block_hash_detail::kOffsetBasis;
+    const int32_t ticks = config.player_ticks > 0 ? config.player_ticks : 100;
+    const int32_t walk_ticks = config.player_ticks > 0 ? config.player_ticks / 2 : 60;
+    const int32_t every = config.report_every > 0 ? config.report_every : 20;
+    for (int32_t tick = 0; tick < walk_ticks; ++tick) {
+        PlayerInput input;
+        input.wish_direction = wish;
+        input.jump_pressed = (tick % 25) == 0;
+        input.sprint_held = tick >= 15;
+        input.move_forward_held = true;
+        input.yaw = 0.9f;
+        body.accumulate_and_tick(static_cast<double>(PlayerSim::TICK_DT), input, resolver);
+        hash = hash_vec(hash, body.get_position());
+        hash = hash_vec(hash, body.get_velocity());
+        hash = block_hash_detail::mix(hash, body.is_on_floor() ? 1u : 0u);
+        if (tick % every == 0 || tick == walk_ticks - 1) {
+            const farlands::Vec3 at = body.get_position();
+            add(out,
+                "[parity] player-yaw tick=%d yaw=%.3f pos=%.3f,%.3f,%.3f floor=%d "
+                "hash=%016llx",
+                tick + 1, static_cast<double>(input.yaw), at.x, at.y, at.z,
+                body.is_on_floor() ? 1 : 0, static_cast<unsigned long long>(hash));
+        }
+    }
+
+    const farlands::Vec3 end = body.get_position();
+    const float dx = end.x - start.x;
+    const float dz = end.z - start.z;
+    report.player_yaw_ticks = walk_ticks;
+    report.player_yaw_walked = std::sqrt(dx * dx + dz * dz);
+    add(out, "[parity] player-yaw final ticks=%d from=%.3f,%.3f,%.3f to=%.3f,%.3f,%.3f "
+             "walked=%.3f hash=%016llx",
+        walk_ticks, start.x, start.y, start.z, end.x, end.y, end.z, report.player_yaw_walked,
+        static_cast<unsigned long long>(hash));
+    return walk_ticks;
+}
+
 } // namespace
 
 BeyondParityReport run_beyond_parity(const BeyondParityConfig& config) {
@@ -192,6 +243,7 @@ BeyondParityReport run_beyond_parity(const BeyondParityConfig& config) {
     // A level floor for the walk and the drops, a little wider than the walk covers.
     region.build_pad(20, 6);
     player_phase(report.text, config, region, report);
+    player_yaw_phase(report.text, config, region, report);
     parity_detail::item_phase(report.text, region, report);
     return report;
 }

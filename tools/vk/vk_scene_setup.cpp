@@ -78,6 +78,18 @@ int SceneResources::create(Context& context, const char* shader_dir) {
         context.destroy();
         return 5;
     }
+    if (!skins.create(context, textures.view(), textures.sampler(), shader_dir)) {
+        std::fprintf(stderr, "vulkan_v1: could not create the textured body pass\n");
+        viewmodel.destroy();
+        sky.destroy();
+        overlay.destroy();
+        passes.destroy();
+        pipeline.destroy();
+        environment.destroy();
+        textures.destroy();
+        context.destroy();
+        return 5;
+    }
     std::string post_why;
     if (!post.create(context, shader_dir, post_why)) {
         std::fprintf(stderr, "vulkan_v1: could not create the post chain: %s\n", post_why.c_str());
@@ -94,6 +106,7 @@ int SceneResources::create(Context& context, const char* shader_dir) {
 }
 
 void SceneResources::destroy() {
+    skins.destroy();
     viewmodel.destroy();
     post.destroy();
     passes.destroy();

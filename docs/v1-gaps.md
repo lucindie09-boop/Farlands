@@ -38,7 +38,7 @@ Ordered by how much of the game's look it holds. Effort is `S` under about a day
 | Thrown icon, heart shards | the icon turns (`UiRenderer::add_icon_quad`, four given corners); a heart shard has no angle in `src/ui/shatter_motion.hpp`, so it still cannot | rotated quads, and a shard angle in the rule | S |
 | Settings page | no card preview; a shader's parameters sit under its switch (`tools/vk/vk_menu.cpp`) | the preview card, and the shader's own sub-page | S |
 | Render page | MSAA, mipmaps, bias and compression are named and not applied -- a restart by design, and the note says so | applied through Godot's project settings | -- |
-| Makers | Skin and Block pages draw and answer; no paint pass behind Save and Load. The Liquid lab is state and layout only | all three edit pixels | L |
+| Makers | closed 14 December: the Skin Maker, the block maker and the Liquid Lab are screens that paint, save and load (`tools/vk/vk_skin_maker.cpp`, `vk_block_gallery.cpp`, `vk_liquid_screen.cpp`; runs 184-190). The pointer path is code and a hit test, not a run | all three edit pixels | L |
 
 The title screen's two picture defects -- the chat line across SETTINGS and QUIT, and the held
 block and arm across the right-hand cards -- are closed: `Hud::title_up()` keeps both off while

@@ -9,6 +9,8 @@
 #include "tools/vk/vk_hud_inventory_effects.hpp"
 
 #include "core/block_types.hpp"
+#include "core/item_registry.hpp"
+#include "tools/vk/vk_item_art.hpp"
 #include "ui/block_icon_art.hpp"
 #include "ui/inventory_layout.hpp"
 #include "ui/ui_scale.hpp"
@@ -33,8 +35,17 @@ void Hud::draw_slot_contents(const VoxelEngine::InventorySlot& item, float x, fl
     const auto block = static_cast<VoxelEngine::BlockID>(item.block_id);
     // The box every surface puts a slot's icon in.
     const VoxelEngine::IconBox box = VoxelEngine::icon_box(x, y, side, side, icon_scale);
-    add_iso_icon(ui_, static_cast<float>(box.x), static_cast<float>(box.y),
-                 static_cast<float>(box.size), registry.get_block(block));
+    if (VoxelEngine::ItemRegistry::get_instance().is_item(block)) {
+        // An item is a flat sprite, not a cube: its own PNG, on the item layers of the
+        // world's array. A tool has no block shape to draw.
+        const int32_t layer = item_art::layer_for_item_id(item.block_id);
+        ui_.add_block_icon(static_cast<float>(box.x), static_cast<float>(box.y),
+                           static_cast<float>(box.size),
+                           static_cast<uint8_t>(layer > 0 ? layer : 0), UiColour{});
+    } else {
+        add_iso_icon(ui_, static_cast<float>(box.x), static_cast<float>(box.y),
+                     static_cast<float>(box.size), registry.get_block(block));
+    }
     if (item.count > 1) {
         // `draw_item_count`: one unit inside the corner, on a dark shadow a unit down and right.
         const CountAt at =

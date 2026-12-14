@@ -62,6 +62,7 @@ void attach_hand(FramePasses& passes, SceneResources& resources, Context& contex
     passes.viewmodel = &resources.viewmodel;
     passes.chips = &resources.chips;
     passes.third_person = &resources.third_person;
+    passes.skins = &resources.skins;
 }
 
 void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_view,
@@ -188,7 +189,8 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
         have_feet = true;
         // The head takes the aim's elevation too, which is the game's `track_head_look`
         // (`player_model.cpp:275`): the camera's pitch is the aim's, on V1's ray.
-        body_view.update(dt, feet.x, feet.y, feet.z, camera.yaw, camera.pitch, speed, grounded);
+        body_view.update(dt, feet.x, feet.y, feet.z, camera.yaw, camera.pitch, speed, grounded,
+                         body->move_direction());
         // `--dummy`: one body put down where the eye is looking, once, so a shot has something to
     // punch and the edit path's aim has something to meet. Its feet are the eye's own floor:
     // the camera stands 1.62 above them, the same number the body's eye height is.

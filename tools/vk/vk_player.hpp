@@ -70,14 +70,17 @@ public:
 
     // One frame: build the input from the keyboard and this frame's yaw, tick the
     // body against the world, and write the interpolated eye into `camera`.
+    // `speed_multiplier` is the game's own `ChunkManager::get_move_speed_multiplier()`, the
+    // knob a menu raises and a slow field lowers; 1.0 is the ordinary walk.
     void step(const ActionMap& actions, float yaw, double delta, Camera& camera,
-              VoxelEngine::CollisionResolver& resolver);
+              VoxelEngine::CollisionResolver& resolver, float speed_multiplier = 1.0f);
 
     // The same step with the input given rather than read: what `--player-demo` uses
     // to walk and jump on its own. It is the same `PlayerSim` call underneath, so a
     // scripted run exercises the path a key press exercises.
     void step_with_input(const VoxelEngine::PlayerInput& input, double delta, Camera& camera,
-                         VoxelEngine::CollisionResolver& resolver);
+                         VoxelEngine::CollisionResolver& resolver,
+                         float speed_multiplier = 1.0f);
 
     // One frame of the player, whichever way it is driven: spawn it on the ground the
     // first frame the world has ground under it, then walk it from the keyboard or from
@@ -100,6 +103,9 @@ public:
         // pressed, and V1's runs have no screen to press. A value >= 0 makes `drive` respawn the
         // body that many sim ticks after it died; -1 leaves the death for the caller.
         int32_t respawn_after_ticks = -1;
+        // The game's move-speed multiplier, passed straight to the sim; 1.0 leaves the
+        // walk exactly as it was.
+        float speed_multiplier = 1.0f;
     };
     void drive(Window* window, ActionMap& actions, double now, double delta, Camera& camera,
                const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,
@@ -118,7 +124,12 @@ public:
     [[nodiscard]] float armor_points() const { return armor_points_; }
     // Ticks left in the window and in the hurt's own animation window, for a probe.
     [[nodiscard]] int32_t hurt_resist_ticks() const { return window_.resist_ticks; }
-    [[nodiscard]] int32_t hurt_anim_ticks() const { return window_.anim_ticks; }
+    // The manual `hurt()` window and the sim's own (fall, drown, suffocation) are two
+    // clocks; the HUD edge reads whichever is later, so a landing shows its red too.
+    [[nodiscard]] int32_t hurt_anim_ticks() const {
+        return sim_.get_hurt_anim_ticks() > window_.anim_ticks ? sim_.get_hurt_anim_ticks()
+                                                               : window_.anim_ticks;
+    }
 
     // Half-hearts, and the breath in ticks (the sim's own clock). 0 health is a dead body: the
     // caller shows the screen and stops the input, which is the node's own gate.
@@ -142,6 +153,9 @@ public:
     // is exactly that question.
     void print_summary() const;
 
+    // The world-space XZ direction the last step asked for, for a caller posing the body's
+    // yaw from the same wish the sim moved by.
+    [[nodiscard]] farlands::Vec3 move_direction() const { return last_wish_; }
     [[nodiscard]] farlands::Vec3 position() const { return sim_.get_position(); }
     [[nodiscard]] farlands::Vec3 velocity() const { return sim_.get_velocity(); }
     [[nodiscard]] bool on_floor() const { return sim_.is_on_floor(); }
@@ -174,6 +188,18 @@ private:
     bool jump_started_ = false;
     float jump_start_y_ = 0.0f;
     float jump_peak_y_ = 0.0f;
+    // The previous frame's jump flag, so the press edge (not the held state) queues a jump:
+    // the sim latches a queued jump, and a tap shorter than one 50 ms tick still counts.
+    bool jump_prev_ = false;
+    // The wish the sim last moved by, world XZ.
+    farlands::Vec3 last_wish_{};
+    // The served eye height, eased toward the sim's target the way the node eases
+    // `rendered_eye_height_` (1 - 0.0001^delta), so a crouch changes the view smoothly.
+    float rendered_eye_height_ = VoxelEngine::PlayerSim::STANDING_EYE;
+    // The hit's lean, in the body's own frame: toward the attacker, or a side picked for a
+    // hit with no attacker (a fall, a drown). `Camera::lean` is written from it each frame.
+    farlands::Vec3 hurt_push_local_{};
+    float hurt_side_ = 1.0f;
 };
 
 } // namespace detail

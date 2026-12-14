@@ -53,10 +53,22 @@ void body_part_skin(const Image& image, int part, const std::array<std::uint8_t,
         out.face[face][1] = static_cast<float>(fallback[1]) / 255.0f;
         out.face[face][2] = static_cast<float>(fallback[2]) / 255.0f;
         out.from_atlas[face] = false;
+        out.source[face] = 2;
+        out.layer[face] = 0;
+        out.uv[face][0][0] = 0.0f;
+        out.uv[face][0][1] = 1.0f;
+        out.uv[face][1][0] = 1.0f;
+        out.uv[face][1][1] = 1.0f;
+        out.uv[face][2][0] = 1.0f;
+        out.uv[face][2][1] = 0.0f;
+        out.uv[face][3][0] = 0.0f;
+        out.uv[face][3][1] = 0.0f;
     }
     if (part < 0 || part >= kPartCount || !farlands::skin::layout_supported(image)) {
         return;
     }
+    const float inv_width = 1.0f / static_cast<float>(image.width);
+    const float inv_height = 1.0f / static_cast<float>(image.height);
     for (int face = 0; face < 6; ++face) {
         // The rects are written for the 64-wide layout and an HD skin scales the same islands,
         // which is the core's own rule (`scaled`).
@@ -68,6 +80,20 @@ void body_part_skin(const Image& image, int part, const std::array<std::uint8_t,
         out.face[face][1] = static_cast<float>(mean[1]) / 255.0f;
         out.face[face][2] = static_cast<float>(mean[2]) / 255.0f;
         out.from_atlas[face] = true;
+        out.source[face] = 0;
+        const float u0 = static_cast<float>(rect.x) * inv_width;
+        const float v0 = static_cast<float>(rect.y) * inv_height;
+        const float u1 = static_cast<float>(rect.x + rect.w) * inv_width;
+        const float v1 = static_cast<float>(rect.y + rect.h) * inv_height;
+        // The quad's corners are bottom-left, bottom-right, top-right, top-left.
+        out.uv[face][0][0] = u0;
+        out.uv[face][0][1] = v1;
+        out.uv[face][1][0] = u1;
+        out.uv[face][1][1] = v1;
+        out.uv[face][2][0] = u1;
+        out.uv[face][2][1] = v0;
+        out.uv[face][3][0] = u0;
+        out.uv[face][3][1] = v0;
     }
 }
 

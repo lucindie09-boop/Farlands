@@ -7,22 +7,23 @@
 // The body is the game's own model: `assets/models/player.glb` is six boxes -- two legs, a
 // torso, two arms and a head -- and `tools/bake_player_model.py` bakes its nodes and accessor
 // bounds into `src/render/player_model.hpp` at build time, so V1 needs no glTF reader at run
-// time. The boxes are the file's sizes and pivots and the walk is the rig's own pose table: legs
-// and arms in opposition. Every face of every box samples its own island of the 64x64 skin
+// time. The boxes are the file's sizes and pivots and the walk is the game's own blend: the
+// baked `Run.anim` at the walk's phase, slerped out of rest, with the baked `Idle.anim` delta
+// multiplied over it. Every face of every box samples its own island of the 64x64 skin
 // atlas (`vk_player_body_skin.cpp`), which is what the game's body does; the four palette
 // colours are what a face falls back to where the skin has no painted texel. Over that walk the
 // body adds the idle's arm roll, the torso's lag behind the body's yaw and a hit's lean
-// (`vk_player_body_motion.hpp`) -- the three motions the game gets from its blend tree and its
-// hurt animation, here as rules. The clips themselves (`Idle.anim`, `Run.anim`) are still not
-// sampled: they are Godot resources, and the walk is the baked pose table. The boxes are drawn
-// through the Overlay's world-space triangles,
-// so the body costs no pipeline of its own and is hidden by terrain like any other geometry.
+// (`vk_player_body_motion.hpp`) -- the torso's lag and the hurt lean. The clips themselves are
+// baked by `tools/bake_player_animations.py` into `render/player_animations.hpp`, so no Godot
+// resource is read at run time. The boxes are drawn through the textured body pass
+// (`vk_skin_pass.*`), which tests and writes depth, so the body hides its own far faces and is
+// hidden by terrain like any other geometry.
 //
 // The body is only drawn when the camera is outside the player (third person); the caller
 // owns that decision and says so with `set_visible`.
 // -----------------------------------------------------------------------------
 
-#include "core/pose_table.hpp"
+#include "core/item_pose_table.hpp"
 #include "core/skin_manager.hpp"
 #include "tools/vk/vk_overlay.hpp"
 #include "tools/vk/vk_player_body_motion.hpp"
@@ -31,6 +32,9 @@
 #include <cstdint>
 
 namespace vk1 {
+
+class SkinPass;
+
 namespace detail {
 
 class ThirdPersonBody {
@@ -38,16 +42,20 @@ public:
     // Once a frame. `yaw` is in radians and `speed` in blocks per second. `grounded` is not
     // read: the game's walk blend takes the speed alone (`PlayerModel::animate_body`), so the legs
     // keep cycling in a jump, and it is kept for the caller's shape.
-    void update(double dt, float x, float y, float z, float yaw, float speed, bool grounded);
+    void update(double dt, float x, float y, float z, float yaw, float speed, bool grounded,
+                const farlands::Vec3& move_direction = farlands::Vec3{});
     // The same, with the aim's pitch: the head turns with it, which is the game's
     // `PlayerModel::track_head_look` and its `aim_pitch()` -- the head takes the aim's own
     // elevation about the neck, not the camera's. `pitch` is in radians, positive up, the same
     // value the camera carries. The shorter form keeps the head level.
+    //
+    // `move_direction` is the world XZ wish the sim moved by: the body's yaw eases toward it
+    // through the shared rule (`engine/body_yaw.hpp`), exactly as Godot's body does.
     void update(double dt, float x, float y, float z, float yaw, float pitch, float speed,
-                bool grounded);
-    // `eye` is the camera's position: the overlay's batch tests depth but never writes it, so
-    // the body culls its own back faces against the eye and stays a solid box.
-    void draw(Overlay& overlay, const farlands::Vec3& eye) const;
+                bool grounded, const farlands::Vec3& move_direction = farlands::Vec3{});
+    // The textured pass: the skin atlas supplies every face, the block array the thing in the
+    // hand. The pass writes depth, so the body hides its own far faces.
+    void draw(SkinPass& skins, const farlands::Vec3& eye) const;
     // A punch at the signal's own strength: the third-person strike the hand's `swung` signal
     // plays, one curve over the game's 0.3 s (`PlayerModel::on_swung` / `apply_hand_swing`).
     void punch() { swing_hand(1.0); }
@@ -84,7 +92,8 @@ public:
     [[nodiscard]] const farlands::skin::Palette& palette() const { return palette_; }
     [[nodiscard]] std::array<std::array<std::uint8_t, 4>, 64> skin_face() const { return face_; }
 
-    // The walk phase the last update produced, for the run's own line.
+    // The run clip's phase (0..1) the last update produced, for the run's own line and the
+    // footfall's two plants a cycle.
     [[nodiscard]] double phase() const { return phase_; }
     // The walk blend (0 at rest, 1 at full speed), for a caller that reports it.
     [[nodiscard]] double swing() const { return swing_; }
@@ -100,8 +109,9 @@ private:
     double phase_ = 0.0;
     double swing_ = 0.0;
 
-    // The limb swing the last update produced, in radians: legs +-, arms the other way.
-    double leg_swing_ = 0.0;
+    // The idle clip's own clock, in seconds. It runs at one second a second whether the body
+    // walks or stands, which is what keeps a stop from restarting the hang.
+    double idle_time_ = 0.0;
     // The strike's own clock, 1 at the press down to 0 over its 0.3 s, and the strength the
     // press carried: every turn of the stroke is scaled by it.
     double punch_ = 0.0;
@@ -109,19 +119,21 @@ private:
     int32_t held_ = 0;
     int32_t offhand_ = 0;
     bool inspect_ = false;
-    // The walk's pose, baked once: the legs read the table at the phase instead of a cosine
-    // per frame, which is the form a crowd's pass would read.
-    VoxelEngine::mob_rig::PoseTable walk_ = VoxelEngine::mob_rig::bake_pose_table();
+    // The held item's pose name (ITEM2 and ITEM3 change the seat).
+    VoxelEngine::ItemPoseTable item_poses_;
+    // The skin array layer this body registered; -1 until the first draw.
+    mutable int32_t skin_layer_ = -1;
     farlands::skin::Palette palette_{};
     std::array<std::array<std::uint8_t, 4>, 64> face_{};
     // The 64x64 atlas itself, so a face can be sampled where it stands: the palette is four
     // colours for six boxes, and a skin's head is not one colour. Empty until a skin loads.
     farlands::skin::Image skin_image_{};
-    // The idle's arm roll, the torso's yaw behind the body's, and the hit's lean
-    // (`vk_player_body_motion.hpp`). The first two are always running; the lean runs its window.
-    IdleSway idle_{};
-    TorsoLag torso_{};
+    // The hit's lean (`vk_player_body_motion.hpp`). The idle is part of the baked blend now.
     HurtLean hurt_lean_{};
+    // The body's own yaw, eased toward the travel direction by the game's rule. V1's yaw is
+    // the mirror of the engine's, so `update` negates it in and out.
+    float body_yaw_ = 0.0f;
+    bool body_started_ = false;
 };
 
 } // namespace detail

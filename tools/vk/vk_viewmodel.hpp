@@ -14,8 +14,8 @@
 // animation (a quarter second, the old art first and the hand dipping), the three item seats
 // (`data/items.json`'s pose names, whose Z term is what tells ITEM, ITEM2 and ITEM3 apart), the
 // F12 pose adjuster's live values, and an arm colour a caller can set from the skin.
-// What is not: the extruded item sprite -- V1 has no items atlas, so an item draws its block's
-// shape, which is the game's own fallback when an item has no texture.
+// An item is an extruded sprite from the item layers of the same texture array
+// (`tools/vk/vk_item_art.*`); a block is still its own collision boxes.
 // -----------------------------------------------------------------------------
 
 #include "core/inventory.hpp"
@@ -127,6 +127,10 @@ private:
     VmaAllocation allocation_ = VK_NULL_HANDLE;
 
     int32_t held_id_ = -2;
+    // True when the held id is an item (>= ItemRegistry::FIRST_ITEM_ID): the hand then draws
+    // the item's sprite mesh, and all three layers are its one sprite layer.
+    bool held_is_item_ = false;
+    bool prev_held_is_item_ = false;
     int32_t layers_[3] = {0, 0, 0};
     // The game's `pose` field, read once and matched by name: an item that names ITEM2 rests
     // differently, and a block is never posed.

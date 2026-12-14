@@ -184,6 +184,20 @@ Options parse_options(int argc, char** argv) {
             options.dummy_demo = true;
         } else if (std::strcmp(arg, "--dummy") == 0) {
             options.dummy_ahead = true;
+        } else if (std::strcmp(arg, "--block-maker") == 0) {
+            options.maker_screen = 1;
+        } else if (std::strcmp(arg, "--skin-maker") == 0) {
+            options.maker_screen = 2;
+        } else if (std::strcmp(arg, "--liquid-lab") == 0) {
+            options.maker_screen = 3;
+        } else if (std::strcmp(arg, "--tools-page") == 0) {
+            options.maker_screen = 4;
+        } else if (std::strcmp(arg, "--skin-maker-demo") == 0) {
+            options.skin_maker_demo = true;
+        } else if (std::strcmp(arg, "--block-painter-demo") == 0) {
+            options.block_painter_demo = true;
+        } else if (std::strcmp(arg, "--liquid-lab-screen-demo") == 0) {
+            options.liquid_lab_screen_demo = true;
         } else if (std::strcmp(arg, "--clips-demo") == 0) {
             options.clips_demo = true;
         } else if (std::strcmp(arg, "--texturepack") == 0 && i + 1 < argc) {

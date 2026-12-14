@@ -24,6 +24,7 @@
 #include "tools/vk/vk_post.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_scene.hpp"
+#include "tools/vk/vk_skin_pass.hpp"
 #include "tools/vk/vk_sky.hpp"
 #include "tools/vk/vk_viewmodel.hpp"
 #include "ui/godrays_math.hpp"
@@ -100,8 +101,12 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     // The break chips and the third-person body are world-space marks: terrain in front of
     // them hides them, as it should.
     if (p.chips != nullptr) p.chips->draw(*p.overlay);
-    if (p.third_person != nullptr) {
-        p.third_person->draw(*p.overlay, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
+    // The textured bodies begin here and are drawn after every body has added its triangles. The
+    // pass writes depth, so its order inside itself does not matter; it must still go after the
+    // terrain, which is where the depth buffer it tests came from.
+    if (p.skins != nullptr) p.skins->begin();
+    if (p.third_person != nullptr && p.skins != nullptr) {
+        p.third_person->draw(*p.skins, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
     }
     // The marks go on after the world, so the outline is hidden by terrain in front of it and
     // the reticle is not occluded by anything. A mob's own parts, in world space, come before
@@ -113,11 +118,15 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
         const FrameEnvironment& world_env = p.environment->last();
         p.mobs->set_sky_light(world_env.sun_direction[3], world_env.sky_light_color);
     }
-    p.mobs->draw_parts(*p.overlay, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
+    p.mobs->draw_parts(*p.overlay, p.skins,
+                       farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
     // The two stand-in bodies, world-space like the mobs: the dummy the egg put down and the
     // frozen pose clone, when a run has either. Both are one call from their own files.
     dummy_draw(*p.overlay, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
-    pose_clone_draw(*p.overlay, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
+    if (p.skins != nullptr) {
+        pose_clone_draw(*p.overlay, *p.skins, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
+        p.skins->draw(p.cmd, p.view_projection, scene_pass);
+    }
     // The crack's stage comes from the same `MiningState` the break advances, so the picture
     // on the block and the progress that breaks it cannot disagree. A dead body has no aim to
     // mark and no reticle to place: the death screen replaces the world's marks with its own.

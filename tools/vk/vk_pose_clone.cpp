@@ -41,11 +41,11 @@ bool PoseClone::spawn(const ThirdPersonBody& body, const farlands::Vec3& feet, f
     return true;
 }
 
-void PoseClone::draw(Overlay& overlay, const farlands::Vec3& eye) const {
+void PoseClone::draw(Overlay& overlay, SkinPass& skins, const farlands::Vec3& eye) const {
     if (!body_.has_value()) {
         return;
     }
-    body_->draw(overlay, eye);
+    body_->draw(skins, eye);
     // Last, so a cube inside the body reads through it: the overlay writes no depth.
     draw_pose_markers(overlay, feet_, yaw_);
 }
@@ -77,7 +77,9 @@ double pose_clone_phase() { return active().phase(); }
 
 double pose_clone_swing() { return active().swing(); }
 
-void pose_clone_draw(Overlay& overlay, const farlands::Vec3& eye) { active().draw(overlay, eye); }
+void pose_clone_draw(Overlay& overlay, SkinPass& skins, const farlands::Vec3& eye) {
+    active().draw(overlay, skins, eye);
+}
 
 int32_t pose_clone_box_count() { return VoxelEngine::player_model::kPartCount; }
 

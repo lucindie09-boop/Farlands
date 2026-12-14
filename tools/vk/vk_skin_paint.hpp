@@ -24,10 +24,11 @@
 
 namespace vk1 {
 
-class UiRenderer;
 class Window;
 
 namespace detail {
+
+class UiRenderer;
 
 struct SkinPainter {
     // The pixels the pass edits. A copy of the run's skin, so a bad stroke does not leave the

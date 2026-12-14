@@ -1,0 +1,140 @@
+// Item sprites, into the spare layers of the world's texture array. See vk_item_art.hpp.
+
+#include "tools/vk/vk_item_art.hpp"
+
+#include "core/block_types.hpp"
+#include "core/item_registry.hpp"
+
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace vk1 {
+namespace item_art {
+
+namespace {
+
+constexpr const char* kItemsPath = "data/items.json";
+constexpr const char* kItemTextureDir = "assets/textures/items/";
+
+// Where the item layers start and how many there are. Function-local statics of plain
+// integers: no Godot type, so the DLL-load rule has nothing to say about them.
+int32_t& item_base() {
+    static int32_t base = -1;
+    return base;
+}
+
+int32_t& item_count() {
+    static int32_t count = 0;
+    return count;
+}
+
+// Nearest-neighbour, as the block array's own fit is: item art is pixel art.
+void fit_nearest(const std::vector<uint8_t>& source, int width, int height, uint32_t size,
+                 std::vector<uint8_t>& out) {
+    const std::size_t side = size;
+    if (width <= 0 || height <= 0 ||
+        source.size() < static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u) {
+        return;
+    }
+    for (std::size_t y = 0; y < side; ++y) {
+        const std::size_t sy = y * static_cast<std::size_t>(height) / side;
+        for (std::size_t x = 0; x < side; ++x) {
+            const std::size_t sx = x * static_cast<std::size_t>(width) / side;
+            const std::size_t from = (sy * static_cast<std::size_t>(width) + sx) * 4u;
+            const std::size_t to = (y * side + x) * 4u;
+            std::memcpy(out.data() + to, source.data() + from, 4u);
+        }
+    }
+}
+
+void ensure_items_loaded() {
+    VoxelEngine::ItemRegistry& items = VoxelEngine::ItemRegistry::get_instance();
+    if (items.get_item_count() > 0) return;
+    std::ifstream file(kItemsPath, std::ios::binary);
+    if (!file) {
+        std::fprintf(stderr, "[v1] items: cannot read %s\n", kItemsPath);
+        return;
+    }
+    std::ostringstream text;
+    text << file.rdbuf();
+    std::string error;
+    if (!items.load_from_json(text.str(), &error)) {
+        std::fprintf(stderr, "[v1] items: %s\n", error.c_str());
+    }
+}
+
+} // namespace
+
+uint32_t append_item_layers(uint32_t layer_size, uint32_t layer_count, uint32_t block_layers,
+                            BlockTextures& out) {
+    item_base() = -1;
+    item_count() = 0;
+    ensure_items_loaded();
+    const VoxelEngine::ItemRegistry& items = VoxelEngine::ItemRegistry::get_instance();
+    const int32_t count = static_cast<int32_t>(items.get_item_count());
+    if (count <= 0 || layer_size == 0) return 0;
+    if (block_layers + static_cast<uint32_t>(count) > layer_count) {
+        std::fprintf(stderr,
+                     "[v1] items: %u block layers leave no room for %d item sprites in %u\n",
+                     block_layers, count, layer_count);
+        return 0;
+    }
+    // From the end, so every block layer keeps the index the mesher already wrote.
+    const int32_t base = static_cast<int32_t>(layer_count) - count;
+    const std::size_t layer_bytes =
+        static_cast<std::size_t>(layer_size) * static_cast<std::size_t>(layer_size) * 4u;
+    uint32_t decoded = 0;
+    for (int32_t i = 0; i < count; ++i) {
+        const auto id = static_cast<VoxelEngine::BlockID>(
+            VoxelEngine::ItemRegistry::FIRST_ITEM_ID + i);
+        const char* texture = items.get_item_texture(id);
+        if (texture == nullptr || texture[0] == '\0') continue;
+        const std::string path = std::string(kItemTextureDir) + texture + ".png";
+        std::vector<uint8_t> image;
+        int width = 0;
+        int height = 0;
+        if (!decode_image_rgba8(path, width, height, image)) {
+            std::fprintf(stderr, "[v1] items: %s did not decode\n", path.c_str());
+            continue;
+        }
+        const int32_t layer = base + i;
+        std::vector<uint8_t>& destination = out.layers[static_cast<std::size_t>(layer)];
+        if (width == static_cast<int>(layer_size) && height == static_cast<int>(layer_size) &&
+            image.size() == layer_bytes) {
+            destination = image;
+        } else {
+            fit_nearest(image, width, height, layer_size, destination);
+        }
+        out.names[static_cast<std::size_t>(layer)] = std::string("item:") + texture;
+        ++decoded;
+    }
+    item_base() = base;
+    item_count() = count;
+    std::printf("[v1] items: %u sprites on layers %d..%d from %s\n", decoded, base,
+                base + count - 1, kItemTextureDir);
+    std::fflush(stdout);
+    return decoded;
+}
+
+int32_t layer_for_item_id(int32_t id) {
+    if (item_base() < 0 || id < VoxelEngine::ItemRegistry::FIRST_ITEM_ID) return -1;
+    const int32_t index = id - VoxelEngine::ItemRegistry::FIRST_ITEM_ID;
+    if (index >= item_count()) return -1;
+    return item_base() + index;
+}
+
+int32_t layer_for_id(int32_t id) {
+    const auto block = static_cast<VoxelEngine::BlockID>(id);
+    if (VoxelEngine::ItemRegistry::get_instance().is_item(block)) {
+        return layer_for_item_id(id);
+    }
+    if (id <= 0) return 0;
+    return VoxelEngine::BlockRegistry::get_instance().get_block(block).texture_indices[2];
+}
+
+} // namespace item_art
+} // namespace vk1

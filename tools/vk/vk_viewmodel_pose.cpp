@@ -48,6 +48,7 @@ double Viewmodel::item_seat_z() const { return mode_tilt(pose_) + item_tilt_[2];
 
 void Viewmodel::note_swap() {
     prev_held_id_ = held_id_;
+    prev_held_is_item_ = held_is_item_;
     std::memcpy(prev_layers_, layers_, sizeof(prev_layers_));
     equip_ = 0.0;
     is_swapping_ = true;

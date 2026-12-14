@@ -181,7 +181,11 @@ Exit: a third-person shot beside the Godot game's, same pose, and a goblin shot 
 Done, in runs 134 to 136: the OBJ's `vt` is read and each triangle takes the texel of the model's
 own PNG (the goblin picture is no longer one flat tint a part); `player.glb` is baked into
 `src/render/player_model.hpp` by `tools/bake_player_model.py`, and the body draws its own six boxes
-and pivots, 2.0 blocks tall. Still open, and named above: the two clips are not sampled (they are
+and pivots. The bake first read the glb at Blockbench's 16 units to the block, which made the body
+2.0 blocks tall and put the neck and both shoulders at 1.5; the game draws the same model at
+`Main.tscn`'s 0.05625 blocks a unit, so every joint is 0.9 of that. The bake now uses the game's
+scale -- 1.8 blocks tall, hips 0.675, torso 1.0125, neck and shoulders 1.35, shoulders 0.309375
+of a block out -- and `render/pose_marker.hpp` reads the same table instead of its own numbers. Still open, and named above: the two clips are not sampled (they are
 Godot binary resources, so the pose stays `mob_rig`'s cosine), the mob's colour is one texel a
 triangle, and the `.mtl` files are not read.
 

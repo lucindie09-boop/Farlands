@@ -16,14 +16,17 @@ namespace page = farlands::ui::pose_clone;
 
 TEST_CASE("the rig's five pivots are the joints the box body turns about") {
     CHECK(marker::kPivotCount == 5);
-    // The legs swing about 0.75, the torso runs 0.75 to 1.35, the head sits on 1.35.
+    // The legs swing about 0.675, the torso's pivot is 1.0125, the head's neck is 1.35 -- the
+    // body's own joints at the game's 0.05625 blocks a glb unit, in a body 1.8 blocks tall.
     CHECK(marker::kPivots[0].kind == marker::Kind::kHips);
-    CHECK(marker::kPivots[0].y == doctest::Approx(0.75f));
+    CHECK(marker::kPivots[0].y == doctest::Approx(0.675f));
+    CHECK(marker::kPivots[1].y == doctest::Approx(1.0125f));
     CHECK(marker::kPivots[2].y == doctest::Approx(1.35f));
-    // The shoulders are a third of a block out, at the arms' own pivot.
-    CHECK(marker::kPivots[3].x == doctest::Approx(-0.34f));
-    CHECK(marker::kPivots[4].x == doctest::Approx(0.34f));
-    CHECK(marker::kPivots[4].y == doctest::Approx(1.30f));
+    // The shoulders are 0.309375 of a block out, level with the neck, 0.084375 forward.
+    CHECK(marker::kPivots[3].x == doctest::Approx(-0.309375f));
+    CHECK(marker::kPivots[4].x == doctest::Approx(0.309375f));
+    CHECK(marker::kPivots[4].y == doctest::Approx(1.35f));
+    CHECK(marker::kPivots[4].z == doctest::Approx(0.084375f));
     // The game's marker: 2 glb units at the player's scale, bright red.
     CHECK(marker::kMarkerSize == doctest::Approx(0.1125f));
     CHECK(marker::kMarkerColour[0] == doctest::Approx(1.0f));
@@ -34,18 +37,23 @@ TEST_CASE("a pivot turns with the body about the feet") {
     const farlands::Vec3 feet{10.0f, 64.0f, -3.0f};
     // At yaw 0 the left shoulder is to the body's left, which is -x.
     const farlands::Vec3 left = marker::world_pivot(marker::kPivots[3], feet, 0.0);
-    CHECK(left.x == doctest::Approx(9.66f));
-    CHECK(left.y == doctest::Approx(65.30f));
-    CHECK(left.z == doctest::Approx(-3.0f));
+    CHECK(left.x == doctest::Approx(9.690625f));
+    CHECK(left.y == doctest::Approx(65.35f));
+    CHECK(left.z == doctest::Approx(-2.915625f));
     // A quarter turn puts it on -z, and the height does not move.
     const farlands::Vec3 turned = marker::world_pivot(marker::kPivots[3], feet, 1.5707963267948966);
-    CHECK(turned.x == doctest::Approx(10.0f));
-    CHECK(turned.z == doctest::Approx(-3.34f));
-    CHECK(turned.y == doctest::Approx(65.30f));
-    // A pivot on the body's own axis does not move at all.
+    CHECK(turned.x == doctest::Approx(9.915625f));
+    CHECK(turned.z == doctest::Approx(-3.309375f));
+    CHECK(turned.y == doctest::Approx(65.35f));
+    // A pivot on the body's own axis -- the torso's, the one part the file puts at z 0 -- does not
+    // move at all.
+    const farlands::Vec3 spine = marker::world_pivot(marker::kPivots[1], feet, 2.0);
+    CHECK(spine.x == doctest::Approx(10.0f));
+    CHECK(spine.z == doctest::Approx(-3.0f));
+    // The neck sits 0.084375 toward the face, so a turn carries it round that far.
     const farlands::Vec3 neck = marker::world_pivot(marker::kPivots[2], feet, 2.0);
-    CHECK(neck.x == doctest::Approx(10.0f));
-    CHECK(neck.z == doctest::Approx(-3.0f));
+    CHECK(neck.x == doctest::Approx(9.92328f));
+    CHECK(neck.z == doctest::Approx(-3.03511f));
 }
 
 TEST_CASE("a marker is a cube centred on its pivot") {

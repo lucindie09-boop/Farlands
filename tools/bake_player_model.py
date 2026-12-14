@@ -17,8 +17,10 @@ header then a JSON chunk then a BIN chunk. Six nodes, one mesh each, in this ord
     5      head     0, 24, 1.5           -4,0,-4   ..   4,8,4
 
 There are no skins, no animations and no images: the model is six boxes, and the game colours
-them from the body's skin palette rather than a texture. Blockbench units are 16 to the block, so
-32 units tall is 2 blocks, and the tool writes every number in blocks.
+them from the body's skin palette rather than a texture. The glb's own units are 17.78 to the block
+in the game, not Blockbench's 16: `Main.tscn` draws `Player/PlayerModel` at a 0.05625 scale, which
+is 16/0.9 -- a glb unit is 0.05625 blocks -- so the 32 units the file is tall are 1.8 blocks, the
+vanilla player's height. The tool writes every number in blocks at that scale.
 
 Run it from the repository root:
 
@@ -36,7 +38,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, "assets", "models", "player.glb")
 TARGET = os.path.join(ROOT, "src", "render", "player_model.hpp")
 
-UNITS_PER_BLOCK = 16.0
+# The game's own scale, not Blockbench's 16: `Main.tscn` draws the model at 0.05625 blocks a glb
+# unit (`godot_bindings/player_controller_body.cpp`), so a block is 1 / 0.05625 = 17.7778 units.
+# At 16 the body came out 2.0 blocks tall and every joint sat 0.15 too high for its 1.62 eye.
+UNITS_PER_BLOCK = 16.0 / 0.9
 # The limb each index is, by the node order the file writes. The names repeat ("leg" twice), which
 # is why the order is the identity and not the name.
 LIMBS = ("left leg", "right leg", "torso", "left arm", "right arm", "head")
@@ -117,7 +122,7 @@ def write_header(rows):
     lines.append("// that tool again after the model changes; a hand edit here is lost on the next run.")
     lines.append("//")
     lines.append("// What the file holds, in the file's own units and in blocks: six nodes, one box each,")
-    lines.append(f"// {UNITS_PER_BLOCK:.0f} units to the block, so the body is {height - floor:.1f} blocks tall")
+    lines.append(f"// {UNITS_PER_BLOCK:.2f} units to the block, so the body is {height - floor:.1f} blocks tall")
     lines.append(f"// ({height:.1f} at the head's top, {floor:.1f} at the feet). There are no skins, no animations")
     lines.append("// and no images in the glb: the game colours these boxes from the body's skin palette, so")
     lines.append("// a part's own colour is not in this table.")
@@ -135,7 +140,7 @@ def write_header(rows):
     lines.append("namespace player_model {")
     lines.append("")
     lines.append("inline constexpr float kUnitsPerBlock = "
-                 f"{UNITS_PER_BLOCK:.0f}.0f;")
+                 f"{UNITS_PER_BLOCK:.4f}f;")
     lines.append(f"inline constexpr int kPartCount = {len(rows)};")
     lines.append(f"inline constexpr float kHeightBlocks = {number(height - floor)};")
     lines.append("")

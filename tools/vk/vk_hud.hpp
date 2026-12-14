@@ -152,6 +152,13 @@ public:
     [[nodiscard]] bool title_up() const { return launcher_.active(); }
     // The title screen. It lives here because the HUD already owns the one UI batch, the
     // pointer and the screens; the driver decides what its actions mean.
+    // The F12 pose adjuster's own state is the viewmodel's (`vk_viewmodel_pose.cpp`); the HUD
+    // only reads its keys, because the keys arrive with the rest of the HUD's input, and draws
+    // its one line. The frame loop hands the pointer in once a frame.
+    void set_viewmodel(class Viewmodel* viewmodel) { viewmodel_ = viewmodel; }
+    void handle_pose_keys(Window* window);
+    void draw_pose_tune(VkExtent2D extent);
+
     [[nodiscard]] Launcher& launcher() { return launcher_; }
     [[nodiscard]] ChatBox& chat() { return chat_; }
     [[nodiscard]] Menu& menu() { return menu_; }
@@ -456,6 +463,12 @@ private:
     bool menu_enter_down_ = false;
     // Backspace's press edge on the settings page's search field.
     bool menu_backspace_down_ = false;
+
+    // The pose adjuster: its pointer, the field the digits select, and the press edges of its
+    // nine keys (F12, B, 1..7) so a held key is one step.
+    class Viewmodel* viewmodel_ = nullptr;
+    int32_t pose_axis_ = 0;
+    bool pose_key_prev_[11] = {};
 
     // The action map, and the rebind capture: kCount means not armed. While armed, the next
     // key or mouse button becomes the binding and every other reader stands still.

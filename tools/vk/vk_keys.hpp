@@ -39,6 +39,9 @@ enum class Key : int32_t {
     kLeftShift,
     kLeftControl,
     kA,
+    // The pose adjuster's mode cycle, the game's own B (`viewmodel_hud.cpp`). No action is
+    // bound to it, so it costs the walk nothing.
+    kB,
     kD,
     kE,
     kF,
@@ -53,6 +56,9 @@ enum class Key : int32_t {
     kF3,
     kF4,
     kF5,
+    // F12 is the viewmodel's pose adjuster (`vk_viewmodel_pose.cpp`), the game's own dev key.
+    // It sits before the digits, which have to stay contiguous for the hotbar.
+    kF12,
     // Contiguous on purpose: the hotbar reads `Key::k1 + slot`, and `key_digit`
     // is the one place that arithmetic is written.
     k1,
@@ -108,7 +114,8 @@ inline constexpr KeyName kKeyNames[] = {
     {Key::kF, "F"},                   {Key::kQ, "Q"},
     {Key::kS, "S"},                   {Key::kT, "T"},
     {Key::kW, "W"},                   {Key::kN, "N"},
-    {Key::kF1, "F1"},                 {Key::kF2, "F2"},
+    {Key::kF1, "F1"},                 {Key::kF2, "F2"},                 {Key::kF12, "F12"},
+    {Key::kB, "B"},
     {Key::kF3, "F3"},                 {Key::kF4, "F4"},
     {Key::kF5, "F5"},
     {Key::k1, "1"},                   {Key::k2, "2"},

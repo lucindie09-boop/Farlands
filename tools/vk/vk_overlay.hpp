@@ -86,6 +86,18 @@ public:
     // light of its own -- the caller shades the face, because it knows which way the face points.
     void add_triangle(const farlands::Vec3& a, const farlands::Vec3& b, const farlands::Vec3& c,
                       const float colour[3]);
+    // One quad as four corners and two triangles, in the same vertex format `add_triangle`
+    // writes. A face built from two separate `add_triangle` calls came out with one of the
+    // two triangles in the wrong place; four corners and six indices is the form the
+    // outline's edges use, and it draws correctly.
+    void add_quad(const farlands::Vec3& a, const farlands::Vec3& b, const farlands::Vec3& c,
+                  const farlands::Vec3& d, const float colour[3]);
+    // One quad drawn as geometry rather than as a mark: it writes depth, so a figure built from
+    // many of them hides its own far faces instead of painting them over its near ones. The
+    // marks' pipeline cannot do that (a mark must not occlude anything), so these go to a
+    // second pipeline with only the depth write changed.
+    void add_solid_quad(const farlands::Vec3& a, const farlands::Vec3& b, const farlands::Vec3& c,
+                        const farlands::Vec3& d, const float colour[3]);
 
     // A box's twelve edges, in world space, as thin quads: the debug overlays' one shape
     // (`render/debug_marks.hpp`). Each edge is two quads in two planes, so it reads from any
@@ -137,6 +149,8 @@ private:
     Context* context_ = nullptr;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
+    // The same pipeline with the depth write on, for the quads `add_solid_quad` collects.
+    VkPipeline solid_pipeline_ = VK_NULL_HANDLE;
     VkBuffer buffer_ = VK_NULL_HANDLE;
     VmaAllocation allocation_ = VK_NULL_HANDLE;
     VkDeviceSize capacity_ = 0;
@@ -162,6 +176,9 @@ private:
     std::vector<uint32_t> indices_;
     uint32_t crosshair_first_ = 0;
     uint32_t crosshair_count_ = 0;
+    // The solid quads' own run of indices, drawn with `solid_pipeline_`.
+    uint32_t solid_first_ = 0;
+    uint32_t solid_count_ = 0;
 };
 
 } // namespace vk1

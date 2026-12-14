@@ -217,6 +217,32 @@ void Overlay::add_triangle(const farlands::Vec3& a, const farlands::Vec3& b,
     indices_.push_back(base + 2);
 }
 
+void Overlay::add_quad(const farlands::Vec3& a, const farlands::Vec3& b,
+                       const farlands::Vec3& c, const farlands::Vec3& d,
+                       const float colour[3]) {
+    const uint32_t base = static_cast<uint32_t>(verts_.size() / kFloatsPerVertex);
+    push_colour(verts_, a.x, a.y, a.z, colour[0], colour[1], colour[2], 1.0f);
+    push_colour(verts_, b.x, b.y, b.z, colour[0], colour[1], colour[2], 1.0f);
+    push_colour(verts_, c.x, c.y, c.z, colour[0], colour[1], colour[2], 1.0f);
+    push_colour(verts_, d.x, d.y, d.z, colour[0], colour[1], colour[2], 1.0f);
+    indices_.push_back(base);
+    indices_.push_back(base + 1);
+    indices_.push_back(base + 2);
+    indices_.push_back(base);
+    indices_.push_back(base + 2);
+    indices_.push_back(base + 3);
+}
+
+void Overlay::add_solid_quad(const farlands::Vec3& a, const farlands::Vec3& b,
+                             const farlands::Vec3& c, const farlands::Vec3& d,
+                             const float colour[3]) {
+    if (solid_count_ == 0) {
+        solid_first_ = static_cast<uint32_t>(indices_.size());
+    }
+    add_quad(a, b, c, d, colour);
+    solid_count_ += 6;
+}
+
 void set_crosshair_background(float r, float g, float b) {
     g_crosshair_background = farlands::Color{r, g, b, 1.0f};
 }

@@ -10,6 +10,7 @@
 
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
+#include "tools/vk/vk_overlay_marks.hpp"
 #include "tools/vk/vk_skin.hpp"
 
 #include "core/block_types.hpp"
@@ -122,6 +123,9 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     launcher_.set_scale(scale_);
     launcher_.set_extent(extent);
     ui_.begin(extent);
+    // The reticle's pixels, built before this frame by vk_overlay_marks: over the world, under
+    // every screen the rest of this function draws -- the order the game's canvas keeps.
+    flush_crosshair_marks(ui_);
     // The hurt edge sits under everything the HUD says: a hit tints the frame, it does not
     // hide the bar.
     if (!screen_open()) {

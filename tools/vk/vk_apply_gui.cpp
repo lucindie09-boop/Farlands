@@ -2,8 +2,8 @@
 //
 // The two families are the crosshair's and the block outline's. Both are drawn by
 // `vk_overlay.cpp`, so a row is one write into `OverlaySettings` and the next frame reads it.
-// The two contrast rows are a dark surround rather than a screen sample: V1's overlay draws
-// into the frame it would have to sample, so a halo is what keeps a light mark readable.
+// The two contrast rows are the shader's own rule, applied to the frame's pixel behind the
+// mark: the overlay draws `abs(background - the row's colour)` and no edge, as the game does.
 
 #include "tools/vk/vk_apply.hpp"
 

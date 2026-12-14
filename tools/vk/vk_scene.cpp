@@ -37,6 +37,7 @@
 #include "tools/vk/vk_scene_setup.hpp"
 #include "tools/vk/vk_crosshair_target.hpp"
 #include "tools/vk/vk_debug_marks.hpp"
+#include "tools/vk/vk_scene_seed.hpp"
 #include "tools/vk/vk_scene_session.hpp"
 #include "tools/vk/vk_scene_title.hpp"
 #include "tools/vk/vk_texture_sources.hpp"
@@ -165,11 +166,8 @@ int run(Window* window, int argc, char** argv) {
         std::unique_ptr<detail::StreamedWorld> streamed;
         detail::SceneBounds bounds;
         bool have_world = true;
-        // Not const: the menu's render distance moves it, and the columns the run reports are
-        // then the ones the next ticks stream rather than the ones it was started with.
-        // 32 is the game's own Render Distance default and the settings row's, so a run with no
-        // `--chunks` streams the ring the screen shows. It has to be more than the LOD distance
-        // (6), or the ladder has nothing to reduce and every chunk is full detail.
+        // Not const: the menu's render distance moves it. 32 is the game's own Render Distance
+        // default, and more than the LOD distance (6), so the ladder has room to reduce.
         int32_t stream_rd = options.columns > 0 ? options.columns : 32;
         // Declared before the start call because the far field's presenter raises the
         // camera's far plane from it; its position is set once the world shape is known.
@@ -297,24 +295,8 @@ int run(Window* window, int argc, char** argv) {
         int32_t warmup_frames = 2;
         detail::start_audio(options.audio, options.audio_probe, options.audio_play);
         passes.hud().attach_window(window);
-        // The screen opens on the values the run is using, not on the table's defaults: a saved
-        // render distance or LOD tier then reads as itself. Seeded BEFORE the `--chunks` row is
-        // set, so the flag wins the display the way it wins the world.
-        passes.hud().menu().seed_from_store(run_launcher.table);
-        passes.hud().startup_screens(options.inventory, options.chat, options.menu, options.table,
-                                     options.columns, options.pause, options.maker_screen);
-        // A streamed run with no `--chunks` and no saved distance shows the ring it is really
-        // drawing (4), which is the row the LOD ladder has to be judged against. Display only:
-        // the run's own number is not applied back over itself.
-        const farlands::ui::table_file::Entry* saved_distance =
-            run_launcher.table.find("render/distance");
-        if (options.stream && options.columns == 0 &&
-            (saved_distance == nullptr || !saved_distance->stored)) {
-            passes.hud().menu().set_number("distance", static_cast<double>(stream_rd), false);
-        }
-        detail::apply_setup_edits(passes.hud(), options);
-        // The bindings: the saved file, then the command line's own lines.
-        passes.hud().startup_controls(options.binds, options.press);
+        // The screens the run starts with, in the order they must come in (vk_scene_seed.hpp).
+        detail::seed_startup_screens(passes.hud(), run_launcher.table, options, stream_rd);
         bool pond_done = false;
         int32_t fps_cap = 0;
         // The loop's scripted steps: the paste, the fill demo, the deferred chat script, the

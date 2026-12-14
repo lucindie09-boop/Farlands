@@ -160,14 +160,16 @@ void load_settings_for_run(farlands::ui::launcher::V1Settings& values);
 // is not worth failing a launch over.
 // The menu is the Shaders page's home: its rows are written after the table's own, which is the
 // one part of the file the table does not own.
+// The store is taken by reference rather than read: the makers' two rows (`gui/skin_dark_mode`,
+// `gui/block_noise`) are written into it from their screens first, which is `vk_maker_rows.hpp`.
 [[nodiscard]] bool save_settings_for_run(const farlands::ui::launcher::V1Settings& values,
-                                         const farlands::ui::table_file::Store& table,
+                                         farlands::ui::table_file::Store& table,
                                          const Menu& menu);
 
 // Saves only when the menu marked one of V1's own rows changed, and clears the mark.
 // Called once a frame after the menu's changes have been applied.
 void save_settings_if_changed(const farlands::ui::launcher::V1Settings& values,
-                              const farlands::ui::table_file::Store& table, bool& dirty,
+                              farlands::ui::table_file::Store& table, bool& dirty,
                               const Menu& menu);
 
 // The title and V1's own settings as the frame loop sees them: the values the run

@@ -49,6 +49,8 @@ const ApplyHook* sky_hooks(size_t& count);
 const ApplyHook* lighting_hooks(size_t& count);
 const ApplyHook* render_hooks(size_t& count);
 const ApplyHook* gui_hooks(size_t& count);
+// The makers' three `[gui]` rows: two of them are V1's screens, the third is the game's.
+const ApplyHook* maker_hooks(size_t& count);
 
 // The row's hook from any page, or nullptr when V1 has none for it.
 [[nodiscard]] const ApplyHook* find_hook(std::string_view key);

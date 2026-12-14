@@ -216,3 +216,28 @@ TEST_CASE("v1 settings table: the address of a row is its section and its key") 
     CHECK(row_at("render/godrays") != nullptr);
     CHECK(row_at("gui/scale") != nullptr);
 }
+
+TEST_CASE("v1 settings table: the makers' three gui rows are stored like the table's") {
+    // The game saves the makers' rows with the settings table (`settings_menu_save.cpp:86-88`) and
+    // no page of the table holds them, so they are rows here rather than page rows.
+    const auto store = farlands::ui::table_file::default_store();
+    CHECK(store.find("gui/skin_dark_mode") != nullptr);
+    CHECK(store.find("gui/skin_noise") != nullptr);
+    CHECK(store.find("gui/block_noise") != nullptr);
+    // The game's own defaults: dark mode off, both noise sliders at 0.
+    CHECK(store.find("gui/skin_dark_mode")->text == "0");
+    CHECK(store.find("gui/block_noise")->text == "0");
+    // They parse beside the shaders' block, which is not V1's `[gui]` rows' business.
+    const auto loaded = farlands::ui::table_file::parse_file(
+        "gui/skin_dark_mode=1\ngui/block_noise=40\n[shaders]\nshader_crt_on=1\n", store);
+    CHECK(loaded.set_rows == 2);
+    CHECK(loaded.messages.empty());
+    CHECK(loaded.store.find("gui/skin_dark_mode")->text == "1");
+    CHECK(loaded.store.find("gui/block_noise")->text == "40");
+    // A value past the slider's end is the slider's end, as the page would clamp it.
+    const auto clamped = farlands::ui::table_file::parse_file("gui/block_noise=500\n", store);
+    CHECK(clamped.store.find("gui/block_noise")->text == "100");
+    // And the rows the file carried are in the body a save writes.
+    CHECK(farlands::ui::table_file::format_body(loaded.store).find("gui/block_noise=40") !=
+          std::string::npos);
+}

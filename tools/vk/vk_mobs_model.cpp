@@ -96,7 +96,8 @@ void Mobs::print_summary() const {
         const int32_t cells_left = static_cast<int32_t>(body->route.size() - walked_cells);
         const bool has_head = cells_left > 0;
         nav_trace::report(body_index, body->name.c_str(), body->state, cells_left, has_head,
-                          has_head ? body->route[walked_cells] : farlands::Vec3{});
+                          has_head ? body->route[walked_cells] : farlands::Vec3{},
+                          body->giveup.replans, body->giveup.last_reason);
         ++body_index;
 
         // What the walk did to the parts: the first leg's lowest corner at two moments a quarter

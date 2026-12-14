@@ -95,6 +95,14 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
     // Setting them costs four numbers while the device is closed, which is every run without
     // `--audio`.
     audio().set_listener(farlands::Vec3{camera.x, camera.y, camera.z}, look_direction(camera));
+    // The arm wears the player's skin: the hand is given the same atlas the third-person body
+    // loaded, on the first frame, and from then on draws its sleeve per pixel
+    // (`Viewmodel::set_skin`), so `--skin` moves both arms.
+    static bool arm_skin_sent = false;
+    if (!arm_skin_sent) {
+        arm_skin_sent = true;
+        viewmodel.set_skin(body_view.skin_image());
+    }
     viewmodel.update(inventory, camera, grounded, dt, yaw_delta, pitch_delta);
     // The hurt window's own amount, so the hand shakes while the edge is up. The HUD owns the
     // window; the hand only reads it.

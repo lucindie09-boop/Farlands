@@ -6,6 +6,7 @@
 #include "tools/vk/vk_item_art.hpp"
 #include "tools/vk/vk_skin_pass.hpp"
 #include "render/player_animation.hpp"
+#include "render/player_grip.hpp"
 #include "render/walk_swing.hpp"
 #include "tools/vk/vk_crosshair_target.hpp"
 #include "tools/vk/vk_player_body_geometry.hpp"
@@ -313,48 +314,57 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
     main_turn.yaw -= strike_yaw;
     main_turn.turn = chest_turn;
     add_part(kRightArm, part_skins[kRightArm], main_turn);
-    // The game's `PlayerModel::seat`, ported: the holding arm's own box is the ruler. A block
-    // is scaled to `kHeldBlockArmLengths` of the arm's height and turned 45 degrees; an item
-    // to `kHeldItemArmLengths` (or ITEM2's shorter arm) and turned on three axes. The reach,
-    // back-off and rise are the same fractions the game measures, and the seat is the hand's
-    // own point in the arm's space, so it follows every swing of the arm.
+    // The game's `PlayerModel::seat`, ported (`render/player_grip.hpp`): the holding arm's own
+    // box is the ruler. The grip is the arm's bottom on its +Z face -- which is the game's
+    // measured hand, `arm_max[2]` in its +Z-facing model and `arm_min[2]` in this -Z-facing one
+    // -- and the item is centred there, turned on its own axes, and pushed out by half its
+    // turned depth less the measured back-off. A block is drawn as its own shape's boxes (a
+    // slab is held as a slab), an item as its extruded card.
+    namespace grip = VoxelEngine::player_grip;
     const auto seat_held = [&](int32_t id, int arm_index, const Turn& arm_turn, bool mirror) {
         if (id <= 0) return;
-        const auto& definition = VoxelEngine::BlockRegistry::get_instance().get_block(id);
         const int32_t sprite = vk1::item_art::layer_for_item_id(id);
         const bool is_item = sprite >= 0;
         const pm::Part& arm = pm::kParts[arm_index];
-        const double arm_h = static_cast<double>(arm.max[1]) - static_cast<double>(arm.min[1]);
-        const double arm_depth = static_cast<double>(arm.max[2]) - static_cast<double>(arm.min[2]);
         const bool item2 = is_item && pose_name(item_poses_.pose_for_id(id)) ==
                                         std::string("ITEM2");
-        const double size = arm_h * (is_item ? (item2 ? 0.52 / 0.675 : 0.855712 / 0.675)
-                                              : 0.3588 / 0.675);
-        // Our held sprite is a 1x1 plane 0.06 thick, so its turned depth is that thickness.
-        const double reach = is_item ? 0.06 : 1.41421356;
-        double forward = reach * size * 0.5;
-        if (is_item) {
-            forward += arm_h * (item2 ? 0.22 : 0.48);
-        } else {
-            forward -= arm_h * (0.05 / 0.675);
+        // The held mesh's box, as the game builds it (`held_mesh_of`): an item is the extruded
+        // card 1 x 1 x `kSpriteDepth`; a block is its selection shape in the cell centred on
+        // the origin, and a block with no boxes keeps the unit cube.
+        std::vector<VoxelEngine::BlockAABB> shape;
+        grip::MeshBox mesh{{-0.5, -0.5, -grip::kSpriteDepth * 0.5},
+                           {0.5, 0.5, grip::kSpriteDepth * 0.5}};
+        const VoxelEngine::BlockType* definition = nullptr;
+        if (!is_item) {
+            definition = &VoxelEngine::BlockRegistry::get_instance().get_block(id);
+            shape = definition->selection_boxes.empty() ? definition->get_collision_boxes()
+                                                        : definition->selection_boxes;
+            if (shape.empty()) {
+                shape.push_back(VoxelEngine::BlockAABB{{0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}});
+            }
+            mesh = grip::MeshBox{{1e9, 1e9, 1e9}, {-1e9, -1e9, -1e9}};
+            for (const VoxelEngine::BlockAABB& box : shape) {
+                for (int a = 0; a < 3; ++a) {
+                    mesh.min[a] = std::min(mesh.min[a], static_cast<double>(box.min[a]) - 0.5);
+                    mesh.max[a] = std::max(mesh.max[a], static_cast<double>(box.max[a]) - 0.5);
+                }
+            }
         }
-        const double rise = is_item ? arm_h * (0.05 / 0.675) : size * (1.0 / 6.0);
-        // V1's body faces -Z, the game's model +Z: the seat's forward reach is therefore
-        // subtracted here, so the held thing sits in front of the hand and not through it.
-        const Vec3 hand{arm.pivot[0], static_cast<float>(arm.min[1] + rise),
-                        static_cast<float>(arm.min[2] + arm_depth - forward)};
-        // The item's own turn in degrees: (0,45,0) for a block, (180,90,135) for an item and
-        // (90,0,0) for ITEM2, the game's three cases. The offhand is the mirror of the main.
-        double turn_degrees[3] = {0.0, 45.0, 0.0};
-        if (is_item) {
-            turn_degrees[0] = item2 ? 90.0 : 180.0;
-            turn_degrees[1] = item2 ? 0.0 : 90.0;
-            turn_degrees[2] = item2 ? 0.0 : 135.0;
+        const double pivot[3] = {arm.pivot[0], arm.pivot[1], arm.pivot[2]};
+        const double arm_min[3] = {arm.min[0], arm.min[1], arm.min[2]};
+        const double arm_max[3] = {arm.max[0], arm.max[1], arm.max[2]};
+        const grip::Grip seat = grip::seat_of(pivot, arm_min, arm_max, mesh, is_item, item2,
+                                              mirror);
+        if (!grip_reported_) {
+            grip_reported_ = true;
+            std::printf("[v1] body: held grip at %.3f,%.3f,%.3f, arm %.3f, size %.3f, forward "
+                        "%.3f\n",
+                        seat.grip[0], seat.grip[1], seat.grip[2], arm_max[1] - arm_min[1],
+                        seat.size, seat.forward);
+            std::fflush(stdout);
         }
-        if (mirror) turn_degrees[1] += 180.0;
-        const double local[3] = {turn_degrees[0] * kPi / 180.0,
-                                 turn_degrees[1] * kPi / 180.0,
-                                 turn_degrees[2] * kPi / 180.0};
+        const double local[3] = {seat.turn[0] * kPi / 180.0, seat.turn[1] * kPi / 180.0,
+                                 seat.turn[2] * kPi / 180.0};
         PartSkin held_skin;
         int32_t layers[6] = {};
         if (is_item) {
@@ -363,7 +373,7 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
         } else {
             bool painted = false;
             for (int face = 0; face < 6; ++face) {
-                layers[face] = definition.texture_indices[face];
+                layers[face] = definition->texture_indices[face];
                 painted = painted || layers[face] > 0;
             }
             if (painted) {
@@ -374,10 +384,34 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
                 plain_skin(rgb, held_skin);
             }
         }
-        const Vec3 half{static_cast<float>(size * 0.5), static_cast<float>(size * 0.5),
-                        static_cast<float>(is_item ? size * 0.03 : size * 0.5)};
-        add_box_faces(faces, hand, half, held_skin, joint(arm_index), arm_turn, origin, eye,
-                      local);
+        const Vec3 hand{static_cast<float>(seat.grip[0]), static_cast<float>(seat.grip[1]),
+                        static_cast<float>(seat.grip[2])};
+        // One box per shape box, each turned about the item's origin: its centre is the hand
+        // plus its own turned offset, and its half is its own box's half times the scale.
+        const auto add_held_box = [&](double cx, double cy, double cz, double hx, double hy,
+                                      double hz) {
+            const grip::Vec3 at = grip::turn_point(cx, cy, cz, seat.turn);
+            const Vec3 centre{hand.x + static_cast<float>(at.x * seat.size),
+                              hand.y + static_cast<float>(at.y * seat.size),
+                              hand.z + static_cast<float>(at.z * seat.size)};
+            const Vec3 half{static_cast<float>(hx * seat.size),
+                            static_cast<float>(hy * seat.size),
+                            static_cast<float>(hz * seat.size)};
+            add_box_faces(faces, centre, half, held_skin, joint(arm_index), arm_turn, origin,
+                          eye, local);
+        };
+        if (is_item) {
+            add_held_box(0.0, 0.0, 0.0, 0.5, 0.5, grip::kSpriteDepth * 0.5);
+        } else {
+            for (const VoxelEngine::BlockAABB& box : shape) {
+                const double cx = 0.5 * (box.min[0] + box.max[0]) - 0.5;
+                const double cy = 0.5 * (box.min[1] + box.max[1]) - 0.5;
+                const double cz = 0.5 * (box.min[2] + box.max[2]) - 0.5;
+                add_held_box(cx, cy, cz, 0.5 * (box.max[0] - box.min[0]),
+                             0.5 * (box.max[1] - box.min[1]),
+                             0.5 * (box.max[2] - box.min[2]));
+            }
+        }
     };
     seat_held(held_, kRightArm, main_turn, false);
     seat_held(offhand_, kLeftArm, off_turn, true);

@@ -1,13 +1,19 @@
 #version 450
 
-// The first-person hand's fragment stage: the held block's own atlas layer per face, or a
-// skin tone for the arm, times the light the eye is in. That light is the game's item model
+// The first-person hand's fragment stage: the held block's own atlas layer per face, the
+// player's skin atlas for the arm's sleeve, or a flat skin tone when no skin is loaded, times
+// the light the eye is in. That light is the game's item model
 // (`assets/shaders/item_lighting.gdshaderinc`, which both the item and the viewmodel shader
 // include): the cell's own light, the smooth face shade, the darkness floor, then saturation
 // and contrast. The game has no rim and no emission term -- the held block's glow is its own
 // light level, which the caller already folds into `pc.light` -- so neither is drawn here.
+//
+// `flags.w` picks the colour: 0 the arm's tone, 1 a block or item layer, 2 the arm's sleeve
+// read from the skin atlas (binding 1). The game's arm material is `viewmodel_shader.gdshader`
+// with the skin texture on it (`viewmodel_arm.cpp:apply_skin`).
 
 layout(set = 0, binding = 0) uniform sampler2DArray blocks;
+layout(set = 0, binding = 1) uniform sampler2D skin_atlas;
 
 layout(push_constant) uniform Push {
     mat4 mvp;
@@ -24,7 +30,15 @@ layout(location = 0) out vec4 out_colour;
 
 void main() {
     vec3 colour;
-    if (pc.flags.w > 0.5) {
+    if (pc.flags.w > 1.5) {
+        // The arm's sleeve: its own island of the skin atlas, the uv already in the hand's
+        // vertices (`ui/arm_sleeve_uv.hpp`). A texel the skin leaves unpainted (or the white
+        // stand-in the binding holds before a skin loads) is the flat tone, the way the body's
+        // faces fall back to the palette.
+        vec4 texel = texture(skin_atlas, v_uv);
+        vec3 tone = pow(max(pc.flags.xyz, vec3(0.0)), vec3(2.2));
+        colour = texel.a < 0.5 ? tone : texel.rgb;
+    } else if (pc.flags.w > 0.5) {
         // 0 is the top face, 1 the bottom, 2 a side: the layers the caller pushed.
         float layer = v_face < 0.5 ? pc.flags.x : (v_face < 1.5 ? pc.flags.z : pc.flags.y);
         colour = texture(blocks, vec3(v_uv, layer)).rgb;

@@ -22,6 +22,7 @@
 
 #include "ui/boot_phase.hpp"
 #include "ui/changelog.hpp"
+#include "ui/curtain_fall.hpp"
 #include "ui/curtain_math.hpp"
 #include "ui/title_wind.hpp"
 #include "ui/launcher_cards.hpp"
@@ -79,7 +80,8 @@ public:
     [[nodiscard]] int32_t curtain_cells() const { return curtain_cells_; }
     // The plate behind the menu's column, a square at a time.
     void draw_scrim(UiRenderer& ui) const;
-    // The cover, as the game's lattice of black squares rather than one flat page.
+    // The cover: the pile of falling squares (`ui/curtain_fall.hpp`) while it drops, then the
+    // game's lattice of black squares for the hold and the reveal.
     void draw_curtain(UiRenderer& ui) const;
 
     [[nodiscard]] farlands::ui::launcher::State& state() { return state_; }
@@ -121,6 +123,16 @@ private:
     bool escape_prev_ = false;
     bool arrow_prev_[2] = {false, false};
     farlands::ui::launcher::Action pending_ = farlands::ui::launcher::Action::kNone;
+    // The curtain's own clock (`vk_launcher_scrim.cpp`): 0 off, 1 the drop, 2 the hold with
+    // the lattice closed over the pile, 3 the lattice falling away. It is the curtain's and
+    // not `cover_`'s, because the driver's reveal is 0.30 s and the game's cover is longer:
+    // the cover starts the drop and the curtain then runs on this clock.
+    int32_t curtain_phase_ = 0;
+    double curtain_clock_ = 0.0;
+    // True once a cover has been shown and revealed, so a `cover_` that stays up does not drop
+    // the pile again; a cover that falls back to zero clears it for the next one.
+    bool curtain_done_ = false;
+    farlands::ui::curtain::FallSim fall_{};
     // The plate's wind and the curtain's lattice, rebuilt when the window changes size.
     farlands::ui::title_wind::Wind wind_{};
     float wind_width_ = 0.0f;

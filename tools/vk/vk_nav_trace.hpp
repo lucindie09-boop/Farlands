@@ -22,10 +22,12 @@
 //
 // The printed line comes from `Mobs::print_summary`, which is the one place that can see a
 // body's route as well as its feet (`tools/vk/vk_mobs_model.cpp`). It says the mode the body is
-// in, the cells still to walk, the cell the route's head is in, and how long it has been in the
-// cell it stands in. It cannot say how many times the route was replanned or why it was given
-// up: those are `Body` fields the route's own work owns, and adding them here would be a second
-// copy of the rule. The line says so by leaving them out.
+// in, the cells still to walk, the cell the route's head is in, how long it has been in the
+// cell it stands in, and -- since the route's own state carries them (`RouteGiveup::replans` and
+// `RouteGiveup::last_reason`, `tools/vk/vk_mob_route.hpp`) -- how many times the route was
+// planned again or dropped, with the last reason word for it. The game's vocabulary where one
+// exists: `not getting closer (stuck)` for a give-up; `target moved`, `stroll picked` and
+// `pile moved` are V1's own words for its own three re-plan sites.
 //
 // Nothing here changes what the game does: a breadcrumb, a printed line and a box a cell.
 // -----------------------------------------------------------------------------
@@ -60,9 +62,10 @@ void frame(const Mobs& mobs);
 void overlay(Overlay& out);
 
 // One line a body a run, from `Mobs::print_summary`. `cells_left` is the route's remaining
-// waypoints and `head` its next one; `mode` is the body's own state word.
+// waypoints and `head` its next one; `mode` is the body's own state word; `replans` and `reason`
+// are the route's own tally (`RouteGiveup`), the reason word printed only when one is set.
 void report(int32_t index, const char* name, const char* mode, int32_t cells_left, bool has_head,
-            const farlands::Vec3& head);
+            const farlands::Vec3& head, int32_t replans, const char* reason);
 
 } // namespace nav_trace
 } // namespace detail

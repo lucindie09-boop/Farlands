@@ -141,6 +141,9 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     if (tick_giveup(body.giveup, gap, chasing_now, &giveup_reason, gained)) {
         body.route.clear();
         body.route_at = 0;
+        // The trace's tally: a dropped route, by the game's own word for a stall.
+        body.giveup.replans += 1;
+        body.giveup.last_reason = "not getting closer (stuck)";
         std::printf("[v1] route: %s gave up after %.1f s, %.1f blocks gained, reason '%s' "
                     "(%d this run)\n",
                     body.name.c_str(),
@@ -158,6 +161,8 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
             body.route.clear();
             body.route_at = 0;
             plan_route(sampler_for(map), feet, eye, attributes.height, body.route);
+            body.giveup.replans += 1;
+            body.giveup.last_reason = "target moved";
         }
     }
     while (body.route_at < body.route.size()) {
@@ -241,6 +246,8 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
                 body.strolling = false;
                 if (plan_route(sampler_for(map), feet, stand, attributes.height, body.route)) {
                     body.strolling = true;
+                    body.giveup.replans += 1;
+                    body.giveup.last_reason = "stroll picked";
                     body.idle_ticks = VoxelEngine::mob_stroll::kRestTicks;
                     std::printf("[v1] mob: %s strolls %d waypoints toward %.2f,%.2f\n",
                                 body.name.c_str(), static_cast<int>(body.route.size()),
@@ -307,6 +314,8 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
                         from = way;
                     }
                     how = "by its route";
+                    body.giveup.replans += 1;
+                    body.giveup.last_reason = "pile moved";
                 }
                 body.loot_route_length = length;
                 std::printf("[v1] loot: %s walks %.2f blocks %s to the pile at %.2f,%.2f,%.2f\n",

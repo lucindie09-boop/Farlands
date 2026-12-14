@@ -101,7 +101,7 @@ void overlay(Overlay& out) {
 }
 
 void report(int32_t index, const char* name, const char* mode, int32_t cells_left, bool has_head,
-            const farlands::Vec3& head) {
+            const farlands::Vec3& head, int32_t replans, const char* reason) {
     const std::vector<Body>& state = bodies();
     double still = 0.0;
     Cell at{};
@@ -116,10 +116,18 @@ void report(int32_t index, const char* name, const char* mode, int32_t cells_lef
         }
     }
     const Cell head_cell = has_head ? cell_of(head) : Cell{};
+    // The re-plan tally: the count always, the reason word only when one was set, so a body whose
+    // route never changed reads the same as before plus `replans 0`.
+    char tally[128];
+    if (reason != nullptr && reason[0] != '\0') {
+        std::snprintf(tally, sizeof(tally), ", replans %d (%s)", replans, reason);
+    } else {
+        std::snprintf(tally, sizeof(tally), ", replans %d", replans);
+    }
     std::printf("[v1] nav trace: %s mode '%s', %d cells left, head %d,%d,%d, still %.1f s in "
-                "%d,%d,%d%s\n",
+                "%d,%d,%d%s%s\n",
                 name != nullptr ? name : "body", mode != nullptr ? mode : "idle", cells_left,
-                head_cell.x, head_cell.y, head_cell.z, still, at.x, at.y, at.z,
+                head_cell.x, head_cell.y, head_cell.z, still, at.x, at.y, at.z, tally,
                 seen ? "" : " (no breadcrumb: the frame walk never saw this body)");
     std::fflush(stdout);
 }

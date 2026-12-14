@@ -2,7 +2,7 @@
 
 #include "tools/vk/vk_clouds.hpp"
 
-#include "godot_bindings/cloud_layer_internal.hpp"
+#include "render/cloud_layer_generation.hpp"
 #include "render/cloud_mesh.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_environment.hpp"

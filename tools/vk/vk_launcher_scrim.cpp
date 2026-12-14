@@ -4,9 +4,10 @@
 //
 // The plate was three flat bands, "the same shape as the game's scrim" as vk_launcher.cpp said.
 // The game's scrim is a grid of squares with per-square noise and a wind, and this is that grid.
-// The curtain was one page of black; the game's is a lattice of twelve columns that leaves from
-// underneath, and this is that lattice. The game's pile of physics blocks before the lattice is
-// not ported -- V1 has no 2D physics -- and the row says so.
+// The curtain was one page of black; the game's is a pile of blocks that falls, seals, and
+// then a lattice of twelve columns that leaves from underneath. The pile is V1's own small
+// falling-square rule (`ui/curtain_fall.hpp`, not Godot's 2D solver); the hold and the reveal
+// are the game's lattice (`ui/curtain_math.hpp`).
 
 #include "tools/vk/vk_launcher.hpp"
 
@@ -26,12 +27,13 @@ constexpr float kMargin = 40.0f;
 } // namespace
 
 void Launcher::advance(double dt) {
-    if (!active_) return;
+    // The title's plate runs only while the title is up; the curtain outlives it, so the pile
+    // and the reveal keep their own clock after PLAY has closed the title.
     const float width = static_cast<float>(extent_.width);
     const float height = static_cast<float>(extent_.height);
     if (width <= 0.0f || height <= 0.0f) return;
     const float scale = scale_;
-    if (width != wind_width_ || height != wind_height_ || scale != wind_.scale) {
+    if (active_ && (width != wind_width_ || height != wind_height_ || scale != wind_.scale)) {
         wind_width_ = width;
         wind_height_ = height;
         farlands::ui::title_wind::build(wind_, width, height);
@@ -42,7 +44,7 @@ void Launcher::advance(double dt) {
                     farlands::ui::title_wind::kLiftEvery);
         std::fflush(stdout);
     }
-    farlands::ui::title_wind::advance(wind_, dt);
+    if (active_) farlands::ui::title_wind::advance(wind_, dt);
 
     // The curtain's lattice: rebuilt with the window, because a square is a twelfth of its
     // width. The jitter is the plate's own hash, so two runs of the same window are the same
@@ -66,6 +68,47 @@ void Launcher::advance(double dt) {
                         farlands::ui::curtain::kColumns, curtain_cells_ / 12, curtain_cells_,
                         farlands::ui::curtain::kRevealRowStagger);
             std::fflush(stdout);
+        }
+    }
+
+    // The curtain's phases: the cover starts the drop, the drop settles (or its fuse ends),
+    // the lattice closes over the pile and holds, then the rows fall away. The reveal keeps the
+    // game's own length, `kRevealGuard`.
+    namespace curtain = farlands::ui::curtain;
+    if (cover_ <= 0.0f) curtain_done_ = false;
+    if (cover_ > 0.0f && curtain_phase_ == 0 && !curtain_done_) {
+        curtain_phase_ = 1;
+        curtain_clock_ = 0.0;
+        curtain::build_fall(fall_, static_cast<double>(width), static_cast<double>(height),
+                            0x7a11u);
+        // A viewport too small to take one cell of the rule has no cover to draw.
+        if (fall_.count <= 0) curtain_phase_ = 0;
+    }
+    if (curtain_phase_ == 1) {
+        curtain_clock_ += dt;
+        curtain::step_fall(fall_, dt);
+        if (fall_.covered) {
+            if (!curtain_reported_) {
+                curtain_reported_ = true;
+                std::printf("[v1] curtain: %d blocks, %.2f covered, settled in %.2f s\n",
+                            fall_.count, fall_.filled, fall_.age);
+                std::fflush(stdout);
+            }
+            curtain_phase_ = 2;
+            curtain_clock_ = 0.0;
+        }
+    } else if (curtain_phase_ == 2) {
+        curtain_clock_ += dt;
+        if (curtain_clock_ >= curtain::kHoldTime) {
+            curtain_phase_ = 3;
+            curtain_clock_ = 0.0;
+        }
+    } else if (curtain_phase_ == 3) {
+        curtain_clock_ += dt;
+        if (curtain_clock_ >= curtain::kRevealGuard) {
+            curtain_phase_ = 0;
+            curtain_clock_ = 0.0;
+            curtain_done_ = true;
         }
     }
 }
@@ -107,29 +150,38 @@ void Launcher::draw_scrim(UiRenderer& ui) const {
 }
 
 void Launcher::draw_curtain(UiRenderer& ui) const {
-    if (cover_ <= 0.0f || curtain_cells_ <= 0) return;
-    // PLAY sets the cover to 1 and the driver eases it down; the lattice falls over the same
-    // window, so the world arrives between squares rather than through a fade.
-    const float width = static_cast<float>(extent_.width);
+    if (curtain_phase_ == 0 || curtain_cells_ <= 0) return;
+    namespace curtain = farlands::ui::curtain;
     const float height = static_cast<float>(extent_.height);
-    const double age = static_cast<double>(1.0f - cover_) *
-                       farlands::ui::curtain::kRevealGuard;
-    for (int32_t i = 0; i < curtain_cells_; ++i) {
-        const farlands::ui::curtain::Cell& cell = curtain_[i];
-        const double fallen =
-            farlands::ui::curtain::fall_offset(age, cell.delay);
-        const double drift =
-            (static_cast<double>(farlands::ui::title_wind::hash01(i % 12, i / 12)) - 0.5) *
-            farlands::ui::curtain::kRevealDrift * age;
-        const double y = cell.y + fallen;
-        if (y >= static_cast<double>(height)) continue;
-        // A square a pixel larger than its cell while it is still in place, so the tiling has
-        // no seams; once it falls, the same pixel is the gap between neighbours.
-        const float size = static_cast<float>(cell.size) + (fallen > 0.0 ? 0.0f : 1.0f);
-        ui.add_rect(static_cast<float>(cell.x + drift), static_cast<float>(y), size, size,
-                    UiColour{0, 0, 0, 255});
+    // The drop and the hold: the pile where the rule left it, one black square a cell.
+    if (curtain_phase_ == 1 || curtain_phase_ == 2) {
+        const double side = fall_.side;
+        for (int32_t i = 0; i < fall_.count; ++i) {
+            const curtain::FallBlock& block = fall_.blocks[i];
+            ui.add_rect(static_cast<float>(block.x - side * 0.5),
+                        static_cast<float>(block.y - side * 0.5), static_cast<float>(side) + 1.0f,
+                        static_cast<float>(side) + 1.0f, UiColour{0, 0, 0, 255});
+        }
     }
-    (void)width;
+    // The hold and the reveal are the lattice: the wall closed over the pile, then the rows
+    // leaving from underneath, the bottom row first as the game's does.
+    if (curtain_phase_ == 2 || curtain_phase_ == 3) {
+        const double age = curtain_phase_ == 3 ? curtain_clock_ : 0.0;
+        for (int32_t i = 0; i < curtain_cells_; ++i) {
+            const curtain::Cell& cell = curtain_[i];
+            const double fallen = curtain::fall_offset(age, cell.delay);
+            const double drift =
+                (static_cast<double>(farlands::ui::title_wind::hash01(i % 12, i / 12)) - 0.5) *
+                curtain::kRevealDrift * age;
+            const double y = cell.y + fallen;
+            if (y >= static_cast<double>(height)) continue;
+            // A square a pixel larger than its cell while it is still in place, so the tiling
+            // has no seams; once it falls, the same pixel is the gap between neighbours.
+            const float size = static_cast<float>(cell.size) + (fallen > 0.0 ? 0.0f : 1.0f);
+            ui.add_rect(static_cast<float>(cell.x + drift), static_cast<float>(y), size, size,
+                        UiColour{0, 0, 0, 255});
+        }
+    }
 }
 
 } // namespace detail

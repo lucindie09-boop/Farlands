@@ -84,7 +84,7 @@ void run_settings_demo() {
     for (const Wanted& wanted : kWanted) store.set(wanted.path, wanted.text);
 
     // 1. The game's file: write it, read it back through the same reader a launch uses.
-    platform.remove_file(farlands::ui::cfg_file::kSettingsCfgPath);
+    (void)platform.remove_file(farlands::ui::cfg_file::kSettingsCfgPath);
     std::string error;
     const bool saved = farlands::ui::cfg_file::save(platform, store, &error);
     std::printf("[v1] settings-demo: wrote %s, %s\n",
@@ -100,7 +100,7 @@ void run_settings_demo() {
 
     // 2. The old file, when the new one is absent: the rows are imported once and the new
     // file is written, which is what an upgrade from V1's own settings does.
-    platform.remove_file(farlands::ui::cfg_file::kSettingsCfgPath);
+    (void)platform.remove_file(farlands::ui::cfg_file::kSettingsCfgPath);
     const bool legacy_wrote =
         platform.atomic_write_text(farlands::ui::cfg_file::kLegacyPath, legacy_text(store));
     const auto imported = farlands::ui::cfg_file::open(platform, defaults);

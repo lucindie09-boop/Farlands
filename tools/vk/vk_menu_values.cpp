@@ -37,6 +37,23 @@ void Menu::set_number(const char* key, double value) {
             return;
         }
     }
+    // A shader's own param is not on a page the loop above walks -- it lives on that shader's
+    // detail page, drawn only while the page is open -- so the same key is looked for there. The
+    // value is the param's own, and it is saved in the stack's block like any other.
+    for (size_t d = 0; d < shader_detail_rows_.size(); ++d) {
+        const farlands::ui::shaders_page::Page& detail = shader_detail_rows_[d];
+        const size_t first = static_cast<size_t>(shader_value_first_[d]);
+        for (size_t i = 0; i < detail.rows.size(); ++i) {
+            const farlands::ui::Row& row = detail.rows[i];
+            if (row.key != key || first + i >= values_.size()) continue;
+            farlands::ui::Value set;
+            set.number = value;
+            set.flag = value != 0.0;
+            values_[first + i] = farlands::ui::clamp_to_row(row, set);
+            pending_.push_back(Change{std::string(row.key), number_of(row, values_[first + i])});
+            return;
+        }
+    }
     // A key the table does not hold is a caller's mistake, and saying so is cheaper than a
     // run that quietly ignored half its arguments.
     std::printf("[v1] settings: no row '%s'\n", key != nullptr ? key : "(null)");
@@ -88,6 +105,30 @@ void Menu::set_value_from_text(const char* key, const std::string& text) {
             Change change{std::string(row->key), number_of(*row, values_[index])};
             if (row->kind == farlands::ui::RowKind::kColour) {
                 change.colour = values_[index].colour;
+                change.has_colour = true;
+            }
+            pending_.push_back(change);
+            return;
+        }
+    }
+    // A shader's own param lives on that shader's detail page, which the loop above does not walk
+    // (it draws only while the page is open), so the same key is read there: `--set
+    // anime_flatten=0.5` names a row the same way a switch does.
+    for (size_t d = 0; d < shader_detail_rows_.size(); ++d) {
+        const farlands::ui::shaders_page::Page& detail = shader_detail_rows_[d];
+        const size_t first = static_cast<size_t>(shader_value_first_[d]);
+        for (size_t i = 0; i < detail.rows.size(); ++i) {
+            const farlands::ui::Row& row = detail.rows[i];
+            if (row.key != key || first + i >= values_.size()) continue;
+            farlands::ui::Value set;
+            if (!farlands::ui::table_file::parse_value(row, text, set)) {
+                std::printf("[v1] settings: cannot read '%s' for '%s'\n", text.c_str(), key);
+                return;
+            }
+            values_[first + i] = farlands::ui::clamp_to_row(row, set);
+            Change change{std::string(row.key), number_of(row, values_[first + i])};
+            if (row.kind == farlands::ui::RowKind::kColour) {
+                change.colour = values_[first + i].colour;
                 change.has_colour = true;
             }
             pending_.push_back(change);

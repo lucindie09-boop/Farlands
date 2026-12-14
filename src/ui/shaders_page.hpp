@@ -295,6 +295,77 @@ inline void build_detail(const Entry& entry, Page& out) {
     return out;
 }
 
+// --- the [shaders] block of the settings file ---------------------------------
+//
+// The game writes one `[shaders]` section: a key a line, `<id>_enabled` and `<id>_<uniform>`
+// (`settings_menu_save.cpp:90-112`), and the game restores it when the page is built. V1's
+// settings file is flat -- `section/key=value` -- but these rows have no table entry to own
+// them, so they keep the game's own shape in a block at the end of the file: a header line and
+// `key=value` lines. Two functions, so the writer and the reader cannot drift, and a test can
+// round-trip them without a menu.
+struct CfgRow {
+    std::string key;
+    std::string text;
+};
+
+// The block's text: the header, then one line a row, in the order the caller gives them (the
+// page's own). Empty rows still write the header, so a page with nothing in it is a block a
+// reader can tell apart from a file with no block at all.
+[[nodiscard]] inline std::string format_cfg(const std::vector<CfgRow>& rows) {
+    std::string text = "[";
+    text += kCfgSection;
+    text += "]\n";
+    for (const CfgRow& row : rows) {
+        text += row.key;
+        text += '=';
+        text += row.text;
+        text += '\n';
+    }
+    return text;
+}
+
+// Every `key=value` inside the `[shaders]` block, in file order. A file without the block
+// answers nothing; a line outside the block is somebody else's and is not read here.
+inline void parse_cfg(std::string_view text, std::vector<CfgRow>& out) {
+    const auto trim = [](std::string_view raw) {
+        size_t first = 0;
+        size_t last = raw.size();
+        while (first < last && (raw[first] == ' ' || raw[first] == '\t' || raw[first] == '\r')) {
+            ++first;
+        }
+        while (last > first &&
+               (raw[last - 1] == ' ' || raw[last - 1] == '\t' || raw[last - 1] == '\r')) {
+            --last;
+        }
+        return raw.substr(first, last - first);
+    };
+    bool inside = false;
+    size_t start = 0;
+    while (start <= text.size()) {
+        const size_t end = text.find('\n', start);
+        const std::string_view line = trim(end == std::string_view::npos
+                                               ? text.substr(start)
+                                               : text.substr(start, end - start));
+        if (!line.empty()) {
+            if (line.front() == '[') {
+                // A header: the shaders block opens here, and any other one closes it.
+                inside = line == "[" + std::string(kCfgSection) + "]";
+            } else if (inside && line.front() != '#') {
+                const size_t equals = line.find('=');
+                if (equals != std::string_view::npos) {
+                    const std::string_view key = trim(line.substr(0, equals));
+                    const std::string_view value = trim(line.substr(equals + 1));
+                    if (!key.empty()) {
+                        out.push_back(CfgRow{std::string(key), std::string(value)});
+                    }
+                }
+            }
+        }
+        if (end == std::string_view::npos) break;
+        start = end + 1;
+    }
+}
+
 }  // namespace farlands::ui::shaders_page
 
 #endif  // FARLANDS_UI_SHADERS_PAGE_HPP

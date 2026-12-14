@@ -178,3 +178,15 @@ TEST_CASE("v1 settings: the file is the game's settings.cfg, the old name only i
     CHECK(legacy == "user://v1_settings.cfg");
     CHECK(path != legacy);
 }
+
+TEST_CASE("v1 settings: a [shaders] block is not V1's rows and is not a mistake") {
+    // The file now carries the Shaders page's rows in the game's own shape. They are neither one of
+    // V1's four keys nor a malformed line, so this reader passes them by without a message -- the
+    // block's own reader (`ui/shaders_page.hpp`) is the one that reads them.
+    std::string text = format_v1_settings(V1Settings{});
+    text += "render/distance=16\n";
+    text += "[shaders]\nshader_crt_on=1\nanime_anime_flatten=0.50\n";
+    const auto parsed = parse_v1_settings(text, V1Settings{});
+    CHECK(parsed.messages.empty());
+    CHECK(parsed.known == 4);
+}

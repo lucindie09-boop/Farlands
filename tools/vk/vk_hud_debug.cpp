@@ -58,9 +58,13 @@ void Hud::handle_debug_key(Window* window) {
     if (window == nullptr) {
         return;
     }
-    const bool down = window->key_down(Key::kF3);
+    // The window's F3, or the one `--press F3` holds: the panel is opened by a key the window
+    // reads directly, so the virtual key has to reach the same test or the flag is a no-op.
+    const bool down = window->key_down(Key::kF3) || input_.virtual_key_down(Key::kF3);
     if (down && !debug_key_down_) {
         debug_open_ = !debug_open_;
+        std::printf("[v1] debug: panel %s\n", debug_open_ ? "open" : "closed");
+        std::fflush(stdout);
     }
     debug_key_down_ = down;
 }

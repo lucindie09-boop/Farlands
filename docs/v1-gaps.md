@@ -89,13 +89,15 @@ already.
 - **The tooltip** has no hover run; its box is a rule with a printed size.
 - **The save cross-check** proves V1's direction only; the other direction needs the Godot build
   (`docs/save-cross-check.md`).
-- **`--press F3`** does not open the panel: the injected key never reaches the GLFW key state, so
-  the panel is opened with `--debug-screen` instead.
+- **`--press F3`** used to leave the panel shut: F3 is read straight off the window's key state, and
+  the injected key never reached it. Closed in run 191: `ActionMap::virtual_key_down` is OR'd into
+  that read, so `--press F3` prints `[v1] debug: panel open` and the picture of the run shows the
+  panel. `--debug-screen` still opens it at startup.
 - **A frame moves with the wall clock** (sun and clouds), so a picture pair needs `--clock` pinned
   or one process.
-- **`--fps-cap` and `--shot` do not work together**: a run with both exits 4 with no message and
-  no picture, which is why the icon-throw shot had to catch a fast arc instead of slowing the
-  run down.
+- **`--fps-cap` and `--shot`** were recorded as not working together. They do: run 192 with
+  `--set fps_cap=2 --frames 10 --shot` exits 0 and writes the BMP, so the icon-throw shot can be
+  slowed down instead of catching a fast arc.
 
 ## D. Structure: the parts V1 has to own
 
@@ -195,8 +197,8 @@ the thrown icon turns by the rule's angle. The anime's cost is measured: 600 fra
 view cost `gpu 0.11 ms` without the pass and `gpu 0.16 ms` with it.
 
 Two limits: a still has not yet caught the thrown icon at a large angle (its arc is about 0.2 s,
-and `--fps-cap` cannot slow a shot run), and the heart shards still do not turn because the shard
-rule carries no angle.
+though `--fps-cap` can slow a shot run now -- run 192), and the heart shards still do not turn
+because the shard rule carries no angle.
 
 ### P4 -- The rest of the behaviour (medium)
 

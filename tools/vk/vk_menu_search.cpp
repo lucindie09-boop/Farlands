@@ -135,6 +135,7 @@ bool Menu::load_shaders_page(const std::string& path) {
     shader_detail_rows_.reserve(document.entries.size());
     shader_detail_pages_.reserve(document.entries.size());
     shader_value_first_.reserve(document.entries.size());
+    shader_detail_ids_.reserve(document.entries.size());
     int32_t first = static_cast<int32_t>(values_.size());
     for (const farlands::ui::shaders_page::Entry& entry : document.entries) {
         shader_detail_rows_.emplace_back();
@@ -143,6 +144,9 @@ bool Menu::load_shaders_page(const std::string& path) {
         const std::string_view title = page.keep(entry.name);
         shader_detail_pages_.push_back(farlands::ui::shaders_page::page_of(page, title));
         shader_value_first_.push_back(first);
+        // The entry's id is what the settings file prefixes a param with (`<id>_<key>`): the
+        // page's rows carry the bare key, and this is the only place the id is still in hand.
+        shader_detail_ids_.push_back(std::string(entry.id));
         for (const farlands::ui::Row& row : page.rows) {
             values_.push_back(farlands::ui::default_value(row));
             ++first;

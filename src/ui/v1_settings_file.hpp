@@ -153,6 +153,9 @@ namespace detail {
     out.values = defaults;
     size_t line_number = 0;
     size_t start = 0;
+    // A block header (`[shaders]`) opens a section this parser does not read: its lines belong to
+    // that block, so a key with no '/' under one is not an unknown row of V1's own four.
+    bool in_section = false;
     while (start <= text.size()) {
         const size_t end = text.find('\n', start);
         const std::string_view raw = end == std::string_view::npos
@@ -161,7 +164,10 @@ namespace detail {
         ++line_number;
         const std::string_view line = detail::trim(raw);
         const std::string where = "v1_settings.cfg:" + std::to_string(line_number);
-        if (!line.empty() && line.front() != '#') {
+        if (!line.empty() && line.front() == '[') {
+            // A header is not a malformed row.
+            in_section = true;
+        } else if (!line.empty() && line.front() != '#') {
             const size_t equals = line.find('=');
             if (equals == std::string_view::npos) {
                 out.messages.push_back(where + ": no '=' in '" + std::string(line) +
@@ -198,7 +204,7 @@ namespace detail {
                     // and not a mistake either: no message.
                     handled = false;
                     key_is_table_row = true;
-                } else {
+                } else if (!in_section) {
                     out.messages.push_back(where + ": unknown key '" + std::string(key) +
                                            "', ignored");
                 }

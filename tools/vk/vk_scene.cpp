@@ -343,7 +343,7 @@ int run(Window* window, int argc, char** argv) {
                                       &run_launcher.table_applied, &passes.clouds(), &overlay,
                                       &passes.hud(), &fps_cap, &resources.post, &textures};
                 apply_menu_changes(passes.hud().menu(), knobs);
-                run_launcher.save_if_dirty();
+                run_launcher.save_if_dirty(passes.hud().menu());
             }
             if (run_launcher.title_up) {
                 // No player over the title: the world drifts behind it instead.

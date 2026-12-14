@@ -257,7 +257,10 @@ struct Load {
         ++line_number;
         const std::string_view line = detail::trim(raw);
         const std::string where = "v1_settings.cfg:" + std::to_string(line_number);
-        if (!line.empty() && line.front() != '#') {
+        // A `[header]` line opens a block the flat rows do not own: the shaders' own section is
+        // one (`shaders_page::kCfgSection`), and its keys carry no '/', so they are skipped with
+        // the other rows this parser leaves to their own reader.
+        if (!line.empty() && line.front() != '#' && line.front() != '[') {
             const size_t equals = line.find('=');
             if (equals == std::string_view::npos) {
                 out.messages.push_back(where + ": no '=' in '" + std::string(line) +

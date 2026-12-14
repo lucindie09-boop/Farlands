@@ -96,16 +96,11 @@ VkShaderModule load_shader(VkDevice device, const std::string& path) {
 bool ChunkPipeline::create(Context& context, VkDescriptorSetLayout texture_layout,
                            VkDescriptorSetLayout environment_layout, const char* shader_dir) {
     context_ = &context;
+    texture_layout_ = texture_layout;
+    environment_layout_ = environment_layout;
+    // Stored, not just used: a rebuild against a new scene pass has to find the shaders again.
+    shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
     const VkDevice device = context.device();
-    const std::string dir = shader_dir != nullptr ? shader_dir : "bin/vk";
-
-    const VkShaderModule vert = load_shader(device, dir + "/chunk.vert.spv");
-    const VkShaderModule frag = load_shader(device, dir + "/chunk.frag.spv");
-    if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE) {
-        if (vert != VK_NULL_HANDLE) vkDestroyShaderModule(device, vert, nullptr);
-        if (frag != VK_NULL_HANDLE) vkDestroyShaderModule(device, frag, nullptr);
-        return false;
-    }
 
     // Set 0 is the texture array the shader samples and set 1 the frame environment;
     // the model-view-projection and the drawable's translation are the push constant
@@ -126,8 +121,35 @@ bool ChunkPipeline::create(Context& context, VkDescriptorSetLayout texture_layou
     layout_info.pPushConstantRanges = &push;
     if (vkCreatePipelineLayout(device, &layout_info, nullptr, &layout_) != VK_SUCCESS) {
         std::fprintf(stderr, "chunk pipeline: vkCreatePipelineLayout failed\n");
-        vkDestroyShaderModule(device, vert, nullptr);
-        vkDestroyShaderModule(device, frag, nullptr);
+        return false;
+    }
+    return build_pipeline(context.scene_pass());
+}
+
+void ChunkPipeline::sync_scene_pass(VkRenderPass pass, uint64_t generation) {
+    if (context_ == nullptr || pipeline_ == VK_NULL_HANDLE) {
+        return;  // nothing built yet: the first draw builds it against that frame's pass
+    }
+    if (stamp_.matches(pass, generation)) {
+        return;
+    }
+    // The pass this was built against no longer exists (an MSAA change rebuilt it). Only the
+    // pipeline object names a pass, so only the pipeline object is rebuilt: the layout, the
+    // descriptor sets and the vertex buffers are all independent of it.
+    vkDestroyPipeline(context_->device(), pipeline_, nullptr);
+    pipeline_ = VK_NULL_HANDLE;
+    if (build_pipeline(pass)) {
+        detail::report_scene_pass_rebuild("chunk");
+    }
+}
+
+bool ChunkPipeline::build_pipeline(VkRenderPass pass) {
+    const VkDevice device = context_->device();
+    const VkShaderModule vert = load_shader(device, shader_dir_ + "/chunk.vert.spv");
+    const VkShaderModule frag = load_shader(device, shader_dir_ + "/chunk.frag.spv");
+    if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE) {
+        if (vert != VK_NULL_HANDLE) vkDestroyShaderModule(device, vert, nullptr);
+        if (frag != VK_NULL_HANDLE) vkDestroyShaderModule(device, frag, nullptr);
         return false;
     }
 
@@ -193,7 +215,10 @@ bool ChunkPipeline::create(Context& context, VkDescriptorSetLayout texture_layou
 
     VkPipelineMultisampleStateCreateInfo multisample{};
     multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    // The scene pass's count, whatever the settings row asked for: a pipeline built for a
+    // different count is invalid against the pass, which is why the context's count and the
+    // pass's own are kept in one place.
+    multisample.rasterizationSamples = context_->sample_count_flag();
     multisample.sampleShadingEnable = VK_FALSE;
 
     // Written like the engine's own pass: the world occludes itself, and a face
@@ -236,7 +261,7 @@ bool ChunkPipeline::create(Context& context, VkDescriptorSetLayout texture_layou
     info.pColorBlendState = &blend;
     info.pDynamicState = &dynamic;
     info.layout = layout_;
-    info.renderPass = context.scene_pass();
+    info.renderPass = pass;
     info.subpass = 0;
 
     const VkResult result =
@@ -248,6 +273,7 @@ bool ChunkPipeline::create(Context& context, VkDescriptorSetLayout texture_layou
                      static_cast<int>(result));
         return false;
     }
+    stamp_.set(pass, context_->scene_pass_generation());
     return true;
 }
 

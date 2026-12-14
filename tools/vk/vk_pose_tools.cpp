@@ -5,6 +5,7 @@
 
 #include "engine/dummy_knockback.hpp"
 #include "tools/vk/vk_overlay.hpp"
+#include "tools/vk/vk_pose_clone.hpp"
 #include "ui/pose_clone_page.hpp"
 
 #include <cstdio>
@@ -84,6 +85,27 @@ int run_pose_tools_demo() {
                 static_cast<double>(drawn[0].min.x), static_cast<double>(drawn[0].min.y),
                 static_cast<double>(drawn[0].min.z), static_cast<double>(drawn[0].max.x),
                 static_cast<double>(drawn[0].max.y), static_cast<double>(drawn[0].max.z));
+
+    // --- the clone body -------------------------------------------------------
+    // A live body, walking and aimed up, then a clone of it: the still has to keep the pose the
+    // player was in, so the player takes another step afterwards and the clone must not follow.
+    ThirdPersonBody live;
+    live.update(0.5, feet.x, feet.y, feet.z, 0.5f, 0.2f, 3.0f, true);
+    live.set_held(1);
+    const double frozen_phase = live.phase();
+    const double frozen_swing = live.swing();
+    const bool placed = pose_clone_toggle(live, feet, 0.5f, 0.2f);
+    live.update(0.25, feet.x, feet.y, feet.z, 1.0f, -0.4f, 4.0f, true);
+    const bool still = placed && pose_clone_phase() == frozen_phase &&
+                       pose_clone_swing() == frozen_swing;
+    const farlands::Vec3 clone_at = pose_clone_feet();
+    std::printf("[v1] clone: %s at %.2f,%.2f,%.2f, %d boxes and %d pivot cubes\n",
+                pose_clone_alive() ? "frozen" : "absent", static_cast<double>(clone_at.x),
+                static_cast<double>(clone_at.y), static_cast<double>(clone_at.z),
+                pose_clone_box_count(), pose_clone_joint_count());
+    std::printf("[v1] clone: phase %.4f and swing %.4f kept while the player walked on (%s)\n",
+                pose_clone_phase(), pose_clone_swing(), still ? "matches" : "moved");
+    pose_clone_clear();
 
     // --- the dummy's knockback ------------------------------------------------
     const farlands::Vec3 victim{2.0f, 64.0f, 0.0f};

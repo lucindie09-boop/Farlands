@@ -21,6 +21,7 @@
 
 #include "core/performance_timer.hpp"
 #include "core/thread_pool.hpp"
+#include "fluids/fluid_state_table.hpp"
 #include "lighting/light_propagator.hpp"
 #include "lod/lod_grid.hpp"
 #include "mesh/mesh_manager.hpp"
@@ -61,6 +62,11 @@ struct StreamedWorld::Impl {
     // the 3x3x3 exclusive band, moves the light and marks the subchunk dirty. Declared
     // after them because it holds their addresses.
     VoxelEngine::BlockEditor editor{&world, &mesh, &light};
+    // The bridge between a fluid state and the block that stores it, built from the
+    // block table once it is read and handed to the updater: it is the only thing that
+    // turns the simulation on (an empty table leaves every fluid entry point a no-op).
+    // Declared BEFORE the updater, which holds its address, so it outlives it.
+    VoxelEngine::fluids::FluidStateTable fluid_state_table;
     VoxelEngine::WorldUpdater updater;
     // The game's own worldgen documents, kept here as well as handed to the updater: the far
     // field asks for the biome table and the updater does not hand its copy back out

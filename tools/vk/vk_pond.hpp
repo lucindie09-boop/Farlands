@@ -12,10 +12,11 @@
 // propagation and the dirty chunk are all that path's), and the mesher then draws it
 // as the liquid it is, wearing the water material.
 //
-// The cells are the `surface_water` family, which the game's own comment calls "the
-// same substances as water/lava/acid with no fluid state, so the simulation never
-// touches them" -- a pasted lake lands still. V1 does not tick the fluid simulation,
-// so a ticking lake would be a promise this build cannot keep.
+// The cells are the LIVE `water` source, not the still `surface_water` worldgen emits,
+// because V1 now ticks the fluid simulation (`vk_stream.cpp` builds the state table and
+// hands it to the updater). That is what makes a pond a check of the sim rather than a
+// flat picture: the sheet holds, and its rim spreads outward as runoff -- a diamond of
+// deepening water around the square -- until the flood comes to rest.
 // -----------------------------------------------------------------------------
 
 #include "tools/vk/vk_scene.hpp"

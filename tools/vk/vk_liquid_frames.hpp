@@ -31,8 +31,10 @@ namespace detail {
 int32_t liquid_frames_begin(Context& context, const TextureArray& array);
 
 // One frame's worth of the clock: steps every strip that is due and copies the frames that
-// changed. Returns how many layers were rewritten. A game with no liquid layer returns 0.
-int32_t liquid_frames_step(Context& context, const TextureArray& array);
+// changed. Returns how many layers were rewritten. A game with no liquid layer returns 0. The
+// array is mutable because a layer's write goes through `TextureArray::write_layer`, which
+// rebuilds that layer's mip levels and encodes the bytes for the array's format.
+int32_t liquid_frames_step(Context& context, TextureArray& array);
 
 // Unmaps and destroys the staging buffer (teardown only).
 void liquid_frames_destroy();

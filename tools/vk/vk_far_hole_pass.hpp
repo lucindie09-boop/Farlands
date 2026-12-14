@@ -13,9 +13,14 @@
 // block nearer than the far plane covers it; the pixels it still owns are the hole.
 //
 // It costs two triangles and no shader of its own: `overlay.frag` already draws a flat
-// world-space triangle, and the fill's colour is the frame's own fog colour, which is what a
-// surface at the far plane is fogged to. So the seam where the terrain stops reads as
-// distance, not as a different surface.
+// world-space triangle. What that triangle is coloured with is the whole of the remaining
+// question, and the first answer -- the frame's raw fog colour -- was wrong twice over: the far
+// tier tone-maps its fog with ACES and writes it into an sRGB view (so the byte it lands on is the
+// ENCODED value), while the overlay's input is a screen colour already. The band therefore read
+// darker and bluer than the tiles it stands beside, which is why it was opt-in. The fill now
+// writes the far tier's own byte, `far_hole_fill_colour`, so the seam where the terrain stops
+// reads as distance, not as a different surface. The two shaders and the arithmetic are laid out
+// in `vk_far_hole_pass.cpp`.
 //
 // The overlay's pipeline tests depth and writes none, so the fill cannot hide anything: a block
 // or a far tile in front of it wins, and the marks added after it (the outline, a mob's parts, the
@@ -35,6 +40,11 @@ struct Camera;
 // The run's own switch, set once from the command line (`vk_options.cpp`): the far field
 // turns it on, and `--far-hole` asks for it without the far field.
 void set_far_hole_enabled(bool on);
+
+// The colour the fill paints, in the byte space the overlay writes: the far tier's fog constant
+// through its own ACES tonemap and the sRGB curve the scene view encodes with. Exposed so the rule
+// can be read and checked without a frame (a demo can print it with no window and no GPU).
+void far_hole_fill_colour(float out_rgb[3]);
 [[nodiscard]] bool far_hole_enabled();
 
 // How many screen rows the fill covers: everything below the horizon line. That row comes from

@@ -18,7 +18,7 @@
 // the colour of the model's own PNG (the texel under its uv centroid, `tools/vk/vk_mobs_skin.*`);
 // a part with no uv keeps a tint from its place in the file. `.mtl` is not read. The overlay's
 // path takes one colour a triangle, so the picture is flat-shaded per triangle, not sampled per
-// pixel, and the faces are lit by one fixed light.
+// pixel. Each part is lit by the cell it stands in and each face by the game's own shade.
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"
@@ -30,6 +30,7 @@
 #include "core/mob_rig.hpp"
 #include "core/obj_model.hpp"
 #include "tools/vk/vk_mob_route.hpp"
+#include "tools/vk/vk_mobs_head.hpp"
 #include "tools/vk/vk_mobs_skin.hpp"
 #include "render/entity_lights.hpp"
 #include "engine/player_controller.hpp"
@@ -117,6 +118,12 @@ public:
     // does. Negative is off, which is every run that does not ask. The line says which.
     void set_forced_offhand_roll(float roll) { forced_offhand_roll_ = roll; }
 
+    // The frame's own sky terms -- the daylight factor and the tint the terrain multiplies its
+    // sky channel by -- so a body's cells are lit by the same sky as the ground it stands on. A
+    // run that never calls this keeps full daylight and white, which is the light the body had
+    // before the cell lookup existed. One call a frame is enough; it is two numbers.
+    void set_sky_light(float intensity, const float colour[3]);
+
     // The first live body's feet, and a death through the same path a blow takes -- for a run
     // that has to see the kit drop without a fight. False when no body is standing.
     [[nodiscard]] farlands::Vec3 first_body_feet() const;
@@ -197,6 +204,10 @@ private:
         // The torch it carries, as its own faces' light: 0 for none. The world's pool around a
         // carried torch is not ported -- V1's chunk shader has no entity-light uniform.
         float carried_light = 0.0f;
+        // The body's own facing (radians; 0 is the model's front, -Z) and the head's turn on top
+        // of it -- the game's two turns, eased at its 10-degree-a-tick step (`vk_mobs_head.hpp`).
+        double facing = 0.0;
+        mob_head::Look head{};
         // Which of `models_` this body draws: a zombie is `zombie.obj`, not the goblin's file.
         int32_t model_index = -1;
         // What it carries (core/mob_equipment): the offhand the entry's dice gave it, and what a
@@ -217,6 +228,10 @@ private:
     // as a loop and not as a wall inside the frame.
     void step_body(Body& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye,
                    const farlands::Vec3& wish, PlayerBody* player, ItemDrops& drops);
+    // The body's turn and the head's look, one 20 Hz step's worth, run from `drive`'s tick loop
+    // (`tools/vk/vk_mobs_head.*`). The body turns toward what it is walking at; the head turns the
+    // rest of the way toward the eye it is looking at, inside the game's own limits.
+    void update_look(Body& body, const farlands::Vec3& eye, bool look_at_player);
 
     // The spawn rule, once per 20 Hz tick (`tools/vk/vk_mobs_spawn.cpp`): asks the rule in
     // `core/mob_spawn_rule.hpp`, finds the ground, and puts a body there through `spawn_at`.
@@ -251,6 +266,26 @@ private:
     // same run. The game's own rolls are its node's; this is the same generator, seeded.
     std::mt19937 rng_{0x5EED1234u};
     float forced_offhand_roll_ = -1.0f;
+    // The world whose light the parts are shaded by. `draw_parts` is const and takes no map (the
+    // frame passes hand it only the overlay), so the last frame's own map is kept here by `drive`
+    // and `crowd_step`: a body is lit by the world it was just ticked in.
+    const VoxelEngine::ChunkMap* map_ = nullptr;
+    // The player's own body, kept from `drive` for the crowd's push list: the player is a body in
+    // that solve too (`src/engine/entity_push.hpp`), and a mob standing in the player's box is
+    // pushed out rather than sharing the cell. Null in a run with no player body.
+    const PlayerBody* player_ = nullptr;
+    // The push line's state: the crowd says so when a push STARTS (so a pressed crowd prints once
+    // rather than every frame) and a new press says again. The numbers are the frame's own.
+    bool pushing_ = false;
+    double push_largest_ = 0.0;
+    int32_t push_from_ = -1;
+    int32_t push_to_ = -1;
+    bool head_reported_ = false;
+    // The frame's sky, as `set_sky_light` was last given it. Full daylight, white, until then.
+    float sky_light_intensity_ = 1.0f;
+    float sky_light_colour_[3] = {1.0f, 1.0f, 1.0f};
+    // One line a run about how the bodies are shaded, said by the first draw that had parts.
+    mutable bool shade_reported_ = false;
     VoxelEngine::obj::Model model_;
     // One model a name, in the order they were read; a body draws `models_[model_index]` and
     // samples `skins_[model_index]` when that picture loaded.
@@ -268,7 +303,6 @@ private:
     int32_t asleep_now_ = 0;
     int32_t torches_now_ = 0;
     bool crowd_reported_ = false;
-    bool push_reported_ = false;
     // A name the file does not hold is said once: the frame loop would otherwise repeat it.
     bool missing_reported_ = false;
 };

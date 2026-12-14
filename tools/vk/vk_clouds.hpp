@@ -21,11 +21,13 @@
 
 #include "core/base_types.hpp"
 #include "tools/vk/vk_allocator.hpp"
+#include "tools/vk/vk_scene_pass.hpp"
 
 #include <vulkan/vulkan.h>
 
 #include <algorithm>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace vk1 {
@@ -54,6 +56,10 @@ public:
     bool create(Context& context, const char* shader_dir);
     void destroy();
 
+    // Follows the scene pass, as every pipeline built against it does: the sheet that writes no
+    // depth still has to be drawn with a pipeline the pass accepts.
+    void sync_scene_pass(VkRenderPass pass, uint64_t generation);
+
     // One frame: the matrix, the eye the shell's inside faces are tested against and the
     // tile grid snaps to, and the wind's clock.
     void draw(VkCommandBuffer cmd, const float view_projection[16], float eye_x, float eye_y,
@@ -76,8 +82,12 @@ public:
 
 private:
     bool upload_mesh(const std::vector<uint8_t>& mask);
+    // The pipeline object alone, against `pass` (see ChunkPipeline::build_pipeline).
+    bool build_pipeline(VkRenderPass pass);
 
     Context* context_ = nullptr;
+    std::string shader_dir_;
+    detail::ScenePassStamp stamp_{};
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     // The mask's geometry: one host-visible vertex buffer and one index buffer, built

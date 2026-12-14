@@ -14,7 +14,10 @@
 // array, set 1 the frame environment, and the same 80-byte push constant.
 // -----------------------------------------------------------------------------
 
+#include "tools/vk/vk_scene_pass.hpp"
 #include <vulkan/vulkan.h>
+
+#include <string>
 
 namespace vk1 {
 
@@ -26,12 +29,22 @@ public:
                 VkDescriptorSetLayout environment_layout, const char* shader_dir);
     void destroy();
 
+    // See ChunkPipeline::sync_scene_pass: the pipeline object follows the scene pass, and
+    // nothing else in this class names one.
+    void sync_scene_pass(VkRenderPass pass, uint64_t generation);
+
     void bind(VkCommandBuffer cmd) const;
     [[nodiscard]] VkPipeline pipeline() const { return pipeline_; }
     [[nodiscard]] VkPipelineLayout layout() const { return layout_; }
 
 private:
+    bool build_pipeline(VkRenderPass pass);
+
     Context* context_ = nullptr;
+    VkDescriptorSetLayout texture_layout_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout environment_layout_ = VK_NULL_HANDLE;
+    std::string shader_dir_;
+    detail::ScenePassStamp stamp_{};
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
 };

@@ -75,16 +75,8 @@ VkShaderModule load_shader(VkDevice device, const std::string& path) {
 
 bool Overlay::create(Context& context, const char* shader_dir) {
     context_ = &context;
+    shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
     const VkDevice device = context.device();
-    const std::string dir = shader_dir != nullptr ? shader_dir : "bin/vk";
-
-    const VkShaderModule vert = load_shader(device, dir + "/overlay.vert.spv");
-    const VkShaderModule frag = load_shader(device, dir + "/overlay.frag.spv");
-    if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE) {
-        if (vert != VK_NULL_HANDLE) vkDestroyShaderModule(device, vert, nullptr);
-        if (frag != VK_NULL_HANDLE) vkDestroyShaderModule(device, frag, nullptr);
-        return false;
-    }
 
     // The same 64-byte matrix push constant the chunk pipeline takes: the driver
     // already builds one view-projection per frame, and a second uniform mechanism for
@@ -101,8 +93,67 @@ bool Overlay::create(Context& context, const char* shader_dir) {
     layout_info.pPushConstantRanges = &push;
     if (vkCreatePipelineLayout(device, &layout_info, nullptr, &layout_) != VK_SUCCESS) {
         std::fprintf(stderr, "overlay: vkCreatePipelineLayout failed\n");
-        vkDestroyShaderModule(device, vert, nullptr);
-        vkDestroyShaderModule(device, frag, nullptr);
+        return false;
+    }
+    if (!build_pipelines(context.scene_pass())) {
+        return false;
+    }
+
+    // The unit cube, once: the game's own outline builder decides its geometry. The fill's
+    // six faces are a unit cube of triangles, which no builder in the tree owns.
+    const VoxelEngine::OutlineMeshData cube =
+        VoxelEngine::build_outline_mesh({{0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}},
+                                        settings_.outline_thickness);
+    built_outline_thickness_ = settings_.outline_thickness;
+    cube_positions_ = cube.verts;
+    cube_indices_ = cube.indices;
+    if (cube_positions_.empty() || cube_indices_.empty()) {
+        std::fprintf(stderr, "overlay: the block outline came out empty\n");
+        return false;
+    }
+    fill_positions_.assign(std::begin(kFillFacePositions), std::end(kFillFacePositions));
+    fill_indices_.resize(fill_positions_.size() / 3);
+    for (size_t i = 0; i < fill_indices_.size(); ++i) {
+        fill_indices_[i] = static_cast<uint32_t>(i);
+    }
+
+    // The break's ten stages, from the game's own crack pictures. A picture that is not
+    // on disk leaves its stage empty and says so; the outline above still works.
+    const int32_t crack_stages = overlay_crack::load(crack_positions_, crack_indices_);
+    std::printf("[v1] overlay: %d of %d crack stages from assets/textures/animated\n",
+                crack_stages, VoxelEngine::kBreakStages);
+    std::fflush(stdout);
+    return true;
+}
+
+void Overlay::sync_scene_pass(VkRenderPass pass, uint64_t generation) {
+    if (context_ == nullptr || pipeline_ == VK_NULL_HANDLE) {
+        return;
+    }
+    if (stamp_.matches(pass, generation)) {
+        return;
+    }
+    // Both of this class's pipelines name the pass; the geometry, the buffer and the layout do
+    // not, so the two objects are all that is rebuilt.
+    const VkDevice device = context_->device();
+    vkDestroyPipeline(device, pipeline_, nullptr);
+    pipeline_ = VK_NULL_HANDLE;
+    if (solid_pipeline_ != VK_NULL_HANDLE) {
+        vkDestroyPipeline(device, solid_pipeline_, nullptr);
+        solid_pipeline_ = VK_NULL_HANDLE;
+    }
+    if (build_pipelines(pass)) {
+        detail::report_scene_pass_rebuild("overlay");
+    }
+}
+
+bool Overlay::build_pipelines(VkRenderPass pass) {
+    const VkDevice device = context_->device();
+    const VkShaderModule vert = load_shader(device, shader_dir_ + "/overlay.vert.spv");
+    const VkShaderModule frag = load_shader(device, shader_dir_ + "/overlay.frag.spv");
+    if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE) {
+        if (vert != VK_NULL_HANDLE) vkDestroyShaderModule(device, vert, nullptr);
+        if (frag != VK_NULL_HANDLE) vkDestroyShaderModule(device, frag, nullptr);
         return false;
     }
 
@@ -158,7 +209,9 @@ bool Overlay::create(Context& context, const char* shader_dir) {
 
     VkPipelineMultisampleStateCreateInfo multisample{};
     multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    // The scene pass's count: a thin outline is the other shape MSAA is for, and a mark whose
+    // coverage blend ran at one sample would edge the antialiased terrain beside it.
+    multisample.rasterizationSamples = context_->sample_count_flag();
 
     // Tested against the world's depth so a box behind a hill is hidden, but never
     // written: the mark must not occlude anything, and the crosshair sits at the near
@@ -207,7 +260,7 @@ bool Overlay::create(Context& context, const char* shader_dir) {
     info.pColorBlendState = &blend;
     info.pDynamicState = &dynamic;
     info.layout = layout_;
-    info.renderPass = context.scene_pass();
+    info.renderPass = pass;
     info.subpass = 0;
 
     const VkResult result =
@@ -229,31 +282,7 @@ bool Overlay::create(Context& context, const char* shader_dir) {
                      static_cast<int>(result), static_cast<int>(solid_result));
         return false;
     }
-
-    // The unit cube, once: the game's own outline builder decides its geometry. The fill's
-    // six faces are a unit cube of triangles, which no builder in the tree owns.
-    const VoxelEngine::OutlineMeshData cube =
-        VoxelEngine::build_outline_mesh({{0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}},
-                                        settings_.outline_thickness);
-    built_outline_thickness_ = settings_.outline_thickness;
-    cube_positions_ = cube.verts;
-    cube_indices_ = cube.indices;
-    if (cube_positions_.empty() || cube_indices_.empty()) {
-        std::fprintf(stderr, "overlay: the block outline came out empty\n");
-        return false;
-    }
-    fill_positions_.assign(std::begin(kFillFacePositions), std::end(kFillFacePositions));
-    fill_indices_.resize(fill_positions_.size() / 3);
-    for (size_t i = 0; i < fill_indices_.size(); ++i) {
-        fill_indices_[i] = static_cast<uint32_t>(i);
-    }
-
-    // The break's ten stages, from the game's own crack pictures. A picture that is not
-    // on disk leaves its stage empty and says so; the outline above still works.
-    const int32_t crack_stages = overlay_crack::load(crack_positions_, crack_indices_);
-    std::printf("[v1] overlay: %d of %d crack stages from assets/textures/animated\n",
-                crack_stages, VoxelEngine::kBreakStages);
-    std::fflush(stdout);
+    stamp_.set(pass, context_->scene_pass_generation());
     return true;
 }
 

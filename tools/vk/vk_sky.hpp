@@ -13,8 +13,10 @@
 // -----------------------------------------------------------------------------
 
 #include "tools/vk/vk_allocator.hpp"
-
+#include "tools/vk/vk_scene_pass.hpp"
 #include <vulkan/vulkan.h>
+
+#include <string>
 
 namespace vk1 {
 
@@ -30,6 +32,10 @@ public:
     bool create(Context& context, VkDescriptorSetLayout environment_layout, const char* shader_dir);
     void destroy();
 
+    // Follows the scene pass (see ChunkPipeline::sync_scene_pass): the sky is the first pass of
+    // the frame, so a stale handle here is the first one a rebuilt pass would draw with.
+    void sync_scene_pass(VkRenderPass pass, uint64_t generation);
+
     // Records the pass into the frame. `camera` supplies the look direction, its
     // right and its up; the projection's own tangent and the frame's aspect scale the
     // two so a ray built from them is the ray that pixel looks along.
@@ -41,8 +47,14 @@ private:
     // pipeline; a file that does not decode becomes one white texel, so the binding is always
     // one the shader may read.
     bool build_textures(Context& context);
+    // The pipeline object alone, against `pass`: the images, the set and the layout do not
+    // name a render pass and are not rebuilt with it.
+    bool build_pipeline(VkRenderPass pass);
 
     Context* context_ = nullptr;
+    VkDescriptorSetLayout environment_layout_ = VK_NULL_HANDLE;
+    std::string shader_dir_;
+    detail::ScenePassStamp stamp_{};
     VkDescriptorSetLayout texture_layout_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
     VkDescriptorSet set_ = VK_NULL_HANDLE;

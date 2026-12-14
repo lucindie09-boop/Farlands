@@ -116,6 +116,25 @@ public:
     // The offscreen pass the world draws into; a pass drawn with the world (the hand) is
     // built against this one, not the present pass.
     VkRenderPass scene_pass() const { return scene_pass_; }
+    // Changes every time the scene pass is DESTROYED AND REBUILT. A render pass depends on its
+    // attachments' FORMATS and SAMPLE COUNT, never on their size, so a window resize keeps the
+    // pass alive and every pipeline built against it stays valid (`create_scene_resources` says
+    // why). Only an MSAA change moves this, and each scene pipeline carries the generation it
+    // was built with and rebuilds when it moves. The 11-12 December dumps were the other half of
+    // this: a build that recreated the pass on every resize left a stale handle in the hand's
+    // pipeline, and the driver faulted reading it.
+    uint64_t scene_pass_generation() const { return scene_pass_generation_; }
+    // Multisampling of the 3D scene. The scene target takes this count and resolves into the
+    // single-sample image the post chain and `--shot` read; the present pass and the HUD stay at
+    // one sample, because the HUD is 2D quads an eye never sees a stair edge on.
+    uint32_t sample_count() const { return sample_count_; }
+    VkSampleCountFlagBits sample_count_flag() const { return scene_samples_; }
+    // Rebuilds the scene target at `samples` (1, 2, 4 or 8), clamped to what this device can do
+    // for colour AND depth together. Waits for the device to be idle first, so the settings row
+    // may call it mid-run; the rebuild bumps `scene_pass_generation` and every scene pipeline
+    // follows on its next draw. False when the device cannot do better than one sample, in which
+    // case the target stays as it was and the caller should say so.
+    bool set_sample_count(uint32_t samples);
     VkExtent2D extent() const { return extent_; }
     VkFormat color_format() const { return color_format_; }
     // The image the last presented frame wrote. `--shot` reads it back after the run
@@ -141,6 +160,9 @@ private:
     bool create_framebuffers();
     bool create_scene_resources();
     void destroy_scene_resources();
+    // Everything the scene target owns EXCEPT the pass: the images, their views, the framebuffer
+    // and the reticle's sample. A resize rebuilds this and keeps the pass (see the header).
+    void destroy_scene_attachments();
     bool create_frame_objects();
     bool create_query_pool();
     void read_gpu_time();
@@ -192,6 +214,27 @@ private:
     bool scene_depth_sampled_ = false;
     VkRenderPass scene_pass_ = VK_NULL_HANDLE;
     VkFramebuffer scene_framebuffer_ = VK_NULL_HANDLE;
+    // The pass's generation and what the live pass was built for. A rebuild is needed only when
+    // the colour format or the sample count moves; the extent is the framebuffer's business.
+    uint64_t scene_pass_generation_ = 0;
+    VkFormat scene_pass_color_ = VK_FORMAT_UNDEFINED;
+    VkSampleCountFlagBits scene_pass_samples_ = VK_SAMPLE_COUNT_1_BIT;
+    uint32_t sample_count_ = 1;
+    VkSampleCountFlagBits scene_samples_ = VK_SAMPLE_COUNT_1_BIT;
+    // The multisampled attachments, alive only above one sample: the colour the pass resolves
+    // out of, and the depth it tests against. At one sample they are null and the scene image is
+    // the attachment itself. The depth has no resolve -- Vulkan resolves colour, not depth -- so
+    // above one sample `scene_depth_view()` answers null and the chain's depth readers bind
+    // their own stand-in, exactly as they do on a device that cannot sample depth at all.
+    VkImage scene_msaa_image_ = VK_NULL_HANDLE;
+    VmaAllocation scene_msaa_allocation_ = VK_NULL_HANDLE;
+    VkImageView scene_msaa_view_ = VK_NULL_HANDLE;  // the sRGB view the pass draws into
+    VkImage scene_msaa_depth_image_ = VK_NULL_HANDLE;
+    VmaAllocation scene_msaa_depth_allocation_ = VK_NULL_HANDLE;
+    VkImageView scene_msaa_depth_view_ = VK_NULL_HANDLE;
+    // The present pass's colour format, so its rebuild follows the same rule as the scene's: a
+    // resize keeps it, and with it the chain's composite pipelines.
+    VkFormat present_pass_color_ = VK_FORMAT_UNDEFINED;
     // The one-pixel read-back the reticle's contrast reads: a host-visible buffer, four bytes,
     // written by `record_centre_sample` and read by `take_centre_sample` a frame later.
     VkBuffer centre_buffer_ = VK_NULL_HANDLE;

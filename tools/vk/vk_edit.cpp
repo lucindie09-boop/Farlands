@@ -20,6 +20,7 @@
 #include "core/mining_progress.hpp"
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_blocks.hpp"
+#include "tools/vk/vk_dummy.hpp"
 #include "tools/vk/vk_edit_internal.hpp"
 #include "engine/player_controller.hpp"
 #include "tools/vk/vk_player.hpp"
@@ -184,7 +185,14 @@ AimResult edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
                      const Camera& camera, int held_block, const PlayerBody* body, bool demo,
                      double now, EditInput& state, Mobs* mobs) {
     apply_edit_frame(actions, editor, camera, held_block, body, demo, now, state, mobs);
-    return aim_at_blocks(editor, camera, kReach);
+    AimResult aim = aim_at_blocks(editor, camera, kReach);
+    // A dummy in front of the crosshair is what the press would change, so the block behind it
+    // is not outlined and does not carry a crack: the mark on the screen is the thing the
+    // button acts on, which is the rule the outline exists for.
+    if (state.on_dummy) {
+        aim.hit = false;
+    }
+    return aim;
 }
 
 void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
@@ -254,6 +262,14 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
     // the punch's reach, and the block behind it is left whole. The swing's number is the held
     // item's own, the same rule the game's damage chain uses.
     const bool on_mob = mobs != nullptr && mobs->aimed(camera, VoxelEngine::mob_loop::kPunchReach);
+    // The dummy is the second thing a swing can land on, after the body that moves: a goblin
+    // that walks in front of a dummy is what the player is aiming at, and the dummy is a body
+    // somebody put down and left there.
+    float eye_point[3] = {camera.x, camera.y, camera.z};
+    float look[3] = {0.0f, 0.0f, -1.0f};
+    camera_forward(camera, look);
+    const bool on_dummy = !on_mob && dummy_aimed(eye_point, look, kReach);
+    state.on_dummy = on_dummy;
     if (break_down && wand_in_hand) {
         // A wand's left click confirms the ghost; it does not swing (`use_wand_place`).
         if (actions.pressed(Action::kMouseLeft)) {
@@ -282,6 +298,10 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
             state.punch_cooldown = VoxelEngine::mob_loop::kPunchInterval;
             ++state.swings;
         }
+    } else if (break_down && on_dummy) {
+        // A dummy takes the swing the way a body does, on the same cadence and with the held
+        // item's own number (`vk_edit_use.cpp`), and the block behind it keeps its faces.
+        dummy_break_press(actions, camera, held_block, delta, state, eye_point, look);
     } else if (break_down && aim.hit) {
         state.punch_cooldown = 0.0f;
         if (!same_target) {
@@ -329,11 +349,16 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         state.printed_stage = -1;
         state.punch_cooldown = 0.0f;
     }
-    if (place_pressed) {
+    if (place_pressed && on_dummy) {
+        // A right press with the dummy under the crosshair writes nothing: the cell it would
+        // land in holds a body, which is the same refusal a cell holding the player gets.
+        std::printf("[v1] dummy: in the way, nothing placed\n");
+        std::fflush(stdout);
+    } else if (place_pressed) {
         // The item in hand's own press: a wand anchors its ghost, a bucket pours or fills, a rod
-        // swaps, an egg says what it needs, and a block is placed. One subject, in
+        // swaps, an egg makes the body it names, and a block is placed. One subject, in
         // `vk_edit_use.cpp`, because the dispatch and the frame's buttons are two.
-        use_press(editor, aim, camera, body, held_block, use, state);
+        use_press(editor, aim, camera, body, held_block, use, state, mobs);
     }
 }
 

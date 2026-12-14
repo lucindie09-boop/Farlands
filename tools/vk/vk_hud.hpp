@@ -16,6 +16,7 @@
 // -----------------------------------------------------------------------------
 
 #include "core/inventory.hpp"
+#include "tools/vk/vk_hud_shatter.hpp"
 #include "tools/vk/vk_chat.hpp"
 #include "tools/vk/vk_launcher.hpp"
 #include "tools/vk/vk_menu.hpp"
@@ -331,8 +332,14 @@ private:
     bool shatter_reported_ = false;
     bool hearts_burst_ = false;
     int64_t reticle_signature_ = 0;
-    // The red edge, from `set_hurt` and the health the bars last showed.
+    // The red edge, from `set_hurt` and the health the bars last showed, and the hearts' own
+    // damage shatter: the red a hit takes off a heart leaves as one shard a freed texel
+    // (`vk_hud_hurt.cpp`, masks from `vk_hud_shatter.*`).
     void draw_hurt(VkExtent2D extent);
+    // One hit's worth of shards, from the heart states `old_health` and `new_health` produce.
+    void shatter_hearts(int32_t old_health, int32_t new_health);
+    // The shards still in the air, as flat quads of the HUD's own batch.
+    void draw_hurt_shards();
     // The thrown icons still in the air (`vk_hud_icon_throw.cpp`).
     void draw_icon_throw();
     farlands::ui::icon_throw::Thrower icon_throw_;
@@ -341,6 +348,15 @@ private:
 
     // The hurt window's amount and the health the beat reads, kept from the calls above.
     float hurt_amount_ = 0.0f;    int32_t health_for_hurt_ = 20;
+    // The damage shatter's own state: the burst the shards live in (kept apart from the death
+    // row's burst in `vk_hud_overlay.cpp`, so one event's strength never mixes with another's),
+    // the masks, decoded once, the health the last draw compared against, and the last draw's
+    // clock.
+    farlands::ui::shatter::Burst hurt_shatter_{};
+    HeartMasks heart_masks_{};
+    bool heart_masks_asked_ = false;
+    int32_t health_seen_ = -1;
+    double hurt_shards_at_ = -1.0;
     double hurt_seconds_ = 0.0;
     // Whether the last frame drew the edge: the change is what prints one line per edge.
     bool hurt_edge_shown_ = false;
@@ -375,6 +391,16 @@ private:
                static_cast<size_t>(farlands::ui::crafting_table_layout::kCellCount)>
         table_cells_{};
     farlands::ui::craft_cells::Stack table_result_{};
+    // The recipe the grid currently matches, so the output's take consumes the cells the preview
+    // was computed from. Null when the grid matches nothing, which is what disables the take.
+    const VoxelEngine::CraftingRecipe* table_recipe_ = nullptr;
+    // The seeded recipe's width, for the line a grid that matches nothing prints.
+    int32_t seeded_shape_width_ = 0;
+    // The grid read back through the game's matcher, after any change to a cell: the preview and
+    // the take both need the same answer, so it is computed in one place.
+    bool refresh_table_result();
+    // One press on the table screen, in the coordinates the screen is drawn in.
+    bool table_click(float px, float py, bool right);
 
     bool open_ = false;
     Launcher launcher_;

@@ -108,8 +108,8 @@ bool CloudPass::upload_mesh(const std::vector<uint8_t>& mask) {
 
 bool CloudPass::create(Context& context, const char* shader_dir) {
     context_ = &context;
+    shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
     const VkDevice device = context.device();
-    const std::string dir = shader_dir != nullptr ? shader_dir : "bin/vk";
 
     int32_t covered = 0;
     const std::vector<uint8_t> mask = build_mask(covered);
@@ -129,14 +129,6 @@ bool CloudPass::create(Context& context, const char* shader_dir) {
         return false;
     }
 
-    const VkShaderModule vert = load_shader(device, dir + "/clouds.vert.spv");
-    const VkShaderModule frag = load_shader(device, dir + "/clouds.frag.spv");
-    if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE) {
-        if (vert != VK_NULL_HANDLE) vkDestroyShaderModule(device, vert, nullptr);
-        if (frag != VK_NULL_HANDLE) vkDestroyShaderModule(device, frag, nullptr);
-        return false;
-    }
-
     // 64 (matrix) + 16 (origin and half size) + 16 (colour and opacity) + 16 (wind and
     // the eye). The mask is geometry now, so the pass has no descriptor set.
     VkPushConstantRange push{};
@@ -149,8 +141,34 @@ bool CloudPass::create(Context& context, const char* shader_dir) {
     layout_info.pPushConstantRanges = &push;
     if (vkCreatePipelineLayout(device, &layout_info, nullptr, &layout_) != VK_SUCCESS) {
         std::fprintf(stderr, "clouds: vkCreatePipelineLayout failed\n");
-        vkDestroyShaderModule(device, vert, nullptr);
-        vkDestroyShaderModule(device, frag, nullptr);
+        return false;
+    }
+    return build_pipeline(context.scene_pass());
+}
+
+void CloudPass::sync_scene_pass(VkRenderPass pass, uint64_t generation) {
+    if (context_ == nullptr || pipeline_ == VK_NULL_HANDLE) {
+        return;
+    }
+    if (stamp_.matches(pass, generation)) {
+        return;
+    }
+    // Only the pipeline names a pass; the mask, its buffers and the layout do not, so they are
+    // left exactly as they are.
+    vkDestroyPipeline(context_->device(), pipeline_, nullptr);
+    pipeline_ = VK_NULL_HANDLE;
+    if (build_pipeline(pass)) {
+        detail::report_scene_pass_rebuild("clouds");
+    }
+}
+
+bool CloudPass::build_pipeline(VkRenderPass pass) {
+    const VkDevice device = context_->device();
+    const VkShaderModule vert = load_shader(device, shader_dir_ + "/clouds.vert.spv");
+    const VkShaderModule frag = load_shader(device, shader_dir_ + "/clouds.frag.spv");
+    if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE) {
+        if (vert != VK_NULL_HANDLE) vkDestroyShaderModule(device, vert, nullptr);
+        if (frag != VK_NULL_HANDLE) vkDestroyShaderModule(device, frag, nullptr);
         return false;
     }
 
@@ -195,7 +213,9 @@ bool CloudPass::create(Context& context, const char* shader_dir) {
     raster.lineWidth = 1.0f;
     VkPipelineMultisampleStateCreateInfo multisample{};
     multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    // The scene pass's count. The sheet's rim is a long thin edge, which is the shape MSAA is
+    // for; blending with the pass's coverage keeps its alpha reading the same.
+    multisample.rasterizationSamples = context_->sample_count_flag();
     // The game's cloud material is `depth_draw_never`: the shell is tested against the
     // world already drawn but writes nothing, so a mountain behind it still wins.
     VkPipelineDepthStencilStateCreateInfo depth{};
@@ -236,7 +256,7 @@ bool CloudPass::create(Context& context, const char* shader_dir) {
     info.pColorBlendState = &blend;
     info.pDynamicState = &dynamic;
     info.layout = layout_;
-    info.renderPass = context.scene_pass();
+    info.renderPass = pass;
     const VkResult result =
         vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline_);
     vkDestroyShaderModule(device, vert, nullptr);
@@ -246,6 +266,7 @@ bool CloudPass::create(Context& context, const char* shader_dir) {
                      static_cast<int>(result));
         return false;
     }
+    stamp_.set(pass, context_->scene_pass_generation());
     return true;
 }
 

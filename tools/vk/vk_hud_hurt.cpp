@@ -19,7 +19,10 @@
 #include "tools/vk/vk_hud.hpp"
 
 #include "tools/vk/vk_hud_internal.hpp"
+#include "tools/vk/vk_hud_shatter.hpp"
 #include "ui/hurt_beat.hpp"
+#include "ui/shatter_motion.hpp"
+#include "ui/vitals_bar.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -65,10 +68,98 @@ void Hud::set_hurt(float amount) {
     hurt_amount_ = std::clamp(amount, 0.0f, 1.0f);
 }
 
+// A hit's red shatters: see vk_hud_shatter.hpp for the masks and the game's own rule behind
+// them. One strength is rolled for the whole event (strength 0 asks the rule to roll it), and
+// the size of the hit rides on the intensity, so two halves of the last heart travel together
+// while a bigger hit throws further AND lives longer -- `Healthbar::shatter`'s two calls.
+void Hud::shatter_hearts(int32_t old_health, int32_t new_health) {
+    namespace vitals = farlands::ui::vitals;
+    // The row's own death burst already covers a body that reaches zero (`draw_vitals`), so a hit
+    // that ends the row does not also break the last heart twice.
+    if (new_health <= 0) return;
+    if (!heart_masks_asked_) {
+        heart_masks_asked_ = true;
+        (void)load_heart_masks(heart_masks_);
+    }
+    if (!heart_masks_.loaded) return;
+    float strip_x = 0.0f;
+    float strip_y = 0.0f;
+    hotbar_origin(strip_x, strip_y);
+    // The row's own geometry, exactly as `draw_vitals` lays the hearts out: a shard has to start
+    // where its texel was drawn or the break reads as a jump.
+    const float size = static_cast<float>(vitals::kSpriteTexels) * scale_;
+    const float pitch = static_cast<float>(vitals::kSpritePitchTexels) * scale_;
+    const float row_y = strip_y - static_cast<float>(vitals::kGapAboveHotbar +
+                                                     vitals::kSpriteTexels) * scale_;
+    const float texel = size / static_cast<float>(vitals::kSpriteTexels);
+    const float intensity = static_cast<float>(std::max(old_health - new_health, 1));
+    // The game's own shard colour: `Color(1.0, 0.0, 0.0)`. The art's own texels would be the
+    // mask's colours, and every one of them is red by the mask's definition.
+    constexpr uint8_t kInk[4] = {255, 0, 0, 255};
+    for (int32_t index = 0; index < vitals::kHeartCount; ++index) {
+        const int32_t before = static_cast<int32_t>(vitals::heart_state(old_health, index));
+        const int32_t after = static_cast<int32_t>(vitals::heart_state(new_health, index));
+        if (after >= before) continue;
+        // The red that was there and is not any more: `UIShatter::freed`, as a mask.
+        uint8_t freed[HeartMasks::kTexels]{};
+        int32_t lost = 0;
+        for (int32_t cell = 0; cell < HeartMasks::kTexels; ++cell) {
+            if (heart_masks_.red[before][cell] != 0 && heart_masks_.red[after][cell] == 0) {
+                freed[cell] = 1;
+                ++lost;
+            }
+        }
+        if (lost == 0) continue;
+        const int32_t was = hurt_shatter_.count;
+        farlands::ui::shatter::burst_mask(hurt_shatter_, freed, vitals::kSpriteTexels,
+                                          vitals::kSpriteTexels,
+                                          strip_x + pitch * static_cast<float>(index), row_y, texel,
+                                          kInk, nullptr, 0.0f, intensity);
+        std::printf("[v1] hurt: heart %d shattered into %d shards (health %d -> %d)\n",
+                    index + 1, hurt_shatter_.count - was, old_health, new_health);
+        std::fflush(stdout);
+    }
+}
+
+// The shards, as the batch's own flat quads: the rule says a texel-sized square covers the same
+// pixels at every angle, which is why the HUD's unrotated quads can draw them.
+void Hud::draw_hurt_shards() {
+    for (int32_t i = 0; i < hurt_shatter_.count; ++i) {
+        const farlands::ui::shatter::Shard& shard = hurt_shatter_.shards[i];
+        const auto alpha = static_cast<uint8_t>(
+            static_cast<float>(shard.a) * farlands::ui::shatter::fade_of(shard));
+        if (alpha == 0) continue;
+        // Floor, so a shard lands on the same pixel grid the art was drawn on instead of
+        // smearing its square across two rows of them.
+        ui_.add_rect(std::floor(shard.x), std::floor(shard.y), shard.size, shard.size,
+                     UiColour{shard.r, shard.g, shard.b, alpha});
+    }
+}
+
 void Hud::draw_hurt(VkExtent2D extent) {
     if (extent.width == 0 || extent.height == 0) {
         return;
     }
+    // The hearts' shatter runs FIRST, before any early return below: the shards outlive the
+    // edge's one-frame flag, so they must age and draw on a frame that raises no red edge.
+    const double now = now_;
+    // Named apart from the rim's `step` below: the two are a shard clock and a band's width.
+    double shard_step = 0.0;
+    if (hurt_shards_at_ >= 0.0 && now > hurt_shards_at_) shard_step = now - hurt_shards_at_;
+    // A stall (a load, a debugger) must not run the pixels a second's worth of falling at once.
+    if (shard_step > 0.25) shard_step = 0.25;
+    hurt_shards_at_ = now;
+    if (health_seen_ < 0) {
+        health_seen_ = health_for_hurt_;  // the first frame of a run is not a hit
+    } else if (health_for_hurt_ < health_seen_) {
+        shatter_hearts(health_seen_, health_for_hurt_);
+        health_seen_ = health_for_hurt_;
+    } else {
+        // A heart regained never shatters, and a heal is not a hit.
+        health_seen_ = health_for_hurt_;
+    }
+    if (shard_step > 0.0) farlands::ui::shatter::advance(hurt_shatter_, shard_step);
+    draw_hurt_shards();
     // The low-health beat is the game's own rule (`ui/hurt_beat.hpp`, transcribed from
     // hurt_overlay.gd): two thumps a period, the second softer, and harder nearer death. It
     // was a sine here, which is a metronome -- a heart is told apart by the second thump.

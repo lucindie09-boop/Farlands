@@ -6,6 +6,9 @@
 #include "core/inventory.hpp"
 #include "core/light_packing.hpp"
 #include "core/player_events.hpp"
+
+#include "tools/vk/vk_dummy.hpp"
+#include "tools/vk/vk_pose_clone.hpp"
 #include "core/sound_events.hpp"
 #include "render/player_model.hpp"
 #include "tools/vk/vk_audio.hpp"
@@ -65,7 +68,7 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
                  const VoxelEngine::Inventory& inventory, Camera& camera,
                  const PlayerBody* body, bool free_fly, double dt, EditInput& edit,
                  HandState& state,                  const VoxelEngine::BlockEditor* editor, const Hud* hud,
-                 const VoxelEngine::ChunkMap* world) {
+                 const VoxelEngine::ChunkMap* world, bool pose_clone_lock, bool dummy_ahead) {
     if (body != nullptr && !free_fly) {
         apply_third_person(camera, editor);
     }
@@ -93,6 +96,10 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
     // The hurt window's own amount, so the hand shakes while the edge is up. The HUD owns the
     // window; the hand only reads it.
     viewmodel.set_hurt(hud != nullptr ? hud->hurt_amount() : 0.0f);
+    // The same window on the body itself: `Hud::set_hurt` is the amount the hurt edge is drawn
+    // with, and the third-person body leans by it (`vk_player_body_motion.cpp`). Read from the
+    // HUD because that is the one place the window's clock is kept.
+    body_view.set_hurt(hud != nullptr ? hud->hurt_amount() : 0.0f);
     // The hand is shaded by the light the eye stands in: the same packed word the terrain
     // reads, so a torchlit room lights the block in hand and a cave does not.
     if (world != nullptr) {
@@ -182,6 +189,29 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
         // The head takes the aim's elevation too, which is the game's `track_head_look`
         // (`player_model.cpp:275`): the camera's pitch is the aim's, on V1's ray.
         body_view.update(dt, feet.x, feet.y, feet.z, camera.yaw, camera.pitch, speed, grounded);
+        // `--dummy`: one body put down where the eye is looking, once, so a shot has something to
+    // punch and the edit path's aim has something to meet. Its feet are the eye's own floor:
+    // the camera stands 1.62 above them, the same number the body's eye height is.
+    if (dummy_ahead) {
+        static bool dummy_done = false;
+        if (!dummy_done) {
+            dummy_done = true;
+            const farlands::Vec3 look = look_direction(camera);
+            const float feet[3] = {camera.x + look.x * 3.0f, camera.y - 1.62f,
+                                   camera.z + look.z * 3.0f};
+            dummy_spawn(feet, camera.yaw);
+        }
+    }
+    // `--pose-clone`: the K key's own entry, taken once the pose has been stepped for this
+        // frame, so a still shot freezes the pose a person was looking at. One clone a run, and
+        // the latch is here rather than in the loop so the shot's second draw cannot add another.
+        if (pose_clone_lock) {
+            static bool pose_clone_done = false;
+            if (!pose_clone_done) {
+                pose_clone_done = true;
+                pose_clone_toggle(body_view, feet, camera.yaw, camera.pitch);
+            }
+        }
         // The footfall: a step on each leg's plant, which is the pose clock's half-cycle. A body
         // standing still never leaves half 0, so it makes no sound, and a body in the air keeps
         // the phase it left the ground with -- `grounded` is the gate. The sound comes from the

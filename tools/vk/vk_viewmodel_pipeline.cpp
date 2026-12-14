@@ -7,7 +7,8 @@ namespace detail {
 namespace viewmodel {
 
 VkPipeline create_pipeline(VkDevice device, VkPipelineLayout layout, VkRenderPass pass,
-                           VkShaderModule vert, VkShaderModule frag) {
+                           VkShaderModule vert, VkShaderModule frag,
+                           VkSampleCountFlagBits samples) {
     VkPipelineShaderStageCreateInfo stages[2]{};
     stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -48,7 +49,9 @@ VkPipeline create_pipeline(VkDevice device, VkPipelineLayout layout, VkRenderPas
     raster.lineWidth = 1.0f;
     VkPipelineMultisampleStateCreateInfo multisample{};
     multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    // The scene pass's count. The hand draws with depth off, but the pipeline still has to be
+    // built for the pass it is recorded into, or it is not a valid pipeline for that pass.
+    multisample.rasterizationSamples = samples;
     VkPipelineDepthStencilStateCreateInfo depth{};
     depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
     depth.depthTestEnable = VK_FALSE;

@@ -9,8 +9,17 @@
 #include "tools/vk/vk_edit_internal.hpp"
 
 #include "core/item_use.hpp"
+#include "core/mob_loop.hpp"
+#include "core/mining_progress.hpp"
+#include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_block_tools.hpp"
+#include "tools/vk/vk_dummy.hpp"
+#include "tools/vk/vk_mobs.hpp"
+// The egg's feet are the body's own when a body drives the run, so the player's definition is
+// needed here and not only in the file that declares the pointer.
+#include "tools/vk/vk_player.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -18,9 +27,44 @@
 namespace vk1 {
 namespace detail {
 
+// Where an egg's body goes: two blocks in front of the feet the player stands on, or -- for a
+// run with no body, and for a press with nothing under the crosshair -- on the ground under the
+// point the ray would reach. A body whose feet are the aimed cell's floor stands on a real
+// surface; anything else would be a figure floating over the terrain it was placed against.
+void egg_feet(const AimResult& aim, const Camera& camera, const PlayerBody* body,
+              farlands::Vec3& out) {
+    float forward[3] = {0.0f, 0.0f, -1.0f};
+    camera_forward(camera, forward);
+    const double flat = std::hypot(static_cast<double>(forward[0]),
+                                   static_cast<double>(forward[2]));
+    const double ahead_x = flat > 1.0e-4 ? forward[0] / flat : 0.0;
+    const double ahead_z = flat > 1.0e-4 ? forward[2] / flat : -1.0;
+    if (body != nullptr && body->spawned()) {
+        const farlands::Vec3 feet = body->position();
+        out = farlands::Vec3{static_cast<float>(feet.x + ahead_x * 2.0),
+                             feet.y,
+                             static_cast<float>(feet.z + ahead_z * 2.0)};
+        return;
+    }
+    if (aim.hit) {
+        // The cell the ray would have placed a block into: its floor is the surface under the
+        // crosshair, and its centre is the cell's own middle.
+        out = farlands::Vec3{aim.place_position.x + 0.5f, aim.place_position.y,
+                             aim.place_position.z + 0.5f};
+        return;
+    }
+    // No body and nothing aimed: under the eye's floor. The standing eye sits 1.62 blocks above
+    // the feet (`PlayerSim::get_camera_position`), and this is the only place the number is
+    // needed: with a body, its feet are the answer and this is never used.
+    constexpr float kEyeAboveFeet = 1.62f;
+    out = farlands::Vec3{static_cast<float>(camera.x + ahead_x * 2.0),
+                         camera.y - kEyeAboveFeet,
+                         static_cast<float>(camera.z + ahead_z * 2.0)};
+}
+
 void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Camera& camera,
                const PlayerBody* body, int held_block, const VoxelEngine::ItemUseAction* use,
-               EditInput& state) {
+               EditInput& state, Mobs* mobs) {
     if (use != nullptr && use->is_wand()) {
         // A right click anchors the ghost on the cell a block would be placed in, and a second one
         // moves it there: the game's two answers are one call (`wand_ghost::anchor_from_hit`). A
@@ -70,14 +114,38 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
             state.filled_item = use->item_name;
             std::printf("[v1] used (swap): %s\n", use->item_name.c_str());
             std::fflush(stdout);
-        } else if (use->is_dummy() || use->is_goblin_egg()) {
-            // The game raises a signal and the tool that owns the entity makes it. V1's mobs
-            // come from the run's own spawn ring (`vk_mob_spawn.hpp`) and no call makes one
-            // on demand, so the egg has nothing to press: it names the body it wants and the
-            // layer that is missing, rather than writing an item into the world as a block.
-            std::printf("[v1] use (%s): the egg needs an entity spawn, which V1 has no call "
-                        "for yet\n",
-                        VoxelEngine::use_description(*use));
+        } else if (use->is_dummy()) {
+            // The game's dummy egg opens the pose clone tool, which puts the frozen body down
+            // in front of the player (`tool_loader.cpp`, `pose_clone_debug.cpp`). V1's dummy is
+            // the same figure with no tool around it: the egg is the placement, and a second
+            // one replaces the first.
+            farlands::Vec3 feet{};
+            egg_feet(aim, camera, body, feet);
+            // Facing back at whoever placed it, so the figure reads as a body and not as a box:
+            // the model's front is its local -Z, and this turn points that at the eye.
+            const float facing = static_cast<float>(
+                std::atan2(static_cast<double>(feet.x) - camera.x,
+                           static_cast<double>(feet.z) - camera.z));
+            const float where[3] = {feet.x, feet.y, feet.z};
+            if (!dummy_spawn(where, facing)) {
+                std::printf("[v1] use (dummy egg): the dummy could not be placed there\n");
+            }
+            std::fflush(stdout);
+        } else if (use->is_goblin_egg()) {
+            // The goblin egg is answered by the same runner the run's own bodies come from:
+            // `Mobs::spawn_at` builds one from `data/mobs.json` and the model the rest of the
+            // frame already drives, which is the game's tool loader in one call.
+            farlands::Vec3 feet{};
+            egg_feet(aim, camera, body, feet);
+            if (mobs == nullptr) {
+                std::printf("[v1] use (goblin egg): this run has no mobs to spawn into\n");
+            } else if (mobs->spawn_at("goblin", feet)) {
+                std::printf("[v1] use (goblin egg): goblin at %.2f,%.2f,%.2f\n",
+                            static_cast<double>(feet.x), static_cast<double>(feet.y),
+                            static_cast<double>(feet.z));
+            } else {
+                std::printf("[v1] use (goblin egg): the mob table has no goblin to place\n");
+            }
             std::fflush(stdout);
         } else {
             std::printf("[v1] use: %s is not ported to V1\n", VoxelEngine::use_description(*use));
@@ -89,6 +157,27 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
                                             farlands::Vec3{camera.x, camera.y, camera.z});
     print_edit("placed", aim, outcome);
     state.placed = outcome.ok;
+}
+
+void dummy_break_press(const ActionMap& actions, const Camera& camera, int held_block,
+                       float delta, EditInput& state, const float eye[3], const float look[3]) {
+    (void)camera;
+    // No crack and no target: the mining progress belongs to a block, and this press is not on
+    // one. The block behind the dummy is untouched until the dummy is gone.
+    VoxelEngine::mining_reset(state.mining);
+    state.has_target = false;
+    state.printed_stage = -1;
+    // The game's cadence, the same clock a body gets: the press arms it and a blow lands when
+    // it runs out, so a held button swings every kPunchInterval rather than every frame.
+    if (actions.pressed(Action::kMouseLeft) && state.punch_cooldown <= 0.0f) {
+        state.punch_cooldown = VoxelEngine::mob_loop::kPunchInterval;
+    }
+    state.punch_cooldown = std::max(0.0f, state.punch_cooldown - delta);
+    if (state.punch_cooldown <= 0.0f) {
+        dummy_swing(eye, look, kReach, VoxelEngine::mob_loop::player_swing_damage(held_block));
+        state.punch_cooldown = VoxelEngine::mob_loop::kPunchInterval;
+        ++state.swings;
+    }
 }
 
 void use_wand_place(VoxelEngine::BlockEditor& editor, EditInput& state) {

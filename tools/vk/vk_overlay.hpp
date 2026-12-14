@@ -18,9 +18,11 @@
 
 #include "core/base_types.hpp"
 #include "tools/vk/vk_allocator.hpp"
+#include "tools/vk/vk_scene_pass.hpp"
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace vk1 {
@@ -143,10 +145,19 @@ public:
         return static_cast<uint32_t>(cube_positions_.size() / 3);
     }
 
+    // Follows the scene pass (see ChunkPipeline::sync_scene_pass). Both of this class's pipelines
+    // name it -- the marks' and the solid quads' -- so both are rebuilt together.
+    void sync_scene_pass(VkRenderPass pass, uint64_t generation);
+
 private:
     bool ensure_capacity(VkDeviceSize bytes);
+    // The two pipeline objects against `pass`: the buffer, the layout and the unit cube built in
+    // `create` do not name a render pass and are not rebuilt with it.
+    bool build_pipelines(VkRenderPass pass);
 
     Context* context_ = nullptr;
+    std::string shader_dir_;
+    detail::ScenePassStamp stamp_{};
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     // The same pipeline with the depth write on, for the quads `add_solid_quad` collects.

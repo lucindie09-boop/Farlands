@@ -3,18 +3,21 @@
 //
 // The wiring below is deliberately the same list `VoxelEngineController`'s
 // constructor runs, minus everything that exists only because Godot owns the
-// scene: no material manager (V1's pipeline takes one id for both surfaces), no
-// LOD grid and no fluid state table (V1 has no fluid states loaded, so the
-// simulation stays disabled and every entry point is a no-op). The order matters
+// scene: no material manager (V1's pipeline takes one id for both surfaces) and no
+// LOD grid (the far field is its own object, see enable_far_field). The fluid state
+// table is built here, as the controller builds it -- from the block table, after it
+// is read -- and the edit listeners are pointed at the updater, which is what makes
+// poured water flow instead of sitting where the bucket wrote it. The order matters
 // and is copied: the map and scheduler before the mesh manager that reads them,
 // the propagator before the world that runs it, the world before the updater that
-// steers it.
+// steers it, and the fluid table after the world the simulation reads.
 
 #include "tools/vk/vk_stream.hpp"
 
 #include "tools/vk/vk_stream_internal.hpp"
 
 #include "tools/vk/vk_blocks.hpp"
+#include "tools/vk/vk_far_hole_pass.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_platform.hpp"
 #include "tools/vk/vk_stream_view.hpp"
@@ -27,6 +30,7 @@
 #include "core/performance_timer.hpp"
 #include "core/platform.hpp"
 #include "core/thread_pool.hpp"
+#include "fluids/fluid_state_table.hpp"
 #include "lighting/light_propagator.hpp"
 #include "lod/lod_grid.hpp"
 #include "mesh/mesh_fluid.hpp"
@@ -98,6 +102,13 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, b
     // V1 has no .pck to read data/block_definitions.json from, and the world code
     // needs a registry before it can generate anything.
     detail::load_block_table();
+    // The fluid states are resolved out of whatever table just loaded -- by SCANNING it
+    // for blocks that declare a "fluid" state, never from a list of ids -- so this has
+    // to happen after the read and before the first tick. A table with no states leaves
+    // the simulation disabled rather than broken, and every entry point a no-op.
+    const int fluid_states = s.fluid_state_table.build_from(VoxelEngine::BlockRegistry::get_instance());
+    std::printf("[v1] fluid: %d states in the block table%s\n", fluid_states,
+                fluid_states > 0 ? "" : " -- the simulation is off");
 
     // The seam the mesh manager and the updater resolve through. Doing it here,
     // before any material is registered, is why the ids below are the device's own.
@@ -153,6 +164,9 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, b
     s.updater.set_vegetation_config(s.worldgen.vegetation);
     s.updater.set_chunk_world(&s.world);
     s.updater.set_mesh_manager(&s.mesh);
+    // After the world it reads and before anything ticks (see set_fluid_state_table: an
+    // empty table, or no world yet, keeps the simulation disabled).
+    s.updater.set_fluid_state_table(&s.fluid_state_table);
     s.updater.set_thread_pool(&s.pool);
     s.updater.set_performance_timer(&s.perf_timer);
     s.updater.set_render_distance(render_distance);
@@ -171,6 +185,17 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, b
         materials.solid = solid_id;
         materials.water = water_id != render::kInvalidMaterial ? water_id : solid_id;
         return materials;
+    });
+
+    // Every edit that lands in an edit map wakes the fluid simulation, exactly as
+    // `VoxelEngineController`'s constructor wires it: the main-thread form for the
+    // editor and a paste, and the POSTED form for a generation worker applying a saved
+    // edit map (posting is what keeps that off the simulation's own queue).
+    s.world.set_edit_listener([&s](int32_t x, int32_t y, int32_t z) {
+        s.updater.notify_block_edit(x, y, z);
+    });
+    s.world.set_worker_edit_listener([&s](int32_t x, int32_t y, int32_t z) {
+        s.updater.post_block_edit(x, y, z);
     });
 
     // The far field, when the run asks for it. One call, so `--far` and the menu's toggle
@@ -217,6 +242,10 @@ bool StreamedWorld::enable_far_field(std::string& why) {
     set_render_distance(
         s.render_distance > 0 ? s.render_distance : s.updater.get_render_distance());
     s.far_grid.set_enabled(true);
+    // The far-hole fill stays OPT-IN (`--far-hole`, vk_options.cpp), even though its colour now
+    // runs the far tier's own fog and tonemap: a shot of `--far` with it on still shows a pale
+    // band across the ground the tiles are drawing, so it is not yet the tiles' own colour at
+    // every distance. Turning it on here would put that band in every far-field run.
     s.far_on = true;
     return true;
 }
@@ -417,6 +446,20 @@ void StreamedWorld::print_summary() {
                     s.elapsed_ms, resident, s.updater.get_render_distance());
     }
     std::printf("[v1] region: %d chunks held at once, uploads on the frame thread\n", resident);
+    // The simulation's own numbers: whether a table turned it on at all, and what the
+    // flood it ran came to. `pending` is what is still owed at the end of the run, so a
+    // pour that has not finished spreading says so instead of looking settled.
+    const VoxelEngine::fluids::FluidSim& sim = impl_->updater.get_fluid_sim();
+    if (!sim.enabled()) {
+        std::printf("[v1] fluid: no fluid states in the block table, the simulation is off\n");
+    } else {
+        const VoxelEngine::fluids::FluidSim::Stats& fluid = sim.stats();
+        std::printf("[v1] fluid: %llu ticks, %llu cells ticked, %d writes in the last tick, "
+                    "%zu pending, %d settled, %d frozen\n",
+                    static_cast<unsigned long long>(fluid.ticks),
+                    static_cast<unsigned long long>(fluid.cells_ticked),
+                    fluid.last_tick_writes, fluid.pending, fluid.settled, fluid.frozen);
+    }
     if (impl_->far_on) {
         // What the horizon costs, in the mode's own units: one draw call per spacing
         // level (four levels), not one per tile, and the merge as the frame's only

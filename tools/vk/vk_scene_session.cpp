@@ -201,9 +201,8 @@ void install_chat(Hud& hud, const ChatWorld& world) {
         if (turn) {
             world.camera->yaw = static_cast<float>(yaw) * kDegreesToRadians;
             // The look's own clamp, so `/tp` cannot ask for a pitch the camera refuses.
-            const float clamped = static_cast<float>(pitch) < -89.9f
-                                      ? -89.9f
-                                      : (static_cast<float>(pitch) > 89.9f ? 89.9f : pitch);
+            const float limit = farlands::look::kMaxPitchDegrees;
+            const float clamped = std::clamp(static_cast<float>(pitch), -limit, limit);
             world.camera->pitch = clamped * kDegreesToRadians;
         }
         return "Teleported to " + position_line(*world.camera);

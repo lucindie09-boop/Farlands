@@ -18,11 +18,11 @@
 // subtraction as V1's. The two agree on what the player sees and disagree on what `dx` means to
 // the yaw number, which is why this header writes both out instead of naming one.
 //
-// **Pitch.** The game clamps at +/-90 degrees (`kMaxLookPitch`, `player_controller_internal.hpp`).
-// V1 passes a slightly tighter clamp: `camera_axes` normalises the camera's right vector, and at
-// exactly +/-90 degrees that vector is degenerate, so V1 uses 89.9 and the clamp is the caller's
-// to pass. Arrow-key look keeps its own 89 degree clamp, untouched: it is a different input at a
-// different speed.
+// **Pitch.** The game clamps at +/-90 degrees (`kMaxLookPitch`, `player_controller_internal.hpp`),
+// and this rule does too. The camera's right vector used to be normalised from the forward one,
+// which is degenerate at the pole and forced a tighter 89.9; `camera_axes_raw` now takes it from
+// the yaw, so the pole is safe and the limit is the game's own number. Arrow-key look keeps its
+// own 89 degree clamp, untouched: it is a different input at a different speed.
 //
 // Yaw is not wrapped here. V1's camera keeps any yaw (sin and cos do not care), and wrapping
 // would make a printed yaw differ from the sum of the inputs for no gain.
@@ -43,9 +43,8 @@ inline constexpr float kPi = 3.14159265358979323846f;
 } // namespace detail
 
 inline constexpr float kDegreesToRadians = detail::kPi / 180.0f;
-// What V1's camera can take: 90 degrees is the game's limit, 89.9 is the one this camera can
-// turn its right vector at.
-inline constexpr float kMaxPitchDegrees = 89.9f;
+// The game's limit, and now this camera's: 90 degrees, straight up or straight down.
+inline constexpr float kMaxPitchDegrees = 90.0f;
 inline constexpr float kMaxPitch = kMaxPitchDegrees * kDegreesToRadians;
 
 // One mouse movement, applied. `dx` and `dy` are pixels, as the platform reports them; a

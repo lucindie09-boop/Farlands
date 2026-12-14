@@ -153,7 +153,13 @@ void print_flight_summary(const Camera& camera, float start_x, uint32_t frames_f
 // The projection's vertical field of view, in degrees. One constant for both places
 // that need it: the view matrix, and the sky pass, which rebuilds a pixel's ray from
 // the same tangent.
-inline constexpr float kFieldOfViewDegrees = 70.0f;
+//
+// 81.7 is the game's own number: `Main.tscn` gives its `Camera3D` `fov = 81.7`, and with
+// Godot's default `keep_aspect` (KEEP_HEIGHT) that is the VERTICAL angle -- the docs say
+// the default 75 is a vertical field of view. V1 drew 70 here, so its picture was
+// narrower than the game's by nearly twelve degrees and the third-person body read
+// bigger and closer than the body the game draws four blocks out.
+inline constexpr float kFieldOfViewDegrees = 81.7f;
 
 // The camera's three axes, unit length. The view matrix builds itself from them and so
 // does the sky: a sky whose basis differs from the view's by a sign shows a horizon the
@@ -177,8 +183,8 @@ void update_camera(vk1::Window* window, const vk1::ActionMap& actions, Camera& c
 void update_look(vk1::Window* window, Camera& camera, double dt);
 
 // The mouse's look: one accumulated movement in pixels, applied once through the engine-free
-// rule in `core/look.hpp` (`yaw += dx * s`, `pitch -= dy * s`, clamped at 89.9 degrees). The
-// arrow keys above keep their own 89 degree clamp and are a separate path.
+// rule in `core/look.hpp` (`yaw += dx * s`, `pitch -= dy * s`, clamped at the game's own 90
+// degrees). The arrow keys above keep their own 89 degree clamp and are a separate path.
 void look_from_delta(Camera& camera, double dx, double dy, float sensitivity);
 
 } // namespace detail

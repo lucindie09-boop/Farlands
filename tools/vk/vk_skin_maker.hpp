@@ -46,6 +46,10 @@ public:
     void open();
     void close();
     [[nodiscard]] bool is_open() const { return open_; }
+    // Dark mode, which is the page's one stored row (`gui/skin_dark_mode`): the file sets it
+    // before the screen opens, and the row's press marks it for the save.
+    [[nodiscard]] bool dark() const { return dark_; }
+    void set_dark(bool dark) { dark_ = dark; }
 
     // The pointer, in framebuffer pixels, once every frame while open: a press paints the
     // canvas through the painter's own press/drag/release, and the press edge picks a swatch, a

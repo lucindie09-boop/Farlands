@@ -7,6 +7,7 @@
 #include "tools/vk/vk_launcher_sheen.hpp"
 #include "tools/vk/vk_look.hpp"
 #include "tools/vk/vk_menu.hpp"
+#include "tools/vk/vk_maker_rows.hpp"
 #include "tools/vk/vk_menu_shaders.hpp"
 #include "tools/vk/vk_scene_title.hpp"
 #include "tools/vk/vk_options.hpp"
@@ -302,38 +303,6 @@ void load_settings_for_run(farlands::ui::launcher::V1Settings& values) {
     std::fflush(stdout);
 }
 
-bool save_settings_for_run(const farlands::ui::launcher::V1Settings& values,
-                           const farlands::ui::table_file::Store& table, const Menu& menu) {
-    // One file, one write: V1's four keys, the table's rows, then the Shaders page's block.
-    std::string text = farlands::ui::launcher::format_v1_settings(values);
-    text += farlands::ui::table_file::format_body(table);
-    text += shader_cfg_block(menu);
-    if (!farlands::active_platform().atomic_write_text(farlands::ui::launcher::kV1SettingsPath,
-                                                       text)) {
-        std::printf("[v1] settings: could not write %s\n", farlands::ui::launcher::kV1SettingsPath);
-        std::fflush(stdout);
-        return false;
-    }
-    int32_t rows = 0;
-    for (const farlands::ui::table_file::Entry& entry : table.entries) {
-        if (entry.stored) ++rows;
-    }
-    std::printf("[v1] settings: saved look %.4f, culling %d, noise %.0f, far field %d, "
-                "%d stored rows\n",
-                static_cast<double>(values.look_sensitivity), values.frustum_culling ? 1 : 0,
-                static_cast<double>(values.noisy_blocks), values.far_field ? 1 : 0, rows);
-    std::fflush(stdout);
-    return true;
-}
-
-void save_settings_if_changed(const farlands::ui::launcher::V1Settings& values,
-                              const farlands::ui::table_file::Store& table, bool& dirty,
-                              const Menu& menu) {
-    if (!dirty) return;
-    dirty = false;
-    (void)save_settings_for_run(values, table, menu);
-}
-
 void RunLauncher::begin(const Options& options, Launcher& launcher) {
     // The run's own flags are the defaults, so `--noise` and `--far` still mean what they
     // meant; the file is what a previous session chose. `--nocull` is not one of them: it is a
@@ -373,6 +342,9 @@ bool RunLauncher::frame(Launcher& launcher, Window& window, Menu& menu) {
 }
 
 void RunLauncher::save_if_dirty(const Menu& menu) {
+    // A maker's row (its dark mode, its noise) is a change the menu never sees, so the run's own
+    // flag is what this frame's write is decided by as well.
+    if (take_maker_row_change()) settings_dirty = true;
     save_settings_if_changed(settings, table, settings_dirty, menu);
 }
 

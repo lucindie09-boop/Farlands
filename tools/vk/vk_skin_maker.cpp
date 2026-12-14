@@ -8,6 +8,8 @@
 
 #include "tools/vk/vk_skin_maker.hpp"
 
+#include "tools/vk/vk_maker_rows.hpp"
+
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_menu_widgets.hpp"
 #include "tools/vk/vk_png_write.hpp"
@@ -158,7 +160,8 @@ void SkinMakerScreen::open() {
     has_layout_ = false;
     mouse_down_ = false;
     grid_ = true;
-    dark_ = false;
+    // `dark_` is not reset: it is a stored row (`gui/skin_dark_mode`), so a run opens on the value
+    // the file carried rather than on off.
     swatch_ = 2;  // "skin", the palette's own tan
     hover_row_ = -1;
     selected_card_ = 0;
@@ -283,6 +286,10 @@ void SkinMakerScreen::press_row(const char* key) {
             break;
         case page::Answer::kToggleDark:
             dark_ = !dark_;
+            // The file keeps this row, so the toggle is a change worth writing.
+            maker_row_changed();
+            std::printf("[v1] skin maker: dark mode %s\n", dark_ ? "on" : "off");
+            std::fflush(stdout);
             break;
         case page::Answer::kUndo:
             std::printf("[v1] skin maker: undo %s, %d step(s) left\n",

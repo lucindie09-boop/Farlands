@@ -5,7 +5,8 @@
 // Every row of the game's settings table, as text in V1's own settings file.
 //
 // The table (`ui/settings_table.hpp`) is the game's: 43 rows over six pages, each with
-// the `section/key` address `settings.cfg` stores it under. V1 keeps its own file
+// the `section/key` address `settings.cfg` stores it under, plus the makers' three `[gui]` rows
+// (`kMakerRows`), which the game saves with the table and no page holds. V1 keeps its own file
 // (`v1_settings.cfg`) and never writes `settings.cfg`, so a row a person moves in V1 has
 // to live here or it is lost on the next launch.
 //
@@ -78,9 +79,24 @@ struct Store {
     }
 };
 
+// The makers' own rows: three keys of the game's `[gui]` section that belong to the Skin Maker
+// and the block maker rather than to a page of the table, so no page walk can reach them. The
+// game writes them with the rest of the table (`settings_menu_save.cpp:86-88`, `set_value("gui",
+// ...)`) and reads them back when a maker opens, so a file V1 writes has to carry them or the
+// maker's dark mode and noise die with the run. The ranges are the game's sliders' own.
+inline constexpr Row kMakerRows[] = {
+    {"skin_dark_mode", "Dark mode", RowKind::kToggle, 0.0, 1.0, 1.0, 0, 0, 0.0, false, Color{1, 1, 1, 1}},
+    {"skin_noise", "Noise", RowKind::kSlider, 0.0, 100.0, 1.0, 0, 0, 0.0, false, Color{1, 1, 1, 1}},
+    {"block_noise", "Noise", RowKind::kSlider, 0.0, 100.0, 1.0, 0, 0, 0.0, false, Color{1, 1, 1, 1}},
+};
+inline constexpr size_t kMakerRowCount = sizeof(kMakerRows) / sizeof(kMakerRows[0]);
+// The section the game stores them under.
+inline constexpr const char* kMakerSection = "gui";
+
 // Every row of every page, in page order, through `fn(row, "section/key")`. The address
 // comes from the SECTION the row is listed in, which is where `settings.cfg` stores it:
-// two rows of the Sky page are under `[render]` and the rest under `[lighting]`.
+// two rows of the Sky page are under `[render]` and the rest under `[lighting]`. The makers'
+// three rows come last, under `[gui]`.
 template <typename Fn>
 void for_each_row(Fn&& fn) {
     for (size_t page = 0; page < table::kPageCount; ++page) {
@@ -93,6 +109,9 @@ void for_each_row(Fn&& fn) {
                 fn(row, cfg_path(section.cfg_section, row.key));
             }
         }
+    }
+    for (size_t index = 0; index < kMakerRowCount; ++index) {
+        fn(kMakerRows[index], cfg_path(kMakerSection, kMakerRows[index].key));
     }
 }
 

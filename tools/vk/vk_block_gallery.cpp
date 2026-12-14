@@ -8,6 +8,8 @@
 
 #include "tools/vk/vk_block_gallery.hpp"
 
+#include "tools/vk/vk_maker_rows.hpp"
+
 #include "core/block_types.hpp"
 #include "core/platform.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
@@ -326,6 +328,7 @@ void BlockGallery::press_row(float px, float py) {
     if (inside(noise_row_)) {
         const float fraction = std::clamp((px - noise_row_.x) / noise_row_.w, 0.0f, 1.0f);
         painter_.noise = fraction * 100.0f;
+        maker_row_changed();
         std::printf("[v1] block painter: noise %.0f\n", static_cast<double>(painter_.noise));
         std::fflush(stdout);
         return;

@@ -60,6 +60,10 @@ public:
     void draw(UiRenderer& ui, VkExtent2D extent, float scale);
     // The painter, for a run that wants to check the image it seeded.
     [[nodiscard]] const BlockPainter& painter() const { return painter_; }
+    // The page's noise row, which is a stored one (`gui/block_noise`): the file sets it and the
+    // slider's drag marks it for the save.
+    [[nodiscard]] float noise() const { return painter_.noise; }
+    void set_noise(float value) { painter_.noise = value; }
 
 private:
     // The cards' rects for this extent, the panel they stand on, the canvas, and the rows.

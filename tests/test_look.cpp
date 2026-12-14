@@ -64,10 +64,10 @@ TEST_CASE("look: the default sensitivity is the game's, and it is what a caller 
 TEST_CASE("look: the pitch clamps at both ends and the yaw keeps going") {
     float yaw = 0.0f;
     float pitch = 0.0f;
-    // Far past the top: the pitch stops at +89.9 degrees and the yaw is not affected.
+    // Far past the top: the pitch stops at the game's +90 degrees and the yaw is not affected.
     farlands::look::apply_look(yaw, pitch, 10.0, -100000.0);
     CHECK(near(pitch, farlands::look::kMaxPitch));
-    CHECK(near(pitch, 89.9f * farlands::look::kDegreesToRadians));
+    CHECK(near(pitch, 90.0f * farlands::look::kDegreesToRadians));
 
     // Far past the bottom.
     yaw = 0.0f;

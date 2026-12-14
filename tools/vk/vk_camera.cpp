@@ -66,13 +66,10 @@ void camera_axes_raw(const Camera& camera, Vec3& forward, Vec3& right, Vec3& up)
     const float cp = std::cos(pitch);
     const float sp = std::sin(pitch);
     forward = Vec3{sy * cp, sp, -cy * cp};
-    // cross(forward, world up), which stays well defined because pitch is clamped
-    // short of straight up and straight down.
-    right = Vec3{-forward.z, 0.0f, forward.x};
-    const float length = std::sqrt(dot(right, right));
-    if (length > 0.0f) {
-        right = Vec3{right.x / length, right.y / length, right.z / length};
-    }
+    // cross(forward, world up) with the pitch taken out of it: the same direction, already unit
+    // length, and it does not collapse at the pole, which is what lets the pitch reach the game's
+    // own 90 degrees (`core/look.hpp`). The forward vector's own form went to zero there.
+    right = Vec3{cy, 0.0f, sy};
     up = cross(right, forward);
 }
 
@@ -275,11 +272,11 @@ void update_look(Window* window, Camera& camera, double dt) {
     if (held(Key::kRight)) camera.yaw += look;
     if (held(Key::kUp)) camera.pitch += look;
     if (held(Key::kDown)) camera.pitch -= look;
-    // The clamp every frame: 89 degrees, which is what `--cam` lands on and what the cull sweep
-    // measures. It widens to the mouse's 89.9 (core/look.hpp) only while the cursor is captured,
-    // where the aim is the player's and the wider limit is the one the rule was given. A run
-    // that never captures -- `--shot`, `--cam`, the sweep, any run without `--player` -- reaches
-    // the same 89 it always did.
+    // The clamp every frame: 89 degrees for this input, which is what `--cam` lands on and what
+    // the cull sweep measures. It widens to the look rule's 90 (core/look.hpp) only while the
+    // cursor is captured, where the aim is the player's and the game's own limit is the one that
+    // applies. A run that never captures -- `--shot`, `--cam`, the sweep, any run without
+    // `--player` -- reaches the same 89 it always did.
     const float limit = (window != nullptr && window->cursor_captured())
                             ? farlands::look::kMaxPitch
                             : 89.0f * kDegreesToRadians;

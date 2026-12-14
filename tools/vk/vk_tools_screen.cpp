@@ -1,4 +1,5 @@
-// The Tools page on screen: the game's four rows, each opening the maker it names.
+// The Tools page on screen: the game's five rows, each opening the maker it names, and the page's
+// Back and Done.
 //
 // The rows and the sentence a refused row says are `ui/tools_page.hpp`'s; this file only draws
 // them and answers the press. The page is the same plate and buttons every other screen in the
@@ -26,18 +27,20 @@ namespace {
 
 namespace tools = farlands::ui::tools_page;
 
-// The page's own box in UI units: wide enough for a maker's name, and tall enough for the four
-// rows at the game's 24-unit pitch plus the title and the hint.
-constexpr float kPanelWUnits = 260.0f;
+// The page's box in UI units: the game's 400-unit settings box, so its 200-unit buttons and the
+// 408-unit footer stand inside the same frame the game's own page has. The title's 20-unit band
+// and the 4-unit row gap are the game's too.
+constexpr float kPanelWUnits = 400.0f;
 constexpr float kPadUnits = 10.0f;
+constexpr float kRowWUnits = 200.0f;
 constexpr float kRowUnits = 20.0f;
 constexpr float kGapUnits = 4.0f;
-constexpr float kHintUnits = 12.0f;
+constexpr float kTitleUnits = 20.0f;
+constexpr float kSectionGapUnits = 24.0f;
+constexpr float kFooterGapUnits = 8.0f;
 
 constexpr UiColour kPanelFrame{255, 255, 255, 220};
 constexpr UiColour kPanelFill{28, 28, 32, 232};
-constexpr UiColour kHintText{190, 190, 190, 255};
-constexpr UiColour kRowText{255, 255, 255, 235};
 
 }  // namespace
 
@@ -49,46 +52,79 @@ ToolsScreen& tools_screen() {
 void ToolsScreen::open() {
     open_ = true;
     hover_ = -1;
+    hover_footer_ = -1;
     left_down_ = false;
 }
 
 void ToolsScreen::close() {
     open_ = false;
     hover_ = -1;
+    hover_footer_ = -1;
+}
+
+ToolsScreen::Footer ToolsScreen::take_footer() {
+    const Footer footer = pending_footer_;
+    pending_footer_ = Footer::kNone;
+    return footer;
 }
 
 void ToolsScreen::layout(VkExtent2D extent, float scale) {
     const float rows = static_cast<float>(tools::kEntryCount);
-    const float panel_h = kPadUnits + kRowUnits + kGapUnits +
-                          rows * kRowUnits + (rows - 1.0f) * kGapUnits +
-                          kGapUnits + kHintUnits + kPadUnits;
+    const float rows_h = rows * kRowUnits + (rows - 1.0f) * kGapUnits;
+    const float panel_h = kPadUnits + kTitleUnits + kGapUnits + rows_h + kSectionGapUnits +
+                          kRowUnits + kPadUnits;
     panel_.w = kPanelWUnits * scale;
     panel_.h = panel_h * scale;
     panel_.x = (static_cast<float>(extent.width) - panel_.w) * 0.5f;
     panel_.y = (static_cast<float>(extent.height) - panel_.h) * 0.5f;
-    const float x = panel_.x + kPadUnits * scale;
-    float y = panel_.y + kPadUnits * scale + kRowUnits * scale + kGapUnits * scale;
+    // The game's buttons are one 200-unit column, centred on the box, and its footer is two of
+    // them with an 8-unit gap: 408 units, which stands 4 units past the 400-unit box on each
+    // side, exactly as the settings pages' footer does.
+    const float row_x = panel_.x + (panel_.w - kRowWUnits * scale) * 0.5f;
+    float y = panel_.y + (kPadUnits + kTitleUnits + kGapUnits) * scale;
     for (int32_t i = 0; i < tools::kEntryCount; ++i) {
-        rows_[i] = farlands::ui::Rect{x, y, (kPanelWUnits - 2.0f * kPadUnits) * scale,
-                                      kRowUnits * scale};
+        rows_[i] = farlands::ui::Rect{row_x, y, kRowWUnits * scale, kRowUnits * scale};
         y += (kRowUnits + kGapUnits) * scale;
     }
-    hint_y_ = panel_.y + panel_.h - (kHintUnits + kPadUnits) * scale;
+    const float total = 2.0f * kRowWUnits + kFooterGapUnits;
+    const float first = panel_.x + (panel_.w - total * scale) * 0.5f;
+    const float footer_y = y - kGapUnits * scale + kSectionGapUnits * scale;
+    footer_[0] = farlands::ui::Rect{first, footer_y, kRowWUnits * scale, kRowUnits * scale};
+    footer_[1] = farlands::ui::Rect{first + (kRowWUnits + kFooterGapUnits) * scale, footer_y,
+                                    kRowWUnits * scale, kRowUnits * scale};
 }
 
 void ToolsScreen::pointer(Window& window, float px, float py) {
     if (!open_) return;
     hover_ = -1;
+    hover_footer_ = -1;
     for (int32_t i = 0; i < tools::kEntryCount; ++i) {
         const farlands::ui::Rect& rect = rows_[i];
         if (px >= rect.x && px < rect.x + rect.w && py >= rect.y && py < rect.y + rect.h) {
             hover_ = i;
         }
     }
+    for (int32_t i = 0; i < 2; ++i) {
+        const farlands::ui::Rect& rect = footer_[i];
+        if (px >= rect.x && px < rect.x + rect.w && py >= rect.y && py < rect.y + rect.h) {
+            hover_footer_ = i;
+        }
+    }
     const bool left = window.mouse_down(MouseButton::kLeft);
     const bool pressed = left && !left_down_;
     left_down_ = left;
-    if (!pressed || hover_ < 0) return;
+    if (!pressed) return;
+
+    if (hover_footer_ >= 0) {
+        // The page's own Back and Done. The HUD owns where they lead -- Back returns to the pause
+        // column, Done leaves the menu -- so the press names one for it and the page comes down.
+        pending_footer_ = hover_footer_ == 0 ? Footer::kBack : Footer::kDone;
+        std::printf("[v1] tools: %s\n", hover_footer_ == 0 ? "back" : "done");
+        std::fflush(stdout);
+        close();
+        return;
+    }
+    if (hover_ < 0) return;
 
     const tools::Entry& entry = tools::kEntries[hover_];
     if (!entry.available) {
@@ -96,28 +132,37 @@ void ToolsScreen::pointer(Window& window, float px, float py) {
         std::fflush(stdout);
         return;
     }
-    // The four rows in the game's order: block maker, skin maker, liquid lab, spawn.
+    // The five rows in the game's order: skin maker, block maker, liquid lab, then the two
+    // spawns.
+    std::string summon_answer;
+    const char* said = entry.answer;
     switch (hover_) {
         case 0:
             close();
-            block_gallery().open();
+            skin_maker().open();
             break;
         case 1:
             close();
-            skin_maker().open();
+            block_gallery().open();
             break;
         case 2:
             close();
             liquid_lab_screen().open();
             break;
-        default:
-            // The crowd lives in the world, which the HUD does not own: the press says what it
-            // asked for and the page stays up, which is the game's own `Summoned 1 goblin`.
-            std::printf("[v1] tools: %s\n", entry.answer);
-            std::fflush(stdout);
+        default: {
+            // The crowd lives in the world, which the page does not own: it asks the driver's
+            // spawn path and prints what it says, the game's own `Summoned 1 goblin`.
+            const std::string mob = hover_ == 3 ? "goblin" : "zombie";
+            if (!summon_) {
+                said = "the world's spawn path is not installed in this run";
+                break;
+            }
+            summon_answer = summon_(mob, 1);
+            said = summon_answer.c_str();
             break;
+        }
     }
-    std::printf("[v1] tools: pressed '%s' -- %s\n", entry.label, entry.answer);
+    std::printf("[v1] tools: pressed '%s' -- %s\n", entry.label, said);
     std::fflush(stdout);
 }
 
@@ -132,18 +177,16 @@ void ToolsScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
     const float text_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
     draw_line(ui, panel_.x + kPadUnits * scale, panel_.y + kPadUnits * scale, "Tools",
               kHeadingColour, text_scale);
+    const WidgetColours colours;
     for (int32_t i = 0; i < tools::kEntryCount; ++i) {
-        const tools::Entry& entry = tools::kEntries[i];
-        // A row this build cannot open keeps the plate but dims: the sentence is still printed on
-        // the press, so nothing is silently missing.
-        const UiColour tint = entry.available ? UiColour{255, 255, 255, 255}
-                                              : UiColour{255, 255, 255, 96};
-        draw_button_plate(ui, rows_[i], i == hover_, false, tint);
-        draw_line(ui, rows_[i].x + kGapUnits * 2.0f * scale,
-                  rows_[i].y + (rows_[i].h - text_scale * 7.0f) * 0.5f, entry.label,
-                  entry.available ? kRowText : kHintText, text_scale);
+        draw_value_row(ui, rows_[i], scale, tools::kEntries[i].label, std::string(), false,
+                       i == hover_, colours, false);
     }
-    draw_line(ui, panel_.x + kPadUnits * scale, hint_y_, "Escape closes", kHintText, text_scale);
+    // The game's footer: Back and Done, the same two buttons every settings page carries.
+    draw_value_row(ui, footer_[0], scale, "Back", std::string(), false, hover_footer_ == 0,
+                   colours, false);
+    draw_value_row(ui, footer_[1], scale, "Done", std::string(), false, hover_footer_ == 1,
+                   colours, false);
 }
 
 void draw_tools_screen(UiRenderer& ui, VkExtent2D extent, float scale) {

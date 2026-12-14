@@ -27,6 +27,25 @@ const char* const kCommands[] = {"/help",   "/give",   "/tp",     "/up",      "/
                                 "/paste", "/squish", "/testicons", "/clearchat",
                                 "/clearinv", "/version"};
 
+// One press of the game's completion cycle (`Chat::perform_tab_cycle`): the stored matches,
+// one per press, the word under the caret replaced by the chosen one. Up, Down and Tab all
+// step through this list, and it is the list and not a fresh search that they walk, or the
+// word a cycle just wrote would match only itself.
+void cycle_completion(std::vector<std::string>& matches, int32_t& index, std::string& input,
+                      int32_t direction) {
+    if (matches.empty() || direction == 0) {
+        return;
+    }
+    const int32_t count = static_cast<int32_t>(matches.size());
+    int32_t next = index < 0 ? 0 : (index + direction) % count;
+    if (next < 0) next += count;
+    index = next;
+    const farlands::chat::WordSpan span =
+        farlands::chat::word_span(input, static_cast<int32_t>(input.size()));
+    input.resize(static_cast<std::size_t>(span.start));
+    input += matches[static_cast<std::size_t>(index)];
+}
+
 } // namespace
 
 ChatBox::ChatBox() {
@@ -73,6 +92,7 @@ void ChatBox::close() {
     input_.clear();
     matches_.clear();
     match_index_ = -1;
+    repeat_key_ = Key::kKeyCount;
     history_.reset_cursor();
 }
 
@@ -117,20 +137,47 @@ void ChatBox::complete() {
             pool.emplace_back(command);
         }
     }
+    // A word with no list behind it drops the old matches, so Up and Down go back to the
+    // history instead of walking a list the new word never had.
+    matches_.clear();
+    match_index_ = -1;
     if (!pool.empty()) {
         matches_ = farlands::chat::candidates(word, pool);
     }
     if (matches_.empty()) {
         return;
     }
-    match_index_ = (match_index_ + 1) % static_cast<int32_t>(matches_.size());
-    input_.resize(static_cast<std::size_t>(span.start));
-    input_ += matches_[static_cast<std::size_t>(match_index_)];
+    cycle_completion(matches_, match_index_, input_, 1);
+}
+
+namespace {
+// The game's own held-key delay between two completions (`kTabCycleDelay`).
+constexpr double kCycleDelay = 0.1875;
+} // namespace
+
+void ChatBox::tick(double now) {
+    if (!open_ || repeat_key_ == Key::kKeyCount) {
+        return;
+    }
+    // Released, or nothing to cycle: the hold ends here. A cycle needs matches, which is the
+    // game's own condition (`chat.cpp:173-185`).
+    if (window_ == nullptr || !window_->key_down(repeat_key_) || matches_.empty()) {
+        repeat_key_ = Key::kKeyCount;
+        return;
+    }
+    while (now >= repeat_next_) {
+        cycle_completion(matches_, match_index_, input_, 1);
+        repeat_next_ += kCycleDelay;
+    }
 }
 
 void ChatBox::on_key(Key key, bool pressed) {
     if (!pressed) {
         return;
+    }
+    // Any other key ends a held cycle: only Tab and Up repeat.
+    if (key != Key::kTab && key != Key::kUp) {
+        repeat_key_ = Key::kKeyCount;
     }
     if (key == Key::kEscape) {
         close();
@@ -150,12 +197,27 @@ void ChatBox::on_key(Key key, bool pressed) {
     }
     if (key == Key::kTab) {
         complete();
+        // The first match is on screen already; a held key walks the rest.
+        repeat_key_ = Key::kTab;
+        repeat_next_ = clock() + kCycleDelay;
         return;
     }
+    // The game's rule (`chat.cpp:244-262`): with completions up, Up and Down are the cycle
+    // keys; with none, they are the sent-line history.
     if (key == Key::kUp) {
-        history_step(-1);
+        if (!matches_.empty()) {
+            cycle_completion(matches_, match_index_, input_, 1);
+            repeat_key_ = Key::kUp;
+            repeat_next_ = clock() + kCycleDelay;
+        } else {
+            history_step(-1);
+        }
     } else if (key == Key::kDown) {
-        history_step(1);
+        if (!matches_.empty()) {
+            cycle_completion(matches_, match_index_, input_, -1);
+        } else {
+            history_step(1);
+        }
     }
 }
 

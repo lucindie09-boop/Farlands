@@ -113,8 +113,13 @@ struct Camera {
 // The camera effect, once a frame: the offset for this step, or zero when the run did not
 // ask for it. The offset is in the camera's own right and up, so a shake is a shake and not
 // a slide along the world's axes.
-void apply_camera_jitter(Camera& camera, const std::vector<std::string>& effects,
-                         double seconds);
+void apply_camera_jitter(Camera& camera, const std::vector<std::string>& effects, float strength,
+                         float rate, double seconds);
+
+// The same shake, with the list and the pair read from the chain that owns them: the Shaders
+// page's switch and its two rows live there.
+class PostChain;
+void apply_camera_jitter(Camera& camera, const PostChain& post, double seconds);
 
 // 0 -> 1 -> 2 -> 0 (first, behind, in front). One place decides what the toggle cycles,
 // so the driver does not repeat it.

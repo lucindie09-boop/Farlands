@@ -262,10 +262,10 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
         std::fprintf(stderr, "ui: vkCreateSampler failed\n");
         return false;
     }
-    // The font is the one image that is not pixel art at its own size: a line of text is drawn
-    // at whatever the GUI scale asks for, and the game's own renderer antialiases it there.
-    // Nearest sampling would staple a 32-pix raster into stair steps; linear is the closest a
-    // fixed raster gets to the game's text at every size.
+    // LINEAR while the atlas has a fixed 36-pixel line: a row's 8-unit text is drawn at an
+    // 8-pixel em, a 4x minification of the 32.2-pixel one (`vk_hud_internal.hpp:47`), where
+    // NEAREST keeps one texel in sixteen and breaks thin stems. The game avoids the trade by
+    // rasterising at each block size (`settings_menu_frame.cpp:168`): a second atlas, not a filter.
     VkSamplerCreateInfo font_sampler_info = sampler_info;
     font_sampler_info.magFilter = VK_FILTER_LINEAR;
     font_sampler_info.minFilter = VK_FILTER_LINEAR;

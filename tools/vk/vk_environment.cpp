@@ -81,11 +81,15 @@ void Environment::set_entity_lights(const VoxelEngine::EntityLight* lights, int3
     }
 }
 
-void Environment::set_bend(double amount) {
+void Environment::set_bend(double amount, float radius, float rise) {
     const float clamped = static_cast<float>(amount < 0.0 ? 0.0 : (amount > 1.0 ? 1.0 : amount));
     frame_.light_info[1] = clamped;
-    frame_.light_info[2] = 256.0f;
-    frame_.light_info[3] = 1.0f;
+    frame_.light_info[2] = radius > 0.0f ? radius : 0.0f;
+    frame_.light_info[3] = rise;
+    std::printf("[v1] bend: amount %.2f, radius %.0f blocks, rise %.2f%s\n",
+                static_cast<double>(clamped), static_cast<double>(frame_.light_info[2]),
+                static_cast<double>(rise), clamped > 0.0f ? "" : " (straight world)");
+    std::fflush(stdout);
 }
 
 void Environment::set_horizon(bool on, float radius) {

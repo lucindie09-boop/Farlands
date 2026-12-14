@@ -2,13 +2,14 @@
 #define FARLANDS_UI_TOOLS_PAGE_HPP
 
 // -----------------------------------------------------------------------------
-// The Tools page as data: the buttons that open a maker, and the one that spawns a mob.
+// The Tools page as data: the buttons that open a maker, and the two that spawn a mob.
 //
-// The game's half is `SettingsMenu::build_tools_page` (`settings_menu_pages.cpp`): four buttons,
-// each one a maker's screen or the spawn. All four answer in V1: the three makers are screens
-// (`vk_tools_screen.cpp`) and the spawn row's sentence is printed by the page. A row that is not
-// there is refused with a sentence rather than dropped, which is the same rule the chat's
-// commands follow: nothing is silently missing.
+// The game's half is `SettingsMenu::build_tools_page` (`settings_menu_pages.cpp`): five
+// buttons -- Skin Maker, Block Maker, Liquid Texture Lab, Spawn Goblin, Spawn Zombie, in that
+// order -- and the page's own Back and Done. All five answer in V1: the three makers are
+// screens (`vk_tools_screen.cpp`), and a spawn row's sentence is printed by the page. A row
+// that is not there is refused with a sentence rather than dropped, which is the same rule
+// the chat's commands follow: nothing is silently missing.
 //
 // The rows are data, so a test can pin them without a window, and the menu draws them through
 // the same row widgets every other page uses.
@@ -28,18 +29,19 @@ struct Entry {
     const char* answer;
 };
 
-// The page's rows, in the game's order: the three makers, then the spawn.
+// The page's rows, in the game's order: the skin maker, the block maker, the lab, then the two
+// spawns.
 inline constexpr Entry kEntries[] = {
-    {"tool_block_maker", "Block Maker", true, "Opening the block tools"},
     {"tool_skin_maker", "Skin Maker", true, "Opening the skin maker"},
-    {"tool_liquid_lab", "Liquid Lab", true, "Opening the liquid lab"},
-    {"tool_spawn_mob", "Spawn a Goblin", true, "Summoned 1 goblin"},
+    {"tool_block_maker", "Block Maker", true, "Opening the block tools"},
+    {"tool_liquid_lab", "Liquid Texture Lab", true, "Opening the liquid lab"},
+    {"tool_spawn_goblin", "Spawn Goblin", true, "Summoned 1 goblin"},
+    {"tool_spawn_zombie", "Spawn Zombie", true, "Summoned 1 zombie"},
 };
 
 inline constexpr int32_t kEntryCount = static_cast<int32_t>(sizeof(kEntries) / sizeof(kEntries[0]));
 
-// How many of the page's rows this build answers: the page's own count, and the number a run
-// prints so a reader can see the two makers that are missing without opening the screen.
+// How many of the page's rows this build answers.
 [[nodiscard]] inline int32_t available_count() {
     int32_t count = 0;
     for (int32_t i = 0; i < kEntryCount; ++i) {

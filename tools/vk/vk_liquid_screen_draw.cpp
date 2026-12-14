@@ -140,8 +140,12 @@ void LiquidLabScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
         if (index == 0) {
             draw_value_row(ui, rect, page, "Name", lab::kDefaultName, false, hovered, colours);
         } else if (index == 1) {
-            draw_button(ui, rect, page, "Save", hovered, colours);
+            // The game's Roll, beside the seed field the Name row stands in for
+            // (`liquid_texture_lab_ui.cpp:284-292`).
+            draw_button(ui, rect, page, "Roll", hovered, colours);
         } else if (index == 2) {
+            draw_button(ui, rect, page, "Save", hovered, colours);
+        } else if (index == 3) {
             draw_value_row(ui, rect, page, "Live", live_line_, false, hovered, colours);
         } else {
             draw_button(ui, rect, page, "Close", hovered, colours);
@@ -210,7 +214,10 @@ void LiquidLabScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
 
     draw_line(ui, boxes_.panel.x + 8.0f * page,
               boxes_.panel.y + boxes_.panel.h - 12.0f * page,
-              "Liquid Texture Lab   -   Escape closes", kHintText, text_scale);
+              // The game's title line, in its words and its capitals
+              // (`liquid_texture_lab_ui.cpp:107`). Its em dash is a glyph the HUD's bitmap font
+              // does not carry, so the same line uses a hyphen here.
+              "LIQUID TEXTURE LAB   -   ESC to close", kHintText, text_scale);
 }
 
 void draw_liquid_lab(UiRenderer& ui, VkExtent2D extent, float scale) {

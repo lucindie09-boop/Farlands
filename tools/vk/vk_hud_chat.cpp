@@ -70,6 +70,10 @@ void Hud::chat_demo() {
 }
 
 void Hud::draw_chat(VkExtent2D extent) {
+    // A held Tab or Up cycles the completions while the box is open; the tick needs the frame
+    // clock, which the input pass stores, and runs before any early return so a held key is
+    // still measured on a frame that draws nothing.
+    chat_.tick(now_);
     // The menu covers the bottom of the frame with its own footer line, and the log is
     // the one thing that would be read through it.
     if (menu_.is_open()) {

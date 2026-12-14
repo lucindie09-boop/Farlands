@@ -57,17 +57,18 @@ uint8_t channel_byte(float channel) {
     return static_cast<uint8_t>(clamped * 255.0f + 0.5f);
 }
 
-// A label cut to the space left of its value, with two dots: a row's cell is half a settings
-// panel wide, so a long name would otherwise print over the number it belongs to.
+// A label cut to the space its control gives it. The game sets the whole string on a Button and
+// lets the control's edge clip it (`settings_menu_rows.cpp`), so an over-long name simply stops
+// at the edge and keeps no dots of its own; this painter has no per-glyph clip, so the line loses
+// its last whole glyphs instead. Same picture, one glyph of slack.
 std::string fit_label(UiRenderer& ui, const char* label, float available, float text_scale) {
     std::string text(label != nullptr ? label : "");
     if (text.empty() || available <= 0.0f) return text;
     const auto width = [&ui, text_scale](const std::string& value) {
         return static_cast<float>(text_width(ui.font(), value.c_str())) * text_scale;
     };
-    if (width(text) <= available) return text;
-    while (!text.empty() && width(text + "..") > available) text.pop_back();
-    return text + "..";
+    while (!text.empty() && width(text) > available) text.pop_back();
+    return text;
 }
 
 // A row's one line: `Label: value`, cut to the row's inner width and centred. An empty value
@@ -167,10 +168,15 @@ void draw_button_plate(UiRenderer& ui, const farlands::ui::Rect& rect, bool hove
         }
     };
     if (hovered) {
-        // The game's x1.2 is a modulate on the texture, and this shader's tint only darkens, so
-        // the lift is a white wash: a fifth of white takes a mid grey up by about a fifth, which
-        // is the picture the game's hover makes.
-        state(51, UiColour{255, 255, 255, 255});
+        // The game's hover modulates the texture by 1.2 and clamps at white
+        // (`ui_art.cpp:207`): a plate of channel c must land on min(1, 1.2 c). A wash of alpha a
+        // over the plate gives a + (1 - a) c, so the alpha that makes that exact is
+        // a = 0.2 c / (1 - c), and a full wash once c reaches 5/6 where the clamp takes over. The
+        // old fixed 51 was exact only at the art's own mid grey. The plate is a grey; the largest
+        // channel is the one the clamp meets first.
+        const float plate = static_cast<float>(std::max({tint.r, tint.g, tint.b})) / 255.0f;
+        const float hover_a = plate >= 5.0f / 6.0f ? 1.0f : 0.2f * plate / (1.0f - plate);
+        state(static_cast<uint8_t>(hover_a * 255.0f + 0.5f), UiColour{255, 255, 255, 255});
     }
     if (pressed) {
         // The game's x0.75, which a fourth of black is exactly: art * (1 - 0.25).

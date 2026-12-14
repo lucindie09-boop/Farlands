@@ -54,6 +54,10 @@ void Hud::arm_rebind(Action action, Window* window) {
     }
     rebind_mouse_prev_[0] = window->mouse_down(MouseButton::kLeft);
     rebind_mouse_prev_[1] = window->mouse_down(MouseButton::kRight);
+    // The row prints the game's own `<Press>` while it waits, and the game clears the hint line
+    // when a row is armed.
+    menu_.set_armed_binding(bind_row_key(action));
+    menu_.set_note("");
     std::printf("[v1] bind: press a key or a mouse button for %s, Escape cancels\n",
                 action_name(action));
     std::fflush(stdout);
@@ -64,6 +68,7 @@ void Hud::update_rebind(Window* window) {
         std::printf("[v1] bind: %s keeps %s\n", action_name(rebind_target_),
                     input_.binding_name(rebind_target_));
         std::fflush(stdout);
+        menu_.set_armed_binding("");
         rebind_target_ = Action::kCount;
         return;
     }
@@ -93,13 +98,18 @@ void Hud::try_bind(const Binding& binding) {
     if (input_.bind(rebind_target_, binding, &conflict)) {
         std::printf("[v1] bind: %s = %s\n", action_name(rebind_target_), binding.name());
         input_.save_file();
+        menu_.set_armed_binding("");
+        menu_.set_note(std::string(action_name(rebind_target_)) + " = " + binding.name());
         rebind_target_ = Action::kCount;
         std::fflush(stdout);
         return;
     }
     if (conflict != Action::kCount) {
         // Refused, and the row stays armed: the player pressed a key another action already
-        // has, and the answer to that is another key, not a closed screen.
+        // has, and the answer to that is another key, not a closed screen. The game names the
+        // key and the action that holds it on the page's own hint line.
+        menu_.set_note(std::string(binding.name()) + " is already bound to " +
+                       action_name(conflict));
         std::printf("[v1] bind: %s is already %s -- press another key\n", binding.name(),
                     action_name(conflict));
         std::fflush(stdout);

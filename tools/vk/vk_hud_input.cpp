@@ -88,9 +88,10 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
                 block_gallery().close();
                 tools_screen().open();
             } else if (screens_.top() == ui::Screen::kMenu && menu_.shader_open()) {
-                // A shader's own page is one level inside the menu: Escape closes it and leaves
-                // the menu up, which is the game's own Back (`build_shader_page`).
-                menu_.close_shader_page();
+                // The game's `back_page_for` sends every page but the makers back to the pause
+                // column, a shader's own page included; its own Back button is what returns to
+                // the list (`settings_menu_state.cpp:124-134`).
+                menu_.back_to_pause();
             } else if (!screens_.escape()) {
                 // With nothing over the world, Escape opens the pause column: the game's own
                 // rule, and Resume is what takes it back down.
@@ -147,9 +148,11 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
 
     // toggle_chat opens the chat, and a slash opens it with the slash already typed -- the
     // action is the game's, the slash is V1's convenience.
+    // A settings page, the pack or the table owns the keyboard while it is up: the game's
+    // `Chat::_input` returns before it reads `toggle_chat` (`chat.cpp:193-200`).
     const bool chat_open_down = input_.pressed(Action::kToggleChat);
     const bool slash_down = window->key_down(Key::kSlash);
-    if (!chat_.is_open()) {
+    if (!chat_.is_open() && !screen_open()) {
         if ((chat_open_down && !chat_open_down_) || (slash_down && !slash_down_)) {
             chat_.open();
             if (slash_down && !slash_down_) {
@@ -187,14 +190,27 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         }
     }
 
+    // The wheel changes the hotbar slot while the world has the input, which is the game's
+    // `Hotbar::_input` (`hotbar.cpp:287-296`): up is the previous slot, down the next, and the
+    // nine slots wrap. A screen that is up takes the wheel for its own scroll instead.
+    if (!screen_open() && wheel_notches != 0.0) {
+        const int32_t slots = VoxelEngine::Inventory::HOTBAR_SIZE;
+        const int32_t step = wheel_notches > 0.0 ? slots - 1 : 1;
+        inventory.select_slot((inventory.get_selected_slot() + step) % slots);
+        held_block = static_cast<int>(inventory.get_selected_block());
+    }
+
     // The two world actions the HUD owns: the third-person toggle and dropping what the
     // bar shows. Both are the game's own actions, so a rebound key does the same thing.
-    // `screen_open` keeps a screen that is up from spending them: the pack's drop below is
+    // The game toggles third person even with a screen up, without mouse capture
+    // (`player_controller_input.cpp:178-181`); only a field taking letters keeps it out.
+    const bool typing_in_search = menu_.is_open() && menu_.search_focused();
+    if (!typing_in_search && input_.pressed(Action::kToggleThirdPerson)) {
+        third_person_toggle_ = true;
+    }
+    // `screen_open` keeps a screen that is up from spending the drop: the pack's drop below is
     // the pack's own path.
     if (!screen_open()) {
-        if (input_.pressed(Action::kToggleThirdPerson)) {
-            third_person_toggle_ = true;
-        }
         if (input_.pressed(Action::kDropItem)) {
             request_drop(inventory, inventory.get_selected_slot(),
                          window->key_down(Key::kLeftControl));
@@ -207,6 +223,11 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         static constexpr Key kMenuKeys[6] = {Key::kUp,          Key::kDown,
                                             Key::kLeft,        Key::kRight,
                                             Key::kLeftBracket, Key::kRightBracket};
+        // Tab reaches the page's Back and Done, as the game's focusable buttons do; a page
+        // leaves the focus behind, so a new page starts on its rows.
+        if (menu_.take_tab_edge(window->key_down(Key::kTab))) {
+            menu_.cycle_footer_focus(1);
+        }
         for (int i = 0; i < 6; ++i) {
             const bool down = window->key_down(kMenuKeys[i]);
             if (down && !menu_key_down_[i]) {
@@ -215,6 +236,16 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
                 if (i >= 4) {
                     // `[` and `]`: a page back or forward.
                     menu_.next_page(direction);
+                    menu_.set_footer_focus(Menu::Footer::kNone);
+                } else if (menu_.footer_focus() != Menu::Footer::kNone) {
+                    // The footer holds the keyboard: Left and Right walk Back and Done, and Up or
+                    // Down gives the rows their keys back and moves the selection.
+                    if (!vertical) {
+                        menu_.cycle_footer_focus(direction);
+                    } else {
+                        menu_.set_footer_focus(Menu::Footer::kNone);
+                        menu_.move_selection(direction);
+                    }
                 } else if (vertical) {
                     menu_.move_selection(direction);
                 } else {
@@ -238,15 +269,36 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     // capture when it is a binding -- the row says which by its key, not by its kind, because
     // both are buttons to look at.
     const bool menu_enter_down = window->key_down(Key::kEnter);
+    // Space is the game's second way to press a focused button, so it presses the footer the same
+    // way Enter does. A binding row that is armed owns every key, and this path is below that
+    // capture, so the two cannot fight.
+    const bool menu_space_edge = menu_.take_space_edge(window->key_down(Key::kSpace));
     if (menu_.is_open() && menu_enter_down && !menu_enter_down_) {
-        const Action target = action_from_row_key(menu_.row_key(menu_.selected()));
-        if (target != Action::kCount) {
-            arm_rebind(target, window);
+        if (menu_.footer_focus() != Menu::Footer::kNone) {
+            menu_.press_footer(menu_.footer_focus());
         } else {
-            menu_.activate();
+            const Action target = action_from_row_key(menu_.row_key(menu_.selected()));
+            if (target != Action::kCount) {
+                arm_rebind(target, window);
+            } else {
+                menu_.activate();
+            }
         }
     }
     menu_enter_down_ = menu_enter_down;
+    if (menu_.is_open() && menu_space_edge && menu_.footer_focus() != Menu::Footer::kNone) {
+        menu_.press_footer(menu_.footer_focus());
+    }
+
+    // A binding row pressed with the pointer: the click asked for the capture, and the HUD is
+    // what owns the next key.
+    std::string arm_key;
+    if (menu_.take_arm_request(arm_key)) {
+        const Action target = action_from_row_key(arm_key);
+        if (target != Action::kCount) {
+            arm_rebind(target, window);
+        }
+    }
 
     // The pause column's buttons name their action and the driver performs the two that need
     // the window. Resume and the page switches have already moved the menu itself.
@@ -272,8 +324,10 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     // E opens the screen and closes it again, on the press edge; Escape closes the top screen,
     // and with everything closed it opens the menu -- which is the game's own Escape, one
     // screen at a time.
-    // toggle_inventory: the game's action, so a rebound key opens the pack.
-    if (input_.pressed(Action::kToggleInventory)) {
+    // toggle_inventory: the game's action, so a rebound key opens the pack. The game's
+    // `Inventory::_input` returns while the settings page or the table is up, so E is a letter
+    // there and not a second screen over the first (`inventory.cpp:62-72`).
+    if (input_.pressed(Action::kToggleInventory) && !menu_.is_open() && !table_open_) {
         open_ = !open_;
         if (open_) {
             menu_.close();

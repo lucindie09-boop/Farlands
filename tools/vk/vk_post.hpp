@@ -105,6 +105,21 @@ public:
     [[nodiscard]] float blur_amount() const { return blur_amount_; }
     [[nodiscard]] float blur_radius() const { return blur_radius_; }
 
+    // One Shaders page switch: the effect joins or leaves the run's list, and the chain rebuilds,
+    // so the picture changes on the next frame. The list is in the registry's own order after a
+    // rebuild, whatever order the switches were flipped in.
+    void set_effect_on(const std::string& id, bool on);
+    // One of an effect's own rows, by the registry's key: stored, and pushed to the passes that
+    // are already built, so a slider moves the picture without rebuilding the list.
+    void set_effect_param(const std::string& id, const std::string& key, double number);
+    [[nodiscard]] const std::vector<std::string>& effect_ids() const { return base_ids_; }
+
+    // Camera Jitter's two rows. That effect draws nothing -- the driver writes its offset into
+    // the camera -- so its pair is carried here, beside the list naming it.
+    void set_camera_jitter(float strength, float rate);
+    [[nodiscard]] float camera_jitter_strength() const { return jitter_strength_; }
+    [[nodiscard]] float camera_jitter_rate() const { return jitter_rate_; }
+
     // Draws every pass into the ping-pong targets, after `Context::end_scene_pass` and
     // before `Context::begin_present_pass`. Returns the image holding the final picture:
     // the scene target itself when no pass is on.
@@ -201,7 +216,26 @@ private:
     // pass at its own numbers (0.6 and 1.4, the game's panel pair).
     float blur_amount_ = 0.2f;
     float blur_radius_ = 1.8f;
+    float jitter_strength_ = 0.02f;
+    float jitter_rate_ = 24.0f;
+
+    // The page's own numbers, in the order they were set. A pass rebuilt because the list
+    // changed takes them again, so a slider does not go back to the file's default when the
+    // effect is switched off and on.
+    struct ParamOverride {
+        std::string id;
+        std::string key;
+        float value = 0.0f;
+    };
+    std::vector<ParamOverride> overrides_;
+    void apply_overrides(const std::string& id, PostParams& params) const;
 };
+
+// One of an effect's rows at the slot `default_params` puts it in -- the two are the shader's own
+// `p[]` layout, and `tools/vk/shaders/post.glslinc` is the third copy. False for a key the shader
+// does not read.
+[[nodiscard]] bool post_param_slot(const std::string& id, const std::string& key, float value,
+                                   PostParams& params);
 
 // The anime pass's own numbers: the projection's two planes and the edge share go into p[2], and
 // the first frame says once whether there was a depth image to read at all, so a run answers that

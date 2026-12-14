@@ -445,8 +445,9 @@ void SkinMakerScreen::draw(UiRenderer& ui, VkExtent2D extent, float scale) {
                   scale * hud_detail::font_scale(7.0f));
     }
 
-    draw_line(ui, layout.panel.x + kPad * scale, layout.hint_y,
-              "Skin Maker   -   Escape closes", text, text_scale);
+    // The game's own hint, bottom-left on both maker pages (`maker_exit_hint`): one line, four
+    // words, no page name.
+    draw_line(ui, layout.panel.x + kPad * scale, layout.hint_y, "ESC to exit", text, text_scale);
 }
 
 void draw_skin_maker(UiRenderer& ui, VkExtent2D extent, float scale) {

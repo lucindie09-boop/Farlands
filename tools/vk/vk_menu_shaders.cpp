@@ -17,6 +17,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -79,6 +80,20 @@ bool Menu::is_shader_row(const char* key) const {
         }
     }
     return false;
+}
+
+double Menu::shader_param_value(const char* key) const {
+    if (key == nullptr) return std::numeric_limits<double>::quiet_NaN();
+    for (size_t d = 0; d < shader_detail_rows_.size() && d < shader_value_first_.size(); ++d) {
+        const page::Page& detail = shader_detail_rows_[d];
+        for (size_t i = 0; i < detail.rows.size(); ++i) {
+            if (detail.rows[i].key != key) continue;
+            const size_t at = static_cast<size_t>(shader_value_first_[d]) + i;
+            if (at >= values_.size()) return std::numeric_limits<double>::quiet_NaN();
+            return number_of(detail.rows[i], values_[at]);
+        }
+    }
+    return std::numeric_limits<double>::quiet_NaN();
 }
 
 int32_t Menu::restore_shader_cfg(std::string_view text) {

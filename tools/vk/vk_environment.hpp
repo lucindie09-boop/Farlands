@@ -96,7 +96,10 @@ public:
     void set_entity_lights(const VoxelEngine::EntityLight* lights, int32_t count);
     // `/squish`: the world bend's amount, 0 off and 1 the full curve. The radius and the rise
     // are the game's own (256 blocks, 1.0) and ride in the same spare vec4 as the amount.
-    void set_bend(double amount);
+    // The shader's three bend numbers, from the Shaders page: amount 0..1, radius in blocks and
+    // the rise the ground lifts by. An amount of 0 is the bend off, which the vertex shaders
+    // read as a straight world.
+    void set_bend(double amount, float radius, float rise);
     // The Horizon Curve: `data/shaders.json`'s `world_horizon_on` and `world_horizon_radius`.
     // The drop itself is `environment.glslinc`'s `horizon_world`, which the world's two vertex
     // shaders call beside the bend, so this only carries the two numbers.

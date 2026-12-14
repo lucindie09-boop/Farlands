@@ -164,9 +164,12 @@ public:
     // functions beside it are what the save and load call.
     [[nodiscard]] std::string shader_cfg_block() const;
     int32_t restore_shader_cfg(std::string_view text);
-    // Whether a key names a row of the Shaders page: such a row has no apply hook, its state is
-    // saved in the stack's own block, and the parent marks the file dirty for it.
+    // Whether a key names a row of the Shaders page: such a row is the page's own, saved in the
+    // stack's own block, and the parent marks the file dirty for it.
     [[nodiscard]] bool is_shader_row(const char* key) const;
+    // One of a shader's own rows by key: those rows are the shader's page and not a page of the
+    // menu's, so `value_of` does not see them. NaN for a key the page does not hold.
+    [[nodiscard]] double shader_param_value(const char* key) const;
     void set_colour(const char* key, const farlands::Color& colour);
     void set_value_from_text(const char* key, const std::string& text);
     [[nodiscard]] int32_t row_count() const;
@@ -197,7 +200,19 @@ public:
 
     // Where the binding rows read the name they show. The screen still owns no knob: it shows
     // what the map says and hands a press back through `activate`, exactly like every other row.
-    void set_actions(const ActionMap* actions) { actions_ = actions; }
+    void set_actions(ActionMap* actions) { actions_ = actions; }
+    // The binding row waiting for a key, by its row key: it prints the game's own `<Press>`
+    // while it waits, and a bind, a cancel or a refusal clears it.
+    void set_armed_binding(std::string_view key) { armed_binding_.assign(key); }
+    // A row pressed with the pointer asked to arm its capture. The HUD owns the next key, so the
+    // screen only hands the row's key back and arms nothing itself.
+    [[nodiscard]] bool take_arm_request(std::string& out);
+    // One line under the search field, where the game prints its own answer -- a refused key is
+    // named here rather than only in the log.
+    void set_note(std::string text) { share_note_ = text; }
+    // Whether a row carries the game's undo button: every row with a value, and a binding row,
+    // which is a button with a value of its own. Reset All and Quit are buttons and have none.
+    [[nodiscard]] bool row_has_reset(int32_t index) const;
 
     // --- The filter, the section rail and the Shaders page (brief 41) ---
     //
@@ -254,6 +269,28 @@ public:
     void press_footer(Footer button);
     [[nodiscard]] Footer take_footer();
     [[nodiscard]] farlands::ui::Rect footer_rect(Footer button) const;
+    // The game's buttons are focusable, so Tab reaches Back and Done and Space or Enter presses
+    // the one it holds. kNone leaves the rows in charge, which is where the page starts.
+    // The round trip is none -> Back -> Done -> none, which is the order the buttons stand in.
+    void cycle_footer_focus(int32_t direction) {
+        if (mode_ == ScreenMode::kPause) return;  // the pause column has no footer to hold
+        const int32_t step = direction >= 0 ? 1 : -1;
+        footer_focus_ = static_cast<Footer>((static_cast<int32_t>(footer_focus_) + step + 3) % 3);
+    }
+    void set_footer_focus(Footer button) { footer_focus_ = button; }
+    [[nodiscard]] Footer footer_focus() const { return footer_focus_; }
+    // The Tab and Space edges live here, beside the focus they serve: the HUD's own edge array
+    // has one slot a key and both keys are new to it.
+    [[nodiscard]] bool take_tab_edge(bool down) {
+        const bool edge = down && !tab_down_;
+        tab_down_ = down;
+        return edge;
+    }
+    [[nodiscard]] bool take_space_edge(bool down) {
+        const bool edge = down && !space_down_;
+        space_down_ = down;
+        return edge;
+    }
     [[nodiscard]] bool row_visible(int32_t index) const;
     [[nodiscard]] int32_t visible_rows() const;
     // The rail: the current page's sections, the one the body is standing in, and a jump.
@@ -354,10 +391,23 @@ private:
     int32_t hover_rail_ = -1;
     int32_t pressed_row_ = -1;
     int32_t hover_pin_ = -1;
+    // What the press under `pressed_row_` landed on, because a row holds three buttons: 0 the
+    // row itself, 1 its reset arrow, 2 a shader's settings square. The action runs when the
+    // button comes up, on the same part, as a Godot button does.
+    int32_t pressed_part_ = 0;
+    // The heading icon held down, as category * 3 + which, or -1.
+    int32_t pressed_share_ = -1;
+    // The rail entry and footer button held down, so their press finishes on the release too.
+    int32_t pressed_rail_ = -1;
     // Which footer button the pointer is over: -1 none, 0 Back, 1 Done.
     int32_t hover_footer_ = -1;
+    int32_t pressed_footer_ = -1;
     bool search_focused_ = false;
     Footer pending_footer_ = Footer::kNone;
+    // The footer button the keyboard holds, and the two key edges that move and press it.
+    Footer footer_focus_ = Footer::kNone;
+    bool tab_down_ = false;
+    bool space_down_ = false;
     // The body's offset in UI pixels, moved by the wheel and clamped by the list.
     float scroll_ = 0.0f;
     // The same index into `values_`, which holds every page's rows in page order.
@@ -381,7 +431,9 @@ private:
     // The rows that moved since the parent last asked.
     std::vector<Change> pending_;
     // The map a binding row prints from, or null before the HUD hands one over.
-    const ActionMap* actions_ = nullptr;
+    ActionMap* actions_ = nullptr;
+    std::string armed_binding_;
+    std::string arm_request_;
     // The Shaders page: the rows the file built, and the page that groups them. The rows live
     // here because their keys and labels are the file's strings, not a table's literals.
     farlands::ui::shaders_page::Page shaders_rows_;

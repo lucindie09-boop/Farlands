@@ -2,11 +2,14 @@
 // press does to it. The geometry is `vk_menu_page.cpp`; the keys are `vk_menu.cpp`.
 //
 // A pointer press starts the same work the keys start (`toggle_row`, `press_row`), so nothing
-// about the keyboard's rule changes: the pointer is a second way to the one path. The rail and
-// the footer stand outside the body, so they take a press before any row can.
+// about the keyboard's rule changes: the pointer is a second way to the one path. The press is
+// only held and the work runs on the release, on the same button, as a Godot Button's `pressed`
+// does -- a click dragged off the button acts on nothing. The rail and the footer stand outside
+// the body, so they take a press before any row can.
 
 #include "tools/vk/vk_menu.hpp"
 
+#include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_menu_codes.hpp"
 #include "tools/vk/vk_menu_internal.hpp"
 
@@ -92,6 +95,12 @@ void Menu::press_row(int32_t index) {
         run_pause_action(pause_action_of(row->key));
         return;
     }
+    // A binding row's press arms the capture; the HUD owns the next key, so the row leaves its
+    // key for it rather than pushing a change nothing applies.
+    if (action_from_row_key(row->key) != Action::kCount) {
+        arm_request_ = row->key;
+        return;
+    }
     pending_.push_back(Change{std::string(row->key), 1.0});
 }
 
@@ -128,14 +137,33 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
     const Footer footer = footer_at_point(x, y);
     hover_footer_ = footer == Footer::kNone ? -1 : (footer == Footer::kBack ? 0 : 1);
     hover_rail_ = rail;
+    // Both are buttons: a press only lights them, and the entry under the press runs when the
+    // button comes up on the same entry, as a Godot Button's `pressed` does.
     if (pressed && rail >= 0) {
-        jump_to_section(rail);
+        pressed_rail_ = rail;
+        hover_row_ = -1;
+        drag_row_ = -1;
+        return;
+    }
+    if (released && pressed_rail_ >= 0) {
+        const int32_t held = pressed_rail_;
+        pressed_rail_ = -1;
+        if (rail == held) jump_to_section(held);
         hover_row_ = -1;
         drag_row_ = -1;
         return;
     }
     if (pressed && footer != Footer::kNone) {
-        press_footer(footer);
+        pressed_footer_ = footer == Footer::kBack ? 0 : 1;
+        hover_row_ = -1;
+        drag_row_ = -1;
+        return;
+    }
+    if (released && pressed_footer_ >= 0) {
+        const int32_t held = pressed_footer_;
+        pressed_footer_ = -1;
+        const int32_t here = footer == Footer::kNone ? -1 : (footer == Footer::kBack ? 0 : 1);
+        if (here == held) press_footer(here == 0 ? Footer::kBack : Footer::kDone);
         hover_row_ = -1;
         drag_row_ = -1;
         return;
@@ -189,19 +217,33 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
         return;
     }
     // A heading's three buttons stand on the band above its rows, so they take a press before
-    // any row can: the section's reset, its code out, its code in.
-    if (pressed && page_ == kSettingsPage && mode_ != ScreenMode::kPause) {
-        for (int32_t category = 0; category < kSettingsCategoryCount; ++category) {
+    // any row can: the section's reset, its code out, its code in. Each is its own button, so
+    // the press marks which one is held and the release on that same one presses it.
+    int32_t share = -1;
+    if (page_ == kSettingsPage && mode_ != ScreenMode::kPause) {
+        for (int32_t category = 0; category < kSettingsCategoryCount && share < 0; ++category) {
             for (int32_t which = 0; which < 3; ++which) {
                 const farlands::ui::Rect icon = share_icon_rect(category, which);
                 if (icon.w > 0.0f && icon.contains(x, y)) {
-                    press_share(category, which);
-                    hover_row_ = -1;
-                    drag_row_ = -1;
-                    return;
+                    share = category * 3 + which;
+                    break;
                 }
             }
         }
+    }
+    if (pressed && share >= 0) {
+        pressed_share_ = share;
+        hover_row_ = -1;
+        drag_row_ = -1;
+        return;
+    }
+    if (released && pressed_share_ >= 0) {
+        const int32_t held = pressed_share_;
+        pressed_share_ = -1;
+        if (held == share) press_share(held / 3, held % 3);
+        hover_row_ = -1;
+        drag_row_ = -1;
+        return;
     }
 
     hover_row_ = row_at_point(x, y);
@@ -209,34 +251,50 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
         selected_ = hover_row_;
         // The game's pressed state: this row's art darkens while the button is held.
         pressed_row_ = hover_row_;
-        // The reset arrow is its own button at the row's right end: it puts the row back to its
-        // default rather than acting on it.
-        const Row* row = row_at(hover_row_);
-        // A shader's settings square is its own button: it opens that shader's page rather than
-        // toggling the switch beside it.
+        pressed_part_ = 0;
+        // A shader's settings square is its own button at the row's right end, and so is the
+        // reset arrow: each says which one was pressed, so the release can tell them apart.
         const int32_t shader = shader_row_page(hover_row_);
         if (shader >= 0 && shader_icon_rect(hover_row_).contains(x, y)) {
+            pressed_part_ = 2;
+        } else if (row_has_reset(hover_row_) && reset_rect(hover_row_).contains(x, y)) {
+            pressed_part_ = 1;
+        } else {
+            const Row* row = row_at(hover_row_);
+            if (row != nullptr && row->kind == RowKind::kSlider) {
+                // A slider follows the press itself, as the game's handle does: the click puts the
+                // handle on the pointer and the frames after it are the drag, so the release has
+                // nothing left to do.
+                drag_row_ = hover_row_;
+                set_slider_from_pointer(hover_row_, x);
+                pressed_row_ = -1;
+            }
+        }
+    }
+    if (released && pressed_row_ >= 0 && row_at_point(x, y) == pressed_row_) {
+        // The press came back up on the row it started on: run it, but only when the same part of
+        // the row is under the pointer, because the arrow and the square are two other buttons.
+        const int32_t index = pressed_row_;
+        const bool on_reset = row_has_reset(index) && reset_rect(index).contains(x, y);
+        const int32_t shader = shader_row_page(index);
+        const bool on_square = shader >= 0 && shader_icon_rect(index).contains(x, y);
+        if (pressed_part_ == 2 && on_square) {
             open_shader_page(shader);
-            return;
-        }
-        if (row != nullptr && row->kind != RowKind::kAction &&
-            reset_rect(hover_row_).contains(x, y)) {
-            reset_row(hover_row_);
-            return;
-        }
-        if (row != nullptr) {
-            switch (row->kind) {
-                case RowKind::kToggle: toggle_row(hover_row_); break;
-                case RowKind::kAction: press_row(hover_row_); break;
-                case RowKind::kSlider:
-                    drag_row_ = hover_row_;
-                    set_slider_from_pointer(hover_row_, x);
-                    break;
-                case RowKind::kChoice:
-                case RowKind::kColour:
-                    // No widget for these yet (a choice needs a list, a colour its
-                    // picker): the pointer leaves them to the arrow keys.
-                    break;
+        } else if (pressed_part_ == 1 && on_reset) {
+            reset_row(index);
+        } else if (pressed_part_ == 0 && !on_reset && !on_square) {
+            const Row* row = row_at(index);
+            if (row != nullptr) {
+                switch (row->kind) {
+                    case RowKind::kToggle: toggle_row(index); break;
+                    case RowKind::kAction: press_row(index); break;
+                    case RowKind::kSlider:
+                    case RowKind::kChoice:
+                    case RowKind::kColour:
+                        // No widget for these yet (a choice needs a list, a colour its
+                        // picker): the pointer leaves them to the arrow keys.
+                        break;
+                }
             }
         }
     }
@@ -246,6 +304,7 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
     if (!down || released) {
         drag_row_ = -1;
         pressed_row_ = -1;
+        pressed_part_ = 0;
     }
 }
 

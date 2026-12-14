@@ -193,6 +193,13 @@ void Menu::activate() {
     pending_.push_back(Change{std::string(row->key), 1.0});
 }
 
+bool Menu::take_arm_request(std::string& out) {
+    if (arm_request_.empty()) return false;
+    out = arm_request_;
+    arm_request_.clear();
+    return true;
+}
+
 void Menu::take_changes(std::vector<Change>& out) {
     out.insert(out.end(), pending_.begin(), pending_.end());
     pending_.clear();
@@ -283,7 +290,27 @@ void Menu::search_backspace() {
 void Menu::reset_row(int32_t index) {
     if (mode_ == ScreenMode::kPause) return;
     const Row* row = row_at(index);
-    if (row == nullptr || row->kind == RowKind::kAction) return;
+    if (row == nullptr) return;
+    if (row->kind == RowKind::kAction) {
+        if (actions_ == nullptr) return;
+        // Reset All's own arrow does what its label says: every action back at once, in one save.
+        if (row->key == "reset_all") {
+            for (int32_t i = 0; i < kActionCount; ++i) {
+                actions_->reset_action(static_cast<Action>(i));
+            }
+            actions_->save_file();
+            share_note_ = "Bindings reset";
+            return;
+        }
+        // The game's undo beside a binding row: that action back to its own default, and nothing
+        // for the two buttons that carry no value of their own.
+        const Action action = action_from_row_key(row->key);
+        if (action == Action::kCount) return;
+        actions_->reset_action(action);
+        actions_->save_file();
+        share_note_ = std::string(action_name(action)) + " reset";
+        return;
+    }
     farlands::ui::Value& current = values_[static_cast<size_t>(value_index(index))];
     current = farlands::ui::default_value(*row);
     // A reset is a change like a key press: the parent applies it through the same table.
@@ -355,10 +382,11 @@ std::string Menu::display(int32_t index) const {
             return std::string(buffer);
         }
         case RowKind::kAction: {
-            // A binding row shows the key it has now; the other buttons (Quit, Reset All) show
-            // whatever pressing them would do, which is nothing to print.
+            // A binding row shows the key it has now, or the game's own `<Press>` while it waits
+            // for one; the other buttons (Quit, Reset All) print nothing.
             const Action action = action_from_row_key(row->key);
             if (action != Action::kCount && actions_ != nullptr) {
+                if (armed_binding_ == bind_row_key(action)) return "<Press>";
                 return std::string(actions_->binding_name(action));
             }
             break;
@@ -384,8 +412,13 @@ void Menu::begin(VkExtent2D extent, float scale) {
     const float rail_units = kRailWidthUnits + kRailGapUnits + 4.0f;
     const float width_units = std::floor(static_cast<float>(extent.width) / scale_);
     const bool wide = mode_ != ScreenMode::kPause;
-    panel_w_ = wide ? std::clamp(width_units - rail_units, kPanelUnitsW, kSettingsPanelWUnits)
-                    : kPanelUnitsW;
+    // The box is as wide as the page's grid plus its 48 units: 400 for the usual grid, 440 for
+    // the Controls page's wider binding cells, 460 for a shader page's 180-unit bool buttons
+    // (`settings_menu_frame.cpp:137-161`).
+    const float box_w = page_ == kControlsPage ? kBindPanelWUnits
+                                               : (shader_open_ >= 0 ? kShaderPanelWUnits
+                                                                    : kSettingsPanelWUnits);
+    panel_w_ = wide ? std::clamp(width_units - rail_units, kPanelUnitsW, box_w) : kPanelUnitsW;
     // The page is centred on the window, as the game centres its page box; the rail stands
     // beside it and overhangs to the right, so the footer centres with the page too.
     (void)rail_units;

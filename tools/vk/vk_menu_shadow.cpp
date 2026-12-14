@@ -210,8 +210,16 @@ void Menu::draw_section_shadows(UiRenderer& ui, float scale) const {
         // -- and the pane is the clip: the halo reaches past the section and the scroll stops it.
         const sheen::Rect pane{panel_x_ + kRowInset * scale, body.y,
                                panel_w_ * scale - 2.0f * kRowInset * scale, body.h};
-        const sheen::Rect section{panel_x_ + kGridInsetUnits * scale, top,
-                                  kGridWidthUnits * scale, height};
+        // The plate covers the page's own grid: the Controls page's wider 392 units, a shader's
+        // own page 412 (its bool rows are 202-unit cells), every other page 352 -- all 24 in
+        // from their boxes.
+        const bool bind_cells = page_ == kControlsPage;
+        const bool shader_page = shader_open_ >= 0;
+        const float inset = bind_cells ? kBindGridInsetUnits
+                                       : (shader_page ? kShaderGridInsetUnits : kGridInsetUnits);
+        const float grid_w = bind_cells ? kBindGridWidthUnits
+                                        : (shader_page ? kShaderGridWidthUnits : kGridWidthUnits);
+        const sheen::Rect section{panel_x_ + inset * scale, top, grid_w * scale, height};
         push_plate(ui, section, pane, scale);
     }
 }

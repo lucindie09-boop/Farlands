@@ -172,23 +172,31 @@ void Menu::draw_rail_shadow(UiRenderer& ui, VkExtent2D extent, float hud_scale) 
 }
 
 void Menu::draw_section_shadows(UiRenderer& ui, float scale) const {
-    if (page_ != kSettingsPage || mode_ == ScreenMode::kPause) return;
+    if (mode_ == ScreenMode::kPause || !grid_page()) return;
     const farlands::ui::Rect body = body_rect();
     if (body.h <= 0.0f) return;
     note_plate_once();
     const float scroll = clamped_scroll();
-    for (int32_t i = 0; i < kSettingsCategoryCount; ++i) {
-        const categories::Category& category = kSettingsCategories[i];
+    // The Settings page's categories, or a table page's sections: both are the game's grid, one
+    // heading a section and a line a row pair.
+    const bool settings = page_ == kSettingsPage;
+    const farlands::ui::table::Page* table = settings ? nullptr : current_page();
+    if (!settings && table == nullptr) return;
+    const int32_t count =
+        settings ? kSettingsCategoryCount : static_cast<int32_t>(table->section_count);
+    for (int32_t i = 0; i < count; ++i) {
         // A section is its heading and the lines under it, which is how the rail walks the
         // page: one line for the heading, then half a line a row pair. The height uses the
         // grid's own rule, so it ends where the next heading starts.
-        const int32_t heading = categories::heading_line(kSettingsCategories,
-                                                        kSettingsCategoryCount,
-                                                        static_cast<size_t>(i));
+        const int32_t heading =
+            settings ? categories::heading_line(kSettingsCategories, kSettingsCategoryCount,
+                                                static_cast<size_t>(i))
+                     : page_heading_line(*table, i);
         // The category's own line count, not half its rows rounded up: a category of two lists is
         // as tall as its longer list (`lines_of`), so Crosshair's nine left rows stand a line
         // further down than its seven right ones.
-        const int32_t lines = categories::lines_of(category);
+        const int32_t lines = settings ? categories::lines_of(kSettingsCategories[i])
+                                       : page_lines_of(table->sections[i]);
         // The plate starts on the same line grid the rows and the heading use, the section gap
         // included: without it a plate starts one gap above its own heading.
         const float top = panel_y_ + line_units(heading, i) * scale - scroll;
@@ -200,15 +208,10 @@ void Menu::draw_section_shadows(UiRenderer& ui, float scale) const {
         if (top + height <= body.y || top >= body.y + body.h) continue;
         // The section is the rows' own grid -- the game's 352 units, 24 in from the box's edges
         // -- and the pane is the clip: the halo reaches past the section and the scroll stops it.
-        // A page of one cell has a narrower grid, and its plate follows it.
         const sheen::Rect pane{panel_x_ + kRowInset * scale, body.y,
                                panel_w_ * scale - 2.0f * kRowInset * scale, body.h};
-        const bool two_columns = page_ == kSettingsPage;
-        const float grid_w = two_columns ? kGridWidthUnits : kCellWidthUnits;
-        const float grid_x = panel_x_ + (two_columns ? kGridInsetUnits
-                                                     : (panel_w_ - kCellWidthUnits) * 0.5f) *
-                                            scale;
-        const sheen::Rect section{grid_x, top, grid_w * scale, height};
+        const sheen::Rect section{panel_x_ + kGridInsetUnits * scale, top,
+                                  kGridWidthUnits * scale, height};
         push_plate(ui, section, pane, scale);
     }
 }

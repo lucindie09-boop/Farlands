@@ -70,11 +70,11 @@ void start_body_skin(SceneResources& resources, const Options& options) {
 }
 
 void apply_setup_edits(Hud& hud, const Options& options) {
+    // `--menu-page n` first: a page switch resets the selection and the scroll a shot asks for.
+    for (int32_t page = 0; page < options.menu_page; ++page) hud.menu().next_page(1);
     // `--menu-hover n`, `--menu-scroll px` and `--menu-select n`: the state a shot asks for.
     hud.menu().set_hover_pin(options.menu_hover);
-    hud.menu().apply_shot_setup(options.menu_scroll, options.menu_select);
-    // `--menu-page n`: the page a shot wants, through the same `]` the keys use.
-    for (int32_t page = 0; page < options.menu_page; ++page) hud.menu().next_page(1);
+    hud.menu().apply_shot_setup(options.menu_scroll, options.menu_select, options.menu_shader);
     // `--code <text>`: a share code applied by the page's own import path.
     if (!options.share_code.empty()) hud.menu().import_share_code(options.share_code);
     // `--set key=value`: the rows a script wants, set through the menu's own path.

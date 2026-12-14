@@ -171,16 +171,22 @@ farlands::ui::Rect heading_icon_rect(const farlands::ui::Rect& band, float scale
     return farlands::ui::Rect{left + static_cast<float>(slot) * (icon + gap), top, icon, icon};
 }
 
-void draw_heading_icons(UiRenderer& ui, const farlands::ui::Rect& band, float scale,
+void draw_heading_label(UiRenderer& ui, const farlands::ui::Rect& band, float scale,
                         std::string_view title) {
     if (band.w <= 0.0f) return;
-    note_icons_once();
     // The label starts on the band's left edge, which is the grid's: the game's heading label
     // fills the row and the icons stand at its right end.
     const float text_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
     const float text_h = static_cast<float>(ui.font().line_height) * text_scale;
     draw_line(ui, band.x, band.y + (band.h - text_h) * 0.5f, std::string(title), kCategoryColour,
               text_scale);
+}
+
+void draw_heading_icons(UiRenderer& ui, const farlands::ui::Rect& band, float scale,
+                        std::string_view title) {
+    if (band.w <= 0.0f) return;
+    note_icons_once();
+    draw_heading_label(ui, band, scale, title);
     // Export, import, then reset: the game's order, and every one of them live -- V1 has the
     // codec behind the first two (`vk_menu_codes.cpp`), and the third resets the section.
     const float title_w = heading_title_width(ui, scale, title);

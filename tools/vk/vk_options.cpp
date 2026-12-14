@@ -124,6 +124,8 @@ Options parse_options(int argc, char** argv) {
             options.menu_scroll = static_cast<float>(std::atof(argv[++i]));
         } else if (std::strcmp(arg, "--menu-select") == 0 && i + 1 < argc) {
             options.menu_select = static_cast<int32_t>(std::atoi(argv[++i]));
+        } else if (std::strcmp(arg, "--menu-shader") == 0 && i + 1 < argc) {
+            options.menu_shader = static_cast<int32_t>(std::atoi(argv[++i]));
         } else if (std::strcmp(arg, "--window") == 0 && i + 1 < argc) {
             int width = 0;
             int height = 0;

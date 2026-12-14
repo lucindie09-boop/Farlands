@@ -166,6 +166,8 @@ public:
     [[nodiscard]] const GuiSprite& art_undo() const { return art_undo_; }
     [[nodiscard]] const GuiSprite& art_export() const { return art_export_; }
     [[nodiscard]] const GuiSprite& art_import() const { return art_import_; }
+    // `settings_button.png`: the square a shader's row carries to open that shader's own page.
+    [[nodiscard]] const GuiSprite& art_settings() const { return art_settings_; }
     // The crafting table's panel, and the game's recoloured slot crops.
     [[nodiscard]] const GuiSprite& art_table() const { return art_table_; }
     [[nodiscard]] const GuiSlice& art_tooltip() const { return art_tooltip_; }
@@ -216,6 +218,7 @@ private:
     GuiSprite art_undo_;
     GuiSprite art_export_;
     GuiSprite art_import_;
+    GuiSprite art_settings_;
     GuiSprite art_table_;
     GuiSlice art_tooltip_;
     GuiSprite art_slot_selected_;

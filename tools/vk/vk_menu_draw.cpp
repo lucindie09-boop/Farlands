@@ -195,12 +195,27 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
         }
         const farlands::ui::Value& value = values_[static_cast<size_t>(value_index(index))];
         switch (row.kind) {
-            case RowKind::kToggle:
+            case RowKind::kToggle: {
                 // The option's own width, like a slider's track: a toggle is one button 150 units
                 // wide, with the reset's gap and the reset beside it.
-                draw_toggle_row(ui, content, s, label.c_str(), value.flag, selected, hovered,
+                const int32_t shader = shader_row_page(index);
+                if (shader < 0) {
+                    draw_toggle_row(ui, content, s, label.c_str(), value.flag, selected, hovered,
+                                    row_colours, pressed);
+                    break;
+                }
+                // A shader's row is the game's pair: the switch gives the settings square its 20
+                // units and the 2-unit gap beside it up (`build_shader_rows`), and the square
+                // opens that shader's own page.
+                farlands::ui::Rect toggle = content;
+                toggle.w = std::max(
+                    0.0f, content.w - (kResetWUnits + farlands::ui::geometry::kOptionGap) * s);
+                draw_toggle_row(ui, toggle, s, label.c_str(), value.flag, selected, hovered,
                                 row_colours, pressed);
+                draw_icon_button(ui, shader_icon_rect(index), ui.art_settings(), false, false,
+                                 255);
                 break;
+            }
             case RowKind::kSlider: {
                 farlands::ui::Slider slider;
                 slider.rect = content;

@@ -208,6 +208,13 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
         // The reset arrow is its own button at the row's right end: it puts the row back to its
         // default rather than acting on it.
         const Row* row = row_at(hover_row_);
+        // A shader's settings square is its own button: it opens that shader's page rather than
+        // toggling the switch beside it.
+        const int32_t shader = shader_row_page(hover_row_);
+        if (shader >= 0 && shader_icon_rect(hover_row_).contains(x, y)) {
+            open_shader_page(shader);
+            return;
+        }
         if (row != nullptr && row->kind != RowKind::kAction &&
             reset_rect(hover_row_).contains(x, y)) {
             reset_row(hover_row_);
@@ -247,17 +254,12 @@ void Menu::follow_view() {
     const float s = panel_scale();
     const farlands::ui::Rect body = body_rect();
     const float centre = body.y + body.h * 0.5f;
-    const bool settings = page_ == kSettingsPage && mode_ != ScreenMode::kPause;
     int32_t nearest = -1;
     float nearest_gap = 0.0f;
     for (int32_t index = 0; index < row_count(); ++index) {
         if (!row_visible(index)) continue;
-        const int32_t category =
-            settings ? farlands::ui::categories::category_of(kSettingsCategories,
-                                                            kSettingsCategoryCount, index)
-                     : 0;
         const float top =
-            panel_y_ + line_units(line_of(index), std::max(0, category)) * s - scroll_;
+            panel_y_ + line_units(line_of(index), section_of_row(index)) * s - scroll_;
         const float gap = std::fabs(top + kRowAdvance * s * 0.5f - centre);
         if (nearest < 0 || gap < nearest_gap) {
             nearest = index;

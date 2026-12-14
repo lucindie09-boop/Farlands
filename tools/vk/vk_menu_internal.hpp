@@ -111,6 +111,87 @@ inline constexpr float kBodyBottomUnits = kPanelUnitsH - 32.0f;
            static_cast<float>(category) * (kSectionGapUnits + farlands::ui::geometry::kRowGap);
 }
 
+// ---- A table page's grid ---------------------------------------------------
+//
+// A page whose rows come from a table (the file's Shaders page) is built by the same
+// `build_scrolling_page` the settings page is: one heading a section, then that section's rows
+// two to a line in the game's two-column grid (`settings_menu_frame.cpp`'s `build_grid`). The
+// rule is `categories::place_of`'s with no split, because a table section is one list.
+struct PagePlace {
+    int32_t line = 0;
+    int32_t column = 0;
+};
+
+// The lines a section's heading takes: one, or none when the section names no title -- the
+// game adds the heading row only for a section that has one (`build_scrolling_page`), which is
+// how a shader's own page starts on its first row.
+[[nodiscard]] inline int32_t page_head_lines(const farlands::ui::Section& section) {
+    return section.title.empty() ? 0 : 1;
+}
+
+// The lines a section occupies: its heading's line, then one a row pair.
+[[nodiscard]] inline int32_t page_lines_of(const farlands::ui::Section& section) {
+    return page_head_lines(section) + (static_cast<int32_t>(section.row_count) + 1) / 2;
+}
+
+// How many lines the whole page occupies.
+[[nodiscard]] inline int32_t page_line_count(const farlands::ui::table::Page& page) {
+    int32_t lines = 0;
+    for (size_t i = 0; i < page.section_count; ++i) lines += page_lines_of(page.sections[i]);
+    return lines;
+}
+
+// The line a section's heading sits on.
+[[nodiscard]] inline int32_t page_heading_line(const farlands::ui::table::Page& page,
+                                               int32_t which) {
+    int32_t line = 0;
+    for (int32_t i = 0; i < which && i < static_cast<int32_t>(page.section_count); ++i) {
+        line += page_lines_of(page.sections[i]);
+    }
+    return line;
+}
+
+// The page index a section's rows start on, or the page's row count past the last section.
+[[nodiscard]] inline int32_t page_first_row(const farlands::ui::table::Page& page, int32_t which) {
+    int32_t first = 0;
+    for (int32_t i = 0; i < which && i < static_cast<int32_t>(page.section_count); ++i) {
+        first += static_cast<int32_t>(page.sections[i].row_count);
+    }
+    return first;
+}
+
+// The section a page index belongs to, or -1.
+[[nodiscard]] inline int32_t page_section_of(const farlands::ui::table::Page& page, int32_t index) {
+    if (index < 0) return -1;
+    int32_t seen = 0;
+    for (size_t i = 0; i < page.section_count; ++i) {
+        seen += static_cast<int32_t>(page.sections[i].row_count);
+        if (index < seen) return static_cast<int32_t>(i);
+    }
+    return -1;
+}
+
+// The place of one row, by page index: the line it shares with at most one other row.
+[[nodiscard]] inline PagePlace page_place_of(const farlands::ui::table::Page& page, int32_t index) {
+    PagePlace place;
+    if (index < 0) return place;
+    int32_t line = 0;
+    int32_t seen = 0;
+    for (size_t i = 0; i < page.section_count; ++i) {
+        const int32_t here = static_cast<int32_t>(page.sections[i].row_count);
+        if (index < seen + here) {
+            const int32_t within = index - seen;
+            place.line = line + page_head_lines(page.sections[i]) + within / 2;
+            place.column = within % 2;
+            return place;
+        }
+        seen += here;
+        line += page_lines_of(page.sections[i]);
+    }
+    place.line = line > 0 ? line - 1 : 0;
+    return place;
+}
+
 // The footer's grey: readable on the panel without shouting.
 inline constexpr UiColour kHintColour{190, 190, 190, 255};
 // The slab the panel is drawn on: near-black with a little transparency, so the world

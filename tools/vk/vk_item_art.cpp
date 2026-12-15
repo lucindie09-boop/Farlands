@@ -5,6 +5,7 @@
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -166,6 +167,29 @@ const VoxelEngine::MeshGeometry* sprite_mesh(int32_t id) {
     const VoxelEngine::MeshGeometry* out = mesh.get();
     cache.emplace(id, std::move(mesh));
     return out;
+}
+
+VoxelEngine::item_body::Box drop_box(int32_t id) {
+    // The game's `raw_boxes` for an item: `mesh->get_aabb().size` of the same
+    // `build_sprite_mesh` V1 caches, floored at `kItemThickness` per axis and centred.
+    const VoxelEngine::MeshGeometry* mesh = sprite_mesh(id);
+    // The game's `raw_boxes` starts from `Vector3(1, 1, 1)` and only replaces it when the
+    // mesh is valid, so an item with no art is a half-block box, not a sliver.
+    farlands::Vec3 size{1.0f, 1.0f, 1.0f};
+    if (mesh != nullptr && mesh->verts.size() >= 3) {
+        farlands::Vec3 lo{mesh->verts[0], mesh->verts[1], mesh->verts[2]};
+        farlands::Vec3 hi = lo;
+        for (std::size_t i = 3; i + 2 < mesh->verts.size(); i += 3) {
+            const farlands::Vec3 p{mesh->verts[i], mesh->verts[i + 1], mesh->verts[i + 2]};
+            lo.x = std::min(lo.x, p.x); lo.y = std::min(lo.y, p.y); lo.z = std::min(lo.z, p.z);
+            hi.x = std::max(hi.x, p.x); hi.y = std::max(hi.y, p.y); hi.z = std::max(hi.z, p.z);
+        }
+        size = farlands::Vec3{hi.x - lo.x, hi.y - lo.y, hi.z - lo.z};
+    }
+    const float floor = VoxelEngine::item_body::kItemThickness;
+    const farlands::Vec3 half{std::max(size.x, floor) * 0.5f, std::max(size.y, floor) * 0.5f,
+                              std::max(size.z, floor) * 0.5f};
+    return VoxelEngine::item_body::Box{{-half.x, -half.y, -half.z}, {half.x, half.y, half.z}};
 }
 
 } // namespace item_art

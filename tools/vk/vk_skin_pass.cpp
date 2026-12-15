@@ -234,34 +234,6 @@ int32_t SkinPass::register_skin(const farlands::skin::Image& image) {
 
 void SkinPass::begin() { vertices_.clear(); }
 
-void SkinPass::set_light_map(const VoxelEngine::ChunkMap* map) {
-    light_map_ = map;
-    light_cell_[0] = light_cell_[1] = light_cell_[2] = 0x7FFFFFFF;
-}
-
-void SkinPass::light_at(const farlands::Vec3& at, float out[4]) {
-    // The word the mesher and the mob shade read (`ChunkMap::get_light_world`), so a body,
-    // a pile and the ground under them cannot disagree. A missing map or an unlit cell is
-    // open sky, the word the pass used to assume for everything.
-    const int32_t cx = static_cast<int32_t>(std::floor(at.x));
-    const int32_t cy = static_cast<int32_t>(std::floor(at.y));
-    const int32_t cz = static_cast<int32_t>(std::floor(at.z));
-    uint16_t word = light_word_;
-    if (light_map_ == nullptr) {
-        word = VoxelEngine::pack_light(15, 0, 0, 0);
-    } else if (cx != light_cell_[0] || cy != light_cell_[1] || cz != light_cell_[2]) {
-        word = light_map_->get_light_world(cx, cy, cz);
-        light_cell_[0] = cx;
-        light_cell_[1] = cy;
-        light_cell_[2] = cz;
-        light_word_ = word;
-    }
-    out[0] = VoxelEngine::kBlockBrightness[VoxelEngine::unpack_r(word)];
-    out[1] = VoxelEngine::kBlockBrightness[VoxelEngine::unpack_g(word)];
-    out[2] = VoxelEngine::kBlockBrightness[VoxelEngine::unpack_b(word)];
-    out[3] = VoxelEngine::kBlockBrightness[VoxelEngine::unpack_sky(word)];
-}
-
 void SkinPass::push_vertex(const farlands::Vec3& p, float u, float v, const float colour[3],
                            int32_t layer, int32_t source, const float light[4]) {
     vertices_.push_back(Vertex{p.x, p.y, p.z, u, v, colour[0], colour[1], colour[2],
@@ -272,12 +244,18 @@ void SkinPass::push_vertex(const farlands::Vec3& p, float u, float v, const floa
 void SkinPass::add_quad(const farlands::Vec3& a, const farlands::Vec3& b,
                         const farlands::Vec3& c, const farlands::Vec3& d,
                         const float uv[4][2], const float colour[3], int32_t layer,
-                        int32_t source) {
-    const farlands::Vec3 centre{(a.x + b.x + c.x + d.x) * 0.25f,
-                                (a.y + b.y + c.y + d.y) * 0.25f,
-                                (a.z + b.z + c.z + d.z) * 0.25f};
+                        int32_t source, const float* light_override) {
     float light[4];
-    light_at(centre, light);
+    if (light_override != nullptr) {
+        // The caller's own cell light -- a dropped pile is lit by the cell its middle is
+        // in, eased, the game's `item_light` instance uniform, not re-read per primitive.
+        for (int i = 0; i < 4; ++i) light[i] = light_override[i];
+    } else {
+        const farlands::Vec3 centre{(a.x + b.x + c.x + d.x) * 0.25f,
+                                    (a.y + b.y + c.y + d.y) * 0.25f,
+                                    (a.z + b.z + c.z + d.z) * 0.25f};
+        light_at(centre, light);
+    }
     push_vertex(a, uv[0][0], uv[0][1], colour, layer, source, light);
     push_vertex(b, uv[1][0], uv[1][1], colour, layer, source, light);
     push_vertex(c, uv[2][0], uv[2][1], colour, layer, source, light);
@@ -288,28 +266,19 @@ void SkinPass::add_quad(const farlands::Vec3& a, const farlands::Vec3& b,
 
 void SkinPass::add_triangle(const farlands::Vec3& a, const farlands::Vec3& b,
                             const farlands::Vec3& c, const float uv[3][2],
-                            const float colour[3], int32_t layer, int32_t source) {
-    const farlands::Vec3 centre{(a.x + b.x + c.x) / 3.0f, (a.y + b.y + c.y) / 3.0f,
-                                (a.z + b.z + c.z) / 3.0f};
+                            const float colour[3], int32_t layer, int32_t source,
+                            const float* light_override) {
     float light[4];
-    light_at(centre, light);
+    if (light_override != nullptr) {
+        for (int i = 0; i < 4; ++i) light[i] = light_override[i];
+    } else {
+        const farlands::Vec3 centre{(a.x + b.x + c.x) / 3.0f, (a.y + b.y + c.y) / 3.0f,
+                                    (a.z + b.z + c.z) / 3.0f};
+        light_at(centre, light);
+    }
     push_vertex(a, uv[0][0], uv[0][1], colour, layer, source, light);
     push_vertex(b, uv[1][0], uv[1][1], colour, layer, source, light);
     push_vertex(c, uv[2][0], uv[2][1], colour, layer, source, light);
-}
-
-void SkinPass::add_quad_unlit(const farlands::Vec3& a, const farlands::Vec3& b,
-                              const farlands::Vec3& c, const farlands::Vec3& d,
-                              const float uv[4][2], const float colour[3], int32_t layer,
-                              int32_t source) {
-    // `la` negative is the shader's "keep the colour as authored" mark.
-    const float light[4] = {0.0f, 0.0f, 0.0f, -1.0f};
-    push_vertex(a, uv[0][0], uv[0][1], colour, layer, source, light);
-    push_vertex(b, uv[1][0], uv[1][1], colour, layer, source, light);
-    push_vertex(c, uv[2][0], uv[2][1], colour, layer, source, light);
-    push_vertex(a, uv[0][0], uv[0][1], colour, layer, source, light);
-    push_vertex(c, uv[2][0], uv[2][1], colour, layer, source, light);
-    push_vertex(d, uv[3][0], uv[3][1], colour, layer, source, light);
 }
 
 bool SkinPass::build_pipeline(VkRenderPass pass) {

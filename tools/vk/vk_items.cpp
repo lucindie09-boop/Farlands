@@ -11,12 +11,14 @@
 #include "core/light_packing.hpp"
 #include "engine/collision_resolver.hpp"
 #include "engine/item_body_solver.hpp"
+#include "mesh/mesh_builder_types.hpp"
 #include "tools/vk/vk_item_art.hpp"
 #include "tools/vk/vk_overlay.hpp"
 #include "tools/vk/vk_skin_pass.hpp"
 #include "tools/vk/vk_ui.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -40,6 +42,9 @@ VoxelEngine::item_body::Pile pile_of(const ItemDrop& drop) {
     return pile;
 }
 
+// Defined with `set_light_map` below; `spawn` needs it before a pile's first frame.
+farlands::Vec4 cell_light_at(const VoxelEngine::ChunkMap* map, const farlands::Vec3& at);
+
 
 // The boxes a pile is SOLVED and DRAWN as, in the cell's own space, before `build`
 // scales them. A block is the boxes the world collides it by -- a slab is half a cell, a
@@ -49,15 +54,18 @@ VoxelEngine::item_body::Pile pile_of(const ItemDrop& drop) {
 std::vector<VoxelEngine::item_body::Box> shape_boxes(int32_t block_id) {
     std::vector<VoxelEngine::item_body::Box> boxes;
     if (VoxelEngine::ItemRegistry::get_instance().is_item(block_id)) {
-        // The game takes an item's body from its mesh's bounds. V1 has the item's picture
-        // and no mesh, and the picture is a plate: the cell's middle, the whole face.
-        boxes.push_back(VoxelEngine::item_body::Box{farlands::Vec3{0.0f, 0.0f, 0.5f},
-                                                    farlands::Vec3{1.0f, 1.0f, 0.5f}});
+        // The game's body is the sprite mesh's own bounds with the thickness floor
+        // (`DroppedItems::raw_boxes`); `item_art::drop_box` computes it off the same
+        // `build_sprite_mesh` V1 caches. The flat full-cell plate this replaced gave every
+        // item the same box whatever it looked like.
+        boxes.push_back(item_art::drop_box(block_id));
         return boxes;
     }
     const VoxelEngine::BlockType& type = VoxelEngine::BlockRegistry::get_instance().get_block(
         static_cast<VoxelEngine::BlockID>(block_id));
-    for (const VoxelEngine::BlockAABB& box : type.get_collision_boxes()) {
+    // The game's `raw_boxes` reads `get_selection_boxes`, not the collision override:
+    // a block whose collision differs from its shape still drops with the shape's boxes.
+    for (const VoxelEngine::BlockAABB& box : type.selection_boxes) {
         boxes.push_back(VoxelEngine::item_body::Box{
             farlands::Vec3{box.min[0], box.min[1], box.min[2]},
             farlands::Vec3{box.max[0], box.max[1], box.max[2]}});
@@ -120,6 +128,10 @@ void ItemDrops::spawn(int32_t block_id, int32_t count, const farlands::Vec3& at,
     // pile from landing perfectly square.
     drop.spin = spin;
     drop.shape = shape_row(block_id, count);
+    // The game's `item.get("light", cell_light)`: a new pile's first ease starts AT the cell,
+    // so it is born at the light it lies in rather than easing up from daylight for a frame.
+    drop.light = cell_light_at(light_map_, at);
+    drop.light_valid = true;
     const VoxelEngine::item_body::Shape body = body_for(block_id, count);
     drop.inertia = body.inertia;
     drop.reach = body.reach;
@@ -188,32 +200,6 @@ void ItemDrops::spawn_scattered(int32_t block_id, int32_t count, const farlands:
     spawn(block_id, count, at, velocity, farlands::Vec3{turn(rng_), turn(rng_), turn(rng_)});
 }
 
-bool ItemDrops::position_of(int32_t index, farlands::Vec3& out) const {
-    if (index < 0 || index >= static_cast<int32_t>(drops_.size())) {
-        return false;
-    }
-    out = drops_[static_cast<size_t>(index)].position;
-    return true;
-}
-
-bool ItemDrops::nearest(const farlands::Vec3& from, float reach, farlands::Vec3& out) const {
-    float best = reach;
-    bool found = false;
-    for (const ItemDrop& drop : drops_) {
-        const float dx = drop.position.x - from.x;
-        const float dz = drop.position.z - from.z;
-        const float flat = std::sqrt(dx * dx + dz * dz);
-        // A pile far above or below is not what a walking body goes after: the vertical gap has
-        // to be inside the same reach, or a drop on a cliff top would pull the body at a wall.
-        if (std::fabs(drop.position.y - from.y) > reach) continue;
-        if (flat > best) continue;
-        best = flat;
-        out = drop.position;
-        found = true;
-    }
-    return found;
-}
-
 void ItemDrops::rebuild(int32_t index) {
     ItemDrop& drop = drops_[static_cast<size_t>(index)];
     const VoxelEngine::item_body::Shape body = body_for(drop.block_id, drop.count);
@@ -234,6 +220,29 @@ void ItemDrops::set_age(double age) {
         drop.age = age;
     }
 }
+
+void ItemDrops::set_light_map(const VoxelEngine::ChunkMap* map) { light_map_ = map; }
+
+namespace {
+
+// The four channels `ChunkManager::get_light_at` answers -- rgb the block channels and w
+// the sky, each through the mesher's brightness curve -- for the cell a pile's middle is
+// in. No map is open sky, the word `SkinPass::light_at` falls back to as well.
+farlands::Vec4 cell_light_at(const VoxelEngine::ChunkMap* map, const farlands::Vec3& at) {
+    const uint16_t word =
+        map != nullptr
+            ? map->get_light_world(static_cast<int32_t>(std::floor(at.x)),
+                                   static_cast<int32_t>(std::floor(at.y)),
+                                   static_cast<int32_t>(std::floor(at.z)))
+            : VoxelEngine::pack_light(15, 0, 0, 0);
+    return farlands::Vec4{
+        VoxelEngine::kBlockBrightness[VoxelEngine::unpack_r(word)],
+        VoxelEngine::kBlockBrightness[VoxelEngine::unpack_g(word)],
+        VoxelEngine::kBlockBrightness[VoxelEngine::unpack_b(word)],
+        VoxelEngine::kBlockBrightness[VoxelEngine::unpack_sky(word)]};
+}
+
+} // namespace
 
 int32_t ItemDrops::merge_pass() {
     int32_t merges = 0;
@@ -307,6 +316,8 @@ void ItemDrops::step(VoxelEngine::CollisionResolver& resolver, double delta) {
             std::fflush(stdout);
             flights_.erase(flights_.begin() + static_cast<std::ptrdiff_t>(i - 1));
             flight_blocks_.erase(flight_blocks_.begin() + static_cast<std::ptrdiff_t>(i - 1));
+            flight_shapes_.erase(flight_shapes_.begin() + static_cast<std::ptrdiff_t>(i - 1));
+            flight_lights_.erase(flight_lights_.begin() + static_cast<std::ptrdiff_t>(i - 1));
         }
     }
     // The merges come after the move, where the pairs actually are, and before the pickup, so
@@ -316,6 +327,20 @@ void ItemDrops::step(VoxelEngine::CollisionResolver& resolver, double delta) {
     for (size_t i = drops_.size(); i > 0; --i) {
         ItemDrop& drop = drops_[i - 1];
         drop.age += delta;
+        // The cell light eases toward the pile's own cell, the game's `ease_light`
+        // (`kLightEaseTime` 0.15 s): the first step takes the cell outright, as the game's
+        // `item.get("light", cell_light)` does.
+        const farlands::Vec4 target = cell_light_at(light_map_, drop.position);
+        if (!drop.light_valid) {
+            drop.light = target;
+            drop.light_valid = true;
+        } else {
+            const float k = 1.0f - std::exp(-static_cast<float>(delta) / 0.15f);
+            drop.light.x += (target.x - drop.light.x) * k;
+            drop.light.y += (target.y - drop.light.y) * k;
+            drop.light.z += (target.z - drop.light.z) * k;
+            drop.light.w += (target.w - drop.light.w) * k;
+        }
         if (drop.pop > 0.0) {
             drop.pop = std::max(0.0, drop.pop - delta);
         }
@@ -354,13 +379,28 @@ int32_t ItemDrops::take_near(const farlands::Vec3& feet, VoxelEngine::Inventory&
         }
         std::printf("[v1] pickup: %d of block %d\n", drop.count, drop.block_id);
         // The flight starts where the pile lay and ends at the chest, fixed at the start: a body
-        // walking through a collection does not drag it around.
+        // walking through a collection does not drag it around. Its scale is the drawn size
+        // the game reads off the node -- the shape row's scale times the merge pop still
+        // playing -- so the arc shrinks the same silhouette the pile had.
+        float pop_factor = 1.0f;
+        const float pop_left = static_cast<float>(std::max(0.0, drop.pop));
+        if (pop_left > 0.0f) {
+            const float merge = VoxelEngine::item_body::merge_scale(drop.count);
+            const float growth = merge >= VoxelEngine::item_body::kMergeScaleMax - 0.001f
+                                     ? 0.11f
+                                     : 0.22f;
+            pop_factor = 1.0f + growth * std::sin(3.14159265f *
+                                                  (1.0f - pop_left /
+                                                                   VoxelEngine::item_body::kPopTime));
+        }
         VoxelEngine::item_body::Flight flight;
         flight.from = drop.position;
         flight.to = VoxelEngine::item_body::collect_target(feet);
-        flight.scale = drop.draw_size;
+        flight.scale = row_scale_.at(static_cast<std::size_t>(drop.shape)) * pop_factor;
         flights_.push_back(flight);
         flight_blocks_.push_back(drop.block_id);
+        flight_shapes_.push_back(drop.shape);
+        flight_lights_.push_back(drop.light);
         drops_.erase(drops_.begin() + static_cast<std::ptrdiff_t>(i - 1));
         ++taken;
     }
@@ -435,25 +475,6 @@ void ItemDrops::substep(float delta) {
     }
 }
 
-
-void ItemDrops::print_summary() const {
-    int32_t asleep = 0;
-    for (const ItemDrop& drop : drops_) {
-        if (drop.asleep != 0) ++asleep;
-    }
-    if (drops_.empty()) {
-        std::printf("[v1] drops: none (%d on their way to the chest)\n",
-                    static_cast<int>(flights_.size()));
-        std::fflush(stdout);
-        return;
-    }
-    const ItemDrop& first = drops_[0];
-    std::printf("[v1] drops: %d in the world, %d at rest; the first %d of block %d is at "
-                "%.2f,%.2f,%.2f, age %.1f s\n",
-                static_cast<int>(drops_.size()), asleep, first.count, first.block_id,
-                first.position.x, first.position.y, first.position.z, first.age);
-    std::fflush(stdout);
-}
 
 } // namespace detail
 } // namespace vk1

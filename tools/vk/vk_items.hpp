@@ -81,6 +81,11 @@ struct ItemDrop {
     double pop = 0.0;
     // One line a pile, the first frame it is fading, and once it is taken.
     bool fade_reported = false;
+    // The cell light the draw reads (rgb block, w sky), eased toward the pile's own cell
+    // the way the game's `item_light` instance uniform is (`DroppedItems::ease_light`,
+    // 0.15 s): the raw cell is a step function, so a pile crossing a boundary would snap.
+    farlands::Vec4 light{1.0f, 1.0f, 1.0f, 1.0f};
+    bool light_valid = false;
 };
 
 // The drops of one run, and the shape table the solver reads them through.
@@ -129,19 +134,24 @@ public:
     // pile's life without waiting five minutes.
     void set_age(double age);
 
+    // The world the piles' cell light is read from, set once a run (the pointer is the
+    // streamed world's own and does not move). Without one every pile draws in daylight.
+    void set_light_map(const VoxelEngine::ChunkMap* map);
+
     // The piles' box geometry in the WORLD, through the engine's textured pass: every box
     // of the body's own shape, turned by its quaternion, sampled from the block array's
-    // layer for the pile, lit by the cell it lies in, and faded by its age. A shadow is a
-    // dark copy of the top face on the ground under it. `world` may be null, which draws
-    // full daylight and no shadow.
+    // layer for the pile, lit by the cell it lies in, and faded by its age. `world` may be
+    // null.
     //
     // Call from the scene pass, after the terrain and before `SkinPass::draw`; a pile
     // behind a wall is then hidden by the wall instead of drawn over it.
     void draw_world(Overlay& overlay, SkinPass& skins, const VoxelEngine::ChunkMap* world,
                     const farlands::Vec3& eye) const;
 
-    // The piles on their way to the chest, projected into the frame: they are in front of
-    // the eye, so the HUD's own batch draws them. `world` may be null.
+    // The piles in the world -- resting drops and the collect flights between them -- are
+    // all `draw_world`'s now: the game keeps the flight's own mesh node and arcs it to the
+    // chest, so a HUD quad would be a different picture. Kept for the call site's shape;
+    // it draws nothing. `world` may be null.
     // Returns how many were drawn.
     int32_t draw(UiRenderer& ui, VkExtent2D extent, const float view_projection[16],
                  const VoxelEngine::ChunkMap* world = nullptr) const;
@@ -190,6 +200,13 @@ private:
     // take_one so the take can never disagree with the search that chose the pile.
     int32_t nearest_index(const farlands::Vec3& at, double radius, double max_dy, int32_t only_id,
                           const VoxelEngine::ChunkMap* map) const;
+    // One pile's body in the world: an item's sprite mesh or a block's shape boxes at
+    // `origin`, turned by `q`, grown by `grow` over the shape row's own scale, face-shaded
+    // and eased-lit by `light`. `draw_world` calls it for resting drops and collect
+    // flights alike -- the game draws both through the same node.
+    void draw_pile(SkinPass& skins, int32_t block_id, int32_t shape,
+                   const farlands::Vec3& origin, const farlands::Vec4& q, float grow,
+                   float fade, const float light[4]) const;
 
     std::vector<ItemDrop> drops_;
     // The shape table, flattened: a row owns a run of boxes and a run of points.
@@ -228,10 +245,14 @@ private:
     // the solver, the merges and the pickup cannot touch them again.
     std::vector<VoxelEngine::item_body::Flight> flights_;
     // What each flight is carrying, in the same order: it is out of `drops_`, so its atlas
-    // layer has to travel with it or the icon has nothing to draw.
+    // layer, shape row and eased light have to travel with it or the draw has nothing to
+    // go on.
     std::vector<int32_t> flight_blocks_;
+    std::vector<int32_t> flight_shapes_;
+    std::vector<farlands::Vec4> flight_lights_;
     std::unique_ptr<VoxelEngine::ItemBodySolver> solver_;
     VoxelEngine::CollisionResolver* resolver_ = nullptr;
+    const VoxelEngine::ChunkMap* light_map_ = nullptr;
     // The dice the scatter and the throw's speed roll on: one seed, so two runs of a demo are the
     // same run. The game's own rolls are its node's; this is the same kind of generator.
     std::mt19937 rng_{0x1D20A5u};

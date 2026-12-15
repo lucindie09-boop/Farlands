@@ -10,6 +10,7 @@
 // The block layers keep their indices: the items are added at the END and nothing is
 // inserted.
 
+#include "core/item_body_shape.hpp"
 #include "core/viewmodel_meshes.hpp"
 #include "tools/vk/vk_texture_sources.hpp"
 
@@ -34,6 +35,11 @@ int32_t layer_for_id(int32_t id);
 // Null for a non-item, an id with no art, or a picture that does not decode -- the caller
 // then draws the flat plate the body is solved as.
 const VoxelEngine::MeshGeometry* sprite_mesh(int32_t id);
+
+// The body box a dropped item is solved as (`DroppedItems::raw_boxes`): the sprite mesh's
+// own bounds, each axis no thinner than `item_body::kItemThickness`, centred on the origin.
+// An item with no art gets the game's `Vector3(1, 1, 1)` box.
+VoxelEngine::item_body::Box drop_box(int32_t id);
 
 } // namespace item_art
 } // namespace vk1

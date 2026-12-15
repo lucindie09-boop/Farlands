@@ -391,8 +391,10 @@ void streamed_world_tick(StreamedTick& t, AimResult& aim) {
     // The game's own update, for this frame, at this camera position.
     t.world->tick(*t.camera, t.dt);
     if (t.scripts != nullptr) step_world_scripts(*t.scripts, t.frame);
-    // The drops, after the world has moved: the game's own resolver and solver.
+    // The drops, after the world has moved: the game's own resolver and solver, and the
+    // map their eased cell light is read from.
     if (t.drops != nullptr) {
+        t.drops->set_light_map(&t.world->chunk_map());
         t.drops->step(t.world->collision_resolver(), t.dt);
         // A pile underfoot goes into the pack, from the same reach the game uses.
         t.drops->take_near(farlands::Vec3{t.camera->x, t.camera->y, t.camera->z},

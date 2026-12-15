@@ -85,7 +85,7 @@ public:
     // Up/Down: one row, clamped at both ends. The selection never leaves the list.
     void move_selection(int32_t direction);
     // Left/Right: the selected row's own kind decides -- a toggle flips, a slider moves a
-    // step, a choice moves an option -- and `clamp_to_row` keeps it inside.
+    // step, a choice moves an option and wraps at both ends, as the game's buttons cycle.
     void adjust(int32_t direction);
     // Enter: runs the selected row when it is a button (`RowKind::kAction`), which is V1's
     // Quit. Every other kind ignores it: it has already acted on its own arrows.
@@ -378,6 +378,9 @@ private:
     // One row's action, by index: what the pointer presses and the keys already press.
     void toggle_row(int32_t index);
     void press_row(int32_t index);
+    // A choice row stepped an option, wrapping at both ends the way the game's own
+    // buttons cycle (`on_fog_pressed` is `(mode + 1) % count`).
+    void cycle_choice(int32_t index, int32_t direction);
     // A slider row set from a pointer x across its track.
     void set_slider_from_pointer(int32_t index, float x);
     // The row the pointer has down on a slider drag, or -1.

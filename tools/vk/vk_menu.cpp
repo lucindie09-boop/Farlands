@@ -118,8 +118,7 @@ void Menu::adjust(int32_t direction) {
             break;
         }
         case RowKind::kChoice:
-            current = farlands::ui::clamp_to_row(
-                *row, farlands::ui::Value::of_choice(current.choice + direction));
+            cycle_choice(selected_, direction);
             break;
         case RowKind::kColour:
         case RowKind::kAction:

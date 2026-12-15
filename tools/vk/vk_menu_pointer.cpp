@@ -87,6 +87,22 @@ void Menu::toggle_row(int32_t index) {
     pending_.push_back(change);
 }
 
+void Menu::cycle_choice(int32_t index, int32_t direction) {
+    const Row* row = row_at(index);
+    if (row == nullptr || row->kind != RowKind::kChoice || direction == 0) return;
+    // The game's choice rows are buttons that cycle (`on_fog_pressed` is
+    // `(mode + 1) % count`): an arrow or a click at either end keeps moving rather
+    // than dead-ending on the clamp.
+    const int32_t options = row->options > 0 ? row->options : 1;
+    farlands::ui::Value& current = values_[static_cast<size_t>(value_index(index))];
+    const int32_t next =
+        ((current.choice + direction) % options + options) % options;
+    current = farlands::ui::clamp_to_row(*row, farlands::ui::Value::of_choice(next));
+    Change change{std::string(row->key), number_of(*row, current)};
+    change.shader = shader_open_ >= 0;
+    pending_.push_back(change);
+}
+
 void Menu::press_row(int32_t index) {
     const Row* row = row_at(index);
     if (row == nullptr || row->kind != RowKind::kAction) return;
@@ -294,11 +310,14 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
                 switch (row->kind) {
                     case RowKind::kToggle: toggle_row(index); break;
                     case RowKind::kAction: press_row(index); break;
-                    case RowKind::kSlider:
                     case RowKind::kChoice:
+                        // The game's row is a button: a press cycles one option forward.
+                        cycle_choice(index, 1);
+                        break;
+                    case RowKind::kSlider:
                     case RowKind::kColour:
-                        // No widget for these yet (a choice needs a list, a colour its
-                        // picker): the pointer leaves them to the arrow keys.
+                        // No widget for these yet (a slider drags on its track, a colour
+                        // needs its picker): the pointer leaves them be.
                         break;
                 }
             }

@@ -218,15 +218,26 @@ void Launcher::draw(UiRenderer& ui, float seconds) const {
     draw_wordmark(ui, wordmark.x, wordmark.y, scale);
     draw_title_rule(ui, wordmark.x, layout.rule_y * scale, wordmark.w, scale);
 
+    // The accent bar on the focused row, just left of the column -- the game's selection
+    // mark, which hover moves the focus onto just as it does in `TitleScreen::add_row`.
+    if (layout.count > 0) {
+        draw_focus_bar(ui, scaled(layout.rows[state_.focus()], scale), layout.margin, scale,
+                       accent());
+    }
     // The rows: the pointer's row and the focused row are the same one, because the
-    // state's hover moves the focus, so `selected` and `hovered` are both the focus.
+    // state's hover moves the focus, so `selected` and `hovered` are both the focus. Each
+    // row's hover is its own tint, the game's per-row modulate.
+    const bool worlds = state_.screen() == Screen::kWorlds;
     for (int32_t i = 0; i < layout.count; ++i) {
         const Rect rect = scaled(layout.rows[i], scale);
         const bool focused = i == state_.focus();
-        const std::string label = state_.screen() == Screen::kWorlds
-                                      ? state_.world_label(i)
-                                      : std::string(state_.label(i));
-        draw_title_row(ui, rect, scale, label.c_str(), focused);
+        const std::string label = worlds ? state_.world_label(i)
+                                         : std::string(state_.label(i));
+        const farlands::ui::launcher::RowTint tint =
+            worlds ? farlands::ui::launcher::worlds_row_tint(i, state_.world().exists)
+                   : farlands::ui::launcher::item_tint(
+                         farlands::ui::launcher::State::item_at(i));
+        draw_title_row(ui, rect, scale, label.c_str(), focused, tint);
     }
 
     // The footer: the version or the selected world's seed, outside the reading path.

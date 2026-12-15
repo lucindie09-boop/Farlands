@@ -28,6 +28,7 @@ class CloudPass;
 class Environment;
 class Hud;
 class ItemDrops;
+class Launcher;
 class Mobs;
 class PlayerBody;
 class StreamedWorld;
@@ -90,7 +91,8 @@ void update_pose_clone_keys(Window* window, Hud& hud, const VoxelEngine::ChunkMa
 // body's feet, the clock's advance and the two uniform pushes the sky and clouds read.
 void update_frame_environment(Environment& env, EnvironmentBuffer& buffer, CloudPass& clouds,
                                double dt, const Camera& camera, const PlayerBody* body,
-                               bool free_fly, const VoxelEngine::Inventory& inventory);
+                               bool free_fly, const VoxelEngine::Inventory& inventory,
+                               Launcher* launcher);
 
 // Everything the loop does to the streamed world in one frame: the edit pass and the goblin
 // key, the world's own tick, the scripted steps, the drops' pickup and fly-in, the mobs'
@@ -118,6 +120,9 @@ struct StreamedTick {
     bool title_up = false;
     farlands::ui::BootPhase* boot_phase = nullptr;
     bool* pond_done = nullptr;
+    // The hand the drop punches (`Hotbar::drop_selected` calls the viewmodel's `punch`).
+    Viewmodel* viewmodel = nullptr;
+    ThirdPersonBody* body_view = nullptr;
 };
 void streamed_world_tick(StreamedTick& tick, AimResult& aim);
 

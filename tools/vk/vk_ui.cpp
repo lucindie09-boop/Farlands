@@ -182,6 +182,11 @@ void UiRenderer::add_gui_mask(float x, float y, float w, float h, float u0, floa
     push_quad(x, y, w, h, u0, v0, u1, v1, colour, UiMode::kMask, 0);
 }
 
+void UiRenderer::add_gui_tint(float x, float y, float w, float h, float u0, float v0, float u1,
+                              float v1, UiColour colour) {
+    push_quad(x, y, w, h, u0, v0, u1, v1, colour, UiMode::kGuiTint, 0);
+}
+
 void UiRenderer::add_panel(float x, float y, float w, float h, float u0, float v0, float u1,
                            float v1, UiColour colour) {
     push_quad(x, y, w, h, u0, v0, u1, v1, colour, UiMode::kPanel, 0);
@@ -269,6 +274,34 @@ void UiRenderer::push_colour_quad(const float (&corners)[4][2], const UiColour (
 void UiRenderer::add_solid_quad(const float (&corners)[4][2], UiColour colour) {
     const UiColour colours[4] = {colour, colour, colour, colour};
     add_solid_quad_colours(corners, colours);
+}
+
+void UiRenderer::add_solid_polygon(const float* xy, int32_t count, UiColour colour) {
+    if (count < 3 || quad_count_ + (count - 2) > kMaxQuads) {
+        return;
+    }
+    // A triangle fan: the polygon's vertex 0 and each pair after it. The batch's quads are
+    // two triangles wound the same way, and the UI pipeline culls nothing, so the fan's
+    // own order is the whole rule.
+    for (int32_t i = 1; i + 1 < count; ++i) {
+        const float tri[3][2] = {{xy[0], xy[1]}, {xy[i * 2], xy[i * 2 + 1]},
+                                 {xy[(i + 1) * 2], xy[(i + 1) * 2 + 1]}};
+        for (const auto& v : tri) {
+            UiVertex vertex{};
+            vertex.x = v[0];
+            vertex.y = v[1];
+            vertex.u = 0.0f;
+            vertex.v = 0.0f;
+            vertex.r = colour.r;
+            vertex.g = colour.g;
+            vertex.b = colour.b;
+            vertex.a = colour.a;
+            vertex.layer = 0;
+            vertex.mode = static_cast<uint8_t>(UiMode::kSolid);
+            vertices_.push_back(vertex);
+        }
+        quad_count_ += 1;  // counted in quads' units: three vertices is half a quad
+    }
 }
 
 void UiRenderer::add_solid_quad_colours(const float (&corners)[4][2],

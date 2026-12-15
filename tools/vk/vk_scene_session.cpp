@@ -152,8 +152,16 @@ void step_world_scripts(FrameScripts& scripts, uint32_t frame) {
                 VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(
                     scripts.edit->filled_item.c_str());
             if (item != VoxelEngine::BlockIDs::AIR) {
-                scripts.inventory->set_hotbar_slot(scripts.inventory->get_selected_slot(),
-                                                   item, 1);
+                // `PlayerController::swap_held_item`'s `item_swapped` signal: the hotbar
+                // takes the slot's change quietly and the hand swaps without the equip
+                // (`Hotbar::state_swap_slot_`, `Viewmodel::instant_swap_slot_`).
+                const int32_t slot = scripts.inventory->get_selected_slot();
+                // `swap_held_item` keeps the stack's count; a slot never holds a count of 0.
+                const int32_t have = scripts.inventory->get_hotbar_slot(slot).count;
+                scripts.inventory->set_hotbar_slot(slot, item, have > 0 ? have : 1);
+                if (scripts.hud != nullptr) {
+                    scripts.hud->note_slot_swap(slot, static_cast<int32_t>(item));
+                }
                 std::printf("[v1] fill: %s in hand\n", scripts.edit->filled_item.c_str());
             } else {
                 std::printf("[v1] fill: %s is not in data/items.json\n",

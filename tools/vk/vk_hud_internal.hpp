@@ -255,6 +255,10 @@ struct HudHotbarPop {
     std::array<int32_t, VoxelEngine::Inventory::HOTBAR_SIZE> ids{};
     std::array<int32_t, VoxelEngine::Inventory::HOTBAR_SIZE> counts{};
     double clock = -1.0e9;
+    // `Hotbar::on_item_swapped`'s pair: the slot a swap is about to change and the id it
+    // takes, so the next poll takes the change quietly -- no pop, no name (`state_swap_slot_`).
+    int32_t quiet_slot = -1;
+    int32_t quiet_block = -1;
 };
 
 // The spent-stack shatter's own state (`vk_hud_spend.cpp`): the burst every debris shard
@@ -313,7 +317,7 @@ struct HudDragState {
 // The press edges the chat box and the menu read: the chat's six keys plus open and slash,
 // the menu's four arrows plus Enter and Backspace. Each tracks its edge every frame.
 struct HudKeyEdges {
-    std::array<bool, 6> chat{};
+    std::array<bool, 7> chat{};
     bool chat_open = false;
     bool slash = false;
     std::array<bool, 6> menu{};

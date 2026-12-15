@@ -55,7 +55,7 @@ void table_panel_origin(VkExtent2D extent, float scale, float& x, float& y) {
 // flat floor at its bottom, walls at its sides, `UIShatterSurface::box` exactly.
 void Hud::spend_icon_burst(int32_t id, float icon_x, float icon_y, float texel,
                            float land_x, float land_y, float land_w, float land_h,
-                           float intensity) {
+                           float intensity, bool under_overlay) {
     const icon_art::IconArt* art = icon_art::pixels(id);
     if (art == nullptr) {
         return;
@@ -68,6 +68,7 @@ void Hud::spend_icon_burst(int32_t id, float icon_x, float icon_y, float texel,
     for (int32_t i = was; i < spend_fx_.shards.count; ++i) {
         farlands::ui::shatter::Shard& shard = spend_fx_.shards.shards[i];
         shard.has_box = true;
+        shard.under_overlay = under_overlay;
         shard.box_floor_y = land_y + land_h;
         shard.box_x0 = land_x;
         shard.box_x1 = land_x + land_w;
@@ -115,6 +116,11 @@ void Hud::track_slot_spends(const VoxelEngine::Inventory& inventory) {
                     // shatter on top of it would say the drop was destroyed.
                     spend_fx_.thrown[static_cast<size_t>(i)] = false;
                 } else {
+                    // The bar's own tracker fires whatever is open; a panel that also
+                    // draws the slot throws its own, quieter burst on top of it.
+                    if (panel) {
+                        spend_hotbar_strip(i, was_id);
+                    }
                     spend_slot_icon(i, was_id);
                 }
             } else if (panel) {
@@ -167,14 +173,33 @@ void Hud::spend_slot_icon(int32_t slot, int32_t id) {
     const float iy = static_cast<float>(icon.y);
     const float is = static_cast<float>(icon.size);
     if (panel) {
-        // A panel slot's debris lands on the whole cell, a little wider than the icon.
+        // A panel slot's debris lands on the whole cell, a little wider than the icon, and
+        // draws over the screen that holds it.
         spend_icon_burst(id, ix, iy, ui_scale, cell_x, cell_y, cell_side, cell_side,
-                         kSpendQuiet);
+                         kSpendQuiet, false);
     } else {
         // The bar's slot_rect IS the 16-unit fill the icon fills, so the icon's own box is
-        // the landing box too (`Hotbar::slot_rect`/`slot_icon_rect`).
-        spend_icon_burst(id, ix, iy, ui_scale, ix, iy, is, is, kSpendFull);
+        // the landing box too (`Hotbar::slot_rect`/`slot_icon_rect`). Its debris belongs to
+        // the HUD node, so it draws under whatever screen's scrim covers the bar.
+        spend_icon_burst(id, ix, iy, ui_scale, ix, iy, is, is, kSpendFull, true);
     }
+}
+
+// The strip's own burst, the `else` half of `spend_slot_icon` pulled out so a panel's
+// tracker and the bar's can both fire for the one slot that emptied.
+void Hud::spend_hotbar_strip(int32_t slot, int32_t id) {
+    float strip_x = 0.0f;
+    float strip_y = 0.0f;
+    hotbar_origin(strip_x, strip_y);
+    const float cell_x = strip_x + (1.0f + 20.0f * static_cast<float>(slot)) * scale_;
+    const float cell_y = strip_y + 1.0f * scale_;
+    const float cell_side = 20.0f * scale_;
+    const VoxelEngine::IconBox icon =
+        VoxelEngine::icon_box(cell_x, cell_y, cell_side, cell_side, scale_);
+    const float ix = static_cast<float>(icon.x);
+    const float iy = static_cast<float>(icon.y);
+    const float is = static_cast<float>(icon.size);
+    spend_icon_burst(id, ix, iy, scale_, ix, iy, is, is, kSpendFull, true);
 }
 
 // A 2x2 craft cell (`cell` 0..3) or the output preview (4) emptied by a craft: the game's
@@ -193,7 +218,8 @@ void Hud::spend_craft_icon(int32_t cell, int32_t id) {
         VoxelEngine::icon_box(rect.x, rect.y, rect.w, rect.h, ui_scale);
     spend_icon_burst(id, static_cast<float>(icon.x), static_cast<float>(icon.y), ui_scale,
                      static_cast<float>(landing.x), static_cast<float>(landing.y),
-                     static_cast<float>(landing.w), static_cast<float>(landing.h), kSpendFull);
+                     static_cast<float>(landing.w), static_cast<float>(landing.h), kSpendFull,
+                     false);
 }
 
 // The same for the table's grid: cells 0..8 are the inputs (debris lands on the grid's
@@ -240,12 +266,17 @@ void Hud::spend_table_icon(int32_t cell, int32_t id) {
     const VoxelEngine::IconBox icon = VoxelEngine::icon_box(
         cell_x, cell_y, cell_side, cell_side, scale_);
     spend_icon_burst(id, static_cast<float>(icon.x), static_cast<float>(icon.y), scale_,
-                     land_x, land_y, land_w, land_h, kSpendFull);
+                     land_x, land_y, land_w, land_h, kSpendFull, false);
 }
 
-void Hud::draw_spend_shards() {
+// One half of the batch per call: `under` takes the shards a screen's scrim must cover (the
+// hotbar's own debris), the other half the ones a panel draws on top of it. The game's split
+// is node order -- the Hotbar's `draw_shards` runs inside the HUD, every screen's scrim in a
+// CanvasLayer above it.
+void Hud::draw_spend_shards(bool under) {
     for (int32_t i = 0; i < spend_fx_.shards.count; ++i) {
         const farlands::ui::shatter::Shard& shard = spend_fx_.shards.shards[i];
+        if (shard.under_overlay != under) continue;
         const auto alpha = static_cast<uint8_t>(
             static_cast<float>(shard.a) * farlands::ui::shatter::fade_of(shard));
         if (alpha == 0) continue;

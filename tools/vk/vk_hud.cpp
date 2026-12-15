@@ -147,9 +147,6 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         detail::draw_skin_face(ui_, skin_.face, scale_);
     }
 
-    if (table_open_) {
-        draw_table(extent, inventory);
-    }
     // The log is the world's too: a menu, a death sheet or the title over the frame is the
     // thing being read, and a line of chat under it would be neither. The title is the whole
     // screen, and the game's title has no chat line across its rows.
@@ -206,7 +203,11 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
                            &count, pop_.frac[static_cast<size_t>(slot)]);
     }
 
-    // A thrown stack's icon leaves the slot as one piece and falls past the bar.
+    // A thrown stack's icon leaves the slot as one piece and falls past the bar. The bar's
+    // own spend debris draws here too: it is the Hotbar node's, so a screen's scrim covers it
+    // the way it covers the bar (`draw_spend_shards(true)`); a panel cell's debris is the
+    // screen's own and waits for the late call below.
+    draw_spend_shards(true);
     draw_icon_throw();
 
     // The held item's name, centred above the bar for a moment after it changes.
@@ -253,9 +254,13 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     } else {
         draw_fps_counter(extent);
     }
-    // The pack's screen draws here, after the bar, the name and the counter it dims: the game's
-    // inventory node comes after the HUD's own children, so its scrim, vignette and shadow lie
-    // over them. Its tooltip follows with the overlays, over the panel.
+    // The pack's and the table's screens draw here, after the bar, the name and the counter
+    // they dim: the game's inventory and crafting-table nodes come after the HUD's own
+    // children, so their scrims, vignettes and shadows lie over them -- the hotbar's own
+    // spend debris with them. The inventory's tooltip follows with the overlays.
+    if (table_open_) {
+        draw_table(extent, inventory);
+    }
     if (open_) {
         draw_inventory(extent, inventory);
         tooltip_ = tooltip_lines_of(inventory);
@@ -276,7 +281,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // The brief-40 overlays go over everything the bars say: the compass letter, a hovered
     // slot's or row's tooltip, the shattered hearts, the spend debris and the reticle card
     // on the Gui page.
-    draw_spend_shards();
+    draw_spend_shards(false);
     draw_overlays(extent);
 }
 
@@ -296,21 +301,21 @@ void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {
         return;
     }
     const float strip_width = kStripUnitsW * scale_;
-    float strip_x = 0.0f;
-    float strip_y = 0.0f;
+    float strip_x = 0.0f, strip_y = 0.0f;
     hotbar_origin(strip_x, strip_y);
     // The rows sit on one baseline two units above the bar, on the bar's own art grid: a 9-texel
     // sprite on an 8-texel pitch, so neighbours share their outline column.
     const float size = static_cast<float>(farlands::ui::vitals::kSpriteTexels) * scale_;
     const float pitch = static_cast<float>(farlands::ui::vitals::kSpritePitchTexels) * scale_;
-    const float row_y =
-        strip_y - static_cast<float>(farlands::ui::vitals::kGapAboveHotbar +
-                                     farlands::ui::vitals::kSpriteTexels) * scale_;
+    const float row_y = strip_y - static_cast<float>(farlands::ui::vitals::kGapAboveHotbar +
+                                                      farlands::ui::vitals::kSpriteTexels) *
+                                      scale_;
     for (int32_t index = 0; index < farlands::ui::vitals::kHeartCount; ++index) {
         const int32_t state = static_cast<int32_t>(
             farlands::ui::vitals::heart_state(half_hearts, index));
         ui_.add_heart(strip_x + pitch * static_cast<float>(index), row_y, size, state);
     }
+    draw_hurt_shards();  // the healthbar's own last draw: over the hearts, under the Airbar
     // The breath row is right-aligned to the bar's far edge, and only while the breath is not
     // full: a player on dry land shows no bubbles at all.
     if (farlands::ui::vitals::air_visible(air_ticks, max_air)) {
@@ -333,59 +338,6 @@ void Hud::hotbar_origin(float& x, float& y) const {
                                                 scale_);
     y = farlands::ui::ui_scale::edge_origin(static_cast<float>(extent_.height), kStripHeight,
                                             0.0f, scale_);
-}
-
-void Hud::announce_held(const VoxelEngine::Inventory& inventory) {
-    // The game's rule (`Hotbar::needs_redraw_body`): a new selection says its name, and so does
-    // something different arriving in the selected slot. The slot the run starts on does not
-    // introduce itself.
-    const int32_t slot = inventory.get_selected_slot();
-    const auto block = static_cast<int32_t>(inventory.get_selected_block());
-    if (held_name_.slot >= 0 && (slot != held_name_.slot || block != held_name_.block)) {
-        held_name_.at = now_;
-    }
-    held_name_.slot = slot;
-    held_name_.block = block;
-}
-
-void Hud::note_hotbar_slots(const VoxelEngine::Inventory& inventory) {
-    // `Hotbar::_process`'s own decay: the pop is a fraction that counts down over
-    // kPopTimeSeconds, stepped by the frame's dt on the window's clock.
-    const bool first = pop_.clock < -1e8;
-    const double dt = first ? 0.0 : now_ - pop_.clock;
-    pop_.clock = now_;
-    for (float& pop : pop_.frac) {
-        if (pop > 0.0f) {
-            pop = static_cast<float>(
-                std::max(0.0, static_cast<double>(pop) - dt / hud_detail::kPopTimeSeconds));
-        }
-    }
-    // `Hotbar::needs_redraw_body`'s diff: more of a stack than there was is an ARRIVAL, which
-    // pops the icon; the selected slot's restock says its name again. The first look at the
-    // bar is a seed, not an arrival -- a loaded inventory does not introduce itself.
-    const int32_t selected = inventory.get_selected_slot();
-    for (int32_t i = 0; i < VoxelEngine::Inventory::HOTBAR_SIZE; ++i) {
-        const VoxelEngine::InventorySlot& slot = inventory.get_hotbar_slot(i);
-        const int32_t id = static_cast<int32_t>(slot.block_id);
-        const int32_t count = slot.count;
-        if (id == pop_.ids[static_cast<size_t>(i)] &&
-            count == pop_.counts[static_cast<size_t>(i)]) {
-            continue;
-        }
-        if (!first) {
-            if (count > pop_.counts[static_cast<size_t>(i)] &&
-                pop_.counts[static_cast<size_t>(i)] >= 0) {
-                pop_.frac[static_cast<size_t>(i)] = 1.0f;
-            }
-            if (i == selected && pop_.counts[static_cast<size_t>(i)] >= 0 && count > 0 &&
-                (id != pop_.ids[static_cast<size_t>(i)] ||
-                 pop_.counts[static_cast<size_t>(i)] <= 0)) {
-                held_name_.at = now_;
-            }
-        }
-        pop_.ids[static_cast<size_t>(i)] = id;
-        pop_.counts[static_cast<size_t>(i)] = count;
-    }
 }
 
 void Hud::apply_hotbar_floor(farlands::ui::shatter::Burst& burst, float strip_x,

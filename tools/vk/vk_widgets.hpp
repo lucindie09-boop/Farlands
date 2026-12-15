@@ -57,8 +57,11 @@ inline constexpr UiColour kCategoryColour{235, 240, 247, 255}; // (0.92, 0.94, 0
 // draws nothing and the caller's rectangle stands.
 // `mask` draws the tint clipped to the art's coverage instead of the art itself, which is how a
 // hover's white wash keeps the plate's rounded corners.
+// How a sliced plate's texels are shaded: the plain gui multiply, the mask wash a
+// state used to be, or the `kGuiTint` factor path a hover's 1.2 modulate needs.
+enum class SliceMode : uint8_t { kGui, kMask, kTint };
 void draw_nine_slice(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSlice& slice,
-                     float cap_px, UiColour tint, bool mask = false);
+                     float cap_px, UiColour tint, SliceMode mode = SliceMode::kGui);
 // One whole atlas sprite, stretched to `rect`.
 void draw_sprite(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSprite& sprite,
                  UiColour tint);

@@ -109,6 +109,7 @@ void ChatBox::close() {
     input_.clear();
     drop_completion();
     repeat_key_ = Key::kKeyCount;
+    backspace_next_ = -1.0;
     history_.reset_cursor();
 }
 
@@ -140,47 +141,114 @@ void ChatBox::history_step(int32_t direction) {
     update_ghost();
 }
 
-void ChatBox::complete() {
+void ChatBox::tab_cycle(bool forward) {
+    // `Chat::perform_tab_cycle` (`chat_complete.cpp:235-310`), word for word: the caret
+    // is the line's end here, so the word under it is the last one.
     const farlands::chat::WordSpan span =
         farlands::chat::word_span(input_, static_cast<int32_t>(input_.size()));
     const std::string prefix(farlands::chat::prefix_before(input_, span));
     const std::string word(farlands::chat::word_at(input_, span));
-    // The pool is the game's own (`chat_complete.cpp::tab_candidates`): the commands on an
-    // empty line, and behind a command the names each one takes. A word with no list
-    // behind it leaves the pool empty, so Up and Down go back to the history.
-    const std::vector<std::string> pool = fill_tab_candidates(prefix, word, give_names_);
-    matches_.clear();
-    match_index_ = -1;
-    ghost_.clear();
-    if (pool.empty()) {
+    // A hint position (an empty word behind a command): the cycle OPENS by inserting
+    // the position's first candidate, and the list it made is kept for the presses
+    // after it. This was the missing half that made Tab look dead: the first press
+    // wrote the match, and the next rebuilt the pool against the finished word, which
+    // matched only itself.
+    if (word.empty() && !prefix.empty()) {
+        std::vector<std::string> matches = farlands::chat::candidates(
+            word, fill_tab_candidates(prefix, word, give_names_));
+        if (matches.empty()) {
+            return;
+        }
+        matches_ = std::move(matches);
+        match_index_ = 0;
+        input_ += matches_[0];
+        ghost_.clear();
         return;
     }
-    matches_ = farlands::chat::candidates(word, pool);
     if (matches_.empty()) {
+        matches_ = farlands::chat::candidates(word,
+                                              fill_tab_candidates(prefix, word, give_names_));
+        if (matches_.empty()) {
+            return;
+        }
+        match_index_ = 0;
+    }
+    // Ghost text showing: the press accepts it and keeps the list for the next one --
+    // without this step the first Tab's ghost and the second Tab's step never met.
+    if (!ghost_.empty()) {
+        input_ += ghost_;
+        ghost_.clear();
         return;
     }
-    cycle_completion(matches_, match_index_, input_, 1);
+    // No ghost: step the stored list, replacing the word at its start.
+    cycle_completion(matches_, match_index_, input_, forward ? 1 : -1);
     update_ghost();
+}
+
+void ChatBox::delete_backward() {
+    const bool word = window_ != nullptr && window_->key_down(Key::kLeftControl);
+    if (!word) {
+        if (!input_.empty()) {
+            input_.pop_back();
+        }
+        return;
+    }
+    // Ctrl+Backspace, the LineEdit's word delete: the trailing room and the word before
+    // it go together, so "/give oak  |" loses "oak  " not just the spaces.
+    std::size_t end = input_.size();
+    while (end > 0 && input_[end - 1] == ' ') {
+        --end;
+    }
+    std::size_t start = end;
+    while (start > 0 && input_[start - 1] != ' ') {
+        --start;
+    }
+    input_.resize(start);
 }
 
 namespace {
 // The game's own held-key delay between two completions (`kTabCycleDelay`).
 constexpr double kCycleDelay = 0.1875;
+// Backspace's held-key cadence, the LineEdit's own: a half-second before the first
+// repeat, then the OS's quick rate behind it.
+constexpr double kBackspaceDelay = 0.5;
+constexpr double kBackspaceInterval = 1.0 / 30.0;
 } // namespace
 
 void ChatBox::tick(double now) {
-    if (!open_ || repeat_key_ == Key::kKeyCount) {
+    if (!open_ || window_ == nullptr) {
         return;
     }
-    // Released, or nothing to cycle: the hold ends here. A cycle needs matches, which is the
-    // game's own condition (`chat.cpp:173-185`).
-    if (window_ == nullptr || !window_->key_down(repeat_key_) || matches_.empty()) {
-        repeat_key_ = Key::kKeyCount;
-        return;
+    if (repeat_key_ != Key::kKeyCount) {
+        // Released, or nothing to cycle: the hold ends here. A cycle needs matches, which
+        // is the game's own condition (`chat.cpp:173-185`).
+        if (!window_->key_down(repeat_key_) || matches_.empty()) {
+            repeat_key_ = Key::kKeyCount;
+        } else {
+            while (now >= repeat_next_) {
+                tab_cycle(true);
+                repeat_next_ += kCycleDelay;
+            }
+        }
     }
-    while (now >= repeat_next_) {
-        cycle_completion(matches_, match_index_, input_, 1);
-        repeat_next_ += kCycleDelay;
+    // A held Backspace repeats the way the LineEdit's does: the press edge deleted once
+    // already, and from the delay on each interval deletes again -- Control still deciding
+    // character-or-word at the moment of the repeat, not of the press.
+    if (backspace_next_ >= 0.0) {
+        if (!window_->key_down(Key::kBackspace)) {
+            backspace_next_ = -1.0;
+        } else {
+            while (now >= backspace_next_) {
+                delete_backward();
+                drop_completion();
+                update_ghost();
+                backspace_next_ += kBackspaceInterval;
+            }
+            // A stall must not replay a second of deletes at once.
+            if (backspace_next_ < now - 1.0) {
+                backspace_next_ = now + kBackspaceInterval;
+            }
+        }
     }
 }
 
@@ -201,15 +269,15 @@ void ChatBox::on_key(Key key, bool pressed) {
         return;
     }
     if (key == Key::kBackspace) {
-        if (!input_.empty()) {
-            input_.pop_back();
-        }
+        delete_backward();
         drop_completion();
         update_ghost();
+        // The hold's repeat arms here; `tick` walks it while the key stays down.
+        backspace_next_ = clock() + kBackspaceDelay;
         return;
     }
     if (key == Key::kTab) {
-        complete();
+        tab_cycle(true);
         // The first match is on screen already; a held key walks the rest.
         repeat_key_ = Key::kTab;
         repeat_next_ = clock() + kCycleDelay;
@@ -219,7 +287,7 @@ void ChatBox::on_key(Key key, bool pressed) {
     // keys; with none, they are the sent-line history.
     if (key == Key::kUp) {
         if (!matches_.empty()) {
-            cycle_completion(matches_, match_index_, input_, 1);
+            tab_cycle(true);
             repeat_key_ = Key::kUp;
             repeat_next_ = clock() + kCycleDelay;
         } else {
@@ -227,8 +295,7 @@ void ChatBox::on_key(Key key, bool pressed) {
         }
     } else if (key == Key::kDown) {
         if (!matches_.empty()) {
-            cycle_completion(matches_, match_index_, input_, -1);
-            update_ghost();
+            tab_cycle(false);
         } else {
             history_step(1);
         }

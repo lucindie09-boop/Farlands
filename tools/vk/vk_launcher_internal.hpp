@@ -10,6 +10,7 @@
 
 #include "tools/vk/vk_ui.hpp"
 
+#include "ui/launcher_state.hpp"
 #include "ui/widgets.hpp"
 
 namespace vk1 {
@@ -23,10 +24,17 @@ void draw_wordmark(UiRenderer& ui, float x, float y, float scale);
 // point 8 units in, over a one-unit rim.
 void draw_title_rule(UiRenderer& ui, float x, float y, float width, float scale);
 
+// The accent bar on the focused row, just left of the column (`title_screen_draw.cpp`'s
+// `kFocusBarInset`/`kFocusBarW`), in the accent the sky's warmth picked.
+void draw_focus_bar(UiRenderer& ui, const farlands::ui::Rect& row, float margin, float scale,
+                    const UiColour& accent);
+
 // One title row: the game's 200 x 40 `test_menu_button.png` stretched to the row, its label on
-// the 6-unit content margin, and a white wash while the pointer is on it.
+// the 6-unit content margin, and the row's own tint multiplying the art while it is current
+// (`TitleScreen::add_row`'s hover stylebox).
 void draw_title_row(UiRenderer& ui, const farlands::ui::Rect& rect, float scale,
-                    const char* label, bool hovered);
+                    const char* label, bool hovered,
+                    const farlands::ui::launcher::RowTint& tint);
 
 } // namespace detail
 } // namespace vk1

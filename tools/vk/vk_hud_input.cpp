@@ -168,9 +168,11 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     // While the box is open it takes the keys, and nothing else acts on them: typing a
     // digit must not pick a hotbar slot.
     if (chat_.is_open()) {
-        static constexpr Key kChatKeys[6] = {Key::kEscape, Key::kEnter, Key::kBackspace,
-                                            Key::kTab, Key::kUp, Key::kDown};
-        for (int i = 0; i < 6; ++i) {
+        static constexpr Key kChatKeys[7] = {Key::kEscape,    Key::kEnter,
+                                            Key::kBackspace, Key::kTab,
+                                            Key::kUp,        Key::kDown,
+                                            Key::kKeypadEnter};
+        for (int i = 0; i < 7; ++i) {
             const bool down = window->key_down(kChatKeys[i]);
             if (down && !key_edges_.chat[i]) {
                 chat_.on_key(kChatKeys[i], true);

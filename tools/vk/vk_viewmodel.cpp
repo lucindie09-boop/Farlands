@@ -85,8 +85,20 @@ void projection_of(float out[16], const Camera& camera, float aspect) {
 void Viewmodel::update(const VoxelEngine::Inventory& inventory, const Camera& camera,
                        bool grounded, double dt, double mouse_dx, double mouse_dy) {
     const int32_t id = static_cast<int32_t>(inventory.get_selected_block());
+    // `Viewmodel::refresh_held_item`'s `instant_swap_slot_`: consumed here, whatever the id
+    // does, so a swap marked while the hand was hidden cannot land on a later change.
+    const bool instant_swap = instant_swap_;
+    instant_swap_ = false;
     if (id != held_id_) {
-        note_swap();
+        // A swap is the same item in its other state: `refresh_held_item`'s `instant`
+        // branch sets `equip_` to rest outright -- no equip, and no blend even if one
+        // was still running.
+        if (instant_swap) {
+            equip_ = 1.0;
+            is_swapping_ = false;
+        } else {
+            note_swap();
+        }
         held_id_ = id;
         const auto block = static_cast<VoxelEngine::BlockID>(id);
         held_is_item_ = VoxelEngine::ItemRegistry::get_instance().is_item(block);

@@ -53,6 +53,9 @@ public:
     // A full punch (a hit, a throw) and the weaker place stroke.
     void punch();
     void place();
+    // `Viewmodel::on_item_swapped`: the next held-id change is a swap -- same item, other
+    // state -- so it lands with no equip and no swap blend (`instant_swap_slot_`).
+    void note_instant_swap() { instant_swap_ = true; }
     // The light the hand is drawn with: the packed word of the cell the eye stands in,
     // rgb block light and a sky light, both already the mesher's brightness curve -- the
     // game's `item_light` (`ChunkManager::get_light_at`). Eased over `kLightEaseTime`, as
@@ -195,6 +198,8 @@ private:
     // The held block's own emission, 0..1: a torch raises the hand's light.
     float glow_ = 0.0f;
     bool swing_reported_ = false;
+    // `instant_swap_slot_`'s flag: the next id change is a swap and skips the equip.
+    bool instant_swap_ = false;
 
     // The game's own per-frame state: the swing clocks, the walk bob and the sway.
     double swing_ = 0.0;

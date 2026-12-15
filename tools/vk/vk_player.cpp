@@ -37,8 +37,18 @@ farlands::Vec3 right_xz(float yaw) {
 
 PlayerBody::PlayerBody() = default;
 
-void PlayerBody::spawn(const farlands::Vec3& feet) {
+void PlayerBody::reset_sim(const farlands::Vec3& feet) {
     sim_.reset(feet);
+    // The sim's reset clears its own hurt window; V1's mirror goes with it, and its
+    // tick ledger starts over with the sim's count -- left ahead, the window would
+    // never tick down again and every later hit would be judged against a stale
+    // `largest`, which is the invulnerability a respawn used to leave behind.
+    window_ = VoxelEngine::mob_hurt::Window{};
+    window_tick_ = 0;
+}
+
+void PlayerBody::spawn(const farlands::Vec3& feet) {
+    reset_sim(feet);
     rendered_eye_height_ = VoxelEngine::PlayerSim::STANDING_EYE;
     jump_prev_ = false;
     hurt_push_local_ = farlands::Vec3{};
@@ -49,7 +59,7 @@ void PlayerBody::spawn(const farlands::Vec3& feet) {
 }
 
 void PlayerBody::teleport(const farlands::Vec3& feet) {
-    sim_.reset(feet);
+    reset_sim(feet);
     rendered_eye_height_ = VoxelEngine::PlayerSim::STANDING_EYE;
     jump_prev_ = false;
     spawned_ = true;
@@ -80,7 +90,7 @@ bool PlayerBody::spawn_on_ground(const VoxelEngine::ChunkMap& map,
             const farlands::Vec3 feet{x, static_cast<float>(y + lift) + 0.02f, z};
             const farlands::Aabb box(feet, VoxelEngine::PlayerSim::STANDING_SIZE);
             if (lift == 4 || !resolver.is_aabb_solid(box)) {
-                sim_.reset(feet);
+                reset_sim(feet);
                 spawned_ = true;
                 spawn_point_ = feet;
                 return true;
@@ -164,11 +174,10 @@ int32_t PlayerBody::hurt(float half_hearts, VoxelEngine::DamageKind kind) {
 void PlayerBody::respawn() {
     health_ = farlands::ui::vitals::kMaxHealth;
     // `reset` puts the body back with no velocity: the same call the spawn uses.
-    sim_.reset(spawn_point_);
+    reset_sim(spawn_point_);
     rendered_eye_height_ = VoxelEngine::PlayerSim::STANDING_EYE;
     jump_prev_ = false;
     hurt_push_local_ = farlands::Vec3{};
-    window_ = VoxelEngine::mob_hurt::Window{};
     ++respawns_;
     std::printf("[v1] player: respawned at %.2f,%.2f,%.2f, %d of %d half-hearts, %d respawn%s\n",
                 static_cast<double>(spawn_point_.x), static_cast<double>(spawn_point_.y),
@@ -280,6 +289,10 @@ void PlayerBody::step_with_input(const VoxelEngine::PlayerInput& input, double d
         ++window_tick_;
     }
 
+    write_eye_camera(delta, camera);
+}
+
+void PlayerBody::write_eye_camera(double delta, Camera& camera) {
     // The eye the node draws: the interpolated feet plus an eye height eased toward the
     // sim's target (`rendered_eye_height_`), so a crouch lowers the view over a few frames
     // instead of snapping. The horizontal position is the sim's own interpolated camera.
@@ -312,6 +325,49 @@ void PlayerBody::step_with_input(const VoxelEngine::PlayerInput& input, double d
     camera.lean[6] = lean.z.x;
     camera.lean[7] = lean.z.y;
     camera.lean[8] = lean.z.z;
+}
+
+void PlayerBody::step_fly(const ActionMap& actions, float yaw, double delta, Camera& camera,
+                          const DriveOptions& options) {
+    // A dead body does not move, the same gate `step_with_input` holds: the node's
+    // `_process` returns before the fly block when `dead_` is set.
+    if (!spawned_ || dead()) return;
+    // `player_controller_input.cpp:57-79`: the four directions on the yaw's ground axes
+    // (the node's basis has no pitch, so WASD stays cardinal the way walking does) plus
+    // world-Y jump/sneak, ONE wish normalised so a diagonal is not faster, times
+    // `fly_speed` and the move-speed multiplier -- no sprint term. A screen owns the
+    // input, so the wish stays zero while one is up.
+    farlands::Vec3 wish{0.0f, 0.0f, 0.0f};
+    if (!options.ui_open) {
+        const farlands::Vec3 forward = forward_xz(yaw);
+        const farlands::Vec3 right = right_xz(yaw);
+        const auto has = [&actions](Action action) { return actions.down(action); };
+        const float ahead = (has(Action::kMoveForward) ? 1.0f : 0.0f) -
+                            (has(Action::kMoveBack) ? 1.0f : 0.0f);
+        const float side = (has(Action::kMoveRight) ? 1.0f : 0.0f) -
+                           (has(Action::kMoveLeft) ? 1.0f : 0.0f);
+        wish.x = forward.x * ahead + right.x * side;
+        wish.z = forward.z * ahead + right.z * side;
+        if (has(Action::kJump)) wish.y += 1.0f;
+        if (has(Action::kSneak)) wish.y -= 1.0f;
+    }
+    const float length =
+        std::sqrt(wish.x * wish.x + wish.y * wish.y + wish.z * wish.z);
+    if (length > 0.0f) {
+        const float step = camera.fly_speed * options.speed_multiplier *
+                           static_cast<float>(delta) / length;
+        // The node moves `get_global_position()` and then `sim_.reset`s to it: the body
+        // IS the sim's position, so the same call carries the flight.
+        reset_sim(farlands::Vec3{sim_.get_position().x + wish.x * step,
+                                 sim_.get_position().y + wish.y * step,
+                                 sim_.get_position().z + wish.z * step});
+    } else {
+        // Even standing still the node resets the sim each fly frame, which is what
+        // keeps the hurt window cleared in flight; V1's mirror goes the same way.
+        reset_sim(sim_.get_position());
+    }
+    rendered_eye_height_ = VoxelEngine::PlayerSim::STANDING_EYE;
+    write_eye_camera(delta, camera);
 }
 
 void PlayerBody::drive(Window* window, ActionMap& actions, double now, double delta,
@@ -401,6 +457,12 @@ void PlayerBody::drive(Window* window, ActionMap& actions, double now, double de
     // The arrow keys' look first, so the wish direction is the yaw this frame ends on; the
     // mouse's look is applied by the frame loop after the body has stepped.
     update_look(window, camera, delta);
+    // `fly_mode_` takes the frame the way the node's `_process` does: its own wish and
+    // its own sim reset, no walking tick underneath.
+    if (fly_mode_) {
+        step_fly(actions, camera.yaw, delta, camera, options);
+        return;
+    }
     if (options.ui_open) {
         // The game's suppressed `PlayerInput`: every field at its default, so the sim ticks
         // with no wish and no held flags while a screen is up.

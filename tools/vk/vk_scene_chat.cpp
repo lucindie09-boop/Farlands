@@ -116,16 +116,28 @@ void install_chat(Hud& hud, const ChatWorld& world) {
         return ChatAnswer{"You are at " + line + " - click to copy", link};
     };
     session.hooks.fly = [world](bool speed_given, double speed) -> std::string {
-        if (world.free_fly == nullptr || world.camera == nullptr) {
+        if (world.camera == nullptr || (world.body == nullptr && world.free_fly == nullptr)) {
             return "not available in this run";
         }
         // `command_fly`: a bare /fly toggles; `/fly N` sets the speed to 10*N and only
         // enables flight when it was off -- it never toggles a flying camera back.
+        // With a body the game's `fly_mode_` is the body's own state; the speed is the
+        // camera's `fly_speed` either way, which is what the fly step reads.
         constexpr double kBaseFlySpeed = 10.0;
         const auto number = [](double v, int places) {
             char buf[32];
             std::snprintf(buf, sizeof(buf), "%.*f", places, v);
             return std::string(buf);
+        };
+        const auto flying = [&world]() {
+            return world.body != nullptr ? world.body->fly_mode() : *world.free_fly;
+        };
+        const auto set_flying = [&world](bool on) {
+            if (world.body != nullptr) {
+                world.body->set_fly(on);
+            } else {
+                *world.free_fly = on;
+            }
         };
         if (speed_given) {
             if (!std::isfinite(speed) || speed <= 0.0) {
@@ -133,15 +145,15 @@ void install_chat(Hud& hud, const ChatWorld& world) {
             }
             const double old = world.camera->fly_speed / kBaseFlySpeed;
             world.camera->fly_speed = static_cast<float>(kBaseFlySpeed * speed);
-            if (!*world.free_fly) {
-                *world.free_fly = true;
+            if (!flying()) {
+                set_flying(true);
                 return "Flight enabled (speed: " + number(speed, 1) + "x)";
             }
             return "Fly speed set to " + number(speed, 1) + "x (was " +
                    number(old, 1) + "x)";
         }
-        *world.free_fly = !*world.free_fly;
-        return *world.free_fly ? "Flight enabled" : "Flight disabled";
+        set_flying(!flying());
+        return flying() ? "Flight enabled" : "Flight disabled";
     };
     session.hooks.summon = [world](const std::string& mob, int32_t amount) -> std::string {
         if (world.mobs == nullptr || world.camera == nullptr) return "not available in this run";

@@ -7,6 +7,7 @@
 
 #include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_hud_inventory_effects.hpp"
+#include "tools/vk/vk_skin.hpp"
 
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
@@ -352,6 +353,27 @@ void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& invent
     const float panel_px_h = kPanelUnitsH * ui_scale;
     add_inventory_shadow(ui_, panel_x, panel_y, panel_px_w, panel_px_h, ui_scale);
     ui_.add_panel(panel_x, panel_y, panel_px_w, panel_px_h, 0.0f, 0.0f, 1.0f, 1.0f, UiColour{});
+
+    // The black field in the panel's art holds the player view, under the slots and the
+    // dragged stack: the same figure, orthographic, turned toward the cursor by
+    // `turn_preview`/`apply_head_look`'s own numbers. No pointer keeps it square on.
+    if (preview_skin_ != nullptr && !preview_skin_->empty()) {
+        const float fx = panel_x + static_cast<float>(layout::kPreviewTx) * ui_scale;
+        const float fy = panel_y + static_cast<float>(layout::kPreviewTy) * ui_scale;
+        const float fw = static_cast<float>(layout::kPreviewTw) * ui_scale;
+        const float fh = static_cast<float>(layout::kPreviewTh) * ui_scale;
+        float turn = 0.0f, look_yaw = 0.0f, look_pitch = 0.0f;
+        if (pointer_.known) {
+            const float reference = static_cast<float>(layout::kPreviewMouseRef) * ui_scale;
+            const float ox = cursor_x_ - (fx + fw * 0.5f);
+            const float oy = cursor_y_ - (fy + fh * 0.5f);
+            turn = std::atan(ox / reference) * static_cast<float>(layout::kPreviewBodyTurn);
+            look_yaw = turn;
+            look_pitch =
+                std::atan(oy / reference) * static_cast<float>(layout::kPreviewHeadPitch);
+        }
+        draw_inventory_preview(ui_, *preview_skin_, fx, fy, fw, fh, turn, look_yaw, look_pitch);
+    }
 
     // The hover sits under the icon: the slot's own art with its fill lightened.
     const auto lit = [this](const layout::Rect& rect, const GuiSprite& sprite) {

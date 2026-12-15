@@ -185,6 +185,9 @@ void draw_hud_passes(const FramePasses& p) {
     // doing it here is what lets the hearts sit under the screens instead of on top.
     p.hud->begin_frame(p.extent);
     p.hud->draw_vitals(p.extent, p.health, p.air, p.max_air);
+    // The inventory's player view reads the same skin image the body draws with.
+    p.hud->set_inventory_preview(p.third_person != nullptr ? &p.third_person->skin_image()
+                                                          : nullptr);
     p.hud->frame(p.extent, *p.inventory);
     p.hud->draw_drops(*p.drops, p.extent, p.view_projection, p.world);
     p.hud->draw(p.cmd, p.textures->descriptor_set());

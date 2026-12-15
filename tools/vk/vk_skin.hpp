@@ -68,6 +68,14 @@ void draw_skin_face(UiRenderer& ui, std::array<std::array<std::uint8_t, 4>, 64> 
 void draw_skin_body(UiRenderer& ui, const farlands::skin::Image& image, float x, float y,
                     float height, float yaw = -35.0f, float pitch = 14.0f);
 
+// The inventory screen's player view: the same figure in the field's rectangle (x, y, w, h),
+// orthographic and straight on like the game's SubViewport preview. `turn`, `head_yaw` and
+// `head_pitch` are the game's own pre-radian values (`atan(offset / ref) * degrees`), so the
+// caller hands over what `Inventory::turn_preview`/`apply_head_look` computed.
+void draw_inventory_preview(UiRenderer& ui, const farlands::skin::Image& image, float x,
+                            float y, float w, float h, float turn, float head_yaw,
+                            float head_pitch);
+
 } // namespace detail
 } // namespace vk1
 

@@ -19,7 +19,6 @@
 #include "core/item_registry.hpp"
 
 #include <algorithm>
-#include <cstdio>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -203,13 +202,9 @@ void Hud::burst_hearts() {
     // The row breaks onto the bar: a shard lands on its top edge and settles there, which is
     // where the hearts stood and what the game's own shatter leaves.
     shatter_.floor_y = strip_y;
-    // ONE strength for the whole death, from the blow that took the last heart: the game rolls
-    // once per hit, so the ten hearts do not each throw their own way. A bigger blow throws
-    // the shards further as well as keeping them longer.
-    const int32_t damage = last_hit_damage_;
-    const float reach =
-        1.0f + 0.10f * static_cast<float>(std::min(std::max(damage, 1), 20) - 1);
-    const float strength = farlands::ui::shatter::roll_strength(shatter_, reach);
+    // ONE strength for the whole death: the game rolls once per hit, so the ten hearts do not
+    // each throw their own way.
+    const float strength = farlands::ui::shatter::roll_strength(shatter_);
     // The hearts are one colour each in V1's batch, so a shard takes the heart's own red or
     // the empty heart's grey; the game reads the art's pixels, which V1's batch cannot.
     for (int32_t index = 0; index < vitals::kHeartCount; ++index) {

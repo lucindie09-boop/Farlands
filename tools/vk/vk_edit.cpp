@@ -190,10 +190,11 @@ EditOutcome place_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, 
     outcome.written = decision.block;
     outcome.merged = decision.merged;
     // Consume only what really landed, and consume what was HELD: an item in hand spends the
-    // item, not the block it named. Without this a placement wrote a block and kept the stack.
+    // item, and a block spends the block OFFERED, not the one the slab, stair or wall rule
+    // resolved it to (`player_controller_place.cpp`: `offer.from_item ? held : offer.block`).
     if (outcome.ok && inventory != nullptr) {
         inventory->consume_block(
-            static_cast<VoxelEngine::BlockID>(offer.from_item ? block : decision.block), 1);
+            static_cast<VoxelEngine::BlockID>(offer.from_item ? block : offer.block), 1);
     }
     return outcome;
 }

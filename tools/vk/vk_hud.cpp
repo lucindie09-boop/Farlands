@@ -269,12 +269,6 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
 }
 
 void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {
-    // The blow that took the health, kept for the death burst's strength: a bigger hit throws
-    // the heart shards further, which is the game's own rule.
-    if (vitals_seen_ >= 0 && half_hearts < vitals_seen_) {
-        last_hit_damage_ = vitals_seen_ - half_hearts;
-    }
-    vitals_seen_ = half_hearts;
     // The beat's own health: the last bars drawn are what the edge reads.
     health_for_hurt_ = half_hearts;
     // A death drops the row: ten hearts break apart once, and the sheet takes their place.

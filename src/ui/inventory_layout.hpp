@@ -42,6 +42,21 @@ inline constexpr int32_t kCraftOutX = 185;
 inline constexpr int32_t kCraftOutY = 48;
 inline constexpr int32_t kCraftOutSize = 17;
 
+// The black field in inventory.png (texture units) holds the live view of the player:
+// an orthographic, straight-on figure that turns toward the cursor.
+inline constexpr double kPreviewTx = 40.0;
+inline constexpr double kPreviewTy = 16.0;
+inline constexpr double kPreviewTw = 33.0;
+inline constexpr double kPreviewTh = 81.0;
+// The preview's turn: the screen's own 40-unit mouse reference and 20-degree swing,
+// the body and the head's yaw on one, the head's pitch on the other.
+inline constexpr double kPreviewMouseRef = 40.0;
+inline constexpr double kPreviewBodyTurn = 20.0;
+inline constexpr double kPreviewHeadPitch = 20.0;
+// The orthographic camera fits the body's box at 1.06 and is drawn at ~86% of that.
+inline constexpr double kPreviewFit = 1.06;
+inline constexpr double kPreviewScale = 0.857375;
+
 // Pixels within this of a slot's base fill colour are the fill, and get highlighted.
 inline constexpr double kFillTolerance = 0.012;
 

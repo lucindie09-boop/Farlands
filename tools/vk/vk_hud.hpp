@@ -104,6 +104,9 @@ public:
     }
     [[nodiscard]] bool skin_preview_on() const { return skin_.on; }
 
+    // The inventory screen's player view: the body skin's image, set per frame, never owned.
+    void set_inventory_preview(const farlands::skin::Image* image) { preview_skin_ = image; }
+
     // The digits 1..9 pick a hotbar slot on the press edge, and `held_block` follows it. The
     // gameplay keys go through the action map; the digits, Escape and the menu's stay fixed.
     void handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& held_block);
@@ -221,16 +224,13 @@ public:
     }
     [[nodiscard]] bool debug_marks_borders() const { return debug_marks_.borders; }
     [[nodiscard]] bool debug_marks_hitboxes() const { return debug_marks_.hitboxes; }
-    // The FPS counter's own window: frames and seconds since the last reading. Called once a
-    // frame by the driver, before `frame`, so the label and the debug screen agree.
+    // The FPS counter's window: frames and seconds since the last reading, once a frame before `frame`.
     void frame_tick(double dt);
     [[nodiscard]] int32_t fps() const { return fps_.value; }
     // F3's press edge, read here because the HUD already reads the keyboard every frame. The
     // key is not an action in the game either (`debug_screen.cpp` reads KEY_F3 directly).
     void handle_debug_key(Window* window);
-    // The window the HUD reads: its keys, its cursor and its clock. Called before the
-    // startup screens, so a screen opened on the command line is stamped with the same
-    // clock as one opened by a key.
+    // The window the HUD reads: its keys, cursor and clock, stamped on startup screens too.
     void attach_window(Window* window);
     // A box with a few lines and a half-typed command in it, so a shot can show the log,
     // the four colours and the input line: a shot cannot press T.
@@ -258,8 +258,7 @@ private:
     // `chat_draw.cpp::_gui_input`: a left press on a span `draw_chat` recorded. Copies are
     // tried before spots, each newest first, as the game orders its two lists.
     void chat_pointer(float px, float py);
-    // Where the inventory panel lands in the frame, in framebuffer pixels and the
-    // atlas units-to-pixels scale. The drawing and the cursor hit test share it.
+    // Where the inventory panel lands in framebuffer pixels and atlas scale; draw and hit test share it.
     void panel_geometry(float& x, float& y, float& scale) const;
     // Where a stack's count is pinned: the box corner it sits inside, and its text size in
     // pixels (`hud_detail::HudCountAt`).
@@ -459,6 +458,7 @@ private:
     const VoxelEngine::CraftingRecipe* preview_ = nullptr;
     float cursor_x_ = 0.0f;
     float cursor_y_ = 0.0f;
+    const farlands::skin::Image* preview_skin_ = nullptr;  // the inventory's player view
     ChatBox chat_;
     Menu menu_;
     // The menu's four arrows, tracked by press edge like the chat's keys, and Enter, which

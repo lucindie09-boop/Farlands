@@ -57,20 +57,22 @@ inline constexpr double kShadowBlurUnits = 10.0;
 inline constexpr double kShadowOffsetUnits = 2.0;
 inline constexpr double kShadowAlpha = 0.3375;
 
-// The black field in inventory.png (texture units) holds a live view of the player.
-inline constexpr double kPreviewTx = 40.0;
-inline constexpr double kPreviewTy = 16.0;
-inline constexpr double kPreviewTw = 33.0;
-inline constexpr double kPreviewTh = 81.0;
+// The black field in inventory.png (texture units) holds a live view of the player. The
+// numbers live in the engine-free layout so V1 reads the same field; the aliases keep the
+// names every drawing and input file already uses.
+inline constexpr double kPreviewTx = layout::kPreviewTx;
+inline constexpr double kPreviewTy = layout::kPreviewTy;
+inline constexpr double kPreviewTw = layout::kPreviewTw;
+inline constexpr double kPreviewTh = layout::kPreviewTh;
 inline constexpr double kPreviewCameraDist = 38.0;
 // The preview is the vanilla screen's: an orthographic front view with the body turning
 // toward the cursor, at the screen's own 40-unit reference and 20-degree swing.
-inline constexpr double kPreviewMouseRef = 40.0;
-inline constexpr double kPreviewBodyTurn = 20.0;
-inline constexpr double kPreviewHeadPitch = 20.0;
-inline constexpr double kPreviewFit = 1.06;
+inline constexpr double kPreviewMouseRef = layout::kPreviewMouseRef;
+inline constexpr double kPreviewBodyTurn = layout::kPreviewBodyTurn;
+inline constexpr double kPreviewHeadPitch = layout::kPreviewHeadPitch;
+inline constexpr double kPreviewFit = layout::kPreviewFit;
 // Drawn at about 86% of that fit: 5% steps down from the first 95% fit.
-inline constexpr double kPreviewScale = 0.857375;
+inline constexpr double kPreviewScale = layout::kPreviewScale;
 
 // Crafting area geometry, from the #7e7d7e (input grid) and #7e7d7f (output) slot
 // backgrounds in the atlas.

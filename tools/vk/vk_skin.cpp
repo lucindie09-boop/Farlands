@@ -2,6 +2,7 @@
 
 #include "tools/vk/vk_texture_sources.hpp"
 #include "tools/vk/vk_ui.hpp"
+#include "ui/inventory_layout.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -98,6 +99,9 @@ struct View {
     float focal = 1.0f;
     float cx = 0.0f;
     float cy = 0.0f;
+    // The inventory preview's camera is orthographic (`Camera3D::PROJECTION_ORTHOGONAL`):
+    // depth still sorts the faces but no longer shrinks them.
+    bool ortho = false;
 };
 
 // One model point on the screen. The body stands on y = 0 and is 32 units tall, so y is taken
@@ -109,7 +113,8 @@ Projected project(const View& view, float px, float py, float pz) {
     const float yr = centred * view.cos_pitch - zr * view.sin_pitch;
     const float depth = centred * view.sin_pitch + zr * view.cos_pitch;
     const float from_camera = view.dist - depth;
-    const float scale = view.focal / (from_camera > 1.0f ? from_camera : 1.0f);
+    const float scale = view.ortho ? view.focal / view.dist
+                                   : view.focal / (from_camera > 1.0f ? from_camera : 1.0f);
     return Projected{view.cx + xr * scale, view.cy - yr * scale, depth};
 }
 
@@ -163,12 +168,30 @@ void face_corners(const BodyBox& box, int32_t face, float out[4][3]) {
 }
 
 // True when the face's normal turns towards the camera at (0, 16, dist): a face turned away is
-// behind the body and is not drawn.
-bool turned_to_camera(const View& view, const BodyBox& box, int32_t face) {
+// behind the body and is not drawn. `head_pitch`/`head_yaw` (radians, 0 for none) turn the
+// normal the way the inventory preview turns the head's corners, so a face the look swung
+// towards the camera is not culled.
+bool turned_to_camera(const View& view, const BodyBox& box, int32_t face, float head_pitch,
+                      float head_yaw) {
     float normal[3] = {0.0f, 0.0f, 0.0f};
     static constexpr float kNormals[6][3] = {{0, 0, 1},  {0, 0, -1}, {1, 0, 0},
                                             {-1, 0, 0}, {0, 1, 0},  {0, -1, 0}};
     for (int32_t i = 0; i < 3; ++i) normal[i] = kNormals[face][i];
+    if (head_pitch != 0.0f || head_yaw != 0.0f) {
+        // The same Ry(yaw) * Rx(pitch) the corners take, minus the pivot a normal does not need.
+        const float x0 = normal[0];
+        const float y0 = normal[1];
+        const float z0 = normal[2];
+        const float cy = std::cos(head_pitch);
+        const float sy = std::sin(head_pitch);
+        const float y1 = y0 * cy - z0 * sy;
+        const float z1 = y0 * sy + z0 * cy;
+        const float cx = std::cos(head_yaw);
+        const float sx = std::sin(head_yaw);
+        normal[0] = x0 * cx + z1 * sx;
+        normal[1] = y1;
+        normal[2] = -x0 * sx + z1 * cx;
+    }
     const float nx = normal[0] * view.cos_yaw + normal[2] * view.sin_yaw;
     const float nz = -normal[0] * view.sin_yaw + normal[2] * view.cos_yaw;
     const float ny = normal[1] * view.cos_pitch - nz * view.sin_pitch;
@@ -222,6 +245,76 @@ bool decode(const farlands::skin::Choice& choice, farlands::skin::Image& image) 
     image.width = width;
     image.height = height;
     return true;
+}
+
+// The neck the inventory preview's head turns about: the head box's bottom face, where the
+// body's top is (the last of kBodyBoxes stands on y = 24).
+constexpr float kNeck[3] = {0.0f, 24.0f, 0.0f};
+constexpr std::size_t kHeadBox = 5;
+
+// One corner of the head, turned by the preview's look: Ry(yaw) * Rx(pitch) about the neck,
+// the euler order the game's `Node3D::set_rotation` gives the head node (YXZ).
+void turn_head_corner(float& x, float& y, float& z, float pitch, float yaw) {
+    const float vx = x - kNeck[0];
+    const float vy = y - kNeck[1];
+    const float vz = z - kNeck[2];
+    const float cy = std::cos(pitch);
+    const float sy = std::sin(pitch);
+    const float y1 = vy * cy - vz * sy;
+    const float z1 = vy * sy + vz * cy;
+    const float cx = std::cos(yaw);
+    const float sx = std::sin(yaw);
+    x = kNeck[0] + vx * cx + z1 * sx;
+    y = kNeck[1] + y1;
+    z = kNeck[2] - vx * sx + z1 * cx;
+}
+
+// Every visible face of the figure, far to near, each texel its own quad. `head_pitch` and
+// `head_yaw` are radians; zero leaves the head box standing as authored.
+void draw_figure(UiRenderer& ui, const farlands::skin::Image& image, const View& view,
+                 float head_pitch, float head_yaw) {
+    struct Face {
+        Projected corners[4];
+        float depth = 0.0f;
+        farlands::skin::Rect rect;
+    };
+    std::vector<Face> faces;
+    faces.reserve(sizeof(kBodyBoxes) / sizeof(kBodyBoxes[0]) * 6u);
+    const bool head_turns = head_pitch != 0.0f || head_yaw != 0.0f;
+    for (std::size_t bi = 0; bi < sizeof(kBodyBoxes) / sizeof(kBodyBoxes[0]); ++bi) {
+        const BodyBox& box = kBodyBoxes[bi];
+        const bool head = head_turns && bi == kHeadBox;
+        for (int32_t f = 0; f < 6; ++f) {
+            if (!turned_to_camera(view, box, f, head ? head_pitch : 0.0f,
+                                  head ? head_yaw : 0.0f)) {
+                continue;
+            }
+            float raw[4][3] = {};
+            face_corners(box, f, raw);
+            if (head) {
+                for (int32_t c = 0; c < 4; ++c) {
+                    turn_head_corner(raw[c][0], raw[c][1], raw[c][2], head_pitch, head_yaw);
+                }
+            }
+            Face face;
+            for (int32_t c = 0; c < 4; ++c) {
+                face.corners[c] = project(view, raw[c][0], raw[c][1], raw[c][2]);
+            }
+            // Far to near, so a limb in front of the body stands over it.
+            face.depth = (face.corners[0].depth + face.corners[1].depth + face.corners[2].depth +
+                          face.corners[3].depth) *
+                         0.25f;
+            face.rect = farlands::skin::scaled(box.faces[f], image.width);
+            faces.push_back(face);
+        }
+    }
+    // Far first: a face nearest the camera is drawn last, over the body behind it.
+    std::sort(faces.begin(), faces.end(), [](const Face& a, const Face& b) {
+        return a.depth < b.depth;
+    });
+    for (const Face& face : faces) {
+        draw_face(ui, image, face.corners, face.rect);
+    }
 }
 
 } // namespace
@@ -287,7 +380,7 @@ int run_skin_demo(const std::string& preferred) {
     int32_t seen = 0;
     for (const BodyBox& box : kBodyBoxes) {
         for (int32_t f = 0; f < 6; ++f) {
-            if (turned_to_camera(view, box, f)) ++seen;
+            if (turned_to_camera(view, box, f, 0.0f, 0.0f)) ++seen;
         }
     }
     std::printf("[v1] skin-demo: preview body %d boxes, 32 units tall, %d faces seen\n",
@@ -309,38 +402,31 @@ void draw_skin_body(UiRenderer& ui, const farlands::skin::Image& image, float x,
     view.focal = height;
     view.cx = x + height * 0.31f;
     view.cy = y + height * 0.5f;
+    draw_figure(ui, image, view, 0.0f, 0.0f);
+}
 
-    struct Face {
-        Projected corners[4];
-        float depth = 0.0f;
-        farlands::skin::Rect rect;
-    };
-    std::vector<Face> faces;
-    faces.reserve(sizeof(kBodyBoxes) / sizeof(kBodyBoxes[0]) * 6u);
-    for (const BodyBox& box : kBodyBoxes) {
-        for (int32_t f = 0; f < 6; ++f) {
-            if (!turned_to_camera(view, box, f)) continue;
-            float raw[4][3] = {};
-            face_corners(box, f, raw);
-            Face face;
-            for (int32_t c = 0; c < 4; ++c) {
-                face.corners[c] = project(view, raw[c][0], raw[c][1], raw[c][2]);
-            }
-            // Far to near, so a limb in front of the body stands over it.
-            face.depth = (face.corners[0].depth + face.corners[1].depth + face.corners[2].depth +
-                          face.corners[3].depth) *
-                         0.25f;
-            face.rect = farlands::skin::scaled(box.faces[f], image.width);
-            faces.push_back(face);
-        }
-    }
-    // Far first: a face nearest the camera is drawn last, over the body behind it.
-    std::sort(faces.begin(), faces.end(), [](const Face& a, const Face& b) {
-        return a.depth < b.depth;
-    });
-    for (const Face& face : faces) {
-        draw_face(ui, image, face.corners, face.rect);
-    }
+void draw_inventory_preview(UiRenderer& ui, const farlands::skin::Image& image, float x,
+                            float y, float w, float h, float turn, float head_yaw,
+                            float head_pitch) {
+    if (image.empty() || w < 2.0f || h < 2.0f) return;
+    namespace layout = farlands::ui::inventory_layout;
+    // The game's SubViewport camera is orthographic and fits the body's own box: the figure
+    // is 16 wide, 32 tall and 8 deep, the field's aspect decides which side binds, and
+    // kPreviewScale draws it a step inside that fit (`inventory_preview.cpp`'s camera size).
+    const float aspect = w / h;
+    const float across = 16.0f * static_cast<float>(layout::kPreviewFit);
+    const float down = 32.0f * static_cast<float>(layout::kPreviewFit);
+    const float cam_units =
+        std::max(down, across / aspect) / static_cast<float>(layout::kPreviewScale);
+    View view;
+    view.ortho = true;
+    view.dist = 34.0f;
+    view.focal = h / cam_units * view.dist;
+    view.cx = x + w * 0.5f;
+    view.cy = y + h * 0.5f;
+    view.cos_yaw = std::cos(turn * kDegrees);
+    view.sin_yaw = std::sin(turn * kDegrees);
+    draw_figure(ui, image, view, head_pitch * kDegrees, head_yaw * kDegrees);
 }
 
 void draw_skin_face(UiRenderer& ui, std::array<std::array<std::uint8_t, 4>, 64> face,

@@ -33,6 +33,10 @@ namespace {
 
 // The skin the parts are tinted with, before the light. `Goblin.png` is a greenish brown.
 constexpr float kSkin[3] = {0.62f, 0.58f, 0.42f};
+// The held arm's own lift (`PlayerModel::pose_held_arm`, `kHeldArmPitch`): 18 degrees about
+// the shoulder, forward, while the main hand carries something. Positive is `turn_about_x`'s
+// forward swing; the mobs' `inspect_sign` is +1.
+constexpr double kHeldArmPitch = 18.0 * 3.14159265358979323846 / 180.0;
 
 farlands::Vec3 cross(const farlands::Vec3& a, const farlands::Vec3& b) {
     return farlands::Vec3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
@@ -134,9 +138,19 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
             if (part.name == "leg") {
                 angle = legs_seen++ == 0 ? leg : -leg;
             } else if (part.name == "arm") {
-                angle = arms_seen == 0 ? -arm : arm;
                 arm_ordinal = arms_seen;
                 ++arms_seen;
+                // The main-hand arm (this file's second `arm`, the game's `arm2`) wears the
+                // held pose the player's body also wears: `HeldArmPivot` lifts it
+                // `kHeldArmPitch` while the main hand is full, and the run clip's own stride
+                // on that arm is halved (`set_held_swing`, `kHeldArmSwing`). Both rigs' mobs
+                // inspect with sign +1 (`GoblinModel::kInspectSign`), so the lift pitches the
+                // arm forward, the same direction `turn_about_x`'s positive angle takes.
+                const bool held_arm = arm_ordinal == 1 && body->main_hand > 0;
+                const double swing_angle =
+                    arm * (held_arm ? VoxelEngine::player_anim::kHeldArmSwing : 1.0);
+                angle = arm_ordinal == 0 ? -swing_angle : swing_angle;
+                if (held_arm) angle += kHeldArmPitch;
             }
             // A limb turns about its own top: the hip of a leg, the shoulder of an arm -- where
             // Blockbench puts a limb's joint, and the reason the player's model has its pivots

@@ -20,10 +20,9 @@
 // -----------------------------------------------------------------------------
 
 #include "core/look.hpp"
+#include "tools/vk/vk_window.hpp"
 
 namespace vk1 {
-
-class Window;
 
 namespace detail {
 
@@ -36,9 +35,12 @@ inline constexpr float kDefaultLookSensitivity = farlands::look::kDefaultSensiti
 // state already matches, so it is safe to call every frame.
 void update_capture(Window& window, bool playing, bool screen_open);
 
-// Applies this frame's accumulated mouse movement, if the cursor is captured. The arrow
+// Applies this frame's accumulated mouse movement, if the cursor is captured, and returns the
+// pixel delta it consumed -- the viewmodel's sway reads the same number the camera turned on
+// (`Viewmodel::_input`'s `mouse_delta_` is `get_relative()`, pixels, not radians). The arrow
 // keys are a separate path (`update_look`) and are not touched here.
-void apply_mouse_look(Window& window, Camera& camera, float sensitivity);
+[[nodiscard]] Window::LookDelta apply_mouse_look(Window& window, Camera& camera,
+                                                 float sensitivity);
 
 } // namespace detail
 } // namespace vk1

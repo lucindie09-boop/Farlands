@@ -4,7 +4,6 @@
 
 #include "core/chunk_map.hpp"
 #include "core/inventory.hpp"
-#include "core/light_packing.hpp"
 #include "core/player_events.hpp"
 
 #include "tools/vk/vk_dummy.hpp"
@@ -82,12 +81,11 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
                     free_fly ? 1 : 0, camera.third_person_view);
         std::fflush(stdout);
     }
-    // The look's own delta is the hand's sway: the game feeds it the mouse's delta, and the
-    // camera's turn is the same number after the sensitivity is applied.
-    const float yaw_delta = camera.yaw - state.last_yaw;
-    const float pitch_delta = camera.pitch - state.last_pitch;
-    state.last_yaw = camera.yaw;
-    state.last_pitch = camera.pitch;
+    // The look's own delta is the hand's sway, in the units `step_sway` was written for:
+    // mouse pixels, the game's `get_relative()`. The camera's turn is the same motion after
+    // sensitivity, ~300x smaller, which is what left the hand nearly still.
+    const double yaw_delta = state.look_dx;
+    const double pitch_delta = state.look_dy;
     const farlands::Vec3 velocity =
         body != nullptr ? body->velocity() : farlands::Vec3{0.0f, 0.0f, 0.0f};
     // The sim's own answer, as the game's hand takes it (`PlayerController::is_on_floor`): a guess
@@ -116,18 +114,14 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
     // with, and the third-person body leans by it (`vk_player_body_motion.cpp`). Read from the
     // HUD because that is the one place the window's clock is kept.
     body_view.set_hurt(hud != nullptr ? hud->hurt_amount() : 0.0f);
-    // The hand is shaded by the light the eye stands in: the same packed word the terrain
-    // reads, so a torchlit room lights the block in hand and a cave does not.
+    // The hand is shaded by the light the eye stands in: the packed word itself, which the
+    // viewmodel maps through the mesher's brightness curve the way `get_light_at` does, so a
+    // torchlit room lights the block in hand and a cave does not.
     if (world != nullptr) {
-        const uint16_t word = world->get_light_world(
+        viewmodel.set_eye_light(world->get_light_world(
             static_cast<int32_t>(std::floor(camera.x)),
             static_cast<int32_t>(std::floor(camera.y)),
-            static_cast<int32_t>(std::floor(camera.z)));
-        const float level = static_cast<float>(std::max(
-            {VoxelEngine::unpack_r(word), VoxelEngine::unpack_g(word),
-             VoxelEngine::unpack_b(word), VoxelEngine::unpack_sky(word)}));
-        const float lit = std::max(0.2f, level / 15.0f);
-        viewmodel.set_eye_light(lit, lit, lit);
+            static_cast<int32_t>(std::floor(camera.z))));
     }
     // The press edges: one swing per press, as the game's own buttons do.
     if (edit.break_down && !state.prev_break) {
@@ -136,9 +130,16 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
         report_event(state, VoxelEngine::PlayerEvent::kPunch);
     }
     if (edit.place_down && !state.prev_place) {
-        viewmodel.place();
+        // A swap is the game's `item_swapped` -> `punch()`; every other use placed or filled,
+        // which is `block_placed` -> `place()`.
+        if (edit.swapped) {
+            viewmodel.punch();
+        } else {
+            viewmodel.place();
+        }
         report_event(state, VoxelEngine::PlayerEvent::kPlace);
     }
+    edit.swapped = false;
     state.prev_break = edit.break_down;
     state.prev_place = edit.place_down;
     chips.update(dt);

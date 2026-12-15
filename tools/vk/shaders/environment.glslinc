@@ -19,6 +19,12 @@
 //   held_light       rgb the held item's light x strength, w reach in blocks (0 = off)
 //   ao               rgb the AO tint, w its strength (Advanced Rendering's AO rows)
 //   darkness         rgb the floor a face falls to with no light (default black)
+//   player_light     xyz the player's position, w the glow's radius in blocks
+//   player_light_color  rgb the glow's colour, w its intensity (0 = off)
+//
+// The last two are the game's `PlayerLight` (`world/player_light.hpp`): the warm
+// glow that follows the player, which a held item with a "light" entry claims.
+// They are appended last so every earlier field keeps its offset.
 
 layout(set = 1, binding = 0) uniform EnvironmentBlock {
     vec4 sun_direction;
@@ -44,6 +50,9 @@ layout(set = 1, binding = 0) uniform EnvironmentBlock {
     // rgb the AO tint, w its strength; then rgb the darkness floor, w unused.
     vec4 ao;
     vec4 darkness;
+    // xyz the player's position, w the glow's radius; rgb its colour, w intensity.
+    vec4 player_light;
+    vec4 player_light_color;
 } env;
 
 // World Bend: the ground bends around the camera. Ported from
@@ -128,9 +137,11 @@ vec3 held_item_glow(vec3 world) {
     return env.held_light.rgb * falloff * falloff;
 }
 
-// The moving lights' contribution at a world point: the game's quadratic falloff, summed
-// over the live lights and clamped. Zero when no light is live, so a run without a torch
-// pays one comparison a light.
+// The moving lights' contribution at a world point: the game's quadratic falloff, each
+// light maxed into the running best rather than added -- `voxel_shader.gdshader`'s own
+// `combinedLight = max(combinedLight, ...)`, so two torches overlapping do not sum past
+// the brightest. Zero when no light is live, so a run without a torch pays one comparison
+// a light.
 vec3 entity_light(vec3 world) {
     int count = int(env.light_info.x + 0.5);
     vec3 sum = vec3(0.0);
@@ -138,9 +149,26 @@ vec3 entity_light(vec3 world) {
         if (i >= count) break;
         vec4 light = env.lights[i];
         float reach = clamp(1.0 - length(world - light.xyz) / light.w, 0.0, 1.0);
-        sum += env.light_colors[i].rgb * reach * reach;
+        sum = max(sum, env.light_colors[i].rgb * reach * reach);
     }
     return sum;
+}
+
+// The player's own glow at a world point: the same quadratic falloff the game's
+// `player_light_*` uniforms give the terrain and the item shaders
+// (`voxel_shader.gdshader`, `item_lighting.gdshaderinc`). The colour already
+// carries nothing -- the level's share is the intensity in `.a`, multiplied here
+// the way the game multiplies its separate uniform.
+vec3 player_light_glow(vec3 world) {
+    float radius = env.player_light.w;
+    if (radius <= 0.0) {
+        return vec3(0.0);
+    }
+    float falloff = 1.0 - clamp(distance(world, env.player_light.xyz) /
+                                    max(radius, 0.001),
+                                0.0, 1.0);
+    falloff *= falloff;
+    return env.player_light_color.rgb * falloff * env.player_light_color.a;
 }
 
 vec3 aces_tonemap(vec3 x) {

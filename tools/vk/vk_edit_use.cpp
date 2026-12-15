@@ -112,6 +112,7 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
             // it -- so the cast borrows it instead of a second slot path being learned.
             state.filled = true;
             state.filled_item = use->item_name;
+            state.swapped = true;
             std::printf("[v1] used (swap): %s\n", use->item_name.c_str());
             std::fflush(stdout);
         } else if (use->is_dummy()) {

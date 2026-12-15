@@ -149,8 +149,9 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     // The pass is read here, not carried in `FramePasses`: a resize rebuilds the scene pass,
     // and a handle captured at startup then names a destroyed pass. The hand builds its
     // pipeline on its first draw, so that stale handle crashed the driver on CONTINUE.
-    if (p.viewmodel != nullptr && !p.hud->title_up()) {
-        p.viewmodel->draw(p.cmd, p.extent, *p.camera, context.scene_pass());
+    if (p.viewmodel != nullptr && !p.hud->title_up() && p.environment != nullptr) {
+        p.viewmodel->draw(p.cmd, p.extent, *p.camera, context.scene_pass(),
+                          p.environment->descriptor_set());
     }
 }
 

@@ -134,6 +134,10 @@ struct EditInput {
     // Set when a bucket filled: the frame loop puts the named item in the selected slot.
     bool filled = false;
     std::string filled_item;
+    // Set when the use was a swap (a rod's cast): the game's `item_swapped` signal, which the
+    // viewmodel answers with a full punch where every other use answers `block_placed` with
+    // the weaker place stroke.
+    bool swapped = false;
     int32_t broke_id = 0;
     int32_t broke_x = 0;
     int32_t broke_y = 0;

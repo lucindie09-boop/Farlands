@@ -67,7 +67,7 @@ int SceneResources::create(Context& context, const char* shader_dir) {
         return 5;
     }
     if (!viewmodel.create(context, textures.descriptor_set_layout(), textures.view(),
-                          textures.sampler(), shader_dir)) {
+                          textures.sampler(), shader_dir, environment.descriptor_set_layout())) {
         std::fprintf(stderr, "vulkan_v1: could not create the viewmodel\n");
         sky.destroy();
         overlay.destroy();

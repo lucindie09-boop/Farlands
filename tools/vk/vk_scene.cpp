@@ -361,7 +361,10 @@ int run(Window* window, int argc, char** argv) {
                 camera.x += detail::kFlyBlocksPerSecond * static_cast<float>(dt);
                 ++flew_frames;
             }
-            detail::apply_mouse_look(*window, camera, look_sensitivity);
+            const Window::LookDelta look_delta =
+                detail::apply_mouse_look(*window, camera, look_sensitivity);
+            hand_state.look_dx = look_delta.dx;
+            hand_state.look_dy = look_delta.dy;
             // Aiming and editing through the game's own editor: `raycast_from_ray` and `place_block`.
             if (streamed && options.edit && !run_launcher.title_up) {
                 aim = detail::edit_frame(passes.hud().input(), streamed->block_editor(), inventory,
@@ -419,6 +422,27 @@ int run(Window* window, int argc, char** argv) {
             device.begin_frame(frame);
             // The environment for this frame: the eye is the camera, which is the body's
             // eye when the body drives.
+            //
+            // The player's own glow, resolved the game's way first
+            // (`PlayerController::update_held_light`): the default warm light at level 12,
+            // and a held item with a "light" entry -- the torch -- claims the level and
+            // colour until it is put away. V1 has no toggle row, so the claim is the whole
+            // rule and putting the item away restores the default on its own.
+            const VoxelEngine::ItemLight* held_light =
+                VoxelEngine::ItemRegistry::get_instance().get_item_light(
+                    inventory.get_selected_block());
+            int32_t player_level = VoxelEngine::PlayerLight::DEFAULT_LEVEL;
+            farlands::Color player_colour = VoxelEngine::PlayerLight::default_color();
+            if (held_light != nullptr && held_light->level > 0) {
+                player_level = held_light->level;
+                player_colour = farlands::Color{held_light->r, held_light->g, held_light->b, 1.0f};
+            }
+            env.set_player_light(true, player_level, player_colour);
+            // Where the glow hangs is the body's feet -- the controller's position, not the
+            // eye's -- and the camera's when there is no body or the fly rig has it.
+            env.set_player_position(body != nullptr && !free_fly
+                                        ? body->render_position()
+                                        : farlands::Vec3{camera.x, camera.y, camera.z});
             env.update(dt, farlands::Vec3{camera.x, camera.y, camera.z});
             environment.update(env.frame());
             passes.clouds().update_environment(env.frame());

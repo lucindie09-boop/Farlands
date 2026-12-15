@@ -10,21 +10,27 @@
 
 #include "tools/vk/vk_viewmodel.hpp"
 
+#include "core/light_packing.hpp"
+#include "mesh/mesh_builder_types.hpp"
+
 #include <cstdio>
 
 namespace vk1 {
 namespace detail {
 
-void Viewmodel::set_eye_light(float r, float g, float b) {
-    eye_light_[0] = r;
-    eye_light_[1] = g;
-    eye_light_[2] = b;
-    // Said once: which model the hand is drawn with, and whether the finishing does anything.
+void Viewmodel::set_eye_light(uint16_t word) {
+    // The game's `get_light_at`: each channel through the mesher's brightness curve, so
+    // the hand is lit by exactly the light the cell it stands in carries.
+    eye_light_target_[0] = VoxelEngine::kBlockBrightness[VoxelEngine::unpack_r(word)];
+    eye_light_target_[1] = VoxelEngine::kBlockBrightness[VoxelEngine::unpack_g(word)];
+    eye_light_target_[2] = VoxelEngine::kBlockBrightness[VoxelEngine::unpack_b(word)];
+    eye_light_target_[3] = VoxelEngine::kBlockBrightness[VoxelEngine::unpack_sky(word)];
+    // Said once: which model the hand is drawn with.
     if (!grade_reported_) {
         grade_reported_ = true;
-        std::printf("[v1] item lighting: the cell's light at the eye, the smooth face shade "
-                    "(0.60 x, 0.80 z, 1.00 top, 0.50 bottom), saturation %.2f, contrast %.2f, "
-                    "darkness %.2f\n",
+        std::printf("[v1] item lighting: the cell's light at the eye through "
+                    "kBlockBrightness, the smooth face shade, the player glow and the "
+                    "entity lights, saturation %.2f, contrast %.2f, darkness %.2f\n",
                     static_cast<double>(grade_[0]), static_cast<double>(grade_[1]),
                     static_cast<double>(grade_[2]));
         std::fflush(stdout);

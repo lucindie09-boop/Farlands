@@ -190,10 +190,13 @@ void write_skin_binding(VkDevice device, VkDescriptorSet set, VkImageView view, 
 } // namespace
 
 bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
-                       VkImageView array_view, VkSampler array_sampler, const char* shader_dir) {
-    (void)block_layout;  // the hand owns its own layout: the block array and the skin atlas
+                       VkImageView array_view, VkSampler array_sampler, const char* shader_dir,
+                       VkDescriptorSetLayout environment_layout) {
+    (void)block_layout;  // the hand owns its own layout: the block array, the skin atlas,
+                         // the frame uniforms and the environment set
     context_ = &context;
     shader_dir_ = shader_dir;
+    env_layout_ = environment_layout;
     viewmodel::build_cube(g_cube);
     // The arm is the game's own mesh -- player.glb node 3 with the game's UV fix --
     // when the file reads; the sleeve-textured cube stays as the fallback.
@@ -247,6 +250,21 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
                 static_cast<std::size_t>(arm_vertex_count_) * 9 * sizeof(float));
     vmaUnmapMemory(context.allocator(), allocation_);
 
+    // The frame uniforms: the eased cell light and the camera basis, 64 bytes a frame.
+    VkBufferCreateInfo frame_info{};
+    frame_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    frame_info.size = 64;
+    frame_info.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+    frame_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VmaAllocationCreateInfo frame_alloc{};
+    frame_alloc.usage = VMA_MEMORY_USAGE_AUTO;
+    frame_alloc.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+    if (vmaCreateBuffer(context.allocator(), &frame_info, &frame_alloc, &frame_buffer_,
+                        &frame_allocation_, nullptr) != VK_SUCCESS) {
+        std::fprintf(stderr, "viewmodel: vmaCreateBuffer failed for the frame uniforms\n");
+        return false;
+    }
+
     // The skin's sampler: nearest, clamped, the same hint the textured body pass gives the
     // same atlas (`vk_skin_pass.cpp`), so the arm's sleeve matches the body's arm.
     VkSamplerCreateInfo sampler_info{};
@@ -269,7 +287,7 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
         return false;
     }
 
-    VkDescriptorSetLayoutBinding bindings[2]{};
+    VkDescriptorSetLayoutBinding bindings[3]{};
     bindings[0].binding = 0;
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     bindings[0].descriptorCount = 1;
@@ -278,9 +296,13 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
     bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     bindings[1].descriptorCount = 1;
     bindings[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings[2].binding = 2;
+    bindings[2].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    bindings[2].descriptorCount = 1;
+    bindings[2].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutCreateInfo layout_info{};
     layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layout_info.bindingCount = 2;
+    layout_info.bindingCount = 3;
     layout_info.pBindings = bindings;
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     if (vkCreateDescriptorSetLayout(context.device(), &layout_info, nullptr, &set_layout)
@@ -289,14 +311,16 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
         return false;
     }
 
-    VkDescriptorPoolSize pool_size{};
-    pool_size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    pool_size.descriptorCount = 2;
+    VkDescriptorPoolSize pool_sizes[2]{};
+    pool_sizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    pool_sizes[0].descriptorCount = 2;
+    pool_sizes[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    pool_sizes[1].descriptorCount = 1;
     VkDescriptorPoolCreateInfo pool_info{};
     pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     pool_info.maxSets = 1;
-    pool_info.poolSizeCount = 1;
-    pool_info.pPoolSizes = &pool_size;
+    pool_info.poolSizeCount = 2;
+    pool_info.pPoolSizes = pool_sizes;
     if (vkCreateDescriptorPool(context.device(), &pool_info, nullptr, &pool_) != VK_SUCCESS) {
         std::fprintf(stderr, "viewmodel: descriptor pool failed\n");
         vkDestroyDescriptorSetLayout(context.device(), set_layout, nullptr);
@@ -320,25 +344,35 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
     skin_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     skin_info.imageView = skin_view_;
     skin_info.sampler = skin_sampler_;
-    VkWriteDescriptorSet writes[2]{};
-    for (int32_t i = 0; i < 2; ++i) {
+    VkDescriptorBufferInfo frame_write{};
+    frame_write.buffer = frame_buffer_;
+    frame_write.offset = 0;
+    frame_write.range = 64;
+    VkWriteDescriptorSet writes[3]{};
+    for (int32_t i = 0; i < 3; ++i) {
         writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[i].dstSet = set_;
         writes[i].dstBinding = static_cast<uint32_t>(i);
         writes[i].descriptorCount = 1;
-        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        writes[i].pImageInfo = i == 0 ? &block_image : &skin_info;
+        if (i < 2) {
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = i == 0 ? &block_image : &skin_info;
+        } else {
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            writes[i].pBufferInfo = &frame_write;
+        }
     }
-    vkUpdateDescriptorSets(context.device(), 2, writes, 0, nullptr);
+    vkUpdateDescriptorSets(context.device(), 3, writes, 0, nullptr);
 
     VkPushConstantRange range{};
     range.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     range.offset = 0;
     range.size = sizeof(Push);
+    const VkDescriptorSetLayout set_layouts[2] = {set_layout, env_layout_};
     VkPipelineLayoutCreateInfo pipeline_layout{};
     pipeline_layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    pipeline_layout.setLayoutCount = 1;
-    pipeline_layout.pSetLayouts = &set_layout;
+    pipeline_layout.setLayoutCount = 2;
+    pipeline_layout.pSetLayouts = set_layouts;
     pipeline_layout.pushConstantRangeCount = 1;
     pipeline_layout.pPushConstantRanges = &range;
     if (vkCreatePipelineLayout(context.device(), &pipeline_layout, nullptr, &layout_)
@@ -399,6 +433,11 @@ void Viewmodel::destroy() {
     }
     if (buffer_ != VK_NULL_HANDLE) {
         vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
+    }
+    if (frame_buffer_ != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(context_->allocator(), frame_buffer_, frame_allocation_);
+        frame_buffer_ = VK_NULL_HANDLE;
+        frame_allocation_ = VK_NULL_HANDLE;
     }
     if (mesh_buffer_ != VK_NULL_HANDLE) {
         vmaDestroyBuffer(context_->allocator(), mesh_buffer_, mesh_allocation_);

@@ -31,8 +31,11 @@ struct SceneResources;
 // The hand's own per-frame inputs: the look's delta (its sway) and the two buttons' edges
 // (its punch and its place stroke).
 struct HandState {
-    float last_yaw = 0.0f;
-    float last_pitch = 0.0f;
+    // This frame's mouse movement in pixels -- what `step_sway` was written for. The camera's
+    // yaw/pitch delta is the same motion after sensitivity, which shrinks it ~300x and left
+    // the hand nearly still.
+    double look_dx = 0.0;
+    double look_dy = 0.0;
     bool prev_break = false;
     bool prev_place = false;
     // The player's signals, as the game's own: a press, a place, a break, a hit taken, a

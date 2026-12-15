@@ -38,7 +38,8 @@ namespace detail {
 class Viewmodel {
 public:
     bool create(Context& context, VkDescriptorSetLayout block_layout, VkImageView array_view,
-                VkSampler array_sampler, const char* shader_dir);
+                VkSampler array_sampler, const char* shader_dir,
+                VkDescriptorSetLayout environment_layout);
     void destroy();
 
     // Once a frame, before the world is drawn: the held id, the body's motion and the mouse's
@@ -52,9 +53,11 @@ public:
     // A full punch (a hit, a throw) and the weaker place stroke.
     void punch();
     void place();
-    // The light the hand is drawn with: the frame's sky light, and the held block's own
-    // emission when it has one (a torch in hand is not a dark torch).
-    void set_eye_light(float r, float g, float b);
+    // The light the hand is drawn with: the packed word of the cell the eye stands in,
+    // rgb block light and a sky light, both already the mesher's brightness curve -- the
+    // game's `item_light` (`ChunkManager::get_light_at`). Eased over `kLightEaseTime`, as
+    // the game's `push_world_lighting` eases it.
+    void set_eye_light(uint16_t word);
     // The world's finishing, so the hand takes the same one its ground does: saturation and
     // contrast are 1 and the darkness colour 0 at their defaults, which is no change. The
     // game's item model reads these off the same uniforms (`item_lighting.gdshaderinc`).
@@ -90,7 +93,10 @@ public:
     void set_skin(const farlands::skin::Image& image);
 
     // After the world's marks, inside the scene pass: the hand is never occluded by terrain.
-    void draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camera, VkRenderPass pass);
+    // `environment` is the frame's environment set (the chunk pass's own), which the hand's
+    // shader reads for the sky terms, the darkness floor, the grade and the moving lights.
+    void draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camera, VkRenderPass pass,
+              VkDescriptorSet environment);
 
     [[nodiscard]] int32_t held_id() const { return held_id_; }
     [[nodiscard]] bool visible() const { return held_id_ > 0; }
@@ -99,11 +105,14 @@ public:
     [[nodiscard]] double swing_place() const { return swing_place_; }
 
 private:
+    // mvp, then the draw's own flags: xyz the block's three layer indices (or the arm's
+    // tone), w the draw mode -- 0 the arm's flat tone, 1 an item sprite (alpha-scissored),
+    // 2 the arm's skin atlas, 3 a block's layers. The cell light, the camera basis and the
+    // world uniforms are not here: the light rides the frame UBO (set 0 binding 2) and the
+    // uniforms the environment set (set 1), which is the game's own split.
     struct Push {
         float mvp[16];
-        float light[4];
-        float flags[4];  // top layer, side layer, bottom layer, use texture
-        float finish[4];  // saturation, contrast, darkness, unused
+        float flags[4];
     };
 
     void step_swing(double dt);
@@ -140,6 +149,15 @@ private:
     const char* shader_dir_ = nullptr;
     VkBuffer buffer_ = VK_NULL_HANDLE;
     VmaAllocation allocation_ = VK_NULL_HANDLE;
+    // The frame's own uniforms, set 0 binding 2: the eased cell light and the camera
+    // basis the fragment stage turns the hand's view-space position into world space
+    // with, so the player glow and the entity lights land where they should. Written
+    // once a draw.
+    VkBuffer frame_buffer_ = VK_NULL_HANDLE;
+    VmaAllocation frame_allocation_ = VK_NULL_HANDLE;
+    // The environment set layout the pipeline layout names at index 1. Not owned: the
+    // EnvironmentBuffer's, which outlives this object.
+    VkDescriptorSetLayout env_layout_ = VK_NULL_HANDLE;
     // The held mesh's own vertex buffer: the item sprite and the shaped-block geometry are
     // per-id and far larger than the cube and the arm, so they live here and are rewritten
     // only when the drawn id changes. `mesh_capacity_` is in bytes; the buffer grows if a
@@ -166,7 +184,11 @@ private:
     const char* pose_ = "";
     float hurt_ = 0.0f;
     bool hurt_reported_ = false;
-    float eye_light_[3] = {1.0f, 1.0f, 1.0f};
+    // The light the eye's cell gives the hand, eased toward `eye_light_target_` at the
+    // game's `kLightEaseTime` (0.15 s) inside `update`. rgb the block light, a the sky.
+    float eye_light_[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    float eye_light_target_[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    bool eye_light_ready_ = false;
     // The finishing the hand is drawn with: identity until a caller sets it.
     float grade_[3] = {1.0f, 1.0f, 0.0f};
     bool grade_reported_ = false;

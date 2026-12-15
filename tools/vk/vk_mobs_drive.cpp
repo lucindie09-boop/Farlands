@@ -91,6 +91,10 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
             return;
         }
         body->sim.reset(body->spawn);
+        // The first sample pair: a body drawn before its first tick stands still at its feet.
+        body->facing_target = body->facing;
+        body->drawn_prev = body->spawn;
+        body->drawn_cur = body->spawn;
         body->fight.health = attributes->health;
         body->wish = wish;
         body->model_index = model_for(name);
@@ -214,6 +218,21 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
                       VoxelEngine::mob_rig::kTickRate;
         VoxelEngine::mob_rig::advance(body->swing,
                                       VoxelEngine::mob_rig::amount_for_speed(body->speed), delta);
+        // The drawn frame's two ends: the tick that just ran, and the fraction of the next one
+        // this frame sits at. `goblin_frame.cpp`'s `_process` lerps the same pair by the engine's
+        // physics fraction; a body drawn at the tick position stepped at 20 Hz.
+        body->drawn_prev = body->drawn_cur;
+        body->drawn_cur = at;
+        body->drawn_fraction =
+            std::clamp(body->tick_accum / VoxelEngine::mob_loop::kTickSeconds, 0.0, 1.0);
+        // The body's turn eases on the drawn frame, not once per tick: `goblin_frame.cpp`'s
+        // `turn`, 0.3 of the rest per tick blended by this frame's share of one.
+        const double blend = std::clamp(
+            1.0 - std::pow(1.0 - mob_head::kTurnEase, delta * VoxelEngine::mob_rig::kTickRate),
+            0.0, 1.0);
+        body->facing = std::remainder(
+            body->facing + mob_head::shortest_arc(body->facing, body->facing_target) * blend,
+            6.283185307179586);
     }
     // The bracket's other end: the sim loop above, and nothing else.
     bracket.add(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
@@ -242,15 +261,16 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
 }
 
 void Mobs::update_look(Body& body, const farlands::Vec3& eye, bool look_at_player) {
-    // The body's own turn: toward what it is walking at, at the game's 10-degree-a-tick step. The
-    // yaw is the SIM's own (`input.yaw` below), from the same wish, so the parts and the movement
-    // agree about which way the body faces. A body with nowhere to walk keeps the facing it had.
+    // The body's own turn: toward what it is walking at. This sets the TARGET; `drive` eases the
+    // drawn yaw toward it every frame (`goblin_frame.cpp`'s `turn`), because the game's yaw is not
+    // stepped once per tick. The target is the SIM's own yaw (`input.yaw` below), from the same
+    // wish, so the parts and the movement agree about which way the body faces. A body with
+    // nowhere to walk keeps the facing it had.
     const double wish_flat =
         std::hypot(static_cast<double>(body.wish.x), static_cast<double>(body.wish.z));
     if (wish_flat > 1.0e-3) {
-        const double want =
+        body.facing_target =
             std::atan2(static_cast<double>(body.wish.x), -static_cast<double>(body.wish.z));
-        body.facing = mob_head::step_toward(body.facing, want, mob_head::kTurnPerTick);
     }
     // The head's turn: the rest of the way to the eye it is looking at, measured from the body's
     // own facing. The neck is taken at 0.8 of the body's height -- where the model's head part

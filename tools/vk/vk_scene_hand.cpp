@@ -90,7 +90,9 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
     state.last_pitch = camera.pitch;
     const farlands::Vec3 velocity =
         body != nullptr ? body->velocity() : farlands::Vec3{0.0f, 0.0f, 0.0f};
-    const bool grounded = body != nullptr && !free_fly && std::fabs(velocity.y) < 0.5f;
+    // The sim's own answer, as the game's hand takes it (`PlayerController::is_on_floor`): a guess
+    // from the vertical speed called a jump's apex "grounded" and started the bob in mid-air.
+    const bool grounded = body != nullptr && !free_fly && body->on_floor();
     // The ears are at the eye and turn with the look, before anything this frame is played.
     // Setting them costs four numbers while the device is closed, which is every run without
     // `--audio`.
@@ -169,34 +171,17 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
     }
     state.last_slot = slot;
     if (body != nullptr && !free_fly) {
-        const farlands::Vec3 feet = body->position();
-        // The walk speed, from the ground the feet cover: the sim's `velocity()` is the push the
-        // last tick applied and reads zero against a wall or between ticks, while the pose and the
-        // footfall both need how fast the body is really walking. The larger of the two, and
-        // clamped, so a teleport does not read as a sprint. The feet move on the 20 Hz tick and
-        // not on every frame, so one frame's delta is either zero or a spike: the reading is
-        // smoothed over a quarter second, longer than a step's half cycle and short enough to
-        // stop with the body.
-        static farlands::Vec3 last_feet{};
-        static bool have_feet = false;
-        static double window_distance = 0.0;
-        static double window_time = 0.0;
-        static float window_speed = 0.0f;
-        float speed = std::sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
-        if (have_feet && dt > 0.0) {
-            const double dx = static_cast<double>(feet.x) - last_feet.x;
-            const double dz = static_cast<double>(feet.z) - last_feet.z;
-            window_distance += std::sqrt(dx * dx + dz * dz);
-            window_time += dt;
-            if (window_time >= 0.25) {
-                window_speed = static_cast<float>(window_distance / window_time);
-                window_distance = 0.0;
-                window_time = 0.0;
-            }
-            speed = std::max(speed, window_speed);
-        }
-        last_feet = feet;
-        have_feet = true;
+        // The drawn feet sit between the last two 20 Hz tick positions, by the sim's own remainder
+        // (`PlayerSim::get_render_position`), which is where the game's node puts the body
+        // (`player_controller_input.cpp`). The raw tick position stepped once every 50 ms.
+        const farlands::Vec3 feet = body->render_position();
+        // The walk's speed is the sim's velocity in blocks a tick times the 20 Hz tick rate: the
+        // game's own source (`PlayerModel::walk_speed`, `player_model_pose.cpp`), with no smoothing
+        // because the drawn feet are already between ticks and the velocity is per tick, not per
+        // frame. The old window over frame-to-frame feet deltas was a workaround for drawing the
+        // raw tick position, and it made the legs and the swing lag the body.
+        const float speed =
+            std::sqrt(velocity.x * velocity.x + velocity.z * velocity.z) * 20.0f;
         // The head takes the aim's elevation too, which is the game's `track_head_look`
         // (`player_model.cpp:275`): the camera's pitch is the aim's, on V1's ray.
         body_view.update(dt, feet.x, feet.y, feet.z, camera.yaw, camera.pitch, speed, grounded,

@@ -364,9 +364,9 @@ int run(Window* window, int argc, char** argv) {
             detail::apply_mouse_look(*window, camera, look_sensitivity);
             // Aiming and editing through the game's own editor: `raycast_from_ray` and `place_block`.
             if (streamed && options.edit && !run_launcher.title_up) {
-                aim = detail::edit_frame(passes.hud().input(), streamed->block_editor(), camera,
-                                         held_block, body.get(), options.player_demo, now, edit_input,
-                                         &mobs);
+                aim = detail::edit_frame(passes.hud().input(), streamed->block_editor(), inventory,
+                                         camera, held_block, body.get(), options.player_demo, now,
+                                         edit_input, &mobs);
             }
             if (aim.hit) vk1::update_crosshair_target(aim.block_id);
             if (streamed) {

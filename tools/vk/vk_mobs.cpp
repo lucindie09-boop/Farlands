@@ -130,6 +130,9 @@ bool Mobs::spawn_at(const std::string& name, const farlands::Vec3& feet) {
     body->attributes = attributes;
     body->spawn = feet;
     body->sim.reset(feet);
+    body->facing_target = body->facing;
+    body->drawn_prev = feet;
+    body->drawn_cur = feet;
     body->model_index = model_for(name);
     if (body->model_index < 0) return false;
     roll_kit(*body);
@@ -150,7 +153,7 @@ bool Mobs::spawn_at(const std::string& name, const farlands::Vec3& feet) {
 
 farlands::Vec3 Mobs::first_body_feet() const {
     for (const std::unique_ptr<Body>& body : bodies_) {
-        if (!body->dead) return body->sim.get_position();
+        if (!body->dead) return body->drawn_position();
     }
     return farlands::Vec3{0.0f, 0.0f, 0.0f};
 }
@@ -159,7 +162,7 @@ farlands::Vec3 Mobs::body_feet(int32_t index) const {
     int32_t seen = 0;
     for (const std::unique_ptr<Body>& body : bodies_) {
         if (body->dead) continue;
-        if (seen == index) return body->sim.get_position();
+        if (seen == index) return body->drawn_position();
         ++seen;
     }
     return farlands::Vec3{0.0f, 0.0f, 0.0f};

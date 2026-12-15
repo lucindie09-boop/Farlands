@@ -84,22 +84,23 @@ void Mobs::finish_death(Body& body, ItemDrops& drops) {
                 static_cast<double>(feet.z), static_cast<int>(loot.size()),
                 loot.size() == 1 ? "" : "s");
     const farlands::Vec3 at{feet.x, feet.y + 0.5f, feet.z};
-    const farlands::Vec3 rise{0.0f, 1.5f, 0.0f};
+    // The game's `spawn_at`, not a straight lift: every pile gets its own way out and its own pop
+    // and spin, so a death's loot scatters the way the game's does (`DroppedItems::spawn_at`).
     for (const VoxelEngine::LootDrop& drop : loot) {
         const int32_t id = id_of(drop.item);
         std::printf("[v1] mob: %s leaves %s x%d (id %d)\n", body.name.c_str(), drop.item.c_str(),
                     drop.count, id);
-        if (id != VoxelEngine::BlockIDs::AIR) drops.spawn(id, drop.count, at, rise);
+        if (id != VoxelEngine::BlockIDs::AIR) drops.spawn_scattered(id, drop.count, at);
     }
     // What the body carried goes down with it: a kept tool or a torch is one pile each, and the
     // count is the line a run reads.
     int32_t carried = 0;
     if (body.main_hand > 0) {
-        drops.spawn(body.main_hand, 1, at, rise);
+        drops.spawn_scattered(body.main_hand, 1, at);
         ++carried;
     }
     if (body.offhand > 0) {
-        drops.spawn(body.offhand, 1, at, rise);
+        drops.spawn_scattered(body.offhand, 1, at);
         ++carried;
     }
     if (carried > 0) {
@@ -138,7 +139,7 @@ void Mobs::take_loot(Body& body, ItemDrops& drops) {
             case VoxelEngine::mob_loot::Decision::kThrowBack: {
                 const farlands::Vec3 feet = body.sim.get_position();
                 const farlands::Vec3 at{feet.x, feet.y + 1.0f, feet.z};
-                drops.spawn(id, count, at, farlands::Vec3{0.0f, 1.2f, 0.0f});
+                drops.spawn_scattered(id, count, at);
                 body.loot_hand.clear();
                 std::printf("[v1] mob: %s throws the %s back\n", body.name.c_str(), name_of(id));
                 break;

@@ -11,9 +11,10 @@
 // game's 0.85 base with a view-angle fade at the shoreline, restored to opaque a few
 // blocks out so looking across a lake does not fade it to nothing.
 //
-// Not kept: world bend and the horizon curve, which move vertices and so live in the vertex
-// shaders (`environment.glslinc`'s `bend_world` and `horizon_world`), and the player's held
-// light, which the terrain shader takes and a liquid surface does not.
+// Not kept here: world bend and the horizon curve, which move vertices and so live in the
+// vertex shaders (`environment.glslinc`'s `bend_world` and `horizon_world`). The game's water
+// shader takes the player's held light and the moving entity lights as well as the terrain
+// does, so both are added here too, and the darkness floor with them.
 // -----------------------------------------------------------------------------
 
 #include "environment.glslinc"
@@ -80,6 +81,12 @@ void main() {
     vec3 sky_contribution = sky_temp * sky_brightness * env.sky_light_color.rgb;
     vec3 combined_light = max(v_light.rgb, sky_contribution);
 
+    // The held item's glow and the moving entity lights: the game's water material was once left
+    // out of the player-light push and liquids rendered black beside lit ground, so a light the
+    // terrain gets is a light the water gets (`voxel_shader_water.gdshader`'s own note).
+    combined_light = max(combined_light, held_item_glow(v_world));
+    combined_light = max(combined_light, entity_light(v_world));
+
     lit_color *= combined_light;
 
     // 1 = water, 2 = lava, 3 = acid. Only water is shiny: lava and acid are matte, so
@@ -107,7 +114,15 @@ void main() {
     glint *= max(sky_brightness, 0.05) * is_water_kind;
     lit_color += vec3(1.0) * glint;
 
-    // No emissive term: the game's water material does not sample the emissive array.
+    // The darkness floor, as on the terrain: a face the light cannot reach falls to this tint
+    // instead of to black, and the game's water material has the same term.
+    float light_amount = clamp(max(max(combined_light.r, combined_light.g), combined_light.b),
+                               0.0, 1.0);
+    lit_color += texel.rgb * env.darkness.rgb * (1.0 - light_amount);
+
+    // No emissive term: the game's water material does not sample the emissive array. The fog
+    // scatter is consumed inside `apply_fog` (`env.sky_warmth.w`, the game's `fog_scatter`), so
+    // the water is warmed by the same sun the terrain is.
     vec3 final_color = apply_fog(lit_color, v_world, world_normal, view_direction, fog_distance,
                                  vec3(0.0));
 

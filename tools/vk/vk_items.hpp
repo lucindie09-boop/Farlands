@@ -21,6 +21,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <random>
 #include <vector>
 
 struct VkExtent2D;
@@ -74,7 +75,21 @@ public:
     // A pile of `count` of `block_id` at `at`, moving as `velocity` says. The body is the
     // core's shape rule at that count, so a pile of eight is bigger than one of one.
     void spawn(int32_t block_id, int32_t count, const farlands::Vec3& at,
-               const farlands::Vec3& velocity);
+               const farlands::Vec3& velocity,
+               const farlands::Vec3& spin = farlands::Vec3{0.0f, 1.6f, 0.7f});
+
+    // The game's throw, out of the hand: `DroppedItems::spawn` -- 0.45 blocks along the aim and
+    // 0.12 below the eye, 6 blocks a second with a +-20% roll, a 0.35-of-speed upward kick, and
+    // the hand's own offset from the eye as the spin's lever arm. The direction is the look, so a
+    // throw goes where the crosshair points, up or down.
+    void spawn_thrown(int32_t block_id, int32_t count, const farlands::Vec3& eye,
+                      const farlands::Vec3& direction);
+
+    // The game's `spawn_at` (`DroppedItems::spawn_at`): a random way out at 0.2..1.0 of `scatter`,
+    // a 0.8..1.8 pop, and +-5 spin on every axis. A death's loot and a thrown-back item use it,
+    // so two piles of the same kind do not land the same way.
+    void spawn_scattered(int32_t block_id, int32_t count, const farlands::Vec3& at,
+                         float scatter = 1.1f);
 
     // One frame, in slices no longer than the game's own substep (a fast drop must not
     // pass through a block between two frames). `resolver` is the streamed world's, so a
@@ -155,6 +170,9 @@ private:
     std::vector<int32_t> flight_blocks_;
     std::unique_ptr<VoxelEngine::ItemBodySolver> solver_;
     VoxelEngine::CollisionResolver* resolver_ = nullptr;
+    // The dice the scatter and the throw's speed roll on: one seed, so two runs of a demo are the
+    // same run. The game's own rolls are its node's; this is the same kind of generator.
+    std::mt19937 rng_{0x1D20A5u};
 };
 
 } // namespace detail

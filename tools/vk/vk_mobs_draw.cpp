@@ -69,7 +69,8 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
             static_cast<size_t>(body->model_index) < skins_.size()
                 ? skins_[static_cast<size_t>(body->model_index)]
                 : kNoSkin;
-        const farlands::Vec3 feet = body->sim.get_position();
+        // Drawn between the last two ticks, not at the tick: the game's `_process` lerp.
+        const farlands::Vec3 feet = body->drawn_position();
         // The cell the body's middle is in: the game's own rule for a body, and this file's
         // fallback for a part whose own cell answers nothing (an unloaded chunk, or a cell no
         // light reached). With no world at all the open sky is the light.

@@ -157,6 +157,13 @@ public:
     // yaw from the same wish the sim moved by.
     [[nodiscard]] farlands::Vec3 move_direction() const { return last_wish_; }
     [[nodiscard]] farlands::Vec3 position() const { return sim_.get_position(); }
+    // The tick and the tick's remainder the eye and the third-person body are drawn at. The game's
+    // node draws between the last two tick positions (`player_controller_input.cpp`:
+    // `get_render_position(partial)`), and so must anything V1 draws where the body is.
+    [[nodiscard]] farlands::Vec3 render_position() const {
+        return sim_.get_render_position(sim_.get_accumulator_fraction());
+    }
+    [[nodiscard]] float tick_fraction() const { return sim_.get_accumulator_fraction(); }
     [[nodiscard]] farlands::Vec3 velocity() const { return sim_.get_velocity(); }
     [[nodiscard]] bool on_floor() const { return sim_.is_on_floor(); }
     [[nodiscard]] bool in_water() const { return sim_.is_in_water(); }

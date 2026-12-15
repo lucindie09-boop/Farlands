@@ -30,8 +30,10 @@ void main() {
     v_material = in_material;
     v_uv = in_uv;
     v_world = in_position + pc.chunk_origin.xyz;
-    // The same bend as the ground, with the water's own sway on top of it.
+    // The same bend as the ground, at the same sway: the game's `world_bend_sway` uniform is
+    // declared and never set, so it is 0 (`voxel_shader_water.gdshader`), and the terrain's own
+    // vertex passes 0 too. A water-only sway would open the shoreline the two meshes share.
     const vec3 world = in_position + pc.chunk_origin.xyz;
-    const vec3 bent = horizon_world(bend_world(world, 1.0, env.effects.z));
+    const vec3 bent = horizon_world(bend_world(world, 0.0, env.effects.z));
     gl_Position = pc.model_view_projection * vec4(bent - pc.chunk_origin.xyz, 1.0);
 }

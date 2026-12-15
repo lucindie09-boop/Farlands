@@ -213,6 +213,11 @@ private:
     std::vector<farlands::Vec3> box_offsets_;
     std::vector<farlands::Vec3> box_halves_;
     std::vector<farlands::Vec3> points_;
+    // The draw's own box bounds, flattened beside them: each box's lo/hi in the cell's
+    // UNSCALED 0..1 space -- what the game's `build_box_mesh` reads. The solver's halves
+    // are floored for contact, which would inflate a thin face if the picture used them.
+    std::vector<farlands::Vec3> box_lo_;
+    std::vector<farlands::Vec3> box_hi_;
     std::vector<int32_t> box_start_;
     std::vector<int32_t> box_count_;
     std::vector<int32_t> point_start_;

@@ -106,12 +106,26 @@ int32_t ItemDrops::shape_row(int32_t block_id, int32_t count) {
     box_count_.push_back(static_cast<int32_t>(body.offsets.size()));
     box_offsets_.insert(box_offsets_.end(), body.offsets.begin(), body.offsets.end());
     box_halves_.insert(box_halves_.end(), body.halves.begin(), body.halves.end());
+    // The draw's bounds are the input boxes themselves, recovered from the scaled ones:
+    // `build` shrank them about `body.centre` by `row_scale`, so the inverse is exact --
+    // and it is the same 0..1 cell list `DroppedItems::raw_boxes` hands `build_box_mesh`.
+    const float row_scale = VoxelEngine::item_body::body_scale(count);
+    for (const VoxelEngine::item_body::Box& box : body.boxes) {
+        box_lo_.push_back(farlands::Vec3{
+            body.centre.x + (box.lo.x - body.centre.x) / row_scale,
+            body.centre.y + (box.lo.y - body.centre.y) / row_scale,
+            body.centre.z + (box.lo.z - body.centre.z) / row_scale});
+        box_hi_.push_back(farlands::Vec3{
+            body.centre.x + (box.hi.x - body.centre.x) / row_scale,
+            body.centre.y + (box.hi.y - body.centre.y) / row_scale,
+            body.centre.z + (box.hi.z - body.centre.z) / row_scale});
+    }
     point_start_.push_back(static_cast<int32_t>(points_.size()));
     point_count_.push_back(static_cast<int32_t>(body.points.size()));
     points_.insert(points_.end(), body.points.begin(), body.points.end());
     row_block_.push_back(block_id);
     row_count_.push_back(count);
-    row_scale_.push_back(VoxelEngine::item_body::body_scale(count));
+    row_scale_.push_back(row_scale);
     row_center_.push_back(body.centre);
     return row;
 }

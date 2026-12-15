@@ -59,10 +59,10 @@ int32_t ItemDrops::draw(UiRenderer& ui, VkExtent2D extent, const float view_proj
 namespace {
 
 // One box face, as indices into its eight corners in this order: bit 0 the high x, bit 1
-// the high y, bit 2 the high z. The normal is the face's outward direction, before the
-// body's turn.
+// the high y, bit 2 the high z. The orders are `build_box_mesh`'s own face tables mapped
+// onto those bits -- every entry is planar and wound the way the game's mesh is.
 constexpr int32_t kFaces[6][4] = {
-    {1, 5, 6, 2}, {3, 7, 4, 0}, {4, 7, 6, 5}, {0, 1, 2, 3}, {2, 6, 7, 3}, {1, 0, 4, 5},
+    {5, 7, 3, 1}, {0, 2, 6, 4}, {2, 3, 7, 6}, {4, 5, 1, 0}, {4, 6, 7, 5}, {1, 3, 2, 0},
 };
 constexpr float kFaceNormals[6][3] = {
     {1.0f, 0.0f, 0.0f},  {-1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f},
@@ -207,37 +207,32 @@ void ItemDrops::draw_pile(SkinPass& skins, int32_t block_id, int32_t shape,
     // side of a dropped grass block reads grass_side, top included. Per-face layers
     // would be a picture the game never draws.
     const int32_t side_layer = drop_type.texture_indices[0];
-    const float row_scale = row_scale_.at(static_cast<std::size_t>(shape));
-    const farlands::Vec3& row_center =
-        row_center_.at(static_cast<std::size_t>(shape));
+    // The mesh's pivot is the cell's centre, exactly `build_box_mesh`'s `- 0.5`: a slab
+    // hangs off the node origin the way the game's does, quirks included. `ws` is world
+    // units per cell unit -- the shape row's scale times `grow`, the node's `draw_scale`.
+    const float ws = row_scale_.at(static_cast<std::size_t>(shape)) * grow;
     for (int32_t box = 0; box < count; ++box) {
-        const farlands::Vec3& offset = box_offsets_[static_cast<size_t>(first + box)];
-        const farlands::Vec3& half = box_halves_[static_cast<size_t>(first + box)];
-        // The box's own reach in the cell's 0..1 space, for the texture slice: the
-        // stored offsets are the cell shrunk about `row_center` by `row_scale`, so
-        // the inverse puts a corner back where the block's art expects it.
-        const float lo[3] = {row_center.x + (offset.x - half.x) / row_scale,
-                             row_center.y + (offset.y - half.y) / row_scale,
-                             row_center.z + (offset.z - half.z) / row_scale};
-        const float hi[3] = {row_center.x + (offset.x + half.x) / row_scale,
-                             row_center.y + (offset.y + half.y) / row_scale,
-                             row_center.z + (offset.z + half.z) / row_scale};
+        const size_t at = static_cast<size_t>(first + box);
+        const farlands::Vec3& blo = box_lo_[at];
+        const farlands::Vec3& bhi = box_hi_[at];
+        // The box's own reach in the cell's 0..1 space, for the texture slice: the game's
+        // `bz0`/`bz1`/`bx0`/`bx1`, measured on the unscaled box itself.
+        const float lo[3] = {blo.x, blo.y, blo.z};
+        const float hi[3] = {bhi.x, bhi.y, bhi.z};
         farlands::Vec3 corner[8];
         float cell_pos[8][3];
         for (int32_t i = 0; i < 8; ++i) {
-            const float sx = ((i & 1) != 0 ? 1.0f : -1.0f);
-            const float sy = ((i & 2) != 0 ? 1.0f : -1.0f);
-            const float sz = ((i & 4) != 0 ? 1.0f : -1.0f);
-            const farlands::Vec3 local{offset.x + sx * half.x,
-                                       offset.y + sy * half.y,
-                                       offset.z + sz * half.z};
-            const farlands::Vec3 scaled{local.x * grow, local.y * grow, local.z * grow};
+            const float cx = ((i & 1) != 0 ? bhi.x : blo.x);
+            const float cy = ((i & 2) != 0 ? bhi.y : blo.y);
+            const float cz = ((i & 4) != 0 ? bhi.z : blo.z);
+            cell_pos[i][0] = cx;
+            cell_pos[i][1] = cy;
+            cell_pos[i][2] = cz;
+            const farlands::Vec3 scaled{(cx - 0.5f) * ws, (cy - 0.5f) * ws,
+                                        (cz - 0.5f) * ws};
             const farlands::Vec3 turned = turn(q, scaled);
             corner[i] = farlands::Vec3{origin.x + turned.x, origin.y + turned.y,
                                        origin.z + turned.z};
-            cell_pos[i][0] = row_center.x + local.x / row_scale;
-            cell_pos[i][1] = row_center.y + local.y / row_scale;
-            cell_pos[i][2] = row_center.z + local.z / row_scale;
         }
         for (int32_t face = 0; face < 6; ++face) {
             const farlands::Vec3 normal = turn(

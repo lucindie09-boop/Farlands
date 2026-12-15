@@ -6,6 +6,7 @@
 #include "core/light_packing.hpp"
 #include "mesh/mesh_builder_types.hpp"
 #include "tools/vk/vk_context.hpp"
+#include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_texture_mips.hpp"
 
 #include <algorithm>
@@ -69,12 +70,13 @@ void fit_skin(const farlands::skin::Image& image, std::vector<uint8_t>& out) {
 
 } // namespace
 
-bool SkinPass::create(Context& context, VkImageView block_view, VkSampler block_sampler,
-                      const char* shader_dir, VkDescriptorSetLayout env_layout) {
+bool SkinPass::create(Context& context, const TextureArray& blocks, const char* shader_dir,
+                      VkDescriptorSetLayout env_layout) {
     context_ = &context;
     env_layout_ = env_layout;
-    block_view_ = block_view;
-    block_sampler_ = block_sampler;
+    blocks_ = &blocks;
+    block_view_ = blocks.view();
+    block_sampler_ = blocks.sampler();
     shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
     const VkDevice device = context.device();
 
@@ -232,7 +234,31 @@ int32_t SkinPass::register_skin(const farlands::skin::Image& image) {
     return static_cast<int32_t>(skins_.size() - 1);
 }
 
-void SkinPass::begin() { vertices_.clear(); }
+void SkinPass::begin() {
+    vertices_.clear();
+    // A `/texturepack` or compression reload replaces the array's image and sampler behind
+    // the same set layout; the descriptor still names the destroyed ones until it is
+    // rewritten, and sampling them is whatever the allocator reused the memory for --
+    // white, invisible or the old picture, per run.
+    if (blocks_ == nullptr) return;
+    const VkImageView view = blocks_->view();
+    const VkSampler sampler = blocks_->sampler();
+    if (view == block_view_ && sampler == block_sampler_) return;
+    block_view_ = view;
+    block_sampler_ = sampler;
+    VkDescriptorImageInfo info{};
+    info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    info.imageView = block_view_;
+    info.sampler = block_sampler_;
+    VkWriteDescriptorSet write{};
+    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet = set_;
+    write.dstBinding = 1;
+    write.descriptorCount = 1;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.pImageInfo = &info;
+    vkUpdateDescriptorSets(context_->device(), 1, &write, 0, nullptr);
+}
 
 void SkinPass::push_vertex(const farlands::Vec3& p, float u, float v, const float colour[3],
                            int32_t layer, int32_t source, const float light[4]) {

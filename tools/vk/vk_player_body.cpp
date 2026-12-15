@@ -4,6 +4,7 @@
 #include "engine/body_yaw.hpp"
 #include "render/player_model.hpp"
 #include "tools/vk/vk_item_art.hpp"
+#include "tools/vk/vk_mobs_shade.hpp"
 #include "tools/vk/vk_skin_pass.hpp"
 #include "render/player_animation.hpp"
 #include "render/player_grip.hpp"
@@ -370,6 +371,47 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
         }
         const Vec3 hand{static_cast<float>(seat.grip[0]), static_cast<float>(seat.grip[1]),
                         static_cast<float>(seat.grip[2])};
+        if (is_item) {
+            // The game's held item is the sprite's own extruded card (`held_mesh_of` ->
+            // `build_item_mesh`), not a box: every vertex takes the seat's turn about the
+            // grip and then the identical arm-and-body map a box face takes -- `body_place`
+            // is `add_box_faces`' own transform, shared so the card cannot drift from it.
+            const VoxelEngine::MeshGeometry* mesh = vk1::item_art::sprite_mesh(id);
+            if (mesh != nullptr && mesh->indices.size() >= 3) {
+                const BodyXform xf = body_xform(arm_turn, joint(arm_index), origin, hand, local);
+                const std::size_t tris = mesh->indices.size() / 3;
+                for (std::size_t t = 0; t < tris; ++t) {
+                    Vec3 world[3];
+                    float uv[3][2];
+                    for (int32_t k = 0; k < 3; ++k) {
+                        const std::size_t vi =
+                            static_cast<std::size_t>(mesh->indices[t * 3 + k]);
+                        world[k] = body_place(xf,
+                                              hand.x + mesh->verts[vi * 3] * seat.size,
+                                              hand.y + mesh->verts[vi * 3 + 1] * seat.size,
+                                              hand.z + mesh->verts[vi * 3 + 2] * seat.size);
+                        uv[k][0] = mesh->uvs.size() >= vi * 2 + 2 ? mesh->uvs[vi * 2] : 0.0f;
+                        uv[k][1] = mesh->uvs.size() >= vi * 2 + 2 ? mesh->uvs[vi * 2 + 1] : 0.0f;
+                    }
+                    const float e1[3] = {world[1].x - world[0].x, world[1].y - world[0].y,
+                                         world[1].z - world[0].z};
+                    const float e2[3] = {world[2].x - world[0].x, world[2].y - world[0].y,
+                                         world[2].z - world[0].z};
+                    const float nx = e1[1] * e2[2] - e1[2] * e2[1];
+                    const float ny = e1[2] * e2[0] - e1[0] * e2[2];
+                    const float nz = e1[0] * e2[1] - e1[1] * e2[0];
+                    const float nl =
+                        std::sqrt(nx * nx + ny * ny + nz * nz);
+                    const float shade =
+                        nl > 1.0e-6f
+                            ? mob_shade::face_shade(Vec3{nx / nl, ny / nl, nz / nl})
+                            : 1.0f;
+                    const float rgb[3] = {shade, shade, shade};
+                    skins.add_triangle(world[0], world[1], world[2], uv, rgb, sprite, 1);
+                }
+                return;
+            }
+        }
         // One box per shape box, each turned about the item's origin: its centre is the hand
         // plus its own turned offset, and its half is its own box's half times the scale.
         const auto add_held_box = [&](double cx, double cy, double cz, double hx, double hy,

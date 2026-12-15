@@ -32,14 +32,14 @@
 namespace vk1 {
 
 class Context;
+class TextureArray;
 
 namespace detail {
 
 class Viewmodel {
 public:
-    bool create(Context& context, VkDescriptorSetLayout block_layout, VkImageView array_view,
-                VkSampler array_sampler, const char* shader_dir,
-                VkDescriptorSetLayout environment_layout);
+    bool create(Context& context, VkDescriptorSetLayout block_layout, const TextureArray& array,
+                const char* shader_dir, VkDescriptorSetLayout environment_layout);
     void destroy();
 
     // Once a frame, before the world is drawn: the held id, the body's motion and the mouse's
@@ -94,6 +94,9 @@ public:
     // copy of the image (binding 1), rewrites the arm's sleeve uv for this atlas, and from
     // then on the arm is drawn from it; a run that never calls it keeps the flat tone.
     void set_skin(const farlands::skin::Image& image);
+    // Re-reads the block array's view and sampler into the descriptor's first binding when a
+    // reload replaced them -- see `blocks_`.
+    void sync_block_array();
 
     // After the world's marks, inside the scene pass: the hand is never occluded by terrain.
     // `environment` is the frame's environment set (the chunk pass's own), which the hand's
@@ -258,6 +261,12 @@ private:
     VmaAllocation skin_allocation_ = VK_NULL_HANDLE;
     VkImageView skin_view_ = VK_NULL_HANDLE;
     VkSampler skin_sampler_ = VK_NULL_HANDLE;
+    // The world's block array, kept so `update` can re-read its view and sampler: a
+    // texture reload replaces the image behind the same set layout, and the descriptor's
+    // first binding would keep naming the destroyed one.
+    const TextureArray* blocks_ = nullptr;
+    VkImageView block_view_ = VK_NULL_HANDLE;
+    VkSampler block_sampler_ = VK_NULL_HANDLE;
     bool skin_ready_ = false;
     bool arm_skin_reported_ = false;
     int32_t skin_width_ = 0;

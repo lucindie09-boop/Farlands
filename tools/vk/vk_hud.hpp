@@ -69,6 +69,9 @@ public:
     bool create(Context& context, VkDescriptorSetLayout block_layout, const char* shader_dir);
     void destroy();
 
+    // Opens the frame's quad batch and publishes the extent and GUI scale the rows are laid
+    // out with; called once before `draw_vitals` and `frame`, which share the batch.
+    void begin_frame(VkExtent2D extent);
     // Builds the frame's quads: the bar scaled for the screen, every slot's icon and
     // count, the selected slot's lit fill, and the held item's name above it.
     void frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory);
@@ -109,8 +112,7 @@ public:
     // it as its needle; the chat box takes every other one, the only other screen that types.
     void on_text(uint32_t codepoint);
 
-    // The action map: the frame loop polls it once a frame; the menu draws its binding names.
-    // The HUD owns it as the object that already reads keys every frame and owns the screens.
+    // The action map the frame loop polls once a frame; the menu draws its binding names.
     [[nodiscard]] ActionMap& input() { return input_; }
     [[nodiscard]] const ActionMap& input() const { return input_; }
     // Startup: point the menu at the map, read `user://v1_controls.cfg`, apply `--bind` as one set.
@@ -135,9 +137,8 @@ public:
     }
     // The title is up: no chat line or held block over it, as the game's has neither.
     [[nodiscard]] bool title_up() const { return launcher_.active(); }
-    // The title screen lives here: the HUD already owns the batch, pointer and screens; the
-    // driver decides what its actions mean. The F12 pose adjuster's state is the viewmodel's
-    // (`vk_viewmodel_pose.cpp`); the HUD reads its keys and draws its one line.
+    // The title screen lives here: the HUD owns the batch, pointer and screens; the driver
+    // decides what its actions mean. The F12 pose adjuster's state is the viewmodel's.
     void set_viewmodel(class Viewmodel* viewmodel) { viewmodel_ = viewmodel; }
     void handle_pose_keys(Window* window);
     void draw_pose_tune(VkExtent2D extent);
@@ -146,9 +147,8 @@ public:
     [[nodiscard]] ChatBox& chat() { return chat_; }
     [[nodiscard]] Menu& menu() { return menu_; }
     // Open the screens a run asked for on its command line: a shot cannot press a key, and
-    // these four are the ones with a flag behind them.
-    // `maker` opens one of the Tools page's screens on the first frame: 1 the block maker, 2 the
-    // skin maker, 3 the liquid lab, 4 the page itself. A shot cannot press the pause column.
+    // these four are the ones with a flag behind them. `maker` opens one Tools screen on the
+    // first frame: 1 block maker, 2 skin maker, 3 liquid lab, 4 the page itself.
     void startup_screens(bool inventory, bool chat, bool menu, bool table, int32_t columns,
                          bool pause = false, int32_t maker = 0);
 

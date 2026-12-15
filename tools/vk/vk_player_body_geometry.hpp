@@ -63,6 +63,34 @@ void add_box_faces(std::vector<BodyFace>& out, const farlands::Vec3& centre,
                    const farlands::Vec3& pivot, const Turn& turn, const farlands::Vec3& origin,
                    const farlands::Vec3& eye, const double* local_rot = nullptr);
 
+// The same turn chain `add_box_faces` applies to a box's corners, as a reusable point map: a
+// held item's extruded card is a mesh, not a box, and its vertices take the identical path --
+// the item's own euler about `rot_centre`, the clip quaternion about `pivot`, the strike, the
+// rig's 180-degree turn and the body's yaw and lean about the feet. `body_xform` precomputes
+// the sines and cosines once; `body_place` is one vertex through it.
+struct BodyXform {
+    double cos_lx = 1.0, sin_lx = 0.0;
+    double cos_ly = 1.0, sin_ly = 0.0;
+    double cos_lz = 1.0, sin_lz = 0.0;
+    double cos_swing = 1.0, sin_swing = 0.0;
+    double cos_roll = 1.0, sin_roll = 0.0;
+    double cos_yaw = 1.0, sin_yaw = 0.0;
+    double cos_turn = 1.0, sin_turn = 0.0;
+    double cos_lean = 1.0, sin_lean = 0.0;
+    double pivot[3] = {0.0, 0.0, 0.0};
+    double centre[3] = {0.0, 0.0, 0.0};
+    double origin[3] = {0.0, 0.0, 0.0};
+    bool has_quat = false;
+    double quat[4] = {0.0, 0.0, 0.0, 1.0};
+    double lean = 0.0;
+    const double* local_rot = nullptr;
+};
+
+[[nodiscard]] BodyXform body_xform(const Turn& turn, const farlands::Vec3& pivot,
+                                   const farlands::Vec3& origin, const farlands::Vec3& rot_centre,
+                                   const double* local_rot = nullptr);
+[[nodiscard]] farlands::Vec3 body_place(const BodyXform& xf, double x, double y, double z);
+
 } // namespace detail
 } // namespace vk1
 

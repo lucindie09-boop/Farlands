@@ -11,6 +11,7 @@
 #include "core/item_pose_table.hpp"
 #include "core/skin_pixels.hpp"
 #include "core/viewmodel_meshes.hpp"
+#include "render/player_animation.hpp"
 #include "render/player_grip.hpp"
 #include "tools/vk/vk_item_art.hpp"
 #include "tools/vk/vk_mobs_head.hpp"
@@ -121,6 +122,11 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
         int32_t arms_seen = 0;
         const double leg = VoxelEngine::mob_rig::leg_angle(body->swing);
         const double arm = VoxelEngine::mob_rig::arm_angle(body->swing);
+        // The idle clip's phase, the same clock the player body reads (`pose_crowd`'s
+        // `_idle_time / idle_length`). Only the arm tracks of the bake carry a delta -- legs,
+        // torso and head are the identity -- so only an arm pays for the sample.
+        const double idle_phase =
+            body->idle_time / static_cast<double>(VoxelEngine::player_anim::kIdleLength);
         for (size_t part_index = 0; part_index < model.parts.size(); ++part_index) {
             const VoxelEngine::obj::Part& part = model.parts[part_index];
             double angle = 0.0;
@@ -137,6 +143,25 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
             // re-baked.
             const double joint_y = static_cast<double>(part.max.y);
             const double joint_z = 0.5 * (static_cast<double>(part.min.z) + static_cast<double>(part.max.z));
+            // The idle clip's own turn for an arm: the baked `Idle.anim` delta the game multiplies
+            // over every body's pose (`pose_crowd`'s `rest.slerp(run, swing) * idle`), sampled at
+            // the body's own clock. `clip_for_rig` maps the clip's `arm` onto the held arm -- this
+            // file's second `arm` block, bake part 3 -- and `arm_001` onto the first, part 4.
+            int idle_part = -1;
+            VoxelEngine::player_anim::Sample idle_q{};
+            farlands::Vec3 idle_pivot{};
+            if (arm_ordinal >= 0) {
+                idle_part = arm_ordinal == 0 ? 4 : 3;
+                idle_q = VoxelEngine::player_anim::table_sample(
+                    &VoxelEngine::player_anim::kIdleDelta[0][0], idle_part, idle_phase);
+                // The shoulder pivot is the part's top on the edge the torso is on -- the game's
+                // own `part_pivot` for an arm.
+                const float model_cx = 0.5f * (model.min.x + model.max.x);
+                const float part_cx = 0.5f * (part.min.x + part.max.x);
+                idle_pivot = farlands::Vec3{part_cx < model_cx ? part.max.x : part.min.x,
+                                            part.max.y,
+                                            static_cast<float>(joint_z)};
+            }
             // `.mtl` is not read. A part with no uv keeps a share of the flat skin from its place
             // in the file, and every part keeps a step of shade so two neighbours read apart; a
             // part with the model's own uv takes the picture's colour under this shade. The
@@ -145,12 +170,29 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
             const float tint = 0.86f + 0.14f * static_cast<float>(part_index % 3);
             // A limb turns about its own joint, and the part's middle turns with it: the cell a
             // part stands in is the cell of the turned middle, not of where the file left it.
-            const auto turn = [angle, joint_y, joint_z](const farlands::Vec3& local) {
-                if (angle == 0.0) return local;
+            const auto turn = [angle, joint_y, joint_z, idle_part, idle_pivot, idle_q](
+                                  const farlands::Vec3& local) {
+                farlands::Vec3 point = local;
+                if (idle_part >= 0) {
+                    // The idle delta about the shoulder, applied before the swing the way the
+                    // game's `pose * idle` puts the clip's own turn under the walk's.
+                    const double qx = idle_q.x, qy = idle_q.y, qz = idle_q.z, qw = idle_q.w;
+                    const double vx = point.x - idle_pivot.x;
+                    const double vy = point.y - idle_pivot.y;
+                    const double vz = point.z - idle_pivot.z;
+                    const double tx = 2.0 * (qy * vz - qz * vy);
+                    const double ty = 2.0 * (qz * vx - qx * vz);
+                    const double tz = 2.0 * (qx * vy - qy * vx);
+                    point = farlands::Vec3{
+                        static_cast<float>(idle_pivot.x + vx + qw * tx + qy * tz - qz * ty),
+                        static_cast<float>(idle_pivot.y + vy + qw * ty + qz * tx - qx * tz),
+                        static_cast<float>(idle_pivot.z + vz + qw * tz + qx * ty - qy * tx)};
+                }
+                if (angle == 0.0) return point;
                 const VoxelEngine::mob_rig::TurnedYZ turned = VoxelEngine::mob_rig::turn_about_x(
-                    local.y, local.z, static_cast<float>(joint_y),
+                    point.y, point.z, static_cast<float>(joint_y),
                     static_cast<float>(joint_z), angle);
-                return farlands::Vec3{local.x, turned.y, turned.z};
+                return farlands::Vec3{point.x, turned.y, turned.z};
             };
             // The head's own turn sits on top of the body's: a yaw and a nod about the neck, for the
             // head and every feature it carries (`vk_mobs_head.hpp`). Every part then turns by the

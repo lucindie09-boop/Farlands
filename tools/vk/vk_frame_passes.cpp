@@ -179,9 +179,11 @@ void draw_hud_passes(const FramePasses& p) {
     if (p.health > 0 && !p.hud->screen_open() && p.overlay != nullptr) {
         build_crosshair_marks(p.overlay->settings(), p.extent);
     }
-    // The hearts go into the batch BEFORE the frame's own drawing: the game's Healthbar is a
-    // HUD child like the Hotbar, so a screen's scrim lands on top of them and they show
-    // through dimmed. Drawn after `frame` they sat on top of the dim instead.
+    // The batch opens first: the hearts and the frame's own drawing share it, so a screen's
+    // scrim lands on top of the hearts and they show through dimmed -- the game's Healthbar
+    // is a HUD child like the Hotbar. `begin_frame` is what `frame` used to do itself, and
+    // doing it here is what lets the hearts sit under the screens instead of on top.
+    p.hud->begin_frame(p.extent);
     p.hud->draw_vitals(p.extent, p.health, p.air, p.max_air);
     p.hud->frame(p.extent, *p.inventory);
     p.hud->draw_drops(*p.drops, p.extent, p.view_projection, p.world);

@@ -27,6 +27,7 @@
 #include "tools/vk/vk_paste.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_player.hpp"
+#include "tools/vk/vk_pose_clone.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_sky.hpp"
 #include "tools/vk/vk_platform.hpp"
@@ -37,6 +38,7 @@
 #include "tools/vk/vk_scene_setup.hpp"
 #include "tools/vk/vk_crosshair_target.hpp"
 #include "tools/vk/vk_debug_marks.hpp"
+#include "tools/vk/vk_nav_trace.hpp"
 #include "tools/vk/vk_scene_seed.hpp"
 #include "tools/vk/vk_scene_session.hpp"
 #include "tools/vk/vk_scene_title.hpp"
@@ -96,7 +98,8 @@ int run(Window* window, int argc, char** argv) {
 
     Context context;
     // Before create(): the swapchain is built inside it, so the mode has to be
-    // chosen by then.
+    // chosen by then. Vsync off is the game's own default, so the mailbox ask is
+    // the default path; `--vsync` leaves the driver's FIFO.
     if (!options.vsync) {
         context.prefer_present_mode(VK_PRESENT_MODE_MAILBOX_KHR);
     }
@@ -218,6 +221,10 @@ int run(Window* window, int argc, char** argv) {
         detail::Mobs mobs;
         mobs.set_timed_spawn(options.mob_spawn);
         mobs.set_forced_offhand_roll(options.mob_roll);
+        // The game's boot warm (`boot_scene.cpp::warm_goblin`): the mob files' one-time parse --
+        // the registries and the goblin's OBJ -- is paid before the first frame rather than on
+        // the first spawn's tick, while the title is still up.
+        if (streamed) mobs.load();
         if (streamed && options.drop_block > 0) {
             drops.spawn(options.drop_block, options.drop_count,
                         farlands::Vec3{camera.x, camera.y + 1.0f, camera.z},
@@ -295,6 +302,9 @@ int run(Window* window, int argc, char** argv) {
         int32_t warmup_frames = 2;
         detail::start_audio(options.audio, options.audio_probe, options.audio_play);
         passes.hud().attach_window(window);
+        // The debug overlays' starting state: the launch flags, which F3+B and F3+H then
+        // toggle at runtime the way the game's tools do.
+        passes.hud().set_debug_marks(options.chunk_borders, options.hitboxes);
         // The screens the run starts with, in the order they must come in (vk_scene_seed.hpp).
         detail::seed_startup_screens(passes.hud(), run_launcher.table, options, stream_rd);
         bool pond_done = false;
@@ -351,10 +361,15 @@ int run(Window* window, int argc, char** argv) {
                 // Spawn, drive and report are the body's own (vk_player.cpp); the
                 // driver hands it the world it collides in and the camera it fills.
                 player_drive.world_settled = streamed->totals().settled;
+                // A screen owns the input: the game's `inventory_open_ || table_menu_open_ ||
+                // chat_open_ || settings_open_ || wand_menu_open_` gate, which is V1's
+                // `screen_open`.
+                player_drive.ui_open = passes.hud().screen_open();
                 body->drive(window, passes.hud().input(), now, dt, camera, streamed->chunk_map(),
                             streamed->collision_resolver(), player_drive);
             } else {
-                detail::update_camera(window, passes.hud().input(), camera, dt);
+                detail::update_camera(window, passes.hud().input(), camera, dt,
+                                      passes.hud().screen_open());
             }
             if (options.fly) {
                 // Straight along +X, only as far as this frame's own dt allows.
@@ -365,51 +380,28 @@ int run(Window* window, int argc, char** argv) {
                 detail::apply_mouse_look(*window, camera, look_sensitivity);
             hand_state.look_dx = look_delta.dx;
             hand_state.look_dy = look_delta.dy;
-            // Aiming and editing through the game's own editor: `raycast_from_ray` and `place_block`.
-            if (streamed && options.edit && !run_launcher.title_up) {
-                aim = detail::edit_frame(passes.hud().input(), streamed->block_editor(), inventory,
-                                         camera, held_block, body.get(), options.player_demo, now,
-                                         edit_input, &mobs);
-                if (edit_input.table_used) passes.hud().open_table();  // a press uses a table
-            }
-            if (aim.hit) vk1::update_crosshair_target(aim.block_id);
-            if (streamed) {
-                // The game's own update, for this frame, at this camera position.
-                streamed->tick(camera, dt);
-                detail::step_world_scripts(scripts, presented_frames);
-                // The drops, after the world has moved: the game's own resolver and solver.
-                drops.step(streamed->collision_resolver(), dt);
-                // A pile underfoot goes into the pack, from the same reach the game uses.
-                drops.take_near(farlands::Vec3{camera.x, camera.y, camera.z}, inventory);
-                // A mob on the game's own body and numbers, decided once a 20 Hz tick.
-                mobs.drive(streamed->chunk_map(), streamed->collision_resolver(),
-                           farlands::Vec3{camera.x, camera.y, camera.z}, options.mob_walk, dt,
-                           streamed->totals().settled, options.mob, body.get(), drops);
-                // The debug overlays, when the run asked: the chunk lattice and the body boxes.
-                detail::draw_debug_marks(overlay, camera, mobs, options.chunk_borders,
-                                         options.hitboxes, &paste);
-                // The pond, once the fill has settled (tools/vk/vk_pond.hpp).
-                if (streamed->totals().settled) {
-                    detail::pour_once(streamed->block_editor(), streamed->chunk_map(), camera,
-                                      options.pond, options.cam_fields > 0, pond_done);
-                }
-                const detail::StreamTotals totals = streamed->totals();
-                bounds.columns = streamed->render_distance() * 2 + 1;
-                bounds.chunks = totals.resident_chunks;
-                bounds.surfaces = totals.surfaces;
-                detail::report_boot_phase(passes.hud().launcher(), totals, boot_phase);
-            }
+            // The streamed world's whole frame -- edit and goblin key, the world's tick, the
+            // scripts, the drops, the mobs, the debug marks, the pond and the boot rows --
+            // lives in vk_scene_hand.cpp at the file-size cap.
+            detail::StreamedTick tick{&passes.hud(), window, streamed.get(), &inventory,
+                                      &camera, body.get(), &options, held_block, now, dt,
+                                      presented_frames, &edit_input, &mobs, &overlay, &paste,
+                                      &drops, &scripts, &bounds, run_launcher.title_up,
+                                      &boot_phase, &pond_done};
+            detail::streamed_world_tick(tick, aim);
             // The camera the picture is drawn with: the eye has already done the aiming
             // above, and third person only moves the view back along the same look ray.
             if (passes.hud().take_third_person_toggle()) detail::toggle_camera_view(camera);
             detail::update_hand(resources.viewmodel, resources.chips, resources.third_person,
                                 inventory, camera, body.get(), free_fly, dt, edit_input,
                                 hand_state, streamed ? &streamed->block_editor() : nullptr, &passes.hud(), streamed ? &streamed->chunk_map() : nullptr, options.pose_clone, options.dummy_ahead);
-            // A dropped stack leaves the eye along the look ray, at a hand's throw.
-            const auto drop = passes.hud().take_drop_request();
-            if (drop.any && streamed) {
-                detail::spawn_drop(drops, drop.block_id, drop.count, camera);
-            }
+            // The pose clone's own keys (`pose_clone_debug.cpp:62-77`, `tool_loader.cpp`):
+            // K toggles the frozen body, P plans a route from it to the player -- or clears
+            // the route when one is up -- and L flips the overlay between grid and
+            // waypoints. Edges are tracked inside, like the goblin key's.
+            detail::update_pose_clone_keys(window, passes.hud(),
+                                           streamed ? &streamed->chunk_map() : nullptr,
+                                           body.get(), camera, resources.third_person);
 
             detail::step_frame_scripts(scripts);
             if (!context.begin_frame(frame)) {
@@ -420,32 +412,10 @@ int run(Window* window, int argc, char** argv) {
                 continue;
             }
             device.begin_frame(frame);
-            // The environment for this frame: the eye is the camera, which is the body's
-            // eye when the body drives.
-            //
-            // The player's own glow, resolved the game's way first
-            // (`PlayerController::update_held_light`): the default warm light at level 12,
-            // and a held item with a "light" entry -- the torch -- claims the level and
-            // colour until it is put away. V1 has no toggle row, so the claim is the whole
-            // rule and putting the item away restores the default on its own.
-            const VoxelEngine::ItemLight* held_light =
-                VoxelEngine::ItemRegistry::get_instance().get_item_light(
-                    inventory.get_selected_block());
-            int32_t player_level = VoxelEngine::PlayerLight::DEFAULT_LEVEL;
-            farlands::Color player_colour = VoxelEngine::PlayerLight::default_color();
-            if (held_light != nullptr && held_light->level > 0) {
-                player_level = held_light->level;
-                player_colour = farlands::Color{held_light->r, held_light->g, held_light->b, 1.0f};
-            }
-            env.set_player_light(true, player_level, player_colour);
-            // Where the glow hangs is the body's feet -- the controller's position, not the
-            // eye's -- and the camera's when there is no body or the fly rig has it.
-            env.set_player_position(body != nullptr && !free_fly
-                                        ? body->render_position()
-                                        : farlands::Vec3{camera.x, camera.y, camera.z});
-            env.update(dt, farlands::Vec3{camera.x, camera.y, camera.z});
-            environment.update(env.frame());
-            passes.clouds().update_environment(env.frame());
+            // The environment for this frame: the held item's light claim, the glow at the
+            // body's feet, the clock's advance and the two uniform pushes (vk_scene_hand.cpp).
+            detail::update_frame_environment(env, environment, passes.clouds(), dt, camera,
+                                             body.get(), free_fly, inventory);
             float view_projection[16];
             const float aspect = frame.extent.height > 0
                                      ? static_cast<float>(frame.extent.width) /
@@ -473,7 +443,8 @@ int run(Window* window, int argc, char** argv) {
             const int32_t drawn = static_cast<int32_t>(device.drawn_surfaces());
             detail::feed_debug(passes.hud(), camera,
                                streamed ? streamed->render_distance() * 2 + 1 : 0, drawn, stream_rd,
-                               frame.delta_ms, frame.gpu_ms, drawn);
+                               frame.delta_ms, frame.gpu_ms, drawn, streamed.get(),
+                               env.cycle().get_time());
             detail::feed_pages(passes.hud(), mobs, camera, frame.delta_ms, frame.gpu_ms, drawn,
                                streamed.get(), now, env, held_block);
 
@@ -511,6 +482,9 @@ int run(Window* window, int argc, char** argv) {
                                flew_frames, total.frames);
         drops.print_summary();
         mobs.print_summary();
+        // The session trace's own file, where the game's `user://nav_trace.txt` lands under
+        // V1's `--user` directory (`nav_trace.cpp`): a no-op on a run that never had a body.
+        detail::nav_trace::write_session((options.user_dir + "/nav_trace.txt").c_str());
         if (body) body->print_summary();
         print_stats("ran", total, bounds, true);
     }

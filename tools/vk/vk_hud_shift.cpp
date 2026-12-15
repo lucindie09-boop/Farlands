@@ -92,16 +92,15 @@ int32_t Hud::shift_craft_to_pack(VoxelEngine::Inventory& inventory, int32_t cell
     farlands::ui::craft_cells::Stack& stack = craft_[static_cast<size_t>(cell)];
     if (!farlands::ui::craft_cells::holding(stack)) return 0;
     const int32_t id = stack.id;
-    const quick_move::Plan plan = quick_move::transfer_to_pack(
-        stack.id, stack.count, kMaxStack, [&inventory](int32_t at) {
-            return stack_in(inventory, at);
-        });
+    // The game's order is the hotbar zone first, then the pack -- `craft_stack_plan` is the
+    // same two fills the table's cells use.
+    const quick_move::Plan plan = hud_detail::craft_stack_plan(inventory, stack.id, stack.count);
     if (plan.moved <= 0) return 0;
     apply_shift_plan(inventory, plan);
     const int32_t left = stack.count - plan.moved;
     stack.count = left;
     if (left <= 0) farlands::ui::craft_cells::clear(stack);
-    std::printf("[v1] shift-move: %s x%d craft %d -> pack, %d left\n", block_name(id),
+    std::printf("[v1] shift-move: %s x%d craft %d -> inventory, %d left\n", block_name(id),
                 plan.moved, cell, left);
     std::fflush(stdout);
     return plan.moved;

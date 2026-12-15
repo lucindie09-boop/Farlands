@@ -21,10 +21,11 @@
 //   darkness         rgb the floor a face falls to with no light (default black)
 //   player_light     xyz the player's position, w the glow's radius in blocks
 //   player_light_color  rgb the glow's colour, w its intensity (0 = off)
+//   sun_warmth        rgb the sun's warm colour, w fog scatter
+//   day_horizon_color   rgb the day's horizon, w unused
+//   night_horizon_color rgb the night's horizon, w unused
 //
-// The last two are the game's `PlayerLight` (`world/player_light.hpp`): the warm
-// glow that follows the player, which a held item with a "light" entry claims.
-// They are appended last so every earlier field keeps its offset.
+// The last three are appended last so every earlier field keeps its offset.
 
 layout(set = 1, binding = 0) uniform EnvironmentBlock {
     vec4 sun_direction;
@@ -53,6 +54,14 @@ layout(set = 1, binding = 0) uniform EnvironmentBlock {
     // xyz the player's position, w the glow's radius; rgb its colour, w intensity.
     vec4 player_light;
     vec4 player_light_color;
+    // rgb the sun's own warm colour (cream at the zenith, orange at the horizon);
+    // the game's `fog_scatter_color`, which tints the fog's forward scatter.
+    vec4 sun_warmth;
+    // The sky's two horizon colours, unblended: the game's `day_horizon_color`
+    // and `night_horizon_color`, which the sky shader mixes by the blend while
+    // `horizon_color` stays the blended value the fog uses.
+    vec4 day_horizon_color;
+    vec4 night_horizon_color;
 } env;
 
 // World Bend: the ground bends around the camera. Ported from

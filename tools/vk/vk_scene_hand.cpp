@@ -4,6 +4,7 @@
 
 #include "core/chunk_map.hpp"
 #include "core/inventory.hpp"
+#include "core/item_registry.hpp"
 #include "core/player_events.hpp"
 
 #include "tools/vk/vk_dummy.hpp"
@@ -11,16 +12,30 @@
 #include "core/sound_events.hpp"
 #include "render/player_model.hpp"
 #include "tools/vk/vk_audio.hpp"
+#include "tools/vk/vk_block_tools.hpp"
 #include "tools/vk/vk_break_chips.hpp"
+#include "tools/vk/vk_clouds.hpp"
 #include "tools/vk/vk_context.hpp"
+#include "tools/vk/vk_crosshair_target.hpp"
+#include "tools/vk/vk_debug_marks.hpp"
 #include "tools/vk/vk_edit.hpp"
+#include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_frame_passes.hpp"
 #include "tools/vk/vk_hud.hpp"
+#include "tools/vk/vk_items.hpp"
+#include "tools/vk/vk_mobs.hpp"
+#include "tools/vk/vk_options.hpp"
+#include "tools/vk/vk_overlay.hpp"
 #include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_player_body.hpp"
+#include "tools/vk/vk_pond.hpp"
 #include "tools/vk/vk_scene.hpp"
+#include "tools/vk/vk_scene_session.hpp"
 #include "tools/vk/vk_scene_setup.hpp"
+#include "tools/vk/vk_scene_title.hpp"
+#include "tools/vk/vk_stream.hpp"
 #include "tools/vk/vk_viewmodel.hpp"
+#include "tools/vk/vk_window.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -248,6 +263,161 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
                         static_cast<double>(feet.y), static_cast<double>(feet.z));
             std::fflush(stdout);
         }
+    }
+}
+
+void update_pose_clone_keys(Window* window, Hud& hud, const VoxelEngine::ChunkMap* world,
+                            const PlayerBody* body, Camera& camera,
+                            ThirdPersonBody& clone_body) {
+    if (window == nullptr) return;
+    // The keys' edges are tracked every frame, like the goblin key's: a press that lands
+    // while a screen owns the keyboard must not read as a new one when the screen closes.
+    const auto pose_key = [window, &hud](Key key, bool& prev) {
+        const bool down_key = window->key_down(key) || hud.input().virtual_key_down(key);
+        const bool pressed = down_key && !prev;
+        prev = down_key;
+        return pressed;
+    };
+    static bool pose_k_down = false;
+    static bool pose_p_down = false;
+    static bool pose_l_down = false;
+    const bool pose_k_pressed = pose_key(Key::kK, pose_k_down);
+    const bool pose_p_pressed = pose_key(Key::kP, pose_p_down);
+    const bool pose_l_pressed = pose_key(Key::kL, pose_l_down);
+    const bool pose_captured = window->cursor_captured();
+    if (pose_k_pressed && pose_captured && !hud.screen_open()) {
+        const farlands::Vec3 feet =
+            body != nullptr ? body->render_position()
+                            : farlands::Vec3{camera.x, camera.y - 1.62f, camera.z};
+        pose_clone_toggle(clone_body, feet, camera.yaw, camera.pitch);
+    }
+    // L has no capture gate in the game either: the overlay's toggle answers whenever a
+    // route is up, screen or no screen.
+    if (pose_l_pressed) {
+        pose_clone_path_toggle();
+    }
+    // P with F3 held belongs to the debug screen's report page, so the pose path's gate is
+    // the game's own: F3 up and the mouse captured (`pose_clone_debug.cpp:65-70`).
+    if (world != nullptr && body != nullptr && pose_p_pressed && pose_captured &&
+        !window->key_down(Key::kF3) && !hud.input().virtual_key_down(Key::kF3)) {
+        pose_clone_path_plan(*world, body->position());
+    }
+}
+
+void update_frame_environment(Environment& env, EnvironmentBuffer& buffer, CloudPass& clouds,
+                               double dt, const Camera& camera, const PlayerBody* body,
+                               bool free_fly, const VoxelEngine::Inventory& inventory) {
+    // The environment for this frame: the eye is the camera, which is the body's eye when
+    // the body drives.
+    //
+    // The player's own glow, resolved the game's way first
+    // (`PlayerController::update_held_light`): the default warm light at level 12, and a
+    // held item with a "light" entry -- the torch -- claims the level and colour until it
+    // is put away. V1 has no toggle row, so the claim is the whole rule and putting the
+    // item away restores the default on its own.
+    const VoxelEngine::ItemLight* held_light =
+        VoxelEngine::ItemRegistry::get_instance().get_item_light(
+            inventory.get_selected_block());
+    int32_t player_level = VoxelEngine::PlayerLight::DEFAULT_LEVEL;
+    farlands::Color player_colour = VoxelEngine::PlayerLight::default_color();
+    if (held_light != nullptr && held_light->level > 0) {
+        player_level = held_light->level;
+        player_colour = farlands::Color{held_light->r, held_light->g, held_light->b, 1.0f};
+    }
+    env.set_player_light(true, player_level, player_colour);
+    // Where the glow hangs is the body's feet -- the controller's position, not the eye's
+    // -- and the camera's when there is no body or the fly rig has it.
+    env.set_player_position(body != nullptr && !free_fly
+                                ? body->render_position()
+                                : farlands::Vec3{camera.x, camera.y, camera.z});
+    env.update(dt, farlands::Vec3{camera.x, camera.y, camera.z});
+    buffer.update(env.frame());
+    clouds.update_environment(env.frame());
+}
+
+void streamed_world_tick(StreamedTick& t, AimResult& aim) {
+    if (t.hud == nullptr || t.window == nullptr || t.edit_input == nullptr) return;
+    // G's edge is tracked every frame, not only while the edit block runs: a press that
+    // lands while a screen owns the keyboard must not read as a new one when the screen
+    // closes (`ToolLoader::_unhandled_input` sees the press once).
+    const bool goblin_down =
+        t.window->key_down(Key::kG) || t.hud->input().virtual_key_down(Key::kG);
+    const bool goblin_pressed = goblin_down && !t.edit_input->goblin_key_down;
+    t.edit_input->goblin_key_down = goblin_down;
+    // The drop request is one-shot: it is consumed on this frame whether or not a world is
+    // up to catch it, as the loop's own order had it.
+    const auto drop = t.hud->take_drop_request();
+    // Aiming and editing through the game's own editor: `raycast_from_ray` and
+    // `place_block`.
+    if (t.world != nullptr && t.options != nullptr && t.options->edit && !t.title_up) {
+        // A screen owns the world's input this frame: the game's `_unhandled_input` gate,
+        // handed to the edit path as a flag so its own buttons, use and punch all stand down.
+        t.edit_input->ui_open = t.hud->screen_open();
+        aim = edit_frame(t.hud->input(), t.world->block_editor(), *t.inventory, *t.camera,
+                         t.held_block, t.body, t.options->player_demo, t.now, *t.edit_input,
+                         t.mobs);
+        if (t.edit_input->table_used) t.hud->open_table();  // a press uses a table
+        if (t.edit_input->wand_menu_toggle) t.hud->toggle_wand_menu();
+        // Putting the wand away puts its menu and its ghost away too (`wand.cpp::_process`):
+        // the menu is the tool's, and a plan left behind would look like a pending paste.
+        if (t.hud->wand_menu_open() && !t.edit_input->wand_held) {
+            t.hud->close_wand_menu();
+            wand_tool().cancel();
+        }
+        // G is the goblin tool's key (`tool_loader.cpp:190-203`): not an F3 combo, gated on
+        // the world being driven -- no screen up -- and it drops the body in the cell the
+        // crosshair would place a block in, feet on the face's own level
+        // (`goblin_spawn.cpp:207-209`).
+        if (goblin_pressed && aim.hit && !t.hud->screen_open() && t.mobs != nullptr) {
+            const farlands::Vec3 cell = aim.place_position;
+            t.mobs->spawn_at("goblin",
+                             farlands::Vec3{cell.x + 0.5f, cell.y, cell.z + 0.5f});
+        }
+    }
+    if (aim.hit) vk1::update_crosshair_target(aim.block_id);
+    if (t.world == nullptr || t.camera == nullptr || t.inventory == nullptr) {
+        return;
+    }
+    // The game's own update, for this frame, at this camera position.
+    t.world->tick(*t.camera, t.dt);
+    if (t.scripts != nullptr) step_world_scripts(*t.scripts, t.frame);
+    // The drops, after the world has moved: the game's own resolver and solver.
+    if (t.drops != nullptr) {
+        t.drops->step(t.world->collision_resolver(), t.dt);
+        // A pile underfoot goes into the pack, from the same reach the game uses.
+        t.drops->take_near(farlands::Vec3{t.camera->x, t.camera->y, t.camera->z},
+                           *t.inventory);
+    }
+    // A mob on the game's own body and numbers, decided once a 20 Hz tick.
+    if (t.mobs != nullptr && t.options != nullptr && t.drops != nullptr) {
+        t.mobs->drive(t.world->chunk_map(), t.world->collision_resolver(),
+                      farlands::Vec3{t.camera->x, t.camera->y, t.camera->z},
+                      t.options->mob_walk, t.dt, t.world->totals().settled, t.options->mob,
+                      t.body, *t.drops);
+    }
+    // The debug overlays, when the run asked: the chunk lattice and the body boxes. The
+    // flags are the HUD's, so F3+B / F3+H toggle them at runtime.
+    if (t.overlay != nullptr && t.mobs != nullptr) {
+        draw_debug_marks(*t.overlay, *t.camera, *t.mobs, t.hud->debug_marks_borders(),
+                         t.hud->debug_marks_hitboxes(), t.paste);
+    }
+    // The pond, once the fill has settled (tools/vk/vk_pond.hpp).
+    if (t.options != nullptr && t.world->totals().settled && t.pond_done != nullptr) {
+        pour_once(t.world->block_editor(), t.world->chunk_map(), *t.camera, t.options->pond,
+                  t.options->cam_fields > 0, *t.pond_done);
+    }
+    const StreamTotals totals = t.world->totals();
+    if (t.bounds != nullptr) {
+        t.bounds->columns = t.world->render_distance() * 2 + 1;
+        t.bounds->chunks = totals.resident_chunks;
+        t.bounds->surfaces = totals.surfaces;
+    }
+    if (t.boot_phase != nullptr) {
+        report_boot_phase(t.hud->launcher(), totals, *t.boot_phase);
+    }
+    // A dropped stack leaves the eye along the look ray, at a hand's throw.
+    if (drop.any && t.drops != nullptr) {
+        spawn_drop(*t.drops, drop.block_id, drop.count, *t.camera);
     }
 }
 

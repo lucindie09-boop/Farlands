@@ -175,6 +175,8 @@ public:
     [[nodiscard]] const GuiSprite& art_slot_hover() const { return art_slot_hover_; }
     [[nodiscard]] const GuiSprite& art_craft_hover() const { return art_craft_hover_; }
     [[nodiscard]] const GuiSprite& art_out_hover() const { return art_out_hover_; }
+    [[nodiscard]] const GuiSprite& art_card_button() const { return art_card_button_; }
+    [[nodiscard]] const GuiSprite& art_close_button() const { return art_close_button_; }
 
 private:
     void push_quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
@@ -225,6 +227,8 @@ private:
     GuiSprite art_slot_hover_;
     GuiSprite art_craft_hover_;
     GuiSprite art_out_hover_;
+    GuiSprite art_card_button_;
+    GuiSprite art_close_button_;
     VkImage panel_image_ = VK_NULL_HANDLE;
     VmaAllocation panel_allocation_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;

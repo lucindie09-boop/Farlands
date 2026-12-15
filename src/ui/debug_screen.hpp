@@ -35,7 +35,7 @@ enum class Section : int32_t {
 inline constexpr int32_t kSectionCount = 3;
 // The widest section's row count: a caller can hold every section's rows in one array of this
 // size without asking which section it is drawing.
-inline constexpr int32_t kMaxRows = 6;
+inline constexpr int32_t kMaxRows = 7;
 
 // The layout's own units, at 1x: the screen's margin from the top-left corner and the gap
 // between sections. The game's screen is drawn at the HUD's interface scale, so a drawing
@@ -57,8 +57,8 @@ inline constexpr float kSectionGapUnits = 4.0f;
 
 // Every section's headers are fixed even when a run has no reading for one: the row prints a
 // dash rather than disappearing, because a row that vanishes changes what the screen says.
-inline constexpr int32_t kGeneralRowCount = 6;
-inline constexpr int32_t kPerformanceRowCount = 4;
+inline constexpr int32_t kGeneralRowCount = 7;
+inline constexpr int32_t kPerformanceRowCount = 7;
 inline constexpr int32_t kSpecsRowCount = 3;
 
 [[nodiscard]] inline int32_t row_count(Section section) {
@@ -77,12 +77,12 @@ inline constexpr int32_t kSpecsRowCount = 3;
     switch (section) {
         case Section::kGeneral: {
             static constexpr const char* kLabels[kGeneralRowCount] = {
-                "FPS", "XYZ", "Time", "Biome", "RD", "Chunks"};
+                "FPS", "XYZ", "Speed", "Time", "Biome", "RD", "Chunks"};
             return row >= 0 && row < kGeneralRowCount ? kLabels[row] : "";
         }
         case Section::kPerformance: {
             static constexpr const char* kLabels[kPerformanceRowCount] = {
-                "Frame", "GPU", "Draws", "Surfaces"};
+                "Frame", "GPU", "CPU", "VRAM", "Mem", "Draws", "Surfaces"};
             return row >= 0 && row < kPerformanceRowCount ? kLabels[row] : "";
         }
         case Section::kSpecs: {

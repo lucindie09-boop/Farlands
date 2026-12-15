@@ -41,36 +41,6 @@ constexpr float kFillFacePositions[] = {
     0.0f, 1.0f, 0.0f,  1.0f, 1.0f, 1.0f,  1.0f, 1.0f, 0.0f,
 };
 
-VkShaderModule load_shader(VkDevice device, const std::string& path) {
-    std::FILE* file = std::fopen(path.c_str(), "rb");
-    if (file == nullptr) {
-        std::fprintf(stderr, "overlay: cannot open shader %s\n", path.c_str());
-        return VK_NULL_HANDLE;
-    }
-    std::vector<char> bytes;
-    char buffer[4096];
-    size_t got = 0;
-    while ((got = std::fread(buffer, 1, sizeof(buffer), file)) > 0) {
-        bytes.insert(bytes.end(), buffer, buffer + got);
-    }
-    const bool failed = std::ferror(file) != 0;
-    std::fclose(file);
-    if (failed || bytes.empty() || bytes.size() % 4 != 0) {
-        std::fprintf(stderr, "overlay: shader %s is unreadable or not SPIR-V\n", path.c_str());
-        return VK_NULL_HANDLE;
-    }
-    VkShaderModuleCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    info.codeSize = bytes.size();
-    info.pCode = reinterpret_cast<const uint32_t*>(bytes.data());
-    VkShaderModule module = VK_NULL_HANDLE;
-    if (vkCreateShaderModule(device, &info, nullptr, &module) != VK_SUCCESS) {
-        std::fprintf(stderr, "overlay: vkCreateShaderModule failed for %s\n", path.c_str());
-        return VK_NULL_HANDLE;
-    }
-    return module;
-}
-
 } // namespace
 
 bool Overlay::create(Context& context, const char* shader_dir) {
@@ -142,148 +112,13 @@ void Overlay::sync_scene_pass(VkRenderPass pass, uint64_t generation) {
         vkDestroyPipeline(device, solid_pipeline_, nullptr);
         solid_pipeline_ = VK_NULL_HANDLE;
     }
+    if (path_pipeline_ != VK_NULL_HANDLE) {
+        vkDestroyPipeline(device, path_pipeline_, nullptr);
+        path_pipeline_ = VK_NULL_HANDLE;
+    }
     if (build_pipelines(pass)) {
         detail::report_scene_pass_rebuild("overlay");
     }
-}
-
-bool Overlay::build_pipelines(VkRenderPass pass) {
-    const VkDevice device = context_->device();
-    const VkShaderModule vert = load_shader(device, shader_dir_ + "/overlay.vert.spv");
-    const VkShaderModule frag = load_shader(device, shader_dir_ + "/overlay.frag.spv");
-    if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE) {
-        if (vert != VK_NULL_HANDLE) vkDestroyShaderModule(device, vert, nullptr);
-        if (frag != VK_NULL_HANDLE) vkDestroyShaderModule(device, frag, nullptr);
-        return false;
-    }
-
-    VkVertexInputBindingDescription binding{};
-    binding.binding = 0;
-    binding.stride = kFloatsPerVertex * sizeof(float);
-    binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-    VkVertexInputAttributeDescription attributes[2]{};
-    attributes[0].binding = 0;
-    attributes[0].location = 0;
-    attributes[0].format = VK_FORMAT_R32G32B32_SFLOAT;
-    attributes[0].offset = 0;
-    attributes[1].binding = 0;
-    attributes[1].location = 1;
-    attributes[1].format = VK_FORMAT_R32G32B32A32_SFLOAT;
-    attributes[1].offset = 3 * sizeof(float);
-
-    VkPipelineVertexInputStateCreateInfo vertex_input{};
-    vertex_input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertex_input.vertexBindingDescriptionCount = 1;
-    vertex_input.pVertexBindingDescriptions = &binding;
-    vertex_input.vertexAttributeDescriptionCount = 2;
-    vertex_input.pVertexAttributeDescriptions = attributes;
-
-    VkPipelineShaderStageCreateInfo stages[2]{};
-    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-    stages[0].module = vert;
-    stages[0].pName = "main";
-    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    stages[1].module = frag;
-    stages[1].pName = "main";
-
-    VkPipelineInputAssemblyStateCreateInfo assembly{};
-    assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-
-    VkPipelineViewportStateCreateInfo viewport{};
-    viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewport.viewportCount = 1;
-    viewport.scissorCount = 1;
-
-    // Both faces: the outline's edge quads face outwards in every direction, and half
-    // of them would vanish under a back-face test. The crosshair's quads are wound
-    // either way depending on which side of the centre the span is on.
-    VkPipelineRasterizationStateCreateInfo raster{};
-    raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    raster.polygonMode = VK_POLYGON_MODE_FILL;
-    raster.cullMode = VK_CULL_MODE_NONE;
-    raster.frontFace = VK_FRONT_FACE_CLOCKWISE;
-    raster.lineWidth = 1.0f;
-
-    VkPipelineMultisampleStateCreateInfo multisample{};
-    multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    // The scene pass's count: a thin outline is the other shape MSAA is for, and a mark whose
-    // coverage blend ran at one sample would edge the antialiased terrain beside it.
-    multisample.rasterizationSamples = context_->sample_count_flag();
-
-    // Tested against the world's depth so a box behind a hill is hidden, but never
-    // written: the mark must not occlude anything, and the crosshair sits at the near
-    // plane where a write would be meaningless.
-    VkPipelineDepthStencilStateCreateInfo depth{};
-    depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    depth.depthTestEnable = VK_TRUE;
-    depth.depthWriteEnable = VK_FALSE;
-    depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-    depth.depthBoundsTestEnable = VK_FALSE;
-    depth.stencilTestEnable = VK_FALSE;
-
-    VkPipelineColorBlendAttachmentState blend_attachment{};
-    // The opacity rows are alpha, so the marks blend over what they cover instead of
-    // punching a hole in it.
-    blend_attachment.blendEnable = VK_TRUE;
-    blend_attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-    blend_attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-    blend_attachment.colorBlendOp = VK_BLEND_OP_ADD;
-    blend_attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    blend_attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-    blend_attachment.alphaBlendOp = VK_BLEND_OP_ADD;
-    blend_attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT
-                                    | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    VkPipelineColorBlendStateCreateInfo blend{};
-    blend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    blend.attachmentCount = 1;
-    blend.pAttachments = &blend_attachment;
-
-    const VkDynamicState dynamic_states[2] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-    VkPipelineDynamicStateCreateInfo dynamic{};
-    dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamic.dynamicStateCount = 2;
-    dynamic.pDynamicStates = dynamic_states;
-
-    VkGraphicsPipelineCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    info.stageCount = 2;
-    info.pStages = stages;
-    info.pVertexInputState = &vertex_input;
-    info.pInputAssemblyState = &assembly;
-    info.pViewportState = &viewport;
-    info.pRasterizationState = &raster;
-    info.pMultisampleState = &multisample;
-    info.pDepthStencilState = &depth;
-    info.pColorBlendState = &blend;
-    info.pDynamicState = &dynamic;
-    info.layout = layout_;
-    info.renderPass = pass;
-    info.subpass = 0;
-
-    const VkResult result =
-        vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline_);
-    // The same pipeline with the depth write on, for a figure built from quads -- the body. A
-    // mark must not occlude anything, so its depth is only tested; a figure's own faces must
-    // occlude each other, or its near faces are painted over by its far ones.
-    VkPipelineDepthStencilStateCreateInfo solid_depth = depth;
-    solid_depth.depthWriteEnable = VK_TRUE;
-    VkGraphicsPipelineCreateInfo solid_info = info;
-    solid_info.pDepthStencilState = &solid_depth;
-    const VkResult solid_result =
-        vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &solid_info, nullptr,
-                                  &solid_pipeline_);
-    vkDestroyShaderModule(device, vert, nullptr);
-    vkDestroyShaderModule(device, frag, nullptr);
-    if (result != VK_SUCCESS || solid_result != VK_SUCCESS) {
-        std::fprintf(stderr, "overlay: vkCreateGraphicsPipelines failed (%d, %d)\n",
-                     static_cast<int>(result), static_cast<int>(solid_result));
-        return false;
-    }
-    stamp_.set(pass, context_->scene_pass_generation());
-    return true;
 }
 
 void Overlay::add_box_outline(const farlands::Vec3& min, const farlands::Vec3& max,
@@ -359,6 +194,16 @@ void Overlay::destroy() {
         vkDestroyPipeline(device, solid_pipeline_, nullptr);
         solid_pipeline_ = VK_NULL_HANDLE;
     }
+    if (path_pipeline_ != VK_NULL_HANDLE) {
+        vkDestroyPipeline(device, path_pipeline_, nullptr);
+        path_pipeline_ = VK_NULL_HANDLE;
+    }
+    if (path_buffer_ != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(context_->allocator(), path_buffer_, path_allocation_);
+        path_buffer_ = VK_NULL_HANDLE;
+        path_allocation_ = VK_NULL_HANDLE;
+        path_capacity_ = 0;
+    }
     if (layout_ != VK_NULL_HANDLE) {
         vkDestroyPipelineLayout(device, layout_, nullptr);
         layout_ = VK_NULL_HANDLE;
@@ -400,58 +245,71 @@ bool Overlay::ensure_capacity(VkDeviceSize bytes) {
 }
 
 void Overlay::record(VkCommandBuffer cmd, const float view_projection[16]) {
-    if (context_ == nullptr || pipeline_ == VK_NULL_HANDLE || cmd == VK_NULL_HANDLE) {
+    if (context_ == nullptr || cmd == VK_NULL_HANDLE ||
+        (pipeline_ == VK_NULL_HANDLE && path_pipeline_ == VK_NULL_HANDLE)) {
         return;
     }
-    if (verts_.empty()) {
-        return;
-    }
-    const VkDeviceSize vertex_bytes = static_cast<VkDeviceSize>(verts_.size() * sizeof(float));
-    const VkDeviceSize index_bytes = static_cast<VkDeviceSize>(indices_.size() * sizeof(uint32_t));
-    if (!ensure_capacity(vertex_bytes + index_bytes)) {
-        return;
-    }
+    if (!verts_.empty()) {
+        const VkDeviceSize vertex_bytes =
+            static_cast<VkDeviceSize>(verts_.size() * sizeof(float));
+        const VkDeviceSize index_bytes =
+            static_cast<VkDeviceSize>(indices_.size() * sizeof(uint32_t));
+        bool uploaded = false;
+        if (ensure_capacity(vertex_bytes + index_bytes)) {
+            // One frame in flight, and `begin_frame` waited on that frame's fence: nothing is
+            // reading this buffer while it is rewritten here.
+            void* mapped = nullptr;
+            if (vmaMapMemory(context_->allocator(), allocation_, &mapped) == VK_SUCCESS &&
+                mapped != nullptr) {
+                std::memcpy(mapped, verts_.data(), static_cast<size_t>(vertex_bytes));
+                if (index_bytes > 0) {
+                    std::memcpy(static_cast<char*>(mapped) + vertex_bytes, indices_.data(),
+                                static_cast<size_t>(index_bytes));
+                }
+                // The allocation is host-visible but not promised coherent: a frame the GPU
+                // reads before the writes have reached memory is a frame of old triangles.
+                vmaFlushAllocation(context_->allocator(), allocation_, 0, VK_WHOLE_SIZE);
+                vmaUnmapMemory(context_->allocator(), allocation_);
+                uploaded = true;
 
-    // One frame in flight, and `begin_frame` waited on that frame's fence: nothing is
-    // reading this buffer while it is rewritten here.
-    void* mapped = nullptr;
-    if (vmaMapMemory(context_->allocator(), allocation_, &mapped) != VK_SUCCESS || mapped == nullptr) {
-        return;
-    }
-    std::memcpy(mapped, verts_.data(), static_cast<size_t>(vertex_bytes));
-    if (index_bytes > 0) {
-        std::memcpy(static_cast<char*>(mapped) + vertex_bytes, indices_.data(),
-                    static_cast<size_t>(index_bytes));
-    }
-    // The allocation is host-visible but not promised coherent: a frame the GPU reads before the
-    // writes have reached memory is a frame of old triangles.
-    vmaFlushAllocation(context_->allocator(), allocation_, 0, VK_WHOLE_SIZE);
-    vmaUnmapMemory(context_->allocator(), allocation_);
+                if (pipeline_ != VK_NULL_HANDLE) {
+                    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+                    const VkDeviceSize offset = 0;
+                    vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &offset);
 
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-    const VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &offset);
-
-    if (!indices_.empty()) {
-        vkCmdBindIndexBuffer(cmd, buffer_, vertex_bytes, VK_INDEX_TYPE_UINT32);
-        vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, 64, view_projection);
-        // Three runs: the marks before the solids, the solids themselves (which write depth),
-        // and the marks after them.
-        const uint32_t solid_end = solid_first_ + solid_count_;
-        const auto draw_run = [&](VkPipeline pipeline, uint32_t first, uint32_t count) {
-            if (count == 0) return;
-            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-            vkCmdDrawIndexed(cmd, count, 1, first, 0, 0);
-        };
-        draw_run(pipeline_, 0, solid_first_);
-        draw_run(solid_pipeline_, solid_first_, solid_count_);
-        draw_run(pipeline_, solid_end, static_cast<uint32_t>(indices_.size()) - solid_end);
+                    if (!indices_.empty()) {
+                        vkCmdBindIndexBuffer(cmd, buffer_, vertex_bytes, VK_INDEX_TYPE_UINT32);
+                        vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, 64,
+                                           view_projection);
+                        // Three runs: the marks before the solids, the solids themselves (which
+                        // write depth), and the marks after them.
+                        const uint32_t solid_end = solid_first_ + solid_count_;
+                        const auto draw_run = [&](VkPipeline pipeline, uint32_t first,
+                                                  uint32_t count) {
+                            if (count == 0) return;
+                            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+                            vkCmdDrawIndexed(cmd, count, 1, first, 0, 0);
+                        };
+                        draw_run(pipeline_, 0, solid_first_);
+                        draw_run(solid_pipeline_, solid_first_, solid_count_);
+                        draw_run(pipeline_, solid_end,
+                                 static_cast<uint32_t>(indices_.size()) - solid_end);
+                    }
+                }
+            }
+        }
+        // The next frame starts from an empty list; what was uploaded is drawn once. A failed
+        // upload keeps the marks for the next frame, as it always did.
+        if (uploaded) {
+            verts_.clear();
+            indices_.clear();
+            solid_first_ = 0;
+            solid_count_ = 0;
+        }
     }
-    // The next frame starts from an empty list; what was added here is drawn once.
-    verts_.clear();
-    indices_.clear();
-    solid_first_ = 0;
-    solid_count_ = 0;
+    // The path markers last, on their own buffer and pipeline: additive and depth-free, so
+    // they read over the world whatever the terrain did to the depth buffer.
+    record_path_markers(cmd, view_projection);
 }
 
 } // namespace vk1

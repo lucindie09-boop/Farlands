@@ -47,6 +47,12 @@ SDL_Scancode scancode_for(Key key) {
         case Key::kD: return SDL_SCANCODE_D;
         case Key::kE: return SDL_SCANCODE_E;
         case Key::kF: return SDL_SCANCODE_F;
+        case Key::kG: return SDL_SCANCODE_G;
+        case Key::kH: return SDL_SCANCODE_H;
+        case Key::kK: return SDL_SCANCODE_K;
+        case Key::kL: return SDL_SCANCODE_L;
+        case Key::kP: return SDL_SCANCODE_P;
+        case Key::kB: return SDL_SCANCODE_B;
         case Key::kS: return SDL_SCANCODE_S;
         case Key::kT: return SDL_SCANCODE_T;
         case Key::kW: return SDL_SCANCODE_W;
@@ -66,12 +72,18 @@ SDL_Scancode scancode_for(Key key) {
         case Key::k7: return SDL_SCANCODE_7;
         case Key::k8: return SDL_SCANCODE_8;
         case Key::k9: return SDL_SCANCODE_9;
+        case Key::kF12: return SDL_SCANCODE_F12;
     }
     return SDL_SCANCODE_UNKNOWN;
 }
 
 SDL_MouseButtonFlags mask_for(MouseButton button) {
-    return SDL_BUTTON_MASK(button == MouseButton::kRight ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT);
+    switch (button) {
+        case MouseButton::kLeft: return SDL_BUTTON_MASK(SDL_BUTTON_LEFT);
+        case MouseButton::kRight: return SDL_BUTTON_MASK(SDL_BUTTON_RIGHT);
+        case MouseButton::kMiddle: return SDL_BUTTON_MASK(SDL_BUTTON_MIDDLE);
+    }
+    return SDL_BUTTON_MASK(SDL_BUTTON_LEFT);
 }
 
 // The text events carry UTF-8 strings; the seam's callback takes one codepoint at a time.
@@ -290,6 +302,13 @@ bool Window::mouse_down(MouseButton button) const {
         return false;
     }
     return (SDL_GetMouseState(nullptr, nullptr) & mask_for(button)) != 0;
+}
+
+void Window::set_clipboard(const char* text) {
+    // SDL's clipboard is the desktop's, not the window's: no native handle needed.
+    if (text != nullptr) {
+        (void)SDL_SetClipboardText(text);
+    }
 }
 
 void Window::cursor_pos(double& x, double& y) const {

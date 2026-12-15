@@ -54,6 +54,9 @@ inline constexpr double kMergePopSeconds = 0.30;
 
 // One pile on the ground.
 struct ItemDrop {
+    // The pile's own number, the game's `DroppedItems` id: a mob's errand names a pile by it,
+    // and a merge keeps the survivor's, so the id follows the pile that absorbed another.
+    int32_t id = 0;
     int32_t block_id = 0;
     int32_t count = 1;
     // The body's origin in cell space, and its orientation as a quaternion (x, y, z, w).
@@ -148,6 +151,25 @@ public:
     // below it: what a body walking to its loot aims at. False when there is none, which is the
     // usual case.
     [[nodiscard]] bool nearest(const farlands::Vec3& from, float reach, farlands::Vec3& out) const;
+    // The game's `DroppedItems::nearest_item` (`src/godot_bindings/dropped_items_merge.cpp`),
+    // for a mob's errand: `radius` is a FLAT distance and `max_dy` the separate height bound,
+    // a pile younger than `item_body::kPickupDelay` is invisible, and one standing in a liquid
+    // cell is skipped when `map` is given. Answers the pile's id and puts its position in
+    // `out`; 0 when nothing qualifies.
+    [[nodiscard]] int32_t nearest_item(const farlands::Vec3& at, double radius, double max_dy,
+                                       farlands::Vec3& out,
+                                       const VoxelEngine::ChunkMap* map = nullptr) const;
+    // `DroppedItems::item_position`: where pile `id` is right now, false when it is gone --
+    // merged into another pile's survivor, taken, or expired. An errand follows the pile, not
+    // the point where it was first seen.
+    [[nodiscard]] bool item_position(int32_t id, farlands::Vec3& out) const;
+    // `DroppedItems::take_one`: exactly ONE item off the pile `nearest_item` answers -- or off
+    // `id` when the errand named one, so a nearer pile that appeared during the walk is not
+    // taken by mistake. A pile of more than one keeps its place at the smaller count; the last
+    // item removes it. The item goes into `hand`; answers the block id taken, 0 for none.
+    int32_t take_one(const farlands::Vec3& at, double radius, double max_dy,
+                     VoxelEngine::Inventory& hand, int32_t id = 0,
+                     const VoxelEngine::ChunkMap* map = nullptr);
     // Where a drop is, for a headless check: the line a script reads instead of a picture.
     [[nodiscard]] bool position_of(int32_t index, farlands::Vec3& out) const;
     // The run's line: how many drops, how many at rest, and the first one's height, so a
@@ -163,6 +185,11 @@ private:
     // The bodies of a merged pile move: its size, inertia, reach and shape row are rebuilt
     // from the new count, exactly as if that many had been dropped at once.
     void rebuild(int32_t index);
+    // `DroppedItems::nearest_index`: which pile the mob queries answer, or -1. `only_id`
+    // narrows it to one named pile; 0 asks for the nearest. Shared by nearest_item and
+    // take_one so the take can never disagree with the search that chose the pile.
+    int32_t nearest_index(const farlands::Vec3& at, double radius, double max_dy, int32_t only_id,
+                          const VoxelEngine::ChunkMap* map) const;
 
     std::vector<ItemDrop> drops_;
     // The shape table, flattened: a row owns a run of boxes and a run of points.
@@ -176,6 +203,9 @@ private:
     // The pairs already in the table: block id and count, in insertion order.
     std::vector<int32_t> row_block_;
     std::vector<int32_t> row_count_;
+    // The next pile id: `DroppedItems` hands every spawn a fresh one, and a merge keeps the
+    // survivor's, which is how an errand follows the pile it chose.
+    int32_t next_id_ = 1;
     // One substep's parallel arrays. Resized by `substep`, not by the caller.
     std::vector<farlands::Vec3> positions_;
     std::vector<farlands::Vec4> rotations_;

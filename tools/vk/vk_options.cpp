@@ -18,6 +18,8 @@ Options parse_options(int argc, char** argv) {
         const char* arg = argv[i];
         if (std::strcmp(arg, "--novsync") == 0) {
             options.vsync = false;
+        } else if (std::strcmp(arg, "--vsync") == 0) {
+            options.vsync = true;
         } else if (std::strcmp(arg, "--chunks") == 0 && i + 1 < argc) {
             options.columns = std::atoi(argv[++i]);
         } else if (std::strcmp(arg, "--frames") == 0 && i + 1 < argc) {

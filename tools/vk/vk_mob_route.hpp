@@ -23,25 +23,52 @@
 namespace vk1 {
 namespace detail {
 
+// The field's own node bound before the chase's escalation multiplies it (`vk_mob_route.cpp`):
+// the trace's ASK line prints it as the plan's budget, the game's `expansions` slot.
+inline constexpr int32_t kPlanNodeCap = 4000;
+
 // ---------------------------------------------------------------------------
-// The chase's give-up (ported from the game's own clock)
+// The chase's clocks and the route's tally
 //
-// `goblin_move.cpp` presses at a rise with a clock on it, and drops the route when the clock
-// runs out: `_give_up` clears the route, because asking again from the same cell comes back
-// with the same wall. The game keeps that clock per obstacle the body presses at; V1's chase
-// has one plain gap, so the clock is on the gap: three seconds without closing it by a quarter
-// block drops the route, presses straight at the target, and refuses to re-plan the same head
-// for two seconds after that. The clock is the caller's state, in V1's own terms.
-inline constexpr int32_t kGiveUpTicks = 60;      // 3 s at the game's 20 Hz
-inline constexpr int32_t kRefuseTicks = 40;      // 2 s in which that head is not re-planned
-inline constexpr float kProgressBlocks = 0.25f;  // a quarter block closer counts as progress
+// The clocks themselves are `goblin_config.hpp`'s numbers, kept on the body beside the route
+// (`vk_mobs.hpp`): the gap's progress rule, the stuck count, the random re-plan delay, the
+// empty-route patience and the hunt/loot scan intervals are all below. `RouteGiveup` is what
+// is left of the old give-up clock: the trace's tally -- how many times a route was planned
+// again or dropped, the closest gap it ever closed to, and the last reason word, printed by
+// `nav_trace::report`. The game keeps the same pair as `needs_replan_` and `replan_reason_`.
+
+// The chase's own clocks, `goblin_config.hpp`'s numbers word for word: the gap has to close
+// by more than 0.02 a tick or the stuck count runs; past kStuckTicks the body asks for a new
+// plan, which itself waits a random kChaseRepathMin..kChaseRepathMax ticks and only when the
+// route is empty or the target moved a block. A body whose plans keep answering empty has
+// kChaseWaitTicks of patience before `_give_up` ends the fight.
+inline constexpr float kStuckProgress = 0.02f;
+inline constexpr int32_t kStuckTicks = 50;
+inline constexpr int32_t kChaseRepathMin = 4;
+inline constexpr int32_t kChaseRepathMax = 11;
+inline constexpr int32_t kChaseWaitTicks = 60;
+inline constexpr int32_t kHuntScanTicks = 10;
+
+// The loot errand's, same file: the scan's five-tick rest, the pile search's flat radius and
+// height bound, the take's own two reaches, the repath cadence and move threshold, the
+// ten-second deadline, the one-second near-miss, and the spot a failure forgets for 200 ticks.
+inline constexpr double kLootRange = 8.0;
+inline constexpr double kLootLevel = 2.0;
+inline constexpr int32_t kLootScanTicks = 5;
+inline constexpr double kLootReach = 1.3;
+inline constexpr double kLootTakeHeight = 1.2;
+inline constexpr int32_t kLootRepathTicks = 10;
+inline constexpr double kLootRepathMove = 0.1;
+inline constexpr int32_t kLootErrandTicks = 200;
+inline constexpr int32_t kLootNearMissTicks = 20;
+inline constexpr int32_t kLootIgnoreTicks = 200;
+inline constexpr double kLootIgnoreReach = 2.0;
+inline constexpr double kLootForgottenReach = 0.5;
 
 struct RouteGiveup {
-    float start_gap = 0.0f;     // the gap when the current route was first walked
-    float best_gap = 0.0f;      // the closest the body has come on it
-    int32_t stalled_ticks = 0;  // ticks since the gap last closed
-    int32_t refuse_ticks = 0;   // ticks left in which the same head is refused
-    int32_t gave_up = 0;        // routes this body has dropped this run
+    float best_gap = 0.0f;      // the closest the gap has come on the current chase
+    int32_t stalled_ticks = 0;  // ticks since the gap last closed by kStuckProgress
+    int32_t gave_up = 0;        // fights this body has ended on empty routes this run
     // The navigation trace's tally, on the same struct the body already carries so there is no
     // second per-body route state: how many times a route was planned again or dropped, and the
     // last reason word for it, printed by `nav_trace::report`. The game keeps the same pair as
@@ -49,13 +76,6 @@ struct RouteGiveup {
     int32_t replans = 0;
     const char* last_reason = "";
 };
-
-// One tick of the clock. `gap` is the body's distance to its target this tick and `chasing`
-// says whether it is walking a route at all; a body that is not chasing forgets its clock.
-// True on the tick the route must be dropped, with `reason` naming it for the run's line and
-// `gained` the blocks the body closed over the whole attempt.
-[[nodiscard]] bool tick_giveup(RouteGiveup& clock, float gap, bool chasing, const char** reason,
-                               float& gained);
 
 // The world's cells as the planner reads them. A cell in a chunk the map has not built reads
 // as AIR there; the field's bound is what keeps a route inside the loaded ring in practice.
@@ -66,9 +86,12 @@ struct RouteGiveup {
 // body's own, so a goblin walks under a roof the player cannot. False when the field does not
 // hold the body -- no surface under its feet, or the goal out of reach of the box -- which the
 // caller answers by walking straight at the target, as V1 did before there was a planner.
+// `node_scale` multiplies the field's node cap: the chase escalates it when its plans keep
+// answering empty (`vk_mob_fight.cpp`), every other caller leaves it at one.
 [[nodiscard]] bool plan_route(const VoxelEngine::nav::NavView::Sampler& sampler,
                               const farlands::Vec3& feet, const farlands::Vec3& goal,
-                              float body_height, std::vector<farlands::Vec3>& out);
+                              float body_height, std::vector<farlands::Vec3>& out,
+                              int32_t node_scale = 1);
 
 } // namespace detail
 } // namespace vk1

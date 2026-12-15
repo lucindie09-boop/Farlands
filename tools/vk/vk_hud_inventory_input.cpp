@@ -25,47 +25,40 @@ void Hud::inventory_pointer(Window* window, VoxelEngine::Inventory& inventory, i
     uint32_t win_w = 0;
     uint32_t win_h = 0;
     window->window_size(win_w, win_h);
-    window->cursor_pos(mouse_x_, mouse_y_);
+    window->cursor_pos(pointer_.cursor_x, pointer_.cursor_y);
     if (win_w == 0 || win_h == 0) {
-        hover_slot_ = -1;
+        pointer_.hover_slot = -1;
         return;
     }
     // The cursor is in window pixels; the screen is drawn in framebuffer pixels, and
     // the ratio between them is the display scale. The panel geometry is the one the
     // last frame drew, so the mark lands where the cursor is.
-    const float px = static_cast<float>(mouse_x_) * static_cast<float>(extent_.width)
+    const float px = static_cast<float>(pointer_.cursor_x) * static_cast<float>(extent_.width)
                    / static_cast<float>(win_w);
-    const float py = static_cast<float>(mouse_y_) * static_cast<float>(extent_.height)
+    const float py = static_cast<float>(pointer_.cursor_y) * static_cast<float>(extent_.height)
                    / static_cast<float>(win_h);
     // The table is a screen of its own: its nine cells are drawn from `crafting_table_layout`
     // at its own origin, so the press is hit-tested there and the pack's four-cell test never
     // sees a click made over the 3x3. The two down flags are kept current so that the frame
     // after the table closes does not read as a fresh edge.
     if (table_open_) {
-        const bool table_select = window->mouse_down(MouseButton::kLeft);
-        const bool table_right = window->mouse_down(MouseButton::kRight);
-        // The drawn cursor reads the same two numbers the press does.
-        cursor_x_ = px;
-        cursor_y_ = py;
-        if ((table_select && !select_down_) || (table_right && !right_down_)) {
-            table_click(px, py, table_right && !right_down_);
-        }
-        select_down_ = table_select;
-        right_down_ = table_right;
-        hover_slot_ = -1;
+        // The table is a screen of its own: its 36 slots, nine cells, output, wheel, drag and
+        // double-click are `vk_hud_crafting_input.cpp`'s port of the game's `_gui_input`.
+        table_pointer(window, inventory, held_block, px, py, wheel_notches);
+        pointer_.hover_slot = -1;
         return;
     }
     float panel_x = 0.0f;
     float panel_y = 0.0f;
     float panel_scale = 1.0f;
     panel_geometry(panel_x, panel_y, panel_scale);
-    hover_slot_ = farlands::ui::inventory_layout::slot_at(px, py, panel_x, panel_y, panel_scale);
+    pointer_.hover_slot = farlands::ui::inventory_layout::slot_at(px, py, panel_x, panel_y, panel_scale);
     cursor_x_ = px;
     cursor_y_ = py;
     // The tooltip's box goes beside the same pointer the hit test reads.
-    pointer_x_ = px;
-    pointer_y_ = py;
-    pointer_known_ = true;
+    pointer_.x = px;
+    pointer_.y = py;
+    pointer_.known = true;
 
     // The drop key is NOT this screen's: the game's bar returns early while the inventory is
     // open, so Q does nothing here. V1 used to drop from the hovered slot, which the game never
@@ -77,8 +70,8 @@ void Hud::inventory_pointer(Window* window, VoxelEngine::Inventory& inventory, i
     // `handle_drag_action` reads the modifier before any hold-based action.
     const bool select = window->mouse_down(MouseButton::kLeft);
     const bool right = window->mouse_down(MouseButton::kRight);
-    const bool left_edge = select && !select_down_;
-    const bool right_edge = right && !right_down_;
+    const bool left_edge = select && !pointer_.select_down;
+    const bool right_edge = right && !pointer_.right_down;
     const bool shift = window->key_down(Key::kLeftShift);
     const int32_t craft_cell = farlands::ui::inventory_layout::craft_slot_at(
         px, py, panel_x, panel_y, panel_scale);
@@ -90,22 +83,22 @@ void Hud::inventory_pointer(Window* window, VoxelEngine::Inventory& inventory, i
     const int32_t notches = static_cast<int32_t>(wheel_notches);
     for (int32_t i = 0; i < (notches < 0 ? -notches : notches); ++i) {
         if (over_craft) {
-            wheel_craft(craft_cell, notches > 0);
-        } else if (hover_slot_ >= 0) {
-            wheel_move(inventory, hover_slot_, notches > 0);
+            wheel_craft(inventory, craft_cell, notches > 0);
+        } else if (pointer_.hover_slot >= 0) {
+            wheel_move(inventory, pointer_.hover_slot, notches > 0);
         }
     }
     // A double-click gathers: the second left press on the same slot inside 0.35 s, with a stack
     // in the hand, sweeps every matching stack in (`collect_all_matching`). V1 had no path for
     // it, so a held stack was refilled one click at a time.
     bool gathered = false;
-    if (left_edge && !shift && hover_slot_ >= 0 &&
+    if (left_edge && !shift && pointer_.hover_slot >= 0 &&
         farlands::ui::craft_cells::holding(hand_)) {
-        if (last_press_slot_ == hover_slot_ && now_ - last_press_time_ <= 0.35) {
+        if (last_press_slot_ == pointer_.hover_slot && now_ - last_press_time_ <= 0.35) {
             collect_matching(inventory, held_block);
             gathered = true;
         }
-        last_press_slot_ = hover_slot_;
+        last_press_slot_ = pointer_.hover_slot;
         last_press_time_ = now_;
     }
     if ((left_edge || right_edge) && !gathered) {
@@ -129,73 +122,82 @@ void Hud::inventory_pointer(Window* window, VoxelEngine::Inventory& inventory, i
                     take_output();
                 }
             }
-        } else if (hover_slot_ >= 0) {
+        } else if (pointer_.hover_slot >= 0) {
+            // The game's `left_click_slot` selects the bar slot before any shift check, so a
+            // left press on a hotbar slot picks it even when the press is a transfer.
+            if (left_edge && !is_right &&
+                pointer_.hover_slot < VoxelEngine::Inventory::HOTBAR_SIZE) {
+                inventory.select_slot(pointer_.hover_slot);
+                held_block = static_cast<int>(inventory.get_selected_block());
+            }
             if (!is_right && shift) {
-                shift_move(inventory, hover_slot_, held_block);
+                shift_move(inventory, pointer_.hover_slot, held_block);
             } else {
-                click_slot(inventory, hover_slot_, is_right, held_block);
+                click_slot(inventory, pointer_.hover_slot, is_right, held_block);
             }
         }
         // With shift, the press also arms the drag: every new target the pointer crosses
-        // moves too, so one gesture empties a whole row. `drag_last_slot_` starts at the
+        // moves too, so one gesture empties a whole row. `drag_.last_slot` starts at the
         // target this press has already moved.
-        drag_moves_ = 0;
-        drag_shift_ = left_edge && shift;
+        drag_.moves = 0;
+        drag_.shift = left_edge && shift;
         // The button the press used is the button the drag runs with, which is the game's own
-        // `drag_button_`: a right press places one item in each slot it enters, a left press
+        // `drag_.button`: a right press places one item in each slot it enters, a left press
         // sweeps matching stacks into the hand.
-        drag_button_ = right_edge ? 2 : left_edge ? 1 : 0;
-        drag_last_slot_ = drag_button_ == 0 ? -1
+        drag_.button = right_edge ? 2 : left_edge ? 1 : 0;
+        drag_.last_slot = drag_.button == 0 ? -1
                         : over_craft       ? kDragCraftBase + craft_cell
-                        : hover_slot_ >= 0 ? hover_slot_
+                        : pointer_.hover_slot >= 0 ? pointer_.hover_slot
                                            : -1;
     }
     // The drag's own branch, while the button it was pressed with is still held: each new slot
     // the pointer enters re-runs that button's action (`handle_drag_action`). Shift keeps its
     // priority, and both branches need a held stack, as the game's do.
-    if (drag_button_ != 0) {
+    if (drag_.button != 0) {
         const int32_t target = over_craft      ? kDragCraftBase + craft_cell
-                             : hover_slot_ >= 0 ? hover_slot_
+                             : pointer_.hover_slot >= 0 ? pointer_.hover_slot
                                                 : -1;
-        const bool still_down = drag_button_ == 2 ? right : select;
-        if (still_down && target >= 0 && target != drag_last_slot_) {
-            drag_last_slot_ = target;
+        const bool still_down = drag_.button == 2 ? right : select;
+        // The last target is tracked even when it is none, so leaving a slot and coming
+        // back re-fires it -- the game's `drag_.last_slot` resets on -1 the same way.
+        if (still_down && target != drag_.last_slot) {
+            drag_.last_slot = target;
             bool moved = false;
             if (target >= kDragCraftBase) {
                 const int32_t cell = target - kDragCraftBase;
-                if (drag_shift_) {
+                if (drag_.shift) {
                     moved = shift_craft_to_pack(inventory, cell) > 0;
                 } else {
-                    if (drag_button_ == 2) {
+                    if (drag_.button == 2) {
                         farlands::ui::craft_cells::right_click(craft_[cell], hand_, kMaxStack);
                     } else {
                         farlands::ui::craft_cells::left_click(craft_[cell], hand_, kMaxStack);
                     }
                     moved = true;
                 }
-            } else if (drag_shift_) {
+            } else if (target >= 0 && drag_.shift) {
                 moved = shift_move(inventory, target, held_block) > 0;
-            } else if (farlands::ui::craft_cells::holding(hand_)) {
-                click_slot(inventory, target, drag_button_ == 2, held_block);
+            } else if (target >= 0 && farlands::ui::craft_cells::holding(hand_)) {
+                click_slot(inventory, target, drag_.button == 2, held_block);
                 moved = true;
             }
-            if (moved) ++drag_moves_;
+            if (moved) ++drag_.moves;
         }
         if (!select && !right) {
             // The release ends the gesture wherever it lands, as the game's does.
-            if (drag_moves_ > 0) {
-                std::printf("[v1] %s-drag: %d slot(s)\n", drag_button_ == 2 ? "right" : "left",
-                            drag_moves_);
+            if (drag_.moves > 0) {
+                std::printf("[v1] %s-drag: %d slot(s)\n", drag_.button == 2 ? "right" : "left",
+                            drag_.moves);
                 std::fflush(stdout);
             }
-            drag_button_ = 0;
-            drag_shift_ = false;
-            drag_last_slot_ = -1;
-            drag_moves_ = 0;
+            drag_.button = 0;
+            drag_.shift = false;
+            drag_.last_slot = -1;
+            drag_.moves = 0;
         }
     }
-    select_down_ = select;
-    right_down_ = right;
+    pointer_.select_down = select;
+    pointer_.right_down = right;
 }
 
 } // namespace detail

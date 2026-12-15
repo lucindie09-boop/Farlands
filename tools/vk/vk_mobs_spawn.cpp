@@ -16,17 +16,6 @@
 
 namespace vk1 {
 namespace detail {
-namespace {
-
-// The game's own reaches for a body and a drop: a body scans kLootRange (8.0) blocks around itself
-// for a pile, and a pile closer than kLootForgottenReach (0.5) is already underfoot. 2.0 is
-// kLootIgnoreReach -- how close one has to be to WIN an errand, not how far it is looked for.
-constexpr float kLootReach = 8.0f;
-// The game's scan interval: one look every five 20 Hz ticks (`0.25 s`).
-constexpr uint64_t kLootScanTicks = 5;
-constexpr float kLootAtFeet = 0.5f;
-
-} // namespace
 
 void Mobs::spawn_if_due(const VoxelEngine::ChunkMap& map, const farlands::Vec3& eye, double delta,
                         bool world_settled, PlayerBody* player) {
@@ -67,18 +56,28 @@ void Mobs::spawn_if_due(const VoxelEngine::ChunkMap& map, const farlands::Vec3& 
     }
 }
 
-bool Mobs::loot_wish(const Body& body, const ItemDrops& drops, farlands::Vec3& out) {
+bool Mobs::loot_wish(Body& body, const ItemDrops& drops, const VoxelEngine::ChunkMap& map,
+                     farlands::Vec3& out, int32_t& id) {
+    id = 0;
+    out = farlands::Vec3{};
     if (drops.count() <= 0) return false;
-    if (body.has_target || body.dead) return false;
+    // A body already holding a kept item does not go again -- the game's own stop, because a
+    // goblin's main hand holds one (`goblin_loot.cpp`: main_hand_item_ set ends every errand).
+    if (body.has_target || body.dead || body.main_hand > 0 || body.looting) return false;
+    // The game scans every 5 ticks (`kLootScanTicks`), and the counter is the BODY's own, so
+    // each body looks on its own tick in five and they do not all look together.
+    if (body.loot_scan_ticks > 0) {
+        --body.loot_scan_ticks;
+        return false;
+    }
+    body.loot_scan_ticks = kLootScanTicks;
     const farlands::Vec3 feet = body.sim.get_position();
     farlands::Vec3 pile{};
-    // The game scans every 5 ticks (`kLootScanTicks`), not every tick: the counter is the body's
-    // own clock, so each body looks on one tick in five and they do not all look together.
-    if ((loot_scans_++ % kLootScanTicks) != 0) return false;
-    if (!drops.nearest(feet, kLootReach, pile)) return false;
-    // Underfoot already: the player's own pickup, not the body's, so there is nothing to walk to.
-    if (std::hypot(pile.x - feet.x, pile.z - feet.z) <= kLootAtFeet) return false;
+    const int32_t found = drops.nearest_item(feet, kLootRange, kLootLevel, pile, &map);
+    if (found <= 0) return false;
+    if (loot_ignored(body, pile)) return false;
     out = pile;
+    id = found;
     return true;
 }
 

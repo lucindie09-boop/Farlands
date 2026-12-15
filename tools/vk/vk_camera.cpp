@@ -296,39 +296,48 @@ void look_from_delta(Camera& camera, double dx, double dy, float sensitivity) {
     farlands::look::apply_look(camera.yaw, camera.pitch, dx, dy, sensitivity);
 }
 
-void update_camera(Window* window, const ActionMap& actions, Camera& camera, double dt) {
-    // The fly camera reads the same seven actions the body does: the four directions, sprint
-    // for the faster step, and jump/sneak for up and down -- which is how the game's own fly
-    // mode climbs and descends (`player_controller_input.cpp` adds +Y for jump and -Y for
-    // sneak). A rebound key moves the camera and the body together, because it is one map.
-    const float step =
-        static_cast<float>(dt) * (actions.down(Action::kSprint) ? 120.0f : 24.0f);
-
+void update_camera(Window* window, const ActionMap& actions, Camera& camera, double dt,
+                   bool ui_open) {
+    // The fly camera is the game's `fly_mode_` step (`player_controller_input.cpp:57-79`):
+    // the four directions plus world-Y jump/sneak as ONE wish vector, normalised so a
+    // diagonal is not faster, times `fly_speed` -- no sprint term, which the game does not
+    // apply in flight either. A rebound key moves the camera and the body together, because
+    // it is one map.
     Vec3 forward;
     Vec3 right;
     Vec3 up;
     camera_axes(camera, forward, right, up);
-    (void)up; // the fly camera moves along forward and right only
-    if (actions.down(Action::kMoveForward)) {
-        camera.x += forward.x * step;
-        camera.y += forward.y * step;
-        camera.z += forward.z * step;
+    Vec3 wish{0.0f, 0.0f, 0.0f};
+    // A screen owns the input (`player_controller_input.cpp:62-63`): the fly wish stays at
+    // zero while one is up, the same suppression the walking body's `PlayerInput` gets.
+    const auto move = [&](Action action) { return !ui_open && actions.down(action); };
+    if (move(Action::kMoveForward)) {
+        wish.x += forward.x;
+        wish.y += forward.y;
+        wish.z += forward.z;
     }
-    if (actions.down(Action::kMoveBack)) {
-        camera.x -= forward.x * step;
-        camera.y -= forward.y * step;
-        camera.z -= forward.z * step;
+    if (move(Action::kMoveBack)) {
+        wish.x -= forward.x;
+        wish.y -= forward.y;
+        wish.z -= forward.z;
     }
-    if (actions.down(Action::kMoveRight)) {
-        camera.x += right.x * step;
-        camera.z += right.z * step;
+    if (move(Action::kMoveRight)) {
+        wish.x += right.x;
+        wish.z += right.z;
     }
-    if (actions.down(Action::kMoveLeft)) {
-        camera.x -= right.x * step;
-        camera.z -= right.z * step;
+    if (move(Action::kMoveLeft)) {
+        wish.x -= right.x;
+        wish.z -= right.z;
     }
-    if (actions.down(Action::kJump)) camera.y += step;
-    if (actions.down(Action::kSneak)) camera.y -= step;
+    if (move(Action::kJump)) wish.y += 1.0f;
+    if (move(Action::kSneak)) wish.y -= 1.0f;
+    const float length = std::sqrt(wish.x * wish.x + wish.y * wish.y + wish.z * wish.z);
+    if (length > 0.0f) {
+        const float step = camera.fly_speed * static_cast<float>(dt) / length;
+        camera.x += wish.x * step;
+        camera.y += wish.y * step;
+        camera.z += wish.z * step;
+    }
 
     update_look(window, camera, dt);
 }

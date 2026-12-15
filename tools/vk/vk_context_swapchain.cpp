@@ -57,7 +57,8 @@ bool Context::create_swapchain() {
 
     // FIFO is the one present mode every surface must support, and it is the right
     // default: a FIFO frame time is the display's period, which is a measurement of
-    // the monitor. `--novsync` asks for mailbox, the newest-frame-wins mode; when
+    // the monitor. Vsync off (the default, the game's own `vsync_mode=0`) asks for
+    // mailbox, the newest-frame-wins mode; `--vsync` leaves this at fifo. When
     // the surface does not list it, immediate is the next best, and fifo is what is
     // left. `present_mode_` records what was actually created, so the driver prints
     // the truth rather than the request.

@@ -162,13 +162,18 @@ std::string spikes_off(const std::string& summary) {
     return "Spike logging off. " + summary;
 }
 
-std::string biome_found(const std::string& name, int32_t x, int32_t z, int32_t blocks) {
-    return "Nearest " + name + " at " + std::to_string(x) + "," + std::to_string(z) + ", " +
-           std::to_string(blocks) + " blocks away.";
+std::string biome_found(const std::string& name, int32_t x, int32_t y, int32_t z) {
+    return "The nearest " + name + " is at (" + std::to_string(x) + ", " + std::to_string(y) +
+           ", " + std::to_string(z) + "). Click to teleport.";
 }
 
 std::string biome_none(const std::string& name, int32_t radius) {
-    return "No " + name + " within " + std::to_string(radius) + " blocks.";
+    return "Could not find " + name + " within " + std::to_string(radius) + " blocks.";
+}
+
+std::string biome_gave_up(const std::string& name, int32_t searched) {
+    return "Could not find " + name + " nearby - the search gave up after " +
+           std::to_string(searched) + " blocks.";
 }
 
 std::string biome_unknown(const std::string& name) {

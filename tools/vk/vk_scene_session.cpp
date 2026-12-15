@@ -11,6 +11,7 @@
 #include "tools/vk/vk_edit.hpp"
 #include "tools/vk/vk_hud.hpp"
 #include "tools/vk/vk_liquid.hpp"
+#include "tools/vk/vk_monitor.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_paste.hpp"
 #include "tools/vk/vk_scene_pages.hpp"
@@ -25,8 +26,10 @@
 
 #include "tools/vk/vk_stream.hpp"
 
+#include <chrono>
 #include <cmath>
 
+#include "ui/debug_readout.hpp"
 #include "worldgen/biome_search_config.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_player.hpp"
@@ -42,25 +45,6 @@
 
 namespace vk1 {
 namespace detail {
-
-namespace {
-
-// The line `/tp` and `/coords` speak, in the game's own shape and rounded to two places.
-std::string position_line(const Camera& camera) {
-    char text[160];
-    std::snprintf(text, sizeof(text), "%.2f,%.2f,%.2f (yaw %.1f, pitch %.1f)",
-                  static_cast<double>(camera.x), static_cast<double>(camera.y),
-                  static_cast<double>(camera.z),
-                  static_cast<double>(camera.yaw / kDegreesToRadians),
-                  static_cast<double>(camera.pitch / kDegreesToRadians));
-    return text;
-}
-
-} // namespace
-
-struct ChatSession {
-    ChatHooks hooks;
-};
 
 void start_body_skin(SceneResources& resources, const Options& options) {
     resources.third_person.load_skin(options.skin);
@@ -155,20 +139,30 @@ void step_world_scripts(FrameScripts& scripts, uint32_t frame) {
         scripts.chat_pending = false;
         run_chat_script(*scripts.hud, *scripts.inventory, scripts.options->chat_lines);
     }
-    // A filled bucket: the item table names it, and the empty bucket's slot holds it.
+    // A filled bucket or a swap: the item table names it. A fill carries the id its source
+    // check resolved and takes the game's own swap (`apply_bucket_fill` -- a stack gives one
+    // back, a single bucket becomes the filled one); a swap is only a name until here.
     if (scripts.edit != nullptr && scripts.edit->filled && scripts.inventory != nullptr) {
-        const VoxelEngine::BlockID item =
-            VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(
-                scripts.edit->filled_item.c_str());
-        if (item != VoxelEngine::BlockIDs::AIR) {
-            scripts.inventory->set_hotbar_slot(scripts.inventory->get_selected_slot(), item, 1);
+        if (scripts.edit->filled_item_id != 0) {
+            apply_bucket_fill(*scripts.inventory,
+                              static_cast<VoxelEngine::BlockID>(scripts.edit->filled_item_id));
             std::printf("[v1] fill: %s in hand\n", scripts.edit->filled_item.c_str());
         } else {
-            std::printf("[v1] fill: %s is not in data/items.json\n",
-                        scripts.edit->filled_item.c_str());
+            const VoxelEngine::BlockID item =
+                VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(
+                    scripts.edit->filled_item.c_str());
+            if (item != VoxelEngine::BlockIDs::AIR) {
+                scripts.inventory->set_hotbar_slot(scripts.inventory->get_selected_slot(),
+                                                   item, 1);
+                std::printf("[v1] fill: %s in hand\n", scripts.edit->filled_item.c_str());
+            } else {
+                std::printf("[v1] fill: %s is not in data/items.json\n",
+                            scripts.edit->filled_item.c_str());
+            }
         }
         std::fflush(stdout);
         scripts.edit->filled = false;
+        scripts.edit->filled_item_id = 0;
     }
 }
 
@@ -181,233 +175,6 @@ void step_frame_scripts(FrameScripts& scripts) {
         std::printf("[v1] textures: the reload failed; the old array stays\n");
     }
     std::fflush(stdout);
-}
-
-void install_chat(Hud& hud, const ChatWorld& world) {
-    static ChatSession session;
-    session.hooks.teleport = [world](double x, double y, double z, bool turn, double yaw,
-                                     double pitch) -> std::string {
-        if (world.camera == nullptr) return "not available in this run";
-        const farlands::Vec3 feet{static_cast<float>(x), static_cast<float>(y),
-                                  static_cast<float>(z)};
-        if (world.body != nullptr && world.body->spawned()) {
-            world.body->teleport(feet);
-        }
-        world.camera->x = feet.x;
-        world.camera->y = feet.y + 1.62f;
-        world.camera->z = feet.z;
-        if (turn) {
-            world.camera->yaw = static_cast<float>(yaw) * kDegreesToRadians;
-            // The look's own clamp, so `/tp` cannot ask for a pitch the camera refuses.
-            const float limit = farlands::look::kMaxPitchDegrees;
-            const float clamped = std::clamp(static_cast<float>(pitch), -limit, limit);
-            world.camera->pitch = clamped * kDegreesToRadians;
-        }
-        return "Teleported to " + position_line(*world.camera);
-    };
-    session.hooks.position = [world]() -> std::string {
-        if (world.camera == nullptr) return "not available in this run";
-        return position_line(*world.camera);
-    };
-    session.hooks.fly = [world](bool speed_given, double speed) -> std::string {
-        if (world.free_fly == nullptr) return "not available in this run";
-        *world.free_fly = !*world.free_fly;
-        if (speed_given) {
-            // One speed pair (24 and 120); a number the run cannot honour is said, not ignored.
-            return std::string(*world.free_fly ? "Flying" : "Walking") +
-                   " -- the free camera keeps its own 24/120 blocks a second";
-        }
-        return *world.free_fly ? "Flying" : "Walking";
-    };
-    session.hooks.summon = [world](const std::string& mob, int32_t amount) -> std::string {
-        if (world.mobs == nullptr || world.camera == nullptr) return "not available in this run";
-        int32_t placed = 0;
-        for (int32_t i = 0; i < amount; ++i) {
-            const farlands::Vec3 feet{world.camera->x + static_cast<float>(i) * 0.8f,
-                                      world.camera->y - 1.62f, world.camera->z};
-            if (world.mobs->spawn_at(mob, feet)) ++placed;
-        }
-        if (placed == 0) return "No mob named '" + mob + "' in data/mobs.json";
-        return "Summoned " + std::to_string(placed) + " " + mob;
-    };
-    session.hooks.paste = [world](const PasteAsk& ask) -> std::string {
-        if (world.editor == nullptr || world.camera == nullptr) {
-            return "Pasting needs a streamed world with an editor.";
-        }
-        if (ask.list) {
-            const std::vector<std::string> names = paste_files();
-            if (names.empty()) return "No block files in schematics/ or user://pastes/.";
-            std::string text = "Block files:";
-            for (const std::string& name : names) {
-                text += "\n  - " + name;
-            }
-            return text;
-        }
-        if (ask.undo) return paste_undo(*world.editor);
-        VoxelEngine::schematic::PasteOptions options;
-        options.fluids = ask.fluids;
-        options.write_air = ask.air;
-        options.replace_solid = !ask.keep;
-        PasteOutcome outcome;
-        std::string error;
-        if (!paste_into(*world.editor, *world.camera, ask.file, options, ask.dry_run, outcome,
-                        error)) {
-            return "Paste failed: " + error;
-        }
-        return outcome.preview + "\n" + outcome.result;
-    };
-    session.hooks.genstats = [world]() -> std::string {
-        if (world.world == nullptr) return "Not available in this run.";
-        const StreamTotals totals = world.world->totals();
-        char line[256];
-        std::snprintf(line, sizeof(line),
-                      "%d chunks resident, %d surfaces, fill %.0f ms over %d chunks, %s; %.0f "
-                      "ms elapsed",
-                      totals.resident_chunks, totals.surfaces, totals.fill_ms,
-                      totals.fill_chunks, totals.settled ? "settled" : "still filling",
-                      totals.elapsed_ms);
-        return line;
-    };
-    session.hooks.genstats_reset = []() -> std::string {
-        return "V1's timings are cumulative for the whole run, so there is nothing to reset.";
-    };
-    session.hooks.clear_mobs = [world]() -> std::string {
-        if (world.mobs == nullptr) return "The mobs are not available in this run.";
-        return chat_world::mobs_cleared(world.mobs->clear());
-    };
-    session.hooks.spikes = [world](bool on) -> std::string {
-        return detail::spike_command(on, world.mobs != nullptr ? world.mobs->alive_count() : 0);
-    };
-    session.hooks.squish = [world](double amount) -> std::string {
-        if (world.env == nullptr) return "The world is not available in this run.";
-        // The shader's own radius and rise, which are `data/shaders.json`'s defaults.
-        world.env->set_bend(amount, 256.0f, 1.0f);
-        if (world.world != nullptr) world.world->set_world_bend(static_cast<float>(amount));
-        return chat_world::squished(amount);
-    };
-    session.hooks.test_icons = []() -> std::string {
-        std::string why;
-        const int32_t written = chat_world::write_block_icons("user/icons", why);
-        return written > 0 ? chat_world::icons_written(written, "user://icons/")
-                           : chat_world::icons_failed(why);
-    };
-    session.hooks.time = [world](const std::string& form, bool speed, bool read_only,
-                                 double multiplier) -> std::string {
-        if (world.env == nullptr) return "The clock is not available in this run.";
-        VoxelEngine::DayNightCycle& cycle = world.env->cycle();
-        const double base = VoxelEngine::DayNightCycle::DEFAULT_DURATION;
-        if (speed) {
-            if (read_only) {
-                return chat_world::time_speed(base / cycle.get_duration(), cycle.get_duration(),
-                                              cycle.get_duration());
-            }
-            const double was = cycle.get_duration();
-            cycle.set_duration(base / multiplier);
-            return chat_world::time_speed(base / cycle.get_duration(), cycle.get_duration(), was);
-        }
-        // The game's own names, at the same fractions of the day.
-        static const struct {
-            const char* name;
-            double at;
-        } kForms[] = {{"dawn", 0.25}, {"day", 0.35},     {"noon", 0.5},
-                      {"dusk", 0.75}, {"night", 0.85}, {"midnight", 0.0}};
-        for (const auto& entry : kForms) {
-            if (form == entry.name) {
-                cycle.set_time(entry.at);
-                return chat_world::time_set(form, cycle.get_time());
-            }
-        }
-        return std::string("Usage: /time set dawn/day/noon/dusk/night/midnight | /time speed "
-                           "[multiplier]");
-    };
-    session.hooks.locate_biome = [world](const std::string& name) -> std::string {
-        // The generator is the one a run would stream with: same data/biomes.json.
-        static VoxelEngine::ChunkGenerator generator = make_generator();
-        VoxelEngine::BiomeType type;
-        if (!VoxelEngine::biome_from_name(name.c_str(), type)) {
-            return chat_world::biome_unknown(name);
-        }
-        const int32_t x = world.camera != nullptr ? static_cast<int32_t>(world.camera->x) : 0;
-        const int32_t z = world.camera != nullptr ? static_cast<int32_t>(world.camera->z) : 0;
-        const BiomeAnswer answer =
-            nearest_biome(generator, name.c_str(), x, z, VoxelEngine::biome_search::kRadiusBlocks);
-        if (!answer.found) {
-            return chat_world::biome_none(name, VoxelEngine::biome_search::kRadiusBlocks);
-        }
-        return chat_world::biome_found(name, answer.x, answer.z, answer.distance);
-    };
-    session.hooks.texture_pack = [world](bool clear, const std::string& pack) -> std::string {
-        std::vector<std::string> folders;
-        const bool listed = farlands::active_platform().list_directory("user://packs", folders);
-        std::vector<std::string> names;
-        for (const std::string& folder : folders) {
-            const farlands::FileStat stat =
-                farlands::active_platform().stat("user://packs/" + folder + "/pack.json");
-            if (stat.exists && !stat.is_dir) names.push_back(folder);
-        }
-        if (clear) {
-            set_texture_pack("");
-            if (world.texture_reload != nullptr) *world.texture_reload = true;
-            return chat_world::pack_cleared();
-        }
-        if (pack.empty()) {
-            (void)listed;
-            return chat_world::pack_list(names);
-        }
-        bool known = false;
-        for (const std::string& name : names) {
-            if (name == pack) known = true;
-        }
-        if (!known) return chat_world::pack_unknown(pack);
-        set_texture_pack(pack);
-        if (world.texture_reload != nullptr) *world.texture_reload = true;
-        return chat_world::pack_active(pack);
-    };
-    session.hooks.up = [world](double rise) -> std::string {
-        if (world.camera == nullptr) return "There is no body to rise in this run.";
-        const float eye = world.camera->y;
-        const float feet = eye - 1.62f + static_cast<float>(rise);
-        if (world.body != nullptr && world.body->spawned()) {
-            world.body->teleport(farlands::Vec3{world.camera->x, feet, world.camera->z});
-        }
-        world.camera->y = feet + 1.62f;
-        if (world.editor == nullptr) return chat_world::risen(rise, 0, 0, 0, false);
-        const int32_t cx = static_cast<int32_t>(std::floor(world.camera->x));
-        const int32_t cy = static_cast<int32_t>(std::floor(feet)) - 1;
-        const int32_t cz = static_cast<int32_t>(std::floor(world.camera->z));
-        bool placed = false;
-        if (world.editor->query_block(cx, cy, cz) == VoxelEngine::BlockIDs::AIR) {
-            const VoxelEngine::BlockID glass =
-                VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name("glass");
-            if (glass != VoxelEngine::BlockIDs::AIR) {
-                world.editor->place_block(cx, cy, cz, glass);
-                placed = true;
-            }
-        }
-        return chat_world::risen(rise, cx, cy, cz, placed);
-    };
-    hud.chat().set_hooks(&session.hooks);
-    // The Tools page's two spawn rows run the chat's own `/summon`, so a press and a command
-    // place the same body at the same feet.
-    tools_screen().set_summon(session.hooks.summon);
-}
-
-void run_chat_script(Hud& hud, VoxelEngine::Inventory& inventory,
-                     const std::vector<std::string>& lines) {
-    for (const std::string& line : lines) {
-        hud.chat().open();
-        for (const char c : line) {
-            hud.chat().on_char(static_cast<uint32_t>(static_cast<unsigned char>(c)));
-        }
-        const size_t before = hud.chat().messages().size();
-        hud.chat().submit(inventory);
-        std::printf("[v1] chat> %s\n", line.c_str());
-        const auto& messages = hud.chat().messages();
-        for (size_t i = before; i < messages.size(); ++i) {
-            std::printf("       %s\n", messages[i].text.c_str());
-        }
-    }
-    hud.chat().clear_log();
 }
 
 void maybe_kill_first(Mobs& mobs, ItemDrops& drops, bool wanted) {
@@ -433,7 +200,8 @@ void frame_debug(Hud& hud, Window* window, double dt) {
 }
 
 void feed_debug(Hud& hud, const Camera& camera, int32_t chunks, int32_t surfaces,
-                int32_t render_distance, double frame_ms, double gpu_ms, int32_t draws) {
+                int32_t render_distance, double frame_ms, double gpu_ms, int32_t draws,
+                StreamedWorld* streamed, double day_time) {
     // The device's counters are zeroed at the start of the frame this panel is drawn
     // inside, so it shows the frame before this one -- one frame late, as the game's does.
     static int32_t last_surfaces = 0;
@@ -452,6 +220,55 @@ void feed_debug(Hud& hud, const Camera& camera, int32_t chunks, int32_t surfaces
     readings.z = camera.z;
     readings.render_distance = render_distance;
     readings.version = "v0.1";
+
+    // The rows the game feeds and V1's did not (`debug_screen_readings.cpp`): the body's
+    // speed is the camera's own travel over the wall clock, two samples a reading; the
+    // clock is the cycle's `day_time` as HH:MM; the biome is resampled only when the
+    // column changes, because one sample is a whole column's climate work.
+    static farlands::Vec3 speed_from{};
+    static std::chrono::steady_clock::time_point speed_from_t{};
+    static bool speed_seeded = false;
+    const auto now_t = std::chrono::steady_clock::now();
+    const double elapsed =
+        std::chrono::duration<double>(now_t - speed_from_t).count();
+    const farlands::Vec3 at{camera.x, camera.y, camera.z};
+    if (speed_seeded && elapsed > 0.0) {
+        const float dx = at.x - speed_from.x;
+        const float dy = at.y - speed_from.y;
+        const float dz = at.z - speed_from.z;
+        readings.speed_bps =
+            std::sqrt(dx * dx + dy * dy + dz * dz) / elapsed;
+    }
+    speed_from = at;
+    speed_from_t = now_t;
+    speed_seeded = true;
+
+    const int32_t minutes = farlands::ui::debug_readout::minutes_of_day(day_time);
+    if (minutes >= 0) {
+        char clock[8];
+        std::snprintf(clock, sizeof clock, "%02d:%02d", minutes / 60, minutes % 60);
+        readings.time = clock;
+    }
+    if (streamed != nullptr) {
+        static int32_t biome_x = 0x7FFFFFFF;
+        static int32_t biome_z = 0x7FFFFFFF;
+        static std::string biome_name;
+        const int32_t bx = static_cast<int32_t>(std::floor(at.x));
+        const int32_t bz = static_cast<int32_t>(std::floor(at.z));
+        if (bx != biome_x || bz != biome_z) {
+            biome_x = bx;
+            biome_z = bz;
+            biome_name = streamed->biome_name_at(bx, bz);
+        }
+        readings.biome = biome_name;
+        readings.seed = streamed->world_seed();
+        readings.workers = streamed->worker_count();
+    }
+    double proc_percent = -1.0;
+    double mem_mb = -1.0;
+    shared_process_monitor().read(proc_percent, mem_mb);
+    readings.cpu_percent = proc_percent;
+    readings.mem_mb = mem_mb;
     hud.set_debug_readings(readings);
 }
 

@@ -10,6 +10,7 @@
 #include "tools/vk/vk_mobs.hpp"
 
 #include "core/block_types.hpp"
+#include "core/mob_rig.hpp"
 // The player is a body in the push solve, so this file needs its whole type and not the
 // forward declaration `vk_mobs.hpp` carries.
 #include "tools/vk/vk_player.hpp"
@@ -26,13 +27,16 @@ namespace detail {
 
 namespace {
 
-// How many bodies the crowd keeps awake at once. The game's own budget is a per-frame wake
-// count; this is the awake line the cutoff ranks against, and twelve is a crowd a player can
-// see move without every one of thirty bodies paying for a route.
-constexpr int32_t kAwakeBudget = 12;
+// How many bodies the crowd keeps awake at once. The game's own `MobCrowd::kSleepBudget` is
+// twenty-four -- the number of bodies allowed inside the cutoff at once -- and this is the same
+// line: a crowd a player can see move without every one of thirty bodies paying for a route.
+constexpr int32_t kAwakeBudget = 24;
 // How many route plans the whole crowd may start in one frame. A plan is a bounded Dijkstra, so
 // the budget is what keeps a summon of twenty from stalling the frame that summoned them.
 constexpr int32_t kRoutesPerFrame = 2;
+// The game's physics frame: `MobSleep::run` is a `_physics_process` call and Godot's default
+// tick is 60 Hz, so the wake budget of eight is per 1/60 s, not per rendered frame.
+constexpr double kSleepStep = 1.0 / 60.0;
 
 // The one world question the sleep policy asks, with the bodies' feet handed in beside the map:
 // the policy knows a slot, not a position.
@@ -101,33 +105,58 @@ void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& ey
     if (live.empty()) {
         asleep_now_ = 0;
         torches_now_ = 0;
+        // No crowd, no ranking to go stale: the next body in refreshes the cutoff itself.
+        cutoff_accum_ = 0.2;
         return;
     }
 
     // One walk for every distance the crowd needs: the sleep policy's ranking and the cutoff both
-    // read these numbers, so they are computed once.
+    // read these numbers, so they are computed once. The game's measure is the player NODE's
+    // position -- the feet, `PlayerController.get_global_position` -- in three dimensions
+    // (`Vector3::distance_to`), not the camera eye flattened to a plane.
+    const farlands::Vec3 anchor = player_ != nullptr ? player_->position() : eye;
+    const bool has_player = player_ != nullptr;
     std::vector<float> distances(live.size(), 0.0f);
     std::vector<farlands::Vec3> feet(live.size());
     for (size_t i = 0; i < live.size(); ++i) {
         feet[i] = live[i]->sim.get_position();
-        distances[i] = static_cast<float>(
-            std::hypot(static_cast<double>(feet[i].x - eye.x),
-                       static_cast<double>(feet[i].z - eye.z)));
+        if (!has_player) continue;
+        const double dx = static_cast<double>(feet[i].x - anchor.x);
+        const double dy = static_cast<double>(feet[i].y - anchor.y);
+        const double dz = static_cast<double>(feet[i].z - anchor.z);
+        distances[i] = static_cast<float>(std::sqrt(dx * dx + dy * dy + dz * dz));
+    }
+
+    // The game's `refresh_cutoff` runs every kCutoffEvery physics frames -- twelve at 60 Hz,
+    // five times a second -- and ranks against the last answer between refreshes. V1 refreshes
+    // on the same clock: the distances are still walked every frame, the nth-nearest is not.
+    cutoff_accum_ += delta;
+    float cutoff = cutoff_;
+    if (cutoff_accum_ >= 0.2) {
+        cutoff_accum_ -= 0.2;
+        cutoff = VoxelEngine::sleep_cutoff(
+            distances.data(), static_cast<int>(distances.size()), kAwakeBudget);
+        cutoff_ = cutoff;
+    }
+
+    // The game's speed is the tick velocity's full length (`get_velocity().length()`), three
+    // dimensions: a body in the air is not still, however flat its wish was.
+    std::vector<float> speeds(live.size(), 0.0f);
+    std::vector<bool> busy(live.size(), false);
+    std::vector<bool> on_ground(live.size(), false);
+    for (size_t i = 0; i < live.size(); ++i) {
+        busy[i] = live[i]->has_target || live[i]->route_at < live[i]->route.size();
+        on_ground[i] = live[i]->sim.is_on_floor();
+        const farlands::Vec3 velocity = live[i]->sim.get_velocity();
+        speeds[i] = static_cast<float>(
+            std::sqrt(static_cast<double>(velocity.x) * velocity.x +
+                      static_cast<double>(velocity.y) * velocity.y +
+                      static_cast<double>(velocity.z) * velocity.z) *
+            VoxelEngine::mob_rig::kTickRate);
     }
 
     VoxelEngine::SleepKnobs knobs;
-    const float cutoff = VoxelEngine::sleep_cutoff(
-        distances.data(), static_cast<int>(distances.size()), kAwakeBudget);
-
     std::vector<VoxelEngine::SleepSlot> slots(live.size());
-    for (size_t i = 0; i < live.size(); ++i) {
-        VoxelEngine::SleepSlot& slot = slots[i];
-        slot = live[i]->sleep;
-        slot.busy = live[i]->has_target || live[i]->route_at < live[i]->route.size();
-        slot.on_ground = live[i]->sim.is_on_floor();
-        slot.distance = distances[i];
-        slot.speed = static_cast<float>(live[i]->speed);
-    }
 
     GroundContext context;
     context.map = &map;
@@ -136,26 +165,49 @@ void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& ey
     world.ctx = &context;
     world.ground_solid = &ground_solid;
 
-    std::vector<VoxelEngine::SleepResult> results(live.size());
-    int32_t wake_left = knobs.wake_slots_per_frame;
-    VoxelEngine::run_sleep(slots.data(), static_cast<int>(slots.size()), static_cast<float>(delta),
-                           knobs, true, cutoff, &world, &wake_left, results.data());
-
-    int32_t asleep = 0;
-    for (size_t i = 0; i < live.size(); ++i) {
-        Body& body = *live[i];
-        body.sleep = slots[i];
-        if (results[i].change == VoxelEngine::SleepChange::kPark) {
-            body.asleep = true;
-            // A parked body holds no speed: the pose reads it, and a body drawn running on the
-            // spot behind a wall is the one thing a park must not look like.
-            body.speed = 0.0;
-        } else if (results[i].change == VoxelEngine::SleepChange::kWake) {
-            body.asleep = false;
-        }
-        if (body.asleep) ++asleep;
+    // The pass is a physics-frame call in the game: eight wake slots a run, twelve-run cutoff
+    // cadence, timers counting physics delta. V1 accumulates the same 60 Hz clock and runs the
+    // whole ticks the frame earned; a frame-rate change cannot become a wake-rate change. The
+    // policy's own accumulators ride on `body->sleep`, written back below, so a second tick
+    // continues where the first left off rather than restarting the clocks.
+    sleep_accum_ += delta;
+    int32_t sleep_ticks = 0;
+    while (sleep_accum_ >= kSleepStep) {
+        sleep_accum_ -= kSleepStep;
+        ++sleep_ticks;
     }
-    asleep_now_ = asleep;
+    if (sleep_ticks > 0) {
+        std::vector<VoxelEngine::SleepResult> results(live.size());
+        for (int32_t tick = 0; tick < sleep_ticks; ++tick) {
+            for (size_t i = 0; i < live.size(); ++i) {
+                VoxelEngine::SleepSlot& slot = slots[i];
+                slot = live[i]->sleep;
+                slot.busy = busy[i];
+                slot.on_ground = on_ground[i];
+                slot.distance = distances[i];
+                slot.speed = speeds[i];
+            }
+            int32_t wake_left = knobs.wake_slots_per_frame;
+            VoxelEngine::run_sleep(slots.data(), static_cast<int>(slots.size()),
+                                   static_cast<float>(kSleepStep), knobs, has_player, cutoff,
+                                   &world, &wake_left, results.data());
+            int32_t asleep = 0;
+            for (size_t i = 0; i < live.size(); ++i) {
+                Body& body = *live[i];
+                body.sleep = slots[i];
+                if (results[i].change == VoxelEngine::SleepChange::kPark) {
+                    body.asleep = true;
+                    // A parked body holds no speed: the pose reads it, and a body drawn running
+                    // on the spot behind a wall is the one thing a park must not look like.
+                    body.speed = 0.0;
+                } else if (results[i].change == VoxelEngine::SleepChange::kWake) {
+                    body.asleep = false;
+                }
+                if (body.asleep) ++asleep;
+            }
+            asleep_now_ = asleep;
+        }
+    }
 
     // The push solve: every pair that touches, in one call, summed into one delta a body. The
     // crowd separates from itself here, and from the player, who is one of the bodies (see below).

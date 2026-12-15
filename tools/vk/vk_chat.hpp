@@ -15,12 +15,31 @@ namespace vk1::detail {
 
 class Hud;
 
+// What a click on a log line can do, the game's per-message `spot`/`copy` pair
+// (`chat_draw.cpp`): a spot teleports the body there and closes the chat, a copy string
+// goes to the clipboard and stays open. A message with neither is plain text.
+struct ChatLink {
+    bool has_spot = false;
+    float spot_x = 0.0f;
+    float spot_y = 0.0f;
+    float spot_z = 0.0f;
+    std::string copy;
+};
+
 // One line of the log: what it says and which of the chat's four voices said it, in the
 // same four colours the node's `chat_detail::color_*` helpers give.
 struct ChatMessage {
     enum class Kind : uint8_t { kSystem, kPlayer, kError, kSuccess };
     std::string text;
     Kind kind = Kind::kSystem;
+    ChatLink link;
+};
+
+// What a command answers when its line carries a link as well as words: `/coords` copies
+// its `/tp` line, `/locatebiome` teleports to the spot it found.
+struct ChatAnswer {
+    std::string text;
+    ChatLink link;
 };
 
 // What `/paste` asked for, as the box hands it over. The driver builds the plan's options
@@ -44,15 +63,16 @@ struct ChatHooks {
     // Degrees and blocks, as `/tp` takes them; `turn` is false when no facing was given.
     std::function<std::string(double x, double y, double z, bool turn, double yaw,
                               double pitch)> teleport;
-    // The `/tp` line that answers `/coords`.
-    std::function<std::string()> position;
+    // The `/coords` line: "You are at /tp ... - click to copy", its copy the bare `/tp`.
+    std::function<ChatAnswer()> position;
     // `speed_given` separates the toggle from the multiplier.
     std::function<std::string(bool speed_given, double speed)> fly;
     std::function<std::string(const std::string& mob, int32_t amount)> summon;
     // The world's commands, one hook each: the chat knows their words, not the world.
     std::function<std::string()> genstats;
     std::function<std::string()> genstats_reset;
-    std::function<std::string(const std::string& biome)> locate_biome;
+    // A found biome answers with its spot, so the line is a teleport link.
+    std::function<ChatAnswer(const std::string& biome)> locate_biome;
     // `clear` is `/texturepack off`; an empty `pack` with clear false means "list them".
     std::function<std::string(bool clear, const std::string& pack)> texture_pack;
     std::function<std::string()> clear_mobs;
@@ -101,7 +121,15 @@ public:
     void open();
     void close();
     void say(std::string text, ChatMessage::Kind kind);
+    // `say` with the line's link attached, for the two commands whose answers carry one.
+    void say(std::string text, ChatMessage::Kind kind, ChatLink link);
     void clear_log();
+
+    // `chat_draw.cpp::_gui_input` / `copy_line`: the HUD hit-tests its recorded rects and
+    // hands the link here. A copy goes to the window's clipboard and logs "Copied: ..."; a
+    // spot teleports through the hooks and closes the chat, with no line said.
+    void click_copy(const std::string& text);
+    void click_spot(float x, float y, float z);
 
     // The window's character callback lands here: one codepoint, as the window reports it.
     void on_char(uint32_t codepoint);

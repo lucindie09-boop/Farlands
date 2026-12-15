@@ -36,14 +36,15 @@ enum class Screen : uint8_t {
     kMenu = 1,       // the pause menu, the outermost
     kInventory = 2,  // the pack
     kTable = 3,      // the crafting table
-    kChat = 4,       // the chat box, the innermost
+    kChat = 4,       // the chat box
+    kWand = 5,       // the wand's build menu, the innermost
 };
 
-// At most four screens: the four above. A fixed array keeps it free of allocation,
+// At most five screens: the five above. A fixed array keeps it free of allocation,
 // which is what lets a test and a frame loop share it.
 class ScreenStack {
 public:
-    static constexpr int32_t kCapacity = 4;
+    static constexpr int32_t kCapacity = 5;
 
     // Opens a screen on top. One that is already open moves to the top -- opening it
     // again is what the player sees -- and a full stack drops its bottom screen, which

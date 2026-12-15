@@ -2,6 +2,8 @@
 
 #include "tools/vk/vk_player_body_geometry.hpp"
 
+#include "tools/vk/vk_mobs_shade.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -123,25 +125,24 @@ void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& h
 
     struct Face {
         int a, b, c, d;
-        float shade;
     };
     // The six faces, each as four corners in order AROUND the quad -- not corner to corner across
     // it. `add_quad` splits a face as (a, b, c) and (a, c, d), so a pair that is stored as
     // bottom-left, bottom-right, top-left, top-right makes two triangles that cross instead of
     // tiling the quad, and the face is drawn with a triangular hole in its right half.
     // The DRAWN body faces the player's own forward (-Z, at a body yaw of 0) and its right side is
-    // +X, so the -Z side is the front -- the side the head's face is on -- and it takes the
-    // brighter shade. The corner numbers are the FILE's, and `place` turns every point 180
-    // degrees about Y on the way out, so a face of the drawn body is the file's opposite one: a
-    // corner's index changes by 0b101 = 5, which flips its x and its z. The front is therefore the
-    // file's +Z corners and the right side its -X ones.
+    // +X, so the -Z side is the front -- the side the head's face is on. The corner numbers are
+    // the FILE's, and `place` turns every point 180 degrees about Y on the way out, so a face of
+    // the drawn body is the file's opposite one: a corner's index changes by 0b101 = 5, which
+    // flips its x and its z. The front is therefore the file's +Z corners and the right side its
+    // -X ones.
     static const Face kFaces[6] = {
-        {6, 2, 3, 7, 1.00f},  // top
-        {5, 4, 0, 1, 0.50f},  // bottom
-        {5, 4, 6, 7, 0.80f},  // front, the file's +Z
-        {1, 0, 2, 3, 0.70f},  // back, the file's -Z
-        {4, 0, 2, 6, 0.75f},  // right, the file's -X
-        {5, 1, 3, 7, 0.75f},  // left, the file's +X
+        {6, 2, 3, 7},  // top
+        {5, 4, 0, 1},  // bottom
+        {5, 4, 6, 7},  // front, the file's +Z
+        {1, 0, 2, 3},  // back, the file's -Z
+        {4, 0, 2, 6},  // right, the file's -X
+        {5, 1, 3, 7},  // left, the file's +X
     };
     for (int face_index = 0; face_index < 6; ++face_index) {
         const Face& face = kFaces[face_index];
@@ -163,13 +164,23 @@ void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& h
         if (outward_x * to_eye_x + outward_y * to_eye_y + outward_z * to_eye_z <= 0.0f) {
             continue;
         }
+        // The game's face shade, a continuous function of the outward normal -- the same
+        // weights `item_lighting.gdshaderinc` gives a body whose normals turn with its pose,
+        // so a swung arm slides between the table's six values instead of stepping.
+        const float outward_length =
+            std::sqrt(outward_x * outward_x + outward_y * outward_y + outward_z * outward_z);
+        const float shade =
+            outward_length > 1.0e-6f
+                ? mob_shade::face_shade(Vec3{outward_x / outward_length,
+                                             outward_y / outward_length,
+                                             outward_z / outward_length})
+                : 1.0f;
         // A textured face reads white times the shade; a fallback face reads the palette's
         // colour times it. The head's brow is darker than its crown because the shade is per
         // face, and the skin island supplies the pixels.
         const float* face_rgb = skin.face[face_index];
         BodyFace built{a, b, c, d,
-                       {face_rgb[0] * face.shade, face_rgb[1] * face.shade,
-                        face_rgb[2] * face.shade},
+                       {face_rgb[0] * shade, face_rgb[1] * shade, face_rgb[2] * shade},
                        {{0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f}},
                        skin.layer[face_index], skin.source[face_index]};
         if (built.source != 2) {
@@ -177,9 +188,9 @@ void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& h
                 built.uv[corner][0] = skin.uv[face_index][corner][0];
                 built.uv[corner][1] = skin.uv[face_index][corner][1];
             }
-            built.rgb[0] = face.shade;
-            built.rgb[1] = face.shade;
-            built.rgb[2] = face.shade;
+            built.rgb[0] = shade;
+            built.rgb[1] = shade;
+            built.rgb[2] = shade;
         }
         out.push_back(built);
     }

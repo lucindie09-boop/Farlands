@@ -79,6 +79,13 @@ private:
     bool seeded_ = false;
 };
 
+// One monitor for the whole process: the P page and the F3 panel ask in the same frame, and
+// two samplers would each hold their own 500 ms baseline and report two different shares.
+[[nodiscard]] inline ProcessMonitor& shared_process_monitor() {
+    static ProcessMonitor monitor;
+    return monitor;
+}
+
 } // namespace detail
 } // namespace vk1
 

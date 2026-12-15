@@ -54,6 +54,9 @@ enum class Action : uint8_t {
     kDropItem,
     kToggleChat,
     kToggleThirdPerson,
+    // The game's `wand_menu` action (`project.godot`'s input map, middle mouse by
+    // default): it toggles the wand's build menu while the wand is in hand.
+    kWandMenu,
     // V1's own nine, and the one part of this enum the game does not have: `project.godot`
     // reads its hotbar digits in code (`KEY_1`..`KEY_9`) rather than through an action, but the
     // hotbar is a gameplay read, so it goes through this map like the rest and the digits become
@@ -97,6 +100,7 @@ inline constexpr int32_t kActionCount = static_cast<int32_t>(Action::kCount);
         case Action::kDropItem: return "drop_item";
         case Action::kToggleChat: return "toggle_chat";
         case Action::kToggleThirdPerson: return "toggle_third_person";
+        case Action::kWandMenu: return "wand_menu";
         case Action::kHotbar1: return "hotbar_1";
         case Action::kHotbar2: return "hotbar_2";
         case Action::kHotbar3: return "hotbar_3";
@@ -207,6 +211,7 @@ inline constexpr ActionDefault kActionDefaults[] = {
     {Action::kDropItem, Binding::of_key(Key::kQ)},
     {Action::kToggleChat, Binding::of_key(Key::kT)},
     {Action::kToggleThirdPerson, Binding::of_key(Key::kF5)},
+    {Action::kWandMenu, Binding::of_mouse(MouseButton::kMiddle)},
     {Action::kHotbar1, Binding::of_key(Key::k1)},
     {Action::kHotbar2, Binding::of_key(Key::k2)},
     {Action::kHotbar3, Binding::of_key(Key::k3)},

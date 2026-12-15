@@ -66,6 +66,11 @@ struct GuiAtlas {
     GuiSprite slot_hover;
     GuiSprite craft_hover;
     GuiSprite out_hover;
+    // The wand menu's own art: the large square its cards wear (`button_square_large.png`,
+    // stretched with no 9-slice, as the game's `make_tile` does) and its close button
+    // (`close_button.png`, the tab row's last widget).
+    GuiSprite card_button;
+    GuiSprite close_button;
 };
 
 // Loads the game's files and lays them out side by side. False, with the file named, when one

@@ -19,13 +19,14 @@
 namespace vk1 {
 namespace detail {
 
-// Defaults are the shipped behaviour: vsync on (a swapchain a user never sees tear), the
-// driver's own region, no frame limit.
+// Defaults are the shipped behaviour: vsync OFF, the game's own `vsync_mode=0`
+// (`project.godot:34`) -- `--vsync` asks for the FIFO frame time a measurement
+// wants. `--novsync` still parses, as the flag's old name.
 struct Options {
     const char* shader_dir = "bin/vk";
     int32_t columns = 0;    // 0 = the driver's default
     int32_t frames = 0;     // 0 = until the window closes
-    bool vsync = true;
+    bool vsync = false;
     bool validation = true;  // a measurement turns the layer's own cost off
     bool draw_tiny = false;  // same draw calls, three indices each
     // Stream through the game's ChunkWorld/WorldUpdater/MeshManager instead of

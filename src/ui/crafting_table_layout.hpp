@@ -33,6 +33,41 @@ inline constexpr int32_t kOutX = 143;
 inline constexpr int32_t kOutY = 31;
 inline constexpr int32_t kOutSize = 26;
 
+// The 36 inventory slots the same panel carries: the pack's three rows of nine from
+// kMainGridTop, the hotbar's row at kHotbarTop, every cell kSlotSizePx across inside a
+// kSlotPitch step -- the game's `slot_screen_rect` constants (crafting_table_menu.hpp).
+// The gap between two cells belongs to neither, so a click there is a miss.
+inline constexpr int32_t kGridLeft = 16;
+inline constexpr int32_t kSlotPitch = kPitch;
+inline constexpr int32_t kSlotSizePx = kCellSize;
+inline constexpr int32_t kMainGridTop = 103;
+inline constexpr int32_t kHotbarTop = 171;
+inline constexpr int32_t kHotbarSize = 9;
+inline constexpr int32_t kInventorySize = 27;
+inline constexpr int32_t kTotalSlots = kHotbarSize + kInventorySize;
+
+// Slot `index`'s top-left in panel units: 0..8 is the hotbar row, the rest the pack's
+// three rows above it (the game's own numbering, which the inventory screen shares).
+[[nodiscard]] constexpr int32_t slot_x(int32_t index) {
+    return kGridLeft + (index % kHotbarSize) * kSlotPitch;
+}
+[[nodiscard]] constexpr int32_t slot_y(int32_t index) {
+    return index < kHotbarSize
+               ? kHotbarTop
+               : kMainGridTop + ((index - kHotbarSize) / kHotbarSize) * kSlotPitch;
+}
+// The slot under a panel-unit point, or -1. The cells are hit-tested by their own 18-unit
+// boxes, the same rectangles `slot_screen_rect` returns.
+[[nodiscard]] constexpr int32_t slot_at(double x, double y) {
+    for (int32_t i = 0; i < kTotalSlots; ++i) {
+        if (x >= slot_x(i) && x < slot_x(i) + kSlotSizePx && y >= slot_y(i) &&
+            y < slot_y(i) + kSlotSizePx) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 // A cell's atlas x and y, row-major from the top left.
 [[nodiscard]] constexpr int32_t cell_x(int32_t index) {
     return kFirstX + (index % kCells) * kPitch;
@@ -41,8 +76,9 @@ inline constexpr int32_t kOutSize = 26;
     return kFirstY + (index / kCells) * kPitch;
 }
 
-// The cell the cursor is over, or -1. `x` and `y` are in panel units from the panel's top left,
-// and the pitch is the cell's rectangle: the outline belongs to the cell it leads into.
+// The cell the cursor is over, or -1. `x` and `y` are in panel units from the panel's top left.
+// The game's hit test is the cell's own 18-unit box (`craft_slot_rect`), so the outline gap
+// between two cells is a miss, not part of either.
 [[nodiscard]] constexpr int32_t cell_at(double x, double y) {
     const double local_x = x - static_cast<double>(kFirstX);
     const double local_y = y - static_cast<double>(kFirstY);
@@ -50,6 +86,10 @@ inline constexpr int32_t kOutSize = 26;
     const auto column = static_cast<int32_t>(local_x / static_cast<double>(kPitch));
     const auto row = static_cast<int32_t>(local_y / static_cast<double>(kPitch));
     if (column >= kCells || row >= kCells) return -1;
+    if (local_x - column * kPitch >= kCellSize ||
+        local_y - row * kPitch >= kCellSize) {
+        return -1;
+    }
     return row * kCells + column;
 }
 

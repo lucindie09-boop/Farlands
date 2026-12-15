@@ -331,6 +331,17 @@ int32_t StreamedWorld::worker_count() const {
     return impl_ ? static_cast<int32_t>(impl_->pool.get_worker_count()) : 0;
 }
 
+int64_t StreamedWorld::world_seed() const {
+    return impl_ ? static_cast<int64_t>(impl_->worldgen.terrain.seed) : 0;
+}
+
+const char* StreamedWorld::biome_name_at(int32_t x, int32_t z) const {
+    // The updater's own estimator -- the same one generation uses -- so the F3 row cannot
+    // disagree with the terrain under the crosshair.
+    if (!impl_) return "-";
+    return VoxelEngine::biome_name(impl_->updater.biome_at(x, z));
+}
+
 VoxelEngine::BlockEditor& StreamedWorld::block_editor() {
     return impl_->editor;
 }

@@ -106,6 +106,10 @@ public:
         // The game's move-speed multiplier, passed straight to the sim; 1.0 leaves the
         // walk exactly as it was.
         float speed_multiplier = 1.0f;
+        // A screen owns the input (`player_controller_input.cpp:86-87`): the wish direction
+        // and every held flag stay at their defaults while one is up, and the sim still
+        // ticks, so gravity and a jump already in the air finish as they would in the game.
+        bool ui_open = false;
     };
     void drive(Window* window, ActionMap& actions, double now, double delta, Camera& camera,
                const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolver& resolver,

@@ -77,11 +77,11 @@ void Hud::shatter_hearts(int32_t old_health, int32_t new_health) {
     // The row's own death burst already covers a body that reaches zero (`draw_vitals`), so a hit
     // that ends the row does not also break the last heart twice.
     if (new_health <= 0) return;
-    if (!heart_masks_asked_) {
-        heart_masks_asked_ = true;
-        (void)load_heart_masks(heart_masks_);
+    if (!hurt_.masks_asked) {
+        hurt_.masks_asked = true;
+        (void)load_heart_masks(hurt_.masks);
     }
-    if (!heart_masks_.loaded) return;
+    if (!hurt_.masks.loaded) return;
     float strip_x = 0.0f;
     float strip_y = 0.0f;
     hotbar_origin(strip_x, strip_y);
@@ -97,8 +97,8 @@ void Hud::shatter_hearts(int32_t old_health, int32_t new_health) {
     // `Healthbar::hotbar_floor` hands its surface to the burst -- and ONE strength is rolled
     // for this hit: the game rolls once per hit, so two hearts lost together travel the same
     // way. The size of the hit rides on `intensity`, which `burst_mask` multiplies in.
-    apply_hotbar_floor(hurt_shatter_, strip_x, strip_y);
-    const float strength = farlands::ui::shatter::roll_strength(hurt_shatter_);
+    apply_hotbar_floor(hurt_.shatter, strip_x, strip_y);
+    const float strength = farlands::ui::shatter::roll_strength(hurt_.shatter);
     // The game's own shard colour: `Color(1.0, 0.0, 0.0)`. The art's own texels would be the
     // mask's colours, and every one of them is red by the mask's definition.
     constexpr uint8_t kInk[4] = {255, 0, 0, 255};
@@ -110,19 +110,19 @@ void Hud::shatter_hearts(int32_t old_health, int32_t new_health) {
         uint8_t freed[HeartMasks::kTexels]{};
         int32_t lost = 0;
         for (int32_t cell = 0; cell < HeartMasks::kTexels; ++cell) {
-            if (heart_masks_.red[before][cell] != 0 && heart_masks_.red[after][cell] == 0) {
+            if (hurt_.masks.red[before][cell] != 0 && hurt_.masks.red[after][cell] == 0) {
                 freed[cell] = 1;
                 ++lost;
             }
         }
         if (lost == 0) continue;
-        const int32_t was = hurt_shatter_.count;
-        farlands::ui::shatter::burst_mask(hurt_shatter_, freed, vitals::kSpriteTexels,
+        const int32_t was = hurt_.shatter.count;
+        farlands::ui::shatter::burst_mask(hurt_.shatter, freed, vitals::kSpriteTexels,
                                           vitals::kSpriteTexels,
                                           strip_x + pitch * static_cast<float>(index), row_y, texel,
                                           kInk, nullptr, strength, intensity);
         std::printf("[v1] hurt: heart %d shattered into %d shards (health %d -> %d)\n",
-                    index + 1, hurt_shatter_.count - was, old_health, new_health);
+                    index + 1, hurt_.shatter.count - was, old_health, new_health);
         std::fflush(stdout);
     }
 }
@@ -130,8 +130,8 @@ void Hud::shatter_hearts(int32_t old_health, int32_t new_health) {
 // The shards, as the batch's own flat quads: the rule says a texel-sized square covers the same
 // pixels at every angle, which is why the HUD's unrotated quads can draw them.
 void Hud::draw_hurt_shards() {
-    for (int32_t i = 0; i < hurt_shatter_.count; ++i) {
-        const farlands::ui::shatter::Shard& shard = hurt_shatter_.shards[i];
+    for (int32_t i = 0; i < hurt_.shatter.count; ++i) {
+        const farlands::ui::shatter::Shard& shard = hurt_.shatter.shards[i];
         const auto alpha = static_cast<uint8_t>(
             static_cast<float>(shard.a) * farlands::ui::shatter::fade_of(shard));
         if (alpha == 0) continue;
@@ -151,25 +151,25 @@ void Hud::draw_hurt(VkExtent2D extent) {
     const double now = now_;
     // Named apart from the rim's `step` below: the two are a shard clock and a band's width.
     double shard_step = 0.0;
-    if (hurt_shards_at_ >= 0.0 && now > hurt_shards_at_) shard_step = now - hurt_shards_at_;
+    if (hurt_.shards_at >= 0.0 && now > hurt_.shards_at) shard_step = now - hurt_.shards_at;
     // A stall (a load, a debugger) must not run the pixels a second's worth of falling at once.
     if (shard_step > 0.25) shard_step = 0.25;
-    hurt_shards_at_ = now;
-    if (health_seen_ < 0) {
-        health_seen_ = health_for_hurt_;  // the first frame of a run is not a hit
-    } else if (health_for_hurt_ < health_seen_) {
-        shatter_hearts(health_seen_, health_for_hurt_);
-        health_seen_ = health_for_hurt_;
+    hurt_.shards_at = now;
+    if (hurt_.health_seen < 0) {
+        hurt_.health_seen = health_for_hurt_;  // the first frame of a run is not a hit
+    } else if (health_for_hurt_ < hurt_.health_seen) {
+        shatter_hearts(hurt_.health_seen, health_for_hurt_);
+        hurt_.health_seen = health_for_hurt_;
     } else {
         // A heart regained never shatters, and a heal is not a hit.
-        health_seen_ = health_for_hurt_;
+        hurt_.health_seen = health_for_hurt_;
     }
-    if (shard_step > 0.0) farlands::ui::shatter::advance(hurt_shatter_, shard_step);
+    if (shard_step > 0.0) farlands::ui::shatter::advance(hurt_.shatter, shard_step);
     draw_hurt_shards();
     // The low-health beat is the game's own rule (`ui/hurt_beat.hpp`, transcribed from
     // hurt_overlay.gd): two thumps a period, the second softer, and harder nearer death. It
     // was a sine here, which is a metronome -- a heart is told apart by the second thump.
-    const double phase = std::fmod(hurt_seconds_, VoxelEngine::kHurtBeatPeriod) /
+    const double phase = std::fmod(hurt_.seconds, VoxelEngine::kHurtBeatPeriod) /
                          VoxelEngine::kHurtBeatPeriod;
     const double amplitude = VoxelEngine::hurt_beat_amplitude(health_for_hurt_);
     const float low = static_cast<float>(amplitude * VoxelEngine::hurt_beat(phase));
@@ -188,8 +188,8 @@ void Hud::draw_hurt(VkExtent2D extent) {
     // One line per edge, not per frame: a run with no words about the edge proves nothing, and
     // a line every frame would bury the rest of the log.
     const bool showing = strength > 0.002f;
-    if (showing != hurt_edge_shown_) {
-        hurt_edge_shown_ = showing;
+    if (showing != hurt_.edge_shown) {
+        hurt_.edge_shown = showing;
         std::printf("[v1] hurt: vignette %d quads, edge r %.2f to 1.00, wash %.2f, "
                     "strength %.2f (flash %.2f, beat %.2f)\n",
                     kSteps * 4, static_cast<double>(rim_radius(rim)), static_cast<double>(wash),

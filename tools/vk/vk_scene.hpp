@@ -108,6 +108,10 @@ struct Camera {
     // One line a run, the first time the effect writes an offset: a still frame cannot show a
     // shake, so the wiring is what a run can prove.
     bool jitter_announced = false;
+    // The free camera's blocks-per-second, the game's `fly_speed_`: 10 by default, and
+    // `/fly N` sets it to 10*N (`chat_commands.cpp`'s kBaseFlySpeed). No sprint term --
+    // the game's fly mode has none either.
+    float fly_speed = 10.0f;
 };
 
 // The camera effect, once a frame: the offset for this step, or zero when the run did not
@@ -181,7 +185,8 @@ void view_projection(float out[16], const Camera& camera, float aspect);
 
 // WASD moves, Shift speeds up, Space/Ctrl rise and fall, the arrow keys look. The
 // keys come from the seam (vk_window.hpp), never from a library's codes.
-void update_camera(vk1::Window* window, const vk1::ActionMap& actions, Camera& camera, double dt);
+void update_camera(vk1::Window* window, const vk1::ActionMap& actions, Camera& camera, double dt,
+                   bool ui_open = false);
 
 // Only the arrow-key look, for a caller that moves the camera by other means (the
 // player body writes the eye; this turns it).

@@ -110,11 +110,10 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
             const double joint_z = 0.5 * (static_cast<double>(part.min.z) + static_cast<double>(part.max.z));
             // `.mtl` is not read. A part with no uv keeps a share of the flat skin from its place
             // in the file, and every part keeps a step of shade so two neighbours read apart; a
-            // part with the model's own uv takes the picture's colour under this shade.
-            // A torch in the offhand lights the carrier's own faces (`vk_mobs_crowd.cpp`); the
-            // pool it would throw on the ground is the part V1's chunk shader cannot take.
-            const float tint = (0.86f + 0.14f * static_cast<float>(part_index % 3)) *
-                               (1.0f + body->carried_light * 0.6f);
+            // part with the model's own uv takes the picture's colour under this shade. The
+            // offhand torch's light is the pass's own now (`skin.frag`'s `entity_light`), so
+            // the tint carries no light of its own.
+            const float tint = 0.86f + 0.14f * static_cast<float>(part_index % 3);
             // A limb turns about its own joint, and the part's middle turns with it: the cell a
             // part stands in is the cell of the turned middle, not of where the file left it.
             const auto turn = [angle, joint_y, joint_z](const farlands::Vec3& local) {
@@ -221,10 +220,12 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
                             triangle.uv[corner][0] = part.uvs[i + corner].x;
                             triangle.uv[corner][1] = 1.0f - part.uvs[i + corner].y;
                         }
-                        // The picture supplies the colour; this is only its light and shade.
+                        // The picture supplies the colour and the pass supplies the light:
+                        // this is only the part's shade and tint (`item_lighting`'s
+                        // `tex * combined * face_shade`, with the shade folded in here
+                        // because the pass carries no normals).
                         for (int channel = 0; channel < 3; ++channel) {
-                            triangle.colour[channel] =
-                                std::min(1.0f, cell_rgb[channel] * shade * tint);
+                            triangle.colour[channel] = std::min(1.0f, shade * tint);
                         }
                     }
                 }

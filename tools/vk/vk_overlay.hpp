@@ -101,6 +101,14 @@ public:
     void add_solid_quad(const farlands::Vec3& a, const farlands::Vec3& b, const farlands::Vec3& c,
                         const farlands::Vec3& d, const float colour[3]);
 
+    // The pose path's cell markers (`pose_clone_debug.cpp:225-230`): one filled cube per
+    // route cell, its own colour's alpha included. They go to a third pipeline that adds
+    // light instead of blending towards the frame and tests no depth, because the game's
+    // marker material sets exactly those three flags -- additive, depth test off, depth
+    // write off -- so a marker inside a hill still reads and overlapping cells brighten.
+    void add_path_cube(const farlands::Vec3& min, const farlands::Vec3& max,
+                       const float colour[4]);
+
     // A box's twelve edges, in world space, as thin quads: the debug overlays' one shape
     // (`render/debug_marks.hpp`). Each edge is two quads in two planes, so it reads from any
     // side; `thickness` is in blocks, and 0.02 is a line a block wide at arm's length.
@@ -142,13 +150,17 @@ public:
         return static_cast<uint32_t>(cube_positions_.size() / 3);
     }
 
-    // Follows the scene pass (see ChunkPipeline::sync_scene_pass). Both of this class's pipelines
-    // name it -- the marks' and the solid quads' -- so both are rebuilt together.
+    // Follows the scene pass (see ChunkPipeline::sync_scene_pass). All of this class's pipelines
+    // name it -- the marks', the solid quads' and the path markers' -- so all are rebuilt together.
     void sync_scene_pass(VkRenderPass pass, uint64_t generation);
 
 private:
     bool ensure_capacity(VkDeviceSize bytes);
-    // The two pipeline objects against `pass`: the buffer, the layout and the unit cube built in
+    bool ensure_path_capacity(VkDeviceSize bytes);
+    // The path markers' own draw, split to vk_overlay_path.cpp at the line cap; `record`
+    // calls it last.
+    void record_path_markers(VkCommandBuffer cmd, const float view_projection[16]);
+    // The pipeline objects against `pass`: the buffer, the layout and the unit cube built in
     // `create` do not name a render pass and are not rebuilt with it.
     bool build_pipelines(VkRenderPass pass);
 
@@ -159,9 +171,16 @@ private:
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     // The same pipeline with the depth write on, for the quads `add_solid_quad` collects.
     VkPipeline solid_pipeline_ = VK_NULL_HANDLE;
+    // The pose path's own: additive blend and no depth test at all, the game's marker
+    // material's three settings. Its geometry rides a second buffer because it is drawn
+    // after the marks' own runs, not between them.
+    VkPipeline path_pipeline_ = VK_NULL_HANDLE;
     VkBuffer buffer_ = VK_NULL_HANDLE;
     VmaAllocation allocation_ = VK_NULL_HANDLE;
     VkDeviceSize capacity_ = 0;
+    VkBuffer path_buffer_ = VK_NULL_HANDLE;
+    VmaAllocation path_allocation_ = VK_NULL_HANDLE;
+    VkDeviceSize path_capacity_ = 0;
 
     // The unit-cube outline, built once: xyz triplets and indices, in the vertex format
     // this pipeline reads (position only is not the format; the colour is added when the
@@ -185,6 +204,10 @@ private:
     // The solid quads' own run of indices, drawn with `solid_pipeline_`.
     uint32_t solid_first_ = 0;
     uint32_t solid_count_ = 0;
+
+    // The path markers' own buffer contents, drawn last with `path_pipeline_`.
+    std::vector<float> path_verts_;
+    std::vector<uint32_t> path_indices_;
 };
 
 } // namespace vk1

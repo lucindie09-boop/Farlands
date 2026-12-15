@@ -36,22 +36,21 @@ void Hud::frame_tick(double dt) {
     }
     // The hurt edge's beat runs on the frame clock, not on the FPS window: a slow frame must
     // not freeze the pulse at whatever it was on.
-    hurt_seconds_ += dt;
+    hurt_.seconds += dt;
     icon_throw_.advance(dt);
     // The brief-40 clocks: the compass's ten-a-second poll and the shards still in the air.
     update_compass(dt);
-    farlands::ui::shatter::advance(shatter_, dt);
     // The title's two clocks: the plate's wind and the cover's lattice.
     launcher_.advance(dt);
-    fps_seconds_ += dt;
-    ++fps_frames_;
-    if (fps_counter_interval_ <= 0.0 || fps_seconds_ < fps_counter_interval_) {
+    fps_.seconds += dt;
+    ++fps_.frames;
+    if (fps_.interval <= 0.0 || fps_.seconds < fps_.interval) {
         return;
     }
-    fps_value_ = static_cast<int32_t>(
-        std::llround(static_cast<double>(fps_frames_) / fps_seconds_));
-    fps_frames_ = 0;
-    fps_seconds_ = 0.0;
+    fps_.value = static_cast<int32_t>(
+        std::llround(static_cast<double>(fps_.frames) / fps_.seconds));
+    fps_.frames = 0;
+    fps_.seconds = 0.0;
 }
 
 void Hud::handle_debug_key(Window* window) {
@@ -66,10 +65,51 @@ void Hud::handle_debug_key(Window* window) {
     // a key held while a page is up cannot read as a new press when it closes.
     if (down && !debug_key_down_ && window->cursor_captured()) {
         debug_open_ = !debug_open_;
+        // The report is a page of this screen, not a window of its own: it closes with F3
+        // (`debug_screen.cpp:157-160`), so the next open starts on the columns again.
+        if (!debug_open_) {
+            debug_report_on_ = false;
+        }
         std::printf("[v1] debug: panel %s\n", debug_open_ ? "open" : "closed");
         std::fflush(stdout);
     }
     debug_key_down_ = down;
+
+    // The keys' edges are tracked every frame, like F3's own: a press that lands while a
+    // screen owns the keyboard must not read as a new one when the screen closes.
+    const auto edge_of = [window, this](Key key, bool& prev) {
+        const bool is_down = window->key_down(key) || input_.virtual_key_down(key);
+        const bool pressed = is_down && !prev;
+        prev = is_down;
+        return pressed;
+    };
+    const bool p_pressed = edge_of(Key::kP, debug_marks_.p_down);
+    const bool b_pressed = edge_of(Key::kB, debug_marks_.b_down);
+    const bool h_pressed = edge_of(Key::kH, debug_marks_.h_down);
+
+    // P is the report's page key only while this screen is up, and toggles only with the
+    // mouse captured; the press is the screen's either way (`debug_screen.cpp:78-90`).
+    if (p_pressed && debug_open_ && window->cursor_captured()) {
+        debug_report_on_ = !debug_report_on_;
+        std::printf("[v1] debug: report page %s\n", debug_report_on_ ? "open" : "closed");
+        std::fflush(stdout);
+    }
+
+    // F3+B and F3+H: the overlay tools' combos. The bare keys do nothing -- B is the pose
+    // adjuster's mode key and H is unbound -- so the debug key must be held AND the mouse
+    // captured at the press (`chunk_borders.cpp:54-60`, `hitbox_overlay.cpp:52-54`).
+    if (down && window->cursor_captured()) {
+        if (b_pressed) {
+            debug_marks_.borders = !debug_marks_.borders;
+            std::printf("[v1] debug: chunk borders %s\n", debug_marks_.borders ? "on" : "off");
+            std::fflush(stdout);
+        }
+        if (h_pressed) {
+            debug_marks_.hitboxes = !debug_marks_.hitboxes;
+            std::printf("[v1] debug: hitboxes %s\n", debug_marks_.hitboxes ? "on" : "off");
+            std::fflush(stdout);
+        }
+    }
 }
 
 void Hud::draw_fps_counter(VkExtent2D extent) {
@@ -80,7 +120,7 @@ void Hud::draw_fps_counter(VkExtent2D extent) {
     // The game's own words (`FpsCounter::_process`: "FPS: " then the count) in the game's own
     // place: `Main.tscn` puts the label's box on the frame's top-left corner, left aligned, so
     // the readout's first line starts on the corner at every scale.
-    const std::string text = "FPS: " + std::to_string(fps_value_);
+    const std::string text = "FPS: " + std::to_string(fps_.value);
     const float x = 0.0f;
     const float y = 0.0f;
     // A shadow first, so the counter reads on a bright sky the same way the item name does.
@@ -117,22 +157,37 @@ void Hud::draw_debug_panel(VkExtent2D extent) {
     std::snprintf(buffer, sizeof buffer, "%.3f / %.3f / %.3f", static_cast<double>(debug_.x),
                   static_cast<double>(debug_.y), static_cast<double>(debug_.z));
     values[static_cast<int32_t>(ds::Section::kGeneral)][1] = buffer;
-    values[static_cast<int32_t>(ds::Section::kGeneral)][2] = debug_.time;
-    values[static_cast<int32_t>(ds::Section::kGeneral)][3] = debug_.biome;
+    if (debug_.speed_bps >= 0.0) {
+        std::snprintf(buffer, sizeof buffer, "%.2f blocks/s", debug_.speed_bps);
+        values[static_cast<int32_t>(ds::Section::kGeneral)][2] = buffer;
+    }
+    values[static_cast<int32_t>(ds::Section::kGeneral)][3] = debug_.time;
+    values[static_cast<int32_t>(ds::Section::kGeneral)][4] = debug_.biome;
     if (debug_.render_distance > 0) {
         std::snprintf(buffer, sizeof buffer, "%d chunks (%d blocks)", debug_.render_distance,
                       debug_.render_distance * VoxelEngine::CHUNK_WIDTH);
-        values[static_cast<int32_t>(ds::Section::kGeneral)][4] = buffer;
+        values[static_cast<int32_t>(ds::Section::kGeneral)][5] = buffer;
     }
     std::snprintf(buffer, sizeof buffer, "%d chunks, %d surfaces", debug_.chunks, debug_.surfaces);
-    values[static_cast<int32_t>(ds::Section::kGeneral)][5] = buffer;
+    values[static_cast<int32_t>(ds::Section::kGeneral)][6] = buffer;
 
     std::snprintf(buffer, sizeof buffer, "%.2f ms", debug_.frame_ms);
     values[static_cast<int32_t>(ds::Section::kPerformance)][0] = buffer;
     std::snprintf(buffer, sizeof buffer, "%.2f ms", debug_.gpu_ms);
     values[static_cast<int32_t>(ds::Section::kPerformance)][1] = buffer;
-    values[static_cast<int32_t>(ds::Section::kPerformance)][2] = std::to_string(debug_.draws);
-    values[static_cast<int32_t>(ds::Section::kPerformance)][3] =
+    if (debug_.cpu_percent >= 0.0) {
+        std::snprintf(buffer, sizeof buffer, "%.0f%%", debug_.cpu_percent);
+        values[static_cast<int32_t>(ds::Section::kPerformance)][2] = buffer;
+    }
+    // VRAM stays empty: the platform reader has no card-memory counter, and an unmeasured
+    // row prints a dash rather than a zero nobody took (`usage_line`'s own rule).
+    if (debug_.mem_mb >= 0.0) {
+        std::snprintf(buffer, sizeof buffer, "%.0f MB", debug_.mem_mb);
+        values[static_cast<int32_t>(ds::Section::kPerformance)][4] = buffer;
+    }
+    values[static_cast<int32_t>(ds::Section::kPerformance)][5] =
+        std::to_string(debug_.draws);
+    values[static_cast<int32_t>(ds::Section::kPerformance)][6] =
         std::to_string(debug_.surfaces);
 
     values[static_cast<int32_t>(ds::Section::kSpecs)][0] =

@@ -22,50 +22,11 @@ constexpr int32_t kBoxMargin = 12;
 constexpr int32_t kBoxMarginY = 6;
 // A field's own bounds (`NavField::Limits`): a mob that has to walk further than this has lost
 // its target anyway, and the call returns nothing rather than a route nobody will follow.
-constexpr int32_t kMaxNodes = 4000;
+constexpr int32_t kMaxNodes = kPlanNodeCap;
 constexpr float kMaxCost = 48.0f;
 constexpr size_t kMaxWaypoints = 48;
 
 } // namespace
-
-bool tick_giveup(RouteGiveup& clock, float gap, bool chasing, const char** reason,
-                 float& gained) {
-    gained = 0.0f;
-    // The refusal runs down whether or not the body is chasing: it is a memory of the wall, and
-    // a body that gave up once is not immediately allowed to walk at it again.
-    if (clock.refuse_ticks > 0) --clock.refuse_ticks;
-    if (!chasing) {
-        // Not chasing is a new attempt next time: the clock starts from wherever the body is.
-        clock.start_gap = 0.0f;
-        clock.best_gap = 0.0f;
-        clock.stalled_ticks = 0;
-        return false;
-    }
-    if (clock.best_gap <= 0.0f) {
-        // The first tick of a route: that gap is the one progress is measured from.
-        clock.start_gap = gap;
-        clock.best_gap = gap;
-        clock.stalled_ticks = 0;
-        return false;
-    }
-    if (gap < clock.best_gap - kProgressBlocks) {
-        clock.best_gap = gap;
-        clock.stalled_ticks = 0;
-        return false;
-    }
-    if (gap < clock.best_gap) clock.best_gap = gap;
-    if (++clock.stalled_ticks < kGiveUpTicks) return false;
-
-    // Three seconds at the same wall: the route goes with it, and the same head is refused.
-    gained = clock.start_gap - clock.best_gap;
-    clock.stalled_ticks = 0;
-    clock.best_gap = 0.0f;
-    clock.start_gap = 0.0f;
-    clock.refuse_ticks = kRefuseTicks;
-    ++clock.gave_up;
-    if (reason != nullptr) *reason = "no progress in 3 s";
-    return true;
-}
 
 VoxelEngine::nav::NavView::Sampler sampler_for(const VoxelEngine::ChunkMap& map) {
     // The game's one rule for what a block is to a body that walks: water is a liquid a body
@@ -78,7 +39,7 @@ VoxelEngine::nav::NavView::Sampler sampler_for(const VoxelEngine::ChunkMap& map)
 
 bool plan_route(const VoxelEngine::nav::NavView::Sampler& sampler, const farlands::Vec3& feet,
                 const farlands::Vec3& goal, float body_height,
-                std::vector<farlands::Vec3>& out) {
+                std::vector<farlands::Vec3>& out, int32_t node_scale) {
     out.clear();
     const VoxelEngine::nav::NavNode from{static_cast<int32_t>(std::floor(feet.x)),
                                          static_cast<int32_t>(std::floor(feet.y)),
@@ -102,7 +63,10 @@ bool plan_route(const VoxelEngine::nav::NavView::Sampler& sampler, const farland
 
     VoxelEngine::nav::NavField field;
     VoxelEngine::nav::NavField::Limits limits;
-    limits.max_nodes = kMaxNodes;
+    // The chase's escalation lands here: eight times the base cap is the game's
+    // kChaseBudgetLimitMs/kChaseMaxMs ratio, word for word.
+    const int32_t scale = std::clamp(node_scale, 1, 8);
+    limits.max_nodes = kMaxNodes * scale;
     limits.max_cost = kMaxCost;
     if (!field.build(view, costs, to, box, limits)) return false;
     if (!field.contains(from)) return false;

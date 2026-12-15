@@ -21,10 +21,12 @@
 #include "core/mob_swim.hpp"
 #include "engine/player_damage.hpp"
 #include "tools/vk/vk_mob_route.hpp"
+#include "tools/vk/vk_nav_trace.hpp"
 #include "tools/vk/vk_items.hpp"
 #include "tools/vk/vk_player.hpp"
 #include "tools/vk/vk_scene.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -67,27 +69,16 @@ bool clear_line(const VoxelEngine::ChunkMap& map, const farlands::Vec3& from,
     return true;
 }
 
-// Where along `direction` a body's box starts, or -1 when the ray misses it. The slab test is
-// the one the player's own aim uses, on a box the body's height and one block wide.
-float ray_body(const farlands::Vec3& origin, const farlands::Vec3& direction,
-               const farlands::Vec3& feet, float height) {
-    const float lo[3] = {feet.x - 0.3f, feet.y, feet.z - 0.3f};
-    const float hi[3] = {feet.x + 0.3f, feet.y + height, feet.z + 0.3f};
-    const float o[3] = {origin.x, origin.y, origin.z};
-    const float d[3] = {direction.x, direction.y, direction.z};
-    float near = 0.0f;
-    float far = 1e9f;
-    for (int axis = 0; axis < 3; ++axis) {
-        if (std::fabs(d[axis]) < 1e-6f) {
-            if (o[axis] < lo[axis] || o[axis] > hi[axis]) return -1.0f;
-            continue;
-        }
-        const float t1 = (lo[axis] - o[axis]) / d[axis];
-        const float t2 = (hi[axis] - o[axis]) / d[axis];
-        near = std::max(near, std::min(t1, t2));
-        far = std::min(far, std::max(t1, t2));
-    }
-    return far >= near ? near : -1.0f;
+// Whether a world point stands in a liquid cell -- the game's `sim_.is_liquid_at` for the
+// chase's wet-target rule, asked through the block table's own `is_liquid`.
+bool in_liquid(const VoxelEngine::ChunkMap& map, const farlands::Vec3& at) {
+    const int32_t x = static_cast<int32_t>(std::floor(at.x));
+    const int32_t y = static_cast<int32_t>(std::floor(at.y));
+    const int32_t z = static_cast<int32_t>(std::floor(at.z));
+    if (y < 0 || y >= VoxelEngine::WORLD_HEIGHT_Y) return false;
+    return VoxelEngine::BlockRegistry::get_instance()
+        .get_block(static_cast<VoxelEngine::BlockID>(map.get_block_world(x, y, z)))
+        .is_liquid();
 }
 
 } // namespace
@@ -125,45 +116,78 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     const farlands::Vec3 span = sub(eye, head);
     const float gap = std::sqrt(span.x * span.x + span.y * span.y + span.z * span.z);
 
-    // The route, when the fight is not already in reach: the game's own field, replanned once a
-    // second (a target that walks behind a hill is why a chase is replanned at all). A failed
-    // field leaves no route and the body presses straight at the player, as V1 always did.
+    // The chase's water rule (`goblin_think.cpp`'s `wet_target_`): a target standing in liquid
+    // is a cell a route cannot answer -- the goal anchors on dry ground -- so the body wades
+    // and swims straight at it instead, and a plan is not asked while either side is wet. A
+    // body IN the water keeps its route for the swim; on dry land the route is dropped.
+    const bool mob_wet = body.sim.is_in_water();
+    const bool target_wet =
+        player != nullptr && in_liquid(map, player->position());
+
+    // The route, when the fight is not already in reach: the game's own clocks
+    // (`goblin_think.cpp`). The gap has to close by more than kStuckProgress a tick or the
+    // stuck count runs; past kStuckTicks the body asks for a new plan -- which itself waits a
+    // random kChaseRepathMin..kChaseRepathMax ticks and only when the route is empty or the
+    // target moved a block. A body whose plans keep answering empty gets kChaseWaitTicks of
+    // patience before `_give_up` ends the fight, checked once the policy has spoken below.
     ++body.fight_tick;
-    constexpr int32_t kReplanTicks = 20;
     constexpr float kWaypointReach = 0.55f;
-    // The give-up clock, before the re-plan: three seconds at the same gap drops the route, and
-    // the refusal the drop leaves behind keeps the next attempt off that same head for two seconds
-    // (the game's `_give_up`, `goblin_move.cpp`: the route goes, because asking again from the same
-    // cell comes back with the same wall).
     const bool chasing_now = body.has_target && gap > profile->reach;
-    const char* giveup_reason = nullptr;
-    float gained = 0.0f;
-    if (tick_giveup(body.giveup, gap, chasing_now, &giveup_reason, gained)) {
-        body.route.clear();
-        body.route_at = 0;
-        // The trace's tally: a dropped route, by the game's own word for a stall.
-        body.giveup.replans += 1;
-        body.giveup.last_reason = "not getting closer (stuck)";
-        std::printf("[v1] route: %s gave up after %.1f s, %.1f blocks gained, reason '%s' "
-                    "(%d this run)\n",
-                    body.name.c_str(),
-                    static_cast<double>(kGiveUpTicks) * VoxelEngine::mob_loop::kTickSeconds,
-                    static_cast<double>(gained), giveup_reason,
-                    static_cast<int>(body.giveup.gave_up));
-        std::fflush(stdout);
-    }
-    if (chasing_now && body.giveup.refuse_ticks == 0 &&
-        body.fight_tick - body.route_tick >= kReplanTicks) {
+    bool force_replan = false;
+    if (chasing_now) {
+        if (body.giveup.best_gap <= 0.0f || gap < body.giveup.best_gap - kStuckProgress) {
+            body.giveup.best_gap = gap;
+            body.giveup.stalled_ticks = 0;
+        } else if (++body.giveup.stalled_ticks > kStuckTicks) {
+            body.giveup.stalled_ticks = 0;
+            force_replan = true;
+            body.giveup.replans += 1;
+            body.giveup.last_reason = "not getting closer (stuck)";
+            std::printf("[v1] route: %s not getting closer, re-planning (gap %.1f)\n",
+                        body.name.c_str(), static_cast<double>(body.giveup.best_gap));
+            std::fflush(stdout);
+        }
+        if (body.repath_ticks > 0) --body.repath_ticks;
+        const bool route_empty = body.route_at >= body.route.size();
+        double moved = 1e30;
+        if (body.has_planned_goal) {
+            const double dx = static_cast<double>(eye.x) - body.planned_goal.x;
+            const double dy = static_cast<double>(eye.y) - body.planned_goal.y;
+            const double dz = static_cast<double>(eye.z) - body.planned_goal.z;
+            moved = std::sqrt(dx * dx + dy * dy + dz * dz);
+        }
         // One drain for the whole crowd (`vk_mobs_crowd.cpp`): a plan is a bounded Dijkstra, and
         // a body that cannot get one this frame keeps the route it has and asks again next frame.
-        if (route_budget_left()) {
-            body.route_tick = body.fight_tick;
+        // A wet fight never asks: the answer would anchor on dry ground the target is not on.
+        if ((force_replan || route_empty || moved >= 1.0) && body.repath_ticks <= 0 &&
+            !(mob_wet || target_wet) && route_budget_left()) {
+            std::uniform_int_distribution<int32_t> repath(kChaseRepathMin, kChaseRepathMax);
+            body.repath_ticks = repath(rng_);
+            body.planned_goal = eye;
+            body.has_planned_goal = true;
             body.route.clear();
             body.route_at = 0;
-            plan_route(sampler_for(map), feet, eye, attributes.height, body.route);
+            nav_trace::plan_asked("chase", feet, eye,
+                                  kPlanNodeCap * body.chase_search_scale);
+            // The escalating budget (`_take_route`'s chase_ms_): a whole answer spends it back
+            // down, an empty or cut-off one doubles it, 1x up to the game's 8x cap.
+            const bool planned = plan_route(sampler_for(map), feet, eye, attributes.height,
+                                            body.route, body.chase_search_scale);
+            nav_trace::plan_answered("chase", body.route);
+            if (planned && !body.route.empty()) {
+                body.chase_search_scale = 1;
+            } else {
+                body.chase_search_scale = std::min(body.chase_search_scale * 2, 8);
+            }
             body.giveup.replans += 1;
             body.giveup.last_reason = "target moved";
         }
+    } else {
+        // Not chasing is a new attempt next time: the clock starts from wherever the body is.
+        body.giveup.best_gap = 0.0f;
+        body.giveup.stalled_ticks = 0;
+        body.has_planned_goal = false;
+        body.chase_wait_ticks = 0;
     }
     while (body.route_at < body.route.size()) {
         const farlands::Vec3& next = body.route[body.route_at];
@@ -195,18 +219,28 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     // acquisition half of the rule (`mob_behavior.hpp`), and it is off for a goblin: a goblin
     // fights back and answers a pack's shout, but it does not pick a fight on sight. Without
     // this test every body in the file was hostile, which is what made the goblins attack.
-    if (!body.has_target && profile->hunts && sees && gap <= profile->aggro_range) {
-        body.has_target = true;
-        state.has_target = true;
-        // A stroll or a loot errand is not a fight: the route it planned is dropped for the chase.
-        body.strolling = false;
-        body.looting = false;
-        std::uniform_int_distribution<int32_t> anger(attributes.anger_min_ticks,
-                                                     attributes.anger_max_ticks);
-        body.anger_ticks = anger(rng_);
-        std::printf("[v1] mob: %s noticed the player at %.2f blocks, anger %d ticks\n",
-                    body.name.c_str(), static_cast<double>(gap), body.anger_ticks);
-        std::fflush(stdout);
+    // The sight ray costs, so a body with no target asks every kHuntScanTicks (half a second),
+    // not every tick (`goblin_think.cpp`'s hunt_scan_ticks_).
+    if (!body.has_target && profile->hunts) {
+        if (body.hunt_scan_ticks > 0) {
+            --body.hunt_scan_ticks;
+        } else {
+            body.hunt_scan_ticks = kHuntScanTicks;
+            if (sees && gap <= profile->aggro_range) {
+                body.has_target = true;
+                state.has_target = true;
+                // A stroll or a loot errand is not a fight: `_cancel_loot` drops the route and
+                // any item still being looked at.
+                cancel_loot(body, drops);
+                body.strolling = false;
+                std::uniform_int_distribution<int32_t> anger(attributes.anger_min_ticks,
+                                                             attributes.anger_max_ticks);
+                body.anger_ticks = anger(rng_);
+                std::printf("[v1] mob: %s noticed the player at %.2f blocks, anger %d ticks\n",
+                            body.name.c_str(), static_cast<double>(gap), body.anger_ticks);
+                std::fflush(stdout);
+            }
+        }
     }
 
     const VoxelEngine::mob_loop::Step step =
@@ -221,18 +255,40 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
         std::fflush(stdout);
     }
     if (step.give_up || body.fight.dead) body.has_target = false;
+    // `_give_up`'s patience: plans that keep answering empty get sixty ticks before the fight
+    // ends -- the target, the anger and the route all go together. A pressing body and one
+    // still in water are walking, not waiting (`goblin_think.cpp`'s chase_wait_ticks_).
+    if (body.has_target && body.route_at >= body.route.size() && !step.press && !swim.stroke) {
+        if (++body.chase_wait_ticks > kChaseWaitTicks) {
+            body.has_target = false;
+            body.anger_ticks = 0;
+            body.route.clear();
+            body.route_at = 0;
+            body.has_planned_goal = false;
+            body.repath_ticks = 0;
+            body.giveup.gave_up += 1;
+            body.giveup.last_reason = "chase patience spent";
+            nav_trace::route_dropped("chase patience spent", feet, 0);
+            std::printf("[v1] mob: %s gave up the chase after %d ticks with no route\n",
+                        body.name.c_str(), body.chase_wait_ticks);
+            std::fflush(stdout);
+        }
+    } else {
+        body.chase_wait_ticks = 0;
+    }
     if (body.anger_ticks > 0) --body.anger_ticks;
     // The receiver's own clock, one tick at a time: the hurt window a punch opens and the armour's
     // arithmetic both live in `core/mob_hurt.hpp`.
     VoxelEngine::mob_hurt::tick(body.hurt_window);
 
-    // The idle stroll (`goblin_think.cpp:101-107`): a grounded body with no target, no route and
-    // nothing to loot rolls 1 in 120 a tick for a walk 4 blocks off, and plans it with the same
-    // field the chase uses. Off the fight only; the game's own policy says which bodies wander.
-    if (!step.chase && !step.flee && !step.press && !swim.stroke) {
+    // The idle stroll (`goblin_think.cpp:101-107`): a grounded body with no target, no route, no
+    // errand and nothing being looked at rolls 1 in 120 a tick for a walk 4 blocks off, and
+    // plans it with the same field the chase uses. Off the fight only; the game's own policy
+    // says which bodies wander.
+    if (!step.chase && !step.flee && !step.press && !swim.stroke && !body.looting &&
+        body.inspect_ticks <= 0) {
         if (body.idle_ticks > 0) --body.idle_ticks;
-        farlands::Vec3 loot{};
-        if (!loot_wish(body, drops, loot)) {
+        {
             VoxelEngine::mob_stroll::Query idle;
             idle.wander = VoxelEngine::BehaviorPolicy::idle(*profile).wander;
             idle.has_target = body.has_target;
@@ -251,7 +307,11 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
                 body.route.clear();
                 body.route_at = 0;
                 body.strolling = false;
-                if (plan_route(sampler_for(map), feet, stand, attributes.height, body.route)) {
+                nav_trace::plan_asked("idle", feet, stand, kPlanNodeCap);
+                const bool planned =
+                    plan_route(sampler_for(map), feet, stand, attributes.height, body.route);
+                nav_trace::plan_answered("idle", body.route);
+                if (planned) {
                     body.strolling = true;
                     body.giveup.replans += 1;
                     body.giveup.last_reason = "stroll picked";
@@ -271,20 +331,50 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     body.wish = wish;
     body.state = "wandering";
     const float flat = std::hypot(eye.x - feet.x, eye.z - feet.z);
+    // The wet chase (`_update_enemy`'s liquid branch): straight at the target, the route kept
+    // for the swim while the body is in water and dropped on dry land with a wet target.
+    const bool wet_chase = step.chase && (mob_wet || target_wet);
+    if (wet_chase && target_wet && !mob_wet) {
+        body.route.clear();
+        body.route_at = 0;
+    }
     const bool routed =
-        (step.chase || body.strolling || body.looting) && body.route_at < body.route.size();
-    if (routed) {
+        !wet_chase && (step.chase || body.strolling || body.looting) &&
+        body.route_at < body.route.size();
+    if (wet_chase) {
+        if (flat > 1e-4f) {
+            body.wish = farlands::Vec3{(eye.x - feet.x) / flat, 0.0f,
+                                       (eye.z - feet.z) / flat};
+        }
+    } else if (routed) {
         // The planner's own waypoint, which is the one cell it says leads to the player.
         const farlands::Vec3& next = body.route[body.route_at];
         const float dx = next.x - feet.x;
         const float dz = next.z - feet.z;
         const float length = std::hypot(dx, dz);
         if (length > 1e-4f) body.wish = farlands::Vec3{dx / length, 0.0f, dz / length};
-    } else if ((step.flee || step.chase) && flat > 1e-4f) {
-        // In reach, or no route to walk: straight at the player, or straight away.
-        const float sign = step.flee ? -1.0f : 1.0f;
-        body.wish = farlands::Vec3{(eye.x - feet.x) / flat * sign, 0.0f,
-                                   (eye.z - feet.z) / flat * sign};
+    } else if (step.flee && flat > 1e-4f) {
+        // `run_away`: away from the player with a scatter, re-picked on the chase's own repath
+        // clock rather than every tick, so the sprint answers a following player instead of
+        // jittering.
+        if (!chasing_now) {
+            if (body.repath_ticks > 0) --body.repath_ticks;
+            if (body.repath_ticks <= 0) {
+                std::uniform_int_distribution<int32_t> repath(kChaseRepathMin, kChaseRepathMax);
+                body.repath_ticks = repath(rng_);
+                std::uniform_real_distribution<float> scatter(-0.45f, 0.45f);
+                body.flee_angle = scatter(rng_);
+            }
+        }
+        const double ax = static_cast<double>(feet.x - eye.x) / flat;
+        const double az = static_cast<double>(feet.z - eye.z) / flat;
+        const double c = std::cos(static_cast<double>(body.flee_angle));
+        const double s = std::sin(static_cast<double>(body.flee_angle));
+        body.wish = farlands::Vec3{static_cast<float>(ax * c + az * s), 0.0f,
+                                   static_cast<float>(-ax * s + az * c)};
+    } else if (step.chase && flat > 1e-4f) {
+        // In reach, or no route to walk: straight at the player.
+        body.wish = farlands::Vec3{(eye.x - feet.x) / flat, 0.0f, (eye.z - feet.z) / flat};
     }
     if (step.flee) body.state = "fleeing";
     if (step.chase) body.state = routed ? "routed" : "chasing";
@@ -292,179 +382,16 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     if (swim.stroke) body.state = "swimming";
     if (step.press) body.state = "pressing";
 
-    // Something on the ground near an idle body: it walks to the pile, takes one, looks at it and
-    // keeps a tool or throws it back (`goblin_loot.cpp`, `core/mob_loot`). A body already holding a
-    // kept item does not go again -- the game's own stop, because a goblin's main hand holds one.
-    if (!step.chase && !step.flee && !step.press) take_loot(body, drops);
-    if (!step.chase && !step.flee && !step.press) {
-        farlands::Vec3 pile{};
-        if (loot_wish(body, drops, pile)) {
-            // A pile it is not standing in is a route, not a wish: the field plans the short way
-            // (a body behind the corner of a fence walks round it), and the take still gates on
-            // the game's own reach (`core/mob_loot::in_reach`). A new pile, or one that moved,
-            // is a new plan; the pile it is already walking to keeps the route it has.
-            const float moved = std::hypot(pile.x - body.loot_target.x, pile.z - body.loot_target.z);
-            if (!body.looting || moved > 0.75f) {
-                if (!body.looting) body.loot_start = feet;
-                body.looting = true;
-                body.loot_target = pile;
-                body.route.clear();
-                body.route_at = 0;
-                float length = std::hypot(pile.x - feet.x, pile.z - feet.z);
-                const char* how = "straight";
-                if (route_budget_left() &&
-                    plan_route(sampler_for(map), feet, pile, attributes.height, body.route)) {
-                    length = 0.0f;
-                    farlands::Vec3 from = feet;
-                    for (const farlands::Vec3& way : body.route) {
-                        length += std::hypot(way.x - from.x, way.z - from.z);
-                        from = way;
-                    }
-                    how = "by its route";
-                    body.giveup.replans += 1;
-                    body.giveup.last_reason = "pile moved";
-                }
-                body.loot_route_length = length;
-                std::printf("[v1] loot: %s walks %.2f blocks %s to the pile at %.2f,%.2f,%.2f\n",
-                            body.name.c_str(), static_cast<double>(length), how,
-                            static_cast<double>(pile.x), static_cast<double>(pile.y),
-                            static_cast<double>(pile.z));
-                std::fflush(stdout);
-            }
-            const farlands::Vec3& step_to =
-                body.route_at < body.route.size() ? body.route[body.route_at] : pile;
-            const float dx = step_to.x - feet.x;
-            const float dz = step_to.z - feet.z;
-            const float length = std::hypot(dx, dz);
-            if (length > 1e-4f) {
-                body.wish = farlands::Vec3{dx / length, 0.0f, dz / length};
-            }
-            body.state = "looting";
-        } else {
-            // Nothing to fetch: the errand is over, and the route it planned goes with it.
-            if (body.looting) {
-                body.looting = false;
-                body.route.clear();
-                body.route_at = 0;
-                body.loot_route_length = 0.0f;
-            }
-        }
-    }
+    // The loot errand (`goblin_loot.cpp`): the scan, the walk to the pile it named, the take,
+    // the look and the keep/throw -- `loot_errand` owns all of it, and its wish overrides the
+    // one computed above, exactly as the old inline block did.
+    loot_errand(body, map, feet, step, drops);
 
     if (!body.fight.dead) return;
     finish_death(body, drops);
 }
 
-bool Mobs::aimed(const Camera& camera, double reach) const {
-    return aimed_at(camera, reach) >= 0.0f;
-}
 
-float Mobs::aimed_at(const Camera& camera, double reach) const {
-    float forward[3] = {0.0f, 0.0f, -1.0f};
-    camera_forward(camera, forward);
-    const farlands::Vec3 origin{camera.x, camera.y, camera.z};
-    const farlands::Vec3 direction{forward[0], forward[1], forward[2]};
-    float nearest = -1.0f;
-    for (const std::unique_ptr<Body>& body : bodies_) {
-        if (body->dead) continue;
-        const float at = ray_body(origin, direction, body->drawn_position(),
-                                  body->attributes->height);
-        if (at < 0.0f || at > static_cast<float>(reach)) continue;
-        if (nearest < 0.0f || at < nearest) nearest = at;
-    }
-    return nearest;
-}
-
-float Mobs::player_swing(const Camera& camera, double reach, float half_hearts,
-                         const farlands::Vec3& extra) {
-    float forward[3] = {0.0f, 0.0f, -1.0f};
-    camera_forward(camera, forward);
-    const farlands::Vec3 origin{camera.x, camera.y, camera.z};
-    const farlands::Vec3 direction{forward[0], forward[1], forward[2]};
-    Body* nearest = nullptr;
-    float nearest_at = 0.0f;
-    for (const std::unique_ptr<Body>& body : bodies_) {
-        if (body->dead) continue;
-        const float at = ray_body(origin, direction, body->drawn_position(),
-                                  body->attributes->height);
-        if (at >= 0.0f && at <= static_cast<float>(reach) &&
-            (nearest == nullptr || at < nearest_at)) {
-            nearest = body.get();
-            nearest_at = at;
-        }
-    }
-    if (nearest == nullptr) return 0.0f;
-    const farlands::Vec3 at{camera.x, camera.y, camera.z};
-    // The game's landing, `Goblin::apply_knockback`: the body is shoved first, and the shove is the
-    // hurt window's gate -- a hit inside the first half of the window that is not bigger moves the
-    // body nowhere and costs it nothing.
-    if (!nearest->sim.shove(at, extra)) {
-        std::printf("[v1] mob: swing at %s resisted, still in its hurt window\n",
-                    nearest->name.c_str());
-        std::fflush(stdout);
-        return 0.0f;
-    }
-    // Then the window and the armour (`_take_hurt` through `mob_hurt`), then health.
-    VoxelEngine::DamageSource source;
-    source.amount = half_hearts;
-    source.by_attacker = true;
-    source.attacker_position = at;
-    const float cost = VoxelEngine::mob_hurt::hurt_body(nearest->hurt_window, source,
-                                                        nearest->attributes->armor);
-    const VoxelEngine::mob_loop::HitResult hit =
-        VoxelEngine::mob_loop::take_player_hit(nearest->fight, cost);
-    std::printf("[v1] mob: swing at %s from %.2f blocks for %.1f (%.1f through armor %0.1f): "
-                "%.1f -> %.1f%s\n",
-                nearest->name.c_str(), static_cast<double>(nearest_at),
-                static_cast<double>(half_hearts), static_cast<double>(cost),
-                static_cast<double>(nearest->attributes->armor), static_cast<double>(hit.before),
-                static_cast<double>(hit.after), hit.died ? ", it dies" : "");
-    std::fflush(stdout);
-    // Being hit is taken personally (`apply_knockback`'s own tail): the anger window rolls, the
-    // puncher becomes the body to walk at, and a pack's body shouts at the rest of its pack.
-    provoke(*nearest, at, hit.died);
-    return hit.before - hit.after;
-}
-
-void Mobs::provoke(Body& struck, const farlands::Vec3& attacker, bool died) {
-    if (died) return;
-    const VoxelEngine::BehaviorProfile* own =
-        VoxelEngine::BehaviorRegistry::get_instance().for_mob(struck.name);
-    if (own == nullptr) return;
-    const farlands::Vec3 here = struck.sim.get_position();
-    const float shout = own->shout_radius(struck.attributes->alert_box);
-    const bool shouts = VoxelEngine::BehaviorPolicy::idle(*own).shout;
-    for (const std::unique_ptr<Body>& other : bodies_) {
-        if (other->dead) continue;
-        Body& body = *other;
-        if (&body != &struck) {
-            // Another body hears the shout only inside it, on all three axes, as the game does.
-            if (!shouts) continue;
-            const farlands::Vec3 there = body.sim.get_position();
-            if (std::fabs(there.x - here.x) > shout || std::fabs(there.y - here.y) > shout ||
-                std::fabs(there.z - here.z) > shout) {
-                continue;
-            }
-        }
-        // Whether it takes the anger at all is its OWN profile's answer, not the striker's.
-        const VoxelEngine::BehaviorProfile* profile =
-            VoxelEngine::BehaviorRegistry::get_instance().for_mob(body.name);
-        if (profile == nullptr) continue;
-        VoxelEngine::BehaviorState state;
-        state.provoked = true;
-        if (!VoxelEngine::BehaviorPolicy::decide(*profile, state).may_target) continue;
-        body.has_target = true;
-        body.strolling = false;
-        body.looting = false;
-        std::uniform_int_distribution<int32_t> anger(body.attributes->anger_min_ticks,
-                                                     body.attributes->anger_max_ticks);
-        body.anger_ticks = anger(rng_);
-        std::printf("[v1] mob: %s takes the anger, %d ticks%s\n", body.name.c_str(),
-                    body.anger_ticks, &body == &struck ? " (the one struck)" : " (shouted at)");
-        std::fflush(stdout);
-    }
-    (void)attacker;
-}
 
 } // namespace detail
 } // namespace vk1

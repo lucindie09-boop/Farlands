@@ -10,6 +10,9 @@
 // This lived in `vk_hud_icon.cpp` until the maker's gallery needed the same cube: two
 // projections at two sizes drift, so the geometry is here and both callers read it. The
 // HUD's entry point stays `add_iso_icon` (`vk_hud_internal.hpp`), which forwards to this.
+// `icon_faces` is the same projection as data -- corners, layer and light per face -- so the
+// spent-stack shatter (`vk_icon_art.cpp`) rasterizes the very faces the batch would draw
+// instead of keeping a third copy of the rig.
 // -----------------------------------------------------------------------------
 
 #include "tools/vk/vk_ui.hpp"
@@ -54,11 +57,20 @@ constexpr Face kRightFace{{7, 3, 1, 5}};   // +x
 
 }  // namespace
 
-// The block filling a `size` square at x, y, turned `angle` radians about its middle. `alpha`
-// is the icon's own, so a faded row can draw a faint one.
-inline void add_block_icon(UiRenderer& ui, float x, float y, float size,
-                           const VoxelEngine::BlockType& type, uint8_t alpha = 255,
-                           float angle = 0.0f) {
+// One lit face of the icon, as the batch would draw it: four corners in a `size` square at
+// the origin (rotated `angle` about its middle when nonzero), the array layer it samples
+// and the linear-light gain and sheen `add_lit_face` packs for the shader.
+struct IconFace {
+    float corners[4][2];
+    uint8_t layer = 0;
+    float gain = 1.0f;
+    float sheen = 0.0f;
+};
+
+// Every face the icon draws, far boxes first, in the game's own order: a cube's three
+// visible faces or a shaped block's one texture on each of them.
+inline std::vector<IconFace> icon_faces(const VoxelEngine::BlockType& type, float size,
+                                        float angle = 0.0f) {
     const float turn_cos = std::cos(angle);
     const float turn_sin = std::sin(angle);
     const bool shaped = !type.selection_boxes.empty() && !type.is_full_cube();
@@ -91,12 +103,15 @@ inline void add_block_icon(UiRenderer& ui, float x, float y, float size,
                          b.min[0] + b.max[0] + b.min[1] + b.max[1] + b.min[2] + b.max[2];
               });
 
+    std::vector<IconFace> faces;
     for (const VoxelEngine::BlockAABB& box : boxes) {
         const auto face = [&](const Face& shape, int index, const FaceLight& light) {
             // A shaped block wears one texture; a cube wears one a face and skips hidden ones.
             if (!shaped && !type.visible_faces[static_cast<std::size_t>(index)]) return;
-            const int layer = type.texture_indices[static_cast<std::size_t>(shaped ? 0 : index)];
-            float corners[4][2];
+            IconFace out;
+            out.layer = type.texture_indices[static_cast<std::size_t>(shaped ? 0 : index)];
+            out.gain = light.gain;
+            out.sheen = light.sheen;
             for (int i = 0; i < 4; ++i) {
                 const int c = shape.corners[i];
                 const float p[3] = {(c & 1) ? box.max[0] : box.min[0],
@@ -111,14 +126,30 @@ inline void add_block_icon(UiRenderer& ui, float x, float y, float size,
                 }
                 const float dx = right / kViewBlocks * size;
                 const float dy = -up / kViewBlocks * size;
-                corners[i][0] = x + size * 0.5f + dx * turn_cos - dy * turn_sin;
-                corners[i][1] = y + size * 0.5f + dx * turn_sin + dy * turn_cos;
+                out.corners[i][0] = size * 0.5f + dx * turn_cos - dy * turn_sin;
+                out.corners[i][1] = size * 0.5f + dx * turn_sin + dy * turn_cos;
             }
-            ui.add_lit_face(corners, static_cast<uint8_t>(layer), light.gain, light.sheen, alpha);
+            faces.push_back(out);
         };
         face(kLeftFace, 4, shaped ? kShapedLeft : kLeft);
         face(kRightFace, 0, kRightSide);
         face(kTopFace, 2, kTop);
+    }
+    return faces;
+}
+
+// The block filling a `size` square at x, y, turned `angle` radians about its middle. `alpha`
+// is the icon's own, so a faded row can draw a faint one.
+inline void add_block_icon(UiRenderer& ui, float x, float y, float size,
+                           const VoxelEngine::BlockType& type, uint8_t alpha = 255,
+                           float angle = 0.0f) {
+    for (const IconFace& face : icon_faces(type, size, angle)) {
+        float corners[4][2];
+        for (int i = 0; i < 4; ++i) {
+            corners[i][0] = x + face.corners[i][0];
+            corners[i][1] = y + face.corners[i][1];
+        }
+        ui.add_lit_face(corners, face.layer, face.gain, face.sheen, alpha);
     }
 }
 

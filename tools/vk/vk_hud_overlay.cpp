@@ -86,13 +86,16 @@ std::string stat_number(float value) {
 // item states one -- the attack damage it adds in the main hand (`Inventory::tooltip_for`,
 // `src/godot_bindings/inventory_input.cpp`). An item id is not a block index, so the name comes
 // from the item registry first; only a real block is looked up in the block table.
-std::string Hud::tooltip_text_of(const VoxelEngine::Inventory& inventory) const {
-    if (!open_ || hover_slot_ < 0) return {};
+// The game's tooltip colours (`inventory_input.cpp`'s kTooltip* constants): the name is
+// white, "When in main hand:" grey, and the stat line blue. Each tag colours a whole
+// line, so a TooltipLine's colour is the line's.
+std::vector<TooltipLine> Hud::tooltip_lines_of(const VoxelEngine::Inventory& inventory) const {
+    if (!open_ || pointer_.hover_slot < 0) return {};
     VoxelEngine::InventorySlot item;
-    if (hover_slot_ < kSlots) {
-        item = inventory.get_hotbar_slot(hover_slot_);
+    if (pointer_.hover_slot < kSlots) {
+        item = inventory.get_hotbar_slot(pointer_.hover_slot);
     } else {
-        item = inventory.get_inventory_slot(hover_slot_ - kSlots);
+        item = inventory.get_inventory_slot(pointer_.hover_slot - kSlots);
     }
     if (item.is_empty()) return {};
     const auto id = static_cast<VoxelEngine::BlockID>(item.block_id);
@@ -107,15 +110,16 @@ std::string Hud::tooltip_text_of(const VoxelEngine::Inventory& inventory) const 
         name = VoxelEngine::name_for(item.block_id, type.name != nullptr ? type.name : "", {});
     }
     if (name.empty()) name = "Item";
+    std::vector<TooltipLine> lines;
+    lines.push_back({std::move(name), {255, 255, 255, 255}});
     const float damage = items.get_item_attack_damage(id);
     if (damage > 0.0f) {
         // The game's three lines: the header names the slot the numbers apply from, and the
         // value keeps its leading space, which is where vanilla's indent comes from.
-        name += "\nWhen in main hand:\n ";
-        name += stat_number(damage);
-        name += " Attack Damage";
+        lines.push_back({"When in main hand:", {170, 170, 170, 255}});
+        lines.push_back({" " + stat_number(damage) + " Attack Damage", {68, 127, 255, 255}});
     }
-    return name;
+    return lines;
 }
 
 void Hud::draw_compass(VkExtent2D extent) {
@@ -140,34 +144,24 @@ void Hud::draw_compass(VkExtent2D extent) {
 
 void Hud::draw_tooltip(VkExtent2D extent) {
     namespace tooltip = farlands::ui::tooltip;
-    if (tooltip_.empty() || !ui_.font_ready() || !pointer_known_) return;
-    const int32_t lines = tooltip::line_count(tooltip_.c_str(),
-                                              static_cast<int32_t>(tooltip_.size()));
-    if (lines <= 0) return;
+    if (tooltip_.empty() || !ui_.font_ready() || !pointer_.known) return;
+    const int32_t lines = static_cast<int32_t>(tooltip_.size());
     // `Tooltips`: 7 units of Munro in `tooltip.png`'s frame with 4 units of padding, the whole
     // box at 90%.
     const float text_scale = std::round(tooltip::kFontUnits * scale_) / hud_detail::kFontEmPixels;
     const float line_height = static_cast<float>(ui_.font().line_height) * text_scale;
     const float pad = 4.0f * scale_;
 
-    std::vector<std::string> rows(1);
-    for (const char c : tooltip_) {
-        if (c == '\n') {
-            rows.emplace_back();
-            continue;
-        }
-        rows.back().push_back(c);
-    }
     float widest = 0.0f;
-    for (const std::string& row : rows) {
-        widest = std::max(widest, static_cast<float>(text_width(ui_.font(), row.c_str())) *
+    for (const TooltipLine& line : tooltip_) {
+        widest = std::max(widest, static_cast<float>(text_width(ui_.font(), line.text.c_str())) *
                                       text_scale);
     }
     tooltip::Box box;
     box.w = std::ceil(widest + static_cast<float>(tooltip::kTextSlack) + 2.0f * pad);
     box.h = std::ceil(line_height * static_cast<float>(lines) + 2.0f * pad);
     // The offset beside the pointer is in pixels, not units, so the rule is asked at scale 1.
-    box = tooltip::place(box, pointer_x_, pointer_y_, static_cast<double>(extent.width),
+    box = tooltip::place(box, pointer_.x, pointer_.y, static_cast<double>(extent.width),
                          static_cast<double>(extent.height), 1.0);
     const float x = std::floor(static_cast<float>(box.x));
     const float y = std::floor(static_cast<float>(box.y));
@@ -177,54 +171,15 @@ void Hud::draw_tooltip(VkExtent2D extent) {
                                        static_cast<float>(box.h)},
                     ui_.art_tooltip(), 2.0f * scale_, UiColour{255, 255, 255, alpha});
     float row_y = y + pad;
-    for (const std::string& row : rows) {
+    for (const TooltipLine& line : tooltip_) {
         // One line is centred in the box, several are a left-aligned block.
         const float row_x =
             lines == 1 ? x + (static_cast<float>(box.w) - widest) * 0.5f : x + pad;
-        ui_.add_text(row_x + 1.0f, row_y + 1.0f, row, UiColour{0, 0, 0, 172}, text_scale);
-        ui_.add_text(row_x, row_y, row, UiColour{255, 255, 255, alpha}, text_scale);
+        UiColour colour = line.colour;
+        colour.a = alpha;
+        ui_.add_text(row_x + 1.0f, row_y + 1.0f, line.text, kShadowColour, text_scale);
+        ui_.add_text(row_x, row_y, line.text, colour, text_scale);
         row_y += line_height;
-    }
-}
-
-void Hud::burst_hearts() {
-    namespace vitals = farlands::ui::vitals;
-    float strip_x = 0.0f;
-    float strip_y = 0.0f;
-    hotbar_origin(strip_x, strip_y);
-    const float size = static_cast<float>(vitals::kSpriteTexels) * scale_;
-    const float pitch = static_cast<float>(vitals::kSpritePitchTexels) * scale_;
-    const float row_y = strip_y - static_cast<float>(vitals::kGapAboveHotbar +
-                                                     vitals::kSpriteTexels) * scale_;
-    const float texel = size / static_cast<float>(vitals::kSpriteTexels);
-    uint8_t mask[vitals::kSpriteTexels * vitals::kSpriteTexels]{};
-    farlands::ui::shatter::fill_mask(mask, static_cast<int32_t>(sizeof mask));
-    // The row breaks onto the bar: a shard lands on its top edge -- the art's own edge per
-    // column, as `Healthbar::hotbar_floor` gives the game's burst -- which is where the
-    // hearts stood and what the game's own shatter leaves.
-    apply_hotbar_floor(shatter_, strip_x, strip_y);
-    // ONE strength for the whole death: the game rolls once per hit, so the ten hearts do not
-    // each throw their own way.
-    const float strength = farlands::ui::shatter::roll_strength(shatter_);
-    // The hearts are one colour each in V1's batch, so a shard takes the heart's own red or
-    // the empty heart's grey; the game reads the art's pixels, which V1's batch cannot.
-    for (int32_t index = 0; index < vitals::kHeartCount; ++index) {
-        const bool full = vitals::heart_state(health_for_hurt_, index) == vitals::Heart::kFull;
-        const uint8_t ink[4] = {full ? static_cast<uint8_t>(255) : static_cast<uint8_t>(110),
-                                full ? static_cast<uint8_t>(72) : static_cast<uint8_t>(110),
-                                full ? static_cast<uint8_t>(72) : static_cast<uint8_t>(110),
-                                255};
-        farlands::ui::shatter::burst_mask(shatter_, mask, vitals::kSpriteTexels,
-                                          vitals::kSpriteTexels, strip_x + pitch * index,
-                                          row_y, texel, ink, nullptr, strength, 1.0f);
-    }
-}
-
-void Hud::draw_shatter() {
-    for (int32_t i = 0; i < shatter_.count; ++i) {
-        const farlands::ui::shatter::Shard& shard = shatter_.shards[i];
-        ui_.add_rect(shard.x, shard.y, shard.size, shard.size,
-                     to_ui(shard, farlands::ui::shatter::fade_of(shard)));
     }
 }
 
@@ -253,8 +208,8 @@ void Hud::draw_reticle_card(VkExtent2D extent) {
     const int32_t y = static_cast<int32_t>(8 * scale_);
 
     const int64_t signature = VoxelEngine::crosshair_preview::signature(settings, side);
-    if (signature != reticle_signature_) {
-        reticle_signature_ = signature;
+    if (signature != pointer_.reticle_signature) {
+        pointer_.reticle_signature = signature;
         const VoxelEngine::CrosshairShape shape =
             VoxelEngine::crosshair_preview::shape_in(x, y, side, settings);
         std::printf("[v1] crosshair preview: signature %lld, %d spans, %d px arms, dot %s\n",
@@ -404,7 +359,6 @@ void Hud::draw_overlays(VkExtent2D extent) {
     draw_block_gallery(ui_, extent, scale_);
     draw_skin_maker(ui_, extent, scale_);
     draw_liquid_lab(ui_, extent, scale_);
-    draw_shatter();
     // The F12 pose adjuster's line, while it is up: the game's own panel, one line of it.
     draw_pose_tune(extent);
     draw_tooltip(extent);

@@ -72,6 +72,7 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         screens_.sync(ui::Screen::kInventory, open_);
         screens_.sync(ui::Screen::kTable, table_open_);
         screens_.sync(ui::Screen::kChat, chat_.is_open());
+        screens_.sync(ui::Screen::kWand, wand_.open);
         if (escape_press) {
             // The Tools page and its three makers are screens of their own over the world: Escape
             // closes one, and a maker goes back to the page that opened it rather than to the
@@ -109,6 +110,7 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
                 }
                 open_ = screens_.contains(ui::Screen::kInventory);
                 table_open_ = screens_.contains(ui::Screen::kTable);
+                wand_.open = screens_.contains(ui::Screen::kWand);
                 if (!screens_.contains(ui::Screen::kChat) && chat_.is_open()) chat_.close();
             }
         }
@@ -119,19 +121,19 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     // pages do. The pointer is handed in every frame, not only while a button is down, because
     // the screens track the press and the release themselves.
     if (maker_open()) {
-        hover_slot_ = -1;
+        pointer_.hover_slot = -1;
         uint32_t win_w = 0;
         uint32_t win_h = 0;
         window->window_size(win_w, win_h);
-        window->cursor_pos(mouse_x_, mouse_y_);
+        window->cursor_pos(pointer_.cursor_x, pointer_.cursor_y);
         if (win_w != 0 && win_h != 0) {
-            const float px = static_cast<float>(mouse_x_) *
+            const float px = static_cast<float>(pointer_.cursor_x) *
                              static_cast<float>(extent_.width) / static_cast<float>(win_w);
-            const float py = static_cast<float>(mouse_y_) *
+            const float py = static_cast<float>(pointer_.cursor_y) *
                              static_cast<float>(extent_.height) / static_cast<float>(win_h);
-            pointer_x_ = px;
-            pointer_y_ = py;
-            pointer_known_ = true;
+            pointer_.x = px;
+            pointer_.y = py;
+            pointer_.known = true;
             if (tools_screen().is_open()) {
                 tools_screen().pointer(*window, px, py);
             } else if (skin_maker().is_open()) {
@@ -153,15 +155,15 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     const bool chat_open_down = input_.pressed(Action::kToggleChat);
     const bool slash_down = window->key_down(Key::kSlash);
     if (!chat_.is_open() && !screen_open()) {
-        if ((chat_open_down && !chat_open_down_) || (slash_down && !slash_down_)) {
+        if ((chat_open_down && !key_edges_.chat_open) || (slash_down && !key_edges_.slash)) {
             chat_.open();
-            if (slash_down && !slash_down_) {
+            if (slash_down && !key_edges_.slash) {
                 chat_.on_char('/');
             }
         }
     }
-    chat_open_down_ = chat_open_down;
-    slash_down_ = slash_down;
+    key_edges_.chat_open = chat_open_down;
+    key_edges_.slash = slash_down;
 
     // While the box is open it takes the keys, and nothing else acts on them: typing a
     // digit must not pick a hotbar slot.
@@ -170,13 +172,30 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
                                             Key::kTab, Key::kUp, Key::kDown};
         for (int i = 0; i < 6; ++i) {
             const bool down = window->key_down(kChatKeys[i]);
-            if (down && !chat_key_down_[i]) {
+            if (down && !key_edges_.chat[i]) {
                 chat_.on_key(kChatKeys[i], true);
             }
-            chat_key_down_[i] = down;
+            key_edges_.chat[i] = down;
         }
         if (chat_.take_submit()) {
             chat_.submit(inventory);
+        }
+        // `chat_draw.cpp::_gui_input`: only the open chat takes the mouse, and a left press
+        // on a span the last draw recorded is the click -- a copy line or a teleport spot.
+        uint32_t chat_win_w = 0;
+        uint32_t chat_win_h = 0;
+        window->window_size(chat_win_w, chat_win_h);
+        if (chat_win_w != 0 && chat_win_h != 0) {
+            window->cursor_pos(pointer_.cursor_x, pointer_.cursor_y);
+            const float px = static_cast<float>(pointer_.cursor_x) *
+                             static_cast<float>(extent_.width) / static_cast<float>(chat_win_w);
+            const float py = static_cast<float>(pointer_.cursor_y) *
+                             static_cast<float>(extent_.height) / static_cast<float>(chat_win_h);
+            const bool down = window->mouse_down(MouseButton::kLeft);
+            if (down && !chat_links_.left_down) {
+                chat_pointer(px, py);
+            }
+            chat_links_.left_down = down;
         }
         return;
     }
@@ -206,7 +225,7 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     // (`player_controller_input.cpp:178-181`); only a field taking letters keeps it out.
     const bool typing_in_search = menu_.is_open() && menu_.search_focused();
     if (!typing_in_search && input_.pressed(Action::kToggleThirdPerson)) {
-        third_person_toggle_ = true;
+        requests_.third_person = true;
     }
     // `screen_open` keeps a screen that is up from spending the drop: the pack's drop below is
     // the pack's own path.
@@ -230,7 +249,7 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
         }
         for (int i = 0; i < 6; ++i) {
             const bool down = window->key_down(kMenuKeys[i]);
-            if (down && !menu_key_down_[i]) {
+            if (down && !key_edges_.menu[i]) {
                 const bool vertical = i < 2;
                 const int32_t direction = (i == 0 || i == 2 || i == 4) ? -1 : 1;
                 if (i >= 4) {
@@ -252,15 +271,15 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
                     menu_.adjust(direction);
                 }
             }
-            menu_key_down_[i] = down;
+            key_edges_.menu[i] = down;
         }
         // Backspace edits the search field while the Settings page is up. On the press edge like
         // every other key, so a held key deletes one character, not the line.
         const bool backspace_down = window->key_down(Key::kBackspace);
-        if (backspace_down && !menu_backspace_down_) {
+        if (backspace_down && !key_edges_.menu_backspace) {
             menu_.search_backspace();
         }
-        menu_backspace_down_ = backspace_down;
+        key_edges_.menu_backspace = backspace_down;
     }
 
     // Enter presses the selected row when it is a button -- V1's Quit. On the press edge and
@@ -273,7 +292,7 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     // way Enter does. A binding row that is armed owns every key, and this path is below that
     // capture, so the two cannot fight.
     const bool menu_space_edge = menu_.take_space_edge(window->key_down(Key::kSpace));
-    if (menu_.is_open() && menu_enter_down && !menu_enter_down_) {
+    if (menu_.is_open() && menu_enter_down && !key_edges_.menu_enter) {
         if (menu_.footer_focus() != Menu::Footer::kNone) {
             menu_.press_footer(menu_.footer_focus());
         } else {
@@ -285,7 +304,7 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
             }
         }
     }
-    menu_enter_down_ = menu_enter_down;
+    key_edges_.menu_enter = menu_enter_down;
     if (menu_.is_open() && menu_space_edge && menu_.footer_focus() != Menu::Footer::kNone) {
         menu_.press_footer(menu_.footer_focus());
     }
@@ -327,35 +346,57 @@ void Hud::handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& he
     // toggle_inventory: the game's action, so a rebound key opens the pack. The game's
     // `Inventory::_input` returns while the settings page or the table is up, so E is a letter
     // there and not a second screen over the first (`inventory.cpp:62-72`).
-    if (input_.pressed(Action::kToggleInventory) && !menu_.is_open() && !table_open_) {
+    if (input_.pressed(Action::kToggleInventory) && !menu_.is_open() && !table_open_ &&
+        !wand_.open) {
         open_ = !open_;
         if (open_) {
             menu_.close();
         }
     }
     if (menu_.is_open()) {
-        hover_slot_ = -1;
+        pointer_.hover_slot = -1;
         update_menu_pointer(window, wheel_notches);
         return;
     }
-    if (!open_) {
-        hover_slot_ = -1;
+    // The wand's build menu is a pointer screen like the pack and the table: its cards are
+    // the only input it takes, and nothing else reads the mouse until it closes.
+    if (wand_.open) {
+        pointer_.hover_slot = -1;
+        uint32_t wand_win_w = 0;
+        uint32_t wand_win_h = 0;
+        window->window_size(wand_win_w, wand_win_h);
+        window->cursor_pos(pointer_.cursor_x, pointer_.cursor_y);
+        if (wand_win_w != 0 && wand_win_h != 0) {
+            const float px = static_cast<float>(pointer_.cursor_x) *
+                             static_cast<float>(extent_.width) / static_cast<float>(wand_win_w);
+            const float py = static_cast<float>(pointer_.cursor_y) *
+                             static_cast<float>(extent_.height) / static_cast<float>(wand_win_h);
+            wand_pointer(window, px, py, wheel_notches);
+        }
+        return;
+    }
+    // The pack OR the table: the table's own pointer rules live in `vk_hud_crafting_input.cpp`,
+    // reached through the same `inventory_pointer` dispatch. Without the table here its clicks
+    // never ran -- `open_table` closes the pack, so `open_` alone locked the screen out.
+    if (!open_ && !table_open_) {
+        pointer_.hover_slot = -1;
         return;
     }
 
-    // The pack's own pointer rules live in `vk_hud_inventory_input.cpp`.
+    // The screens' own pointer rules: the pack's in `vk_hud_inventory_input.cpp`, the table's
+    // in `vk_hud_crafting_input.cpp`.
     inventory_pointer(window, inventory, held_block, wheel_notches);
 }
 
 Hud::DropRequest Hud::take_drop_request() {
-    const DropRequest request = drop_request_;
-    drop_request_ = DropRequest{};
+    const DropRequest request = requests_.drop;
+    requests_.drop = DropRequest{};
     return request;
 }
 
 bool Hud::take_third_person_toggle() {
-    const bool taken = third_person_toggle_;
-    third_person_toggle_ = false;
+    const bool taken = requests_.third_person;
+    requests_.third_person = false;
     return taken;
 }
 

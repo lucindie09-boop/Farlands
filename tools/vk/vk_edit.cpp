@@ -246,6 +246,7 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
                       Mobs* mobs) {
     state.placed = false;
     state.table_used = false;
+    state.wand_menu_toggle = false;
     if (demo) {
         // Two one-shot windows, half a second apart: wide enough for a frame to land in
         // them at 6 ms a frame, and late enough that the body has walked its script first.
@@ -277,17 +278,39 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         }
         return;
     }
-    // Holding the left button mines; a right press places, on its edge. A held button is
-    // one break at the end of it, not one per frame.
-    const bool break_down = actions.down(Action::kMouseLeft);
-    const bool place_pressed = actions.pressed(Action::kMouseRight);
     // The held item's own use, read once for both buttons: a wand's two clicks are its anchor and
     // its confirm rather than a placement and a swing, and the eggs and the rod are not placements
-    // at all. One read, so the two buttons cannot disagree about what is in hand.
+    // at all. One read, so the two buttons cannot disagree about what is in hand. It is also the
+    // frame loop's wand-held answer and the menu toggle's gate, so it is computed before the
+    // screen gate below rather than after it.
     const VoxelEngine::ItemUseAction* use =
         VoxelEngine::ItemRegistry::get_instance().get_item_use(
             static_cast<VoxelEngine::BlockID>(held_block));
     const bool wand_in_hand = use != nullptr && use->is_wand();
+    state.wand_held = wand_in_hand;
+    if (state.ui_open) {
+        // A screen owns the input: the game's `_unhandled_input` returns before it reads the
+        // buttons (`player_controller_input.cpp:183`), so no break, place, use or punch runs
+        // while one is up -- and the wand's own menu key is swallowed with them, which is why
+        // the toggle below cannot close the menu it opened.
+        state.break_down = false;
+        state.place_down = false;
+        state.on_dummy = false;
+        VoxelEngine::mining_reset(state.mining);
+        state.has_target = false;
+        state.printed_stage = -1;
+        state.punch_cooldown = 0.0f;
+        return;
+    }
+    // Holding the left button mines; a right press places, on its edge. A held button is
+    // one break at the end of it, not one per frame.
+    const bool break_down = actions.down(Action::kMouseLeft);
+    const bool place_pressed = actions.pressed(Action::kMouseRight);
+    if (wand_in_hand && actions.pressed(Action::kWandMenu)) {
+        // `wand_menu` toggles the build menu, gated on the wand being held
+        // (`player_controller_input.cpp:235-237`): the frame loop opens or closes it.
+        state.wand_menu_toggle = true;
+    }
     state.break_down = break_down;
     state.place_down = actions.down(Action::kMouseRight);
 

@@ -74,6 +74,8 @@ public:
 
     [[nodiscard]] bool key_down(Key key) const;
     [[nodiscard]] bool mouse_down(MouseButton button) const;
+    // The system clipboard, for the chat's click-to-copy lines (`chat_draw.cpp::copy_line`).
+    void set_clipboard(const char* text);
     void cursor_pos(double& x, double& y) const;
     // The wheel's movement since the last call, in notches, positive away from the user,
     // and clears it. One notch is one line of a list: a widget layer that had to guess a

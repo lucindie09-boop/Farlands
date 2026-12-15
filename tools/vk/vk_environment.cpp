@@ -151,6 +151,14 @@ void Environment::update(double delta, const farlands::Vec3& eye) {
     frame_.zenith_color[2] = zenith.b;
     frame_.zenith_color[3] = fog_density_;
 
+    // The sky's split grade reads the cycle's own day and night horizons,
+    // unblended, exactly as `sky_controller`'s two uniforms are; the blended
+    // `horizon_color` above is still what the fog fades into.
+    store3(frame_.day_horizon_color, cycle_.get_day_horizon_color());
+    frame_.day_horizon_color[3] = 0.0f;
+    store3(frame_.night_horizon_color, cycle_.get_night_horizon_color());
+    frame_.night_horizon_color[3] = 0.0f;
+
     frame_.grade[0] = saturation_;
     frame_.grade[1] = contrast_;
     frame_.grade[2] = 0.35f;  // aerial strength, the shader's default
@@ -193,6 +201,10 @@ void Environment::update(double delta, const farlands::Vec3& eye) {
         player_light_enabled_ && player_light_level_ > 0
             ? light_level / 15.0f
             : 0.0f;
+
+    // The fog's forward scatter is tinted by the sun's own warm colour -- the
+    // game's `fog_scatter_color` -- while the surfaces keep the neutral white.
+    store3(frame_.sun_warmth, cycle_.get_sun_color());
 
     // The moon's phase is the cycle's own, so the sky follows the hour without a second clock.
     frame_.sky_extra[2] = cycle_.get_moon_phase();

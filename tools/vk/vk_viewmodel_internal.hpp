@@ -22,13 +22,15 @@ void build_sprite(float* out);
 // the skin branch does not read.
 void build_arm(float* out, int atlas_size);
 
-// The hand's pipeline: no depth, no cull, dynamic viewport and scissor, one 96-byte push
-// constant. Split out of `vk_viewmodel.cpp` at the 500-line cap; the state is the same.
+// The hand's pipeline: no depth, dynamic viewport and scissor, one 96-byte push
+// constant. `cull_mode` is the shader's own `cull_back` for the meshes that honour it.
+// Split out of `vk_viewmodel.cpp` at the 500-line cap; the state is the same.
 // `samples` is the scene pass's count: a pipeline is built for the pass's multisample state as
 // well as for the pass itself, so the hand follows an MSAA change with everything else.
 [[nodiscard]] VkPipeline create_pipeline(VkDevice device, VkPipelineLayout layout,
                                          VkRenderPass pass, VkShaderModule vert,
-                                         VkShaderModule frag, VkSampleCountFlagBits samples);
+                                         VkShaderModule frag, VkSampleCountFlagBits samples,
+                                         bool depth_test, VkCullModeFlagBits cull_mode);
 
 } // namespace viewmodel
 } // namespace detail

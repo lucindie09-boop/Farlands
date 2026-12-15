@@ -60,6 +60,11 @@ inline constexpr double kNameFadeSeconds = 0.5;
 // Where the held item's name goes: the game's `HotbarDetail::kNameAboveUnits`, the distance
 // from the bar's top edge to the label's baseline.
 inline constexpr float kNameAboveUnits = 30.0f;
+// The pop a slot's icon plays when something ARRIVES in it (`hotbar_internal.hpp`
+// kPopTime, kPopGrow): the icon swells about its centre by `1 + kPopGrow * pop^2` and settles
+// back over kPopTime seconds. `slot_pop` is the fraction still to run, 1 at the arrival.
+inline constexpr double kPopTimeSeconds = 0.18;
+inline constexpr double kPopGrow = 0.22;
 // The settings, pause and death screens' buttons and labels (`settings_menu.hpp` kUnitFont), a
 // tooltip line (`ui_art.cpp`), the hotbar's stack count (`hotbar_draw.cpp`) and the title's
 // own status line (`title_screen_internal.hpp` kFooterUnits).

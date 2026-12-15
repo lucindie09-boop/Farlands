@@ -48,12 +48,18 @@ using mob_files::read_text;
 bool Mobs::load() {
     if (loaded_) return true;
     // The kit's names are items: `data/items.json` through the game's own registry, so
-    // `torch` resolves to the item the game's mobs carry.
-    const std::string items_text = read_text("data/items.json");
-    if (!items_text.empty()) {
-        std::string items_error;
-        if (!VoxelEngine::ItemRegistry::get_instance().load_from_json(items_text, &items_error)) {
-            std::printf("[v1] mob: data/items.json did not load: %s\n", items_error.c_str());
+    // `torch` resolves to the item the game's mobs carry. The registry APPENDS on every
+    // load, so this is guarded the way `ensure_items_loaded`/`ensure_item_table` guard
+    // theirs: a second load would double the table and shift every later id.
+    if (VoxelEngine::ItemRegistry::get_instance().get_item_count() == 0) {
+        const std::string items_text = read_text("data/items.json");
+        if (!items_text.empty()) {
+            std::string items_error;
+            if (!VoxelEngine::ItemRegistry::get_instance().load_from_json(items_text,
+                                                                         &items_error)) {
+                std::printf("[v1] mob: data/items.json did not load: %s\n",
+                            items_error.c_str());
+            }
         }
     }
     const std::string mobs_text = read_text("data/mobs.json");

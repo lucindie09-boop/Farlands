@@ -35,12 +35,20 @@ inline constexpr float kBurstVary = 0.20f;
 inline constexpr float kLife = 0.95f;
 inline constexpr float kLifeVary = 0.75f;
 inline constexpr float kFade = 0.15f;
-// What a shard does when it reaches the floor it was given (`Burst::floor_y`): it bounces with
+// What a shard does when it reaches the floor it was given (`Burst::floor_y`, or the
+// per-column `floor_top` table when the caller scanned the art's top edge): it bounces with
 // this share of the speed it landed at, and comes to rest (sideways travel included) once it
 // is slower than `kRestSpeed` a second. The game has no drag on the floor. A burst with no
 // floor (the default) keeps falling. These are `ui_shatter_internal.hpp`'s numbers.
 inline constexpr float kBounce = 0.35f;
 inline constexpr float kRestSpeed = 14.0f;
+// The floor table's bound: the hotbar's art is 182 columns wide, so 256 leaves room for a
+// wider strip without ever allocating.
+inline constexpr int32_t kMaxFloorColumns = 256;
+// `rest_in`'s answer for a column with no floor (a gap in the art, or off its edge): the
+// shard falls through it, which is what the game's `UIShatterSurface::rest_in` returns for
+// a `top_` entry of -1.
+inline constexpr float kFloorNone = 1.0e30f;
 // A death drops 340 pixels (ten hearts); the cap is only a bound on a pathological pile-up of
 // bursts while older pixels are still in the air.
 inline constexpr int32_t kMaxFragments = 512;
@@ -55,6 +63,10 @@ struct Shard {
     float age = 0.0f;
     // It has landed on the burst's floor and stays there until its life ends.
     bool resting = false;
+    // The floor column it last touched, -1 while it is still looking for one. The game keeps
+    // a settled shard in its column so it cannot drift onto a neighbour's lip
+    // (`UIShatter::bounce`); `advance` forgets it the moment the shard is moving vertically.
+    int32_t column = -1;
     uint8_t r = 255;
     uint8_t g = 255;
     uint8_t b = 255;
@@ -71,6 +83,17 @@ struct Burst {
     // The line the shards land on, in the caller's own y (the hotbar's top edge for the hearts).
     // Far below everything by default, so a burst with no floor keeps falling, as it did.
     float floor_y = -1.0e30f;
+    // The floor's own shape, when the caller scanned the art it lands on -- the game's
+    // `UIShatterSurface::from_top_edge`. `floor_top[c]` is the art row, in floor texels below
+    // `floor_origin_y` spaced `floor_texel` apart, of column c's first opaque texel, or -1 for
+    // a column that is all gap (a shard over it falls through). The table spans
+    // `floor_columns` columns from `floor_origin_x`. With `floor_columns` 0 the flat `floor_y`
+    // is the whole floor, as before.
+    int32_t floor_columns = 0;
+    float floor_origin_x = 0.0f;
+    float floor_origin_y = 0.0f;
+    float floor_texel = 1.0f;
+    int32_t floor_top[kMaxFloorColumns] = {};
 };
 
 // A small deterministic generator: two runs of the same demo must throw the same shards, or a
@@ -161,6 +184,38 @@ inline void burst_mask(Burst& burst, const uint8_t* mask, int32_t art_w, int32_t
     }
 }
 
+// The floor column a shard at `x` belongs to, the game's `UIShatterSurface::column_at`: the
+// column its middle stands in, clamped to the table, -1 when the shard is wholly off the
+// art's span. With no table the whole width is one floor, so 0.
+[[nodiscard]] inline int32_t floor_column_at(const Burst& burst, float x, float size) {
+    if (burst.floor_columns <= 0) return 0;
+    const float left = burst.floor_origin_x;
+    const float right = left + static_cast<float>(burst.floor_columns) * burst.floor_texel;
+    if (x + size <= left || x >= right) return -1;
+    const int32_t column = static_cast<int32_t>(
+        std::floor((x + size * 0.5f - left) / burst.floor_texel));
+    if (column < 0) return 0;
+    if (column >= burst.floor_columns) return burst.floor_columns - 1;
+    return column;
+}
+
+// The y a shard's bottom rests at in `column`, the game's `UIShatterSurface::rest_in`:
+// `kFloorNone` where the art has a gap or the column is off the table, so the shard falls
+// through it. With no table the flat `floor_y` answers for every column.
+[[nodiscard]] inline float floor_rest_in(const Burst& burst, int32_t column) {
+    if (burst.floor_columns <= 0) return burst.floor_y;
+    if (column < 0 || column >= burst.floor_columns) return kFloorNone;
+    const int32_t row = burst.floor_top[column];
+    if (row < 0) return kFloorNone;
+    return burst.floor_origin_y + static_cast<float>(row) * burst.floor_texel;
+}
+
+// `max(size.y * 0.5, 0.5)`, the game's `UIShatter::texel_epsilon`: how close to the rest
+// line a landed shard has to be before a small bounce is the last one.
+[[nodiscard]] inline float floor_epsilon(float size) {
+    return size * 0.5f > 0.5f ? size * 0.5f : 0.5f;
+}
+
 // One step: age every shard, and move the live ones. True while anything is still in the air.
 inline bool advance(Burst& burst, double delta) {
     const float step = static_cast<float>(delta);
@@ -176,18 +231,30 @@ inline bool advance(Burst& burst, double delta) {
         shard.vy += kGravity * step;
         shard.x += shard.vx * step;
         shard.y += shard.vy * step;
-        // The floor, when the caller gave one: the shard lands on it, bounces with a share of
-        // the speed it came down at, and settles there once the bounce is small.
-        if (shard.y + shard.size >= burst.floor_y) {
-            shard.y = burst.floor_y - shard.size;
-            if (shard.vy > 0.0f) shard.vy = -shard.vy * kBounce;
-            // Up the screen is negative y: a bounce that is no faster than the settle speed is
-            // the last one, whatever its sign.
-            if (std::fabs(shard.vy) < kRestSpeed) {
-                shard.vy = 0.0f;
-                shard.vx = 0.0f;
-                shard.resting = true;
-            }
+        // The floor, when the caller gave one -- flat (`floor_y`) or per-column
+        // (`floor_top`, the game's own rule in `UIShatter::bounce`): the column is asked
+        // once and kept while the shard is on the floor, so a settled shard cannot drift
+        // into the next column and snap up onto its lip; it is forgotten the moment the
+        // shard is moving vertically again, because where it comes down next is wherever
+        // it happens to be by then.
+        if (shard.column < 0) {
+            shard.column = floor_column_at(burst, shard.x, shard.size);
+        }
+        const float rest = floor_rest_in(burst, shard.column);
+        if (rest < kFloorNone && shard.y + shard.size > rest) {
+            shard.y = rest - shard.size;
+            shard.vy = -shard.vy * kBounce;
+        }
+        if (rest < kFloorNone &&
+            std::fabs(shard.y + shard.size - rest) < floor_epsilon(shard.size) &&
+            std::fabs(shard.vy) < kRestSpeed) {
+            // Settled is settled sideways too: a shard resting on an edge with nothing to
+            // stop it walks along the edge, out of its dip and into the next one.
+            shard.vy = 0.0f;
+            shard.vx = 0.0f;
+            shard.resting = true;
+        } else if (std::fabs(shard.vy) > 1e-6f) {
+            shard.column = -1;
         }
     }
     return burst.count > 0;

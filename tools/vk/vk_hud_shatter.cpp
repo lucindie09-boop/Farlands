@@ -60,5 +60,40 @@ bool load_heart_masks(HeartMasks& out) {
     return true;
 }
 
+bool load_hotbar_floor(HotbarFloor& out) {
+    int width = 0;
+    int height = 0;
+    std::vector<uint8_t> pixels;
+    if (!decode_image_rgba8("assets/textures/gui/hotbar.png", width, height, pixels)) {
+        std::fprintf(stderr, "hurt: hotbar.png did not decode; shards land on a flat line\n");
+        return false;
+    }
+    if (width <= 0 || height <= 0 ||
+        pixels.size() < static_cast<size_t>(width) * static_cast<size_t>(height) * 4u) {
+        std::fprintf(stderr, "hurt: hotbar.png decoded to %dx%d with no pixels\n", width,
+                     height);
+        return false;
+    }
+    out.columns = width < farlands::ui::shatter::kMaxFloorColumns
+                      ? width
+                      : farlands::ui::shatter::kMaxFloorColumns;
+    if (width > farlands::ui::shatter::kMaxFloorColumns) {
+        std::fprintf(stderr, "hurt: hotbar.png is %d columns wide, the floor table holds %d\n",
+                     width, farlands::ui::shatter::kMaxFloorColumns);
+    }
+    for (int32_t x = 0; x < out.columns; ++x) {
+        out.top[x] = -1;
+        for (int32_t y = 0; y < height; ++y) {
+            // The game's scan asks alpha > 0.0; in bytes that is any nonzero alpha.
+            if (pixels[(static_cast<size_t>(y) * static_cast<size_t>(width) +
+                        static_cast<size_t>(x)) * 4u + 3u] != 0) {
+                out.top[x] = y;
+                break;
+            }
+        }
+    }
+    return true;
+}
+
 } // namespace detail
 } // namespace vk1

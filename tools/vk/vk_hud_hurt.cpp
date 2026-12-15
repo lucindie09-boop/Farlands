@@ -93,10 +93,11 @@ void Hud::shatter_hearts(int32_t old_health, int32_t new_health) {
                                                      vitals::kSpriteTexels) * scale_;
     const float texel = size / static_cast<float>(vitals::kSpriteTexels);
     const float intensity = static_cast<float>(std::max(old_health - new_health, 1));
-    // The freed texels land on the bar's top edge and settle there, and ONE strength is rolled
+    // The freed texels land on the bar's top edge -- the art's own edge per column, the way
+    // `Healthbar::hotbar_floor` hands its surface to the burst -- and ONE strength is rolled
     // for this hit: the game rolls once per hit, so two hearts lost together travel the same
     // way. The size of the hit rides on `intensity`, which `burst_mask` multiplies in.
-    hurt_shatter_.floor_y = strip_y;
+    apply_hotbar_floor(hurt_shatter_, strip_x, strip_y);
     const float strength = farlands::ui::shatter::roll_strength(hurt_shatter_);
     // The game's own shard colour: `Color(1.0, 0.0, 0.0)`. The art's own texels would be the
     // mask's colours, and every one of them is red by the mask's definition.

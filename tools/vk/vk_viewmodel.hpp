@@ -45,6 +45,10 @@ public:
     // own delta. `grounded` gates the walk bob, as the game's does.
     void update(const VoxelEngine::Inventory& inventory, const Camera& camera, bool grounded,
                 double dt, double mouse_dx, double mouse_dy);
+    // The game's `is_breaking`: while a block is being mined and the swing clock reaches
+    // rest, the hand swings again (`viewmodel.cpp`'s tick_swing). The caller hands the
+    // mining state's `active` each frame.
+    void set_mining_active(bool active) { mining_active_ = active; }
     // A full punch (a hit, a throw) and the weaker place stroke.
     void punch();
     void place();
@@ -122,6 +126,11 @@ private:
     // when it builds the pipeline. Every other pass keeps its own; so does this one.
     VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
+    // The held thing's pipeline: the game's item shader depth-tests (a wall occludes the
+    // held block), while the arm's shader has depth testing off. Two pipelines off the one
+    // layout; `pipeline_` stays the arm's.
+    VkPipeline pipeline_held_ = VK_NULL_HANDLE;
+    VkRenderPass held_pass_ = VK_NULL_HANDLE;
     // The scene pass `pipeline_` was built against. A resize keeps the pass, an MSAA change
     // rebuilds it, and a pipeline built against the old one is not valid for the new one -- so
     // the hand rebuilds with it, which is what stopped the CONTINUE crash in the first place.
@@ -131,6 +140,19 @@ private:
     const char* shader_dir_ = nullptr;
     VkBuffer buffer_ = VK_NULL_HANDLE;
     VmaAllocation allocation_ = VK_NULL_HANDLE;
+    // The held mesh's own vertex buffer: the item sprite and the shaped-block geometry are
+    // per-id and far larger than the cube and the arm, so they live here and are rewritten
+    // only when the drawn id changes. `mesh_capacity_` is in bytes; the buffer grows if a
+    // sprite ever needs more.
+    VkBuffer mesh_buffer_ = VK_NULL_HANDLE;
+    VmaAllocation mesh_allocation_ = VK_NULL_HANDLE;
+    VkDeviceSize mesh_capacity_ = 0;
+    int32_t mesh_held_id_ = -2;   // the id last uploaded (-2: nothing yet)
+    bool mesh_held_is_item_ = false;
+    int32_t mesh_draw_count_ = 0;  // vertices in the buffer now
+    // The arm's vertex count: the glb arm is 36, the cube fallback is too, but the
+    // count is kept so a different mesh never draws past its own end.
+    int32_t arm_vertex_count_ = 36;
 
     int32_t held_id_ = -2;
     // True when the held id is an item (>= ItemRegistry::FIRST_ITEM_ID): the hand then draws
@@ -161,6 +183,11 @@ private:
     bool has_last_pos_ = false;
     double sway_[3] = {0.0, 0.0, 0.0};
     double bob_offset_[3] = {0.0, 0.0, 0.0};
+    // The walk bob's own rotation, in degrees as `step_walk_bob` reports it; the hand_bob
+    // node's rotation is sway + this * pi/180.
+    double bob_rot_[3] = {0.0, 0.0, 0.0};
+    // `is_breaking`'s answer for this frame: the swing restarts at rest while set.
+    bool mining_active_ = false;
     // The pose the swing produced this frame: the arm's rotation and shoulder, the block's
     // position and rotation. The rest values under them are the game's own, live so the
     // adjuster can move them.
@@ -189,6 +216,8 @@ private:
     bool is_swapping_ = false;
     int32_t prev_held_id_ = 0;
     int32_t prev_layers_[3] = {0, 0, 0};
+    // The pose name the outgoing id wore, so a swap's first half swings with ITS seat.
+    const char* prev_pose_ = "";
     // The hand's Y from the game's equip offset, in game units.
     double equip_offset_ = -0.25;
     bool adjust_visible_ = false;

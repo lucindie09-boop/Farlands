@@ -215,11 +215,53 @@ TEST_CASE("a shard lands on its floor, bounces and settles there") {
     for (int32_t frame = 0; frame < 600; ++frame) farlands::ui::shatter::advance(burst, 1.0 / 60.0);
     CHECK(burst.count == 1);
     CHECK(burst.shards[0].resting);
-    // The square stands on the floor, not through it, and it stays put once it has landed.
-    CHECK(near(burst.shards[0].y + burst.shards[0].size, 40.0, 1e-3));
+    // The square stands on the floor, not through it -- within the game's own settle
+    // epsilon of it, which is as close as `UIShatter::bounce` ever pulls a shard up --
+    // and it stays put once it has landed.
+    CHECK(burst.shards[0].y + burst.shards[0].size <= 40.0 + 1e-3);
+    CHECK(burst.shards[0].y + burst.shards[0].size >=
+          40.0 - farlands::ui::shatter::floor_epsilon(burst.shards[0].size));
     const float rest_y = burst.shards[0].y;
     farlands::ui::shatter::advance(burst, 1.0 / 60.0);
     CHECK(near(burst.shards[0].y, rest_y, 1e-6));
+}
+
+TEST_CASE("a shard lands on its own column's edge and falls through a gap") {
+    using namespace farlands::ui::shatter;
+    Burst burst;
+    burst.seed = 0x13579BDFu;
+    // Two columns of scanned art: column 0's first opaque texel is row 2, column 1 is all
+    // gap -- the shape `UIShatterSurface::from_top_edge` reads off the hotbar's own art.
+    burst.floor_columns = 2;
+    burst.floor_origin_x = 0.0f;
+    burst.floor_origin_y = 100.0f;
+    burst.floor_texel = 10.0f;
+    burst.floor_top[0] = 2;
+    burst.floor_top[1] = -1;
+    // A 20x1 art on a 1-unit texel: texel 0 stands in column 0, texel 15 in column 1.
+    uint8_t mask[20] = {};
+    mask[0] = 1;
+    mask[15] = 1;
+    const uint8_t ink[4] = {255, 0, 0, 255};
+    burst_mask(burst, mask, 20, 1, 0.0f, 0.0f, 1.0f, ink, nullptr, 1.0f, 1.0f);
+    CHECK(burst.count == 2);
+    for (auto& shard : burst.shards) {
+        shard.life = 100.0f;
+        // No sideways drift: a shard that wanders into the gap column falls through it,
+        // which is the rule working, not what this case pins.
+        shard.vx = 0.0f;
+    }
+    for (int32_t frame = 0; frame < 600; ++frame) farlands::ui::shatter::advance(burst, 1.0 / 60.0);
+    CHECK(burst.count == 2);
+    // The column-0 shard rests with its bottom on the art's top edge: 100 + 2 * 10, within
+    // the settle epsilon as the flat floor's own case allows.
+    CHECK(burst.shards[0].resting);
+    CHECK(burst.shards[0].y + burst.shards[0].size <= 120.0 + 1e-3);
+    CHECK(burst.shards[0].y + burst.shards[0].size >=
+          120.0 - farlands::ui::shatter::floor_epsilon(burst.shards[0].size));
+    // The column-1 shard has no floor: it falls through the gap and never settles.
+    CHECK_FALSE(burst.shards[1].resting);
+    CHECK(burst.shards[1].y > 120.0f);
 }
 
 TEST_CASE("one hit rolls one throw strength, and a bigger hit throws further") {

@@ -1,11 +1,11 @@
 #include "tools/vk/vk_viewmodel.hpp"
 
 #include "tools/vk/vk_viewmodel_internal.hpp"
+#include "tools/vk/vk_viewmodel_rig.hpp"
 
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
 #include "core/viewmodel_math.hpp"
-#include "ui/arm_sleeve_uv.hpp"
 #include "tools/vk/vk_item_art.hpp"
 #include "tools/vk/vk_context.hpp"
 
@@ -65,68 +65,6 @@ VkShaderModule load_shader(VkDevice device, const char* path) {
     return module;
 }
 
-// Column-major 4x4 helpers. `out = a * b`.
-void multiply(float out[16], const float a[16], const float b[16]) {
-    float r[16];
-    for (int column = 0; column < 4; ++column) {
-        for (int row = 0; row < 4; ++row) {
-            float sum = 0.0f;
-            for (int k = 0; k < 4; ++k) {
-                sum += a[k * 4 + row] * b[column * 4 + k];
-            }
-            r[column * 4 + row] = sum;
-        }
-    }
-    std::memcpy(out, r, sizeof(r));
-}
-
-void identity(float out[16]) {
-    std::memset(out, 0, 16 * sizeof(float));
-    out[0] = out[5] = out[10] = out[15] = 1.0f;
-}
-
-// translate * rotZ * rotY * rotX * scale, the order the game's node tree applies.
-void model_matrix(float out[16], const double pos[3], const double rot_deg[3],
-                  double sx, double sy, double sz) {
-    const double rx = rot_deg[0] * 3.14159265358979323846 / 180.0;
-    const double ry = rot_deg[1] * 3.14159265358979323846 / 180.0;
-    const double rz = rot_deg[2] * 3.14159265358979323846 / 180.0;
-    const double cx = std::cos(rx), sxr = std::sin(rx);
-    const double cy = std::cos(ry), syr = std::sin(ry);
-    const double cz = std::cos(rz), szr = std::sin(rz);
-
-    // Rx
-    const float mx[16] = {1, 0, 0, 0, 0, static_cast<float>(cx), static_cast<float>(sxr), 0,
-                          0, static_cast<float>(-sxr), static_cast<float>(cx), 0, 0, 0, 0, 1};
-    // Ry
-    const float my[16] = {static_cast<float>(cy), 0, static_cast<float>(-syr), 0, 0, 1, 0, 0,
-                          static_cast<float>(syr), 0, static_cast<float>(cy), 0, 0, 0, 0, 1};
-    // Rz
-    const float mz[16] = {static_cast<float>(cz), static_cast<float>(szr), 0, 0,
-                          static_cast<float>(-szr), static_cast<float>(cz), 0, 0, 0, 0, 1, 0,
-                          0, 0, 0, 1};
-    float rot[16];
-    float tmp[16];
-    multiply(tmp, mz, my);
-    multiply(rot, tmp, mx);
-
-    float scale[16];
-    identity(scale);
-    scale[0] = static_cast<float>(sx);
-    scale[5] = static_cast<float>(sy);
-    scale[10] = static_cast<float>(sz);
-    float scaled[16];
-    multiply(scaled, rot, scale);
-
-    identity(out);
-    out[12] = static_cast<float>(pos[0]);
-    out[13] = static_cast<float>(pos[1]);
-    out[14] = static_cast<float>(pos[2]);
-    float placed[16];
-    multiply(placed, out, scaled);
-    std::memcpy(out, placed, sizeof(placed));
-}
-
 // The projection V1 draws with, copied from vk_far_hole_camera.cpp: the Vulkan Y flip and
 // the 0..1 depth row included.
 void projection_of(float out[16], const Camera& camera, float aspect) {
@@ -163,11 +101,15 @@ void Viewmodel::update(const VoxelEngine::Inventory& inventory, const Camera& ca
         } else {
             const auto& definition =
                 VoxelEngine::BlockRegistry::get_instance().get_block(block);
-            layers_[0] = definition.texture_indices[2];  // top
-            layers_[1] = definition.texture_indices[0];  // side (+X)
-            layers_[2] = definition.texture_indices[3];  // bottom
-            std::printf("[v1] viewmodel: holding %d, layers top %d side %d bottom %d\n", id,
-                        layers_[0], layers_[1], layers_[2]);
+            // The game draws the held block with ONE texture -- the side's
+            // (`BlockTextures::get_side_texture_name`, `texture_names[0]`) -- on every
+            // face of the cube and every slice of a shaped mesh, so all three layer
+            // slots carry it.
+            const int32_t side = definition.texture_indices[0];
+            layers_[0] = layers_[1] = layers_[2] = side;
+            std::printf("[v1] viewmodel: holding %d, side layer %d (the game's one "
+                        "held-block texture)\n",
+                        id, side);
             std::printf("[v1] viewmodel: pose %s\n", pose_[0] != '\0' ? pose_ : "none");
             // The held block's own light: a torch in the hand is not a dark torch.
             glow_ = definition.light_level > 0
@@ -183,6 +125,11 @@ void Viewmodel::update(const VoxelEngine::Inventory& inventory, const Camera& ca
 
     swing_ = std::max(0.0, swing_ - dt / kSwingSeconds);
     swing_place_ = std::max(0.0, swing_place_ - dt / kSwingSeconds);
+    // `tick_swing`: a block being mined re-swings the hand each time the clock rests,
+    // so the crack and the stroke stay in step.
+    if (mining_active_ && swing_ <= 0.0) {
+        swing_ = 1.0;
+    }
     step_equip(dt);
 
     const double eye[3] = {camera.x, camera.y, camera.z};
@@ -194,6 +141,7 @@ void Viewmodel::update(const VoxelEngine::Inventory& inventory, const Camera& ca
     has_last_pos_ = bob.has_last_pos;
     for (int i = 0; i < 3; ++i) {
         bob_offset_[i] = bob.offset[i];
+        bob_rot_[i] = bob.rotation[i];
     }
 
     VoxelEngine::step_sway(dt, mouse_dx, mouse_dy, sway_, sway_);
@@ -231,10 +179,47 @@ void Viewmodel::set_hurt(float amount) {
     }
 }
 
+namespace {
+
+// Grow the held-mesh buffer until it fits `bytes`, recreating it host-visible the
+// same way `create` made it. Called only when a sprite or shaped mesh outgrows the
+// last one -- item art is small, so this is a cold path.
+bool ensure_mesh_capacity(Context& context, VkBuffer& buffer, VmaAllocation& allocation,
+                          VkDeviceSize& capacity, VkDeviceSize bytes) {
+    if (bytes <= capacity && buffer != VK_NULL_HANDLE) return true;
+    const VkDevice device = context.device();
+    if (buffer != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(context.allocator(), buffer, allocation);
+        buffer = VK_NULL_HANDLE;
+        allocation = VK_NULL_HANDLE;
+        capacity = 0;
+    }
+    VkDeviceSize size = capacity > 0 ? capacity : 256 * 1024;
+    while (size < bytes) size *= 2;
+    VkBufferCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    info.size = size;
+    info.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+    info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VmaAllocationCreateInfo alloc_info{};
+    alloc_info.usage = VMA_MEMORY_USAGE_AUTO;
+    alloc_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+    if (vmaCreateBuffer(context.allocator(), &info, &alloc_info, &buffer, &allocation,
+                        nullptr) != VK_SUCCESS) {
+        return false;
+    }
+    capacity = size;
+    (void)device;
+    return true;
+}
+
+} // namespace
+
 void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camera,
                      VkRenderPass pass) {
     // Third person shows the body, not the hand: the game hides its viewmodel in that view.
-    if (context_ == nullptr || held_id_ <= 0 || cmd == VK_NULL_HANDLE ||
+    // An empty hand still draws -- it is the bare arm, the only thing there is to draw.
+    if (context_ == nullptr || cmd == VK_NULL_HANDLE ||
         camera.third_person_view != 0) {
         return;
     }
@@ -247,11 +232,16 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
                     shake * 10.0);
         std::fflush(stdout);
     }
+    // Both pipelines, rebuilt with the pass the same way the one used to be.
     if (pipeline_ != VK_NULL_HANDLE && built_pass_ != pass) {
         vkDestroyPipeline(device, pipeline_, nullptr);
         pipeline_ = VK_NULL_HANDLE;
     }
-    if (pipeline_ == VK_NULL_HANDLE) {
+    if (pipeline_held_ != VK_NULL_HANDLE && held_pass_ != pass) {
+        vkDestroyPipeline(device, pipeline_held_, nullptr);
+        pipeline_held_ = VK_NULL_HANDLE;
+    }
+    if (pipeline_ == VK_NULL_HANDLE || pipeline_held_ == VK_NULL_HANDLE) {
         const std::string dir = shader_dir_ != nullptr ? shader_dir_ : ".";
         const VkShaderModule vert = load_shader(device, (dir + "/viewmodel.vert.spv").c_str());
         const VkShaderModule frag = load_shader(device, (dir + "/viewmodel.frag.spv").c_str());
@@ -260,12 +250,26 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
             if (frag != VK_NULL_HANDLE) vkDestroyShaderModule(device, frag, nullptr);
             return;
         }
-        pipeline_ = viewmodel::create_pipeline(device, layout_, pass, vert, frag,
-                                               context_->sample_count_flag());
-        built_pass_ = pipeline_ != VK_NULL_HANDLE ? pass : VK_NULL_HANDLE;
+        if (pipeline_ == VK_NULL_HANDLE) {
+            // The arm's shader is `cull_back` (`viewmodel_shader.gdshader`): without it the
+            // box's far-side triangles paint over the near ones -- no depth test -- and the
+            // arm reads as a hollow shell.
+            pipeline_ = viewmodel::create_pipeline(device, layout_, pass, vert, frag,
+                                                   context_->sample_count_flag(), false,
+                                                   VK_CULL_MODE_BACK_BIT);
+            built_pass_ = pipeline_ != VK_NULL_HANDLE ? pass : VK_NULL_HANDLE;
+        }
+        if (pipeline_held_ == VK_NULL_HANDLE) {
+            // The held mesh keeps every face: its sprites and shaped boxes were wound for
+            // this pipeline, and a wrong cull would drop them whole.
+            pipeline_held_ = viewmodel::create_pipeline(device, layout_, pass, vert, frag,
+                                                        context_->sample_count_flag(), true,
+                                                        VK_CULL_MODE_NONE);
+            held_pass_ = pipeline_held_ != VK_NULL_HANDLE ? pass : VK_NULL_HANDLE;
+        }
         vkDestroyShaderModule(device, vert, nullptr);
         vkDestroyShaderModule(device, frag, nullptr);
-        if (pipeline_ == VK_NULL_HANDLE) {
+        if (pipeline_ == VK_NULL_HANDLE || pipeline_held_ == VK_NULL_HANDLE) {
             std::fprintf(stderr, "viewmodel: pipeline failed");
             std::fputc(10, stderr);
             return;
@@ -286,117 +290,139 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
 
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0,
-                            nullptr);
-    const VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &offset);
+    // The pose the node chain is fed: everything `update` keeps, in the game's own
+    // units and order (`vk_viewmodel_rig.hpp`).
+    const bool shown_prev = is_swapping_ && equip_ < 0.5;
+    const int32_t shown = shown_prev ? prev_held_id_ : held_id_;
+    const bool shown_is_item = shown_prev ? prev_held_is_item_ : held_is_item_;
+    viewmodel_rig::HandPose pose{};
+    pose.bob_pos[0] = bob_offset_[0];
+    pose.bob_pos[1] = equip_offset_;
+    pose.bob_pos[2] = bob_offset_[2];
+    constexpr double kPi = 3.14159265358979323846;
+    for (int i = 0; i < 3; ++i) {
+        pose.bob_rot[i] = sway_[i] + bob_rot_[i] * kPi / 180.0;
+        pose.arm_pos[i] = arm_pos_[i];
+        pose.arm_rot_deg[i] = arm_rot_[i];
+        pose.arm_shoulder[i] = arm_rest_pos_[i];
+        pose.item_pos[i] = block_pos_[i];
+        pose.item_rot_deg[i] = block_rot_[i];
+    }
+    pose.item_scale = shown_is_item ? item_scale_ : block_scale_;
+    pose.arm_scale = arm_scale_;
 
     Push push{};
     for (int channel = 0; channel < 3; ++channel) {
         push.light[channel] = std::max(eye_light_[channel], glow_);
     }
     push.light[3] = 1.0f;
-    // The world's finishing, which the fragment stage applies after the face shade.
     for (int channel = 0; channel < 3; ++channel) push.finish[channel] = grade_[channel];
 
-    // The game's hand lives under a viewmodel camera of its own; V1 draws with the world camera,
-    // so the game's offsets are mapped into a hand-sized box in front of the eye. The motion is
-    // still the game's: only the frame it is expressed in changes.
-    const double block[3] = {0.42 + block_pos_[0] * 0.2 - shake * 0.02,
-                             -0.18 + block_pos_[1] * 0.2 + shake * 0.01 +
-                                 (equip_offset_ + 0.25) * 0.2,
-                             -0.85 + block_pos_[2] * 0.2};
-    const double arm[3] = {0.48 + (arm_pos_[0] - 1.41) * 0.2 + shake * 0.01,
-                           -0.38 + (arm_pos_[1] + 0.1) * 0.2 - shake * 0.02 +
-                               (equip_offset_ + 0.25) * 0.2,
-                           -0.70 + (arm_pos_[2] + 1.59) * 0.2};
-    const double arm_rot[3] = {arm_rot_[0] + shake * 10.0, arm_rot_[1], arm_rot_[2]};
-    // The arm first: the block is nearer the eye and must win where they overlap.
-    float model[16];
-    model_matrix(model, arm, arm_rot, 0.12, 0.12, 0.42);
-    multiply(push.mvp, projection, model);
-    // The arm's own colour: the game's arm wears the player's skin, so the tone rides in the
-    // three slots the block's layers use, which the fragment stage reads when `flags.w` is 0
-    // (and as the fallback for a skin texel that is unpainted, when it is 2).
-    for (int channel = 0; channel < 3; ++channel) push.flags[channel] = arm_tone_[channel];
-    const bool arm_skin = skin_ready_ && skin_view_ != VK_NULL_HANDLE;
-    push.flags[3] = arm_skin ? 2.0f : 0.0f;
-    vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                       0, sizeof(Push), &push);
-    if (arm_skin) {
-        // The arm's own vertices, after the cube and the sprite in the same buffer: each face
-        // carries its sleeve island's uv (`ui/arm_sleeve_uv.hpp`), rebuilt for the atlas in use.
-        const VkDeviceSize arm_offset = static_cast<VkDeviceSize>(72 * 9 * sizeof(float));
+    // The arm, with the game's own depth rule: no depth test, so a wall cannot clip the
+    // hand (`viewmodel_shader.gdshader`'s depth_test_disabled). The game shows it only
+    // for an empty hand -- `arm_->set_visible(active_display_id <= 0)` -- so a held
+    // block or item replaces it rather than sharing the frame.
+    viewmodel_rig::Mat4 model;
+    if (shown <= 0) {
+        viewmodel_rig::arm_model_matrix(model, pose);
+        float arm_mvp[16];
+        viewmodel_rig::mat_multiply(arm_mvp, projection, model);
+        std::memcpy(push.mvp, arm_mvp, sizeof(arm_mvp));
+        for (int channel = 0; channel < 3; ++channel) push.flags[channel] = arm_tone_[channel];
+        const bool arm_skin = skin_ready_ && skin_view_ != VK_NULL_HANDLE;
+        push.flags[3] = arm_skin ? 2.0f : 0.0f;
+        push.finish[3] = 0.0f;
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0,
+                                nullptr);
+        const VkDeviceSize arm_offset = static_cast<VkDeviceSize>(36 * 9 * sizeof(float));
         vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &arm_offset);
-        if (!arm_skin_reported_) {
+        vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                           0, sizeof(Push), &push);
+        if (arm_skin && !arm_skin_reported_) {
             arm_skin_reported_ = true;
-            const farlands::ui::arm_sleeve::FaceUv side =
-                farlands::ui::arm_sleeve::face_uv(0, skin_width_);
-            std::printf("[v1] viewmodel: arm skin %dx%d, sleeve u %.3f..%.3f v %.3f..%.3f\n",
-                        skin_width_, skin_height_, static_cast<double>(side.u0),
-                        static_cast<double>(side.u1), static_cast<double>(side.v0),
-                        static_cast<double>(side.v1));
+            std::printf("[v1] viewmodel: arm skin %dx%d on the glb arm\n", skin_width_,
+                        skin_height_);
             std::fflush(stdout);
         }
-        vkCmdDraw(cmd, 36, 1, 0, 0);
-        // The held thing below is the cube or the sprite: back to the buffer's start.
-        const VkDeviceSize zero = 0;
-        vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &zero);
-    } else {
-        vkCmdDraw(cmd, 36, 1, 0, 0);
+        vkCmdDraw(cmd, arm_vertex_count_, 1, 0, 0);
     }
 
-    // The swap draws the art it is leaving for the first half of the 0.25 s, as the game does.
-    const int32_t* drawn = (is_swapping_ && equip_ < 0.5) ? prev_layers_ : layers_;
+    if (shown <= 0) return;
+
+    // The held thing, depth-tested like the game's item shader. The swap draws the
+    // art it is leaving for the first half of the 0.25 s, as the game does.
+    const std::vector<float>* held = nullptr;
+    bool held_is_mesh = false;
+    if (shown_is_item) {
+        held = viewmodel_rig::item_vertices(shown);
+        held_is_mesh = held != nullptr;
+    } else {
+        held = viewmodel_rig::shaped_vertices(shown);
+        held_is_mesh = held != nullptr;
+    }
+
+    const int32_t* drawn = shown_prev ? prev_layers_ : layers_;
     push.flags[0] = static_cast<float>(drawn[0]);
     push.flags[1] = static_cast<float>(drawn[1]);
     push.flags[2] = static_cast<float>(drawn[2]);
     push.flags[3] = 1.0f;
+    // The item's sprite silhouette is cut by alpha, the way the game's
+    // alpha_scissor 0.5 does; a block's texture is opaque and keeps every texel.
+    push.finish[3] = shown_is_item ? 0.5f : 0.0f;
+
+    viewmodel_rig::item_model_matrix(model, pose);
+    float held_mvp[16];
+    viewmodel_rig::mat_multiply(held_mvp, projection, model);
+    std::memcpy(push.mvp, held_mvp, sizeof(held_mvp));
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_held_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0,
+                            nullptr);
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                        0, sizeof(Push), &push);
-    // The held block's own boxes, not one cube for every shape: a slab is the half-height box
-    // `block_shapes.json` gives it, drawn in the hand's own frame. An item is one extruded
-    // sprite instead, drawn from the second mesh in the buffer.
-    const int32_t shown = (is_swapping_ && equip_ < 0.5) ? prev_held_id_ : held_id_;
-    const bool shown_is_item =
-        (is_swapping_ && equip_ < 0.5) ? prev_held_is_item_ : held_is_item_;
-    if (shown_is_item) {
-        const VkDeviceSize sprite_offset = static_cast<VkDeviceSize>(36 * 9 * sizeof(float));
-        vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &sprite_offset);
-        model_matrix(model, block, block_rot_, 0.18, 0.18, 0.18);
-        multiply(push.mvp, projection, model);
-        vkCmdPushConstants(cmd, layout_,
-                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                           sizeof(Push), &push);
-        vkCmdDraw(cmd, 36, 1, 0, 0);
-        return;
-    }
-    const VoxelEngine::BlockType& type = VoxelEngine::BlockRegistry::get_instance().get_block(
-        static_cast<VoxelEngine::BlockID>(shown));
-    const std::vector<VoxelEngine::BlockAABB> boxes = type.get_collision_boxes();
-    if (boxes.empty()) {
-        model_matrix(model, block, block_rot_, 0.12, 0.12, 0.12);
-        multiply(push.mvp, projection, model);
-        vkCmdPushConstants(cmd, layout_,
-                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                           sizeof(Push), &push);
-        vkCmdDraw(cmd, 36, 1, 0, 0);
-    } else {
-        for (const VoxelEngine::BlockAABB& box : boxes) {
-            const double centre[3] = {
-                block[0] + ((box.min[0] + box.max[0]) * 0.5 - 0.5) * 0.12,
-                block[1] + ((box.min[1] + box.max[1]) * 0.5 - 0.5) * 0.12,
-                block[2] + ((box.min[2] + box.max[2]) * 0.5 - 0.5) * 0.12};
-            model_matrix(model, centre, block_rot_, (box.max[0] - box.min[0]) * 0.12,
-                         (box.max[1] - box.min[1]) * 0.12, (box.max[2] - box.min[2]) * 0.12);
-            multiply(push.mvp, projection, model);
-            vkCmdPushConstants(cmd, layout_,
-                               VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                               sizeof(Push), &push);
-            vkCmdDraw(cmd, 36, 1, 0, 0);
+
+    if (held_is_mesh) {
+        // Upload the mesh when the drawn id changes; the sprite and the shaped boxes
+        // are far too big for the cube-and-arm buffer. A failed upload draws the cube
+        // below rather than nothing, and the previous id's mesh is not left behind.
+        if (mesh_held_id_ != shown || mesh_held_is_item_ != shown_is_item) {
+            mesh_draw_count_ = 0;
+            const std::size_t floats = held->size();
+            const VkDeviceSize bytes = static_cast<VkDeviceSize>(floats) * sizeof(float);
+            if (ensure_mesh_capacity(*context_, mesh_buffer_, mesh_allocation_,
+                                     mesh_capacity_, bytes)) {
+                void* mapped = nullptr;
+                if (vmaMapMemory(context_->allocator(), mesh_allocation_, &mapped)
+                    == VK_SUCCESS) {
+                    std::memcpy(mapped, held->data(), static_cast<std::size_t>(bytes));
+                    vmaUnmapMemory(context_->allocator(), mesh_allocation_);
+                    mesh_held_id_ = shown;
+                    mesh_held_is_item_ = shown_is_item;
+                    mesh_draw_count_ = static_cast<int32_t>(floats / 9);
+                    static int32_t reported = 0;
+                    if (reported < 8) {
+                        ++reported;
+                        std::printf("[v1] viewmodel: held mesh id %d (%s), %d vertices\n",
+                                    shown, shown_is_item ? "item" : "block",
+                                    mesh_draw_count_);
+                        std::fflush(stdout);
+                    }
+                }
+            }
+        }
+        if (mesh_draw_count_ > 0 && mesh_buffer_ != VK_NULL_HANDLE) {
+            const VkDeviceSize zero = 0;
+            vkCmdBindVertexBuffers(cmd, 0, 1, &mesh_buffer_, &zero);
+            vkCmdDraw(cmd, mesh_draw_count_, 1, 0, 0);
+            return;
         }
     }
+
+    // A full cube: the game's cube_mesh_, the same unit box V1 always drew, now with
+    // the side texture on every face like the game's.
+    const VkDeviceSize zero = 0;
+    vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &zero);
+    vkCmdDraw(cmd, 36, 1, 0, 0);
 }
 
 } // namespace detail

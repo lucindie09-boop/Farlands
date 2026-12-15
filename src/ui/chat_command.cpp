@@ -119,8 +119,10 @@ Command parse(const std::string& line) {
         command.block = words[1];
         if (words.size() >= 3) {
             int32_t count = 0;
-            if (!whole(words[2], count) || count < 1 || count > kMaxGive) {
-                command.error = "Count must be 1 to 64.";
+            // Any positive count: the game caps it nowhere, and the inventory's own stacks
+            // decide where fifty blocks go.
+            if (!whole(words[2], count) || count < 1) {
+                command.error = "Count must be a positive number.";
                 return command;
             }
             command.count = count;

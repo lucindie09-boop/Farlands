@@ -36,7 +36,8 @@ void use_wand_place(VoxelEngine::BlockEditor& editor, EditInput& state);
 // cadence a body gets, the held item's own number, and no mining -- the block behind the dummy
 // keeps its faces. `eye` and `look` are the frame's aim ray, already computed by the caller.
 void dummy_break_press(const ActionMap& actions, const Camera& camera, int held_block,
-                       float delta, EditInput& state, const float eye[3], const float look[3]);
+                       float delta, EditInput& state, const float eye[3], const float look[3],
+                       double reach);
 
 } // namespace detail
 } // namespace vk1

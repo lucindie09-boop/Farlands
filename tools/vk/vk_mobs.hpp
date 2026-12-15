@@ -26,6 +26,7 @@
 #include "core/inventory.hpp"
 #include "tools/vk/vk_mob_spawn.hpp"
 #include "core/mob_attributes.hpp"
+#include "core/mob_hurt.hpp"
 #include "core/mob_loop.hpp"
 #include "core/mob_rig.hpp"
 #include "core/obj_model.hpp"
@@ -78,9 +79,16 @@ public:
     // The body the eye ray hits first, inside `reach` blocks: the interaction path asks before
     // it breaks a block, so a swing lands on the mob in front of the crosshair.
     [[nodiscard]] bool aimed(const Camera& camera, double reach) const;
+    // The same body's own distance along the ray, so the caller can compare it with the block's:
+    // a body behind a wall is further away than the wall and must not take the swing. Negative
+    // when the ray meets none.
+    [[nodiscard]] float aimed_at(const Camera& camera, double reach) const;
     // One player swing on the body `aimed` found, in half-hearts (the item's own number).
     // Returns what it took, and says so in one line.
-    float player_swing(const Camera& camera, double reach, float half_hearts);
+    // `extra` is the attacker's own momentum (`try_punch_dummy`'s sprint bonus): it is added to
+    // the shove, and a still attacker passes nothing.
+    float player_swing(const Camera& camera, double reach, float half_hearts,
+                       const farlands::Vec3& extra = farlands::Vec3{});
     // Every body's parts as triangles in world space. A part with a uv and a loaded PNG goes to
     // the textured pass, which samples the mob's own skin layer and writes depth; a part without
     // one stays a flat overlay triangle, sorted back to front. Call before `Overlay::draw_frame`.
@@ -157,6 +165,9 @@ private:
         // The loop's own memory: the health, the blow's clock (core/mob_loop), the anger
         // window that ends a chase, and the wish its last decision asked for.
         VoxelEngine::mob_loop::Fight fight{};
+        // The receiving side's hurt window (`core/mob_hurt.hpp`): a hit opens it, and inside its
+        // first half only a bigger hit lands. The game keeps this beside the sim's own clock.
+        VoxelEngine::mob_hurt::Window hurt_window{};
         int32_t anger_ticks = 0;
         double tick_accum = 0.0;
         bool has_target = false;
@@ -267,11 +278,14 @@ private:
     void take_loot(Body& body, ItemDrops& drops);
     // What a dead body leaves: the table's roll and the kit it carried, once per body.
     void finish_death(Body& body, ItemDrops& drops);
+    // A hit taken personally (`Goblin::apply_knockback` and its `alert_nearby`): the anger window
+    // rolls on the body that was struck, the puncher becomes its target when its profile allows
+    // one, and a pack's body shouts at every other body inside its shout radius.
+    void provoke(Body& struck, const farlands::Vec3& attacker, bool died);
     // Where an idle body walks to when something is lying on the ground near it, in the game's own
     // two reaches (`goblin_config.hpp`: kLootIgnoreReach 2.0, kLootForgottenReach 0.5). False when
     // there is nothing, or the body is busy.
-    [[nodiscard]] bool loot_wish(const Body& body, const ItemDrops& drops,
-                                 farlands::Vec3& out) const;
+    bool loot_wish(const Body& body, const ItemDrops& drops, farlands::Vec3& out);
 
     std::vector<std::unique_ptr<Body>> bodies_;
     // The run's own clock for the spawn rule: ticks, not frames, so a slow frame does not spawn
@@ -279,6 +293,9 @@ private:
     Spawner spawner_;
     int64_t spawn_tick_ = 0;
     double spawn_accum_ = 0.0;
+    // The loot scan's own clock: the game looks for piles every 5 ticks, so each body's ask
+    // advances this counter and only one ask in five looks.
+    uint64_t loot_scans_ = 0;
     // The dice the anger window and the loot roll on: one seed, so a demo's two runs are the
     // same run. The game's own rolls are its node's; this is the same generator, seeded.
     std::mt19937 rng_{0x5EED1234u};

@@ -18,13 +18,14 @@ namespace {
 // the count the player is.
 constexpr float kFullHealth = 20.0f;
 
-// Its box, in body-local blocks: the player model's own bounds at their widest -- the arms
-// reach +-0.4375 on X, the head +-0.25 on Z -- so the ray meets the body the player can see.
-// The box does not turn with `facing`: a swing at a shoulder passes the test either way, and
-// a turned box would cost the ray a matrix for a shape this close to a cube.
-constexpr float kHalfWidth = 0.4375f;
-constexpr float kHalfDepth = 0.25f;
-constexpr float kHeight = 2.0f;
+// Its box, in world blocks: the game's own hitbox for the dummy, which is the vanilla player's
+// 0.6 wide by 0.6 deep by 1.8 tall. The drawn figure is wider than that at the arms, but the
+// target is the box the game gives a body, not its picture.
+// The box does not turn with `facing`: it is square on the ground plane, so a turn would cost the
+// ray a matrix and change no answer.
+constexpr float kHalfWidth = 0.3f;
+constexpr float kHalfDepth = 0.3f;
+constexpr float kHeight = 1.8f;
 
 // One object a process, as the header says. A plain struct with no Vulkan or Godot member, so
 // a function-local static is safe (`AGENTS.md`'s rule is about godot-cpp types only).
@@ -143,14 +144,18 @@ bool dummy_feet(float out[3]) {
 float dummy_health() { return state().alive ? state().health : 0.0f; }
 
 bool dummy_aimed(const float origin[3], const float direction[3], double reach) {
+    return dummy_aimed_at(origin, direction, reach) >= 0.0f;
+}
+
+float dummy_aimed_at(const float origin[3], const float direction[3], double reach) {
     const Dummy& dummy = state();
-    if (!dummy.alive) return false;
+    if (!dummy.alive) return -1.0f;
     float lo[3];
     float hi[3];
     body_box(dummy, lo, hi);
     double distance = 0.0;
-    if (!ray_box(origin, direction, lo, hi, distance)) return false;
-    return distance <= reach;
+    if (!ray_box(origin, direction, lo, hi, distance) || distance > reach) return -1.0f;
+    return static_cast<float>(distance);
 }
 
 float dummy_swing(const float origin[3], const float direction[3], double reach,

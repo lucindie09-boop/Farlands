@@ -34,11 +34,13 @@ TEST_CASE("chat command: /give defaults to one and refuses a bad count") {
     CHECK(many.count == 16);
 
     CHECK(parse("/give").error == "Usage: /give <block> [count]");
-    // 0, 65, a fraction and a word are all refusals, and none of them is a quiet 0 or 64.
-    CHECK(parse("/give stone 0").error == "Count must be 1 to 64.");
-    CHECK(parse("/give stone 65").error == "Count must be 1 to 64.");
-    CHECK(parse("/give stone 1.5").error == "Count must be 1 to 64.");
-    CHECK(parse("/give stone lots").error == "Count must be 1 to 64.");
+    // Any positive count is taken, which is what the game does: 65 is as good as 1.
+    CHECK(parse("/give stone 65").count == 65);
+    CHECK(parse("/give stone 1000").count == 1000);
+    // 0, a fraction and a word are all refusals, and none of them is a quiet 0 or 1.
+    CHECK(parse("/give stone 0").error == "Count must be a positive number.");
+    CHECK(parse("/give stone 1.5").error == "Count must be a positive number.");
+    CHECK(parse("/give stone lots").error == "Count must be a positive number.");
 }
 
 TEST_CASE("chat command: /tp takes three coordinates and an optional facing") {

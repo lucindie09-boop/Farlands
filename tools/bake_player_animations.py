@@ -36,11 +36,13 @@ TARGET = os.path.join(ROOT, "src", "render", "player_animations.hpp")
 
 SAMPLES = 32
 PART_COUNT = 6
-# The source clip's name -> V1's part index. `arm` is the main hand (the one that holds a
-# block), and the run's legs are symmetric, so the leg pairing cannot be told in a still.
+# The source clip's name -> V1's part index. The index is the FILE's node order
+# (`bake_player_model.py`): the clip calls the first arm and leg `arm`/`leg` and the second pair
+# `arm_001`/`leg_001`, so the un-suffixed track is node 3 (the arm) and node 0 (the leg) -- the
+# pair the walk opposes. `arm` is the game's main hand, the one that holds a block.
 PART_OF_TRACK = {
-    "arm": 4,
-    "arm_001": 3,
+    "arm": 3,
+    "arm_001": 4,
     "leg": 0,
     "leg_001": 1,
     "torso": 2,
@@ -384,17 +386,23 @@ def smooth_cycle(row, length):
     base = (0.0, 0.0, 0.0, 1.0)
     if len(row["times"]) < 4 or length <= 0.0:
         return
+    # Two passes: the hinge is the axis of the BIGGEST turn, and only once it is known can a key
+    # be signed against it. Picking the axis while still reading the keys signed every key before
+    # the biggest one against a stale axis, which folded the first half of the swing back the
+    # wrong way -- the leg then swung from -13 degrees to 80 instead of -80 to 80.
     biggest = 0.0
     axis = (0.0, 1.0, 0.0)
-    angles = []
     for q in row["values"]:
         angle, this_axis = q_angle_axis(q)
         if angle > biggest:
             biggest = angle
             axis = this_axis
-        angles.append(angle if sum(this_axis[i] * axis[i] for i in range(3)) >= 0.0 else -angle)
     if biggest <= 1e-4:
         return
+    angles = []
+    for q in row["values"]:
+        angle, this_axis = q_angle_axis(q)
+        angles.append(angle if sum(this_axis[i] * axis[i] for i in range(3)) >= 0.0 else -angle)
     mean = sum(angles) / len(angles)
     keys = len(row["times"])
     cosine = 0.0

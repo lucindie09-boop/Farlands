@@ -29,9 +29,11 @@ void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& h
     const double cos_turn = std::cos(turn.turn);
     const double sin_turn = std::sin(turn.turn);
 
-    // One body-local point to the world: up on X about the pivot, out on Z about the pivot,
-    // across on Y about the pivot, then the body's turn about its vertical axis, then the
-    // body's own position.
+    // One body-local point to the world. The turns come in the order the game's own body
+    // composes them -- the clip's quaternion about the pivot, then the strike's ROLL about Z, its
+    // yaw about Y and its pitch about X (the game's own Qx * Qy * Qz, so the roll is innermost)
+    // -- and then Main.tscn's transform of `player.glb`, the body's turn about its vertical axis
+    // and the hit's lean.
     const auto place = [&](double x, double y, double z) {
         if (local_rot != nullptr) {
             const double lx = x - centre.x;
@@ -62,32 +64,48 @@ void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& h
             y = pivot.y + ry + qw * ty + (qz * tx - qx * tz);
             z = pivot.z + rz + qw * tz + (qx * ty - qy * tx);
         }
-        const double dy = y - pivot.y;
-        const double dz = z - pivot.z;
-        const double swung_y = pivot.y + dy * cos_swing - dz * sin_swing;
-        const double swung_z = pivot.z + dy * sin_swing + dz * cos_swing;
-        const double rx = x - pivot.x;
-        const double ry = swung_y - pivot.y;
-        const double rolled_x = pivot.x + rx * cos_roll - ry * sin_roll;
-        const double rolled_y = pivot.y + rx * sin_roll + ry * cos_roll;
-        const double lx = rolled_x - pivot.x;
-        const double lz = swung_z - pivot.z;
-        // Positive turns the front (-Z) toward +X, which is V1's own yaw: the look ray is
-        // `(sin yaw, sin pitch, -cos yaw)` and the camera's yaw grows to the right.
-        const double yawed_x = pivot.x + lx * cos_yaw - lz * sin_yaw;
-        const double yawed_z = pivot.z + lx * sin_yaw + lz * cos_yaw;
-        const double turned_x = yawed_x * cos_turn - yawed_z * sin_turn;
-        const double body_z = yawed_x * sin_turn + yawed_z * cos_turn;
+        double rx = x - pivot.x;
+        double ry = y - pivot.y;
+        double rz = z - pivot.z;
+        // Roll about Z first (innermost), then yaw about Y, then pitch about X.
+        {
+            const double rolled_x = rx * cos_roll - ry * sin_roll;
+            const double rolled_y = rx * sin_roll + ry * cos_roll;
+            rx = rolled_x;
+            ry = rolled_y;
+        }
+        {
+            // Positive turns the front (-Z) toward +X, which is V1's own yaw: the look ray is
+            // `(sin yaw, sin pitch, -cos yaw)` and the camera's yaw grows to the right.
+            const double yawed_x = rx * cos_yaw - rz * sin_yaw;
+            const double yawed_z = rx * sin_yaw + rz * cos_yaw;
+            rx = yawed_x;
+            rz = yawed_z;
+        }
+        {
+            const double swung_y = ry * cos_swing - rz * sin_swing;
+            const double swung_z = ry * sin_swing + rz * cos_swing;
+            ry = swung_y;
+            rz = swung_z;
+        }
+        // Main.tscn's own transform of the rig: a 180-degree turn about Y, because `player.glb`
+        // faces +Z and the player faces -Z, and then the +0.0844 z that puts the body back on
+        // the axis it turns about (the file's boxes sit 0.084375 toward its own face).
+        const double model_x = -(pivot.x + rx);
+        const double model_y = pivot.y + ry;
+        const double model_z = kModelZ - (pivot.z + rz);
+        const double turned_x = model_x * cos_turn - model_z * sin_turn;
+        const double body_z = model_x * sin_turn + model_z * cos_turn;
         // The hit's lean is the last turn, about the body's own feet: positive leans toward +Z,
         // which is backwards for a body that faces -Z, so the top of the figure goes away from
         // the blow and its feet stay where they are.
-        double lean_y = rolled_y;
+        double lean_y = model_y;
         double lean_z = body_z;
         if (turn.lean != 0.0) {
             const double cos_lean = std::cos(turn.lean);
             const double sin_lean = std::sin(turn.lean);
-            lean_y = rolled_y * cos_lean - body_z * sin_lean;
-            lean_z = rolled_y * sin_lean + body_z * cos_lean;
+            lean_y = model_y * cos_lean - body_z * sin_lean;
+            lean_z = model_y * sin_lean + body_z * cos_lean;
         }
         return Vec3{static_cast<float>(turned_x + origin.x), static_cast<float>(lean_y + origin.y),
                     static_cast<float>(lean_z + origin.z)};
@@ -111,15 +129,19 @@ void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& h
     // it. `add_quad` splits a face as (a, b, c) and (a, c, d), so a pair that is stored as
     // bottom-left, bottom-right, top-left, top-right makes two triangles that cross instead of
     // tiling the quad, and the face is drawn with a triangular hole in its right half.
-    // The model faces -Z (the player's own forward), so the -Z face is the front -- the side the
-    // head's face is on -- and it takes the brighter shade.
+    // The DRAWN body faces the player's own forward (-Z, at a body yaw of 0) and its right side is
+    // +X, so the -Z side is the front -- the side the head's face is on -- and it takes the
+    // brighter shade. The corner numbers are the FILE's, and `place` turns every point 180
+    // degrees about Y on the way out, so a face of the drawn body is the file's opposite one: a
+    // corner's index changes by 0b101 = 5, which flips its x and its z. The front is therefore the
+    // file's +Z corners and the right side its -X ones.
     static const Face kFaces[6] = {
-        {3, 7, 6, 2, 1.00f},  // top
-        {0, 1, 5, 4, 0.50f},  // bottom
-        {0, 1, 3, 2, 0.80f},  // front, -Z
-        {4, 5, 7, 6, 0.70f},  // back, +Z
-        {1, 5, 7, 3, 0.75f},  // right, +X
-        {0, 4, 6, 2, 0.75f},  // left, -X
+        {6, 2, 3, 7, 1.00f},  // top
+        {5, 4, 0, 1, 0.50f},  // bottom
+        {5, 4, 6, 7, 0.80f},  // front, the file's +Z
+        {1, 0, 2, 3, 0.70f},  // back, the file's -Z
+        {4, 0, 2, 6, 0.75f},  // right, the file's -X
+        {5, 1, 3, 7, 0.75f},  // left, the file's +X
     };
     for (int face_index = 0; face_index < 6; ++face_index) {
         const Face& face = kFaces[face_index];

@@ -83,12 +83,13 @@ struct Camera {
     float z = 0.0f;
     float yaw = 0.0f;
     float pitch = 0.0f;
-    // The projection's far plane, in blocks. 2000 is the plane V1 has always had and
-    // is inside the distance the loaded world reaches. The far field RAISES it while
-    // it is on, through its presenter (`lod::Presenter::ensure_far_plane`), because a
-    // plane short of the horizon clips away geometry the mode spent quads on; the
-    // presenter puts this value back when the mode goes off.
-    float far_plane = 2000.0f;
+    // The projection's far plane, in blocks. 4000 is the game camera's own plane
+    // (the scene's Camera3D never sets `far`, so it is Godot's default) and the
+    // clouds need it: the shell reaches ~3,300 blocks out. The far field RAISES it
+    // while it is on, through its presenter (`lod::Presenter::ensure_far_plane`),
+    // because a plane short of the horizon clips away geometry the mode spent quads
+    // on; the presenter puts this value back when the mode goes off.
+    float far_plane = 4000.0f;
     // 0 is the eye itself; 1 is the camera four blocks behind the eye, on the look ray;
     // 2 is the game's front view, four blocks in front looking back. The drawn camera
     // turns around for view 2 but the aim ray does not: the edit path aims from the eye

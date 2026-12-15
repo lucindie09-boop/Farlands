@@ -7,6 +7,7 @@
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_environment.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -17,15 +18,24 @@ namespace detail {
 
 namespace {
 
-// The mask the game's generation thread builds, from the same seed: 512x512 bytes,
-// 1 where a cloud texel is. `covered` reports how many, which is the one number that
-// says the tile is a cloud field and not an empty or a solid sheet.
-std::vector<uint8_t> build_mask(int32_t& covered) {
-    const std::vector<float> values = CloudLayerDetail::cloud_values(CloudLayerDetail::kNoiseSeed);
+// An upper layer's mask, exactly as the game's generation thread builds it: its
+// own seed and a threshold picked to cover kCoverageScale[index] of the base
+// layer's texels, so the layers thin out as they rise. `covered` reports how many
+// texels are cloud.
+farlands::render::clouds::Mesh build_layer_mesh(int32_t index, int32_t base_count,
+                                                int32_t& covered) {
+    std::vector<float> values = CloudLayerDetail::cloud_values(
+        CloudLayerDetail::kNoiseSeed +
+        static_cast<int64_t>(CloudLayerDetail::kLayerSeedStep) * index);
+    const int64_t target = static_cast<int64_t>(
+        std::lround(static_cast<double>(base_count) *
+                    CloudLayerDetail::kCoverageScale[index]));
+    const double threshold = CloudLayerDetail::threshold_for_count(values, target);
     const std::vector<uint8_t> mask =
-        CloudLayerDetail::generate_mask(values, CloudLayerDetail::kCloudThreshold);
-    covered = CloudLayerDetail::count_above(values, CloudLayerDetail::kCloudThreshold);
-    return mask;
+        CloudLayerDetail::generate_mask(values, threshold);
+    covered = CloudLayerDetail::count_above(values, threshold);
+    return farlands::render::clouds::build_mesh(mask, kCloudMaskSize, kCloudCellSize,
+                                                kCloudThickness);
 }
 
 VkShaderModule load_shader(VkDevice device, const std::string& path) {
@@ -58,15 +68,14 @@ VkShaderModule load_shader(VkDevice device, const std::string& path) {
 
 } // namespace
 
-bool CloudPass::upload_mesh(const std::vector<uint8_t>& mask) {
-    farlands::render::clouds::Mesh mesh = farlands::render::clouds::build_mesh(
-        mask, kCloudMaskSize, kCloudCellSize, kCloudThickness);
+bool CloudPass::upload_mesh(const farlands::render::clouds::Mesh& mesh,
+                            LayerBuffers& layer) {
     if (mesh.vertices.empty() || mesh.indices.empty()) {
         std::fprintf(stderr, "clouds: the mask made no geometry\n");
         return false;
     }
-    wall_quads_ = mesh.walls;
-    index_count_ = static_cast<uint32_t>(mesh.indices.size());
+    layer.index_count = static_cast<uint32_t>(mesh.indices.size());
+    layer.walls = mesh.walls;
     // Host-visible and mapped once: the volume is built once and read every frame, and
     // a few thousand quads do not earn a device-local copy and a staging submit.
     const auto make = [this](VkDeviceSize bytes, VkBufferUsageFlags usage, VkBuffer& buffer,
@@ -94,15 +103,12 @@ bool CloudPass::upload_mesh(const std::vector<uint8_t>& mask) {
     const bool vertices_ok =
         make(static_cast<VkDeviceSize>(mesh.vertices.size() *
                                       sizeof(farlands::render::clouds::Vertex)),
-             VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, vertex_buffer_, vertex_allocation_,
-             mesh.vertices.data());
+             VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, layer.vertex_buffer,
+             layer.vertex_allocation, mesh.vertices.data());
     const bool indices_ok = make(static_cast<VkDeviceSize>(mesh.indices.size() *
                                                            sizeof(uint32_t)),
-                                 VK_BUFFER_USAGE_INDEX_BUFFER_BIT, index_buffer_,
-                                 index_allocation_, mesh.indices.data());
-    std::printf("[v1] clouds: %d covered, %d quads (%d walls), %zu vertices\n", covered_texels_,
-                mesh.quads, mesh.walls, mesh.vertices.size());
-    std::fflush(stdout);
+                                 VK_BUFFER_USAGE_INDEX_BUFFER_BIT, layer.index_buffer,
+                                 layer.index_allocation, mesh.indices.data());
     return vertices_ok && indices_ok;
 }
 
@@ -111,23 +117,43 @@ bool CloudPass::create(Context& context, const char* shader_dir) {
     shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
     const VkDevice device = context.device();
 
-    int32_t covered = 0;
-    const std::vector<uint8_t> mask = build_mask(covered);
-    if (static_cast<int32_t>(mask.size()) != kCloudMaskSize * kCloudMaskSize) {
-        std::fprintf(stderr, "clouds: the mask came back the wrong size\n");
-        return false;
+    // The game's own generation thread's work, done up front: a mask and a greedy
+    // mesh per layer. The base layer's cover count feeds the upper layers'
+    // thresholds, so it is counted first.
+    const std::vector<float> base_values =
+        CloudLayerDetail::cloud_values(CloudLayerDetail::kNoiseSeed);
+    const int32_t base_count = CloudLayerDetail::count_above(
+        base_values, CloudLayerDetail::kCloudThreshold);
+    covered_texels_ = 0;
+    wall_quads_ = 0;
+    for (int32_t layer = 0; layer < CloudLayerDetail::kLayerCount; ++layer) {
+        int32_t covered = 0;
+        farlands::render::clouds::Mesh mesh;
+        if (layer == 0) {
+            const std::vector<uint8_t> mask = CloudLayerDetail::generate_mask(
+                base_values, CloudLayerDetail::kCloudThreshold);
+            covered = base_count;
+            mesh = farlands::render::clouds::build_mesh(mask, kCloudMaskSize,
+                                                        kCloudCellSize, kCloudThickness);
+        } else {
+            mesh = build_layer_mesh(layer, base_count, covered);
+        }
+        layers_[layer].covered = covered;
+        covered_texels_ += covered;
+        if (!upload_mesh(mesh, layers_[layer])) {
+            return false;
+        }
+        wall_quads_ += layers_[layer].walls;
+        std::printf("[v1] clouds: layer %d, %d of %d texels covered, %u indices\n", layer,
+                    covered, kCloudMaskSize * kCloudMaskSize, layers_[layer].index_count);
+        std::fflush(stdout);
     }
-    covered_texels_ = covered;
     // The same number the game's generation thread reports: how much of the tile is
     // cloud. A zero here is an empty sky, not a broken pass.
-    std::printf("[v1] clouds: %d of %d texels covered at %d px, height %.0f, span %.0f\n",
-                covered, kCloudMaskSize * kCloudMaskSize, kCloudMaskSize,
-                static_cast<double>(kCloudHeight),
+    std::printf("[v1] clouds: %d covered texels at %d px, height %.0f, span %.0f\n",
+                covered_texels_, kCloudMaskSize, static_cast<double>(kCloudHeight),
                 static_cast<double>(CloudLayerDetail::kCloudSpan));
     std::fflush(stdout);
-    if (!upload_mesh(mask)) {
-        return false;
-    }
 
     // 64 (matrix) + 16 (origin and half size) + 16 (colour and opacity) + 16 (wind and
     // the eye). The mask is geometry now, so the pass has no descriptor set.
@@ -271,12 +297,14 @@ bool CloudPass::build_pipeline(VkRenderPass pass) {
 }
 
 void CloudPass::update_environment(const FrameEnvironment& environment) {
-    sun_elevation_ = environment.sun_direction[1];
+    // daylight.y is the cycle's sun elevation -- 1.0 while the cycle is disabled,
+    // which is the game's own fallback in update_cloud_color.
+    sun_elevation_ = environment.daylight[1];
 }
 
 void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float eye_x, float eye_y,
                      float eye_z, float seconds) {
-    if (pipeline_ == VK_NULL_HANDLE || cloud_layers_ <= 0 || index_count_ == 0) {
+    if (pipeline_ == VK_NULL_HANDLE || cloud_layers_ <= 0) {
         return;
     }
     // The game's own colour rule: the night colour lerped toward the day colour by
@@ -297,35 +325,60 @@ void CloudPass::draw(VkCommandBuffer cmd, const float view_projection[16], float
         float motion[4];   // x the wind offset in blocks, yzw the eye
     } push{};
     std::memcpy(push.view_projection, view_projection, sizeof(push.view_projection));
-    // Snapped to the game's 3,072-block tile grid: the volume's own span is one tile, so
-    // the geometry is the same field from wherever the camera looks.
-    const float tile = CloudLayerDetail::kCloudTile;
-    push.origin[0] = static_cast<float>(static_cast<int64_t>(eye_x / tile)) * tile;
-    push.origin[2] = static_cast<float>(static_cast<int64_t>(eye_z / tile)) * tile;
+    // The game's place_cloud_tile: snap the tile grid around the player -- round,
+    // not truncate, so the volume stays centred on them -- with the wind folded
+    // into the x snap so the drift wraps seamlessly at each tile. The shader adds
+    // the wind to the vertices, so the CPU side carries only the snapped base.
+    const float tile = static_cast<float>(CloudLayerDetail::kCloudTile);
+    // The game's _process accumulation, not seconds*speed: the offset starts at
+    // zero on the first drawn frame and wraps at the tile, so a pinned clock
+    // freezes the drift the way a frozen delta does.
+    if (last_seconds_ < 0.0) {
+        last_seconds_ = seconds;
+    } else {
+        const double dt = static_cast<double>(seconds) - last_seconds_;
+        if (dt > 0.0) {
+            wind_offset_ = std::fmod(
+                wind_offset_ + kWindSpeed * dt,
+                static_cast<double>(CloudLayerDetail::kCloudTile));
+        }
+        last_seconds_ = static_cast<double>(seconds);
+    }
+    const float wind = static_cast<float>(wind_offset_);
+    push.origin[0] = static_cast<float>(
+        std::round((static_cast<double>(eye_x) - wind) / tile) * tile);
+    push.origin[2] = static_cast<float>(
+        std::round(static_cast<double>(eye_z) / tile) * tile);
     push.origin[3] = kCloudSize * 0.5f;
     push.params[0] = red;
     push.params[1] = green;
     push.params[2] = blue;
-    push.params[3] = kCloudOpacity;
     // The wind the game's node carries: it moves the whole volume, so the mask drifts
     // over the world instead of the walls sliding with the player.
-    push.motion[0] = seconds * kWindSpeed;
+    push.motion[0] = wind;
     push.motion[1] = eye_x;
     push.motion[2] = eye_y;
     push.motion[3] = eye_z;
 
     VkDeviceSize offset = 0;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-    vkCmdBindVertexBuffers(cmd, 0, 1, &vertex_buffer_, &offset);
-    vkCmdBindIndexBuffer(cmd, index_buffer_, 0, VK_INDEX_TYPE_UINT32);
-    // Every layer is the same shell at its own height: the game draws a stack of them and
-    // the Lighting page's count and spacing decide how many and how far apart.
+    // Every layer is the same shell at its own height: the game draws a stack of them
+    // and the Lighting page's count and spacing decide how many and how far apart.
+    // Each has its own mask, mesh and opacity (kOpacity * kOpacityScale[index]).
     for (int32_t layer = 0; layer < cloud_layers_; ++layer) {
+        const LayerBuffers& buffers = layers_[layer];
+        if (buffers.index_count == 0) {
+            continue;
+        }
         push.origin[1] = kCloudHeight + cloud_layer_spacing_ * static_cast<float>(layer);
+        push.params[3] = kCloudOpacity *
+                         static_cast<float>(CloudLayerDetail::kOpacityScale[layer]);
+        vkCmdBindVertexBuffers(cmd, 0, 1, &buffers.vertex_buffer, &offset);
+        vkCmdBindIndexBuffer(cmd, buffers.index_buffer, 0, VK_INDEX_TYPE_UINT32);
         vkCmdPushConstants(cmd, layout_,
                            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            static_cast<uint32_t>(sizeof(push)), &push);
-        vkCmdDrawIndexed(cmd, index_count_, 1, 0, 0, 0);
+        vkCmdDrawIndexed(cmd, buffers.index_count, 1, 0, 0, 0);
     }
 }
 
@@ -342,17 +395,21 @@ void CloudPass::destroy() {
         vkDestroyPipelineLayout(device, layout_, nullptr);
         layout_ = VK_NULL_HANDLE;
     }
-    if (vertex_buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), vertex_buffer_, vertex_allocation_);
-        vertex_buffer_ = VK_NULL_HANDLE;
-        vertex_allocation_ = VK_NULL_HANDLE;
+    for (LayerBuffers& layer : layers_) {
+        if (layer.vertex_buffer != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(context_->allocator(), layer.vertex_buffer,
+                             layer.vertex_allocation);
+            layer.vertex_buffer = VK_NULL_HANDLE;
+            layer.vertex_allocation = VK_NULL_HANDLE;
+        }
+        if (layer.index_buffer != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(context_->allocator(), layer.index_buffer,
+                             layer.index_allocation);
+            layer.index_buffer = VK_NULL_HANDLE;
+            layer.index_allocation = VK_NULL_HANDLE;
+        }
+        layer.index_count = 0;
     }
-    if (index_buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), index_buffer_, index_allocation_);
-        index_buffer_ = VK_NULL_HANDLE;
-        index_allocation_ = VK_NULL_HANDLE;
-    }
-    index_count_ = 0;
     context_ = nullptr;
 }
 

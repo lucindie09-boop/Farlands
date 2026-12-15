@@ -94,9 +94,6 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     // after the terrain and the far field, with depth test on and no depth write, so a block or a
     // far tile hides the quad and the marks stay on top of it; only the hole keeps the fog colour.
     draw_far_hole(p);
-    // The clouds go on next, and the terrain after them: the sheet writes no depth, so
-    // whatever is nearer -- a hill -- draws over it.
-    p.clouds->draw(p.cmd, p.view_projection, p.camera->x, p.camera->y, p.camera->z, p.seconds);
     p.device->flush();
     // The break chips are world-space marks too, but they wear the block's texture, so they
     // ride the textured pass with the bodies rather than the flat overlay (the game's own
@@ -148,6 +145,15 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
         p.overlay->draw_frame(p.cmd, p.view_projection, p.aim->hit, p.aim->position.x,
                               p.aim->position.y, p.aim->position.z, breaking,
                               p.edit != nullptr ? p.edit->mining.stage : 0, p.seconds);
+    }
+    // The clouds go on after every depth-writing surface -- the game's own order, its
+    // layers at render priority 2 and up. The shell writes no depth but does test it,
+    // so a hill in front hides the sheet and the sheet still blends over what is
+    // behind it; drawing it before the terrain instead let the terrain paint over
+    // clouds that were nearer than it.
+    if (p.clouds != nullptr) {
+        p.clouds->draw(p.cmd, p.view_projection, p.camera->x, p.camera->y, p.camera->z,
+                       p.seconds);
     }
     // The hand, last and with depth off: the block in it is never cut by the block it faces.
     // Not over the title: the camera orbits there, so a hand at the eye is the block and the
@@ -229,6 +235,9 @@ void draw_full_frame(Context& context, const FramePasses& p, const FrameTarget& 
         PostChain::Frame post_frame;
         post_frame.extent = frame.extent;
         post_frame.seconds = p.seconds;
+        // The depth the post passes unproject is the one this frame's camera wrote:
+        // the far field's presenter can have raised the plane above the default.
+        post_frame.far_plane = p.camera->far_plane;
         sun_screen_source(p, post_frame.sun_uv, &post_frame.sun_visibility);
         if (p.sun_direction != nullptr) {
             for (int32_t i = 0; i < 3; ++i) post_frame.sun_direction[i] = p.sun_direction[i];

@@ -355,7 +355,7 @@ bool Mobs::aimed(const Camera& camera, double reach) const {
     const farlands::Vec3 direction{forward[0], forward[1], forward[2]};
     for (const std::unique_ptr<Body>& body : bodies_) {
         if (body->dead) continue;
-        const float at = ray_body(origin, direction, body->sim.get_position(),
+        const float at = ray_body(origin, direction, body->drawn_position(),
                                   body->attributes->height);
         if (at >= 0.0f && at <= static_cast<float>(reach)) return true;
     }
@@ -371,7 +371,7 @@ float Mobs::player_swing(const Camera& camera, double reach, float half_hearts) 
     float nearest_at = 0.0f;
     for (const std::unique_ptr<Body>& body : bodies_) {
         if (body->dead) continue;
-        const float at = ray_body(origin, direction, body->sim.get_position(),
+        const float at = ray_body(origin, direction, body->drawn_position(),
                                   body->attributes->height);
         if (at >= 0.0f && at <= static_cast<float>(reach) &&
             (nearest == nullptr || at < nearest_at)) {

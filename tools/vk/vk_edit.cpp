@@ -13,6 +13,7 @@
 #include "tools/vk/vk_audio.hpp"
 
 #include "core/block_types.hpp"
+#include "core/inventory.hpp"
 #include "core/item_pose_table.hpp"
 #include "core/item_registry.hpp"
 #include "core/item_use.hpp"
@@ -98,7 +99,8 @@ AimResult aim_at_blocks(const VoxelEngine::BlockEditor& editor, const Camera& ca
     return aim;
 }
 
-EditOutcome break_block(VoxelEngine::BlockEditor& editor, const AimResult& aim) {
+EditOutcome break_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, int32_t held,
+                        VoxelEngine::Inventory& inventory) {
     EditOutcome outcome;
     if (!aim.hit) {
         return outcome;
@@ -107,9 +109,28 @@ EditOutcome break_block(VoxelEngine::BlockEditor& editor, const AimResult& aim) 
     const int32_t y = static_cast<int32_t>(aim.position.y);
     const int32_t z = static_cast<int32_t>(aim.position.z);
     outcome.before = editor.query_block(x, y, z);
+    if (outcome.before == VoxelEngine::BlockIDs::AIR) {
+        return outcome;
+    }
+    // The game's drop rule, and its room check: the thing the gate asks about is exactly the
+    // thing the break hands over (`player_controller_mine.cpp`'s own note).
+    const VoxelEngine::BlockDrop drop = VoxelEngine::resolve_block_drop(
+        static_cast<VoxelEngine::BlockID>(outcome.before),
+        static_cast<VoxelEngine::BlockID>(held));
+    if (!inventory.can_add_block(drop.id, drop.count)) {
+        std::printf("[v1] collect: pack full, %d x%d would not fit, block %d left whole\n",
+                    static_cast<int>(drop.id), drop.count, outcome.before);
+        std::fflush(stdout);
+        return outcome;
+    }
     editor.place_block(x, y, z, VoxelEngine::BlockIDs::AIR);
     outcome.after = editor.query_block(x, y, z);
     outcome.ok = outcome.before != outcome.after;
+    if (outcome.ok) {
+        inventory.add_block(drop.id, drop.count);
+        std::printf("[v1] collect: %d x%d into the pack\n", static_cast<int>(drop.id), drop.count);
+        std::fflush(stdout);
+    }
     return outcome;
 }
 
@@ -182,9 +203,9 @@ void print_edit(const char* what, const AimResult& aim, const EditOutcome& outco
 }
 
 AimResult edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
-                     const Camera& camera, int held_block, const PlayerBody* body, bool demo,
-                     double now, EditInput& state, Mobs* mobs) {
-    apply_edit_frame(actions, editor, camera, held_block, body, demo, now, state, mobs);
+                     VoxelEngine::Inventory& inventory, const Camera& camera, int held_block,
+                     const PlayerBody* body, bool demo, double now, EditInput& state, Mobs* mobs) {
+    apply_edit_frame(actions, editor, inventory, camera, held_block, body, demo, now, state, mobs);
     AimResult aim = aim_at_blocks(editor, camera, kReach);
     // A dummy in front of the crosshair is what the press would change, so the block behind it
     // is not outlined and does not carry a crack: the mark on the screen is the thing the
@@ -196,8 +217,9 @@ AimResult edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
 }
 
 void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
-                      const Camera& camera, int held_block, const PlayerBody* body, bool demo,
-                      double now, EditInput& state, Mobs* mobs) {
+                      VoxelEngine::Inventory& inventory, const Camera& camera, int held_block,
+                      const PlayerBody* body, bool demo, double now, EditInput& state,
+                      Mobs* mobs) {
     state.placed = false;
     if (demo) {
         // Two one-shot windows, half a second apart: wide enough for a frame to land in
@@ -210,7 +232,7 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
             state.break_down = true;
             const AimResult aim = aim_down_until_hit(editor, camera);
             // The chips and the break signal are the frame loop's: tell it what broke.
-            const EditOutcome outcome = break_block(editor, aim);
+            const EditOutcome outcome = break_block(editor, aim, held_block, inventory);
             if (outcome.ok) {
                 state.broke = true;
                 state.broke_id = aim.block_id;
@@ -319,8 +341,14 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         const float speed =
             VoxelEngine::mining_speed_multiplier(static_cast<VoxelEngine::BlockID>(block),
                                                  static_cast<VoxelEngine::BlockID>(held_block));
+        // The room gate, as the game has it: the crack cannot finish while the pack has no space
+        // for the drop, so a full pack leaves the block whole rather than eating it.
+        const VoxelEngine::BlockDrop drop = VoxelEngine::resolve_block_drop(
+            static_cast<VoxelEngine::BlockID>(block),
+            static_cast<VoxelEngine::BlockID>(held_block));
+        const bool room = inventory.can_add_block(drop.id, drop.count);
         const VoxelEngine::MiningStep step = VoxelEngine::mine_tick(
-            state.mining, delta, type.hardness, speed, true, true);
+            state.mining, delta, type.hardness, speed, true, room);
         // Each stage once, so the log reads as progress rather than as a count of frames.
         if (step.stage != state.printed_stage) {
             std::printf("[v1] mine: stage %d/%d at %d,%d,%d (%.2f), block %d, speed %.2f\n",
@@ -339,7 +367,7 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
             state.broke_x = bx;
             state.broke_y = by;
             state.broke_z = bz;
-            print_edit("broke", aim, break_block(editor, aim));
+            print_edit("broke", aim, break_block(editor, aim, held_block, inventory));
         }
     } else {
         // Released, or looking at nothing: the crack goes and the progress with it, and so does

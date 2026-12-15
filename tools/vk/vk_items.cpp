@@ -113,15 +113,15 @@ int32_t ItemDrops::shape_row(int32_t block_id, int32_t count) {
 }
 
 void ItemDrops::spawn(int32_t block_id, int32_t count, const farlands::Vec3& at,
-                      const farlands::Vec3& velocity) {
+                      const farlands::Vec3& velocity, const farlands::Vec3& spin) {
     ItemDrop drop;
     drop.block_id = block_id;
     drop.count = count;
     drop.position = at;
     drop.velocity = velocity;
-    // A little spin, so a pile does not land perfectly square: the game's throws have one and a
-    // body that never turns reads as a sprite pasted on the ground.
-    drop.spin = farlands::Vec3{0.0f, 1.6f, 0.7f};
+    // The caller's spin: a throw's lever arm, a scatter's dice, or the small default that keeps a
+    // pile from landing perfectly square.
+    drop.spin = spin;
     drop.shape = shape_row(block_id, count);
     const VoxelEngine::item_body::Shape body = VoxelEngine::item_body::build(
         {VoxelEngine::item_body::Box{farlands::Vec3{0.0f, 0.0f, 0.0f},
@@ -132,6 +132,66 @@ void ItemDrops::spawn(int32_t block_id, int32_t count, const farlands::Vec3& at,
     drop.draw_size = body.size.x;
     drop.half = body.half;
     drops_.push_back(drop);
+}
+
+namespace {
+
+// The game's throw numbers (`dropped_items_internal.hpp`); V1 cannot include that header, so they
+// are copied here with the same values. A mismatch is a throw with a different reach from the
+// game's, which is what this file exists to avoid.
+constexpr float kSpawnForward = 0.45f;
+constexpr float kSpawnDown = 0.12f;
+constexpr float kThrowSpeed = 6.0f;
+constexpr float kThrowVary = 0.20f;
+constexpr float kThrowUp = 0.35f;
+
+} // namespace
+
+void ItemDrops::spawn_thrown(int32_t block_id, int32_t count, const farlands::Vec3& eye,
+                             const farlands::Vec3& direction) {
+    float x = direction.x;
+    float y = direction.y;
+    float z = direction.z;
+    const float length = std::sqrt(x * x + y * y + z * z);
+    if (length < 0.5f) {
+        // No aim at all: the game falls back to straight ahead rather than throwing nowhere.
+        x = 0.0f;
+        y = 0.0f;
+        z = -1.0f;
+    } else {
+        x /= length;
+        y /= length;
+        z /= length;
+    }
+    // Out of the hand, below the eye and a little ahead of it.
+    const farlands::Vec3 from{eye.x + x * kSpawnForward, eye.y - kSpawnDown + y * kSpawnForward,
+                              eye.z + z * kSpawnForward};
+    std::uniform_real_distribution<float> vary(1.0f - kThrowVary, 1.0f + kThrowVary);
+    const float speed = kThrowSpeed * vary(rng_);
+    const farlands::Vec3 velocity{x * speed, y * speed + speed * kThrowUp, z * speed};
+    // The spin is the hand's lever arm against the throw: `DroppedItems::spawn`'s own rule.
+    const farlands::Vec3 lever{from.x - eye.x, from.y - eye.y, from.z - eye.z};
+    farlands::Vec3 spin{lever.y * velocity.z - lever.z * velocity.y,
+                        lever.z * velocity.x - lever.x * velocity.z,
+                        lever.x * velocity.y - lever.y * velocity.x};
+    const float lever_squared = lever.x * lever.x + lever.y * lever.y + lever.z * lever.z;
+    const float divisor = lever_squared > 0.04f ? lever_squared : 0.04f;
+    spin.x /= divisor;
+    spin.y /= divisor;
+    spin.z /= divisor;
+    spawn(block_id, count, from, velocity, spin);
+}
+
+void ItemDrops::spawn_scattered(int32_t block_id, int32_t count, const farlands::Vec3& at,
+                                float scatter) {
+    std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+    std::uniform_real_distribution<float> out(0.2f, 1.0f);
+    std::uniform_real_distribution<float> pop(0.8f, 1.8f);
+    std::uniform_real_distribution<float> turn(-5.0f, 5.0f);
+    const float angle = unit(rng_) * 6.28318530718f;
+    const float reach = out(rng_) * scatter;
+    const farlands::Vec3 velocity{std::cos(angle) * reach, pop(rng_), std::sin(angle) * reach};
+    spawn(block_id, count, at, velocity, farlands::Vec3{turn(rng_), turn(rng_), turn(rng_)});
 }
 
 bool ItemDrops::position_of(int32_t index, farlands::Vec3& out) const {

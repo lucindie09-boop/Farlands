@@ -207,8 +207,24 @@ private:
         float carried_light = 0.0f;
         // The body's own facing (radians; 0 is the model's front, -Z) and the head's turn on top
         // of it -- the game's two turns, eased at its 10-degree-a-tick step (`vk_mobs_head.hpp`).
+        // A decision sets `facing_target` once a tick; the drawn `facing` eases toward it every
+        // frame, which is `goblin_frame.cpp`'s `turn` and not a second rule.
         double facing = 0.0;
+        double facing_target = 0.0;
         mob_head::Look head{};
+        // The last two tick positions the draw interpolates between, and this frame's fraction of
+        // the tick: `goblin_frame.cpp`'s `drawn_prev_`/`drawn_cur_` and the engine's
+        // `get_physics_interpolation_fraction`. A body drawn at the raw tick position stepped at
+        // 20 Hz on a 144 Hz display.
+        farlands::Vec3 drawn_prev{};
+        farlands::Vec3 drawn_cur{};
+        double drawn_fraction = 0.0;
+        [[nodiscard]] farlands::Vec3 drawn_position() const {
+            const float t = static_cast<float>(drawn_fraction);
+            return farlands::Vec3{drawn_prev.x + (drawn_cur.x - drawn_prev.x) * t,
+                                  drawn_prev.y + (drawn_cur.y - drawn_prev.y) * t,
+                                  drawn_prev.z + (drawn_cur.z - drawn_prev.z) * t};
+        }
         // Which of `models_` this body draws: a zombie is `zombie.obj`, not the goblin's file.
         int32_t model_index = -1;
         // What it carries (core/mob_equipment): the offhand the entry's dice gave it, and what a

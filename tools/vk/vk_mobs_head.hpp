@@ -37,6 +37,11 @@ inline constexpr double kYawLimit = 1.309;
 inline constexpr double kPitchLimit = 0.698;
 inline constexpr double kTurnPerTick = 0.1745;
 
+// The game's body-turn ease (`goblin_config.hpp`'s kTurnEase, 0.3 a tick): the drawn yaw moves
+// this share of the way to its target per TICK, blended by the frame's own share of a tick, so a
+// 144 Hz display turns smoothly instead of stepping at the 20 Hz decisions.
+inline constexpr double kTurnEase = 0.3;
+
 // The head's turn, relative to the body: yaw positive turns the head to its own left, pitch
 // positive lifts it.
 struct Look {

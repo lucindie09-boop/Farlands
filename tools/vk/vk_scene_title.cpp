@@ -70,10 +70,10 @@ void request_third_person(Camera& camera, bool on) {
 void spawn_drop(ItemDrops& drops, int32_t block_id, int32_t count, const Camera& camera) {
     float forward[3] = {0.0f, 0.0f, -1.0f};
     camera_forward(camera, forward);
-    drops.spawn(block_id, count,
-                farlands::Vec3{camera.x + forward[0] * 0.8f, camera.y - 0.2f,
-                               camera.z + forward[2] * 0.8f},
-                farlands::Vec3{forward[0] * 3.0f, 1.0f, forward[2] * 3.0f});
+    // The game's throw (`DroppedItems::spawn`): along the whole aim, pitch included, so a throw can
+    // go up or down, at the game's speed with its roll and its upward kick.
+    drops.spawn_thrown(block_id, count, farlands::Vec3{camera.x, camera.y, camera.z},
+                       farlands::Vec3{forward[0], forward[1], forward[2]});
 }
 
 } // namespace detail

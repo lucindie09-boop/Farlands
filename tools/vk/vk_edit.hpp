@@ -31,6 +31,7 @@ class ActionMap;
 
 namespace VoxelEngine {
 class BlockEditor;
+class Inventory;
 }
 
 namespace vk1 {
@@ -70,7 +71,13 @@ struct EditOutcome {
 
 // Break: the aimed block becomes air, through the game's write path. Kept for the script
 // break below; a held left button goes through `mine_tick` instead.
-EditOutcome break_block(VoxelEngine::BlockEditor& editor, const AimResult& aim);
+//
+// The game's whole break, not just the write: the block's own drop is resolved (`block_drop`,
+// with a variant's collapse and the hammer's crush), the pack must have room for it
+// (`can_add_block`, or the block stays whole), and then it goes into the pack. That is
+// `PlayerController::break_block` (`player_controller_mine.cpp`). `held` is the tool in hand.
+EditOutcome break_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, int32_t held,
+                        VoxelEngine::Inventory& inventory);
 
 // Place: `block` goes into the cell the ray would put it in. Refused when that cell is
 // inside the body, which is the game's one placement rule
@@ -139,8 +146,9 @@ struct EditInput {
 // looks down until the ray finds ground and breaks it, and at 6.5 s it puts the block back. A
 // run nobody drives cannot show an edit otherwise, and the numbers are the point.
 void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
-                      const Camera& camera, int held_block, const PlayerBody* body, bool demo,
-                      double now, EditInput& state, Mobs* mobs = nullptr);
+                      VoxelEngine::Inventory& inventory, const Camera& camera, int held_block,
+                      const PlayerBody* body, bool demo, double now, EditInput& state,
+                      Mobs* mobs = nullptr);
 
 // `mobs`, when the run has any, is the interaction path's other half: a body in front of the
 // crosshair inside the punch's own reach takes the left button's press and the block behind it
@@ -148,8 +156,9 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
 // The frame's whole edit path: the buttons (or the script) and then the ray the outline
 // draws, so the mark shown is the block the press would have changed.
 [[nodiscard]] AimResult edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor,
-                                   const Camera& camera, int held_block, const PlayerBody* body,
-                                   bool demo, double now, EditInput& state, Mobs* mobs = nullptr);
+                                   VoxelEngine::Inventory& inventory, const Camera& camera,
+                                   int held_block, const PlayerBody* body, bool demo, double now,
+                                   EditInput& state, Mobs* mobs = nullptr);
 
 // The log line: the ray, then what the write did.
 void print_edit(const char* what, const AimResult& aim, const EditOutcome& outcome);

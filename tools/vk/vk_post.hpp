@@ -69,10 +69,10 @@ public:
         float sun_direction[3] = {0.0f, 1.0f, 0.0f};
         // The projection the scene pass drew with, for a pass that reads the depth: the anime
         // turns a depth sample into a distance with it. The defaults are the camera's own
-        // (`tools/vk/vk_camera.cpp`: near 0.1; `Camera::far_plane`: 2000 blocks), so a caller
+        // (`tools/vk/vk_camera.cpp`: near 0.1; `Camera::far_plane`: 4000 blocks), so a caller
         // that does not set them still gets an ink line that matches the frame.
         float near_plane = 0.1f;
-        float far_plane = 2000.0f;
+        float far_plane = 4000.0f;
     };
 
     // `shader_dir` holds every pass's SPIR-V, compiled from tools/vk/shaders. False with

@@ -7,10 +7,11 @@
 //
 // The mask is not V1's: it is `CloudLayerDetail::cloud_values`, `count_above`,
 // `threshold_for_count` and `generate_mask` -- the same functions the game's
-// `CloudLayer` runs on its generation thread -- linked in from
+// `CloudLayer` runs on its generation thread, once per layer with the game's own
+// seeds and coverage-scaled thresholds -- linked in from
 // `src/render/cloud_layer_generation.cpp`. That file is in `src/render` and includes no
 // engine header (it carries the hash it used to take from godot-cpp), so V1 gets the
-// same 512x512 tile the game gets, from the same seed.
+// same 512x512 tiles the game gets.
 //
 // What this replaces is the Godot half: the upload and the material. The geometry is
 // `render/clouds`' port of `CloudLayerDetail::build_cloud_mesh` -- the greedy top and
@@ -20,6 +21,8 @@
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"
+#include "render/cloud_layer_generation.hpp"
+#include "render/cloud_mesh.hpp"
 #include "tools/vk/vk_allocator.hpp"
 #include "tools/vk/vk_scene_pass.hpp"
 
@@ -81,7 +84,18 @@ public:
     [[nodiscard]] float cloud_layer_spacing() const { return cloud_layer_spacing_; }
 
 private:
-    bool upload_mesh(const std::vector<uint8_t>& mask);
+    // One layer's geometry: the game generates a mask and a mesh per layer --
+    // different seeds, coverage-scaled thresholds -- so each needs its own pair.
+    struct LayerBuffers {
+        VkBuffer vertex_buffer = VK_NULL_HANDLE;
+        VmaAllocation vertex_allocation = VK_NULL_HANDLE;
+        VkBuffer index_buffer = VK_NULL_HANDLE;
+        VmaAllocation index_allocation = VK_NULL_HANDLE;
+        uint32_t index_count = 0;
+        int32_t covered = 0;
+        int32_t walls = 0;
+    };
+    bool upload_mesh(const farlands::render::clouds::Mesh& mesh, LayerBuffers& layer);
     // The pipeline object alone, against `pass` (see ChunkPipeline::build_pipeline).
     bool build_pipeline(VkRenderPass pass);
 
@@ -90,15 +104,17 @@ private:
     detail::ScenePassStamp stamp_{};
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
-    // The mask's geometry: one host-visible vertex buffer and one index buffer, built
-    // once. The volume is never edited, so it does not need a device-local copy.
-    VkBuffer vertex_buffer_ = VK_NULL_HANDLE;
-    VmaAllocation vertex_allocation_ = VK_NULL_HANDLE;
-    VkBuffer index_buffer_ = VK_NULL_HANDLE;
-    VmaAllocation index_allocation_ = VK_NULL_HANDLE;
-    uint32_t index_count_ = 0;
+    // The masks' geometry: one host-visible vertex buffer and one index buffer per
+    // layer, built once. The volumes are never edited, so they do not need
+    // device-local copies.
+    LayerBuffers layers_[CloudLayerDetail::kLayerCount];
+    // Diagnostics for the startup log: the covered texels and walls across layers.
     int32_t covered_texels_ = 0;
     int32_t wall_quads_ = 0;
+    // The game's _process wind: wind_offset_ = fmod(wind_offset_ + speed*delta, tile),
+    // accumulated from the first drawn frame so its phase matches the node's.
+    double wind_offset_ = 0.0;
+    double last_seconds_ = -1.0;
     // The colour blend the pass was last drawn with.
     float sun_elevation_ = 1.0f;
     farlands::Color day_color_{1.0f, 1.0f, 1.0f, 1.0f};

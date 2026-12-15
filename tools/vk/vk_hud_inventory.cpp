@@ -196,6 +196,156 @@ void Hud::request_drop(VoxelEngine::Inventory& inventory, int32_t slot, bool who
     std::fflush(stdout);
 }
 
+namespace {
+
+// A screen slot's id and count: 0..8 is the bar, the rest the pack.
+int32_t inv_slot_id(const VoxelEngine::Inventory& inventory, int32_t slot) {
+    const int32_t hotbar = VoxelEngine::Inventory::HOTBAR_SIZE;
+    const VoxelEngine::InventorySlot& s =
+        slot < hotbar ? inventory.get_hotbar_slot(slot)
+                      : inventory.get_inventory_slot(slot - hotbar);
+    return s.count > 0 ? static_cast<int32_t>(s.block_id) : 0;
+}
+
+int32_t inv_slot_count(const VoxelEngine::Inventory& inventory, int32_t slot) {
+    const int32_t hotbar = VoxelEngine::Inventory::HOTBAR_SIZE;
+    const VoxelEngine::InventorySlot& s =
+        slot < hotbar ? inventory.get_hotbar_slot(slot)
+                      : inventory.get_inventory_slot(slot - hotbar);
+    return s.count > 0 ? s.count : 0;
+}
+
+void inv_store(VoxelEngine::Inventory& inventory, int32_t slot, int32_t id, int32_t count) {
+    const int32_t hotbar = VoxelEngine::Inventory::HOTBAR_SIZE;
+    if (slot < hotbar) {
+        inventory.set_hotbar_slot(slot, id, count);
+    } else {
+        inventory.set_inventory_slot(slot - hotbar, id, count);
+    }
+}
+
+// `quick_transfer_to_zone`: same-block stacks first, then the first empty slot, in the target
+// range. Returns how many items the range took.
+int32_t inv_zone_add(VoxelEngine::Inventory& inventory, int32_t id, int32_t want,
+                     bool to_hotbar) {
+    const int32_t hotbar = VoxelEngine::Inventory::HOTBAR_SIZE;
+    const int32_t first = to_hotbar ? 0 : hotbar;
+    const int32_t last = to_hotbar ? hotbar : hotbar + VoxelEngine::Inventory::INVENTORY_SIZE;
+    int32_t moved = 0;
+    int32_t left = want;
+    for (int32_t slot = first; slot < last && left > 0; ++slot) {
+        const int32_t have = inv_slot_count(inventory, slot);
+        if (inv_slot_id(inventory, slot) == id && have < hud_detail::kMaxStack) {
+            const int32_t add = std::min(left, hud_detail::kMaxStack - have);
+            inv_store(inventory, slot, id, have + add);
+            moved += add;
+            left -= add;
+        }
+    }
+    if (left > 0) {
+        for (int32_t slot = first; slot < last && left > 0; ++slot) {
+            if (inv_slot_id(inventory, slot) == 0) {
+                inv_store(inventory, slot, id, left);
+                moved += left;
+                left = 0;
+            }
+        }
+    }
+    return moved;
+}
+
+} // namespace
+
+void Hud::collect_matching(VoxelEngine::Inventory& inventory, int& held_block) {
+    if (!farlands::ui::craft_cells::holding(hand_)) {
+        return;
+    }
+    const int32_t id = hand_.id;
+    int32_t moved = 0;
+    // The 36 slots, then the grid: the game's `collect_all_matching` sweeps both.
+    for (int32_t slot = 0;
+         slot < VoxelEngine::Inventory::HOTBAR_SIZE + VoxelEngine::Inventory::INVENTORY_SIZE;
+         ++slot) {
+        if (hand_.count >= kMaxStack) break;
+        const int32_t have = inv_slot_count(inventory, slot);
+        if (id <= 0 || inv_slot_id(inventory, slot) != id || have <= 0) continue;
+        const int32_t take = std::min(have, kMaxStack - hand_.count);
+        hand_.count += take;
+        inv_store(inventory, slot, have - take <= 0 ? 0 : id, have - take);
+        moved += take;
+    }
+    for (int32_t cell = 0; cell < 4; ++cell) {
+        if (hand_.count >= kMaxStack) break;
+        farlands::ui::craft_cells::Stack& slot = craft_[cell];
+        if (slot.count <= 0 || slot.id != id) continue;
+        const int32_t take = std::min(static_cast<int32_t>(slot.count),
+                                      kMaxStack - hand_.count);
+        hand_.count += take;
+        slot.count -= take;
+        moved += take;
+        if (slot.count <= 0) farlands::ui::craft_cells::clear(slot);
+    }
+    held_block = static_cast<int>(inventory.get_selected_block());
+    std::printf("[v1] double-click: %d of block %d gathered, the hand holds %d\n", moved, id,
+                hand_.count);
+    std::fflush(stdout);
+}
+
+void Hud::wheel_move(VoxelEngine::Inventory& inventory, int32_t slot, bool out) {
+    const int32_t hotbar = VoxelEngine::Inventory::HOTBAR_SIZE;
+    const int32_t id = inv_slot_id(inventory, slot);
+    const int32_t count = inv_slot_count(inventory, slot);
+    if (out) {
+        // Down pushes one item from the hovered slot to the other range.
+        if (id <= 0 || count <= 0) return;
+        const int32_t moved = inv_zone_add(inventory, id, 1, slot >= hotbar);
+        if (moved > 0) {
+            inv_store(inventory, slot, count - moved <= 0 ? 0 : id, count - moved);
+        }
+    } else {
+        // Up pulls one item of the same block in from the other range.
+        if (id <= 0 || count >= kMaxStack) return;
+        const int32_t first = slot >= hotbar ? 0 : hotbar;
+        const int32_t last = slot >= hotbar ? hotbar
+                                            : hotbar + VoxelEngine::Inventory::INVENTORY_SIZE;
+        for (int32_t other = first; other < last; ++other) {
+            const int32_t have = inv_slot_count(inventory, other);
+            if (inv_slot_id(inventory, other) != id || have <= 0) continue;
+            inv_store(inventory, other, have - 1 <= 0 ? 0 : id, have - 1);
+            inv_store(inventory, slot, id, count + 1);
+            break;
+        }
+    }
+    std::printf("[v1] wheel: slot %d %s, now %d of block %d\n", slot, out ? "out" : "in",
+                inv_slot_count(inventory, slot), inv_slot_id(inventory, slot));
+    std::fflush(stdout);
+}
+
+void Hud::wheel_craft(int32_t cell, bool out) {
+    farlands::ui::craft_cells::Stack& slot = craft_[cell];
+    if (out) {
+        // Down puts one item of the hand into the cell; with nothing in the hand it takes one
+        // out, which is the other half of the same gesture.
+        if (farlands::ui::craft_cells::holding(hand_)) {
+            farlands::ui::craft_cells::right_click(slot, hand_, kMaxStack);
+        } else if (slot.count > 0) {
+            hand_.id = slot.id;
+            hand_.count = 1;
+            slot.count -= 1;
+            if (slot.count <= 0) farlands::ui::craft_cells::clear(slot);
+        }
+    } else if (slot.count > 0 && hand_.count < kMaxStack &&
+               (!farlands::ui::craft_cells::holding(hand_) || hand_.id == slot.id)) {
+        hand_.id = slot.id;
+        hand_.count += 1;
+        slot.count -= 1;
+        if (slot.count <= 0) farlands::ui::craft_cells::clear(slot);
+    }
+    std::printf("[v1] wheel: cell %d %s, cell %d, hand %d\n", cell, out ? "in" : "out",
+                slot.count, hand_.count);
+    std::fflush(stdout);
+}
+
 void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     namespace layout = farlands::ui::inventory_layout;
 

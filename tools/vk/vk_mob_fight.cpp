@@ -218,6 +218,9 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     }
     if (step.give_up || body.fight.dead) body.has_target = false;
     if (body.anger_ticks > 0) --body.anger_ticks;
+    // The receiver's own clock, one tick at a time: the hurt window a punch opens and the armour's
+    // arithmetic both live in `core/mob_hurt.hpp`.
+    VoxelEngine::mob_hurt::tick(body.hurt_window);
 
     // The idle stroll (`goblin_think.cpp:101-107`): a grounded body with no target, no route and
     // nothing to loot rolls 1 in 120 a tick for a walk 4 blocks off, and plans it with the same
@@ -349,20 +352,27 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
 }
 
 bool Mobs::aimed(const Camera& camera, double reach) const {
+    return aimed_at(camera, reach) >= 0.0f;
+}
+
+float Mobs::aimed_at(const Camera& camera, double reach) const {
     float forward[3] = {0.0f, 0.0f, -1.0f};
     camera_forward(camera, forward);
     const farlands::Vec3 origin{camera.x, camera.y, camera.z};
     const farlands::Vec3 direction{forward[0], forward[1], forward[2]};
+    float nearest = -1.0f;
     for (const std::unique_ptr<Body>& body : bodies_) {
         if (body->dead) continue;
         const float at = ray_body(origin, direction, body->drawn_position(),
                                   body->attributes->height);
-        if (at >= 0.0f && at <= static_cast<float>(reach)) return true;
+        if (at < 0.0f || at > static_cast<float>(reach)) continue;
+        if (nearest < 0.0f || at < nearest) nearest = at;
     }
-    return false;
+    return nearest;
 }
 
-float Mobs::player_swing(const Camera& camera, double reach, float half_hearts) {
+float Mobs::player_swing(const Camera& camera, double reach, float half_hearts,
+                         const farlands::Vec3& extra) {
     float forward[3] = {0.0f, 0.0f, -1.0f};
     camera_forward(camera, forward);
     const farlands::Vec3 origin{camera.x, camera.y, camera.z};
@@ -380,14 +390,76 @@ float Mobs::player_swing(const Camera& camera, double reach, float half_hearts) 
         }
     }
     if (nearest == nullptr) return 0.0f;
+    const farlands::Vec3 at{camera.x, camera.y, camera.z};
+    // The game's landing, `Goblin::apply_knockback`: the body is shoved first, and the shove is the
+    // hurt window's gate -- a hit inside the first half of the window that is not bigger moves the
+    // body nowhere and costs it nothing.
+    if (!nearest->sim.shove(at, extra)) {
+        std::printf("[v1] mob: swing at %s resisted, still in its hurt window\n",
+                    nearest->name.c_str());
+        std::fflush(stdout);
+        return 0.0f;
+    }
+    // Then the window and the armour (`_take_hurt` through `mob_hurt`), then health.
+    VoxelEngine::DamageSource source;
+    source.amount = half_hearts;
+    source.by_attacker = true;
+    source.attacker_position = at;
+    const float cost = VoxelEngine::mob_hurt::hurt_body(nearest->hurt_window, source,
+                                                        nearest->attributes->armor);
     const VoxelEngine::mob_loop::HitResult hit =
-        VoxelEngine::mob_loop::take_player_hit(nearest->fight, half_hearts);
-    std::printf("[v1] mob: swing at %s from %.2f blocks for %.1f: %.1f -> %.1f%s\n",
+        VoxelEngine::mob_loop::take_player_hit(nearest->fight, cost);
+    std::printf("[v1] mob: swing at %s from %.2f blocks for %.1f (%.1f through armor %0.1f): "
+                "%.1f -> %.1f%s\n",
                 nearest->name.c_str(), static_cast<double>(nearest_at),
-                static_cast<double>(half_hearts), static_cast<double>(hit.before),
+                static_cast<double>(half_hearts), static_cast<double>(cost),
+                static_cast<double>(nearest->attributes->armor), static_cast<double>(hit.before),
                 static_cast<double>(hit.after), hit.died ? ", it dies" : "");
     std::fflush(stdout);
+    // Being hit is taken personally (`apply_knockback`'s own tail): the anger window rolls, the
+    // puncher becomes the body to walk at, and a pack's body shouts at the rest of its pack.
+    provoke(*nearest, at, hit.died);
     return hit.before - hit.after;
+}
+
+void Mobs::provoke(Body& struck, const farlands::Vec3& attacker, bool died) {
+    if (died) return;
+    const VoxelEngine::BehaviorProfile* own =
+        VoxelEngine::BehaviorRegistry::get_instance().for_mob(struck.name);
+    if (own == nullptr) return;
+    const farlands::Vec3 here = struck.sim.get_position();
+    const float shout = own->shout_radius(struck.attributes->alert_box);
+    const bool shouts = VoxelEngine::BehaviorPolicy::idle(*own).shout;
+    for (const std::unique_ptr<Body>& other : bodies_) {
+        if (other->dead) continue;
+        Body& body = *other;
+        if (&body != &struck) {
+            // Another body hears the shout only inside it, on all three axes, as the game does.
+            if (!shouts) continue;
+            const farlands::Vec3 there = body.sim.get_position();
+            if (std::fabs(there.x - here.x) > shout || std::fabs(there.y - here.y) > shout ||
+                std::fabs(there.z - here.z) > shout) {
+                continue;
+            }
+        }
+        // Whether it takes the anger at all is its OWN profile's answer, not the striker's.
+        const VoxelEngine::BehaviorProfile* profile =
+            VoxelEngine::BehaviorRegistry::get_instance().for_mob(body.name);
+        if (profile == nullptr) continue;
+        VoxelEngine::BehaviorState state;
+        state.provoked = true;
+        if (!VoxelEngine::BehaviorPolicy::decide(*profile, state).may_target) continue;
+        body.has_target = true;
+        body.strolling = false;
+        body.looting = false;
+        std::uniform_int_distribution<int32_t> anger(body.attributes->anger_min_ticks,
+                                                     body.attributes->anger_max_ticks);
+        body.anger_ticks = anger(rng_);
+        std::printf("[v1] mob: %s takes the anger, %d ticks%s\n", body.name.c_str(),
+                    body.anger_ticks, &body == &struck ? " (the one struck)" : " (shouted at)");
+        std::fflush(stdout);
+    }
+    (void)attacker;
 }
 
 } // namespace detail

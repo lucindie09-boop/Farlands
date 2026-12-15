@@ -5,6 +5,8 @@
 
 #include "tools/vk/vk_edit.hpp"
 
+#include <cstring>
+
 #include "core/bucket_fill.hpp"
 
 #include "core/mob_loop.hpp"
@@ -280,17 +282,33 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
     const int32_t bz = static_cast<int32_t>(aim.position.z);
     const bool same_target = aim.hit && state.has_target && bx == state.target_x &&
                              by == state.target_y && bz == state.target_z;
-    // A body in front of the crosshair is what the left button hits: the mob is asked first, at
-    // the punch's reach, and the block behind it is left whole. The swing's number is the held
-    // item's own, the same rule the game's damage chain uses.
-    const bool on_mob = mobs != nullptr && mobs->aimed(camera, VoxelEngine::mob_loop::kPunchReach);
-    // The dummy is the second thing a swing can land on, after the body that moves: a goblin
-    // that walks in front of a dummy is what the player is aiming at, and the dummy is a body
-    // somebody put down and left there.
+    // The block's own distance along the eye ray: what the game compares a body's hit distance
+    // against before it lets the body take the swing (`t <= block_dist`). Without it a body behind
+    // a wall absorbed every click and the wall could not be mined.
+    double block_at = 1.0e30;
+    if (aim.hit) {
+        const double dx = static_cast<double>(camera.x) - static_cast<double>(aim.hit_point.x);
+        const double dy = static_cast<double>(camera.y) - static_cast<double>(aim.hit_point.y);
+        const double dz = static_cast<double>(camera.z) - static_cast<double>(aim.hit_point.z);
+        block_at = std::sqrt(dx * dx + dy * dy + dz * dz);
+    }
     float eye_point[3] = {camera.x, camera.y, camera.z};
     float look[3] = {0.0f, 0.0f, -1.0f};
     camera_forward(camera, look);
-    const bool on_dummy = !on_mob && dummy_aimed(eye_point, look, kReach);
+    // A body in front of the crosshair is what the left button hits, at the punch's reach, and so
+    // is a dummy; whichever of the two is NEAREST wins, and a body further away than the block it
+    // stands in front of loses to that block. The swing's number is the held item's own, the same
+    // rule the game's damage chain uses.
+    const float mob_at = mobs != nullptr
+                             ? mobs->aimed_at(camera, VoxelEngine::mob_loop::kPunchReach)
+                             : -1.0f;
+    const float dummy_at =
+        dummy_aimed_at(eye_point, look, VoxelEngine::mob_loop::kPunchReach);
+    const bool on_mob =
+        mob_at >= 0.0f && static_cast<double>(mob_at) <= block_at &&
+        (dummy_at < 0.0f || mob_at < dummy_at);
+    const bool on_dummy =
+        !on_mob && dummy_at >= 0.0f && static_cast<double>(dummy_at) <= block_at;
     state.on_dummy = on_dummy;
     if (break_down && wand_in_hand) {
         // A wand's left click confirms the ghost; it does not swing (`use_wand_place`).
@@ -307,23 +325,39 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         VoxelEngine::mining_reset(state.mining);
         state.has_target = false;
         state.printed_stage = -1;
-        // The game's cadence, not one swing a frame: the press arms the clock (the game's input
-        // path does the same) and a blow lands when it runs out, so a held button swings every
-        // kPunchInterval. Looking away clears the clock, so the next body starts a fresh one.
-        if (actions.pressed(Action::kMouseLeft) && state.punch_cooldown <= 0.0f) {
+        // The game punches on the PRESS (`_input` calls `try_punch_dummy`), so the first blow
+        // lands with the click; the interval is only the cadence of the button while it is held.
+        // Looking away clears the clock, so the next body starts a fresh one.
+        // The sprint bonus (vanilla 1.8.8 through `try_punch_dummy`): a sprinting attacker adds
+        // its facing * 0.5 and 0.1 up, so the victim inherits the attacker's momentum. The sim's
+        // own sprint state decides, not the key: it needs the forward and the ground too.
+        farlands::Vec3 extra{};
+        if (body != nullptr && std::strcmp(body->state_name(), "sprinting") == 0) {
+            const double flat = std::sqrt(static_cast<double>(look[0]) * look[0] +
+                                          static_cast<double>(look[2]) * look[2]);
+            if (flat > 0.001) {
+                extra = farlands::Vec3{static_cast<float>(look[0] / flat * 0.5), 0.1f,
+                                       static_cast<float>(look[2] / flat * 0.5)};
+            }
+        }
+        if (actions.pressed(Action::kMouseLeft)) {
+            mobs->player_swing(camera, VoxelEngine::mob_loop::kPunchReach,
+                               VoxelEngine::mob_loop::player_swing_damage(held_block), extra);
             state.punch_cooldown = VoxelEngine::mob_loop::kPunchInterval;
+            ++state.swings;
         }
         state.punch_cooldown = std::max(0.0f, state.punch_cooldown - delta);
         if (state.punch_cooldown <= 0.0f) {
             mobs->player_swing(camera, VoxelEngine::mob_loop::kPunchReach,
-                               VoxelEngine::mob_loop::player_swing_damage(held_block));
+                               VoxelEngine::mob_loop::player_swing_damage(held_block), extra);
             state.punch_cooldown = VoxelEngine::mob_loop::kPunchInterval;
             ++state.swings;
         }
     } else if (break_down && on_dummy) {
         // A dummy takes the swing the way a body does, on the same cadence and with the held
         // item's own number (`vk_edit_use.cpp`), and the block behind it keeps its faces.
-        dummy_break_press(actions, camera, held_block, delta, state, eye_point, look);
+        dummy_break_press(actions, camera, held_block, delta, state, eye_point, look,
+                          VoxelEngine::mob_loop::kPunchReach);
     } else if (break_down && aim.hit) {
         state.punch_cooldown = 0.0f;
         if (!same_target) {
@@ -388,124 +422,6 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         // `vk_edit_use.cpp`, because the dispatch and the frame's buttons are two.
         use_press(editor, aim, camera, body, held_block, use, state, mobs);
     }
-}
-
-void run_mine_demo(const char* block_name, const char* tool_name, int32_t ticks) {
-    // The game's own tables, read the way the frame loop reads them: the block file through
-    // `vk_blocks.cpp`, the items through the registry. A name that does not resolve is a
-    // typo, and saying which one is the whole point of a demo nobody can click.
-    detail::load_block_table();
-    std::ifstream items_file("data/items.json", std::ios::binary);
-    std::ostringstream items_text;
-    items_text << items_file.rdbuf();
-    std::string items_error;
-    if (!items_file || !VoxelEngine::ItemRegistry::get_instance().load_from_json(items_text.str(),
-                                                                                &items_error)) {
-        std::printf("[v1] mine-demo: items.json not read (%s), so every tool is bare-hand "
-                    "speed\n",
-                    items_error.c_str());
-    }
-    VoxelEngine::BlockRegistry& blocks = VoxelEngine::BlockRegistry::get_instance();
-    const VoxelEngine::BlockID block = blocks.get_block_id_by_name(block_name);
-    if (block == VoxelEngine::BlockIDs::AIR) {
-        std::printf("[v1] mine-demo: no block named '%s' in data/block_definitions.json\n",
-                    block_name);
-        std::fflush(stdout);
-        return;
-    }
-    VoxelEngine::BlockID held = VoxelEngine::BlockIDs::AIR;
-    const VoxelEngine::ItemToolStats* tool = nullptr;
-    if (tool_name != nullptr && tool_name[0] != '\0') {
-        held = VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(tool_name);
-        tool = held != VoxelEngine::BlockIDs::AIR
-                   ? VoxelEngine::ItemRegistry::get_instance().get_item_tool(held)
-                   : nullptr;
-        if (tool == nullptr || !tool->is_tool()) {
-            std::printf("[v1] mine-demo: '%s' is not a tool in data/items.json, holding nothing\n",
-                        tool_name);
-            tool = nullptr;
-            held = VoxelEngine::BlockIDs::AIR;
-        }
-    }
-    const VoxelEngine::BlockType& type = blocks.get_block(block);
-    const float speed = VoxelEngine::mining_speed_multiplier(block, held);
-    const std::string tool_class = tool != nullptr ? tool->tool_class : std::string("hand");
-    std::printf("[v1] mine-demo: %s (hardness %.2f, tool %s, speed %.2f), %d ticks at 60 Hz\n",
-                block_name, static_cast<double>(type.hardness), tool_class.c_str(),
-                static_cast<double>(speed), ticks);
-    if (!(type.hardness > 0.0f)) {
-        std::printf("[v1] mine-demo: %s is unbreakable, nothing happens\n", block_name);
-        std::fflush(stdout);
-        return;
-    }
-    VoxelEngine::MiningState mining;
-    bool broke = false;
-    int32_t tick = 0;
-    for (; tick < ticks; ++tick) {
-        const VoxelEngine::MiningStep step =
-            VoxelEngine::mine_tick(mining, 1.0f / 60.0f, type.hardness, speed, true, true);
-        std::printf("[v1] mine-demo: tick %d stage %d/%d progress %.3f\n", tick + 1,
-                    step.stage + 1, VoxelEngine::kBreakStages,
-                    static_cast<double>(mining.progress));
-        if (step.broke) {
-            broke = true;
-            ++tick;
-            break;
-        }
-    }
-    const VoxelEngine::BlockDrop drop = VoxelEngine::resolve_block_drop(block, held);
-    std::printf("[v1] mine-demo: %s after %d ticks (%.3f s), expected %.3f s; drop %d x%d\n",
-                broke ? "BROKE" : "held", tick, static_cast<double>(tick) / 60.0,
-                static_cast<double>(VoxelEngine::break_seconds(type.hardness, speed)),
-                static_cast<int>(drop.id), drop.count);
-    std::fflush(stdout);
-}
-
-void run_kit_demo(const char* item_name) {
-    detail::load_block_table();
-    VoxelEngine::ItemRegistry& items = VoxelEngine::ItemRegistry::get_instance();
-    std::ifstream items_file("data/items.json", std::ios::binary);
-    std::ostringstream items_text;
-    items_text << items_file.rdbuf();
-    std::string items_error;
-    if (!items_file || !items.load_from_json(items_text.str(), &items_error)) {
-        std::printf("[v1] kit: items.json not read (%s)\n", items_error.c_str());
-        std::fflush(stdout);
-        return;
-    }
-    VoxelEngine::ItemPoseTable poses;
-    std::string pose_error;
-    poses.load_from_json(items_text.str(), &pose_error);
-    const VoxelEngine::BlockID id = items.get_item_id_by_name(item_name);
-    if (id == VoxelEngine::BlockIDs::AIR) {
-        std::printf("[v1] kit: no item named '%s' in data/items.json\n", item_name);
-        std::fflush(stdout);
-        return;
-    }
-    std::printf("[v1] kit: %s id %d\n", item_name, static_cast<int>(id));
-    const VoxelEngine::ItemUseAction* use = items.get_item_use(id);
-    if (use != nullptr && use->has_use()) {
-        std::printf("[v1] kit: use %s, %s\n", VoxelEngine::use_description(*use),
-                    VoxelEngine::use_is_supported(*use) ? "carried out by V1"
-                                                        : "not ported to V1");
-        if (VoxelEngine::use_places_block(*use)) {
-            const VoxelEngine::BlockType& placed = VoxelEngine::BlockRegistry::get_instance()
-                                                       .get_block(VoxelEngine::use_block(*use));
-            std::printf("[v1] kit: pours %s\n", placed.name != nullptr ? placed.name : "?");
-        }
-    } else {
-        std::printf("[v1] kit: no use action\n");
-    }
-    const VoxelEngine::ItemToolStats* tool = items.get_item_tool(id);
-    if (tool != nullptr && tool->is_tool()) {
-        std::printf("[v1] kit: tool %s, tier %d, speed %.1f\n", tool->tool_class.c_str(),
-                    tool->tier, static_cast<double>(tool->speed));
-    } else {
-        std::printf("[v1] kit: not a tool\n");
-    }
-    const char* pose = VoxelEngine::pose_name(poses.pose_for_id(id));
-    std::printf("[v1] kit: pose %s\n", pose[0] != '\0' ? pose : "none");
-    std::fflush(stdout);
 }
 
 } // namespace detail

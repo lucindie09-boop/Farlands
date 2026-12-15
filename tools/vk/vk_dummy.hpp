@@ -43,10 +43,13 @@ void dummy_clear();
 [[nodiscard]] bool dummy_feet(float out[3]);
 
 // The aim ray's own test, in world blocks: true when the segment from `origin` along
-// `direction` meets the body's box inside `reach`. The box is the player model's own bounds
-// (`render/player_model.hpp`), widened to the arms, so a swing at the edge of a shoulder
-// still lands.
+// `direction` meets the body's box inside `reach`. The box is the game's own body hitbox, 0.6 by
+// 0.6 by 1.8 -- not the drawn figure's wider arms.
 [[nodiscard]] bool dummy_aimed(const float origin[3], const float direction[3], double reach);
+
+// The same test's distance along the ray, so the caller can compare it with a block's: a dummy
+// behind a wall is further away than the wall. Negative when the ray meets it and does not.
+[[nodiscard]] float dummy_aimed_at(const float origin[3], const float direction[3], double reach);
 
 // One player swing on it, in half-hearts (the held item's own number, `mob_loop::
 // player_swing_damage`). Returns what it took -- 0 when the ray missed -- and prints the line

@@ -18,9 +18,12 @@ namespace vk1 {
 namespace detail {
 namespace {
 
-// The game's own two reaches for a body and a drop (src/godot_bindings/goblin_config.hpp): further
-// than kLootIgnoreReach it is not noticed, closer than kLootForgottenReach it is underfoot.
-constexpr float kLootReach = 2.0f;
+// The game's own reaches for a body and a drop: a body scans kLootRange (8.0) blocks around itself
+// for a pile, and a pile closer than kLootForgottenReach (0.5) is already underfoot. 2.0 is
+// kLootIgnoreReach -- how close one has to be to WIN an errand, not how far it is looked for.
+constexpr float kLootReach = 8.0f;
+// The game's scan interval: one look every five 20 Hz ticks (`0.25 s`).
+constexpr uint64_t kLootScanTicks = 5;
 constexpr float kLootAtFeet = 0.5f;
 
 } // namespace
@@ -64,11 +67,14 @@ void Mobs::spawn_if_due(const VoxelEngine::ChunkMap& map, const farlands::Vec3& 
     }
 }
 
-bool Mobs::loot_wish(const Body& body, const ItemDrops& drops, farlands::Vec3& out) const {
+bool Mobs::loot_wish(const Body& body, const ItemDrops& drops, farlands::Vec3& out) {
     if (drops.count() <= 0) return false;
     if (body.has_target || body.dead) return false;
     const farlands::Vec3 feet = body.sim.get_position();
     farlands::Vec3 pile{};
+    // The game scans every 5 ticks (`kLootScanTicks`), not every tick: the counter is the body's
+    // own clock, so each body looks on one tick in five and they do not all look together.
+    if ((loot_scans_++ % kLootScanTicks) != 0) return false;
     if (!drops.nearest(feet, kLootReach, pile)) return false;
     // Underfoot already: the player's own pickup, not the body's, so there is nothing to walk to.
     if (std::hypot(pile.x - feet.x, pile.z - feet.z) <= kLootAtFeet) return false;

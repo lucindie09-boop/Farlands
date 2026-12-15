@@ -24,7 +24,8 @@ namespace ui {
 namespace chat_command {
 
 // The largest single `/give` V1 will place: one stack, the inventory's own limit.
-inline constexpr int32_t kMaxGive = 64;
+// A count needs no cap of its own: the game accepts any positive one, and the inventory's own
+// stacks are what fill up.
 // The game's `/summon` cap (`chat_internal.hpp`, `kSummonMax`).
 inline constexpr int32_t kSummonMax = 500;
 // The game's time-of-day names, in its own order (`chat_internal.hpp`, `kTimeOfDay`).

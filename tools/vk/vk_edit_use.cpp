@@ -160,21 +160,24 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
 }
 
 void dummy_break_press(const ActionMap& actions, const Camera& camera, int held_block,
-                       float delta, EditInput& state, const float eye[3], const float look[3]) {
+                       float delta, EditInput& state, const float eye[3], const float look[3],
+                       double reach) {
     (void)camera;
     // No crack and no target: the mining progress belongs to a block, and this press is not on
     // one. The block behind the dummy is untouched until the dummy is gone.
     VoxelEngine::mining_reset(state.mining);
     state.has_target = false;
     state.printed_stage = -1;
-    // The game's cadence, the same clock a body gets: the press arms it and a blow lands when
-    // it runs out, so a held button swings every kPunchInterval rather than every frame.
-    if (actions.pressed(Action::kMouseLeft) && state.punch_cooldown <= 0.0f) {
+    // The game punches on the PRESS, so the first blow lands with the click and the interval is
+    // only the cadence of the button while it is held.
+    if (actions.pressed(Action::kMouseLeft)) {
+        dummy_swing(eye, look, reach, VoxelEngine::mob_loop::player_swing_damage(held_block));
         state.punch_cooldown = VoxelEngine::mob_loop::kPunchInterval;
+        ++state.swings;
     }
     state.punch_cooldown = std::max(0.0f, state.punch_cooldown - delta);
     if (state.punch_cooldown <= 0.0f) {
-        dummy_swing(eye, look, kReach, VoxelEngine::mob_loop::player_swing_damage(held_block));
+        dummy_swing(eye, look, reach, VoxelEngine::mob_loop::player_swing_damage(held_block));
         state.punch_cooldown = VoxelEngine::mob_loop::kPunchInterval;
         ++state.swings;
     }

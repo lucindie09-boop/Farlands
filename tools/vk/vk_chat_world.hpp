@@ -63,6 +63,13 @@ int32_t write_block_icons(const std::string& folder, std::string& why);
 [[nodiscard]] std::string pack_unknown(const std::string& name);
 [[nodiscard]] std::string pack_list(const std::vector<std::string>& names);
 
+// The lines the game prints in its ERROR colour: a name it does not know, and an icon write
+// that did not happen. The chat's colour rule reads this list, so the words and the colour sit
+// in one place rather than being tested for in the chat box.
+inline constexpr const char* kErrorPrefixes[] = {"Unknown biome: ", "Unknown texture pack: ",
+                                                "No icons written: "};
+[[nodiscard]] bool answer_is_failure(const std::string& line);
+
 } // namespace chat_world
 } // namespace detail
 } // namespace vk1

@@ -1,10 +1,13 @@
 #include "tools/vk/vk_chat.hpp"
 
+#include "core/item_registry.hpp"
+#include "tools/vk/vk_chat_world.hpp"
 #include "tools/vk/vk_blocks.hpp"
 
 #include "ui/chat_command.hpp"
 
 #include <cstdio>
+#include <utility>
 
 namespace vk1::detail {
 
@@ -244,6 +247,11 @@ void ChatBox::submit(VoxelEngine::Inventory& inventory) {
 
 void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inventory) {
     namespace command = farlands::ui::chat_command;
+    // A hook's answer, in the colour the line deserves: the game prints an unknown biome, an
+    // unknown pack and a failed icon write in red, and V1 said all three in success green.
+    const auto answer = [this](std::string text, ChatMessage::Kind ok) {
+        say(std::move(text), chat_world::answer_is_failure(text) ? ChatMessage::Kind::kError : ok);
+    };
     const command::Command asked = command::parse(line);
     if (asked.kind == command::Kind::kNone) {
         return;
@@ -279,10 +287,22 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
             return;
         case command::Kind::kGive: {
             load_block_table();
-            const VoxelEngine::BlockID block = VoxelEngine::BlockRegistry::get_instance()
-                                                    .get_block_id_by_name(asked.block.c_str());
+            const VoxelEngine::BlockRegistry& blocks = VoxelEngine::BlockRegistry::get_instance();
+            VoxelEngine::BlockID block = blocks.get_block_id_by_name(asked.block.c_str());
+            // An ITEM name (a tool, a bucket) is not a block: the game's name table is both, so a
+            // block-only lookup refused every item name.
+            if (block == VoxelEngine::BlockIDs::AIR) {
+                block = VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(
+                    asked.block.c_str());
+            }
             if (block == VoxelEngine::BlockIDs::AIR) {
                 say("No such block: " + asked.block, ChatMessage::Kind::kError);
+                return;
+            }
+            // A hidden block is not a thing to hand out: the data flags them and the game refuses
+            // them, so a name that resolves to one is an error and not a gift.
+            if (blocks.is_hidden(block)) {
+                say("That block is hidden: " + asked.block, ChatMessage::Kind::kError);
                 return;
             }
             // The inventory's own rule decides where a stack goes; a full inventory says so.
@@ -295,69 +315,69 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
             return;
         }
         case command::Kind::kTeleport:
-            say(hooks_ != nullptr && hooks_->teleport
+            answer(hooks_ != nullptr && hooks_->teleport
                     ? hooks_->teleport(asked.x, asked.y, asked.z, asked.turn, asked.yaw,
                                        asked.pitch)
                     : std::string("Teleport is not available in this run."),
                 ChatMessage::Kind::kSuccess);
             return;
         case command::Kind::kCoords:
-            say(hooks_ != nullptr && hooks_->position
+            answer(hooks_ != nullptr && hooks_->position
                     ? hooks_->position()
                     : std::string("There is no body to read in this run."),
                 ChatMessage::Kind::kSystem);
             return;
         case command::Kind::kFly:
-            say(hooks_ != nullptr && hooks_->fly
+            answer(hooks_ != nullptr && hooks_->fly
                     ? hooks_->fly(asked.speed_given, asked.speed)
                     : std::string("Flight is not available in this run."),
                 ChatMessage::Kind::kSuccess);
             return;
         case command::Kind::kSummon:
-            say(hooks_ != nullptr && hooks_->summon
+            answer(hooks_ != nullptr && hooks_->summon
                     ? hooks_->summon(asked.mob, asked.amount)
                     : std::string("Summoning is not available in this run."),
                 ChatMessage::Kind::kSuccess);
             return;
         case command::Kind::kUp:
-            say(hooks_ != nullptr && hooks_->up
+            answer(hooks_ != nullptr && hooks_->up
                     ? hooks_->up(asked.rise)
                     : std::string("There is no body to rise in this run."),
                 ChatMessage::Kind::kSuccess);
             return;
         case command::Kind::kTime:
-            say(hooks_ != nullptr && hooks_->time
+            answer(hooks_ != nullptr && hooks_->time
                     ? hooks_->time(asked.time_form, asked.time_speed, asked.time_read,
                                    asked.speed)
                     : std::string("The clock is not available in this run."),
                 ChatMessage::Kind::kSuccess);
             return;
         case command::Kind::kLocateBiome:
-            say(hooks_ != nullptr && hooks_->locate_biome
+            answer(hooks_ != nullptr && hooks_->locate_biome
                     ? hooks_->locate_biome(asked.biome)
                     : std::string("The world is not available in this run."),
                 ChatMessage::Kind::kSystem);
             return;
         case command::Kind::kClearMobs:
-            say(hooks_ != nullptr && hooks_->clear_mobs
+            answer(hooks_ != nullptr && hooks_->clear_mobs
                     ? hooks_->clear_mobs()
                     : std::string("The mobs are not available in this run."),
                 ChatMessage::Kind::kSuccess);
             return;
         case command::Kind::kSquish:
-            say(hooks_ != nullptr && hooks_->squish
+            answer(hooks_ != nullptr && hooks_->squish
                     ? hooks_->squish(asked.squish)
                     : std::string("The world bend is not available in this run."),
                 ChatMessage::Kind::kSuccess);
             return;
         case command::Kind::kTestIcons:
-            say(hooks_ != nullptr && hooks_->test_icons
+            answer(hooks_ != nullptr && hooks_->test_icons
                     ? hooks_->test_icons()
                     : std::string("The icon renderer is not available in this run."),
                 ChatMessage::Kind::kSuccess);
             return;
         case command::Kind::kSpikes:
-            say(hooks_ != nullptr && hooks_->spikes
+            answer(hooks_ != nullptr && hooks_->spikes
                     ? hooks_->spikes(asked.spikes_on)
                     : std::string("Spike logging is not available in this run."),
                 ChatMessage::Kind::kSystem);
@@ -373,7 +393,7 @@ void ChatBox::run_command(const std::string& line, VoxelEngine::Inventory& inven
             return;
         }
         case command::Kind::kTexturePack:
-            say(hooks_ != nullptr && hooks_->texture_pack
+            answer(hooks_ != nullptr && hooks_->texture_pack
                     ? hooks_->texture_pack(asked.clear_pack,
                                            asked.list_pack ? std::string() : asked.pack)
                     : std::string("Texture packs are not available in this run."),

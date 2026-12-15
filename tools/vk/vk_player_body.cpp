@@ -10,6 +10,7 @@
 #include "render/walk_swing.hpp"
 #include "tools/vk/vk_crosshair_target.hpp"
 #include "tools/vk/vk_player_body_geometry.hpp"
+#include "tools/vk/vk_player_body_strike.hpp"
 #include "tools/vk/vk_player_body_skin.hpp"
 #include "tools/vk/vk_skin.hpp"
 
@@ -30,45 +31,24 @@ namespace {
 
 using farlands::Vec3;
 namespace pm = VoxelEngine::player_model;
+namespace pa = VoxelEngine::player_anim;
 
-// The model's own node order, named: the glb calls both legs "leg", so the index is the limb.
-constexpr int kLeftLeg = 0;
-constexpr int kRightLeg = 1;
+// The model's own node order, named: the glb calls both legs "leg" and both arms "arm", so the
+// index is the limb. The names are the DRAWN body's, and Main.tscn's 180-degree turn puts the
+// file's -X parts on the player's +X side: the game's own `arm` -- its main hand, the first of the
+// two arm nodes -- is node 3, and that is the arm the punch and the held block belong to.
+constexpr int kLeftLeg = 1;
+constexpr int kRightLeg = 0;
 constexpr int kTorso = 2;
-constexpr int kLeftArm = 3;
-constexpr int kRightArm = 4;  // the main hand: the punch and the held block are here
+constexpr int kLeftArm = 4;
+constexpr int kRightArm = 3;  // the main hand: the punch and the held block are here
 constexpr int kHead = 5;
-constexpr double kHeldArmPitch = 18.0 * 3.14159265358979323846 / 180.0;
-constexpr double kInspectSign = -1.0;
-// The arc sine's own domain: the aim's elevation cannot pass straight up or down, which is the
-// clamp `aim_pitch()` gets from `std::asin`.
+// The strike's own numbers and its quaternion arithmetic are `vk_player_body_strike.hpp`'s: the
+// clock it runs on, the rise and the roll it turns by, and the 18 degrees a full hand holds the
+// arm at. The arc sine's own domain follows -- the aim's elevation cannot pass straight up or
+// down, which is the clamp `aim_pitch()` gets from `std::asin`.
 constexpr double kHalfPi = 1.57079632679489661923;
 constexpr double kPi = 3.14159265358979323846;
-
-// The strike, every number from `PlayerModelDetail` (`src/godot_bindings/player_model_internal.hpp`):
-// the third-person swing the hand's `swung` signal plays through `PlayerModel::apply_hand_swing`.
-constexpr double kStrikeSeconds = 0.3;        // kHandSwingSeconds
-constexpr double kStrikePitch = 1.2;          // kHandSwingPitch
-constexpr double kStrikeYaw = 0.2;            // kHandSwingYaw
-constexpr double kStrikeRoll = 0.4;           // kHandSwingRoll
-constexpr double kStrikeAim = 0.75;           // kHandSwingAim
-constexpr double kStrikeRiseMax = 2.6;        // kHandSwingRiseMax
-constexpr double kStrikeRiseMin = -0.3;       // and the clamp's floor
-constexpr double kStrikeLateral = -1.0;       // kHandSwingLateral
-constexpr double kStrikeStartOut = 0.15;      // kHandSwingStartOut
-constexpr double kStrikeStartSpan = 0.2;      // kHandSwingStartSpan
-constexpr double kStrikeReleaseStart = 0.45;  // kHandSwingReleaseStart
-constexpr double kStrikeReleaseEnd = 0.8;      // kHandSwingReleaseEnd
-constexpr double kAimLevel = 0.7;             // kAimLevel
-constexpr double kChestTwist = 0.2;           // kChestTwist
-// The engine's own ease, which the strike's release uses: 0 below `lo`, 1 above `hi`.
-double smoothstep(double lo, double hi, double x) {
-    if (hi <= lo) {
-        return x < lo ? 0.0 : 1.0;
-    }
-    const double t = std::clamp((x - lo) / (hi - lo), 0.0, 1.0);
-    return t * t * (3.0 - 2.0 * t);
-}
 
 } // namespace
 
@@ -120,7 +100,11 @@ void ThirdPersonBody::update(double dt, float x, float y, float z, float yaw, fl
     // The idle clip runs at one second a second, standing and walking alike, which is how the
     // game's `AnimationNodeAdd2` layer behaves; it is never a channel of a foot.
     idle_time_ += dt;
-    punch_ = std::max(0.0, punch_ - dt / kStrikeSeconds);
+    punch_ = std::max(0.0, punch_ - dt / stroke::kSeconds);
+    // A re-punch's blend runs on the frame clock, not on the draw's: a draw can run twice a frame.
+    if (restart_blend_ < 1.0) {
+        restart_blend_ = std::min(1.0, restart_blend_ + dt / stroke::kBlendSeconds);
+    }
     // The body's yaw eases toward the travel direction through the game's own rule, and does
     // not snap to the look. V1's yaw is the mirror of the engine's, so the angles are negated in
     // and out; the first frame starts the body where it already faces.
@@ -136,10 +120,7 @@ void ThirdPersonBody::update(double dt, float x, float y, float z, float yaw, fl
     hurt_lean_.advance(dt);
 }
 
-void ThirdPersonBody::swing_hand(double strength) {
-    punch_ = 1.0;
-    punch_strength_ = std::clamp(strength, 0.0, 1.0);
-}
+
 
 void ThirdPersonBody::set_hurt(float amount) {
     // The caller feeds this every frame from the HUD's own number, so a zero is the ordinary case
@@ -159,32 +140,34 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
     std::vector<BodyFace> faces;
     faces.reserve(24);
     // The strike, as `PlayerModel::apply_hand_swing` plays it: one curve over 0.3 s, every turn
-    // of it scaled by the `swung` signal's strength. `punch_` counts down from the press, so
-    // `progress` counts up from it.
-    const double progress = 1.0 - punch_;
-    const double strength = punch_strength_;
-    const double towards = kInspectSign;  // the game's `inspect_sign()`: -1, the main hand's side
-    const double snap = std::sin((1.0 - std::pow(1.0 - progress, 4.0)) * kPi);
-    const double carry = std::sin(progress * kPi);
-    const double hold = 1.0 - smoothstep(kStrikeReleaseStart, kStrikeReleaseEnd, progress);
-    // The game's `aim_pitch()` is the aim's elevation with the sign flipped, because `pitch_` is
-    // the camera's own, positive up: a strike made while looking up rises further.
-    const double aim_pitch = -static_cast<double>(pitch_);
-    const double rise =
-        std::clamp(kStrikePitch * snap + (kAimLevel - aim_pitch) * kStrikeAim * carry,
-                   kStrikeRiseMin, kStrikeRiseMax) *
-        strength;
-    const double turn = std::sin(std::sqrt(progress) * 2.0 * kPi);
-    // The stroke's three turns about the shoulder, and the chest's twist about the body's own
-    // vertical axis, which carries the head and both arms the way the game's chest pivot does.
-    const double strike_pitch = rise * towards;
-    const double strike_yaw = kStrikeYaw * turn * 2.0 * -towards * kStrikeLateral * strength;
-    const double strike_roll =
-        (kStrikeRoll * carry * hold * kStrikeLateral +
-         kStrikeStartOut * std::sin(std::min(progress / kStrikeStartSpan, 1.0) * kPi)) *
-        towards * strength;
-    const double chest_angle = kChestTwist * turn * -towards * kStrikeLateral * strength;
-    const double other_pitch = -chest_angle * towards;
+    // of it scaled by the `swung` signal's strength. It is one quaternion, because the game turns
+    // its swing pivot by one: a punch that lands mid-stroke is a slerp out of the pose it
+    // interrupted (`on_swung` keeps it), so the stroke is composed first and the three angles are
+    // read back out of it for the boxes.
+    const Stroke blow = stroke();
+    // The main hand's own 18 degrees: the game raises the holding arm whenever that hand holds
+    // something (`PlayerModel::pose_held_arm`), not only while inspecting.
+    const double held_lift = held_ > 0 ? stroke::kHeldArmPitch * stroke::kInspectSign : 0.0;
+    pa::Quat stroke_q = stroke::euler_turn(blow.pitch, blow.yaw, blow.roll);
+    // The chest's twist and the other arm's answer are single-axis turns, so a slerp of them is
+    // the straight line between the two numbers.
+    double chest_angle = blow.chest;
+    double other_pitch = blow.other;
+    if (restart_blend_ < 1.0) {
+        const double share = stroke::smoothstep(0.0, 1.0, restart_blend_);
+        stroke_q = pa::slerp(
+            pa::Quat{restart_quat_[0], restart_quat_[1], restart_quat_[2], restart_quat_[3]},
+            stroke_q, share);
+        chest_angle = restart_chest_ + (chest_angle - restart_chest_) * share;
+        other_pitch = restart_other_ + (other_pitch - restart_other_) * share;
+    }
+    // The held hand's lift sits OUTSIDE the stroke -- the game's held pivot is a parent of its
+    // swing pivot -- and a stroke that pitches first takes one more pitch exactly.
+    double strike_pitch = 0.0;
+    double strike_yaw = 0.0;
+    double strike_roll = 0.0;
+    stroke::turns_of(pa::multiply(stroke::axis_turn(0, held_lift), stroke_q), strike_pitch,
+                     strike_yaw, strike_roll);
     // The game swaps the run clip for a half-length one while the main hand is filled
     // (`PlayerModel::set_held_swing` and `kHeldArmSwing`), so the holding arm's run is slerped
     // halfway out of rest (`player_anim::part_pose`'s `half_run`).
@@ -274,11 +257,11 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
     };
 
     // The head turns with the aim, not with the camera: the game gives it the aim's own
-    // elevation about the neck (`PlayerModel::track_head_look`), and `aim_pitch()` holds that
-    // to the arc sine's domain, so the head never passes straight up or down.
-    const double head_pitch = std::clamp(static_cast<double>(pitch_), -kHalfPi, kHalfPi);
-    // The inspect pose lifts the main arm by the game's 18 degrees, held item and all.
-    const double inspect_lift = inspect_ ? kHeldArmPitch * kInspectSign : 0.0;
+    // elevation about the neck (`PlayerModel::track_head_look`), and `aim_pitch()` holds that off
+    // the straight up and down so the head never passes them. The game writes Qx(-pitch) on the
+    // head -- its rig's front is +Z, so looking up tips the top backwards -- and V1's parts take
+    // the rig's own angles, so the sign is the game's.
+    const double head_pitch = std::clamp(-static_cast<double>(pitch_), -kHalfPi, kHalfPi);
 
     // Legs: the baked run's own two tracks, on the BODY's yaw. The clip's legs are already
     // opposed, so they are not negated here the way the old cosine pair was.
@@ -308,9 +291,10 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
     off_turn.turn = chest_turn;
     add_part(kLeftArm, part_skins[kLeftArm], off_turn);
     Turn main_turn = clip_turn(kRightArm, held_ > 0);
-    main_turn.swing += strike_pitch + inspect_lift;
+    main_turn.swing += strike_pitch;
     main_turn.roll += strike_roll;
-    // The strike's yaw is the game's angle too, so it enters V1's turn with its sign flipped.
+    // The strike's yaw is a plain Y angle, and V1's own yaw grows the other way, so it enters the
+    // turn with its sign flipped (`vk_player_body_geometry.hpp`'s `Turn`).
     main_turn.yaw -= strike_yaw;
     main_turn.turn = chest_turn;
     add_part(kRightArm, part_skins[kRightArm], main_turn);

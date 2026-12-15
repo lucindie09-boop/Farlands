@@ -187,6 +187,13 @@ std::string pack_unknown(const std::string& name) {
     return "Unknown texture pack: " + name + " (use /texturepack to list)";
 }
 
+bool answer_is_failure(const std::string& line) {
+    for (const char* prefix : kErrorPrefixes) {
+        if (line.rfind(prefix, 0) == 0) return true;
+    }
+    return false;
+}
+
 std::string pack_list(const std::vector<std::string>& names) {
     if (names.empty()) {
         return "No texture packs installed (check user://packs/). Built-in textures active.";

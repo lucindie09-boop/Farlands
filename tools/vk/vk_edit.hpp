@@ -40,8 +40,10 @@ namespace detail {
 class Mobs;
 class PlayerBody;
 
-// The selection ray's reach in blocks: the game's own default.
-inline constexpr double kReach = 5.0;
+// The selection ray's reach in blocks: the game's own 10.0, which every one of its interactions
+// hard-codes (`raycast_from_camera(10.0)` in mining, placing, the bucket and the punch-versus-block
+// check). Only the block outline defaults to 5.0, and that default is not the game's reach.
+inline constexpr double kReach = 10.0;
 
 // What the eye ray found, in world blocks. `place_position` is the cell a block would
 // be placed in, which is the entry cell for a full cube and is computed per face for a

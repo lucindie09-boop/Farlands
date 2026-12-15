@@ -17,9 +17,10 @@
 // body's feet on the ground. It builds a `BehaviorState` from them each tick; this file
 // owns the blow's clock and the health.
 //
-// NOT here, and named so nobody thinks it was ported: the receiver's hurt window and
-// armor (`goblin_body.cpp::take_damage`), the async route planner
-// (`pathfinding/path_service.hpp`), and the mob's own model and pose.
+// NOT here, and named so nobody thinks it was ported: the async route planner
+// (`pathfinding/path_service.hpp`), and the mob's own model and pose. The receiver's hurt window
+// and armor USED to be on this list; they are `core/mob_hurt.hpp`, and the port asks them in
+// `vk_mob_fight.cpp::player_swing` before it hands the number here.
 // -----------------------------------------------------------------------------
 
 #include "core/mob_attributes.hpp"
@@ -84,9 +85,10 @@ Step step(const BehaviorProfile& profile, const MobAttributes& attributes,
 // item with no `attack_damage` and an unknown id all read as the bare hand's.
 float player_swing_damage(int32_t held_block);
 
-// What a swing takes off a body. This carries the number and subtracts it; the receiver's window and
-// armor are its own caller's, and the rule for a receiver with no `PlayerSim` is
-// `core/mob_hurt.hpp` (the Godot node's is `goblin_body.cpp::take_damage`, still unported).
+// What a swing takes off a body. This carries the number and subtracts it; the receiver's window
+// and armor are its own caller's, and that rule IS `core/mob_hurt.hpp` (the Godot node's
+// `goblin_body.cpp::take_damage`): `vk_mob_fight.cpp::player_swing` asks it, then provokes the
+// body, then hands the cost here.
 struct HitResult {
     float before = 0.0f;
     float after = 0.0f;

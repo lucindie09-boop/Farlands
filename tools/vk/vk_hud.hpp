@@ -4,15 +4,10 @@
 // -----------------------------------------------------------------------------
 // The HUD: the hotbar, its items, the selection and the selected item's name.
 //
-// The first screen of step 4, and the one that changes every frame. The geometry is
-// the game's: `assets/textures/gui/hotbar.png` is nine 20-unit cells with a one-unit
-// border (182 = 2 + 9 * 20), and an item's icon is `ui/block_icon_art.hpp`'s
-// `icon_box` -- 16 art units centred in the cell -- drawn as the game's three-face
-// render of the block (vk_hud_icon.cpp). The slots and their
-// contents come from `core/inventory.hpp`, the same `Inventory` the game persists.
-//
-// The name over the bar is `ui/item_names.hpp`'s, so the HUD says what the game
-// says. Nothing here decides what an item is called or where a slot sits.
+// The geometry is the game's: `assets/textures/gui/hotbar.png` is nine 20-unit cells with a
+// one-unit border (182 = 2 + 9 * 20), and an icon is `ui/block_icon_art.hpp`'s `icon_box` drawn
+// as the game's three-face render (vk_hud_icon.cpp). The slots come from `core/inventory.hpp`,
+// and the name over the bar is `ui/item_names.hpp`'s: nothing here decides either.
 // -----------------------------------------------------------------------------
 
 #include "core/inventory.hpp"
@@ -38,10 +33,9 @@
 #include "ui/shatter_motion.hpp"
 
 #include <array>
-#include <string>
-#include <vector>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace VoxelEngine {
 class ChunkMap;
@@ -300,8 +294,7 @@ private:
     int32_t name_slot_ = -1;
     int32_t name_block_ = 0;
     double name_at_ = -1.0e9;
-    // Takes `whole` or one item out of a hotbar or pack slot and records the request. A
-    // slot number is the pack screen's own: 0..8 is the bar, the rest is the pack.
+    // Takes `whole` or one item out of a slot (0..8 is the bar, the rest the pack).
     void request_drop(VoxelEngine::Inventory& inventory, int32_t slot, bool whole);
     // The recipe the four cells make, or nullptr.
     [[nodiscard]] const VoxelEngine::CraftingRecipe* craft_preview() const;
@@ -313,6 +306,16 @@ private:
     // A click on one of the 36 slots, on the press edge.
     void click_slot(VoxelEngine::Inventory& inventory, int32_t slot, bool right,
                     int& held_block);
+    // A double-click: every matching stack goes into the hand (`collect_all_matching`).
+    void collect_matching(VoxelEngine::Inventory& inventory, int& held_block);
+    // A notch over a slot: `out` pushes one item to the other range, else pulls one in
+    // (`handle_scroll_transfer`). Over a grid cell it moves one item to or from the hand.
+    void wheel_move(VoxelEngine::Inventory& inventory, int32_t slot, bool out);
+    void wheel_craft(int32_t cell, bool out);
+    // The open screen's pointer, in `vk_hud_inventory_input.cpp`: the hover, the four click
+    // gestures, the double-click and the wheel.
+    void inventory_pointer(Window* window, VoxelEngine::Inventory& inventory, int& held_block,
+                           double wheel_notches);
 
     // Shift on the screen (`vk_hud_shift.cpp`; the rule is `ui/inventory_quick_move.hpp`):
     // the whole stack goes to the other range. Each returns how many items moved.
@@ -438,12 +441,15 @@ private:
     int32_t hover_slot_ = -1;
     bool select_down_ = false;
     bool right_down_ = false;
-    // The shift drag: the press armed it, `drag_last_slot_` is the target the last move was
-    // for (a slot of the 36, or `kDragCraftBase` plus a crafting cell), and `drag_moves_`
-    // counts the slots it has moved since the press.
-    bool shift_drag_ = false;
+    // The drag (`handle_drag_action`): 0 none, 1 left, 2 right, plus the shift the press saw.
+    // `drag_last_slot_` is the target of the last move, `drag_moves_` counts them.
+    int32_t drag_button_ = 0;
+    bool drag_shift_ = false;
     int32_t drag_last_slot_ = -1;
     int32_t drag_moves_ = 0;
+    // The double-click's last left press: the same slot inside 0.35 s gathers instead.
+    int32_t last_press_slot_ = -1;
+    double last_press_time_ = -1.0e9;
     // Above the 36 slots, so one number names either kind of target.
     static constexpr int32_t kDragCraftBase = 100;
     VkExtent2D extent_{};

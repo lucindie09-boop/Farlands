@@ -74,12 +74,25 @@ public:
     // hand and swung with that arm. 0 is an empty hand.
     void set_offhand(int32_t block_id) { offhand_ = block_id; }
     [[nodiscard]] int32_t offhand() const { return offhand_; }
-    // The game's inspect pose (`PlayerModel::set_inspect_pose`): the main arm lifts by
-    // `PlayerModelDetail::kHeldArmPitch`, 18 degrees, times the player's `inspect_sign` of -1,
-    // so the held item comes up and forward to be read.
+    // The game's inspect pose (`PlayerModel::set_inspect_pose`): the held item comes up and
+    // forward to be read. The 18-degree lift itself is the HELD hand's, not the inspect pose's
+    // (`PlayerModel::pose_held_arm` raises it whenever the main hand holds something), so this
+    // switch only says which pose the hand is in.
     void set_inspect(bool on) { inspect_ = on; }
     [[nodiscard]] bool inspecting() const { return inspect_; }
     [[nodiscard]] double punch_amount() const { return punch_; }
+
+    // The strike's own five angles for the state of the stroke, as `PlayerModel::apply_hand_swing`
+    // computes them. It reads the clock, the strength, the aim and the hand and writes nothing, so
+    // the pose a re-punch interrupted can be rebuilt from it.
+    struct Stroke {
+        double pitch = 0.0;  // about X: the rise, and the aim the blow is made at
+        double yaw = 0.0;    // about Y: the body's twist, which the attacking arm takes twice
+        double roll = 0.0;   // about Z: the elbow leading through the middle of the stroke
+        double chest = 0.0;  // the chest's twist, which the other arm answers
+        double other = 0.0;  // the other arm's own pitch
+    };
+    [[nodiscard]] Stroke stroke() const;
 
     void set_visible(bool visible) { visible_ = visible; }
     [[nodiscard]] bool visible() const { return visible_; }
@@ -119,6 +132,12 @@ private:
     // press carried: every turn of the stroke is scaled by it.
     double punch_ = 0.0;
     double punch_strength_ = 1.0;
+    // A punch that lands while one is still playing blends out of the pose it interrupted over
+    // the game's own 0.05 s (`kHandSwingBlend`) instead of snapping to the stroke's start.
+    double restart_blend_ = 1.0;
+    double restart_quat_[4] = {0.0, 0.0, 0.0, 1.0};  // x, y, z, w: the stroke at the press
+    double restart_chest_ = 0.0;
+    double restart_other_ = 0.0;
     int32_t held_ = 0;
     int32_t offhand_ = 0;
     bool inspect_ = false;

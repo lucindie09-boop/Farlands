@@ -13,6 +13,13 @@
 namespace vk1 {
 namespace detail {
 
+// Main.tscn's own transform of the rig, less its scale (the tables are already in blocks):
+// `player.glb` faces +Z and its six boxes sit 0.084375 toward that face, so the scene turns the
+// model 180 degrees about Y -- it then faces the player's own -Z -- and moves it +0.0844 z, which
+// is what puts the body back on the axis it turns about. A port that skips either one draws the
+// player backwards and about 0.08 blocks behind that axis.
+inline constexpr double kModelZ = 0.0844;
+
 // One face of the body, in world space with its shaded colour and the texture it reads.
 struct BodyFace {
     farlands::Vec3 a;
@@ -25,15 +32,17 @@ struct BodyFace {
     int32_t source = 2;  // 0 skin array, 1 block array, 2 plain colour
 };
 
-// How one box turns, in the game's own pieces: the limb's swing about its pivot on X (the walk),
-// the strike's roll on Z and its yaw on Y about that same pivot, and then the body's yaw -- plus
-// the chest's twist -- about the body's vertical axis. `lean` is last because it is the only turn
-// applied to the WHOLE body about its feet.
+// How one box turns, in the game's own pieces: the limb's own clip quaternion about its pivot,
+// then the strike's roll on Z, its yaw on Y and its swing (pitch) on X about that same pivot --
+// the game's own Qx * Qy * Qz, so the roll is innermost -- and then Main.tscn's turn of the whole
+// rig, the body's yaw (plus the chest's twist) about the body's vertical axis, and the hit's lean.
+// `lean` is last because it is the only turn applied to the WHOLE body about its feet.
 //
-// `yaw` and `turn` are V1's own angles, not the game's: a positive one turns the model's front
+// `swing` and `roll` are the rig's own angles, the game's numbers as `PlayerModel` writes them on
+// its part nodes. `yaw` and `turn` are V1's own instead: a positive one turns the drawn front
 // (-Z) toward +X, the same rule as `vk_mobs_head.hpp`'s `turn_yaw` and `render/pose_marker.hpp`'s
-// `world_pivot`, and the same one the camera's yaw follows. The game's angles grow the other way,
-// so a value ported from `player_model.cpp` is negated where it is added here.
+// `world_pivot`, and the same one the camera's yaw follows. The game's yaw grows the other way, so
+// a Y angle ported from `player_model.cpp` is negated where it is added here.
 struct Turn {
     double swing = 0.0;
     double roll = 0.0;

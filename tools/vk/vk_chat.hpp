@@ -87,6 +87,13 @@ public:
     [[nodiscard]] bool is_open() const { return open_; }
     [[nodiscard]] const std::vector<ChatMessage>& messages() const { return messages_; }
     [[nodiscard]] const std::string& input() const { return input_; }
+    // The game's inline ghost text (`chat_complete.cpp`, `update_ghost_text`): what a Tab
+    // would add at the caret. Empty when there is nothing to show; cleared by Tab, Enter,
+    // Escape, close and every edit to the line (the edit recomputes it straight away).
+    [[nodiscard]] const std::string& ghost() const { return ghost_; }
+    // The game's parameter hint (`get_command_param_hint`): `set <when> | speed [multiplier]`
+    // after `/time `, `<block>` after `/give `, and so on. Empty when the position has no hint.
+    [[nodiscard]] std::string param_hint() const;
     // When the last line was said, on the window's clock: the HUD keeps a closed log on
     // screen for a few seconds after it, the way the node's chat fades one out.
     [[nodiscard]] double last_say_time() const { return last_say_time_; }
@@ -123,6 +130,10 @@ public:
 private:
     void run_command(const std::string& line, VoxelEngine::Inventory& inventory);
     void complete();
+    // `chat_complete.cpp::update_ghost_text`: recompute `ghost_` after any change to the line.
+    void update_ghost();
+    // Clears the candidates, the cycle position and the ghost (any edit to the line).
+    void drop_completion();
     void history_step(int32_t direction);
     // Seconds on the window's clock, or zero before the window is attached.
     [[nodiscard]] double clock() const;
@@ -142,8 +153,21 @@ private:
     // The cycle key being held, and when it cycles next. kKeyCount is no key held.
     Key repeat_key_ = Key::kKeyCount;
     double repeat_next_ = 0.0;
+    // The inline ghost text the HUD draws after the caret.
+    std::string ghost_;
+    // The /give pool: the game's BlockTextures::get_block_names (visible blocks, then items).
+    std::vector<std::string> give_names_;
 };
 
+// `vk_chat_complete.cpp`: the candidate pool for a line (`chat_complete.cpp::tab_candidates`).
+// Command names on an empty line, and the game's five argument tables behind them. `blocks`
+// is the /give pool in the game's order (visible block names, then item names); the prefix
+// test is case-sensitive. Shared so a headless run can ask without a window.
+[[nodiscard]] std::vector<std::string> fill_tab_candidates(const std::string& prefix,
+                                                           const std::string& word,
+                                                           const std::vector<std::string>& blocks);
+// The parameter hint for a command line's parts (`chat_complete.cpp::get_command_param_hint`).
+[[nodiscard]] std::string fill_param_hint(const std::vector<std::string>& parts);
 } // namespace vk1::detail
 
 #endif // FARLANDS_VK_CHAT_HPP

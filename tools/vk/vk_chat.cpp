@@ -1,6 +1,8 @@
 #include "tools/vk/vk_chat.hpp"
 
 #include "core/item_registry.hpp"
+#include "tools/vk/vk_chat_complete.hpp"
+#include "tools/vk/vk_chat_internal.hpp"
 #include "tools/vk/vk_chat_world.hpp"
 #include "tools/vk/vk_blocks.hpp"
 
@@ -52,6 +54,7 @@ void cycle_completion(std::vector<std::string>& matches, int32_t& index, std::st
 } // namespace
 
 ChatBox::ChatBox() {
+    give_names_ = chat_complete_detail::give_pool();
     say("V1 chat. /help lists the commands; anything else is said in the log.",
         ChatMessage::Kind::kSystem);
 }
@@ -86,15 +89,13 @@ void ChatBox::clear_log() { messages_.clear(); }
 
 void ChatBox::open() {
     open_ = true;
-    matches_.clear();
-    match_index_ = -1;
+    drop_completion();
 }
 
 void ChatBox::close() {
     open_ = false;
     input_.clear();
-    matches_.clear();
-    match_index_ = -1;
+    drop_completion();
     repeat_key_ = Key::kKeyCount;
     history_.reset_cursor();
 }
@@ -109,8 +110,8 @@ void ChatBox::on_char(uint32_t codepoint) {
         return;
     }
     input_.push_back(static_cast<char>(codepoint));
-    matches_.clear();
-    match_index_ = -1;
+    drop_completion();
+    update_ghost();
 }
 
 void ChatBox::history_step(int32_t direction) {
@@ -123,8 +124,8 @@ void ChatBox::history_step(int32_t direction) {
         return;
     }
     input_ = line;
-    matches_.clear();
-    match_index_ = -1;
+    drop_completion();
+    update_ghost();
 }
 
 void ChatBox::complete() {
@@ -132,25 +133,22 @@ void ChatBox::complete() {
         farlands::chat::word_span(input_, static_cast<int32_t>(input_.size()));
     const std::string prefix(farlands::chat::prefix_before(input_, span));
     const std::string word(farlands::chat::word_at(input_, span));
-    // The command list completes on an empty line or after the slash; the arguments of
-    // every command are names V1 holds no list of.
-    std::vector<std::string> pool;
-    if (prefix.empty() || prefix == "/") {
-        for (const char* command : kCommands) {
-            pool.emplace_back(command);
-        }
-    }
-    // A word with no list behind it drops the old matches, so Up and Down go back to the
-    // history instead of walking a list the new word never had.
+    // The pool is the game's own (`chat_complete.cpp::tab_candidates`): the commands on an
+    // empty line, and behind a command the names each one takes. A word with no list
+    // behind it leaves the pool empty, so Up and Down go back to the history.
+    const std::vector<std::string> pool = fill_tab_candidates(prefix, word, give_names_);
     matches_.clear();
     match_index_ = -1;
-    if (!pool.empty()) {
-        matches_ = farlands::chat::candidates(word, pool);
+    ghost_.clear();
+    if (pool.empty()) {
+        return;
     }
+    matches_ = farlands::chat::candidates(word, pool);
     if (matches_.empty()) {
         return;
     }
     cycle_completion(matches_, match_index_, input_, 1);
+    update_ghost();
 }
 
 namespace {
@@ -194,8 +192,8 @@ void ChatBox::on_key(Key key, bool pressed) {
         if (!input_.empty()) {
             input_.pop_back();
         }
-        matches_.clear();
-        match_index_ = -1;
+        drop_completion();
+        update_ghost();
         return;
     }
     if (key == Key::kTab) {
@@ -218,9 +216,65 @@ void ChatBox::on_key(Key key, bool pressed) {
     } else if (key == Key::kDown) {
         if (!matches_.empty()) {
             cycle_completion(matches_, match_index_, input_, -1);
+            update_ghost();
         } else {
             history_step(1);
         }
+    }
+}
+
+void ChatBox::drop_completion() {
+    matches_.clear();
+    match_index_ = -1;
+    ghost_.clear();
+}
+
+std::string ChatBox::param_hint() const {
+    const farlands::chat::WordSpan span =
+        farlands::chat::word_span(input_, static_cast<int32_t>(input_.size()));
+    if (span.length != 0 || span.start == 0) {
+        return std::string();
+    }
+    const std::string prefix(farlands::chat::prefix_before(input_, span));
+    std::vector<std::string> parts = farlands::chat::split_words(prefix);
+    if (parts.empty()) {
+        return std::string();
+    }
+    parts.front() = farlands::chat::to_lower(parts.front());
+    return fill_param_hint(parts);
+}
+
+void ChatBox::update_ghost() {
+    ghost_.clear();
+    if (!open_ || input_.empty()) {
+        return;
+    }
+    const farlands::chat::WordSpan span =
+        farlands::chat::word_span(input_, static_cast<int32_t>(input_.size()));
+    const std::string prefix(farlands::chat::prefix_before(input_, span));
+    const std::string word(farlands::chat::word_at(input_, span));
+    // A list already being cycled shows the current match's remainder, so Tab, Up and Down
+    // move the ghost through the list.
+    if (!matches_.empty() && match_index_ >= 0 &&
+        static_cast<std::size_t>(match_index_) < matches_.size()) {
+        const std::string& current = matches_[static_cast<std::size_t>(match_index_)];
+        ghost_ = current.size() > word.size() ? current.substr(word.size()) : std::string();
+        return;
+    }
+    // Otherwise a fresh search: a parameter hint at a command's argument position, or the
+    // first match's remainder. A Tab accepts that match without starting the list.
+    if (word.empty() && !prefix.empty()) {
+        std::vector<std::string> parts = farlands::chat::split_words(prefix);
+        if (!parts.empty()) {
+            parts.front() = farlands::chat::to_lower(parts.front());
+            ghost_ = fill_param_hint(parts);
+        }
+        return;
+    }
+    const std::vector<std::string> matches =
+        farlands::chat::candidates(word, fill_tab_candidates(prefix, word, give_names_));
+    if (!matches.empty() && matches.front().size() > word.size()) {
+        ghost_ = matches.front().substr(word.size());
     }
 }
 

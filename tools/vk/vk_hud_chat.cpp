@@ -116,11 +116,18 @@ void Hud::draw_chat(VkExtent2D extent) {
         const float text_x = box_x + 12.0f;
         const float text_y = std::floor(box_y + (kInputHeight - text_h) * 0.5f);
         ui_.add_text(text_x, text_y, chat_.input(), UiColour{255, 255, 255, 255}, input_scale);
+        const float width =
+            static_cast<float>(text_width(ui_.font(), chat_.input().c_str())) * input_scale;
+        // The ghost sits right after the caret at the input's own size, measured by the same
+        // font, in the game's 30%-white that pulses (`chat.cpp`: `_process`'s `pulse_alpha`).
+        // It is only a ghost until Tab: the caret stays where the typed word ends.
+        if (!chat_.ghost().empty()) {
+            const float alpha = (0.25f + 0.15f * std::sin(now_ * 3.0f)) * 255.0f;
+            ui_.add_text(text_x + width, text_y, chat_.ghost(),
+                         UiColour{255, 255, 255, static_cast<uint8_t>(alpha)}, input_scale);
+        }
         // The caret blinks on the clock rather than on a frame count, half a second each way.
         if (std::fmod(now_, 1.0) < 0.5) {
-            const float width = static_cast<float>(
-                                    text_width(ui_.font(), chat_.input().c_str())) *
-                                input_scale;
             ui_.add_rect(text_x + width, text_y, 1.0f, text_h, UiColour{255, 255, 255, 255});
         }
     }

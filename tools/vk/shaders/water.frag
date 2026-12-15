@@ -86,6 +86,7 @@ void main() {
     // terrain gets is a light the water gets (`voxel_shader_water.gdshader`'s own note).
     combined_light = max(combined_light, held_item_glow(v_world));
     combined_light = max(combined_light, entity_light(v_world));
+    combined_light = max(combined_light, player_light_glow(v_world));
 
     lit_color *= combined_light;
 

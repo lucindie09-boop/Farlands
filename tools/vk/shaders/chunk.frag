@@ -111,6 +111,8 @@ void main() {
     vec3 combined_light = max(max(block_light, sky_contribution), entity_light(v_world));
     // The held item's own light: a torch in the player's hand lights the ground it is carried over.
     combined_light = max(combined_light, held_item_glow(v_world));
+    // And the glow that follows the player, the game's `player_light_*` push.
+    combined_light = max(combined_light, player_light_glow(v_world));
 
     vec3 lit_color = texel.rgb * combined_light * ao_tint;
 

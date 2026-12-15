@@ -18,15 +18,16 @@ void update_capture(Window& window, bool playing, bool screen_open) {
     }
 }
 
-void apply_mouse_look(Window& window, Camera& camera, float sensitivity) {
+Window::LookDelta apply_mouse_look(Window& window, Camera& camera, float sensitivity) {
     if (!window.cursor_captured()) {
-        return;
+        return {};
     }
     const Window::LookDelta delta = window.take_look_delta();
     if (delta.dx == 0.0 && delta.dy == 0.0) {
-        return;
+        return delta;
     }
     farlands::look::apply_look(camera.yaw, camera.pitch, delta.dx, delta.dy, sensitivity);
+    return delta;
 }
 
 } // namespace detail

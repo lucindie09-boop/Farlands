@@ -132,6 +132,20 @@ void Viewmodel::update(const VoxelEngine::Inventory& inventory, const Camera& ca
     }
     step_equip(dt);
 
+    // The cell's light eases toward the eye's own at the game's `kLightEaseTime`
+    // (`viewmodel_internal.hpp`): a step into a torch's pool takes the same time to
+    // play out at any frame rate. The first frame lands on the value, as the game's
+    // `eye_light_ready_` does, instead of fading in from a black never on screen.
+    if (!eye_light_ready_) {
+        for (int channel = 0; channel < 4; ++channel) eye_light_[channel] = eye_light_target_[channel];
+        eye_light_ready_ = true;
+    } else {
+        const float ease = static_cast<float>(1.0 - std::exp(-dt / 0.15));
+        for (int channel = 0; channel < 4; ++channel) {
+            eye_light_[channel] += (eye_light_target_[channel] - eye_light_[channel]) * ease;
+        }
+    }
+
     const double eye[3] = {camera.x, camera.y, camera.z};
     const VoxelEngine::BobResult bob = VoxelEngine::step_walk_bob(
         dt, eye, last_pos_, has_last_pos_, grounded, walk_dist_, bob_);
@@ -216,7 +230,7 @@ bool ensure_mesh_capacity(Context& context, VkBuffer& buffer, VmaAllocation& all
 } // namespace
 
 void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camera,
-                     VkRenderPass pass) {
+                     VkRenderPass pass, VkDescriptorSet environment) {
     // Third person shows the body, not the hand: the game hides its viewmodel in that view.
     // An empty hand still draws -- it is the bare arm, the only thing there is to draw.
     if (context_ == nullptr || cmd == VK_NULL_HANDLE ||
@@ -281,6 +295,33 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
     float projection[16];
     projection_of(projection, camera, aspect);
 
+    // The frame uniforms, written once a draw: the eased cell light and the camera
+    // basis. The fragment stage rebuilds the hand's world position from the view-space
+    // vertex with them, which is what the player glow and the entity lights measure
+    // their falloff against. `camera_basis` is the drawn basis -- lean included, the
+    // way the game's viewmodel inherits its camera's -- and `back` is the view's -Z.
+    {
+        float forward[3];
+        float right[3];
+        float up[3];
+        camera_basis(camera, forward, right, up);
+        float frame_data[16];
+        for (int channel = 0; channel < 4; ++channel) frame_data[channel] = eye_light_[channel];
+        for (int channel = 0; channel < 3; ++channel) {
+            frame_data[4 + channel] = right[channel];
+            frame_data[8 + channel] = up[channel];
+            frame_data[12 + channel] = -forward[channel];
+        }
+        frame_data[7] = frame_data[11] = frame_data[15] = 0.0f;
+        void* mapped = nullptr;
+        if (frame_buffer_ != VK_NULL_HANDLE &&
+            vmaMapMemory(context_->allocator(), frame_allocation_, &mapped) == VK_SUCCESS) {
+            std::memcpy(mapped, frame_data, sizeof(frame_data));
+            vmaUnmapMemory(context_->allocator(), frame_allocation_);
+        }
+    }
+    const VkDescriptorSet sets[2] = {set_, environment};
+
     VkViewport viewport{};
     viewport.width = static_cast<float>(extent.width);
     viewport.height = static_cast<float>(extent.height);
@@ -312,11 +353,6 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
     pose.arm_scale = arm_scale_;
 
     Push push{};
-    for (int channel = 0; channel < 3; ++channel) {
-        push.light[channel] = std::max(eye_light_[channel], glow_);
-    }
-    push.light[3] = 1.0f;
-    for (int channel = 0; channel < 3; ++channel) push.finish[channel] = grade_[channel];
 
     // The arm, with the game's own depth rule: no depth test, so a wall cannot clip the
     // hand (`viewmodel_shader.gdshader`'s depth_test_disabled). The game shows it only
@@ -331,9 +367,8 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
         for (int channel = 0; channel < 3; ++channel) push.flags[channel] = arm_tone_[channel];
         const bool arm_skin = skin_ready_ && skin_view_ != VK_NULL_HANDLE;
         push.flags[3] = arm_skin ? 2.0f : 0.0f;
-        push.finish[3] = 0.0f;
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0,
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 2, sets, 0,
                                 nullptr);
         const VkDeviceSize arm_offset = static_cast<VkDeviceSize>(36 * 9 * sizeof(float));
         vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &arm_offset);
@@ -366,17 +401,17 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
     push.flags[0] = static_cast<float>(drawn[0]);
     push.flags[1] = static_cast<float>(drawn[1]);
     push.flags[2] = static_cast<float>(drawn[2]);
-    push.flags[3] = 1.0f;
-    // The item's sprite silhouette is cut by alpha, the way the game's
-    // alpha_scissor 0.5 does; a block's texture is opaque and keeps every texel.
-    push.finish[3] = shown_is_item ? 0.5f : 0.0f;
+    // The draw mode the fragment stage reads: 1 an item sprite, alpha-scissored at the
+    // game's 0.5; 3 a block's layers, opaque. The game's `alpha_scissor` is the only
+    // difference between the two.
+    push.flags[3] = shown_is_item ? 1.0f : 3.0f;
 
     viewmodel_rig::item_model_matrix(model, pose);
     float held_mvp[16];
     viewmodel_rig::mat_multiply(held_mvp, projection, model);
     std::memcpy(push.mvp, held_mvp, sizeof(held_mvp));
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_held_);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0,
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 2, sets, 0,
                             nullptr);
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                        0, sizeof(Push), &push);

@@ -113,6 +113,12 @@ void Environment::set_held_light(const farlands::Color& colour, float strength, 
     std::fflush(stdout);
 }
 
+void Environment::set_player_light(bool enabled, int32_t level, const farlands::Color& colour) {
+    player_light_enabled_ = enabled;
+    player_light_level_ = std::clamp(level, 0, 15);
+    player_light_colour_ = colour;
+}
+
 void Environment::update(double delta, const farlands::Vec3& eye) {
     cycle_.update(delta);
     elapsed_ += static_cast<float>(delta);
@@ -171,6 +177,22 @@ void Environment::update(double delta, const farlands::Vec3& eye) {
     frame_.ao[3] = ao_strength_;
     store3(frame_.darkness, darkness_color_);
     frame_.darkness[3] = 0.0f;
+
+    // The player's glow, the game's own arithmetic (`EnvironmentController::update`):
+    // half the level as the radius, the level over 15 as the intensity, and the
+    // colour whatever the light is set to -- a held torch owns both.
+    const float light_level = static_cast<float>(player_light_level_);
+    frame_.player_light[0] = player_position_.x;
+    frame_.player_light[1] = player_position_.y;
+    frame_.player_light[2] = player_position_.z;
+    frame_.player_light[3] = light_level * 0.5f;
+    frame_.player_light_color[0] = player_light_colour_.r;
+    frame_.player_light_color[1] = player_light_colour_.g;
+    frame_.player_light_color[2] = player_light_colour_.b;
+    frame_.player_light_color[3] =
+        player_light_enabled_ && player_light_level_ > 0
+            ? light_level / 15.0f
+            : 0.0f;
 
     // The moon's phase is the cycle's own, so the sky follows the hour without a second clock.
     frame_.sky_extra[2] = cycle_.get_moon_phase();

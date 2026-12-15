@@ -23,6 +23,7 @@
 #include "render/fog_math.hpp"
 #include "tools/vk/vk_allocator.hpp"
 #include "world/day_night_cycle.hpp"
+#include "world/player_light.hpp"
 
 #include <algorithm>
 #include <vulkan/vulkan.h>
@@ -65,6 +66,11 @@ struct FrameEnvironment {
     // floor), which is the same darkening the shader used to hard-code.
     float ao[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     float darkness[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    // The player's own glow (`world/player_light.hpp`, the game's `player_light_*`
+    // uniforms): xyz the position it hangs off, w its radius in blocks (half the
+    // level); rgb the colour, w the level's share of 15 (0 = the light is off).
+    float player_light[4] = {};
+    float player_light_color[4] = {};
 };
 
 // The hour and the fog settings, and the frame values they produce. The defaults
@@ -109,6 +115,15 @@ public:
     // The held item's glow on the world: the block's light colour times its strength, and the
     // reach in blocks. `strength` 0 turns the term off, which is a hand holding a plain block.
     void set_held_light(const farlands::Color& colour, float strength, float reach);
+    // The player's own glow, the game's `PlayerLight`: on at `PlayerLight::DEFAULT_LEVEL`
+    // in the default warm colour, and a held item with a "light" entry claims the level and
+    // colour until it is put away (`PlayerController::update_held_light`). V1 has no toggle
+    // row for it, so `enabled` is the claim's answer and the default is always on. The
+    // position is `set_player_position`, written into the frame by `update`.
+    void set_player_light(bool enabled, int32_t level, const farlands::Color& colour);
+    // Where the glow hangs: the body's feet, which is what the game pushes
+    // (`EnvironmentController::update` takes the controller's position, not the eye's).
+    void set_player_position(const farlands::Vec3& position) { player_position_ = position; }
     // The radius the fog ends inside (`render::fog_end`), in blocks: the render distance
     // times the chunk width, which is what a changed render distance moves.
     void set_render_distance_blocks(float blocks) {
@@ -162,6 +177,12 @@ private:
     // The file's defaults are 1 and 1: the grade is the identity until a row moves it.
     float contrast_ = 1.0f;
     float saturation_ = 1.0f;
+    // The player's glow as last resolved: the claim's answer and where it hangs. The
+    // defaults are `PlayerLight`'s own -- on, level 12, the warm white.
+    bool player_light_enabled_ = true;
+    int32_t player_light_level_ = VoxelEngine::PlayerLight::DEFAULT_LEVEL;
+    farlands::Color player_light_colour_ = VoxelEngine::PlayerLight::default_color();
+    farlands::Vec3 player_position_{};
     // Seconds since the run opened. The water's flow drifts by it (the game's
     // `TIME`), so it is the frame clock and not the hour.
     float elapsed_ = 0.0f;

@@ -167,6 +167,7 @@ void GoblinModel::init_batch() {
         timing["head_turn"] = kHeadTurnPerTick;
         timing["head_step"] = kHeadStepSeconds;
         timing["head_ease"] = kHeadDrawEase;
+        timing["head_rest_ease"] = kHeadRestEase;
         timing["off_field"] = String("offhand_item");
         timing["main_field"] = String("main_hand_item");
         timing["pose_seconds"] = get_pose_seconds();

@@ -37,6 +37,9 @@ struct Layer {
     int32_t frames = 0;
     VoxelEngine::liquid::Strip strip;
     VoxelEngine::liquid::Animator animator;
+    // Set when this layer's animator moved since the last copy: only a moved layer is
+    // written back, so a still pond does not pay a layer write every tick.
+    bool dirty = false;
 };
 
 struct State {
@@ -109,11 +112,16 @@ int32_t liquid_frames_begin(Context& context, const TextureArray& array) {
         entry.strip = VoxelEngine::liquid::generate(settings);
         if (entry.strip.width != kLayerSize || entry.strip.frames <= 1) continue;
         entry.frames = entry.strip.frames;
-        entry.animator.set_strip(&entry.strip);
         entry.animator.set_hold_ticks(settings.frame_time);
         std::printf("[v1] liquid: layer %d for '%s' steps %d frames (%d ticks a frame)\n",
                     entry.layer, name, entry.frames, entry.animator.hold_ticks());
         g_state.layers.push_back(std::move(entry));
+        // The animator's strip pointer must name the STORED strip: `set_strip` above ran on
+        // the local `entry`, and the move leaves it pointing at destroyed stack -- the next
+        // iteration's entry takes that slot, so one liquid's animator played another's strip
+        // and `frame_data`'s unchecked index read whatever heap followed its pixels.
+        Layer& stored = g_state.layers.back();
+        stored.animator.set_strip(&stored.strip);
         ++found;
     }
     if (found > 0) {
@@ -134,19 +142,23 @@ int32_t liquid_frames_step(Context& context, TextureArray& array) {
     if (elapsed > 0.25) elapsed = 0.25;
     g_state.accum += elapsed;
     if (g_state.accum < kTickSeconds) return 0;
+    for (Layer& layer : g_state.layers) layer.dirty = false;
     int32_t stepped = 0;
     while (g_state.accum >= kTickSeconds) {
         g_state.accum -= kTickSeconds;
         ++g_state.ticks;
         for (Layer& layer : g_state.layers) {
-            if (layer.animator.tick()) ++stepped;
+            if (layer.animator.tick()) {
+                layer.dirty = true;
+                ++stepped;
+            }
         }
     }
     if (stepped == 0) return 0;
     const auto started = std::chrono::steady_clock::now();
     int32_t copied = 0;
     for (Layer& layer : g_state.layers) {
-        if (!copy_frame(context, array, layer)) continue;
+        if (!layer.dirty || !copy_frame(context, array, layer)) continue;
         ++copied;
         ++g_state.copies;
     }

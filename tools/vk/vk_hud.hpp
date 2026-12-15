@@ -78,7 +78,8 @@ public:
                     const VoxelEngine::ChunkMap* world);
     // The health and breath rows on the bar, laid out by `ui/vitals_bar.hpp`; 0 half-hearts
     // gets the death screen instead: a dim sheet and one line.
-    void draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air);
+    void draw_vitals(VkExtent2D extent, int32_t half_hearts, int32_t air_ticks,
+                     int32_t max_air);
     // The crafting table's 3x3 screen: its cells filled from the first recipe that needs a
     // wider grid, matched back through the game's own matcher (a printed line is the proof).
     bool open_table();

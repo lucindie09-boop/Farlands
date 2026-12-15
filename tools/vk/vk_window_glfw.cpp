@@ -258,7 +258,14 @@ bool Window::key_down(Key key) const {
     if (native_ == nullptr) {
         return false;
     }
-    return glfwGetKey(static_cast<GLFWwindow*>(native_), code_for(key)) == GLFW_PRESS;
+    // `code_for` answers GLFW_KEY_UNKNOWN (-1) for kUnknown, kKeyCount and any key the
+    // switch does not name, and glfwGetKey(-1) is an invalid-enum error -- thousands a
+    // frame while ActionMap polls every unbound action.
+    const int code = code_for(key);
+    if (code < 0) {
+        return false;
+    }
+    return glfwGetKey(static_cast<GLFWwindow*>(native_), code) == GLFW_PRESS;
 }
 
 bool Window::mouse_down(MouseButton button) const {

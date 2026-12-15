@@ -293,15 +293,26 @@ void feed_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double frame_m
                                                     lights, VoxelEngine::kMaxEntityLights);
     env.set_entity_lights(lights, light_count);
 
-    // The held block's own glow, out of the table: a torch in the hand lights the ground the
-    // way a carried one does, at the game's 8-block reach.
+    // The held item's own glow, out of the table: a torch in the hand lights the ground the
+    // way a carried one does, at the game's 8-block reach. The id is the selected hotbar
+    // slot's, which can name an item as easily as a block -- an item's light comes from the
+    // item table, a block's from `light_level`, and an item id must never reach `get_block`.
     float held_light = 0.0f;
+    farlands::Color held_colour{1.0f, 0.85f, 0.6f, 1.0f};
     if (held_block > 0) {
-        const VoxelEngine::BlockType& block = VoxelEngine::BlockRegistry::get_instance().get_block(
-            static_cast<VoxelEngine::BlockID>(held_block));
-        held_light = static_cast<float>(block.light_level) / 15.0f;
+        const VoxelEngine::BlockID held_id = static_cast<VoxelEngine::BlockID>(held_block);
+        const VoxelEngine::ItemRegistry& items = VoxelEngine::ItemRegistry::get_instance();
+        if (const VoxelEngine::ItemLight* item_light = items.get_item_light(held_id);
+            item_light != nullptr && item_light->level > 0) {
+            held_light = static_cast<float>(item_light->level) / 15.0f;
+            held_colour = farlands::Color{item_light->r, item_light->g, item_light->b, 1.0f};
+        } else if (!items.is_item(held_id)) {
+            const VoxelEngine::BlockType& block =
+                VoxelEngine::BlockRegistry::get_instance().get_block(held_id);
+            held_light = static_cast<float>(block.light_level) / 15.0f;
+        }
     }
-    env.set_held_light(farlands::Color{1.0f, 0.85f, 0.6f, 1.0f}, held_light, 8.0f);
+    env.set_held_light(held_colour, held_light, 8.0f);
 
     // The spike logger's frame sample: the run's own frame time and the crowd's split.
     spike_note_frame(frame_ms, seconds, mobs.alive_count(), mobs.asleep_count());

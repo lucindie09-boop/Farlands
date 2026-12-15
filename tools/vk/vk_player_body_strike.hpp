@@ -78,15 +78,18 @@ inline Quat euler_turn(double pitch, double yaw, double roll) {
 }
 
 // Those three angles back out of that quaternion, which is exact while cos(yaw) is not zero -- a
-// body part's yaw never comes near a quarter turn.
+// body part's yaw never comes near a quarter turn. The slots are the rotation about X (the
+// pitch), about Y (the yaw) and about Z (the roll): `pitch` is atan2(-m12, m22), `yaw` is
+// asin(m02). Swapping the first two reads an X turn as a yaw -- which is what made the held
+// arm's lift and the punch's rise land on the wrong axis.
 inline void turns_of(const Quat& q, double& pitch, double& yaw, double& roll) {
     const double m00 = 1.0 - 2.0 * (q.y * q.y + q.z * q.z);
     const double m01 = 2.0 * (q.x * q.y - q.w * q.z);
     const double m02 = 2.0 * (q.x * q.z + q.w * q.y);
     const double m12 = 2.0 * (q.y * q.z - q.w * q.x);
     const double m22 = 1.0 - 2.0 * (q.x * q.x + q.y * q.y);
-    pitch = std::asin(std::clamp(m02, -1.0, 1.0));
-    yaw = std::atan2(-m12, m22);
+    pitch = std::atan2(-m12, m22);
+    yaw = std::asin(std::clamp(m02, -1.0, 1.0));
     roll = std::atan2(-m01, m00);
 }
 

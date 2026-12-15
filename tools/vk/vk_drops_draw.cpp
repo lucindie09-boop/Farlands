@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <set>
 
 namespace vk1 {
 namespace detail {
@@ -207,6 +208,18 @@ void ItemDrops::draw_pile(SkinPass& skins, int32_t block_id, int32_t shape,
     // side of a dropped grass block reads grass_side, top included. Per-face layers
     // would be a picture the game never draws.
     const int32_t side_layer = drop_type.texture_indices[0];
+    {
+        static std::set<int32_t> reported;
+        if (reported.insert(block_id).second) {
+            const farlands::Vec3& lo = box_lo_[static_cast<size_t>(first)];
+            const farlands::Vec3& hi = box_hi_[static_cast<size_t>(first)];
+            std::printf("[v1] dropdiag: block %d layer %d side %d count %d box0 %.3f,%.3f,%.3f..%.3f,%.3f,%.3f light %.2f,%.2f,%.2f,%.2f\n",
+                        block_id, static_cast<int>(layer), side_layer, count,
+                        lo.x, lo.y, lo.z, hi.x, hi.y, hi.z,
+                        light[0], light[1], light[2], light[3]);
+            std::fflush(stdout);
+        }
+    }
     // The mesh's pivot is the cell's centre, exactly `build_box_mesh`'s `- 0.5`: a slab
     // hangs off the node origin the way the game's does, quirks included. `ws` is world
     // units per cell unit -- the shape row's scale times `grow`, the node's `draw_scale`.

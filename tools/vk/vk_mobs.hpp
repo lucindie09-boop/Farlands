@@ -227,6 +227,9 @@ private:
         double walked = 0.0;
         // The walk: how much of it is on, and how far into the cycle the limbs are.
         VoxelEngine::mob_rig::Swing swing;
+        // The idle clip's own clock, seconds: the game's `_idle_time`, advanced by the frame's
+        // delta so a body's sway is its own rather than the crowd's (`pose_crowd` reads it).
+        double idle_time = 0.0;
         double speed = 0.0;  // blocks a second, this frame's own
         bool reported = false;
         // The jump (core/mob_jump): how many it has taken, and how long it has run at the step it

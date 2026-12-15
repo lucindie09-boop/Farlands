@@ -247,6 +247,9 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
                       VoxelEngine::mob_rig::kTickRate;
         VoxelEngine::mob_rig::advance(body->swing,
                                       VoxelEngine::mob_rig::amount_for_speed(body->speed), delta);
+        // The idle clip's clock, the frame pass's own `_idle_time += delta`: it runs whether
+        // the body walks or stands, and the draw reads its phase against the clip's length.
+        body->idle_time += delta;
         // The drawn position is the sim's own blend (`Body::drawn_position`): the sim keeps the
         // previous and current tick positions and the fraction between them, so the draw does
         // not overwrite a frame's worth of them itself.

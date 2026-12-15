@@ -4,6 +4,7 @@
 #include "tools/vk/vk_viewmodel.hpp"
 
 #include "tools/vk/vk_context.hpp"
+#include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_viewmodel_internal.hpp"
 #include "tools/vk/vk_viewmodel_rig.hpp"
 
@@ -190,13 +191,16 @@ void write_skin_binding(VkDevice device, VkDescriptorSet set, VkImageView view, 
 } // namespace
 
 bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
-                       VkImageView array_view, VkSampler array_sampler, const char* shader_dir,
+                       const TextureArray& array, const char* shader_dir,
                        VkDescriptorSetLayout environment_layout) {
     (void)block_layout;  // the hand owns its own layout: the block array, the skin atlas,
                          // the frame uniforms and the environment set
     context_ = &context;
     shader_dir_ = shader_dir;
     env_layout_ = environment_layout;
+    blocks_ = &array;
+    block_view_ = array.view();
+    block_sampler_ = array.sampler();
     viewmodel::build_cube(g_cube);
     // The arm is the game's own mesh -- player.glb node 3 with the game's UV fix --
     // when the file reads; the sleeve-textured cube stays as the fallback.
@@ -338,8 +342,8 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
     }
     VkDescriptorImageInfo block_image{};
     block_image.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    block_image.imageView = array_view;
-    block_image.sampler = array_sampler;
+    block_image.imageView = block_view_;
+    block_image.sampler = block_sampler_;
     VkDescriptorImageInfo skin_info{};
     skin_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     skin_info.imageView = skin_view_;
@@ -386,6 +390,27 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
     // `vkCreateGraphicsPipelines` faulted inside the driver the first time the hand was drawn.
     set_layout_ = set_layout;
     return true;
+}
+
+void Viewmodel::sync_block_array() {
+    if (blocks_ == nullptr || context_ == nullptr || set_ == VK_NULL_HANDLE) return;
+    const VkImageView view = blocks_->view();
+    const VkSampler sampler = blocks_->sampler();
+    if (view == block_view_ && sampler == block_sampler_) return;
+    block_view_ = view;
+    block_sampler_ = sampler;
+    VkDescriptorImageInfo info{};
+    info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    info.imageView = block_view_;
+    info.sampler = block_sampler_;
+    VkWriteDescriptorSet write{};
+    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet = set_;
+    write.dstBinding = 0;
+    write.descriptorCount = 1;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.pImageInfo = &info;
+    vkUpdateDescriptorSets(context_->device(), 1, &write, 0, nullptr);
 }
 
 void Viewmodel::set_skin(const farlands::skin::Image& image) {

@@ -84,6 +84,7 @@ void projection_of(float out[16], const Camera& camera, float aspect) {
 
 void Viewmodel::update(const VoxelEngine::Inventory& inventory, const Camera& camera,
                        bool grounded, double dt, double mouse_dx, double mouse_dy) {
+    sync_block_array();
     const int32_t id = static_cast<int32_t>(inventory.get_selected_block());
     // `Viewmodel::refresh_held_item`'s `instant_swap_slot_`: consumed here, whatever the id
     // does, so a swap marked while the hand was hidden cannot land on a later change.

@@ -116,6 +116,12 @@ void Hud::startup_screens(bool inventory, bool chat, bool menu, bool table, int3
     }
 }
 
+void Hud::begin_frame(VkExtent2D extent) {
+    extent_ = extent;
+    scale_ = farlands::ui::ui_scale::screen_scale(gui_scale_choice_);
+    ui_.begin(extent);
+}
+
 void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     extent_ = extent;
     // A tooltip belongs to the frame that fills it: the pack's slot or the menu's row. Nothing
@@ -130,7 +136,6 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // first frame is laid out for the window that is actually open.
     launcher_.set_scale(scale_);
     launcher_.set_extent(extent);
-    ui_.begin(extent);
     // The reticle's pixels, built before this frame by vk_overlay_marks: over the world, under
     // every screen the rest of this function draws -- the order the game's canvas keeps.
     flush_crosshair_marks(ui_);

@@ -27,14 +27,18 @@ class ChunkMap;
 
 namespace vk1 {
 class Context;
+class TextureArray;
 
 class SkinPass {
 public:
-    // `block_view` and `block_sampler` are the world's array, already built; `env_layout`
-    // is the frame environment's set layout, bound as set 1 so a body takes the world's
-    // own light (`item_lighting.gdshaderinc`) instead of the flat colour it was given.
-    bool create(Context& context, VkImageView block_view, VkSampler block_sampler,
-                const char* shader_dir, VkDescriptorSetLayout env_layout);
+    // `blocks` is the world's array, already built; `env_layout` is the frame environment's
+    // set layout, bound as set 1 so a body takes the world's own light
+    // (`item_lighting.gdshaderinc`) instead of the flat colour it was given. The array is
+    // kept, not its view: a `/texturepack` or compression reload replaces the image behind
+    // the same set layout, and a captured VkImageView would sample freed memory until the
+    // next `begin` re-reads it.
+    bool create(Context& context, const TextureArray& blocks, const char* shader_dir,
+                VkDescriptorSetLayout env_layout);
     void destroy();
 
     // A skin image added to the array. Layers are stable once given out; a new image rebuilds
@@ -94,6 +98,7 @@ private:
     detail::ScenePassStamp stamp_{};
     VkImageView block_view_ = VK_NULL_HANDLE;
     VkSampler block_sampler_ = VK_NULL_HANDLE;
+    const TextureArray* blocks_ = nullptr;
     VkSampler skin_sampler_ = VK_NULL_HANDLE;
     VkImage skin_image_ = VK_NULL_HANDLE;
     VmaAllocation skin_allocation_ = VK_NULL_HANDLE;

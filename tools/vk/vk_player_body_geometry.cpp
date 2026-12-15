@@ -12,110 +12,134 @@ namespace detail {
 
 using farlands::Vec3;
 
+BodyXform body_xform(const Turn& turn, const Vec3& pivot, const Vec3& origin,
+                     const Vec3& rot_centre, const double* local_rot) {
+    BodyXform xf;
+    xf.pivot[0] = pivot.x;
+    xf.pivot[1] = pivot.y;
+    xf.pivot[2] = pivot.z;
+    xf.centre[0] = rot_centre.x;
+    xf.centre[1] = rot_centre.y;
+    xf.centre[2] = rot_centre.z;
+    xf.origin[0] = origin.x;
+    xf.origin[1] = origin.y;
+    xf.origin[2] = origin.z;
+    xf.lean = turn.lean;
+    xf.has_quat = turn.has_quat;
+    for (int i = 0; i < 4; ++i) xf.quat[i] = turn.quat[i];
+    xf.local_rot = local_rot;
+    if (local_rot != nullptr) {
+        xf.cos_lx = std::cos(local_rot[0]);
+        xf.sin_lx = std::sin(local_rot[0]);
+        xf.cos_ly = std::cos(local_rot[1]);
+        xf.sin_ly = std::sin(local_rot[1]);
+        xf.cos_lz = std::cos(local_rot[2]);
+        xf.sin_lz = std::sin(local_rot[2]);
+    }
+    xf.cos_swing = std::cos(turn.swing);
+    xf.sin_swing = std::sin(turn.swing);
+    xf.cos_roll = std::cos(turn.roll);
+    xf.sin_roll = std::sin(turn.roll);
+    xf.cos_yaw = std::cos(turn.yaw);
+    xf.sin_yaw = std::sin(turn.yaw);
+    xf.cos_turn = std::cos(turn.turn);
+    xf.sin_turn = std::sin(turn.turn);
+    xf.cos_lean = std::cos(turn.lean);
+    xf.sin_lean = std::sin(turn.lean);
+    return xf;
+}
+
+Vec3 body_place(const BodyXform& xf, double x, double y, double z) {
+    const double* pivot = xf.pivot;
+    if (xf.local_rot != nullptr) {
+        const double lx = x - xf.centre[0];
+        const double ly = y - xf.centre[1];
+        const double lz = z - xf.centre[2];
+        // The game's own turn order for a held item: `Basis::from_euler` YXZ is
+        // ymat * xmat * zmat, so the point sees Z, then X, then Y -- the same order
+        // `player_grip::turn_point` uses for the seat's centre.
+        const double zx = lx * xf.cos_lz - ly * xf.sin_lz;
+        const double zy = lx * xf.sin_lz + ly * xf.cos_lz;
+        const double yx = zy * xf.cos_lx - lz * xf.sin_lx;
+        const double zx2 = zy * xf.sin_lx + lz * xf.cos_lx;
+        // `set_euler`'s ymat: x' = c*x + s*z, z' = -s*x + c*z (the signs the
+        // `mat_rot_y` port in `vk_viewmodel_rig.cpp` carries).
+        x = xf.centre[0] + zx * xf.cos_ly + zx2 * xf.sin_ly;
+        y = xf.centre[1] + yx;
+        z = xf.centre[2] - zx * xf.sin_ly + zx2 * xf.cos_ly;
+    }
+    if (xf.has_quat) {
+        const double rx = x - pivot[0];
+        const double ry = y - pivot[1];
+        const double rz = z - pivot[2];
+        const double qx = xf.quat[0];
+        const double qy = xf.quat[1];
+        const double qz = xf.quat[2];
+        const double qw = xf.quat[3];
+        // v' = v + 2w(q x v) + 2 q x (q x v): the clip's own turn about the pivot.
+        const double tx = 2.0 * (qy * rz - qz * ry);
+        const double ty = 2.0 * (qz * rx - qx * rz);
+        const double tz = 2.0 * (qx * ry - qy * rx);
+        x = pivot[0] + rx + qw * tx + (qy * tz - qz * ty);
+        y = pivot[1] + ry + qw * ty + (qz * tx - qx * tz);
+        z = pivot[2] + rz + qw * tz + (qx * ty - qy * tx);
+    }
+    double rx = x - pivot[0];
+    double ry = y - pivot[1];
+    double rz = z - pivot[2];
+    // Roll about Z first (innermost), then yaw about Y, then pitch about X.
+    {
+        const double rolled_x = rx * xf.cos_roll - ry * xf.sin_roll;
+        const double rolled_y = rx * xf.sin_roll + ry * xf.cos_roll;
+        rx = rolled_x;
+        ry = rolled_y;
+    }
+    {
+        // Positive turns the front (-Z) toward +X, which is V1's own yaw: the look ray is
+        // `(sin yaw, sin pitch, -cos yaw)` and the camera's yaw grows to the right.
+        const double yawed_x = rx * xf.cos_yaw - rz * xf.sin_yaw;
+        const double yawed_z = rx * xf.sin_yaw + rz * xf.cos_yaw;
+        rx = yawed_x;
+        rz = yawed_z;
+    }
+    {
+        const double swung_y = ry * xf.cos_swing - rz * xf.sin_swing;
+        const double swung_z = ry * xf.sin_swing + rz * xf.cos_swing;
+        ry = swung_y;
+        rz = swung_z;
+    }
+    // Main.tscn's own transform of the rig: a 180-degree turn about Y, because `player.glb`
+    // faces +Z and the player faces -Z, and then the +0.0844 z that puts the body back on
+    // the axis it turns about (the file's boxes sit 0.084375 toward its own face).
+    const double model_x = -(pivot[0] + rx);
+    const double model_y = pivot[1] + ry;
+    const double model_z = kModelZ - (pivot[2] + rz);
+    const double turned_x = model_x * xf.cos_turn - model_z * xf.sin_turn;
+    const double body_z = model_x * xf.sin_turn + model_z * xf.cos_turn;
+    // The hit's lean is the last turn, about the body's own feet: positive leans toward +Z,
+    // which is backwards for a body that faces -Z, so the top of the figure goes away from
+    // the blow and its feet stay where they are.
+    double lean_y = model_y;
+    double lean_z = body_z;
+    if (xf.lean != 0.0) {
+        lean_y = model_y * xf.cos_lean - body_z * xf.sin_lean;
+        lean_z = model_y * xf.sin_lean + body_z * xf.cos_lean;
+    }
+    return Vec3{static_cast<float>(turned_x + xf.origin[0]),
+                static_cast<float>(lean_y + xf.origin[1]),
+                static_cast<float>(lean_z + xf.origin[2])};
+}
+
 void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& half,
                    const PartSkin& skin, const Vec3& pivot, const Turn& turn,
                    const Vec3& origin, const Vec3& eye, const double* local_rot) {
-    // The held thing's own turn, about its centre, before the arm carries it.
-    const double cos_lx = local_rot != nullptr ? std::cos(local_rot[0]) : 1.0;
-    const double sin_lx = local_rot != nullptr ? std::sin(local_rot[0]) : 0.0;
-    const double cos_ly = local_rot != nullptr ? std::cos(local_rot[1]) : 1.0;
-    const double sin_ly = local_rot != nullptr ? std::sin(local_rot[1]) : 0.0;
-    const double cos_lz = local_rot != nullptr ? std::cos(local_rot[2]) : 1.0;
-    const double sin_lz = local_rot != nullptr ? std::sin(local_rot[2]) : 0.0;
-    const double cos_swing = std::cos(turn.swing);
-    const double sin_swing = std::sin(turn.swing);
-    const double cos_roll = std::cos(turn.roll);
-    const double sin_roll = std::sin(turn.roll);
-    const double cos_yaw = std::cos(turn.yaw);
-    const double sin_yaw = std::sin(turn.yaw);
-    const double cos_turn = std::cos(turn.turn);
-    const double sin_turn = std::sin(turn.turn);
-
-    // One body-local point to the world. The turns come in the order the game's own body
-    // composes them -- the clip's quaternion about the pivot, then the strike's ROLL about Z, its
-    // yaw about Y and its pitch about X (the game's own Qx * Qy * Qz, so the roll is innermost)
-    // -- and then Main.tscn's transform of `player.glb`, the body's turn about its vertical axis
-    // and the hit's lean.
-    const auto place = [&](double x, double y, double z) {
-        if (local_rot != nullptr) {
-            const double lx = x - centre.x;
-            const double ly = y - centre.y;
-            const double lz = z - centre.z;
-            // The game's own turn order for a held item: `Basis::from_euler` YXZ is
-            // ymat * xmat * zmat, so the point sees Z, then X, then Y -- the same order
-            // `player_grip::turn_point` uses for the seat's centre.
-            const double zx = lx * cos_lz - ly * sin_lz;
-            const double zy = lx * sin_lz + ly * cos_lz;
-            const double yx = zy * cos_lx - lz * sin_lx;
-            const double zx2 = zy * sin_lx + lz * cos_lx;
-            // `set_euler`'s ymat: x' = c*x + s*z, z' = -s*x + c*z (the signs the
-            // `mat_rot_y` port in `vk_viewmodel_rig.cpp` carries).
-            x = centre.x + zx * cos_ly + zx2 * sin_ly;
-            y = centre.y + yx;
-            z = centre.z - zx * sin_ly + zx2 * cos_ly;
-        }
-        if (turn.has_quat) {
-            const double rx = x - pivot.x;
-            const double ry = y - pivot.y;
-            const double rz = z - pivot.z;
-            const double qx = turn.quat[0];
-            const double qy = turn.quat[1];
-            const double qz = turn.quat[2];
-            const double qw = turn.quat[3];
-            // v' = v + 2w(q x v) + 2 q x (q x v): the clip's own turn about the pivot.
-            const double tx = 2.0 * (qy * rz - qz * ry);
-            const double ty = 2.0 * (qz * rx - qx * rz);
-            const double tz = 2.0 * (qx * ry - qy * rx);
-            x = pivot.x + rx + qw * tx + (qy * tz - qz * ty);
-            y = pivot.y + ry + qw * ty + (qz * tx - qx * tz);
-            z = pivot.z + rz + qw * tz + (qx * ty - qy * tx);
-        }
-        double rx = x - pivot.x;
-        double ry = y - pivot.y;
-        double rz = z - pivot.z;
-        // Roll about Z first (innermost), then yaw about Y, then pitch about X.
-        {
-            const double rolled_x = rx * cos_roll - ry * sin_roll;
-            const double rolled_y = rx * sin_roll + ry * cos_roll;
-            rx = rolled_x;
-            ry = rolled_y;
-        }
-        {
-            // Positive turns the front (-Z) toward +X, which is V1's own yaw: the look ray is
-            // `(sin yaw, sin pitch, -cos yaw)` and the camera's yaw grows to the right.
-            const double yawed_x = rx * cos_yaw - rz * sin_yaw;
-            const double yawed_z = rx * sin_yaw + rz * cos_yaw;
-            rx = yawed_x;
-            rz = yawed_z;
-        }
-        {
-            const double swung_y = ry * cos_swing - rz * sin_swing;
-            const double swung_z = ry * sin_swing + rz * cos_swing;
-            ry = swung_y;
-            rz = swung_z;
-        }
-        // Main.tscn's own transform of the rig: a 180-degree turn about Y, because `player.glb`
-        // faces +Z and the player faces -Z, and then the +0.0844 z that puts the body back on
-        // the axis it turns about (the file's boxes sit 0.084375 toward its own face).
-        const double model_x = -(pivot.x + rx);
-        const double model_y = pivot.y + ry;
-        const double model_z = kModelZ - (pivot.z + rz);
-        const double turned_x = model_x * cos_turn - model_z * sin_turn;
-        const double body_z = model_x * sin_turn + model_z * cos_turn;
-        // The hit's lean is the last turn, about the body's own feet: positive leans toward +Z,
-        // which is backwards for a body that faces -Z, so the top of the figure goes away from
-        // the blow and its feet stay where they are.
-        double lean_y = model_y;
-        double lean_z = body_z;
-        if (turn.lean != 0.0) {
-            const double cos_lean = std::cos(turn.lean);
-            const double sin_lean = std::sin(turn.lean);
-            lean_y = model_y * cos_lean - body_z * sin_lean;
-            lean_z = model_y * sin_lean + body_z * cos_lean;
-        }
-        return Vec3{static_cast<float>(turned_x + origin.x), static_cast<float>(lean_y + origin.y),
-                    static_cast<float>(lean_z + origin.z)};
-    };
+    // One body-local point to the world: the turns come in the order the game's own body
+    // composes them -- the clip's quaternion about the pivot, then the strike's ROLL about Z,
+    // its yaw about Y and its pitch about X (the game's own Qx * Qy * Qz, so the roll is
+    // innermost) -- and then Main.tscn's transform of `player.glb`, the body's turn about its
+    // vertical axis and the hit's lean. `body_place` is the same map a held item's mesh takes.
+    const BodyXform xf = body_xform(turn, pivot, origin, centre, local_rot);
+    const auto place = [&xf](double x, double y, double z) { return body_place(xf, x, y, z); };
 
     Vec3 corners[8];
     for (int i = 0; i < 8; ++i) {

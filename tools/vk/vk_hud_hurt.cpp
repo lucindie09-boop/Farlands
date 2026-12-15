@@ -69,9 +69,9 @@ void Hud::set_hurt(float amount) {
 }
 
 // A hit's red shatters: see vk_hud_shatter.hpp for the masks and the game's own rule behind
-// them. One strength is rolled for the whole event (strength 0 asks the rule to roll it), and
-// the size of the hit rides on the intensity, so two halves of the last heart travel together
-// while a bigger hit throws further AND lives longer -- `Healthbar::shatter`'s two calls.
+// them. One strength is rolled for the whole event and scaled by the size of the hit, so every
+// freed texel of one blow travels together and a bigger blow throws further; the size also
+// rides on the intensity, so a bigger hit lives longer too -- `Healthbar::shatter`'s two calls.
 void Hud::shatter_hearts(int32_t old_health, int32_t new_health) {
     namespace vitals = farlands::ui::vitals;
     // The row's own death burst already covers a body that reaches zero (`draw_vitals`), so a hit
@@ -93,6 +93,13 @@ void Hud::shatter_hearts(int32_t old_health, int32_t new_health) {
                                                      vitals::kSpriteTexels) * scale_;
     const float texel = size / static_cast<float>(vitals::kSpriteTexels);
     const float intensity = static_cast<float>(std::max(old_health - new_health, 1));
+    // The freed texels land on the bar's top edge and settle there, and ONE strength is rolled
+    // for this hit: the game rolls once per hit, so two hearts lost together travel the same
+    // way and a bigger hit throws them further.
+    hurt_shatter_.floor_y = strip_y;
+    const float reach =
+        1.0f + 0.10f * static_cast<float>(std::min(std::max(old_health - new_health, 1), 20) - 1);
+    const float strength = farlands::ui::shatter::roll_strength(hurt_shatter_, reach);
     // The game's own shard colour: `Color(1.0, 0.0, 0.0)`. The art's own texels would be the
     // mask's colours, and every one of them is red by the mask's definition.
     constexpr uint8_t kInk[4] = {255, 0, 0, 255};
@@ -114,7 +121,7 @@ void Hud::shatter_hearts(int32_t old_health, int32_t new_health) {
         farlands::ui::shatter::burst_mask(hurt_shatter_, freed, vitals::kSpriteTexels,
                                           vitals::kSpriteTexels,
                                           strip_x + pitch * static_cast<float>(index), row_y, texel,
-                                          kInk, nullptr, 0.0f, intensity);
+                                          kInk, nullptr, strength, intensity);
         std::printf("[v1] hurt: heart %d shattered into %d shards (health %d -> %d)\n",
                     index + 1, hurt_shatter_.count - was, old_health, new_health);
         std::fflush(stdout);

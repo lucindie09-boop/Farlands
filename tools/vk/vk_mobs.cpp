@@ -131,8 +131,6 @@ bool Mobs::spawn_at(const std::string& name, const farlands::Vec3& feet) {
     body->spawn = feet;
     body->sim.reset(feet);
     body->facing_target = body->facing;
-    body->drawn_prev = feet;
-    body->drawn_cur = feet;
     body->model_index = model_for(name);
     if (body->model_index < 0) return false;
     roll_kit(*body);

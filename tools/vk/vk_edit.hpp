@@ -81,13 +81,18 @@ struct EditOutcome {
 EditOutcome break_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, int32_t held,
                         VoxelEngine::Inventory& inventory);
 
-// Place: `block` goes into the cell the ray would put it in. Refused when that cell is
-// inside the body, which is the game's one placement rule
+// Place: the held id (`block`, a block or an item) goes into the cell the ray would put it in.
+// The held id is first turned into the block it places by `placement::offer_from_held`, which
+// is the game's own step: a tool or a material refuses, and a torch becomes a torch block.
+// Refused when that cell is inside the body, which is the game's one placement rule
 // (`player_controller_place.cpp`, `cell_hits_player_body`).
 // `player_pos` is the body's feet (the camera's position when no body drives the run): the
 // stair rule reads the player's own quadrant, as the game's does.
+// `inventory`, when given, is charged for what landed -- the item for a placed item, the block
+// for a placed block -- so a placement can never duplicate the stack it writes.
 EditOutcome place_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, int block,
-                        const PlayerBody* body, const farlands::Vec3& player_pos);
+                        const PlayerBody* body, const farlands::Vec3& player_pos,
+                        VoxelEngine::Inventory* inventory = nullptr);
 
 // A bucket against a liquid source: the source empties and the bucket fills, in one
 // write. The item name is `data/items.json`'s (`water_bucket`, ...), from the pairing in
@@ -123,6 +128,9 @@ struct EditInput {
     bool broke = false;
     // Set when a right press really wrote a block: the game's `block_placed`, not the button.
     bool placed = false;
+    // Set when the right press was a use of a crafting table: the frame loop opens the table's
+    // screen, which is the game's `crafting_table_used` signal.
+    bool table_used = false;
     // Set when a bucket filled: the frame loop puts the named item in the selected slot.
     bool filled = false;
     std::string filled_item;

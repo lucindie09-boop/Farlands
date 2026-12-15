@@ -118,6 +118,15 @@ public:
     // health exactly as the node does. Returns what the health lost -- 0 for a refused hit.
     int32_t hurt(float half_hearts, VoxelEngine::DamageKind kind = VoxelEngine::DamageKind::Generic);
 
+    // A mob's blow, which is the game's `take_mob_hit`: the health chain above, and then the
+    // knockback away from `attacker` when the hit really landed. A hit the hurt window refused
+    // moves the body nowhere, and that is the gate's own answer, not a second test here.
+    int32_t mob_hit(float half_hearts, const farlands::Vec3& attacker);
+
+    // A body pressed against this one adds velocity: the player's half of the mutual
+    // push-apart (`engine/entity_push.hpp`), through the sim's own `push`.
+    void push(const farlands::Vec3& velocity) { sim_.push(velocity); }
+
     // Armor points worn, 0..20 (capped by the game's own stage). V1 has no worn armor yet, so a
     // run sets this by hand to show the reduction; the default is a bare body.
     void set_armor_points(float points) { armor_points_ = points; }

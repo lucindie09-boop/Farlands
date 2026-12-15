@@ -191,9 +191,11 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     state.wet = swim.stroke;
     state.has_route = body.route_at < body.route.size();
 
-    // Notice: the player it can see inside its own aggro range, with the anger window its
-    // entry rolls. The policy still decides whether that rage is allowed to become a chase.
-    if (!body.has_target && sees && gap <= profile->aggro_range) {
+    // Notice: only a body whose profile HUNTS takes the player it can see. `hunts` is the
+    // acquisition half of the rule (`mob_behavior.hpp`), and it is off for a goblin: a goblin
+    // fights back and answers a pack's shout, but it does not pick a fight on sight. Without
+    // this test every body in the file was hostile, which is what made the goblins attack.
+    if (!body.has_target && profile->hunts && sees && gap <= profile->aggro_range) {
         body.has_target = true;
         state.has_target = true;
         // A stroll or a loot errand is not a fight: the route it planned is dropped for the chase.
@@ -210,7 +212,9 @@ void Mobs::step_body(Body& body, const VoxelEngine::ChunkMap& map, const farland
     const VoxelEngine::mob_loop::Step step =
         VoxelEngine::mob_loop::step(*profile, attributes, state, body.fight);
     if (step.hit && player != nullptr) {
-        player->hurt(step.hit_damage, VoxelEngine::DamageKind::Generic);
+        // The game's own receiving entry (`take_mob_hit`): the health chain, and the shove away
+        // from the attacker. Sending only `hurt` gave the player no knockback at all.
+        player->mob_hit(step.hit_damage, feet);
         std::printf("[v1] mob: %s hits the player for %.1f, the player has %.1f\n",
                     body.name.c_str(), static_cast<double>(step.hit_damage),
                     static_cast<double>(player->health()));

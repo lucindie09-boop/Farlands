@@ -367,6 +367,7 @@ int run(Window* window, int argc, char** argv) {
                 aim = detail::edit_frame(passes.hud().input(), streamed->block_editor(), inventory,
                                          camera, held_block, body.get(), options.player_demo, now,
                                          edit_input, &mobs);
+                if (edit_input.table_used) passes.hud().open_table();  // a press uses a table
             }
             if (aim.hit) vk1::update_crosshair_target(aim.block_id);
             if (streamed) {

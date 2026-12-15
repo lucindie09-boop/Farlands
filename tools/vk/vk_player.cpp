@@ -103,6 +103,17 @@ const char* PlayerBody::state_name() const {
     return "unknown";
 }
 
+int32_t PlayerBody::mob_hit(float half_hearts, const farlands::Vec3& attacker) {
+    const int32_t taken = hurt(half_hearts);
+    // The shove rides on the hit, not beside it: `PlayerSim::shove` is the body's own knockback
+    // (its direction is away from the attacker on the flat, its hop is the vertical), so a hit
+    // the chain refused never reaches it. The extra velocity is empty -- a mob has no sprint.
+    if (taken > 0) {
+        sim_.shove(attacker, farlands::Vec3{});
+    }
+    return taken;
+}
+
 int32_t PlayerBody::hurt(float half_hearts, VoxelEngine::DamageKind kind) {
     VoxelEngine::DamageSource source;
     source.kind = kind;

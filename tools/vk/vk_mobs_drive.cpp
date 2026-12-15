@@ -91,10 +91,9 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
             return;
         }
         body->sim.reset(body->spawn);
-        // The first sample pair: a body drawn before its first tick stands still at its feet.
+        // The first sample pair: a body drawn before its first tick stands still at its feet
+        // (the sim's own two positions are both the spawn until it ticks).
         body->facing_target = body->facing;
-        body->drawn_prev = body->spawn;
-        body->drawn_cur = body->spawn;
         body->fight.health = attributes->health;
         body->wish = wish;
         body->model_index = model_for(name);
@@ -218,13 +217,9 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
                       VoxelEngine::mob_rig::kTickRate;
         VoxelEngine::mob_rig::advance(body->swing,
                                       VoxelEngine::mob_rig::amount_for_speed(body->speed), delta);
-        // The drawn frame's two ends: the tick that just ran, and the fraction of the next one
-        // this frame sits at. `goblin_frame.cpp`'s `_process` lerps the same pair by the engine's
-        // physics fraction; a body drawn at the tick position stepped at 20 Hz.
-        body->drawn_prev = body->drawn_cur;
-        body->drawn_cur = at;
-        body->drawn_fraction =
-            std::clamp(body->tick_accum / VoxelEngine::mob_loop::kTickSeconds, 0.0, 1.0);
+        // The drawn position is the sim's own blend (`Body::drawn_position`): the sim keeps the
+        // previous and current tick positions and the fraction between them, so the draw does
+        // not overwrite a frame's worth of them itself.
         // The body's turn eases on the drawn frame, not once per tick: `goblin_frame.cpp`'s
         // `turn`, 0.3 of the rest per tick blended by this frame's share of one.
         const double blend = std::clamp(

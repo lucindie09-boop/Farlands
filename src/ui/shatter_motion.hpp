@@ -35,6 +35,12 @@ inline constexpr float kBurstVary = 0.20f;
 inline constexpr float kLife = 0.95f;
 inline constexpr float kLifeVary = 0.75f;
 inline constexpr float kFade = 0.15f;
+// What a shard does when it reaches the floor it was given (`Burst::floor_y`): it bounces with
+// this share of the speed it landed at, loses its sideways travel, and comes to rest once it is
+// slower than `kSettleSpeed` a second. A burst with no floor (the default) keeps falling.
+inline constexpr float kBounce = 0.35f;
+inline constexpr float kGroundDrag = 0.55f;
+inline constexpr float kSettleSpeed = 12.0f;
 // A death drops 340 pixels (ten hearts); the cap is only a bound on a pathological pile-up of
 // bursts while older pixels are still in the air.
 inline constexpr int32_t kMaxFragments = 512;
@@ -47,6 +53,8 @@ struct Shard {
     float size = 1.0f;
     float life = 0.0f;
     float age = 0.0f;
+    // It has landed on the burst's floor and stays there until its life ends.
+    bool resting = false;
     uint8_t r = 255;
     uint8_t g = 255;
     uint8_t b = 255;
@@ -60,6 +68,9 @@ struct Burst {
     Shard shards[kMaxFragments];
     int32_t count = 0;
     uint32_t seed = 0x5EED1234u;
+    // The line the shards land on, in the caller's own y (the hotbar's top edge for the hearts).
+    // Far below everything by default, so a burst with no floor keeps falling, as it did.
+    float floor_y = -1.0e30f;
 };
 
 // A small deterministic generator: two runs of the same demo must throw the same shards, or a
@@ -120,6 +131,14 @@ inline void drop_shard(Burst& burst, int32_t index, int32_t art_w, int32_t art_h
     shard.a = a;
 }
 
+// One roll of the throw's own strength, for a caller that fans several pieces of art out of ONE
+// hit: the game rolls once per hit, so every heart of a death travels on the same number. 0 is
+// the burst's own roll; `scale` multiplies it, which is how a bigger hit throws further.
+[[nodiscard]] inline float roll_strength(Burst& burst, float scale = 1.0f) {
+    const float hit = 1.0f + random_range(burst.seed, kBurstVary);
+    return hit > 0.0f ? hit * scale : 0.01f;
+}
+
 // Every texel of a `mask` (one byte a texel, 1 = part of the art) becomes a shard. `strength`
 // is one roll for the whole event, so two pieces of art thrown by the same hit travel together;
 // 0 rolls its own. Colours are one per texel when `colours` is long enough, else `colour`.
@@ -149,9 +168,24 @@ inline bool advance(Burst& burst, double delta) {
             --burst.count;
             continue;
         }
+        if (shard.resting) continue;
         shard.vy += kGravity * step;
         shard.x += shard.vx * step;
         shard.y += shard.vy * step;
+        // The floor, when the caller gave one: the shard lands on it, bounces with a share of
+        // the speed it came down at, and settles there once the bounce is small.
+        if (shard.y + shard.size >= burst.floor_y) {
+            shard.y = burst.floor_y - shard.size;
+            if (shard.vy > 0.0f) shard.vy = -shard.vy * kBounce;
+            shard.vx *= kGroundDrag;
+            // Up the screen is negative y: a bounce that is no faster than the settle speed is
+            // the last one, whatever its sign.
+            if (std::fabs(shard.vy) < kSettleSpeed) {
+                shard.vy = 0.0f;
+                shard.vx = 0.0f;
+                shard.resting = true;
+            }
+        }
     }
     return burst.count > 0;
 }

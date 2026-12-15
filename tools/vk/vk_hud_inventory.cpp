@@ -27,14 +27,27 @@ namespace detail {
 using namespace hud_detail;
 
 void Hud::draw_slot_contents(const VoxelEngine::InventorySlot& item, float x, float y,
-                             float side, float icon_scale, const CountAt* count_at) {
+                             float side, float icon_scale, const CountAt* count_at,
+                             float pop) {
     if (item.is_empty()) {
         return;
     }
     const VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
     const auto block = static_cast<VoxelEngine::BlockID>(item.block_id);
     // The box every surface puts a slot's icon in.
-    const VoxelEngine::IconBox box = VoxelEngine::icon_box(x, y, side, side, icon_scale);
+    VoxelEngine::IconBox box = VoxelEngine::icon_box(x, y, side, side, icon_scale);
+    // A slot that has just received something swells about its centre and settles back onto
+    // it, squared so the pop eases out (`Hotbar::_draw`'s `slot_pop_` rule). Only the icon
+    // grows: the count keeps its corner.
+    if (pop > 0.0f) {
+        const double grow = 1.0 + hud_detail::kPopGrow * static_cast<double>(pop) *
+                                       static_cast<double>(pop);
+        const double cx = box.x + box.size * 0.5;
+        const double cy = box.y + box.size * 0.5;
+        box.size *= grow;
+        box.x = cx - box.size * 0.5;
+        box.y = cy - box.size * 0.5;
+    }
     if (VoxelEngine::ItemRegistry::get_instance().is_item(block)) {
         // An item is a flat sprite, not a cube: its own PNG, on the item layers of the
         // world's array. A tool has no block shape to draw.

@@ -5,9 +5,9 @@
 
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_viewmodel_internal.hpp"
+#include "tools/vk/vk_viewmodel_rig.hpp"
 
 #include "core/skin_pixels.hpp"
-#include "ui/arm_sleeve_uv.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -20,13 +20,13 @@ namespace vk1 {
 namespace detail {
 namespace {
 
-// The cube's 36 vertices, the held item's thin extruded sprite in the same buffer, then the
-// arm's 36 vertices with the sleeve's own uv (`build_arm`).
+// The cube's 36 vertices, then the arm's own mesh -- the glb's 36 triangles' worth of
+// vertices (`vk_viewmodel_glb.cpp`), or the sleeve cube when the model cannot be read.
+// The held item's sprite and the shaped blocks live in `mesh_buffer_`, uploaded per id.
 float g_cube[36 * 9];
-float g_sprite[36 * 9];
-float g_arm[36 * 9];
-// Where the arm's vertices start, in floats: after the cube and the sprite.
-constexpr int32_t kArmOffsetFloats = 72 * 9;
+float g_arm[64 * 9];
+// Where the arm's vertices start, in floats: after the cube.
+constexpr int32_t kArmOffsetFloats = 36 * 9;
 
 // One image, one upload, one waited-on submit: the skin atlas is built once (white at
 // create, the player's skin when the run hands it over). The shape is `vk_ui_device.cpp`'s
@@ -195,9 +195,24 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
     context_ = &context;
     shader_dir_ = shader_dir;
     viewmodel::build_cube(g_cube);
-    viewmodel::build_sprite(g_sprite);
-    // The arm's own vertices: the sleeve's uv for the 64-wide layout until a skin arrives.
-    viewmodel::build_arm(g_arm, farlands::skin::kLayoutSize);
+    // The arm is the game's own mesh -- player.glb node 3 with the game's UV fix --
+    // when the file reads; the sleeve-textured cube stays as the fallback.
+    arm_vertex_count_ = 36;
+    {
+        std::vector<float> arm;
+        if (viewmodel_rig::arm_vertices(arm) && !arm.empty()) {
+            const std::size_t floats = arm.size();
+            if (floats <= sizeof(g_arm) / sizeof(float)) {
+                std::memcpy(g_arm, arm.data(), floats * sizeof(float));
+                arm_vertex_count_ = static_cast<int32_t>(floats / 9);
+            }
+            std::printf("[v1] viewmodel: arm mesh from player.glb, %d vertices\n",
+                        arm_vertex_count_);
+        } else {
+            viewmodel::build_arm(g_arm, farlands::skin::kLayoutSize);
+            std::printf("[v1] viewmodel: arm mesh fallback (player.glb unread)\n");
+        }
+    }
     // The item poses are the game's file, read the way the game reads it: by name, upper-cased.
     std::ifstream items_file("data/items.json", std::ios::binary);
     std::ostringstream items_text;
@@ -211,7 +226,7 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
 
     VkBufferCreateInfo buffer_info{};
     buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer_info.size = 108 * 9 * sizeof(float);
+    buffer_info.size = (kArmOffsetFloats + arm_vertex_count_ * 9) * sizeof(float);
     buffer_info.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     VmaAllocationCreateInfo allocation_info{};
@@ -228,9 +243,8 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
         return false;
     }
     std::memcpy(mapped, g_cube, sizeof(g_cube));
-    std::memcpy(static_cast<char*>(mapped) + sizeof(g_cube), g_sprite, sizeof(g_sprite));
-    std::memcpy(static_cast<char*>(mapped) + sizeof(g_cube) + sizeof(g_sprite), g_arm,
-                sizeof(g_arm));
+    std::memcpy(static_cast<char*>(mapped) + sizeof(g_cube), g_arm,
+                static_cast<std::size_t>(arm_vertex_count_) * 9 * sizeof(float));
     vmaUnmapMemory(context.allocator(), allocation_);
 
     // The skin's sampler: nearest, clamped, the same hint the textured body pass gives the
@@ -355,16 +369,6 @@ void Viewmodel::set_skin(const farlands::skin::Image& image) {
                            new_allocation, new_view)) {
         return;
     }
-    // The arm's vertices carry the sleeve's uv for THIS atlas: an HD skin stretches the
-    // islands (`ui/arm_sleeve_uv.hpp`) the way it does for the body.
-    viewmodel::build_arm(g_arm, image.width);
-    void* mapped = nullptr;
-    if (allocation_ != VK_NULL_HANDLE &&
-        vmaMapMemory(context_->allocator(), allocation_, &mapped) == VK_SUCCESS) {
-        std::memcpy(static_cast<char*>(mapped) + kArmOffsetFloats * sizeof(float), g_arm,
-                    sizeof(g_arm));
-        vmaUnmapMemory(context_->allocator(), allocation_);
-    }
     if (skin_view_ != VK_NULL_HANDLE) vkDestroyImageView(device, skin_view_, nullptr);
     if (skin_image_ != VK_NULL_HANDLE) {
         vmaDestroyImage(context_->allocator(), skin_image_, skin_allocation_);
@@ -384,6 +388,7 @@ void Viewmodel::destroy() {
     }
     const VkDevice device = context_->device();
     if (pipeline_ != VK_NULL_HANDLE) vkDestroyPipeline(device, pipeline_, nullptr);
+    if (pipeline_held_ != VK_NULL_HANDLE) vkDestroyPipeline(device, pipeline_held_, nullptr);
     if (layout_ != VK_NULL_HANDLE) vkDestroyPipelineLayout(device, layout_, nullptr);
     if (set_layout_ != VK_NULL_HANDLE) vkDestroyDescriptorSetLayout(device, set_layout_, nullptr);
     if (pool_ != VK_NULL_HANDLE) vkDestroyDescriptorPool(device, pool_, nullptr);
@@ -395,7 +400,17 @@ void Viewmodel::destroy() {
     if (buffer_ != VK_NULL_HANDLE) {
         vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
     }
+    if (mesh_buffer_ != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(context_->allocator(), mesh_buffer_, mesh_allocation_);
+    }
     pipeline_ = VK_NULL_HANDLE;
+    pipeline_held_ = VK_NULL_HANDLE;
+    held_pass_ = VK_NULL_HANDLE;
+    mesh_buffer_ = VK_NULL_HANDLE;
+    mesh_allocation_ = VK_NULL_HANDLE;
+    mesh_capacity_ = 0;
+    mesh_held_id_ = -2;
+    mesh_draw_count_ = 0;
     layout_ = VK_NULL_HANDLE;
     set_layout_ = VK_NULL_HANDLE;
     pool_ = VK_NULL_HANDLE;

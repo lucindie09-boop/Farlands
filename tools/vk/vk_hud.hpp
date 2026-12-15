@@ -274,13 +274,22 @@ private:
     // One slot's icon and count, in a box the caller has already placed. With no `count_at`
     // the count takes the box's own corner and half its side.
     void draw_slot_contents(const VoxelEngine::InventorySlot& item, float x, float y,
-                            float side, float icon_scale, const CountAt* count_at = nullptr);
+                            float side, float icon_scale, const CountAt* count_at = nullptr,
+                            float pop = 0.0f);
     // The same for a crafting cell or the stack in the hand.
     void draw_stack(const farlands::ui::craft_cells::Stack& stack, float x, float y, float side,
                     float icon_scale, const CountAt* count_at = nullptr);
     // The hotbar strip's top left, `Hotbar::panel_rect`: everything that sits on the bar reads
     // it from here.
     void hotbar_origin(float& x, float& y) const;
+    // The slot diff the game's `Hotbar::needs_redraw_body` runs every frame: an arrival pops
+    // the slot's icon, and a restock of the selected slot says its name again.
+    void note_hotbar_slots(const VoxelEngine::Inventory& inventory);
+    // The hotbar art's top edge as a shatter floor (`vk_hud_shatter.hpp`), applied to a burst
+    // the way `Healthbar::hotbar_floor` applies its surface: per-column when the art scanned,
+    // the flat line when it did not.
+    void apply_hotbar_floor(farlands::ui::shatter::Burst& burst, float strip_x,
+                            float strip_y);
     // The held item's name: when it was last announced, and the slot it was announced for.
     void announce_held(const VoxelEngine::Inventory& inventory);
     int32_t name_slot_ = -1;
@@ -371,6 +380,17 @@ private:
     farlands::ui::shatter::Burst hurt_shatter_{};
     HeartMasks heart_masks_{};
     bool heart_masks_asked_ = false;
+    // The hotbar's top edge, decoded once for the floor the bursts land on.
+    HotbarFloor hotbar_floor_{};
+    bool hotbar_floor_asked_ = false;
+    // The slot pop's own state: the fraction of `kPopTimeSeconds` still to run per slot (1 at
+    // the arrival, decayed by the frame's own dt like `Hotbar::_process`), the last id and
+    // count seen so a frame can tell an arrival from a spend the way
+    // `Hotbar::needs_redraw_body` does, and the clock the decay was last stepped on.
+    std::array<float, VoxelEngine::Inventory::HOTBAR_SIZE> slot_pop_{};
+    std::array<int32_t, VoxelEngine::Inventory::HOTBAR_SIZE> last_slot_ids_{};
+    std::array<int32_t, VoxelEngine::Inventory::HOTBAR_SIZE> last_slot_counts_{};
+    double pop_clock_ = -1.0e9;
     int32_t health_seen_ = -1;
     double hurt_shards_at_ = -1.0;
     double hurt_seconds_ = 0.0;

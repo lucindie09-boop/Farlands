@@ -49,6 +49,7 @@ double Viewmodel::item_seat_z() const { return mode_tilt(pose_) + item_tilt_[2];
 void Viewmodel::note_swap() {
     prev_held_id_ = held_id_;
     prev_held_is_item_ = held_is_item_;
+    prev_pose_ = pose_;
     std::memcpy(prev_layers_, layers_, sizeof(prev_layers_));
     equip_ = 0.0;
     is_swapping_ = true;
@@ -62,18 +63,56 @@ void Viewmodel::step_equip(double dt) {
 }
 
 void Viewmodel::held_transform(double s, double angle) {
-    // The game's two tables: the block's own rest and peak (`viewmodel_internal.hpp`), and the
-    // item's seat, whose Z term ITEM2 and ITEM3 lower. The arc, the curve and the peak are the
-    // game's own arithmetic; the frame is this hand's box, as everywhere else in this file.
-    const double peak_rot[3] = {-70.0, 30.0, 45.0};
-    const double peak_pos[3] = {-0.65, -0.02, -0.16};
-    const bool item = pose_[0] != '\0';
+    // The game's two tables, chosen by what is DRAWN this frame -- a swap's first
+    // half still swings with the outgoing id's seat, as `refresh_held_item` applies
+    // the displayed id's pose.
+    //
+    // ITEM: rot (0,-692,422), pos (0,0.09,0.46), peak_rot (-20,-660,372),
+    // peak_pos (-0.66,-0.03,-0.16); ITEM2 and ITEM3 lower the Z term of the rest
+    // and the peak by 90 and 40 degrees (`kItem2ZDelta`, `kItem3ZDelta`).
+    // BLOCK: rot (0,-7,0), pos (0.15,-0.36,0.23), peak_rot (-70,30,45),
+    // peak_pos (-0.65,-0.02,-0.16) -- `viewmodel_internal.hpp`'s peak helpers.
+    const bool shown_prev = is_swapping_ && equip_ < 0.5;
+    const bool item = shown_prev ? prev_held_is_item_ : held_is_item_;
+    const char* pose = shown_prev ? prev_pose_ : pose_;
+    const double tilt = (item ? mode_tilt(pose) : 0.0) + (item ? item_tilt_[2] : 0.0);
+
+    double rest_pos[3];
+    double rest_rot[3];
+    double peak_pos[3];
+    double peak_rot[3];
+    if (item) {
+        rest_pos[0] = item_rest_pos_[0];
+        rest_pos[1] = item_rest_pos_[1];
+        rest_pos[2] = item_rest_pos_[2];
+        rest_rot[0] = 0.0;
+        rest_rot[1] = -692.0;
+        rest_rot[2] = 422.0 + tilt;
+        peak_pos[0] = item_peak_pos_[0];
+        peak_pos[1] = item_peak_pos_[1];
+        peak_pos[2] = item_peak_pos_[2];
+        peak_rot[0] = -20.0;
+        peak_rot[1] = -660.0;
+        peak_rot[2] = 372.0 + tilt;
+    } else {
+        rest_pos[0] = block_rest_pos_[0];
+        rest_pos[1] = block_rest_pos_[1];
+        rest_pos[2] = block_rest_pos_[2];
+        rest_rot[0] = block_rest_rot_[0];
+        rest_rot[1] = block_rest_rot_[1];
+        rest_rot[2] = block_rest_rot_[2];
+        peak_pos[0] = -0.65;
+        peak_pos[1] = -0.02;
+        peak_pos[2] = -0.16;
+        peak_rot[0] = -70.0;
+        peak_rot[1] = 30.0;
+        peak_rot[2] = 45.0;
+    }
     double out_pos[3];
     double out_rot[3];
-    VoxelEngine::compute_swing_transform(
-        s, angle, block_rest_pos_[0], block_rest_pos_[1], block_rest_pos_[2], block_rest_rot_[0],
-        block_rest_rot_[1], block_rest_rot_[2] + (item ? item_seat_z() : 0.0), peak_pos, peak_rot,
-        out_pos, out_rot);
+    VoxelEngine::compute_swing_transform(s, angle, rest_pos[0], rest_pos[1], rest_pos[2],
+                                         rest_rot[0], rest_rot[1], rest_rot[2], peak_pos,
+                                         peak_rot, out_pos, out_rot);
     for (int i = 0; i < 3; ++i) {
         block_pos_[i] = out_pos[i];
         block_rot_[i] = out_rot[i];

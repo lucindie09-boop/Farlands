@@ -39,9 +39,17 @@ void main() {
         vec3 tone = pow(max(pc.flags.xyz, vec3(0.0)), vec3(2.2));
         colour = texel.a < 0.5 ? tone : texel.rgb;
     } else if (pc.flags.w > 0.5) {
-        // 0 is the top face, 1 the bottom, 2 a side: the layers the caller pushed.
+        // 0 is the top face, 1 the bottom, 2 a side: the layers the caller pushed. For a
+        // block the caller pushes the game's one held-block texture (the side's) into all
+        // three, so every face reads it, as the game's item shader does.
         float layer = v_face < 0.5 ? pc.flags.x : (v_face < 1.5 ? pc.flags.z : pc.flags.y);
-        colour = texture(blocks, vec3(v_uv, layer)).rgb;
+        vec4 texel = texture(blocks, vec3(v_uv, layer));
+        // The item's sprite silhouette: the game's alpha_scissor, 0.5 for an item and
+        // 0.0 for a block (`finish.w` carries it), clipping rather than blending.
+        if (pc.finish.w > 0.0 && texel.a < pc.finish.w) {
+            discard;
+        }
+        colour = texel.rgb;
     } else {
         // The arm: the caller's own tone in the three slots the block's layers use, a screen
         // colour decoded the way the hand's skin was. The default is the tone this stage used

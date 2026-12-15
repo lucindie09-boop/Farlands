@@ -199,9 +199,10 @@ void Hud::burst_hearts() {
     const float texel = size / static_cast<float>(vitals::kSpriteTexels);
     uint8_t mask[vitals::kSpriteTexels * vitals::kSpriteTexels]{};
     farlands::ui::shatter::fill_mask(mask, static_cast<int32_t>(sizeof mask));
-    // The row breaks onto the bar: a shard lands on its top edge and settles there, which is
-    // where the hearts stood and what the game's own shatter leaves.
-    shatter_.floor_y = strip_y;
+    // The row breaks onto the bar: a shard lands on its top edge -- the art's own edge per
+    // column, as `Healthbar::hotbar_floor` gives the game's burst -- which is where the
+    // hearts stood and what the game's own shatter leaves.
+    apply_hotbar_floor(shatter_, strip_x, strip_y);
     // ONE strength for the whole death: the game rolls once per hit, so the ten hearts do not
     // each throw their own way.
     const float strength = farlands::ui::shatter::roll_strength(shatter_);

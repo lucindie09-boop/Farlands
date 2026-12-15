@@ -8,7 +8,8 @@ namespace viewmodel {
 
 VkPipeline create_pipeline(VkDevice device, VkPipelineLayout layout, VkRenderPass pass,
                            VkShaderModule vert, VkShaderModule frag,
-                           VkSampleCountFlagBits samples) {
+                           VkSampleCountFlagBits samples, bool depth_test,
+                           VkCullModeFlagBits cull_mode) {
     VkPipelineShaderStageCreateInfo stages[2]{};
     stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -44,7 +45,7 @@ VkPipeline create_pipeline(VkDevice device, VkPipelineLayout layout, VkRenderPas
     VkPipelineRasterizationStateCreateInfo raster{};
     raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
     raster.polygonMode = VK_POLYGON_MODE_FILL;
-    raster.cullMode = VK_CULL_MODE_NONE;
+    raster.cullMode = cull_mode;
     raster.frontFace = VK_FRONT_FACE_CLOCKWISE;
     raster.lineWidth = 1.0f;
     VkPipelineMultisampleStateCreateInfo multisample{};
@@ -54,9 +55,12 @@ VkPipeline create_pipeline(VkDevice device, VkPipelineLayout layout, VkRenderPas
     multisample.rasterizationSamples = samples;
     VkPipelineDepthStencilStateCreateInfo depth{};
     depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    depth.depthTestEnable = VK_FALSE;
-    depth.depthWriteEnable = VK_FALSE;
-    depth.depthCompareOp = VK_COMPARE_OP_ALWAYS;
+    // The arm draws with no depth at all (`viewmodel_shader.gdshader`'s
+    // depth_test_disabled); the held block and item depth-test against the world, the
+    // way the game's item shader does -- `depth_draw_always` writes, the test reads.
+    depth.depthTestEnable = depth_test ? VK_TRUE : VK_FALSE;
+    depth.depthWriteEnable = depth_test ? VK_TRUE : VK_FALSE;
+    depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
     VkPipelineColorBlendAttachmentState blend_attachment{};
     blend_attachment.blendEnable = VK_FALSE;
     blend_attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT

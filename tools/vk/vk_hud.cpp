@@ -136,6 +136,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         draw_hurt(extent);
     }
     announce_held(inventory);
+    note_hotbar_slots(inventory);
 
     if (skin_face_on_) {
         detail::draw_skin_face(ui_, skin_face_, scale_);
@@ -197,7 +198,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         }
         const CountAt count{fill_x + fill_side, fill_y + fill_side, fill_side * 0.5f};
         draw_slot_contents(inventory.get_hotbar_slot(slot), cell_x, cell_y, cell_side, scale_,
-                           &count);
+                           &count, slot_pop_[static_cast<size_t>(slot)]);
     }
 
     // A thrown stack's icon leaves the slot as one piece and falls past the bar.
@@ -344,6 +345,67 @@ void Hud::announce_held(const VoxelEngine::Inventory& inventory) {
     }
     name_slot_ = slot;
     name_block_ = block;
+}
+
+void Hud::note_hotbar_slots(const VoxelEngine::Inventory& inventory) {
+    // `Hotbar::_process`'s own decay: the pop is a fraction that counts down over
+    // kPopTimeSeconds, stepped by the frame's dt on the window's clock.
+    const bool first = pop_clock_ < -1e8;
+    const double dt = first ? 0.0 : now_ - pop_clock_;
+    pop_clock_ = now_;
+    for (float& pop : slot_pop_) {
+        if (pop > 0.0f) {
+            pop = static_cast<float>(
+                std::max(0.0, static_cast<double>(pop) - dt / hud_detail::kPopTimeSeconds));
+        }
+    }
+    // `Hotbar::needs_redraw_body`'s diff: more of a stack than there was is an ARRIVAL, which
+    // pops the icon; the selected slot's restock says its name again. The first look at the
+    // bar is a seed, not an arrival -- a loaded inventory does not introduce itself.
+    const int32_t selected = inventory.get_selected_slot();
+    for (int32_t i = 0; i < VoxelEngine::Inventory::HOTBAR_SIZE; ++i) {
+        const VoxelEngine::InventorySlot& slot = inventory.get_hotbar_slot(i);
+        const int32_t id = static_cast<int32_t>(slot.block_id);
+        const int32_t count = slot.count;
+        if (id == last_slot_ids_[static_cast<size_t>(i)] &&
+            count == last_slot_counts_[static_cast<size_t>(i)]) {
+            continue;
+        }
+        if (!first) {
+            if (count > last_slot_counts_[static_cast<size_t>(i)] &&
+                last_slot_counts_[static_cast<size_t>(i)] >= 0) {
+                slot_pop_[static_cast<size_t>(i)] = 1.0f;
+            }
+            if (i == selected && last_slot_counts_[static_cast<size_t>(i)] >= 0 && count > 0 &&
+                (id != last_slot_ids_[static_cast<size_t>(i)] ||
+                 last_slot_counts_[static_cast<size_t>(i)] <= 0)) {
+                name_at_ = now_;
+            }
+        }
+        last_slot_ids_[static_cast<size_t>(i)] = id;
+        last_slot_counts_[static_cast<size_t>(i)] = count;
+    }
+}
+
+void Hud::apply_hotbar_floor(farlands::ui::shatter::Burst& burst, float strip_x,
+                             float strip_y) {
+    if (!hotbar_floor_asked_) {
+        hotbar_floor_asked_ = true;
+        (void)load_hotbar_floor(hotbar_floor_);
+    }
+    if (hotbar_floor_.columns > 0) {
+        // The game's `UIShatterSurface::from_top_edge`: the art's own top edge per column,
+        // placed where the bar was drawn. The hotbar's texel is one `scale_` of GUI space.
+        burst.floor_columns = hotbar_floor_.columns;
+        for (int32_t c = 0; c < hotbar_floor_.columns; ++c) {
+            burst.floor_top[c] = hotbar_floor_.top[c];
+        }
+        burst.floor_origin_x = strip_x;
+        burst.floor_origin_y = strip_y;
+        burst.floor_texel = scale_;
+    } else {
+        burst.floor_y = strip_y;
+    }
 }
 
 void Hud::draw(VkCommandBuffer cmd, VkDescriptorSet block_set) { ui_.draw(cmd, block_set); }

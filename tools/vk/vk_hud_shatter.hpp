@@ -18,6 +18,8 @@
 
 #include <cstdint>
 
+#include "ui/shatter_motion.hpp"
+
 namespace vk1 {
 namespace detail {
 
@@ -35,6 +37,19 @@ struct HeartMasks {
 // False, with a printed line naming the file, when one does not decode or is not the row's 9x9:
 // a hit then throws nothing rather than a square that is not a heart.
 bool load_heart_masks(HeartMasks& out);
+
+// The hotbar art's top edge, scanned the way the game's `UIShatterSurface::from_top_edge`
+// scans it: `top[c]` is the first row with an opaque texel in column c, -1 for a column that
+// is all gap. This is the floor the hearts' shards land on -- per column, so a shard over a
+// gap in the art falls through it instead of landing on a line the art never drew.
+struct HotbarFloor {
+    int32_t columns = 0;
+    int32_t top[farlands::ui::shatter::kMaxFloorColumns] = {};
+};
+
+// Decodes `assets/textures/gui/hotbar.png` and scans its top edge. False, with a printed
+// line, when the file does not decode; the caller then keeps the flat floor line.
+bool load_hotbar_floor(HotbarFloor& out);
 
 } // namespace detail
 } // namespace vk1

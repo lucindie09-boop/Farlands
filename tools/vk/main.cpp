@@ -119,10 +119,30 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // A bare double-click is the game, not a probe: every probe and every measurement run
+    // passes its own flags, so argc == 1 means nobody asked for one. It gets the documented
+    // play run's flags (`docs/cutover-verification.md`: --launcher --player --edit) rather
+    // than the fixed-region default, which streams no world at all.
+    // Function-local statics of plain char arrays: `parse_options` and `run` take `char**`,
+    // and string literals are const, so the defaults get writable storage of their own.
+    static char game_arg0[] = "vulkan_v1";
+    static char game_arg1[] = "--launcher";
+    static char game_arg2[] = "--player";
+    static char game_arg3[] = "--edit";
+    char* game_argv[] = {game_arg0, game_arg1, game_arg2, game_arg3};
+    char** effective_argv = argv;
+    int effective_argc = argc;
+    if (argc == 1) {
+        effective_argv = game_argv;
+        effective_argc = 4;
+        std::printf("[v1] launch: no arguments -- playing (--launcher --player --edit)\n");
+        std::fflush(stdout);
+    }
+
     // `--look-demo dx,dy` is answered before anything platform-shaped exists: the angles come
     // from `core/look.hpp` and from nothing else, so the check runs on a machine with no
     // display and no GPU. It is the same call the captured mouse makes in the frame loop.
-    const vk1::detail::Options options = vk1::detail::parse_options(argc, argv);
+    const vk1::detail::Options options = vk1::detail::parse_options(effective_argc, effective_argv);
     if (options.look_demo_fields == 2) {
         // From zero, so the printed angles are the sum of this one movement and a reader can
         // check them against the rule by hand.
@@ -304,7 +324,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    const int code = vk1::run(&window, argc, argv);
+    const int code = vk1::run(&window, effective_argc, effective_argv);
 
     window.destroy();
     return code;

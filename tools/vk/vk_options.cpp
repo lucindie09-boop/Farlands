@@ -223,6 +223,8 @@ Options parse_options(int argc, char** argv) {
             options.seam_probe = true;
         } else if (std::strcmp(arg, "--chat-line") == 0 && i + 1 < argc) {
             options.chat_lines.emplace_back(argv[++i]);
+        } else if (std::strcmp(arg, "--chat-tab") == 0 && i + 1 < argc) {
+            options.chat_tabs.emplace_back(argv[++i]);
         } else if (std::strcmp(arg, "--chat-after") == 0 && i + 1 < argc) {
             options.chat_after = std::atoi(argv[++i]);
         } else if (std::strcmp(arg, "--nearest-biome") == 0 && i + 1 < argc) {

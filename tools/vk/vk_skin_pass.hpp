@@ -49,16 +49,10 @@ public:
     void set_light_map(const VoxelEngine::ChunkMap* map);
     void add_quad(const farlands::Vec3& a, const farlands::Vec3& b, const farlands::Vec3& c,
                   const farlands::Vec3& d, const float uv[4][2], const float colour[3],
-                  int32_t layer, int32_t source);
+                  int32_t layer, int32_t source, const float* light_override = nullptr);
     void add_triangle(const farlands::Vec3& a, const farlands::Vec3& b,
                       const farlands::Vec3& c, const float uv[3][2], const float colour[3],
-                      int32_t layer, int32_t source);
-    // A quad that keeps its colour as authored: the drop shadow is a dark decal, not a
-    // surface the world's light should reach.
-    void add_quad_unlit(const farlands::Vec3& a, const farlands::Vec3& b,
-                        const farlands::Vec3& c, const farlands::Vec3& d, const float uv[4][2],
-                        const float colour[3], int32_t layer, int32_t source);
-
+                      int32_t layer, int32_t source, const float* light_override = nullptr);
     // Tests and writes depth against the world. Call after the terrain and before the marks.
     // `env_set` is the frame environment's descriptor set, bound as set 1.
     void draw(VkCommandBuffer cmd, const float view_projection[16], VkRenderPass pass,

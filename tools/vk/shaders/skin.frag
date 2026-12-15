@@ -9,8 +9,7 @@
 // already through the mesher's brightness curve), the sky half tinted by the hour, the
 // player's glow and the moving entity lights on their quadratic falloffs, the tinted floor
 // where no light reaches, then the world's saturation and contrast. A face shade is NOT here:
-// the CPU folded it into `v_colour`, because this pass carries no normals. A negative
-// `v_light.a` is the drop shadow's mark: the colour goes out as authored, light or no light.
+// the CPU folded it into `v_colour`, because this pass carries no normals.
 
 #include "environment.glslinc"
 
@@ -32,15 +31,13 @@ void main() {
         texel = texture(skins, vec3(v_uv, v_layer));
     } else if (v_source < 1.5) {
         texel = texture(blocks, vec3(v_uv, v_layer));
+    } else if (v_source < 2.5) {
+        texel = vec4(1.0);
     } else {
         texel = vec4(1.0);
     }
     if (texel.a < 0.5) discard;
     vec3 colour = texel.rgb * v_colour;
-    if (v_light.a < 0.0) {
-        out_colour = vec4(colour, 1.0);
-        return;
-    }
 
     // The sky half of the light, tinted by `sky_warmth`: warm near the horizon, and for the
     // world a cream even at noon -- the same value the terrain and the held item are fed.

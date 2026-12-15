@@ -14,9 +14,56 @@
 #include "core/inventory.hpp"
 
 #include <cmath>
+#include <cstdio>
 
 namespace vk1 {
 namespace detail {
+
+bool ItemDrops::position_of(int32_t index, farlands::Vec3& out) const {
+    if (index < 0 || index >= static_cast<int32_t>(drops_.size())) {
+        return false;
+    }
+    out = drops_[static_cast<size_t>(index)].position;
+    return true;
+}
+
+bool ItemDrops::nearest(const farlands::Vec3& from, float reach, farlands::Vec3& out) const {
+    float best = reach;
+    bool found = false;
+    for (const ItemDrop& drop : drops_) {
+        const float dx = drop.position.x - from.x;
+        const float dz = drop.position.z - from.z;
+        const float flat = std::sqrt(dx * dx + dz * dz);
+        // A pile far above or below is not what a walking body goes after: the vertical gap has
+        // to be inside the same reach, or a drop on a cliff top would pull the body at a wall.
+        if (std::fabs(drop.position.y - from.y) > reach) continue;
+        if (flat > best) continue;
+        best = flat;
+        out = drop.position;
+        found = true;
+    }
+    return found;
+}
+
+void ItemDrops::print_summary() const {
+    int32_t asleep = 0;
+    for (const ItemDrop& drop : drops_) {
+        if (drop.asleep != 0) ++asleep;
+    }
+    if (drops_.empty()) {
+        std::printf("[v1] drops: none (%d on their way to the chest)\n",
+                    static_cast<int>(flights_.size()));
+        std::fflush(stdout);
+        return;
+    }
+    const ItemDrop& first = drops_[0];
+    std::printf("[v1] drops: %d in the world, %d at rest; the first %d of block %d is at "
+                "%.2f,%.2f,%.2f, age %.1f s\n",
+                static_cast<int>(drops_.size()), asleep, first.count, first.block_id,
+                first.position.x, first.position.y, first.position.z, first.age);
+    std::fflush(stdout);
+}
+
 namespace {
 
 // Whether a world point stands in a liquid cell, the game's `DroppedItems::in_liquid` asked

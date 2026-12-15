@@ -209,10 +209,10 @@ TEST_CASE("a shard lands on its floor, bounces and settles there") {
     const uint8_t ink[4] = {255, 0, 0, 255};
     Burst burst;
     burst.floor_y = 40.0f;
-    burst_mask(burst, mask, 1, 1, 0.0f, 0.0f, 2.0f, ink, nullptr, 1.0f, 10.0f);
+    burst_mask(burst, mask, 1, 1, 0.0f, 0.0f, 2.0f, ink, nullptr, 1.0f, 3.0f);
     CHECK(burst.count == 1);
-    for (auto& shard : burst.shards) shard.life = 5.0f;
-    for (int32_t frame = 0; frame < 240; ++frame) farlands::ui::shatter::advance(burst, 1.0 / 60.0);
+    for (auto& shard : burst.shards) shard.life = 20.0f;
+    for (int32_t frame = 0; frame < 600; ++frame) farlands::ui::shatter::advance(burst, 1.0 / 60.0);
     CHECK(burst.count == 1);
     CHECK(burst.shards[0].resting);
     // The square stands on the floor, not through it, and it stays put once it has landed.

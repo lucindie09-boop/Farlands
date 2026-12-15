@@ -36,11 +36,11 @@ inline constexpr float kLife = 0.95f;
 inline constexpr float kLifeVary = 0.75f;
 inline constexpr float kFade = 0.15f;
 // What a shard does when it reaches the floor it was given (`Burst::floor_y`): it bounces with
-// this share of the speed it landed at, loses its sideways travel, and comes to rest once it is
-// slower than `kSettleSpeed` a second. A burst with no floor (the default) keeps falling.
+// this share of the speed it landed at, and comes to rest (sideways travel included) once it
+// is slower than `kRestSpeed` a second. The game has no drag on the floor. A burst with no
+// floor (the default) keeps falling. These are `ui_shatter_internal.hpp`'s numbers.
 inline constexpr float kBounce = 0.35f;
-inline constexpr float kGroundDrag = 0.55f;
-inline constexpr float kSettleSpeed = 12.0f;
+inline constexpr float kRestSpeed = 14.0f;
 // A death drops 340 pixels (ten hearts); the cap is only a bound on a pathological pile-up of
 // bursts while older pixels are still in the air.
 inline constexpr int32_t kMaxFragments = 512;
@@ -133,7 +133,8 @@ inline void drop_shard(Burst& burst, int32_t index, int32_t art_w, int32_t art_h
 
 // One roll of the throw's own strength, for a caller that fans several pieces of art out of ONE
 // hit: the game rolls once per hit, so every heart of a death travels on the same number. 0 is
-// the burst's own roll; `scale` multiplies it, which is how a bigger hit throws further.
+// the burst's own roll; `scale` multiplies it. The game does NOT scale the roll: a bigger hit
+// throws further because `burst_mask` multiplies the roll by the hit's `intensity`.
 [[nodiscard]] inline float roll_strength(Burst& burst, float scale = 1.0f) {
     const float hit = 1.0f + random_range(burst.seed, kBurstVary);
     return hit > 0.0f ? hit * scale : 0.01f;
@@ -148,6 +149,9 @@ inline void burst_mask(Burst& burst, const uint8_t* mask, int32_t art_w, int32_t
     if (mask == nullptr || art_w <= 0 || art_h <= 0) return;
     float hit = strength > 0.0f ? strength : 1.0f + random_range(burst.seed, kBurstVary);
     if (hit <= 0.0f) hit = 0.01f;
+    // The game's own `hit = strength * intensity` (`UIShatter::burst`): the size of the blow
+    // multiplies the throw as well as the shards' lives.
+    if (intensity > 0.0f) hit *= intensity;
     const int32_t texels = art_w * art_h;
     for (int32_t i = 0; i < texels; ++i) {
         if (mask[i] == 0) continue;
@@ -177,10 +181,9 @@ inline bool advance(Burst& burst, double delta) {
         if (shard.y + shard.size >= burst.floor_y) {
             shard.y = burst.floor_y - shard.size;
             if (shard.vy > 0.0f) shard.vy = -shard.vy * kBounce;
-            shard.vx *= kGroundDrag;
             // Up the screen is negative y: a bounce that is no faster than the settle speed is
             // the last one, whatever its sign.
-            if (std::fabs(shard.vy) < kSettleSpeed) {
+            if (std::fabs(shard.vy) < kRestSpeed) {
                 shard.vy = 0.0f;
                 shard.vx = 0.0f;
                 shard.resting = true;

@@ -363,7 +363,7 @@ private:
     // The hurt window's amount and the health the beat reads, kept from the calls above.
     float hurt_amount_ = 0.0f;    int32_t health_for_hurt_ = 20;
     // The health the bars last showed, and the blow that took the last of it (the burst's strength).
-    int32_t vitals_seen_ = -1; int32_t last_hit_damage_ = 1;
+    
     // The damage shatter's own state: the burst the shards live in (kept apart from the death
     // row's burst in `vk_hud_overlay.cpp`, so one event's strength never mixes with another's),
     // the masks, decoded once, the health the last draw compared against, and the last draw's

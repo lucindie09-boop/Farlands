@@ -16,8 +16,10 @@
 #include "ui/vitals_bar.hpp"
 
 #include "core/block_types.hpp"
+#include "core/item_registry.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -64,6 +66,27 @@ void Hud::update_compass(double dt) {
     compass_on_screen_ = true;
 }
 
+namespace {
+
+// The game's `Inventory::stat_number`: a whole number without a decimal point, anything else as
+// it reads. The tooltip's numbers are the item table's, so they print the way the game prints
+// them.
+std::string stat_number(float value) {
+    char buffer[32] = {};
+    if (value == std::floor(value)) {
+        std::snprintf(buffer, sizeof buffer, "%.0f", static_cast<double>(value));
+    } else {
+        std::snprintf(buffer, sizeof buffer, "%.2f", static_cast<double>(value));
+    }
+    return std::string(buffer);
+}
+
+} // namespace
+
+// An item under the pointer, as the game's tooltip prints it: its own name, then -- when the
+// item states one -- the attack damage it adds in the main hand (`Inventory::tooltip_for`,
+// `src/godot_bindings/inventory_input.cpp`). An item id is not a block index, so the name comes
+// from the item registry first; only a real block is looked up in the block table.
 std::string Hud::tooltip_text_of(const VoxelEngine::Inventory& inventory) const {
     if (!open_ || hover_slot_ < 0) return {};
     VoxelEngine::InventorySlot item;
@@ -73,12 +96,26 @@ std::string Hud::tooltip_text_of(const VoxelEngine::Inventory& inventory) const 
         item = inventory.get_inventory_slot(hover_slot_ - kSlots);
     }
     if (item.is_empty()) return {};
-    const VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
-    const VoxelEngine::BlockType& type =
-        registry.get_block(static_cast<VoxelEngine::BlockID>(item.block_id));
-    std::string name = VoxelEngine::name_for(item.block_id,
-                                             type.name != nullptr ? type.name : "", {});
-    if (name.empty()) name = "Block";
+    const auto id = static_cast<VoxelEngine::BlockID>(item.block_id);
+    const VoxelEngine::ItemRegistry& items = VoxelEngine::ItemRegistry::get_instance();
+    std::string name;
+    if (items.is_item(id)) {
+        const char* raw = items.get_item_name(id);
+        name = VoxelEngine::name_for(item.block_id, raw != nullptr ? raw : "", {});
+    } else {
+        const VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
+        const VoxelEngine::BlockType& type = registry.get_block(id);
+        name = VoxelEngine::name_for(item.block_id, type.name != nullptr ? type.name : "", {});
+    }
+    if (name.empty()) name = "Item";
+    const float damage = items.get_item_attack_damage(id);
+    if (damage > 0.0f) {
+        // The game's three lines: the header names the slot the numbers apply from, and the
+        // value keeps its leading space, which is where vanilla's indent comes from.
+        name += "\nWhen in main hand:\n ";
+        name += stat_number(damage);
+        name += " Attack Damage";
+    }
     return name;
 }
 
@@ -163,6 +200,16 @@ void Hud::burst_hearts() {
     const float texel = size / static_cast<float>(vitals::kSpriteTexels);
     uint8_t mask[vitals::kSpriteTexels * vitals::kSpriteTexels]{};
     farlands::ui::shatter::fill_mask(mask, static_cast<int32_t>(sizeof mask));
+    // The row breaks onto the bar: a shard lands on its top edge and settles there, which is
+    // where the hearts stood and what the game's own shatter leaves.
+    shatter_.floor_y = strip_y;
+    // ONE strength for the whole death, from the blow that took the last heart: the game rolls
+    // once per hit, so the ten hearts do not each throw their own way. A bigger blow throws
+    // the shards further as well as keeping them longer.
+    const int32_t damage = last_hit_damage_;
+    const float reach =
+        1.0f + 0.10f * static_cast<float>(std::min(std::max(damage, 1), 20) - 1);
+    const float strength = farlands::ui::shatter::roll_strength(shatter_, reach);
     // The hearts are one colour each in V1's batch, so a shard takes the heart's own red or
     // the empty heart's grey; the game reads the art's pixels, which V1's batch cannot.
     for (int32_t index = 0; index < vitals::kHeartCount; ++index) {
@@ -173,7 +220,7 @@ void Hud::burst_hearts() {
                                 255};
         farlands::ui::shatter::burst_mask(shatter_, mask, vitals::kSpriteTexels,
                                           vitals::kSpriteTexels, strip_x + pitch * index,
-                                          row_y, texel, ink, nullptr, 0.0f, 1.0f);
+                                          row_y, texel, ink, nullptr, strength, 1.0f);
     }
 }
 

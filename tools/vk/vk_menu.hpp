@@ -129,8 +129,10 @@ public:
     // pointer's hit test and a probe both read this one answer.
     [[nodiscard]] farlands::ui::Rect row_rect(int32_t index) const;
     [[nodiscard]] int32_t hover_row() const { return hover_row_; }
-    // The hovered row as a tooltip's text: `Label: value`, the shape every row prints in,
-    // or an empty string when the pointer is not over a row. The box is the caller's.
+    // The tooltip for what the pointer is over, or an empty string. The game hangs one on only
+    // a few controls: a section's three heading buttons (reset, export, import) and the Day
+    // Horizon picker, whose tooltip lists its saved variants. A plain settings row has none, so
+    // pointing at a row must not repeat its own `Label: value` in a box. The box is the caller's.
     [[nodiscard]] std::string hovered_tooltip() const;
     // A row's value as the page prints it, for a probe or `--ui-demo`.
     [[nodiscard]] std::string display_row(int32_t index) const { return display(index); }
@@ -386,6 +388,9 @@ private:
     bool drag_scroll_ = false;
     float scroll_grab_offset_ = 0.0f;
     int32_t hover_row_ = -1;
+    // The heading icon under the pointer, as category * 3 + which, or -1: the three the game
+    // gives a tooltip to.
+    int32_t hover_share_ = -1;
     // Brief 50: the rail entry under the pointer and the row a press is on, so the rail's lit
     // entry and a pressed widget can be drawn in the game's art. And the pinned hover above.
     int32_t hover_rail_ = -1;

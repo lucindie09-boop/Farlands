@@ -130,6 +130,9 @@ void Menu::set_slider_from_pointer(int32_t index, float x) {
 
 void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
     if (!open_) return;
+    // A heading icon's hover is this call's, not the last one's: a pointer that moves onto the
+    // rail, the footer or the search field is over no icon.
+    hover_share_ = -1;
 
     // The rail and the footer stand outside the body, so they are answered first and no row can
     // take a press that was aimed at one of them.
@@ -231,6 +234,9 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
             }
         }
     }
+    // The icon the pointer is over, for `hovered_tooltip`: the game gives these three a
+    // tooltip, and nothing else on the band.
+    hover_share_ = share;
     if (pressed && share >= 0) {
         pressed_share_ = share;
         hover_row_ = -1;

@@ -41,8 +41,7 @@ namespace VoxelEngine {
 class ChunkMap;
 }
 
-// The shift transfer's plan is passed by reference only, so `vk_hud_shift.cpp` is where the
-// rule's own header is read.
+// The shift transfer's plan is passed by reference only; `vk_hud_shift.cpp` reads its header.
 namespace farlands::ui::quick_move {
 struct Plan;
 }
@@ -58,9 +57,7 @@ class ScenePasses;
 
 class ItemDrops;
 
-// `--ui-rules-demo`: brief 40's rules with no window and no GPU -- the eight compass letters,
-// the tooltip's box and place, the curtain's lattice, a burst of shards, the reticle card's
-// spans and the title plate's first lift.
+// `--ui-rules-demo`: brief 40's rules with no window and no GPU (compass, tooltip, shards).
 int run_ui_rules_demo();
 
 class Hud {
@@ -75,9 +72,8 @@ public:
     // of the block atlas, so it belongs in the one UI draw rather than a second pipeline.
     void draw_drops(const ItemDrops& drops, VkExtent2D extent, const float view_projection[16],
                     const VoxelEngine::ChunkMap* world);
-    // The health row on the bar's left and the breath row on its right, from the game's own 9x9
-    // art, laid out by `ui/vitals_bar.hpp`. A body at 0 half-hearts gets the death screen instead
-    // of a HUD: a dim sheet and one line.
+    // The health and breath rows on the bar, laid out by `ui/vitals_bar.hpp`; 0 half-hearts
+    // gets the death screen instead: a dim sheet and one line.
     void draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air);
     // The crafting table's 3x3 screen: its cells filled from the first recipe that needs a grid
     // wider than the inventory's, and matched back through the game's own matcher (a printed line
@@ -88,19 +84,15 @@ public:
 
     void draw(VkCommandBuffer cmd, VkDescriptorSet block_set);
 
-    // `--skin-preview`: the skin's head, front face, at the window's top-left. The texels
-    // come from the skin the body wears (`vk_skin.hpp`), painted as solid quads, so the
-    // preview is the file's own pixels and not a second drawing of a face.
+    // `--skin-preview`: the skin's head, front face, at the window's top-left.
     void set_skin_face(std::array<std::array<uint8_t, 4>, 64> face) {
         skin_face_ = face;
         skin_face_on_ = true;
     }
     [[nodiscard]] bool skin_preview_on() const { return skin_face_on_; }
 
-    // The digits 1..9 pick a hotbar slot on the press edge, and `held_block` follows the
-    // selection so the editor places what the bar shows. The gameplay keys it reads go through
-    // the action map (chat and inventory toggles); the digits, Escape and the menu's own keys
-    // stay fixed, because the game binds none of them as an action either.
+    // The digits 1..9 pick a hotbar slot on the press edge, and `held_block` follows it. The
+    // gameplay keys go through the action map; the digits, Escape and the menu's stay fixed.
     void handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& held_block);
 
     // One typed character from the window's text callback. The settings page over the world takes
@@ -370,6 +362,8 @@ private:
 
     // The hurt window's amount and the health the beat reads, kept from the calls above.
     float hurt_amount_ = 0.0f;    int32_t health_for_hurt_ = 20;
+    // The health the bars last showed, and the blow that took the last of it (the burst's strength).
+    int32_t vitals_seen_ = -1; int32_t last_hit_damage_ = 1;
     // The damage shatter's own state: the burst the shards live in (kept apart from the death
     // row's burst in `vk_hud_overlay.cpp`, so one event's strength never mixes with another's),
     // the masks, decoded once, the health the last draw compared against, and the last draw's

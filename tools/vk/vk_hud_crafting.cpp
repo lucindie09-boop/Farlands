@@ -96,6 +96,9 @@ bool Hud::open_table() {
     }
     seeded_shape_width_ = seeded->shape_width;
     table_open_ = true;
+    // The table's screen and the pack's are exclusive: a right press on a table uses it, and the
+    // pack it was opened from goes, because a button belongs to one screen at a time.
+    open_ = false;
 
     // The proof: the same grid read back through the game's matcher.
     return refresh_table_result();

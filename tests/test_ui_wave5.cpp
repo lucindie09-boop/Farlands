@@ -203,6 +203,42 @@ TEST_CASE("a shard fades over the last of its life and is dropped after it") {
     CHECK_FALSE(advance(burst, 0.016));
 }
 
+TEST_CASE("a shard lands on its floor, bounces and settles there") {
+    using namespace farlands::ui::shatter;
+    uint8_t mask[1 * 1]{1};
+    const uint8_t ink[4] = {255, 0, 0, 255};
+    Burst burst;
+    burst.floor_y = 40.0f;
+    burst_mask(burst, mask, 1, 1, 0.0f, 0.0f, 2.0f, ink, nullptr, 1.0f, 10.0f);
+    CHECK(burst.count == 1);
+    for (auto& shard : burst.shards) shard.life = 5.0f;
+    for (int32_t frame = 0; frame < 240; ++frame) farlands::ui::shatter::advance(burst, 1.0 / 60.0);
+    CHECK(burst.count == 1);
+    CHECK(burst.shards[0].resting);
+    // The square stands on the floor, not through it, and it stays put once it has landed.
+    CHECK(near(burst.shards[0].y + burst.shards[0].size, 40.0, 1e-3));
+    const float rest_y = burst.shards[0].y;
+    farlands::ui::shatter::advance(burst, 1.0 / 60.0);
+    CHECK(near(burst.shards[0].y, rest_y, 1e-6));
+}
+
+TEST_CASE("one hit rolls one throw strength, and a bigger hit throws further") {
+    using namespace farlands::ui::shatter;
+    Burst a;
+    a.seed = 0x2468ACEu;
+    Burst b;
+    b.seed = 0x2468ACEu;
+    CHECK(near(roll_strength(a), roll_strength(b), 1e-6));
+    // The scale multiplies one roll, so every piece of one hit's art travels on the same number.
+    Burst one;
+    one.seed = 0x2468ACEu;
+    Burst twice;
+    twice.seed = 0x2468ACEu;
+    const float single = roll_strength(one, 1.0f);
+    CHECK(near(roll_strength(twice, 2.0f), single * 2.0f, 1e-5));
+    CHECK(single > 0.0f);
+}
+
 TEST_CASE("the reticle card draws the settings' own marks") {
     using namespace VoxelEngine::crosshair_preview;
     Settings settings;

@@ -137,9 +137,24 @@ EditOutcome break_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, 
 }
 
 EditOutcome place_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, int block,
-                        const PlayerBody* body, const farlands::Vec3& player_pos) {
+                        const PlayerBody* body, const farlands::Vec3& player_pos,
+                        VoxelEngine::Inventory* inventory) {
     EditOutcome outcome;
     if (!aim.hit || block <= 0) {
+        return outcome;
+    }
+    // The hand's offer first, which is the game's own step: a held id is a block only when the
+    // item table says it is one, and an item states the block it puts in the world (a torch
+    // becomes a torch block, a pickaxe places nothing). A block id of 1024 or more is an ITEM
+    // id and the block table has no such row, so this is also the guard that kept the crash out.
+    const VoxelEngine::placement::Offer offer = VoxelEngine::placement::offer_from_held(
+        block, VoxelEngine::ItemRegistry::get_instance(), aim.hit_normal);
+    if (offer.block == 0) {
+        return outcome;
+    }
+    // The game's own count check: an empty stack has nothing to place with.
+    if (inventory != nullptr && inventory->get_total_count(static_cast<VoxelEngine::BlockID>(
+                                 block)) <= 0) {
         return outcome;
     }
     // The game's own decision, not a second copy: the slab merge (which may move the write onto
@@ -157,7 +172,7 @@ EditOutcome place_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, 
                                                 placement.cell[2]);
     placement.hit_block = aim.block_id;
     const VoxelEngine::placement::Result decision = VoxelEngine::placement::resolve(
-        VoxelEngine::BlockRegistry::get_instance(), block, placement, player_pos);
+        VoxelEngine::BlockRegistry::get_instance(), offer.block, placement, player_pos);
     if (decision.block == 0) {
         // An occupied cell a merge does not change: the game refuses it rather than overwriting.
         return outcome;
@@ -174,6 +189,12 @@ EditOutcome place_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, 
     outcome.ok = outcome.before != outcome.after;
     outcome.written = decision.block;
     outcome.merged = decision.merged;
+    // Consume only what really landed, and consume what was HELD: an item in hand spends the
+    // item, not the block it named. Without this a placement wrote a block and kept the stack.
+    if (outcome.ok && inventory != nullptr) {
+        inventory->consume_block(
+            static_cast<VoxelEngine::BlockID>(offer.from_item ? block : decision.block), 1);
+    }
     return outcome;
 }
 
@@ -223,6 +244,7 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
                       const PlayerBody* body, bool demo, double now, EditInput& state,
                       Mobs* mobs) {
     state.placed = false;
+    state.table_used = false;
     if (demo) {
         // Two one-shot windows, half a second apart: wide enough for a frame to land in
         // them at 6 ms a frame, and late enough that the body has walked its script first.
@@ -247,7 +269,8 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
             state.place_down = true;
             const AimResult aim = aim_down_until_hit(editor, camera);
             const EditOutcome outcome = place_block(editor, aim, held_block, body,
-                                                   farlands::Vec3{camera.x, camera.y, camera.z});
+                                                   farlands::Vec3{camera.x, camera.y, camera.z},
+                                                   &inventory);
             print_edit("placed", aim, outcome);
             state.placed = outcome.ok;
         }
@@ -416,11 +439,23 @@ void apply_edit_frame(const ActionMap& actions, VoxelEngine::BlockEditor& editor
         // land in holds a body, which is the same refusal a cell holding the player gets.
         std::printf("[v1] dummy: in the way, nothing placed\n");
         std::fflush(stdout);
+    } else if (place_pressed && aim.hit &&
+               aim.block_id == static_cast<int>(
+                   VoxelEngine::BlockRegistry::get_instance().get_block_id_by_name(
+                       "crafting_table"))) {
+        // The game's own first test in `place_block`: a crafting table under the crosshair is
+        // USED, not built against. It raises `crafting_table_used`, which opens the 3x3 screen;
+        // V1's frame loop reads the flag and opens it (`vk_scene.cpp`).
+        state.table_used = true;
+        std::printf("[v1] table: the press uses the table at %d,%d,%d\n",
+                    static_cast<int>(aim.position.x), static_cast<int>(aim.position.y),
+                    static_cast<int>(aim.position.z));
+        std::fflush(stdout);
     } else if (place_pressed) {
         // The item in hand's own press: a wand anchors its ghost, a bucket pours or fills, a rod
         // swaps, an egg makes the body it names, and a block is placed. One subject, in
         // `vk_edit_use.cpp`, because the dispatch and the frame's buttons are two.
-        use_press(editor, aim, camera, body, held_block, use, state, mobs);
+        use_press(editor, aim, camera, body, held_block, use, state, mobs, inventory);
     }
 }
 

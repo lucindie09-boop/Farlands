@@ -14,6 +14,13 @@
 // What is NOT here yet, and is the game's own rule to port before this is parity: the
 // merge pass, the pickup, the throw's spawn offsets, the collect flight and the fade.
 // A run can drop a pile and watch it land, which is what this step needed.
+//
+// The piles are drawn in the WORLD, not in the HUD's batch (`draw_world`): a box of the
+// block's own atlas layer, turned by the body's quaternion, with a shadow on the ground
+// under it and a short pop when two piles merge. A HUD quad is drawn over everything,
+// so a pile behind a wall showed through it; the world pass writes depth, so the wall
+// hides it. Only a pile already flying to the chest is still drawn in the HUD
+// (`draw`), because it is in front of the eye by then.
 // -----------------------------------------------------------------------------
 
 #include "core/item_body_shape.hpp"
@@ -35,9 +42,15 @@ class ItemBodySolver;
 
 namespace vk1 {
 
+class Overlay;
+class SkinPass;
+
 namespace detail {
 
 class UiRenderer;
+
+// How long a merge's pop lasts, in seconds of the world.
+inline constexpr double kMergePopSeconds = 0.30;
 
 // One pile on the ground.
 struct ItemDrop {
@@ -56,10 +69,13 @@ struct ItemDrop {
     int32_t shape = 0;
     // Seconds in the world, which the pickup's delay is measured against.
     double age = 0.0;
-    // Where it is drawn: the body's own size, so the billboard matches what is solved.
+    // Where it is drawn: the body's own size, so the drawn box matches what is solved.
     float draw_size = 0.5f;
     // The body's half extents, which is what "touching" is measured on when two piles merge.
     farlands::Vec3 half{0.25f, 0.25f, 0.25f};
+    // Seconds left of the merge pop: a pile that has just taken another in is drawn a
+    // little bigger and a little higher for a moment, so the join reads as a join.
+    double pop = 0.0;
     // One line a pile, the first frame it is fading, and once it is taken.
     bool fade_reported = false;
 };
@@ -110,8 +126,19 @@ public:
     // pile's life without waiting five minutes.
     void set_age(double age);
 
-    // One icon a drop, projected into the frame, shaded by the world light where it lies.
-    // `world` may be null (a run with no streamed map), which draws the icon unshaded.
+    // The piles' box geometry in the WORLD, through the engine's textured pass: every box
+    // of the body's own shape, turned by its quaternion, sampled from the block array's
+    // layer for the pile, lit by the cell it lies in, and faded by its age. A shadow is a
+    // dark copy of the top face on the ground under it. `world` may be null, which draws
+    // full daylight and no shadow.
+    //
+    // Call from the scene pass, after the terrain and before `SkinPass::draw`; a pile
+    // behind a wall is then hidden by the wall instead of drawn over it.
+    void draw_world(Overlay& overlay, SkinPass& skins, const VoxelEngine::ChunkMap* world,
+                    const farlands::Vec3& eye) const;
+
+    // The piles on their way to the chest, projected into the frame: they are in front of
+    // the eye, so the HUD's own batch draws them. `world` may be null.
     // Returns how many were drawn.
     int32_t draw(UiRenderer& ui, VkExtent2D extent, const float view_projection[16],
                  const VoxelEngine::ChunkMap* world = nullptr) const;

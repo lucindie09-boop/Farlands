@@ -64,7 +64,7 @@ void egg_feet(const AimResult& aim, const Camera& camera, const PlayerBody* body
 
 void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Camera& camera,
                const PlayerBody* body, int held_block, const VoxelEngine::ItemUseAction* use,
-               EditInput& state, Mobs* mobs) {
+               EditInput& state, Mobs* mobs, VoxelEngine::Inventory& inventory) {
     if (use != nullptr && use->is_wand()) {
         // A right click anchors the ghost on the cell a block would be placed in, and a second one
         // moves it there: the game's two answers are one call (`wand_ghost::anchor_from_hit`). A
@@ -154,7 +154,8 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
         return;
     }
     const EditOutcome outcome = place_block(editor, aim, held_block, body,
-                                            farlands::Vec3{camera.x, camera.y, camera.z});
+                                            farlands::Vec3{camera.x, camera.y, camera.z},
+                                            &inventory);
     print_edit("placed", aim, outcome);
     state.placed = outcome.ok;
 }

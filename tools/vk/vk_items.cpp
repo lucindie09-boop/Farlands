@@ -7,14 +7,16 @@
 #include "core/block_types.hpp"
 #include "core/chunk_map.hpp"
 #include "core/inventory.hpp"
+#include "core/item_registry.hpp"
 #include "core/light_packing.hpp"
 #include "engine/collision_resolver.hpp"
 #include "engine/item_body_solver.hpp"
 #include "tools/vk/vk_item_art.hpp"
+#include "tools/vk/vk_overlay.hpp"
+#include "tools/vk/vk_skin_pass.hpp"
 #include "tools/vk/vk_ui.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -24,31 +26,6 @@ namespace {
 
 // The most a frame is sliced into, so a long stall does not queue a second of physics.
 constexpr int32_t kMaxSlices = 8;
-
-// The projection's own scale for a 70-degree vertical field of view (the frame's,
-// `kFieldOfViewDegrees`): a body's size in blocks becomes pixels through it.
-constexpr float kProjectionTangent = 0.7002f;
-
-// The projection: a world point to framebuffer pixels, or false when it is behind the eye
-// or off the screen. The matrix is the one the frame's draws use, column-major.
-bool project(const float m[16], const farlands::Vec3& at, float width, float height, float& x,
-             float& y, float& depth) {
-    const float cx = m[0] * at.x + m[4] * at.y + m[8] * at.z + m[12];
-    const float cy = m[1] * at.x + m[5] * at.y + m[9] * at.z + m[13];
-    const float cw = m[3] * at.x + m[7] * at.y + m[11] * at.z + m[15];
-    if (cw <= 0.001f) {
-        return false;
-    }
-    const float ndc_x = cx / cw;
-    const float ndc_y = cy / cw;
-    if (ndc_x < -1.2f || ndc_x > 1.2f || ndc_y < -1.2f || ndc_y > 1.2f) {
-        return false;
-    }
-    x = (ndc_x * 0.5f + 0.5f) * width;
-    y = (0.5f - ndc_y * 0.5f) * height;
-    depth = cw;
-    return true;
-}
 
 // The three life rules read a pile as numbers, not as a struct with a shape row in it.
 VoxelEngine::item_body::Pile pile_of(const ItemDrop& drop) {
@@ -63,11 +40,42 @@ VoxelEngine::item_body::Pile pile_of(const ItemDrop& drop) {
     return pile;
 }
 
-// A block's top face, or an item's sprite: a pile can hold either, and an item id is not a
-// block index (`BlockRegistry::get_block` must not see one).
-uint8_t atlas_layer(int32_t block_id) {
-    const int32_t layer = item_art::layer_for_id(block_id);
-    return static_cast<uint8_t>(layer > 0 ? layer : 0);
+
+// The boxes a pile is SOLVED and DRAWN as, in the cell's own space, before `build`
+// scales them. A block is the boxes the world collides it by -- a slab is half a cell, a
+// fence is its posts -- and an item is a sprite, which is a flat plate. Reading a full
+// cube for both was why a dropped slab and a dropped sword fell and settled like a
+// block: the size and the inertia were the cube's, not the shape's.
+std::vector<VoxelEngine::item_body::Box> shape_boxes(int32_t block_id) {
+    std::vector<VoxelEngine::item_body::Box> boxes;
+    if (VoxelEngine::ItemRegistry::get_instance().is_item(block_id)) {
+        // The game takes an item's body from its mesh's bounds. V1 has the item's picture
+        // and no mesh, and the picture is a plate: the cell's middle, the whole face.
+        boxes.push_back(VoxelEngine::item_body::Box{farlands::Vec3{0.0f, 0.0f, 0.5f},
+                                                    farlands::Vec3{1.0f, 1.0f, 0.5f}});
+        return boxes;
+    }
+    const VoxelEngine::BlockType& type = VoxelEngine::BlockRegistry::get_instance().get_block(
+        static_cast<VoxelEngine::BlockID>(block_id));
+    for (const VoxelEngine::BlockAABB& box : type.get_collision_boxes()) {
+        boxes.push_back(VoxelEngine::item_body::Box{
+            farlands::Vec3{box.min[0], box.min[1], box.min[2]},
+            farlands::Vec3{box.max[0], box.max[1], box.max[2]}});
+    }
+    if (boxes.empty()) {
+        // A block with no boxes at all: a full cell is what the world treats it as.
+        boxes.push_back(VoxelEngine::item_body::Box{farlands::Vec3{0.0f, 0.0f, 0.0f},
+                                                    farlands::Vec3{1.0f, 1.0f, 1.0f}});
+    }
+    return boxes;
+}
+
+// The one body a pile of `count` is: the shape's own scale, size, half extents, inertia
+// and reach. `spawn`, a merge's `rebuild` and the solver's row all read it, so the three
+// cannot disagree about how big a pile is.
+VoxelEngine::item_body::Shape body_for(int32_t block_id, int32_t count) {
+    return VoxelEngine::item_body::build(shape_boxes(block_id),
+                                         VoxelEngine::item_body::body_scale(count));
 }
 
 } // namespace
@@ -82,22 +90,8 @@ int32_t ItemDrops::shape_row(int32_t block_id, int32_t count) {
             return static_cast<int32_t>(row);
         }
     }
-    // A block's boxes come from the registry's canonical list, in cell space.
-    std::vector<VoxelEngine::item_body::Box> boxes;
-    const VoxelEngine::BlockType& type = VoxelEngine::BlockRegistry::get_instance().get_block(
-        static_cast<VoxelEngine::BlockID>(block_id));
-    for (const VoxelEngine::BlockAABB& box : type.get_collision_boxes()) {
-        boxes.push_back(VoxelEngine::item_body::Box{
-            farlands::Vec3{box.min[0], box.min[1], box.min[2]},
-            farlands::Vec3{box.max[0], box.max[1], box.max[2]}});
-    }
-    if (boxes.empty()) {
-        // A block with no boxes at all: a full cell is what the world treats it as.
-        boxes.push_back(VoxelEngine::item_body::Box{farlands::Vec3{0.0f, 0.0f, 0.0f},
-                                                    farlands::Vec3{1.0f, 1.0f, 1.0f}});
-    }
-    const VoxelEngine::item_body::Shape body =
-        VoxelEngine::item_body::build(boxes, VoxelEngine::item_body::body_scale(count));
+    // The same body `spawn` and a merge hand the drop: a slab's own boxes, not a cube.
+    const VoxelEngine::item_body::Shape body = body_for(block_id, count);
 
     const int32_t row = static_cast<int32_t>(box_start_.size());
     box_start_.push_back(static_cast<int32_t>(box_offsets_.size()));
@@ -123,13 +117,10 @@ void ItemDrops::spawn(int32_t block_id, int32_t count, const farlands::Vec3& at,
     // pile from landing perfectly square.
     drop.spin = spin;
     drop.shape = shape_row(block_id, count);
-    const VoxelEngine::item_body::Shape body = VoxelEngine::item_body::build(
-        {VoxelEngine::item_body::Box{farlands::Vec3{0.0f, 0.0f, 0.0f},
-                                     farlands::Vec3{1.0f, 1.0f, 1.0f}}},
-        VoxelEngine::item_body::body_scale(count));
+    const VoxelEngine::item_body::Shape body = body_for(block_id, count);
     drop.inertia = body.inertia;
     drop.reach = body.reach;
-    drop.draw_size = body.size.x;
+    drop.draw_size = std::max({body.size.x, body.size.y, body.size.z});
     drop.half = body.half;
     drops_.push_back(drop);
 }
@@ -222,15 +213,14 @@ bool ItemDrops::nearest(const farlands::Vec3& from, float reach, farlands::Vec3&
 
 void ItemDrops::rebuild(int32_t index) {
     ItemDrop& drop = drops_[static_cast<size_t>(index)];
-    const VoxelEngine::item_body::Shape body = VoxelEngine::item_body::build(
-        {VoxelEngine::item_body::Box{farlands::Vec3{0.0f, 0.0f, 0.0f},
-                                     farlands::Vec3{1.0f, 1.0f, 1.0f}}},
-        VoxelEngine::item_body::body_scale(drop.count));
+    const VoxelEngine::item_body::Shape body = body_for(drop.block_id, drop.count);
     drop.inertia = body.inertia;
     drop.reach = body.reach;
-    drop.draw_size = body.size.x;
+    drop.draw_size = std::max({body.size.x, body.size.y, body.size.z});
     drop.half = body.half;
     drop.shape = shape_row(drop.block_id, drop.count);
+    // The join is drawn: a pile that has just taken another in bumps up for a moment.
+    drop.pop = kMergePopSeconds;
     // A bigger body has just been handed a motion: it is awake again, and the next slice finds
     // its new rest.
     drop.asleep = 0;
@@ -323,6 +313,9 @@ void ItemDrops::step(VoxelEngine::CollisionResolver& resolver, double delta) {
     for (size_t i = drops_.size(); i > 0; --i) {
         ItemDrop& drop = drops_[i - 1];
         drop.age += delta;
+        if (drop.pop > 0.0) {
+            drop.pop = std::max(0.0, drop.pop - delta);
+        }
         const float fade = VoxelEngine::item_body::fade_of(drop.age);
         if (fade < 1.0f && !drop.fade_reported) {
             drop.fade_reported = true;
@@ -439,61 +432,6 @@ void ItemDrops::substep(float delta) {
     }
 }
 
-int32_t ItemDrops::draw(UiRenderer& ui, VkExtent2D extent, const float view_projection[16],
-                        const VoxelEngine::ChunkMap* world) const {
-    const float width = static_cast<float>(extent.width);
-    const float height = static_cast<float>(extent.height);
-    int32_t drawn = 0;
-    // A pile on its way to the chest is drawn where the flight has it, shrinking as it goes.
-    for (size_t i = 0; i < flights_.size(); ++i) {
-        const VoxelEngine::item_body::Flight& flight = flights_[i];
-        float x = 0.0f;
-        float y = 0.0f;
-        float depth = 0.0f;
-        const farlands::Vec3 at = VoxelEngine::item_body::flight_position(flight, flight.t);
-        if (!project(view_projection, at, width, height, x, y, depth)) {
-            continue;
-        }
-        const float scale = 0.5f * height / (depth * kProjectionTangent);
-        const float size = std::max(
-            4.0f, VoxelEngine::item_body::flight_scale(flight, flight.t) * scale);
-        ui.add_block_icon(x - size * 0.5f, y - size * 0.5f, size, atlas_layer(flight_blocks_[i]),
-                          UiColour{});
-        ++drawn;
-    }
-    for (const ItemDrop& drop : drops_) {
-        float x = 0.0f;
-        float y = 0.0f;
-        float depth = 0.0f;
-        if (!project(view_projection, drop.position, width, height, x, y, depth)) {
-            continue;
-        }
-        const float scale = 0.5f * height / (depth * kProjectionTangent);
-        const float size = std::max(6.0f, drop.draw_size * scale);
-        // The item material's light: the cell it lies in, through the same packed word the
-        // mesher reads. A pile in a dark room is dark; a pile at noon is not.
-        float lit = 1.0f;
-        if (world != nullptr) {
-            const uint16_t word = world->get_light_world(
-                static_cast<int32_t>(std::floor(drop.position.x)),
-                static_cast<int32_t>(std::floor(drop.position.y)),
-                static_cast<int32_t>(std::floor(drop.position.z)));
-            const int32_t block_level = std::max({VoxelEngine::unpack_r(word),
-                                                  VoxelEngine::unpack_g(word),
-                                                  VoxelEngine::unpack_b(word)});
-            const int32_t level = std::max(block_level, static_cast<int32_t>(VoxelEngine::unpack_sky(word)));
-            lit = std::max(0.2f, static_cast<float>(level) / 15.0f);
-        }
-        const auto shade = static_cast<uint8_t>(std::clamp(lit, 0.0f, 1.0f) * 255.0f);
-        // Its own age is its opacity: a pile in its last eight seconds fades out.
-        const auto fade = static_cast<uint8_t>(
-            std::clamp(VoxelEngine::item_body::fade_of(drop.age), 0.0f, 1.0f) * 255.0f);
-        ui.add_block_icon(x - size * 0.5f, y - size * 0.5f, size, atlas_layer(drop.block_id),
-                          UiColour{shade, shade, shade, fade});
-        ++drawn;
-    }
-    return drawn;
-}
 
 void ItemDrops::print_summary() const {
     int32_t asleep = 0;

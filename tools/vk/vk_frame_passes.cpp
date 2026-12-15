@@ -120,6 +120,13 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     }
     p.mobs->draw_parts(*p.overlay, p.skins,
                        farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
+    // The dropped piles, in the world and not in the HUD: their boxes go through the same
+    // textured pass the mobs' parts do, so a wall in front of a pile hides it. The HUD's
+    // `draw_drops` still draws the piles flying to the chest, which are over the eye.
+    if (p.drops != nullptr && p.skins != nullptr && p.overlay != nullptr) {
+        p.drops->draw_world(*p.overlay, *p.skins, p.world,
+                            farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
+    }
     // The two stand-in bodies, world-space like the mobs: the dummy the egg put down and the
     // frozen pose clone, when a run has either. Both are one call from their own files.
     dummy_draw(*p.overlay, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});

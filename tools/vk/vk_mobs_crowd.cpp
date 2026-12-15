@@ -163,10 +163,9 @@ void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& ey
     push_bodies.reserve(live.size() + 1);
     // `-1` is the player. The player IS a body in this solve -- `entity_push.hpp` says so: "the
     // player is a body in the list rather than a special case" -- and a mob that walks into them
-    // has to be pushed off rather than sharing their cell. Their own delta is computed and then
-    // dropped: `PlayerBody` has no push entry point yet, so the second half of the game's shove
-    // (the player pulled by a body) is the part this port leaves open, and it is said here rather
-    // than done badly.
+    // has to be pushed off rather than sharing their cell. Their own share of the delta goes
+    // through `PlayerBody::push`, which is the sim's own `push` (the entity half of a body's
+    // motion), so the player is leaned on by the pack exactly as the pack is by the player.
     std::vector<int32_t> push_index;
     for (size_t i = 0; i < live.size(); ++i) {
         if (live[i]->asleep) continue;
@@ -183,24 +182,43 @@ void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& ey
         push_bodies.push_back(body);
         push_index.push_back(-1);
     }
-    if (push_bodies.size() > 1) {
+    // The game's shove runs once a 20 Hz tick (`MobCrowd::push_tick`, from the build's own
+    // `_physics_process`), not once a frame. Applying it every frame made the collision three
+    // times too strong at 60 fps and about seven at 144; the clock below is the tick's.
+    push_accum_ += delta;
+    int32_t push_ticks = 0;
+    while (push_accum_ >= VoxelEngine::mob_loop::kTickSeconds) {
+        push_accum_ -= VoxelEngine::mob_loop::kTickSeconds;
+        ++push_ticks;
+    }
+    if (push_bodies.size() > 1 && push_ticks > 0) {
         std::vector<farlands::Vec3> deltas(push_bodies.size());
-        VoxelEngine::push_apart_all(push_bodies.data(), push_bodies.size(), deltas.data(),
-                                    deltas.size());
         int32_t pushed = 0;
         double largest = 0.0;
         size_t largest_at = push_bodies.size();
-        for (size_t i = 0; i < deltas.size(); ++i) {
-            if (deltas[i].x == 0.0f && deltas[i].z == 0.0f) continue;
-            const double magnitude = std::hypot(static_cast<double>(deltas[i].x),
-                                                static_cast<double>(deltas[i].z));
-            if (magnitude > largest) {
-                largest = magnitude;
-                largest_at = i;
+        for (int32_t tick = 0; tick < push_ticks; ++tick) {
+            VoxelEngine::push_apart_all(push_bodies.data(), push_bodies.size(), deltas.data(),
+                                        deltas.size());
+            pushed = 0;
+            largest = 0.0;
+            largest_at = push_bodies.size();
+            for (size_t i = 0; i < deltas.size(); ++i) {
+                if (deltas[i].x == 0.0f && deltas[i].z == 0.0f) continue;
+                const double magnitude = std::hypot(static_cast<double>(deltas[i].x),
+                                                    static_cast<double>(deltas[i].z));
+                if (magnitude > largest) {
+                    largest = magnitude;
+                    largest_at = i;
+                }
+                if (push_index[i] < 0) {
+                    // The player's own share, through the sim's push.
+                    player_->push(deltas[i]);
+                    ++pushed;
+                    continue;
+                }
+                live[static_cast<size_t>(push_index[i])]->sim.push(deltas[i]);
+                ++pushed;
             }
-            if (push_index[i] < 0) continue;  // the player: no push entry point of their own
-            live[static_cast<size_t>(push_index[i])]->sim.push(deltas[i]);
-            ++pushed;
         }
         // The body the largest push was against: the nearest other box, which is the one it is
         // standing in. `-1` on `largest_at` means nothing was pushed at all.
@@ -240,7 +258,7 @@ void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& ey
         } else {
             pushing_ = false;
         }
-    } else {
+    } else if (push_bodies.size() <= 1) {
         pushing_ = false;
     }
 

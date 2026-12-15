@@ -341,18 +341,37 @@ bool Menu::row_dimmed(int32_t index) const {
 }
 
 std::string Menu::hovered_tooltip() const {
-    if (mode_ == ScreenMode::kPause || hover_row_ < 0) return std::string();
+    if (mode_ == ScreenMode::kPause) return std::string();
+    // The game hangs a tooltip on a control, not on every row. A section's three heading
+    // buttons are `settings_menu_rows.cpp`'s, word for word.
+    if (hover_share_ >= 0) {
+        switch (hover_share_ % 3) {
+            case 0: return "Reset this section";
+            case 1: return "Export this section";
+            default: return "Import this section";
+        }
+    }
+    if (hover_row_ < 0) return std::string();
     const Row* row = row_at(hover_row_);
     if (row == nullptr) return std::string();
-    // The game's tooltip is the control's own `tooltip_text`; a row's is `Label: value`, the
-    // shape its line already prints in, so a row that needs its number spelled out has one.
-    const std::string value = display(hover_row_);
-    std::string text(row->label);
-    if (!value.empty()) {
-        text += ": ";
-        text += value;
+    // The one row the game gives a tooltip: the Day Horizon picker lists its saved variants
+    // (`settings_menu_graphics_page.cpp`, and the list itself is `settings_menu_util.cpp`'s
+    // `day_horizon_variants`). The hex values stay with the control that uses them.
+    if (row->key == "day_horizon_color") {
+        static const char* const kVariants[] = {"ff1212", "1b9131", "1b7b91", "28de0e",
+                                                "5beac5"};
+        std::string text("Saved day-horizon variants: ");
+        bool first = true;
+        for (const char* variant : kVariants) {
+            text += first ? "#" : "  #";
+            text += variant;
+            first = false;
+        }
+        return text;
     }
-    return text;
+    // Every other row has none: its `Label: value` is already the line it prints, and a box
+    // repeating it is a tooltip the game never shows.
+    return std::string();
 }
 
 std::string Menu::display(int32_t index) const {

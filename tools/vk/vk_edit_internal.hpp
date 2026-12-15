@@ -12,6 +12,10 @@
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_edit.hpp"
 
+namespace VoxelEngine {
+class Inventory;
+}
+
 namespace vk1 {
 namespace detail {
 
@@ -23,10 +27,10 @@ class Mobs;
 //
 // `mobs` is the goblin egg's half: the egg asks the same runner the run's bodies come from for
 // one more, so the body it makes is the mob the rest of the frame already drives. Null in a run
-// with no mobs, which the egg reports.
+// with no mobs, which the egg reports. `inventory` is what a placement is charged against.
 void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Camera& camera,
                const PlayerBody* body, int held_block, const VoxelEngine::ItemUseAction* use,
-               EditInput& state, Mobs* mobs);
+               EditInput& state, Mobs* mobs, VoxelEngine::Inventory& inventory);
 
 // A wand's left click: the ghost the tool drew is written, and the frame's `placed` says whether
 // the world changed.

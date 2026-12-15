@@ -223,18 +223,13 @@ private:
         double facing = 0.0;
         double facing_target = 0.0;
         mob_head::Look head{};
-        // The last two tick positions the draw interpolates between, and this frame's fraction of
-        // the tick: `goblin_frame.cpp`'s `drawn_prev_`/`drawn_cur_` and the engine's
-        // `get_physics_interpolation_fraction`. A body drawn at the raw tick position stepped at
-        // 20 Hz on a 144 Hz display.
-        farlands::Vec3 drawn_prev{};
-        farlands::Vec3 drawn_cur{};
-        double drawn_fraction = 0.0;
+        // Where the body is DRAWN: the sim's own two tick positions blended by its accumulator
+        // fraction, which is the same `get_render_position` the player body draws with. The sim
+        // keeps the pair, so it is two TICK positions and not the last two frames: at 144 Hz
+        // every frame blends between the same two ticks instead of having nothing to blend
+        // between (the frame-rate bug two locals of the same name used to cause).
         [[nodiscard]] farlands::Vec3 drawn_position() const {
-            const float t = static_cast<float>(drawn_fraction);
-            return farlands::Vec3{drawn_prev.x + (drawn_cur.x - drawn_prev.x) * t,
-                                  drawn_prev.y + (drawn_cur.y - drawn_prev.y) * t,
-                                  drawn_prev.z + (drawn_cur.z - drawn_prev.z) * t};
+            return sim.get_render_position(sim.get_accumulator_fraction());
         }
         // Which of `models_` this body draws: a zombie is `zombie.obj`, not the goblin's file.
         int32_t model_index = -1;
@@ -296,6 +291,9 @@ private:
     // The loot scan's own clock: the game looks for piles every 5 ticks, so each body's ask
     // advances this counter and only one ask in five looks.
     uint64_t loot_scans_ = 0;
+    // The crowd's push clock: the game shoves the bodies apart once a 20 Hz tick
+    // (`MobCrowd::push_tick`), not once a frame, so the solve runs on the tick's accumulator.
+    double push_accum_ = 0.0;
     // The dice the anger window and the loot roll on: one seed, so a demo's two runs are the
     // same run. The game's own rolls are its node's; this is the same generator, seeded.
     std::mt19937 rng_{0x5EED1234u};
@@ -306,8 +304,9 @@ private:
     const VoxelEngine::ChunkMap* map_ = nullptr;
     // The player's own body, kept from `drive` for the crowd's push list: the player is a body in
     // that solve too (`src/engine/entity_push.hpp`), and a mob standing in the player's box is
-    // pushed out rather than sharing the cell. Null in a run with no player body.
-    const PlayerBody* player_ = nullptr;
+    // pushed out rather than sharing the cell. Not const: the player's share of the push goes
+    // back through their sim (`PlayerBody::push`). Null in a run with no player body.
+    PlayerBody* player_ = nullptr;
     // The push line's state: the crowd says so when a push STARTS (so a pressed crowd prints once
     // rather than every frame) and a new press says again. The numbers are the frame's own.
     bool pushing_ = false;

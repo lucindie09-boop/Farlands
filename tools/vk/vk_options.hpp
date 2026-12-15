@@ -130,6 +130,10 @@ struct Options {
     // through the same box and hooks a typed line takes, with its answers printed. A run
     // proves a command without a window to type in.
     std::vector<std::string> chat_lines;
+    // `--chat-tab <text>`, repeatable: a line typed into the open box with no Enter, then one
+    // Tab pressed at its end; the run prints the input before and after, the ghost text and
+    // the parameter hint. A headless box has no window to press a key on.
+    std::vector<std::string> chat_tabs;
     // `--chat-after N`: run the scripted lines after N presented frames instead of before
     // the first one. A command that needs a body or a settled world needs the delay.
     int32_t chat_after = 0;

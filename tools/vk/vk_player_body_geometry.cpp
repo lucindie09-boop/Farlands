@@ -41,14 +41,18 @@ void add_box_faces(std::vector<BodyFace>& out, const Vec3& centre, const Vec3& h
             const double lx = x - centre.x;
             const double ly = y - centre.y;
             const double lz = z - centre.z;
-            // X, then Y, then Z: the game's own turn order for a held item.
-            const double ay = ly * cos_lx - lz * sin_lx;
-            const double az = ly * sin_lx + lz * cos_lx;
-            const double bx = lx * cos_ly + az * sin_ly;
-            const double bz = -lx * sin_ly + az * cos_ly;
-            x = centre.x + bx * cos_lz - ay * sin_lz;
-            y = centre.y + bx * sin_lz + ay * cos_lz;
-            z = centre.z + bz;
+            // The game's own turn order for a held item: `Basis::from_euler` YXZ is
+            // ymat * xmat * zmat, so the point sees Z, then X, then Y -- the same order
+            // `player_grip::turn_point` uses for the seat's centre.
+            const double zx = lx * cos_lz - ly * sin_lz;
+            const double zy = lx * sin_lz + ly * cos_lz;
+            const double yx = zy * cos_lx - lz * sin_lx;
+            const double zx2 = zy * sin_lx + lz * cos_lx;
+            // `set_euler`'s ymat: x' = c*x + s*z, z' = -s*x + c*z (the signs the
+            // `mat_rot_y` port in `vk_viewmodel_rig.cpp` carries).
+            x = centre.x + zx * cos_ly + zx2 * sin_ly;
+            y = centre.y + yx;
+            z = centre.z - zx * sin_ly + zx2 * cos_ly;
         }
         if (turn.has_quat) {
             const double rx = x - pivot.x;

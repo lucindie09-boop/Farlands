@@ -396,9 +396,16 @@ void streamed_world_tick(StreamedTick& t, AimResult& aim) {
     if (t.drops != nullptr) {
         t.drops->set_light_map(&t.world->chunk_map());
         t.drops->step(t.world->collision_resolver(), t.dt);
-        // A pile underfoot goes into the pack, from the same reach the game uses.
-        t.drops->take_near(farlands::Vec3{t.camera->x, t.camera->y, t.camera->z},
-                           *t.inventory);
+        // A pile underfoot goes into the pack, from the same reach the game uses -- and the
+        // game's reach is measured from the player's FEET (`DroppedItems` reads the node's
+        // global position), not the camera: the eye sits 1.62 up, and in third person the
+        // camera is metres behind the body, so a camera-space reach collected piles beside
+        // the lens and missed the ones at the feet.
+        const farlands::Vec3 feet =
+            t.body != nullptr
+                ? t.body->render_position()
+                : farlands::Vec3{t.camera->x, t.camera->y - 1.62f, t.camera->z};
+        t.drops->take_near(feet, *t.inventory);
     }
     // A mob on the game's own body and numbers, decided once a 20 Hz tick.
     if (t.mobs != nullptr && t.options != nullptr && t.drops != nullptr) {

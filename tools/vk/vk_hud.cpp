@@ -285,7 +285,10 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     draw_overlays(extent);
 }
 
-void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {
+void Hud::draw_vitals(VkExtent2D extent, int32_t half_hearts, int32_t air_ticks,
+                      int32_t max_air) {
+    // Runs before `frame` in the batch, so it cannot wait for `frame` to publish the extent.
+    extent_ = extent;
     // The beat's own health: the last bars drawn are what the edge reads.
     health_for_hurt_ = half_hearts;
     // The death screen replaces the bars rather than sitting over them: a body at zero
@@ -294,10 +297,12 @@ void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {
         draw_death_screen(extent_);
         return;
     }
-    // A screen over the world hides the bars with the rest of the HUD, the title included:
-    // they belong to the frame the player is driving, and the screen is what is being read.
+    // The title, the death sheet, a maker and the wand are the whole screen: the hearts
+    // belong to the frame the player is driving, and those are what is being read. A
+    // pause page, the inventory or the chat sit over the HUD the way the game's screens
+    // do -- their dim lands on top of the hearts, which stay where they are.
     // The death sheet is the exception, and it returned above.
-    if (screen_open()) {
+    if (title_up() || dead_ || maker_open() || wand_.open) {
         return;
     }
     const float strip_width = kStripUnitsW * scale_;

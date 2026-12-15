@@ -299,11 +299,10 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
     main_turn.turn = chest_turn;
     add_part(kRightArm, part_skins[kRightArm], main_turn);
     // The game's `PlayerModel::seat`, ported (`render/player_grip.hpp`): the holding arm's own
-    // box is the ruler. The grip is the arm's bottom on its +Z face -- which is the game's
-    // measured hand, `arm_max[2]` in its +Z-facing model and `arm_min[2]` in this -Z-facing one
-    // -- and the item is centred there, turned on its own axes, and pushed out by half its
-    // turned depth less the measured back-off. A block is drawn as its own shape's boxes (a
-    // slab is held as a slab), an item as its extruded card.
+    // box is the ruler. The grip is the arm's bottom on its +Z face -- the model's front in the
+    // pre-turn frame both sides share -- and the item is centred there, turned on its own axes,
+    // and pushed out by half its turned depth less the measured back-off. A block is drawn as
+    // its own shape's boxes (a slab is held as a slab), an item as its extruded card.
     namespace grip = VoxelEngine::player_grip;
     const auto seat_held = [&](int32_t id, int arm_index, const Turn& arm_turn, bool mirror) {
         if (id <= 0) return;
@@ -321,8 +320,9 @@ void ThirdPersonBody::draw(SkinPass& skins, const Vec3& eye) const {
         const VoxelEngine::BlockType* definition = nullptr;
         if (!is_item) {
             definition = &VoxelEngine::BlockRegistry::get_instance().get_block(id);
-            shape = definition->selection_boxes.empty() ? definition->get_collision_boxes()
-                                                        : definition->selection_boxes;
+            // The game's `held_mesh_of` asks only for the selection boxes and falls back to
+            // the unit cube -- never the collision boxes, which can disagree with them.
+            shape = definition->selection_boxes;
             if (shape.empty()) {
                 shape.push_back(VoxelEngine::BlockAABB{{0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}});
             }

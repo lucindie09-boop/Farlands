@@ -25,6 +25,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <random>
 
 namespace vk1 {
@@ -219,11 +220,25 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
         }
         input.wish_direction = body->wish;
         input.yaw = std::atan2(body->wish.x, -body->wish.z);
+        // The pace the sim asks for, from the body's own state word the way the game's
+        // `speed_state_` does (`goblin_think.cpp`): chasing and its routed form run the
+        // chase pace, the loot errand its own, a flee its own, and everything else --
+        // wandering, strolling, swimming, pressing -- the idle stroll. A state name the
+        // pace table does not know is the game's own default anyway, so "idle" is exact.
+        const char* pace = "idle";
+        if (body->looting || body->loot_target_id > 0 || body->inspect_ticks > 0) {
+            pace = "loot";
+        } else if (std::strcmp(body->state, "fleeing") == 0) {
+            pace = "fleeing";
+        } else if (std::strcmp(body->state, "chasing") == 0 ||
+                   std::strcmp(body->state, "routed") == 0) {
+            pace = "chasing";
+        }
         // The ticks this frame is worth: the sim's own 20 Hz clock, as the player's body uses.
         body->sim.accumulate_and_tick(
             delta, input, resolver, body->attributes->step_height,
             static_cast<float>(
-                VoxelEngine::mob_pace::speed_multiplier(body->attributes->speed, "chasing")));
+                VoxelEngine::mob_pace::speed_multiplier(body->attributes->speed, pace)));
         const farlands::Vec3 at = body->sim.get_position();
         body->walked = static_cast<double>(std::hypot(at.x - body->spawn.x, at.z - body->spawn.z));
         // The sim's velocity is blocks a tick; the walk amount wants blocks a second.
@@ -243,6 +258,15 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
         body->facing = std::remainder(
             body->facing + mob_head::shortest_arc(body->facing, body->facing_target) * blend,
             6.283185307179586);
+        // The head's own frame ease, the game's `turn_head` tail: the drawn turn slerps onto
+        // the tick's step at `1 - exp(-delta / ease)`, quick while a look is held and gentle
+        // on the way back to rest. Yaw takes the shortest arc; pitch is already clamped.
+        const double head_ease =
+            1.0 - std::exp(-delta / (body->looking ? mob_head::kHeadDrawEase
+                                                   : mob_head::kHeadRestEase));
+        body->head.yaw += mob_head::shortest_arc(body->head.yaw, body->head.step_yaw) *
+                          head_ease;
+        body->head.pitch += (body->head.step_pitch - body->head.pitch) * head_ease;
     }
     // The bracket's other end: the sim loop above, and nothing else.
     bracket.add(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
@@ -439,8 +463,14 @@ void Mobs::update_look(Body& body, const farlands::Vec3& eye, bool look_at_playe
         std::clamp(relative, -mob_head::kYawLimit, mob_head::kYawLimit);
     const double pitch_want =
         std::clamp(want_pitch, -mob_head::kPitchLimit, mob_head::kPitchLimit);
-    body.head.yaw = mob_head::step_toward(body.head.yaw, yaw_want, mob_head::kTurnPerTick);
-    body.head.pitch = mob_head::step_toward(body.head.pitch, pitch_want, mob_head::kTurnPerTick);
+    // The game's two rates (`GoblinModel::turn_head`): the tick steps a target at most
+    // kTurnPerTick toward the wanted look, and the DRAWN turn eases onto that step every
+    // frame -- fast while a look is held, slow coming back to rest. `yaw`/`pitch` are the
+    // drawn pair; `step_*` is the tick's own answer.
+    body.head.step_yaw = mob_head::step_toward(body.head.step_yaw, yaw_want,
+                                             mob_head::kTurnPerTick);
+    body.head.step_pitch = mob_head::step_toward(body.head.step_pitch, pitch_want,
+                                               mob_head::kTurnPerTick);
 
     // One line a run, about the rule rather than about one body.
     if (!head_reported_ && (body.head.yaw != 0.0 || body.head.pitch != 0.0)) {

@@ -106,11 +106,25 @@ void Environment::set_held_light(const farlands::Color& colour, float strength, 
     frame_.held_light[1] = colour.g * amount;
     frame_.held_light[2] = colour.b * amount;
     frame_.held_light[3] = amount > 0.0f && reach > 0.0f ? reach : 0.0f;
-    std::printf("[v1] glow: held light %.2f,%.2f,%.2f reach %.1f blocks, strength %.2f\n",
-                static_cast<double>(colour.r), static_cast<double>(colour.g),
-                static_cast<double>(colour.b), static_cast<double>(frame_.held_light[3]),
-                static_cast<double>(amount));
-    std::fflush(stdout);
+    // Called every frame, so the line is for a change of hand, not a frame: the same three
+    // values repeating would bury the run's real output.
+    static float last_colour[3] = {-1.0f, -1.0f, -1.0f};
+    static float last_amount = -1.0f;
+    static float last_reach = -1.0f;
+    const float now_reach = frame_.held_light[3];
+    if (last_amount != amount || last_reach != now_reach || last_colour[0] != colour.r ||
+        last_colour[1] != colour.g || last_colour[2] != colour.b) {
+        last_amount = amount;
+        last_reach = now_reach;
+        last_colour[0] = colour.r;
+        last_colour[1] = colour.g;
+        last_colour[2] = colour.b;
+        std::printf("[v1] glow: held light %.2f,%.2f,%.2f reach %.1f blocks, strength %.2f\n",
+                    static_cast<double>(colour.r), static_cast<double>(colour.g),
+                    static_cast<double>(colour.b), static_cast<double>(now_reach),
+                    static_cast<double>(amount));
+        std::fflush(stdout);
+    }
 }
 
 void Environment::set_player_light(bool enabled, int32_t level, const farlands::Color& colour) {

@@ -16,10 +16,11 @@
 // taken from the TURNED box, because a cube on the diagonal reaches further out.
 //
 // The numbers are `PlayerModelDetail`'s (`src/godot_bindings/player_model_internal.hpp`).
-// The body geometry here faces -Z while the game's model faces +Z, so the game's
-// seat is taken half a turn about the vertical axis: x and z flip, and the arm's
-// +Z face is `arm_min[2]` in this frame. A part's box in `render/player_model.hpp`
-// is stored RELATIVE TO ITS PIVOT, so this rule adds the pivot back.
+// The seat is computed in the model's own pre-turn frame -- the same space
+// `render/player_model.hpp`'s part table and the body's geometry already use -- so the
+// game's `Main.tscn` half turn is applied once, downstream, to every vertex. A part's box
+// in `render/player_model.hpp` is stored RELATIVE TO ITS PIVOT, so this rule adds the
+// pivot back.
 //
 // No engine types: the body and a test can read the same rule without Godot.
 // -----------------------------------------------------------------------------
@@ -57,8 +58,8 @@ struct MeshBox {
 struct Grip {
     // The hand point: the held mesh's origin in body-local space, in blocks.
     double grip[3];
-    // The item's own turn, in degrees: X, then Y, then Z, the order the game's
-    // `set_rotation_degrees` (YXZ) and the body's geometry both apply.
+    // The item's own turn, in degrees: the game's `set_rotation_degrees` YXZ order --
+    // X, Y and Z euler angles that `turn_point` applies as Z, then X, then Y.
     double turn[3];
     // The held mesh's scale (arm height times the fraction) and its turned depth.
     double size;
@@ -81,18 +82,21 @@ inline void turn_degrees(bool is_sprite, bool item2, bool mirror, double out[3])
     if (mirror) out[1] += kHeldMirrorYaw;
 }
 
-// One point turned by the item's own turn, in the order X, then Y, then Z, exactly as
-// `add_box_faces` in `vk_player_body_geometry.cpp` turns a held box's corners.
+// One point turned by the item's own turn. The game's `Basis::from_euler` runs the default
+// EULER_ORDER_YXZ -- ymat * xmat * zmat -- so the point sees Z first, then X, then Y, with the
+// same axis signs `mat_rot_*` in `vk_viewmodel_rig.cpp` uses.
 [[nodiscard]] inline Vec3 turn_point(double x, double y, double z, const double turn_deg[3]) {
     constexpr double kPi = 3.14159265358979323846;
     const double rx = turn_deg[0] * kPi / 180.0;
     const double ry = turn_deg[1] * kPi / 180.0;
     const double rz = turn_deg[2] * kPi / 180.0;
-    const double ay = y * std::cos(rx) - z * std::sin(rx);
-    const double az = y * std::sin(rx) + z * std::cos(rx);
-    const double bx = x * std::cos(ry) + az * std::sin(ry);
-    const double bz = -x * std::sin(ry) + az * std::cos(ry);
-    return Vec3{bx * std::cos(rz) - ay * std::sin(rz), bx * std::sin(rz) + ay * std::cos(rz), bz};
+    const double zx = x * std::cos(rz) - y * std::sin(rz);
+    const double zy = x * std::sin(rz) + y * std::cos(rz);
+    const double yx = zy * std::cos(rx) - z * std::sin(rx);
+    const double zx2 = zy * std::sin(rx) + z * std::cos(rx);
+    // `set_euler`'s ymat is rows (c,0,s / 0,1,0 / -s,0,c): x' = c*x + s*z, z' = -s*x + c*z.
+    return Vec3{zx * std::cos(ry) + zx2 * std::sin(ry), yx,
+                -zx * std::sin(ry) + zx2 * std::cos(ry)};
 }
 
 // The box around a mesh box after the item's own turn: the game's
@@ -139,11 +143,16 @@ inline void turn_degrees(bool is_sprite, bool item2, bool mirror, double out[3])
                                   : (mesh.max[1] - mesh.min[1]) * g.size * kHeldBlockRise;
     const double arm_centre_x = 0.5 * (arm_min[0] + arm_max[0]);
     const double box_centre_x = 0.5 * (placed.min[0] + placed.max[0]);
-    // The game's seat, half a turn about Y: x = -(arm_centre.x - centre.x * size),
-    // z = -(arm_max.z + forward), y unchanged and from the arm's bottom.
-    g.grip[0] = pivot[0] - (arm_centre_x - box_centre_x * g.size);
+    // The game's seat, verbatim: the item node's position in arm space is
+    // `(arm_box.get_center().x - centre.x * size, arm_box.position.y + rise, seat_z)`, and the
+    // arm's node origin is this pivot. The part table and `add_box_faces` already live in the
+    // model's own pre-turn frame, so the seat does NOT mirror -- `Main.tscn`'s half turn is
+    // applied once, to every vertex, in `vk_player_body_geometry.cpp`. Mirroring here put the
+    // item on the arm's far side, inside the body, where nothing could see it. A facing of -1
+    // seats toward the arm's -Z face instead and turns the item halfway about Y.
+    g.grip[0] = pivot[0] + (arm_centre_x - box_centre_x * g.size);
     g.grip[1] = pivot[1] + arm_min[1] + rise;
-    g.grip[2] = pivot[2] - (arm_max[2] + g.forward);
+    g.grip[2] = pivot[2] + (mirror ? arm_min[2] - g.forward : arm_max[2] + g.forward);
     return g;
 }
 

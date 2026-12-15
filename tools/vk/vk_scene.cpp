@@ -448,7 +448,8 @@ int run(Window* window, int argc, char** argv) {
                                frame.delta_ms, frame.gpu_ms, drawn, streamed.get(),
                                env.cycle().get_time());
             detail::feed_pages(passes.hud(), mobs, camera, frame.delta_ms, frame.gpu_ms, drawn,
-                               streamed.get(), now, env, held_block);
+                               streamed.get(), now, env,
+                               static_cast<int32_t>(inventory.get_selected_block()));
 
             // Warm-up and the fill are not the flight's worst case.
             const bool measuring = streamed ? streamed->totals().settled : warmup_frames <= 0;

@@ -262,19 +262,14 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
         std::fprintf(stderr, "ui: vkCreateSampler failed\n");
         return false;
     }
-    // LINEAR while the atlas has a fixed 36-pixel line: a row's 8-unit text is drawn at an
-    // 8-pixel em, a 4x minification of the 32.2-pixel one (`vk_hud_internal.hpp:47`), where
-    // NEAREST keeps one texel in sixteen and breaks thin stems. The game avoids the trade by
-    // rasterising at each block size (`settings_menu_frame.cpp:168`): a second atlas, not a filter.
+    // The font takes the same NEAREST as everything else: the game's text is pixel art, and a
+    // linear tap blends its stems where the engine's own filter keeps them hard.
     VkSamplerCreateInfo font_sampler_info = sampler_info;
-    font_sampler_info.magFilter = VK_FILTER_LINEAR;
-    font_sampler_info.minFilter = VK_FILTER_LINEAR;
-    font_sampler_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
     if (vkCreateSampler(device, &font_sampler_info, nullptr, &font_sampler_) != VK_SUCCESS) {
         std::fprintf(stderr, "ui: vkCreateSampler (font) failed\n");
         return false;
     }
-    std::printf("[v1] sampler: ui mag=nearest min=nearest, font mag=linear\n");
+    std::printf("[v1] sampler: ui mag=nearest min=nearest, font mag=nearest\n");
 
     // 0 the hotbar strip, 1 the font, 2 the inventory panel: the three images the
     // screens are made of.

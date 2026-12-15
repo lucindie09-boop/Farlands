@@ -111,6 +111,8 @@ public:
     void set_head_delta(double value) { head_delta_ = value; }
     [[nodiscard]] bool get_has_look() const { return has_look_; }
     void set_has_look(bool value) { has_look_ = value; }
+    [[nodiscard]] godot::Vector3 get_look_point() const { return look_point_; }
+    void set_look_point(const godot::Vector3& value) { look_point_ = value; }
     [[nodiscard]] int64_t get_offhand_drawn() const { return offhand_drawn_; }
     void set_offhand_drawn(int64_t value) { offhand_drawn_ = value; }
     [[nodiscard]] int64_t get_main_drawn() const { return main_drawn_; }

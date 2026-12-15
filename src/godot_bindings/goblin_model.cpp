@@ -240,6 +240,11 @@ void GoblinModel::_bind_methods() {
     // virtual, and a subclass that quietly stopped overriding one would otherwise look
     // fine: the base answers too, just with the player's body.
     ClassDB::bind_method(D_METHOD("held_arm_name"), &GoblinModel::held_arm_name);
+    // The crowd frame pass names a hand change `_sync_offhand`/`_sync_main_hand` (the script
+    // names they used to have); a batched body runs no `_process`, so these are the only way
+    // its hand is read and the item seated on the arm.
+    ClassDB::bind_method(D_METHOD("_sync_offhand"), &GoblinModel::sync_offhand);
+    ClassDB::bind_method(D_METHOD("_sync_main_hand"), &GoblinModel::sync_main_hand);
     ClassDB::bind_method(D_METHOD("arms_are_batched"), &GoblinModel::arms_are_batched);
     ClassDB::bind_method(D_METHOD("look_at_point", "point"), &GoblinModel::look_at_point);
     ClassDB::bind_method(D_METHOD("clear_look"), &GoblinModel::clear_look);
@@ -259,6 +264,8 @@ void GoblinModel::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_head_delta"), &GoblinModel::get_head_delta);
     ClassDB::bind_method(D_METHOD("set_has_look", "value"), &GoblinModel::set_has_look);
     ClassDB::bind_method(D_METHOD("get_has_look"), &GoblinModel::get_has_look);
+    ClassDB::bind_method(D_METHOD("set_look_point", "value"), &GoblinModel::set_look_point);
+    ClassDB::bind_method(D_METHOD("get_look_point"), &GoblinModel::get_look_point);
     ClassDB::bind_method(D_METHOD("set_offhand_drawn", "value"), &GoblinModel::set_offhand_drawn);
     ClassDB::bind_method(D_METHOD("get_offhand_drawn"), &GoblinModel::get_offhand_drawn);
     ClassDB::bind_method(D_METHOD("set_main_drawn", "value"), &GoblinModel::set_main_drawn);
@@ -285,6 +292,8 @@ void GoblinModel::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::QUATERNION, "_step_q"), "set_step_q", "get_step_q");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "_head_delta"), "set_head_delta", "get_head_delta");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "_has_look"), "set_has_look", "get_has_look");
+    // The crowd frame pass reads the batched neck's target off the model by these names.
+    ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "_look_point"), "set_look_point", "get_look_point");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "_offhand_drawn"), "set_offhand_drawn",
                  "get_offhand_drawn");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "_main_drawn"), "set_main_drawn", "get_main_drawn");

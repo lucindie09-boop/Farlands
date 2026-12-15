@@ -8,8 +8,10 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace vk1 {
@@ -134,6 +136,36 @@ int32_t layer_for_id(int32_t id) {
     }
     if (id <= 0) return 0;
     return VoxelEngine::BlockRegistry::get_instance().get_block(block).texture_indices[2];
+}
+
+const VoxelEngine::MeshGeometry* sprite_mesh(int32_t id) {
+    // One mesh per item id for the run: the sprite's texels do not change, and a drop
+    // asks for the same picture every frame it is in the air.
+    static std::unordered_map<int32_t, std::unique_ptr<VoxelEngine::MeshGeometry>> cache;
+    const auto found = cache.find(id);
+    if (found != cache.end()) {
+        return found->second.get();
+    }
+    std::unique_ptr<VoxelEngine::MeshGeometry> mesh;
+    const VoxelEngine::ItemRegistry& items = VoxelEngine::ItemRegistry::get_instance();
+    if (items.is_item(static_cast<VoxelEngine::BlockID>(id))) {
+        const char* texture = items.get_item_texture(
+            static_cast<VoxelEngine::BlockID>(id));
+        if (texture != nullptr && texture[0] != '\0') {
+            const std::string path =
+                std::string(kItemTextureDir) + texture + ".png";
+            int width = 0;
+            int height = 0;
+            std::vector<uint8_t> rgba;
+            if (decode_image_rgba8(path, width, height, rgba)) {
+                mesh = std::make_unique<VoxelEngine::MeshGeometry>(
+                    VoxelEngine::build_sprite_mesh(rgba.data(), width, height));
+            }
+        }
+    }
+    const VoxelEngine::MeshGeometry* out = mesh.get();
+    cache.emplace(id, std::move(mesh));
+    return out;
 }
 
 } // namespace item_art

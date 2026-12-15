@@ -103,6 +103,8 @@ int32_t ItemDrops::shape_row(int32_t block_id, int32_t count) {
     points_.insert(points_.end(), body.points.begin(), body.points.end());
     row_block_.push_back(block_id);
     row_count_.push_back(count);
+    row_scale_.push_back(VoxelEngine::item_body::body_scale(count));
+    row_center_.push_back(body.centre);
     return row;
 }
 

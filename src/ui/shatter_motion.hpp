@@ -75,6 +75,10 @@ struct Shard {
     float box_floor_y = 0.0f;
     float box_x0 = 0.0f;
     float box_x1 = 0.0f;
+    // The caller's draw grouping: true draws the shard beneath screen overlays (the hotbar's
+    // own bursts, which the game's HUD node keeps under every screen's scrim), false over
+    // them (a panel cell's). `draw_spend_shards` splits on it.
+    bool under_overlay = false;
     uint8_t r = 255;
     uint8_t g = 255;
     uint8_t b = 255;

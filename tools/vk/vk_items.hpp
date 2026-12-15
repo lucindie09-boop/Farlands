@@ -49,8 +49,8 @@ namespace detail {
 
 class UiRenderer;
 
-// How long a merge's pop lasts, in seconds of the world.
-inline constexpr double kMergePopSeconds = 0.30;
+// How long a merge's pop lasts, in seconds of the world: the game's `item_body::kPopTime`.
+inline constexpr double kMergePopSeconds = 0.2;
 
 // One pile on the ground.
 struct ItemDrop {
@@ -203,6 +203,11 @@ private:
     // The pairs already in the table: block id and count, in insertion order.
     std::vector<int32_t> row_block_;
     std::vector<int32_t> row_count_;
+    // Per shape row: the scale `item_body::build` shrank the boxes by, and the bounds
+    // centre they were shrunk about -- what a drawn face's texture slice is measured
+    // against, the way the game's `build_box_mesh` reads its box's own 0..1 cell.
+    std::vector<float> row_scale_;
+    std::vector<farlands::Vec3> row_center_;
     // The next pile id: `DroppedItems` hands every spawn a fresh one, and a merge keeps the
     // survivor's, which is how an errand follows the pile it chose.
     int32_t next_id_ = 1;

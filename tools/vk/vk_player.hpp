@@ -68,6 +68,14 @@ public:
     // to stays where the run put it, as the game's own teleport keeps its spawn.
     void teleport(const farlands::Vec3& feet);
 
+    // The game's `fly_mode_` (`player_controller_input.cpp:57-79`): the body itself
+    // flies -- WASD on the yaw's ground axes, jump/sneak on world Y, one normalised
+    // wish at `Camera::fly_speed` -- and the camera stays the body's eye, so the look
+    // keeps working and stopping flight leaves the body where it flew to. There is no
+    // free camera here: that rig is for a run with no body at all (`--fly`).
+    void set_fly(bool on) { fly_mode_ = on; }
+    [[nodiscard]] bool fly_mode() const { return fly_mode_; }
+
     // One frame: build the input from the keyboard and this frame's yaw, tick the
     // body against the world, and write the interpolated eye into `camera`.
     // `speed_multiplier` is the game's own `ChunkManager::get_move_speed_multiplier()`, the
@@ -187,6 +195,18 @@ public:
     [[nodiscard]] const char* state_name() const;
 
 private:
+    // One frame of `fly_mode_`: the wish, the teleport the game does with it (`sim_.reset`
+    // is the node's own "put the body here"), and the eye write every step ends with.
+    void step_fly(const ActionMap& actions, float yaw, double delta, Camera& camera,
+                  const DriveOptions& options);
+    // The tail every step shares: the interpolated eye into the camera, and the hurt lean.
+    void write_eye_camera(double delta, Camera& camera);
+    // `sim_.reset` zeroes the sim's tick count, and the sim's own hurt window with it
+    // (`player_controller.cpp:11-33`): V1's mirror of that window has to be put back the
+    // same way or its clock stays ahead of a count that started over -- which is what
+    // left a respawned body refusing every blow but a bigger one, forever.
+    void reset_sim(const farlands::Vec3& feet);
+
     VoxelEngine::PlayerSim sim_;
     bool spawned_ = false;
     bool spawned_reported_ = false;
@@ -220,6 +240,7 @@ private:
     // hit with no attacker (a fall, a drown). `Camera::lean` is written from it each frame.
     farlands::Vec3 hurt_push_local_{};
     float hurt_side_ = 1.0f;
+    bool fly_mode_ = false;
 };
 
 } // namespace detail

@@ -23,6 +23,7 @@
 #include "tools/vk/vk_frame_passes.hpp"
 #include "tools/vk/vk_hud.hpp"
 #include "tools/vk/vk_items.hpp"
+#include "tools/vk/vk_launcher.hpp"
 #include "tools/vk/vk_mobs.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_overlay.hpp"
@@ -149,6 +150,8 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
         // which is `block_placed` -> `place()`.
         if (edit.swapped) {
             viewmodel.punch();
+            // `on_item_swapped` also marks the slot instant: the swap lands with no equip.
+            viewmodel.note_instant_swap();
         } else {
             viewmodel.place();
         }
@@ -306,7 +309,8 @@ void update_pose_clone_keys(Window* window, Hud& hud, const VoxelEngine::ChunkMa
 
 void update_frame_environment(Environment& env, EnvironmentBuffer& buffer, CloudPass& clouds,
                                double dt, const Camera& camera, const PlayerBody* body,
-                               bool free_fly, const VoxelEngine::Inventory& inventory) {
+                               bool free_fly, const VoxelEngine::Inventory& inventory,
+                               Launcher* launcher) {
     // The environment for this frame: the eye is the camera, which is the body's eye when
     // the body drives.
     //
@@ -333,6 +337,12 @@ void update_frame_environment(Environment& env, EnvironmentBuffer& buffer, Cloud
     env.update(dt, farlands::Vec3{camera.x, camera.y, camera.z});
     buffer.update(env.frame());
     clouds.update_environment(env.frame());
+    // The title's accent bar mixes the same warmth the held items are lit by, on the game's
+    // own 0.35 (`TitleScreen::open`), fed while the title is up.
+    if (launcher != nullptr && launcher->active()) {
+        const auto warmth = env.cycle().get_sun_color_neutral();
+        launcher->set_sky_warmth(warmth.r, warmth.g, warmth.b);
+    }
 }
 
 void streamed_world_tick(StreamedTick& t, AimResult& aim) {
@@ -415,9 +425,15 @@ void streamed_world_tick(StreamedTick& t, AimResult& aim) {
     if (t.boot_phase != nullptr) {
         report_boot_phase(t.hud->launcher(), totals, *t.boot_phase);
     }
-    // A dropped stack leaves the eye along the look ray, at a hand's throw.
-    if (drop.any && t.drops != nullptr) {
-        spawn_drop(*t.drops, drop.block_id, drop.count, *t.camera);
+    // A dropped stack leaves the eye along the look ray, at a hand's throw -- and the throw
+    // PUNCHES: the same full-strength swing a hit makes, not the weaker place stroke
+    // (`Hotbar::drop_selected` calls the viewmodel's `punch`).
+    if (drop.any) {
+        if (t.viewmodel != nullptr) t.viewmodel->punch();
+        if (t.body_view != nullptr) t.body_view->punch();
+        if (t.drops != nullptr) {
+            spawn_drop(*t.drops, drop.block_id, drop.count, *t.camera);
+        }
     }
 }
 

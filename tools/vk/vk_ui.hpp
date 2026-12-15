@@ -48,6 +48,7 @@ enum class UiMode : uint8_t {
     kLit = 5,     // the block array at `layer`, lit: red is gain / 2, green is sheen * 8
     kChecker = 6, // the transparency checker, drawn as a pattern: `layer` is its cell in pixels
     kMask = 7,    // a tint clipped to the gui image's own coverage, for a hover's white wash
+    kGuiTint = 8, // the gui image times a factor over 1: rgb is factor/56 per byte, a opacity
 };
 
 struct UiVertex {
@@ -98,6 +99,12 @@ public:
     // (the game's hover is a modulate on the texture, so its corners are the art's).
     void add_gui_mask(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
                       UiColour colour);
+    // The gui image times a factor that can pass 1 (`UiMode::kGuiTint`): the title rows'
+    // per-row hover, which is the game's button modulate -- target over the art's own fill,
+    // and several of those run past a plain colour's 1.0. `colour`'s rgb bytes are the
+    // factor on a /56 scale (up to ~4.5), its alpha the opacity.
+    void add_gui_tint(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
+                      UiColour colour);
     // A piece of the inventory screen's atlas (`assets/textures/gui/inventory.png`),
     // which holds the panel, its slots and the crafting boxes.
     void add_panel(float x, float y, float w, float h, float u0, float v0, float u1, float v1,
@@ -122,6 +129,9 @@ public:
     // A filled quad with four arbitrary corners in the order top-left, top-right, bottom-right,
     // bottom-left. For the shapes a rectangle cannot make: the title's tapered steel rule.
     void add_solid_quad(const float (&corners)[4][2], UiColour colour);
+    // A filled polygon as a triangle fan, `xy` pairs in order -- the title rule's rim is one
+    // hexagon, which no four-cornered quad can be.
+    void add_solid_polygon(const float* xy, int32_t count, UiColour colour);
     // The same quad with a colour at each corner, interpolated across it: one band of a
     // shader's falloff is this, its two edges at their own alphas rather than a step between
     // them (`vk_hud_inventory_effects.cpp`).

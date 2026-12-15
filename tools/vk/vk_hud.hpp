@@ -79,9 +79,8 @@ public:
     // The health and breath rows on the bar, laid out by `ui/vitals_bar.hpp`; 0 half-hearts
     // gets the death screen instead: a dim sheet and one line.
     void draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air);
-    // The crafting table's 3x3 screen: its cells filled from the first recipe that needs a grid
-    // wider than the inventory's, and matched back through the game's own matcher (a printed line
-    // is the proof a headless run has). False when the book has no such recipe.
+    // The crafting table's 3x3 screen: its cells filled from the first recipe that needs a
+    // wider grid, matched back through the game's own matcher (a printed line is the proof).
     bool open_table();
     // The wand's build menu (`wand_menu.cpp`): `vk_hud_wand.cpp` draws it, its input file takes the pointer.
     void toggle_wand_menu();
@@ -105,52 +104,39 @@ public:
     // gameplay keys go through the action map; the digits, Escape and the menu's stay fixed.
     void handle_keys(Window* window, VoxelEngine::Inventory& inventory, int& held_block);
 
-    // One typed character from the window's text callback. The settings page over the world takes
-    // it as its search's needle; the chat box takes every other one, which is the only other
-    // screen that types.
+    // One typed character from the window's text callback: the settings page's search takes
+    // it as its needle; the chat box takes every other one, the only other screen that types.
     void on_text(uint32_t codepoint);
 
-    // The action map: the frame loop polls it once a frame and hands it to everything that
-    // reads input, and the menu draws its binding names out of it. The HUD owns it because the
-    // HUD is the object that already reads keys every frame and owns the screens.
+    // The action map: the frame loop polls it once a frame; the menu draws its binding names.
+    // The HUD owns it as the object that already reads keys every frame and owns the screens.
     [[nodiscard]] ActionMap& input() { return input_; }
     [[nodiscard]] const ActionMap& input() const { return input_; }
-    // Startup: point the menu at the map, read `user://v1_controls.cfg`, then apply the
-    // command line's `--bind` lines as one set (which is what makes a swap legal).
+    // Startup: point the menu at the map, read `user://v1_controls.cfg`, apply `--bind` as one set.
     void startup_controls(const std::vector<std::string>& overrides,
                           const std::vector<std::string>& held_keys);
-    // fly_toggle on its press edge: the frame loop asks once a frame and flips the mode that
-    // decides whether the body or the free camera drives. False while a binding row is armed,
-    // so the key a player presses to rebind does not also switch the camera.
+    // fly_toggle's press edge flips body-or-camera; false while a binding row is armed.
     [[nodiscard]] bool take_fly_toggle() const;
 
-    // A bar V1 can show before there is any mining to fill it: a few blocks in the
-    // first slots and one in the pack, so the icons, the counts and the selection all
-    // have something to put on screen.
+    // A bar with a few blocks seeded, so icons, counts and selection have something on screen.
     static void seed(VoxelEngine::Inventory& inventory);
 
     [[nodiscard]] bool inventory_open() const { return open_; }
-    // Whether anything that takes the cursor is up: the pack, the crafting table, the chat
-    // or the pause menu. One answer for the capture rule, which would otherwise repeat the
-    // four flags and get the order wrong in one place.
+    // Whether anything that takes the cursor is up -- one answer, so capture cannot misorder.
     [[nodiscard]] bool screen_open() const {
         return open_ || table_open_ || menu_.is_open() || chat_.is_open() ||
                launcher_.active() || dead_ || maker_open() || wand_.open;
     }
-    // The Tools page and the three maker screens it opens: they take the pointer and stop the
-    // world's own keys, the same way the pause column does.
+    // The Tools page and its makers take the pointer and stop the world's keys, like pause.
     [[nodiscard]] bool maker_open() const {
         return tools_screen().is_open() || block_gallery().is_open() ||
                skin_maker().is_open() || liquid_lab_screen().is_open();
     }
-    // The title is up: the world's own lines and the hand stay off. The game's title has
-    // neither a chat line nor a held block over it.
+    // The title is up: no chat line or held block over it, as the game's has neither.
     [[nodiscard]] bool title_up() const { return launcher_.active(); }
-    // The title screen. It lives here because the HUD already owns the one UI batch, the
-    // pointer and the screens; the driver decides what its actions mean.
-    // The F12 pose adjuster's own state is the viewmodel's (`vk_viewmodel_pose.cpp`); the HUD
-    // only reads its keys, because the keys arrive with the rest of the HUD's input, and draws
-    // its one line. The frame loop hands the pointer in once a frame.
+    // The title screen lives here: the HUD already owns the batch, pointer and screens; the
+    // driver decides what its actions mean. The F12 pose adjuster's state is the viewmodel's
+    // (`vk_viewmodel_pose.cpp`); the HUD reads its keys and draws its one line.
     void set_viewmodel(class Viewmodel* viewmodel) { viewmodel_ = viewmodel; }
     void handle_pose_keys(Window* window);
     void draw_pose_tune(VkExtent2D extent);
@@ -194,8 +180,8 @@ public:
     [[nodiscard]] float hurt_amount() const { return hurt_amount_; }
 
     // The icon a dropped stack leaves behind: the slot's own art, thrown out of the HUD by
-    // `ui/icon_throw.hpp`'s rule. `block_id` is the block the slot held.
-    void throw_icon(int32_t block_id, float cx, float cy, float size, double side);
+    // `ui/icon_throw.hpp`'s rule. `block_id` is the block or item the slot held.
+    void throw_icon(int32_t block_id, float cx, float cy, float size);
 
     // The compass (`ui/compass_math.hpp`, drawn in `vk_hud_overlay.cpp`): the camera's yaw
     // this frame. The ten-a-second poll and the four-menu gate are the rule's own.
@@ -249,6 +235,12 @@ public:
     // the four colours and the input line: a shot cannot press T.
     void chat_demo();
     void set_inventory_open(bool open) { open_ = open; }
+    // `Hotbar::on_item_swapped`: a slot's swap is coming, so the next poll takes the id
+    // change quietly -- no pop, no name (`pop_.quiet_slot`, `vk_hud_inventory.cpp`).
+    void note_slot_swap(int32_t slot, int32_t block) {
+        pop_.quiet_slot = slot;
+        pop_.quiet_block = block;
+    }
 
     [[nodiscard]] uint32_t quad_count() const { return ui_.quad_count(); }
     [[nodiscard]] bool font_ready() const { return ui_.font_ready(); }
@@ -361,11 +353,18 @@ private:
     // the icon it was showing, the game's `spend_icon`/`spend_slot`/`spend_craft_cell`.
     void track_slot_spends(const VoxelEngine::Inventory& inventory);
     void spend_icon_burst(int32_t id, float icon_x, float icon_y, float texel, float land_x,
-                          float land_y, float land_w, float land_h, float intensity);
+                          float land_y, float land_w, float land_h, float intensity,
+                          bool under_overlay);
     void spend_slot_icon(int32_t slot, int32_t id);
+    // The hotbar strip's own burst for a slot that also shows inside an open panel: the
+    // game's `Hotbar::spend_icon` and `Inventory::spend_slot` are two trackers on the one
+    // slot, so an emptying throws at the bar AND at the cell, not at whichever is drawn.
+    void spend_hotbar_strip(int32_t slot, int32_t id);
     void spend_craft_icon(int32_t cell, int32_t id);
     void spend_table_icon(int32_t cell, int32_t id);
-    void draw_spend_shards();
+    // `under` splits the batch on the shards' flag: the strip's debris draws under the
+    // screens' scrims, a panel cell's over them, as the game's node order keeps.
+    void draw_spend_shards(bool under);
     farlands::ui::icon_throw::Thrower icon_throw_;
     // The spin's own line, once a run: the first piece drawn at an angle says which one.
     bool icon_throw_angle_reported_ = false;

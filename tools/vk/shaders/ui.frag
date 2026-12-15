@@ -49,6 +49,13 @@ void main() {
         // The tint alone, clipped to the image's coverage: a hover is the button art's own shape,
         // so its rounded corners stay rounded instead of taking a rectangle over them.
         colour.a *= texture(u_gui, v_uv).a;
+    } else if (mode == 8u) {
+        // A row's own tint on the button art (`TitleScreen::add_row`'s modulate): the game's
+        // factors run past 1, so rgb is the factor on a /56 byte scale (up to ~4.5) and the
+        // result clamps where the canvas clamps.
+        const vec4 texel = texture(u_gui, v_uv);
+        colour = vec4(min(texel.rgb * v_colour.rgb * (255.0 / 56.0), vec3(1.0)),
+                      texel.a * v_colour.a);
     } else if (mode == 4u) {
         colour *= texture(u_panel, v_uv);
     } else if (mode == 3u) {

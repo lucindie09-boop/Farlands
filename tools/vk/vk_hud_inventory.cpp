@@ -222,7 +222,7 @@ void Hud::request_drop(VoxelEngine::Inventory& inventory, int32_t slot, bool who
         hotbar_origin(strip_x, strip_y);
         const float cx = strip_x + (1.0f + 20.0f * static_cast<float>(slot) + 10.0f) * scale_;
         const float cy = strip_y + (1.0f + 10.0f) * scale_;
-        throw_icon(id, cx, cy, 16.0f * scale_, slot % 2 == 0 ? -1.0 : 1.0);
+        throw_icon(id, cx, cy, 16.0f * scale_);
         std::printf("[v1] icon throw: block %d from slot %d, %d piece(s) in the air\n", id, slot,
                     icon_throw_.count());
         if (have - count <= 0) {
@@ -401,6 +401,76 @@ void Hud::draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& invent
     if (farlands::ui::craft_cells::holding(hand_)) {
         const float side = 16.0f * ui_scale;
         draw_stack(hand_, cursor_x_ - side * 0.5f, cursor_y_ - side * 0.5f, side, ui_scale);
+    }
+}
+
+void Hud::announce_held(const VoxelEngine::Inventory& inventory) {
+    // The game's rule (`Hotbar::needs_redraw_body`): a new selection says its name, and so does
+    // something different arriving in the selected slot. The slot the run starts on does not
+    // introduce itself.
+    const int32_t slot = inventory.get_selected_slot();
+    const auto block = static_cast<int32_t>(inventory.get_selected_block());
+    if (pop_.quiet_slot == slot && pop_.quiet_block == block) {
+        // A swap's own change is taken quietly (`Hotbar::state_swap_slot_`): the name the
+        // slot had keeps fading instead of restarting for the item that replaced it.
+        held_name_.slot = slot;
+        held_name_.block = block;
+        return;
+    }
+    if (held_name_.slot >= 0 && (slot != held_name_.slot || block != held_name_.block)) {
+        held_name_.at = now_;
+    }
+    held_name_.slot = slot;
+    held_name_.block = block;
+}
+
+void Hud::note_hotbar_slots(const VoxelEngine::Inventory& inventory) {
+    // `Hotbar::_process`'s own decay: the pop is a fraction that counts down over
+    // kPopTimeSeconds, stepped by the frame's dt on the window's clock.
+    const bool first = pop_.clock < -1e8;
+    const double dt = first ? 0.0 : now_ - pop_.clock;
+    pop_.clock = now_;
+    for (float& pop : pop_.frac) {
+        if (pop > 0.0f) {
+            pop = static_cast<float>(
+                std::max(0.0, static_cast<double>(pop) - dt / hud_detail::kPopTimeSeconds));
+        }
+    }
+    // `state_swap_slot_` is read once and cleared, whatever the diff below finds.
+    const int32_t quiet_slot = pop_.quiet_slot;
+    pop_.quiet_slot = -1;
+    pop_.quiet_block = -1;
+    // `Hotbar::needs_redraw_body`'s diff: more of a stack than there was is an ARRIVAL, which
+    // pops the icon; the selected slot's restock says its name again. The first look at the
+    // bar is a seed, not an arrival -- a loaded inventory does not introduce itself.
+    const int32_t selected = inventory.get_selected_slot();
+    for (int32_t i = 0; i < VoxelEngine::Inventory::HOTBAR_SIZE; ++i) {
+        const VoxelEngine::InventorySlot& slot = inventory.get_hotbar_slot(i);
+        const int32_t id = static_cast<int32_t>(slot.block_id);
+        const int32_t count = slot.count;
+        if (id == pop_.ids[static_cast<size_t>(i)] &&
+            count == pop_.counts[static_cast<size_t>(i)]) {
+            continue;
+        }
+        if (i == quiet_slot) {
+            // The swap's own slot: the new id and count are taken, the pop and the name are not.
+            pop_.ids[static_cast<size_t>(i)] = id;
+            pop_.counts[static_cast<size_t>(i)] = count;
+            continue;
+        }
+        if (!first) {
+            if (count > pop_.counts[static_cast<size_t>(i)] &&
+                pop_.counts[static_cast<size_t>(i)] >= 0) {
+                pop_.frac[static_cast<size_t>(i)] = 1.0f;
+            }
+            if (i == selected && pop_.counts[static_cast<size_t>(i)] >= 0 && count > 0 &&
+                (id != pop_.ids[static_cast<size_t>(i)] ||
+                 pop_.counts[static_cast<size_t>(i)] <= 0)) {
+                held_name_.at = now_;
+            }
+        }
+        pop_.ids[static_cast<size_t>(i)] = id;
+        pop_.counts[static_cast<size_t>(i)] = count;
     }
 }
 

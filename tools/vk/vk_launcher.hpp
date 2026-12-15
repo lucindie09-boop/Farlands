@@ -31,6 +31,8 @@
 #include "ui/v1_settings_table.hpp"
 #include "ui/widgets.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <string>
 
@@ -100,6 +102,21 @@ public:
     void set_cover(float cover);
     [[nodiscard]] float cover() const { return cover_; }
 
+    // The accent the focus bar takes: the game's `open` mixes `accent_color` with the body's
+    // sky warmth (`title_screen.cpp:281-285`), which the driver feeds each frame the title
+    // is up. `r`,`g`,`b` are the warmth, linear 0..1.
+    void set_sky_warmth(float r, float g, float b) {
+        accent_[0] = 1.0f + (r - 1.0f) * 0.35f;
+        accent_[1] = 0.76f + (g - 0.76f) * 0.35f;
+        accent_[2] = 0.42f + (b - 0.42f) * 0.35f;
+    }
+    [[nodiscard]] UiColour accent() const {
+        return {static_cast<uint8_t>(std::clamp(std::lround(accent_[0] * 255.0f), 0l, 255l)),
+                static_cast<uint8_t>(std::clamp(std::lround(accent_[1] * 255.0f), 0l, 255l)),
+                static_cast<uint8_t>(std::clamp(std::lround(accent_[2] * 255.0f), 0l, 255l)),
+                255};
+    }
+
     // `data/changelog.json`, read once when the title opens; the patch card draws it.
     [[nodiscard]] const farlands::ui::Changelog& changelog() const { return changelog_; }
 
@@ -142,6 +159,8 @@ private:
     float curtain_width_ = 0.0f;
     float curtain_height_ = 0.0f;
     bool curtain_reported_ = false;
+    // The focus bar's colour: `title_ui::accent_color` until the driver's first warmth feed.
+    float accent_[3] = {1.0f, 0.76f, 0.42f};
 };
 
 // The save behind the title, read from `user://chunks/world.meta` through the platform

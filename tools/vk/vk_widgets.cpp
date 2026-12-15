@@ -98,7 +98,7 @@ void frame_box(UiRenderer& ui, const farlands::ui::Rect& rect, float scale, UiCo
 } // namespace
 
 void draw_nine_slice(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSlice& slice,
-                     float cap_px, UiColour tint, bool mask) {
+                     float cap_px, UiColour tint, SliceMode mode) {
     const float span_u = slice.sprite.u1 - slice.sprite.u0;
     const float span_v = slice.sprite.v1 - slice.sprite.v0;
     if (span_u <= 0.0f || span_v <= 0.0f || rect.w <= 0.0f || rect.h <= 0.0f) {
@@ -113,11 +113,13 @@ void draw_nine_slice(UiRenderer& ui, const farlands::ui::Rect& rect, const GuiSl
     const float v0 = slice.sprite.v0;
     const float u1 = slice.sprite.u1;
     const float v1 = slice.sprite.v1;
-    const auto quad = [&ui, tint, mask](const art::Rect& cell, float ul, float vt, float ur,
+    const auto quad = [&ui, tint, mode](const art::Rect& cell, float ul, float vt, float ur,
                                         float vb) {
         if (cell.w <= 0.0f || cell.h <= 0.0f) return;
-        if (mask) {
+        if (mode == SliceMode::kMask) {
             ui.add_gui_mask(cell.x, cell.y, cell.w, cell.h, ul, vt, ur, vb, tint);
+        } else if (mode == SliceMode::kTint) {
+            ui.add_gui_tint(cell.x, cell.y, cell.w, cell.h, ul, vt, ur, vb, tint);
         } else {
             ui.add_gui(cell.x, cell.y, cell.w, cell.h, ul, vt, ur, vb, tint);
         }
@@ -156,27 +158,37 @@ void draw_button_plate(UiRenderer& ui, const farlands::ui::Rect& rect, bool hove
         const float a = static_cast<float>(alpha) * dim;
         return static_cast<uint8_t>(a <= 0.0f ? 0.0f : (a >= 255.0f ? 255.0f : a + 0.5f));
     };
-    // A state is a modulate on the texture in the game, so it is the plate's own shape: the wash
-    // is clipped to the art's coverage and its rounded corners show. A run without the art keeps
-    // the plain rectangle.
+    // A state is a modulate on the texture in the game, so it is the plate's own shape: the
+    // state redraws the slice rather than washing over it.
     const auto state = [&](uint8_t alpha, UiColour colour) {
         const UiColour tinted{colour.r, colour.g, colour.b, wash(alpha)};
         if (art) {
-            draw_nine_slice(ui, rect, ui.art_row_button(), cap_px, tinted, true);
+            draw_nine_slice(ui, rect, ui.art_row_button(), cap_px, tinted, SliceMode::kMask);
         } else {
             ui.add_rect(rect.x, rect.y, rect.w, rect.h, tinted);
         }
     };
     if (hovered) {
-        // The game's hover modulates the texture by 1.2 and clamps at white
-        // (`ui_art.cpp:207`): a plate of channel c must land on min(1, 1.2 c). A wash of alpha a
-        // over the plate gives a + (1 - a) c, so the alpha that makes that exact is
-        // a = 0.2 c / (1 - c), and a full wash once c reaches 5/6 where the clamp takes over. The
-        // old fixed 51 was exact only at the art's own mid grey. The plate is a grey; the largest
-        // channel is the one the clamp meets first.
-        const float plate = static_cast<float>(std::max({tint.r, tint.g, tint.b})) / 255.0f;
-        const float hover_a = plate >= 5.0f / 6.0f ? 1.0f : 0.2f * plate / (1.0f - plate);
-        state(static_cast<uint8_t>(hover_a * 255.0f + 0.5f), UiColour{255, 255, 255, 255});
+        // The game's hover state is the same slice with modulate (1.2, 1.2, 1.2)
+        // (`ui_art.cpp:207`): texel * 1.2 clamped at white, per channel -- which is exactly
+        // what `kGuiTint`'s factor bytes encode (factor/56 per byte, 1.2 -> 67). The row's
+        // own tint rides along as the factor's base. The old white wash this replaces
+        // ignored the art's brightness and flattened every button to white.
+        const auto lit = [](uint8_t channel) {
+            const float factor = static_cast<float>(channel) / 255.0f * 1.2f;
+            const int32_t byte = static_cast<int32_t>(factor * 56.0f + 0.5f);
+            return static_cast<uint8_t>(byte < 0 ? 0 : (byte > 255 ? 255 : byte));
+        };
+        const UiColour hover_tint{lit(tint.r), lit(tint.g), lit(tint.b), tint.a};
+        if (art) {
+            draw_nine_slice(ui, rect, ui.art_row_button(), cap_px, hover_tint, SliceMode::kTint);
+        } else {
+            ui.add_rect(rect.x, rect.y, rect.w, rect.h,
+                        UiColour{static_cast<uint8_t>(std::min(255.0f, tint.r * 1.2f + 0.5f)),
+                                 static_cast<uint8_t>(std::min(255.0f, tint.g * 1.2f + 0.5f)),
+                                 static_cast<uint8_t>(std::min(255.0f, tint.b * 1.2f + 0.5f)),
+                                 tint.a});
+        }
     }
     if (pressed) {
         // The game's x0.75, which a fourth of black is exactly: art * (1 - 0.25).
@@ -387,7 +399,7 @@ void draw_text_field(UiRenderer& ui, const farlands::ui::Rect& rect, float scale
         const bool art = ui.art_slider_track().sprite.u1 > ui.art_slider_track().sprite.u0;
         if (art) {
             draw_nine_slice(ui, rect, ui.art_slider_track(), cap, UiColour{255, 255, 255, 51},
-                            true);
+                            SliceMode::kMask);
         } else {
             ui.add_rect(rect.x, rect.y, rect.w, rect.h, UiColour{255, 255, 255, 51});
         }

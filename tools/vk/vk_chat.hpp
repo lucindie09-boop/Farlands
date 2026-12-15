@@ -157,7 +157,12 @@ public:
 
 private:
     void run_command(const std::string& line, VoxelEngine::Inventory& inventory);
-    void complete();
+    // `chat_complete.cpp::perform_tab_cycle`: Tab, Up and Down all step this one cycle --
+    // the stored match list, the ghost accept, the hint-position insert.
+    void tab_cycle(bool forward);
+    // One Backspace: a character, or with Control held the word to the left of it --
+    // the LineEdit's own ctrl+backspace.
+    void delete_backward();
     // `chat_complete.cpp::update_ghost_text`: recompute `ghost_` after any change to the line.
     void update_ghost();
     // Clears the candidates, the cycle position and the ghost (any edit to the line).
@@ -181,6 +186,9 @@ private:
     // The cycle key being held, and when it cycles next. kKeyCount is no key held.
     Key repeat_key_ = Key::kKeyCount;
     double repeat_next_ = 0.0;
+    // Backspace's own repeat: the press edge deletes once, and a hold deletes on the
+    // LineEdit's cadence from here. Negative is not repeating.
+    double backspace_next_ = -1.0;
     // The inline ghost text the HUD draws after the caret.
     std::string ghost_;
     // The /give pool: the game's BlockTextures::get_block_names (visible blocks, then items).

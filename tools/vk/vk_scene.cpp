@@ -310,7 +310,7 @@ int run(Window* window, int argc, char** argv) {
         bool pond_done = false;
         int32_t fps_cap = 0;
         // The loop's scripted steps: the paste, the fill demo, the deferred chat script, the
-        // bucket's item swap and the texture re-upload, out of this file.
+        // bucket's item swap and the texture re-upload, out of this file (vk_scene_hand.hpp).
         detail::FrameScripts scripts = detail::make_frame_scripts(
             options, paste, &texture_reload, streamed ? &streamed->block_editor() : nullptr,
             camera, streamed.get(), body.get(), passes.hud(), inventory, edit_input, textures,
@@ -327,7 +327,8 @@ int run(Window* window, int argc, char** argv) {
             const double now = clock.now(window->now());
             const double dt = clock.dt(window->now());
             detail::frame_debug(passes.hud(), window, dt);
-            if (body != nullptr && passes.hud().take_fly_toggle()) free_fly = !free_fly;
+            // F is the game's fly toggle: `fly_mode_` on the body (the `--fly` rig is body-less).
+            if (body != nullptr && passes.hud().take_fly_toggle()) body->set_fly(!body->fly_mode());
             passes.hud().set_dead(body != nullptr && body->dead());
             detail::maybe_kill_first(mobs, drops, options.mob_kill);
             detail::feed_hurt(passes.hud(), body.get());
@@ -356,7 +357,7 @@ int run(Window* window, int argc, char** argv) {
             if (run_launcher.title_up) {
                 // No player over the title: the world drifts behind it instead.
                 detail::launcher_orbit(camera, dt);
-            } else if (body != nullptr && !free_fly) {
+            } else if (body != nullptr) {
 
                 // Spawn, drive and report are the body's own (vk_player.cpp); the
                 // driver hands it the world it collides in and the camera it fills.
@@ -382,12 +383,13 @@ int run(Window* window, int argc, char** argv) {
             hand_state.look_dy = look_delta.dy;
             // The streamed world's whole frame -- edit and goblin key, the world's tick, the
             // scripts, the drops, the mobs, the debug marks, the pond and the boot rows --
-            // lives in vk_scene_hand.cpp at the file-size cap.
+            // lives in vk_scene_hand.cpp.
             detail::StreamedTick tick{&passes.hud(), window, streamed.get(), &inventory,
                                       &camera, body.get(), &options, held_block, now, dt,
                                       presented_frames, &edit_input, &mobs, &overlay, &paste,
                                       &drops, &scripts, &bounds, run_launcher.title_up,
-                                      &boot_phase, &pond_done};
+                                      &boot_phase, &pond_done, &resources.viewmodel,
+                                      &resources.third_person};
             detail::streamed_world_tick(tick, aim);
             // The camera the picture is drawn with: the eye has already done the aiming
             // above, and third person only moves the view back along the same look ray.
@@ -395,10 +397,9 @@ int run(Window* window, int argc, char** argv) {
             detail::update_hand(resources.viewmodel, resources.chips, resources.third_person,
                                 inventory, camera, body.get(), free_fly, dt, edit_input,
                                 hand_state, streamed ? &streamed->block_editor() : nullptr, &passes.hud(), streamed ? &streamed->chunk_map() : nullptr, options.pose_clone, options.dummy_ahead);
-            // The pose clone's own keys (`pose_clone_debug.cpp:62-77`, `tool_loader.cpp`):
-            // K toggles the frozen body, P plans a route from it to the player -- or clears
-            // the route when one is up -- and L flips the overlay between grid and
-            // waypoints. Edges are tracked inside, like the goblin key's.
+            // The pose clone's own keys (`pose_clone_debug.cpp:62-77`): K toggles the frozen
+            // body, P plans a route from it to the player -- or clears it -- and L flips
+            // the overlay. Edges are tracked inside, like the goblin key's.
             detail::update_pose_clone_keys(window, passes.hud(),
                                            streamed ? &streamed->chunk_map() : nullptr,
                                            body.get(), camera, resources.third_person);
@@ -415,7 +416,8 @@ int run(Window* window, int argc, char** argv) {
             // The environment for this frame: the held item's light claim, the glow at the
             // body's feet, the clock's advance and the two uniform pushes (vk_scene_hand.cpp).
             detail::update_frame_environment(env, environment, passes.clouds(), dt, camera,
-                                             body.get(), free_fly, inventory);
+                                             body.get(), free_fly, inventory,
+                                             &passes.hud().launcher());
             float view_projection[16];
             const float aspect = frame.extent.height > 0
                                      ? static_cast<float>(frame.extent.width) /
@@ -483,7 +485,7 @@ int run(Window* window, int argc, char** argv) {
         drops.print_summary();
         mobs.print_summary();
         // The session trace's own file, where the game's `user://nav_trace.txt` lands under
-        // V1's `--user` directory (`nav_trace.cpp`): a no-op on a run that never had a body.
+        // V1's `--user` directory: a no-op on a run that never had a body.
         detail::nav_trace::write_session((options.user_dir + "/nav_trace.txt").c_str());
         if (body) body->print_summary();
         print_stats("ran", total, bounds, true);

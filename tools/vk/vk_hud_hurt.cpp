@@ -165,7 +165,8 @@ void Hud::draw_hurt(VkExtent2D extent) {
         hurt_.health_seen = health_for_hurt_;
     }
     if (shard_step > 0.0) farlands::ui::shatter::advance(hurt_.shatter, shard_step);
-    draw_hurt_shards();
+    // The shards themselves are drawn by `draw_vitals`, after the hearts they broke:
+    // `Healthbar::_draw` calls `shards_->draw` last, so the pixels sit over the row.
     // The low-health beat is the game's own rule (`ui/hurt_beat.hpp`, transcribed from
     // hurt_overlay.gd): two thumps a period, the second softer, and harder nearer death. It
     // was a sine here, which is a metronome -- a heart is told apart by the second thump.

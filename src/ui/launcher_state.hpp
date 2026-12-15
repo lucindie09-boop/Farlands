@@ -108,6 +108,43 @@ enum class Action : uint8_t {
     kNotice,        // a footer message was set (MULTIPLAYER, NO WORLDS YET)
 };
 
+// A row's hover colour, as the game's `title_screen_internal.hpp` tints give it: the
+// target the button's grey fill is multiplied into while the row is the current one.
+// Linear 0..1 rgb; the drawing encodes it against the art's own fill.
+struct RowTint {
+    float r;
+    float g;
+    float b;
+};
+
+// The five tints, the game's own values (`tint_play`..`tint_quit`).
+[[nodiscard]] inline RowTint tint_play() { return {0.407843F, 0.580392F, 0.305882F}; }
+[[nodiscard]] inline RowTint tint_settings() { return {0.356863F, 0.450980F, 0.568627F}; }
+[[nodiscard]] inline RowTint tint_quit() { return {0.576471F, 0.301961F, 0.278431F}; }
+[[nodiscard]] inline RowTint tint_single() { return {0.329412F, 0.564706F, 0.478431F}; }
+[[nodiscard]] inline RowTint tint_multi() { return {0.435294F, 0.415686F, 0.549020F}; }
+
+// The tint of a title row, by its item.
+[[nodiscard]] inline RowTint item_tint(Item item) {
+    switch (item) {
+        case Item::kPrimary: return tint_play();
+        case Item::kWorlds: return tint_single();
+        case Item::kMultiplayer: return tint_multi();
+        case Item::kSettings: return tint_settings();
+        case Item::kQuit: return tint_quit();
+        case Item::kCount: break;
+    }
+    return tint_play();
+}
+
+// The tint of a world-list row: the save (or the empty page's own row) takes play's green,
+// an empty page's "NO WORLDS YET" takes multi's violet like the game's `build_page`, and
+// BACK takes settings' blue.
+[[nodiscard]] inline RowTint worlds_row_tint(int32_t row, bool world_exists) {
+    if (row == 1) return tint_settings();
+    return world_exists ? tint_play() : tint_multi();
+}
+
 // The save behind the title, as the screen needs it: whether there is one, what it is
 // and when it was last played. Filled by the driver from `user://chunks/world.meta`;
 // the screen never reads a file.
@@ -217,7 +254,10 @@ public:
             case Screen::kTitle:
                 return kTitleRows;
             case Screen::kWorlds:
-                return (world_.exists ? 1 : 0) + 1;  // the save (if any), then BACK
+                // The save's row (or the empty page's own), then BACK -- the game's
+                // `build_page` adds "NO WORLDS YET" when the list is empty, so the page
+                // is two rows either way.
+                return 2;
             case Screen::kSettings:
                 return 0;
         }
@@ -257,11 +297,11 @@ public:
         return "";
     }
 
-    // The label of a world-list row: the save's name, or BACK on the last row.
+    // The label of a world-list row: the save's name, "NO WORLDS YET" on an empty page
+    // (the game's own `build_page` row, which answers BACK), or BACK on the last row.
     [[nodiscard]] std::string world_label(int32_t row) const {
-        if (!world_.exists) return row == 0 ? "BACK" : std::string();
-        if (row == 0) return world_.name;
-        return row == 1 ? "BACK" : std::string();
+        if (row != 0) return row == 1 ? "BACK" : std::string();
+        return world_.exists ? world_.name : "NO WORLDS YET";
     }
 
     [[nodiscard]] std::string footer() const {

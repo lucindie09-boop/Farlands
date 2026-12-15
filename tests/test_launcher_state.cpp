@@ -168,14 +168,15 @@ TEST_CASE("launcher: a picked world starts the game; an empty list says so") {
     centre(state, 0, x, y);
     CHECK(click_action(state, x, y) == Action::kStart);
 
-    // A first run: the list holds BACK only, and says there are no worlds.
+    // A first run: the page holds "NO WORLDS YET" and BACK, as the game's build_page does.
     State empty;
     empty.set_extent(1152.0f, 648.0f);
     centre(empty, 1, x, y);
     click_action(empty, x, y);
     CHECK(empty.screen() == launcher::Screen::kWorlds);
-    CHECK(empty.row_count() == 1);
-    CHECK(empty.world_label(0) == "BACK");
+    CHECK(empty.row_count() == 2);
+    CHECK(empty.world_label(0) == "NO WORLDS YET");
+    CHECK(empty.world_label(1) == "BACK");
     CHECK(empty.footer() == "NO WORLDS YET");
 }
 

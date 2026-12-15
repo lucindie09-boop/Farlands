@@ -45,6 +45,16 @@ enum class Key : int32_t {
     kD,
     kE,
     kF,
+    // G is the goblin tool's key (`goblin_spawn`, tool_loader.cpp), H the hitbox overlay's
+    // half of F3+H, and P the debug report's page key while F3 is up. None is an ActionMap
+    // action in the game either: they are read as keys, with their own gates.
+    kG,
+    kH,
+    // K is the pose clone's own key (`pose_clone_toggle`, tool_loader.cpp), L the path
+    // overlay's waypoint toggle -- both read as keys, like P, with their own gates.
+    kK,
+    kL,
+    kP,
     kQ,
     kS,
     kT,
@@ -90,7 +100,7 @@ enum class Key : int32_t {
     return static_cast<Key>(index);
 }
 
-enum class MouseButton : int32_t { kLeft = 0, kRight = 1 };
+enum class MouseButton : int32_t { kLeft = 0, kRight = 1, kMiddle = 2 };
 
 namespace detail {
 
@@ -111,7 +121,10 @@ inline constexpr KeyName kKeyNames[] = {
     {Key::kRight, "Right"},           {Key::kLeftShift, "LeftShift"},
     {Key::kLeftControl, "LeftControl"}, {Key::kA, "A"},
     {Key::kD, "D"},                   {Key::kE, "E"},
-    {Key::kF, "F"},                   {Key::kQ, "Q"},
+    {Key::kF, "F"},                   {Key::kG, "G"},
+    {Key::kH, "H"},                   {Key::kK, "K"},
+    {Key::kL, "L"},                   {Key::kP, "P"},
+    {Key::kQ, "Q"},
     {Key::kS, "S"},                   {Key::kT, "T"},
     {Key::kW, "W"},                   {Key::kN, "N"},
     {Key::kF1, "F1"},                 {Key::kF2, "F2"},                 {Key::kF12, "F12"},
@@ -165,9 +178,16 @@ inline constexpr KeyAlias kKeyAliases[] = {
     return Key::kUnknown;
 }
 
-// "Mouse:Left" / "Mouse:Right", which is the same text a binding is written in.
+// "Mouse:Left" / "Mouse:Right" / "Mouse:Middle", which is the same text a binding is
+// written in. Middle is the game's `wand_menu` button; nothing is bound to it until the
+// wand menu exists, but the name has to round trip for the day it does.
 [[nodiscard]] inline const char* mouse_name(MouseButton button) {
-    return button == MouseButton::kLeft ? "Mouse:Left" : "Mouse:Right";
+    switch (button) {
+        case MouseButton::kLeft: return "Mouse:Left";
+        case MouseButton::kRight: return "Mouse:Right";
+        case MouseButton::kMiddle: return "Mouse:Middle";
+    }
+    return "Mouse:Left";
 }
 
 // The button a "Mouse:..." name means. False for anything else, so a caller can tell a
@@ -179,6 +199,10 @@ inline constexpr KeyAlias kKeyAliases[] = {
     }
     if (name == "Mouse:Right") {
         out = MouseButton::kRight;
+        return true;
+    }
+    if (name == "Mouse:Middle") {
+        out = MouseButton::kMiddle;
         return true;
     }
     return false;

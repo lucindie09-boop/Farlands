@@ -172,6 +172,20 @@ farlands::Vec3 Mobs::body_feet(int32_t index) const {
     return farlands::Vec3{0.0f, 0.0f, 0.0f};
 }
 
+bool Mobs::body_label(int32_t index, const char** name, const char** state) const {
+    int32_t seen = 0;
+    for (const std::unique_ptr<Body>& body : bodies_) {
+        if (body->dead) continue;
+        if (seen == index) {
+            if (name != nullptr) *name = body->name.c_str();
+            if (state != nullptr) *state = body->state;
+            return true;
+        }
+        ++seen;
+    }
+    return false;
+}
+
 int32_t Mobs::carried_lights(const farlands::Vec3& eye, VoxelEngine::EntityLight* out,
                              int32_t capacity) const {
     if (out == nullptr || capacity <= 0) return 0;

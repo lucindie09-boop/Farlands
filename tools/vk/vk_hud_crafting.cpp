@@ -96,6 +96,7 @@ bool Hud::open_table() {
     }
     seeded_shape_width_ = seeded->shape_width;
     table_open_ = true;
+    table_hover_slot_ = -1;
     // The table's screen and the pack's are exclusive: a right press on a table uses it, and the
     // pack it was opened from goes, because a button belongs to one screen at a time.
     open_ = false;
@@ -128,7 +129,7 @@ bool Hud::refresh_table_result() {
     return true;
 }
 
-void Hud::draw_table(VkExtent2D extent) {
+void Hud::draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     using namespace farlands::ui::crafting_table_layout;
     const float scale = scale_;
     const float width = static_cast<float>(kPanelWidth) * scale;
@@ -170,7 +171,7 @@ void Hud::draw_table(VkExtent2D extent) {
     // other -- the same conversion `crafting_table_layout::cell_at` documents.
     int32_t hover_cell = -1;
     bool hover_output = false;
-    if (pointer_known_) {
+    if (pointer_.known) {
         const float local_x = (cursor_x_ - panel_x) / scale;
         const float local_y = (cursor_y_ - panel_y) / scale;
         hover_cell = cell_at(static_cast<double>(local_x), static_cast<double>(local_y));
@@ -234,64 +235,40 @@ void Hud::draw_table(VkExtent2D extent) {
                      out_side - 2.0f * scale, UiColour{78, 78, 78, 255});
     }
     draw_stack(table_result_, out_x, out_y, out_side, scale);
-}
 
-// The table's own press. Until this existed the pointer over the drawn 3x3 went to the PACK's
-// hit test (`inventory_layout::craft_slot_at`, four cells at another origin), so a click on a
-// table cell moved a stack nobody could see and the screen answered nothing -- a cursor over
-// cells that do not click is worse than no cursor. The nine cells and the output are hit-tested
-// with the same numbers `draw_table` draws them at, so the cursor and the click cannot disagree.
-bool Hud::table_click(float px, float py, bool right) {
-    using namespace farlands::ui::crafting_table_layout;
-    if (!table_open_) return false;
-    const float scale = scale_;
-    const float panel_x = farlands::ui::ui_scale::centered_origin(
-        static_cast<float>(extent_.width), static_cast<float>(kPanelWidth), scale);
-    const float panel_y = farlands::ui::ui_scale::centered_origin(
-        static_cast<float>(extent_.height), static_cast<float>(kPanelHeight), scale);
-    const double local_x = static_cast<double>((px - panel_x) / scale);
-    const double local_y = static_cast<double>((py - panel_y) / scale);
-    const int32_t cell = cell_at(local_x, local_y);
-    if (cell >= 0) {
-        farlands::ui::craft_cells::Stack& target = table_cells_[static_cast<size_t>(cell)];
-        if (right) {
-            farlands::ui::craft_cells::right_click(target, hand_, kMaxStack);
-        } else {
-            farlands::ui::craft_cells::left_click(target, hand_, kMaxStack);
+    // The 36 inventory slots the panel's own art carries: the pack's three rows and the
+    // hotbar's, numbered the way the inventory screen numbers them. `slot_x`/`slot_y` is the
+    // game's `slot_screen_rect` arithmetic. The hover recolour is the inventory's own crop --
+    // the game builds a table-specific one off its panel, which V1's atlas does not carry.
+    for (int32_t slot = 0; slot < farlands::ui::crafting_table_layout::kTotalSlots; ++slot) {
+        const float sx = panel_x +
+                         static_cast<float>(farlands::ui::crafting_table_layout::slot_x(slot)) *
+                             scale;
+        const float sy = panel_y +
+                         static_cast<float>(farlands::ui::crafting_table_layout::slot_y(slot)) *
+                             scale;
+        const float side = static_cast<float>(
+                             farlands::ui::crafting_table_layout::kSlotSizePx) *
+                           scale;
+        if (table_hover_slot_ == slot) {
+            const GuiSprite& lit = ui_.art_slot_hover();
+            if (sprite_has_area(lit)) {
+                ui_.add_gui(sx, sy, side, side, lit.u0, lit.v0, lit.u1, lit.v1, UiColour{});
+            }
         }
-        refresh_table_result();
-        return true;
+        farlands::ui::craft_cells::Stack contents{};
+        contents.id = hud_detail::inv_slot_id(inventory, slot);
+        contents.count = hud_detail::inv_slot_count(inventory, slot);
+        draw_stack(contents, sx, sy, side, scale);
     }
-    // The output is its own box outside the 3x3, the same rectangle the preview is drawn in.
-    if (local_x < static_cast<double>(kOutX) || local_y < static_cast<double>(kOutY) ||
-        local_x >= static_cast<double>(kOutX + kOutSize) ||
-        local_y >= static_cast<double>(kOutY + kOutSize)) {
-        return false;
+
+    // The stack the cursor carries, over everything the screen drew -- the game's `_draw`
+    // ends on it for the same reason: it is the thing being dragged.
+    if (farlands::ui::craft_cells::holding(hand_)) {
+        const float hand_side = 16.0f * scale;
+        draw_stack(hand_, cursor_x_ - hand_side * 0.5f, cursor_y_ - hand_side * 0.5f,
+                   hand_side, scale);
     }
-    // A result takes one craft: the same hand rules and the same `consume_grid` the pack's 2x2
-    // uses, because the two screens differ in how many cells they have and not in the rule.
-    if (right || table_recipe_ == nullptr || table_result_.count <= 0) return true;
-    if (farlands::ui::craft_cells::holding(hand_) && hand_.id != table_result_.id) return true;
-    if (hand_.count + table_result_.count > kMaxStack) return true;
-    VoxelEngine::CraftCellState grid[kCellCount] = {};
-    for (int32_t i = 0; i < kCellCount; ++i) {
-        grid[i].id = static_cast<VoxelEngine::BlockID>(table_cells_[static_cast<size_t>(i)].id);
-        grid[i].count = table_cells_[static_cast<size_t>(i)].count;
-    }
-    if (!VoxelEngine::consume_grid(*table_recipe_, grid, kCells)) return true;
-    for (int32_t i = 0; i < kCellCount; ++i) {
-        table_cells_[static_cast<size_t>(i)].id = static_cast<int32_t>(grid[i].id);
-        table_cells_[static_cast<size_t>(i)].count = grid[i].count;
-        if (grid[i].count <= 0) {
-            farlands::ui::craft_cells::clear(table_cells_[static_cast<size_t>(i)]);
-        }
-    }
-    hand_.id = table_result_.id;
-    hand_.count += table_result_.count;
-    std::printf("[v1] table: took %d x %d into the hand\n", table_result_.count, hand_.id);
-    std::fflush(stdout);
-    refresh_table_result();
-    return true;
 }
 
 } // namespace detail

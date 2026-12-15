@@ -60,7 +60,9 @@ bool PlayerBody::spawn_on_ground(const VoxelEngine::ChunkMap& map,
     // Down one block at a time from the top of the world: the highest solid cell in the
     // column is the ground, and anything below it is fill. A chunk that has not arrived
     // reads as AIR, so a column in a world that is still filling finds no ground -- the
-    // caller asks again next frame rather than dropping the body in.
+    // caller asks again next frame rather than dropping the body in. `x`/`z` are the feet
+    // themselves, not a column to centre in: the game spawns at exactly (0, y+1, 0), so
+    // the body straddles the four columns around the origin the way the node's does.
     const int32_t block_x = static_cast<int32_t>(std::floor(x));
     const int32_t block_z = static_cast<int32_t>(std::floor(z));
     constexpr int32_t kTop = VoxelEngine::WORLD_HEIGHT_Y - 1;
@@ -75,9 +77,7 @@ bool PlayerBody::spawn_on_ground(const VoxelEngine::ChunkMap& map,
             // A hair above the block's top face: feet exactly at the surface touch the
             // cell below on all three axes, and the resolver calls that a collision in
             // X and Z as well as Y -- which left the body unable to walk at all.
-            const farlands::Vec3 feet{std::floor(x) + 0.5f,
-                                      static_cast<float>(y + lift) + 0.02f,
-                                      std::floor(z) + 0.5f};
+            const farlands::Vec3 feet{x, static_cast<float>(y + lift) + 0.02f, z};
             const farlands::Aabb box(feet, VoxelEngine::PlayerSim::STANDING_SIZE);
             if (lift == 4 || !resolver.is_aabb_solid(box)) {
                 sim_.reset(feet);
@@ -317,11 +317,14 @@ void PlayerBody::step_with_input(const VoxelEngine::PlayerInput& input, double d
 void PlayerBody::drive(Window* window, ActionMap& actions, double now, double delta,
                        Camera& camera, const VoxelEngine::ChunkMap& map,
                        VoxelEngine::CollisionResolver& resolver, const DriveOptions& options) {
-    // Spawn on the first frame whose ring holds ground under the start column. Before
-    // that the scan finds nothing and the body waits, unspawned.
+    // Spawn on the first frame whose ring holds ground under the start column. The
+    // column is the game's own (0, 0) -- `player_controller_input.cpp` scans it top-down
+    // and drops the feet at exactly (0, y+1, 0) -- not wherever the camera happens to be:
+    // a `--cam` override or a pre-spawn drift must not move where the run begins. Before
+    // the scan finds ground the body waits, unspawned.
     if (!spawned_) {
         if (!options.world_settled) return;
-        if (!spawn_on_ground(map, resolver, camera.x, camera.z)) return;
+        if (!spawn_on_ground(map, resolver, 0.0f, 0.0f)) return;
     }
     if (!spawned_reported_) {
         spawned_reported_ = true;
@@ -398,6 +401,13 @@ void PlayerBody::drive(Window* window, ActionMap& actions, double now, double de
     // The arrow keys' look first, so the wish direction is the yaw this frame ends on; the
     // mouse's look is applied by the frame loop after the body has stepped.
     update_look(window, camera, delta);
+    if (options.ui_open) {
+        // The game's suppressed `PlayerInput`: every field at its default, so the sim ticks
+        // with no wish and no held flags while a screen is up.
+        step_with_input(VoxelEngine::PlayerInput{}, delta, camera, resolver,
+                        options.speed_multiplier);
+        return;
+    }
     step(actions, camera.yaw, delta, camera, resolver, options.speed_multiplier);
 }
 

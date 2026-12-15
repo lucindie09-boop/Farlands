@@ -115,6 +115,10 @@ public:
     // a message that disagrees with the pool it describes is worse than no message: the
     // shared code's budgets come from this number.
     [[nodiscard]] int32_t worker_count() const;
+    // The F3 screen's SPECS and GENERAL rows: the world's seed and the biome under a
+    // column, both the same numbers the world itself generated from.
+    [[nodiscard]] int64_t world_seed() const;
+    [[nodiscard]] const char* biome_name_at(int32_t x, int32_t z) const;
     // The performance timer's own report, printed under `label`. Cumulative and never
     // reset, so it is called twice: once when the fill settles (the fill's own averages)
     // and once at the end of the run (that plus every measured frame).

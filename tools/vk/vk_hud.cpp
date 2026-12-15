@@ -10,6 +10,7 @@
 
 #include "tools/vk/vk_blocks.hpp"
 #include "tools/vk/vk_hud_internal.hpp"
+#include "tools/vk/vk_icon_art.hpp"
 #include "tools/vk/vk_overlay_marks.hpp"
 #include "tools/vk/vk_skin.hpp"
 
@@ -55,6 +56,9 @@ bool Hud::create(Context& context, VkDescriptorSetLayout block_layout, const cha
     // too before the book is read: against the built-in subset every recipe would be
     // skipped as naming an unknown block.
     detail::load_block_table();
+    // The spent-stack shatter's icon pixels decode the same layer walk once, here at boot
+    // rather than in the middle of the first craft.
+    icon_art::ensure_loaded();
     // The grid starts with four planks, which the game's own recipes turn into a
     // crafting table: V1 cannot mine yet, so without this the grid would always be
     // empty and the recipe preview would have nothing to show.
@@ -137,13 +141,14 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     }
     announce_held(inventory);
     note_hotbar_slots(inventory);
+    track_slot_spends(inventory);
 
-    if (skin_face_on_) {
-        detail::draw_skin_face(ui_, skin_face_, scale_);
+    if (skin_.on) {
+        detail::draw_skin_face(ui_, skin_.face, scale_);
     }
 
     if (table_open_) {
-        draw_table(extent);
+        draw_table(extent, inventory);
     }
     // The log is the world's too: a menu, a death sheet or the title over the frame is the
     // thing being read, and a line of chat under it would be neither. The title is the whole
@@ -198,7 +203,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         }
         const CountAt count{fill_x + fill_side, fill_y + fill_side, fill_side * 0.5f};
         draw_slot_contents(inventory.get_hotbar_slot(slot), cell_x, cell_y, cell_side, scale_,
-                           &count, slot_pop_[static_cast<size_t>(slot)]);
+                           &count, pop_.frac[static_cast<size_t>(slot)]);
     }
 
     // A thrown stack's icon leaves the slot as one piece and falls past the bar.
@@ -207,7 +212,7 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // The held item's name, centred above the bar for a moment after it changes.
     const VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
     const VoxelEngine::BlockID selected = inventory.get_selected_block();
-    const double remaining = hud_detail::kNameHoldSeconds - (now_ - name_at_);
+    const double remaining = hud_detail::kNameHoldSeconds - (now_ - held_name_.at);
     const double fade = std::clamp(remaining / hud_detail::kNameFadeSeconds, 0.0, 1.0);
     // No name while a screen is open: the panel reaches down to the bar, and the two
     // lines would sit on top of each other.
@@ -253,8 +258,10 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
     // over them. Its tooltip follows with the overlays, over the panel.
     if (open_) {
         draw_inventory(extent, inventory);
-        tooltip_ = tooltip_text_of(inventory);
+        tooltip_ = tooltip_lines_of(inventory);
     }
+    // The wand's build menu draws over the world and under the pause column.
+    if (wand_.open) draw_wand_menu(extent);
     // The menu comes last, over the bars: the game keeps its FPS counter, chat, hotbar and
     // hearts under the page, and its dim is on top of them, so they show through it.
     if (menu_.is_open()) {
@@ -262,26 +269,20 @@ void Hud::frame(VkExtent2D extent, const VoxelEngine::Inventory& inventory) {
         menu_.draw(ui_, extent, scale_);
         // The row under the pointer, in the game's own `Label: value` shape.
         const std::string row_tip = menu_.hovered_tooltip();
-        if (!row_tip.empty()) tooltip_ = row_tip;
+        if (!row_tip.empty()) {
+            tooltip_ = {TooltipLine{std::move(row_tip), {255, 255, 255, 255}}};
+        }
     }
     // The brief-40 overlays go over everything the bars say: the compass letter, a hovered
-    // slot's or row's tooltip, the shattered hearts and the reticle card on the Gui page.
+    // slot's or row's tooltip, the shattered hearts, the spend debris and the reticle card
+    // on the Gui page.
+    draw_spend_shards();
     draw_overlays(extent);
 }
 
 void Hud::draw_vitals(int32_t half_hearts, int32_t air_ticks, int32_t max_air) {
     // The beat's own health: the last bars drawn are what the edge reads.
     health_for_hurt_ = half_hearts;
-    // A death drops the row: ten hearts break apart once, and the sheet takes their place.
-    if (half_hearts <= 0 && !hearts_burst_) {
-        hearts_burst_ = true;
-        burst_hearts();
-        std::printf("[v1] shatter: %d shards from 10 hearts, %d px texels\n", shatter_.count,
-                    static_cast<int>(farlands::ui::vitals::kSpriteTexels));
-        std::fflush(stdout);
-    } else if (half_hearts > 0) {
-        hearts_burst_ = false;
-    }
     // The death screen replaces the bars rather than sitting over them: a body at zero
     // health has no hearts to show, and the sheet, the line and the button are the screen.
     if (half_hearts <= 0) {
@@ -340,20 +341,20 @@ void Hud::announce_held(const VoxelEngine::Inventory& inventory) {
     // introduce itself.
     const int32_t slot = inventory.get_selected_slot();
     const auto block = static_cast<int32_t>(inventory.get_selected_block());
-    if (name_slot_ >= 0 && (slot != name_slot_ || block != name_block_)) {
-        name_at_ = now_;
+    if (held_name_.slot >= 0 && (slot != held_name_.slot || block != held_name_.block)) {
+        held_name_.at = now_;
     }
-    name_slot_ = slot;
-    name_block_ = block;
+    held_name_.slot = slot;
+    held_name_.block = block;
 }
 
 void Hud::note_hotbar_slots(const VoxelEngine::Inventory& inventory) {
     // `Hotbar::_process`'s own decay: the pop is a fraction that counts down over
     // kPopTimeSeconds, stepped by the frame's dt on the window's clock.
-    const bool first = pop_clock_ < -1e8;
-    const double dt = first ? 0.0 : now_ - pop_clock_;
-    pop_clock_ = now_;
-    for (float& pop : slot_pop_) {
+    const bool first = pop_.clock < -1e8;
+    const double dt = first ? 0.0 : now_ - pop_.clock;
+    pop_.clock = now_;
+    for (float& pop : pop_.frac) {
         if (pop > 0.0f) {
             pop = static_cast<float>(
                 std::max(0.0, static_cast<double>(pop) - dt / hud_detail::kPopTimeSeconds));
@@ -367,38 +368,38 @@ void Hud::note_hotbar_slots(const VoxelEngine::Inventory& inventory) {
         const VoxelEngine::InventorySlot& slot = inventory.get_hotbar_slot(i);
         const int32_t id = static_cast<int32_t>(slot.block_id);
         const int32_t count = slot.count;
-        if (id == last_slot_ids_[static_cast<size_t>(i)] &&
-            count == last_slot_counts_[static_cast<size_t>(i)]) {
+        if (id == pop_.ids[static_cast<size_t>(i)] &&
+            count == pop_.counts[static_cast<size_t>(i)]) {
             continue;
         }
         if (!first) {
-            if (count > last_slot_counts_[static_cast<size_t>(i)] &&
-                last_slot_counts_[static_cast<size_t>(i)] >= 0) {
-                slot_pop_[static_cast<size_t>(i)] = 1.0f;
+            if (count > pop_.counts[static_cast<size_t>(i)] &&
+                pop_.counts[static_cast<size_t>(i)] >= 0) {
+                pop_.frac[static_cast<size_t>(i)] = 1.0f;
             }
-            if (i == selected && last_slot_counts_[static_cast<size_t>(i)] >= 0 && count > 0 &&
-                (id != last_slot_ids_[static_cast<size_t>(i)] ||
-                 last_slot_counts_[static_cast<size_t>(i)] <= 0)) {
-                name_at_ = now_;
+            if (i == selected && pop_.counts[static_cast<size_t>(i)] >= 0 && count > 0 &&
+                (id != pop_.ids[static_cast<size_t>(i)] ||
+                 pop_.counts[static_cast<size_t>(i)] <= 0)) {
+                held_name_.at = now_;
             }
         }
-        last_slot_ids_[static_cast<size_t>(i)] = id;
-        last_slot_counts_[static_cast<size_t>(i)] = count;
+        pop_.ids[static_cast<size_t>(i)] = id;
+        pop_.counts[static_cast<size_t>(i)] = count;
     }
 }
 
 void Hud::apply_hotbar_floor(farlands::ui::shatter::Burst& burst, float strip_x,
                              float strip_y) {
-    if (!hotbar_floor_asked_) {
-        hotbar_floor_asked_ = true;
-        (void)load_hotbar_floor(hotbar_floor_);
+    if (!hurt_.floor_asked) {
+        hurt_.floor_asked = true;
+        (void)load_hotbar_floor(hurt_.floor);
     }
-    if (hotbar_floor_.columns > 0) {
+    if (hurt_.floor.columns > 0) {
         // The game's `UIShatterSurface::from_top_edge`: the art's own top edge per column,
         // placed where the bar was drawn. The hotbar's texel is one `scale_` of GUI space.
-        burst.floor_columns = hotbar_floor_.columns;
-        for (int32_t c = 0; c < hotbar_floor_.columns; ++c) {
-            burst.floor_top[c] = hotbar_floor_.top[c];
+        burst.floor_columns = hurt_.floor.columns;
+        for (int32_t c = 0; c < hurt_.floor.columns; ++c) {
+            burst.floor_top[c] = hurt_.floor.top[c];
         }
         burst.floor_origin_x = strip_x;
         burst.floor_origin_y = strip_y;
@@ -461,22 +462,22 @@ void Hud::update_menu_pointer(Window* window, double wheel_notches) {
     if (win_w == 0 || win_h == 0 || extent_.width == 0 || extent_.height == 0) {
         return;
     }
-    window->cursor_pos(mouse_x_, mouse_y_);
+    window->cursor_pos(pointer_.cursor_x, pointer_.cursor_y);
     // Window pixels to framebuffer pixels, the ratio the inventory's own hit test uses. Off the
     // window there is nothing to hover, and the backend keeps its last position, so the pointer
     // is put somewhere no widget contains: no button stays lit once the pointer leaves.
     const float px = window->mouse_inside()
-                         ? static_cast<float>(mouse_x_) * static_cast<float>(extent_.width) /
+                         ? static_cast<float>(pointer_.cursor_x) * static_cast<float>(extent_.width) /
                                static_cast<float>(win_w)
                          : -1.0f;
     const float py = window->mouse_inside()
-                         ? static_cast<float>(mouse_y_) * static_cast<float>(extent_.height) /
+                         ? static_cast<float>(pointer_.cursor_y) * static_cast<float>(extent_.height) /
                                static_cast<float>(win_h)
                          : -1.0f;
     // Where the tooltip's box goes: the pointer in the pixels the panel is drawn in.
-    pointer_x_ = px;
-    pointer_y_ = py;
-    pointer_known_ = true;
+    pointer_.x = px;
+    pointer_.y = py;
+    pointer_.known = true;
     // The two edges, from last frame's button state: the menu never sees a held button
     // as a new press.
     const bool down = window->mouse_down(MouseButton::kLeft);

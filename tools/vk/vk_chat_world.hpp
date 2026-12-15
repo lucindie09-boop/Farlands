@@ -29,10 +29,12 @@ namespace chat_world {
 // "Day speed 2.00x: a full day takes 600.0s (was 1200.0s)."
 [[nodiscard]] std::string time_speed(double multiplier, double day_seconds, double was_seconds);
 
-// "Nearest plains at -164,-160, 164 blocks away." and the give-up sentence.
-[[nodiscard]] std::string biome_found(const std::string& name, int32_t x, int32_t z,
-                                      int32_t blocks);
+// "The nearest plains is at (12, 64, -8). Click to teleport." -- the line is the spot link.
+[[nodiscard]] std::string biome_found(const std::string& name, int32_t x, int32_t y,
+                                      int32_t z);
 [[nodiscard]] std::string biome_none(const std::string& name, int32_t radius);
+// The walk stopped at its probe budget rather than the radius: there may be one further out.
+[[nodiscard]] std::string biome_gave_up(const std::string& name, int32_t searched);
 // "Unknown biome: swamp (ocean, hills, plains)" -- the game's own list is the fallback.
 [[nodiscard]] std::string biome_unknown(const std::string& name);
 
@@ -66,8 +68,8 @@ int32_t write_block_icons(const std::string& folder, std::string& why);
 // The lines the game prints in its ERROR colour: a name it does not know, and an icon write
 // that did not happen. The chat's colour rule reads this list, so the words and the colour sit
 // in one place rather than being tested for in the chat box.
-inline constexpr const char* kErrorPrefixes[] = {"Unknown biome: ", "Unknown texture pack: ",
-                                                "No icons written: "};
+inline constexpr const char* kErrorPrefixes[] = {
+    "Unknown biome: ", "Unknown texture pack: ", "No icons written: ", "Could not find "};
 [[nodiscard]] bool answer_is_failure(const std::string& line);
 
 } // namespace chat_world

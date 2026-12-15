@@ -42,6 +42,26 @@ inline constexpr double kTurnPerTick = 0.1745;
 // 144 Hz display turns smoothly instead of stepping at the 20 Hz decisions.
 inline constexpr double kTurnEase = 0.3;
 
+// `goblin_config.hpp`'s idle-look numbers, copied the same way: the glance's chance and hold,
+// the watch's chance, range and hold, the walk look's distance and droop, the sway, and the
+// most the body turns after what the head is on.
+inline constexpr double kLookChance = 1.0 / 120.0;
+inline constexpr double kLookRange = 6.0;
+inline constexpr double kBodyMaxYaw = 0.6109;
+inline constexpr double kLookDownLo = -1.4;
+inline constexpr double kLookUpHi = 0.6;
+inline constexpr int32_t kLookHoldMin = 20;
+inline constexpr int32_t kLookHoldMax = 40;
+inline constexpr double kLookAtChance = 0.0025;
+inline constexpr double kLookAtRange = 4.0;
+inline constexpr int32_t kLookAtMinTicks = 20;
+inline constexpr int32_t kLookAtMaxTicks = 40;
+inline constexpr double kWalkLookPitch = 0.3927;
+inline constexpr double kWalkSwayYaw = 0.14;
+inline constexpr double kWalkSwayTicks = 44.0;
+inline constexpr double kWalkLookDistance = 2.0;
+inline constexpr double kWalkLookHeight = 1.0;
+
 // The head's turn, relative to the body: yaw positive turns the head to its own left, pitch
 // positive lifts it.
 struct Look {

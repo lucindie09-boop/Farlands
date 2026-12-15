@@ -12,6 +12,8 @@
 #include "tools/vk/vk_mobs.hpp"
 
 #include "tools/vk/vk_items.hpp"
+#include "tools/vk/vk_mob_route.hpp"
+#include "tools/vk/vk_nav_trace.hpp"
 
 #include "core/block_types.hpp"
 #include "core/item_registry.hpp"
@@ -110,7 +112,7 @@ void Mobs::finish_death(Body& body, ItemDrops& drops) {
     body.dead = true;
 }
 
-void Mobs::take_loot(Body& body, ItemDrops& drops) {
+void Mobs::take_loot(Body& body, ItemDrops& drops, const VoxelEngine::ChunkMap* map) {
     if (body.main_hand > 0 || body.dead) return;
     // The look: three seconds standing with the item before the keep/throw decision.
     if (body.inspect_ticks > 0) {
@@ -148,17 +150,29 @@ void Mobs::take_loot(Body& body, ItemDrops& drops) {
         std::fflush(stdout);
         return;
     }
-    // The take: one pile in the game's own two reaches, into a hand rather than a pack.
+    // The take (`goblin_loot.cpp`'s take gate): the pile the errand NAMED, the game's own two
+    // reaches asked from the feet, and only while standing on the ground. Exactly one item
+    // comes out of it -- `take_one`, not the player's whole-pile pickup.
+    if (body.loot_target_id <= 0 || body.main_hand > 0) return;
     const farlands::Vec3 feet = body.sim.get_position();
-    farlands::Vec3 pile{};
-    if (!drops.nearest(feet, static_cast<float>(VoxelEngine::mob_loot::kReach), pile)) return;
-    if (!VoxelEngine::mob_loot::in_reach(std::hypot(pile.x - feet.x, pile.z - feet.z),
-                                         static_cast<double>(feet.y) - static_cast<double>(pile.y))) {
+    if (!body.sim.is_on_floor()) return;
+    const int32_t taken_id = drops.take_one(feet, kLootReach, kLootTakeHeight, body.loot_hand,
+                                            body.loot_target_id, map);
+    if (taken_id <= 0) {
+        // The pile moved out of the take between the gate and the call, or its cell turned
+        // liquid. Do not remember the point: the pile may be one step away, and a point memory
+        // is what used to hide a live pile for ten seconds.
+        body.looting = false;
+        body.loot_target_id = 0;
+        body.loot_deadline = 0;
+        body.loot_near_until = 0;
+        body.loot_repath_ticks = 0;
+        body.route.clear();
+        body.route_at = 0;
+        body.loot_route_length = 0.0f;
+        body.loot_scan_ticks = 0;
         return;
     }
-    const int32_t before = drops.count();
-    drops.take_near(feet, body.loot_hand);
-    if (drops.count() >= before) return;
     int32_t id = 0;
     int32_t count = 0;
     for (int32_t slot = 0; slot < VoxelEngine::Inventory::HOTBAR_SIZE && id == 0; ++slot) {
@@ -189,12 +203,208 @@ void Mobs::take_loot(Body& body, ItemDrops& drops) {
                                     body.loot_target.z - body.loot_start.z);
     std::printf("[v1] loot: %s walked %.2f blocks to the pile and took %d item(s)\n",
                 body.name.c_str(), static_cast<double>(walked), static_cast<int>(count));
+    // `take_up`: the errand is over the moment the item is in hand -- every clock it kept goes
+    // with it, and the look's three seconds own the body until the keep/throw decision.
     body.looting = false;
+    body.loot_target_id = 0;
     body.route.clear();
     body.route_at = 0;
+    body.loot_deadline = 0;
+    body.loot_near_until = 0;
+    body.loot_repath_ticks = 0;
     body.loot_route_length = 0.0f;
     std::printf("[v1] mob: %s looted %d %s\n", body.name.c_str(), count, name_of(id));
     std::fflush(stdout);
+}
+
+void Mobs::loot_forget(Body& body, ItemDrops& drops, farlands::Vec3 at, double reach) {
+    // BY VALUE, and it matters: every caller passes the pile's own position, and cancel_loot
+    // clears the fields below -- a const& would follow them there and remember the wrong point
+    // (`goblin_loot.cpp`'s own note on the same trap).
+    cancel_loot(body, drops);
+    body.loot_ignore_at = at;
+    body.loot_ignore_until = body.fight_tick + kLootIgnoreTicks;
+    body.loot_ignore_reach = reach;
+}
+
+bool Mobs::loot_ignored(const Body& body, const farlands::Vec3& at) const {
+    if (body.loot_ignore_reach <= 0.0 || body.fight_tick >= body.loot_ignore_until) {
+        return false;
+    }
+    const double dx = static_cast<double>(at.x) - body.loot_ignore_at.x;
+    const double dy = static_cast<double>(at.y) - body.loot_ignore_at.y;
+    const double dz = static_cast<double>(at.z) - body.loot_ignore_at.z;
+    return std::sqrt(dx * dx + dy * dy + dz * dz) <= body.loot_ignore_reach;
+}
+
+void Mobs::cancel_loot(Body& body, ItemDrops& drops) {
+    if (!body.looting && body.inspect_ticks == 0 && body.loot_target_id <= 0) return;
+    if (body.inspect_ticks > 0 && body.loot_taken > 0) {
+        // An interruption never leaves an undecided item in a hand: it goes back on the ground
+        // where the body stands (`_cancel_loot`).
+        const farlands::Vec3 feet = body.sim.get_position();
+        drops.spawn_scattered(body.loot_taken, body.loot_taken_count,
+                              farlands::Vec3{feet.x, feet.y + 1.0f, feet.z});
+        std::printf("[v1] mob: %s dropped the undecided %s back\n", body.name.c_str(),
+                    name_of(body.loot_taken));
+        body.loot_taken = 0;
+        body.loot_taken_count = 0;
+    }
+    body.looting = false;
+    body.loot_target_id = 0;
+    body.loot_deadline = 0;
+    body.loot_near_until = 0;
+    body.loot_repath_ticks = 0;
+    body.inspect_ticks = 0;
+    body.route.clear();
+    body.route_at = 0;
+    body.loot_route_length = 0.0f;
+    std::fflush(stdout);
+}
+
+void Mobs::loot_errand(Body& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& feet,
+                       const VoxelEngine::mob_loop::Step& step, ItemDrops& drops) {
+    // A fight is not an errand (`goblin_think.cpp`: `_update_enemy`, then `_cancel_loot`).
+    if (step.chase || step.flee || step.press) {
+        if (body.looting || body.inspect_ticks > 0 || body.loot_target_id > 0) {
+            cancel_loot(body, drops);
+        }
+        return;
+    }
+    // The look owns the tick for its three seconds: no scan, no errand, no stroll behind it.
+    const bool inspecting = body.inspect_ticks > 0;
+    take_loot(body, drops, &map);
+    if (inspecting) return;
+
+    // The pile the errand named, refreshed every tick: a dropped item is a rigid body and can
+    // roll, slide and fall after the scan chooses it (`refresh_loot_target`). Gone means the
+    // errand is over and the next scan may start fresh.
+    farlands::Vec3 pile{};
+    const bool have =
+        body.loot_target_id > 0 && drops.item_position(body.loot_target_id, pile);
+    if (!have) {
+        if (body.looting) {
+            body.looting = false;
+            body.loot_target_id = 0;
+            body.route.clear();
+            body.route_at = 0;
+            body.loot_route_length = 0.0f;
+        }
+        int32_t id = 0;
+        farlands::Vec3 found{};
+        if (loot_wish(body, drops, map, found, id)) {
+            // `start_loot`: the errand, its budget and the plan that walks it.
+            body.looting = true;
+            body.loot_target_id = id;
+            body.loot_target = found;
+            body.loot_path_to = found;
+            body.loot_start = feet;
+            body.loot_deadline = body.fight_tick + kLootErrandTicks;
+            body.loot_near_until = 0;
+            body.loot_repath_ticks = 0;
+            body.route.clear();
+            body.route_at = 0;
+            float length = std::hypot(found.x - feet.x, found.z - feet.z);
+            const char* how = "straight";
+            // One ask, one drain: the old `else if (route_budget_left())` polled the budget a
+            // second time, so a refused plan could spend two of the crowd's slots.
+            const bool may_ask = route_budget_left();
+            bool planned = false;
+            if (may_ask) {
+                nav_trace::plan_asked("loot", feet, found, kPlanNodeCap);
+                planned = plan_route(sampler_for(map), feet, found, body.attributes->height,
+                                     body.route);
+                nav_trace::plan_answered("loot", body.route);
+            }
+            if (planned) {
+                length = 0.0f;
+                farlands::Vec3 from = feet;
+                for (const farlands::Vec3& way : body.route) {
+                    length += std::hypot(way.x - from.x, way.z - from.z);
+                    from = way;
+                }
+                how = "by its route";
+                body.giveup.replans += 1;
+                body.giveup.last_reason = "pile moved";
+            } else if (may_ask) {
+                // The ask was refused or answered with nothing: the pile is where nothing can
+                // stand, which is the errand the deadline and the near-miss exist for.
+                body.route.clear();
+                body.route_at = 0;
+            }
+            body.loot_route_length = length;
+            std::printf("[v1] loot: %s walks %.2f blocks %s to the pile at %.2f,%.2f,%.2f\n",
+                        body.name.c_str(), static_cast<double>(length), how,
+                        static_cast<double>(found.x), static_cast<double>(found.y),
+                        static_cast<double>(found.z));
+            std::fflush(stdout);
+        }
+        return;
+    }
+
+    // `loot_travel`: the head stays on the pile, the repath keeps the route on it, and the
+    // errand has a deadline.
+    body.loot_target = pile;
+    if (body.loot_repath_ticks > 0) --body.loot_repath_ticks;
+    if (body.loot_repath_ticks == 0) {
+        // Only re-ask when the answer could differ: the pile has moved since the route's own
+        // point by more than kLootRepathMove. A refused ask leaves the old point, so the
+        // cooldown ends with another try rather than with a route that never existed.
+        const double dx = static_cast<double>(pile.x) - body.loot_path_to.x;
+        const double dy = static_cast<double>(pile.y) - body.loot_path_to.y;
+        const double dz = static_cast<double>(pile.z) - body.loot_path_to.z;
+        if (std::sqrt(dx * dx + dy * dy + dz * dz) > kLootRepathMove) {
+            body.loot_repath_ticks = kLootRepathTicks;
+            body.route.clear();
+            body.route_at = 0;
+            if (route_budget_left()) {
+                nav_trace::plan_asked("loot", feet, pile, kPlanNodeCap);
+                const bool planned =
+                    plan_route(sampler_for(map), feet, pile, body.attributes->height,
+                               body.route);
+                nav_trace::plan_answered("loot", body.route);
+                if (planned) {
+                    body.loot_path_to = pile;
+                    body.giveup.replans += 1;
+                    body.giveup.last_reason = "pile moved";
+                }
+            }
+        }
+    }
+    // Standing at the pile's own column with nothing left to walk and the take still out of
+    // band: one second of standing on it is the answer, and the spot is remembered at the
+    // PILE's own point so a reachable neighbour is not hidden with it.
+    const float flat = std::hypot(pile.x - feet.x, pile.z - feet.z);
+    const bool route_empty = body.route_at >= body.route.size();
+    if (flat <= kLootReach && route_empty && body.sim.is_on_floor()) {
+        if (body.loot_near_until == 0) {
+            body.loot_near_until = body.fight_tick + kLootNearMissTicks;
+        } else if (body.fight_tick >= body.loot_near_until) {
+            loot_forget(body, drops, pile, kLootForgottenReach);
+            return;
+        }
+    } else {
+        body.loot_near_until = 0;
+    }
+    if (body.fight_tick >= body.loot_deadline) {
+        // Ten seconds without arriving is an errand that is not going to happen.
+        loot_forget(body, drops, pile, kLootIgnoreReach);
+        return;
+    }
+
+    // The walk: along the route when there is one, standing when the plans answered empty --
+    // the game's own answer for a pile nothing can stand on.
+    body.wish = farlands::Vec3{};
+    body.state = "looting";
+    if (!route_empty) {
+        const farlands::Vec3& next = body.route[body.route_at];
+        const float dx = next.x - feet.x;
+        const float dz = next.z - feet.z;
+        const float length = std::hypot(dx, dz);
+        if (length > 1e-4f) {
+            body.wish = farlands::Vec3{dx / length, 0.0f, dz / length};
+        }
+    }
 }
 
 } // namespace detail

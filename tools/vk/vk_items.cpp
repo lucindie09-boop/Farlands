@@ -109,6 +109,7 @@ int32_t ItemDrops::shape_row(int32_t block_id, int32_t count) {
 void ItemDrops::spawn(int32_t block_id, int32_t count, const farlands::Vec3& at,
                       const farlands::Vec3& velocity, const farlands::Vec3& spin) {
     ItemDrop drop;
+    drop.id = next_id_++;
     drop.block_id = block_id;
     drop.count = count;
     drop.position = at;

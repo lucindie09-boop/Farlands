@@ -53,9 +53,11 @@ struct BiomeAnswer {
     bool found = false;
     int32_t x = 0;
     int32_t z = 0;
-    int32_t distance = 0;  // Chebyshev blocks from the centre
+    float height = 0.0f;    // the surface the teleport spot stands on
+    int32_t distance = 0;   // Chebyshev blocks from the centre
     int32_t probes = 0;
-    bool gave_up = false;  // the budget stopped the walk before the radius was covered
+    int32_t reached = 0;    // Chebyshev distance the walk covered before it stopped
+    bool gave_up = false;   // the budget stopped the walk before the radius was covered
 };
 [[nodiscard]] BiomeAnswer nearest_biome(const VoxelEngine::ChunkGenerator& generator,
                                         const char* name, int32_t x, int32_t z,

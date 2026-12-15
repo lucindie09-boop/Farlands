@@ -25,6 +25,11 @@
 
 #include <cstdint>
 #include <optional>
+#include <vector>
+
+namespace VoxelEngine {
+class ChunkMap;
+}
 
 namespace vk1 {
 
@@ -47,7 +52,15 @@ public:
     // the aim's pitch, `vk_scene_hand.cpp`).
     bool spawn(const ThirdPersonBody& body, const farlands::Vec3& feet, float yaw, float pitch);
 
-    void clear() { body_.reset(); }
+    void clear() {
+        body_.reset();
+        // A clone gone takes its route's markers with it: `draw` early-outs on no body, so a
+        // path left marked "up" would only make the next P a clear instead of a plan.
+        path_cells_.clear();
+        path_points_.clear();
+        path_truncated_ = false;
+        show_path_waypoints_ = false;
+    }
 
     [[nodiscard]] bool alive() const { return body_.has_value(); }
     [[nodiscard]] farlands::Vec3 feet() const { return feet_; }
@@ -57,16 +70,34 @@ public:
     [[nodiscard]] double phase() const { return body_ ? body_->phase() : 0.0; }
     [[nodiscard]] double swing() const { return body_ ? body_->swing() : 0.0; }
 
-    // The body's boxes and then the pivot cubes. The cubes go LAST because the overlay's
-    // pipeline tests depth and writes none: that is what lets a cube inside the body -- a
-    // shoulder, a hip, the neck -- read through it, which is the whole point of the markers and
-    // the reason the game's marker shader has its depth test off.
+    // The body's boxes, then the pivot cubes, then the path's cells or waypoints. The cubes go
+    // LAST because the overlay's pipeline tests depth and writes none: that is what lets a cube
+    // inside the body -- a shoulder, a hip, the neck -- read through it, which is the whole
+    // point of the markers and the reason the game's marker shader has its depth test off.
     void draw(Overlay& overlay, SkinPass& skins, const farlands::Vec3& eye) const;
+
+    // The path tool (`pose_clone_debug.cpp`): P asks the planner for a route from the clone's
+    // feet to `player_feet`, a second P clears it, L flips the drawing between the route's
+    // grid cells and its waypoints. V1's planner is synchronous, so the answer is here on
+    // return rather than on a job id; `plan_route` bounds nodes, so there is no truncated flag
+    // to carry -- an empty route is the failure word.
+    bool plan_path(const VoxelEngine::ChunkMap& map, const farlands::Vec3& player_feet);
+    void toggle_path_waypoints();
+    void clear_path();
+    [[nodiscard]] bool has_path() const { return !path_points_.empty(); }
 
 private:
     std::optional<ThirdPersonBody> body_;
     farlands::Vec3 feet_{};
     float yaw_ = 0.0f;
+    // The planned route, kept as the game's two lists are: `path_cells_` the grid nodes (the
+    // waypoints' own cells, deduplicated) and `path_points_` the waypoints themselves. L picks
+    // which one `draw` shows; the game picks between its planner's `nodes` and `waypoints`.
+    std::vector<farlands::Vec3> path_cells_;
+    std::vector<farlands::Vec3> path_points_;
+    bool show_path_waypoints_ = false;
+    // A budget ran out mid-plan: the game's partial-route colour takes over both point sets.
+    bool path_truncated_ = false;
 };
 
 // The tool's own clone, shared by the frame loop and the demo the way the liquid strip's state
@@ -83,6 +114,11 @@ void pose_clone_clear();
 // Draw the clone and its markers. One call in the world's pass, after the mobs and before the
 // marks that sit over the world (`vk_frame_passes.cpp`).
 void pose_clone_draw(Overlay& overlay, SkinPass& skins, const farlands::Vec3& eye);
+// The path keys' entries (`pose_clone_debug.cpp:65-77`): P plans clone->player when a clone
+// stands and no path is up, and clears the path when one is -- the game's toggle. L flips the
+// drawing between grid cells and waypoints and answers false when there is no path to flip.
+bool pose_clone_path_plan(const VoxelEngine::ChunkMap& map, const farlands::Vec3& player_feet);
+bool pose_clone_path_toggle();
 // The rig's own counts, for the run's line: six boxes (`render/player_model.hpp`) and the five
 // joints `render/pose_marker.hpp` marks.
 [[nodiscard]] int32_t pose_clone_box_count();

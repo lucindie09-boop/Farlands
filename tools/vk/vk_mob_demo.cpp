@@ -410,7 +410,7 @@ int Mobs::run_loot_demo() {
     int32_t taken = 0;
     for (int32_t tick = 0; tick < 70; ++tick) {
         const int32_t before = mobs.bodies_.front()->loot_taken;
-        mobs.take_loot(*mobs.bodies_.front(), drops);
+        mobs.take_loot(*mobs.bodies_.front(), drops, nullptr);
         if (before == 0 && mobs.bodies_.front()->loot_taken > 0) ++taken;
     }
     const Body& body = *mobs.bodies_.front();

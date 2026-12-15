@@ -95,10 +95,11 @@ void use_press(VoxelEngine::BlockEditor& editor, const AimResult& aim, const Cam
             print_edit("used (pour)", aim, outcome);
             state.placed = outcome.ok;
         } else if (use->is_fill()) {
-            const FillOutcome fill = fill_bucket(editor, aim);
+            const FillOutcome fill = fill_bucket(editor, aim, inventory);
             if (fill.ok) {
                 state.filled = true;
                 state.filled_item = fill.item;
+                state.filled_item_id = fill.item_id;
                 std::printf("[v1] used (fill): emptied %s at %d,%d,%d -> %s\n",
                             fill.liquid_name, fill.x, fill.y, fill.z, fill.item);
             } else {

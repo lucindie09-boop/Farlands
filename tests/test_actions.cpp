@@ -48,8 +48,11 @@ TEST_CASE("actions: a binding round trips through its own text") {
         CHECK(back == binding);
     }
     CHECK(std::string(Binding::of_mouse(vk1::MouseButton::kRight).name()) == "Mouse:Right");
+    // The middle button is a real binding too: the game's wand_menu action is button 3.
+    Binding middle;
+    CHECK(Binding::from_name("Mouse:Middle", middle));
+    CHECK(middle == Binding::of_mouse(vk1::MouseButton::kMiddle));
     Binding unused;
-    CHECK_FALSE(Binding::from_name("Mouse:Middle", unused));
     CHECK_FALSE(Binding::from_name("", unused));
     CHECK_FALSE(unused.valid());
 }

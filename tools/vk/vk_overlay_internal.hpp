@@ -21,13 +21,18 @@
 // -----------------------------------------------------------------------------
 
 #include <cstdint>
+#include <string>
 #include <vector>
+#include <vulkan/vulkan.h>
 
 namespace vk1 {
 
 // The overlay's vertex: position xyz then colour rgba, 28 bytes. Shared by the buffer's
 // upload in vk_overlay.cpp and the geometry pushed in vk_overlay_marks.cpp.
 inline constexpr uint32_t kFloatsPerVertex = 7;
+
+// The SPIR-V loader `build_pipelines` (vk_overlay_path.cpp) uses for both shaders.
+[[nodiscard]] VkShaderModule overlay_load_shader(VkDevice device, const std::string& path);
 
 namespace overlay_crack {
 

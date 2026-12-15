@@ -72,7 +72,7 @@ vec3 apply_fog(vec3 lit_color, vec3 world_position, vec3 world_normal, vec3 view
         sd64 = sd64 * sd64;
         float sun_glow = sd4 * 0.25 + sd16 + sd64 * 0.4;
 
-        scatter = env.sky_warmth.rgb * sun_glow * env.sky_warmth.w * sky_intensity;
+        scatter = env.sun_warmth.rgb * sun_glow * env.sky_warmth.w * sky_intensity;
         scatter *= dist_factor * (1.0 + haze * 0.4);
         final_fog_color += scatter * (1.0 - fog_amount) * 0.3;
     }

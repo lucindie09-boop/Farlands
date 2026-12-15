@@ -93,7 +93,9 @@ BiomeAnswer nearest_biome(const VoxelEngine::ChunkGenerator& generator, const ch
                                                 height, &report);
     answer.x = found_x;
     answer.z = found_z;
+    answer.height = height;
     answer.probes = report.probes;
+    answer.reached = report.reached_blocks;
     answer.gave_up = report.gave_up;
     answer.distance = std::max(std::abs(found_x - x), std::abs(found_z - z));
     return answer;

@@ -139,6 +139,9 @@ public:
     // The `index`-th live body's feet, in spawn order: what the hitbox overlay walks so every
     // body gets a box, not only the first.
     [[nodiscard]] farlands::Vec3 body_feet(int32_t index) const;
+    // The `index`-th live body's name and state word, for the trace's once-a-second sample
+    // (`trace_state`'s counterpart). False when no live body sits at `index`.
+    [[nodiscard]] bool body_label(int32_t index, const char** name, const char** state) const;
     bool kill_first(ItemDrops& drops);
 
     // `--mob-loot-demo`: one body, one pile at its feet, the game's take/look/keep rule run to
@@ -176,15 +179,42 @@ private:
         std::vector<farlands::Vec3> route;
         size_t route_at = 0;
         int32_t fight_tick = 0;
-        int32_t route_tick = -1000;
-        // The chase's give-up clock (`tools/vk/vk_mob_route.*`): three seconds without closing the
-        // gap drops the route and refuses the same head for two seconds after it.
+        // The chase's clocks, the game's own (`goblin_think.cpp`): the gap has to close by
+        // more than kStuckProgress a tick or `giveup.stalled_ticks` runs; past kStuckTicks the
+        // body asks for a new plan, which waits a random kChaseRepathMin..Max ticks and only
+        // when the route is empty or the target moved a block (`planned_goal`). A body whose
+        // plans keep answering empty has kChaseWaitTicks of patience before the fight ends.
+        // `giveup` still carries the trace's tally (replans, gave_up, last_reason).
         RouteGiveup giveup{};
-        // The loot run: whether the body is walking to a pile, which pile, and how long the walk
-        // to it is. A pile is forgotten when something to chase appears, which is the game's own
-        // order (`goblin_think.cpp`: a target first, the loot after it).
+        int32_t repath_ticks = 0;
+        farlands::Vec3 planned_goal{};
+        bool has_planned_goal = false;
+        int32_t chase_wait_ticks = 0;
+        // The chase's escalating search budget (`goblin_plan.cpp`): a plan that answers empty or
+        // cut-off doubles what the next one may spend, from kChaseMaxMs up to
+        // kChaseBudgetLimitMs, and a whole answer spends it back down. V1's planner has no clock
+        // budget, so the multiplier lands on the field's node cap instead -- the same "pay more
+        // for a chase that keeps failing" rule on the number this planner does bound.
+        int32_t chase_search_scale = 1;
+        // The notice scan's own clock: a hunting body asks every kHuntScanTicks, not every tick.
+        int32_t hunt_scan_ticks = 0;
+        // The loot run (`goblin_loot.cpp`): whether the body is walking to a pile, WHICH pile
+        // (the id `DroppedItems` gives it, so a merge cannot lose the errand), and the clocks
+        // the errand keeps -- the scan's five-tick rest, the ten-second deadline, the
+        // one-second near-miss, the repath cadence, and the spot it forgot with its reach.
         bool looting = false;
+        int32_t loot_target_id = 0;
+        // The pile's last-known position, refreshed from its id every tick: what the route was
+        // planned to and what the errand's line measures the walk against.
         farlands::Vec3 loot_target{};
+        int32_t loot_scan_ticks = kLootScanTicks;
+        int32_t loot_deadline = 0;
+        int32_t loot_near_until = 0;
+        int32_t loot_repath_ticks = 0;
+        farlands::Vec3 loot_path_to{};
+        farlands::Vec3 loot_ignore_at{};
+        int32_t loot_ignore_until = 0;
+        double loot_ignore_reach = 0.0;
         // Where the errand started walking: the run's line reports what the body covered, which a
         // re-plan from the last waypoint would otherwise shorten.
         farlands::Vec3 loot_start{};
@@ -223,6 +253,18 @@ private:
         double facing = 0.0;
         double facing_target = 0.0;
         mob_head::Look head{};
+        // The idle look (`goblin_think.cpp`): the point the head is on and whether it is, the
+        // glance's hold in ticks, the watch on the player and its hold, and the walk sway's
+        // phase -- `sway_` advances a turn every kWalkSwayTicks and swings the walk look.
+        farlands::Vec3 look_point{};
+        bool looking = false;
+        int32_t look_ticks = 0;
+        bool gazing = false;
+        int32_t gaze_ticks = 0;
+        double sway = 0.0;
+        // The run-away's scatter (`run_away`'s `randf_range(-0.45, 0.45)`), re-rolled on the
+        // chase's own repath clock so the sprint does not jitter every tick.
+        float flee_angle = 0.0f;
         // Where the body is DRAWN: the sim's own two tick positions blended by its accumulator
         // fraction, which is the same `get_render_position` the player body draws with. The sim
         // keeps the pair, so it is two TICK positions and not the last two frames: at 144 Hz
@@ -270,17 +312,29 @@ private:
     // The entry's own offhand dice (`core/mob_equipment`), rolled once at spawn.
     void roll_kit(Body& body);
     // The loot run's one step (`tools/vk/vk_mob_fight.cpp`): walk, take one, look, decide.
-    void take_loot(Body& body, ItemDrops& drops);
+    void take_loot(Body& body, ItemDrops& drops, const VoxelEngine::ChunkMap* map);
+    // The errand itself (`tools/vk/vk_mob_loot_run.cpp`): the scan, the walk to the named
+    // pile, the deadline, the near-miss and the forget -- `goblin_loot.cpp`'s loot_travel.
+    void loot_errand(Body& body, const VoxelEngine::ChunkMap& map, const farlands::Vec3& feet,
+                     const VoxelEngine::mob_loop::Step& step, ItemDrops& drops);
+    // `Goblin::loot_forget`/`loot_ignored`: give up on a spot and remember it for
+    // kLootIgnoreTicks, `reach` saying how close another pile still counts as that spot.
+    void loot_forget(Body& body, ItemDrops& drops, farlands::Vec3 at, double reach);
+    [[nodiscard]] bool loot_ignored(const Body& body, const farlands::Vec3& at) const;
+    // `_cancel_loot`: the errand ends, and an item still being looked at is dropped where the
+    // body stands -- an interruption never leaves an undecided item in a hand.
+    void cancel_loot(Body& body, ItemDrops& drops);
     // What a dead body leaves: the table's roll and the kit it carried, once per body.
     void finish_death(Body& body, ItemDrops& drops);
     // A hit taken personally (`Goblin::apply_knockback` and its `alert_nearby`): the anger window
     // rolls on the body that was struck, the puncher becomes its target when its profile allows
     // one, and a pack's body shouts at every other body inside its shout radius.
     void provoke(Body& struck, const farlands::Vec3& attacker, bool died);
-    // Where an idle body walks to when something is lying on the ground near it, in the game's own
-    // two reaches (`goblin_config.hpp`: kLootIgnoreReach 2.0, kLootForgottenReach 0.5). False when
-    // there is nothing, or the body is busy.
-    bool loot_wish(const Body& body, const ItemDrops& drops, farlands::Vec3& out);
+    // The loot scan (`goblin_loot.cpp`'s `_loot_look` + `start_loot`): every kLootScanTicks the
+    // body asks `nearest_item` for the nearest pile inside kLootRange/kLootLevel, skips one it
+    // forgot, and names it by id. `out` is the pile's position and `id` its `DroppedItems` id.
+    bool loot_wish(Body& body, const ItemDrops& drops, const VoxelEngine::ChunkMap& map,
+                   farlands::Vec3& out, int32_t& id);
 
     std::vector<std::unique_ptr<Body>> bodies_;
     // The run's own clock for the spawn rule: ticks, not frames, so a slow frame does not spawn
@@ -288,9 +342,6 @@ private:
     Spawner spawner_;
     int64_t spawn_tick_ = 0;
     double spawn_accum_ = 0.0;
-    // The loot scan's own clock: the game looks for piles every 5 ticks, so each body's ask
-    // advances this counter and only one ask in five looks.
-    uint64_t loot_scans_ = 0;
     // The crowd's push clock: the game shoves the bodies apart once a 20 Hz tick
     // (`MobCrowd::push_tick`), not once a frame, so the solve runs on the tick's accumulator.
     double push_accum_ = 0.0;
@@ -336,6 +387,14 @@ private:
     // The crowd's own numbers for the run's line, and the route drain's per-frame budget.
     int32_t route_budget_ = 0;
     int32_t route_drained_ = 0;
+    // The sleep cutoff's own cadence: the game recomputes it every kCutoffEvery physics frames
+    // (twelve, five times a second) and ranks against the stale answer between refreshes; V1
+    // refreshes on the same clock rather than every frame.
+    double cutoff_accum_ = 0.2;
+    float cutoff_ = 0.0f;
+    // The sleep pass's own clock: the game runs it once a physics frame (60 Hz) and its wake
+    // budget is per run, so V1 accumulates the same step and runs whole ticks.
+    double sleep_accum_ = 0.0;
     int32_t asleep_now_ = 0;
     int32_t torches_now_ = 0;
     bool crowd_reported_ = false;

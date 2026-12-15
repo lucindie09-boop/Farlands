@@ -126,16 +126,13 @@ bool run_fill_demo(VoxelEngine::BlockEditor& editor, const Camera& camera,
     at.position = farlands::Vec3{static_cast<float>(x), static_cast<float>(y),
                                  static_cast<float>(z)};
     at.block_id = static_cast<int>(water);
-    const FillOutcome fill = fill_bucket(editor, at);
+    const FillOutcome fill = fill_bucket(editor, at, inventory);
     if (!fill.ok) {
         std::printf("[v1] fill demo: the poured cell is not a fillable source\n");
         return false;
     }
-    const VoxelEngine::BlockID item =
-        VoxelEngine::ItemRegistry::get_instance().get_item_id_by_name(fill.item);
-    if (item != VoxelEngine::BlockIDs::AIR) {
-        inventory.set_hotbar_slot(inventory.get_selected_slot(), item, 1);
-    }
+    apply_bucket_fill(inventory,
+                      static_cast<VoxelEngine::BlockID>(fill.item_id));
     std::printf("[v1] fill demo: emptied %s at %d,%d,%d, %s in hand\n", fill.liquid_name,
                 fill.x, fill.y, fill.z, fill.item);
     return true;

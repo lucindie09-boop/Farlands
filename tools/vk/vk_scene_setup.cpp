@@ -78,7 +78,8 @@ int SceneResources::create(Context& context, const char* shader_dir) {
         context.destroy();
         return 5;
     }
-    if (!skins.create(context, textures.view(), textures.sampler(), shader_dir)) {
+    if (!skins.create(context, textures.view(), textures.sampler(), shader_dir,
+                      environment.descriptor_set_layout())) {
         std::fprintf(stderr, "vulkan_v1: could not create the textured body pass\n");
         viewmodel.destroy();
         sky.destroy();

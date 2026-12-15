@@ -63,8 +63,7 @@ void fill_debug_pages(Hud& hud, const Mobs& mobs, const Camera& camera, double f
     // monitor outlives the frame: a share is a change between two of these refreshes.
     report.objects = draws;
     {
-        static ProcessMonitor monitor;
-        monitor.read(report.proc_percent, report.mem_mb);
+        shared_process_monitor().read(report.proc_percent, report.mem_mb);
     }
     {
         uint64_t lock_waits = 0;

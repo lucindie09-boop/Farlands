@@ -67,6 +67,14 @@ struct Shard {
     // a settled shard in its column so it cannot drift onto a neighbour's lip
     // (`UIShatter::bounce`); `advance` forgets it the moment the shard is moving vertically.
     int32_t column = -1;
+    // The shard's own `UIShatterSurface::box`: a flat rest line plus the side walls that turn
+    // it off, in the caller's units. The game keeps the surface per shard, so one `Burst` can
+    // hold debris from several slots at once; `has_box` false keeps the burst-level floor
+    // rules (`floor_y`/`floor_top`), which is what the hearts use.
+    bool has_box = false;
+    float box_floor_y = 0.0f;
+    float box_x0 = 0.0f;
+    float box_x1 = 0.0f;
     uint8_t r = 255;
     uint8_t g = 255;
     uint8_t b = 255;
@@ -148,6 +156,11 @@ inline void drop_shard(Burst& burst, int32_t index, int32_t art_w, int32_t art_h
     shard.life = kLife * intensity * (kLifeVary + random_unit(burst.seed) * (1.0f - kLifeVary));
     if (shard.life <= 0.0f) shard.life = 0.01f;
     shard.age = 0.0f;
+    // The slot may be a recycled one: a shard that died left its resting flag, floor column
+    // and box behind, and a fresh shard is none of those.
+    shard.resting = false;
+    shard.column = -1;
+    shard.has_box = false;
     shard.r = r;
     shard.g = g;
     shard.b = b;
@@ -231,12 +244,36 @@ inline bool advance(Burst& burst, double delta) {
         shard.vy += kGravity * step;
         shard.x += shard.vx * step;
         shard.y += shard.vy * step;
-        // The floor, when the caller gave one -- flat (`floor_y`) or per-column
-        // (`floor_top`, the game's own rule in `UIShatter::bounce`): the column is asked
+        // The floor, when the caller gave one. A shard carrying its own box answers to that
+        // alone -- flat rest line and side walls, `UIShatterSurface::box`'s whole rule --
+        // while the rest read the burst's flat `floor_y` or per-column `floor_top` table
+        // (the game's own rule in `UIShatter::bounce`): the column is asked
         // once and kept while the shard is on the floor, so a settled shard cannot drift
         // into the next column and snap up onto its lip; it is forgotten the moment the
         // shard is moving vertically again, because where it comes down next is wherever
         // it happens to be by then.
+        if (shard.has_box) {
+            if (shard.y + shard.size > shard.box_floor_y) {
+                shard.y = shard.box_floor_y - shard.size;
+                shard.vy = -shard.vy * kBounce;
+            }
+            // The walls are asked every frame, not just on landing: a fast shard crosses a
+            // side mid-air and turns there.
+            if (shard.x < shard.box_x0) {
+                shard.x = shard.box_x0;
+                shard.vx = std::fabs(shard.vx) * kBounce;
+            } else if (shard.x + shard.size > shard.box_x1) {
+                shard.x = shard.box_x1 - shard.size;
+                shard.vx = -std::fabs(shard.vx) * kBounce;
+            }
+            if (std::fabs(shard.y + shard.size - shard.box_floor_y) < floor_epsilon(shard.size) &&
+                std::fabs(shard.vy) < kRestSpeed) {
+                shard.vy = 0.0f;
+                shard.vx = 0.0f;
+                shard.resting = true;
+            }
+            continue;
+        }
         if (shard.column < 0) {
             shard.column = floor_column_at(burst, shard.x, shard.size);
         }

@@ -71,6 +71,16 @@ struct FrameEnvironment {
     // level); rgb the colour, w the level's share of 15 (0 = the light is off).
     float player_light[4] = {};
     float player_light_color[4] = {};
+    // The sun's own warm colour (`DayNightCycle::get_sun_color`): cream at the
+    // zenith warming to orange at the horizon. The game's fog scatter is tinted
+    // by it (`fog_scatter_color`); the surfaces keep the neutral white above.
+    float sun_warmth[4] = {};
+    // The sky's two horizon colours, unblended, for the game's split grade:
+    // `sky_controller` keeps `day_horizon_color` and `night_horizon_color` as
+    // separate uniforms and mixes the day and night skies by the blend, while
+    // `horizon_color` above stays the cycle's blended value for the fog.
+    float day_horizon_color[4] = {};
+    float night_horizon_color[4] = {};
 };
 
 // The hour and the fog settings, and the frame values they produce. The defaults

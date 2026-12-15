@@ -54,10 +54,10 @@ void Hud::handle_death_input(Window* window) {
     // Enter is the game's own button press; a left click on the drawn button is the pointer
     // equivalent, on the press edge so a held button is one request.
     const bool enter = window->key_down(Key::kEnter);
-    if (enter && !death_enter_down_) {
-        respawn_requested_ = true;
+    if (enter && !requests_.death_enter_down) {
+        requests_.respawn = true;
     }
-    death_enter_down_ = enter;
+    requests_.death_enter_down = enter;
 
     uint32_t win_w = 0;
     uint32_t win_h = 0;
@@ -73,18 +73,18 @@ void Hud::handle_death_input(Window* window) {
                    / static_cast<float>(win_w);
     const float py = static_cast<float>(mouse_y) * static_cast<float>(extent_.height)
                    / static_cast<float>(win_h);
-    death_hover_ = respawn_button_rect().contains(px, py);
+    requests_.death_hover = respawn_button_rect().contains(px, py);
 
     const bool down = window->mouse_down(MouseButton::kLeft);
-    if (down && !death_mouse_down_ && death_hover_) {
-        respawn_requested_ = true;
+    if (down && !requests_.death_mouse_down && requests_.death_hover) {
+        requests_.respawn = true;
     }
-    death_mouse_down_ = down;
+    requests_.death_mouse_down = down;
 }
 
 bool Hud::take_respawn_requested() {
-    const bool requested = respawn_requested_;
-    respawn_requested_ = false;
+    const bool requested = requests_.respawn;
+    requests_.respawn = false;
     return requested;
 }
 
@@ -106,7 +106,7 @@ void Hud::draw_death_screen(VkExtent2D extent) {
     ui_.add_text(title_x + scale_, title_y + scale_, title, UiColour{0, 0, 0, 153}, title_scale);
     ui_.add_text(title_x, title_y, title, UiColour{}, title_scale);
 
-    draw_button_plate(ui_, button, death_hover_, false);
+    draw_button_plate(ui_, button, requests_.death_hover, false);
     const float text_scale = scale_ * hud_detail::font_scale(hud_detail::kMenuFontUnits);
     const std::string label = "Respawn";
     const float label_width =

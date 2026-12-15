@@ -17,8 +17,8 @@
 //
 // The game's uniforms map onto V1's environment buffer one for one:
 //   blend           -> env.daylight.x        exposure        -> env.daylight.w
-//   sun_direction   -> env.sun_direction.xyz day_horizon     -> env.horizon_color.rgb
-//   night_horizon   -> vec3(0) (the game's default), zenith  -> env.zenith_color.rgb
+//   sun_direction   -> env.sun_direction.xyz day_horizon     -> env.day_horizon_color.rgb
+//   night_horizon   -> env.night_horizon_color.rgb, zenith    -> env.zenith_color.rgb
 //   sky_turbidity   -> env.sky_light_color.w TIME            -> env.effects.z (frame seconds)
 //   moon_phase      -> env.sky_extra.z (declared and carried; the game's own shader declares it
 //                      and never reads it, so neither does this one)
@@ -66,10 +66,10 @@ void main() {
     // Day and night grade from their own live horizon to the zenith. Keeping the two uniforms
     // separate means the day picker cannot tint the night side.
     float day_up = smoothstep(0.0, 0.65, max(dir.y, 0.0));
-    vec3 day_sky = mix(env.horizon_color.rgb, env.zenith_color.rgb, day_up);
+    vec3 day_sky = mix(env.day_horizon_color.rgb, env.zenith_color.rgb, day_up);
     float night = 1.0 - blend;
     float night_up = smoothstep(0.0, 0.65, max(dir.y, 0.0));
-    vec3 night_sky = mix(vec3(0.0), env.zenith_color.rgb, night_up);
+    vec3 night_sky = mix(env.night_horizon_color.rgb, env.zenith_color.rgb, night_up);
     vec3 base_sky = mix(day_sky, night_sky, night);
 
     // Sun glow widens with turbidity.

@@ -69,11 +69,32 @@ void Hud::chat_demo() {
     }
 }
 
+void Hud::chat_pointer(float px, float py) {
+    const auto inside = [](const hud_detail::HudChatLinkRect& link, float x, float y) {
+        return x >= link.x && x < link.x + link.w && y >= link.y && y < link.y + link.h;
+    };
+    // `chat_draw.cpp::_gui_input`: the copy list is tried first, then the spots, each in
+    // the order the draw recorded them (newest at the bottom first).
+    for (const hud_detail::HudChatLinkRect& link : chat_links_.rects) {
+        if (!link.link.copy.empty() && inside(link, px, py)) {
+            chat_.click_copy(link.link.copy);
+            return;
+        }
+    }
+    for (const hud_detail::HudChatLinkRect& link : chat_links_.rects) {
+        if (link.link.has_spot && inside(link, px, py)) {
+            chat_.click_spot(link.link.spot_x, link.link.spot_y, link.link.spot_z);
+            return;
+        }
+    }
+}
+
 void Hud::draw_chat(VkExtent2D extent) {
     // A held Tab or Up cycles the completions while the box is open; the tick needs the frame
     // clock, which the input pass stores, and runs before any early return so a held key is
     // still measured on a frame that draws nothing.
     chat_.tick(now_);
+    chat_links_.rects.clear();
     // The menu covers the bottom of the frame with its own footer line, and the log is
     // the one thing that would be read through it.
     if (menu_.is_open()) {
@@ -132,18 +153,32 @@ void Hud::draw_chat(VkExtent2D extent) {
         }
     }
 
-    // Newest at the bottom, each message wrapped at its words, up to the box's top.
+    // Newest at the bottom, each message wrapped at its words, up to the box's top. A line
+    // carrying a link records its block's rect as it is drawn, the game's click_spots_ and
+    // copy_spots_ in one list (`chat_draw.cpp::_draw`).
     float baseline = bottom_y;
     for (std::size_t i = lines.size(); i > 0 && baseline >= node_top; --i) {
         const ChatMessage& message = lines[i - 1];
         const std::vector<std::string> rows =
             wrap_words(ui_.font(), message.text, wrap_width / log_scale);
+        // The first row drawn sits lowest on screen; the block's top is the last row's.
+        const float message_baseline = baseline;
         for (std::size_t row = rows.size(); row > 0 && baseline >= node_top; --row) {
             const float y = baseline - ascent;
             ui_.add_text(kMargin + 1.0f, y + 1.0f, rows[row - 1], hud_detail::kDropShadowColour,
                          log_scale);
             ui_.add_text(kMargin, y, rows[row - 1], chat_colour(message.kind), log_scale);
             baseline -= line_height;
+        }
+        const float drawn_h = message_baseline - baseline;
+        if ((!message.link.copy.empty() || message.link.has_spot) && drawn_h > 0.0f) {
+            hud_detail::HudChatLinkRect link;
+            link.x = kMargin;
+            link.y = baseline + (line_height - ascent);
+            link.w = wrap_width;
+            link.h = drawn_h;
+            link.link = message.link;
+            chat_links_.rects.push_back(link);
         }
     }
 }

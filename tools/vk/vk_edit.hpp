@@ -18,6 +18,7 @@
 // -----------------------------------------------------------------------------
 
 #include "core/base_types.hpp"
+#include "core/block_types.hpp"
 #include "core/mining_progress.hpp"
 #include "tools/vk/vk_scene.hpp"
 
@@ -95,17 +96,29 @@ EditOutcome place_block(VoxelEngine::BlockEditor& editor, const AimResult& aim, 
                         VoxelEngine::Inventory* inventory = nullptr);
 
 // A bucket against a liquid source: the source empties and the bucket fills, in one
-// write. The item name is `data/items.json`'s (`water_bucket`, ...), from the pairing in
-// `core/bucket_fill.hpp`; the write is the editor's own.
+// write. The item's id is `data/items.json`'s (`water_bucket`, ...), resolved from the
+// fluid's KIND before the cell is emptied -- the game's own order
+// (`player_controller_place.cpp::fill_bucket_at_aim`): a source is a fluid state at
+// depth 0 that is not falling, tried at the hit cell and then at the place cell; the
+// item must exist and the pack must have room for it before anything is taken; and the
+// swap itself is `apply_bucket_fill`, the game's held_count rule. `inventory` is read
+// for the room check only -- the swap runs where the frame loop applies `filled`.
 struct FillOutcome {
     bool ok = false;
     const char* item = nullptr;         // the filled bucket's item name
+    int32_t item_id = 0;                // the same, as the registry's id
     const char* liquid_name = nullptr;  // the source's block name
     int32_t liquid_id = 0;
     int32_t x = 0, y = 0, z = 0;
 };
 
-[[nodiscard]] FillOutcome fill_bucket(VoxelEngine::BlockEditor& editor, const AimResult& aim);
+[[nodiscard]] FillOutcome fill_bucket(VoxelEngine::BlockEditor& editor, const AimResult& aim,
+                                      VoxelEngine::Inventory& inventory);
+
+// The swap a fill makes (`fill_bucket_at_aim`'s tail): a stack of more than one gives one
+// back and the filled bucket joins the pack through `add_block`; a single bucket IS the
+// filled one, so its slot is rewritten.
+void apply_bucket_fill(VoxelEngine::Inventory& inventory, VoxelEngine::BlockID filled);
 
 // The state the frame loop owns between frames: the two buttons' edges, the clock the
 // scripted edits run on, and the mining progress on the aimed block.
@@ -116,6 +129,9 @@ struct EditInput {
     // The hold-to-break progress, from `core/mining_progress.hpp`: the same rule the game
     // mines with, so V1 breaks a block in the game's own time and shows the same stages.
     VoxelEngine::MiningState mining{};
+    // G's edge, tracked beside the buttons': the goblin tool's spawn key is not an action
+    // in the game either, so its state lives with the rest of this frame's edit input.
+    bool goblin_key_down = false;
     // The block the progress belongs to. A different cell -- or no hit at all -- drops it.
     bool has_target = false;
     int32_t target_x = 0;
@@ -132,8 +148,22 @@ struct EditInput {
     // screen, which is the game's `crafting_table_used` signal.
     bool table_used = false;
     // Set when a bucket filled: the frame loop puts the named item in the selected slot.
+    // `filled_item_id` is the registry id a fill resolved (0 for a swap, whose partner is
+    // only a name until the session looks it up).
     bool filled = false;
+    // A screen owns the world's input this frame (`Hud::screen_open`): the game's
+    // `_unhandled_input` returns before it reads the buttons, so no break, place, use or
+    // punch runs while one is up. The caller sets it before `edit_frame`.
+    bool ui_open = false;
+    // The wand's `wand_menu` action pressed while the wand is in hand: the frame loop
+    // toggles the build menu on it. While the menu itself is up the action is swallowed
+    // with every other input, as the game's own gate does.
+    bool wand_menu_toggle = false;
+    // Whether the held item is the wand this frame, reported every frame so the frame loop
+    // can close the menu and the ghost when the wand is put away (`wand.cpp::_process`).
+    bool wand_held = false;
     std::string filled_item;
+    int32_t filled_item_id = 0;
     // Set when the use was a swap (a rod's cast): the game's `item_swapped` signal, which the
     // viewmodel answers with a full punch where every other use answers `block_placed` with
     // the weaker place stroke.

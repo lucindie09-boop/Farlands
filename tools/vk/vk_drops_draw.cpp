@@ -19,6 +19,7 @@
 #include "core/light_packing.hpp"
 
 #include "tools/vk/vk_item_art.hpp"
+#include "tools/vk/vk_mobs_shade.hpp"
 #include "tools/vk/vk_overlay.hpp"
 #include "tools/vk/vk_skin_pass.hpp"
 #include "tools/vk/vk_ui.hpp"
@@ -118,16 +119,6 @@ farlands::Vec3 turn(const farlands::Vec4& q, const farlands::Vec3& v) {
                           v.z + q.w * t.z + cross.z};
 }
 
-// The face's own shade, in the game's order: a top face full, a bottom half, the sides
-// between. A body that has tumbled is shaded by where the face now points, not by where
-// the box was authored, so a rolling pile flashes its faces like the game's does.
-float face_shade(const farlands::Vec3& normal) {
-    if (normal.y > 0.5f) return 1.0f;
-    if (normal.y < -0.5f) return 0.5f;
-    if (std::fabs(normal.x) > std::fabs(normal.z)) return 0.7f;
-    return 0.85f;
-}
-
 } // namespace
 
 void ItemDrops::draw_world(Overlay& overlay, SkinPass& skins, const VoxelEngine::ChunkMap* world,
@@ -139,21 +130,9 @@ void ItemDrops::draw_world(Overlay& overlay, SkinPass& skins, const VoxelEngine:
         const int32_t first = box_start_[static_cast<size_t>(drop.shape)];
         const int32_t count = box_count_[static_cast<size_t>(drop.shape)];
         if (count <= 0) continue;
-        // The cell it lies in, through the packed word the mesher reads: a pile in a dark
-        // room is dark, and one at noon is not.
-        float lit = 1.0f;
-        if (world != nullptr) {
-            const uint16_t word = world->get_light_world(
-                static_cast<int32_t>(std::floor(drop.position.x)),
-                static_cast<int32_t>(std::floor(drop.position.y)),
-                static_cast<int32_t>(std::floor(drop.position.z)));
-            const int32_t block_level = std::max({VoxelEngine::unpack_r(word),
-                                                  VoxelEngine::unpack_g(word),
-                                                  VoxelEngine::unpack_b(word)});
-            const int32_t level = std::max(
-                block_level, static_cast<int32_t>(VoxelEngine::unpack_sky(word)));
-            lit = std::max(0.2f, static_cast<float>(level) / 15.0f);
-        }
+        // The cell light is the textured pass's own now (`skin.frag` reads the packed word of
+        // the cell each quad's middle is in), so a pile in a dark room is dark and one at
+        // noon is not -- with the sky term and the torch falloff the game gives it.
         // Its own age is its brightness: a pile in its last eight seconds dims out.
         const float fade = std::clamp(VoxelEngine::item_body::fade_of(drop.age), 0.0f, 1.0f);
         const uint8_t layer = atlas_layer(drop.block_id);
@@ -192,10 +171,12 @@ void ItemDrops::draw_world(Overlay& overlay, SkinPass& skins, const VoxelEngine:
                                      1.1f;
                 const float half_z = std::max(0.12f, box_halves_[static_cast<size_t>(first)].z) *
                                      1.1f;
-                const float shadow = 0.22f * lit;
+                const float shadow = 0.22f;
                 const float shadow_colour[3] = {shadow, shadow, shadow * 1.05f};
                 const float uv[4][2] = {{0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}};
-                skins.add_quad(
+                // A decal, not a surface: the world's light must not reach it, or the
+                // shadow would brighten with the cell it lies in.
+                skins.add_quad_unlit(
                     farlands::Vec3{origin.x - half_x, at, origin.z - half_z},
                     farlands::Vec3{origin.x - half_x, at, origin.z + half_z},
                     farlands::Vec3{origin.x + half_x, at, origin.z + half_z},
@@ -222,7 +203,9 @@ void ItemDrops::draw_world(Overlay& overlay, SkinPass& skins, const VoxelEngine:
                 const farlands::Vec3 normal = turn(
                     q, farlands::Vec3{kFaceNormals[face][0], kFaceNormals[face][1],
                                       kFaceNormals[face][2]});
-                const float shade = face_shade(normal) * lit * fade;
+                // The game's own face shade, a continuous function of the turned normal --
+                // the same weights `item_lighting.gdshaderinc` gives a tumbling body.
+                const float shade = mob_shade::face_shade(normal) * fade;
                 const float colour[3] = {shade, shade, shade};
                 skins.add_quad(corner[kFaces[face][0]], corner[kFaces[face][1]],
                                 corner[kFaces[face][2]], corner[kFaces[face][3]], kFaceUVs,

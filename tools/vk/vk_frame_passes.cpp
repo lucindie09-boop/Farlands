@@ -98,13 +98,19 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     // whatever is nearer -- a hill -- draws over it.
     p.clouds->draw(p.cmd, p.view_projection, p.camera->x, p.camera->y, p.camera->z, p.seconds);
     p.device->flush();
-    // The break chips and the third-person body are world-space marks: terrain in front of
-    // them hides them, as it should.
-    if (p.chips != nullptr) p.chips->draw(*p.overlay);
+    // The break chips are world-space marks too, but they wear the block's texture, so they
+    // ride the textured pass with the bodies rather than the flat overlay (the game's own
+    // chips are `item_shader` particles). Terrain in front of them still hides them.
     // The textured bodies begin here and are drawn after every body has added its triangles. The
     // pass writes depth, so its order inside itself does not matter; it must still go after the
     // terrain, which is where the depth buffer it tests came from.
-    if (p.skins != nullptr) p.skins->begin();
+    if (p.skins != nullptr) {
+        p.skins->begin();
+        // The cell light every body in the pass takes: the world's packed words, the same
+        // ones the terrain's mesher baked into its vertices.
+        p.skins->set_light_map(p.world);
+        if (p.chips != nullptr) p.chips->draw(*p.skins);
+    }
     if (p.third_person != nullptr && p.skins != nullptr) {
         p.third_person->draw(*p.skins, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
     }
@@ -132,7 +138,7 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     dummy_draw(*p.overlay, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
     if (p.skins != nullptr) {
         pose_clone_draw(*p.overlay, *p.skins, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
-        p.skins->draw(p.cmd, p.view_projection, scene_pass);
+        p.skins->draw(p.cmd, p.view_projection, scene_pass, p.environment->descriptor_set());
     }
     // The crack's stage comes from the same `MiningState` the break advances, so the picture
     // on the block and the progress that breaks it cannot disagree. A dead body has no aim to

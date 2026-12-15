@@ -134,9 +134,11 @@ void feed_hurt(Hud& hud, const PlayerBody* body);
 void frame_debug(Hud& hud, Window* window, double dt);
 
 // This frame's numbers for the F3 panel: the camera, the ring, the frame's own clock and
-// the device's draw count.
+// the device's draw count. `streamed` may be null (a run without a world), and `day_time`
+// is the cycle's own fraction -- the rows it cannot answer print a dash.
 void feed_debug(Hud& hud, const Camera& camera, int32_t chunks, int32_t surfaces,
-                int32_t render_distance, double frame_ms, double gpu_ms, int32_t draws);
+                int32_t render_distance, double frame_ms, double gpu_ms, int32_t draws,
+                StreamedWorld* streamed, double day_time);
 
 // The F3 mob page, the P page and the spike logger's frame sample: the crowd's numbers, the
 // engine's report and the frame time, handed over once a frame. `streamed` is null in a run

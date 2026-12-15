@@ -42,6 +42,12 @@ int code_for(Key key) {
         case Key::kD: return GLFW_KEY_D;
         case Key::kE: return GLFW_KEY_E;
         case Key::kF: return GLFW_KEY_F;
+        case Key::kG: return GLFW_KEY_G;
+        case Key::kH: return GLFW_KEY_H;
+        case Key::kK: return GLFW_KEY_K;
+        case Key::kL: return GLFW_KEY_L;
+        case Key::kP: return GLFW_KEY_P;
+        case Key::kB: return GLFW_KEY_B;
         case Key::kS: return GLFW_KEY_S;
         case Key::kT: return GLFW_KEY_T;
         case Key::kW: return GLFW_KEY_W;
@@ -61,12 +67,18 @@ int code_for(Key key) {
         case Key::k7: return GLFW_KEY_7;
         case Key::k8: return GLFW_KEY_8;
         case Key::k9: return GLFW_KEY_9;
+        case Key::kF12: return GLFW_KEY_F12;
     }
     return GLFW_KEY_UNKNOWN;
 }
 
 int code_for(MouseButton button) {
-    return button == MouseButton::kRight ? GLFW_MOUSE_BUTTON_RIGHT : GLFW_MOUSE_BUTTON_LEFT;
+    switch (button) {
+        case MouseButton::kLeft: return GLFW_MOUSE_BUTTON_LEFT;
+        case MouseButton::kRight: return GLFW_MOUSE_BUTTON_RIGHT;
+        case MouseButton::kMiddle: return GLFW_MOUSE_BUTTON_MIDDLE;
+    }
+    return GLFW_MOUSE_BUTTON_LEFT;
 }
 
 // The window keeps itself in the platform's user pointer, so the two callbacks
@@ -254,6 +266,12 @@ bool Window::mouse_down(MouseButton button) const {
         return false;
     }
     return glfwGetMouseButton(static_cast<GLFWwindow*>(native_), code_for(button)) == GLFW_PRESS;
+}
+
+void Window::set_clipboard(const char* text) {
+    if (native_ != nullptr && text != nullptr) {
+        glfwSetClipboardString(static_cast<GLFWwindow*>(native_), text);
+    }
 }
 
 void Window::cursor_pos(double& x, double& y) const {

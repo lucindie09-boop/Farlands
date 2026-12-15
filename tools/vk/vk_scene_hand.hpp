@@ -6,6 +6,8 @@
 
 #include "core/player_events.hpp"
 
+#include "ui/boot_phase.hpp"
+
 namespace VoxelEngine {
 class BlockEditor;
 class ChunkMap;
@@ -15,18 +17,31 @@ class Inventory;
 namespace vk1 {
 
 class Context;
+class EnvironmentBuffer;
+class Overlay;
+class Window;
 
 namespace detail {
 
 class BreakChips;
+class CloudPass;
+class Environment;
 class Hud;
+class ItemDrops;
+class Mobs;
 class PlayerBody;
+class StreamedWorld;
 class ThirdPersonBody;
 class Viewmodel;
 struct Camera;
 struct EditInput;
 struct FramePasses;
+struct FrameScripts;
+struct Options;
+struct PasteScript;
+struct SceneBounds;
 struct SceneResources;
+struct AimResult;
 
 // The hand's own per-frame inputs: the look's delta (its sway) and the two buttons' edges
 // (its punch and its place stroke).
@@ -62,6 +77,49 @@ void update_hand(Viewmodel& viewmodel, BreakChips& chips, ThirdPersonBody& body_
                  HandState& state, const VoxelEngine::BlockEditor* editor,
                  const Hud* hud = nullptr, const VoxelEngine::ChunkMap* world = nullptr,
                  bool pose_clone_lock = false, bool dummy_ahead = false);
+
+// The pose clone's three keys (`pose_clone_debug.cpp:62-77`, `tool_loader.cpp`), edges
+// tracked inside so the driver calls this once a frame: K toggles the frozen body, P plans
+// a route from it to the player -- or clears the route when one is up -- and L flips the
+// overlay between grid and waypoints. P with F3 held belongs to the debug screen.
+void update_pose_clone_keys(Window* window, Hud& hud, const VoxelEngine::ChunkMap* world,
+                            const PlayerBody* body, Camera& camera,
+                            ThirdPersonBody& clone_body);
+
+// The frame's environment step: the held item's light claim, the glow's position at the
+// body's feet, the clock's advance and the two uniform pushes the sky and clouds read.
+void update_frame_environment(Environment& env, EnvironmentBuffer& buffer, CloudPass& clouds,
+                               double dt, const Camera& camera, const PlayerBody* body,
+                               bool free_fly, const VoxelEngine::Inventory& inventory);
+
+// Everything the loop does to the streamed world in one frame: the edit pass and the goblin
+// key, the world's own tick, the scripted steps, the drops' pickup and fly-in, the mobs'
+// tick, the debug marks, the pond's one pour, and the bounds and boot rows the run prints.
+// `aim` keeps its value on a frame the edit pass did not run, as the loop's own did.
+struct StreamedTick {
+    Hud* hud = nullptr;
+    Window* window = nullptr;
+    StreamedWorld* world = nullptr;
+    VoxelEngine::Inventory* inventory = nullptr;
+    Camera* camera = nullptr;
+    PlayerBody* body = nullptr;
+    const Options* options = nullptr;
+    int32_t held_block = 0;
+    double now = 0.0;
+    double dt = 0.0;
+    uint32_t frame = 0;
+    EditInput* edit_input = nullptr;
+    Mobs* mobs = nullptr;
+    Overlay* overlay = nullptr;
+    PasteScript* paste = nullptr;
+    ItemDrops* drops = nullptr;
+    FrameScripts* scripts = nullptr;
+    SceneBounds* bounds = nullptr;
+    bool title_up = false;
+    farlands::ui::BootPhase* boot_phase = nullptr;
+    bool* pond_done = nullptr;
+};
+void streamed_world_tick(StreamedTick& tick, AimResult& aim);
 
 } // namespace detail
 } // namespace vk1

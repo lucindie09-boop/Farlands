@@ -35,6 +35,11 @@
 #include "core/base_types.hpp"
 
 #include <cstdint>
+#include <vector>
+
+namespace VoxelEngine {
+class ChunkMap;
+}
 
 namespace vk1 {
 
@@ -66,6 +71,40 @@ void overlay(Overlay& out);
 // are the route's own tally (`RouteGiveup`), the reason word printed only when one is set.
 void report(int32_t index, const char* name, const char* mode, int32_t cells_left, bool has_head,
             const farlands::Vec3& head, int32_t replans, const char* reason);
+
+// ---------------------------------------------------------------------------
+// The session recorder, the game's `NavTrace` (`src/godot_bindings/nav_trace.*`): once a body
+// exists the recorder is on, every plan a body asks for and the answer it gets are event lines,
+// the player's own steps are tracked with the 3x3 of column tops around the feet, a once-a-second
+// sample names the player and the nearest bodies, and a route that dies with a reason is counted.
+// `write_session` puts it all in `<user_dir>/nav_trace.txt` as the game puts it in `user://`.
+// ---------------------------------------------------------------------------
+
+// Once a frame from `Mobs::drive`, after the crowd's pass: feeds the player tracking and the
+// sample clock, and turns the recorder on the first frame a body stands. `player_feet` is the
+// player's own position (feet, not eye), or nullptr when there is no live player.
+void tick(const Mobs& mobs, const VoxelEngine::ChunkMap* map,
+          const farlands::Vec3* player_feet, double delta);
+
+// A plan asked for and the route it answered with: the game's ASK/PLAN pair, in its column
+// format where V1 has the number (`node_cap` is the field's own bound; the answer's `found` is
+// a non-empty route and `end` the last waypoint's feet cell).
+void plan_asked(const char* role, const farlands::Vec3& from, const farlands::Vec3& to,
+                int32_t node_cap);
+// The answer is the route itself: `found` is a non-empty route, `nodes` its size, `end` the last
+// waypoint's feet cell and `path` the first cells the way the game prints them.
+void plan_answered(const char* role, const std::vector<farlands::Vec3>& route);
+
+// A route dropped with its reason word: counted for the summary's `route drops:` line and said
+// as an event, the game's `trace_route_dropped` pair.
+void route_dropped(const char* reason, const farlands::Vec3& at, int32_t route_left);
+
+// An event line of the trace's own, timestamped like the game's `add_line`.
+void say(const char* text);
+
+// The file, at the end of a run: header, plan tally, drops, events, player lines and samples,
+// with the console banner and tails the game prints. A no-op when nothing was recorded.
+void write_session(const char* path);
 
 } // namespace nav_trace
 } // namespace detail

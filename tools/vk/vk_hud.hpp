@@ -12,6 +12,7 @@
 
 #include "core/inventory.hpp"
 #include "tools/vk/vk_block_gallery.hpp"
+#include "tools/vk/vk_hud_internal.hpp"
 #include "tools/vk/vk_hud_shatter.hpp"
 #include "tools/vk/vk_liquid_screen.hpp"
 #include "tools/vk/vk_skin_maker.hpp"
@@ -53,6 +54,9 @@ class Window;
 
 namespace detail {
 
+// The tooltip row and the grouped state structs live in vk_hud_internal.hpp at the cap.
+using hud_detail::TooltipLine;
+
 class ScenePasses;
 
 class ItemDrops;
@@ -79,17 +83,23 @@ public:
     // wider than the inventory's, and matched back through the game's own matcher (a printed line
     // is the proof a headless run has). False when the book has no such recipe.
     bool open_table();
+    // The wand's build menu (`wand_menu.cpp`): `vk_hud_wand.cpp` draws it, its input file takes the pointer.
+    void toggle_wand_menu();
+    void close_wand_menu();
+    [[nodiscard]] bool wand_menu_open() const { return wand_.open; }
+    void draw_wand_menu(VkExtent2D extent);
+    void wand_pointer(Window* window, float px, float py, double wheel_notches);
     [[nodiscard]] bool table_open() const { return table_open_; }
-    void draw_table(VkExtent2D extent);
+    void draw_table(VkExtent2D extent, const VoxelEngine::Inventory& inventory);
 
     void draw(VkCommandBuffer cmd, VkDescriptorSet block_set);
 
     // `--skin-preview`: the skin's head, front face, at the window's top-left.
     void set_skin_face(std::array<std::array<uint8_t, 4>, 64> face) {
-        skin_face_ = face;
-        skin_face_on_ = true;
+        skin_.face = face;
+        skin_.on = true;
     }
-    [[nodiscard]] bool skin_preview_on() const { return skin_face_on_; }
+    [[nodiscard]] bool skin_preview_on() const { return skin_.on; }
 
     // The digits 1..9 pick a hotbar slot on the press edge, and `held_block` follows it. The
     // gameplay keys go through the action map; the digits, Escape and the menu's stay fixed.
@@ -125,7 +135,7 @@ public:
     // four flags and get the order wrong in one place.
     [[nodiscard]] bool screen_open() const {
         return open_ || table_open_ || menu_.is_open() || chat_.is_open() ||
-               launcher_.active() || dead_ || maker_open();
+               launcher_.active() || dead_ || maker_open() || wand_.open;
     }
     // The Tools page and the three maker screens it opens: they take the pointer and stop the
     // world's own keys, the same way the pause column does.
@@ -158,8 +168,8 @@ public:
     // GUI scale choice from General > GUI Scale (0..3 -> 1x..4x, -1 = window auto).
     void set_gui_scale_choice(int32_t choice);
     [[nodiscard]] int32_t gui_scale_choice() const { return gui_scale_choice_; }
-    void set_fps_counter_interval(double seconds) { fps_counter_interval_ = seconds; }
-    [[nodiscard]] double fps_counter_interval() const { return fps_counter_interval_; }
+    void set_fps_counter_interval(double seconds) { fps_.interval = seconds; }
+    [[nodiscard]] double fps_counter_interval() const { return fps_.interval; }
 
     // Death screen / Respawn button handshake: when `dead` is true, the cursor is unlocked
     // and clicking Respawn (or pressing Enter) sets the respawn request consumed once.
@@ -168,14 +178,8 @@ public:
     [[nodiscard]] bool take_respawn_requested();
     // One dropped stack, as the frame loop needs it: which block, how many, and the slot
     // they left. The HUD clears the slot; the driver spawns the pile, because it owns the
-    // drops' world body.
-    struct DropRequest {
-        bool any = false;
-        int32_t block_id = 0;
-        int32_t slot = 0;
-        int32_t count = 0;
-    };
-    // Both are one-shot: read once a frame, cleared by the read, like the respawn request.
+    // drops' world body. Both are one-shot: read once a frame, cleared by the read.
+    using DropRequest = hud_detail::HudDropRequest;
     [[nodiscard]] DropRequest take_drop_request();
     [[nodiscard]] bool take_third_person_toggle();
     // The shift gestures without a mouse, so a run can prove them from a flag: one shift-click
@@ -198,28 +202,14 @@ public:
     void set_compass_yaw(float radians) { compass_yaw_ = radians; }
     [[nodiscard]] const char* compass_letter() const { return compass_letter_; }
     // The tooltip's text for this frame: the hovered row's, or empty. The box and its place
-    // beside the pointer are `ui/tooltip_box.hpp`'s.
-    void set_tooltip(std::string text) { tooltip_ = std::move(text); }
+    // beside the pointer are `ui/tooltip_box.hpp`'s. A plain string is one white row.
+    void set_tooltip(std::string text) {
+        tooltip_ = {TooltipLine{std::move(text), {255, 255, 255, 255}}};
+    }
 
     // The F3 screen's numbers, as the driver reads them. The panel's labels and order are
     // `ui/debug_screen.hpp`'s; this is only what a run has to put in them.
-    struct DebugReadings {
-        int32_t fps = 0;
-        double frame_ms = 0.0;
-        double gpu_ms = 0.0;
-        int32_t chunks = 0;
-        int32_t surfaces = 0;
-        int32_t draws = 0;
-        float x = 0.0f;
-        float y = 0.0f;
-        float z = 0.0f;
-        int64_t seed = 0;
-        int32_t render_distance = 0;
-        int32_t workers = 0;
-        std::string biome;
-        std::string time;
-        std::string version;
-    };
+    using DebugReadings = hud_detail::HudDebugReadings;
     // F3 toggles it; the driver only says whether it is up and hands over this frame's numbers.
     void set_debug_screen(bool open) { debug_open_ = open; }
     [[nodiscard]] bool debug_open() const { return debug_open_; }
@@ -230,15 +220,24 @@ public:
         debug_mobs_ = readings;
         debug_mobs_on_ = true;
     }
+    // The report's readings, fed every frame; the page is the P key's own toggle
+    // (`handle_debug_key`, `debug_screen.cpp:81-90`). Feeding must not turn it on.
     void set_debug_report(const farlands::ui::debug_report::Readings& readings) {
         debug_report_ = readings;
-        debug_report_on_ = true;
     }
     [[nodiscard]] bool debug_report_page() const { return debug_report_on_; }
+    // The F3+B / F3+H overlays (`chunk_borders.cpp`, `hitbox_overlay.cpp`): launch flags seed
+    // the state, the combos toggle it at runtime, and the draw reads the getters.
+    void set_debug_marks(bool borders, bool hitboxes) {
+        debug_marks_.borders = borders;
+        debug_marks_.hitboxes = hitboxes;
+    }
+    [[nodiscard]] bool debug_marks_borders() const { return debug_marks_.borders; }
+    [[nodiscard]] bool debug_marks_hitboxes() const { return debug_marks_.hitboxes; }
     // The FPS counter's own window: frames and seconds since the last reading. Called once a
     // frame by the driver, before `frame`, so the label and the debug screen agree.
     void frame_tick(double dt);
-    [[nodiscard]] int32_t fps() const { return fps_value_; }
+    [[nodiscard]] int32_t fps() const { return fps_.value; }
     // F3's press edge, read here because the HUD already reads the keyboard every frame. The
     // key is not an action in the game either (`debug_screen.cpp` reads KEY_F3 directly).
     void handle_debug_key(Window* window);
@@ -256,21 +255,21 @@ public:
 
 private:
     friend class ScenePasses;
+    // The count's corner box, named as the members always called it (`hud_detail::HudCountAt`).
+    using CountAt = hud_detail::HudCountAt;
     UiRenderer ui_;
     // The bar's scale, chosen so the strip is a readable size on a 720p-per-100%
     // window and grows with the screen: 3x at 648 px tall.
     void draw_inventory(VkExtent2D extent, const VoxelEngine::Inventory& inventory);
     void draw_chat(VkExtent2D extent);
+    // `chat_draw.cpp::_gui_input`: a left press on a span `draw_chat` recorded. Copies are
+    // tried before spots, each newest first, as the game orders its two lists.
+    void chat_pointer(float px, float py);
     // Where the inventory panel lands in the frame, in framebuffer pixels and the
     // atlas units-to-pixels scale. The drawing and the cursor hit test share it.
     void panel_geometry(float& x, float& y, float& scale) const;
     // Where a stack's count is pinned: the box corner it sits inside, and its text size in
-    // pixels. The game's sizes it from the box, half its side.
-    struct CountAt {
-        float right = 0.0f;
-        float bottom = 0.0f;
-        float size = 0.0f;
-    };
+    // pixels (`hud_detail::HudCountAt`).
     // One slot's icon and count, in a box the caller has already placed. With no `count_at`
     // the count takes the box's own corner and half its side.
     void draw_slot_contents(const VoxelEngine::InventorySlot& item, float x, float y,
@@ -290,11 +289,10 @@ private:
     // the flat line when it did not.
     void apply_hotbar_floor(farlands::ui::shatter::Burst& burst, float strip_x,
                             float strip_y);
-    // The held item's name: when it was last announced, and the slot it was announced for.
+    // The held item's name: when it was last announced, and the slot it was announced for
+    // (`hud_detail::HudHeldName`).
     void announce_held(const VoxelEngine::Inventory& inventory);
-    int32_t name_slot_ = -1;
-    int32_t name_block_ = 0;
-    double name_at_ = -1.0e9;
+    hud_detail::HudHeldName held_name_{};
     // Takes `whole` or one item out of a slot (0..8 is the bar, the rest the pack).
     void request_drop(VoxelEngine::Inventory& inventory, int32_t slot, bool whole);
     // The recipe the four cells make, or nullptr.
@@ -309,10 +307,11 @@ private:
                     int& held_block);
     // A double-click: every matching stack goes into the hand (`collect_all_matching`).
     void collect_matching(VoxelEngine::Inventory& inventory, int& held_block);
-    // A notch over a slot: `out` pushes one item to the other range, else pulls one in
-    // (`handle_scroll_transfer`). Over a grid cell it moves one item to or from the hand.
+    // A notch over a slot pushes one item to the other range, else pulls one in
+    // (`handle_scroll_transfer`); over a grid cell, one unit between cell and zones
+    // (`handle_craft_scroll_transfer`).
     void wheel_move(VoxelEngine::Inventory& inventory, int32_t slot, bool out);
-    void wheel_craft(int32_t cell, bool out);
+    void wheel_craft(VoxelEngine::Inventory& inventory, int32_t cell, bool out);
     // The open screen's pointer, in `vk_hud_inventory_input.cpp`: the hover, the four click
     // gestures, the double-click and the wheel.
     void inventory_pointer(Window* window, VoxelEngine::Inventory& inventory, int& held_block,
@@ -337,24 +336,17 @@ private:
     void draw_overlays(VkExtent2D extent);
     void draw_compass(VkExtent2D extent);
     void draw_tooltip(VkExtent2D extent);
-    void draw_shatter();
     void draw_reticle_card(VkExtent2D extent);
     void update_compass(double dt);
-    void burst_hearts();
-    std::string tooltip_text_of(const VoxelEngine::Inventory& inventory) const;
+    std::vector<TooltipLine> tooltip_lines_of(const VoxelEngine::Inventory& inventory) const;
     float compass_yaw_ = 0.0f;
     double compass_since_ = 0.0;
     const char* compass_letter_ = "N";
     bool compass_on_screen_ = false;
     bool compass_printed_ = false;
-    std::string tooltip_;
-    float pointer_x_ = 0.0f;
-    float pointer_y_ = 0.0f;
-    bool pointer_known_ = false;
-    farlands::ui::shatter::Burst shatter_{};
-    bool shatter_reported_ = false;
-    bool hearts_burst_ = false;
-    int64_t reticle_signature_ = 0;
+    std::vector<TooltipLine> tooltip_;
+    // The pointer's framebuffer position, the reticle card's signature: `hud_detail::HudPointer`.
+    hud_detail::HudPointer pointer_{};
     // The red edge, from `set_hurt` and the health the bars last showed, and the hearts' own
     // damage shatter: the red a hit takes off a heart leaves as one shard a freed texel
     // (`vk_hud_hurt.cpp`, masks from `vk_hud_shatter.*`).
@@ -365,64 +357,50 @@ private:
     void draw_hurt_shards();
     // The thrown icons still in the air (`vk_hud_icon_throw.cpp`).
     void draw_icon_throw();
+    // The spent-stack shatter (`vk_hud_spend.cpp`): a slot whose stack just emptied throws
+    // the icon it was showing, the game's `spend_icon`/`spend_slot`/`spend_craft_cell`.
+    void track_slot_spends(const VoxelEngine::Inventory& inventory);
+    void spend_icon_burst(int32_t id, float icon_x, float icon_y, float texel, float land_x,
+                          float land_y, float land_w, float land_h, float intensity);
+    void spend_slot_icon(int32_t slot, int32_t id);
+    void spend_craft_icon(int32_t cell, int32_t id);
+    void spend_table_icon(int32_t cell, int32_t id);
+    void draw_spend_shards();
     farlands::ui::icon_throw::Thrower icon_throw_;
     // The spin's own line, once a run: the first piece drawn at an angle says which one.
     bool icon_throw_angle_reported_ = false;
+    // The spend, damage, slot-pop and hurt-beat state: `hud_detail`'s structs in
+    // vk_hud_internal.hpp, carried here so the header stays under the cap.
+    hud_detail::HudSpendShatter spend_fx_{};
+    hud_detail::HudHurtState hurt_{};
+    hud_detail::HudHotbarPop pop_{};
 
     // The hurt window's amount and the health the beat reads, kept from the calls above.
-    float hurt_amount_ = 0.0f;    int32_t health_for_hurt_ = 20;
-    // The health the bars last showed, and the blow that took the last of it (the burst's strength).
-    
-    // The damage shatter's own state: the burst the shards live in (kept apart from the death
-    // row's burst in `vk_hud_overlay.cpp`, so one event's strength never mixes with another's),
-    // the masks, decoded once, the health the last draw compared against, and the last draw's
-    // clock.
-    farlands::ui::shatter::Burst hurt_shatter_{};
-    HeartMasks heart_masks_{};
-    bool heart_masks_asked_ = false;
-    // The hotbar's top edge, decoded once for the floor the bursts land on.
-    HotbarFloor hotbar_floor_{};
-    bool hotbar_floor_asked_ = false;
-    // The slot pop's own state: the fraction of `kPopTimeSeconds` still to run per slot (1 at
-    // the arrival, decayed by the frame's own dt like `Hotbar::_process`), the last id and
-    // count seen so a frame can tell an arrival from a spend the way
-    // `Hotbar::needs_redraw_body` does, and the clock the decay was last stepped on.
-    std::array<float, VoxelEngine::Inventory::HOTBAR_SIZE> slot_pop_{};
-    std::array<int32_t, VoxelEngine::Inventory::HOTBAR_SIZE> last_slot_ids_{};
-    std::array<int32_t, VoxelEngine::Inventory::HOTBAR_SIZE> last_slot_counts_{};
-    double pop_clock_ = -1.0e9;
-    int32_t health_seen_ = -1;
-    double hurt_shards_at_ = -1.0;
-    double hurt_seconds_ = 0.0;
-    // Whether the last frame drew the edge: the change is what prints one line per edge.
-    bool hurt_edge_shown_ = false;
+    float hurt_amount_ = 0.0f;
+    int32_t health_for_hurt_ = 20;
 
     float scale_ = 2.0f;
     int32_t gui_scale_choice_ = -1;
-    double fps_counter_interval_ = 0.25;
+    // The FPS counter's window and value: `hud_detail::HudFpsCounter`.
+    hud_detail::HudFpsCounter fps_{};
     bool debug_open_ = false;
     bool debug_key_down_ = false;
+    hud_detail::HudDebugMarks debug_marks_{};
     DebugReadings debug_{};
     farlands::ui::debug_mobs::Readings debug_mobs_{};
     farlands::ui::debug_report::Readings debug_report_{};
     bool debug_mobs_on_ = false;
     bool debug_report_on_ = false;
-    int32_t fps_frames_ = 0;
-    double fps_seconds_ = 0.0;
-    int32_t fps_value_ = 0;
     bool dead_ = false;
-    bool respawn_requested_ = false;
-    bool third_person_toggle_ = false;
-    DropRequest drop_request_{};
-    bool death_mouse_down_ = false;
-    bool death_enter_down_ = false;
-    bool death_hover_ = false;
+    // The one-shot asks and the death row's edges: `hud_detail::HudFrameRequests`.
+    hud_detail::HudFrameRequests requests_{};
     farlands::ui::Rect respawn_button_rect() const;
     void handle_death_input(Window* window);
     void draw_death_screen(VkExtent2D extent);
     // The table's grid, the stack its output cell shows, and whether the screen is up. The cells
     // are the layout rule's own count, not a 9 written here.
     bool table_open_ = false;
+    hud_detail::HudWandMenu wand_{};  // the build menu's page, file and card grid
     std::array<farlands::ui::craft_cells::Stack,
                static_cast<size_t>(farlands::ui::crafting_table_layout::kCellCount)>
         table_cells_{};
@@ -432,35 +410,41 @@ private:
     const VoxelEngine::CraftingRecipe* table_recipe_ = nullptr;
     // The seeded recipe's width, for the line a grid that matches nothing prints.
     int32_t seeded_shape_width_ = 0;
+    // The inventory slot the table's pointer is over (-1 for none), for the hover art.
+    int32_t table_hover_slot_ = -1;
     // The grid read back through the game's matcher, after any change to a cell: the preview and
     // the take both need the same answer, so it is computed in one place.
     bool refresh_table_result();
-    // One press on the table screen, in the coordinates the screen is drawn in.
-    bool table_click(float px, float py, bool right);
+    // The table screen's pointer, in `vk_hud_crafting_input.cpp`: the 36 slots the panel's
+    // own art carries, the nine cells, the output, the wheel's zone transfers, the
+    // double-click gather and the drag across both zones -- the game's `_gui_input`.
+    void table_pointer(Window* window, VoxelEngine::Inventory& inventory, int& held_block,
+                       float px, float py, double wheel_notches);
+    // One press on the table screen's output: takes results into the hand, again and
+    // again while `craft_all` (the game's `take_craft_output`).
+    void table_take_output(bool craft_all);
+    // A double-click on a table slot: every matching stack, cells included, into the hand
+    // (`collect_all_matching`).
+    void table_collect_all(VoxelEngine::Inventory& inventory, int& held_block);
+    // Shift on a table cell: its stack goes to the inventory, hotbar first then the pack,
+    // and the cell keeps what did not fit (`shift_craft_input_to_inventory`).
+    int32_t table_shift_cell(VoxelEngine::Inventory& inventory, int32_t cell);
+    // A wheel notch over a table cell: down pushes one unit into the zones, up pulls one
+    // matching unit out (`handle_craft_scroll_transfer`).
+    void table_wheel_cell(VoxelEngine::Inventory& inventory, int32_t cell, bool out);
 
     bool open_ = false;
     Launcher launcher_;
-    // The head's 8x8 texels, and whether the preview is drawn.
-    std::array<std::array<uint8_t, 4>, 64> skin_face_{};
-    bool skin_face_on_ = false;
+    // The head's 8x8 texels, and whether the preview is drawn: `hud_detail::HudSkinPreview`.
+    hud_detail::HudSkinPreview skin_{};
 
     // Escape's own tracking: the edge every frame (see `handle_keys`), and the stack the
     // rule lives in. `kEscapeSlot` is the tracker's slot for it; nothing else uses slot 0.
     static constexpr int32_t kEscapeSlot = 0;
     farlands::ui::KeyEdges escape_edges_;
     farlands::ui::ScreenStack screens_;
-    // The cursor in framebuffer pixels, and the slot it is over (-1 for none).
-    double mouse_x_ = -1.0;
-    double mouse_y_ = -1.0;
-    int32_t hover_slot_ = -1;
-    bool select_down_ = false;
-    bool right_down_ = false;
-    // The drag (`handle_drag_action`): 0 none, 1 left, 2 right, plus the shift the press saw.
-    // `drag_last_slot_` is the target of the last move, `drag_moves_` counts them.
-    int32_t drag_button_ = 0;
-    bool drag_shift_ = false;
-    int32_t drag_last_slot_ = -1;
-    int32_t drag_moves_ = 0;
+    // The drag's button, shift, last target and move count: `hud_detail::HudDragState`.
+    hud_detail::HudDragState drag_{};
     // The double-click's last left press: the same slot inside 0.35 s gathers instead.
     int32_t last_press_slot_ = -1;
     double last_press_time_ = -1.0e9;
@@ -478,11 +462,9 @@ private:
     ChatBox chat_;
     Menu menu_;
     // The menu's four arrows, tracked by press edge like the chat's keys, and Enter, which
-    // presses a button row (V1's Quit) or arms a binding row.
-    bool menu_key_down_[6] = {};
-    bool menu_enter_down_ = false;
-    // Backspace's press edge on the settings page's search field.
-    bool menu_backspace_down_ = false;
+    // presses a button row (V1's Quit) or arms a binding row; Backspace edits the search.
+    // The chat box's six keys, open and slash live in the same struct's first fields.
+    hud_detail::HudKeyEdges key_edges_{};
 
     // The pose adjuster: its pointer, the field the digits select, and the press edges of its
     // nine keys (F12, B, 1..7) so a held key is one step.
@@ -504,10 +486,8 @@ private:
     bool menu_mouse_down_ = false;
     void update_rebind(Window* window);
     void try_bind(const Binding& binding);
-    // The keys the chat box reads, and whether each was held last frame.
-    bool chat_key_down_[6] = {};
-    bool chat_open_down_ = false;
-    bool slash_down_ = false;
+    // The chat's clickable spans and the left button's edge: `hud_detail::HudChatLinks`.
+    hud_detail::HudChatLinks chat_links_{};
     Window* window_ = nullptr;
     // This frame's time on the window's clock, taken once in `handle_keys`: the chat's
     // hold and its caret blink read it, and neither needs a second read of the clock.

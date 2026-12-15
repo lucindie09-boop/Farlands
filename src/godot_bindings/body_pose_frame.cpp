@@ -111,6 +111,9 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
     const double head_turn = number(options, "head_turn", 0.1745);
     const double head_step = number(options, "head_step", 0.05);
     const double head_ease = number(options, "head_ease", 0.02);
+    // The ease back to rest (`kHeadRestEase`): a glance ending turns the head back over 0.12 s
+    // rather than at the tracking ease, which landed a 40-degree return in two frames.
+    const double head_rest_ease = number(options, "head_rest_ease", 0.12);
     const double feed_seconds = number(options, "feed_seconds", 0.1);
     // How often a body's PART quaternions are written, in seconds. 0 (the default) is every frame,
     // which is what every body did until this existed; anything longer is a step rate, and the
@@ -408,9 +411,11 @@ int64_t Bodies::crowd_frame(const String& rig, const Array& nodes, const Array& 
                 // `read_pose`, not `head->get_quaternion()`: a loose head's node was never written,
                 // so its own quaternion is the rest pose and the ease would start from there every
                 // frame instead of from the pose it held.
+                const bool held = has_look.get_type() == Variant::BOOL && static_cast<bool>(has_look);
                 write_pose(head, i, chosen->head_part,
                            read_pose(head, i, chosen->head_part)
-                               .slerp(state.step_q, 1.0 - std::exp(-delta / head_ease)));
+                               .slerp(state.step_q,
+                                      1.0 - std::exp(-delta / (held ? head_ease : head_rest_ease))));
             }
         }
 

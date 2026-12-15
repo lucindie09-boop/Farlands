@@ -250,6 +250,16 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
         // The idle clip's clock, the frame pass's own `_idle_time += delta`: it runs whether
         // the body walks or stands, and the draw reads its phase against the clip's length.
         body->idle_time += delta;
+        // The inspection pose's own share, the frame pass's `_inspect_share`: 0.2 s up while
+        // the item is being looked at, 0.28 s down afterwards (`hold_inspect_pose`).
+        {
+            const double target = body->inspect_ticks > 0 && body->main_hand > 0 ? 1.0 : 0.0;
+            const double seconds = target > 0.5 ? 0.2 : 0.28;
+            const double step = delta / seconds;
+            body->inspect_share = target > body->inspect_share
+                                      ? std::min(target, body->inspect_share + step)
+                                      : std::max(target, body->inspect_share - step);
+        }
         // The drawn position is the sim's own blend (`Body::drawn_position`): the sim keeps the
         // previous and current tick positions and the fraction between them, so the draw does
         // not overwrite a frame's worth of them itself.

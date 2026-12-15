@@ -37,6 +37,13 @@ constexpr float kSkin[3] = {0.62f, 0.58f, 0.42f};
 // the shoulder, forward, while the main hand carries something. Positive is `turn_about_x`'s
 // forward swing; the mobs' `inspect_sign` is +1.
 constexpr double kHeldArmPitch = 18.0 * 3.14159265358979323846 / 180.0;
+// The inspection pose (`Goblin::kInspectArmPitch`, `PlayerModel::hold_inspect_pose`): 80
+// degrees at the shoulder, the hand in front of the face, raised over 0.2 s and lowered over
+// 0.28 s (`kInspectRaiseSeconds`, `kInspectLowerSeconds`). The held 18-degree lift is the
+// complement of this share, so the two never add up to the hand over the face.
+constexpr double kInspectArmPitch = 80.0 * 3.14159265358979323846 / 180.0;
+constexpr double kInspectRaiseSeconds = 0.2;
+constexpr double kInspectLowerSeconds = 0.28;
 
 farlands::Vec3 cross(const farlands::Vec3& a, const farlands::Vec3& b) {
     return farlands::Vec3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
@@ -151,6 +158,16 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
                     arm * (held_arm ? VoxelEngine::player_anim::kHeldArmSwing : 1.0);
                 angle = arm_ordinal == 0 ? -swing_angle : swing_angle;
                 if (held_arm) angle += kHeldArmPitch;
+                // The inspection (`hold_inspect_pose`): the main-hand arm turns to 80 degrees
+                // over `kInspectRaiseSeconds` and back over `kInspectLowerSeconds`; the held
+                // lift is the complement, so emptying the hand does not snap the shoulder up
+                // first. `inspect_share` is advanced once a frame in `Mobs::drive`.
+                if (arm_ordinal == 1) {
+                    const double share = body->inspect_share;
+                    const double lift = held_arm ? kHeldArmPitch * (1.0 - share) : 0.0;
+                    angle += lift - (held_arm ? kHeldArmPitch : 0.0);
+                    angle += kInspectArmPitch * share;
+                }
             }
             // A limb turns about its own top: the hip of a leg, the shoulder of an arm -- where
             // Blockbench puts a limb's joint, and the reason the player's model has its pivots

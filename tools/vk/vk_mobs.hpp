@@ -290,6 +290,10 @@ private:
         int32_t loot_taken = 0;
         int32_t loot_taken_count = 0;
         int32_t inspect_ticks = 0;
+        // The inspection pose's own share (`PlayerModel::_inspect_share`): 1 with the hand up
+        // at 80 degrees, 0 at the side. Advanced once a frame in `Mobs::drive`, 0.2 s up and
+        // 0.28 s down (`kInspectRaiseSeconds`/`kInspectLowerSeconds`).
+        double inspect_share = 0.0;
     };
 
     // One 20 Hz decision for one body: what `drive` runs per tick, named so the loop reads

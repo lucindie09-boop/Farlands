@@ -157,13 +157,21 @@ void install_chat(Hud& hud, const ChatWorld& world) {
     };
     session.hooks.summon = [world](const std::string& mob, int32_t amount) -> std::string {
         if (world.mobs == nullptr || world.camera == nullptr) return "not available in this run";
-        int32_t placed = 0;
-        for (int32_t i = 0; i < amount; ++i) {
-            const farlands::Vec3 feet{world.camera->x + static_cast<float>(i) * 0.8f,
-                                      world.camera->y - 1.62f, world.camera->z};
-            if (world.mobs->spawn_at(mob, feet)) ++placed;
+        // The player's feet, which the game's `spawn_many` measures its rings from: the camera
+        // sits 1.62 above them in first person, and third person moves the camera off the eye.
+        const farlands::Vec3 feet = world.body != nullptr && world.body->spawned()
+                                        ? world.body->position()
+                                        : farlands::Vec3{world.camera->x,
+                                                         world.camera->y - 1.62f, world.camera->z};
+        if (world.world == nullptr) return "The world is not available in this run.";
+        if (VoxelEngine::MobRegistry::get_instance().find(mob) == nullptr)
+            return "No mob named '" + mob + "' in data/mobs.json";
+        const int32_t placed = world.mobs->spawn_many(amount, mob, feet, &world.world->chunk_map());
+        if (placed <= 0) return "No room around you for a " + mob + ".";
+        if (placed < amount) {
+            return "Summoned " + std::to_string(placed) + " " + mob + " (" +
+                   std::to_string(amount - placed) + " had nowhere to stand)";
         }
-        if (placed == 0) return "No mob named '" + mob + "' in data/mobs.json";
         return "Summoned " + std::to_string(placed) + " " + mob;
     };
     session.hooks.paste = [world](const PasteAsk& ask) -> std::string {

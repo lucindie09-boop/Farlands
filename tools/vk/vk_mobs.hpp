@@ -117,6 +117,12 @@ public:
     // same numbers and the same data as the first one, placed at `feet` with no scan. False with
     // a printed reason when the file has no such mob or the model never loaded.
     bool spawn_at(const std::string& name, const farlands::Vec3& feet);
+    // `count` bodies in the game's `GoblinSpawn::spawn_many` ring pattern around `origin` (the
+    // player's feet): one block apart outward from ring 1, each on its own column's ground,
+    // skipping the player's column and any column a body already stands on. `map` null finds no
+    // ground, so nothing is placed. Answers how many landed.
+    int32_t spawn_many(int32_t count, const std::string& name, const farlands::Vec3& origin,
+                       const VoxelEngine::ChunkMap* map);
     // Bodies this run still has: a dead one is not counted, and the frame loop has removed it.
     [[nodiscard]] int32_t alive_count() const;
 

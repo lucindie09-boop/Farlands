@@ -67,15 +67,22 @@ inline constexpr double kWalkLookHeight = 1.0;
 // head is coming back to rest.
 inline constexpr double kHeadDrawEase = 0.02;
 inline constexpr double kHeadRestEase = 0.12;
+// The step clock (`kHeadStepSeconds`): the limited step turns once every 0.05 s of frame time,
+// not once a 20 Hz tick. `GoblinModel::turn_head` and the crowd pass both count it per frame.
+inline constexpr double kHeadStepSeconds = 0.05;
 
 // The head's turn, relative to the body: yaw positive turns the head to its own left, pitch
 // positive lifts it. `yaw`/`pitch` are what is DRAWN; `step_yaw`/`step_pitch` are the game's
-// `step_q_` -- the 20 Hz decision the frame ease chases (`GoblinModel::turn_head`).
+// `step_q_` -- what the step clock turns (`GoblinModel::turn_head`), and what the frame ease
+// chases. `limit_yaw`/`limit_pitch` are the tick's clamped target the step turns toward.
 struct Look {
     double yaw = 0.0;
     double pitch = 0.0;
     double step_yaw = 0.0;
     double step_pitch = 0.0;
+    double limit_yaw = 0.0;
+    double limit_pitch = 0.0;
+    double accum = 0.0;
 };
 
 // The yaw that makes the model's front (-Z) point from `from` toward `look`, in radians. A point

@@ -271,14 +271,27 @@ void Mobs::drive(const VoxelEngine::ChunkMap& map, VoxelEngine::CollisionResolve
         body->facing = std::remainder(
             body->facing + mob_head::shortest_arc(body->facing, body->facing_target) * blend,
             6.283185307179586);
-        // The head's own frame ease, the game's `turn_head` tail: the drawn turn slerps onto
-        // the tick's step at `1 - exp(-delta / ease)`, quick while a look is held and gentle
-        // on the way back to rest. Yaw takes the shortest arc; pitch is already clamped.
+        // The head's own frame ease, the game's `turn_head` / `crowd_frame` neck: the step clock
+        // turns `step_yaw`/`step_pitch` at most `kHeadTurnPerTick` every 0.05 s toward the tick's
+        // clamped target, then the drawn turn eases onto that step at `1 - exp(-delta / ease)` --
+        // quick while a look is held and gentle on the way back to rest.
+        body->head.accum += delta;
+        int32_t steps = 0;
+        while (body->head.accum >= mob_head::kHeadStepSeconds) {
+            body->head.accum -= mob_head::kHeadStepSeconds;
+            ++steps;
+        }
+        if (steps > 0) {
+            const double turn = mob_head::kTurnPerTick * static_cast<double>(steps);
+            body->head.step_yaw =
+                mob_head::step_toward(body->head.step_yaw, body->head.limit_yaw, turn);
+            body->head.step_pitch =
+                mob_head::step_toward(body->head.step_pitch, body->head.limit_pitch, turn);
+        }
         const double head_ease =
             1.0 - std::exp(-delta / (body->looking ? mob_head::kHeadDrawEase
                                                    : mob_head::kHeadRestEase));
-        body->head.yaw += mob_head::shortest_arc(body->head.yaw, body->head.step_yaw) *
-                          head_ease;
+        body->head.yaw += mob_head::shortest_arc(body->head.yaw, body->head.step_yaw) * head_ease;
         body->head.pitch += (body->head.step_pitch - body->head.pitch) * head_ease;
     }
     // The bracket's other end: the sim loop above, and nothing else.
@@ -469,21 +482,12 @@ void Mobs::update_look(Body& body, const farlands::Vec3& eye, bool look_at_playe
                                        : body.facing;
     const double want_pitch =
         body.looking ? mob_head::pitch_to(neck, body.look_point) : 0.0;
-    // Relative to the body, inside the game's two limits: 1.309 rad of yaw (75 degrees) and 0.698
-    // of pitch (40), `goblin_model_internal.hpp`'s own numbers.
+    // Relative to the body, clamped to the neck's game limits (1.309 rad of yaw, 75 degrees; 0.698
+    // of pitch, 40): the tick target the step clock turns toward (`GoblinModel::turn_head`).
     const double relative = mob_head::shortest_arc(body.facing, want_yaw);
-    const double yaw_want =
-        std::clamp(relative, -mob_head::kYawLimit, mob_head::kYawLimit);
-    const double pitch_want =
+    body.head.limit_yaw = std::clamp(relative, -mob_head::kYawLimit, mob_head::kYawLimit);
+    body.head.limit_pitch =
         std::clamp(want_pitch, -mob_head::kPitchLimit, mob_head::kPitchLimit);
-    // The game's two rates (`GoblinModel::turn_head`): the tick steps a target at most
-    // kTurnPerTick toward the wanted look, and the DRAWN turn eases onto that step every
-    // frame -- fast while a look is held, slow coming back to rest. `yaw`/`pitch` are the
-    // drawn pair; `step_*` is the tick's own answer.
-    body.head.step_yaw = mob_head::step_toward(body.head.step_yaw, yaw_want,
-                                             mob_head::kTurnPerTick);
-    body.head.step_pitch = mob_head::step_toward(body.head.step_pitch, pitch_want,
-                                               mob_head::kTurnPerTick);
 
     // One line a run, about the rule rather than about one body.
     if (!head_reported_ && (body.head.yaw != 0.0 || body.head.pitch != 0.0)) {

@@ -153,7 +153,9 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
                 // on that arm is halved (`set_held_swing`, `kHeldArmSwing`). Both rigs' mobs
                 // inspect with sign +1 (`GoblinModel::kInspectSign`), so the lift pitches the
                 // arm forward, the same direction `turn_about_x`'s positive angle takes.
-                const bool held_arm = arm_ordinal == 1 && body->main_hand > 0;
+                // A torch kept in the offhand (`offhand`, arm 0) lifts the same way: any hand
+                // that carries something wears the pose.
+                const bool held_arm = (arm_ordinal == 0 ? body->offhand : body->main_hand) > 0;
                 const double swing_angle =
                     arm * (held_arm ? VoxelEngine::player_anim::kHeldArmSwing : 1.0);
                 angle = arm_ordinal == 0 ? -swing_angle : swing_angle;
@@ -176,13 +178,15 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
             const double joint_z = 0.5 * (static_cast<double>(part.min.z) + static_cast<double>(part.max.z));
             // The idle clip's own turn for an arm: the baked `Idle.anim` delta the game multiplies
             // over every body's pose (`pose_crowd`'s `rest.slerp(run, swing) * idle`), sampled at
-            // the body's own clock. `clip_for_rig` maps the clip's `arm` onto the held arm -- this
-            // file's second `arm` block, bake part 3 -- and `arm_001` onto the first, part 4.
+            // the body's own clock. The delta table is in the PLAYER rig's frame, whose front is
+            // +Z; this file's front is -Z, so the same X-rotation swings the other way: the
+            // model's -X arm (`arm`, ordinal 0) takes the track of the player's +X arm (part 3)
+            // and the +X arm (`arm2`, ordinal 1) the track of the player's -X arm (part 4).
             int idle_part = -1;
             VoxelEngine::player_anim::Sample idle_q{};
             farlands::Vec3 idle_pivot{};
-            if (arm_ordinal >= 0) {
-                idle_part = arm_ordinal == 0 ? 4 : 3;
+            if (arm_ordinal == 0 || arm_ordinal == 1) {
+                idle_part = arm_ordinal == 0 ? 3 : 4;
                 idle_q = VoxelEngine::player_anim::table_sample(
                     &VoxelEngine::player_anim::kIdleDelta[0][0], idle_part, idle_phase);
                 // The shoulder pivot is the part's top on the edge the torso is on -- the game's

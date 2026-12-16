@@ -152,6 +152,11 @@ void Mobs::take_loot(Body& body, ItemDrops& drops, const VoxelEngine::ChunkMap* 
                 const farlands::Vec3 at{feet.x, feet.y + 1.0f, feet.z};
                 drops.spawn_scattered(id, count, at);
                 body.loot_hand.clear();
+                // The rejection is remembered by position for the cooldown (`decide_loot`):
+                // the goblin does not pick its own reject straight back up.
+                body.loot_ignore_at = at;
+                body.loot_ignore_until = body.fight_tick + kLootIgnoreTicks;
+                body.loot_ignore_reach = kLootIgnoreReach;
                 std::printf("[v1] mob: %s throws the %s back\n", body.name.c_str(), name_of(id));
                 break;
             }

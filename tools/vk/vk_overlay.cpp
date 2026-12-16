@@ -209,6 +209,7 @@ void Overlay::destroy() {
         buffer_ = VK_NULL_HANDLE;
         allocation_ = VK_NULL_HANDLE;
         capacity_ = 0;
+        mapped_ = nullptr;
     }
     if (pipeline_ != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, pipeline_, nullptr);
@@ -243,6 +244,7 @@ bool Overlay::ensure_capacity(VkDeviceSize bytes) {
         vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
         buffer_ = VK_NULL_HANDLE;
         allocation_ = VK_NULL_HANDLE;
+        mapped_ = nullptr;
     }
     // Rounded up so a reticle that moves by a pixel does not reallocate the buffer.
     const VkDeviceSize size = (bytes + 4095) & ~VkDeviceSize(4095);
@@ -255,15 +257,20 @@ bool Overlay::ensure_capacity(VkDeviceSize bytes) {
 
     VmaAllocationCreateInfo allocation_info{};
     allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
-    allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+    // Mapped once for the run: `record` writes into the returned pointer directly. The memory is
+    // host-visible but still not promised coherent, so the frame flushes the range it wrote.
+    allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                            VMA_ALLOCATION_CREATE_MAPPED_BIT;
+    VmaAllocationInfo created{};
     if (vmaCreateBuffer(context_->allocator(), &buffer_info, &allocation_info, &buffer_,
-                        &allocation_, nullptr) != VK_SUCCESS) {
+                        &allocation_, &created) != VK_SUCCESS) {
         std::fprintf(stderr, "overlay: vmaCreateBuffer(%llu) failed\n",
                      static_cast<unsigned long long>(size));
         buffer_ = VK_NULL_HANDLE;
         allocation_ = VK_NULL_HANDLE;
         return false;
     }
+    mapped_ = created.pMappedData;
     capacity_ = size;
     return true;
 }
@@ -281,10 +288,16 @@ void Overlay::record(VkCommandBuffer cmd, const float view_projection[16]) {
         bool uploaded = false;
         if (ensure_capacity(vertex_bytes + index_bytes)) {
             // One frame in flight, and `begin_frame` waited on that frame's fence: nothing is
-            // reading this buffer while it is rewritten here.
-            void* mapped = nullptr;
-            if (vmaMapMemory(context_->allocator(), allocation_, &mapped) == VK_SUCCESS &&
-                mapped != nullptr) {
+            // reading this buffer while it is rewritten here. It stays mapped (`ensure_capacity`),
+            // so the frame writes into the pointer and flushes just what it filled: the whole-buffer
+            // flush this used to do invalidated every byte ever staged, every frame.
+            void* mapped = mapped_;
+            bool unmap = false;
+            if (mapped == nullptr &&
+                vmaMapMemory(context_->allocator(), allocation_, &mapped) == VK_SUCCESS) {
+                unmap = true;
+            }
+            if (mapped != nullptr) {
                 std::memcpy(mapped, verts_.data(), static_cast<size_t>(vertex_bytes));
                 if (index_bytes > 0) {
                     std::memcpy(static_cast<char*>(mapped) + vertex_bytes, indices_.data(),
@@ -292,8 +305,9 @@ void Overlay::record(VkCommandBuffer cmd, const float view_projection[16]) {
                 }
                 // The allocation is host-visible but not promised coherent: a frame the GPU
                 // reads before the writes have reached memory is a frame of old triangles.
-                vmaFlushAllocation(context_->allocator(), allocation_, 0, VK_WHOLE_SIZE);
-                vmaUnmapMemory(context_->allocator(), allocation_);
+                vmaFlushAllocation(context_->allocator(), allocation_, 0,
+                                   vertex_bytes + index_bytes);
+                if (unmap) vmaUnmapMemory(context_->allocator(), allocation_);
                 uploaded = true;
 
                 if (pipeline_ != VK_NULL_HANDLE) {

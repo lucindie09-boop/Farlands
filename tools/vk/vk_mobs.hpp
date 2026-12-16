@@ -23,7 +23,9 @@
 
 #include "core/base_types.hpp"
 #include "core/chunk_map.hpp"
+#include "core/frustum_planes.hpp"
 #include "core/inventory.hpp"
+#include "tools/vk/vk_mob_mesh.hpp"
 #include "tools/vk/vk_mob_spawn.hpp"
 #include "core/mob_attributes.hpp"
 #include "core/mob_hurt.hpp"
@@ -31,7 +33,9 @@
 #include "core/mob_rig.hpp"
 #include "core/obj_model.hpp"
 #include "tools/vk/vk_mob_route.hpp"
+#include "tools/vk/vk_mobs_held.hpp"
 #include "tools/vk/vk_mobs_head.hpp"
+#include "tools/vk/vk_mobs_pose.hpp"
 #include "tools/vk/vk_mobs_skin.hpp"
 #include "render/entity_lights.hpp"
 #include "engine/player_controller.hpp"
@@ -89,10 +93,13 @@ public:
     // the shove, and a still attacker passes nothing.
     float player_swing(const Camera& camera, double reach, float half_hearts,
                        const farlands::Vec3& extra = farlands::Vec3{});
-    // Every body's parts as triangles in world space. A part with a uv and a loaded PNG goes to
-    // the textured pass, which samples the mob's own skin layer and writes depth; a part without
-    // one stays a flat overlay triangle, sorted back to front. Call before `Overlay::draw_frame`.
-    void draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& eye) const;
+    // Every body's parts as geometry in world space. A body whose model loaded is one instanced
+    // draw: its rest mesh was uploaded once and this frame's part matrices go to the skin pass.
+    // A run with no skin pass, or a body whose mesh did not register, keeps the posed flat
+    // triangles on the overlay. `planes` culls the bodies wholly outside the view and
+    // `draw_distance` (0 = no limit) drops the ones past the fog. Call before the overlay's draw.
+    void draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& eye,
+                    const farlands::frustum::Planes* planes, float draw_distance) const;
 
     // The crowd's pass, once a frame (`vk_mobs_crowd.cpp`): every body's distance to the player in
     // one walk, the sleep policy over the whole crowd with its wake budget, the push solve against
@@ -300,6 +307,13 @@ private:
         // at 80 degrees, 0 at the side. Advanced once a frame in `Mobs::drive`, 0.2 s up and
         // 0.28 s down (`kInspectRaiseSeconds`/`kInspectLowerSeconds`).
         double inspect_share = 0.0;
+        // The packed light word of the cell this body was last drawn in, and the cell itself. A
+        // cell's word only changes when the body crosses into another one, so the draw asks the
+        // map once a cell instead of once a body a frame; a mismatch is the only thing that
+        // re-asks. The frame's daylight is NOT in the word (`mob_shade::cell_light` applies it),
+        // so caching across an evening is still correct.
+        mutable int32_t light_cell[3] = {INT32_MIN, INT32_MIN, INT32_MIN};
+        mutable uint16_t light_word = 0;
     };
 
     // One 20 Hz decision for one body: what `drive` runs per tick, named so the loop reads
@@ -310,6 +324,17 @@ private:
     // (`tools/vk/vk_mobs_head.*`). The body turns toward what it is walking at; the head turns the
     // rest of the way toward the eye it is looking at, inside the game's own limits.
     void update_look(Body& body, const farlands::Vec3& eye, bool look_at_player);
+    // One body's pose as a rigid transform a part (`vk_mobs_pose.cpp`): the walk's swing, the
+    // idle clip, the head's look and the body's facing, in the order the per-vertex path used.
+    // The part table is the model's, so a limb's kind, joint and shoulder are not re-derived from
+    // its name every frame.
+    void build_part_matrices(const Body& body, const mob_pose::ModelPose& pose,
+                             const farlands::Vec3& feet, mob_pose::Rigid* out,
+                             int32_t& count) const;
+    // The skin pass's mesh id for a model, registered on first use: -2 not asked, -1 refused.
+    [[nodiscard]] int32_t instance_mesh_for(SkinPass* skins, size_t model_index) const;
+    // The skin atlas layer for a model, registered on first use: -2 not asked, -1 refused.
+    [[nodiscard]] int32_t skin_layer_for(SkinPass* skins, size_t model_index) const;
 
     // The spawn rule, once per 20 Hz tick (`tools/vk/vk_mobs_spawn.cpp`): asks the rule in
     // `core/mob_spawn_rule.hpp`, finds the ground, and puts a body there through `spawn_at`.
@@ -390,7 +415,18 @@ private:
     // One model a name, in the order they were read; a body draws `models_[model_index]` and
     // samples `skins_[model_index]` when that picture loaded.
     std::vector<VoxelEngine::obj::Model> models_;
+    // The rest-pose vertex list of each model, in the same order: the instanced draw uploads it
+    // once, and the flat CPU fallback poses the same list (so the two cannot drift).
+    std::vector<std::vector<MobVertex>> model_meshes_;
+    // What each part of each model IS (kind, joint, shoulder, tint), decided when the file was
+    // read: the pose reads this instead of comparing names a part a body a frame.
+    std::vector<mob_pose::ModelPose> model_pose_;
+    // The seated held-item triangles, one entry a (model, arm, item) seen: an item's mesh, seat
+    // and grip are the same every frame, so they are built once and only re-posed (`vk_mobs_held.*`).
+    mutable std::vector<HeldSeat> held_cache_;
     std::vector<MobSkin> skins_;
+    // The skin pass's mesh id per model, -2 until asked and -1 when the pass refused one.
+    mutable std::vector<int32_t> instance_meshes_;
     std::vector<std::string> model_names_;
     bool loaded_ = false;
     bool model_loaded_ = false;

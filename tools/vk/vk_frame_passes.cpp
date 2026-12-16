@@ -31,8 +31,11 @@
 
 #include "core/block_types.hpp"
 #include "core/chunk_map.hpp"
+#include "core/frustum_planes.hpp"
 #include "core/shape_resolver.hpp"
+#include "engine/tick_bracket.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 
@@ -198,12 +201,34 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     // The sky half of a body's light, from this frame's environment: the cell's own light comes
     // from the world map inside `draw_parts`, and without the hour a body at dusk would be lit
     // as at noon (`vk_mobs_shade.cpp`).
+    farlands::frustum::Planes mob_planes;
+    farlands::frustum::extract(p.view_projection, mob_planes);
+    float mob_draw_distance = 0.0f;
     if (p.environment != nullptr) {
         const FrameEnvironment& world_env = p.environment->last();
         p.mobs->set_sky_light(world_env.sun_direction[3], world_env.sky_light_color);
+        // The fog's own end is the distance past which a body would be drawn over ground the
+        // terrain culled anyway: it is the frame's draw distance for the crowd, and 0 (no fog
+        // end, an environment still warming up) leaves the distance rule off.
+        if (world_env.horizon_color[3] > 0.0f) mob_draw_distance = world_env.horizon_color[3];
     }
+    // The crowd's pose, bracketed (`engine/tick_bracket.hpp`'s pattern): the number that matters
+    // here is how long a frame spends posing bodies, so it is reported as the mobs' own line
+    // rather than folded into the frame's. One sample a frame, a line every 200.
+    static VoxelEngine::tick_bracket::Bracket pose_bracket;
+    const auto pose_start = std::chrono::steady_clock::now();
     p.mobs->draw_parts(*p.overlay, p.skins,
-                       farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
+                       farlands::Vec3{p.camera->x, p.camera->y, p.camera->z}, &mob_planes,
+                       mob_draw_distance);
+    pose_bracket.add(std::chrono::duration<double, std::milli>(
+                         std::chrono::steady_clock::now() - pose_start)
+                         .count());
+    if (pose_bracket.due()) {
+        std::printf("[v1] mobs: %d frames, %.3f ms avg, %.3f ms worst posing the crowd\n",
+                    pose_bracket.ticks, pose_bracket.average_ms(), pose_bracket.worst_ms);
+        std::fflush(stdout);
+        pose_bracket.reset();
+    }
     // The dropped piles, in the world and not in the HUD: their boxes go through the same
     // textured pass the mobs' parts do, so a wall in front of a pile hides it. The HUD's
     // `draw_drops` still draws the piles flying to the chest, which are over the eye.

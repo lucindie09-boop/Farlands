@@ -7,6 +7,7 @@
 
 #include "tools/vk/vk_mobs.hpp"
 
+#include "core/mob_attributes.hpp"
 #include "core/mob_hurt.hpp"
 #include "tools/vk/vk_items.hpp"
 #include "tools/vk/vk_player.hpp"
@@ -54,6 +55,83 @@ void Mobs::spawn_if_due(const VoxelEngine::ChunkMap& map, const farlands::Vec3& 
         std::printf("[v1] mob: %s spawned by the rule, %d alive\n", name.c_str(), alive_count());
         std::fflush(stdout);
     }
+}
+
+namespace {
+
+// The game's `GoblinSpawn` constants (src/godot_bindings/goblin_spawn.hpp): one block between
+// grid columns, rings out to 24, ground looked for in a band around the player's own feet, and
+// the two keep-out radii -- one body's width for an occupied column, 1.5 for the player's.
+constexpr float kSpacing = 1.0f;
+constexpr int32_t kSummonRings = 24;
+constexpr int32_t kGroundUp = 4;
+constexpr int32_t kGroundDown = 8;
+constexpr float kOccupiedRadius = 0.75f;
+constexpr float kPlayerRadius = 1.5f;
+
+// The game's `_ground_y`: the top solid cell of this column in the band around `feet_y`, with
+// two cells of air over it. `found` false when the whole band is air or roofed.
+bool column_ground(const VoxelEngine::ChunkMap& map, float x, float z, float feet_y, int32_t& out) {
+    const int32_t cx = static_cast<int32_t>(std::floor(x));
+    const int32_t cz = static_cast<int32_t>(std::floor(z));
+    const int32_t feet = static_cast<int32_t>(std::floor(feet_y));
+    const int32_t top = feet + kGroundUp;
+    const int32_t bottom = feet - kGroundDown;
+    for (int32_t y = top; y >= bottom; --y) {
+        if (y < 0 || y >= VoxelEngine::WORLD_HEIGHT_Y - 2) continue;
+        if (map.get_block_world(cx, y, cz) == static_cast<int>(VoxelEngine::BlockIDs::AIR)) continue;
+        if (map.get_block_world(cx, y + 1, cz) != static_cast<int>(VoxelEngine::BlockIDs::AIR)) return false;
+        if (map.get_block_world(cx, y + 2, cz) != static_cast<int>(VoxelEngine::BlockIDs::AIR)) return false;
+        out = y;
+        return true;
+    }
+    return false;
+}
+
+} // namespace
+
+int32_t Mobs::spawn_many(int32_t count, const std::string& name, const farlands::Vec3& origin,
+                         const VoxelEngine::ChunkMap* map) {
+    if (count <= 0 || map == nullptr || !load()) return 0;
+    if (VoxelEngine::MobRegistry::get_instance().find(name) == nullptr) return 0;
+    int32_t made = 0;
+    for (int32_t ring = 1; ring <= kSummonRings && made < count; ++ring) {
+        // The game's `_ring`: the square of max(|dx|, |dz|) == ring, near row, far row, then
+        // the two side columns between them.
+        for (int32_t pass = 0; pass < 4 && made < count; ++pass) {
+            const int32_t begin = pass < 2 ? -ring : -ring + 1;
+            const int32_t end = pass < 2 ? ring : ring - 1;
+            for (int32_t t = begin; t <= end && made < count; ++t) {
+                const int32_t dx = pass < 2 ? t : (pass == 2 ? -ring : ring);
+                const int32_t dz = pass < 2 ? (pass == 0 ? -ring : ring) : t;
+                const float x = origin.x + static_cast<float>(dx) * kSpacing;
+                const float z = origin.z + static_cast<float>(dz) * kSpacing;
+                if (std::hypot(x - origin.x, z - origin.z) < kPlayerRadius) continue;
+                bool occupied = false;
+                for (const std::unique_ptr<Body>& body : bodies_) {
+                    if (body->dead) continue;
+                    const farlands::Vec3 at = body->drawn_position();
+                    if (std::hypot(at.x - x, at.z - z) < kOccupiedRadius) {
+                        occupied = true;
+                        break;
+                    }
+                }
+                if (occupied) continue;
+                int32_t ground = 0;
+                if (!column_ground(*map, x, z, origin.y, ground)) continue;
+                const farlands::Vec3 at{x, static_cast<float>(ground) + 1.0f, z};
+                // The game's `_yaw_facing_player` on the new body: atan2(-dir.x, -dir.z).
+                const float dir_x = origin.x - at.x;
+                const float dir_z = origin.z - at.z;
+                if (!spawn_at(name, at)) continue;
+                Body& body = *bodies_.back();
+                body.facing = std::atan2(-static_cast<double>(dir_x), -static_cast<double>(dir_z));
+                body.facing_target = body.facing;
+                ++made;
+            }
+        }
+    }
+    return made;
 }
 
 bool Mobs::loot_wish(Body& body, const ItemDrops& drops, const VoxelEngine::ChunkMap& map,

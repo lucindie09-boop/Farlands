@@ -192,12 +192,23 @@ void Overlay::set_outline_thickness(float thickness) {
     if (context_ == nullptr || settings_.outline_thickness == built_outline_thickness_) {
         return;
     }
-    const VoxelEngine::OutlineMeshData cube =
-        VoxelEngine::build_outline_mesh({{0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}},
-                                        settings_.outline_thickness);
-    built_outline_thickness_ = settings_.outline_thickness;
-    cube_positions_ = cube.verts;
-    cube_indices_ = cube.indices;
+    rebuild_outline_shape_();
+}
+
+void Overlay::set_outline_shape(const float* boxes, int32_t box_count) {
+    if (context_ == nullptr) {
+        return;
+    }
+    std::vector<float> wanted;
+    if (boxes != nullptr && box_count > 0) {
+        wanted.assign(boxes, boxes + static_cast<size_t>(box_count) * 6);
+    }
+    if (wanted == built_boxes_ && settings_.outline_thickness == built_outline_thickness_ &&
+        !cube_positions_.empty()) {
+        return;
+    }
+    built_boxes_ = std::move(wanted);
+    rebuild_outline_shape_();
 }
 
 void Overlay::add_block_outline(float x, float y, float z, float opacity) {
@@ -218,10 +229,16 @@ void Overlay::add_block_fill(float x, float y, float z, float opacity) {
     if (!settings_.fill_enabled) return;
     const uint32_t base = static_cast<uint32_t>(verts_.size() / kFloatsPerVertex);
     const float alpha = settings_.fill_color.a * opacity;
+    // The fill is the union of the shape's boxes (`outline_fill_bounds`), not the cell:
+    // a slab is filled as its half, a fence as its posts.
+    const float sx = fill_hi_[0] - fill_lo_[0];
+    const float sy = fill_hi_[1] - fill_lo_[1];
+    const float sz = fill_hi_[2] - fill_lo_[2];
     for (size_t i = 0; i + 2 < fill_positions_.size(); i += 3) {
-        push_colour(verts_, fill_positions_[i] + x, fill_positions_[i + 1] + y,
-                    fill_positions_[i + 2] + z, settings_.fill_color.r, settings_.fill_color.g,
-                    settings_.fill_color.b, alpha);
+        push_colour(verts_, fill_positions_[i] * sx + fill_lo_[0] + x,
+                    fill_positions_[i + 1] * sy + fill_lo_[1] + y,
+                    fill_positions_[i + 2] * sz + fill_lo_[2] + z, settings_.fill_color.r,
+                    settings_.fill_color.g, settings_.fill_color.b, alpha);
     }
     for (const uint32_t index : fill_indices_) {
         indices_.push_back(base + index);
@@ -377,8 +394,10 @@ void flush_crosshair_marks(detail::UiRenderer& ui) {
 
 void Overlay::draw_frame(VkCommandBuffer cmd, const float view_projection[16], bool has_block,
                          float block_x, float block_y, float block_z, bool breaking,
-                         int32_t break_stage, float seconds) {
+                         int32_t break_stage, float seconds, const float* boxes,
+                         int32_t box_count) {
     if (has_block) {
+        set_outline_shape(boxes, box_count);
         if (settings_.fill_enabled) {
             add_block_fill(block_x, block_y, block_z,
                            pulsed_opacity(settings_.fill_opacity, settings_.fill_pulse_enabled,

@@ -133,9 +133,20 @@ public:
     // Records the frame's marks. Called AFTER the world's own draws, so the outline
     // tests against the depth the terrain wrote and is hidden by a hill in front of it.
     // `has_block` puts a box around that block, `breaking` its crack at `break_stage`.
+    // `boxes` is the block's resolved selection shape (six floats per box: min xyz,
+    // max xyz) and `box_count` how many; null or zero outlines the whole cell.
     void draw_frame(VkCommandBuffer cmd, const float view_projection[16], bool has_block,
                     float block_x, float block_y, float block_z, bool breaking,
-                    int32_t break_stage, float seconds = 0.0f);
+                    int32_t break_stage, float seconds = 0.0f, const float* boxes = nullptr,
+                    int32_t box_count = 0);
+    // Chooses the shape the outline and the fill are built from: the edge mesh and
+    // the fill bounds are rebuilt only when the box set or the thickness differs.
+    void set_outline_shape(const float* boxes, int32_t box_count);
+    void rebuild_outline_shape_();
+    // The shape the current outline was built from: six floats a box, and its fill bounds.
+    std::vector<float> built_boxes_;
+    float fill_lo_[3] = {0.0f, 0.0f, 0.0f};
+    float fill_hi_[3] = {1.0f, 1.0f, 1.0f};
 
     [[nodiscard]] OverlaySettings& settings() { return settings_; }
     [[nodiscard]] const OverlaySettings& settings() const { return settings_; }

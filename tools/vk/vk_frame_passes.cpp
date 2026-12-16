@@ -29,6 +29,10 @@
 #include "tools/vk/vk_viewmodel.hpp"
 #include "ui/godrays_math.hpp"
 
+#include "core/block_types.hpp"
+#include "core/chunk_map.hpp"
+#include "core/shape_resolver.hpp"
+
 #include <cmath>
 #include <cstdio>
 
@@ -36,6 +40,83 @@ namespace vk1 {
 namespace detail {
 
 namespace {
+
+// A neighbour for the outline's shape claim, read through the map's locked accessor: the
+// outline runs outside any map lock, so this is not a _fast variant.
+struct OutlineNeighbors {
+    const VoxelEngine::ChunkMap* map;
+    int32_t x;
+    int32_t y;
+    int32_t z;
+};
+
+VoxelEngine::BlockID outline_neighbor(void* ctx, VoxelEngine::ShapeFace face) {
+    const OutlineNeighbors& c = *static_cast<OutlineNeighbors*>(ctx);
+    int32_t nx = c.x;
+    int32_t ny = c.y;
+    int32_t nz = c.z;
+    switch (face) {
+        case VoxelEngine::ShapeFace::Top:    ny += 1; break;
+        case VoxelEngine::ShapeFace::Bottom: ny -= 1; break;
+        case VoxelEngine::ShapeFace::Right:  nx += 1; break;
+        case VoxelEngine::ShapeFace::Left:   nx -= 1; break;
+        case VoxelEngine::ShapeFace::Front:  nz += 1; break;
+        case VoxelEngine::ShapeFace::Back:   nz -= 1; break;
+    }
+    return static_cast<VoxelEngine::BlockID>(c.map->get_block_world(nx, ny, nz));
+}
+
+// The aimed block's selection shape at its cell, the game's `get_selection_boxes_at`: a
+// shape with parts resolves against its six neighbours, so a fence's arms outline only
+// where they are drawn. Empty (no parts) borrows the static list, and a shape with no
+// boxes at all is the full cell. Returns how many boxes were written into `out`.
+int32_t outline_boxes_at(const VoxelEngine::ChunkMap* map, int32_t block_id, int32_t x,
+                         int32_t y, int32_t z, float out[VoxelEngine::ShapeBoxes::kCapacity * 6]) {
+    const VoxelEngine::BlockRegistry& registry = VoxelEngine::BlockRegistry::get_instance();
+    const VoxelEngine::BlockType& bt = registry.get_block(static_cast<VoxelEngine::BlockID>(block_id));
+    const VoxelEngine::BlockAABB* boxes = nullptr;
+    int32_t count = 0;
+    VoxelEngine::ShapeBoxes resolved;
+    if (bt.parts.empty() || map == nullptr) {
+        boxes = bt.selection_boxes.data();
+        count = static_cast<int32_t>(bt.selection_boxes.size());
+    } else {
+        OutlineNeighbors ctx{map, x, y, z};
+        VoxelEngine::resolve_shape_boxes(bt, registry,
+                                         VoxelEngine::ShapeNeighborFn{&outline_neighbor, &ctx},
+                                         VoxelEngine::ShapeBoxKind::Selection, resolved);
+        count = resolved.count();
+        for (int32_t i = 0; i < count && i < static_cast<int32_t>(VoxelEngine::ShapeBoxes::kCapacity); ++i) {
+            const VoxelEngine::BlockAABB& b = resolved[static_cast<uint8_t>(i)];
+            for (int32_t k = 0; k < 3; ++k) {
+                out[i * 6 + k] = b.min[k];
+                out[i * 6 + 3 + k] = b.max[k];
+            }
+        }
+        if (count <= 0) {
+            boxes = nullptr;
+            count = 0;
+        }
+        if (count > 0) return count;
+    }
+    if (count <= 0) {
+        for (int32_t k = 0; k < 3; ++k) {
+            out[k] = 0.0f;
+            out[3 + k] = 1.0f;
+        }
+        return 1;
+    }
+    if (count > static_cast<int32_t>(VoxelEngine::ShapeBoxes::kCapacity)) {
+        count = VoxelEngine::ShapeBoxes::kCapacity;
+    }
+    for (int32_t i = 0; i < count; ++i) {
+        for (int32_t k = 0; k < 3; ++k) {
+            out[i * 6 + k] = boxes[i].min[k];
+            out[i * 6 + 3 + k] = boxes[i].max[k];
+        }
+    }
+    return count;
+}
 
 // One line a run, whichever way the answer goes: the fill's band in pixels and the fog colour it
 // paints, or that the fill is off. `draw_world_passes` runs twice for a `--shot-alt` frame, and a
@@ -142,9 +223,18 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     // mark and no reticle to place: the death screen replaces the world's marks with its own.
     const bool breaking = p.edit != nullptr && p.edit->has_target && p.edit->mining.active;
     if (p.health > 0) {
+        float boxes[VoxelEngine::ShapeBoxes::kCapacity * 6];
+        int32_t box_count = 0;
+        if (p.aim->hit) {
+            box_count = outline_boxes_at(p.world, p.aim->block_id,
+                                         static_cast<int32_t>(std::floor(p.aim->position.x)),
+                                         static_cast<int32_t>(std::floor(p.aim->position.y)),
+                                         static_cast<int32_t>(std::floor(p.aim->position.z)), boxes);
+        }
         p.overlay->draw_frame(p.cmd, p.view_projection, p.aim->hit, p.aim->position.x,
                               p.aim->position.y, p.aim->position.z, breaking,
-                              p.edit != nullptr ? p.edit->mining.stage : 0, p.seconds);
+                              p.edit != nullptr ? p.edit->mining.stage : 0, p.seconds, boxes,
+                              box_count);
     }
     // The clouds go on after every depth-writing surface -- the game's own order, its
     // layers at render priority 2 and up. The shell writes no depth but does test it,

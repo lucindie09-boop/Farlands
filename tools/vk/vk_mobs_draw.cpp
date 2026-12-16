@@ -247,12 +247,11 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
                 to_world(farlands::Vec3{0.5f * (part.min.x + part.max.x),
                                         0.5f * (part.min.y + part.max.y),
                                         0.5f * (part.min.z + part.max.z)});
-            const uint16_t part_word = map_ == nullptr
-                                           ? mob_shade::kOpenSkyWord
-                                           : mob_shade::light_word_at(*map_, part_middle);
+            // One light for the whole body, the game's own rule (`push_world_lighting`: the
+            // cell the body's middle stands in, sent to every part mesh as `item_light`), so the
+            // legs, torso and head do not read different cells as the body moves.
             float cell_rgb[3];
-            mob_shade::cell_light(part_word != 0 ? part_word : body_word, sky_light_intensity_,
-                                  sky_light_colour_, cell_rgb);
+            mob_shade::cell_light(body_word, sky_light_intensity_, sky_light_colour_, cell_rgb);
             ++parts_shaded;
             const int64_t cell_key = static_cast<int64_t>(std::floor(part_middle.x)) * 1000003 +
                                      static_cast<int64_t>(std::floor(part_middle.y)) * 1009 +

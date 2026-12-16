@@ -113,8 +113,12 @@ void Mobs::finish_death(Body& body, ItemDrops& drops) {
 }
 
 void Mobs::take_loot(Body& body, ItemDrops& drops, const VoxelEngine::ChunkMap* map) {
-    if (body.main_hand > 0 || body.dead) return;
-    // The look: three seconds standing with the item before the keep/throw decision.
+    if (body.dead) return;
+    // The look: three seconds standing with the item IN THE MAIN HAND before the keep/throw
+    // decision. The game puts it there at the take (`goblin_loot.cpp`: `main_hand_item_ = id`
+    // before `_set_inspect_pose(true)`), and the model draws and raises whatever
+    // `main_hand_item` says -- so this block runs before the `main_hand > 0` stop below, or
+    // the look would never end.
     if (body.inspect_ticks > 0) {
         --body.inspect_ticks;
         if (body.inspect_ticks > 0) return;
@@ -122,11 +126,15 @@ void Mobs::take_loot(Body& body, ItemDrops& drops, const VoxelEngine::ChunkMap* 
         const int32_t count = body.loot_taken_count;
         body.loot_taken = 0;
         body.loot_taken_count = 0;
-        if (id <= 0) return;
+        if (id <= 0) {
+            body.main_hand = 0;
+            return;
+        }
         const int32_t torch = torch_id(*body.attributes);
         switch (VoxelEngine::mob_loot::decide(is_tool_id(id), torch > 0 && id == torch,
                                               body.offhand <= 0)) {
             case VoxelEngine::mob_loot::Decision::kKeepTorchOffhand:
+                body.main_hand = 0;
                 body.offhand = id;
                 body.loot_hand.clear();
                 std::printf("[v1] mob: %s keeps the %s in its offhand\n", body.name.c_str(),
@@ -139,6 +147,7 @@ void Mobs::take_loot(Body& body, ItemDrops& drops, const VoxelEngine::ChunkMap* 
                             name_of(id));
                 break;
             case VoxelEngine::mob_loot::Decision::kThrowBack: {
+                body.main_hand = 0;
                 const farlands::Vec3 feet = body.sim.get_position();
                 const farlands::Vec3 at{feet.x, feet.y + 1.0f, feet.z};
                 drops.spawn_scattered(id, count, at);
@@ -150,6 +159,7 @@ void Mobs::take_loot(Body& body, ItemDrops& drops, const VoxelEngine::ChunkMap* 
         std::fflush(stdout);
         return;
     }
+    if (body.main_hand > 0) return;
     // The take (`goblin_loot.cpp`'s take gate): the pile the errand NAMED, the game's own two
     // reaches asked from the feet, and only while standing on the ground. Exactly one item
     // comes out of it -- `take_one`, not the player's whole-pile pickup.
@@ -192,6 +202,9 @@ void Mobs::take_loot(Body& body, ItemDrops& drops, const VoxelEngine::ChunkMap* 
     if (id <= 0) return;
     body.loot_taken = id;
     body.loot_taken_count = count;
+    // In the hand at once, the way the game has it (`main_hand_item_ = id`): the item is drawn
+    // there and the main arm rises to look at it for the three seconds.
+    body.main_hand = id;
     body.inspect_ticks = VoxelEngine::mob_loot::kInspectTicks;
     // The errand's own line: how far the body walked to reach the pile, and what it took off the
     // ground there. `loot_route_length` is the plan's length (or the straight distance when no
@@ -249,6 +262,7 @@ void Mobs::cancel_loot(Body& body, ItemDrops& drops) {
                     name_of(body.loot_taken));
         body.loot_taken = 0;
         body.loot_taken_count = 0;
+        body.main_hand = 0;
     }
     body.looting = false;
     body.loot_target_id = 0;

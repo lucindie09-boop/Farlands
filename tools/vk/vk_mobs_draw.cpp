@@ -84,6 +84,7 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
         float uv[3][2] = {};
         int32_t layer = -1;
         int32_t source = 0;
+        float light[4] = {};
     };
     if (skin_layers_.size() != models_.size()) {
         skin_layers_.assign(models_.size(), -2);
@@ -247,9 +248,6 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
                 to_world(farlands::Vec3{0.5f * (part.min.x + part.max.x),
                                         0.5f * (part.min.y + part.max.y),
                                         0.5f * (part.min.z + part.max.z)});
-            // One light for the whole body, the game's own rule (`push_world_lighting`: the
-            // cell the body's middle stands in, sent to every part mesh as `item_light`), so the
-            // legs, torso and head do not read different cells as the body moves.
             float cell_rgb[3];
             mob_shade::cell_light(body_word, sky_light_intensity_, sky_light_colour_, cell_rgb);
             ++parts_shaded;
@@ -332,6 +330,7 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
                         for (int channel = 0; channel < 3; ++channel) {
                             triangle.colour[channel] = std::min(1.0f, shade * tint);
                         }
+                        mob_shade::cell_light_word(body_word, triangle.light); // one light, the body's cell
                     }
                 }
                 const farlands::Vec3 to_eye = sub(centre, eye);
@@ -466,6 +465,7 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
                                          to_mid.z * to_mid.z;
                             held.layer = hand_layer;
                             held.source = 1;
+                            mob_shade::cell_light_word(body_word, held.light); // the body's cell
                             triangles.push_back(held);
                         }
                     }
@@ -492,7 +492,7 @@ void Mobs::draw_parts(Overlay& overlay, SkinPass* skins, const farlands::Vec3& e
     for (const Triangle& triangle : triangles) {
         if (triangle.layer >= 0 && skins != nullptr) {
             skins->add_triangle(triangle.a, triangle.b, triangle.c, triangle.uv, triangle.colour,
-                                triangle.layer, triangle.source);
+                                triangle.layer, triangle.source, triangle.light);
         } else {
             overlay.add_triangle(triangle.a, triangle.b, triangle.c, triangle.colour);
         }

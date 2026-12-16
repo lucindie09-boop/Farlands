@@ -27,6 +27,13 @@ void cell_light(uint16_t word, float sky_intensity, const float sky_tint[3], flo
     }
 }
 
+void cell_light_word(uint16_t word, float out_light[4]) {
+    out_light[0] = VoxelEngine::kBlockBrightness[VoxelEngine::unpack_r(word)];
+    out_light[1] = VoxelEngine::kBlockBrightness[VoxelEngine::unpack_g(word)];
+    out_light[2] = VoxelEngine::kBlockBrightness[VoxelEngine::unpack_b(word)];
+    out_light[3] = VoxelEngine::kBlockBrightness[VoxelEngine::unpack_sky(word)];
+}
+
 float face_shade(const farlands::Vec3& unit) {
     return 0.60f * unit.x * unit.x + 0.80f * unit.z * unit.z +
            (0.75f + 0.25f * unit.y) * unit.y * unit.y;

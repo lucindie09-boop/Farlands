@@ -7,6 +7,7 @@
 #include "mesh/mesh_builder_types.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_pipeline.hpp"
+#include "tools/vk/vk_skin_pass_internal.hpp"
 #include "tools/vk/vk_texture_mips.hpp"
 
 #include <algorithm>
@@ -23,50 +24,6 @@ namespace {
 
 constexpr uint32_t kSkinSize = 64;
 constexpr uint32_t kSkinMaxLayers = 16;
-
-VkShaderModule load_shader(VkDevice device, const std::string& path) {
-    std::FILE* file = std::fopen(path.c_str(), "rb");
-    if (file == nullptr) {
-        std::fprintf(stderr, "skin pass: cannot open %s\n", path.c_str());
-        return VK_NULL_HANDLE;
-    }
-    std::fseek(file, 0, SEEK_END);
-    const long size = std::ftell(file);
-    std::fseek(file, 0, SEEK_SET);
-    if (size <= 0 || size % 4 != 0) {
-        std::fclose(file);
-        return VK_NULL_HANDLE;
-    }
-    std::vector<uint32_t> code(static_cast<size_t>(size) / sizeof(uint32_t));
-    const size_t read = std::fread(code.data(), 1, static_cast<size_t>(size), file);
-    std::fclose(file);
-    if (read != static_cast<size_t>(size)) return VK_NULL_HANDLE;
-    VkShaderModuleCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    info.codeSize = static_cast<size_t>(size);
-    info.pCode = code.data();
-    VkShaderModule module = VK_NULL_HANDLE;
-    if (vkCreateShaderModule(device, &info, nullptr, &module) != VK_SUCCESS) {
-        return VK_NULL_HANDLE;
-    }
-    return module;
-}
-
-// One skin image as a 64x64 RGBA layer: nearest, as the rest of the body art is.
-void fit_skin(const farlands::skin::Image& image, std::vector<uint8_t>& out) {
-    const size_t side = kSkinSize;
-    out.assign(side * side * 4u, 0);
-    if (image.empty()) return;
-    for (size_t y = 0; y < side; ++y) {
-        const size_t sy = y * static_cast<size_t>(image.height) / side;
-        for (size_t x = 0; x < side; ++x) {
-            const size_t sx = x * static_cast<size_t>(image.width) / side;
-            const size_t from = (sy * static_cast<size_t>(image.width) + sx) * 4u;
-            const size_t to = (y * side + x) * 4u;
-            std::memcpy(out.data() + to, image.pixels.data() + from, 4u);
-        }
-    }
-}
 
 } // namespace
 
@@ -93,28 +50,36 @@ bool SkinPass::create(Context& context, const TextureArray& blocks, const char* 
         return false;
     }
 
-    VkDescriptorSetLayoutBinding bindings[2]{};
+    VkDescriptorSetLayoutBinding bindings[3]{};
     for (int i = 0; i < 2; ++i) {
         bindings[i].binding = static_cast<uint32_t>(i);
         bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         bindings[i].descriptorCount = 1;
         bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     }
+    // The instanced path's per-body part matrices and light: a storage buffer the vertex stage
+    // reads at `gl_InstanceIndex`. The non-instanced draws share the set and never touch it.
+    bindings[2].binding = 2;
+    bindings[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    bindings[2].descriptorCount = 1;
+    bindings[2].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
     VkDescriptorSetLayoutCreateInfo set_info{};
     set_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    set_info.bindingCount = 2;
+    set_info.bindingCount = 3;
     set_info.pBindings = bindings;
     if (vkCreateDescriptorSetLayout(device, &set_info, nullptr, &set_layout_) != VK_SUCCESS) {
         return false;
     }
-    VkDescriptorPoolSize pool_size{};
-    pool_size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    pool_size.descriptorCount = 2;
+    VkDescriptorPoolSize pool_sizes[2]{};
+    pool_sizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    pool_sizes[0].descriptorCount = 2;
+    pool_sizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    pool_sizes[1].descriptorCount = 1;
     VkDescriptorPoolCreateInfo pool_info{};
     pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     pool_info.maxSets = 1;
-    pool_info.poolSizeCount = 1;
-    pool_info.pPoolSizes = &pool_size;
+    pool_info.poolSizeCount = 2;
+    pool_info.pPoolSizes = pool_sizes;
     if (vkCreateDescriptorPool(device, &pool_info, nullptr, &pool_) != VK_SUCCESS) {
         return false;
     }
@@ -144,16 +109,23 @@ bool SkinPass::create(Context& context, const TextureArray& blocks, const char* 
 
     // One empty skin layer at the start, so the array and the set exist before a body asks.
     if (!build_skin_image()) return false;
-    return build_pipeline(context.scene_pass());
+    // A valid storage buffer before the instanced pipeline can name the set: one instance is
+    // enough to keep the descriptor legal until the first crowd asks for more.
+    if (!ensure_instance_capacity(sizeof(MobInstance))) return false;
+    if (!build_pipeline(context.scene_pass())) return false;
+    return build_instanced_pipeline(context.scene_pass());
 }
 
 void SkinPass::destroy() {
     if (context_ == nullptr) return;
     const VkDevice device = context_->device();
+    destroy_instanced();
     if (buffer_ != VK_NULL_HANDLE) {
         vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
         buffer_ = VK_NULL_HANDLE;
         allocation_ = VK_NULL_HANDLE;
+        capacity_ = 0;
+        mapped_ = nullptr;
     }
     if (skin_view_ != VK_NULL_HANDLE) vkDestroyImageView(device, skin_view_, nullptr);
     if (skin_image_ != VK_NULL_HANDLE) {
@@ -187,7 +159,7 @@ bool SkinPass::build_skin_image() {
     std::vector<uint8_t> pixels(layer_bytes * count, 0);
     for (size_t i = 0; i < skins_.size(); ++i) {
         std::vector<uint8_t> layer;
-        fit_skin(skins_[i], layer);
+        detail::fit_skin(skins_[i], layer);
         std::memcpy(pixels.data() + i * layer_bytes, layer.data(), layer_bytes);
     }
     ArrayFormat format;
@@ -236,6 +208,8 @@ int32_t SkinPass::register_skin(const farlands::skin::Image& image) {
 
 void SkinPass::begin() {
     vertices_.clear();
+    instances_.resize(mob_meshes_.size());
+    for (std::vector<MobInstance>& list : instances_) list.clear();
     // A `/texturepack` or compression reload replaces the array's image and sampler behind
     // the same set layout; the descriptor still names the destroyed ones until it is
     // rewritten, and sampling them is whatever the allocator reused the memory for --
@@ -260,57 +234,12 @@ void SkinPass::begin() {
     vkUpdateDescriptorSets(context_->device(), 1, &write, 0, nullptr);
 }
 
-void SkinPass::push_vertex(const farlands::Vec3& p, float u, float v, const float colour[3],
-                           int32_t layer, int32_t source, const float light[4]) {
-    vertices_.push_back(Vertex{p.x, p.y, p.z, u, v, colour[0], colour[1], colour[2],
-                               static_cast<float>(layer), static_cast<float>(source), light[0],
-                               light[1], light[2], light[3]});
-}
-
-void SkinPass::add_quad(const farlands::Vec3& a, const farlands::Vec3& b,
-                        const farlands::Vec3& c, const farlands::Vec3& d,
-                        const float uv[4][2], const float colour[3], int32_t layer,
-                        int32_t source, const float* light_override) {
-    float light[4];
-    if (light_override != nullptr) {
-        // The caller's own cell light -- a dropped pile is lit by the cell its middle is
-        // in, eased, the game's `item_light` instance uniform, not re-read per primitive.
-        for (int i = 0; i < 4; ++i) light[i] = light_override[i];
-    } else {
-        const farlands::Vec3 centre{(a.x + b.x + c.x + d.x) * 0.25f,
-                                    (a.y + b.y + c.y + d.y) * 0.25f,
-                                    (a.z + b.z + c.z + d.z) * 0.25f};
-        light_at(centre, light);
-    }
-    push_vertex(a, uv[0][0], uv[0][1], colour, layer, source, light);
-    push_vertex(b, uv[1][0], uv[1][1], colour, layer, source, light);
-    push_vertex(c, uv[2][0], uv[2][1], colour, layer, source, light);
-    push_vertex(a, uv[0][0], uv[0][1], colour, layer, source, light);
-    push_vertex(c, uv[2][0], uv[2][1], colour, layer, source, light);
-    push_vertex(d, uv[3][0], uv[3][1], colour, layer, source, light);
-}
-
-void SkinPass::add_triangle(const farlands::Vec3& a, const farlands::Vec3& b,
-                            const farlands::Vec3& c, const float uv[3][2],
-                            const float colour[3], int32_t layer, int32_t source,
-                            const float* light_override) {
-    float light[4];
-    if (light_override != nullptr) {
-        for (int i = 0; i < 4; ++i) light[i] = light_override[i];
-    } else {
-        const farlands::Vec3 centre{(a.x + b.x + c.x) / 3.0f, (a.y + b.y + c.y) / 3.0f,
-                                    (a.z + b.z + c.z) / 3.0f};
-        light_at(centre, light);
-    }
-    push_vertex(a, uv[0][0], uv[0][1], colour, layer, source, light);
-    push_vertex(b, uv[1][0], uv[1][1], colour, layer, source, light);
-    push_vertex(c, uv[2][0], uv[2][1], colour, layer, source, light);
-}
-
 bool SkinPass::build_pipeline(VkRenderPass pass) {
     const VkDevice device = context_->device();
-    const VkShaderModule vert = load_shader(device, std::string(shader_dir_) + "/skin.vert.spv");
-    const VkShaderModule frag = load_shader(device, std::string(shader_dir_) + "/skin.frag.spv");
+    const VkShaderModule vert =
+        detail::load_shader(device, std::string(shader_dir_) + "/skin.vert.spv");
+    const VkShaderModule frag =
+        detail::load_shader(device, std::string(shader_dir_) + "/skin.frag.spv");
     if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE) {
         if (vert != VK_NULL_HANDLE) vkDestroyShaderModule(device, vert, nullptr);
         if (frag != VK_NULL_HANDLE) vkDestroyShaderModule(device, frag, nullptr);
@@ -408,11 +337,19 @@ bool SkinPass::build_pipeline(VkRenderPass pass) {
 }
 
 void SkinPass::sync_scene_pass(VkRenderPass pass, uint64_t generation) {
-    if (context_ == nullptr || pipeline_ == VK_NULL_HANDLE) return;
+    if (context_ == nullptr) return;
+    if (pipeline_ == VK_NULL_HANDLE && instanced_pipeline_ == VK_NULL_HANDLE) return;
     if (stamp_.matches(pass, generation)) return;
-    vkDestroyPipeline(context_->device(), pipeline_, nullptr);
+    const VkDevice device = context_->device();
+    if (pipeline_ != VK_NULL_HANDLE) vkDestroyPipeline(device, pipeline_, nullptr);
+    if (instanced_pipeline_ != VK_NULL_HANDLE) {
+        vkDestroyPipeline(device, instanced_pipeline_, nullptr);
+    }
     pipeline_ = VK_NULL_HANDLE;
-    if (build_pipeline(pass)) detail::report_scene_pass_rebuild("skin pass");
+    instanced_pipeline_ = VK_NULL_HANDLE;
+    if (build_pipeline(pass) && build_instanced_pipeline(pass)) {
+        detail::report_scene_pass_rebuild("skin pass");
+    }
 }
 
 bool SkinPass::ensure_capacity(VkDeviceSize bytes) {
@@ -421,6 +358,7 @@ bool SkinPass::ensure_capacity(VkDeviceSize bytes) {
         vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
         buffer_ = VK_NULL_HANDLE;
         allocation_ = VK_NULL_HANDLE;
+        mapped_ = nullptr;
     }
     const VkDeviceSize size = (bytes + 4095) & ~VkDeviceSize(4095);
     VkBufferCreateInfo buffer_info{};
@@ -430,47 +368,54 @@ bool SkinPass::ensure_capacity(VkDeviceSize bytes) {
     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     VmaAllocationCreateInfo allocation_info{};
     allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
-    allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+    // Mapped once for the run: the pointer stays valid until the buffer is replaced, and the
+    // frame writes into it directly. The allocation is still not promised coherent, so the
+    // frame flushes the range it wrote (`SkinPass::draw`).
+    allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                            VMA_ALLOCATION_CREATE_MAPPED_BIT;
+    VmaAllocationInfo created{};
     if (vmaCreateBuffer(context_->allocator(), &buffer_info, &allocation_info, &buffer_, &allocation_,
-                        nullptr) != VK_SUCCESS) {
+                        &created) != VK_SUCCESS) {
         buffer_ = VK_NULL_HANDLE;
         allocation_ = VK_NULL_HANDLE;
         return false;
     }
+    mapped_ = created.pMappedData;
     capacity_ = size;
     return true;
 }
 
 void SkinPass::draw(VkCommandBuffer cmd, const float view_projection[16], VkRenderPass pass,
                     VkDescriptorSet env_set) {
-    if (context_ == nullptr || cmd == VK_NULL_HANDLE || vertices_.empty()) {
+    if (context_ == nullptr || cmd == VK_NULL_HANDLE) {
         vertices_.clear();
         return;
     }
-    if (pipeline_ == VK_NULL_HANDLE || !stamp_.matches(pass, context_->scene_pass_generation())) {
-        if (pipeline_ != VK_NULL_HANDLE) {
-            vkDestroyPipeline(context_->device(), pipeline_, nullptr);
-            pipeline_ = VK_NULL_HANDLE;
+    bool has_instances = false;
+    for (const std::vector<MobInstance>& list : instances_) {
+        if (!list.empty()) {
+            has_instances = true;
+            break;
         }
-        if (!build_pipeline(pass)) {
+    }
+    if (vertices_.empty() && !has_instances) {
+        vertices_.clear();
+        return;
+    }
+    if (pipeline_ == VK_NULL_HANDLE || instanced_pipeline_ == VK_NULL_HANDLE ||
+        !stamp_.matches(pass, context_->scene_pass_generation())) {
+        const VkDevice device = context_->device();
+        if (pipeline_ != VK_NULL_HANDLE) vkDestroyPipeline(device, pipeline_, nullptr);
+        if (instanced_pipeline_ != VK_NULL_HANDLE) {
+            vkDestroyPipeline(device, instanced_pipeline_, nullptr);
+        }
+        pipeline_ = VK_NULL_HANDLE;
+        instanced_pipeline_ = VK_NULL_HANDLE;
+        if (!build_pipeline(pass) || !build_instanced_pipeline(pass)) {
             vertices_.clear();
             return;
         }
     }
-    const VkDeviceSize bytes = static_cast<VkDeviceSize>(vertices_.size() * sizeof(Vertex));
-    if (!ensure_capacity(bytes)) {
-        vertices_.clear();
-        return;
-    }
-    void* mapped = nullptr;
-    if (vmaMapMemory(context_->allocator(), allocation_, &mapped) != VK_SUCCESS) {
-        vertices_.clear();
-        return;
-    }
-    std::memcpy(mapped, vertices_.data(), static_cast<size_t>(bytes));
-    vmaFlushAllocation(context_->allocator(), allocation_, 0, VK_WHOLE_SIZE);
-    vmaUnmapMemory(context_->allocator(), allocation_);
-
     VkViewport vp{};
     vp.width = static_cast<float>(context_->extent().width);
     vp.height = static_cast<float>(context_->extent().height);
@@ -479,15 +424,37 @@ void SkinPass::draw(VkCommandBuffer cmd, const float view_projection[16], VkRend
     scissor.extent = context_->extent();
     vkCmdSetViewport(cmd, 0, 1, &vp);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     const VkDescriptorSet sets[2] = {set_, env_set};
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 2, sets, 0,
-                            nullptr);
-    const VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &offset);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 2, sets, 0, nullptr);
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, 64, view_projection);
-    vkCmdDraw(cmd, static_cast<uint32_t>(vertices_.size()), 1, 0, 0);
-    vertices_.clear();
+    if (!vertices_.empty()) {
+        const VkDeviceSize bytes = static_cast<VkDeviceSize>(vertices_.size() * sizeof(Vertex));
+        if (ensure_capacity(bytes)) {
+            // Written straight into the buffer that stays mapped (`ensure_capacity`), with only
+            // the written range flushed: the whole-buffer flush this used to do invalidated every
+            // byte the pass had ever staged, every frame.
+            void* mapped = mapped_;
+            bool unmap = false;
+            if (mapped == nullptr &&
+                vmaMapMemory(context_->allocator(), allocation_, &mapped) == VK_SUCCESS) {
+                unmap = true;
+            }
+            if (mapped != nullptr) {
+                std::memcpy(mapped, vertices_.data(), static_cast<size_t>(bytes));
+                vmaFlushAllocation(context_->allocator(), allocation_, 0, bytes);
+                if (unmap) vmaUnmapMemory(context_->allocator(), allocation_);
+                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+                const VkDeviceSize offset = 0;
+                vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &offset);
+                vkCmdDraw(cmd, static_cast<uint32_t>(vertices_.size()), 1, 0, 0);
+            }
+        }
+        vertices_.clear();
+    }
+    if (has_instances) {
+        draw_instances(cmd);
+        for (std::vector<MobInstance>& list : instances_) list.clear();
+    }
 }
 
 } // namespace vk1

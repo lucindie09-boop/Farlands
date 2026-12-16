@@ -1,9 +1,5 @@
-// The mobs' frame: see vk_mobs.hpp. This is `Mobs::drive`, moved out of vk_mobs.cpp verbatim
-// when the file reached its line cap, with the crowd's pass added at one point in the frame.
-//
-// The crowd's pass runs after the 20 Hz decisions and before the sim, so a body the sleep policy
-// parks this frame does not move this frame; a parked body is skipped by the wish loop too, which
-// is what keeps a crowd of thirty from costing thirty bodies' worth of route and jump queries.
+// The mobs' frame: see vk_mobs.hpp. `Mobs::drive`, with the crowd's pass after the 20 Hz decisions
+// and before the sim, so a parked body skips both the step and the wish loop's queries.
 
 #include "tools/vk/vk_mobs.hpp"
 

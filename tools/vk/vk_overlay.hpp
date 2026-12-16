@@ -189,6 +189,9 @@ private:
     VkBuffer buffer_ = VK_NULL_HANDLE;
     VmaAllocation allocation_ = VK_NULL_HANDLE;
     VkDeviceSize capacity_ = 0;
+    // The mark buffer stays mapped for the run: a frame writes straight into it and flushes only
+    // the range it filled, instead of mapping, flushing every byte ever staged and unmapping.
+    void* mapped_ = nullptr;
     VkBuffer path_buffer_ = VK_NULL_HANDLE;
     VmaAllocation path_allocation_ = VK_NULL_HANDLE;
     VkDeviceSize path_capacity_ = 0;

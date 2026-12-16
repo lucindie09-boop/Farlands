@@ -44,6 +44,11 @@ constexpr uint16_t kOpenSkyWord = VoxelEngine::pack_light(15, 0, 0, 0);
 // terrain's shader takes, so a body and the block beside it agree at any hour.
 void cell_light(uint16_t word, float sky_intensity, const float sky_tint[3], float out_rgb[3]);
 
+// One cell's light word as the pass's own `item_light` (rgb the block channels and a the sky
+// channel, each through `kBlockBrightness`), so a body's primitives can take the one cell light
+// instead of the pass reading a cell per triangle.
+void cell_light_word(uint16_t word, float out_light[4]);
+
 // The game's face shade: the terrain's own table -- top 1.0, bottom 0.5, +-X 0.6, +-Z 0.8 -- as a
 // continuous function of the unit normal, so a face crossing between two of them slides instead of
 // stepping a whole shade. `unit` must be the OUTWARD normal: the caller turns it, because a model's

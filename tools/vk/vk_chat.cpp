@@ -193,8 +193,10 @@ void ChatBox::delete_backward() {
         }
         return;
     }
-    // Ctrl+Backspace, the LineEdit's word delete: the trailing room and the word before
-    // it go together, so "/give oak  |" loses "oak  " not just the spaces.
+    // Ctrl+Backspace, the game's text line word delete: the trailing room and the
+    // word before it go together, so "/give oak  |" loses "oak  " not just the
+    // spaces. The game's word is the run up to the previous word, and "/" starts a
+    // word: the word after it goes, the "/" stays, so "/help" becomes "/".
     std::size_t end = input_.size();
     while (end > 0 && input_[end - 1] == ' ') {
         --end;
@@ -202,6 +204,10 @@ void ChatBox::delete_backward() {
     std::size_t start = end;
     while (start > 0 && input_[start - 1] != ' ') {
         --start;
+    }
+    // A leading "/" belongs to the start of the command, not to the word after it.
+    if (start == 0 && end > 1 && input_[0] == '/') {
+        start = 1;
     }
     input_.resize(start);
 }

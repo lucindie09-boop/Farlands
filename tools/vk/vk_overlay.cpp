@@ -69,14 +69,11 @@ bool Overlay::create(Context& context, const char* shader_dir) {
         return false;
     }
 
-    // The unit cube, once: the game's own outline builder decides its geometry. The fill's
-    // six faces are a unit cube of triangles, which no builder in the tree owns.
-    const VoxelEngine::OutlineMeshData cube =
-        VoxelEngine::build_outline_mesh({{0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}},
-                                        settings_.outline_thickness);
-    built_outline_thickness_ = settings_.outline_thickness;
-    cube_positions_ = cube.verts;
-    cube_indices_ = cube.indices;
+    // The whole cell's outline, once: the game's own outline builder decides its geometry,
+    // and `set_outline_shape` rebuilds it from the aimed block's resolved boxes each time
+    // the set changes. The fill's six faces are a unit cube of triangles, scaled to the
+    // shape's fill bounds when they are pushed, which no builder in the tree owns.
+    rebuild_outline_shape_();
     if (cube_positions_.empty() || cube_indices_.empty()) {
         std::fprintf(stderr, "overlay: the block outline came out empty\n");
         return false;
@@ -94,6 +91,33 @@ bool Overlay::create(Context& context, const char* shader_dir) {
                 crack_stages, VoxelEngine::kBreakStages);
     std::fflush(stdout);
     return true;
+}
+
+void Overlay::rebuild_outline_shape_() {
+    // The shape the outline and the fill are built from: the aimed block's resolved
+    // boxes, or the whole cell when none were handed. The game's own outline builder
+    // makes the edges, and the fill is the union of the boxes, padded by 0.001.
+    built_outline_thickness_ = settings_.outline_thickness;
+    std::vector<VoxelEngine::OutlineBox> shape;
+    const int32_t boxes = static_cast<int32_t>(built_boxes_.size() / 6);
+    for (int32_t i = 0; i < boxes; ++i) {
+        const float* b = built_boxes_.data() + i * 6;
+        shape.push_back(VoxelEngine::OutlineBox{{b[0], b[1], b[2]}, {b[3], b[4], b[5]}});
+    }
+    if (shape.empty()) {
+        shape.push_back(VoxelEngine::OutlineBox{{0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}});
+    }
+    const VoxelEngine::OutlineMeshData mesh =
+        VoxelEngine::build_outline_mesh(shape, settings_.outline_thickness);
+    cube_positions_ = mesh.verts;
+    cube_indices_ = mesh.indices;
+    float center[3] = {0.5f, 0.5f, 0.5f};
+    float size[3] = {1.0f, 1.0f, 1.0f};
+    VoxelEngine::outline_fill_bounds(shape, center, size);
+    for (int32_t k = 0; k < 3; ++k) {
+        fill_lo_[k] = center[k] - size[k] * 0.5f - 0.0005f;
+        fill_hi_[k] = center[k] + size[k] * 0.5f + 0.0005f;
+    }
 }
 
 void Overlay::sync_scene_pass(VkRenderPass pass, uint64_t generation) {

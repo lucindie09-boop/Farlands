@@ -220,10 +220,33 @@ void ItemDrops::draw_pile(SkinPass& skins, int32_t block_id, int32_t shape,
             std::fflush(stdout);
         }
     }
-    // The mesh's pivot is the cell's centre, exactly `build_box_mesh`'s `- 0.5`: a slab
-    // hangs off the node origin the way the game's does, quirks included. `ws` is world
-    // units per cell unit -- the shape row's scale times `grow`, the node's `draw_scale`.
+    // The drawn shape sits about the body's own centre: the game's node scales the boxes
+    // about the middle of their bounds and moves the mesh so that centre is on the node
+    // origin. A slab is drawn where it is solved, not half a cell beside it.
+    // `ws` is world units per cell unit -- the shape row's scale times `grow`.
     const float ws = row_scale_.at(static_cast<std::size_t>(shape)) * grow;
+    float mid[3] = {0.0f, 0.0f, 0.0f};
+    {
+        const float lo[3] = {box_lo_[static_cast<size_t>(first)].x,
+                             box_lo_[static_cast<size_t>(first)].y,
+                             box_lo_[static_cast<size_t>(first)].z};
+        float hi[3] = {box_hi_[static_cast<size_t>(first)].x,
+                       box_hi_[static_cast<size_t>(first)].y,
+                       box_hi_[static_cast<size_t>(first)].z};
+        float low[3] = {lo[0], lo[1], lo[2]};
+        for (int32_t box = 1; box < count; ++box) {
+            const size_t at = static_cast<size_t>(first + box);
+            low[0] = std::min(low[0], box_lo_[at].x);
+            low[1] = std::min(low[1], box_lo_[at].y);
+            low[2] = std::min(low[2], box_lo_[at].z);
+            hi[0] = std::max(hi[0], box_hi_[at].x);
+            hi[1] = std::max(hi[1], box_hi_[at].y);
+            hi[2] = std::max(hi[2], box_hi_[at].z);
+        }
+        for (int32_t k = 0; k < 3; ++k) {
+            mid[k] = (low[k] + hi[k]) * 0.5f;
+        }
+    }
     for (int32_t box = 0; box < count; ++box) {
         const size_t at = static_cast<size_t>(first + box);
         const farlands::Vec3& blo = box_lo_[at];
@@ -241,8 +264,8 @@ void ItemDrops::draw_pile(SkinPass& skins, int32_t block_id, int32_t shape,
             cell_pos[i][0] = cx;
             cell_pos[i][1] = cy;
             cell_pos[i][2] = cz;
-            const farlands::Vec3 scaled{(cx - 0.5f) * ws, (cy - 0.5f) * ws,
-                                        (cz - 0.5f) * ws};
+            const farlands::Vec3 scaled{(cx - mid[0]) * ws, (cy - mid[1]) * ws,
+                                        (cz - mid[2]) * ws};
             const farlands::Vec3 turned = turn(q, scaled);
             corner[i] = farlands::Vec3{origin.x + turned.x, origin.y + turned.y,
                                        origin.z + turned.z};

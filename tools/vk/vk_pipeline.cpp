@@ -265,7 +265,8 @@ bool ChunkPipeline::build_pipeline(VkRenderPass pass) {
     info.subpass = 0;
 
     const VkResult result =
-        vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline_);
+        vkCreateGraphicsPipelines(device, context_->pipeline_cache(), 1, &info, nullptr,
+                                  &pipeline_);
     vkDestroyShaderModule(device, vert, nullptr);
     vkDestroyShaderModule(device, frag, nullptr);
     if (result != VK_SUCCESS) {

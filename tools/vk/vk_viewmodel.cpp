@@ -281,17 +281,17 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
             // The arm's shader is `cull_back` (`viewmodel_shader.gdshader`): without it the
             // box's far-side triangles paint over the near ones -- no depth test -- and the
             // arm reads as a hollow shell.
-            pipeline_ = viewmodel::create_pipeline(device, layout_, pass, vert, frag,
-                                                   context_->sample_count_flag(), false,
-                                                   VK_CULL_MODE_BACK_BIT);
+            pipeline_ = viewmodel::create_pipeline(
+                device, context_->pipeline_cache(), layout_, pass, vert, frag,
+                context_->sample_count_flag(), false, VK_CULL_MODE_BACK_BIT);
             built_pass_ = pipeline_ != VK_NULL_HANDLE ? pass : VK_NULL_HANDLE;
         }
         if (pipeline_held_ == VK_NULL_HANDLE) {
             // The held mesh keeps every face: its sprites and shaped boxes were wound for
             // this pipeline, and a wrong cull would drop them whole.
-            pipeline_held_ = viewmodel::create_pipeline(device, layout_, pass, vert, frag,
-                                                        context_->sample_count_flag(), true,
-                                                        VK_CULL_MODE_NONE);
+            pipeline_held_ = viewmodel::create_pipeline(
+                device, context_->pipeline_cache(), layout_, pass, vert, frag,
+                context_->sample_count_flag(), true, VK_CULL_MODE_NONE);
             held_pass_ = pipeline_held_ != VK_NULL_HANDLE ? pass : VK_NULL_HANDLE;
         }
         vkDestroyShaderModule(device, vert, nullptr);

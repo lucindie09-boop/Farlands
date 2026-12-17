@@ -477,8 +477,8 @@ VkPipeline PostChain::pipeline_for(const std::string& shader, VkRenderPass pass)
         info.layout = layout_;
         info.renderPass = pass;
         info.subpass = 0;
-        if (vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline)
-            != VK_SUCCESS) {
+        if (vkCreateGraphicsPipelines(device, context_->pipeline_cache(), 1, &info, nullptr,
+                                      &pipeline) != VK_SUCCESS) {
             std::fprintf(stderr, "post: pipeline for %s failed\n", shader.c_str());
             pipeline = VK_NULL_HANDLE;
         }

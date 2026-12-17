@@ -177,8 +177,8 @@ bool Overlay::build_pipelines(VkRenderPass pass) {
     path_info.pDepthStencilState = &path_depth;
     path_info.pColorBlendState = &path_blend;
 
-    const VkResult result =
-        vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline_);
+    const VkResult result = vkCreateGraphicsPipelines(
+        device, context_->pipeline_cache(), 1, &info, nullptr, &pipeline_);
     // The same pipeline with the depth write on, for a figure built from quads -- the body. A
     // mark must not occlude anything, so its depth is only tested; a figure's own faces must
     // occlude each other, or its near faces are painted over by its far ones.
@@ -186,12 +186,10 @@ bool Overlay::build_pipelines(VkRenderPass pass) {
     solid_depth.depthWriteEnable = VK_TRUE;
     VkGraphicsPipelineCreateInfo solid_info = info;
     solid_info.pDepthStencilState = &solid_depth;
-    const VkResult solid_result =
-        vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &solid_info, nullptr,
-                                  &solid_pipeline_);
-    const VkResult path_result =
-        vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &path_info, nullptr,
-                                  &path_pipeline_);
+    const VkResult solid_result = vkCreateGraphicsPipelines(
+        device, context_->pipeline_cache(), 1, &solid_info, nullptr, &solid_pipeline_);
+    const VkResult path_result = vkCreateGraphicsPipelines(
+        device, context_->pipeline_cache(), 1, &path_info, nullptr, &path_pipeline_);
     vkDestroyShaderModule(device, vert, nullptr);
     vkDestroyShaderModule(device, frag, nullptr);
     if (result != VK_SUCCESS || solid_result != VK_SUCCESS || path_result != VK_SUCCESS) {

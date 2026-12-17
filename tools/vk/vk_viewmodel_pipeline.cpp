@@ -6,8 +6,8 @@ namespace vk1 {
 namespace detail {
 namespace viewmodel {
 
-VkPipeline create_pipeline(VkDevice device, VkPipelineLayout layout, VkRenderPass pass,
-                           VkShaderModule vert, VkShaderModule frag,
+VkPipeline create_pipeline(VkDevice device, VkPipelineCache cache, VkPipelineLayout layout,
+                           VkRenderPass pass, VkShaderModule vert, VkShaderModule frag,
                            VkSampleCountFlagBits samples, bool depth_test,
                            VkCullModeFlagBits cull_mode) {
     VkPipelineShaderStageCreateInfo stages[2]{};
@@ -92,8 +92,7 @@ VkPipeline create_pipeline(VkDevice device, VkPipelineLayout layout, VkRenderPas
     info.renderPass = pass;
     info.subpass = 0;
     VkPipeline pipeline = VK_NULL_HANDLE;
-    if (vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline)
-        != VK_SUCCESS) {
+    if (vkCreateGraphicsPipelines(device, cache, 1, &info, nullptr, &pipeline) != VK_SUCCESS) {
         return VK_NULL_HANDLE;
     }
     return pipeline;

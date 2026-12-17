@@ -8,6 +8,7 @@
 
 #include "tools/vk/vk_break_chips.hpp"
 #include "tools/vk/vk_environment.hpp"
+#include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_overlay.hpp"
 #include "tools/vk/vk_player_body.hpp"
 #include "tools/vk/vk_viewmodel.hpp"
@@ -50,6 +51,12 @@ struct SceneResources {
 // Paces the frame loop to `fps_cap` frames per second when `fps_cap > 0`. The cap a menu open
 // asks for is `Menu::frame_cap`, which raises a low one to the menu's floor.
 void pace_frame(double frame_start_s, int32_t fps_cap, const Window& window);
+
+// Before `Context::create`: the swapchain's present mode, the validation layer and the
+// pipeline cache path are all read while the instance and device are being made, so they
+// have to be set first. Vsync off is the game's own default, so the mailbox ask is the
+// default path; `--vsync` leaves the driver's FIFO.
+void configure_context(Context& context, const Options& options);
 
 // Before `Context::create`: both validation requests are instance-level choices, so they have to
 // be made before the instance exists. `--novalidation` turns the layer off; `--validate-strict`

@@ -93,6 +93,7 @@ VulkanRenderDevice::~VulkanRenderDevice() {
     // command pool and a staging buffer, and the context is destroyed after this object.
     context_->wait_idle();
     reap_uploads(true);
+    destroy_upload_objects();
     for (const RetiredBuffer& retired : retired_buffers_) {
         vmaDestroyBuffer(context_->allocator(), retired.buffer, retired.allocation);
     }

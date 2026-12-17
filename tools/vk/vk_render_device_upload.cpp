@@ -22,8 +22,8 @@
 //     done first; the vkCmdPipelineBarrier inside the batch makes them visible to the
 //     vertex fetch. The same-queue case needs no semaphore.
 //   - A batch owns its fence, command pool and staging buffer until the fence signals.
-//     Destroying a command pool with pending command buffers is invalid, which is why the
-//     pool travels with the batch instead of being destroyed at the end of the function.
+//     Those Vulkan objects are now reused across batches (`vk_render_device_batch.cpp`)
+//     and handed back when the fence signals; the staging blocks return to the arena.
 //   - `render::RenderDevice` has no flush of its own, so the batch is drained by
 //     `flush()` (one call in vk_render_device_draw.cpp) before it records a draw. A
 //     surface staged and then never flushed has bytes on no device.
@@ -37,13 +37,11 @@
 // smaller still and would reach into vk_render_device_draw.cpp, which is not this file's
 // to change.
 //
-// ONE ASSUMPTION, unchanged from the per-surface version: the queue `Context::queue()`
-// returns is the device's graphics queue, i.e. the first family advertising graphics.
-// The command pool is created on that family, and a pool may only submit its buffers
-// to a queue from the same family. V1 creates one queue for graphics and presentation,
-// so there is exactly one family this can be; if the context gains a queue of its own
-// choosing, the fix is one accessor (`queue_family()` in vk_context.hpp) and
-// upload_queue_family() becomes a call to it.
+// ONE ASSUMPTION: the queue `Context::queue()` returns is the device's graphics queue, i.e.
+// the first family advertising graphics. The command pool is created on that family, and a
+// pool may only submit its buffers to a queue from the same family. V1 creates one queue for
+// graphics and presentation, so `graphics_queue_family()` is that family and the context's
+// accessor is what this uses.
 
 #include "tools/vk/vk_render_device.hpp"
 
@@ -119,20 +117,7 @@ constexpr size_t kMaxInFlightBatches = 4;
 
 uint32_t VulkanRenderDevice::upload_queue_family() const {
     // See the file comment: the context's queue is the graphics one.
-    uint32_t count = 0;
-    vkGetPhysicalDeviceQueueFamilyProperties(context_->physical_device(), &count, nullptr);
-    if (count == 0) {
-        return UINT32_MAX;
-    }
-    std::vector<VkQueueFamilyProperties> families(count);
-    vkGetPhysicalDeviceQueueFamilyProperties(context_->physical_device(), &count,
-                                             families.data());
-    for (uint32_t i = 0; i < count; ++i) {
-        if ((families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0) {
-            return i;
-        }
-    }
-    return UINT32_MAX;
+    return context_->graphics_queue_family();
 }
 
 bool VulkanRenderDevice::create_buffer(VkDeviceSize size, VkBufferUsageFlags usage,
@@ -208,17 +193,19 @@ void VulkanRenderDevice::reap_uploads(bool all) {
     VkDevice device = context_->device();
     for (size_t i = 0; i < in_flight_.size();) {
         InFlight& batch = in_flight_[i];
+        UploadObjects& objects = upload_objects_[batch.objects];
         // A batch that is still copying is left alone: nothing here waits on work the
         // GPU may still be doing, which is the point of the whole change.
-        if (!all && vkGetFenceStatus(device, batch.fence) != VK_SUCCESS) {
+        if (!all && vkGetFenceStatus(device, objects.fence) != VK_SUCCESS) {
             ++i;
             continue;
         }
         if (all) {
-            vkWaitForFences(device, 1, &batch.fence, VK_TRUE, UINT64_MAX);
+            vkWaitForFences(device, 1, &objects.fence, VK_TRUE, UINT64_MAX);
         }
-        vkDestroyFence(device, batch.fence, nullptr);
-        vkDestroyCommandPool(device, batch.pool, nullptr);
+        // The fence has signalled, so this slot's pool, command buffer and fence are free
+        // to be reset and recorded into by the next batch.
+        objects.in_use = false;
         // The GPU has read these: they are the next surface's staging space.
         release_blocks(std::move(batch.blocks));
         batch.blocks.clear();
@@ -262,33 +249,24 @@ bool VulkanRenderDevice::flush_uploads() {
     }
 
     // Nothing is allocated and nothing is copied here: the bytes were written straight into
-    // the mapped staging arena when the surface was staged (`staging_write`), so this
-    // function's work is the command buffer and the submit. Those two costs -- one VMA
-    // allocation of the whole batch and one copy of it, both on the frame thread -- are what
-    // the streaming flight's 15 to 37 ms hitches were.
+    // the mapped staging arena when the surface was staged (`staging_write`), and the
+    // command pool, command buffer and fence come from a reusable slot, so this function's
+    // work is recording the copies and the submit.
+    size_t slot = 0;
+    if (!acquire_upload_objects(family, slot)) {
+        ++failed_uploads_;
+        pending_copies_.clear();
+        release_blocks(std::move(staging_blocks_));
+        staging_blocks_.clear();
+        return false;
+    }
+    UploadObjects& objects = upload_objects_[slot];
+    VkCommandBuffer cmd = objects.cmd;
     bool ok = true;
-    VkCommandPoolCreateInfo pool_info{};
-    pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-    pool_info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
-    pool_info.queueFamilyIndex = family;
-    VkCommandPool pool = VK_NULL_HANDLE;
-    ok = ok && vkCreateCommandPool(device, &pool_info, nullptr, &pool) == VK_SUCCESS;
-
-    VkCommandBuffer cmd = VK_NULL_HANDLE;
-    if (ok) {
-        VkCommandBufferAllocateInfo allocate_info{};
-        allocate_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-        allocate_info.commandPool = pool;
-        allocate_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        allocate_info.commandBufferCount = 1;
-        ok = vkAllocateCommandBuffers(device, &allocate_info, &cmd) == VK_SUCCESS;
-    }
-    if (ok) {
-        VkCommandBufferBeginInfo begin_info{};
-        begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-        begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        ok = vkBeginCommandBuffer(cmd, &begin_info) == VK_SUCCESS;
-    }
+    VkCommandBufferBeginInfo begin_info{};
+    begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    ok = vkBeginCommandBuffer(cmd, &begin_info) == VK_SUCCESS;
     if (ok) {
         // One vkCmdCopyBuffer per destination, all inside the same command buffer: the
         // per-surface buffers are separate objects, so the copy regions cannot share a
@@ -313,12 +291,6 @@ bool VulkanRenderDevice::flush_uploads() {
         ok = vkEndCommandBuffer(cmd) == VK_SUCCESS;
     }
 
-    VkFenceCreateInfo fence_info{};
-    fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    VkFence fence = VK_NULL_HANDLE;
-    if (ok) {
-        ok = vkCreateFence(device, &fence_info, nullptr, &fence) == VK_SUCCESS;
-    }
     if (ok) {
         VkSubmitInfo submit_info{};
         submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -326,16 +298,15 @@ bool VulkanRenderDevice::flush_uploads() {
         submit_info.pCommandBuffers = &cmd;
         // Submitted, and NOT waited for: the copies run before this frame's draws
         // because both are on the graphics queue and submissions execute in order. The
-        // fence is the only witness that the buffers and the pool may be freed.
-        ok = vkQueueSubmit(context_->queue(), 1, &submit_info, fence) == VK_SUCCESS;
+        // fence is the only witness that the buffers and the slot may be freed.
+        ok = vkQueueSubmit(context_->queue(), 1, &submit_info, objects.fence) == VK_SUCCESS;
     }
 
     if (ok) {
-        // Ownership moves into `in_flight_`; a later frame frees all of this once the
-        // fence signals.
+        // Ownership of the staging blocks and destinations moves into `in_flight_`; a later
+        // frame frees them once the fence signals and returns the slot to the reuse list.
         InFlight batch;
-        batch.fence = fence;
-        batch.pool = pool;
+        batch.objects = slot;
         batch.blocks = std::move(staging_blocks_);
         staging_blocks_.clear();
         for (const PendingCopy& copy : pending_copies_) {
@@ -346,12 +317,7 @@ bool VulkanRenderDevice::flush_uploads() {
         std::fprintf(stderr, "vulkan_v1: the batched upload failed (%zu surfaces)\n",
                      pending_copies_.size());
         ++failed_uploads_;
-        if (fence != VK_NULL_HANDLE) {
-            vkDestroyFence(device, fence, nullptr);
-        }
-        if (pool != VK_NULL_HANDLE) {
-            vkDestroyCommandPool(device, pool, nullptr);
-        }
+        objects.in_use = false;
         release_blocks(std::move(staging_blocks_));
         staging_blocks_.clear();
     }

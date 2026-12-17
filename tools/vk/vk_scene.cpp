@@ -97,14 +97,8 @@ int run(Window* window, int argc, char** argv) {
     window->framebuffer_size(width, height);
 
     Context context;
-    // Before create(): the swapchain is built inside it, so the mode has to be
-    // chosen by then. Vsync off is the game's own default, so the mailbox ask is
-    // the default path; `--vsync` leaves the driver's FIFO.
-    if (!options.vsync) {
-        context.prefer_present_mode(VK_PRESENT_MODE_MAILBOX_KHR);
-    }
-    // Before create(): the layer and its synchronization feature are instance-level choices.
-    detail::configure_validation(context, options.validation, options.validation_strict);
+    // Before create(): the present mode, the validation layer and the pipeline cache path.
+    detail::configure_context(context, options);
     if (!context.create(window, width, height)) {
         std::fprintf(stderr, "vulkan_v1: no usable Vulkan device or swapchain\n");
         context.destroy();

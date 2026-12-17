@@ -255,6 +255,11 @@ private:
     // batch has landed; the frame path never asks for that, only teardown and the one
     // hazard below do.
     void reap_uploads(bool all);
+    // Upload slot lifecycle (vk_render_device_batch.cpp): hand out a reset pool, command buffer
+    // and fence, take them back when the batch's fence has signalled, and destroy the lot at
+    // device teardown.
+    bool acquire_upload_objects(uint32_t queue_family, size_t& index);
+    void destroy_upload_objects();
     // `host_visible` asks VMA for a host-writable type instead of a device-local
     // one; there is no third case in this tool and a flags argument would invite
     // callers to pick a memory type VMA is better at choosing.
@@ -325,18 +330,26 @@ private:
     std::vector<StagingBlock> staging_blocks_;
     std::vector<StagingBlock> free_blocks_;
     std::vector<PendingCopy> pending_copies_;
-    // A batch already submitted. Its fence, command pool and staging buffer have to
-    // outlive the submission, so they live here and are freed once the fence signals:
-    // destroying a command pool with pending command buffers is invalid, which is why
-    // the pool travels with the batch instead of dying with `flush_uploads`.
+    // A batch already submitted. Its staging blocks and destination list have to outlive the
+    // submission: they are freed once the fence signals. The command pool, command buffer and
+    // fence themselves are a reusable slot from `upload_objects_`, not owned by the batch.
     struct InFlight {
-        VkFence fence = VK_NULL_HANDLE;
-        VkCommandPool pool = VK_NULL_HANDLE;
+        size_t objects = 0;  // index into `upload_objects_`
         // The staging bytes this batch reads: they may not be reused until the fence signals.
         std::vector<StagingBlock> blocks;
         // The buffers this batch copies into: one destroyed meanwhile has to wait for the
         // copy rather than free memory the GPU is still writing.
         std::vector<VkBuffer> destinations;
+    };
+    // One reusable upload slot: one command pool, the primary command buffer allocated from it,
+    // and the fence that signals when the submission has finished. Keeping them for the life
+    // of the device means a batch reuses a reset pool and fence instead of creating and
+    // destroying three Vulkan objects every flush.
+    struct UploadObjects {
+        VkFence fence = VK_NULL_HANDLE;
+        VkCommandPool pool = VK_NULL_HANDLE;
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        bool in_use = false;
     };
     // A surface buffer whose owner was destroyed while the previous frame's command
     // buffer could still name it. Freed in `begin_frame`, after Context::begin_frame has
@@ -348,6 +361,7 @@ private:
     };
     std::vector<RetiredBuffer> retired_buffers_;
     std::vector<InFlight> in_flight_;
+    std::vector<UploadObjects> upload_objects_;
     uint32_t failed_uploads_ = 0;
     uint32_t skipped_surfaces_ = 0;
     uint32_t drawn_surfaces_ = 0;

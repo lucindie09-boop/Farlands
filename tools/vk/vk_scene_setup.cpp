@@ -14,6 +14,16 @@
 namespace vk1 {
 namespace detail {
 
+void configure_context(Context& context, const Options& options) {
+    if (!options.vsync) {
+        context.prefer_present_mode(VK_PRESENT_MODE_MAILBOX_KHR);
+    }
+    configure_validation(context, options.validation, options.validation_strict);
+    // The driver's compiled pipelines cached under the run's own user directory: a second run
+    // loads what the first one wrote instead of compiling the same shaders again.
+    context.set_pipeline_cache_path(options.user_dir + "/pipeline_cache.bin");
+}
+
 void configure_validation(Context& context, bool enabled, bool strict) {
     // `enabled` already carries the build's default (`Options::validation`: off under NDEBUG,
     // on otherwise); `--validate-strict` forces it on, and `--novalidation` turns it off.

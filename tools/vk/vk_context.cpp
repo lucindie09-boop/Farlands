@@ -90,9 +90,9 @@ bool Context::create(Window* window, uint32_t width, uint32_t height) {
     if (!create_allocator(instance_, physical_device_, device_, allocator_)) {
         return false;
     }
-    if (!create_swapchain() || !create_depth_resources() || !create_render_pass()
-        || !create_framebuffers() || !create_scene_resources() || !create_frame_objects()
-        || !create_query_pool()) {
+    if (!create_pipeline_cache() || !create_swapchain() || !create_depth_resources()
+        || !create_render_pass() || !create_framebuffers() || !create_scene_resources()
+        || !create_frame_objects() || !create_query_pool()) {
         return false;
     }
     if (validation_strict_ && debug_messenger_ == VK_NULL_HANDLE) {
@@ -388,6 +388,7 @@ void Context::destroy() {
         if (query_pool_ != VK_NULL_HANDLE) vkDestroyQueryPool(device_, query_pool_, nullptr);
         destroy_swapchain_views();
         destroy_scene_resources();
+        destroy_pipeline_cache();
         if (render_pass_ != VK_NULL_HANDLE) vkDestroyRenderPass(device_, render_pass_, nullptr);
         // After every buffer and image taken from it, before the device it belongs
         // to. VMA reports anything still allocated at this point.

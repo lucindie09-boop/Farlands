@@ -10,6 +10,86 @@
 
 namespace vk1 {
 
+// A bounded frame-time distribution: fixed buckets instead of one sample per frame, so a
+// long run's memory stays the same and one add is a branch and an increment. Fine buckets
+// are 1/64 ms up to 32 ms (where the 500-700 fps streaming frames live), quarter-ms to
+// 128 ms, and whole ms to 1024 ms; past that an overflow bucket reports the worst seen.
+class TimeHistogram {
+public:
+    void add(double ms) {
+        if (ms < 0.0) ms = 0.0;
+        if (ms < kFineLimitMs) {
+            uint32_t index = static_cast<uint32_t>(ms * kFineScale);
+            if (index >= kFineBins) index = kFineBins - 1;
+            ++bins_[index];
+        } else if (ms < kMidLimitMs) {
+            uint32_t index = static_cast<uint32_t>((ms - kFineLimitMs) * kMidScale);
+            if (index >= kMidBins) index = kMidBins - 1;
+            ++bins_[kFineBins + index];
+        } else if (ms < kCoarseLimitMs) {
+            uint32_t index = static_cast<uint32_t>(ms - kMidLimitMs);
+            if (index >= kCoarseBins) index = kCoarseBins - 1;
+            ++bins_[kFineBins + kMidBins + index];
+        } else {
+            ++bins_[kTotalBins];
+            if (ms > overflow_max_) {
+                overflow_max_ = ms;
+            }
+        }
+        ++count_;
+    }
+
+    [[nodiscard]] double percentile(double q) const {
+        if (count_ == 0) {
+            return 0.0;
+        }
+        // Nearest-rank: the sample at rank ceil(q * n) - 1, clamped to the last. The
+        // returned value is the upper edge of the bucket that holds it, so the estimate
+        // is never lower than the frame it names and is off by at most one bucket width.
+        uint64_t target = static_cast<uint64_t>(q * static_cast<double>(count_) + 0.999999999);
+        if (target > 0) {
+            --target;
+        }
+        if (target >= count_) {
+            target = count_ - 1;
+        }
+        uint64_t seen = 0;
+        for (uint32_t i = 0; i < kFineBins; ++i) {
+            seen += bins_[i];
+            if (seen > target) {
+                return static_cast<double>(i + 1) / kFineScale;
+            }
+        }
+        for (uint32_t i = 0; i < kMidBins; ++i) {
+            seen += bins_[kFineBins + i];
+            if (seen > target) {
+                return kFineLimitMs + static_cast<double>(i + 1) / kMidScale;
+            }
+        }
+        for (uint32_t i = 0; i < kCoarseBins; ++i) {
+            seen += bins_[kFineBins + kMidBins + i];
+            if (seen > target) {
+                return kMidLimitMs + static_cast<double>(i + 1);
+            }
+        }
+        return overflow_max_;
+    }
+
+private:
+    static constexpr double kFineLimitMs = 32.0;
+    static constexpr double kFineScale = 64.0;  // buckets per ms
+    static constexpr uint32_t kFineBins = 32u * 64u;
+    static constexpr double kMidLimitMs = 128.0;
+    static constexpr double kMidScale = 4.0;  // buckets per ms
+    static constexpr uint32_t kMidBins = 96u * 4u;
+    static constexpr double kCoarseLimitMs = 1024.0;
+    static constexpr uint32_t kCoarseBins = 896u;
+    static constexpr uint32_t kTotalBins = kFineBins + kMidBins + kCoarseBins;
+    uint32_t bins_[kTotalBins + 1] = {};
+    uint64_t count_ = 0;
+    double overflow_max_ = 0.0;
+};
+
 // One run's frame times. Wall time is what the loop saw; GPU time is the frame's
 // own timestamps, so the two together say whether a frame is waiting on the GPU or
 // on the display.
@@ -36,6 +116,10 @@ struct FrameStats {
     // so a run says how many frames a player would have felt as a stutter.
     uint32_t over_60hz = 0;
     uint32_t over_30hz = 0;
+    // The tails the mean hides: a smooth mean can still hide one frame in twenty at
+    // double the cost, and the budget a frame is paced to is a p95 question.
+    TimeHistogram wall_histogram;
+    TimeHistogram gpu_histogram;
 
     void add(double frame_ms, double frame_gpu_ms, uint32_t frame_draws, uint32_t frame_vertices,
              uint32_t frame_triangles, uint32_t frame_tested, uint32_t frame_culled,
@@ -45,10 +129,14 @@ struct FrameStats {
         unbounded = frame_unbounded;
         ++frames;
         wall_ms += frame_ms;
+        wall_histogram.add(frame_ms);
         worst_ms = std::max(worst_ms, frame_ms);
         if (frame_ms > 16.67) ++over_60hz;
         if (frame_ms > 33.33) ++over_30hz;
         gpu_ms += frame_gpu_ms;
+        if (frame_gpu_ms > 0.0) {
+            gpu_histogram.add(frame_gpu_ms);
+        }
         gpu_worst_ms = std::max(gpu_worst_ms, frame_gpu_ms);
         draws = frame_draws;
         vertices = frame_vertices;
@@ -57,6 +145,10 @@ struct FrameStats {
 
     double average() const { return frames > 0 ? wall_ms / static_cast<double>(frames) : 0.0; }
     double gpu_average() const { return frames > 0 ? gpu_ms / static_cast<double>(frames) : 0.0; }
+    double wall_p95() const { return wall_histogram.percentile(0.95); }
+    double wall_p99() const { return wall_histogram.percentile(0.99); }
+    double gpu_p95() const { return gpu_histogram.percentile(0.95); }
+    double gpu_p99() const { return gpu_histogram.percentile(0.99); }
 };
 
 } // namespace vk1

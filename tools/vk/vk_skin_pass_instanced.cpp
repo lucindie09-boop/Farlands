@@ -217,8 +217,8 @@ bool SkinPass::build_instanced_pipeline(VkRenderPass pass) {
     info.layout = layout_;
     info.renderPass = pass;
     info.subpass = 0;
-    const VkResult result =
-        vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &instanced_pipeline_);
+    const VkResult result = vkCreateGraphicsPipelines(
+        device, context_->pipeline_cache(), 1, &info, nullptr, &instanced_pipeline_);
     vkDestroyShaderModule(device, vert, nullptr);
     vkDestroyShaderModule(device, frag, nullptr);
     if (result != VK_SUCCESS) {

@@ -16,6 +16,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace vk1 {
@@ -122,6 +123,13 @@ public:
     // `create()`, like the flag above.
     void set_validation_strict(bool strict) { validation_strict_ = strict; }
 
+    // Pipeline cache: every `vkCreateGraphicsPipelines` this run makes passes this cache, and when
+    // a path is given the cache is loaded before the first pipeline and written back at
+    // `destroy()`. Set before `create()`. The path is optional: without one the cache still
+    // serves rebuilds inside a run (an MSAA change, a resize that rebuilds a scene pipeline).
+    void set_pipeline_cache_path(const std::string& path) { pipeline_cache_path_ = path; }
+    [[nodiscard]] VkPipelineCache pipeline_cache() const { return pipeline_cache_; }
+
     // Recreates the swapchain for a new window size. A no-op when the extent is
     // unchanged, so a driver that calls it every frame is fine.
     void resize(uint32_t width, uint32_t height);
@@ -175,6 +183,8 @@ private:
     bool create_debug_messenger();
     bool pick_device();
     bool create_device();
+    bool create_pipeline_cache();
+    void destroy_pipeline_cache();
     bool create_swapchain();
     bool create_depth_resources();
     bool create_render_pass();
@@ -202,6 +212,8 @@ private:
     VkQueue present_queue_ = VK_NULL_HANDLE;
     uint32_t graphics_family_ = ~0u;
     uint32_t present_family_ = ~0u;
+    VkPipelineCache pipeline_cache_ = VK_NULL_HANDLE;
+    std::string pipeline_cache_path_;
 
     VkSwapchainKHR swapchain_ = VK_NULL_HANDLE;
     VkFormat color_format_ = VK_FORMAT_UNDEFINED;

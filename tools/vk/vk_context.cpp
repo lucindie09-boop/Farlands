@@ -351,8 +351,21 @@ void Context::wait_frame() {
     }
 }
 
-// Two timestamp slots, one frame's worth. A device without timestamp support is
-// not an error: the driver then reports wall time only, which is still enough to
+void Context::record_gpu_pass(const std::string& name) {
+    if (query_pool_ == VK_NULL_HANDLE || command_buffer_ == VK_NULL_HANDLE ||
+        gpu_query_count_ >= kGpuQuerySlots) {
+        return;
+    }
+    // Bottom of pipe: the timestamp lands when the pass being closed has finished, so the
+    // gap to the next pass's timestamp is that pass's own GPU time.
+    vkCmdWriteTimestamp(command_buffer_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, query_pool_,
+                        gpu_query_count_);
+    gpu_pass_names_.push_back(name);
+    ++gpu_query_count_;
+}
+
+// One slot per render pass plus the frame's start timestamp. A device without timestamp
+// support is not an error: the driver then reports wall time only, which is still enough to
 // see whether --novsync moved anything.
 bool Context::create_query_pool() {
     if (device_ == VK_NULL_HANDLE || physical_device_ == VK_NULL_HANDLE) {
@@ -368,7 +381,7 @@ bool Context::create_query_pool() {
     VkQueryPoolCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
     info.queryType = VK_QUERY_TYPE_TIMESTAMP;
-    info.queryCount = 2;
+    info.queryCount = kGpuQuerySlots;
     if (vkCreateQueryPool(device_, &info, nullptr, &query_pool_) != VK_SUCCESS) {
         query_pool_ = VK_NULL_HANDLE;
         log_failure("vkCreateQueryPool");

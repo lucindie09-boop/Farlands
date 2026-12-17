@@ -457,9 +457,9 @@ int run(Window* window, int argc, char** argv) {
                 const uint32_t culled = device.culled_surfaces();
                 const uint32_t unbounded = device.unbounded_surfaces();
                 second.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles, tested, culled,
-                           unbounded);
+                           unbounded, context.last_gpu_passes());
                 total.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles, tested, culled,
-                          unbounded);
+                          unbounded, context.last_gpu_passes());
             }
             if (second.wall_ms >= 1000.0) {
                 print_stats("1s:", second, bounds);

@@ -12,6 +12,7 @@
 // -----------------------------------------------------------------------------
 
 #include "tools/vk/vk_allocator.hpp"
+#include "tools/vk/vk_scene_stats.hpp"
 #include <vulkan/vulkan.h>
 
 #include <chrono>
@@ -113,6 +114,14 @@ public:
     // Timestamp queries are created when the device supports them; when they are
     // not, `FrameTarget::gpu_ms` stays zero rather than lying.
     bool has_gpu_timestamps() const { return query_pool_ != VK_NULL_HANDLE; }
+    // The previous frame's GPU time split into its render passes, in recording order:
+    // the scene pass, every post-chain pass that ran, and the present pass.
+    [[nodiscard]] const std::vector<GpuPassTime>& last_gpu_passes() const {
+        return last_gpu_passes_;
+    }
+    // Records the end of one render pass at the current command stream position. Called by
+    // `end_scene_pass`, `end_frame` and the post chain; a no-op without timestamp support.
+    void record_gpu_pass(const std::string& name);
 
     // Whether the instance asks for the validation layer. On by default in a debug
     // build, because validation turns a mistake into a named line instead of a
@@ -316,13 +325,19 @@ private:
     std::chrono::steady_clock::time_point last_frame_time_{};
     double last_frame_ms_ = 0.0;
 
-    // GPU timing: two timestamps per frame (top of pipe, bottom of pipe), read
-    // back after the frame's fence has signalled. One frame in flight makes that
-    // a single pair, not a ring.
+    // GPU timing: one timestamp pair per render pass, plus the frame's start timestamp, all
+    // read back after the frame's fence has signalled. One frame in flight makes that a
+    // single array, not a ring.
+    static constexpr uint32_t kGpuQuerySlots = 24;
     VkQueryPool query_pool_ = VK_NULL_HANDLE;
     double timestamp_period_ms_ = 0.0;
     double last_frame_gpu_ms_ = 0.0;
     bool gpu_time_pending_ = false;
+    // How many query slots the frame being (or last) recorded wrote, and the interval names
+    // for slots 1..count-1. `last_gpu_passes_` is the previous frame's read-back.
+    uint32_t gpu_query_count_ = 0;
+    std::vector<std::string> gpu_pass_names_;
+    std::vector<GpuPassTime> last_gpu_passes_;
 
     VkPresentModeKHR preferred_present_mode_ = VK_PRESENT_MODE_FIFO_KHR;
     VkPresentModeKHR present_mode_ = VK_PRESENT_MODE_FIFO_KHR;

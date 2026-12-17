@@ -7,8 +7,17 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace vk1 {
+
+// One render pass's measured GPU time, from two consecutive timestamps. The name is
+// "scene", "present", or a post-chain pass ("blur@2", "godrays", ...).
+struct GpuPassTime {
+    std::string name;
+    double ms = 0.0;
+};
 
 // A bounded frame-time distribution: fixed buckets instead of one sample per frame, so a
 // long run's memory stays the same and one add is a branch and an increment. Fine buckets
@@ -116,14 +125,48 @@ struct FrameStats {
     // so a run says how many frames a player would have felt as a stutter.
     uint32_t over_60hz = 0;
     uint32_t over_30hz = 0;
+    // Per-pass GPU times for the run: the same fixed names in the order the frame records
+    // them, each over the frames it actually ran (a chain rebuilt on a settings page adds
+    // its new passes without dropping the old counters).
+    struct GpuPassStat {
+        std::string name;
+        double total_ms = 0.0;
+        double worst_ms = 0.0;
+        uint32_t frames = 0;
+        [[nodiscard]] double average() const {
+            return frames > 0 ? total_ms / static_cast<double>(frames) : 0.0;
+        }
+    };
+    std::vector<GpuPassStat> pass_stats;
+
     // The tails the mean hides: a smooth mean can still hide one frame in twenty at
     // double the cost, and the budget a frame is paced to is a p95 question.
     TimeHistogram wall_histogram;
     TimeHistogram gpu_histogram;
 
+    void add_pass(const GpuPassTime& pass) {
+        if (pass.name.empty()) {
+            return;
+        }
+        for (GpuPassStat& stat : pass_stats) {
+            if (stat.name == pass.name) {
+                stat.total_ms += pass.ms;
+                stat.worst_ms = std::max(stat.worst_ms, pass.ms);
+                ++stat.frames;
+                return;
+            }
+        }
+        GpuPassStat stat;
+        stat.name = pass.name;
+        stat.total_ms = pass.ms;
+        stat.worst_ms = pass.ms;
+        stat.frames = 1;
+        pass_stats.push_back(stat);
+    }
+
     void add(double frame_ms, double frame_gpu_ms, uint32_t frame_draws, uint32_t frame_vertices,
              uint32_t frame_triangles, uint32_t frame_tested, uint32_t frame_culled,
-             uint32_t frame_unbounded) {
+             uint32_t frame_unbounded, const std::vector<GpuPassTime>& gpu_passes) {
         tested = frame_tested;
         culled = frame_culled;
         unbounded = frame_unbounded;
@@ -141,6 +184,9 @@ struct FrameStats {
         draws = frame_draws;
         vertices = frame_vertices;
         triangles = frame_triangles;
+        for (const GpuPassTime& pass : gpu_passes) {
+            add_pass(pass);
+        }
     }
 
     double average() const { return frames > 0 ? wall_ms / static_cast<double>(frames) : 0.0; }

@@ -107,11 +107,15 @@ bool Context::begin_frame(FrameTarget& out) {
         log_failure("vkBeginCommandBuffer");
         return false;
     }
-    // Slot 0: the moment the GPU reaches this frame. Slot 1 is written at the end,
-    // so the difference is the frame's GPU time and not the CPU's recording time.
+    // Slot 0: the moment the GPU reaches this frame. Each render pass's end writes the next
+    // slot (`record_gpu_pass`), so consecutive differences are the frame's GPU time and its
+    // per-pass split.
+    gpu_pass_names_.clear();
+    gpu_query_count_ = 0;
     if (query_pool_ != VK_NULL_HANDLE) {
-        vkCmdResetQueryPool(command_buffer_, query_pool_, 0, 2);
+        vkCmdResetQueryPool(command_buffer_, query_pool_, 0, kGpuQuerySlots);
         vkCmdWriteTimestamp(command_buffer_, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, query_pool_, 0);
+        gpu_query_count_ = 1;
     }
 
     VkClearValue clears[2] = {clear_color(), VkClearValue{}};
@@ -150,6 +154,7 @@ bool Context::begin_frame(FrameTarget& out) {
 void Context::end_scene_pass() {
     if (command_buffer_ != VK_NULL_HANDLE) {
         vkCmdEndRenderPass(command_buffer_);
+        record_gpu_pass("scene");
     }
 }
 
@@ -183,10 +188,8 @@ bool Context::end_frame() {
         return false;
     }
     vkCmdEndRenderPass(command_buffer_);
-    if (query_pool_ != VK_NULL_HANDLE) {
-        vkCmdWriteTimestamp(command_buffer_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, query_pool_, 1);
-        gpu_time_pending_ = true;
-    }
+    record_gpu_pass("present");
+    gpu_time_pending_ = query_pool_ != VK_NULL_HANDLE && gpu_query_count_ >= 2;
     // `--shot` copies here, after the timestamp so the capture is not in the frame's GPU time,
     // and before present so the image is still ours: `PRESENT_SRC` back after the copy.
     bool captured = false;
@@ -324,11 +327,27 @@ void Context::read_gpu_time() {
     if (query_pool_ == VK_NULL_HANDLE || !gpu_time_pending_) {
         return;
     }
-    uint64_t stamps[2] = {0, 0};
-    const VkResult result = vkGetQueryPoolResults(device_, query_pool_, 0, 2, sizeof(stamps), stamps,
-                                                  sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
-    if (result == VK_SUCCESS && stamps[1] > stamps[0]) {
-        last_frame_gpu_ms_ = static_cast<double>(stamps[1] - stamps[0]) * timestamp_period_ms_;
+    const uint32_t count = gpu_query_count_;
+    uint64_t stamps[kGpuQuerySlots] = {};
+    const VkResult result = vkGetQueryPoolResults(
+        device_, query_pool_, 0, count, count * sizeof(uint64_t), stamps, sizeof(uint64_t),
+        VK_QUERY_RESULT_64_BIT);
+    if (result == VK_SUCCESS && count >= 2) {
+        if (stamps[count - 1] > stamps[0]) {
+            last_frame_gpu_ms_ =
+                static_cast<double>(stamps[count - 1] - stamps[0]) * timestamp_period_ms_;
+        }
+        last_gpu_passes_.clear();
+        // `gpu_pass_names_[i]` is the pass between stamps i and i+1.
+        const uint32_t intervals = count - 1;
+        for (uint32_t i = 0; i < intervals; ++i) {
+            GpuPassTime pass;
+            pass.name = i < gpu_pass_names_.size() ? gpu_pass_names_[i] : std::string("pass");
+            pass.ms = stamps[i + 1] > stamps[i]
+                          ? static_cast<double>(stamps[i + 1] - stamps[i]) * timestamp_period_ms_
+                          : 0.0;
+            last_gpu_passes_.push_back(pass);
+        }
     }
     gpu_time_pending_ = false;
 }

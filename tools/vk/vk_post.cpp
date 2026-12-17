@@ -367,6 +367,7 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
                                 &pass_set_[i], 0, nullptr);
         vkCmdDraw(cmd, 3, 1, 0, 0);
         vkCmdEndRenderPass(cmd);
+        context_->record_gpu_pass(i < pass_ids_.size() ? pass_ids_[i] : pass.shader);
 
         source = target_view_[target];
         target ^= 1;

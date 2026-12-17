@@ -268,8 +268,9 @@ private:
     uint32_t upload_queue_family() const;
 
     // The draw half (vk_render_device_draw.cpp). Non-const because it counts the
-    // surfaces it recorded, which is what the driver prints.
-    void record_drawable(VkCommandBuffer cmd, const DrawableSlot& drawable, const MeshSlot& mesh,
+    // surfaces it recorded, which is what the driver prints. Returns whether the mesh
+    // wears the water material, so `flush` collects the water pass in the same loop.
+    bool record_drawable(VkCommandBuffer cmd, const DrawableSlot& drawable, const MeshSlot& mesh,
                          bool water_pass);
 
     // The layout of the pipeline bound by the last recorded surface of this flush, so

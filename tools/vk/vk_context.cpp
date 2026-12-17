@@ -5,6 +5,7 @@
 // knowing which library made the window.
 #include "tools/vk/vk_window.hpp"
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -30,10 +31,21 @@ namespace {
 
 constexpr const char* kValidationLayer = "VK_LAYER_KHRONOS_validation";
 
+// The layer's ERROR messages, counted rather than merely printed. A warning is a smell; an error is
+// a mistake the spec names. `--validate-strict` turns a non-zero count into a failing exit code, so
+// a CI step or a script can fail on the layer rather than on someone reading a log.
+std::atomic<int32_t> g_validation_errors{0};
+// Set when a strict run asked for the layer and did not get one. Zero errors then means "nothing was
+// checked", not "nothing was wrong".
+std::atomic<bool> g_validation_unavailable{false};
+
 VKAPI_ATTR VkBool32 VKAPI_CALL on_validation(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
                                              VkDebugUtilsMessageTypeFlagsEXT,
                                              const VkDebugUtilsMessengerCallbackDataEXT* data,
                                              void*) {
+    if (severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
+        g_validation_errors.fetch_add(1, std::memory_order_relaxed);
+    }
     if (severity < VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) {
         return VK_FALSE;
     }
@@ -43,6 +55,12 @@ VKAPI_ATTR VkBool32 VKAPI_CALL on_validation(VkDebugUtilsMessageSeverityFlagBits
 }
 
 } // namespace
+
+int32_t validation_error_count() { return g_validation_errors.load(std::memory_order_relaxed); }
+
+bool validation_layer_present() {
+    return !g_validation_unavailable.load(std::memory_order_relaxed);
+}
 
 void Context::log_failure(const char* what) const {
     std::fprintf(stderr, "vulkan_v1: %s failed\n", what);
@@ -72,10 +90,16 @@ bool Context::create(Window* window, uint32_t width, uint32_t height) {
     if (!create_allocator(instance_, physical_device_, device_, allocator_)) {
         return false;
     }
-    if (!create_swapchain() || !create_render_pass() || !create_depth_resources()
+    if (!create_swapchain() || !create_depth_resources() || !create_render_pass()
         || !create_framebuffers() || !create_scene_resources() || !create_frame_objects()
         || !create_query_pool()) {
         return false;
+    }
+    if (validation_strict_ && debug_messenger_ == VK_NULL_HANDLE) {
+        // Strict asked for the layer and got none -- no SDK layer installed, or a build with
+        // validation compiled out. The error count stays zero in that case whether or not anything
+        // is wrong, so a CI leg has to be told not to read it as a pass.
+        g_validation_unavailable.store(true, std::memory_order_relaxed);
     }
     last_frame_time_ = std::chrono::steady_clock::now();
     return true;
@@ -98,6 +122,19 @@ bool Context::create_instance(const char* const* required, uint32_t required_cou
         VkInstanceCreateInfo info{};
         info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
         info.pApplicationInfo = &app;
+        // Synchronization validation: the layer traces the semaphore and barrier graph and names a
+        // mistake the spec calls out -- a present-wait semaphore still in use, a missing barrier
+        // between an upload and its draw -- as an ERROR, which is exactly what the count above can
+        // fail a run on. Only in strict mode, because it is the layer's slowest feature.
+        const VkValidationFeatureEnableEXT sync_feature =
+            VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT;
+        VkValidationFeaturesEXT validation_features{};
+        validation_features.sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT;
+        if (with_validation && validation_strict_) {
+            validation_features.enabledValidationFeatureCount = 1;
+            validation_features.pEnabledValidationFeatures = &sync_feature;
+            info.pNext = &validation_features;
+        }
         info.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
         info.ppEnabledExtensionNames = extensions.data();
         if (with_validation) {
@@ -107,12 +144,11 @@ bool Context::create_instance(const char* const* required, uint32_t required_cou
         return vkCreateInstance(&info, nullptr, &instance_) == VK_SUCCESS;
     };
 
-#ifndef NDEBUG
-    // Validation turns every mistake the other three files can make into a named
-    // line instead of a black window, so a debug build asks for it -- unless the
-    // run is a measurement and the layer's own cost would be in the wall time.
-    // With the extension out of the list, `try_create(false)` is the path below and
-    // no messenger is made either.
+    // Validation is compiled in both build kinds (`NDEBUG` is what `scons v1` sets). Only the
+    // default differs, and it lives in `validation_enabled_` (`vk_context.hpp`): a measurement
+    // run in a release build stays without the layer unless `--validate-strict` asks for it.
+    // With the extension out of the list, `try_create(false)` is the path below and no messenger
+    // is made either.
     if (validation_enabled_) {
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
         if (try_create(true)) {
@@ -123,7 +159,6 @@ bool Context::create_instance(const char* const* required, uint32_t required_cou
         instance_ = VK_NULL_HANDLE;
         extensions.pop_back();
     }
-#endif
     if (try_create(false)) {
         return true;
     }
@@ -132,7 +167,6 @@ bool Context::create_instance(const char* const* required, uint32_t required_cou
 }
 
 bool Context::create_debug_messenger() {
-#ifndef NDEBUG
     auto create = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
         vkGetInstanceProcAddr(instance_, "vkCreateDebugUtilsMessengerEXT"));
     if (create == nullptr) {
@@ -145,11 +179,20 @@ bool Context::create_debug_messenger() {
     info.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT
                      | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT
                      | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+    // The same feature the instance asked for, chained here as well: this is the messenger that
+    // stays for the run, and instance-creation itself is only covered while the features struct is
+    // reachable from these create infos.
+    const VkValidationFeatureEnableEXT sync_feature =
+        VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT;
+    VkValidationFeaturesEXT validation_features{};
+    validation_features.sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT;
+    if (validation_strict_) {
+        validation_features.enabledValidationFeatureCount = 1;
+        validation_features.pEnabledValidationFeatures = &sync_feature;
+        info.pNext = &validation_features;
+    }
     info.pfnUserCallback = on_validation;
     return create(instance_, &info, nullptr, &debug_messenger_) == VK_SUCCESS;
-#else
-    return true;
-#endif
 }
 
 bool Context::pick_device() {
@@ -284,8 +327,10 @@ bool Context::create_frame_objects() {
 
     VkSemaphoreCreateInfo semaphore{};
     semaphore.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-    if (vkCreateSemaphore(device_, &semaphore, nullptr, &image_available_) != VK_SUCCESS
-        || vkCreateSemaphore(device_, &semaphore, nullptr, &render_finished_) != VK_SUCCESS) {
+    // Only the acquire semaphore lives here: one is enough because the frame fence is waited
+    // before the next acquire. The present semaphores are one a swapchain image and are made with
+    // the swapchain (`create_swapchain`), because their number follows the image count.
+    if (vkCreateSemaphore(device_, &semaphore, nullptr, &image_available_) != VK_SUCCESS) {
         log_failure("vkCreateSemaphore");
         return false;
     }
@@ -338,7 +383,6 @@ void Context::destroy() {
     if (device_ != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(device_);
         if (in_flight_ != VK_NULL_HANDLE) vkDestroyFence(device_, in_flight_, nullptr);
-        if (render_finished_ != VK_NULL_HANDLE) vkDestroySemaphore(device_, render_finished_, nullptr);
         if (image_available_ != VK_NULL_HANDLE) vkDestroySemaphore(device_, image_available_, nullptr);
         if (command_pool_ != VK_NULL_HANDLE) vkDestroyCommandPool(device_, command_pool_, nullptr);
         if (query_pool_ != VK_NULL_HANDLE) vkDestroyQueryPool(device_, query_pool_, nullptr);
@@ -351,7 +395,6 @@ void Context::destroy() {
         vkDestroyDevice(device_, nullptr);
     }
     in_flight_ = VK_NULL_HANDLE;
-    render_finished_ = VK_NULL_HANDLE;
     image_available_ = VK_NULL_HANDLE;
     command_pool_ = VK_NULL_HANDLE;
     query_pool_ = VK_NULL_HANDLE;
@@ -364,7 +407,8 @@ void Context::destroy() {
         vkDestroySurfaceKHR(instance_, surface_, nullptr);
     }
     surface_ = VK_NULL_HANDLE;
-#ifndef NDEBUG
+    // Not inside `#ifndef NDEBUG`: the messenger exists whenever the layer was actually loaded,
+    // which `--validate-strict` asks for even in a build that leaves the layer off by default.
     if (debug_messenger_ != VK_NULL_HANDLE && instance_ != VK_NULL_HANDLE) {
         auto destroy_messenger = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
             vkGetInstanceProcAddr(instance_, "vkDestroyDebugUtilsMessengerEXT"));
@@ -373,7 +417,6 @@ void Context::destroy() {
         }
     }
     debug_messenger_ = VK_NULL_HANDLE;
-#endif
     if (instance_ != VK_NULL_HANDLE) {
         vkDestroyInstance(instance_, nullptr);
     }

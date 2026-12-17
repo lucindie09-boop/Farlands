@@ -115,6 +115,13 @@ public:
     // frame time a player would see. Set it before `create()`.
     void set_validation_enabled(bool enabled) { validation_enabled_ = enabled; }
 
+    // Strict: ask the layer for synchronization validation (which names a semaphore or barrier
+    // mistake instead of letting a driver tolerate it), and let the count of ERROR messages the
+    // layer printed fail the run. Off by default, because sync validation is the slowest thing
+    // the layer does and a frame time taken with it on is not a measurement. Set before
+    // `create()`, like the flag above.
+    void set_validation_strict(bool strict) { validation_strict_ = strict; }
+
     // Recreates the swapchain for a new window size. A no-op when the extent is
     // unchanged, so a driver that calls it every frame is fine.
     void resize(uint32_t width, uint32_t height);
@@ -150,12 +157,13 @@ public:
     bool set_sample_count(uint32_t samples);
     VkExtent2D extent() const { return extent_; }
     VkFormat color_format() const { return color_format_; }
-    // The image the last presented frame wrote. `--shot` reads it back after the run
-    // has gone idle; nothing else needs it, and it is empty-handed before the first
-    // acquire so a caller cannot accidentally copy an uninitialised image.
-    VkImage current_swapchain_image() const {
-        return current_image_ < images_.size() ? images_[current_image_] : VK_NULL_HANDLE;
-    }
+    // `--shot`: while enabled, `end_frame` copies the swapchain image into a host-visible buffer
+    // BEFORE presenting it, while the image is still acquired. Copying it after present is a
+    // write-after-present: the presentation engine owns the image then. `captured_frame` returns
+    // the tightly packed top-down bytes in the swapchain colour format and the extent of the last
+    // completed frame, or null before one landed; it stays valid until the next capture or resize.
+    void set_frame_capture(bool enabled) { capture_enabled_ = enabled; }
+    [[nodiscard]] const uint8_t* captured_frame(VkExtent2D& extent);
     // The family graphics work is submitted on, for a caller that has to make its own
     // one-shot command pool rather than borrow the frame's.
     uint32_t graphics_queue_family() const { return graphics_family_; }
@@ -179,6 +187,7 @@ private:
     bool create_frame_objects();
     bool create_query_pool();
     void read_gpu_time();
+    bool ensure_capture_buffer();
     void destroy_swapchain_views();
     bool recreate_swapchain();
     void log_failure(const char* what) const;
@@ -217,7 +226,7 @@ private:
     VkImage scene_image_ = VK_NULL_HANDLE;
     VmaAllocation scene_allocation_ = VK_NULL_HANDLE;
     VkImageView scene_view_ = VK_NULL_HANDLE;
-    VkImageView scene_render_view_ = VK_NULL_HANDLE;  // the sRGB view the 3D pass draws into
+    VkImageView scene_render_view_ = VK_NULL_HANDLE;  // sRGB view of scene_image_: 3D draw / resolve
     VkImage scene_depth_image_ = VK_NULL_HANDLE;
     VmaAllocation scene_depth_allocation_ = VK_NULL_HANDLE;
     VkImageView scene_depth_view_ = VK_NULL_HANDLE;
@@ -262,10 +271,23 @@ private:
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
     VkCommandBuffer command_buffer_ = VK_NULL_HANDLE;
     VkSemaphore image_available_ = VK_NULL_HANDLE;
-    VkSemaphore render_finished_ = VK_NULL_HANDLE;
+    // One a swapchain image, not one for the run: the present engine may still be waiting on the
+    // semaphore of an image whose frame has already completed, and the frame fence proves nothing
+    // about that. `render_finished_[i]` belongs to `images_[i]`; it is created and destroyed with
+    // the swapchain, so a rebuild resizes it with the image list.
+    std::vector<VkSemaphore> render_finished_;
     VkFence in_flight_ = VK_NULL_HANDLE;
     // The image `begin_frame` acquired; `end_frame` presents exactly this one.
     uint32_t current_image_ = 0;
+
+    // The shot read-back: a host-visible buffer `end_frame` copies the acquired swapchain
+    // image into before present, with its extent and whether the last completed frame landed.
+    bool capture_enabled_ = false;
+    VkBuffer capture_buffer_ = VK_NULL_HANDLE;
+    VmaAllocation capture_allocation_ = VK_NULL_HANDLE;
+    void* capture_mapped_ = nullptr;
+    VkExtent2D capture_extent_{0, 0};
+    bool capture_ready_ = false;
 
     // The window size the driver last asked for, and whether the swapchain has to
     // be rebuilt to match it. Rebuilds happen at `begin_frame`, before anything is
@@ -290,8 +312,28 @@ private:
 
     // Asked for, not guaranteed: a machine without the layer installed falls back
     // to an instance with no layers, and `create_instance` says so on stderr.
+    // Off by default in a release build (`NDEBUG`, which is what `scons v1` compiles), because the
+    // layer's cost lands in wall time there; `--validate-strict` turns it on regardless, and is
+    // how a CI leg asks a release build to validate.
+#ifdef NDEBUG
+    bool validation_enabled_ = false;
+#else
     bool validation_enabled_ = true;
+#endif
+    bool validation_strict_ = false;
 };
+
+// How many ERROR messages the validation layer printed this run. A warning is a smell, an error is
+// a mistake the spec calls out, so only the second is counted; `--validate-strict` turns a non-zero
+// count into a failing exit code. The counter is the process's, not a Context's, because the layer
+// outlives the object that asked for it -- a destroy-path message still lands here.
+[[nodiscard]] int32_t validation_error_count();
+
+// False when a strict run asked for the layer and never got one (the SDK's layer is not installed,
+// or this is a build with validation compiled out). The error count is zero either way, so a caller
+// that wants to fail a run on validation has to ask this as well or it reports a pass it never
+// checked.
+[[nodiscard]] bool validation_layer_present();
 
 } // namespace vk1
 

@@ -111,17 +111,25 @@ bool Context::create_scene_resources() {
         log_failure("vkCreateImageView (scene colour)");
         return false;
     }
-    // The 3D shaders write linear light, as the game's do: this view encodes it, and it is
-    // the view the pass's colour attachment names. Above one sample that attachment is the
-    // multisampled image, so the render view is a second view of THAT image instead.
+    // The 3D shaders write linear light, as the game's do, so their view is the encoded one:
+    // `scene_render_view_` is the sRGB view of `scene_image_`, the pass's colour attachment at
+    // one sample and its resolve attachment above one. `scene_view_` stays the UNORM view the
+    // chain and reticle sample.
     const VkFormat encoded = color_format_ == VK_FORMAT_B8G8R8A8_UNORM ? VK_FORMAT_B8G8R8A8_SRGB
                              : color_format_ == VK_FORMAT_R8G8B8A8_UNORM ? VK_FORMAT_R8G8B8A8_SRGB
                              : color_format_;
+    view.format = encoded;
+    if (vkCreateImageView(device_, &view, nullptr, &scene_render_view_) != VK_SUCCESS) {
+        log_failure("vkCreateImageView (scene render)");
+        return false;
+    }
 
     if (samples != VK_SAMPLE_COUNT_1_BIT) {
         VkImageCreateInfo msaa = image;
+        // Created with the encoded format the pass writes into: this image is never sampled,
+        // only resolved, so it needs no second view and no MUTABLE_FORMAT flag.
         msaa.flags = 0;
-        msaa.format = color_format_;
+        msaa.format = encoded;
         msaa.samples = samples;
         // Colour only, and sampled by nothing: the resolve is what survives the pass.
         msaa.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
@@ -134,14 +142,6 @@ bool Context::create_scene_resources() {
         view.format = encoded;
         if (vkCreateImageView(device_, &view, nullptr, &scene_msaa_view_) != VK_SUCCESS) {
             log_failure("vkCreateImageView (scene msaa colour)");
-            return false;
-        }
-        // Not destroyed on its own: it is a view of the image the block below owns.
-        scene_render_view_ = scene_msaa_view_;
-    } else {
-        view.format = encoded;
-        if (vkCreateImageView(device_, &view, nullptr, &scene_render_view_) != VK_SUCCESS) {
-            log_failure("vkCreateImageView (scene render)");
             return false;
         }
     }
@@ -230,9 +230,9 @@ bool Context::create_scene_resources() {
 
         // The resolve target is an ATTACHMENT in its own right -- attachment 2 -- and not a
         // framebuffer-free extra: `pResolveAttachments` names an index into pAttachments, and a
-        // pass whose resolve index names a slot it does not describe is invalid. Its format may
-        // be the sRGB/non-sRGB twin of the colour attachment's, which is the pair used here: the
-        // 3D view encodes, the resolve target is the UNORM image the chain samples.
+        // pass whose resolve index names a slot it does not describe is invalid. The resolve
+        // attachment must share the colour attachment's format, so it is the sRGB view of
+        // `scene_image_`; the chain then samples the UNORM view of the resolved bytes.
         const bool resolving = samples != VK_SAMPLE_COUNT_1_BIT;
         if (resolving) {
             attachments[2].format = encoded;
@@ -297,9 +297,11 @@ bool Context::create_scene_resources() {
     }
 
     // The framebuffer names one view per attachment the pass describes, in that order: the
-    // colour the pass draws into, the depth, and -- above one sample -- the resolve target.
+    // colour the pass draws into (the MSAA image above one sample, the scene image at one),
+    // the depth, and -- above one sample -- the sRGB view of the scene image it resolves into.
     const bool resolving = samples != VK_SAMPLE_COUNT_1_BIT;
-    const VkImageView views[] = {scene_render_view_, *depth_view, scene_view_};
+    const VkImageView color_view = resolving ? scene_msaa_view_ : scene_render_view_;
+    const VkImageView views[] = {color_view, *depth_view, scene_render_view_};
     VkFramebufferCreateInfo framebuffer{};
     framebuffer.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
     framebuffer.renderPass = scene_pass_;
@@ -355,14 +357,14 @@ void Context::destroy_scene_attachments() {
         vkDestroyFramebuffer(device_, scene_framebuffer_, nullptr);
         scene_framebuffer_ = VK_NULL_HANDLE;
     }
+    if (scene_render_view_ != VK_NULL_HANDLE) {
+        vkDestroyImageView(device_, scene_render_view_, nullptr);
+        scene_render_view_ = VK_NULL_HANDLE;
+    }
     if (scene_msaa_view_ != VK_NULL_HANDLE) {
         vkDestroyImageView(device_, scene_msaa_view_, nullptr);
         scene_msaa_view_ = VK_NULL_HANDLE;
     }
-    // The render view ALIASES one of the two colour images: the multisampled one above a
-    // sample, the scene image at one. It is cleared, never destroyed on its own, because
-    // destroying a view of an image that was already destroyed is the double free.
-    scene_render_view_ = VK_NULL_HANDLE;
     if (scene_view_ != VK_NULL_HANDLE) {
         vkDestroyImageView(device_, scene_view_, nullptr);
         scene_view_ = VK_NULL_HANDLE;

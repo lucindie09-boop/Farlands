@@ -166,6 +166,21 @@ bool Context::create_swapchain() {
             return false;
         }
     }
+    // One present semaphore a swapchain image, made here because their number is the image count.
+    // A single one for the run is the spec hazard: the present engine can still be waiting on the
+    // semaphore of an image whose frame fence has already signalled, and the next frame would
+    // signal it again while that wait is pending. `vkAcquireNextImageKHR` hands back only an image
+    // the engine has released, so indexing by image gives each present its own.
+    VkSemaphoreCreateInfo semaphore{};
+    semaphore.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    render_finished_.clear();
+    render_finished_.resize(images_.size(), VK_NULL_HANDLE);
+    for (size_t i = 0; i < images_.size(); ++i) {
+        if (vkCreateSemaphore(device_, &semaphore, nullptr, &render_finished_[i]) != VK_SUCCESS) {
+            log_failure("vkCreateSemaphore (present)");
+            return false;
+        }
+    }
     return true;
 }
 
@@ -326,6 +341,23 @@ void Context::destroy_swapchain_views() {
     }
     image_views_.clear();
     images_.clear();
+    // The present semaphores go with the images they belong to. Safe here because both callers
+    // (`recreate_swapchain` and `Context::destroy`) wait for the device first, so no present is
+    // still waiting on one of them.
+    for (VkSemaphore semaphore : render_finished_) {
+        if (semaphore != VK_NULL_HANDLE) {
+            vkDestroySemaphore(device_, semaphore, nullptr);
+        }
+    }
+    render_finished_.clear();
+    if (capture_buffer_ != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(allocator_, capture_buffer_, capture_allocation_);
+        capture_buffer_ = VK_NULL_HANDLE;
+        capture_allocation_ = VK_NULL_HANDLE;
+    }
+    capture_mapped_ = nullptr;
+    capture_extent_ = {0, 0};
+    capture_ready_ = false;
     if (swapchain_ != VK_NULL_HANDLE) {
         vkDestroySwapchainKHR(device_, swapchain_, nullptr);
         swapchain_ = VK_NULL_HANDLE;
@@ -339,6 +371,12 @@ bool Context::recreate_swapchain() {
     vkDeviceWaitIdle(device_);
     destroy_swapchain_views();
     if (!create_swapchain()) {
+        return false;
+    }
+    // Depth before the pass: the pass's depth attachment names the format that
+    // `create_depth_resources` picks from the device, and a pass built first had
+    // VK_FORMAT_UNDEFINED there (the validation layer named it).
+    if (!create_depth_resources()) {
         return false;
     }
     // The PRESENT pass names the colour format and nothing about the size, so a resize keeps
@@ -355,7 +393,7 @@ bool Context::recreate_swapchain() {
             return false;
         }
     }
-    if (!create_depth_resources() || !create_framebuffers() || !create_scene_resources()) {
+    if (!create_framebuffers() || !create_scene_resources()) {
         return false;
     }
     rebuild_wanted_ = false;

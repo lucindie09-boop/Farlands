@@ -13,12 +13,11 @@
 // -----------------------------------------------------------------------------
 // `--shot`: the presented frame, read back and written as a 32-bit BMP.
 //
-// The swapchain is a presentable image in PRESENT_SRC_KHR when the frame ends, and
-// nothing else is in flight once the driver has called `wait_idle()`. So the copy is
-// a one-shot submit of its own -- transition, copy, transition back, fence, wait --
-// rather than something woven into the frame's recording: the frame path has one
-// frame in flight and no spare semaphore to hand a second submission, and a capture
-// is a measurement, not a hot path.
+// A presented swapchain image belongs to the presentation engine, so copying it after
+// `end_frame` is a write-after-present the validation layer names. `Context::set_frame_capture`
+// arms a copy inside each frame's command buffer, after the render pass and before present,
+// while the image is still acquired; the copy goes to a host-visible buffer and lands with
+// the frame's fence. This file only turns that buffer into the BMP once the run is idle.
 //
 // The format is whatever the swapchain was created with and is reported in the shot
 // line rather than guessed at: B8G8R8A8 (the usual choice) already matches BMP's
@@ -190,10 +189,10 @@ bool capture_last_frame(Context& context, const char* path) {
     if (path == nullptr || *path == '\0') {
         return false;
     }
-    const VkImage image = context.current_swapchain_image();
-    const VkExtent2D extent = context.extent();
-    if (image == VK_NULL_HANDLE || extent.width == 0 || extent.height == 0) {
-        std::fprintf(stderr, "vulkan_v1: --shot found no presented frame to read back\n");
+    VkExtent2D extent{0, 0};
+    const uint8_t* pixels = context.captured_frame(extent);
+    if (pixels == nullptr || extent.width == 0 || extent.height == 0) {
+        std::fprintf(stderr, "vulkan_v1: --shot found no captured frame to read back\n");
         return false;
     }
     ChannelOrder order;
@@ -204,145 +203,12 @@ bool capture_last_frame(Context& context, const char* path) {
                      static_cast<int>(context.color_format()));
         return false;
     }
-
-    const VkDevice device = context.device();
-    VmaAllocator allocator = context.allocator();
-    const VkDeviceSize bytes = static_cast<VkDeviceSize>(extent.width) * extent.height * 4u;
-
-    VkBufferCreateInfo buffer_info{};
-    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer_info.size = bytes;
-    buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    VmaAllocationCreateInfo allocation_info{};
-    allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
-    // The copy writes it and this code reads it: the sequential-write hint is the
-    // wrong one for a buffer the CPU also reads, so host *random* access is asked for.
-    allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
-                            VMA_ALLOCATION_CREATE_MAPPED_BIT;
-    VkBuffer readback = VK_NULL_HANDLE;
-    VmaAllocation allocation = VK_NULL_HANDLE;
-    VmaAllocationInfo allocation_result{};
-    if (vmaCreateBuffer(allocator, &buffer_info, &allocation_info, &readback, &allocation,
-                        &allocation_result) != VK_SUCCESS) {
-        std::fprintf(stderr, "vulkan_v1: --shot could not allocate a %llu-byte read-back\n",
-                     static_cast<unsigned long long>(bytes));
+    if (!write_bmp(path, pixels, extent.width, extent.height, order.swap_red_blue)) {
         return false;
     }
-
-    bool ok = true;
-    VkCommandPool pool = VK_NULL_HANDLE;
-    VkFence fence = VK_NULL_HANDLE;
-    {
-        VkCommandPoolCreateInfo pool_info{};
-        pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-        pool_info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
-        pool_info.queueFamilyIndex = context.graphics_queue_family();
-        ok = vkCreateCommandPool(device, &pool_info, nullptr, &pool) == VK_SUCCESS;
-    }
-    VkCommandBuffer cmd = VK_NULL_HANDLE;
-    if (ok) {
-        VkCommandBufferAllocateInfo allocate_info{};
-        allocate_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-        allocate_info.commandPool = pool;
-        allocate_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        allocate_info.commandBufferCount = 1;
-        ok = vkAllocateCommandBuffers(device, &allocate_info, &cmd) == VK_SUCCESS;
-    }
-    if (ok) {
-        VkCommandBufferBeginInfo begin_info{};
-        begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-        begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        ok = vkBeginCommandBuffer(cmd, &begin_info) == VK_SUCCESS;
-    }
-    if (ok) {
-        // Out of PRESENT_SRC_KHR and back into it: the image stays presentable for the
-        // next acquire, and the driver's layout tracking sees a round trip rather than
-        // an image left in a transfer layout.
-        VkImageMemoryBarrier to_transfer{};
-        to_transfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        to_transfer.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-        to_transfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        to_transfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        to_transfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        to_transfer.image = image;
-        to_transfer.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-        to_transfer.srcAccessMask = 0;
-        to_transfer.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                             &to_transfer);
-
-        VkBufferImageCopy region{};
-        region.bufferOffset = 0;
-        region.bufferRowLength = 0;    // tightly packed: the extent's own width
-        region.bufferImageHeight = 0;  // tightly packed rows
-        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        region.imageOffset = {0, 0, 0};
-        region.imageExtent = {extent.width, extent.height, 1};
-        vkCmdCopyImageToBuffer(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback, 1,
-                               &region);
-
-        VkImageMemoryBarrier back{};
-        back.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        back.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        back.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-        back.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        back.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        back.image = image;
-        back.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-        back.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        back.dstAccessMask = 0;
-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                             &back);
-        ok = vkEndCommandBuffer(cmd) == VK_SUCCESS;
-    }
-    if (ok) {
-        VkFenceCreateInfo fence_info{};
-        fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-        ok = vkCreateFence(device, &fence_info, nullptr, &fence) == VK_SUCCESS;
-    }
-    if (ok) {
-        VkSubmitInfo submit_info{};
-        submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-        submit_info.commandBufferCount = 1;
-        submit_info.pCommandBuffers = &cmd;
-        ok = vkQueueSubmit(context.queue(), 1, &submit_info, fence) == VK_SUCCESS &&
-             vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
-    }
-
-    bool wrote = false;
-    if (ok) {
-        // The buffer was created with VMA_ALLOCATION_CREATE_MAPPED_BIT, so the pointer
-        // the copy landed behind is already ours.
-        const uint8_t* pixels = static_cast<const uint8_t*>(allocation_result.pMappedData);
-        if (pixels != nullptr) {
-            wrote = write_bmp(path, pixels, extent.width, extent.height, order.swap_red_blue);
-        } else {
-            std::fprintf(stderr, "vulkan_v1: --shot's read-back was not mapped\n");
-        }
-    } else {
-        std::fprintf(stderr, "vulkan_v1: --shot's copy did not complete\n");
-        // A failed wait may still leave the command buffer in flight, and the pool is
-        // about to be destroyed: idle the device first rather than free a pool the GPU
-        // might be reading from.
-        context.wait_idle();
-    }
-
-    if (fence != VK_NULL_HANDLE) {
-        vkDestroyFence(device, fence, nullptr);
-    }
-    if (pool != VK_NULL_HANDLE) {
-        vkDestroyCommandPool(device, pool, nullptr);
-    }
-    vmaDestroyBuffer(allocator, readback, allocation);
-
-    if (wrote) {
-        std::printf("[v1] shot: %s %ux%u %s\n", path, extent.width, extent.height, order.name);
-        std::fflush(stdout);
-    }
-    return wrote;
+    std::printf("[v1] shot: %s %ux%u %s\n", path, extent.width, extent.height, order.name);
+    std::fflush(stdout);
+    return true;
 }
 
 void write_run_shots(Context& context, const detail::FramePasses& passes,

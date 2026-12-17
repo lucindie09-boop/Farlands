@@ -338,6 +338,15 @@ private:
         // copy rather than free memory the GPU is still writing.
         std::vector<VkBuffer> destinations;
     };
+    // A surface buffer whose owner was destroyed while the previous frame's command
+    // buffer could still name it. Freed in `begin_frame`, after Context::begin_frame has
+    // waited the in-flight frame's fence; freeing it at destroy time was the validation
+    // layer's "buffer still in use by VkCommandBuffer" during streaming.
+    struct RetiredBuffer {
+        VkBuffer buffer = VK_NULL_HANDLE;
+        VmaAllocation allocation = VK_NULL_HANDLE;
+    };
+    std::vector<RetiredBuffer> retired_buffers_;
     std::vector<InFlight> in_flight_;
     uint32_t failed_uploads_ = 0;
     uint32_t skipped_surfaces_ = 0;

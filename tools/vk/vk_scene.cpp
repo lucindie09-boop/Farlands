@@ -103,16 +103,16 @@ int run(Window* window, int argc, char** argv) {
     if (!options.vsync) {
         context.prefer_present_mode(VK_PRESENT_MODE_MAILBOX_KHR);
     }
-    // Also before create(): the instance is made there, and the layer is an
-    // instance-level choice.
-    if (!options.validation) {
-        context.set_validation_enabled(false);
-    }
+    // Before create(): the layer and its synchronization feature are instance-level choices.
+    detail::configure_validation(context, options.validation, options.validation_strict);
     if (!context.create(window, width, height)) {
         std::fprintf(stderr, "vulkan_v1: no usable Vulkan device or swapchain\n");
         context.destroy();
         return 2;
     }
+    // `--shot` needs each frame copied before present, while the swapchain image is still ours.
+    context.set_frame_capture(options.shot != nullptr || options.shot_alt != nullptr ||
+                              options.shot_control != nullptr);
     window->set_resize_callback(on_framebuffer_resized, &context);
     // The mode actually created, not the one asked for: a surface without mailbox stays on fifo.
     std::printf("[v1] present %s, gpu timestamps %s\n", present_mode_name(context.present_mode()),
@@ -494,7 +494,7 @@ int run(Window* window, int argc, char** argv) {
 
     resources.destroy();
     context.destroy();
-    return code;
+    return detail::validation_exit_code(code, options.validation_strict);
 }
 
 } // namespace vk1

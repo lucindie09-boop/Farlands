@@ -26,6 +26,9 @@ Options parse_options(int argc, char** argv) {
             options.frames = std::atoi(argv[++i]);
         } else if (std::strcmp(arg, "--novalidation") == 0) {
             options.validation = false;
+        } else if (std::strcmp(arg, "--validate-strict") == 0) {
+            options.validation = true;
+            options.validation_strict = true;
         } else if (std::strcmp(arg, "--draw-tiny") == 0) {
             options.draw_tiny = true;
         } else if (std::strcmp(arg, "--stream") == 0) {

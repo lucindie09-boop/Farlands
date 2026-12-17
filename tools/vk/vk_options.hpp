@@ -27,7 +27,18 @@ struct Options {
     int32_t columns = 0;    // 0 = the driver's default
     int32_t frames = 0;     // 0 = until the window closes
     bool vsync = false;
-    bool validation = true;  // a measurement turns the layer's own cost off
+    // Validation code is compiled into both build kinds, but the default follows the build:
+    // off in a release build (`NDEBUG`, what `scons v1` compiles) so a measurement run does not
+    // pay the layer's wall-time cost, on in a debug build where it names mistakes.
+#ifdef NDEBUG
+    bool validation = false;
+#else
+    bool validation = true;
+#endif
+    // `--validate-strict`: turn the layer and its synchronization validation on, and let a
+    // single ERROR it prints fail the run (exit code 7; 8 if the layer never loaded). Off by
+    // default because it is the layer's slowest feature; a smoke test or a CI leg turns it on.
+    bool validation_strict = false;
     bool draw_tiny = false;  // same draw calls, three indices each
     // Stream through the game's ChunkWorld/WorldUpdater/MeshManager instead of
     // building the fixed region once. `columns` becomes the render distance in

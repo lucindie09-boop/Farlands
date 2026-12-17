@@ -14,6 +14,34 @@
 namespace vk1 {
 namespace detail {
 
+void configure_validation(Context& context, bool enabled, bool strict) {
+    // `enabled` already carries the build's default (`Options::validation`: off under NDEBUG,
+    // on otherwise); `--validate-strict` forces it on, and `--novalidation` turns it off.
+    context.set_validation_enabled(enabled);
+    if (strict) {
+        context.set_validation_strict(true);
+        std::printf("[v1] validation: strict -- synchronization validation on, an error fails the "
+                    "run\n");
+        std::fflush(stdout);
+    }
+}
+
+int validation_exit_code(int code, bool strict) {
+    if (!strict) return code;
+    if (!validation_layer_present()) {
+        std::fprintf(stderr,
+                     "[v1] validation: strict was asked for and the layer never loaded -- a pass "
+                     "here would be one nothing checked\n");
+        std::fflush(stderr);
+        return code == 0 ? 8 : code;
+    }
+    const int32_t errors = validation_error_count();
+    if (errors <= 0) return code;
+    std::fprintf(stderr, "[v1] validation: %d error(s) -- failing the run\n", errors);
+    std::fflush(stderr);
+    return code == 0 ? 7 : code;
+}
+
 int SceneResources::create(Context& context, const char* shader_dir) {
     if (!textures.create(context)) {
         std::fprintf(stderr, "vulkan_v1: could not create the texture array\n");

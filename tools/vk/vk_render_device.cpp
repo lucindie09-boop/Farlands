@@ -91,7 +91,12 @@ VulkanRenderDevice::~VulkanRenderDevice() {
     }
     // Nothing may outlive the device: a batch that never landed still owns a fence, a
     // command pool and a staging buffer, and the context is destroyed after this object.
+    context_->wait_idle();
     reap_uploads(true);
+    for (const RetiredBuffer& retired : retired_buffers_) {
+        vmaDestroyBuffer(context_->allocator(), retired.buffer, retired.allocation);
+    }
+    retired_buffers_.clear();
     destroy_blocks();
 }
 
@@ -106,6 +111,12 @@ bool VulkanRenderDevice::no_live_handles() const {
 }
 
 void VulkanRenderDevice::begin_frame(const FrameTarget& target) {
+    // Context::begin_frame has just waited the previous frame's fence, so every buffer
+    // retired before this point is no longer named by a submitted command buffer.
+    for (const RetiredBuffer& retired : retired_buffers_) {
+        vmaDestroyBuffer(context_->allocator(), retired.buffer, retired.allocation);
+    }
+    retired_buffers_.clear();
     frame_ = target;
     frame_open_ = true;
     drawn_surfaces_ = 0;

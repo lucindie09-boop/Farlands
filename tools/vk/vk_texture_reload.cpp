@@ -42,9 +42,9 @@ bool TextureArray::reload(Context& context) {
     if (set_ == VK_NULL_HANDLE || sampler_ == VK_NULL_HANDLE) {
         return false;
     }
-    // Nothing may still be reading the old images: this is called between frames, but a
-    // mailbox present can have one frame in flight.
-    vkDeviceWaitIdle(context.device());
+    // Nothing may still be reading the old images: this runs between frames, and the frame
+    // fence says when the frame that might have sampled them has completed.
+    context.wait_frame();
     context_ = &context;
     destroy_layer_images();
     if (!build_layer_images(context)) {

@@ -20,9 +20,9 @@ namespace vk1 {
 
 bool TextureArray::build_sampler(Context& context, bool announce) {
     // A sampler a recorded frame still names cannot be destroyed under it: reload and the
-    // settings rows both run between frames, and a mailbox present can hold one frame in flight.
+    // settings rows both run between frames, and the frame fence says when that frame is done.
     if (sampler_ != VK_NULL_HANDLE) {
-        vkDeviceWaitIdle(context.device());
+        context.wait_frame();
         vkDestroySampler(context.device(), sampler_, nullptr);
         sampler_ = VK_NULL_HANDLE;
     }

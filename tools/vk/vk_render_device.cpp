@@ -91,7 +91,7 @@ VulkanRenderDevice::~VulkanRenderDevice() {
     }
     // Nothing may outlive the device: a batch that never landed still owns a fence, a
     // command pool and a staging buffer, and the context is destroyed after this object.
-    context_->wait_idle();
+    context_->wait_frame();
     reap_uploads(true);
     destroy_upload_objects();
     for (const RetiredBuffer& retired : retired_buffers_) {

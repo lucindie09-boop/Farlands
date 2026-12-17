@@ -345,9 +345,9 @@ bool Context::create_frame_objects() {
     return true;
 }
 
-void Context::wait_idle() {
-    if (device_ != VK_NULL_HANDLE) {
-        vkDeviceWaitIdle(device_);
+void Context::wait_frame() {
+    if (device_ != VK_NULL_HANDLE && in_flight_ != VK_NULL_HANDLE) {
+        vkWaitForFences(device_, 1, &in_flight_, VK_TRUE, UINT64_MAX);
     }
 }
 

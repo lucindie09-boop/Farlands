@@ -368,7 +368,13 @@ bool Context::recreate_swapchain() {
     if (device_ == VK_NULL_HANDLE) {
         return false;
     }
-    vkDeviceWaitIdle(device_);
+    // `begin_frame` already waited the frame fence before asking for a rebuild. Draining the
+    // present queue covers the present request and its wait on the image's semaphore without
+    // idling the graphics or upload queues, which hold nothing of the swapchain's.
+    wait_frame();
+    if (present_queue_ != VK_NULL_HANDLE) {
+        vkQueueWaitIdle(present_queue_);
+    }
     destroy_swapchain_views();
     if (!create_swapchain()) {
         return false;

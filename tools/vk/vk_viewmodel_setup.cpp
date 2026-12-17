@@ -420,7 +420,7 @@ void Viewmodel::set_skin(const farlands::skin::Image& image) {
     }
     const VkDevice device = context_->device();
     // Nothing may still be reading the old image or its descriptor when they are replaced.
-    context_->wait_idle();
+    context_->wait_frame();
     VkImage new_image = VK_NULL_HANDLE;
     VmaAllocation new_allocation = VK_NULL_HANDLE;
     VkImageView new_view = VK_NULL_HANDLE;

@@ -328,9 +328,9 @@ bool Context::set_sample_count(uint32_t samples) {
         return wanted != VK_SAMPLE_COUNT_1_BIT;
     }
     // Nothing may be recording against the images this is about to destroy. One frame in
-    // flight makes that the previous frame's fence, and the fence has signalled by the time a
-    // menu row is read; the idle wait states it rather than relying on it.
-    vkDeviceWaitIdle(device_);
+    // flight makes that the previous frame's fence, which the settings rows wait for before
+    // applying the choice; the presentation engine never reads the scene target.
+    wait_frame();
     scene_samples_ = wanted;
     sample_count_ = static_cast<uint32_t>(wanted);
     // Destroying the pass is what makes the rebuild take the new count: it is the pass's

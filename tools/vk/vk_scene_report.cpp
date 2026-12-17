@@ -53,6 +53,17 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
                 "worst %.2f ms; wall p95 %.2f ms, p99 %.2f ms; gpu p95 %.2f ms, p99 %.2f ms\n",
                 stats.over_60hz, stats.frames, over_60, stats.over_30hz, over_30, stats.worst_ms,
                 stats.wall_p95(), stats.wall_p99(), stats.gpu_p95(), stats.gpu_p99());
+    // Each render pass's share of the GPU frame: scene, then any post-chain pass in its order,
+    // then the present pass (composite and HUD). A pass that did not run is absent rather than
+    // printed as zero, and a device without timestamp queries has no line at all.
+    if (!stats.pass_stats.empty()) {
+        std::printf("[v1] gpu passes:");
+        for (const FrameStats::GpuPassStat& pass : stats.pass_stats) {
+            std::printf(" %s %.2f avg/%.2f worst;", pass.name.c_str(), pass.average(),
+                        pass.worst_ms);
+        }
+        std::printf("\n");
+    }
     // What the frustum test did with the chunk surfaces this frame: how many it looked
     // at and how many it skipped. A separate line rather than new fields on `ran`, so an
     // existing reader of that line keeps parsing it.

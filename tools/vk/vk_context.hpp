@@ -60,7 +60,12 @@ public:
     // (vk_window.hpp): its instance extensions and its surface come from it.
     bool create(Window* window, uint32_t width, uint32_t height);
     void destroy();
-    void wait_idle();
+    // Waits for the frame submitted by `end_frame` (the frame fence) without idling the whole
+    // device. That is all a rebuild of the scene target, the post chain, a texture or a skin
+    // needs: the presentation engine never reads those, and the fence stays signalled until
+    // `begin_frame` resets it for the next submission. The one wait that must cover presentation
+    // itself is the swapchain rebuild (`recreate_swapchain`), which drains the present queue.
+    void wait_frame();
 
     // Waits for the frame's fence, acquires the next image, resets and begins the
     // command buffer, transitions the image, binds the depth image and viewport.

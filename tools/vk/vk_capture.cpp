@@ -156,7 +156,7 @@ bool draw_and_capture(Context& context, const detail::FramePasses& passes, bool 
     if (!context.end_frame()) {
         return false;
     }
-    context.wait_idle();
+    context.wait_frame();
     return capture_last_frame(context, path);
 }
 

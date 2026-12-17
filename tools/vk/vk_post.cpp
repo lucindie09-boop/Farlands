@@ -55,7 +55,8 @@ void PostChain::ensure_size(VkExtent2D extent) {
     if (scene.width == extent_.width && scene.height == extent_.height) {
         return;
     }
-    vkDeviceWaitIdle(context_->device());
+    // `begin_frame` has already waited the previous frame's fence before recording starts, so
+    // the targets being destroyed have no submitted frame using them and no wait is needed.
     destroy_targets();
     extent_ = scene;
     if (!create_targets() || !create_history()) {
@@ -68,7 +69,7 @@ void PostChain::destroy() {
     if (context_ == nullptr) {
         return;
     }
-    vkDeviceWaitIdle(context_->device());
+    context_->wait_frame();
     const VkDevice device = context_->device();
     for (Pipeline& pipeline : pipelines_) {
         if (pipeline.pipeline != VK_NULL_HANDLE) {

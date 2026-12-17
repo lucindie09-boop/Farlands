@@ -471,8 +471,8 @@ int run(Window* window, int argc, char** argv) {
             detail::pace_frame(frame_start_s, passes.hud().menu().frame_cap(fps_cap), *window);
         }
 
-        context.wait_idle();
-        // After the idle wait: the shot first in the log, and all three in vk_capture.cpp.
+        context.wait_frame();
+        // After the frame wait: the shot first in the log, and all three in vk_capture.cpp.
         write_run_shots(context, frame_passes, presented_frames, options.shot, options.shot_alt,
                         options.shot_control, streamed.get(), options.clock_pinned);
         detail::print_run_tail(streamed.get(), inventory, options, camera, flew_start_x,

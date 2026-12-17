@@ -51,6 +51,18 @@ struct SceneResources {
 // asks for is `Menu::frame_cap`, which raises a low one to the menu's floor.
 void pace_frame(double frame_start_s, int32_t fps_cap, const Window& window);
 
+// Before `Context::create`: both validation requests are instance-level choices, so they have to
+// be made before the instance exists. `--novalidation` turns the layer off; `--validate-strict`
+// turns on its synchronization feature and arms the exit code below.
+void configure_validation(Context& context, bool enabled, bool strict);
+
+// After `Context::destroy`: a strict run the layer faulted fails, so a script or a CI leg can check
+// the exit code instead of grepping the log. Returns `code` unchanged unless the run would have
+// succeeded: then 7 for errors the layer printed, 8 for a layer that never loaded (a strict run
+// that checked nothing is not a pass). Read after teardown, because that is where a fence or
+// swapchain mistake usually surfaces.
+[[nodiscard]] int validation_exit_code(int code, bool strict);
+
 } // namespace detail
 } // namespace vk1
 

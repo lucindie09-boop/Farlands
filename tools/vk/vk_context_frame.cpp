@@ -118,6 +118,7 @@ bool Context::begin_frame(FrameTarget& out) {
     clears[1].depthStencil = {1.0f, 0};  // far plane, so nothing is occluded by nothing
 
     current_image_ = image_index;
+    capture_ready_ = false;
     // The world draws into the scene target, not the image that is presented: the effect
     // chain has to read the frame it changes, and a presentable image cannot be sampled.
     VkRenderPassBeginInfo pass{};
@@ -186,6 +187,40 @@ bool Context::end_frame() {
         vkCmdWriteTimestamp(command_buffer_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, query_pool_, 1);
         gpu_time_pending_ = true;
     }
+    // `--shot` copies here, after the timestamp so the capture is not in the frame's GPU time,
+    // and before present so the image is still ours: `PRESENT_SRC` back after the copy.
+    bool captured = false;
+    if (capture_enabled_ && ensure_capture_buffer() && current_image_ < images_.size()) {
+        VkImageMemoryBarrier to_transfer{};
+        to_transfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        to_transfer.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        to_transfer.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        to_transfer.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        to_transfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        to_transfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        to_transfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        to_transfer.image = images_[current_image_];
+        to_transfer.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        vkCmdPipelineBarrier(command_buffer_, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                             &to_transfer);
+
+        VkBufferImageCopy region{};
+        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.imageExtent = {extent_.width, extent_.height, 1};
+        vkCmdCopyImageToBuffer(command_buffer_, images_[current_image_],
+                               VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, capture_buffer_, 1, &region);
+
+        VkImageMemoryBarrier back = to_transfer;
+        back.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        back.dstAccessMask = 0;
+        back.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        back.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        vkCmdPipelineBarrier(command_buffer_, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                             &back);
+        captured = true;
+    }
     if (vkEndCommandBuffer(command_buffer_) != VK_SUCCESS) {
         log_failure("vkEndCommandBuffer");
         return false;
@@ -193,6 +228,14 @@ bool Context::end_frame() {
 
     VkSubmitInfo submit{};
     submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    // This image's OWN present semaphore, not one shared by every image (`vk_context.hpp`): the
+    // engine may still be waiting on the semaphore of a frame whose fence has already signalled.
+    const VkSemaphore present_done =
+        current_image_ < render_finished_.size() ? render_finished_[current_image_] : VK_NULL_HANDLE;
+    if (present_done == VK_NULL_HANDLE) {
+        log_failure("present semaphore for the acquired image");
+        return false;
+    }
     const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     submit.waitSemaphoreCount = 1;
     submit.pWaitSemaphores = &image_available_;
@@ -200,7 +243,7 @@ bool Context::end_frame() {
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &command_buffer_;
     submit.signalSemaphoreCount = 1;
-    submit.pSignalSemaphores = &render_finished_;
+    submit.pSignalSemaphores = &present_done;
     if (vkQueueSubmit(queue_, 1, &submit, in_flight_) != VK_SUCCESS) {
         log_failure("vkQueueSubmit");
         return false;
@@ -209,7 +252,7 @@ bool Context::end_frame() {
     VkPresentInfoKHR present{};
     present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     present.waitSemaphoreCount = 1;
-    present.pWaitSemaphores = &render_finished_;
+    present.pWaitSemaphores = &present_done;
     present.swapchainCount = 1;
     present.pSwapchains = &swapchain_;
     present.pImageIndices = &current_image_;
@@ -221,10 +264,57 @@ bool Context::end_frame() {
         return false;
     }
 
+    capture_ready_ = captured;
     const auto now = std::chrono::steady_clock::now();
     last_frame_ms_ = std::chrono::duration<double, std::milli>(now - last_frame_time_).count();
     last_frame_time_ = now;
     return true;
+}
+
+bool Context::ensure_capture_buffer() {
+    if (capture_buffer_ != VK_NULL_HANDLE && capture_extent_.width == extent_.width &&
+        capture_extent_.height == extent_.height) {
+        return capture_mapped_ != nullptr;
+    }
+    if (capture_buffer_ != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(allocator_, capture_buffer_, capture_allocation_);
+        capture_buffer_ = VK_NULL_HANDLE;
+        capture_allocation_ = VK_NULL_HANDLE;
+        capture_mapped_ = nullptr;
+    }
+    const VkDeviceSize bytes = static_cast<VkDeviceSize>(extent_.width) * extent_.height * 4u;
+    VkBufferCreateInfo buffer{};
+    buffer.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    buffer.size = bytes;
+    buffer.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    buffer.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VmaAllocationCreateInfo allocation{};
+    allocation.usage = VMA_MEMORY_USAGE_AUTO;
+    allocation.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
+                       VMA_ALLOCATION_CREATE_MAPPED_BIT;
+    VmaAllocationInfo info{};
+    if (vmaCreateBuffer(allocator_, &buffer, &allocation, &capture_buffer_, &capture_allocation_,
+                        &info) != VK_SUCCESS) {
+        std::fprintf(stderr, "vulkan_v1: --shot could not allocate a %llu-byte read-back\n",
+                     static_cast<unsigned long long>(bytes));
+        capture_buffer_ = VK_NULL_HANDLE;
+        capture_allocation_ = VK_NULL_HANDLE;
+        capture_mapped_ = nullptr;
+        capture_extent_ = {0, 0};
+        return false;
+    }
+    capture_mapped_ = info.pMappedData;
+    capture_extent_ = extent_;
+    return capture_mapped_ != nullptr;
+}
+
+const uint8_t* Context::captured_frame(VkExtent2D& extent) {
+    extent = capture_extent_;
+    if (!capture_ready_ || capture_buffer_ == VK_NULL_HANDLE || capture_mapped_ == nullptr) {
+        return nullptr;
+    }
+    vmaInvalidateAllocation(allocator_, capture_allocation_, 0, VK_WHOLE_SIZE);
+    return static_cast<const uint8_t*>(capture_mapped_);
 }
 
 // Reads the pair written by the frame whose fence just signalled. WAIT_BIT is not

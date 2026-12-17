@@ -213,16 +213,18 @@ bool CloudPass::build_pipeline(VkRenderPass pass) {
     binding.binding = 0;
     binding.stride = sizeof(farlands::render::clouds::Vertex);
     binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-    VkVertexInputAttributeDescription attributes[4]{};
+    // Three attributes: position, normal, shade. The struct's fourth float (the wall flag) is
+    // still part of the stride but not consumed by this shader, and naming it here would be
+    // the layer's "attribute at location 3 not consumed by vertex shader".
+    VkVertexInputAttributeDescription attributes[3]{};
     attributes[0] = {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0};
     attributes[1] = {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 12};
     attributes[2] = {2, 0, VK_FORMAT_R32_SFLOAT, 24};
-    attributes[3] = {3, 0, VK_FORMAT_R32_SFLOAT, 28};
     VkPipelineVertexInputStateCreateInfo vertex_input{};
     vertex_input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
     vertex_input.vertexBindingDescriptionCount = 1;
     vertex_input.pVertexBindingDescriptions = &binding;
-    vertex_input.vertexAttributeDescriptionCount = 4;
+    vertex_input.vertexAttributeDescriptionCount = 3;
     vertex_input.pVertexAttributeDescriptions = attributes;
     VkPipelineInputAssemblyStateCreateInfo assembly{};
     assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;

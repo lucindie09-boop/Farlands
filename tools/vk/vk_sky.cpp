@@ -69,9 +69,10 @@ bool SkyPass::create(Context& context, VkDescriptorSetLayout environment_layout,
     }
 
     const VkDescriptorSetLayout sets[2] = {texture_layout_, environment_layout_};
-    // Three vec4s: the camera's forward, and its right and up already scaled.
+    // Three vec4s: the camera's forward, and its right and up already scaled. The fragment
+    // stage reads the same block for the glow around the disc, so it needs the bit too.
     VkPushConstantRange push{};
-    push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     push.offset = 0;
     push.size = 48;
 
@@ -354,7 +355,8 @@ void SkyPass::draw(VkCommandBuffer cmd, const detail::Camera& camera, VkExtent2D
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 1, 1, &environment,
                                 0, nullptr);
     }
-    vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0,
+    vkCmdPushConstants(cmd, layout_,
+                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                        static_cast<uint32_t>(sizeof(push)), &push);
     vkCmdDraw(cmd, 3, 1, 0, 0);
 }

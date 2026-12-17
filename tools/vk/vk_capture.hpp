@@ -28,15 +28,15 @@ struct Camera;
 struct FramePasses;
 }
 
-// Copies the image the last frame presented into `path`, bottom-up rows as BMP
-// requires, and prints one `[v1] shot: <path> <w>x<h> <format>` line so a script
-// can find what it got. Returns false and says why on stderr when the frame cannot
-// be read back or the swapchain's format has no BMP byte order.
+// Copies the frame V1 last completed into `path`, bottom-up rows as BMP requires, and prints
+// one `[v1] shot: <path> <w>x<h> <format>` line so a script can find what it got. Returns false
+// and says why on stderr when no frame was captured or the swapchain's format has no BMP byte
+// order.
 //
-// Call it after the frame's submit has completed (the driver calls it after
-// `Context::wait_idle()`): the image it reads is the one still sitting in the
-// swapchain, and a capture written while a frame is in flight would read whatever
-// the GPU had finished writing at the moment the copy landed.
+// Call it after the run has gone idle: the pixels were copied into a host-visible buffer
+// inside the frame's command buffer, BEFORE `end_frame` presented the image, while the
+// application still owned it. A copy after presentation is a write-after-present -- the
+// presentation engine owns a presented image until the next acquire.
 bool capture_last_frame(Context& context, const char* path);
 
 // The run's two shots, taken after the loop has gone idle: `shot` is the last frame it

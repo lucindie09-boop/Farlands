@@ -195,9 +195,10 @@ void VulkanRenderDevice::destroy_surface(Surface& surface) {
         if (queued) {
             reap_uploads(true);
         }
-        // One call destroys the buffer and returns its suballocation to the pool;
-        // there is no separate memory object to free, which is the point.
-        vmaDestroyBuffer(context_->allocator(), surface.buffer, surface.allocation);
+        // Retire rather than free: the last frame's command buffer may still be drawing
+        // with this buffer, and streaming destroys meshes before the next frame waits its
+        // fence. `begin_frame` frees it once that fence is known to have signalled.
+        retired_buffers_.push_back({surface.buffer, surface.allocation});
         surface.buffer = VK_NULL_HANDLE;
         surface.allocation = VK_NULL_HANDLE;
     }

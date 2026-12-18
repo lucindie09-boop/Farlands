@@ -142,6 +142,36 @@ void apply_third_person(Camera& camera, const VoxelEngine::BlockEditor* editor);
 // the camera and the summary that reports how far it got (vk_scene_report.cpp).
 inline constexpr float kFlyBlocksPerSecond = 32.0f;
 
+// A `--fly` / `--fly-seconds` run's clock. It starts only when `ready` (the streamed
+// world has settled, or the fixed region's two warm-up frames are done), so the camera
+// does not spend the fill flying and the flight frames are the frames the run measures.
+// The distance moved is `dt` times the speed, so summing `dt` and stopping at `seconds`
+// covers exactly the requested distance whatever the frame rate.
+struct FlightRun {
+    bool on = false;
+    double seconds = 0.0;
+    bool started = false;
+    bool finished = false;
+    float start_x = 0.0f;
+    uint32_t frames = 0;
+    double elapsed = 0.0;
+
+    FlightRun(bool fly, double fly_seconds, float camera_x)
+        : on(fly), seconds(fly_seconds), start_x(camera_x) {}
+
+    void step(Camera& camera, double dt, bool ready) {
+        if (!on || finished || (!started && !ready)) return;
+        if (!started) {
+            started = true;
+            start_x = camera.x;
+        }
+        camera.x += kFlyBlocksPerSecond * static_cast<float>(dt);
+        elapsed += dt;
+        ++frames;
+        if (seconds > 0.0 && elapsed >= seconds) finished = true;
+    }
+};
+
 // `--cam yaw,pitch[,x[,z[,y]]]`: the camera values the command line asked for, in degrees
 // and blocks. Applied AFTER the mode has placed the camera, so the flag has the last
 // word: written before them once, `--stream` overwrote it and two views 600 blocks apart
@@ -155,8 +185,8 @@ inline void apply_cam_override(const float cam[5], int fields, Camera& camera) {
 }
 
 // The `--fly` run's own line, printed after the loop: how far the scripted flight
-// travelled, and its two counting bases -- every loop iteration, and the frames the run
-// actually measured.
+// travelled, and its two counting bases -- the frames it flew, which start once the world
+// settled, and the frames the run actually measured.
 void print_flight_summary(const Camera& camera, float start_x, uint32_t frames_flown,
                           uint32_t measured_frames, float blocks_per_second);
 

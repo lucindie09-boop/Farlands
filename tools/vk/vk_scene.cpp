@@ -264,8 +264,9 @@ int run(Window* window, int argc, char** argv) {
         passes.hud().set_debug_screen(options.debug_screen);
 
         // A fixed distance per second: 32 blocks/s, the same probes/probe_fly.gd flies at.
-        const float flew_start_x = camera.x;
-        uint32_t flew_frames = 0;
+        // The clock starts once the streamed world has settled (or the fixed world's
+        // warm-up is done), so `--fly-seconds` and `--frames` measure the same frames.
+        detail::FlightRun flight(options.fly, options.fly_seconds, camera.x);
 
         FrameTarget frame;
         detail::RunClock clock;
@@ -370,11 +371,8 @@ int run(Window* window, int argc, char** argv) {
                 detail::update_camera(window, passes.hud().input(), camera, dt,
                                       passes.hud().screen_open());
             }
-            if (options.fly) {
-                // Straight along +X, only as far as this frame's own dt allows.
-                camera.x += detail::kFlyBlocksPerSecond * static_cast<float>(dt);
-                ++flew_frames;
-            }
+            // Straight along +X, only as far as this frame's own dt allows.
+            flight.step(camera, dt, streamed ? streamed->totals().settled : warmup_frames <= 0);
             const Window::LookDelta look_delta =
                 detail::apply_mouse_look(*window, camera, look_sensitivity);
             hand_state.look_dx = look_delta.dx;
@@ -469,7 +467,8 @@ int run(Window* window, int argc, char** argv) {
                 print_stats("1s:", second, bounds);
                 second = FrameStats{};
             }
-            if (options.frames > 0 && static_cast<int32_t>(total.frames) >= options.frames) {
+            if (flight.finished ||
+                (options.frames > 0 && static_cast<int32_t>(total.frames) >= options.frames)) {
                 window->request_close();
             }
             detail::pace_frame(frame_start_s, passes.hud().menu().frame_cap(fps_cap), *window);
@@ -479,8 +478,8 @@ int run(Window* window, int argc, char** argv) {
         // After the frame wait: the shot first in the log, and all three in vk_capture.cpp.
         write_run_shots(context, frame_passes, presented_frames, options.shot, options.shot_alt,
                         options.shot_control, streamed.get(), options.clock_pinned);
-        detail::print_run_tail(streamed.get(), inventory, options, camera, flew_start_x,
-                               flew_frames, total.frames);
+        detail::print_run_tail(streamed.get(), inventory, options, camera, flight.start_x,
+                               flight.frames, total.frames);
         drops.print_summary();
         mobs.print_summary();
         // The session trace's own file, where the game's `user://nav_trace.txt` lands under

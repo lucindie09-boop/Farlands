@@ -339,6 +339,13 @@ scons schematic_report # decode a build file (bin/schematic_report <file> [--top
 scons fuzz     # libFuzzer harnesses (Linux/macOS, clang required)
 ```
 
+`scons v1` builds the standalone Vulkan client when a Vulkan SDK (headers and loader), `glslc`
+and GLFW 3.5.1 sources are available; `scons v1release` builds its optimised twin. Set
+`VULKAN_SDK`, `GLSLC` and `GLFW_DIR` (defaults: `C:/glfw-3.5.1` on Windows,
+`/usr/local/glfw-3.5.1` elsewhere) or `VK_WINDOW=sdl` with `SDL3_DIR` to use the SDL3 backend.
+On Linux the GLFW X11 backend also needs the X11 development headers. Without the dependencies
+the target says what is missing and is skipped, so the rest of the build still works.
+
 Optional build flags: `TSAN=1` (ThreadSanitizer), `ASAN=1` (ASan+UBSan), `COVERAGE=1` (lcov) —
 all Linux/macOS only.
 

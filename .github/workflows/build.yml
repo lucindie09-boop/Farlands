@@ -265,6 +265,53 @@ jobs:
         shell: bash
         run: test -f bin/vulkan_v1.exe
 
+  v1-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install SCons
+        run: pip install scons
+
+      - name: Install V1 build and software Vulkan packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan-dev vulkan-validationlayers mesa-vulkan-drivers glslc \
+            xvfb xauth \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev
+
+      - name: Fetch GLFW 3.5.1 sources
+        run: git clone --depth 1 --branch 3.5.1 https://github.com/glfw/glfw.git "$RUNNER_TEMP/glfw-3.5.1"
+
+      - name: Build V1
+        env:
+          GLFW_DIR: ${{ runner.temp }}/glfw-3.5.1
+        timeout-minutes: 35
+        run: scons v1 -j$(nproc)
+
+      - name: Check V1 was built, not skipped
+        run: test -x bin/vulkan_v1
+
+      - name: Run a strict-validated frame on lavapipe
+        # The runner has no GPU. Mesa's lavapipe is a software Vulkan device and Xvfb
+        # gives GLFW a display, so the same strict validation and shot path run here.
+        timeout-minutes: 10
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./bin/vulkan_v1 --stream --chunks 2 --window 320x180 --frames 2 \
+              --novsync --validate-strict --shot /tmp/v1-ci-smoke.bmp \
+            > /tmp/v1-ci-smoke.log 2>&1
+          grep -q 'validation: strict' /tmp/v1-ci-smoke.log
+          grep -q '\[v1\] shot: /tmp/v1-ci-smoke.bmp' /tmp/v1-ci-smoke.log
+          cat /tmp/v1-ci-smoke.log
+
   timing-gate:
     runs-on: ubuntu-latest
     steps:

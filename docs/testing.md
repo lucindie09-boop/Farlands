@@ -118,9 +118,13 @@ jobs that run on every push.
   `*.frag` with glslc (`tools/check_shaders.py --compile`), proves the golden picture
   comparison fires (`tools/bmp_diff.py --self-test`, synthetic BMPs, no GPU) and checks
   the gallery. `v1-build` (windows) installs the Vulkan SDK and GLFW 3.5.1 and builds
-  `scons v1`, so a V1 compile or shader error fails on push. Neither runs the binary: a
-  GitHub runner has no Vulkan device, so a pinned shot against a golden with
-  `tools/bmp_diff.py --max-diff 0` stays local like the probes.
+  `scons v1`, so a V1 compile or shader error fails on push. `v1-linux` (ubuntu) installs
+  the Vulkan and X11 development packages, GLFW 3.5.1 sources and Mesa's lavapipe software
+  driver, builds `scons v1`, then runs a short streamed frame through `xvfb-run` with
+  `--validate-strict` and `--shot`: a layer error exits 7 and a missing layer exits 8, so
+  a Linux build, validation or capture regression fails on push. A pinned shot compared
+  against a golden with `tools/bmp_diff.py --max-diff 0` still stays local like the
+  probes, because lavapipe's pixels are not a GPU's.
 - **Concurrency tests**: 27 tests for shard locking, deadlock prevention, PaletteStorage,
   cross-chunk writers, and thread-pool work stealing
 - **Integration soak tests**: Concurrent pipeline simulation with Phase 4 unload to exercise

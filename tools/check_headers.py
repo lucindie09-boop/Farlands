@@ -34,27 +34,21 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import vulkan_sdk  # noqa: E402  (the build's own SDK search)
+
 HEADER_DIRS = ("src/core", "src/ui", "tools/vk")
 WINDOWS = sys.platform == "win32"
 
 
 def newest_vulkan_sdk():
     """The Vulkan SDK directory SConstruct would pick."""
-    candidates = []
-    if os.environ.get("VULKAN_SDK"):
-        candidates.append(os.environ["VULKAN_SDK"])
-    root = "C:/VulkanSDK"
-    if os.path.isdir(root):
-        for name in sorted(os.listdir(root), reverse=True):
-            candidates.append(os.path.join(root, name))
-    for cand in candidates:
-        if os.path.exists(os.path.join(cand, "Include", "vulkan", "vulkan.h")):
-            return cand
-    return None
+    return vulkan_sdk.find_sdk()
 
 
 def glfw_dir():
-    cand = os.environ.get("GLFW_DIR", "C:/glfw-3.5.1")
+    default = "C:/glfw-3.5.1" if WINDOWS else "/usr/local/glfw-3.5.1"
+    cand = os.environ.get("GLFW_DIR", default)
     if os.path.exists(os.path.join(cand, "include", "GLFW", "glfw3.h")):
         return cand
     return None
@@ -194,7 +188,7 @@ def main():
     includes = [os.path.join(ROOT, "src"), ROOT]
     sdk = newest_vulkan_sdk()
     if sdk:
-        includes.append(os.path.join(sdk, "Include"))
+        includes.append(os.path.join(sdk, "Include" if WINDOWS else "include"))
     glfw = glfw_dir()
     if glfw:
         includes.append(os.path.join(glfw, "include"))

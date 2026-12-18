@@ -114,6 +114,13 @@ jobs that run on every push.
   clang-tidy (the constraint
   above). The Linux legs are the only place GCC/clang and the sanitizers ever see this code,
   which is what makes those three checks a class of their own
+- **V1 checks**: `v1-shaders` (ubuntu) compiles every `tools/vk/shaders/*.vert` and
+  `*.frag` with glslc (`tools/check_shaders.py --compile`), proves the golden picture
+  comparison fires (`tools/bmp_diff.py --self-test`, synthetic BMPs, no GPU) and checks
+  the gallery. `v1-build` (windows) installs the Vulkan SDK and GLFW 3.5.1 and builds
+  `scons v1`, so a V1 compile or shader error fails on push. Neither runs the binary: a
+  GitHub runner has no Vulkan device, so a pinned shot against a golden with
+  `tools/bmp_diff.py --max-diff 0` stays local like the probes.
 - **Concurrency tests**: 27 tests for shard locking, deadlock prevention, PaletteStorage,
   cross-chunk writers, and thread-pool work stealing
 - **Integration soak tests**: Concurrent pipeline simulation with Phase 4 unload to exercise

@@ -4,7 +4,8 @@
 // asks `vk1::Window` and never learns which library is underneath; an SDL3
 // backend would be the second file of this shape.
 
-#define GLFW_INCLUDE_VULKAN
+#define GLFW_INCLUDE_NONE
+#include <vulkan/vulkan.h>
 #include <GLFW/glfw3.h>
 
 #include "tools/vk/vk_window.hpp"

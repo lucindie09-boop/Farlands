@@ -13,13 +13,13 @@ one place, sorts them by kind, and gives the order to close them.
 | substitute | the rule is ported; V1 draws or plays something simpler | the screen wipe's squares fall in V1's own upright-column rule, not Godot's rigid-body solver |
 | unwired | the rule and its caller exist; nothing calls it | `Overlay::add_sheen` has no card to draw on |
 | unproved | the code exists; no run or picture shows it | the air row has no line in any run; no run hovers a tooltip |
-| structural | V1's own layers lack something the engine gave for free | a second window backend (Linux, Android) |
+| structural | V1's own layers lack something the engine gave for free | a second window backend (Android, and the unbuilt SDL3 backend) |
 | leftover | the Godot extension is still in the tree and still builds | `scons extension`, `project.godot`, 300-plus adapter files |
 
 The page was fact-checked against the code on 14 December 2026. Every row of sections A to D was
 re-read; the rows that text had called open, and that the code already closed, were rewritten to
-say so. What is left open is: the screen wipe's physics approximation, a second window backend,
-the evidence items in section C, and the extension's retirement in P5. The card sheen is dropped:
+say so. What is left open is: the screen wipe's physics approximation, Android and the unbuilt SDL3
+backend, the evidence items in section C, and the extension's retirement in P5. The card sheen is dropped:
 the owner does not want it. Closed on 14 December from this list: the held block's own shape (both
 hands), the third-person grip (an engine-free `src/render/player_grip.hpp` seats the held thing at
 the arm's measured hand point), and the nav trace's `replans` count and reason word.
@@ -124,7 +124,7 @@ them.
 | a lock counter | the P report's `Locks: -` row | done, run 144: `shard_lock_totals` counts the waits and the worst one, and the row reads `128 waits, 8121 us worst` |
 | a reader for the engine's monitors | the `proc`, `ph`, `mem`, `objs` rows of the P page | closed: `tools/vk/vk_monitor.hpp` reports `Proc` and `Mem`, printed by `tools/vk/vk_scene_report.cpp`, and the platform files are in `shared_sources` |
 | per-body rows on the F3 mob page | debugging a crowd | done, run 144: one row a body, eight at most. The row says the body's index and its distance: the crowd keeps each body's name and state private |
-| a second window backend | Linux and Android, which no machine here has built | **written 14 December, not built here**: `tools/vk/vk_window_sdl.cpp` is the SDL3 backend of `tools/vk/vk_window.hpp`. SConstruct compiles it instead of the GLFW file when `VK_WINDOW=sdl` is set (`SDL3_DIR`, default `C:/SDL3-devel-3.4.22-VC/SDL3-3.4.22`, must hold the SDL3 headers and the x64 SDL3 import library). It answers the same seam inside the game's own `main.cpp` (`SDL_MAIN_HANDLED`); a run needs `SDL3.dll` beside the exe or on `PATH`. Linux and Android still have not been built by any machine here |
+| a second window backend | Android, and the SDL3 backend on any platform | Linux/X11 now builds and runs in the `v1-linux` CI job through GLFW's X11 backend (the source list and X11 headers live in `SConstruct` and `.github/workflows/build.yml`), including a strict-validated lavapipe smoke. **written 14 December, still not built**: `tools/vk/vk_window_sdl.cpp` is the SDL3 backend of `tools/vk/vk_window.hpp`. SConstruct compiles it instead of the GLFW file when `VK_WINDOW=sdl` is set (`SDL3_DIR`, default `C:/SDL3-devel-3.4.22-VC/SDL3-3.4.22`, must hold the SDL3 headers and the x64 SDL3 import library). It answers the same seam inside the game's own `main.cpp` (`SDL_MAIN_HANDLED`); a run needs `SDL3.dll` beside the exe or on `PATH`. Android still has not been built by any machine here |
 | positional audio | a sound at its source | done, run 143: `Audio::play_at` sets the world position against the camera's ears, and the footfall and the block edits both play from their own place |
 | a tree with no Godot in it | the point of the migration | open, and it is P5: `tools/vk/vk_clouds.cpp` included `godot_bindings/cloud_layer_internal.hpp` (a godot-cpp header) until 14 December; it now includes `render/cloud_layer_generation.hpp`, and no file in `tools/vk` includes a Godot header. `src/godot_bindings` itself is still in the tree and still builds |
 

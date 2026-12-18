@@ -28,7 +28,7 @@ def candidate_roots():
             for name in sorted(os.listdir(base), reverse=True):
                 roots.append(os.path.join(base, name))
     else:
-        roots.extend(["/usr/local", "/opt/vulkan", os.path.expanduser("~/vulkan")])
+        roots.extend(["/usr/local", "/usr", "/opt/vulkan", os.path.expanduser("~/vulkan")])
     return roots
 
 
@@ -39,6 +39,21 @@ def _first_existing(paths):
     return None
 
 
+def library_dirs(root):
+    """Directories that can hold the loader inside one SDK root."""
+    if os.name == "nt":
+        return [os.path.join(root, "Lib")]
+    candidates = [
+        os.path.join(root, "lib"),
+        os.path.join(root, "lib64"),
+        # Debian/Ubuntu install the loader in a multiarch directory beside /usr/lib.
+        os.path.join(root, "lib", "x86_64-linux-gnu"),
+        os.path.join(root, "lib", "aarch64-linux-gnu"),
+    ]
+    existing = [path for path in candidates if os.path.isdir(path)]
+    return existing or [os.path.join(root, "lib")]
+
+
 def pieces(root):
     """(header, loader library, glslc) inside one SDK root; a missing piece is None."""
     if os.name == "nt":
@@ -47,7 +62,8 @@ def pieces(root):
         compilers = [os.path.join(root, "Bin", "glslc.exe")]
     else:
         header = os.path.join(root, "include", "vulkan", "vulkan.h")
-        libraries = [os.path.join(root, "lib", name)
+        libraries = [os.path.join(libdir, name)
+                     for libdir in library_dirs(root)
                      for name in ("libvulkan.so", "libvulkan.so.1", "libvulkan.dylib")]
         compilers = [os.path.join(root, "bin", "glslc")]
     return (header if os.path.exists(header) else None,

@@ -558,42 +558,81 @@ import vulkan_sdk  # noqa: E402  (tools/ beside this file; the build's one searc
 
 vk_sdk = vulkan_sdk.find_sdk()
 vk_glslc = vulkan_sdk.find_glslc()
-vk_glfw = os.environ.get("GLFW_DIR", "C:/glfw-3.5.1")
+_vk_windows = sys.platform.startswith("win")
+_vk_linux = sys.platform.startswith("linux")
+vk_platform = "windows" if _vk_windows else ("linux" if _vk_linux else "unsupported")
+_vk_default_glfw = "C:/glfw-3.5.1" if _vk_windows else "/usr/local/glfw-3.5.1"
+vk_glfw = os.environ.get("GLFW_DIR", _vk_default_glfw)
 vk_glfw_include = os.path.join(vk_glfw, "include", "GLFW", "glfw3.h")
+vk_glfw_src = os.path.join(vk_glfw, "src", "init.c")
 # The window backend: GLFW by default, SDL3 when VK_WINDOW=sdl. The two files answer the same
 # seam (`tools/vk/vk_window.hpp`) and the build compiles exactly one of them.
 vk_window = os.environ.get("VK_WINDOW", "glfw").strip().lower()
 vk_use_sdl = vk_window == "sdl"
-vk_sdl = os.environ.get("SDL3_DIR", "C:/SDL3-devel-3.4.22-VC/SDL3-3.4.22")
+_vk_default_sdl = ("C:/SDL3-devel-3.4.22-VC/SDL3-3.4.22" if _vk_windows
+                   else "/usr/local")
+vk_sdl = os.environ.get("SDL3_DIR", _vk_default_sdl)
 vk_sdl_include = os.path.join(vk_sdl, "include", "SDL3", "SDL.h")
-vk_sdl_lib = os.path.join(vk_sdl, "lib", "x64", "SDL3.lib")
+if _vk_windows:
+    vk_sdl_lib_dir = os.path.join(vk_sdl, "lib", "x64")
+    vk_sdl_lib_name = "SDL3"
+    vk_sdl_lib = os.path.join(vk_sdl_lib_dir, "SDL3.lib")
+else:
+    _vk_sdl_dirs = [os.path.join(vk_sdl, d) for d in ("lib", "lib64")]
+    vk_sdl_lib_dir = next(
+        (d for d in _vk_sdl_dirs
+         if any(os.path.exists(os.path.join(d, n))
+                for n in ("libSDL3.so", "libSDL3.dylib"))), _vk_sdl_dirs[0])
+    vk_sdl_lib_name = "SDL3"
+    vk_sdl_lib = next(
+        (os.path.join(d, n) for d in _vk_sdl_dirs
+         for n in ("libSDL3.so", "libSDL3.dylib") if os.path.exists(os.path.join(d, n))), "")
 vk_window_ok = (os.path.exists(vk_sdl_include) and os.path.exists(vk_sdl_lib)
-                if vk_use_sdl else os.path.exists(vk_glfw_include))
+                if vk_use_sdl else
+                os.path.exists(vk_glfw_include) and os.path.exists(vk_glfw_src))
 
 vk_missing = []
+if vk_platform == "unsupported":
+    vk_missing.append("a V1 platform target (Windows or Linux/X11)")
 if vk_sdk is None:
     vk_missing.append("the Vulkan SDK's headers and loader library (set VULKAN_SDK)")
 if vk_glslc is None:
     vk_missing.append("glslc (set GLSLC or put it on PATH)")
 if not vk_window_ok:
-    vk_missing.append("SDL3's include/SDL3/SDL.h and lib/x64/SDL3.lib (set SDL3_DIR)"
+    vk_missing.append("SDL3's include/SDL3/SDL.h and library (set SDL3_DIR)"
                       if vk_use_sdl else
-                      "GLFW's include/GLFW/glfw3.h (set GLFW_DIR)")
+                      "GLFW 3.5.1's include/GLFW/glfw3.h and src/init.c (set GLFW_DIR)")
 
 if vk_missing:
     print("vk: skipping bin/vulkan_v1 -- missing " + "; ".join(vk_missing))
 else:
-    # GLFW is built from the installed source tree: the precompiled libraries are a
-    # separate download and there is no CMake in this toolchain. Only the Win32
-    # backend and the platform-neutral files are compiled; the X11/Wayland/Cocoa
-    # ones beside them are not this build's business.
-    vk_glfw_sources = [os.path.join(vk_glfw, "src", name) for name in [
+    # GLFW is built from its source tree: the precompiled libraries are a separate download
+    # and there is no CMake in this toolchain. The platform backend is chosen here (Win32 or
+    # X11); only the files that backend needs are compiled.
+    _vk_glfw_common = [
         "context.c", "egl_context.c", "osmesa_context.c", "init.c", "input.c",
-        "monitor.c", "platform.c", "vulkan.c", "window.c",
-        "null_init.c", "null_joystick.c", "null_monitor.c", "null_window.c",
-        "win32_init.c", "win32_joystick.c", "win32_module.c", "win32_monitor.c",
-        "win32_thread.c", "win32_time.c", "win32_window.c", "wgl_context.c",
-    ]]
+        "monitor.c", "null_init.c", "null_joystick.c", "null_monitor.c",
+        "null_window.c", "platform.c", "vulkan.c", "window.c",
+    ]
+    if vk_platform == "windows":
+        _vk_glfw_platform = [
+            "win32_init.c", "win32_joystick.c", "win32_module.c", "win32_monitor.c",
+            "win32_thread.c", "win32_time.c", "win32_window.c", "wgl_context.c",
+        ]
+        vk_glfw_defines = ["_GLFW_WIN32"]
+        vk_window_libs = ["vulkan-1", "user32", "gdi32", "shell32"]
+    else:
+        _vk_glfw_platform = [
+            "glx_context.c", "linux_joystick.c", "posix_module.c", "posix_poll.c",
+            "posix_thread.c", "posix_time.c", "x11_init.c", "x11_monitor.c",
+            "x11_window.c", "xkb_unicode.c",
+        ]
+        vk_glfw_defines = ["_GLFW_X11"]
+        vk_window_libs = ["vulkan", "dl", "m"]
+    vk_glfw_sources = [
+        os.path.join(vk_glfw, "src", name)
+        for name in (_vk_glfw_common + _vk_glfw_platform)
+    ]
     vk_glfw_sources = [] if vk_use_sdl else [s for s in vk_glfw_sources if os.path.exists(s)]
     # One window backend: the other file is left out of the glob below so the two never define
     # the same `vk1::Window` twice.
@@ -619,20 +658,23 @@ else:
     # above, which the extension also builds. V1's own sources need none of them: the
     # cloud mask moved to `src/render/cloud_layer_generation.cpp` and carries the hash
     # it used to include.
-    vk_env.Append(CPPPATH=[Dir(".").abspath, os.path.join(vk_sdk, "Include"),
+    vk_env.Append(CPPPATH=[Dir(".").abspath,
+                           os.path.join(vk_sdk, "Include" if _vk_windows else "include"),
                            os.path.join("godot-cpp", "include"),
                            os.path.join("godot-cpp", "gen", "include")])
     if vk_use_sdl:
         vk_env.Append(CPPPATH=[os.path.join(vk_sdl, "include")])
-        vk_env.Append(LIBPATH=[os.path.join(vk_sdl, "lib", "x64")])
-        vk_env.Append(LIBS=["SDL3"])
+        vk_env.Append(LIBPATH=[vk_sdl_lib_dir])
+        vk_env.Append(LIBS=[vk_sdl_lib_name])
     else:
         vk_env.Append(CPPPATH=[os.path.join(vk_glfw, "include")])
-        # GLFW compiles as C with the Win32 backend selected; that define is what its
-        # internal headers branch on, and CMake is normally the thing that sets it.
-        vk_env.Append(CPPDEFINES=["_GLFW_WIN32"])
-    vk_env.Append(LIBPATH=[os.path.join(vk_sdk, "Lib")])
-    vk_env.Append(LIBS=["vulkan-1", "user32", "gdi32", "shell32"])
+        # GLFW compiles as C with its platform backend selected; that define is what
+        # its internal headers branch on, and CMake is normally the thing that sets it.
+        vk_env.Append(CPPDEFINES=vk_glfw_defines)
+    if not _vk_windows:
+        vk_env.Append(CCFLAGS=["-pthread"], LINKFLAGS=["-pthread"])
+    vk_env.Append(LIBPATH=vulkan_sdk.library_dirs(vk_sdk))
+    vk_env.Append(LIBS=vk_window_libs)
     # The lighting pass is engine-free (`scons enginefree` holds `src/lighting`) and V1
     # runs the game's own sky settle rather than a second copy of it, so the two files
     # link here. They compile into V1's own object directory because the extension
@@ -700,7 +742,10 @@ else:
     # generation and meshing unoptimised, and both the build time and part of the
     # frame time are made of exactly that code.
     vk_rel = vk_env.Clone()
-    vk_rel.Append(CCFLAGS=["/O2", "/DNDEBUG"], LINKFLAGS=["/OPT:REF", "/OPT:ICF"])
+    if _vk_windows:
+        vk_rel.Append(CCFLAGS=["/O2", "/DNDEBUG"], LINKFLAGS=["/OPT:REF", "/OPT:ICF"])
+    else:
+        vk_rel.Append(CCFLAGS=["-O2", "-DNDEBUG"])
 
     def _vk_rel_object(source):
         base = os.path.splitext(os.path.basename(str(source)))[0]

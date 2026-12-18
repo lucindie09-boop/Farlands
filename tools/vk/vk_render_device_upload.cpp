@@ -32,10 +32,10 @@
 //     submitted copy still targets it is the one case that waits, since the buffer may
 //     not be freed while the GPU writes it.
 //
-// The per-surface `VkBuffer` stays, because the draw path binds one buffer per surface
-// with the four streams at offsets inside it -- sub-allocating one big buffer would be
-// smaller still and would reach into vk_render_device_draw.cpp, which is not this file's
-// to change.
+// A surface's bytes are a range in one of the device's slabs
+// (`vk_render_device_slabs.cpp`), so a copy lands at an offset of a shared buffer and
+// the draw path binds that buffer with the range's absolute offsets. One VkBuffer per
+// chunk surface was thousands of allocations for bytes only the draw path reads.
 //
 // ONE ASSUMPTION: the queue `Context::queue()` returns is the device's graphics queue, i.e.
 // the first family advertising graphics. The command pool is created on that family, and a
@@ -152,11 +152,16 @@ bool VulkanRenderDevice::create_buffer(VkDeviceSize size, VkBufferUsageFlags usa
 
 void VulkanRenderDevice::destroy_surface(Surface& surface) {
     if (surface.buffer != VK_NULL_HANDLE) {
+        const auto overlaps = [&surface](const PendingCopy& copy) {
+            return copy.destination == surface.buffer
+                   && copy.dst_offset < surface.range_offset + surface.range_size
+                   && surface.range_offset < copy.dst_offset + copy.size;
+        };
         // A surface destroyed between staging and flushing (a cleared mesh) would leave
-        // a pending copy aimed at a freed buffer. Drop them here; the bytes stay in the
-        // batch and are never recorded, which costs the staging size and nothing else.
+        // a pending copy aimed at a range about to be reused. Drop every copy that
+        // writes this range; other ranges in the same slab are untouched.
         for (size_t i = 0; i < pending_copies_.size();) {
-            if (pending_copies_[i].destination == surface.buffer) {
+            if (overlaps(pending_copies_[i])) {
                 pending_copies_[i] = pending_copies_.back();
                 pending_copies_.pop_back();
             } else {
@@ -164,28 +169,29 @@ void VulkanRenderDevice::destroy_surface(Surface& surface) {
             }
         }
         // A copy that was already submitted cannot be dropped the same way: the GPU is
-        // still writing this buffer, so the batch holding it has to land before the
-        // buffer stops existing. This is the one wait left in the upload path, and it
-        // only costs anything for a mesh cleared in the frame its bytes were queued.
-        const bool queued = [this, &surface]() {
-            for (const InFlight& batch : in_flight_) {
-                for (const VkBuffer destination : batch.destinations) {
-                    if (destination == surface.buffer) {
-                        return true;
-                    }
+        // still writing this range, so the batch holding it has to land before the range
+        // can be handed to another surface. This is the one wait left in the upload path,
+        // and it only costs anything for a mesh cleared in the frame its bytes were queued.
+        bool queued = false;
+        for (const InFlight& batch : in_flight_) {
+            for (const PendingCopy& copy : batch.copies) {
+                if (overlaps(copy)) {
+                    queued = true;
+                    break;
                 }
             }
-            return false;
-        }();
+            if (queued) {
+                break;
+            }
+        }
         if (queued) {
             reap_uploads(true);
         }
-        // Retire rather than free: the last frame's command buffer may still be drawing
-        // with this buffer, and streaming destroys meshes before the next frame waits its
-        // fence. `begin_frame` frees it once that fence is known to have signalled.
-        retired_buffers_.push_back({surface.buffer, surface.allocation});
-        surface.buffer = VK_NULL_HANDLE;
-        surface.allocation = VK_NULL_HANDLE;
+        // Retire rather than return: the last frame's command buffer may still be drawing
+        // with this range, and streaming destroys meshes before the next frame waits its
+        // fence. `begin_frame` returns it to its slab once that fence has signalled.
+        retired_ranges_.push_back({surface.slab, surface.range_offset, surface.range_size});
+        surface = Surface{};
     }
 }
 
@@ -268,15 +274,24 @@ bool VulkanRenderDevice::flush_uploads() {
     begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     ok = vkBeginCommandBuffer(cmd, &begin_info) == VK_SUCCESS;
     if (ok) {
-        // One vkCmdCopyBuffer per destination, all inside the same command buffer: the
-        // per-surface buffers are separate objects, so the copy regions cannot share a
-        // call the way they share the submit and the staging buffer.
-        for (const PendingCopy& copy : pending_copies_) {
-            VkBufferCopy region{};
-            region.srcOffset = copy.offset;
-            region.dstOffset = 0;
-            region.size = copy.size;
-            vkCmdCopyBuffer(cmd, copy.source, copy.destination, 1, &region);
+        // Copies are ranges in shared slabs, so consecutive copies that share a staging
+        // buffer and a destination slab become one vkCmdCopyBuffer with many regions.
+        size_t next = 0;
+        while (next < pending_copies_.size()) {
+            const VkBuffer source = pending_copies_[next].source;
+            const VkBuffer destination = pending_copies_[next].destination;
+            std::vector<VkBufferCopy> regions;
+            while (next < pending_copies_.size() && pending_copies_[next].source == source
+                   && pending_copies_[next].destination == destination) {
+                const PendingCopy& copy = pending_copies_[next++];
+                VkBufferCopy region{};
+                region.srcOffset = copy.offset;
+                region.dstOffset = copy.dst_offset;
+                region.size = copy.size;
+                regions.push_back(region);
+            }
+            vkCmdCopyBuffer(cmd, source, destination, static_cast<uint32_t>(regions.size()),
+                            regions.data());
         }
         // The barrier the per-surface version was missing. A fence orders the transfer
         // against the HOST; it does not make the writes visible to the vertex fetch in a
@@ -309,9 +324,8 @@ bool VulkanRenderDevice::flush_uploads() {
         batch.objects = slot;
         batch.blocks = std::move(staging_blocks_);
         staging_blocks_.clear();
-        for (const PendingCopy& copy : pending_copies_) {
-            batch.destinations.push_back(copy.destination);
-        }
+        batch.copies = std::move(pending_copies_);
+        pending_copies_.clear();
         in_flight_.push_back(std::move(batch));
     } else {
         std::fprintf(stderr, "vulkan_v1: the batched upload failed (%zu surfaces)\n",
@@ -320,8 +334,8 @@ bool VulkanRenderDevice::flush_uploads() {
         objects.in_use = false;
         release_blocks(std::move(staging_blocks_));
         staging_blocks_.clear();
+        pending_copies_.clear();
     }
-    pending_copies_.clear();
     return ok;
 }
 
@@ -353,10 +367,9 @@ VulkanRenderDevice::Surface VulkanRenderDevice::stage_surface(const render::Surf
         return surface;
     }
 
-    if (!create_buffer(total,
-                       VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT
-                           | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                       false, surface.buffer, surface.allocation)) {
+    uint32_t slab = UINT32_MAX;
+    VkDeviceSize range_offset = 0;
+    if (!allocate_range(total, slab, range_offset)) {
         return surface;
     }
 
@@ -367,9 +380,7 @@ VulkanRenderDevice::Surface VulkanRenderDevice::stage_surface(const render::Surf
     VkBuffer staging_buffer = VK_NULL_HANDLE;
     uint8_t* base = nullptr;
     if (!staging_write(total, staging_offset, staging_buffer, base)) {
-        vmaDestroyBuffer(context_->allocator(), surface.buffer, surface.allocation);
-        surface.buffer = VK_NULL_HANDLE;
-        surface.allocation = VK_NULL_HANDLE;
+        free_range(slab, range_offset, total);
         return Surface{};
     }
     for (uint32_t i = 0; i < stream_count; ++i) {
@@ -381,21 +392,27 @@ VulkanRenderDevice::Surface VulkanRenderDevice::stage_surface(const render::Surf
         std::memcpy(base + index_offset, view.index_bytes, static_cast<size_t>(index_size));
     }
     PendingCopy copy;
-    copy.destination = surface.buffer;
+    copy.destination = slabs_[slab].buffer;
     copy.source = staging_buffer;
+    copy.dst_offset = range_offset;
     copy.offset = staging_offset;
     copy.size = total;
     pending_copies_.push_back(copy);
 
+    surface.buffer = copy.destination;
+    surface.slab = slab;
+    surface.range_offset = range_offset;
+    surface.range_size = total;
     surface.vertex_count = vertex_count;
     surface.index_count = view.index_count;
     surface.indexed = indexed;
     surface.index_type = view.index_format == render::IndexFormat::kUint16 ? VK_INDEX_TYPE_UINT16
                                                                         : VK_INDEX_TYPE_UINT32;
+    // Absolute in the slab: the draw path binds the buffer and these offsets unchanged.
     for (uint32_t i = 0; i < stream_count; ++i) {
-        surface.stream_offsets[i] = offsets[i];
+        surface.stream_offsets[i] = range_offset + offsets[i];
     }
-    surface.index_offset = index_offset;
+    surface.index_offset = range_offset + index_offset;
     return surface;
 }
 

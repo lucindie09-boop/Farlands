@@ -5,11 +5,14 @@
 // The prediction is the point. A run without a window has to check the screen, not only watch
 // it: every step prints `got` and `expect`, and a mismatch makes the process exit 1. The
 // expected numbers are worked out from the table, not recorded from the code --
-// 4 + 15 + 16 + 10 + 6 + 15 = 66 game rows and 5 V1 rows, 8 headings, and 45 lines of two
-// columns: 3 + 9 + 10 + 6 + 4 + 9 + 4.
+// 4 + 15 + 16 + 10 + 6 + 15 = 66 game rows, 9 V1 hotbar rows and 5 V1 setting rows, 8 headings,
+// and 49 lines of two columns: 3 + 9 + 10 + 6 + 4 + 9 + 4 + 4. The pages are three: Settings,
+// Controls and the file's Shaders page.
 //
 // The script, in the brief's order: open, click a rail button, type a search, reset a row,
-// Back, Done.
+// Back, Done -- then the pause column and the pages it reaches: Resume, Shaders, Controls,
+// Tools, the page walk's clamp, a shader's own page, a binding's armed capture, the footer's
+// focus order and the menu's frame-cap floor.
 
 #include "tools/vk/vk_menu.hpp"
 
@@ -65,6 +68,12 @@ void click(Menu& menu, const farlands::ui::Rect& rect) {
     menu.pointer(x, y, false, false, true);
 }
 
+// Up/Down moves one row a press, so reaching row N is N presses -- the same path the keys take.
+void select_row(Menu& menu, int32_t row) {
+    while (menu.selected() < row) menu.move_selection(1);
+    while (menu.selected() > row) menu.move_selection(-1);
+}
+
 } // namespace
 
 int run_ui_demo(Menu& menu, VkExtent2D extent) {
@@ -73,13 +82,13 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     menu.open();
     menu.begin(extent, farlands::ui::ui_scale::screen_scale(-1));
     std::printf("[v1] ui-demo: %ux%u, the merged Settings page\n", extent.width, extent.height);
-    std::printf("[v1] ui-demo: prediction page=1/4 categories=7 rows=71 lines=45 active=0\n");
+    std::printf("[v1] ui-demo: prediction page=1/3 categories=7 rows=80 lines=49 active=0\n");
     state("open", menu);
     check_int("open", "page", menu.page_index() + 1, 1);
-    check_int("open", "pages", menu.page_count(), 4);
+    check_int("open", "pages", menu.page_count(), 3);
     check_int("open", "categories", menu.section_count(), 7);
-    check_int("open", "rows", menu.row_count(), 71);
-    check_int("open", "lines", menu.line_count(), 45);
+    check_int("open", "rows", menu.row_count(), 80);
+    check_int("open", "lines", menu.line_count(), 49);
     check_int("open", "active", menu.active_section(), 0);
 
     // Keyboard: the first row is GUI Scale, a choice of four opened at 2x (index 1). Right
@@ -166,7 +175,7 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     menu.search_backspace();
     menu.search_backspace();
     check_text("clear", "text", menu.search_text(), "");
-    check_int("clear", "visible", menu.visible_rows(), 71);
+    check_int("clear", "visible", menu.visible_rows(), 80);
 
     // A reset arrow: Block Outline's Outline Opacity is set to half and put back to its default
     // of 1.0. Its row is 4 + 3 = 7, and it is on screen once the rail has jumped to Block
@@ -185,7 +194,7 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     click(menu, menu.footer_rect(Menu::Footer::kBack));
     state("back", menu);
     check_int("back", "pause", menu.is_pause() ? 1 : 0, 1);
-    check_int("back", "rows", menu.row_count(), 6);
+    check_int("back", "rows", menu.row_count(), 5);
 
     // Back to the page from the pause column, through the pause action the game's own Settings
     // entry runs (row 1 of the pause column).
@@ -201,6 +210,120 @@ int run_ui_demo(Menu& menu, VkExtent2D extent) {
     check_int("done", "open", menu.is_open() ? 1 : 0, 0);
     check_text("done", "reported", menu.take_footer() == Menu::Footer::kDone ? "done" : "other",
                "done");
+
+    // ---- The pause column and the pages it reaches ----
+    //
+    // The column is five entries, the game's own order; each answer is the action the driver
+    // would read, and only Resume and Done close the screen onto the world.
+    menu.open_pause();
+    state("pause", menu);
+    check_int("pause", "rows", menu.row_count(), 5);
+    check_int("pause", "pause", menu.is_pause() ? 1 : 0, 1);
+    menu.activate();  // Resume, row 0
+    check_int("pause", "resume", static_cast<int>(menu.take_pause_action()),
+              static_cast<int>(Menu::PauseAction::kResume));
+    check_int("pause", "closed", menu.is_open() ? 1 : 0, 0);
+
+    // Shaders (row 2): the settings page standing on the file's Shaders page, and it
+    // remembers it came from pause, so Back returns to the column.
+    menu.open_pause();
+    select_row(menu, 2);
+    menu.activate();
+    state("shaders-entry", menu);
+    check_int("shaders-entry", "page", menu.page_index(), 2);
+    check_int("shaders-entry", "from pause", menu.settings_from_pause() ? 1 : 0, 1);
+    check_int("shaders-entry", "shaders", menu.has_shaders_page() ? 1 : 0, 1);
+    click(menu, menu.footer_rect(Menu::Footer::kBack));
+    check_int("shaders-entry", "back", menu.is_pause() ? 1 : 0, 1);
+
+    // Controls (row 3): the game's own bindings page, titled Controls.
+    select_row(menu, 3);
+    menu.activate();
+    state("controls-entry", menu);
+    check_int("controls-entry", "page", menu.page_index(), 1);
+    check_text("controls-entry", "title", menu.page_title(), "Controls");
+
+    // Tools (row 4) is the driver's: the press is reported once and the list stays up.
+    menu.back_to_pause();
+    select_row(menu, 4);
+    menu.activate();
+    check_int("pause", "tools", static_cast<int>(menu.take_pause_action()),
+              static_cast<int>(Menu::PauseAction::kTools));
+    check_int("pause", "tools open", menu.is_open() ? 1 : 0, 1);
+    check_text("pause", "tools again", menu.take_pause_action() == Menu::PauseAction::kNone
+                                           ? "none"
+                                           : "again",
+               "none");
+
+    // The page walk: `]` and `[` step the pages and clamp at both ends; a shader's own
+    // page is not a stop on the walk.
+    menu.back_to_pause();
+    select_row(menu, 2);
+    menu.activate();  // Shaders list, page index 2 -- the last page.
+    menu.next_page(1);
+    check_int("pages", "clamp end", menu.page_index(), 2);
+    menu.next_page(-1);
+    check_int("pages", "back", menu.page_index(), 1);
+    check_text("pages", "title", menu.page_title(), "Controls");
+
+    // A shader's own page: the list's first row carries the settings square that opens it,
+    // Back there returns to the LIST, not to the pause column.
+    menu.next_page(1);  // back to the Shaders list
+    check_int("shader-page", "list", menu.page_index(), 2);
+    const int32_t shader = menu.shader_row_page(0);
+    check_int("shader-page", "row shader", shader >= 0 ? 1 : 0, 1);
+    if (shader >= 0) {
+        menu.open_shader_page(shader);
+        check_int("shader-page", "open", menu.shader_open() ? 1 : 0, 1);
+        check_int("shader-page", "rows", menu.row_count() > 0 ? 1 : 0, 1);
+        check_text("shader-page", "title",
+                   menu.page_title()[0] != '\0' ? "named" : "empty", "named");
+        click(menu, menu.footer_rect(Menu::Footer::kBack));
+        check_int("shader-page", "back to list", menu.shader_open() ? 1 : 0, 0);
+        check_int("shader-page", "still settings", menu.is_pause() ? 1 : 0, 0);
+    }
+
+    // A binding row's press arms the capture instead of pushing a change: the row's key is
+    // what the HUD takes next. `jump` is a Control row's own key.
+    menu.next_page(-1);  // Controls again
+    const int32_t jump = menu.index_of("jump");
+    check_int("binding", "row", jump >= 0 ? 1 : 0, 1);
+    if (jump >= 0) {
+        click(menu, menu.row_rect(jump));
+        std::string armed;
+        check_text("binding", "armed", menu.take_arm_request(armed) ? armed : "none", "jump");
+        check_text("binding", "spent", menu.take_arm_request(armed) ? "again" : "none", "none");
+    }
+
+    // The footer's focus order: none -> Back -> Done -> none, and the Tab/Space edges are
+    // one press each, held or not.
+    check_int("footer", "focus start", static_cast<int>(menu.footer_focus()),
+              static_cast<int>(Menu::Footer::kNone));
+    menu.cycle_footer_focus(1);
+    check_int("footer", "focus back", static_cast<int>(menu.footer_focus()),
+              static_cast<int>(Menu::Footer::kBack));
+    menu.cycle_footer_focus(1);
+    check_int("footer", "focus done", static_cast<int>(menu.footer_focus()),
+              static_cast<int>(Menu::Footer::kDone));
+    menu.cycle_footer_focus(1);
+    check_int("footer", "focus wrap", static_cast<int>(menu.footer_focus()),
+              static_cast<int>(Menu::Footer::kNone));
+    menu.cycle_footer_focus(-1);
+    check_int("footer", "focus back-step", static_cast<int>(menu.footer_focus()),
+              static_cast<int>(Menu::Footer::kDone));
+    check_int("footer", "tab edge", menu.take_tab_edge(true) ? 1 : 0, 1);
+    check_int("footer", "tab held", menu.take_tab_edge(true) ? 1 : 0, 0);
+    check_int("footer", "tab release", menu.take_tab_edge(false) ? 1 : 0, 0);
+    check_int("footer", "tab again", menu.take_tab_edge(true) ? 1 : 0, 1);
+    check_int("footer", "space edge", menu.take_space_edge(true) ? 1 : 0, 1);
+    menu.set_footer_focus(Menu::Footer::kNone);
+
+    // The menu's frame-cap floor: an open menu never runs slower than 60, a zero cap stays
+    // uncapped, and a closed menu leaves the world's cap alone.
+    check_int("cap", "floor", menu.frame_cap(30), 60);
+    check_int("cap", "uncapped", menu.frame_cap(0), 0);
+    menu.close();
+    check_int("cap", "closed", menu.frame_cap(30), 30);
 
     std::printf("[v1] ui-demo: %d checks, %d failed\n", checks, failures);
     std::fflush(stdout);

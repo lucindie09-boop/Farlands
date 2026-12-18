@@ -5,7 +5,7 @@ jobs that run on every push.
 
 ## The suite
 
-- **1,381 test cases / 425,907 assertions**, declared across 205 of the 207 `.cpp` files in
+- **1,395 test cases / 426,811 assertions**, declared across 207 of the 209 `.cpp` files in
   `tests/`
   (`test_main.cpp` is the doctest entry point, `mesh_manager_stub.cpp` supplies link stubs, and
   both are picked up by the same `Glob("tests/*.cpp")`)
@@ -120,10 +120,13 @@ jobs that run on every push.
   the gallery. `v1-build` (windows) installs the Vulkan SDK and GLFW 3.5.1 and builds
   `scons v1`, so a V1 compile or shader error fails on push. `v1-linux` (ubuntu) installs
   the Vulkan and X11 development packages, GLFW 3.5.1 sources and Mesa's lavapipe software
-  driver, builds `scons v1`, then runs a short streamed frame through `xvfb-run` with
-  `--validate-strict` and `--shot`: a layer error exits 7 and a missing layer exits 8, so
-  a Linux build, validation or capture regression fails on push. A pinned shot compared
-  against a golden with `tools/bmp_diff.py --max-diff 0` still stays local like the
+  driver, builds `scons v1`, then runs four checks through `xvfb-run` with
+  `--validate-strict` and `--shot`: a short streamed frame, the windowless `--ui-demo`
+  script through the menu's own entry points, a wider streamed frame with a mob, the
+  player body and a `--fill-demo` water pour, and a `--menu` frame. A layer error exits
+  7 and a missing layer exits 8, so a Linux build, validation or capture regression
+  fails on push. A pinned shot compared against a golden with
+  `tools/bmp_diff.py --max-diff 0` still stays local like the
   probes, because lavapipe's pixels are not a GPU's.
 - **Concurrency tests**: 27 tests for shard locking, deadlock prevention, PaletteStorage,
   cross-chunk writers, and thread-pool work stealing

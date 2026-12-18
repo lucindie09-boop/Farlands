@@ -325,6 +325,58 @@ jobs:
           grep -q 'validation: strict' /tmp/v1-ci-smoke.log
           grep -q '\[v1\] shot: /tmp/v1-ci-smoke.bmp' /tmp/v1-ci-smoke.log
 
+      - name: Run the scripted menu check
+        # --ui-demo drives Menu's own entry points -- pages, pause column, shaders page,
+        # bindings, footer, frame cap -- and fails on any got/expect mismatch. It needs no
+        # scene, so it is the deterministic half of the UI coverage.
+        timeout-minutes: 5
+        run: |
+          status=0
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./bin/vulkan_v1 --ui-demo > /tmp/v1-ci-uidemo.log 2>&1 || status=$?
+          cat /tmp/v1-ci-uidemo.log
+          echo "vulkan_v1 exit code: $status"
+          test "$status" -eq 0
+          grep -q 'ui-demo: .* checks, 0 failed' /tmp/v1-ci-uidemo.log
+
+      - name: Run a wider strict-validated smoke on lavapipe
+        # The 2-frame smoke above proves the device and the present path. This run adds a
+        # mob, the player body, a water pour the sim then ticks, the HUD and the post chain,
+        # all under strict validation -- the passes a 2-frame empty chunk never reaches.
+        timeout-minutes: 15
+        run: |
+          status=0
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./bin/vulkan_v1 --stream --chunks 4 --player --mob goblin \
+              --cam 0,-89,0,0,254 --fill-demo --window 320x180 --frames 60 \
+              --novsync --validate-strict --shot /tmp/v1-ci-wide.bmp \
+            > /tmp/v1-ci-wide.log 2>&1 || status=$?
+          cat /tmp/v1-ci-wide.log
+          echo "vulkan_v1 exit code: $status"
+          test "$status" -eq 0
+          grep -q 'validation: strict' /tmp/v1-ci-wide.log
+          grep -q '\[v1\] mob: goblin at ' /tmp/v1-ci-wide.log
+          grep -q '\[v1\] fill demo: poured water' /tmp/v1-ci-wide.log
+          grep -q '\[v1\] fill demo: emptied water' /tmp/v1-ci-wide.log
+          grep -q '\[v1\] shot: /tmp/v1-ci-wide.bmp' /tmp/v1-ci-wide.log
+
+      - name: Run a menu frame on lavapipe
+        # The settings page over the world: the UI pass, the nine-slice panel and the post
+        # chain with a screen up, which the world-only smoke never draws.
+        timeout-minutes: 10
+        run: |
+          status=0
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./bin/vulkan_v1 --stream --chunks 2 --menu --menu-page 6 \
+              --window 320x180 --frames 30 --novsync --validate-strict \
+              --shot /tmp/v1-ci-menu.bmp \
+            > /tmp/v1-ci-menu.log 2>&1 || status=$?
+          cat /tmp/v1-ci-menu.log
+          echo "vulkan_v1 exit code: $status"
+          test "$status" -eq 0
+          grep -q 'validation: strict' /tmp/v1-ci-menu.log
+          grep -q '\[v1\] shot: /tmp/v1-ci-menu.bmp' /tmp/v1-ci-menu.log
+
   timing-gate:
     runs-on: ubuntu-latest
     steps:

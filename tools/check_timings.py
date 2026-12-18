@@ -29,7 +29,9 @@ than left to the desktop:
   * the flight is `probe_fly.gd`, which moves at 32 blocks per SECOND -- the same
     constant V1 flies at -- because a per-frame step would let a faster machine
     cover more ground and meet more chunks, and then the two hitch counts would
-    describe two different flights.
+    describe two different flights. Both wait for the fill to settle, then fly
+    the same wall-clock length: Godot for FLY_SECS seconds, V1 through
+    `--fly-seconds FLY_SECS`, which starts its clock when the stream settles.
 
     python tools/check_timings.py                 # check against the baseline
     python tools/check_timings.py --write         # print ceilings from this run
@@ -341,21 +343,18 @@ V1_DEFAULT = ROOT / "bin" / (
 # the probe's own ceiling is 8 ms (probes/probe_fps_settle.gd, worst_ceiling).
 SETTLE_WORST_EXPECTED_MS = (4.0, 5.0)
 SETTLE_WORST_CEILING_MS = 8.0
-# V1 has no --seconds, so the two flights are matched on DISTANCE: it is first
-# flown at this many frames, its blocks are read, and the count that covers the
-# game's flight is computed from them.
-V1_PROBE_FRAMES = 2000
 
 
-def run_v1(binary, frames, log_dir, tag):
-    """One V1 flight, stdout and stderr kept under `log_dir`."""
+def run_v1(binary, seconds, rd, log_dir, tag):
+    """One V1 flight, stdout and stderr kept under `log_dir`. The clock starts once the
+    streamed world has settled, the same moment `probe_fly.gd` starts moving."""
     if not Path(binary).exists():
         sys.exit("check_timings: %s is missing; build it with: scons v1release" % binary)
     command = [str(binary), "--novsync", "--novalidation", "--stream",
-               "--chunks", "32", "--fly", "--frames", str(frames)]
-    print("  v1: %d frames" % frames, flush=True)
+               "--chunks", str(rd), "--fly-seconds", "%g" % seconds]
+    print("  v1: %.1f s at rd=%d" % (seconds, rd), flush=True)
     done = subprocess.run(command, capture_output=True, text=True, errors="replace",
-                          timeout=max(300, frames // 4), cwd=str(ROOT))
+                          timeout=max(300, int(seconds * 4) + 120), cwd=str(ROOT))
     log = Path(log_dir) / ("v1-%s.log" % tag)
     log.write_text(done.stdout + "\n--- stderr ---\n" + done.stderr, encoding="utf-8")
     if done.returncode != 0:
@@ -489,20 +488,6 @@ def noise_report(godot, rd, window, ceilings):
     return quiet, fill_settle, settle_worst, notes
 
 
-def matched_frames(godot_blocks, v1_probe):
-    """The V1 frame count that covers the game's flight distance.
-
-    V1 moves at the same 32 blocks/s but takes a fixed number of frames, so its
-    distance is a function of its rate: at ~280 fps 2000 frames is 230 blocks, and
-    at ~100 fps it is 640. Matching distance rather than frame count is what keeps
-    the two flights meeting the same number of chunks.
-    """
-    if v1_probe["blocks"] <= 0.0:
-        sys.exit("check_timings: V1 flew no blocks, so the flights cannot be matched")
-    frames = int(round(V1_PROBE_FRAMES * godot_blocks / v1_probe["blocks"]))
-    return max(200, min(40000, frames))
-
-
 def spread(values):
     return (max(values) - min(values)) if len(values) > 1 else 0.0
 
@@ -544,21 +529,11 @@ def compare_engines(args, godot, ceilings):
             sys.exit(message)
         print("  --force: continuing anyway; every number below is provisional")
 
-    print("\n--- flight length (matched on distance, not on frames) ---")
-    game_probe = parse_godot_fly(run_probe(
-        godot, "probe_fly.gd", {"RD": str(args.rd), "FLY_SECS": str(FLY_SECS)},
-        420, args.window)[0])
-    v1_probe = parse_v1(run_v1(args.v1, V1_PROBE_FRAMES, log_dir, "probe"))
-    frames = matched_frames(game_probe["blocks"], v1_probe)
-    print("  game: %.1f blocks in %.1f s at 32 blocks/s (%d frames)" %
-          (game_probe["blocks"], game_probe["seconds"], game_probe["frames"]))
-    print("  v1:   %.1f blocks at %d frames, so %d frames covers the same %.1f blocks" %
-          (v1_probe["blocks"], V1_PROBE_FRAMES, frames, game_probe["blocks"]))
-    print("  (V1 has no --seconds flag, so frames are the only knob it has; at a fixed "
-          "32 blocks/s the distance is what makes the two flights comparable)")
+    print("\n--- flight length (%.0f s at 32 blocks/s from a settled rd=%d world) ---" %
+          (FLY_SECS, args.rd))
 
     game_runs, v1_runs = [], []
-    print("\n--- %d pair(s), alternating the order so a drift lands on both ---" % args.pairs)
+    print("--- %d pair(s), alternating the order so a drift lands on both ---" % args.pairs)
     for pair in range(args.pairs):
         tag = "pair%d" % (pair + 1)
         if pair % 2 == 0:
@@ -574,10 +549,10 @@ def compare_engines(args, godot, ceilings):
                 run = parse_godot_fly(out)
                 game_runs.append(run)
             else:
-                run = parse_v1(run_v1(args.v1, frames, log_dir, run_tag))
+                run = parse_v1(run_v1(args.v1, FLY_SECS, args.rd, log_dir, run_tag))
                 v1_runs.append(run)
-            print("  %s %-5s mean %6.2f ms  worst %7.2f ms  over 33.3 ms %d" %
-                  (tag, engine, run["mean"], run["worst"], run["over33"]))
+            print("  %s %-5s mean %6.2f ms  worst %7.2f ms  over 33.3 ms %d  blocks %.1f" %
+                  (tag, engine, run["mean"], run["worst"], run["over33"], run["blocks"]))
 
     print("\n--- medians ---")
     for name, runs in (("game", game_runs), ("v1", v1_runs)):

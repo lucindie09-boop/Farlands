@@ -567,3 +567,13 @@ The change this points at: retire the loading clocks after the first fill settle
 in `WorldUpdater`, so they apply to the first fill only. It is not in yet. It needs a decision
 first, because the same clocks are what a teleport or a world switch wants, and `WorldUpdater`
 keeps `budgets` private, so the switch has to live in the updater, not in V1.
+
+## The flight clock (18 December)
+
+V1 now takes `--fly-seconds <s>`: the scripted flight waits for the streamed world to
+settle (the same point `probe_fly.gd` starts moving) and then flies that many seconds of
+frame time at 32 blocks/s before ending the run. `tools/check_timings.py --compare` uses
+it for both engines, so the two flights cover the same 20 s / about 640 blocks instead of
+matching a frame count to a distance guessed from a calibration run. The flight records
+above were taken before this flag existed and are left as recorded; their caveats about
+shorter V1 flights describe those runs, not the current tool.

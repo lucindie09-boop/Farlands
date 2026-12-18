@@ -35,6 +35,15 @@ Options parse_options(int argc, char** argv) {
             options.stream = true;
         } else if (std::strcmp(arg, "--fly") == 0) {
             options.fly = true;
+        } else if (std::strcmp(arg, "--fly-seconds") == 0 && i + 1 < argc) {
+            const double seconds = std::atof(argv[++i]);
+            if (seconds > 0.0) {
+                options.fly = true;
+                options.fly_seconds = seconds;
+            } else {
+                std::fprintf(stderr, "vulkan_v1: --fly-seconds wants a positive number, got '%s'\n",
+                             argv[i]);
+            }
         } else if (std::strcmp(arg, "--player") == 0) {
             options.player = true;
         } else if (std::strcmp(arg, "--player-demo") == 0) {

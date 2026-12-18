@@ -105,8 +105,13 @@ struct Options {
     bool clock_pinned = false;
     double clock_seconds = 0.0;
     // A scripted straight-line flight: a still camera never asks the updater for a
-    // new ring, so a hitch count taken without it would be a count of nothing.
+    // new ring, so a hitch count taken without it would be a count of nothing. The
+    // flight clock starts once the world has settled.
     bool fly = false;
+    // `--fly-seconds <s>`: fly for this many seconds of frame time (implies `--fly`) and
+    // stop the run when it is done, so the flight matches a fixed wall-clock probe. Zero
+    // keeps the frame-count stop (`--frames`).
+    double fly_seconds = 0.0;
     // `--player`: the camera becomes the eye of the game's own `PlayerSim` body,
     // which walks, falls, jumps and swims against the world this run streams. It
     // needs `--stream` (the body collides with the streamed map). F toggles back to

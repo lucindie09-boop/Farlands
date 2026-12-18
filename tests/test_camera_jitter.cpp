@@ -3,6 +3,7 @@
 #include "doctest.h"
 
 #include "render/camera_jitter.hpp"
+#include "tools/vk/vk_scene.hpp"
 
 #include <cmath>
 
@@ -46,4 +47,36 @@ TEST_CASE("camera jitter: off is zero, and the hash spans both signs") {
     }
     CHECK(negative);
     CHECK(positive);
+}
+
+TEST_CASE("flight run: waits for settle, moves at 32 blocks/s, and stops after the given seconds") {
+    vk1::detail::Camera camera;
+    vk1::detail::FlightRun flight(true, 1.0, camera.x);
+    // Not ready: the camera waits out the fill and the flight clock has not started.
+    flight.step(camera, 0.25, false);
+    CHECK_FALSE(flight.started);
+    CHECK_FALSE(flight.finished);
+    CHECK(camera.x == 0.0f);
+    // Ready: 0.25 s at 32 blocks/s is 8 blocks, and the clock runs.
+    flight.step(camera, 0.25, true);
+    CHECK(flight.started);
+    CHECK(flight.frames == 1u);
+    CHECK(camera.x > 7.999f);
+    CHECK(camera.x < 8.001f);
+    CHECK_FALSE(flight.finished);
+    flight.step(camera, 0.5, true);
+    CHECK_FALSE(flight.finished);
+    flight.step(camera, 0.5, true);
+    CHECK(flight.finished);
+    CHECK(flight.frames == 3u);
+    CHECK(camera.x > 39.99f);
+    CHECK(camera.x < 40.01f);
+    // A finished flight does not keep moving, and a disabled one never does.
+    flight.step(camera, 1.0, true);
+    CHECK(camera.x > 39.99f);
+    CHECK(camera.x < 40.01f);
+    vk1::detail::Camera still;
+    vk1::detail::FlightRun off(false, 0.0, still.x);
+    off.step(still, 1.0, true);
+    CHECK(still.x == 0.0f);
 }

@@ -268,10 +268,11 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
             vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0,
                                static_cast<uint32_t>(sizeof(chunk_push)), &chunk_push);
         }
-        // Four bindings into one buffer: the streams were packed into it in order by
-        // the upload, which is why the offsets are stored rather than recomputed here.
-        // Both layouts are four streams at their own strides; the pipeline's vertex
-        // input state is what interprets them.
+        // Four bindings into one slab buffer at the surface's absolute offsets: the
+        // streams were packed together by the upload, and the slab allocator stored the
+        // base offsets so this path still binds one buffer and four offsets. Both layouts
+        // are four streams at their own strides; the pipeline's vertex input state is
+        // what interprets them.
         VkBuffer buffers[render::kChunkStreamCount];
         VkDeviceSize offsets[render::kChunkStreamCount];
         for (uint32_t i = 0; i < render::kChunkStreamCount; ++i) {

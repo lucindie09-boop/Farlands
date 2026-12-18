@@ -94,10 +94,7 @@ VulkanRenderDevice::~VulkanRenderDevice() {
     context_->wait_frame();
     reap_uploads(true);
     destroy_upload_objects();
-    for (const RetiredBuffer& retired : retired_buffers_) {
-        vmaDestroyBuffer(context_->allocator(), retired.buffer, retired.allocation);
-    }
-    retired_buffers_.clear();
+    destroy_slabs();
     destroy_blocks();
 }
 
@@ -112,12 +109,10 @@ bool VulkanRenderDevice::no_live_handles() const {
 }
 
 void VulkanRenderDevice::begin_frame(const FrameTarget& target) {
-    // Context::begin_frame has just waited the previous frame's fence, so every buffer
-    // retired before this point is no longer named by a submitted command buffer.
-    for (const RetiredBuffer& retired : retired_buffers_) {
-        vmaDestroyBuffer(context_->allocator(), retired.buffer, retired.allocation);
-    }
-    retired_buffers_.clear();
+    // Context::begin_frame has just waited the previous frame's fence, so every range
+    // retired before this point is no longer named by a submitted command buffer (and
+    // destroy_surface waited for any upload copy into it before retiring it).
+    release_retired_ranges();
     frame_ = target;
     frame_open_ = true;
     drawn_surfaces_ = 0;

@@ -20,6 +20,7 @@
 #include "tools/vk/vk_lod_pipeline.hpp"
 
 #include <cstdint>
+#include <map>
 #include <vector>
 
 namespace vk1 {
@@ -158,17 +159,16 @@ public:
     void wait_uploads() { reap_uploads(true); }
 
 private:
-    // One surface's GPU bytes: the streams and the indices packed into ONE
-    // device-local buffer. One buffer because the bytes are copied in a single
-    // one-shot upload anyway, so a buffer per stream would be four allocations per
-    // surface for no gain; a draw is then four vertex bindings at offsets plus one
-    // index binding.
+    // One surface's GPU bytes as a range in one of the device's slabs
+    // (`vk_render_device_slabs.cpp`): one buffer per surface was thousands of
+    // VkBuffer objects and VMA suballocations for bytes the draw path only reads at
+    // an offset. A surface's streams are packed in order inside its range, and the
+    // offsets below are absolute in the slab so the draw path is unchanged.
     struct Surface {
         VkBuffer buffer = VK_NULL_HANDLE;
-        // A VMA suballocation, not a device memory object: 182 surfaces is fine
-        // either way, and the 4096-allocation ceiling Vulkan guarantees is not
-        // something a render distance should have to think about.
-        VmaAllocation allocation = VK_NULL_HANDLE;
+        uint32_t slab = UINT32_MAX;
+        uint64_t range_offset = 0;
+        uint64_t range_size = 0;
         uint32_t vertex_count = 0;
         uint32_t index_count = 0;
         bool indexed = false;
@@ -234,9 +234,29 @@ private:
         VkDeviceSize used = 0;
     };
 
+    // The device-local arena (vk_render_device_slabs.cpp): a few large buffers,
+    // each surface a range inside one. Free ranges are a sorted map per slab,
+    // coalesced on release so a large surface can reuse adjacent holes.
+    struct Slab {
+        VkBuffer buffer = VK_NULL_HANDLE;
+        VmaAllocation allocation = VK_NULL_HANDLE;
+        VkDeviceSize capacity = 0;
+        std::map<VkDeviceSize, VkDeviceSize> free;
+    };
+    struct RetiredRange {
+        uint32_t slab = UINT32_MAX;
+        VkDeviceSize offset = 0;
+        VkDeviceSize size = 0;
+    };
+    bool allocate_range(VkDeviceSize size, uint32_t& slab, VkDeviceSize& offset);
+    void free_range(uint32_t slab, VkDeviceSize offset, VkDeviceSize size);
+    void release_retired_ranges();
+    void destroy_slabs();
+
     struct PendingCopy {
         VkBuffer destination = VK_NULL_HANDLE;
         VkBuffer source = VK_NULL_HANDLE;
+        VkDeviceSize dst_offset = 0;
         VkDeviceSize offset = 0;
         VkDeviceSize size = 0;
     };
@@ -338,9 +358,10 @@ private:
         size_t objects = 0;  // index into `upload_objects_`
         // The staging bytes this batch reads: they may not be reused until the fence signals.
         std::vector<StagingBlock> blocks;
-        // The buffers this batch copies into: one destroyed meanwhile has to wait for the
-        // copy rather than free memory the GPU is still writing.
-        std::vector<VkBuffer> destinations;
+        // The copies this batch submitted, with the slab ranges they write: a range
+        // destroyed meanwhile has to wait for the copy (or land the batch) rather than
+        // be handed to another surface while the GPU is still writing it.
+        std::vector<PendingCopy> copies;
     };
     // One reusable upload slot: one command pool, the primary command buffer allocated from it,
     // and the fence that signals when the submission has finished. Keeping them for the life
@@ -352,15 +373,13 @@ private:
         VkCommandBuffer cmd = VK_NULL_HANDLE;
         bool in_use = false;
     };
-    // A surface buffer whose owner was destroyed while the previous frame's command
-    // buffer could still name it. Freed in `begin_frame`, after Context::begin_frame has
-    // waited the in-flight frame's fence; freeing it at destroy time was the validation
-    // layer's "buffer still in use by VkCommandBuffer" during streaming.
-    struct RetiredBuffer {
-        VkBuffer buffer = VK_NULL_HANDLE;
-        VmaAllocation allocation = VK_NULL_HANDLE;
-    };
-    std::vector<RetiredBuffer> retired_buffers_;
+    // A surface range whose owner was destroyed while the previous frame's command
+    // buffer could still name it. Returned to its slab in `begin_frame`, after
+    // Context::begin_frame has waited the in-flight frame's fence; freeing it at
+    // destroy time was the validation layer's "buffer still in use by
+    // VkCommandBuffer" during streaming.
+    std::vector<Slab> slabs_;
+    std::vector<RetiredRange> retired_ranges_;
     std::vector<InFlight> in_flight_;
     std::vector<UploadObjects> upload_objects_;
     uint32_t failed_uploads_ = 0;

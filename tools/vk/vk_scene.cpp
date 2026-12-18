@@ -18,6 +18,7 @@
 #include "tools/vk/vk_launcher.hpp"
 #include "tools/vk/vk_actions.hpp"
 #include "tools/vk/vk_audio.hpp"
+#include "tools/vk/vk_input_script.hpp"
 #include "tools/vk/vk_items.hpp"
 #include "tools/vk/vk_liquid.hpp"
 #include "tools/vk/vk_look.hpp"
@@ -270,6 +271,8 @@ int run(Window* window, int argc, char** argv) {
         detail::RunClock clock;
         if (options.clock_pinned) clock.pin(options.clock_seconds);
         clock.start(window->now());
+        detail::InputScript input_script(options.inputs, options.pointers);
+        input_script.start(window->now());
         if (clock.pinned()) {
             std::printf("[v1] clock: pinned at %.3f s\n", clock.pinned_seconds());
         }
@@ -317,6 +320,7 @@ int run(Window* window, int argc, char** argv) {
         while (have_world && !window->should_close()) {
             const double frame_start_s = window->now();
             window->poll_events();
+            input_script.update(window->now(), *window);
             passes.hud().input().poll(*window);
             const double now = clock.now(window->now());
             const double dt = clock.dt(window->now());

@@ -53,9 +53,9 @@ run or picture shows it). Size is `S` under a day, `M` a few days, `L` a week or
    the painter's own rules and saves a real PNG through a new writer (`tools/vk/vk_png_write.*`),
    the block maker paints a block face and saves a texture pack, and the gallery's cards draw each
    saved skin as the game's player body. The Tools page opens all three makers (and the Liquid
-   Lab, which is a screen too). Runs 184 to 190. The pointer path itself was not walked by a run:
-   there is no way to press a mouse button headless, so what a pointer does on these pages is code
-   and a hit test, not evidence.
+   Lab, which is a screen too). Runs 184 to 190. The pointer path can now be driven headless:
+   `--input` and `--pointer` inject timed key, mouse-button and pointer events through `Window`,
+   and run 210 clicks the pause column's Tools button through the menu's hit test.
 
 ## A. Correctness and data
 

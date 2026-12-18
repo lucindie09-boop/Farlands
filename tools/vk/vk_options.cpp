@@ -111,6 +111,10 @@ Options parse_options(int argc, char** argv) {
             options.clock_pinned = true;
         } else if (std::strcmp(arg, "--press") == 0 && i + 1 < argc) {
             options.press.emplace_back(argv[++i]);
+        } else if (std::strcmp(arg, "--input") == 0 && i + 1 < argc) {
+            options.inputs.emplace_back(argv[++i]);
+        } else if (std::strcmp(arg, "--pointer") == 0 && i + 1 < argc) {
+            options.pointers.emplace_back(argv[++i]);
         } else if (std::strcmp(arg, "--effect") == 0 && i + 1 < argc) {
             options.effects.emplace_back(argv[++i]);
         } else if (std::strcmp(arg, "--far-hole-demo") == 0) {

@@ -89,6 +89,11 @@ struct Options {
     // It goes through the bindings, so `--press Enter --bind jump=Enter` jumps and `--press
     // Enter` alone does nothing: the check that a binding is really in the path.
     std::vector<std::string> press;
+    // `--input seconds,Name[,hold]`, repeatable: a timed key or mouse button through `Window`,
+    // and `--pointer seconds,x,y`: a timed pointer position. Both reach every reader, not only
+    // the action map (`vk_input_script.hpp`).
+    std::vector<std::string> inputs;
+    std::vector<std::string> pointers;
     // `--effect <id>`, repeatable: the screen-effect passes a run draws, by the ids in
     // `data/shaders.json`. Empty means the picture goes straight to the window.
     std::vector<std::string> effects;

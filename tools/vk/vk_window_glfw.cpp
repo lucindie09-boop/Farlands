@@ -255,6 +255,10 @@ void Window::set_text_callback(TextCallback fn, void* user) {
 double Window::now() const { return glfwGetTime(); }
 
 bool Window::key_down(Key key) const {
+    const auto index = static_cast<size_t>(key);
+    if (key != Key::kUnknown && index < virtual_keys_.size() && virtual_keys_[index]) {
+        return true;
+    }
     if (native_ == nullptr) {
         return false;
     }
@@ -269,6 +273,10 @@ bool Window::key_down(Key key) const {
 }
 
 bool Window::mouse_down(MouseButton button) const {
+    const auto index = static_cast<size_t>(button);
+    if (index < virtual_mouse_.size() && virtual_mouse_[index]) {
+        return true;
+    }
     if (native_ == nullptr) {
         return false;
     }
@@ -282,6 +290,11 @@ void Window::set_clipboard(const char* text) {
 }
 
 void Window::cursor_pos(double& x, double& y) const {
+    if (virtual_cursor_) {
+        x = virtual_x_;
+        y = virtual_y_;
+        return;
+    }
     x = 0.0;
     y = 0.0;
     if (native_ != nullptr) {

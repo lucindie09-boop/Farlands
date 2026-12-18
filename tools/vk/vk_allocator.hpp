@@ -12,7 +12,11 @@
 // one translation unit defines `VMA_IMPLEMENTATION` (vk_allocator.cpp) and the
 // rest only see the declarations.
 
+#if __has_include(<vma/vk_mem_alloc.h>)
+#include <vma/vk_mem_alloc.h>
+#else
 #include <vk_mem_alloc.h>
+#endif
 #include <vulkan/vulkan.h>
 
 namespace vk1 {

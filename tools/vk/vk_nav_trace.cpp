@@ -334,7 +334,7 @@ void sample(Recorder& r, const Mobs& mobs, const farlands::Vec3* player_feet) {
 
 } // namespace
 
-void nav_trace::tick(const Mobs& mobs, const VoxelEngine::ChunkMap* map,
+void tick(const Mobs& mobs, const VoxelEngine::ChunkMap* map,
                      const farlands::Vec3* player_feet, double delta) {
     Recorder& r = rec();
     if (!r.enabled) {
@@ -351,13 +351,13 @@ void nav_trace::tick(const Mobs& mobs, const VoxelEngine::ChunkMap* map,
     }
 }
 
-void nav_trace::say(const char* text) {
+void say(const char* text) {
     Recorder& r = rec();
     if (!r.enabled || text == nullptr) return;
     append_capped(r.events, stamp(r) + text, kMaxLines);
 }
 
-void nav_trace::plan_asked(const char* role, const farlands::Vec3& from,
+void plan_asked(const char* role, const farlands::Vec3& from,
                            const farlands::Vec3& to, int32_t node_cap) {
     Recorder& r = rec();
     if (!r.enabled) return;
@@ -372,7 +372,7 @@ void nav_trace::plan_asked(const char* role, const farlands::Vec3& from,
     append_capped(r.events, stamp(r) + buf, kMaxLines);
 }
 
-void nav_trace::plan_answered(const char* role, const std::vector<farlands::Vec3>& route) {
+void plan_answered(const char* role, const std::vector<farlands::Vec3>& route) {
     Recorder& r = rec();
     if (!r.enabled) return;
     const bool found = !route.empty();
@@ -400,7 +400,7 @@ void nav_trace::plan_answered(const char* role, const std::vector<farlands::Vec3
     append_capped(r.events, line, kMaxLines);
 }
 
-void nav_trace::route_dropped(const char* reason, const farlands::Vec3& at, int32_t route_left) {
+void route_dropped(const char* reason, const farlands::Vec3& at, int32_t route_left) {
     Recorder& r = rec();
     if (!r.enabled) return;
     r.drops[reason != nullptr ? reason : "?"] += 1;
@@ -411,7 +411,7 @@ void nav_trace::route_dropped(const char* reason, const farlands::Vec3& at, int3
     append_capped(r.events, stamp(r) + buf, kMaxLines);
 }
 
-void nav_trace::write_session(const char* path) {
+void write_session(const char* path) {
     Recorder& r = rec();
     if (!r.enabled) return;
     std::vector<std::string> lines;

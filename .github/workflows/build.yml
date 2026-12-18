@@ -314,13 +314,16 @@ jobs:
         # gives GLFW a display, so the same strict validation and shot path run here.
         timeout-minutes: 10
         run: |
+          status=0
           xvfb-run -a -s "-screen 0 1280x720x24" \
             ./bin/vulkan_v1 --stream --chunks 2 --window 320x180 --frames 2 \
               --novsync --validate-strict --shot /tmp/v1-ci-smoke.bmp \
-            > /tmp/v1-ci-smoke.log 2>&1
+            > /tmp/v1-ci-smoke.log 2>&1 || status=$?
+          cat /tmp/v1-ci-smoke.log
+          echo "vulkan_v1 exit code: $status"
+          test "$status" -eq 0
           grep -q 'validation: strict' /tmp/v1-ci-smoke.log
           grep -q '\[v1\] shot: /tmp/v1-ci-smoke.bmp' /tmp/v1-ci-smoke.log
-          cat /tmp/v1-ci-smoke.log
 
   timing-gate:
     runs-on: ubuntu-latest

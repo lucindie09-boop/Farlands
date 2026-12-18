@@ -249,6 +249,15 @@ jobs:
           echo "VULKAN_SDK=$($sdk.FullName)" >> $env:GITHUB_ENV
           echo "$($sdk.FullName)\Bin" >> $env:GITHUB_PATH
 
+      - name: Fetch the VMA header
+        # The unattended SDK install leaves out the optional vma component, so
+        # V1's allocator header is fetched at the version the SDK ships.
+        shell: pwsh
+        run: |
+          $vma = "$env:VULKAN_SDK\Include\vma"
+          New-Item -ItemType Directory -Force -Path $vma | Out-Null
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/v3.4.0/include/vk_mem_alloc.h" -OutFile "$vma\vk_mem_alloc.h"
+
       - name: Fetch GLFW 3.5.1 sources
         shell: pwsh
         run: git clone --depth 1 --branch 3.5.1 https://github.com/glfw/glfw.git C:\glfw-3.5.1

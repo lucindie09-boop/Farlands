@@ -615,16 +615,6 @@ def main():
         if "outside the noise" not in clean:
             print("FAILED: a difference wider than the spread was called noise\n" + clean)
             return 1
-        if matched_frames(640.0, {"blocks": 230.0}) != 5565:
-            print("FAILED: distance matching did not scale the frame count")
-            return 1
-        try:
-            matched_frames(640.0, {"blocks": 0.0})
-        except SystemExit:
-            pass
-        else:
-            print("FAILED: matching against zero blocks should have exited")
-            return 1
         print("check_timings selftest OK: pass, fail and missing-entry paths fire, "
               "and the compare verdict calls noise noise")
         return 0

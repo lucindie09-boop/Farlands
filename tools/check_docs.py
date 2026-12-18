@@ -87,6 +87,9 @@ ALLOWED_IGNORED = {
 ALLOWED_MISSING = {
     "settings.cfg": "written by the game at user://settings.cfg",
     "inventory.bin": "written by the game at user://chunks/inventory.bin",
+    "v1_settings.cfg": "written by V1 at user://v1_settings.cfg (now imported once)",
+    "v1_controls.cfg": "written by V1 at user://v1_controls.cfg (now imported once)",
+    "version.txt": "written by tools/package_v1.py into dist/v1/version.txt",
     ".sconsign.dblite": "SCons' own database, generated at build time",
     "vc140.pdb": "an MSVC artifact",
     # Toolchain headers, not ours to have.

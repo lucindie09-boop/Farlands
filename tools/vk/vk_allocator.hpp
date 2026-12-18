@@ -6,12 +6,13 @@
 // because Vulkan only guarantees 4096 allocations per device. VMA suballocates
 // those surfaces out of a handful of real allocations instead.
 //
-// The header is AMD's, installed with the SDK (`Include/vma/vk_mem_alloc.h`), so
-// this adds no dependency to the tree and no library to the link line -- exactly
+// The header is AMD's, installed with the SDK (`Include/vma/vk_mem_alloc.h`) or a
+// Linux distribution's `libvulkan-memory-allocator-dev` (`/usr/include/vk_mem_alloc.h`),
+// so this adds no dependency to the tree and no library to the link line -- exactly
 // one translation unit defines `VMA_IMPLEMENTATION` (vk_allocator.cpp) and the
 // rest only see the declarations.
 
-#include <vma/vk_mem_alloc.h>
+#include <vk_mem_alloc.h>
 #include <vulkan/vulkan.h>
 
 namespace vk1 {

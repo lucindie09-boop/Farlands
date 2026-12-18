@@ -658,8 +658,12 @@ else:
     # above, which the extension also builds. V1's own sources need none of them: the
     # cloud mask moved to `src/render/cloud_layer_generation.cpp` and carries the hash
     # it used to include.
+    vk_sdk_include = os.path.join(vk_sdk, "Include" if _vk_windows else "include")
     vk_env.Append(CPPPATH=[Dir(".").abspath,
-                           os.path.join(vk_sdk, "Include" if _vk_windows else "include"),
+                           vk_sdk_include,
+                           # The SDK puts VMA under include/vma; the Debian/Ubuntu
+                           # package puts vk_mem_alloc.h straight in /usr/include.
+                           os.path.join(vk_sdk_include, "vma"),
                            os.path.join("godot-cpp", "include"),
                            os.path.join("godot-cpp", "gen", "include")])
     if vk_use_sdl:

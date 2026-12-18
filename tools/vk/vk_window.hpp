@@ -21,6 +21,8 @@
 
 #include "tools/vk/vk_keys.hpp"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace vk1 {
@@ -74,6 +76,26 @@ public:
 
     [[nodiscard]] bool key_down(Key key) const;
     [[nodiscard]] bool mouse_down(MouseButton button) const;
+    // Synthetic input for scripts (`vk_input_script.cpp`): held keys/buttons and a
+    // pointer position the frame loop reads through the same methods as the device's.
+    // The backends OR these with their own state, so a script reaches every reader.
+    void set_virtual_key(Key key, bool down) {
+        const auto index = static_cast<size_t>(key);
+        if (key != Key::kUnknown && index < virtual_keys_.size()) {
+            virtual_keys_[index] = down;
+        }
+    }
+    void set_virtual_mouse(MouseButton button, bool down) {
+        const auto index = static_cast<size_t>(button);
+        if (index < virtual_mouse_.size()) {
+            virtual_mouse_[index] = down;
+        }
+    }
+    void set_virtual_cursor(double x, double y) {
+        virtual_cursor_ = true;
+        virtual_x_ = x;
+        virtual_y_ = y;
+    }
     // The system clipboard, for the chat's click-to-copy lines (`chat_draw.cpp::copy_line`).
     void set_clipboard(const char* text);
     void cursor_pos(double& x, double& y) const;
@@ -103,7 +125,7 @@ public:
     [[nodiscard]] bool focused() const { return focused_; }
     // Whether the pointer is over the window. A backend keeps reporting the last position it
     // saw after the pointer leaves, so a hover read from `cursor_pos` alone would stay lit.
-    [[nodiscard]] bool mouse_inside() const { return mouse_inside_; }
+    [[nodiscard]] bool mouse_inside() const { return mouse_inside_ || virtual_cursor_; }
 
     // The backend's own entry points: its callbacks land here, and nothing else
     // in tools/vk calls them.
@@ -138,6 +160,11 @@ private:
     double last_y_ = 0.0;
     double pending_dx_ = 0.0;
     double pending_dy_ = 0.0;
+    std::array<bool, static_cast<size_t>(Key::kKeyCount)> virtual_keys_{};
+    std::array<bool, 3> virtual_mouse_{};
+    bool virtual_cursor_ = false;
+    double virtual_x_ = 0.0;
+    double virtual_y_ = 0.0;
     // The wheel's notches since the frame last asked.
     double wheel_pending_ = 0.0;
     // A close request the backend's event loop set: SDL has no close flag to query.

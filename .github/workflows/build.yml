@@ -198,6 +198,73 @@ jobs:
         timeout-minutes: 2
         run: timeout 60s ./bin/fuzz_nbt_reader -seed=12345 || [ $? -eq 124 ]
 
+  v1-shaders:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install glslc
+        run: sudo apt-get update && sudo apt-get install -y glslc
+
+      - name: Compile every V1 shader
+        # scons v1 compiles the same glob with the same flags, but needs the
+        # Vulkan SDK, MSVC and GLFW; glslc alone catches a shader error here on
+        # every push.
+        run: python tools/check_shaders.py --compile
+
+      - name: Prove the V1 picture diff fires
+        # A golden comparison needs a frame from a GPU, so CI runs the synthetic
+        # self-test: identical, one moved pixel, --max-diff and size mismatch.
+        run: python tools/bmp_diff.py --self-test
+
+      - name: Check the picture gallery
+        run: python tools/v1_gallery.py --check
+
+  v1-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install SCons
+        run: pip install scons
+
+      - name: Install the Vulkan SDK
+        # The runner has no SDK. SConstruct skips V1 when it cannot find one,
+        # which is why the build step checks bin/vulkan_v1.exe exists.
+        shell: pwsh
+        run: |
+          choco install vulkan-sdk -y --no-progress
+          $sdk = Get-ChildItem 'C:\VulkanSDK' -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $sdk) { throw "Vulkan SDK was not installed" }
+          echo "VULKAN_SDK=$($sdk.FullName)" >> $env:GITHUB_ENV
+          echo "$($sdk.FullName)\Bin" >> $env:GITHUB_PATH
+
+      - name: Fetch GLFW 3.5.1 sources
+        shell: pwsh
+        run: git clone --depth 1 --branch 3.5.1 https://github.com/glfw/glfw.git C:\glfw-3.5.1
+
+      - name: Build V1
+        # Compiles every tools/vk source, every shader through glslc and links
+        # bin/vulkan_v1.exe. A GitHub runner has no Vulkan device, so the binary
+        # is not run here; the V1 runs stay local like the probes.
+        shell: bash
+        timeout-minutes: 35
+        run: scons v1 -j$(nproc || echo 4)
+
+      - name: Check V1 was built, not skipped
+        shell: bash
+        run: test -f bin/vulkan_v1.exe
+
   timing-gate:
     runs-on: ubuntu-latest
     steps:

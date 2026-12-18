@@ -548,26 +548,16 @@ if sys.platform != "win32":
 # second link.
 #
 # Both dependencies are external to the tree, so the target is skipped (with a
-# notice) when either is missing: a missing Vulkan SDK must not break `scons`
-# for everyone else. VULKAN_SDK / GLFW_DIR override the discovery below.
+# notice naming what is missing) when either is missing: a missing Vulkan SDK
+# must not break `scons` for everyone else. VULKAN_SDK / GLSLC / GLFW_DIR
+# override the discovery in `tools/vulkan_sdk.py`. GLSLC is found separately
+# from the SDK root: a compiler on PATH is as good as the SDK's own.
 # ---------------------------------------------------------------------------
-def _find_vulkan_sdk():
-    candidates = []
-    if os.environ.get("VULKAN_SDK"):
-        candidates.append(os.environ["VULKAN_SDK"])
-    root = "C:/VulkanSDK"
-    if os.path.isdir(root):
-        for name in sorted(os.listdir(root), reverse=True):
-            candidates.append(os.path.join(root, name))
-    for cand in candidates:
-        if os.path.exists(os.path.join(cand, "Include", "vulkan", "vulkan.h")) and \
-           os.path.exists(os.path.join(cand, "Lib", "vulkan-1.lib")) and \
-           os.path.exists(os.path.join(cand, "Bin", "glslc.exe")):
-            return cand
-    return None
+sys.path.insert(0, "tools")
+import vulkan_sdk  # noqa: E402  (tools/ beside this file; the build's one search)
 
-
-vk_sdk = _find_vulkan_sdk()
+vk_sdk = vulkan_sdk.find_sdk()
+vk_glslc = vulkan_sdk.find_glslc()
 vk_glfw = os.environ.get("GLFW_DIR", "C:/glfw-3.5.1")
 vk_glfw_include = os.path.join(vk_glfw, "include", "GLFW", "glfw3.h")
 # The window backend: GLFW by default, SDL3 when VK_WINDOW=sdl. The two files answer the same
@@ -580,10 +570,18 @@ vk_sdl_lib = os.path.join(vk_sdl, "lib", "x64", "SDL3.lib")
 vk_window_ok = (os.path.exists(vk_sdl_include) and os.path.exists(vk_sdl_lib)
                 if vk_use_sdl else os.path.exists(vk_glfw_include))
 
-if vk_sdk is None or not vk_window_ok:
-    print("vk: skipping bin/vulkan_v1 -- need the Vulkan SDK (headers, vulkan-1.lib, "
-          "glslc) and a window backend: GLFW's include/GLFW/glfw3.h (GLFW_DIR) or, with "
-          "VK_WINDOW=sdl, SDL3's include/SDL3/SDL.h and lib/SDL3.lib (SDL3_DIR)")
+vk_missing = []
+if vk_sdk is None:
+    vk_missing.append("the Vulkan SDK's headers and loader library (set VULKAN_SDK)")
+if vk_glslc is None:
+    vk_missing.append("glslc (set GLSLC or put it on PATH)")
+if not vk_window_ok:
+    vk_missing.append("SDL3's include/SDL3/SDL.h and lib/x64/SDL3.lib (set SDL3_DIR)"
+                      if vk_use_sdl else
+                      "GLFW's include/GLFW/glfw3.h (set GLFW_DIR)")
+
+if vk_missing:
+    print("vk: skipping bin/vulkan_v1 -- missing " + "; ".join(vk_missing))
 else:
     # GLFW is built from the installed source tree: the precompiled libraries are a
     # separate download and there is no CMake in this toolchain. Only the Win32
@@ -605,19 +603,15 @@ else:
         return [s for s in Glob("tools/vk/*.cpp")
                 if os.path.basename(str(s)) != vk_other_backend]
 
-    vk_glslc = os.path.join(vk_sdk, "Bin", "glslc.exe")
+    # Every shader in the directory, so a new file cannot be added without the build
+    # compiling it (and `tools/check_shaders.py --compile` checks the same glob).
     vk_shader_env = env.Clone()
     vk_shaders = []
-    for shader in ["chunk.vert", "chunk.frag", "lod.vert", "lod.frag",
-                   "overlay.vert", "overlay.frag", "sky.vert", "sky.frag",
-                   "water.vert", "water.frag", "clouds.vert", "clouds.frag",
-                   "ui.vert", "ui.frag", "post.vert", "post.frag", "blur.frag",
-                   "blur_downsample.frag", "crt.frag", "grain.frag", "phosphor.frag", "invert.frag",
-                   "sepia.frag", "anime.frag",
-                   "godrays.frag", "viewmodel.vert", "viewmodel.frag",
-                   "skin.vert", "skin.frag", "skin_instanced.vert"]:
+    vk_shader_sources = sorted(
+        str(s) for s in Glob("tools/vk/shaders/*.vert") + Glob("tools/vk/shaders/*.frag"))
+    for shader in vk_shader_sources:
         vk_shaders.append(vk_shader_env.Command(
-            "bin/vk/" + shader + ".spv", "tools/vk/shaders/" + shader,
+            "bin/vk/" + os.path.basename(shader) + ".spv", shader,
             '"{}" -O --target-env=vulkan1.1 -I tools/vk/shaders -o $TARGET $SOURCE'.format(vk_glslc)))
 
     vk_env = env.Clone()

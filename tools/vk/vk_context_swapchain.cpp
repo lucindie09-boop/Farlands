@@ -128,7 +128,8 @@ bool Context::create_swapchain() {
     info.imageColorSpace = chosen.colorSpace;
     info.imageExtent = extent_;
     info.imageArrayLayers = 1;
-    info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    // `--shot` copies the presented image to a buffer after the render pass.
+    info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     info.preTransform = caps.currentTransform;
     info.compositeAlpha = alpha;
     info.presentMode = present_mode;

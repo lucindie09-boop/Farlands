@@ -150,12 +150,12 @@ int run(Window* window, int argc, char** argv) {
         // reads the water's id from the device, and a mesh built before it existed would
         // wear the chunk pipeline and draw a lake as if it were stone.
         device.set_water_pipeline(&passes.water());
+        device.set_indirect_params(&resources.indirect);  // set 2: params + indirect cmds
         // Before the region is uploaded, so the frames after it are the tiny ones.
         if (options.draw_tiny) {
             device.set_draw_tiny(true);
         }
-        // Before anything is uploaded, so the whole run is either culled or not and the two
-        // are the same binary: `--nocull` is the A/B pair, and the saved row is the default.
+        // Before anything uploads: the run is culled or not, same binary (`--nocull` A/B).
         const bool culling = options.cull && run_launcher.settings.frustum_culling;
         if (!culling) device.set_culling_enabled(false);
         if (options.cull_fault) device.set_cull_fault(true);  // the sweep's canary

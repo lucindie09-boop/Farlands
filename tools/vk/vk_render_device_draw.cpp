@@ -1,6 +1,15 @@
-// The draw half of the Vulkan render device: `flush()`, which is one vkCmdDrawIndexed
-// per surface of every visible drawable, minus the surfaces whose box the camera's
+// The draw half of the Vulkan render device: `flush()`, which records every
+// visible surface of every drawable -- the chunk and water ones as one
+// `vkCmdDrawIndirect` per pass, the far field's with its own pipeline, push
+// block and vertex buffers -- minus the surfaces whose box the camera's
 // frustum does not touch.
+//
+// The chunk and water surfaces carry no vertex or index buffer binding at all:
+// their packed slab ranges are handed to the vertex shader as device addresses
+// in the per-draw parameter block (vk_indirect.hpp, set 2), and the shader
+// pulls each vertex's four streams itself. What the CPU still decides per
+// surface is the draw's size and its origin; everything else is data the GPU
+// already has.
 //
 // Frustum culling is per chunk surface and uses the box the seam already carried
 // (`set_mesh_bounds`) and the planes extracted from the frame's own view-projection.
@@ -61,6 +70,7 @@ void VulkanRenderDevice::flush() {
     if (!frame_open_ || frame_.cmd == VK_NULL_HANDLE) {
         return;
     }
+    sync_indirect_slabs();
     const VkCommandBuffer cmd = frame_.cmd;
 
     // No pipeline is bound here. A frame can hold both of V1's -- the chunk one and the
@@ -68,6 +78,8 @@ void VulkanRenderDevice::flush() {
     // `record_drawable` knows. It binds on a CHANGE rather than per surface, so a frame
     // of chunk surfaces binds once; this is the state that makes that a compare.
     bound_layout_ = VK_NULL_HANDLE;
+    indirect_count_[0] = 0;
+    indirect_count_[1] = 0;
     // One pass over the drawables: opaque surfaces record here and the water list is
     // filled from the same visit, so an empty frame and a water-only frame both cost one
     // walk. The water pass itself still runs after every opaque surface, back to front:
@@ -87,6 +99,7 @@ void VulkanRenderDevice::flush() {
             water.emplace_back(&drawable, mesh);
         }
     }
+    indirect_emit(cmd, 0);
     if (!water.empty()) {
         if (eye_known_) {
             std::stable_sort(water.begin(), water.end(),
@@ -103,6 +116,14 @@ void VulkanRenderDevice::flush() {
         for (const auto& entry : water) {
             record_drawable(cmd, *entry.first, *entry.second, true);
         }
+    }
+    indirect_emit(cmd, 1);
+    // The draws were written through the persistent mapping while the command
+    // buffer was recorded; the GPU reads them at submit, so the bytes have to
+    // be visible to it once, here, after the last write of the frame.
+    if (indirect_ != nullptr) {
+        vmaFlushAllocation(context_->allocator(), indirect_->allocation(), 0,
+                           VK_WHOLE_SIZE);
     }
 }
 
@@ -213,29 +234,22 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
                 continue;
             }
         }
-        const VkPipelineLayout layout =
-            far_field ? lod_pipeline_->layout()
-                      : (water ? water_pipeline_->layout() : pipeline_->layout());
-        // The bind and the set, together, only when the pipeline changes: the set is the
-        // same object for both layouts (set 0 is the texture array) and a bind against a
-        // layout already bound would be the same call again, 5,000 times a frame.
-        const bool rebind = layout != bound_layout_;
-        if (rebind) {
-            bound_layout_ = layout;
-            // Set 0 is the texture array; set 1 is the frame environment, which only the
-            // chunk pipeline's layout declares (the far field's still has one set).
-            VkDescriptorSet sets[2] = {textures, environment_};
-            uint32_t set_count = 0;
-            if (textures != VK_NULL_HANDLE) {
-                set_count = (!far_field && environment_ != VK_NULL_HANDLE) ? 2u : 1u;
-            }
-            if (set_count > 0) {
-                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, set_count,
-                                        sets, 0, nullptr);
-            }
-        }
         if (far_field) {
+            // The far field is the only surface still drawn the old way: its own
+            // pipeline, its 88-byte push (mvp plus clip disc, water layer and fog
+            // band -- V1 has no uniform buffer for those and Vulkan guarantees
+            // only 128 bytes of push constant), and its four vertex bindings into
+            // the surface's slab range. It is a handful of tiles a frame, so the
+            // per-draw cost it keeps is nothing next to the chunk path's.
+            const VkPipelineLayout layout = lod_pipeline_->layout();
+            const bool rebind = layout != bound_layout_;
             if (rebind) {
+                bound_layout_ = layout;
+                VkDescriptorSet sets[1] = {textures};
+                if (textures != VK_NULL_HANDLE) {
+                    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1,
+                                            sets, 0, nullptr);
+                }
                 lod_pipeline_->bind(cmd);
             }
             if (!model_view_projection_ready) {
@@ -254,61 +268,153 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
             vkCmdPushConstants(cmd, layout,
                                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                                static_cast<uint32_t>(sizeof(push)), &push);
-        } else {
-            if (rebind) {
-                if (water) {
-                    water_pipeline_->bind(cmd);
-                } else {
-                    pipeline_->bind(cmd);
-                }
+            VkBuffer buffers[render::kChunkStreamCount];
+            VkDeviceSize offsets[render::kChunkStreamCount];
+            for (uint32_t i = 0; i < render::kChunkStreamCount; ++i) {
+                buffers[i] = surface.buffer;
+                offsets[i] = surface.stream_offsets[i];
             }
-            // The drawable's own translation, and nothing else: the fragment stage needs
-            // a world position to measure the fog from, and a chunk mesh is built in its
-            // own space. 16 bytes -- the view-projection is the environment's, constant
-            // for the whole frame, so it no longer rides the push at all.
-            struct ChunkPush {
-                float chunk_origin[4];
-            } chunk_push{};
-            for (int axis = 0; axis < 3; ++axis) {
-                chunk_push.chunk_origin[axis] = drawable.transform[12 + axis];
+            vkCmdBindVertexBuffers(cmd, 0, render::kChunkStreamCount, buffers, offsets);
+            if (surface.indexed) {
+                vkCmdBindIndexBuffer(cmd, surface.buffer, surface.index_offset,
+                                     surface.index_type);
+                const uint32_t indices =
+                    draw_tiny_ ? std::min<uint32_t>(3u, surface.index_count)
+                               : surface.index_count;
+                vkCmdDrawIndexed(cmd, indices, 1, 0, 0, 0);
+                drawn_vertices_ += indices;
+                drawn_triangles_ += indices / 3;
+            } else {
+                const uint32_t vertices =
+                    draw_tiny_ ? std::min<uint32_t>(3u, surface.vertex_count)
+                               : surface.vertex_count;
+                vkCmdDraw(cmd, vertices, 1, 0, 0);
+                drawn_vertices_ += vertices;
+                drawn_triangles_ += vertices / 3;
             }
-            vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0,
-                               static_cast<uint32_t>(sizeof(chunk_push)), &chunk_push);
-        }
-        // Four bindings into one slab buffer at the surface's absolute offsets: the
-        // streams were packed together by the upload, and the slab allocator stored the
-        // base offsets so this path still binds one buffer and four offsets. Both layouts
-        // are four streams at their own strides; the pipeline's vertex input state is
-        // what interprets them.
-        VkBuffer buffers[render::kChunkStreamCount];
-        VkDeviceSize offsets[render::kChunkStreamCount];
-        for (uint32_t i = 0; i < render::kChunkStreamCount; ++i) {
-            buffers[i] = surface.buffer;
-            offsets[i] = surface.stream_offsets[i];
-        }
-        vkCmdBindVertexBuffers(cmd, 0, render::kChunkStreamCount, buffers, offsets);
-        if (surface.indexed) {
-            vkCmdBindIndexBuffer(cmd, surface.buffer, surface.index_offset, surface.index_type);
-            // `set_draw_tiny` keeps the draw call and drops the geometry, capped at
-            // the surface's own count so a three-index draw cannot read past it.
-            const uint32_t indices =
-                draw_tiny_ ? std::min<uint32_t>(3u, surface.index_count) : surface.index_count;
-            vkCmdDrawIndexed(cmd, indices, 1, 0, 0, 0);
-            drawn_vertices_ += indices;
-            drawn_triangles_ += indices / 3;
+            ++drawn_surfaces_;
         } else {
-            // The interface allows a non-indexed surface (nothing in this tree
-            // builds one), and refusing it at the draw would be worse than
-            // drawing it: the vertices are already there in stream order.
-            const uint32_t vertices =
-                draw_tiny_ ? std::min<uint32_t>(3u, surface.vertex_count) : surface.vertex_count;
-            vkCmdDraw(cmd, vertices, 1, 0, 0);
-            drawn_vertices_ += vertices;
-            drawn_triangles_ += vertices / 3;
+            // Chunk and water surfaces become one entry each in the pass's
+            // indirect batch: the shader pulls the streams through the device
+            // addresses in the parameter block, so nothing binds per surface.
+            if (indirect_append(cmd, water ? 1u : 0u, drawable, surface)) {
+                ++drawn_surfaces_;
+            }
         }
-        ++drawn_surfaces_;
     }
     return has_water_surface;
+}
+
+// One visible chunk-or-water surface into its pass's indirect batch. The pass
+// index is the same one `record_drawable`'s `water_pass` splits on: 0 opaque,
+// 1 water. A full region is emitted and refilled first, so the only false
+// returns are a missing params object or a slab with no device address.
+// Pushes the slab buffer list into the params object's binding-1 array when the
+// slab set moved. `slabs_` is small (a handful of 16 MiB buffers), so the list
+// handed over is rebuilt only on a serial change, never per surface.
+void VulkanRenderDevice::sync_indirect_slabs() {
+    if (indirect_ == nullptr || indirect_slabs_synced_ == slab_serial_) {
+        return;
+    }
+    if (slabs_.size() > IndirectParams::kSlabCapacity) {
+        // Past the shader's array the extra slabs' surfaces cannot be named;
+        // they are skipped by `indirect_append` below rather than misdrawn.
+        std::fprintf(stderr,
+                     "vulkan_v1: %zu slabs exceed the indirect array's %u; surfaces in "
+                     "the overflow are not drawn\n",
+                     slabs_.size(), IndirectParams::kSlabCapacity);
+    }
+    std::vector<VkBuffer> buffers;
+    buffers.reserve(slabs_.size());
+    for (const Slab& slab : slabs_) {
+        buffers.push_back(slab.buffer);
+    }
+    const uint32_t count = static_cast<uint32_t>(
+        std::min<size_t>(buffers.size(), IndirectParams::kSlabCapacity));
+    indirect_->sync_slabs(buffers.data(), count, indirect_->buffer());
+    indirect_slabs_synced_ = slab_serial_;
+}
+
+bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
+                                         const DrawableSlot& drawable,
+                                         const Surface& surface) {
+    if (indirect_ == nullptr || surface.slab >= slabs_.size()
+        || surface.slab >= IndirectParams::kSlabCapacity) {
+        return false;
+    }
+    if (indirect_count_[pass] >= IndirectParams::kCapacity) {
+        indirect_emit(cmd, pass);
+    }
+    const uint32_t slot = indirect_count_[pass];
+    // The parameter block, 64 bytes, laid out exactly as the shader's
+    // `struct PullDraw` in vertex_fetch.glslinc: the origin, the four streams'
+    // word offsets inside the slab, and a uvec4 naming the slab, the index
+    // range's word offset and the index size.
+    uint8_t* entry = indirect_->params(pass) + slot * IndirectParams::kParamBytes;
+    auto* origin = reinterpret_cast<float*>(entry);
+    auto* stream = reinterpret_cast<uint32_t*>(entry + 16);
+    auto* index = reinterpret_cast<uint32_t*>(entry + 32);
+    for (int axis = 0; axis < 3; ++axis) {
+        origin[axis] = drawable.transform[12 + axis];
+    }
+    origin[3] = 0.0f;
+    for (uint32_t i = 0; i < render::kChunkStreamCount; ++i) {
+        stream[i] = static_cast<uint32_t>(surface.stream_offsets[i] / 4);
+    }
+    index[0] = surface.slab;
+    index[1] = surface.indexed ? static_cast<uint32_t>(surface.index_offset / 4) : 0;
+    index[2] = surface.indexed
+                   ? (surface.index_type == VK_INDEX_TYPE_UINT16 ? 2u : 4u)
+                   : 0u;
+    index[3] = 0;
+    std::memset(entry + 48, 0, IndirectParams::kParamBytes - 48);
+    // The draw itself: vertexCount is the INDEX count for an indexed surface
+    // (the shader reads index i to find its vertex) and the vertex count for a
+    // non-indexed one. firstVertex stays 0: the pull fetch adds nothing.
+    VkDrawIndirectCommand* command = indirect_->commands(pass) + slot;
+    uint32_t count = surface.indexed ? surface.index_count : surface.vertex_count;
+    if (draw_tiny_) {
+        count = std::min<uint32_t>(3u, count);
+    }
+    command->vertexCount = count;
+    command->instanceCount = 1;
+    command->firstVertex = 0;
+    command->firstInstance = 0;
+    ++indirect_count_[pass];
+    drawn_vertices_ += count;
+    drawn_triangles_ += count / 3;
+    return true;
+}
+
+// Issues the pass's accumulated draws as one vkCmdDrawIndirect. The pipeline,
+// the three descriptor sets and nothing else: there are no vertex or index
+// buffers to bind because the shader fetches through the parameter block.
+void VulkanRenderDevice::indirect_emit(VkCommandBuffer cmd, uint32_t pass) {
+    const uint32_t count = indirect_count_[pass];
+    indirect_count_[pass] = 0;
+    if (count == 0 || indirect_ == nullptr || environment_ == VK_NULL_HANDLE
+        || pipeline_ == nullptr || textures_ == nullptr) {
+        return;
+    }
+    const bool water = pass == 1;
+    WaterPipeline* water_pipeline = water ? water_pipeline_ : nullptr;
+    if (water && water_pipeline == nullptr) {
+        return;  // a water surface with no water pipeline should not exist
+    }
+    const VkPipeline pipeline_handle =
+        water ? water_pipeline->pipeline() : pipeline_->pipeline();
+    const VkPipelineLayout layout =
+        water ? water_pipeline->layout() : pipeline_->layout();
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_handle);
+    VkDescriptorSet sets[3] = {textures_->descriptor_set(), environment_,
+                               indirect_->params_set(pass)};
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 3, sets, 0,
+                            nullptr);
+    vkCmdDrawIndirect(cmd, indirect_->buffer(), indirect_->command_offset(pass), count,
+                      sizeof(VkDrawIndirectCommand));
+    // The next far-field surface must see this as a change and rebind its own
+    // pipeline rather than assume the draw state still matches the last record.
+    bound_layout_ = layout;
 }
 
 } // namespace vk1

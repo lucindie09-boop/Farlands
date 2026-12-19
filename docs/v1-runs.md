@@ -922,3 +922,30 @@ The answer the numbers give: the mob sim is not the frame budget's problem. Five
 -- ten times any plausible play scene -- cost about 0.13 ms a frame over an empty world, because
 the awake budget holds the sim at 24 bodies and the rest sleep. The 6.7 ms posing worst at 500 is
 the summon itself landing in one frame, not steady state.
+
+## Indirect chunk and water draws
+
+The chunk and water passes no longer issue one `vkCmdDrawIndexed` and one 16-byte push per
+surface: each visible surface becomes a `VkDrawIndirectCommand` plus a 64-byte parameter entry
+(`tools/vk/vk_indirect.hpp`), and one `vkCmdDrawIndirect` per pass draws them all. The vertex
+shader has no vertex input state at all -- it reads the surface's slab buffer through the
+`slabs[]` descriptor array (set 2 binding 1) and decodes the four streams itself
+(`vertex_fetch.glslinc`), which is also the groundwork for GPU-driven culling. The far field
+keeps its own pipeline, push block and vertex buffers.
+
+The first version of this fetched through buffer device addresses (`buffer_reference` in the
+shader, `vkGetBufferDeviceAddress` on the CPU). Both are legal Vulkan, but the validation
+layers crash on them under synchronization validation -- the layer bug is upstream
+(KhronosGroup/Vulkan-ValidationLayers#6056, sporadic asserts and segfaults around
+`vkGetBufferDeviceAddress`, and gpu_validation.cpp crashes on physical-storage-buffer reads).
+Since `--validate-strict` is a CI gate, the pull fetch was rewritten to plain storage-buffer
+reads: the device enables Vulkan 1.2 plus `shaderStorageBufferArrayDynamicIndexing`,
+`shaderStorageBufferArrayNonUniformIndexing` and `robustBufferAccess`, and needs no
+buffer-device-address feature at all.
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 225 | `--stream --chunks 8 --clock 1 --frames 30 --validate-strict` | 0 | The streamed world under strict validation with the indirect path: no layer errors, 127 surfaces drawn through `vkCmdDrawIndirect` |
+| 226 | `--stream --chunks 8 --clock 1 --frames 120 --validate-strict` | 0 | Same, longer: slabs created and retired mid-run while sync validation watched |
+| 227 | `--stream --chunks 4 --player --mob goblin --cam 0,-89,0,0,254 --fill-demo --window 320x180 --frames 60 --novsync --validate-strict --shot <bmp>` | 0 | The CI wide smoke's shape locally: water pour through the water pass's own indirect call, mob, HUD and post chain, zero validation errors |
+| 228 | `--stream --chunks 8 --clock 1 --frames 90 --novsync --shot <bmp>` vs the same run on the device-address build | 0 | `bmp_diff`: 69 pixels differ (0.01%), max channel delta 11 -- the two fetch paths rasterise the same frame |

@@ -6,10 +6,11 @@
 //
 // The pipeline is built for the engine's own chunk surface layout, not for a
 // shape invented here: four streams at 24 bytes a vertex, `render::kChunkStream*`
-// in render/render_device.hpp is the authority, and the shader decodes
-//   position float32x3, light unorm8x4, material unorm8x4 (texture, ao, normal,
-//   emissive), uv half2.
-// A mismatch between that and the vertex input state is the first thing that
+// in render/render_device.hpp is the authority, and the pull vertex shader
+// decodes   position float32x3, light unorm8x4, material unorm8x4 (texture, ao,
+// normal, emissive), uv half2 -- fetched through the device addresses in the
+// per-draw parameter block rather than through vertex bindings.
+// A mismatch between that and the fetch is the first thing that
 // renders wrong, so the two live next to each other on purpose.
 // -----------------------------------------------------------------------------
 
@@ -38,12 +39,14 @@ public:
     // `shader_dir` is where `chunk.vert.spv` and `chunk.frag.spv` are read from
     // (SConstruct compiles them with the SDK's glslc; the scene driver passes the
     // directory in). `texture_layout` is the array's set layout, which this
-    // pipeline's layout uses as set 0.
-    // `environment_layout` is the frame environment's set layout (vk_environment.hpp),
-    // bound as set 1: the fog and the sky light are per frame, not per surface, and a
-    // 144-byte block does not fit the 80-byte push constant beside the matrix.
+    // pipeline's layout uses as set 0; `environment_layout` is set 1 (the frame
+    // environment, view-projection included) and `params_layout` set 2 (the
+    // per-draw parameter block the pull vertex shader reads, vk_indirect.hpp).
+    // The draws are indirect, so there is no push constant and no vertex input
+    // state: the shader fetches the surface's streams through device addresses.
     bool create(Context& context, VkDescriptorSetLayout texture_layout,
-                VkDescriptorSetLayout environment_layout, const char* shader_dir);
+                VkDescriptorSetLayout environment_layout,
+                VkDescriptorSetLayout params_layout, const char* shader_dir);
     void destroy();
 
     // Keeps the pipeline valid when the scene pass is rebuilt (an MSAA change; a resize does
@@ -64,6 +67,7 @@ private:
     Context* context_ = nullptr;
     VkDescriptorSetLayout texture_layout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout environment_layout_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout params_layout_ = VK_NULL_HANDLE;
     std::string shader_dir_;
     detail::ScenePassStamp stamp_{};
     VkPipelineLayout layout_ = VK_NULL_HANDLE;

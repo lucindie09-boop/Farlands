@@ -629,9 +629,13 @@ What V1 supplies is exactly what the seam asks for, and nothing else:
   where the driver's own plane is 2,000, put back when the mode goes off.
 - **An 88-byte push block** where the game has material uniforms: the model-view-projection
   at 0, then the clip centre, radius, water layer and the fog band. Vulkan guarantees only
-  128 bytes of push constant, so the far field's block is 88 and the chunk pipeline's is
-  16 -- the drawable's origin alone, the view-projection having moved into the frame
-  environment at set 1 (`environment.glslinc`'s `view_projection`, written once a frame by
+  128 bytes of push constant, so the far field's block is 88 -- the only push block
+  left. The chunk and water pipelines push nothing: their draws go through
+  `vkCmdDrawIndirect`, one `VkDrawIndirectCommand` per visible surface per pass,
+  and the vertex shader pulls each surface's streams out of the slab buffers
+  itself through the parameter block at set 2 (`vk_indirect.hpp`,
+  `vertex_fetch.glslinc`). The view-projection is the frame environment's, at set
+  1 (`environment.glslinc`'s `view_projection`, written once a frame by
   `update_frame_environment`).
 
 The shader (`tools/vk/shaders/lod.frag`) is a port of `assets/shaders/lod_grid.gdshader`.

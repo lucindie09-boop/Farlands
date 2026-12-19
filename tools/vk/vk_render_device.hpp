@@ -17,6 +17,7 @@
 #include "render/render_device.hpp"
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_frustum.hpp"
+#include "tools/vk/vk_indirect.hpp"
 #include "tools/vk/vk_lod_pipeline.hpp"
 
 #include <cstdint>
@@ -26,6 +27,7 @@
 namespace vk1 {
 
 class WaterPipeline;
+class IndirectParams;
 
 // The engine's render seam lives in VoxelEngine::render; the alias keeps the
 // `render::` spellings in this file the same ones the engine's own code uses.
@@ -137,6 +139,11 @@ public:
     // The frame environment's set, which the chunk pipeline reads at set 1. Null before
     // a caller installs one, and the bind then leaves that index alone.
     void set_environment_set(VkDescriptorSet set) { environment_ = set; }
+    // The indirect draw's parameter buffer and command regions (vk_indirect.hpp),
+    // installed by the scene driver beside the pipelines it feeds set 2 of. Without
+    // it the chunk and water surfaces have no draw path at all: there is no CPU
+    // fallback left to push an origin through.
+    void set_indirect_params(IndirectParams* params) { indirect_ = params; }
     [[nodiscard]] bool culling_enabled() const { return culling_enabled_; }
     // Record three indices per surface instead of its geometry: the same draw calls
     // with almost nothing to rasterise. A run with this on and a run with it off
@@ -292,6 +299,20 @@ private:
     // wears the water material, so `flush` collects the water pass in the same loop.
     bool record_drawable(VkCommandBuffer cmd, const DrawableSlot& drawable, const MeshSlot& mesh,
                          bool water_pass);
+    // The indirect half of the same file: a visible chunk-or-water surface becomes
+    // one DrawParams entry and one VkDrawIndirectCommand in its pass's region
+    // (`pass` is 0 opaque, 1 water). A full region is emitted on the spot and
+    // refilled, so no surface is ever dropped for lack of room; `indirect_emit`
+    // closes each pass with the draws still buffered. The far field never comes
+    // here: it keeps its own pipeline, push block and vertex buffers.
+    bool indirect_append(VkCommandBuffer cmd, uint32_t pass, const DrawableSlot& drawable,
+                         const Surface& surface);
+    void indirect_emit(VkCommandBuffer cmd, uint32_t pass);
+    // Pushes the current slab buffer list into the params object's binding 1
+    // when `slab_serial_` moved since the last call. Runs at the top of flush,
+    // after the upload drain, so a slab created this frame is visible to draws
+    // recorded after it.
+    void sync_indirect_slabs();
 
     // The layout of the pipeline bound by the last recorded surface of this flush, so
     // the bind and the descriptor-set bind happen when the pipeline CHANGES rather than
@@ -308,6 +329,12 @@ private:
     TextureArray* textures_ = nullptr;
     // The frame environment's descriptor set (set 1), bound beside the texture array.
     VkDescriptorSet environment_ = VK_NULL_HANDLE;
+    // The indirect draw's params+commands object (set 2 of the chunk and water
+    // layouts). Null only before the scene driver installs it.
+    IndirectParams* indirect_ = nullptr;
+    // Draws accumulated per pass this frame; `indirect_append` emits and zeroes a
+    // count when its region reaches IndirectParams::kCapacity.
+    uint32_t indirect_count_[IndirectParams::kPassCount] = {0, 0};
     LodPipeline* lod_pipeline_ = nullptr;
     render::MaterialId lod_material_ = render::kInvalidMaterial;
     LodDrawParams lod_params_{};
@@ -379,6 +406,11 @@ private:
     // destroy time was the validation layer's "buffer still in use by
     // VkCommandBuffer" during streaming.
     std::vector<Slab> slabs_;
+    // Bumped whenever a slab is created or the whole set is destroyed; flush
+    // compares it against `indirect_slabs_synced_` to know the descriptor set's
+    // slab array is stale and rewrites it (`sync_indirect_slabs`).
+    uint32_t slab_serial_ = 0;
+    uint32_t indirect_slabs_synced_ = UINT32_MAX;
     std::vector<RetiredRange> retired_ranges_;
     std::vector<InFlight> in_flight_;
     std::vector<UploadObjects> upload_objects_;

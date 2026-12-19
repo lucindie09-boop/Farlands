@@ -6,9 +6,11 @@ namespace vk1 {
 namespace detail {
 
 bool ScenePasses::create(Context& context, VkDescriptorSetLayout block_layout,
-                         VkDescriptorSetLayout environment_layout, const char* shader_dir,
+                         VkDescriptorSetLayout environment_layout,
+                         VkDescriptorSetLayout params_layout, const char* shader_dir,
                          std::string& why) {
-    if (!water_.create(context, block_layout, environment_layout, shader_dir)) {
+    if (!water_.create(context, block_layout, environment_layout, params_layout,
+                       shader_dir)) {
         why = "the water pipeline would not build";
         return false;
     }

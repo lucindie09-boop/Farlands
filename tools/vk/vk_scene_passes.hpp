@@ -29,11 +29,13 @@ namespace detail {
 
 class ScenePasses {
 public:
-    // `block_layout` is set 0 (the texture array) and `environment_layout` set 1 (the
-    // frame environment); `shader_dir` holds every pass's SPIR-V. False with `why`
-    // set when one of them will not build.
+    // `block_layout` is set 0 (the texture array), `environment_layout` set 1
+    // (the frame environment) and `params_layout` set 2 (the per-draw parameter
+    // block, vk_indirect.hpp); `shader_dir` holds every pass's SPIR-V. False with
+    // `why` set when one of them will not build.
     bool create(Context& context, VkDescriptorSetLayout block_layout,
-                VkDescriptorSetLayout environment_layout, const char* shader_dir,
+                VkDescriptorSetLayout environment_layout,
+                VkDescriptorSetLayout params_layout, const char* shader_dir,
                 std::string& why);
     void destroy();
 

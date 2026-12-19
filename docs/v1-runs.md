@@ -1191,3 +1191,20 @@ vertices already read consecutive words -- perfectly coalesced before packing
 existed. What the stub actually removed was the unpack ALU and three load
 instructions per vertex, not locality, and packing keeps both. Reverted; the
 remaining attribute cost is per-invocation instruction work, not fetch layout.
+
+### MSAA 4x (run 243): cheaper than the fill-bound estimate, not free
+
+The vertex-bound result implied MSAA should cost little; measured at rd=48
+1080p settled (`msaa_3d` 0 -> 2 in `settings.cfg`, restored after):
+
+| | 1x | 4x |
+|---|---|---|
+| `scene:opaque` | 0.33 ms | 0.44 ms |
+| `scene:tail` | 0.04 ms | 0.09 ms |
+| GPU total | 0.50 ms | 0.66 ms |
+| settled frame | ~0.9-1.1 ms | ~1.0 ms |
+
++0.16 ms GPU (~32%) -- real but far below the old fill-bound estimate of ~1.3 ms.
+The cost concentrates where fragments actually cover pixels (opaque +0.11, tail
++0.05); vertex work is sample-independent as predicted. MSAA is a legitimate
+visual upgrade at roughly a third more GPU time, not a free one.

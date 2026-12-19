@@ -24,7 +24,8 @@ namespace {
 constexpr int32_t kColumnMarchStep = 2;
 
 void emit_vertex(TileMesh& mesh, float x, float y, float z, float u, float v,
-                 float layer, float water, float shade) {
+                 float layer, float layer2, float water, float shade,
+                 float mix) {
     LodVertex vert;
     vert.x = x;
     vert.y = y;
@@ -32,7 +33,8 @@ void emit_vertex(TileMesh& mesh, float x, float y, float z, float u, float v,
     vert.u = u;
     vert.v = v;
     vert.layer = layer;
-    vert.layer2 = layer;
+    vert.layer2 = layer2;
+    vert.mix = mix;
     vert.water = water;
     vert.shade = shade;
     mesh.vertices.push_back(vert);
@@ -43,12 +45,13 @@ void emit_vertex(TileMesh& mesh, float x, float y, float z, float u, float v,
 // uses for a top face, whose right-hand normal points INTO the surface, which
 // is what the CLOCKWISE-front pipelines expect.
 void emit_quad(TileMesh& mesh, const float p[4][3], const float uv[4][2],
-               float layer, float water, float shade) {
+               float layer, float layer2, float water, float shade,
+               float mix) {
     static constexpr int32_t kTris[2][3] = {{0, 1, 2}, {0, 2, 3}};
     for (const auto& tri : kTris) {
         for (const int32_t i : tri) {
             emit_vertex(mesh, p[i][0], p[i][1], p[i][2],
-                        uv[i][0], uv[i][1], layer, water, shade);
+                        uv[i][0], uv[i][1], layer, layer2, water, shade, mix);
         }
     }
 }
@@ -122,6 +125,9 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
     auto layer_of = [&](BlockID block, uint8_t face) -> float {
         return block_layer ? static_cast<float>(block_layer(block, face)) : 0.0f;
     };
+    auto layer8_of = [&](BlockID block, uint8_t face) -> uint8_t {
+        return block_layer ? block_layer(block, face) : uint8_t{0};
+    };
     // One column's concavity occlusion: how far it sits below its four
     // neighbours, the same term the tops take. An invalid neighbour counts as
     // level, the heightfield builder's own rule; an invalid column itself
@@ -138,8 +144,17 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
             const FarColumn& n = column_at(na, nb);
             return n.valid ? static_cast<float>(n.surface_y) : y;
         };
-        return concavity_shade(y, h(a, b - 1), h(a, b + 1), h(a - 1, b),
-                               h(a + 1, b), spacing);
+        return concavity_shade(y, h(a, b - 1), h(a, b + 1), h(a + 1, b),
+                               h(a - 1, b), spacing);
+    };
+    // A neighbour column's top-face layer for the biome blend: an invalid or
+    // out-of-grid neighbour wears the cell's own, so a hole never reads as a
+    // boundary. Same neighbourhood and order the sheet's node_surface uses:
+    // north -z, south +z, east +x, west -x.
+    auto top_layer8_at = [&](int32_t a, int32_t b, uint8_t own) -> uint8_t {
+        if (a < 0 || a >= gw || b < 0 || b >= gh) return own;
+        const FarColumn& n = column_at(a, b);
+        return n.valid ? layer8_of(n.top_block, 2) : own;
     };
 
     float min_y = 1.0e30f;
@@ -182,8 +197,9 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
                     {x1, c.water_y, z1}, {x0, c.water_y, z1}};
                 const float uv[4][2] = {
                     {x0, z0}, {x1, z0}, {x1, z1}, {x0, z1}};
-                emit_quad(mesh, p, uv, static_cast<float>(water_layer), 1.0f,
-                          kShadeTop);
+                emit_quad(mesh, p, uv, static_cast<float>(water_layer),
+                          static_cast<float>(water_layer), 1.0f, kShadeTop,
+                          0.0f);
                 ++mesh.water_quads;
                 continue;
             }
@@ -191,11 +207,26 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
             // Occlusion from the four neighbouring columns — the apron supplies
             // the real ones past the field edge.
             const float ao = ao_at(a, b);
+            // The biome blend the sheet gives every cell, at cell scale: the
+            // column's own top layer against the most common different layer
+            // in the same four-neighbourhood, weighted by its share of the
+            // five columns. A boundary becomes a ramp across the cell instead
+            // of a line on its edge.
+            const uint8_t own8 = layer8_of(c.top_block, 2);
+            const NodeLayerMix lm = layer_mix(
+                own8, top_layer8_at(a, b - 1, own8),
+                top_layer8_at(a, b + 1, own8), top_layer8_at(a + 1, b, own8),
+                top_layer8_at(a - 1, b, own8));
+            const float mix = lm.other == own8 ? 0.0f : lm.share;
+            const float layer2 =
+                lm.other == own8 ? static_cast<float>(own8)
+                                 : static_cast<float>(lm.other);
             const float p[4][3] = {
                 {x0, y, z0}, {x1, y, z0}, {x1, y, z1}, {x0, y, z1}};
             const float uv[4][2] = {
                 {x0, z0}, {x1, z0}, {x1, z1}, {x0, z1}};
-            emit_quad(mesh, p, uv, layer_of(c.top_block, 2), 0.0f, ao);
+            emit_quad(mesh, p, uv, static_cast<float>(own8), layer2, 0.0f, ao,
+                      mix);
             ++mesh.terrain_quads;
         }
     }
@@ -238,7 +269,7 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
             uv[k][0] = x_plane ? p[k][2] : p[k][0];
             uv[k][1] = p[k][1];
         }
-        emit_quad(mesh, p, uv, layer, 0.0f, shade);
+        emit_quad(mesh, p, uv, layer, layer, 0.0f, shade, 0.0f);
     };
 
     // Coarser-neighbour edge columns. Where a tile edge faces a coarser

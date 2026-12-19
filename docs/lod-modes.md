@@ -396,7 +396,9 @@ concavity occlusion; skirts take the axis face constants (0.6 east/west, 0.8
 north/south) the chunk shader uses, multiplied by the higher column's own
 concavity term so a wall in a dip darkens the way its floor does (a boundary
 wall against a coarse column has no sampled neighbours and keeps the flat
-constant); a flooded column still draws its water
+constant); tops also take the sheet's biome blend — `layer_mix` over the same
+four-neighbourhood, so a biome boundary ramps across the cell instead of
+riding its edge as a line; a flooded column still draws its water
 sheet over the whole cell and no ground, but its cliff sides still draw. The
 sampler takes an optional `BlendLattice`, so a tile pays the region build once
 and ~20 µs per column after. `tests/test_lod_column_field.cpp` pins the skirt

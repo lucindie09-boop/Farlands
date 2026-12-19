@@ -21,6 +21,9 @@ namespace vk1 {
 struct FrameGeometry {
     const uint64_t* dist_tris = nullptr;
     const uint64_t* occ_frame = nullptr;
+    // The facing experiment's nine totals: drawn tris per bucket, the mask's
+    // culled estimate, and the commands the split emitted. Null = not measured.
+    const uint64_t* facing_frame = nullptr;
 };
 
 // One render pass's measured GPU time, from two consecutive timestamps. The name is
@@ -140,6 +143,11 @@ struct FrameStats {
     // `FrameGeometry`: dist_tris is per-frame like the draw counts, occ_* accumulate
     // because the probe reports one zipped frame at a time.
     uint64_t dist_tris[6] = {};
+    // Facing-bucket totals for the last frame (`FrameGeometry::facing_frame`):
+    // drawn tris per bucket, the culled estimate, and emitted command count.
+    uint64_t facing_tris[7] = {};
+    uint64_t facing_culled = 0;
+    uint64_t facing_commands = 0;
     uint64_t occ_draws = 0;
     uint64_t occ_occluded_draws = 0;
     uint64_t occ_tris = 0;
@@ -195,6 +203,11 @@ struct FrameStats {
             occ_occluded_draws += geometry.occ_frame[1];
             occ_tris += geometry.occ_frame[2];
             occ_occluded_tris += geometry.occ_frame[3];
+        }
+        if (geometry.facing_frame != nullptr) {
+            std::memcpy(facing_tris, geometry.facing_frame, sizeof(facing_tris));
+            facing_culled = geometry.facing_frame[7];
+            facing_commands = geometry.facing_frame[8];
         }
         tested = frame_tested;
         culled = frame_culled;

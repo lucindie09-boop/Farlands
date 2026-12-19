@@ -48,6 +48,11 @@ struct Options {
     // routing indexed surfaces through vkCmdDrawIndexedIndirect. The A/B for
     // the hardware-indexed path, which lets the vertex cache reuse shading.
     bool pull_index = false;
+    // `--no-face-cull`: the A/B for the facing split, which is on by default --
+    // it measured 0.03-0.09 ms GPU across rd 32-64 for 23-33% fewer triangles
+    // (docs/v1-runs.md, runs 245-246). `--face-cull` still parses, as the flag's
+    // old name.
+    bool face_cull = true;
     // Stream through the game's ChunkWorld/WorldUpdater/MeshManager instead of
     // building the fixed region once. `columns` becomes the render distance in
     // chunks, which is the same knob the game's RD setting turns.

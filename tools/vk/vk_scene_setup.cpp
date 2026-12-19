@@ -32,6 +32,7 @@ void configure_device(VulkanRenderDevice& device, const Options& options) {
     // The probe stays on the pull-index path so its numbers remain comparable
     // to the runs that measured the occlusion fraction.
     device.set_indexed_draws(!options.pull_index && !options.occlusion_probe);
+    device.set_facing_cull(options.face_cull);
 }
 
 void configure_validation(Context& context, bool enabled, bool strict) {

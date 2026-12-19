@@ -105,6 +105,28 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
         }
         std::printf("\n");
     }
+    // `--face-cull`'s histogram: drawn triangles per cardinal facing, the share
+    // the camera mask would have removed, and the commands the split emitted --
+    // the three numbers that say whether the cull paid for its extra draws.
+    uint64_t facing_total = 0;
+    for (uint64_t tris : stats.facing_tris) {
+        facing_total += tris;
+    }
+    if (facing_total > 0) {
+        const double culled_pct = 100.0 * static_cast<double>(stats.facing_culled) /
+                                  static_cast<double>(facing_total + stats.facing_culled);
+        std::printf("[v1] tris by facing: +x:%llu -x:%llu +y:%llu -y:%llu +z:%llu -z:%llu "
+                    "other:%llu | face-cull est: %llu tris (%.1f%%) | %llu cmds\n",
+                    static_cast<unsigned long long>(stats.facing_tris[0]),
+                    static_cast<unsigned long long>(stats.facing_tris[1]),
+                    static_cast<unsigned long long>(stats.facing_tris[2]),
+                    static_cast<unsigned long long>(stats.facing_tris[3]),
+                    static_cast<unsigned long long>(stats.facing_tris[4]),
+                    static_cast<unsigned long long>(stats.facing_tris[5]),
+                    static_cast<unsigned long long>(stats.facing_tris[6]),
+                    static_cast<unsigned long long>(stats.facing_culled), culled_pct,
+                    static_cast<unsigned long long>(stats.facing_commands));
+    }
     // `--occlusion`: draws whose every sample failed the depth test are the geometry
     // a Hi-Z cull would remove, weighted by the triangles they carried.
     if (stats.occ_draws > 0) {

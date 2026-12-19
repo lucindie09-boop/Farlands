@@ -33,9 +33,11 @@ LodGrid::~LodGrid() {
     free_all_tiles();
     if (render::RenderDevice* device = render_device()) {
         for (Bucket& bucket : buckets) {
-            if (bucket.instance().is_valid()) {
-                device->destroy_drawable(bucket.instance());
-                bucket.set_instance(render::DrawableHandle{});
+            for (auto& [key, cluster] : bucket.clusters) {
+                if (cluster.instance().is_valid()) {
+                    device->destroy_drawable(cluster.instance());
+                    cluster.set_instance(render::DrawableHandle{});
+                }
             }
         }
     }
@@ -171,11 +173,20 @@ void LodGrid::reset() {
 }
 
 void LodGrid::free_tile(Tile& tile) {
-    // The geometry lives in the level's merged mesh, so a tile leaving is a reason
-    // to merge that level again rather than a resource to free. The instance and
-    // the mesh are the bucket's, and there are kLevels of them for the whole mode.
+    // The geometry lives in its cluster's merged mesh, so a tile leaving is a
+    // reason to merge that cluster again rather than a resource to free. The
+    // tile's key leaves the cluster's merge list here, so a rebuild never walks
+    // a tile that is gone.
     if (static_cast<size_t>(tile.level) < buckets.size()) {
-        buckets[static_cast<size_t>(tile.level)].dirty = true;
+        Bucket& bucket = buckets[static_cast<size_t>(tile.level)];
+        const auto it = bucket.clusters.find(
+            lod::lod_cluster_key(tile.level, tile.tx, tile.tz));
+        if (it != bucket.clusters.end()) {
+            std::vector<uint64_t>& keys = it->second.tile_keys;
+            const uint64_t key = tile_key(tile.tx, tile.tz);
+            keys.erase(std::remove(keys.begin(), keys.end(), key), keys.end());
+            it->second.dirty = true;
+        }
     }
     tile.raw.vertices.clear();
     tile.raw.vertices.shrink_to_fit();
@@ -195,25 +206,26 @@ void LodGrid::free_all_tiles() {
     // The merged meshes go with them, and they go NOW rather than at the next
     // update: the mode being off is exactly the case where update() returns before
     // it would rebuild anything, so an instance left visible would outlive the
-    // setting that turned it off.
+    // setting that turned it off. Every cluster's mesh and instance, not one per
+    // level: the clusters are the drawables now.
     render::RenderDevice* device = render_device();
     for (Bucket& bucket : buckets) {
-        if (device != nullptr) {
-            if (bucket.instance().is_valid()) {
-                device->set_drawable_visible(bucket.instance(), false);
-            }
-            if (bucket.mesh().is_valid()) {
-                // Detach first: destroying a mesh a drawable still names is the
-                // caller's error the interface spells out.
-                device->set_drawable_mesh(bucket.instance(), render::MeshHandle{});
-                device->destroy_mesh(bucket.mesh());
-                bucket.set_mesh(render::MeshHandle{});
+        for (auto& [key, cluster] : bucket.clusters) {
+            if (device != nullptr) {
+                if (cluster.instance().is_valid()) {
+                    device->set_drawable_visible(cluster.instance(), false);
+                }
+                if (cluster.mesh().is_valid()) {
+                    // Detach first: destroying a mesh a drawable still names is
+                    // the caller's error the interface spells out.
+                    device->set_drawable_mesh(cluster.instance(),
+                                              render::MeshHandle{});
+                    device->destroy_mesh(cluster.mesh());
+                    cluster.set_mesh(render::MeshHandle{});
+                }
             }
         }
-        bucket.dirty = false;
-        bucket.tiles = 0;
-        bucket.quads = 0;
-        bucket.vertices = 0;
+        bucket.clusters.clear();
     }
     // The shared column table goes with them. Every call that drops every tile is a
     // reason to distrust a column: a new seed (set_config), a new world (set_epoch,
@@ -263,6 +275,13 @@ void LodGrid::refresh_wanted_tiles() {
             tile.level = level;
             tile.spacing = spacing_for_level(level);
             tiles.emplace(key, std::move(tile));
+            // The tile joins its cluster's merge list: the cluster is created
+            // dirty, so the first merge after it arrives draws it.
+            Cluster& cluster =
+                buckets[static_cast<size_t>(level)]
+                    .clusters[lod::lod_cluster_key(level, tx, tz)];
+            cluster.tile_keys.push_back(key);
+            cluster.dirty = true;
         }
     }
     // The tiles that straddle the loaded world's edge: the ones that fill the
@@ -389,27 +408,40 @@ void LodGrid::update(double delta) {
     // because it is the one thing this mode does on the main thread, and a fill's
     // frames are the only frames in which it costs anything (see Stats).
     //
-    // ...and a level that is still changing waits its turn (kMergeIntervalFrames): a
-    // dirty level is one that has had tiles arrive SINCE the last merge, and during a
-    // fill that is every level on every frame. The dirty flag alone therefore re-uploads
-    // the whole far field four times a frame, which is what a filling frame spends its
-    // time on. The cooldown is only counted down while the level is dirty, so a settled
-    // reach answers a lone arriving tile on the first frame after it and not on the
-    // fourth.
+    // ...and the merge spends a per-frame budget of CLUSTERS, nearest first.
+    // During a fill every cluster is dirty, and merging them all in one frame
+    // is the spike the level-wide merge had — just cut into more pieces — so
+    // the budget spreads the same bytes over frames, and the nearest-first
+    // order means the tiles that just arrived by the seam are the ones that
+    // appear. A settled reach has a handful of dirty clusters and they all fit
+    // in one frame, exactly as before.
     const std::chrono::steady_clock::time_point merge_start = std::chrono::steady_clock::now();
-    int32_t merged_levels = 0;
+    std::vector<DirtyCluster>& dirty = dirty_scratch;
+    dirty.clear();
     for (int32_t level = 0; level < static_cast<int32_t>(buckets.size()); ++level) {
-        Bucket& bucket = buckets[static_cast<size_t>(level)];
-        // Counted down every frame, dirty or not, so a settled level's cooldown reaches
-        // zero and stays there: the next tile to arrive is merged on the following
-        // frame, and only a level that is still changing is held to the interval.
-        if (bucket.cooldown > 0) --bucket.cooldown;
-        if (!bucket.dirty || bucket.cooldown > 0) continue;
-        rebuild_bucket(level);
-        bucket.cooldown = kMergeIntervalFrames;
-        ++merged_levels;
+        const int32_t span = lod::lod_cluster_span_tiles(level);
+        for (const auto& [key, cluster] : buckets[static_cast<size_t>(level)].clusters) {
+            if (!cluster.dirty) continue;
+            // Distance in tile units from the cluster's first tile: the key's
+            // coordinates times the span lands inside the cluster, close enough
+            // for a nearest-first order.
+            const int32_t cx = static_cast<int32_t>(static_cast<uint32_t>(key >> 32));
+            const int32_t cz = static_cast<int32_t>(static_cast<uint32_t>(key));
+            const int32_t distance =
+                std::max(std::abs(cx * span - ptx), std::abs(cz * span - ptz));
+            dirty.push_back(DirtyCluster{level, distance, key});
+        }
     }
-    if (merged_levels > 0) {
+    std::sort(dirty.begin(), dirty.end(),
+              [](const DirtyCluster& a, const DirtyCluster& b) {
+                  return a.distance < b.distance;
+              });
+    const size_t merges =
+        std::min(dirty.size(), static_cast<size_t>(kMergeClustersPerFrame));
+    for (size_t i = 0; i < merges; ++i) {
+        rebuild_cluster(dirty[i].level, dirty[i].key);
+    }
+    if (merges > 0) {
         sink->merge_ms_window.store(sink->merge_ms_window.load(std::memory_order_relaxed) +
                                     ms_since(merge_start), std::memory_order_relaxed);
         // Counted on the frames that merged and not on every frame: the number the
@@ -435,15 +467,17 @@ LodGrid::Stats LodGrid::gather_stats() {
     stats.tiles_live = static_cast<int32_t>(tiles.size());
     stats.clip_radius_blocks = inner_radius_blocks;
     // What the far field costs to draw, which is the number this mode is judged on:
-    // one instance per level that has geometry, whatever the tile count.
+    // one instance per non-empty cluster, whatever the tile count.
     int32_t draw_calls = 0;
     int32_t quads = 0;
     int32_t vertices = 0;
     for (const Bucket& bucket : buckets) {
-        if (bucket.vertices <= 0) continue;
-        ++draw_calls;
-        quads += bucket.quads;
-        vertices += bucket.vertices;
+        for (const auto& [key, cluster] : bucket.clusters) {
+            if (cluster.vertices <= 0) continue;
+            ++draw_calls;
+            quads += cluster.quads;
+            vertices += cluster.vertices;
+        }
     }
     stats.draw_calls = draw_calls;
     stats.quads = quads;

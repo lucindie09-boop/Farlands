@@ -1,5 +1,5 @@
-// The far mode's upload half: a finished tile's geometry is kept, and the spacing
-// level it belongs to is merged into the one mesh that level's one instance draws.
+// The far mode's upload half: a finished tile's geometry is kept, and the merge
+// cluster it belongs to is rebuilt into the mesh that cluster's instance draws.
 //
 // Split out of lod_grid.cpp the way this repository asks (nothing above 500 lines,
 // the original name keeping its subject), and the subject here is batched drawing:
@@ -60,36 +60,44 @@ void LodGrid::drain_completed(int32_t max_uploads) {
         ++stats.uploads;
         ++stats.tiles_built;
         stats.last_build_ms = result.build_ms;
-        // The tile's geometry is kept and its level's mesh is merged again below:
-        // one draw call per level instead of one per tile.
+        // The tile's geometry is kept and its cluster's mesh is merged again
+        // below: one draw call per cluster instead of one per tile.
         tile.raw = std::move(result.mesh);
         tile.quads = tile.raw.terrain_quads + tile.raw.water_quads;
         tile.has_mesh = true;
         if (static_cast<size_t>(tile.level) < buckets.size()) {
-            buckets[static_cast<size_t>(tile.level)].dirty = true;
+            buckets[static_cast<size_t>(tile.level)]
+                .clusters[lod::lod_cluster_key(tile.level, tile.tx, tile.tz)]
+                .dirty = true;
         }
     }
 }
 
-void LodGrid::rebuild_bucket(int32_t level) {
+void LodGrid::rebuild_cluster(int32_t level, uint64_t cluster_key) {
     if (level < 0 || static_cast<size_t>(level) >= buckets.size()) return;
     Bucket& bucket = buckets[static_cast<size_t>(level)];
-    bucket.dirty = false;
+    const auto cluster_it = bucket.clusters.find(cluster_key);
+    if (cluster_it == bucket.clusters.end()) return;
+    Cluster& cluster = cluster_it->second;
+    cluster.dirty = false;
 
     int32_t count = 0;
     int32_t quads = 0;
-    int32_t tiles_in_bucket = 0;
+    int32_t tiles_in_cluster = 0;
     float min_x = 1.0e30f;
     float max_x = -1.0e30f;
     float min_z = 1.0e30f;
     float max_z = -1.0e30f;
     float min_y = 1.0e30f;
     float max_y = -1.0e30f;
-    for (const auto& [key, tile] : tiles) {
+    for (const uint64_t tile_map_key : cluster.tile_keys) {
+        const auto tit = tiles.find(tile_map_key);
+        if (tit == tiles.end()) continue;
+        const Tile& tile = tit->second;
         if (tile.level != level || !tile.has_mesh || tile.raw.vertices.empty()) continue;
         count += static_cast<int32_t>(tile.raw.vertices.size());
         quads += tile.raw.terrain_quads + tile.raw.water_quads;
-        ++tiles_in_bucket;
+        ++tiles_in_cluster;
         min_x = std::min(min_x, tile.raw.min_x);
         max_x = std::max(max_x, tile.raw.max_x);
         min_z = std::min(min_z, tile.raw.min_z);
@@ -102,20 +110,36 @@ void LodGrid::rebuild_bucket(int32_t level) {
     if (device == nullptr) {
         // No world installed a device: nothing can be drawn, and inventing a mesh
         // nobody can free would be worse than drawing nothing.
-        bucket.tiles = tiles_in_bucket;
-        bucket.quads = quads;
-        bucket.vertices = 0;
+        cluster.tiles = tiles_in_cluster;
+        cluster.quads = quads;
+        cluster.vertices = 0;
         return;
     }
     if (count == 0) {
-        // Nothing of this level is wanted: the instance stays, hidden, because the
-        // clip and the light are pushed to the material rather than to each tile.
-        if (bucket.instance().is_valid()) {
-            device->set_drawable_visible(bucket.instance(), false);
+        // Nothing of this cluster is wanted: hide the instance, and when no tile
+        // claims the cluster at all, free its GPU side too — a walked-away reach
+        // must not hold its meshes.
+        if (cluster.instance().is_valid()) {
+            device->set_drawable_visible(cluster.instance(), false);
         }
-        bucket.tiles = 0;
-        bucket.quads = 0;
-        bucket.vertices = 0;
+        if (cluster.tile_keys.empty()) {
+            if (cluster.mesh().is_valid()) {
+                if (cluster.instance().is_valid()) {
+                    device->set_drawable_mesh(cluster.instance(), render::MeshHandle{});
+                }
+                device->destroy_mesh(cluster.mesh());
+            }
+            if (cluster.instance().is_valid()) {
+                device->destroy_drawable(cluster.instance());
+            }
+            // Erased, not just emptied: `cluster` dangles from here on, so
+            // nothing below may touch it.
+            bucket.clusters.erase(cluster_it);
+            return;
+        }
+        cluster.tiles = 0;
+        cluster.quads = 0;
+        cluster.vertices = 0;
         return;
     }
 
@@ -158,19 +182,20 @@ void LodGrid::rebuild_bucket(int32_t level) {
         }
     }
 
-    // One mesh per level, cleared and refilled rather than replaced: the level's
-    // whole geometry is merged again each time any of its tiles moves, so a new RID
-    // per merge is churn the engine then has to free on the same frame.
-    if (!bucket.mesh().is_valid()) {
-        bucket.set_mesh(device->create_mesh());
+    // One mesh per cluster, cleared and refilled rather than replaced: the
+    // cluster's whole geometry is merged again each time any of its tiles
+    // moves, so a new RID per merge is churn the engine then has to free on
+    // the same frame.
+    if (!cluster.mesh().is_valid()) {
+        cluster.set_mesh(device->create_mesh());
     } else {
-        device->clear_mesh(bucket.mesh());
+        device->clear_mesh(cluster.mesh());
     }
     render::VertexStream streams[render::kLodStreamCount];
     const render::SurfaceView surface_view = render::make_lod_surface(
         streams, points.data(), colors.data(), uvs.data(), layers.data(),
         static_cast<uint32_t>(count));
-    const uint32_t surface = device->add_surface(bucket.mesh(), surface_view);
+    const uint32_t surface = device->add_surface(cluster.mesh(), surface_view);
     if (presenter != nullptr) {
         // The device owns materials as ids; the presenter registers the engine's own
         // material with it and hands the id back (one map lookup per merge). An invalid
@@ -178,14 +203,14 @@ void LodGrid::rebuild_bucket(int32_t level) {
         // with the device's own default rather than with something made up here.
         const render::MaterialId id = presenter->material_id(*device);
         if (id != render::kInvalidMaterial) {
-            device->set_surface_material(bucket.mesh(), surface, id);
+            device->set_surface_material(cluster.mesh(), surface, id);
         }
     }
 
     // The cull box is the union of the geometry merged in, taken from the meshes
     // themselves rather than derived from the tile indices, so it cannot describe
     // somewhere the geometry is not. It goes on the mesh as well as the instance:
-    // the mesh is one level's whole far field, drawn from exactly one drawable.
+    // the mesh is the cluster's whole far field, drawn from exactly one drawable.
     const float box_min_y = min_y - 1.0f;
     const float box_size_y = std::max(max_y - min_y, 2.0f);
     const float box_size_x = std::max(max_x - min_x, 1.0f);
@@ -197,11 +222,11 @@ void LodGrid::rebuild_bucket(int32_t level) {
     bounds.half_extents[0] = box_size_x * 0.5f;
     bounds.half_extents[1] = box_size_y * 0.5f;
     bounds.half_extents[2] = box_size_z * 0.5f;
-    device->set_mesh_bounds(bucket.mesh(), bounds);
+    device->set_mesh_bounds(cluster.mesh(), bounds);
 
-    if (!bucket.instance().is_valid()) {
-        bucket.set_instance(device->create_drawable());
-        device->set_drawable_cast_shadows(bucket.instance(), false);
+    if (!cluster.instance().is_valid()) {
+        cluster.set_instance(device->create_drawable());
+        device->set_drawable_cast_shadows(cluster.instance(), false);
         // The vertices are WORLD coordinates (see lod/lod_surface.hpp), so the
         // transform must stay identity. It was set to a tile origin here once, when
         // there was an instance per tile, which drew every tile but the first at
@@ -209,17 +234,17 @@ void LodGrid::rebuild_bucket(int32_t level) {
         static constexpr float kIdentityTransform[16] = {
             1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
             0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
-        device->set_drawable_transform(bucket.instance(), kIdentityTransform);
+        device->set_drawable_transform(cluster.instance(), kIdentityTransform);
     }
     // The scenario is the device's: it was set when the drawable was created, and a
     // world change re-points every drawable the device holds.
-    device->set_drawable_mesh(bucket.instance(), bucket.mesh());
-    device->set_drawable_bounds(bucket.instance(), bounds);
-    device->set_drawable_visible(bucket.instance(), true);
+    device->set_drawable_mesh(cluster.instance(), cluster.mesh());
+    device->set_drawable_bounds(cluster.instance(), bounds);
+    device->set_drawable_visible(cluster.instance(), true);
 
-    bucket.tiles = tiles_in_bucket;
-    bucket.quads = quads;
-    bucket.vertices = count;
+    cluster.tiles = tiles_in_cluster;
+    cluster.quads = quads;
+    cluster.vertices = count;
 }
 
 

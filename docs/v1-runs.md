@@ -949,3 +949,28 @@ buffer-device-address feature at all.
 | 226 | `--stream --chunks 8 --clock 1 --frames 120 --validate-strict` | 0 | Same, longer: slabs created and retired mid-run while sync validation watched |
 | 227 | `--stream --chunks 4 --player --mob goblin --cam 0,-89,0,0,254 --fill-demo --window 320x180 --frames 60 --novsync --validate-strict --shot <bmp>` | 0 | The CI wide smoke's shape locally: water pour through the water pass's own indirect call, mob, HUD and post chain, zero validation errors |
 | 228 | `--stream --chunks 8 --clock 1 --frames 90 --novsync --shot <bmp>` vs the same run on the device-address build | 0 | `bmp_diff`: 69 pixels differ (0.01%), max channel delta 11 -- the two fetch paths rasterise the same frame |
+
+## Two frames in flight: investigated, deferred
+
+The frame-object half of the change was built and strict-validated: per-slot command
+buffers, fences, acquire semaphores, swapchain image tracking, timestamp ranges,
+capture and tile buffers, indirect param/command regions (four descriptor sets), and
+retired slab ranges released by frame serial. It compiled clean and the semaphore
+graph was correct.
+
+What strict validation then named is the real cost: with two frames in flight the CPU
+records frame N+1 while the GPU still executes frame N, so EVERY host-written buffer
+the GPU reads becomes a race, not just the frame objects. The per-frame `memcpy`s into
+mapped buffers -- the frame environment UBO, the post chain's `params_buffer_[12]`,
+skin vertices, mob instances, the overlay's vertex/index pairs, the viewmodel, the UI
+batch -- all assume the "one frame in flight" invariant the code comments state, and
+the post chain's history ping-pong assumes serial frames outright. Doing it correctly
+means duplicating all of that per slot plus `UPDATE_UNUSED_WHILE_PENDING` on every
+updatable set and a depth-image layout fix: several hundred lines across ~10
+subsystems.
+
+The payoff does not cover it today. GPU frame time is ~0.15-0.2 ms against a ~0.6 ms
+CPU frame, and under FIFO present both finish inside one display period anyway -- the
+overlap only matters once the GPU is the bottleneck, which is what GPU-driven culling
+on the indirect path is for. The frame-object work was reverted rather than shipped
+half-correct; the design sketched above is the checklist for when it is worth doing.

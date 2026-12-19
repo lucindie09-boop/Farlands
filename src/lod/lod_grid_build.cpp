@@ -122,6 +122,7 @@ void LodGrid::build_tile(const std::shared_ptr<CompletedTile>& result) {
     const int32_t origin_x = result->tx * kTileBlocks;
     const int32_t origin_z = result->tz * kTileBlocks;
     const int32_t spacing = result->spacing;
+    const bool column_field = column_field_enabled();
 
     // The tile's blend lattice: every column this tile can ask the sampler for
     // — the mesh's own nodes plus the occlusion ring one spacing beyond each
@@ -129,20 +130,23 @@ void LodGrid::build_tile(const std::shared_ptr<CompletedTile>& result) {
     // (2R+1)^2 biome window per column. The outermost level is exempt: at
     // spacing == kTileBlocks the tile is one quad and asks for ~16 columns,
     // which the exact path answers for less than the lattice's region build
-    // costs.
+    // costs. The column field widens the ring to half a tile: its boundary
+    // skirts sample the COARSE neighbour's edge columns, which sit up to
+    // kTileBlocks/2 past the edge, and amplification() has no bounds check.
+    const int32_t lattice_margin = column_field ? kTileBlocks / 2 : spacing;
     BlendLattice blend;
     const BlendLattice* blend_ptr = nullptr;
     if (spacing < kTileBlocks) {
         const int32_t node_min_x =
-            density_math::lattice_base(origin_x - spacing, BlendLattice::SPACING);
+            density_math::lattice_base(origin_x - lattice_margin, BlendLattice::SPACING);
         const int32_t node_max_x =
-            density_math::lattice_base(origin_x + kTileBlocks + spacing,
+            density_math::lattice_base(origin_x + kTileBlocks + lattice_margin,
                                        BlendLattice::SPACING) +
             BlendLattice::SPACING;
         const int32_t node_min_z =
-            density_math::lattice_base(origin_z - spacing, BlendLattice::SPACING);
+            density_math::lattice_base(origin_z - lattice_margin, BlendLattice::SPACING);
         const int32_t node_max_z =
-            density_math::lattice_base(origin_z + kTileBlocks + spacing,
+            density_math::lattice_base(origin_z + kTileBlocks + lattice_margin,
                                        BlendLattice::SPACING) +
             BlendLattice::SPACING;
         blend.build(generator, node_min_x, node_min_z,
@@ -196,7 +200,7 @@ void LodGrid::build_tile(const std::shared_ptr<CompletedTile>& result) {
                                  layer_or(east), layer_or(west));
         return out;
     };
-    if (column_field_enabled()) {
+    if (column_field) {
         // Path B: the same sampled columns, meshed as boxes. The layer
         // resolver reads the registry's own face indices, so a skirt wears
         // the subsurface block's side texture and a top the surface block's.
@@ -211,7 +215,7 @@ void LodGrid::build_tile(const std::shared_ptr<CompletedTile>& result) {
         };
         result->mesh = lod::build_column_field_mesh(
             origin_x, origin_z, cells, cells, result->spacing, columns,
-            water_layer, block_layer);
+            water_layer, block_layer, result->neighbour_spacing);
     } else {
         result->mesh = lod::build_tile_mesh(origin_x, origin_z, kTileBlocks, result->spacing, sampler,
                                             water_layer, result->neighbour_spacing, node_surface);

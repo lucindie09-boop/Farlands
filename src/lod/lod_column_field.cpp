@@ -98,7 +98,8 @@ FarColumn sample_far_column(const ChunkGenerator& gen, int32_t x, int32_t z,
 TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
                                  int32_t cells_x, int32_t cells_z, int32_t spacing,
                                  const ColumnSampler& sample, uint8_t water_layer,
-                                 const BlockLayerFn& block_layer) {
+                                 const BlockLayerFn& block_layer,
+                                 const std::array<int32_t, 4>& neighbour_spacing) {
     TileMesh mesh;
     if (cells_x <= 0 || cells_z <= 0 || spacing <= 0) return mesh;
 
@@ -221,17 +222,94 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
         emit_quad(mesh, p, uv, layer, 0.0f, shade);
     };
 
+    // Coarser-neighbour edge columns. Where a tile edge faces a coarser
+    // neighbour, THIS tile owns the shared wall (see the header): one skirt
+    // per edge segment pairing the edge column with the coarse column across
+    // the boundary, sampled at the neighbour's own grid position — coarse/2
+    // past the edge, on coarse centres along it. Edges 0/1 run along z and
+    // edges 2/3 along x; the column count is the edge's length in coarse cells.
+    std::array<std::vector<FarColumn>, 4> coarse_columns;
+    for (int32_t edge = 0; edge < 4; ++edge) {
+        const int32_t coarse = neighbour_spacing[static_cast<size_t>(edge)];
+        if (coarse <= spacing || coarse % spacing != 0) continue;
+        const int32_t edge_cells = (edge < 2) ? cells_z : cells_x;
+        const int32_t count = (edge_cells * spacing) / coarse;
+        coarse_columns[static_cast<size_t>(edge)].reserve(
+            static_cast<size_t>(count));
+        for (int32_t j = 0; j < count; ++j) {
+            int32_t x = 0;
+            int32_t z = 0;
+            if (edge == 0) {
+                x = origin_x - coarse / 2;
+                z = origin_z + j * coarse + coarse / 2;
+            } else if (edge == 1) {
+                x = origin_x + cells_x * spacing + coarse / 2;
+                z = origin_z + j * coarse + coarse / 2;
+            } else if (edge == 2) {
+                x = origin_x + j * coarse + coarse / 2;
+                z = origin_z - coarse / 2;
+            } else {
+                x = origin_x + j * coarse + coarse / 2;
+                z = origin_z + cells_z * spacing + coarse / 2;
+            }
+            coarse_columns[static_cast<size_t>(edge)].push_back(sample(x, z));
+        }
+    }
+
+    // One boundary edge's skirt set against a coarser neighbour: `mine` is this
+    // tile's edge column, `other` the coarse column across the boundary,
+    // `low_side_mine` whether this tile sits on the edge's low-coordinate side
+    // (true for the +x/+z edges). Emits nothing when either column is a hole
+    // or the heights agree.
+    auto emit_boundary_skirt = [&](bool x_plane, float plane, float a0, float a1,
+                                   const FarColumn& mine, const FarColumn& other,
+                                   bool low_side_mine) {
+        if (!mine.valid || !other.valid ||
+            mine.surface_y == other.surface_y) {
+            return;
+        }
+        const FarColumn& low = low_side_mine ? mine : other;
+        const FarColumn& high = low_side_mine ? other : mine;
+        // The wall looks toward +axis exactly when the LOW side's column is
+        // the higher one — its positive face is the exposed one — and it wears
+        // the higher column's side block either way.
+        const bool low_is_higher = low.surface_y > high.surface_y;
+        const FarColumn& hi = mine.surface_y > other.surface_y ? mine : other;
+        const FarColumn& lo = mine.surface_y > other.surface_y ? other : mine;
+        emit_skirt(x_plane, plane, a0, a1,
+                   static_cast<float>(lo.surface_y),
+                   static_cast<float>(hi.surface_y), low_is_higher,
+                   hi.side_block);
+    };
+
     // Vertical edges: cells (cx, cz) and (cx+1, cz) for cx in [-1, cells_x)
     // and cz in [0, cells_z). Sample indices are cell + 1; the edge plane is
-    // x = origin + (cx+1)*spacing.
+    // x = origin + (cx+1)*spacing. cx == -1 and cx == cells_x - 1 are the
+    // tile's own boundary edges, where neighbour_spacing decides who owns the
+    // wall: a coarser neighbour's wall is emitted here against its grid
+    // columns, a finer neighbour's is theirs and this edge emits nothing.
     for (int32_t cz = 0; cz < cells_z; ++cz) {
         for (int32_t cx = -1; cx < cells_x; ++cx) {
-            const FarColumn& c0 = column_at(cx + 1, cz + 1);
-            const FarColumn& c1 = column_at(cx + 2, cz + 1);
-            if (!c0.valid || !c1.valid || c0.surface_y == c1.surface_y) continue;
+            const int32_t edge = cx == -1 ? 0 : (cx == cells_x - 1 ? 1 : -1);
+            const int32_t coarse =
+                edge >= 0 ? neighbour_spacing[static_cast<size_t>(edge)] : 0;
             const float plane = static_cast<float>(origin_x + (cx + 1) * spacing);
             const float a0 = static_cast<float>(origin_z + cz * spacing);
             const float a1 = static_cast<float>(origin_z + (cz + 1) * spacing);
+            if (edge >= 0 && coarse > 0 && coarse < spacing) continue;
+            if (edge >= 0 && coarse > spacing && coarse % spacing == 0) {
+                const FarColumn& mine =
+                    column_at(cx == -1 ? 1 : cells_x, cz + 1);
+                const FarColumn& other =
+                    coarse_columns[static_cast<size_t>(edge)]
+                        [static_cast<size_t>(cz / (coarse / spacing))];
+                emit_boundary_skirt(true, plane, a0, a1, mine, other,
+                                    edge == 1);
+                continue;
+            }
+            const FarColumn& c0 = column_at(cx + 1, cz + 1);
+            const FarColumn& c1 = column_at(cx + 2, cz + 1);
+            if (!c0.valid || !c1.valid || c0.surface_y == c1.surface_y) continue;
             if (c0.surface_y > c1.surface_y) {
                 emit_skirt(true, plane, a0, a1,
                            static_cast<float>(c1.surface_y),
@@ -244,15 +322,30 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
         }
     }
     // Horizontal edges: cells (cx, cz) and (cx, cz+1) for cx in [0, cells_x)
-    // and cz in [-1, cells_z). Plane z = origin + (cz+1)*spacing.
+    // and cz in [-1, cells_z). Plane z = origin + (cz+1)*spacing; cz == -1 and
+    // cz == cells_z - 1 are the boundary edges, same ownership rule.
     for (int32_t cx = 0; cx < cells_x; ++cx) {
         for (int32_t cz = -1; cz < cells_z; ++cz) {
-            const FarColumn& c0 = column_at(cx + 1, cz + 1);
-            const FarColumn& c1 = column_at(cx + 1, cz + 2);
-            if (!c0.valid || !c1.valid || c0.surface_y == c1.surface_y) continue;
+            const int32_t edge = cz == -1 ? 2 : (cz == cells_z - 1 ? 3 : -1);
+            const int32_t coarse =
+                edge >= 0 ? neighbour_spacing[static_cast<size_t>(edge)] : 0;
             const float plane = static_cast<float>(origin_z + (cz + 1) * spacing);
             const float a0 = static_cast<float>(origin_x + cx * spacing);
             const float a1 = static_cast<float>(origin_x + (cx + 1) * spacing);
+            if (edge >= 0 && coarse > 0 && coarse < spacing) continue;
+            if (edge >= 0 && coarse > spacing && coarse % spacing == 0) {
+                const FarColumn& mine =
+                    column_at(cx + 1, cz == -1 ? 1 : cells_z);
+                const FarColumn& other =
+                    coarse_columns[static_cast<size_t>(edge)]
+                        [static_cast<size_t>(cx / (coarse / spacing))];
+                emit_boundary_skirt(false, plane, a0, a1, mine, other,
+                                    edge == 3);
+                continue;
+            }
+            const FarColumn& c0 = column_at(cx + 1, cz + 1);
+            const FarColumn& c1 = column_at(cx + 1, cz + 2);
+            if (!c0.valid || !c1.valid || c0.surface_y == c1.surface_y) continue;
             if (c0.surface_y > c1.surface_y) {
                 emit_skirt(false, plane, a0, a1,
                            static_cast<float>(c1.surface_y),

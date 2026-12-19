@@ -1,0 +1,113 @@
+// Out-of-class `inline` bodies for the density/sampling members declared in
+// chunk_generator.hpp: the shape-field samplers, both sample_terrain_density
+// overloads, the shaped-column density and density_margin.
+//
+// This file is included at the BOTTOM of chunk_generator.hpp, after the class
+// definition, and must never be included anywhere else: defining members of a
+// complete ChunkGenerator is the whole point of the placement. The
+// definitions are `inline`, exactly as they were inside the class body, so
+// nothing about inlining or codegen changes — only where the source is
+// written. Same pattern as core/chunk_map_inline.hpp.
+
+#ifndef FARLANDS_CHUNK_GENERATOR_HPP
+#error "chunk_generator_inline.hpp is included at the bottom of chunk_generator.hpp; include that instead"
+#endif
+
+namespace VoxelEngine {
+
+// Signed, normalized 3D fBm (FastNoise::fbm_3d already normalizes by the
+// amplitude sum so octave-count changes do not shift overall height).
+// Anisotropic: vertical frequency is higher so the field produces shelves
+// without making the horizontal terrain too busy. This is the LATTICE NODE
+// sampler — call sample_shape_3d_interp for the actual field.
+inline float ChunkGenerator::sample_shape_3d(float x, float y, float z) const {
+    if (kShapeDomainWarpEnabled) {
+        // Displace the sample point in the horizontal plane before reading
+        // the field. ~250-block warp wavelength with anisotropic amplitudes
+        // (params.shape_warp_amp_x/z) vs the ~38-block shape features:
+        // small enough to shear and orient the craggy detail without
+        // smearing it into blobs.
+        float wx1 = density_noise.noise_2d(x * 0.004f, z * 0.004f) * params.shape_warp_amp_x;
+        float wz1 = density_noise.noise_2d((x + 5000.0f) * 0.004f, (z + 5000.0f) * 0.004f) * params.shape_warp_amp_z;
+        x += wx1;
+        z += wz1;
+    }
+    return density_noise.fbm_3d(
+        x, y * SHAPE_Y_ANISOTROPY, z, 3, 0.5f, SHAPE_FREQUENCY);
+}
+
+// Canonical 3D shape field query: trilinear interpolation of the
+// world-aligned 4x4x4 lattice. Chunk generation precomputes the same
+// lattice once per chunk, so single-point queries agree bit-for-bit with
+// the generated block grid (no seam can appear between the two paths).
+inline float ChunkGenerator::sample_shape_3d_interp(int32_t world_x, int32_t world_y, int32_t world_z) const {
+    constexpr int32_t SP = SHAPE_LATTICE_SPACING;
+    const int32_t x0 = lattice_base(world_x);
+    const int32_t y0 = lattice_base(world_y);
+    const int32_t z0 = lattice_base(world_z);
+    const float inv_sp = 1.0f / static_cast<float>(SP);
+    const float fx = static_cast<float>(world_x - x0) * inv_sp;
+    const float fy = static_cast<float>(world_y - y0) * inv_sp;
+    const float fz = static_cast<float>(world_z - z0) * inv_sp;
+    return trilinear_interp(
+        sample_shape_3d(x0,         y0,         z0),
+        sample_shape_3d(x0 + SP,    y0,         z0),
+        sample_shape_3d(x0,         y0 + SP,    z0),
+        sample_shape_3d(x0 + SP,    y0 + SP,    z0),
+        sample_shape_3d(x0,         y0,         z0 + SP),
+        sample_shape_3d(x0 + SP,    y0,         z0 + SP),
+        sample_shape_3d(x0,         y0 + SP,    z0 + SP),
+        sample_shape_3d(x0 + SP,    y0 + SP,    z0 + SP),
+        fx, fy, fz);
+}
+
+// Signed density at a world point. >0 solid, <=0 air. `weirdness` is
+// cached per column by the chunk generator (see generate_chunk) and
+// clamped to [0,1] here so strength stays in [SHAPE_STRENGTH_MIN, MAX];
+// `weirdness_size` is that column's envelope scale (1.0 = neutral).
+inline float ChunkGenerator::sample_terrain_density(int32_t world_x, int32_t world_y, int32_t world_z,
+                                                    const ColumnSample& column, float weirdness,
+                                                    float weirdness_size) const {
+    // Existing terrain remains the macro surface.
+    const float delta = column.height - static_cast<float>(world_y);
+    const ShapeEnvelope env = shape_envelope(weirdness, weirdness_size);
+    // Centred (signed) 3D shape noise — NOT a ridged/absolute field, which
+    // would shift the average height instead of displacing the boundary.
+    const float shape = sample_shape_3d_interp(world_x, world_y, world_z);
+    return density_from_shape(delta, env.strength, shape, env.band_inner, env.band_outer);
+}
+
+inline float ChunkGenerator::density_margin() const {
+    if (params.squish_enabled) return squish::margin(params);
+    float outer = SURFACE_BAND_OUTER;
+    for (const BiomeAmplification& a : biome_config.amplification) {
+        outer = std::max(outer, SURFACE_BAND_OUTER * std::max(a.weirdness_size, 0.0f));
+    }
+    return outer + DENSITY_MARGIN_SLACK;
+}
+
+// Signed density at a world point (macro surface + 3D deformation).
+// >0 solid, <=0 air. Unlike the cached-weirdness overload used by the
+// chunk generator, this recomputes the weirdness mask per call (scaled by
+// the column's effective amplification: its own biome's knobs when the
+// blend radius is 0, the blended field on land otherwise).
+inline float ChunkGenerator::sample_terrain_density(int32_t world_x, int32_t world_y, int32_t world_z,
+                                                    const ColumnSample& column) const {
+    const BiomeAmplification blended = blend_amplification_at(world_x, world_z);
+    const BiomeAmplification amp = amplification_for(column.biome, blended);
+    return sample_terrain_density(
+        world_x, world_y, world_z, column,
+        amplified_weirdness(sample_weirdness(static_cast<float>(world_x),
+                                             static_cast<float>(world_z)), amp),
+        amp.weirdness_size);
+}
+
+// Density at a world point against a ShapedColumn: one shape-lattice eval
+// per call, no climate work — the per-sample cost of a surface march.
+inline float ChunkGenerator::sample_shaped_density(int32_t world_x, int32_t world_y, int32_t world_z,
+                                                   const ShapedColumn& column) const {
+    return sample_terrain_density(world_x, world_y, world_z, column.sample,
+                                  column.weirdness, column.weirdness_size);
+}
+
+} // namespace VoxelEngine

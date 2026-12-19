@@ -19,6 +19,7 @@
 #include "tools/vk/vk_frustum.hpp"
 #include "tools/vk/vk_indirect.hpp"
 #include "tools/vk/vk_lod_pipeline.hpp"
+#include "tools/vk/vk_render_device_types.hpp"
 
 #include <cstdint>
 #include <map>
@@ -188,127 +189,36 @@ public:
 private:
     // Facing-bucket order for `Surface::facing_tris` and the draw split's runs:
     // the six cardinal directions then "other" (degenerate or non-cardinal, always
-    // drawn). The upload side keeps its own copy of the count and static_asserts.
-    static constexpr uint32_t kFacingBuckets = 7;
-    static constexpr uint32_t kFacingOther = 6;
-    // One surface's GPU bytes as a range in one of the device's slabs
-    // (`vk_render_device_slabs.cpp`): one buffer per surface was thousands of
-    // VkBuffer objects and VMA suballocations for bytes the draw path only reads at
-    // an offset. A surface's streams are packed in order inside its range, and the
-    // offsets below are absolute in the slab so the draw path is unchanged.
-    struct Surface {
-        VkBuffer buffer = VK_NULL_HANDLE;
-        uint32_t slab = UINT32_MAX;
-        uint64_t range_offset = 0;
-        uint64_t range_size = 0;
-        uint32_t vertex_count = 0;
-        uint32_t index_count = 0;
-        bool indexed = false;
-        VkIndexType index_type = VK_INDEX_TYPE_UINT32;
-        uint64_t stream_offsets[render::kChunkStreamCount] = {0, 0, 0, 0};
-        uint64_t index_offset = 0;
-        // Which pipeline records this surface. The default is the chunk one; the far
-        // field's surfaces wear `lod_material_` instead. It has to live per surface
-        // because a mesh's material is set per surface in the seam, and V1 records a
-        // draw per surface.
-        render::MaterialId material = render::kInvalidMaterial;
-        // Triangles per cardinal-facing bucket (+x,-x,+y,-y,+z,-z,other), counted at
-        // upload and reordered into so each bucket is one contiguous index range.
-        // All zero means the surface was not bucketed (non-indexed, e.g. far field).
-        uint32_t facing_tris[kFacingBuckets] = {};
-    };
-
-    // An indexed surface's draw, held CPU-side until `indirect_emit` sorts the
-    // pass's list by (slab, index type) and writes the VkDrawIndexedIndirectCommand
-    // run: one vkCmdBindIndexBuffer + vkCmdDrawIndexedIndirect per group, because
-    // an indirect call binds exactly one index buffer. `first_instance` is the
-    // params slot, so reordering the commands never moves a surface's parameters.
-    struct PendingIndexedDraw {
-        uint32_t slab = 0;
-        VkIndexType index_type = VK_INDEX_TYPE_UINT32;
-        uint32_t first_index = 0;  // index_offset in index units
-        uint32_t index_count = 0;
-        uint32_t first_instance = 0;
-    };
-
-    struct MeshSlot {
-        bool live = false;
-        uint32_t generation = 1;
-        std::vector<Surface> surfaces;
-        // The box the mesh is drawn at, in the mesh's own space -- the seam's
-        // `set_mesh_bounds`, which the mesh manager fills with the chunk's box. The
-        // drawable's transform places it; `has_bounds` is false for a mesh nobody
-        // described, and such a mesh is always drawn.
-        render::Bounds bounds{};
-        bool has_bounds = false;
-    };
-
-    struct DrawableSlot {
-        bool live = false;
-        uint32_t generation = 1;
-        bool visible = true;
-        render::MeshHandle mesh{};
-        // Column-major, exactly what the vertex shader's mat4 wants.
-        float transform[16] = {1.0f, 0.0f, 0.0f, 0.0f,
-                               0.0f, 1.0f, 0.0f, 0.0f,
-                               0.0f, 0.0f, 1.0f, 0.0f,
-                               0.0f, 0.0f, 0.0f, 1.0f};
-        // The seam's per-drawable cull box: the mesh's own box grown for the world bend, in
-        // the mesh's space, which the transform above then places (the bend's own box is
-        // local too -- `tests/test_world_bend.cpp` says so). Kept only when the seam
-        // supplied one; otherwise the test uses the mesh's box, which is the same thing.
-        render::Bounds bounds{};
-        bool has_bounds = false;
-    };
+    // drawn). The values live in vk_render_device_types.hpp, which `Surface` is
+    // sized by; the upload side keeps its own copy of the count and static_asserts.
+    static constexpr uint32_t kFacingBuckets = rd_detail::kFacingBuckets;
+    static constexpr uint32_t kFacingOther = rd_detail::kFacingOther;
+    // The bookkeeping types live in vk_render_device_types.hpp (the file-size
+    // split); these aliases keep `VulkanRenderDevice::Surface` and the
+    // unqualified names inside the device's member functions exactly what they
+    // were before the move.
+    using Surface = rd_detail::Surface;
+    using PendingIndexedDraw = rd_detail::PendingIndexedDraw;
+    using MeshSlot = rd_detail::MeshSlot;
+    using DrawableSlot = rd_detail::DrawableSlot;
+    using StagingBlock = rd_detail::StagingBlock;
+    using Slab = rd_detail::Slab;
+    using RetiredRange = rd_detail::RetiredRange;
+    using PendingCopy = rd_detail::PendingCopy;
+    using InFlight = rd_detail::InFlight;
+    using UploadObjects = rd_detail::UploadObjects;
 
     MeshSlot* find_mesh(render::MeshHandle handle);
     const MeshSlot* find_mesh(render::MeshHandle handle) const;
     DrawableSlot* find_drawable(render::DrawableHandle handle);
     void release_surfaces(MeshSlot& slot);
 
-    // The upload half (vk_render_device_upload.cpp): the layout check, the packed
-    // bytes and the batched submit that moves them.
-    // One copy still to be recorded: the destination buffer exists already (an
-    // allocation only), the bytes sit in `pending_bytes_` at `offset`.
-    // A host-visible block of staging bytes, mapped once and written directly by
-    // `stage_surface`: the surface's packed bytes land here, and the copy the GPU runs reads
-    // from here. That is one write and no second copy, and nothing is allocated at flush. A
-    // block travels with the batch that reads it and comes back to `free_blocks_` when the
-    // fence signals.
-    struct StagingBlock {
-        VkBuffer buffer = VK_NULL_HANDLE;
-        VmaAllocation allocation = VK_NULL_HANDLE;
-        void* mapped = nullptr;
-        VkDeviceSize capacity = 0;
-        VkDeviceSize used = 0;
-    };
-
-    // The device-local arena (vk_render_device_slabs.cpp): a few large buffers,
-    // each surface a range inside one. Free ranges are a sorted map per slab,
-    // coalesced on release so a large surface can reuse adjacent holes.
-    struct Slab {
-        VkBuffer buffer = VK_NULL_HANDLE;
-        VmaAllocation allocation = VK_NULL_HANDLE;
-        VkDeviceSize capacity = 0;
-        std::map<VkDeviceSize, VkDeviceSize> free;
-    };
-    struct RetiredRange {
-        uint32_t slab = UINT32_MAX;
-        VkDeviceSize offset = 0;
-        VkDeviceSize size = 0;
-    };
+    // The upload half (vk_render_device_upload.cpp and vk_render_device_stage.cpp):
+    // the layout check, the packed bytes and the batched submit that moves them.
     bool allocate_range(VkDeviceSize size, uint32_t& slab, VkDeviceSize& offset);
     void free_range(uint32_t slab, VkDeviceSize offset, VkDeviceSize size);
     void release_retired_ranges();
     void destroy_slabs();
-
-    struct PendingCopy {
-        VkBuffer destination = VK_NULL_HANDLE;
-        VkBuffer source = VK_NULL_HANDLE;
-        VkDeviceSize dst_offset = 0;
-        VkDeviceSize offset = 0;
-        VkDeviceSize size = 0;
-    };
 
     // Room for `size` bytes in the staging arena, 4-byte aligned. False when no block could
     // be made or reused; `offset` is inside `buffer` and `data` is the mapped address.
@@ -450,28 +360,8 @@ private:
     std::vector<StagingBlock> staging_blocks_;
     std::vector<StagingBlock> free_blocks_;
     std::vector<PendingCopy> pending_copies_;
-    // A batch already submitted. Its staging blocks and destination list have to outlive the
-    // submission: they are freed once the fence signals. The command pool, command buffer and
-    // fence themselves are a reusable slot from `upload_objects_`, not owned by the batch.
-    struct InFlight {
-        size_t objects = 0;  // index into `upload_objects_`
-        // The staging bytes this batch reads: they may not be reused until the fence signals.
-        std::vector<StagingBlock> blocks;
-        // The copies this batch submitted, with the slab ranges they write: a range
-        // destroyed meanwhile has to wait for the copy (or land the batch) rather than
-        // be handed to another surface while the GPU is still writing it.
-        std::vector<PendingCopy> copies;
-    };
-    // One reusable upload slot: one command pool, the primary command buffer allocated from it,
-    // and the fence that signals when the submission has finished. Keeping them for the life
-    // of the device means a batch reuses a reset pool and fence instead of creating and
-    // destroying three Vulkan objects every flush.
-    struct UploadObjects {
-        VkFence fence = VK_NULL_HANDLE;
-        VkCommandPool pool = VK_NULL_HANDLE;
-        VkCommandBuffer cmd = VK_NULL_HANDLE;
-        bool in_use = false;
-    };
+    // A batch already submitted, its staging blocks and destination list kept
+    // alive until the fence signals; the reusable slot is `upload_objects_`.
     // A surface range whose owner was destroyed while the previous frame's command
     // buffer could still name it. Returned to its slab in `begin_frame`, after
     // Context::begin_frame has waited the in-flight frame's fence; freeing it at

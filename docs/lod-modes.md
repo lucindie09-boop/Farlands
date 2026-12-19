@@ -7,14 +7,22 @@ face shading, real block textures and an opaque water plane); the bevels, the fa
 band, edit awareness and the tile cache are **not** built, and the sections that
 describe them say so.
 
-The measured cost, from `tools/lod_sample_bench.cpp` on this terrain: a column
-costs **~0.58 ms** to sample, and **~0.56 ms of that is the per-call blended biome
-amplification** (`blend_amplification`) — one call that every public column or
-density query re-derives. That single number is why the mode's spacing doubles
-with distance, why tiles are sampled on worker threads under a budget, and why the
-density march described below is written, tested and unused: eight density queries
-at that price cost six times what one rigorous surface search does. A 256-block
-tile is 81 columns at a 32-block spacing (~47 ms) and 9 at 128 (~5 ms).
+The measured cost, from `tools/lod_sample_bench.cpp` on this terrain: the whole
+per-column stack — climate, the blended biome amplification and the weirdness
+mask — is **~0.32 ms**, and ~97% of that is `blend_amplification`. It used to be
+paid twice per column (`sample_column_debug` and `find_surface_y` each ran it)
+and again on every density query through the four-argument
+`sample_terrain_density`, which is why the density march was written, tested and
+unused: eight of those queries cost ~2.6 ms against one 0.38 ms rigorous search.
+`sample_shaped_column` (public on `ChunkGenerator`) now evaluates the stack
+once and returns it with the column — weirdness, envelope scale and the
+column's own surface band — so `sample_shaped_density` is one shape-lattice
+eval per call and `lod::march_surface` finds the surface in ~0.02 ms at a
+2-block stride (zero mismatches against `find_surface_y` over the bench's 512
+columns). A column costs ~0.34 ms end to end, and `lod_grid_build.cpp` samples
+every tile that way. The stack itself is still the whole cost; the march and
+the spacing are noise beside it, which is why the mode's spacing doubles with
+distance and tiles are sampled on worker threads under a budget.
 
 Farlands' current LOD answers "how do I show more world than I can generate" by
 drawing the world it has already generated, more coarsely. The request is for a
@@ -101,21 +109,22 @@ wants — but it reaches it by scanning the whole surface band one block at a ti
 two density evaluations per block. Fine for a single column (spawn, structure
 placement); wrong for a grid, where 2048² at a 4-block spacing is 262,144 columns.
 
-What the mode needs instead is a **march**: start above the band, step down in
-coarse increments to the first solid sample, then bisect between the last air and
-the first solid. The band is bounded (`SURFACE_BAND_OUTER`, `density_margin()`),
-so the coarse step is a handful of evaluations and the refine about five more.
-That is the core of the whole mode, and it is a few dozen lines around the density
-call that already exists.
+What the mode uses is a **march**: `lod::march_surface`
+(`src/lod/lod_march.hpp`) starts above the band, strides down to the first solid
+sample, then walks back up to the topmost air-to-solid transition. The walk is
+deliberate, not a bisect: the shape field's overhangs mean "a transition" and
+"the topmost transition" are different answers, and only the walk finds the
+latter. The band is per-column (`ShapedColumn::band_outer`), so the stride phase
+is a handful of evaluations and the walk at most `step` more.
 
-The gap is that the per-column work is not callable as one unit. Climate, the
-blended amplification and the weirdness mask are recomputed by every public
-density call, while `ColumnSample` is a public type whose producer
-(`sample_column`) is private. So the first code change is small and boring: **a
-public column-sampling entry point that returns the column together with its
-shaped surface**, so a grid sampler evaluates the climate-blend-weirdness stack
-once per column and then marches. Not a new class, and no change to what
-`chunk_generator.cpp` itself does.
+The gap this section used to describe is closed. `sample_shaped_column` is the
+public column-sampling entry point: it returns the `ColumnSample` together with
+the shaped-surface constants (`weirdness`, `weirdness_size`, `band_outer`), so a
+grid sampler evaluates the climate-blend-weirdness stack once per column and
+then marches `sample_shaped_density`, which is one shape-lattice evaluation per
+call with no climate work. `find_surface_y` runs the same stack through the same
+entry point, so the march and the rigorous search cannot disagree about the
+field — the bench checks them against each other every run.
 
 Sampling runs off the main thread on per-worker generators, exactly as the column
 prefetch already does (`src/world/column_prefetch.hpp`): one generator per worker

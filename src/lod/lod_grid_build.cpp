@@ -2,24 +2,22 @@
 // generator on a thread-pool task and handed back to the main thread to upload.
 //
 // This is the file that decides what the mode costs, so the shape of it is the
-// cost model. `find_surface_y` and `sample_column_debug` are the generator's own
-// public answers, and between them a column costs about a millisecond
-// (tools/lod_sample_bench.cpp measures the split); the price of a tile is
-// therefore its node count times that, which is why the spacing doubles with
-// distance and why the innermost ring is the only expensive one.
-//
-// What is NOT here, deliberately: any attempt to march the density field
-// separately. `lod::march_surface` is exact and cheaper per block, but the public
-// density query re-derives the column's blended biome amplification on every call
-// (~0.53 ms of a 0.58 ms column), so eight of those per column costs six times
-// what one rigorous search does. The march is kept, tested and unused until that
-// per-call cost has an answer that is measured rather than assumed.
+// cost model. A column costs one sample_shaped_column — the whole
+// climate/blend/weirdness stack, ~0.32 ms measured — plus a lod::march_surface
+// over sample_shaped_density inside the column's own band_outer (~0.02 ms at a
+// 2-block stride, tools/lod_sample_bench.cpp). That is half of what the old
+// sample_column_debug + find_surface_y pair cost, because they each paid the
+// stack separately; the march went from "written, tested and unused" to the
+// path of record once sample_shaped_column gave the density query a cached
+// weirdness to work from.
 #include "core/chunk_coords.hpp"
 #include "lod/lod_grid.hpp"
+#include "lod/lod_march.hpp"
 #include "lod/lod_surface.hpp"
 #include "worldgen/chunk_generator.hpp"
 
 #include <chrono>
+#include <cmath>
 #include <vector>
 
 namespace VoxelEngine {
@@ -33,11 +31,31 @@ struct ColumnContext {
     int32_t* counter = nullptr;
 };
 
+// The vertical march's stride. The stack above it is ~16x this cost, so the
+// stride is chosen for exactness, not speed: at 2 blocks the only miss the
+// stride phase can produce is a detached cap thinner than the stride, which
+// the bench measured as zero mismatches against find_surface_y over 512
+// columns (tools/lod_sample_bench.cpp).
+constexpr int32_t kSurfaceMarchStep = 2;
+
 lod::SurfaceSample sample_column(const ColumnContext& ctx, int32_t x, int32_t z) {
     lod::SurfaceSample out;
     if (ctx.counter) ++(*ctx.counter);
-    const ChunkGenerator::ColumnSample column = ctx.generator->sample_column_debug(x, z);
-    const int32_t surface = ctx.generator->find_surface_y(x, z);
+    const ChunkGenerator::ShapedColumn shaped =
+        ctx.generator->sample_shaped_column(x, z);
+    const ChunkGenerator::ColumnSample& column = shaped.sample;
+    const int32_t top = static_cast<int32_t>(
+        std::ceil(column.height + shaped.band_outer));
+    const int32_t bottom = static_cast<int32_t>(
+        std::floor(column.height - shaped.band_outer));
+    const lod::MarchResult march = lod::march_surface(
+        top, bottom, kSurfaceMarchStep, [&](int32_t y) {
+            return ctx.generator->sample_shaped_density(x, y, z, shaped) > 0.0f;
+        });
+    // find_surface_y's fallback, kept: a band that marched to nothing reports
+    // the macro height rather than a hole.
+    const int32_t surface =
+        march.found ? march.y : static_cast<int32_t>(column.height);
     if (surface <= 0 || surface >= WORLD_HEIGHT_Y) {
         // Outside the world's vertical extent: a hole, never invented terrain.
         return out;

@@ -111,35 +111,46 @@ ChunkGenerator::HeightRange ChunkGenerator::get_chunk_height_range(int32_t chunk
     return HeightRange{min_h - margin, max_h + margin, max_water_h};
 }
 
-// Real topmost air-to-solid transition for a column, scanning down from above
-// the maximum possible density displacement.
-int32_t ChunkGenerator::find_surface_y(int32_t world_x, int32_t world_z) const {
+// The climate/blend/weirdness stack find_surface_y runs before its scan,
+// evaluated once and handed back whole: a coarse grid sampler pays this once
+// per column and then marches sample_shaped_density inside band_outer.
+ChunkGenerator::ShapedColumn ChunkGenerator::sample_shaped_column(int32_t world_x,
+                                                                  int32_t world_z) const {
     const float x = static_cast<float>(world_x);
     const float z = static_cast<float>(world_z);
     const float t = sample_temperature(x, z);
     const float h = sample_humidity(x, z);
     const BiomeAmplification blended = blend_amplification_at(world_x, world_z);
-    ColumnSample column = sample_column_with_climate(
+    const ColumnSample column = sample_column_with_climate(
         t, h, sample_land_shape(x, z, t, h), blended);
     const BiomeAmplification amp = amplification_for(column.biome, blended);
     const float weirdness = amplified_weirdness(sample_weirdness(x, z), amp);
     const ShapeEnvelope env = shape_envelope(weirdness, amp.weirdness_size);
+    // band_outer carries the search slack too, so it is exactly the ±range
+    // find_surface_y scans — and the range a march can restrict itself to.
+    return ShapedColumn{column, weirdness, amp.weirdness_size,
+                        env.band_outer + DENSITY_MARGIN_SLACK};
+}
+
+// Real topmost air-to-solid transition for a column, scanning down from above
+// the maximum possible density displacement.
+int32_t ChunkGenerator::find_surface_y(int32_t world_x, int32_t world_z) const {
+    const ShapedColumn shaped = sample_shaped_column(world_x, world_z);
+    const ColumnSample& column = shaped.sample;
 
     // The density surface can only exist within this column's surface band of
     // the macro heightmap (see sample_terrain_density), so scan exactly that
     // band — plus the slack, which keeps a size-0 envelope (band of zero)
     // scannable instead of collapsing to a single sample.
-    const float scan_margin = env.band_outer + DENSITY_MARGIN_SLACK;
+    const float scan_margin = shaped.band_outer;
     const int32_t start_y =
         static_cast<int32_t>(std::ceil(column.height + scan_margin));
 
     for (int32_t y = start_y;
          y >= static_cast<int32_t>(std::ceil(column.height - scan_margin));
          --y) {
-        const float here = sample_terrain_density(world_x, y, world_z, column, weirdness,
-                                                  amp.weirdness_size);
-        const float above = sample_terrain_density(world_x, y + 1, world_z, column, weirdness,
-                                                   amp.weirdness_size);
+        const float here = sample_shaped_density(world_x, y, world_z, shaped);
+        const float above = sample_shaped_density(world_x, y + 1, world_z, shaped);
         if (here > 0.0f && above <= 0.0f) {
             return y;
         }

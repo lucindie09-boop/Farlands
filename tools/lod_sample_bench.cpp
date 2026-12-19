@@ -3,7 +3,8 @@
 //
 // Three answers, all through the generator's public API:
 //   1. find_surface_y   - the rigorous search that exists today (per-block scan)
-//   2. march_surface    - the stride-then-bisect search the mode would use
+//   2. march_surface    - the stride-then-walk search the mode would use, over
+//      the shaped-column path (the stack once per column, cheap density after)
 //   3. get_chunk_height_range - what the scheduler pays per COLUMN before it
 //      generates anything today, as the "what the world already spends" figure
 //
@@ -137,8 +138,27 @@ int main(int argc, char** argv) {
         printf("\n");
     }
 
-    // --- 4. the march, at each candidate spacing --------------------------
-    printf("march (stride then bisect, over the same columns):\n");
+    // --- 4. the shaped-column path: stack once, then march ----------------
+    // This is what a far-field grid sampler actually pays: one
+    // sample_shaped_column per column (the whole climate/blend/weirdness
+    // stack), then lod::march_surface over sample_shaped_density, which is one
+    // shape-lattice eval per sample and no climate work. The public 4-arg
+    // sample_terrain_density instead re-derives the stack on EVERY call — the
+    // per-call cost is in the ingredients table above, so the old path's march
+    // would cost roughly evaluations x that.
+    printf("shaped column (the stack, once per column):\n");
+    double t_shaped = 0.0;
+    std::vector<ChunkGenerator::ShapedColumn> shaped;
+    shaped.reserve(columns);
+    for (int32_t i = 0; i < columns; ++i) {
+        const auto t0 = std::chrono::steady_clock::now();
+        shaped.push_back(gen.sample_shaped_column(positions[i].first, positions[i].second));
+        t_shaped += ms_since(t0);
+    }
+    const double shaped_us = t_shaped * 1000.0 / columns;
+    printf("  sample_shaped_column %9.1f us\n\n", shaped_us);
+
+    printf("march over sample_shaped_density (each column's own band_outer):\n");
     for (int32_t step : {2, 4, 8, 16}) {
         double t_march = 0.0;
         int64_t evaluations = 0;
@@ -148,12 +168,14 @@ int main(int argc, char** argv) {
         for (int32_t i = 0; i < columns; ++i) {
             const int32_t x = positions[i].first;
             const int32_t z = positions[i].second;
-            const auto& column = samples[i];
-            const int32_t top = static_cast<int32_t>(column.height + margin);
-            const int32_t bottom = static_cast<int32_t>(column.height - margin);
+            const auto& sc = shaped[i];
+            const int32_t top = static_cast<int32_t>(
+                std::ceil(sc.sample.height + sc.band_outer));
+            const int32_t bottom = static_cast<int32_t>(
+                std::floor(sc.sample.height - sc.band_outer));
             const auto t0 = std::chrono::steady_clock::now();
             const lod::MarchResult r = lod::march_surface(top, bottom, step, [&](int32_t y) {
-                return gen.sample_terrain_density(x, y, z, column) > 0.0f;
+                return gen.sample_shaped_density(x, y, z, sc) > 0.0f;
             });
             t_march += ms_since(t0);
             evaluations += r.evaluations;
@@ -168,10 +190,11 @@ int main(int argc, char** argv) {
                "vs rigorous: mismatches=%d worst|d|=%d\n",
                step, us, static_cast<double>(evaluations) / columns, found, columns,
                mismatches, worst_delta);
-        printf("            extrapolated over the %dx%d area at this spacing: %.1f ms "
-               "(%d columns, %.1f MB of uint16 heights)\n",
-               kAreaBlocks, kAreaBlocks, us * area_columns / 1000.0,
-               static_cast<int32_t>(area_columns), area_columns * 2.0 / (1024.0 * 1024.0));
+        printf("            stack+march total %.1f us/column; extrapolated over the "
+               "%dx%d area at this spacing: %.1f ms (%d columns)\n",
+               shaped_us + us, kAreaBlocks, kAreaBlocks,
+               (shaped_us + us) * area_columns / 1000.0,
+               static_cast<int32_t>(area_columns));
     }
 
     // --- 5. what the world already spends per column ----------------------

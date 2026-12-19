@@ -985,14 +985,22 @@ options.columns : 32`).
 |---|---|---|---|
 | 229 | `--stream --frames 90 --novsync --clock 1 --window 1280x720` (rd 32) | 0 | 2.08 ms avg frame, gpu 0.30 ms avg / 0.54 worst; 61% of chunk surfaces culled |
 | 230 | `--stream --chunks 48 --frames 90 --novsync --clock 1 --window 1920x1080` | 0 | 12.44 ms avg frame while the mesh queue digests the fill, gpu 0.46 ms avg / 0.86 worst; 67% culled |
-| 231 | same, `--frames 400` | 0 | 3.77 ms avg once the fill settles, gpu 0.63 ms avg / 1.04 worst; still ~17% GPU at the heaviest scene tried |
+| 231 | same, `--frames 400` | 0 | 3.77 ms avg -- **mostly fill samples**, the run ended before steady state; gpu 0.63 ms avg |
+| 232 | same, `--frames 2000` | 0 | **Steady state: 912 frames at 1.10 ms avg, gpu 0.68 ms, p95 1.16 ms, 5 hitches**; fill second ran 87 frames at 11.59 ms; whole run 1.45 ms avg |
 
-GPU time grows sub-linearly (0.19 -> 0.63 ms) because culling rejects ~2/3 of surfaces and
-only the visible ones draw; CPU time grows with the chunk count because worldgen, meshing
-and streaming are O(ring). Even a hypothetical 4x MSAA (~2.5 ms GPU) stays under the CPU
-frame at rd 48.
+GPU time grows sub-linearly (0.19 -> 0.68 ms) because culling rejects ~2/3 of surfaces and
+only the visible ones draw. The CPU/GPU split is phase-dependent: during the fill the
+frame is ~11.6 ms of CPU mesh-queue work with GPU at ~0.44 ms; once settled the frame is
+~1.1 ms of which GPU is ~0.68 ms -- the GPU is the majority of a settled rd-48 frame.
+Even so the absolute GPU cost stays small: a hypothetical 4x MSAA (~2.7 ms GPU) would
+finally make the GPU the bottleneck, but nothing tried so far does.
 
-### Where the CPU milliseconds go (run 231's `timings for the run`)
+**Caveat on the timer:** `PerformanceTimer` is cumulative and never resets, so `timings
+after the fill` covers the fill alone while `timings for the run` is fill + everything
+after -- in a short run the latter is still mostly fill samples. The per-second `1s:`
+lines are the clean steady-state signal.
+
+### Where the fill's CPU milliseconds go (run 231's `timings for the run` -- fill-dominated)
 
 Everything except the mesh queue is noise at this scale:
 
@@ -1009,11 +1017,14 @@ Everything except the mesh queue is noise at this scale:
 | `MeshPopLookup` | 0.002 | 4.44 | Shard-lock waits inside a rebuild (`wait_kind=keys-exclusive`/`insert` in `[slow-rebuild]` lines) |
 | everything else | < 0.05 | -- | fluid, far region, uploads, reprioritize |
 
-The frame's 3.77 ms average is bimodal: frames with no mesh work are ~1-2 ms (record +
-present + GPU wait is small), and frames draining the queue spend ~10-15 ms rebuilding
-(up to 384 rebuilds in one frame, ~0.03 ms each -- the `[slow-queue]` lines).
-`locks: 13423 waits, 9370 us worst` and `keys-exclusive: 15023 holds, 700 ms total` say
-the rebuilds also contend with the streaming workers for the shard locks -- a single
-rebuild once waited 4.4 ms on `keys-exclusive`. The CPU lever is therefore the mesh
-queue and its lock contention, not the draw path: GPU culling or Hi-Z would not touch
-any of it.
+The fill's frame time is bimodal: frames with no mesh work are fast, and frames draining
+the queue spend ~10-15 ms rebuilding (up to 384 rebuilds in one frame, ~0.03 ms each --
+the `[slow-queue]` lines). `locks: 13423 waits, 9370 us worst` and `keys-exclusive:
+15023 holds, 700 ms total` say the rebuilds also contend with the streaming workers for
+the shard locks -- a single rebuild once waited 4.4 ms on `keys-exclusive`.
+
+Steady state is a different picture: ~1.1 ms wall of which ~0.68 ms is GPU, with only
+occasional mesh-queue spikes (p99 8.7-25 ms, the residual hitches). Two levers remain,
+for two different problems: mesh-queue rebuilds + lock contention cause the fill cost
+and the hitch tail; GPU culling/Hi-Z and frame-in-flight address the settled frame,
+where the GPU is already the majority of the ~1.1 ms.

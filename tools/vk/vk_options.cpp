@@ -302,8 +302,6 @@ Options parse_options(int argc, char** argv) {
             options.inventory = true;
         } else if (std::strcmp(arg, "--noise") == 0 && i + 1 < argc) {
             options.noise = static_cast<float>(std::atof(argv[++i]));
-        } else if (std::strcmp(arg, "--far") == 0) {
-            options.far = true;
         } else if (std::strcmp(arg, "--nocull") == 0) {
             options.cull = false;
         } else if (std::strcmp(arg, "--cull-fault") == 0) {
@@ -328,10 +326,8 @@ Options parse_options(int argc, char** argv) {
     if (options.launcher) {
         options.stream = true;
     }
-    // One rule for the far-hole fill: `--far-hole` asks for it and nothing else turns it on. The
-    // band is painted with the fog's colour, and in a sunny frame that reads as a slab against the
-    // far tiles (`docs/v1-gaps.md`, the far-hole row, has the shot), so it stays off until the
-    // fill is the far field's own colour. Set here because `FramePasses` has no bitmap switch.
+    // `--far-hole` asks for the fill and nothing else turns it on. Set here because
+    // `FramePasses` has no bitmap switch.
     set_far_hole_enabled(options.far_hole);
     return options;
 }

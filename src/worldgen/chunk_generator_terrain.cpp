@@ -4,7 +4,6 @@
 // the fast path in chunk_generator.cpp.
 
 #include "worldgen/chunk_generator.hpp"
-#include "worldgen/blend_lattice.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -113,10 +112,9 @@ ChunkGenerator::HeightRange ChunkGenerator::get_chunk_height_range(int32_t chunk
 }
 
 // The climate/blend/weirdness stack find_surface_y runs before its scan,
-// evaluated once and handed back whole: a coarse grid sampler pays this once
-// per column and then marches sample_shaped_density inside band_outer. The
-// two public overloads differ only in where `blended` comes from; everything
-// below is the shared body.
+// evaluated once and handed back whole. The private overload takes the blended
+// amplification so a caller that already has it (the chunk lattice) does not
+// pay for it twice.
 ChunkGenerator::ShapedColumn ChunkGenerator::sample_shaped_column(
         int32_t world_x, int32_t world_z, const BiomeAmplification& blended) const {
     const float x = static_cast<float>(world_x);
@@ -137,11 +135,6 @@ ChunkGenerator::ShapedColumn ChunkGenerator::sample_shaped_column(
 ChunkGenerator::ShapedColumn ChunkGenerator::sample_shaped_column(int32_t world_x,
                                                                   int32_t world_z) const {
     return sample_shaped_column(world_x, world_z, blend_amplification_at(world_x, world_z));
-}
-
-ChunkGenerator::ShapedColumn ChunkGenerator::sample_shaped_column(
-        int32_t world_x, int32_t world_z, const BlendLattice& blend) const {
-    return sample_shaped_column(world_x, world_z, blend.amplification(world_x, world_z));
 }
 
 // Real topmost air-to-solid transition for a column, scanning down from above

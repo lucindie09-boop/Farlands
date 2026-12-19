@@ -113,7 +113,7 @@ constant exists for.
 | Runner | Use it for |
 |---|---|
 | `probes/run_probe.sh <probe.gd> [timeout]` | Anything that touches the world. It snapshots `user://chunks`, runs the probe, and restores the snapshot however the probe ended |
-| `probes/run_probe_shot.sh <probe.gd> [timeout]` | Anything visual. Runs **windowed** (a screenshot from the dummy renderer is blank) and harvests `user://menu_shots`, `paste_shots`, `shader_shots`, `heart_shots`, `body_shots`, `brightness_shots`, `lod_grid_shots` and `lod_depth_shots` into `.freebuff/shots/` (the script's own `SHOTS`, the ignored local playground) |
+| `probes/run_probe_shot.sh <probe.gd> [timeout]` | Anything visual. Runs **windowed** (a screenshot from the dummy renderer is blank) and harvests `user://menu_shots`, `paste_shots`, `shader_shots`, `heart_shots`, `body_shots` and `brightness_shots` into `.freebuff/shots/` (the script's own `SHOTS`, the ignored local playground) |
 | `probes/run_crash_probe.sh [timeout]` | The crash reporter only, with the deliberate fault armed. Separate because it kills the process and because the crash folder must be inspected afterwards |
 
 Both world-touching runners **refuse to start while a Godot game process is
@@ -160,15 +160,6 @@ comment, with the claim each one backs:
 
 | Probe | What it proves |
 |---|---|
-| `probe_lod_grid.gd` | The seed-grid far mode (`docs/lod-modes.md`): the setting's default and round-trip (spacing, rings and the reach), the seam with the loaded world, and the whole pipeline end to end (see below). Headless, so it runs beside a live game |
-| `probe_lod_grid_shot.gd` | That the far field fills the rendered GROUND, near and far, in every direction, off versus on, with an off-versus-off sweep as the control (see below) |
-| `probe_lod_depth.gd` | That the far mode's material writes DEPTH, which is what keeps its merged mesh from drawing far terrain over near terrain: two overlapping quads in ONE mesh (near first, far second), with the colours from a texture array the probe builds itself, so "who won the pixels" is a red-versus-blue comparison with no threshold to tune (see below) |
-| `probe_lod_grid_look.gd` | That the far field LOOKS like the world it continues: the texture detail the shader puts back, measured on the frame the player gets as LOCAL contrast with the mean colour held still, plus whether the engine's own monitor counts the far mesh at all (see below) |
-| `probe_lod_grid_fill.gd` | How long the far field takes to arrive at the top of the reach slider, in tiles a frame and seconds — the number `docs/lod-modes.md` records, and the one a per-frame dispatch rate hides (see below) |
-| `probe_lod_grid_zfight.gd` | Which of the far field's terms puts a high-frequency speckle on its faces — "z fighting on every single face" — by measuring one camera in four states of the same shader (see below) |
-| `probe_lod_grid_seam.gd` | The far field against the loaded world from the player's own EYE, at the player's own settings: the shipped clip radius against the one this build replaced, one number in one line of the shader apart (see below) |
-| `probe_lod_grid_clip.gd` | Where the far field is drawn at all, by painting its fragments flat magenta and counting them from the player's eye — the direct question "is it over the loaded world", with the clip radius read back off the material (see below) |
-| `probe_lod_grid_overlap.gd` | The far field's own two surfaces at the player's eye: each rendered alone, then painted by surface, then painted by surface with the DEPTH TEST OFF, and the sheet's own fragments lifted two centimetres (see below) |
 | `probe_shapes.gd` | The shape registry, the resolver and the JSON together: every shape's boxes against the documented 16ths model, hidden flags, and the live world's `get_selection_boxes_at` for a fence, a pane and a stair |
 | `probe_crucible.gd` | The crucible's nine-box model landed, read back from the real registry |
 | `probe_flow.gd` | Poured water really flows: a radius-7 diamond whose stored depth equals its distance from the source, it settles, a shaft under it fills |
@@ -184,7 +175,7 @@ comment, with the claim each one backs:
 | `probe_boot_continue.gd` | Boots `Boot.tscn`, presses start while `Main.tscn` is still on the one loader thread, and checks the press is held and its transition completes once the world binds; prints title/world/transition-done ms. This is the 1 Dec 14:38 startup path in `docs/streaming.md`. |
 | `probe_godrays.gd` | Measures the god-ray overlay at 1080p with the sun on screen: median frame time per tap count against the overlay hidden, and a brightness A/B (rays on minus off) that fails if the pass adds no light. Run windowed. |
 | `probe_settings_quality.gd` | Builds the Sky page's rows and checks the God Ray Quality slider (25-200%, default 100) exists with the right range, then round-trips a 150% setting through the Render `FR` code. |
-| `probe_settings_codes.gd` | Which settings area each section code carries, after the LOD ladder and the far field moved onto Advanced Rendering: a `FAR` round trip restores the LOD rows, a `FR` round trip leaves them alone while still restoring fog, mipmap bias and God Ray quality, and both areas' pre-move codes still import (an `FAR` payload ending at the cloud spacing leaves the ladder alone; a version-1 `FR` payload applies the LOD numbers still in the middle). Values only - no rendered frame. Headless |
+| `probe_settings_codes.gd` | Which settings area each section code carries, after the LOD ladder moved onto Advanced Rendering: a `FAR` round trip restores the LOD rows, a `FR` round trip leaves them alone while still restoring fog, mipmap bias and God Ray quality, and both areas' pre-move codes still import (an `FAR` payload ending at the cloud spacing leaves the ladder alone; a version-1 `FR` payload applies the LOD numbers still in the middle). Values only - no rendered frame. Headless |
 | `probe_settings_cards.gd` | The card preview ([settings-menu.md](settings-menu.md), `FARLANDS_SETTINGS_RAIL=1`): six cards each carrying its area's name and a one-line description, no row's label overlapping its control, and a slider's value in a column past the track's end rather than under its thumb. `-- --off` rebuilds the shipped page and checks it unchanged (no cards, six headings, sliders unsplit). It cannot say whether a card *fits one screen*, which is a measurement at GUI scale 4. Headless |
 | `probe_water_wake.gd` | The bounded generated-water wake at a synthetic shoreline: builds a stone shelf and a 7x7 pond of `surface_water` with the wake off, then places one stone against its edge with it on and reports the conversion, the flood and the frame cost. `PROBE wake dry_edits` times 100 ordinary edits at radius 0 and 2 (the pre-check's cost), `PROBE wake pond` the static pond, and `PROBE wake` the trigger, the live cells in the radius, the settle time, the frames, the mean/worst frame and the fluid queue. Restores nothing itself: run it through `probes/run_probe.sh`. The numbers are in `docs/fluids.md`. |
 | `probe_tool_loader.gd` | The deferred debug tools: presses `toggle_chunk_borders` through `Input.parse_input_event` and opens the lab and the pose clone by name (`open_tool`, the path the Tools page and the dummy egg take), checking each spawns exactly one node, in the tree, carrying its own class (the three native tools) or its script (the lab) -- and that a second ask spawns nothing. Exits non-zero on a failure |
@@ -294,175 +285,6 @@ A pile below the feet is taken; one 1.2-2.0 below is given up on in 1 s. |
 
 A few of those rows keep their detail here, because a table cell that long is an essay:
 
-- `probe_lod_grid.gd` — the reach is checked against the horizon the stats REPORT rather than
-  against a table of its own, and the pipeline half of the probe asks for every wanted tile:
-  sampled, built on the pool, uploaded, then gone again when the mode is switched off. That
-  last one is not decoration — the mode once stopped scheduling tiles after a world reset and
-  lost a third of them while every other count read healthy. The seam half needs the tiles
-  that straddle the world's edge to exist AND the clip to be armed just inside that edge, so
-  the two surfaces overlap instead of leaving a sliver nobody draws. Its last section pushes
-  the reach out and waits for the WHOLE wanted set, then reads the tile count against the
-  ladder's own: a reach whose rings are reported but never built is what the coarser spacings
-  did, and it also reads the horizon and the outermost level's spacing back at every value of
-  `Far Grid Spacing`, because a detail setting must not move how far the mode sees.
-- `probe_lod_grid_shot.gd` — a straight-down camera, so a patch's distance from the frame's
-  centre is a ground radius rather than a pitch to guess; each patch is compared with the same
-  patch in the mode-off frame, which is why no sky or fog colour has to be assumed. It exists
-  because the mode once built a ring and drew exactly one mesh, and once left four wedges at
-  the world's edge: neither shows in a count of tiles. An earlier version measured the sun's
-  drift until the day/night cycle was frozen for the run. Its reach is pinned at the start,
-  because two of its radii are statements about the level LADDER (past 2304 blocks is sky) and
-  the scene's settings menu node loads the player's own settings.cfg — a reach somebody moved
-  is a reach this measurement would otherwise inherit. It ends by asserting the camera's far
-  plane follows the horizon (`4000 -> 4352` at 10 rings) and is given back when the mode is
-  off.
-- `probe_lod_grid_look.gd` — the camera is the PLAYER's, six blocks above their head, four
-  headings, because the detail term lives and dies on how big a cell is on screen: from three
-  kilometres straight up a 256-block cell is thirty pixels and the sampler's own mip for the
-  detail scale is already past the face's average, so the ratio is 1 by construction and the
-  first run of this probe read a spread rise of x1.01 over a frame that turned out to be 464
-  triangles of deep-ocean water quads — a measurement of nothing. The metric is local contrast
-  for the same reason: deviation-from-the-mean over a far-field mask is dominated by the
-  world's own large-scale colour and moved by a hundredth when the term was plainly visible.
-  The fog and the water tint are measured out of the way (both paint the distance with a colour
-  that carries no texture), and the mask is still "the pixels the mode drew", so nothing about
-  the world's own geometry has to be classified. What it measured on the development machine:
-  contrast x2.2 to x2.8 across the four headings with the mean held to 0.0011, and
-  `RENDER_TOTAL_PRIMITIVES_IN_FRAME` moving by exactly the triangles the mode reports — the
-  monitor does count the far mesh, which is the reading that started the question.
-- `probe_lod_grid_fill.gd` — one number, measured three ways with this one instrument: the old
-  budgets gave 6 tiles a frame, 467 tiles/s and 97.2 s for the reach's 45,369 tiles; fixing the
-  dispatch rate gave 31 a frame and 30.1 s; and giving a changing level a merge interval gave 24
-  a frame, 2,214 tiles/s and 20.5 s at 92 fps. The probe's assertions fail on the first of those
-  three, which is what they are for. It prints the columns sampled and the asks the shared table
-  answered beside them, because the arithmetic that remains is the sampler's: ~73,600 columns at
-  ~4 ms each over the pool's fifteen workers is ~20 s of the 20.5. Each column is walked TWICE
-  (both public entry points the build calls re-derive the blended biome amplification), so the
-  next lever is a column query that answers both in one pass.
-- `probe_lod_grid_zfight.gd` — the report was "z fighting on every single face… I think caused
-  by the biome blending", and it is a probe because the difference between a texture artifact
-  and a depth artifact is not something a colour can tell you. Every candidate is a state of
-  the SAME camera, reached by patching the shader's own text rather than by a debug uniform:
-  the detail term with its footprint fade / the same term with that one line removed / the term
-  at the repeat it wore before the tiling was halved / the term off / and the biome blend driven
-  to full strength, which no cell reaches. The metrics are the mean difference between a pixel
-  and the one two along (a pattern's own contrast) and the fraction of pixels that stand out
-  against BOTH neighbours while those two agree (one pixel of another colour, which is what a
-  depth fight leaves and what a pattern wider than a pixel cannot). It answered its question:
-  the blend's own contribution is **0.0000** on every metric at its real weight, while driving
-  it to full strength moves the frame by an order of magnitude — so the plumbing works and the
-  weight is not where the speckle is — and the detail term is the only state that moves the
-  spike rate at all, by 6-8x over the same frame with `detail_strength` 0. Anisotropic and
-  trilinear sampling were measured first, as the other candidate; both make it worse (0.0114
-  against 0.0058 on one frame), which is what a filter resolving a pattern finer than the screen
-  can carry does. Two things the instrument had to learn about its own view: the camera is 140
-  blocks above the player because a ground view from an arbitrary spot in a live world reads a
-  tenth of the frame as far field (y 96 gave 0.41, y 192 gave 0.10, same probe), and the crawl
-  metric is read above the horizon only, because the camera's own 0.05-block step slides the
-  ground at arm's length by twenty-odd pixels. What it settled, and where it was blind: the
-  speckle is the detail term's own grain sampled near one texel a pixel, and the answer is to
-  hold that sampling rate instead of fading the term out — a texel at 4, 8 and 16 screen pixels
-  takes the spike rate from x31 over a no-term control to x5, x2.7 and x1.4, with the term's
-  local
-  contrast within a quarter of where it started. It cannot see the SEAM, because its camera is
-  in
-  the air where the loaded world is below the bottom of the frame.
-- `probe_lod_grid_clip.gd` — "is the far field being drawn over the loaded world", asked
-  directly
-  rather than inferred: its fragments are painted flat magenta and counted, which no other
-  surface
-  in the world can be mistaken for. At the player's eye, the shipped clip (a disc cut from the
-  world's STREAMING radius, `render_distance * 32 - 16` = 112 blocks at a render distance of 4)
-  painted **45-47% of the frame**, and a clip four times wider painted 13-24% of it — so a
-  quarter
-  of the screen was far-field cells laid over ground the world was also drawing, which is what a
-  ring of fighting cells and covered chunks is. The radius prints off the material itself, which
-  is the other half of the point: the uniform was live and correct all along, and the number it
-  carried was the wrong number. Cutting it from the world's drawn edge (208 blocks) drops that
-  share to 15-25%, i.e. to the ring beyond the world, which is the mode's own job.
-- `probe_lod_grid_seam.gd` — the same question at the player's own eye and settings, as the A/B
-  of the two radii in ONE camera and ONE fill. It earned its place by disproving the fix's own
-  premise: the pixel fight is the SAME at both radii (worst heading 0.1624 at the drawn edge
-  against 0.1621 at the old one), and on two of the four headings the two frames are byte for
-  byte identical while still reading a 0.1471 spike rate — headings where the far field has no
-  pixels inside the old disc at all, so what is left is not the world racing the far field but
-  the far field's own rendering at a grazing angle. The drawn-edge radius stands on the coverage
-  it removes (0.22, 0.29, 0.28, 0.16 of the frame against 0.29, 0.29, 0.28, 0.26) and not on a
-  spike rate it never claimed.
-  It now also measures the report's own two colours, because the report named them:
-  **blue|green**
-  is the share of the mask whose water tint (much more blue than green) has the land's green as
-  its neighbour within two pixels, and it reads **0.24-0.29** of the far field — one pixel of
-  each
-  colour interleaved across the field rather than a coastline, which is one contour. Two more
-  states of the same camera rule the candidates out rather than in: dropping the water sheet
-  whole
-  (`if (is_water > 0.5) discard;`) takes that share to 0.09-0.13 and the far field's coverage
-  with
-  it — the sheet is a lot of the blue and none of the pattern — and moving the camera's NEAR
-  plane
-  from 0.05 to 0.209 changes the frame not at all (0.2904 against 0.2905 on the same heading, to
-  four decimals), so a 24-bit depth buffer is not what is failing. Reading the frame out
-  (`look_seam.py`, an offline classifier) puts the interleave in the far field's own half of the
-  screen and leaves the loaded world's half uniform: what is blue there is the far mode's own
-  fog
-  (`vec3(0.70, 0.80, 0.95)`), which is the colour a grain sampled near one texel a pixel turns
-  into at the range where green land and blue fog are the same value.
-- `probe_lod_grid_overlap.gd` — the far field's two surfaces against each other, which is the
-  question the report's own two colours leave ("a light blue texture fighting with a grass
-  texture or sand texture on land, but it doesn't fight with water textures"). It renders them
-  apart (the sheet kept and the land discarded, then the other way round) on ONE camera and ONE
-  fill, so the two masks are pixel-comparable; a second pair of states paints the fragments by
-  SURFACE rather than by texture (red for the sheet, green for the land, no fog and nothing
-  else); a third does the same with the DEPTH TEST OFF, so every pixel the two surfaces both
-  cross shows one of them whatever the depth buffer would have picked; and a fourth lifts the
-  sheet's own fragments two centimetres. What it found, in order:
-  - the two masks intersect over **0.26-0.33 of the far field**, and half of those pixels show
-    each colour, which is what a fight looks like — but the intersection alone cannot tell a
-    contest from a shoreline cell whose land merely stands in front of its own water, and it is
-    reported rather than claimed for exactly that reason;
-  - the flat two-colour frame is **still a one-pixel red-and-green granite** (0.13-0.16 of the
-    frame's pixels are a direct sheet-against-land boundary, median run 2 px), so the interleave
-    is not the detail term, not the biome blend and not the texture sampler;
-  - the pixels that are light blue with land within one pixel are **99.9-100% the sheet's own
-    fragments**, not land tinted blue, and the light blue is the mode's own `water_color`;
-  - and the two centimetres move **3-14 pixels out of the far field's ~250,000**, so no pixel
-    anywhere in the far field is decided by two surfaces within two centimetres of each other.
-    That is the refutation: the report's interleave is not a depth fight at all. It was the mode
-    drawing its terrain quad AND a flat sheet over the same shoreline cell — the whole cell
-    both, against a guess at where the waterline falls inside it.
-  **The two-mask intersection has since been retired as evidence, and reading it as a regression
-  would be a mistake.** The coastline rule now draws the sheet over the WHOLE of a cell with any
-  corner under the water and clips the ground to the part above the level, so those two masks
-  intersect by design over the ground the sheet is behind: the same probe on the same camera
-  reads **0.765 of the union at the worst heading (yaw 0, 10,205 px), 0.36 at yaw 270, 0.11 and
-  0.01 at 90 and 180**, where it used to read 0.14-0.18 — and the frame is right, because the
-  extra intersection is one surface strictly in front of the other. What tells the two apart is
-  the geometry, not the mask: no ground vertex below the water level, and the topmost surface at
-  every sample point of the tile (`tests/test_lod_surface_shore.cpp`). The same run's own
-  numbers: **51,121 quads** (45,420 before the change; the straddling cells' sheets), the sheet
-  on 0.361 of the frame and the land on 0.446, and **0 pixels** of the loaded world's land
-  painted blue.
-  A frame can show the two surfaces and the ordering between them; it can NOT show whether two
-  fragments are over the same GROUND, because at a horizon everything is compressed into the
-  same few rows and a near sheet in front of distant land is indistinguishable from a sheet
-  drawn over the land it is on.  So the probe reports and the geometry test claims:
-  `tests/test_lod_surface_shore.cpp` casts a ray straight down at every sample point of a
-  shoreline tile and asks what the TOPMOST surface is: no point missed, no point covered by two
-  surfaces of one kind, and the answer changing at the crossing the samples' own straight lines
-  put there -- which is the property the rule is for, and one a count of quads cannot answer.
-  Two instrument notes, both paid for. The world SEED is pinned (`seed` 1337): without it a run
-  is a different landscape from the next one. And the EYE IS PLACED on the ground at the origin
-  rather than read off the player — the spawn is a height that depends on which chunks had
-  loaded when it was chosen (128 and 192 blocks in two runs, over ground whose surface is at
-  249), so a camera taken from the player is a different camera every run and nothing measured
-  under it can be compared with anything. What the lift pair does NOT need is a reference frame:
-  it is one camera and one fill, so the sky, the eye and the world cancel.
-- `probe_lod_depth.gd` — three measurements, because one of them is the control: a lone near
-  quad (the instrument can see red at all), the two quads with the far one first (index order
-  already agrees with depth, so it passes either way), and the subject, near quad first. Before
-  the shader fix that last one came back blue: the far quad painted over the near one. It needs
-  no world, which is what makes it a measurement of the pipeline rather than a coincidence.
 - `probe_item_face_shade.gd` — the thresholded table the include replaced steps 20% where the
   arithmetic stays within 1%, and the frame test is the same claim seen from outside: the old
   table moves 82% of a still frame at the 45-degree yaw where x against z flips, the include a

@@ -65,7 +65,6 @@ X(GroupMeshUpload) \
 X(PaletteWrite) \
 X(LightPropagation) \
 X(FluidMesh) \
-    X(FarGridUpdate) \
     X(MeshQueueOverhead) \
     X(MeshQueuePops) \
     X(MeshQueueBuilds)

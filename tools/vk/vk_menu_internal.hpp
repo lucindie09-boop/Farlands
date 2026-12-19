@@ -260,13 +260,11 @@ inline std::string number_text(const farlands::ui::Row& row, double value) {
 // the game's page, read from `src/ui/settings_table.hpp`, so a row is listed once and no
 // setting becomes V1's second copy. A row here is honoured by `vk_menu_apply.cpp`:
 //   frustum_culling -> the device's own switch (the A/B pair for the draw count)
-//   far_field       -> the LOD ring beyond the loaded world, built on first use
 //   noisy_blocks    -> the Shaders menu's grain, the block makers' 0..100 scale
 //   look_sensitivity -> the mouse's rate of turn (core/look.hpp, the game's own range)
 inline constexpr farlands::ui::Row kVulkanRows[] = {
     {"frustum_culling", "Frustum Culling", farlands::ui::RowKind::kToggle, 0.0, 1.0, 0.0, 0, 0, 0.0,
      true},
-    {"far_field", "Far Field", farlands::ui::RowKind::kToggle},
     {"noisy_blocks", "Noisy Blocks", farlands::ui::RowKind::kSlider, 0.0, 100.0, 1.0, 0, 0, 25.0},
     // The game's own range, step and default (player_controller's ADD_PROPERTY range and
     // sensitivity_). It is V1's row rather than a row in the game's table, because the game's

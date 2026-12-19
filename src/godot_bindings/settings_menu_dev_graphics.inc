@@ -22,11 +22,8 @@ void on_lighting_color(const godot::Color& color, const godot::String& field);
 void reset_lighting_color(const godot::String& field);
 void on_lighting_slider(double value, const godot::String& field);
 void reset_lighting_slider(const godot::String& field);
-void on_far_spacing_changed(double value);
 void on_smooth_lighting_pressed();
 void reset_smooth_lighting();
-void on_far_mode_pressed();
-void reset_far_mode();
 void refresh_lighting_rows();
 
 void on_render_slider(double value, const godot::String& field);
@@ -85,10 +82,7 @@ godot::Control* lit_lod_dist_ = nullptr;
 godot::Control* lit_lod_detail_ = nullptr;
 godot::Control* lit_far_lod_dist_ = nullptr;
 godot::Control* lit_far_lod_detail_ = nullptr;
-godot::Control* lit_far_spacing_ = nullptr;
-godot::Control* lit_far_reach_ = nullptr;
 godot::Button* lit_smooth_ = nullptr;
-godot::Button* lit_far_mode_ = nullptr;
 
 // The Render page's rows.
 godot::Button* render_fog_ = nullptr;

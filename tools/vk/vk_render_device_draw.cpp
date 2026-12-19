@@ -1,7 +1,6 @@
 // The draw half of the Vulkan render device: `flush()`, which records every
 // visible surface of every drawable -- the chunk and water ones as one
-// `vkCmdDrawIndirect` per pass, the far field's with its own pipeline, push
-// block and vertex buffers -- minus the surfaces whose box the camera's
+// `vkCmdDrawIndirect` per pass -- minus the surfaces whose box the camera's
 // frustum does not touch.
 //
 // The chunk and water surfaces carry no vertex or index buffer binding at all:
@@ -21,7 +20,6 @@
 
 #include "tools/vk/vk_render_device.hpp"
 
-#include "tools/vk/vk_lod_pipeline.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_water.hpp"
 
@@ -33,22 +31,6 @@
 
 namespace vk1 {
 namespace {
-
-// out = a * b, all column-major: out[column * 4 + row]. Vendored here rather than
-// included because the tree has no matrix type an engine-free tool may use and this
-// is the only multiplication V1 needs -- the camera's projection and view arrive
-// already multiplied by the scene driver.
-void multiply(const float a[16], const float b[16], float out[16]) {
-    for (int column = 0; column < 4; ++column) {
-        for (int row = 0; row < 4; ++row) {
-            float sum = 0.0f;
-            for (int k = 0; k < 4; ++k) {
-                sum += a[k * 4 + row] * b[column * 4 + k];
-            }
-            out[column * 4 + row] = sum;
-        }
-    }
-}
 
 } // namespace
 
@@ -193,16 +175,12 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
         box_draws = cull_fault_ ? !frustum_visible : frustum_visible;
     }
     if (cullable && !box_draws) {
-        // The box is outside, so every chunk surface this pass would test is culled. The
-        // counters still count one per surface, as they always did. The far field ignores
-        // the frustum, so a mesh holding one still needs the matrix and the loop below.
-        bool far_field_draws = false;
+        // The box is outside, so every surface this pass would test is culled. The
+        // counters still count one per surface, as they always did.
         bool has_water_surface = false;
         uint32_t tested_here = 0;
         for (const Surface& surface : mesh.surfaces) {
-            const bool far_field =
-                lod_pipeline_ != nullptr && surface.material == lod_material_;
-            const bool water = !far_field && water_pipeline_ != nullptr
+            const bool water = water_pipeline_ != nullptr
                                && surface.material == water_material_;
             if (water) {
                 has_water_surface = true;
@@ -210,42 +188,22 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
             if (water != water_pass) {
                 continue;
             }
-            if (far_field) {
-                far_field_draws = true;
-                continue;
-            }
             ++tested_here;
         }
-        if (!far_field_draws) {
-            tested_surfaces_ += tested_here;
-            culled_surfaces_ += tested_here;
-            return has_water_surface;
-        }
-        // Fall through: a far-field tile in the same mesh draws, and the main loop below
-        // recounts the chunk surfaces this pass skips.
+        tested_surfaces_ += tested_here;
+        culled_surfaces_ += tested_here;
+        return has_water_surface;
     }
 
-    // The model-view-projection is only the far field's now: the chunk and water shaders
-    // take the frame's view-projection from the environment (set 1) and multiply it by
-    // the bent world position themselves, so the per-draw push is the origin alone.
-    // Computed on the first far-field surface of the drawable rather than per drawable.
-    float model_view_projection[16];
-    bool model_view_projection_ready = false;
     const VkDescriptorSet textures = textures_->descriptor_set();
-    static_assert((render::kChunkStreamCount == 4) && (render::kLodStreamCount == 4),
-                  "one buffer array serves both layouts below");
 
     bool has_water_surface = false;
     for (const Surface& surface : mesh.surfaces) {
         // Two pipelines, one per surface material. The chunk block is the origin alone
-        // (16 bytes; the view-projection is the environment's); the far field's is the
-        // mvp plus its clip disc, water layer and fog band (88 bytes), because V1 has
-        // no uniform buffer to put those in and Vulkan guarantees only 128 bytes of
-        // push constant.
-        const bool far_field = lod_pipeline_ != nullptr && surface.material == lod_material_;
-        // The water's material takes the chunk pipeline's layout with its own pipeline:
-        // same sets, same push block, different blend and depth-draw state.
-        const bool water = !far_field && water_pipeline_ != nullptr
+        // (16 bytes; the view-projection is the environment's); the water's is the same
+        // layout with its own pipeline: same sets, same push block, different blend and
+        // depth-draw state.
+        const bool water = water_pipeline_ != nullptr
                         && surface.material == water_material_;
         if (water) {
             has_water_surface = true;
@@ -261,78 +219,16 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
         if (culling_enabled_ && !seam_box && !mesh.has_bounds) {
             ++unbounded_surfaces_;
         }
-        // The far field's tiles cover the whole horizon and are never tested, even when
-        // their mesh carries a box. A culled drawable's chunk surfaces record their test
-        // here (one per surface), then skip bind and draw.
-        if (cullable && !far_field) {
+        // A culled drawable's surfaces record their test here (one per surface), then
+        // skip bind and draw.
+        if (cullable) {
             ++tested_surfaces_;
             if (!box_draws) {
                 ++culled_surfaces_;
                 continue;
             }
         }
-        if (far_field) {
-            // The far field is the only surface still drawn the old way: its own
-            // pipeline, its 88-byte push (mvp plus clip disc, water layer and fog
-            // band -- V1 has no uniform buffer for those and Vulkan guarantees
-            // only 128 bytes of push constant), and its four vertex bindings into
-            // the surface's slab range. It is a handful of tiles a frame, so the
-            // per-draw cost it keeps is nothing next to the chunk path's.
-            const VkPipelineLayout layout = lod_pipeline_->layout();
-            const bool rebind = layout != bound_layout_;
-            if (rebind) {
-                bound_layout_ = layout;
-                VkDescriptorSet sets[1] = {textures};
-                if (textures != VK_NULL_HANDLE) {
-                    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1,
-                                            sets, 0, nullptr);
-                }
-                lod_pipeline_->bind(cmd);
-            }
-            if (!model_view_projection_ready) {
-                multiply(view_projection_, drawable.transform, model_view_projection);
-                model_view_projection_ready = true;
-            }
-            struct Push {
-                float model_view_projection[16];
-                LodDrawParams params;
-            } push{};
-            std::memcpy(push.model_view_projection, model_view_projection,
-                        sizeof(push.model_view_projection));
-            push.params = lod_params_;
-            static_assert(sizeof(Push) == kLodPushBytes,
-                          "the far field's push block is the size its pipeline declared");
-            vkCmdPushConstants(cmd, layout,
-                               VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                               static_cast<uint32_t>(sizeof(push)), &push);
-            VkBuffer buffers[render::kChunkStreamCount];
-            VkDeviceSize offsets[render::kChunkStreamCount];
-            for (uint32_t i = 0; i < render::kChunkStreamCount; ++i) {
-                buffers[i] = surface.buffer;
-                offsets[i] = surface.stream_offsets[i];
-            }
-            vkCmdBindVertexBuffers(cmd, 0, render::kChunkStreamCount, buffers, offsets);
-            if (surface.indexed) {
-                vkCmdBindIndexBuffer(cmd, surface.buffer, surface.index_offset,
-                                     surface.index_type);
-                const uint32_t indices =
-                    draw_tiny_ ? std::min<uint32_t>(3u, surface.index_count)
-                               : surface.index_count;
-                vkCmdDrawIndexed(cmd, indices, 1, 0, 0, 0);
-                drawn_vertices_ += indices;
-                drawn_triangles_ += indices / 3;
-                dist_tris_[distance_bucket(drawable)] += indices / 3;
-            } else {
-                const uint32_t vertices =
-                    draw_tiny_ ? std::min<uint32_t>(3u, surface.vertex_count)
-                               : surface.vertex_count;
-                vkCmdDraw(cmd, vertices, 1, 0, 0);
-                drawn_vertices_ += vertices;
-                drawn_triangles_ += vertices / 3;
-                dist_tris_[distance_bucket(drawable)] += vertices / 3;
-            }
-            ++drawn_surfaces_;
-        } else {
+        {
             // Chunk and water surfaces become one entry each in the pass's
             // indirect batch: the shader pulls the streams through the device
             // addresses in the parameter block, so nothing binds per surface.

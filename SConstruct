@@ -87,7 +87,6 @@ Default(cdb)
 # MeshManager which standalone tools don't have.
 shared_sources = [
     "src/core/terrain_params.cpp",
-    "src/worldgen/blend_lattice.cpp",
     "src/worldgen/chunk_generator.cpp",
     "src/worldgen/chunk_generator_columns.cpp",
     "src/worldgen/chunk_generator_terrain.cpp",
@@ -197,8 +196,6 @@ shared_sources = [
     "src/schematic/mc_palette_classic_rows.cpp",
     "src/schematic/mc_palette_resolve.cpp",
     "src/schematic/paste_plan.cpp",
-    "src/lod/lod_surface.cpp",
-    "src/lod/lod_column_field.cpp",
     # The process's own CPU share and working set, which the P page's `Proc` and `Mem` rows
     # read: the same readers the game's F3 screen uses, now in V1's link as well.
     "src/debug/system_stats_windows.cpp",
@@ -227,7 +224,7 @@ if len(shared_obj_by_src) != len(shared_sources):
 
 # Terrain-generation objects needed by standalone terrain tools (no mesh/lighting).
 terrain_tool_objects = [shared_obj_by_src[n] for n in [
-    "terrain_params", "blend_lattice", "chunk_generator", "chunk_generator_columns", "chunk_generator_terrain",
+    "terrain_params", "chunk_generator", "chunk_generator_columns", "chunk_generator_terrain",
     "chunk_generator_lattice", "chunk_generator_sampling", "chunk_generator_cleanup",
     "biome_config", "vegetation_config",
     "vegetation_generator", "block_types", "block_types_defaults", "inventory", "item_registry",
@@ -269,12 +266,6 @@ tcost_env = env.Clone()
 tcost_env.Append(LIBS=[])
 tcost_prog = tcost_env.Program("bin/time_column_cost", ["tools/time_column_cost.cpp"] + terrain_tool_objects + [chunk_data_object])
 Alias("time_column_cost", tcost_prog)
-
-# Seed-grid surface-sampler cost probe (standalone executable).
-lodbench_env = env.Clone()
-lodbench_env.Append(LIBS=[])
-lodbench_prog = lodbench_env.Program("bin/lod_sample_bench", ["tools/lod_sample_bench.cpp"] + terrain_tool_objects + [chunk_data_object])
-Alias("lod_sample_bench", lodbench_prog)
 
 # Planner cost on real generated terrain (standalone executable).
 path_env = env.Clone()
@@ -701,12 +692,7 @@ else:
     # `render_device_global.cpp` is the installed-device pointer the mesh upload asks
     # for; the terrain cache and the water wake live in `core` and `fluids` but are
     # the pieces the world code calls out to, so they come along.
-    # `src/lod` is engine-free (`scons enginefree` holds it), so V1 links the far
-    # field rather than a second copy of it: the same tiles, the same merge, the same
-    # clip, with the presenter (`tools/vk/vk_lod_presenter.cpp`) answering the three
-    # questions the game answers with a ShaderMaterial and a Camera3D.
     vk_stream_groups = (Glob("src/world/*.cpp") + Glob("src/mesh/*.cpp")
-                        + Glob("src/lod/*.cpp")
                         + ["src/render/render_device_global.cpp"]
                         # The crosshair's pixel geometry: the overlay draws the game's
                         # own shape rather than a second reticle, so it links here.

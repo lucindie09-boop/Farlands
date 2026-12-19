@@ -7,16 +7,10 @@
 // -- and because the device's own file is at the size cap. It touches no slot
 // table, so it is a free function rather than a method.
 //
-// Two surface layouts go through here and they do not agree on everything:
-//
-//   * The chunk surface (render::make_chunk_surface) is four streams of already
-//     quantised bytes and asks for compressed attributes: custom0/custom1 RGBA8,
-//     custom2 two halves, positions float32x3.
-//   * The far field's (render::make_lod_surface) is four float streams, a colour
-//     that must not be quantised, a second UV set, and no index buffer.
-//
-// A usage alone does not say which carrier it is in (kUv is two halves for a chunk
-// and two floats for a tile), so the FORMAT decides where the two can differ.
+// One surface layout goes through here: the chunk surface
+// (render::make_chunk_surface) is four streams of already quantised bytes and
+// asks for compressed attributes: custom0/custom1 RGBA8, custom2 two halves,
+// positions float32x3.
 
 #include "render/render_device.hpp"
 

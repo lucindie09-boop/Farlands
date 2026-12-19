@@ -76,16 +76,8 @@ public:
     // Installs the device through `render::install_device` (the mesh manager's
     // fallback and the place its material ids come from), registers V1's single
     // material, and wires the five objects together the way the engine's
-    // controller does.
-    //
-    // `far_field` adds the game's own far field beyond the loaded world
-    // (`src/lod/lod_grid.hpp`): its second pipeline, the presenter that carries its
-    // clip disc and the camera's far plane, and the grid itself. It needs the camera,
-    // because the far plane the mode raises is the camera's, and `shader_dir` because
-    // its pipeline loads its own SPIR-V. False with a reason when the device will not
-    // take a material or the far field's pipeline will not build.
-    bool start(VulkanRenderDevice& device, int32_t render_distance, bool far_field,
-               Camera& camera, const char* shader_dir, std::string& why);
+    // controller does. False with a reason when the device will not take a material.
+    bool start(VulkanRenderDevice& device, int32_t render_distance, std::string& why);
 
     // One frame: move the world's idea of the player to the camera, then run the
     // game's own update -- generation, installs, light, mesh queue, uploads. The
@@ -147,33 +139,22 @@ public:
     // The settings the menu drives, applied to the live world. A render distance moves the
     // updater's streaming ring, the mesh manager's draw ring and the far field's inner edge
     // together, so the next ticks stream the new ring and the old one unloads behind them.
-    // The far field is built on first use -- `--far` and the toggle run the same body -- and
-    // turning it off keeps its pipeline and presenter, which the grid and the device point at.
     [[nodiscard]] bool set_render_distance(int32_t chunks);
     [[nodiscard]] int32_t render_distance() const;
-    [[nodiscard]] bool set_far_field(bool on);
-    [[nodiscard]] bool far_field_on() const;
     // `/squish`: the world bend's amount, told to the mesh manager as well as to the shader,
     // so the cull boxes grow with the curve the shader actually draws.
     void set_world_bend(float amount);
 
     // The Advanced Rendering page's world rows, each the game's own knob on the object that
-    // honours it: the smooth-lighting switch on the mesh builder, the four LOD tiers on the
-    // updater and the mesh manager together, and the far field's spacing and reach on its grid.
-    // A far-field number stored before the mode is built is kept and applied when it is.
+    // honours it: the smooth-lighting switch on the mesh builder and the four LOD tiers on the
+    // updater and the mesh manager together.
     void set_smooth_lighting(bool on);
     void set_lod_distance(int32_t chunks);
     void set_lod_detail_level(float level);
     void set_far_lod_distance(int32_t chunks);
     void set_far_lod_detail_level(float level);
-    void set_far_grid_spacing(int32_t blocks);
-    void set_far_grid_outer_rings(int32_t rings);
 
 private:
-    // Builds the far field on the first call and enables it; false with a reason when its
-    // pipeline will not build, which is the same failure `start` reports.
-    [[nodiscard]] bool enable_far_field(std::string& why);
-
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

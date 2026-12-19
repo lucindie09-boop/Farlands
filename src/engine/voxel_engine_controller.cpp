@@ -124,13 +124,6 @@ void VoxelEngineController::set_render_stats_source(RenderStatsSource* source) {
     }
 }
 
-void VoxelEngineController::set_far_presenter(std::unique_ptr<lod::Presenter> presenter) {
-    // The grid draws through this, so it is set before the mode can be switched on. The
-    // controller owns the pointer and never learns what is behind it.
-    far_presenter_ = std::move(presenter);
-    lod_grid.set_presenter(far_presenter_.get());
-}
-
 void VoxelEngineController::create_thread_pool() {
     unsigned int hw_threads = std::thread::hardware_concurrency();
     size_t num_threads = hw_threads > 1 ? static_cast<size_t>(hw_threads - 1) : 1;
@@ -148,7 +141,6 @@ void VoxelEngineController::create_thread_pool() {
     chunk_world.set_thread_pool(thread_pool.get());
     mesh_manager.set_thread_pool(thread_pool.get());
     world_updater.set_thread_pool(thread_pool.get());
-    lod_grid.set_thread_pool(thread_pool.get());
 }
 
 void VoxelEngineController::shutdown_thread_pool() {
@@ -159,7 +151,6 @@ void VoxelEngineController::shutdown_thread_pool() {
     chunk_world.set_thread_pool(nullptr);
     mesh_manager.set_thread_pool(nullptr);
     world_updater.set_thread_pool(nullptr);
-    lod_grid.set_thread_pool(nullptr);
 }
 
 void VoxelEngineController::clear_async_queues() {
@@ -177,10 +168,6 @@ void VoxelEngineController::reset_runtime_state(bool restart_thread_pool) {
     // goes with them (and its pins with it).
     cancel_pending_paste();
     chunk_world.increment_epoch();
-    // The far tiles belong to the world that just went away: drop them before the
-    // pool does, so their workers see the new epoch and refuse their own results.
-    lod_grid.set_epoch(chunk_world.get_epoch());
-    lod_grid.reset();
     // Region surfaces are filled on the pool with the RenderingServer alive.
     // Drain them before the pool is joined and the engine tears the server
     // down, or a worker wakes up against a destroyed singleton.
@@ -242,24 +229,6 @@ void VoxelEngineController::update(double delta, bool is_editor, const farlands:
     // MeshManager::advance_render_stats_sweep). A no-op once nobody is asking
     // for the report.
     mesh_manager.advance_render_stats_sweep();
-
-    // The far mode, after the world: it owns only the ring beyond the loaded
-    // world, so nothing it does can depend on this frame's chunks, and the fog
-    // range it asks for is derived from the radius the world is using.
-    if (lod_grid.is_enabled()) {
-        // Timed as a phase of its own: the far field's main-thread work is the merge
-        // of the levels whose tiles arrived, and on a frame that merged a level it is
-        // the largest thing in this function (see LodGrid::Stats::merge_ms_per_frame).
-        ScopedTimer far_grid_timer(perf_timer, TimerID::FarGridUpdate);
-        // The world's own drawn edge, for the same reason as set_render_distance: the
-        // far field owns the ring beyond it and nothing inside it.
-        const int32_t inner_blocks = world_drawn_radius_blocks(render_distance);
-        lod_grid.set_player_position(player_position);
-        lod_grid.set_inner_radius_blocks(inner_blocks);
-        lod_grid.update(delta);
-        environment_controller.set_lod_grid_fog_range(
-            inner_blocks, lod_grid.get_outer_radius_blocks());
-    }
 
     {
         ScopedTimer t(perf_timer, TimerID::SceneUpdate);
@@ -335,24 +304,12 @@ void VoxelEngineController::generate_chunk(int32_t chunk_x, int32_t chunk_y, int
 void VoxelEngineController::set_seed(int32_t s) {
     seed = s;
     world_updater.set_seed(seed);
-    // The far field is sampled from the seed, so a new seed is a different world
-    // for it as much as for generation.
-    lod_grid.set_config(seed, world_updater.get_terrain_params(), lod_grid_biomes);
 }
 int32_t VoxelEngineController::get_seed() const { return seed; }
 
 void VoxelEngineController::set_render_distance(int32_t rd) { 
     render_distance = rd; 
     world_updater.set_render_distance(render_distance); 
-    // Where the far mode starts: the edge of the loaded world, so the two never
-    // overlap and the grid never has to hide or replace a chunk. The edge is the radius
-    // the world DRAWS to and not the radius it streams at: the unload pass keeps
-    // kChunkRetentionChunks of hysteresis, and a retained chunk keeps its mesh, so the
-    // drawn edge is that much further out than the streaming one (see
-    // world_drawn_radius_blocks). Cutting the disc from the streaming radius instead left
-    // the far field drawn over the retained rings -- two surfaces over one piece of
-    // ground, which is a seam of fighting cells and covered chunks.
-    lod_grid.set_inner_radius_blocks(world_drawn_radius_blocks(rd));
     environment_controller.set_render_distance_blocks(static_cast<float>(rd * CHUNK_WIDTH));
     
     // Reserve ChunkMap based on render distance to avoid rehashing during load

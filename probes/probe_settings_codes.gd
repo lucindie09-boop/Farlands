@@ -1,5 +1,5 @@
 extends SceneTree
-## The settings page's section codes, after the LOD ladder and the far field moved from
+## The settings page's section codes, after the LOD ladder moved from
 ## Render onto Advanced Rendering: each area's export has to describe the rows that area
 ## shows, and every code written before the move has to keep importing.
 ##
@@ -44,67 +44,55 @@ func _run() -> void:
 	var was_far_lod := int(chunks.get_far_lod_distance())
 	var was_detail := float(chunks.get_lod_detail_level())
 	var was_far_detail := float(chunks.get_far_lod_detail_level())
-	var was_grid := bool(chunks.get_lod_grid_enabled())
-	var was_spacing := int(chunks.get_lod_grid_spacing())
-	var was_rings := int(chunks.get_lod_grid_outer_rings())
 
 	# A: the values the code is exported with. B: what the world is changed to before the
 	# import, so a field that came back is a field the code carried.
-	_write_lod(chunks, 7, 9, 0.5, 0.25, true, 32, 2)
+	_write_lod(chunks, 7, 9, 0.5, 0.25)
 	var far_code: String = menu.call("_export_lighting_code")
 	var far_bytes: PackedByteArray = menu.call("_decode_section_code", far_code, "FAR", 25)
 	print("PROBE FAR payload=%d bytes" % far_bytes.size())
-	_write_lod(chunks, 1, 3, 0.9, 0.75, false, 64, 9)
+	_write_lod(chunks, 1, 3, 0.9, 0.75)
 	var far_imported: bool = menu.call("_import_lighting_code", far_code)
 	_ok("the Advanced Rendering code carries the LOD rows",
 		far_imported and int(chunks.get_lod_distance()) == 7
 		and int(chunks.get_far_lod_distance()) == 9
 		and is_equal_approx(float(chunks.get_lod_detail_level()), 0.5)
-		and is_equal_approx(float(chunks.get_far_lod_detail_level()), 0.25)
-		and bool(chunks.get_lod_grid_enabled())
-		and int(chunks.get_lod_grid_spacing()) == 32
-		and int(chunks.get_lod_grid_outer_rings()) == 2,
-		"lod %d/%d detail %.2f/%.2f grid %s %d/%d" % [int(chunks.get_lod_distance()),
+		and is_equal_approx(float(chunks.get_far_lod_detail_level()), 0.25),
+		"lod %d/%d detail %.2f/%.2f" % [int(chunks.get_lod_distance()),
 			int(chunks.get_far_lod_distance()), float(chunks.get_lod_detail_level()),
-			float(chunks.get_far_lod_detail_level()), str(chunks.get_lod_grid_enabled()),
-			int(chunks.get_lod_grid_spacing()), int(chunks.get_lod_grid_outer_rings())])
+			float(chunks.get_far_lod_detail_level())])
 
 	# The same code as it was written before the move: the payload stops at the cloud
-	# spacing, nine bytes short. Its import must leave the LOD values where they are.
+	# spacing, six bytes short. Its import must leave the LOD values where they are.
 	var old_far: String = menu.call("_format_cs_code", "FAR",
 		menu.call("_base32_encode", far_bytes.slice(0, far_bytes.size() - 9)))
-	_write_lod(chunks, 11, 12, 0.4, 0.3, false, 64, 4)
+	_write_lod(chunks, 11, 12, 0.4, 0.3)
 	var old_far_imported: bool = menu.call("_import_lighting_code", old_far)
 	_ok("a code written before the move still imports and leaves the LOD rows alone",
 		old_far_imported and int(chunks.get_lod_distance()) == 11
 		and int(chunks.get_far_lod_distance()) == 12
-		and is_equal_approx(float(chunks.get_lod_detail_level()), 0.4)
-		and not bool(chunks.get_lod_grid_enabled()),
-		"lod %d/%d detail %.2f grid %s" % [int(chunks.get_lod_distance()),
-			int(chunks.get_far_lod_distance()), float(chunks.get_lod_detail_level()),
-			str(chunks.get_lod_grid_enabled())])
+		and is_equal_approx(float(chunks.get_lod_detail_level()), 0.4),
+		"lod %d/%d detail %.2f" % [int(chunks.get_lod_distance()),
+			int(chunks.get_far_lod_distance()), float(chunks.get_lod_detail_level())])
 
 	# Render: the rows it shows travel, and the LOD rows it no longer shows do not.
-	_write_lod(chunks, 5, 6, 0.5, 0.5, false, 32, 1)
+	_write_lod(chunks, 5, 6, 0.5, 0.5)
 	chunks.set_fog_mode(1)
 	chunks.set_mipmap_bias(-1.25)
 	overlay.quality = 175
 	var render_code: String = menu.call("_export_render_code")
 	var render_bytes: PackedByteArray = menu.call("_decode_section_code", render_code, "FR", 5, 2)
 	print("PROBE FR payload=%d bytes, version %d" % [render_bytes.size(), render_bytes[0]])
-	_write_lod(chunks, 21, 22, 0.2, 0.15, true, 64, 8)
+	_write_lod(chunks, 21, 22, 0.2, 0.15)
 	chunks.set_fog_mode(3)
 	chunks.set_mipmap_bias(0.75)
 	overlay.quality = 100
 	var render_imported: bool = menu.call("_import_render_code", render_code)
 	_ok("the Render code no longer carries the LOD rows",
 		render_imported and int(chunks.get_lod_distance()) == 21
-		and int(chunks.get_far_lod_distance()) == 22
-		and bool(chunks.get_lod_grid_enabled())
-		and int(chunks.get_lod_grid_outer_rings()) == 8,
-		"after import lod %d/%d grid %s rings %d" % [int(chunks.get_lod_distance()),
-			int(chunks.get_far_lod_distance()), str(chunks.get_lod_grid_enabled()),
-			int(chunks.get_lod_grid_outer_rings())])
+		and int(chunks.get_far_lod_distance()) == 22,
+		"after import lod %d/%d" % [int(chunks.get_lod_distance()),
+			int(chunks.get_far_lod_distance())])
 	_ok("and it still carries the rows it does show",
 		int(chunks.get_fog_mode()) == 1 and is_equal_approx(float(chunks.get_mipmap_bias()), -1.25)
 		and int(overlay.quality) == 175,
@@ -124,7 +112,7 @@ func _run() -> void:
 	v1.append_array(menu.call("_pack_float16", 0.625, 0.125, 1.0, 1000.0))
 	v1.append_array(menu.call("_pack_float16", 2.5, 0.0, 8.0, 100.0))   # bias 2.5 - 4.0
 	var v1_code: String = menu.call("_format_cs_code", "FR", menu.call("_base32_encode", v1))
-	_write_lod(chunks, 1, 1, 1.0, 1.0, false, 8, 0)
+	_write_lod(chunks, 1, 1, 1.0, 1.0)
 	var v1_imported: bool = menu.call("_import_render_code", v1_code)
 	_ok("a version-1 Render code still applies the LOD numbers in its payload",
 		v1_imported and int(chunks.get_lod_distance()) == 13
@@ -139,8 +127,7 @@ func _run() -> void:
 			int(chunks.get_fog_mode())])
 
 	# Put the world back the way it was found, and save that rather than the probe's values.
-	_write_lod(chunks, was_lod, was_far_lod, was_detail, was_far_detail, was_grid, was_spacing,
-		was_rings)
+	_write_lod(chunks, was_lod, was_far_lod, was_detail, was_far_detail)
 	chunks.set_mipmap_bias(0.1)
 	menu.call("_save_settings")
 
@@ -148,15 +135,8 @@ func _run() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-func _write_lod(chunks: Node, lod: int, far_lod: int, detail: float, far_detail: float,
-		grid: bool, spacing: int, rings: int) -> void:
-	# Spacing before the mode, exactly like the importer: a spacing only builds when it
-	# divides a tile, and a mode switched on against a spacing it cannot use draws
-	# nothing at all.
-	chunks.set_lod_grid_spacing(spacing)
-	chunks.set_lod_grid_outer_rings(rings)
+func _write_lod(chunks: Node, lod: int, far_lod: int, detail: float, far_detail: float) -> void:
 	chunks.set_lod_distance(lod)
 	chunks.set_far_lod_distance(far_lod)
 	chunks.set_lod_detail_level(detail)
 	chunks.set_far_lod_detail_level(far_detail)
-	chunks.set_lod_grid_enabled(grid)

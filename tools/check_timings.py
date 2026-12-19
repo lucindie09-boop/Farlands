@@ -86,10 +86,6 @@ BOOT = "boot_engine_ms"
 TITLE = "boot_title_ms"
 WORLD = "boot_world_ms"
 FILL = "fill_settle_s"
-# The same fill with the far field on. It is a bigger load, so it has its own ceiling
-# rather than being judged against one measured with the field off (see
-# timings_baseline.txt and the refusal this fixes).
-FILL_FAR = "fill_settle_far_s"
 SETTLE = "fps_settle_s"
 # The gated flight metric is the mean frame during the flight, not the percent
 # over 16.7 ms: a percent can come out 0.0 on a quiet run, and a baseline of 0.0
@@ -427,21 +423,15 @@ def noise_report(godot, rd, window, ceilings):
     except SystemExit as exc:
         quiet = False
         notes.append("fill probe did not finish: %s" % exc.code)
-    # With the far field on the fill builds the game's LOD grid as well, so it is judged
-    # against its own ceiling: the far-off one was never measured with the field on, and
-    # comparing the two refused two far-on runs for a cost they were asked to pay.
-    far_on = os.environ.get("FARLANDS_PROBE_FAR") == "1"
-    fill_key = FILL_FAR if far_on else FILL
-    fill_ceiling = ceilings.get(fill_key)
-    fill_label = " with the far field on" if far_on else ""
+    fill_ceiling = ceilings.get(FILL)
     if fill_settle is not None:
         if fill_ceiling is not None and fill_settle > fill_ceiling:
             quiet = False
-            notes.append("fill settled at %.2f s%s, over the %.2f s ceiling" %
-                         (fill_settle, fill_label, fill_ceiling))
+            notes.append("fill settled at %.2f s, over the %.2f s ceiling" %
+                         (fill_settle, fill_ceiling))
         else:
-            notes.append("fill settled at %.2fs%s%s" % (
-                fill_settle, fill_label,
+            notes.append("fill settled at %.2fs%s" % (
+                fill_settle,
                 "" if fill_ceiling is None else " (ceiling %.2f s)" % fill_ceiling))
 
     # The quiet check asks about the STEADY desktop, so it reads the worst frame of the

@@ -5,8 +5,8 @@
 // Only one part of this tree drives a renderer directly: the chunk and LOD path,
 // measured at 82 RenderingServer call sites over 22 methods, concentrated in
 // mesh_manager_upload.cpp (18), mesh_manager_region_upload.cpp (13),
-// mesh_manager.cpp (11), mesh_manager_far.cpp (9) and lod_grid_upload.cpp (8),
-// with the RIDs handed on from lod_grid.cpp, mesh_manager_lifecycle.cpp,
+// mesh_manager.cpp (11) and mesh_manager_far.cpp (9),
+// with the RIDs handed on from mesh_manager_lifecycle.cpp,
 // chunk_world_edits.cpp and mesh_resource_release.hpp. Everything else in the game
 // -- viewmodels, mobs, UI, the effect stack -- draws through nodes and
 // ShaderMaterial and is not this interface's problem. A narrow, measured surface
@@ -28,7 +28,7 @@
 //     the frame thread. Measured, not assumed: of the 82 calls behind this seam,
 //     78 are already made on the frame thread ("mesh_manager_upload.cpp" has no
 //     worker at all and carries its own comment about not stalling the frame,
-//     "lod_grid_upload.cpp" uses plain `rs`, and the rest are the same shape).
+//     and the rest are the same shape).
 //     ONE file is the exception: "mesh_manager_region_upload.cpp" runs its
 //     merged-LOD region upload inside thread_pool->fire_and_forget with a
 //     `worker_rs`, and makes 4 of the 82 (two add_surface, two set_material).
@@ -235,13 +235,12 @@ inline SurfaceView make_chunk_surface(VertexStream (&streams)[kChunkStreamCount]
     return view;
 }
 
-// The far field's surface, which is NOT the chunk one and cannot be squeezed into
-// it: 44 bytes per vertex in four streams, no index buffer (its quads are already
-// triangle soup, and the merge is one pass over tiles), and the colour is four
-// floats rather than RGBA8 because `shade` is baked per face and `mix` is blended
-// across a tile -- quantising either bands a horizon. Written down here for the
-// same reason as the chunk layout: so the adapter and the stub cannot disagree.
-inline constexpr uint32_t kLodVertexBytes = 44;
+// The far field's vertex layout, kept for the Vulkan stage's surface matching
+// (tools/vk/vk_render_device_stage.cpp): 44 bytes per vertex in four streams, no
+// index buffer (its quads are already triangle soup, and the merge is one pass
+// over tiles), and the colour is four floats rather than RGBA8 because `shade` is
+// baked per face and `mix` is blended across a tile -- quantising either bands a
+// horizon.
 inline constexpr uint32_t kLodStreamCount = 4;
 inline constexpr uint32_t kLodStreamStrides[kLodStreamCount] = {12, 16, 8, 8};
 inline constexpr AttributeFormat kLodStreamFormats[kLodStreamCount] = {
@@ -250,26 +249,6 @@ inline constexpr AttributeFormat kLodStreamFormats[kLodStreamCount] = {
 inline constexpr AttributeUsage kLodStreamUsages[kLodStreamCount] = {
     AttributeUsage::kPosition, AttributeUsage::kColor, AttributeUsage::kUv,
     AttributeUsage::kUv2};
-
-inline SurfaceView make_lod_surface(VertexStream (&streams)[kLodStreamCount],
-                                    const void* positions, const void* colors,
-                                    const void* uv, const void* uv2, uint32_t vertex_count) {
-    const void* data[kLodStreamCount] = {positions, colors, uv, uv2};
-    for (uint32_t i = 0; i < kLodStreamCount; ++i) {
-        streams[i].data = data[i];
-        streams[i].count = vertex_count;
-        streams[i].stride = kLodStreamStrides[i];
-        streams[i].format = kLodStreamFormats[i];
-        streams[i].usage = kLodStreamUsages[i];
-    }
-    SurfaceView view{};
-    view.streams = streams;
-    view.stream_count = kLodStreamCount;
-    view.index_bytes = nullptr;
-    view.index_count = 0;
-    view.compress_attributes = false;
-    return view;
-}
 
 // ---------------------------------------------------------------------------
 // The draw interface

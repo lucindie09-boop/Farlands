@@ -23,7 +23,7 @@ Measured from the tree, not remembered:
 | Thing | Value |
 |---|---|
 | pause menu | five centred rows, 20 units tall: Resume, Settings, Shaders, Controls, Tools |
-| Settings page | one `_build_scrolling_page` with six category headings: General, Block Outline, Crosshair, Sky, Render, Advanced Rendering (the LOD ladder and the far field are inside the last) |
+| Settings page | one `_build_scrolling_page` with six category headings: General, Block Outline, Crosshair, Sky, Render, Advanced Rendering (the LOD ladder is inside the last) |
 | the page's shape | a two-column grid of 150-unit options, per-row reset icons, a 6-unit pill scrollbar, per-category export/import/reset icons, a per-category hint line, a search field over the pane, and a column of six section buttons beside it on a soft black plate |
 | rows | sliders, cycle buttons, toggles, colour pickers, all 20 units tall with 8-unit labels |
 | scale | 57 option widgets are built on the Settings page |
@@ -33,7 +33,7 @@ So the structure is two levels — pause, then Settings — with the six areas a
 *headings inside one long pane*. Nothing is hidden behind a press; everything is
 hidden behind a scroll. That is the shape this page is about.
 
-The LOD ladder and the far field sit on **Advanced Rendering**, which is now the page's
+The LOD ladder sits on **Advanced Rendering**, which is now the page's
 last area: what a detail slider changes is a property of the picture, so the rows stand
 with the light and tone controls and under their own `Level of Detail` heading. Their
 numbers travel in the `FAR` *Advanced Rendering* code, because each area's export names
@@ -43,7 +43,8 @@ formats are read leniently so that nothing written before the move breaks — a 
 from before it ends at the cloud spacing and leaves the ladder alone, and a `FR` code from
 before it is version 1, with the ladder bytes still in the middle, read at the offsets it
 always had. New `FR` codes are version 2 and carry only fog, MSAA, mipmap bias and the
-switches.
+switches. (The seed-grid far field's own rows — Far Mode, its spacing and reach — were
+removed with the mode; a settings file that still carries them ignores them.)
 
 **Reduce Motion is gone.** It was a title-screen and world-entry switch persisted in
 `settings.cfg` and read back when the title opened or the transition started, so pressing

@@ -67,16 +67,18 @@ String SettingsMenu::export_lighting_code() {
     data.append_array(pack_color32(cloud_night_color()));
     data.push_back(std::clamp(cloud_layers_value(), 0, 3));
     data.append_array(pack_float16(cloud_spacing_value(), 16.0, 512.0, 16.0));
-    // The LOD ladder and the far field moved onto this area, so the rows and the
-    // code they travel in name the same things: a code from before the move ends
-    // at the cloud spacing and is shorter, and its import leaves these alone.
+    // The LOD ladder moved onto this area, so the rows and the code they
+    // travel in name the same things: a code from before the move ends at the
+    // cloud spacing and is shorter, and its import leaves these alone.
     data.push_back(std::clamp(world->get_lod_distance(), 0, 64));
     data.push_back(std::clamp(world->get_far_lod_distance(), 0, 64));
     data.append_array(pack_float16(world->get_lod_detail_level(), 0.125, 1.0, 1000.0));
     data.append_array(pack_float16(world->get_far_lod_detail_level(), 0.125, 1.0, 1000.0));
-    data.push_back(std::clamp(world->get_lod_grid_spacing(), 8, 128));
-    data.push_back(std::clamp(world->get_lod_grid_outer_rings(), 0, 100));
-    data.push_back(world->get_lod_grid_enabled() ? 1 : 0);
+    // The seed-grid far mode's three bytes, retired: written as zeros and read for
+    // nothing, kept so a code from before the removal still lines up.
+    data.push_back(0);
+    data.push_back(0);
+    data.push_back(0);
 
     return format_cs_code(String("FAR"), base32_encode(data));
 }
@@ -145,7 +147,7 @@ bool SettingsMenu::import_lighting_code(const String& code) {
     }
     // The LOD block, nine bytes past the cloud spacing. `index` says where this
     // code ended, so an older one leaves these alone instead of zeroing them. The
-    // mode is switched last, so it never meets a spacing the code has not set.
+    // seed-grid far mode's last three bytes are retired: stepped over, never applied.
     if (data.size() >= index + 9) {
         world->set_lod_distance(std::clamp(static_cast<int32_t>(data.get(index)), 0, 64));
         index += 1;
@@ -157,11 +159,7 @@ bool SettingsMenu::import_lighting_code(const String& code) {
         world->set_far_lod_detail_level(
             static_cast<float>(unpack_float16(data, static_cast<int32_t>(index), 0.125, 1.0, 1000.0)));
         index += 2;
-        world->set_lod_grid_spacing(std::clamp(static_cast<int32_t>(data.get(index)), 8, 128));
-        index += 1;
-        world->set_lod_grid_outer_rings(std::clamp(static_cast<int32_t>(data.get(index)), 0, 100));
-        index += 1;
-        world->set_lod_grid_enabled(data.get(index) != 0);
+        index += 3;
     }
     world->set_smooth_lighting((flags & (1 << 0)) != 0);
     schedule_save();

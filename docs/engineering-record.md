@@ -78,7 +78,7 @@ the 500-line recipe, the godot-cpp static rule and the `as_variant()` story.
   anonymous namespace (or `static`), or its external linkage can collide with the same name in a
   sibling file at link time
 - **The static-analysis job is the third structural gate, and the only one that reads C++
-  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (366 files) with
+  semantics rather than shapes.** clang-tidy runs over `find src -name '*.cpp'` (355 files) with
   `bugprone-*`, `concurrency-*` and `performance-*` on `ubuntu-latest`, and any finding in
   project sources fails the job, so a split that smuggles in a new shape surfaces here one
   finding at a time. Two shapes are worth knowing before writing the next helper, and both are
@@ -199,6 +199,12 @@ Full notes: [docs/shapes-notes.md](shapes-notes.md).
   `engine/voxel_engine_lod_grid.cpp` converts them to the same Dictionaries the probes already
   read. That is what puts `src/lod` in the engine-free set `scons enginefree` holds; what stays
   engine-side is the presenter and that conversion, and nothing else in the grid.
+  **The mode was removed whole** — `src/lod/`, the presenter, the settings rows, the
+  shader and material, the V1 pipeline and the probes — after the seam costs (level
+  boundaries, skirts, blending, merge budgets, the fade band, edit awareness, tile
+  cache) kept outrunning what the picture was worth at horizon distance. The voxel
+  tiers were always the default and are unaffected; the design record and run log
+  stay in git history and [v1-runs.md](v1-runs.md).
 
 Full notes, effect by effect: [docs/rendering-notes.md](rendering-notes.md).
 
@@ -438,7 +444,7 @@ Full notes: [docs/fluids.md](fluids.md).
 Full notes: [docs/mob-behavior.md](mob-behavior.md).
 
 ## Testing & CI
-- 1,418 test cases / 427,120 assertions, written with `CHECK`/`CHECK_FALSE` only: this
+- 1,347 test cases / 411,520 assertions, written with `CHECK`/`CHECK_FALSE` only: this
   build disables exceptions, so `REQUIRE` is a compile error.
 - Move work off the frame before making it cheaper, and prove the move with a total:
   the phases must add up to the frame.

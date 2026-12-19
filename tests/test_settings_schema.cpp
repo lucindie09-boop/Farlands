@@ -165,5 +165,5 @@ TEST_CASE("settings schema: a value is brought back inside its row") {
 
 TEST_CASE("settings schema: a row's address is the section and key settings.cfg uses") {
     CHECK(cfg_path("gui", "scale") == "gui/scale");
-    CHECK(cfg_path("render", "lod_grid_spacing") == "render/lod_grid_spacing");
+    CHECK(cfg_path("render", "lod_distance") == "render/lod_distance");
 }

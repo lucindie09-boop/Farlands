@@ -51,26 +51,6 @@ Control* SettingsMenu::make_spin_outline(double value, double min_value, double 
     return control;
 }
 
-// The spacings the far field can be built at: a power of two that divides a
-// 256-block tile, nearest to the request, ties to the smaller. The engine applies
-// the same rule in `lod_snap_spacing`, which is the authority -- this one exists so
-// the row shows the value the geometry is actually built at.
-int32_t SettingsMenu::snap_lod_spacing(int32_t blocks) {
-    const int32_t wanted = std::clamp(blocks, 2, 256);
-    int32_t best = 256;
-    int32_t best_gap = 256;
-    int32_t spacing = 256;
-    while (spacing >= 2) {
-        const int32_t gap = std::abs(wanted - spacing);
-        if (gap < best_gap || (gap == best_gap && spacing < best)) {
-            best = spacing;
-            best_gap = gap;
-        }
-        spacing = static_cast<int32_t>(spacing / 2);
-    }
-    return best;
-}
-
 Control* SettingsMenu::make_slider(double value, double min_value, double max_value, double step,
                                   const Callable& setter, const String& suffix) {
     const double s = ui_scale();

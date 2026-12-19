@@ -10,7 +10,6 @@
 //   frustum_culling  -> VulkanRenderDevice::set_culling_enabled
 //   noisy_blocks     -> Environment::set_block_noise     (0 is off, the game's own rule)
 //   render_distance  -> StreamedWorld::set_render_distance and the fog's own radius
-//   far_field        -> StreamedWorld::set_far_field     (built on first use)
 //   look_sensitivity -> the frame loop's own float         (V1's row, not the game's)
 //   quit             -> Window::request_close             (V1's button: Escape's old job)
 //   <action>         -> ActionMap::bind                   (armed by the HUD, not here)

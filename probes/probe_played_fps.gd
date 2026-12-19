@@ -93,11 +93,10 @@ func _run() -> void:
 		return
 	cm = get_root().find_child("ChunkManager", true, false)
 	player = get_root().find_child("Player", true, false)
-	print("PROBE played booted: window=%dx%d vsync=%d max_fps=%d rd=%d far=%s" % [
+	print("PROBE played booted: window=%dx%d vsync=%d max_fps=%d rd=%d" % [
 		DisplayServer.window_get_size().x, DisplayServer.window_get_size().y,
 		DisplayServer.window_get_vsync_mode(), Engine.max_fps,
-		int(cm.get("render_distance")) if cm != null else -1,
-		str(cm.get("lod_grid_enabled")) if cm != null else "?"])
+		int(cm.get("render_distance")) if cm != null else -1])
 	# As configured: the game's own cap and vsync.
 	await _sample("as_played")
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)

@@ -48,8 +48,8 @@ bool TextureArray::build_sampler(Context& context, bool announce) {
         != 0;
 
     // Nearest filtering and repeat, which is the game's sampler for block textures:
-    // `filter_nearest_mipmap` on the terrain, water and LOD arrays (voxel_shader.gdshader:30,
-    // voxel_shader_water.gdshader:37, lod_grid.gdshader:43) and `filter_nearest` on an item's
+    // `filter_nearest_mipmap` on the terrain and water arrays
+    // (voxel_shader.gdshader:30, voxel_shader_water.gdshader:37) and `filter_nearest` on an item's
     // albedo. Repeat stays: a block texture is tiled across a face.
     VkSamplerCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;

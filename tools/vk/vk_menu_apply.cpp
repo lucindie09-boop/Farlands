@@ -151,18 +151,6 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
         }
         return applied;
     }
-    if (key == "far_field") {
-        if (knobs.streamed == nullptr) return false;
-        if (!knobs.streamed->set_far_field(on)) {
-            std::printf("[v1] settings: far field %s\n", on ? "would not build" : "off");
-            std::fflush(stdout);
-            return false;
-        }
-        record([on](farlands::ui::launcher::V1Settings& s) { s.far_field = on; });
-        std::printf("[v1] settings: far field %s\n", on ? "on" : "off");
-        std::fflush(stdout);
-        return true;
-    }
     // A binding row is armed by the HUD (it owns the next key, and the capture), so the only one
     // that reaches this table is Reset All -- the game's own key for it, and V1's older one.
     if (key == "reset_all" || key == "reset_bindings") {

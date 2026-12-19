@@ -103,21 +103,5 @@ void StreamedWorld::set_far_lod_detail_level(float level) {
     std::fflush(stdout);
 }
 
-void StreamedWorld::set_far_grid_spacing(int32_t blocks) {
-    if (!impl_ || blocks <= 0) return;
-    impl_->far_spacing = blocks;
-    if (impl_->lod_built) impl_->far_grid.set_base_spacing(blocks);
-    std::printf("[v1] settings: far grid spacing %d blocks\n", blocks);
-    std::fflush(stdout);
-}
-
-void StreamedWorld::set_far_grid_outer_rings(int32_t rings) {
-    if (!impl_ || rings < 0) return;
-    impl_->far_outer_rings = rings;
-    if (impl_->lod_built) impl_->far_grid.set_outer_rings(rings);
-    std::printf("[v1] settings: far reach %d rings\n", rings);
-    std::fflush(stdout);
-}
-
 } // namespace detail
 } // namespace vk1

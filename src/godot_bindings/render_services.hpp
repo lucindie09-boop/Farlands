@@ -4,9 +4,9 @@
 //
 // A backend needs three things that only the live world has: the scenario its
 // instances belong to, the viewport whose timing it reports, and a thread to be
-// created on. Collecting them here means neither MeshManager nor LodGrid has to
-// know any of that -- they hold a `render::RenderDevice*` and a
-// `render::RenderStats*`, which is the whole of their interface to rendering.
+// created on. Collecting them here means the mesh manager does not have to
+// know any of that -- it holds a `render::RenderDevice*` and a
+// `render::RenderStats*`, which is the whole of its interface to rendering.
 //
 // Constructed by the node that owns the world (ChunkManager::_enter_tree), once,
 // and handed out; it is not a singleton and does not install itself.

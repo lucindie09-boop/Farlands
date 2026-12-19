@@ -5,8 +5,7 @@
 //   Light             -> the environment's ground lights, AO tint and strength, the darkness
 //                        floor, the mesh builder's smooth-lighting switch.
 //   Image             -> the environment's grade, which `fog.glslinc` ends in.
-//   Level of Detail   -> the four tiers on the streamed world, and the far field's spacing,
-//                        reach and switch.
+//   Level of Detail   -> the four tiers on the streamed world.
 //
 // Each one is the game's own knob on the object that honours it, so a row moved here takes
 // effect on the next frame or the next mesh -- not on the next run.
@@ -23,9 +22,6 @@
 //   lod_detail_level      -> StreamedWorld::set_lod_detail_level
 //   far_lod_distance      -> StreamedWorld::set_far_lod_distance
 //   far_lod_detail_level  -> StreamedWorld::set_far_lod_detail_level
-//   lod_grid_enabled      -> StreamedWorld::set_far_field
-//   lod_grid_spacing      -> StreamedWorld::set_far_grid_spacing
-//   lod_grid_outer_rings  -> StreamedWorld::set_far_grid_outer_rings
 
 #include "tools/vk/vk_apply.hpp"
 
@@ -147,32 +143,6 @@ bool apply_far_lod_detail(const farlands::ui::Value& value, const MenuKnobs& kno
     return true;
 }
 
-// The page's Far Mode button: Off or Seed Grid, which is the far field's own switch. V1's
-// `far_field` row (not the table's) is the same knob, so both rows read the same world.
-bool apply_far_mode(const farlands::ui::Value& value, const MenuKnobs& knobs) {
-    if (!require_streamed(knobs)) return false;
-    if (!knobs.streamed->set_far_field(value.flag)) {
-        std::printf("[v1] settings: far mode %s\n", value.flag ? "would not build" : "off");
-        std::fflush(stdout);
-        return false;
-    }
-    std::printf("[v1] settings: far mode %s\n", value.flag ? "seed grid" : "off");
-    std::fflush(stdout);
-    return true;
-}
-
-bool apply_far_spacing(const farlands::ui::Value& value, const MenuKnobs& knobs) {
-    if (!require_streamed(knobs)) return false;
-    knobs.streamed->set_far_grid_spacing(static_cast<int32_t>(value.number));
-    return true;
-}
-
-bool apply_far_reach(const farlands::ui::Value& value, const MenuKnobs& knobs) {
-    if (!require_streamed(knobs)) return false;
-    knobs.streamed->set_far_grid_outer_rings(static_cast<int32_t>(value.number));
-    return true;
-}
-
 const ApplyHook kHooks[] = {
     {"day_sky_color", apply_day_ground},
     {"night_sky_color", apply_night_ground},
@@ -186,9 +156,6 @@ const ApplyHook kHooks[] = {
     {"lod_detail_level", apply_lod_detail},
     {"far_lod_distance", apply_far_lod_distance},
     {"far_lod_detail_level", apply_far_lod_detail},
-    {"lod_grid_enabled", apply_far_mode},
-    {"lod_grid_spacing", apply_far_spacing},
-    {"lod_grid_outer_rings", apply_far_reach},
 };
 
 } // namespace

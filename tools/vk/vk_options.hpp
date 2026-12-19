@@ -57,13 +57,9 @@ struct Options {
     // building the fixed region once. `columns` becomes the render distance in
     // chunks, which is the same knob the game's RD setting turns.
     bool stream = false;
-    // Draw the far field beyond the loaded world (`src/lod`). It needs `--stream`: the
-    // mode continues a loaded world, and the fixed-region run has no ring to continue.
-    bool far = false;
     // `--far-hole`: the band where the world's geometry stops short of the far plane, filled
     // with the frame's fog colour, so the horizon reads as distance instead of as sky
-    // (`tools/vk/vk_far_hole_pass.*`). The far field turns the same fill on by itself; this flag
-    // is for a run that wants it without the far field.
+    // (`tools/vk/vk_far_hole_pass.*`).
     bool far_hole = false;
     bool cull = true;        // frustum-cull the chunk surfaces; --nocull is the A/B
     // `--cull-fault`: make the cull test wrong on purpose -- it drops the chunks the

@@ -37,7 +37,7 @@ description of how the system works today.
 |---|---|---|
 | Block shapes, collision, liquids | [shapes.md](shapes.md) | [shapes-notes.md](shapes-notes.md) |
 | Chunk streaming, LOD priority, shard locks | [streaming.md](streaming.md) | — |
-| Far-field LOD modes (voxel tiers, seed-grid sampling) | — | [lod-modes.md](lod-modes.md) |
+| Far-field LOD (the seed-grid mode was removed; the voxel tiers remain) | — | [lod-modes.md](lod-modes.md) |
 | V1, the standalone Vulkan renderer: purpose, what is done, what is next | — | [v1-plan.md](v1-plan.md) |
 | Sky light, block light, what a shadow looks like | [light.md](light.md) | — |
 | Rendering, liquids, the shader stack | — | [rendering-notes.md](rendering-notes.md) |

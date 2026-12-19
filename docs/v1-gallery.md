@@ -38,33 +38,33 @@ Walk, look and stand in a world that streams.
 |---|---|---|---|---|
 | [grass-face-linear](v1-shots/grass-face-linear.png) | claim | Block texture array: layer per face picture | done | [92](migration-checklist.md) |
 | [grass-face-nearest](v1-shots/grass-face-nearest.png) | claim | Block texture array: layer per face picture | done | [92](migration-checklist.md) |
-| [effect-blur](v1-shots/effect-blur.png) | claim | Blur chain: the downsample and blur passes the post effects are built on | done | [132](migration-checklist.md) |
-| [effect-godrays](v1-shots/effect-godrays.png) | claim | God rays, driven: the sun projected to screen space, faded at the horizon and behind the camera | done | [137](migration-checklist.md) |
-| [effect-blur](v1-shots/effect-blur.png) | claim | `blur.gdshader 68`: the upsample half of the dual-Kawase screen blur | done | [139](migration-checklist.md) |
-| [effect-blur](v1-shots/effect-blur.png) | claim | `blur_downsample.gdshader 64`: the 5-tap downsample half of the same chain | done | [140](migration-checklist.md) |
-| [effect-crt](v1-shots/effect-crt.png) | claim | `crt.gdshader 327`: the picture integrated down to a 240-line set, with its mask and its bend | done | [142](migration-checklist.md) |
-| [effect-godrays](v1-shots/effect-godrays.png) | claim | `godrays.gdshader 128`: radial scatter from the sun's screen position, bounded | done | [143](migration-checklist.md) |
-| [effect-grain](v1-shots/effect-grain.png) | claim | `grain.gdshader 89`: static over the picture, hashed per screen-pixel cell | done | [144](migration-checklist.md) |
-| [effect-phosphor](v1-shots/effect-phosphor.png) | claim | `phosphor.gdshader 108`: the trail, from the previous frame's own viewport | done | [149](migration-checklist.md) |
-| [third-person](v1-shots/third-person.png) | claim | Third-person body: the rig's pivots (chest, shoulders, neck), `player.glb`, the body material | done | [185](migration-checklist.md) |
-| [vitals-bars](v1-shots/vitals-bars.png) | named | Air bar: the breath row, bubbles filled by ticks of air | done | [193](migration-checklist.md) |
-| [viewmodel](v1-shots/viewmodel.png) | claim | Viewmodel root: the hand rig, its state and its transform | done | [261](migration-checklist.md) |
-| [viewmodel](v1-shots/viewmodel.png) | claim | The held block or item in the hand | done | [263](migration-checklist.md) |
-| [menu](v1-shots/menu.png) | named | UI art: the panel, button and frame atlas and its nine-slice rules | done | [270](migration-checklist.md) |
-| [chat](v1-shots/chat.png) | run | Chat box: the log, the history, the input line, the four colours, the fade after a line | done | [275](migration-checklist.md) |
-| [pause-menu-blur](v1-shots/pause-menu-blur.png) | claim | Pause menu: Resume, Settings, Shaders, Controls, Tools over the dimmed world | done | [283](migration-checklist.md) |
-| [pause-menu](v1-shots/pause-menu.png) | claim | Pause menu: Resume, Settings, Shaders, Controls, Tools over the dimmed world | done | [283](migration-checklist.md) |
-| [widgets-page](v1-shots/widgets-page.png) | named | The settings page itself: the scrolling body, the footer, the page with no plate, and the card preview | done | [284](migration-checklist.md) |
-| [widgets-hover-1894](v1-shots/widgets-hover-1894.png) | named | Every widget from the game's own art, with its hover and pressed brightness | done | [285](migration-checklist.md) |
-| [widgets-hover](v1-shots/widgets-hover.png) | named | Every widget from the game's own art, with its hover and pressed brightness | done | [285](migration-checklist.md) |
-| [widgets-page-1894](v1-shots/widgets-page-1894.png) | named | Every widget from the game's own art, with its hover and pressed brightness | done | [285](migration-checklist.md) |
-| [widgets-page](v1-shots/widgets-page.png) | named | Every widget from the game's own art, with its hover and pressed brightness | done | [285](migration-checklist.md) |
-| [widgets-pause-1894](v1-shots/widgets-pause-1894.png) | named | The pause column through the same buttons: its entries on the blurred world, no plate | done | [286](migration-checklist.md) |
-| [widgets-pause](v1-shots/widgets-pause.png) | named | The pause column through the same buttons: its entries on the blurred world, no plate | done | [286](migration-checklist.md) |
-| [menu-toggle](v1-shots/menu-toggle.png) | named | The widgets behind a row: toggle, slider, choice, colour, spin box, button | done | [300](migration-checklist.md) |
-| [settings-page-blur](v1-shots/settings-page-blur.png) | claim | Section jumps: the side rail that scrolls to a section | done | [301](migration-checklist.md) |
-| [settings-page-blur](v1-shots/settings-page-blur.png) | claim | Dependent rows dim under their parent switch | done | [303](migration-checklist.md) |
-| [debug-screen](v1-shots/debug-screen.png) | run | F3 screen: GENERAL, PERFORMANCE and SPECS, recomposed once a tick | done | [356](migration-checklist.md) |
+| [effect-blur](v1-shots/effect-blur.png) | claim | Blur chain: the downsample and blur passes the post effects are built on | done | [130](migration-checklist.md) |
+| [effect-godrays](v1-shots/effect-godrays.png) | claim | God rays, driven: the sun projected to screen space, faded at the horizon and behind the camera | done | [135](migration-checklist.md) |
+| [effect-blur](v1-shots/effect-blur.png) | claim | `blur.gdshader 68`: the upsample half of the dual-Kawase screen blur | done | [137](migration-checklist.md) |
+| [effect-blur](v1-shots/effect-blur.png) | claim | `blur_downsample.gdshader 64`: the 5-tap downsample half of the same chain | done | [138](migration-checklist.md) |
+| [effect-crt](v1-shots/effect-crt.png) | claim | `crt.gdshader 327`: the picture integrated down to a 240-line set, with its mask and its bend | done | [140](migration-checklist.md) |
+| [effect-godrays](v1-shots/effect-godrays.png) | claim | `godrays.gdshader 128`: radial scatter from the sun's screen position, bounded | done | [141](migration-checklist.md) |
+| [effect-grain](v1-shots/effect-grain.png) | claim | `grain.gdshader 89`: static over the picture, hashed per screen-pixel cell | done | [142](migration-checklist.md) |
+| [effect-phosphor](v1-shots/effect-phosphor.png) | claim | `phosphor.gdshader 108`: the trail, from the previous frame's own viewport | done | [147](migration-checklist.md) |
+| [third-person](v1-shots/third-person.png) | claim | Third-person body: the rig's pivots (chest, shoulders, neck), `player.glb`, the body material | done | [183](migration-checklist.md) |
+| [vitals-bars](v1-shots/vitals-bars.png) | named | Air bar: the breath row, bubbles filled by ticks of air | done | [191](migration-checklist.md) |
+| [viewmodel](v1-shots/viewmodel.png) | claim | Viewmodel root: the hand rig, its state and its transform | done | [259](migration-checklist.md) |
+| [viewmodel](v1-shots/viewmodel.png) | claim | The held block or item in the hand | done | [261](migration-checklist.md) |
+| [menu](v1-shots/menu.png) | named | UI art: the panel, button and frame atlas and its nine-slice rules | done | [268](migration-checklist.md) |
+| [chat](v1-shots/chat.png) | run | Chat box: the log, the history, the input line, the four colours, the fade after a line | done | [273](migration-checklist.md) |
+| [pause-menu-blur](v1-shots/pause-menu-blur.png) | claim | Pause menu: Resume, Settings, Shaders, Controls, Tools over the dimmed world | done | [281](migration-checklist.md) |
+| [pause-menu](v1-shots/pause-menu.png) | claim | Pause menu: Resume, Settings, Shaders, Controls, Tools over the dimmed world | done | [281](migration-checklist.md) |
+| [widgets-page](v1-shots/widgets-page.png) | named | The settings page itself: the scrolling body, the footer, the page with no plate, and the card preview | done | [282](migration-checklist.md) |
+| [widgets-hover-1894](v1-shots/widgets-hover-1894.png) | named | Every widget from the game's own art, with its hover and pressed brightness | done | [283](migration-checklist.md) |
+| [widgets-hover](v1-shots/widgets-hover.png) | named | Every widget from the game's own art, with its hover and pressed brightness | done | [283](migration-checklist.md) |
+| [widgets-page-1894](v1-shots/widgets-page-1894.png) | named | Every widget from the game's own art, with its hover and pressed brightness | done | [283](migration-checklist.md) |
+| [widgets-page](v1-shots/widgets-page.png) | named | Every widget from the game's own art, with its hover and pressed brightness | done | [283](migration-checklist.md) |
+| [widgets-pause-1894](v1-shots/widgets-pause-1894.png) | named | The pause column through the same buttons: its entries on the blurred world, no plate | done | [284](migration-checklist.md) |
+| [widgets-pause](v1-shots/widgets-pause.png) | named | The pause column through the same buttons: its entries on the blurred world, no plate | done | [284](migration-checklist.md) |
+| [menu-toggle](v1-shots/menu-toggle.png) | named | The widgets behind a row: toggle, slider, choice, colour, spin box, button | done | [298](migration-checklist.md) |
+| [settings-page-blur](v1-shots/settings-page-blur.png) | claim | Section jumps: the side rail that scrolls to a section | done | [299](migration-checklist.md) |
+| [settings-page-blur](v1-shots/settings-page-blur.png) | claim | Dependent rows dim under their parent switch | done | [301](migration-checklist.md) |
+| [debug-screen](v1-shots/debug-screen.png) | run | F3 screen: GENERAL, PERFORMANCE and SPECS, recomposed once a tick | done | [354](migration-checklist.md) |
 
 ## mine
 
@@ -78,15 +78,15 @@ Open the pack, make something.
 
 | picture | how | feature | state | checklist line |
 |---|---|---|---|---|
-| [viewmodel](v1-shots/viewmodel.png) | named | (shader) `viewmodel_shader.gdshader` -- the first-person hand and the held item | done | [122](migration-checklist.md) |
-| [inventory-shadow](v1-shots/inventory-shadow.png) | claim | `inventory_shadow.gdshader 35`: the soft halo behind the inventory panel | done | [146](migration-checklist.md) |
-| [inventory-shadow](v1-shots/inventory-shadow.png) | claim | `inventory_vignette.gdshader 34`: the darkening behind the open inventory | done | [147](migration-checklist.md) |
-| [item-drop](v1-shots/item-drop.png) | run | A dropped item: spawn, body, gravity, the ground it lands on | done | [246](migration-checklist.md) |
-| [hud-hotbar](v1-shots/hud-hotbar.png) | run | Hotbar: nine slots, selection frame, scale with the screen | done | [255](migration-checklist.md) |
-| [hud-hotbar](v1-shots/hud-hotbar.png) | run | Held item's name over the bar | done | [256](migration-checklist.md) |
-| [inventory-crafting](v1-shots/inventory-crafting.png) | run | Inventory screen: 36 slots, the 2x2 grid, the hand stack, the panel's geometry | done | [257](migration-checklist.md) |
-| [inventory-crafting](v1-shots/inventory-crafting.png) | run | Craft preview from the 2x2 grid (result cell, one result into the hand) | done | [258](migration-checklist.md) |
-| [crafting-table](v1-shots/crafting-table.png) | run | Crafting table screen: the 3x3 grid, its slots, its output | done | [259](migration-checklist.md) |
+| [viewmodel](v1-shots/viewmodel.png) | named | (shader) `viewmodel_shader.gdshader` -- the first-person hand and the held item | done | [120](migration-checklist.md) |
+| [inventory-shadow](v1-shots/inventory-shadow.png) | claim | `inventory_shadow.gdshader 35`: the soft halo behind the inventory panel | done | [144](migration-checklist.md) |
+| [inventory-shadow](v1-shots/inventory-shadow.png) | claim | `inventory_vignette.gdshader 34`: the darkening behind the open inventory | done | [145](migration-checklist.md) |
+| [item-drop](v1-shots/item-drop.png) | run | A dropped item: spawn, body, gravity, the ground it lands on | done | [244](migration-checklist.md) |
+| [hud-hotbar](v1-shots/hud-hotbar.png) | run | Hotbar: nine slots, selection frame, scale with the screen | done | [253](migration-checklist.md) |
+| [hud-hotbar](v1-shots/hud-hotbar.png) | run | Held item's name over the bar | done | [254](migration-checklist.md) |
+| [inventory-crafting](v1-shots/inventory-crafting.png) | run | Inventory screen: 36 slots, the 2x2 grid, the hand stack, the panel's geometry | done | [255](migration-checklist.md) |
+| [inventory-crafting](v1-shots/inventory-crafting.png) | run | Craft preview from the 2x2 grid (result cell, one result into the hand) | done | [256](migration-checklist.md) |
+| [crafting-table](v1-shots/crafting-table.png) | run | Crafting table screen: the 3x3 grid, its slots, its output | done | [257](migration-checklist.md) |
 
 ## fight
 
@@ -94,11 +94,11 @@ Meet a mob, hit it, take a hit.
 
 | picture | how | feature | state | checklist line |
 |---|---|---|---|---|
-| [hurt](v1-shots/hurt.png) | named | `hurt_vignette.gdshader 32`: the red edge on a hit and the low-health beat | done | [145](migration-checklist.md) |
-| [vitals-bars](v1-shots/vitals-bars.png) | named | Health bar: 20 half-hearts from the game's 9x9 art, laid out by the shared rule | done | [192](migration-checklist.md) |
-| [hurt](v1-shots/hurt.png) | claim | Hurt overlay: the red edge that flashes on a hit, the heartbeat under low health | done | [194](migration-checklist.md) |
-| [death-respawn](v1-shots/death-respawn.png) | claim | Death screen: a dim red sheet, `You died!`, a Respawn button | done | [195](migration-checklist.md) |
-| [hurt](v1-shots/hurt.png) | run | The viewmodel's HUD half: hurt shake, the hand's own overlay | done | [266](migration-checklist.md) |
+| [hurt](v1-shots/hurt.png) | named | `hurt_vignette.gdshader 32`: the red edge on a hit and the low-health beat | done | [143](migration-checklist.md) |
+| [vitals-bars](v1-shots/vitals-bars.png) | named | Health bar: 20 half-hearts from the game's 9x9 art, laid out by the shared rule | done | [190](migration-checklist.md) |
+| [hurt](v1-shots/hurt.png) | claim | Hurt overlay: the red edge that flashes on a hit, the heartbeat under low health | done | [192](migration-checklist.md) |
+| [death-respawn](v1-shots/death-respawn.png) | claim | Death screen: a dim red sheet, `You died!`, a Respawn button | done | [193](migration-checklist.md) |
+| [hurt](v1-shots/hurt.png) | run | The viewmodel's HUD half: hurt shake, the hand's own overlay | done | [264](migration-checklist.md) |
 
 ## save
 

@@ -5,7 +5,7 @@ extends SceneTree
 ## camera the probe made current is still the one drawing (the player's own camera takes
 ## "current" on ready and may take it again later), and that a level camera at the placed
 ## eye puts a plane at y=200 below the middle of the frame. A plane BELOW the eye cannot
-## paint above the horizon, so if a shot shows the far field's sheet up there, one of the
+## paint above the horizon, so if a shot shows a sheet up there, one of the
 ## two is false -- and this prints both, from the placed eye, in the same window size the
 ## shot probes use.
 ##
@@ -113,15 +113,6 @@ func _run() -> void:
 	await _frames(10)
 	_who("after the settle")
 	_rows("placed")
-
-	# ...and again with the far field running, which is when the shots are taken.
-	_cm.set("lod_grid_enabled", true)
-	_cm.set("lod_grid_spacing", 128)
-	_cm.set("lod_grid_outer_rings", 6)
-	for _i in 600:
-		await process_frame
-	_who("with the far field on")
-	_rows("far field on")
 
 	print("PROBE camera check: %d failures" % _failures)
 	quit(1 if _failures > 0 else 0)

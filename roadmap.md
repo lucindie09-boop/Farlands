@@ -53,11 +53,10 @@ call sites to bind to rather than being new work; what is still missing is a dec
 a paste is moddable at all, and on what an `on\_break` hook sees now that drops, `crush_result`
 and family collapse are separate steps
 
-Far-field LOD, second mode - sample the world seed on a world-aligned grid and draw the
-surface from the samples, so the horizon no longer costs a generated chunk each. The two
-modes, the settings toggle, the seam and the staged order are worked out in
-[docs/lod-modes.md](docs/lod-modes.md); the first task is its stage 1 measurement, which
-changes no engine code.
+~~Far-field LOD, second mode - sample the world seed on a world-aligned grid and draw the
+surface from the samples~~ — built through the column-box mesher and then removed whole: the
+seam kept costing more than the horizon picture was worth
+([docs/lod-modes.md](docs/lod-modes.md) is the tombstone; the record is in git history)
 
 GDScript is the remaining long-file problem: the C++ side is now capped at 500 lines
 (`scons sizecheck`, CI-gated). The lab's 1,193-line script was the last of the debug tools to

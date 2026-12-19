@@ -319,21 +319,6 @@ public:
     // The headless parity run inside the extension: prints `bin/parity_sim`'s lines.
     godot::String sim_parity(int32_t ticks) const;
 
-    // The seed-grid far mode (docs/lod-modes.md): terrain beyond the loaded world.
-    void set_lod_grid_enabled(bool enabled);
-    bool get_lod_grid_enabled() const;
-    void set_lod_grid_spacing(int32_t blocks);
-    int32_t get_lod_grid_spacing() const;
-    void set_lod_grid_rings(int32_t rings);
-    int32_t get_lod_grid_rings() const;
-    void set_lod_grid_outer_rings(int32_t rings);
-    int32_t get_lod_grid_outer_rings() const;
-    godot::Dictionary get_lod_grid_stats() const;
-    // The far field's own data, for a probe: the sampler's answer for one column and
-    // the height every water vertex of the built tiles sits at (lod/lod_grid_debug.cpp).
-    godot::Dictionary debug_lod_grid_column(int32_t x, int32_t z) const;
-    godot::Dictionary debug_lod_grid_water() const;
-
     void set_lod_distance(int32_t distance);
     int32_t get_lod_distance() const;
     void set_lod_detail_level(float level);

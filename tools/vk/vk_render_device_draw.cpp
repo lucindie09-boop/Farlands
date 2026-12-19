@@ -7,8 +7,8 @@
 // Nothing sorts, batches or occludes: the interface still has no view of its own, and
 // this is the one cull a device can do with what it already receives. What this file
 // DOES have to get right is the frozen half of the contract: the push constant is the
-// drawable's model-view-projection as one column-major mat4, and the pipeline's four
-// vertex bindings are the surface's four stream offsets.
+// drawable's world translation as one vec4 (the view-projection is the environment's,
+// set 1), and the pipeline's four vertex bindings are the surface's four stream offsets.
 
 #include "tools/vk/vk_render_device.hpp"
 
@@ -167,18 +167,23 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
         // recounts the chunk surfaces this pass skips.
     }
 
+    // The model-view-projection is only the far field's now: the chunk and water shaders
+    // take the frame's view-projection from the environment (set 1) and multiply it by
+    // the bent world position themselves, so the per-draw push is the origin alone.
+    // Computed on the first far-field surface of the drawable rather than per drawable.
     float model_view_projection[16];
-    multiply(view_projection_, drawable.transform, model_view_projection);
+    bool model_view_projection_ready = false;
     const VkDescriptorSet textures = textures_->descriptor_set();
     static_assert((render::kChunkStreamCount == 4) && (render::kLodStreamCount == 4),
                   "one buffer array serves both layouts below");
 
     bool has_water_surface = false;
     for (const Surface& surface : mesh.surfaces) {
-        // Two pipelines, one per surface material. The chunk block is the mvp alone
-        // (64 bytes); the far field's is the mvp plus its clip disc, water layer and
-        // fog band (88 bytes), because V1 has no uniform buffer to put those in and
-        // Vulkan guarantees only 128 bytes of push constant.
+        // Two pipelines, one per surface material. The chunk block is the origin alone
+        // (16 bytes; the view-projection is the environment's); the far field's is the
+        // mvp plus its clip disc, water layer and fog band (88 bytes), because V1 has
+        // no uniform buffer to put those in and Vulkan guarantees only 128 bytes of
+        // push constant.
         const bool far_field = lod_pipeline_ != nullptr && surface.material == lod_material_;
         // The water's material takes the chunk pipeline's layout with its own pipeline:
         // same sets, same push block, different blend and depth-draw state.
@@ -233,6 +238,10 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
             if (rebind) {
                 lod_pipeline_->bind(cmd);
             }
+            if (!model_view_projection_ready) {
+                multiply(view_projection_, drawable.transform, model_view_projection);
+                model_view_projection_ready = true;
+            }
             struct Push {
                 float model_view_projection[16];
                 LodDrawParams params;
@@ -253,15 +262,13 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
                     pipeline_->bind(cmd);
                 }
             }
-            // The matrix, then the drawable's own translation: the fragment stage needs
+            // The drawable's own translation, and nothing else: the fragment stage needs
             // a world position to measure the fog from, and a chunk mesh is built in its
-            // own space. 80 bytes, inside the 128 every device guarantees.
+            // own space. 16 bytes -- the view-projection is the environment's, constant
+            // for the whole frame, so it no longer rides the push at all.
             struct ChunkPush {
-                float model_view_projection[16];
                 float chunk_origin[4];
             } chunk_push{};
-            std::memcpy(chunk_push.model_view_projection, model_view_projection,
-                        sizeof(chunk_push.model_view_projection));
             for (int axis = 0; axis < 3; ++axis) {
                 chunk_push.chunk_origin[axis] = drawable.transform[12 + axis];
             }

@@ -81,6 +81,15 @@ struct FrameEnvironment {
     // `horizon_color` above stays the cycle's blended value for the fog.
     float day_horizon_color[4] = {};
     float night_horizon_color[4] = {};
+    // The frame's world-to-clip matrix, column-major, appended last like the glslinc's
+    // `view_projection`: the chunk and water shaders multiply it by the bent world
+    // position, and the per-draw push constant carries only the drawable's origin.
+    // Identity until the scene writes it, so a buffer update that skipped the setter
+    // would draw an unprojected world rather than nothing.
+    float view_projection[16] = {1.0f, 0.0f, 0.0f, 0.0f,
+                                 0.0f, 1.0f, 0.0f, 0.0f,
+                                 0.0f, 0.0f, 1.0f, 0.0f,
+                                 0.0f, 0.0f, 0.0f, 1.0f};
 };
 
 // The hour and the fog settings, and the frame values they produce. The defaults
@@ -134,6 +143,15 @@ public:
     // Where the glow hangs: the body's feet, which is what the game pushes
     // (`EnvironmentController::update` takes the controller's position, not the eye's).
     void set_player_position(const farlands::Vec3& position) { player_position_ = position; }
+    // The frame's world-to-clip matrix for the chunk and water shaders, in the same
+    // column-major order `set_view_projection` takes on the render device. Written
+    // before `update_frame_environment`'s `buffer.update`, so it lands in the same
+    // upload as the rest of the frame.
+    void set_view_projection(const float view_projection[16]) {
+        for (int i = 0; i < 16; ++i) {
+            frame_.view_projection[i] = view_projection[i];
+        }
+    }
     // The radius the fog ends inside (`render::fog_end`), in blocks: the render distance
     // times the chunk width, which is what a changed render distance moves.
     void set_render_distance_blocks(float blocks) {

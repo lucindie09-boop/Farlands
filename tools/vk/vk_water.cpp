@@ -98,11 +98,11 @@ bool WaterPipeline::create(Context& context, VkDescriptorSetLayout texture_layou
     const VkDevice device = context.device();
 
     // Same sets, same push constant as the chunk pipeline: a water surface is drawn with
-    // the same matrix and the same chunk translation.
+    // the same origin, its view-projection likewise the environment's.
     VkPushConstantRange push{};
     push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
     push.offset = 0;
-    push.size = 80;
+    push.size = 16;
 
     const VkDescriptorSetLayout sets[2] = {texture_layout, environment_layout};
     const uint32_t set_count = environment_layout != VK_NULL_HANDLE ? 2u : 1u;

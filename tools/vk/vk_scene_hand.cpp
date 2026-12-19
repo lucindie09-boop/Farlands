@@ -310,7 +310,7 @@ void update_pose_clone_keys(Window* window, Hud& hud, const VoxelEngine::ChunkMa
 void update_frame_environment(Environment& env, EnvironmentBuffer& buffer, CloudPass& clouds,
                                double dt, const Camera& camera, const PlayerBody* body,
                                bool free_fly, const VoxelEngine::Inventory& inventory,
-                               Launcher* launcher) {
+                               Launcher* launcher, const float view_projection[16]) {
     // The environment for this frame: the eye is the camera, which is the body's eye when
     // the body drives.
     //
@@ -335,6 +335,9 @@ void update_frame_environment(Environment& env, EnvironmentBuffer& buffer, Cloud
                                 ? body->render_position()
                                 : farlands::Vec3{camera.x, camera.y, camera.z});
     env.update(dt, farlands::Vec3{camera.x, camera.y, camera.z});
+    // The matrix the chunk and water shaders project with, in the same upload as the
+    // frame's light and fog: one write a frame instead of 64 push-constant bytes a draw.
+    env.set_view_projection(view_projection);
     buffer.update(env.frame());
     clouds.update_environment(env.frame());
     // The title's accent bar mixes the same warmth the held items are lit by, on the game's

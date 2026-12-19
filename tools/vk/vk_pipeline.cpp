@@ -102,14 +102,14 @@ bool ChunkPipeline::create(Context& context, VkDescriptorSetLayout texture_layou
     shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
     const VkDevice device = context.device();
 
-    // Set 0 is the texture array the shader samples and set 1 the frame environment;
-    // the model-view-projection and the drawable's translation are the push constant
-    // (80 bytes, vertex stage), which is the contract this file shares with the
-    // render device and the scene driver.
+    // Set 0 is the texture array the shader samples and set 1 the frame environment,
+    // which now carries the view-projection too; the push constant is the drawable's
+    // translation alone (16 bytes, vertex stage) -- the contract this file shares with
+    // the render device and the scene driver.
     VkPushConstantRange push{};
     push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
     push.offset = 0;
-    push.size = 80;
+    push.size = 16;
 
     const VkDescriptorSetLayout sets[2] = {texture_layout, environment_layout};
     const uint32_t set_count = environment_layout != VK_NULL_HANDLE ? 2u : 1u;

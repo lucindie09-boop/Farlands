@@ -89,10 +89,12 @@ void update_pose_clone_keys(Window* window, Hud& hud, const VoxelEngine::ChunkMa
 
 // The frame's environment step: the held item's light claim, the glow's position at the
 // body's feet, the clock's advance and the two uniform pushes the sky and clouds read.
+// `view_projection` is this frame's world-to-clip matrix, written into the same upload:
+// the chunk and water shaders take it from the environment rather than a per-draw push.
 void update_frame_environment(Environment& env, EnvironmentBuffer& buffer, CloudPass& clouds,
                                double dt, const Camera& camera, const PlayerBody* body,
                                bool free_fly, const VoxelEngine::Inventory& inventory,
-                               Launcher* launcher);
+                               Launcher* launcher, const float view_projection[16]);
 
 // Everything the loop does to the streamed world in one frame: the edit pass and the goblin
 // key, the world's own tick, the scripted steps, the drops' pickup and fly-in, the mobs'

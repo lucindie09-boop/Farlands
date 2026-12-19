@@ -34,11 +34,10 @@ layout(location = 1) in vec4 in_light;
 layout(location = 2) in vec4 in_material;
 layout(location = 3) in vec2 in_uv;
 
-// The push constant, shared with the render device and the scene driver: the
-// column-major model-view-projection (64 bytes, vertex stage), then the drawable's
-// world translation as one vec4 (16 more). 80 bytes, inside Vulkan's guaranteed 128.
+// The push constant is the drawable's world translation as one vec4 (16 bytes, vertex
+// stage). The view-projection is not here: it is the same for every surface of the
+// frame, so it lives in the environment block at set 1 (`env.view_projection`).
 layout(push_constant) uniform Push {
-    mat4 model_view_projection;
     vec4 chunk_origin;
 } pc;
 
@@ -55,5 +54,5 @@ void main() {
     // World Bend: past the bend's radius the ground curves away and lifts. With the amount at
     // zero this is the identity, so a run that never asks for it pays one comparison.
     const vec3 bent = horizon_world(bend_world(v_world, 0.0, 0.0));
-    gl_Position = pc.model_view_projection * vec4(bent - pc.chunk_origin.xyz, 1.0);
+    gl_Position = env.view_projection * vec4(bent, 1.0);
 }

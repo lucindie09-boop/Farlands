@@ -3,9 +3,13 @@
 Status: **both modes exist.** The voxel tiers are the default; the seed-grid mode
 is built, off by default, and switched on by the settings row `Far Mode`. What it
 ships as is stages 1-3 below (the sampler, the tiles, the look as far as baked
-face shading, real block textures and an opaque water plane); the bevels, the fade
-band, edit awareness and the tile cache are **not** built, and the sections that
-describe them say so.
+face shading, real block textures and an opaque water plane); the bevels, the
+corner blending, tree impostors, the fade band, edit awareness and the tile
+cache are **not** built, and the sections that describe them say so. Path B's
+stage 2 — the engine-free column-box mesher (`src/lod/lod_column_field.*`) —
+is written and tested but **not yet wired**: `lod_grid_build.cpp` still emits
+the single-quad-per-cell sheet, and the mesher waits for the call-site decision
+(which levels get boxes, and the flag that keeps the sheet for comparison).
 
 The measured cost, from `tools/lod_sample_bench.cpp` on this terrain: the whole
 per-column stack — climate, the blended biome amplification and the weirdness
@@ -368,6 +372,27 @@ is textured with the world's own texture array on the surface block's top-layer,
 anchored in world block coordinates, so a far quad takes the mip level that is that
 block's average colour and the far field wears the near world's palette by
 construction rather than by a second table.
+
+**Path B's far field is a field of boxes, not a sheet.** `lod_column_field.*`
+is the engine-free half of the column-box design: `sample_far_column` runs the
+same shaped-column stack + density march the tile builder uses, then applies
+the chunk writer's own block rules, so a `FarColumn` names the surface block,
+the subsurface block and the water level the world would actually generate.
+`build_column_field_mesh` turns a grid of them into the same deindexed
+`TileMesh` the sheet produces — one flat-topped box per cell, and on every
+grid edge whose two columns stand at different heights exactly one skirt quad,
+emitted from the *higher* column's side block. Because the skirt tops meet the
+higher top's edge and its bottoms meet the lower top's edge, and perpendicular
+skirts share the vertical segment at each grid vertex, the union of boxes is
+watertight with no dual-grid interpolation and no bottom faces. Tops keep the
+concavity occlusion; skirts take the axis face constants (0.6 east/west, 0.8
+north/south) the chunk shader uses; a flooded column still draws its water
+sheet over the whole cell and no ground, but its cliff sides still draw. The
+sampler takes an optional `BlendLattice`, so a tile pays the region build once
+and ~20 µs per column after. `tests/test_lod_column_field.cpp` pins the skirt
+rule, the winding (the engine's into-solid convention, verified against the
+top face's), the water rule and the hole rule; wiring it into
+`lod_grid_build.cpp` behind a comparison flag is the next step.
 
 **The bug worth writing down: "tiles built" is not "tiles seen".** The tile
 geometry is in world coordinates, and the instance was ALSO given the tile's origin

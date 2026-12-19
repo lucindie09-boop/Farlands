@@ -1058,3 +1058,33 @@ shader once per index (no post-transform reuse) and each invocation reads four s
 streams, so vertex fetch is the likely bottleneck inside that pass. Consequences:
 MSAA would be nearly free on this scene (fill is not the cost), and the two real GPU
 levers are fewer vertex invocations (occlusion culling, LOD) or cheaper fetches.
+
+### What is worth exploring next, in payoff order
+
+The settled rd-48 frame is ~0.9-1.1 ms wall / ~0.66 ms GPU, and 71% of the GPU is
+`scene:opaque`. Fill-period CPU (mesh queue + shard locks, ~10-15 ms frames) is a
+separate problem with its own lever.
+
+1. **Cheaper vertex fetch inside `scene:opaque`.** The pull shader issues four slab
+   reads per invocation and runs once per index. Options: pack the streams an
+   invocation needs into fewer transactions, fetch position only in the vertex stage
+   and defer light/material/uv, or go back to vertex buffers for the hot stream while
+   keeping indirect draws. A quick probe: comment out attributes in
+   `vertex_fetch.glslinc` and re-measure `scene:opaque` to price each read.
+2. **Occlusion culling (Hi-Z).** Frustum culling already rejects ~61%; the remaining
+   cost is visible-and-occluded triangles. A depth pyramid from last frame's depth +
+   a compute cull pass zeroing indirect counts would cut vertex invocations directly.
+   The indirect layout (DrawParams SSBO + command buffer) is already the right shape.
+3. **Test MSAA before dismissing it.** Fill is not the bottleneck on this scene, so
+   `msaa_3d` may cost far less than the earlier fill-bound estimate. One run with the
+   setting on answers it.
+4. **Frame-in-flight, revisited.** Now that the GPU is the majority of the settled
+   frame, the ~0.15-0.2 ms overlap is ~20% of it -- but the audit stands: it needs
+   per-slot duplication of every per-frame host-written buffer plus post-chain state.
+   Do it only if 1-3 land and GPU time still dominates.
+5. **Mesh-queue lock contention (fill/hitch tail).** `keys-exclusive` holds totalled
+   ~700 ms across a run and single rebuilds waited up to 4.4 ms; `ProcessCompletedMeshes`
+   spiked to 48-53 ms once. Shrinking shard-lock hold times or moving rebuilds off the
+   frame thread attacks the fill cost and the p99 hitches, not the settled frame.
+6. **`scene:tail` at 0.07 ms.** Clouds + marks + viewmodel is 11% of GPU for overlay
+   work -- worth a look only after the opaque pass.

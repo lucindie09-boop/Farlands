@@ -1,8 +1,10 @@
 // Which screen the menu is showing: the settings pages, the pause column, and the links
 // between them.
 //
-// Split from `vk_menu.cpp` at the line cap. The screen's state machine lives here; that file
-// owns what the rows mean. One rule is worth naming because it is the reason the pause column
+// Split from `vk_menu.cpp` at the line cap. The screen's state machine is
+// `ui/menu_screen.hpp`'s `ScreenFlow` -- engine-free, and the same answers a test gives
+// it; this file is the adapter that keeps the row-side resets (selection, hover, drag)
+// the flow cannot see. One rule is worth naming because it is the reason the pause column
 // is a mode rather than a page: a settings page opened from pause returns to pause, and the
 // world only comes back when Resume is pressed.
 
@@ -14,9 +16,7 @@ namespace vk1 {
 namespace detail {
 
 void Menu::open() {
-    open_ = true;
-    mode_ = ScreenMode::kSettings;
-    pause_back_ = false;
+    flow_.open();
     if (selected_ < 0 || selected_ >= row_count()) {
         selected_ = 0;
     }
@@ -27,9 +27,7 @@ void Menu::open() {
 }
 
 void Menu::open_pause() {
-    open_ = true;
-    mode_ = ScreenMode::kPause;
-    pause_back_ = false;
+    flow_.open_pause();
     selected_ = 0;
     hover_row_ = -1;
     drag_row_ = -1;
@@ -38,9 +36,7 @@ void Menu::open_pause() {
 
 void Menu::open_settings() {
     // A page from the pause column remembers where it came from, so Escape returns there.
-    pause_back_ = open_ && mode_ == ScreenMode::kPause;
-    open_ = true;
-    mode_ = ScreenMode::kSettings;
+    flow_.enter_settings();
     page_ = kSettingsPage;
     selected_ = 0;
     hover_row_ = -1;
@@ -49,9 +45,7 @@ void Menu::open_settings() {
 }
 
 void Menu::open_controls() {
-    pause_back_ = open_ && mode_ == ScreenMode::kPause;
-    open_ = true;
-    mode_ = ScreenMode::kSettings;
+    flow_.enter_settings();
     page_ = kControlsPage;
     selected_ = 0;
     hover_row_ = -1;
@@ -60,24 +54,17 @@ void Menu::open_controls() {
 }
 
 void Menu::back_to_pause() {
-    mode_ = ScreenMode::kPause;
-    pause_back_ = false;
+    flow_.back_to_pause();
     selected_ = 0;
     hover_row_ = -1;
     drag_row_ = -1;
     drag_scroll_ = false;
 }
 
-Menu::PauseAction Menu::take_pause_action() {
-    const PauseAction action = pending_pause_action_;
-    pending_pause_action_ = PauseAction::kNone;
-    return action;
-}
+Menu::PauseAction Menu::take_pause_action() { return flow_.take_pause_action(); }
 
 void Menu::close() {
-    open_ = false;
-    mode_ = ScreenMode::kSettings;
-    pause_back_ = false;
+    flow_.close();
     hover_row_ = -1;
     drag_row_ = -1;
     drag_scroll_ = false;

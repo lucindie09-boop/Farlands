@@ -119,7 +119,7 @@ std::string row_label(const Row& row) {
 using farlands::ui::RowKind;
 
 void Menu::draw_share_note(UiRenderer& ui, float scale) const {
-    if (mode_ == ScreenMode::kPause || share_note_.empty()) return;
+    if (flow_.mode() == ScreenMode::kPause || share_note_.empty()) return;
     const float text_scale = scale * hud_detail::font_scale(hud_detail::kMenuFontUnits);
     if (page_ == kSettingsPage) {
         const farlands::ui::Rect field = search_rect();
@@ -137,7 +137,7 @@ void Menu::draw_share_note(UiRenderer& ui, float scale) const {
 }
 
 void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
-    if (!open_) {
+    if (!flow_.is_open()) {
         return;
     }
     // `begin` lays the panel out; a frame that skipped it falls back to the HUD's scale so
@@ -162,7 +162,7 @@ void Menu::draw(UiRenderer& ui, VkExtent2D extent, float hud_scale) const {
     // game's frame centres at the top, and the pause column has no title at all.
     print_rows_once();
     const WidgetColours colours;
-    const bool pause = mode_ == ScreenMode::kPause;
+    const bool pause = flow_.mode() == ScreenMode::kPause;
 
     if (!pause) {
         // One title, the page's own: the game's Controls screen says `Controls` at the top and

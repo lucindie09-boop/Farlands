@@ -79,7 +79,7 @@ farlands::ui::Rect Menu::body_rect() const {
 
 int32_t Menu::line_of(int32_t index) const {
     if (index < 0) return 0;
-    if (mode_ == ScreenMode::kPause) return index;
+    if (flow_.mode() == ScreenMode::kPause) return index;
     if (page_ == kSettingsPage) {
         return categories::place_of(kSettingsCategories, kSettingsCategoryCount, index).line;
     }
@@ -89,7 +89,7 @@ int32_t Menu::line_of(int32_t index) const {
 }
 
 int32_t Menu::line_count() const {
-    if (mode_ == ScreenMode::kPause) return 0;
+    if (flow_.mode() == ScreenMode::kPause) return 0;
     if (page_ == kSettingsPage) {
         return categories::line_count(kSettingsCategories, kSettingsCategoryCount);
     }
@@ -101,7 +101,7 @@ int32_t Menu::line_count() const {
 float Menu::max_scroll() const {
     const float s = panel_scale();
     int32_t sections = 1;
-    if (mode_ != ScreenMode::kPause) {
+    if (flow_.mode() != ScreenMode::kPause) {
         if (page_ == kSettingsPage) {
             sections = kSettingsCategoryCount;
         } else if (grid_page() && current_page() != nullptr) {
@@ -121,7 +121,7 @@ float Menu::clamped_scroll() const {
     // screen. The shift is not stored, so the wheel keeps its place when the selection moves.
     if (row_count() > 0) {
         int32_t category = 0;
-        if (mode_ != ScreenMode::kPause) {
+        if (flow_.mode() != ScreenMode::kPause) {
             if (page_ == kSettingsPage) {
                 category = categories::category_of(kSettingsCategories, kSettingsCategoryCount,
                                                    selected_);
@@ -148,7 +148,7 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
     const float scroll = clamped_scroll();
     // A page's cell is its widest row's -- the usual 172, a binding's 192, a shader bool's 202 --
     // and the column step is that cell, so both columns start on one edge.
-    const bool two_columns = grid_page() && mode_ != ScreenMode::kPause;
+    const bool two_columns = grid_page() && flow_.mode() != ScreenMode::kPause;
     const bool bind_cells = page_ == kControlsPage;
     const bool shader_page = shader_open_ >= 0;
     const farlands::ui::Row* here = shader_page ? row_at(index) : nullptr;
@@ -165,7 +165,7 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
                              : (shader_page ? kShaderGridWidthUnits
                                             : (two_columns ? kGridWidthUnits : kCellWidthUnits));
     float left = panel_x_ + std::max(kGridInsetUnits, (panel_w_ - grid_w) * 0.5f) * s;
-    if (mode_ == ScreenMode::kPause) {
+    if (flow_.mode() == ScreenMode::kPause) {
         // The column is centred in the window, not the pane: measuring the pane read the
         // inventory's 207 units and put it 129 too high.
         width = kPauseButtonWUnits * s;
@@ -206,7 +206,7 @@ farlands::ui::Rect Menu::row_rect(int32_t index) const {
 }
 
 int32_t Menu::section_of_row(int32_t index) const {
-    if (mode_ == ScreenMode::kPause) return 0;
+    if (flow_.mode() == ScreenMode::kPause) return 0;
     if (page_ == kSettingsPage) {
         return std::max(0, categories::category_of(kSettingsCategories, kSettingsCategoryCount,
                                                    index));
@@ -230,7 +230,7 @@ farlands::ui::Rect Menu::shader_icon_rect(int32_t index) const {
 
 bool Menu::row_has_reset(int32_t index) const {
     const farlands::ui::Row* row = row_at(index);
-    if (row == nullptr || mode_ == ScreenMode::kPause) return false;
+    if (row == nullptr || flow_.mode() == ScreenMode::kPause) return false;
     // A binding row is a button with a value, so the game's undo stands beside it as it does
     // beside every other value. Reset All and Quit carry no value and get none.
     if (row->key == "reset_all") return true;
@@ -311,7 +311,7 @@ int32_t Menu::rail_at_point(float x, float y) const {
 }
 
 Menu::Footer Menu::footer_at_point(float x, float y) const {
-    if (mode_ == ScreenMode::kPause) return Footer::kNone;
+    if (flow_.mode() == ScreenMode::kPause) return Footer::kNone;
     if (footer_rect(Footer::kBack).contains(x, y)) return Footer::kBack;
     if (footer_rect(Footer::kDone).contains(x, y)) return Footer::kDone;
     return Footer::kNone;
@@ -379,7 +379,7 @@ void Menu::draw_table_headings(UiRenderer& ui, float scale) const {
 }
 
 void Menu::draw_headings(UiRenderer& ui, float scale) const {
-    if (mode_ == ScreenMode::kPause) return;
+    if (flow_.mode() == ScreenMode::kPause) return;
     // A table page draws its own sections' titles: the Shaders list, and the game's Controls page,
     // whose first section is titled `Key Binds`.
     if ((page_ == kShadersPage && has_shaders_page_) || page_ == kControlsPage) {
@@ -440,7 +440,7 @@ void Menu::draw_headings(UiRenderer& ui, float scale) const {
 }
 
 farlands::ui::Rect Menu::share_icon_rect(int32_t category, int32_t which) const {
-    if (page_ != kSettingsPage || mode_ == ScreenMode::kPause) return farlands::ui::Rect{};
+    if (page_ != kSettingsPage || flow_.mode() == ScreenMode::kPause) return farlands::ui::Rect{};
     if (category < 0 || category >= kSettingsCategoryCount || which < 0 || which > 2) {
         return farlands::ui::Rect{};
     }
@@ -449,7 +449,7 @@ farlands::ui::Rect Menu::share_icon_rect(int32_t category, int32_t which) const 
 }
 
 void Menu::draw_search(UiRenderer& ui, float scale) const {
-    if (page_ != kSettingsPage || mode_ == ScreenMode::kPause) return;
+    if (page_ != kSettingsPage || flow_.mode() == ScreenMode::kPause) return;
     farlands::ui::TextField field;
     field.rect = search_rect();
     field.text = search_;
@@ -470,7 +470,7 @@ void Menu::draw_search(UiRenderer& ui, float scale) const {
 }
 
 void Menu::draw_footer(UiRenderer& ui, float scale) const {
-    if (mode_ == ScreenMode::kPause) return;
+    if (flow_.mode() == ScreenMode::kPause) return;
     const WidgetColours colours;
     draw_button(ui, footer_rect(Footer::kBack), scale, "Back", hover_footer_ == 0, colours);
     draw_button(ui, footer_rect(Footer::kDone), scale, "Done", hover_footer_ == 1, colours);

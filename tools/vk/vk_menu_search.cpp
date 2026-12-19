@@ -218,7 +218,7 @@ const char* Menu::section_title(int32_t index) const {
 }
 
 int32_t Menu::active_section() const {
-    if (mode_ == ScreenMode::kPause) return -1;
+    if (flow_.mode() == ScreenMode::kPause) return -1;
     jumps::Section entries[kMaxRailSections];
     const int32_t count = rail_entries(page_, current_page(), entries, kMaxRailSections);
     if (count <= 0) return -1;
@@ -233,7 +233,7 @@ int32_t Menu::active_section() const {
 }
 
 void Menu::jump_to_section(int32_t index) {
-    if (mode_ == ScreenMode::kPause) return;
+    if (flow_.mode() == ScreenMode::kPause) return;
     jumps::Section entries[kMaxRailSections];
     const int32_t count = rail_entries(page_, current_page(), entries, kMaxRailSections);
     if (index < 0 || index >= count) return;

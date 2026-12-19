@@ -16,6 +16,7 @@
 #include "tools/vk/vk_menu.hpp"
 #include "tools/vk/vk_menu_geometry.hpp"
 
+#include "ui/menu_screen.hpp"
 #include "ui/settings_categories.hpp"
 #include "ui/settings_geometry.hpp"
 #include "ui/settings_schema.hpp"
@@ -301,31 +302,12 @@ inline constexpr farlands::ui::Section kVulkanSections[] = {
     {"V1: Vulkan", "vulkan", kVulkanRows, sizeof(kVulkanRows) / sizeof(kVulkanRows[0])},
 };
 
-// The pause column: the game's own five entries, in its order (`build_pause_page`), and no
-// sixth. V1 used to add a Quit here; the way out is the Quit row on the `Vulkan` settings
-// category, so the column is the game's. Each entry is a button, and the action it names is
-// handed back to the driver (`take_pause_action`) rather than performed here -- the HUD owns the
-// screens and the window, the menu owns only the list.
-inline constexpr farlands::ui::Row kPauseRows[] = {
-    {"pause_resume", "Resume", farlands::ui::RowKind::kAction},
-    {"pause_settings", "Settings", farlands::ui::RowKind::kAction},
-    {"pause_shaders", "Shaders", farlands::ui::RowKind::kAction},
-    {"pause_controls", "Controls", farlands::ui::RowKind::kAction},
-    {"pause_tools", "Tools", farlands::ui::RowKind::kAction},
-};
-
-inline constexpr int32_t kPauseRowCount =
-    static_cast<int32_t>(sizeof(kPauseRows) / sizeof(kPauseRows[0]));
-
-[[nodiscard]] inline Menu::PauseAction pause_action_of(std::string_view key) {
-    if (key == "pause_resume") return Menu::PauseAction::kResume;
-    if (key == "pause_settings") return Menu::PauseAction::kSettings;
-    if (key == "pause_shaders") return Menu::PauseAction::kShaders;
-    if (key == "pause_controls") return Menu::PauseAction::kControls;
-    if (key == "pause_tools") return Menu::PauseAction::kTools;
-    if (key == "pause_quit") return Menu::PauseAction::kQuit;
-    return Menu::PauseAction::kNone;
-}
+// The pause column itself -- its five rows, their count and the action a key names -- is
+// engine-free data in `ui/menu_screen.hpp`, re-exported here so the menu's files keep
+// reading the names they always did.
+using farlands::ui::menu_screen::kPauseRowCount;
+using farlands::ui::menu_screen::kPauseRows;
+using farlands::ui::menu_screen::pause_action_of;
 
 // The pages, in the order `[` and `]` walk. Page 0 is the merged Settings page; this array is
 // every page after it except the runtime Shaders page, which is appended when the file loads.

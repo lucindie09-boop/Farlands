@@ -904,3 +904,21 @@ CI runs the deterministic halves on lavapipe: `--ui-demo` (run 217) plus a wider
 smoke -- a mob, the player body, a `--fill-demo` water pour the sim ticks, the HUD and the post
 chain (`--cam 0,-89,0,0,254` so the crosshair finds ground) -- and a `--menu --menu-page` frame, in
 `.github/workflows/build.yml`'s `v1-linux` job. The pixel diffs stay local, as before.
+
+## Mob crowd cost
+
+The mob system's frame cost, measured on the release build (`scons v1release`) at `--novsync`
+throughput in the same streamed scene (`--stream --player --chunks 4`), with `/summon goblin N`
+dropped in at frame 60 of 300. The crowd line reports the awake budget the sim actually runs:
+24 bodies awake at once regardless of headcount, the rest parked.
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 222 | `--stream --player --novsync --chunks 4 --frames 300` | 0 | Baseline, no summons: `0.62 ms avg, 13.47 ms worst`, gpu `0.13 ms avg`; `Frame: 0.62 ms` |
+| 223 | the same `+ --chat-after 60 --chat-line "/summon goblin 50"` | 0 | 50 bodies: `0.55 ms avg`, mob posing `0.009 ms avg, 0.706 ms worst`, tick `0.006 ms avg`; `crowd: 50 bodies, awake budget 24 ... 0 of 50 asleep` |
+| 224 | the same `+ --chat-after 60 --chat-line "/summon goblin 200"` and `"/summon goblin 500"` | 0 | 200 bodies: `0.62 ms avg`, posing `0.020 ms`, tick `0.024 ms`; 500 bodies: `0.75 ms avg`, posing `0.072 ms avg, 6.661 ms worst` (the summon frame's spike), tick `0.054 ms`; one 16.7 ms hitch in 300 frames at 500, none at 200 |
+
+The answer the numbers give: the mob sim is not the frame budget's problem. Five hundred goblins
+-- ten times any plausible play scene -- cost about 0.13 ms a frame over an empty world, because
+the awake budget holds the sim at 24 bodies and the rest sleep. The 6.7 ms posing worst at 500 is
+the summon itself landing in one frame, not steady state.

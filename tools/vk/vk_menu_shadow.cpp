@@ -172,7 +172,7 @@ void Menu::draw_rail_shadow(UiRenderer& ui, VkExtent2D extent, float hud_scale) 
 }
 
 void Menu::draw_section_shadows(UiRenderer& ui, float scale) const {
-    if (mode_ == ScreenMode::kPause || !grid_page()) return;
+    if (flow_.mode() == ScreenMode::kPause || !grid_page()) return;
     const farlands::ui::Rect body = body_rect();
     if (body.h <= 0.0f) return;
     note_plate_once();

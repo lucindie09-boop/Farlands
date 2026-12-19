@@ -35,7 +35,7 @@ Menu::Menu() {
 }
 
 const Row* Menu::row_at(int32_t index) const {
-    if (mode_ == ScreenMode::kPause) {
+    if (flow_.mode() == ScreenMode::kPause) {
         return index >= 0 && index < kPauseRowCount ? &kPauseRows[index] : nullptr;
     }
     return page_row_at(page_, index);
@@ -51,7 +51,7 @@ int32_t Menu::value_index(int32_t index) const {
 }
 
 int32_t Menu::row_count() const {
-    return mode_ == ScreenMode::kPause ? kPauseRowCount : page_row_count(page_);
+    return flow_.mode() == ScreenMode::kPause ? kPauseRowCount : page_row_count(page_);
 }
 
 int32_t Menu::page_count() const {
@@ -69,12 +69,13 @@ const char* Menu::page_title() const {
 }
 
 void Menu::next_page(int32_t direction) {
-    if (direction == 0 || mode_ == ScreenMode::kPause) {
+    if (direction == 0 || flow_.mode() == ScreenMode::kPause) {
         return;
     }
     // A shader's own page is not a page of the walk: `[` and `]` leave it for the list first.
     if (shader_open_ >= 0) close_shader_page();
-    const int32_t next = std::clamp(page_ + (direction > 0 ? 1 : -1), 0, page_count() - 1);
+    const int32_t next =
+        farlands::ui::menu_screen::clamp_page_turn(page_, direction, page_count());
     if (next == page_) {
         return;
     }
@@ -96,7 +97,7 @@ void Menu::move_selection(int32_t direction) {
 }
 
 void Menu::adjust(int32_t direction) {
-    if (mode_ == ScreenMode::kPause) {
+    if (flow_.mode() == ScreenMode::kPause) {
         return;  // the pause column is buttons, and a button has no value to move
     }
     const Row* row = row_at(selected_);
@@ -160,7 +161,7 @@ void Menu::close_shader_page() {
 }
 
 void Menu::run_pause_action(PauseAction action) {
-    pending_pause_action_ = action;
+    flow_.report_pause_action(action);
     switch (action) {
         case PauseAction::kResume: close(); break;
         case PauseAction::kSettings: open_settings(); break;
@@ -182,7 +183,7 @@ void Menu::activate() {
     if (row == nullptr || row->kind != RowKind::kAction) {
         return;
     }
-    if (mode_ == ScreenMode::kPause) {
+    if (flow_.mode() == ScreenMode::kPause) {
         run_pause_action(pause_action_of(row->key));
         return;
     }
@@ -205,7 +206,7 @@ void Menu::take_changes(std::vector<Change>& out) {
 }
 
 double Menu::value(int32_t row) const {
-    if (mode_ == ScreenMode::kPause) {
+    if (flow_.mode() == ScreenMode::kPause) {
         return std::numeric_limits<double>::quiet_NaN();
     }
     const Row* schema_row = row_at(row);
@@ -258,7 +259,7 @@ const char* Menu::selected_label() const {
 }
 
 int32_t Menu::find_row(std::string_view key) const {
-    if (mode_ == ScreenMode::kPause) return -1;
+    if (flow_.mode() == ScreenMode::kPause) return -1;
     const int32_t rows = row_count();
     for (int32_t i = 0; i < rows; ++i) {
         const Row* row = row_at(i);
@@ -272,7 +273,7 @@ int32_t Menu::index_of(const char* key) const {
 }
 
 void Menu::type_char(uint32_t codepoint) {
-    if (!open_ || mode_ == ScreenMode::kPause || !search_focused_) return;
+    if (!flow_.is_open() || flow_.mode() == ScreenMode::kPause || !search_focused_) return;
     // The font atlas is ASCII 32..126, so a character outside it has nothing to draw with.
     if (codepoint < 32 || codepoint > 126) return;
     if (search_.size() >= 48) return;  // the field's own bound, the game's `max_length`
@@ -287,7 +288,7 @@ void Menu::search_backspace() {
 }
 
 void Menu::reset_row(int32_t index) {
-    if (mode_ == ScreenMode::kPause) return;
+    if (flow_.mode() == ScreenMode::kPause) return;
     const Row* row = row_at(index);
     if (row == nullptr) return;
     if (row->kind == RowKind::kAction) {
@@ -324,7 +325,7 @@ void Menu::reset_row(int32_t index) {
 
 bool Menu::row_dimmed(int32_t index) const {
     const Row* row = row_at(index);
-    if (row == nullptr || mode_ == ScreenMode::kPause) return false;
+    if (row == nullptr || flow_.mode() == ScreenMode::kPause) return false;
     return farlands::ui::dim::dimmed(row->key, [this](std::string_view parent_key) {
         const int32_t at = find_row(parent_key);
         // A parent the page does not hold is on: a missing row must not dim one.
@@ -340,7 +341,7 @@ bool Menu::row_dimmed(int32_t index) const {
 }
 
 std::string Menu::hovered_tooltip() const {
-    if (mode_ == ScreenMode::kPause) return std::string();
+    if (flow_.mode() == ScreenMode::kPause) return std::string();
     // The game hangs a tooltip on a control, not on every row. A section's three heading
     // buttons are `settings_menu_rows.cpp`'s, word for word.
     if (hover_share_ >= 0) {
@@ -374,7 +375,7 @@ std::string Menu::hovered_tooltip() const {
 }
 
 std::string Menu::display(int32_t index) const {
-    if (mode_ == ScreenMode::kPause) {
+    if (flow_.mode() == ScreenMode::kPause) {
         return std::string();
     }
     const Row* row = row_at(index);
@@ -414,10 +415,7 @@ std::string Menu::display(int32_t index) const {
 }
 
 int32_t Menu::frame_cap(int32_t fps_cap) const {
-    // The menu's floor: this many frames a second whatever the world's cap says.
-    constexpr int32_t kMenuMinFps = 60;
-    if (!open_ || fps_cap <= 0) return fps_cap;
-    return fps_cap < kMenuMinFps ? kMenuMinFps : fps_cap;
+    return farlands::ui::menu_screen::menu_frame_cap(flow_.is_open(), fps_cap);
 }
 
 void Menu::begin(VkExtent2D extent, float scale) {
@@ -429,7 +427,7 @@ void Menu::begin(VkExtent2D extent, float scale) {
     // than the screen. The rail's 52 units stand beside the page, so the pair is centred.
     const float rail_units = kRailWidthUnits + kRailGapUnits + 4.0f;
     const float width_units = std::floor(static_cast<float>(extent.width) / scale_);
-    const bool wide = mode_ != ScreenMode::kPause;
+    const bool wide = flow_.mode() != ScreenMode::kPause;
     // The box is as wide as the page's grid plus its 48 units: 400 for the usual grid, 440 for
     // the Controls page's wider binding cells, 460 for a shader page's 180-unit bool buttons
     // (`settings_menu_frame.cpp:137-161`).

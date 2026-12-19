@@ -31,7 +31,7 @@ int32_t Menu::row_at_point(float x, float y) const {
     // A row that crosses the pane's edge is drawn only up to it, so a point past the edge belongs
     // to nothing, not to the part of the row the pane has already cut away. The pause column has
     // no pane fade, so nothing of it is cut.
-    if (mode_ != ScreenMode::kPause) {
+    if (flow_.mode() != ScreenMode::kPause) {
         const farlands::ui::Rect body = body_rect();
         if (y < body.y || y >= body.y + body.h) return -1;
     }
@@ -106,7 +106,7 @@ void Menu::cycle_choice(int32_t index, int32_t direction) {
 void Menu::press_row(int32_t index) {
     const Row* row = row_at(index);
     if (row == nullptr || row->kind != RowKind::kAction) return;
-    if (mode_ == ScreenMode::kPause) {
+    if (flow_.mode() == ScreenMode::kPause) {
         // A click runs the entry the same way Enter does: one body for both.
         run_pause_action(pause_action_of(row->key));
         return;
@@ -145,7 +145,7 @@ void Menu::set_slider_from_pointer(int32_t index, float x) {
 }
 
 void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
-    if (!open_) return;
+    if (!flow_.is_open()) return;
     // A heading icon's hover is this call's, not the last one's: a pointer that moves onto the
     // rail, the footer or the search field is over no icon.
     hover_share_ = -1;
@@ -188,7 +188,7 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
         return;
     }
     // The search field above the page: a click on it takes the keyboard's characters.
-    if (page_ == kSettingsPage && mode_ != ScreenMode::kPause &&
+    if (page_ == kSettingsPage && flow_.mode() != ScreenMode::kPause &&
         search_rect().contains(x, y)) {
         if (pressed) search_focused_ = true;
         hover_row_ = -1;
@@ -239,7 +239,7 @@ void Menu::pointer(float x, float y, bool down, bool pressed, bool released) {
     // any row can: the section's reset, its code out, its code in. Each is its own button, so
     // the press marks which one is held and the release on that same one presses it.
     int32_t share = -1;
-    if (page_ == kSettingsPage && mode_ != ScreenMode::kPause) {
+    if (page_ == kSettingsPage && flow_.mode() != ScreenMode::kPause) {
         for (int32_t category = 0; category < kSettingsCategoryCount && share < 0; ++category) {
             for (int32_t which = 0; which < 3; ++which) {
                 const farlands::ui::Rect icon = share_icon_rect(category, which);
@@ -358,7 +358,7 @@ void Menu::follow_view() {
 }
 
 void Menu::wheel(float notches) {
-    if (!open_ || notches == 0.0f) return;
+    if (!flow_.is_open() || notches == 0.0f) return;
     const float s = panel_scale();
     const float step = kRowAdvance * s * std::max(1.0f, std::fabs(notches));
     // Start from what is on screen, not from a stale stored offset the keys may have shifted:

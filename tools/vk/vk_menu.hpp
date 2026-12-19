@@ -22,6 +22,7 @@
 #include "core/base_types.hpp"
 #include "tools/vk/vk_ui.hpp"
 
+#include "ui/menu_screen.hpp"
 #include "ui/settings_schema.hpp"
 #include "ui/shaders_page.hpp"
 #include "ui/widgets.hpp"
@@ -48,16 +49,10 @@ namespace detail {
 
 class Menu {
 public:
-    enum class ScreenMode : uint8_t { kSettings = 0, kPause = 1 };
-    enum class PauseAction : uint8_t {
-        kNone = 0,
-        kResume,
-        kSettings,
-        kShaders,
-        kControls,
-        kTools,
-        kQuit,
-    };
+    // The screen's own state machine is engine-free (`ui/menu_screen.hpp`); the names
+    // stay the menu's so its callers read the same.
+    using ScreenMode = farlands::ui::menu_screen::ScreenMode;
+    using PauseAction = farlands::ui::menu_screen::PauseAction;
 
     Menu();
 
@@ -66,12 +61,14 @@ public:
     void open_settings();
     void open_controls();
     void close();
-    [[nodiscard]] bool is_open() const { return open_; }
-    [[nodiscard]] bool is_pause() const { return open_ && mode_ == ScreenMode::kPause; }
+    [[nodiscard]] bool is_open() const { return flow_.is_open(); }
+    [[nodiscard]] bool is_pause() const {
+        return flow_.is_open() && flow_.mode() == ScreenMode::kPause;
+    }
     [[nodiscard]] PauseAction take_pause_action();
     // True when the settings screen was opened from the pause column: Escape then goes back
     // to the pause list instead of closing the menu onto the world.
-    [[nodiscard]] bool settings_from_pause() const { return pause_back_; }
+    [[nodiscard]] bool settings_from_pause() const { return flow_.pause_back(); }
     void back_to_pause();
 
     // `[` and `]`: the next or previous page, clamped at the ends. The selection goes to
@@ -267,7 +264,7 @@ public:
     [[nodiscard]] bool row_dimmed(int32_t index) const;
     // Back and Done, under the page. Back is the game's: to the pause column. Done closes the
     // screen onto the world. The driver reads the press (`take_footer`) after acting on it.
-    enum class Footer : uint8_t { kNone = 0, kBack, kDone };
+    using Footer = farlands::ui::menu_screen::Footer;
     void press_footer(Footer button);
     [[nodiscard]] Footer take_footer();
     [[nodiscard]] farlands::ui::Rect footer_rect(Footer button) const;
@@ -275,24 +272,17 @@ public:
     // the one it holds. kNone leaves the rows in charge, which is where the page starts.
     // The round trip is none -> Back -> Done -> none, which is the order the buttons stand in.
     void cycle_footer_focus(int32_t direction) {
-        if (mode_ == ScreenMode::kPause) return;  // the pause column has no footer to hold
-        const int32_t step = direction >= 0 ? 1 : -1;
-        footer_focus_ = static_cast<Footer>((static_cast<int32_t>(footer_focus_) + step + 3) % 3);
+        if (flow_.mode() == ScreenMode::kPause) {
+            return;  // the pause column has no footer to hold
+        }
+        footer_focus_ = farlands::ui::menu_screen::cycle_footer(footer_focus_, direction);
     }
     void set_footer_focus(Footer button) { footer_focus_ = button; }
     [[nodiscard]] Footer footer_focus() const { return footer_focus_; }
     // The Tab and Space edges live here, beside the focus they serve: the HUD's own edge array
     // has one slot a key and both keys are new to it.
-    [[nodiscard]] bool take_tab_edge(bool down) {
-        const bool edge = down && !tab_down_;
-        tab_down_ = down;
-        return edge;
-    }
-    [[nodiscard]] bool take_space_edge(bool down) {
-        const bool edge = down && !space_down_;
-        space_down_ = down;
-        return edge;
-    }
+    [[nodiscard]] bool take_tab_edge(bool down) { return tab_edge_.pressed(down); }
+    [[nodiscard]] bool take_space_edge(bool down) { return space_edge_.pressed(down); }
     [[nodiscard]] bool row_visible(int32_t index) const;
     [[nodiscard]] int32_t visible_rows() const;
     // The rail: the current page's sections, the one the body is standing in, and a jump.
@@ -414,8 +404,8 @@ private:
     Footer pending_footer_ = Footer::kNone;
     // The footer button the keyboard holds, and the two key edges that move and press it.
     Footer footer_focus_ = Footer::kNone;
-    bool tab_down_ = false;
-    bool space_down_ = false;
+    farlands::ui::menu_screen::PressEdge tab_edge_;
+    farlands::ui::menu_screen::PressEdge space_edge_;
     // The body's offset in UI pixels, moved by the wheel and clamped by the list.
     float scroll_ = 0.0f;
     // The same index into `values_`, which holds every page's rows in page order.
@@ -426,10 +416,9 @@ private:
     // The line the row's control prints: "On"/"Off", "25", "3 / 6".
     [[nodiscard]] std::string display(int32_t index) const;
 
-    bool open_ = false;
-    ScreenMode mode_ = ScreenMode::kSettings;
-    PauseAction pending_pause_action_ = PauseAction::kNone;
-    bool pause_back_ = false;
+    // The screen's own state machine (`ui/menu_screen.hpp`): which screen is up, whether a
+    // page remembers it came from the pause column, and the pause action awaiting the driver.
+    farlands::ui::menu_screen::ScreenFlow flow_;
     int32_t selected_ = 0;
     // Which page is drawn, and the row inside it.
     int32_t page_ = 0;

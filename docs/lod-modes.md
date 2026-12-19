@@ -384,7 +384,14 @@ grid edge whose two columns stand at different heights exactly one skirt quad,
 emitted from the *higher* column's side block. Because the skirt tops meet the
 higher top's edge and its bottoms meet the lower top's edge, and perpendicular
 skirts share the vertical segment at each grid vertex, the union of boxes is
-watertight with no dual-grid interpolation and no bottom faces. Tops keep the
+watertight with no dual-grid interpolation and no bottom faces. Level
+boundaries get the sheet's `neighbour_spacing` contract with a box-shaped
+answer: column centres at two spacings never coincide, so the finer tile owns
+each wall shared with a coarser neighbour — one skirt per edge segment pairing
+its edge column with the coarse column sampled at the neighbour's own grid
+position (which is why the blend lattice's ring widens to half a tile) — and
+the coarser tile emits nothing on that edge. A finer neighbour owns its side
+the same way. Tops keep the
 concavity occlusion; skirts take the axis face constants (0.6 east/west, 0.8
 north/south) the chunk shader uses; a flooded column still draws its water
 sheet over the whole cell and no ground, but its cliff sides still draw. The

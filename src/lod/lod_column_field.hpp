@@ -4,6 +4,7 @@
 #include "core/block_types.hpp"
 #include "lod/lod_surface.hpp"
 
+#include <array>
 #include <cstdint>
 #include <functional>
 
@@ -77,6 +78,15 @@ FarColumn sample_far_column(const ChunkGenerator& gen, int32_t x, int32_t z,
 // can be the neighbour's. Apron columns are never meshed themselves; they only
 // lend their heights and side blocks to the edge skirts.
 //
+// `neighbour_spacing` is the spacing of the tile across each edge, in the
+// order -x, +x, -z, +z with 0 for "no tile there" — the same contract
+// build_tile_mesh uses. Column centres at two spacings never coincide, so a
+// boundary shared with a COARSER neighbour cannot be closed by the apron
+// trick: this (finer) tile owns that wall instead, emitting one skirt per edge
+// segment that pairs the edge column with the coarse column sampled at the
+// neighbour's own grid position, and the coarser tile emits nothing on the
+// edge. A FINER neighbour owns its side the same way, so this tile skips it.
+//
 // Output is the same deindexed TileMesh the heightfield builder produces, so
 // the upload and draw paths need nothing new: tops wear top_block's +Y layer,
 // skirts wear side_block's layer for the face they look along, water wears
@@ -85,7 +95,8 @@ FarColumn sample_far_column(const ChunkGenerator& gen, int32_t x, int32_t z,
 TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
                                  int32_t cells_x, int32_t cells_z, int32_t spacing,
                                  const ColumnSampler& sample, uint8_t water_layer,
-                                 const BlockLayerFn& block_layer = {});
+                                 const BlockLayerFn& block_layer = {},
+                                 const std::array<int32_t, 4>& neighbour_spacing = {});
 
 } // namespace lod
 } // namespace VoxelEngine

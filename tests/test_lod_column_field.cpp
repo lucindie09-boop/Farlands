@@ -206,6 +206,51 @@ TEST_CASE("degenerate specifications are refused") {
     CHECK(build_column_field_mesh(0, 0, -1, 4, 16, sampler, 9).vertices.empty());
 }
 
+TEST_CASE("a coarser neighbour's wall is stepped per edge segment, paired to its grid") {
+    // Fine tile: 4x2 cells of 16 (x in [0,64], z in [0,32]); a 32-spacing
+    // neighbour across -x. The coarse column sits at x=-16 (coarse/2 past the
+    // edge) at height 55; the fine apron column at x=-8 is 45 — a different
+    // position the wall must NOT use. Mine is 60, so each of the two edge
+    // segments gets one skirt spanning [55, 60] on x=0.
+    FieldSpec spec;
+    spec.height = [](int32_t x, int32_t) {
+        if (x == -16) return 55;
+        if (x < 0) return 45;
+        return 60;
+    };
+    const TileMesh mesh = build_column_field_mesh(
+        0, 0, 4, 2, 16, make_sampler(spec), 9,
+        VoxelEngine::lod::BlockLayerFn{}, {32, 0, 0, 0});
+    const QuadKind kinds = classify(mesh);
+    CHECK(kinds.tops == 8);
+    CHECK(kinds.skirts_x == 2);   // one per z segment of the -x edge
+    CHECK(kinds.skirts_z == 0);
+    bool saw_55 = false, saw_60 = false, saw_45 = false;
+    for (const auto& v : mesh.vertices) {
+        if (v.x != doctest::Approx(0.0f)) continue;
+        saw_55 = saw_55 || v.y == doctest::Approx(55.0f);
+        saw_60 = saw_60 || v.y == doctest::Approx(60.0f);
+        saw_45 = saw_45 || v.y == doctest::Approx(45.0f);
+    }
+    CHECK(saw_55);
+    CHECK(saw_60);
+    CHECK_FALSE(saw_45);   // the apron position's height never enters the wall
+}
+
+TEST_CASE("a finer neighbour owns the boundary wall, so this edge emits none") {
+    // Same field, but the -x neighbour samples at 8: it emits the stepped wall
+    // against this tile's edge columns, so this tile must not double it.
+    FieldSpec spec;
+    spec.height = [](int32_t x, int32_t) { return x < 0 ? 50 : 60; };
+    const TileMesh mesh = build_column_field_mesh(
+        0, 0, 4, 2, 16, make_sampler(spec), 9,
+        VoxelEngine::lod::BlockLayerFn{}, {8, 0, 0, 0});
+    const QuadKind kinds = classify(mesh);
+    CHECK(kinds.tops == 8);
+    CHECK(kinds.skirts_x == 0);
+    CHECK(kinds.skirts_z == 0);
+}
+
 TEST_CASE("block layers come from the face-aware resolver") {
     // top_block=7 -> +Y face 2 -> layer 72; side_block=3 -> +X face 0 -> 30.
     FieldSpec spec;

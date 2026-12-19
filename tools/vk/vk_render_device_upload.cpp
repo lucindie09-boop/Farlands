@@ -136,10 +136,13 @@ void VulkanRenderDevice::destroy_surface(Surface& surface) {
         if (queued) {
             reap_uploads(true);
         }
-        // Retire rather than return: the last frame's command buffer may still be drawing
-        // with this range, and streaming destroys meshes before the next frame waits its
-        // fence. `begin_frame` returns it to its slab once that fence has signalled.
-        retired_ranges_.push_back({surface.slab, surface.range_offset, surface.range_size});
+        // Retire rather than return: a submitted command buffer may still be drawing
+        // with this range. It goes to the recording slot's list, which `begin_frame`
+        // frees two submissions later -- the first point every buffer that could
+        // name it is complete. Freeing it at destroy time was the validation layer's
+        // "buffer still in use by VkCommandBuffer" during streaming.
+        retired_ranges_[context_->frame_slot()].push_back(
+            {surface.slab, surface.range_offset, surface.range_size});
         surface = Surface{};
     }
 }

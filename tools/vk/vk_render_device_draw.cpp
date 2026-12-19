@@ -26,6 +26,7 @@
 #include "tools/vk/vk_water.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <utility>
 #include <vector>
@@ -61,6 +62,8 @@ void VulkanRenderDevice::flush() {
     tested_surfaces_ = 0;
     culled_surfaces_ = 0;
     unbounded_surfaces_ = 0;
+    std::memset(dist_tris_, 0, sizeof(dist_tris_));
+    std::memset(occ_frame_, 0, sizeof(occ_frame_));
     // A surface added since the last flush has bytes on no device yet. Draining the
     // batch first is what makes `add_surface` mean the same thing it did when each one
     // submitted and waited: by the time this frame records, the data is there.
@@ -69,6 +72,27 @@ void VulkanRenderDevice::flush() {
     }
     if (!frame_open_ || frame_.cmd == VK_NULL_HANDLE) {
         return;
+    }
+    // The occlusion probe's read-back is one frame late: the results the context
+    // just pulled belong to the draws `probe_tris_` recorded last flush. Zip them
+    // into the running totals, then let this frame's emits refill the list. A
+    // size mismatch means a frame boundary was missed; resync rather than pair
+    // draws with the wrong results.
+    if (occlusion_probe_ && !probe_tris_.empty()) {
+        const std::vector<uint32_t>& results = context_->last_occlusion_results();
+        if (results.size() == probe_tris_.size()) {
+            for (size_t i = 0; i < results.size(); ++i) {
+                const uint64_t tris = probe_tris_[i];
+                ++occ_frame_[0];
+                occ_frame_[2] += tris;
+                occ_frame_[4] += results[i];
+                if (results[i] == 0) {
+                    ++occ_frame_[1];
+                    occ_frame_[3] += tris;
+                }
+            }
+        }
+        probe_tris_.clear();
     }
     sync_indirect_slabs();
     const VkCommandBuffer cmd = frame_.cmd;
@@ -291,6 +315,7 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
                 vkCmdDrawIndexed(cmd, indices, 1, 0, 0, 0);
                 drawn_vertices_ += indices;
                 drawn_triangles_ += indices / 3;
+                dist_tris_[distance_bucket(drawable)] += indices / 3;
             } else {
                 const uint32_t vertices =
                     draw_tiny_ ? std::min<uint32_t>(3u, surface.vertex_count)
@@ -298,6 +323,7 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
                 vkCmdDraw(cmd, vertices, 1, 0, 0);
                 drawn_vertices_ += vertices;
                 drawn_triangles_ += vertices / 3;
+                dist_tris_[distance_bucket(drawable)] += vertices / 3;
             }
             ++drawn_surfaces_;
         } else {
@@ -378,6 +404,9 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
     // The draw itself: vertexCount is the INDEX count for an indexed surface
     // (the shader reads index i to find its vertex) and the vertex count for a
     // non-indexed one. firstVertex stays 0: the pull fetch adds nothing.
+    // firstInstance carries the parameter-block index: the shader reads
+    // gl_InstanceIndex, which survives both the batched emit and the occlusion
+    // probe's one-command-per-draw calls (DrawID would reset to zero there).
     VkDrawIndirectCommand* command = indirect_->commands(pass) + slot;
     uint32_t count = surface.indexed ? surface.index_count : surface.vertex_count;
     if (draw_tiny_) {
@@ -386,11 +415,24 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
     command->vertexCount = count;
     command->instanceCount = 1;
     command->firstVertex = 0;
-    command->firstInstance = 0;
+    command->firstInstance = slot;
     ++indirect_count_[pass];
     drawn_vertices_ += count;
     drawn_triangles_ += count / 3;
+    dist_tris_[distance_bucket(drawable)] += count / 3;
     return true;
+}
+
+uint32_t VulkanRenderDevice::distance_bucket(const DrawableSlot& drawable) const {
+    if (!eye_known_) {
+        return kDistBuckets - 1;
+    }
+    const double dx = static_cast<double>(drawable.transform[12]) - eye_[0];
+    const double dy = static_cast<double>(drawable.transform[13]) - eye_[1];
+    const double dz = static_cast<double>(drawable.transform[14]) - eye_[2];
+    const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const uint32_t bucket = static_cast<uint32_t>(dist / 256.0);
+    return bucket < kDistBuckets ? bucket : kDistBuckets - 1;
 }
 
 // Issues the pass's accumulated draws as one vkCmdDrawIndirect. The pipeline,
@@ -417,8 +459,30 @@ void VulkanRenderDevice::indirect_emit(VkCommandBuffer cmd, uint32_t pass) {
                                indirect_->params_set(pass)};
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 3, sets, 0,
                             nullptr);
-    vkCmdDrawIndirect(cmd, indirect_->buffer(), indirect_->command_offset(pass), count,
-                      sizeof(VkDrawIndirectCommand));
+    if (occlusion_probe_ && context_->occlusion_pool() != VK_NULL_HANDLE) {
+        // The probe: one vkCmdDrawIndirect per command, each wrapped in an
+        // occlusion query. firstInstance still names the parameter entry, so the
+        // per-draw calls rasterise exactly what the batched call would have.
+        const VkQueryPool pool = context_->occlusion_pool();
+        const VkDeviceSize base = indirect_->command_offset(pass);
+        for (uint32_t i = 0; i < count; ++i) {
+            const uint32_t slot = context_->occlusion_next_slot();
+            const VkDeviceSize offset = base + i * sizeof(VkDrawIndirectCommand);
+            if (slot == UINT32_MAX) {
+                vkCmdDrawIndirect(cmd, indirect_->buffer(), offset, 1,
+                                  sizeof(VkDrawIndirectCommand));
+                continue;
+            }
+            vkCmdBeginQuery(cmd, pool, slot, 0);
+            vkCmdDrawIndirect(cmd, indirect_->buffer(), offset, 1,
+                              sizeof(VkDrawIndirectCommand));
+            vkCmdEndQuery(cmd, pool, slot);
+            probe_tris_.push_back(indirect_->commands(pass)[i].vertexCount / 3);
+        }
+    } else {
+        vkCmdDrawIndirect(cmd, indirect_->buffer(), indirect_->command_offset(pass), count,
+                          sizeof(VkDrawIndirectCommand));
+    }
     // The next far-field surface must see this as a change and rebind its own
     // pipeline rather than assume the draw state still matches the last record.
     bound_layout_ = layout;

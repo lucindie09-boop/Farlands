@@ -117,6 +117,10 @@ bool Context::begin_frame(FrameTarget& out) {
         vkCmdWriteTimestamp(command_buffer_, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, query_pool_, 0);
         gpu_query_count_ = 1;
     }
+    if (occlusion_pool_ != VK_NULL_HANDLE) {
+        vkCmdResetQueryPool(command_buffer_, occlusion_pool_, 0, kOcclusionSlots);
+        occlusion_slots_used_ = 0;
+    }
 
     VkClearValue clears[2] = {clear_color(), VkClearValue{}};
     clears[1].depthStencil = {1.0f, 0};  // far plane, so nothing is occluded by nothing
@@ -190,6 +194,8 @@ bool Context::end_frame() {
     vkCmdEndRenderPass(command_buffer_);
     record_gpu_pass("present");
     gpu_time_pending_ = query_pool_ != VK_NULL_HANDLE && gpu_query_count_ >= 2;
+    occlusion_pending_ = occlusion_pool_ != VK_NULL_HANDLE && occlusion_slots_used_ > 0;
+    occlusion_result_count_ = occlusion_slots_used_;
     // `--shot` copies here, after the timestamp so the capture is not in the frame's GPU time,
     // and before present so the image is still ours: `PRESENT_SRC` back after the copy.
     bool captured = false;
@@ -350,6 +356,15 @@ void Context::read_gpu_time() {
         }
     }
     gpu_time_pending_ = false;
+    // The occlusion pool's results for the frame whose fence just signalled: one
+    // uint32 of samples per queried draw, in the order the device emitted them.
+    if (occlusion_pool_ != VK_NULL_HANDLE && occlusion_pending_) {
+        occlusion_results_.assign(occlusion_result_count_, 0);
+        vkGetQueryPoolResults(device_, occlusion_pool_, 0, occlusion_result_count_,
+                              occlusion_result_count_ * sizeof(uint32_t),
+                              occlusion_results_.data(), sizeof(uint32_t), 0);
+        occlusion_pending_ = false;
+    }
 }
 
 } // namespace vk1

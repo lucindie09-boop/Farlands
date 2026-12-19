@@ -110,7 +110,8 @@ int run(Window* window, int argc, char** argv) {
                               options.shot_control != nullptr);
     window->set_resize_callback(on_framebuffer_resized, &context);
     // The mode actually created, not the one asked for: a surface without mailbox stays on fifo.
-    std::printf("[v1] present %s, gpu timestamps %s\n", present_mode_name(context.present_mode()),
+    std::printf("[v1] device %s; present %s, gpu timestamps %s\n",
+                context.device_description().c_str(), present_mode_name(context.present_mode()),
                 context.has_gpu_timestamps() ? "on" : "off");
     std::fflush(stdout);
 
@@ -152,9 +153,8 @@ int run(Window* window, int argc, char** argv) {
         device.set_water_pipeline(&passes.water());
         device.set_indirect_params(&resources.indirect);  // set 2: params + indirect cmds
         // Before the region is uploaded, so the frames after it are the tiny ones.
-        if (options.draw_tiny) {
-            device.set_draw_tiny(true);
-        }
+        device.set_draw_tiny(options.draw_tiny);
+        device.set_occlusion_probe(options.occlusion_probe);
         // Before anything uploads: the run is culled or not, same binary (`--nocull` A/B).
         const bool culling = options.cull && run_launcher.settings.frustum_culling;
         if (!culling) device.set_culling_enabled(false);
@@ -461,10 +461,10 @@ int run(Window* window, int argc, char** argv) {
                 const uint32_t tested = device.tested_surfaces();
                 const uint32_t culled = device.culled_surfaces();
                 const uint32_t unbounded = device.unbounded_surfaces();
-                second.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles, tested, culled,
-                           unbounded, context.last_gpu_passes());
-                total.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles, tested, culled,
-                          unbounded, context.last_gpu_passes());
+                second.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles, tested,
+                           culled, unbounded, context.last_gpu_passes(), device.frame_geometry());
+                total.add(frame.delta_ms, frame.gpu_ms, draws, vertices, triangles, tested,
+                          culled, unbounded, context.last_gpu_passes(), device.frame_geometry());
             }
             if (second.wall_ms >= 1000.0) {
                 print_stats("1s:", second, bounds);

@@ -2,7 +2,11 @@
 //
 // These surfaces draw through vkCmdDrawIndirect with NO vertex input state:
 // the CPU writes one 64-byte `PullDraw` per draw into the parameter block
-// (set 2 binding 0, vk_indirect.hpp) and the shader reads it back by DrawIndex.
+// (set 2 binding 0, vk_indirect.hpp) and the shader reads it back by
+// gl_InstanceIndex -- the command's firstInstance, which the device sets to the
+// draw's slot. InstanceIndex rather than DrawID because DrawID restarts at zero
+// for every vkCmdDrawIndirect call, and the occlusion probe issues one call per
+// draw; firstInstance survives both shapes.
 // Each entry names its slab and carries the four streams' word offsets inside
 // that slab's buffer, which hangs off binding 1 as `slabs[]` -- so the fetch
 // below is the same four streams `render::kChunkStream*` describes
@@ -65,7 +69,7 @@ uint pull_vertex_index(PullDraw d) {
 // the word arithmetic below is literal.
 void pull_vertex(out vec3 position, out vec4 light, out vec4 material, out vec2 uv,
                  out vec3 origin) {
-    PullDraw d = draws[gl_DrawIDARB];
+    PullDraw d = draws[gl_InstanceIndex];
     const uint slab = nonuniformEXT(d.index.x);
     const uint vi = pull_vertex_index(d);
     const uint pw = d.stream.x + vi * 3u;

@@ -40,6 +40,10 @@ struct Options {
     // default because it is the layer's slowest feature; a smoke test or a CI leg turns it on.
     bool validation_strict = false;
     bool draw_tiny = false;  // same draw calls, three indices each
+    // `--occlusion`: wrap every indirect draw in an occlusion query and report the
+    // share of submitted geometry that produced no samples -- what a Hi-Z cull
+    // would remove. A measurement flag, not a rendering change.
+    bool occlusion_probe = false;
     // Stream through the game's ChunkWorld/WorldUpdater/MeshManager instead of
     // building the fixed region once. `columns` becomes the render distance in
     // chunks, which is the same knob the game's RD setting turns.

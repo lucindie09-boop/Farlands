@@ -31,6 +31,8 @@ Options parse_options(int argc, char** argv) {
             options.validation_strict = true;
         } else if (std::strcmp(arg, "--draw-tiny") == 0) {
             options.draw_tiny = true;
+        } else if (std::strcmp(arg, "--occlusion") == 0) {
+            options.occlusion_probe = true;
         } else if (std::strcmp(arg, "--stream") == 0) {
             options.stream = true;
         } else if (std::strcmp(arg, "--fly") == 0) {

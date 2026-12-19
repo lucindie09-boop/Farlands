@@ -22,6 +22,7 @@ void configure_context(Context& context, const Options& options) {
     // The driver's compiled pipelines cached under the run's own user directory: a second run
     // loads what the first one wrote instead of compiling the same shaders again.
     context.set_pipeline_cache_path(options.user_dir + "/pipeline_cache.bin");
+    context.set_occlusion_probe(options.occlusion_probe);
 }
 
 void configure_validation(Context& context, bool enabled, bool strict) {

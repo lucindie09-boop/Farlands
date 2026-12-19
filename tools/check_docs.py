@@ -108,6 +108,15 @@ ALLOWED_MISSING = {
     "light_red_emit.png": "documented as ABSENT by assets/textures/README.md",
     "light_green_emit.png": "documented as ABSENT by assets/textures/README.md",
     "light_blue_emit.png": "documented as ABSENT by assets/textures/README.md",
+    # The seed-grid far field, removed whole (docs/lod-modes.md is the tombstone);
+    # the records that cite these are history.
+    "src/lod/lod_presenter.hpp": "deleted with the far field",
+    "src/lod/lod_debug_types.hpp": "deleted with the far field",
+    "src/lod/lod_grid_debug.cpp": "deleted with the far field",
+    "engine/voxel_engine_lod_grid.cpp": "deleted with the far field",
+    "voxel_engine_lod_grid.cpp": "deleted with the far field",
+    "godot_bindings/lod_grid_presenter.hpp": "deleted with the far field",
+    "lod_grid_build.cpp": "deleted with the far field",
 }
 
 # A doc may name a path relative to one of these when the directory is unambiguous

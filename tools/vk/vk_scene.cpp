@@ -165,8 +165,7 @@ int run(Window* window, int argc, char** argv) {
         // Not const: the menu's render distance moves it. 32 is the game's own Render Distance
         // default, and more than the LOD distance (6), so the ladder has room to reduce.
         int32_t stream_rd = options.columns > 0 ? options.columns : 32;
-        // Declared before the start call because the far field's presenter raises the
-        // camera's far plane from it; its position is set once the world shape is known.
+        // Its position is set once the world shape is known.
         detail::Camera camera;
         // The hour and the fog, from the world's own radius (the fog ends inside the ring).
         detail::Environment env(static_cast<float>(stream_rd) *
@@ -177,8 +176,7 @@ int run(Window* window, int argc, char** argv) {
         if (options.stream) {
             streamed = std::make_unique<detail::StreamedWorld>();
             std::string why;
-            if (!streamed->start(device, stream_rd, run_launcher.settings.far_field, camera,
-                                 shader_dir, why)) {
+            if (!streamed->start(device, stream_rd, why)) {
                 std::fprintf(stderr, "vulkan_v1: %s\n", why.c_str());
                 have_world = false;
                 code = 5;

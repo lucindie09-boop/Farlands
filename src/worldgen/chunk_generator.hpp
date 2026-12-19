@@ -30,9 +30,6 @@ class ChunkGenerator {
     // The lattice cache is filled from the private samplers below, which is what
     // keeps the cached chunk path bit-identical to the per-call one.
     friend class ChunkGeneratorLattice;
-    // Region-sized sibling of the chunk lattice: node means built from the
-    // private samplers so they cannot drift from the single-point path.
-    friend class BlendLattice;
 
     struct ShapedColumn;  // defined with the public sampling API below
 
@@ -315,6 +312,12 @@ private:
     ColumnBiome column_biome(float temperature, float humidity, float land_height,
                              const BiomeAmplification& blended) const;
 
+    // -------------------------------------------------------------------------
+    // Block selection helpers
+    // -------------------------------------------------------------------------
+    BlockID get_surface_block(BiomeType biome, int32_t y, bool has_surface_water, bool near_water) const;
+    BlockID get_subsurface_block(BiomeType biome, bool near_water) const;
+
 public:
     // -------------------------------------------------------------------------
     // Fast chunk content estimation (for surface-aware generation)
@@ -337,14 +340,6 @@ float max_water_h = -1.0f;
     // chunk_generator_inline.hpp.
     [[nodiscard]] float density_margin() const;
     BlockID get_chunk_subsurface_block(int32_t chunk_x, int32_t chunk_z) const;
-
-    // -------------------------------------------------------------------------
-    // Block selection helpers — the material rules the chunk writer applies,
-    // exposed so a far-field column sampler can name the same blocks the world
-    // would place without generating it.
-    // -------------------------------------------------------------------------
-    BlockID get_surface_block(BiomeType biome, int32_t y, bool has_surface_water, bool near_water) const;
-    BlockID get_subsurface_block(BiomeType biome, bool near_water) const;
 
     // -------------------------------------------------------------------------
     // Fast uniform-chunk fill (all air / all bedrock / all solid subsurface)
@@ -411,13 +406,10 @@ float max_water_h = -1.0f;
 
     // A column's whole density context after ONE pass through the
     // climate/blend/weirdness stack: the column sample plus the cached
-    // constants sample_shaped_density reuses per call. This is the entry point
-    // a coarse far-field grid sampler uses — the stack is the expensive part
-    // (~0.5 ms/column; see tools/lod_sample_bench.cpp), so a grid pays it once
-    // per column and then marches sample_shaped_density at whatever stride it
-    // likes. `band_outer` is the ±range around sample.height that contains the
-    // real surface: this column's own shape-envelope outer band plus the same
-    // slack find_surface_y scans with, tighter than density_margin()'s global
+    // constants sample_shaped_density reuses per call. `band_outer` is the
+    // ±range around sample.height that contains the real surface: this
+    // column's own shape-envelope outer band plus the same slack
+    // find_surface_y scans with, tighter than density_margin()'s global
     // worst case.
     struct ShapedColumn {
         ColumnSample sample{};
@@ -430,11 +422,6 @@ float max_water_h = -1.0f;
     // preamble is deliberately the same call sequence find_surface_y uses, so
     // a march over sample_shaped_density agrees with the rigorous search.
     ShapedColumn sample_shaped_column(int32_t world_x, int32_t world_z) const;
-
-    // The same entry point with blended amplification read off a BlendLattice
-    // instead of computed per call — the grid sampler's cheap variant.
-    ShapedColumn sample_shaped_column(int32_t world_x, int32_t world_z,
-                                      const BlendLattice& blend) const;
 
     // Density at a world point against a ShapedColumn: one shape-lattice eval
     // per call, no climate work — the per-sample cost of a surface march.

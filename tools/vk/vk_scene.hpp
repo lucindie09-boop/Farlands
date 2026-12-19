@@ -10,13 +10,10 @@
 // -- the run that answered whether the core's data can be drawn with no engine in
 // the link. With it the world is the game's: `ChunkWorld`, `WorldUpdater` and
 // `MeshManager` keep a ring of chunks around the camera, generate and mesh it on
-// the worker pool and upload it as it arrives (vk_stream.cpp), and, with `--far`,
-// continues it past the loaded world with the game's own far field (`src/lod`) drawn
-// through a second pipeline. Both shapes now cull: the device tests each chunk
-// surface's box (`set_mesh_bounds`, placed by the drawable's transform) against the
-// planes of the frame's own view-projection and records no draw for the ones wholly
-// outside it. The far field's tiles are never tested -- they are four calls covering
-// the horizon, and a box test on them could only remove the horizon.
+// the worker pool and upload it as it arrives (vk_stream.cpp). Both shapes now cull:
+// the device tests each chunk surface's box (`set_mesh_bounds`, placed by the
+// drawable's transform) against the planes of the frame's own view-projection and
+// records no draw for the ones wholly outside it.
 //
 // The window is main's: the seam creates it with no graphics context of its own
 // because a Vulkan surface needs none, and `run` borrows it and does not destroy it. The
@@ -85,10 +82,7 @@ struct Camera {
     float pitch = 0.0f;
     // The projection's far plane, in blocks. 4000 is the game camera's own plane
     // (the scene's Camera3D never sets `far`, so it is Godot's default) and the
-    // clouds need it: the shell reaches ~3,300 blocks out. The far field RAISES it
-    // while it is on, through its presenter (`lod::Presenter::ensure_far_plane`),
-    // because a plane short of the horizon clips away geometry the mode spent quads
-    // on; the presenter puts this value back when the mode goes off.
+    // clouds need it: the shell reaches ~3,300 blocks out.
     float far_plane = 4000.0f;
     // 0 is the eye itself; 1 is the camera four blocks behind the eye, on the look ray;
     // 2 is the game's front view, four blocks in front looking back. The drawn camera

@@ -11,13 +11,12 @@
 // because the field names are the key names, a dropped key is a compile error there
 // rather than a probe that silently reads null.
 //
-// Two of the four readouts are not structs of their own: the far field answers in
-// `lod::ColumnDebug` and `lod::WaterHeightsDebug` (src/lod/lod_debug_types.hpp), and
-// the region spike already has its struct in the mesh layer. They are named here so a
-// caller has one header to include.
+// The region spike readout is the mesh layer's own struct, already one field per
+// key (src/mesh/mesh_pending_stats.hpp, and the key list lives in
+// mesh_manager_binding.cpp). It is named here so a caller has one header to
+// include.
 
 #include "core/base_types.hpp"
-#include "lod/lod_debug_types.hpp"
 #include "mesh/mesh_pending_stats.hpp"
 
 #include <cstdint>
@@ -189,29 +188,6 @@ struct PasteCompletionReport {
     int64_t covered = 0;
     int64_t out_of_bounds = 0;
     int64_t planned = 0;
-};
-
-// The far field's own numbers, one field per key of the stats Dictionary.
-struct LodGridStatsReport {
-    bool enabled = false;
-    int64_t tiles = 0;
-    int64_t built = 0;
-    int64_t dropped = 0;
-    int64_t failed = 0;
-    int64_t uploads = 0;
-    int64_t quads = 0;
-    int64_t columns_sampled = 0;
-    int64_t cache_hits = 0;
-    double merge_ms = 0.0;
-    int32_t spacing = 0;
-    int32_t outer_spacing = 0;
-    float outer_radius = 0.0f;
-    int32_t straddling_tiles = 0;
-    float clip_radius = 0.0f;
-    int64_t draw_calls = 0;
-    int64_t vertices = 0;
-    double last_build_ms = 0.0;
-    double last_schedule_ms = 0.0;
 };
 
 // The spike readout is the mesh layer's own struct, already one field per key

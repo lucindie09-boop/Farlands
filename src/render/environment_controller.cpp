@@ -182,51 +182,6 @@ int32_t EnvironmentController::get_fog_mode() const {
     return static_cast<int32_t>(fog_controller->get_fog_mode());
 }
 
-void EnvironmentController::set_lod_grid_fog_active(bool active) {
-    if (lod_grid_fog_active == active) return;
-    lod_grid_fog_active = active;
-    // The world's fog range changes with it, and the gate below compares the range
-    // it will push, so a plain repush is what makes the change land.
-    update_shader_parameters();
-}
-
-void EnvironmentController::set_lod_grid_fog_range(int32_t begin_blocks, int32_t end_blocks) {
-    const float begin = static_cast<float>(begin_blocks);
-    const float end = static_cast<float>(std::max(begin_blocks + 1, end_blocks));
-    if (std::abs(begin - lod_grid_fog_begin) <= PARAM_EPSILON &&
-        std::abs(end - lod_grid_fog_end) <= PARAM_EPSILON) {
-        return;
-    }
-    lod_grid_fog_begin = begin;
-    lod_grid_fog_end = end;
-    // Straight to the material: this is a range change, and the dirty gate below
-    // would otherwise swallow it (none of its other inputs move when the mode's
-    // radius does) -- the same reason the sky tint pushes here.
-    update_shader_parameters();
-}
-
-void EnvironmentController::apply_lod_grid_lighting(float sky_intensity,
-                                                    const farlands::Color& sky_color,
-                                                    const farlands::Color& sky_warmth,
-                                                    const farlands::Color& fog_color) {
-    const godot::Ref<godot::ShaderMaterial> material = material_manager->get_lod_grid_material();
-    if (material.is_null()) return;
-    material->set_shader_parameter("sky_light_intensity", sky_intensity);
-    material->set_shader_parameter("sky_light_color",
-                                   godot::Vector3(sky_color.r, sky_color.g, sky_color.b));
-    material->set_shader_parameter("sky_light_warmth",
-                                   godot::Vector3(sky_warmth.r, sky_warmth.g, sky_warmth.b));
-    material->set_shader_parameter("darkness_color",
-                                   godot::Vector3(darkness_color.r, darkness_color.g, darkness_color.b));
-    material->set_shader_parameter("saturation", saturation);
-    material->set_shader_parameter("contrast", contrast);
-    material->set_shader_parameter("fog_color",
-                                   godot::Vector3(fog_color.r, fog_color.g, fog_color.b));
-    material->set_shader_parameter("fog_begin", lod_grid_fog_begin);
-    material->set_shader_parameter("fog_end", lod_grid_fog_end);
-    material->set_shader_parameter("mipmap_bias", mipmaps_enabled ? mipmap_bias : 0.0f);
-}
-
 void EnvironmentController::set_mipmaps_enabled(bool enabled) {
     if (mipmaps_enabled == enabled) return;
     mipmaps_enabled = enabled;
@@ -292,11 +247,6 @@ void EnvironmentController::update_shader_parameters() {
     // Fog parameters
     const float fog_begin = fog_controller->get_fog_begin();
     const float fog_end = fog_controller->get_fog_end();
-    // With the far mode on, the world's terrain is fogged over the same range as
-    // the field that continues it, so the world's own border is not the one place
-    // the fog disagrees. Off, the world keeps the range its render distance implies.
-    const float world_fog_begin = lod_grid_fog_active ? lod_grid_fog_begin : fog_begin;
-    const float world_fog_end = lod_grid_fog_active ? lod_grid_fog_end : fog_end;
     const farlands::Color fog_color = convert::to_farlands(fog_controller->get_fog_color(
         godot::Color(sky_horizon_color.x, sky_horizon_color.y, sky_horizon_color.z)));
     const float fog_scatter = fog_controller->get_fog_scatter(blend, elevation);
@@ -307,11 +257,6 @@ void EnvironmentController::update_shader_parameters() {
     if (!same_color(fog_color, cached_fog_color)) needs_update = true;
     if (std::abs(fog_scatter - cached_fog_scatter) > PARAM_EPSILON) needs_update = true;
     if (fog_mode != cached_fog_mode) needs_update = true;
-    if (std::abs(lod_grid_fog_begin - cached_lod_grid_fog_begin) > PARAM_EPSILON) needs_update = true;
-    if (std::abs(lod_grid_fog_end - cached_lod_grid_fog_end) > PARAM_EPSILON) needs_update = true;
-    // The gate compares what is pushed, so the world's own range is what is cached.
-    if (std::abs(world_fog_begin - cached_fog_begin) > PARAM_EPSILON) needs_update = true;
-    if (std::abs(world_fog_end - cached_fog_end) > PARAM_EPSILON) needs_update = true;
 
     if (!needs_update) return;
 
@@ -326,13 +271,11 @@ void EnvironmentController::update_shader_parameters() {
     cached_ao_strength = ao_strength;
     cached_darkness_color = darkness_color;
     cached_mipmap_bias = mipmap_bias;
-    cached_fog_begin = world_fog_begin;
-    cached_fog_end = world_fog_end;
+    cached_fog_begin = fog_begin;
+    cached_fog_end = fog_end;
     cached_fog_color = fog_color;
     cached_fog_scatter = fog_scatter;
     cached_fog_mode = fog_mode;
-    cached_lod_grid_fog_begin = lod_grid_fog_begin;
-    cached_lod_grid_fog_end = lod_grid_fog_end;
 
     material_manager->update_shader_parameters(sky_intensity, convert::to_godot(sky_color),
                                                convert::to_godot(sun_dir),
@@ -342,15 +285,11 @@ void EnvironmentController::update_shader_parameters() {
                                               ao_strength, convert::to_godot(darkness_color));
     material_manager->set_mipmap_bias(mipmaps_enabled ? mipmap_bias : 0.0f);
 
-    material_manager->update_fog_parameters(world_fog_begin, world_fog_end,
+    material_manager->update_fog_parameters(fog_begin, fog_end,
                                             convert::to_godot(fog_color),
                                             fog_controller->get_shader_fog_density(), 0.012f,
                                             200.0f, convert::to_godot(fog_color), 0.35f,
                                             fog_scatter, sun_color, fog_mode);
-
-    // The far mode is lit and faded by the same instant as everything else, and
-    // pushed here so the two can never disagree about the time of day.
-    apply_lod_grid_lighting(sky_intensity, sky_color, sky_warmth, fog_color);
 }
 
 } // namespace VoxelEngine

@@ -8,7 +8,7 @@
 // from `src/ui/settings_table.hpp`, which is the game's settings page pulled out of
 // `src/godot_bindings` into plain data (one header a page group: General and Sky, Render,
 // Controls and Gui). V1 keeps one small page of its own for the rows that are this driver's
-// and not the game's: `frustum_culling`, `far_field`, the block grain, the mouse's rate and
+// and not the game's: `frustum_culling`, the block grain, the mouse's rate and
 // the Quit button.
 //
 // The page is a page, not one long list: the game's rows are 69 of them, and a panel that

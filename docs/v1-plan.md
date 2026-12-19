@@ -1,8 +1,9 @@
 # V1: what it is for, what is done, what is next
 
 V1 (`tools/vk/`) is the client Farlands is moving to: a standalone Vulkan window that drives the
-game's own `ChunkWorld`, `WorldUpdater`, `MeshManager` and `lod` code with no Godot in the
-process. It is also, still, the only place some numbers can be taken -- frame time per draw,
+game's own `ChunkWorld`, `WorldUpdater`, `MeshManager` and LOD code with no Godot in the
+process. (The seed-grid far field — `src/lod/`, the `--far` flag and its settings rows — was
+removed from both engines; entries below that predate the removal describe it as it was.) It is also, still, the only place some numbers can be taken -- frame time per draw,
 what the frustum test actually skips, whether the picture is the same with and without it -- and
 a measurement counts only if a shot can be diffed against another.
 
@@ -106,7 +107,7 @@ today, so a reader can see which step is being worked on.
    definition at run time, and the pause column, the tools page and the makers are buttons and
    panels, not settings with values.
 
-   V1's menu reads that table and adds one small page of its own -- `frustum_culling`, `far_field`,
+   V1's menu reads that table and adds one small page of its own -- `frustum_culling`,
    `noisy_blocks`, `look_sensitivity` and the `quit` button, the rows that are the driver's and not
    the game's. 69 rows do not fit a
    panel whose frame is 207 atlas units tall, so the menu is paged: `[` and `]` change page, the
@@ -364,10 +365,9 @@ today, so a reader can see which step is being worked on.
 
 What the renderer itself still owes, inside those steps:
 
-1. **The far-field edge and the water, on screen.** The far field is never frustum-tested by
-   design, so the sweep above says nothing about it, and nobody has looked at its seam. Water is
-   the same: no test distinguishes its surface from the sky by colour. Both need a capture taken
-   from a viewpoint that puts them in the middle of the frame -- not a new code path.
+1. **The water on screen.** No test distinguishes its surface from the sky by colour. It needs a
+   capture taken from a viewpoint that puts it in the middle of the frame -- not a new code path.
+   (The far-field edge this item also covered went away with the mode.)
 2. **The tail: `[slow-rebuild]` 23 ms waits.** Unpaid, and no roadmap step above covers it. A clean rebuild
    waits 23 ms behind a worker's 27-key shared band, with the writer holding nothing long
    (`[lock-holds]`: 0.78 ms max). Cut the band before editing the lock: add a mesher-versus-tail

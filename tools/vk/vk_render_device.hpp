@@ -18,7 +18,6 @@
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_frustum.hpp"
 #include "tools/vk/vk_indirect.hpp"
-#include "tools/vk/vk_lod_pipeline.hpp"
 #include "tools/vk/vk_render_device_types.hpp"
 
 #include <cstdint>
@@ -40,34 +39,23 @@ class TextureArray;
 
 class VulkanRenderDevice final : public render::RenderDevice {
 public:
-    // `lod_pipeline` is the far field's second pipeline, or null for a run that does
-    // not draw one. It is installed through `set_lod_pipeline` in practice -- the
-    // streaming world builds it after this device exists -- so both are supported.
     VulkanRenderDevice(Context& context, ChunkPipeline& pipeline,
-                       TextureArray& textures, LodPipeline* lod_pipeline = nullptr);
+                       TextureArray& textures);
     ~VulkanRenderDevice() override;
 
-    // Installs (or clears) the far field's pipeline and registers its material, whose
-    // id `lod_material` reports. Registering twice is a lookup, so a second call with
-    // the same pipeline is free; clearing it invalidates the id.
-    void set_lod_pipeline(LodPipeline* lod_pipeline);
-    [[nodiscard]] render::MaterialId lod_material() const { return lod_material_; }
-    // Installs (or clears) the water pipeline and registers its material, the same way
-    // the far field's is installed: a surface wearing the returned id is recorded with
-    // that pipeline instead of the chunk one. Calling it twice is a lookup.
+    // Installs (or clears) the water pipeline and registers its material: a surface
+    // wearing the returned id is recorded with that pipeline instead of the chunk one.
+    // Calling it twice is a lookup.
     void set_water_pipeline(WaterPipeline* water_pipeline);
     // Keeps every pipeline this device draws with valid after the scene pass is rebuilt (an
-    // MSAA change; a resize does not rebuild it). The chunk, water and far-field pipelines all
-    // name that pass, so they all follow it; the frame's pass list calls this once a frame,
+    // MSAA change; a resize does not rebuild it). The chunk and water pipelines both
+    // name that pass, so they both follow it; the frame's pass list calls this once a frame,
     // before anything is drawn.
     void sync_scene_pass(VkRenderPass pass, uint64_t generation);
     [[nodiscard]] render::MaterialId water_material() const { return water_material_; }
-    // The values the far field's shader takes beyond the vertex data (clip disc, water
-    // layer, fog band). The presenter writes them; the draw pushes them, because a
-    // draw is the only place that knows which pipeline it is recording.
-    void set_lod_params(const LodDrawParams& params) { lod_params_ = params; }
-    // What the streaming world needs to build the far field's pipeline: the device's
-    // context and the texture array's layout, which is set 0 of both pipelines.
+    // What a caller needs to build a sibling pipeline beside the chunk one:
+    // the device's context and the texture array's layout, which is set 0 of
+    // both pipelines.
     [[nodiscard]] Context& context() const { return *context_; }
     [[nodiscard]] VkDescriptorSetLayout texture_layout() const;
 
@@ -124,8 +112,7 @@ public:
     uint32_t drawn_vertices() const { return drawn_vertices_; }
     uint32_t drawn_triangles() const { return drawn_triangles_; }
     // Chunk surfaces the frustum test passed to the driver, and the ones it skipped:
-    // surfaces with no bounds set, and the far field's, are not counted at all, so the
-    // ratio describes the chunks and not the four tiles drawn around them.
+    // surfaces with no bounds set are not counted at all.
     uint32_t tested_surfaces() const { return tested_surfaces_; }
     uint32_t culled_surfaces() const { return culled_surfaces_; }
     // Drawn without a test because their mesh never got a box: what the ratio above
@@ -258,9 +245,8 @@ private:
     // one DrawParams entry and one command per emitted facing run in its pass's
     // region (`pass` is 0 opaque, 1 water). A full region is emitted on the spot
     // and refilled, so no surface is ever dropped for lack of room;
-    // `indirect_emit` closes each pass with the draws still buffered. The far
-    // field never comes here: it keeps its own pipeline, push block and vertex
-    // buffers. `facing_mask` selects which of the surface's bucketed runs are
+    // `indirect_emit` closes each pass with the draws still buffered.
+    // `facing_mask` selects which of the surface's bucketed runs are
     // emitted; kFacingAllMask draws them all.
     // The camera-vs-AABB backface mask for one surface: bit b set means bucket b
     // can produce a visible triangle. `seam_box` picks the drawable's bounds over
@@ -305,9 +291,7 @@ private:
     // the command cursor counts only this emit batch's plain commands and resets
     // in `indirect_emit`, as does the pending indexed list. A region that fills
     // mid-pass is emitted on the spot, so no surface is ever dropped for lack of
-    // room; `indirect_emit` closes each pass with what is still buffered. The far
-    // field never comes here: it keeps its own pipeline, push block and vertex
-    // buffers.
+    // room; `indirect_emit` closes each pass with what is still buffered.
     uint32_t indirect_params_next_[IndirectParams::kPassCount] = {0, 0};
     uint32_t indirect_cmd_next_[IndirectParams::kPassCount] = {0, 0};
     static constexpr uint32_t kFacingAllMask = (1u << kFacingBuckets) - 1u;
@@ -317,9 +301,6 @@ private:
     // index itself); true routes indexed surfaces through real
     // vkCmdDrawIndexedIndirect calls so the vertex cache can reuse shading.
     bool indexed_draws_ = true;
-    LodPipeline* lod_pipeline_ = nullptr;
-    render::MaterialId lod_material_ = render::kInvalidMaterial;
-    LodDrawParams lod_params_{};
     WaterPipeline* water_pipeline_ = nullptr;
     render::MaterialId water_material_ = render::kInvalidMaterial;
     // Where the frame is drawn from, for the water's back-to-front order. Not known until the

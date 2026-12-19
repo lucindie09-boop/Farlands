@@ -19,8 +19,8 @@
 // All five read the live objects (`knobs.device`, `knobs.textures`) rather than a copy, so a row
 // moved mid-run takes effect on the next frame.
 //
-// The two rows V1 does honour on this page's subject -- frustum culling and the far field -- are
-// V1's own keys (`frustum_culling`, `far_field`), not the table's, and stay in vk_menu_apply.cpp.
+// The one row V1 does honour on this page's subject -- frustum culling -- is
+// V1's own key (`frustum_culling`), not the table's, and stays in vk_menu_apply.cpp.
 
 #include "tools/vk/vk_apply.hpp"
 

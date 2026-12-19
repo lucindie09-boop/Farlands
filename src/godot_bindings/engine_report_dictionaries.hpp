@@ -168,30 +168,6 @@ inline godot::Dictionary to_dictionary(const PasteCompletionReport& r) {
     return out;
 }
 
-inline godot::Dictionary to_dictionary(const LodGridStatsReport& r) {
-    godot::Dictionary out;
-    out["enabled"] = r.enabled;
-    out["tiles"] = static_cast<int64_t>(r.tiles);
-    out["built"] = static_cast<int64_t>(r.built);
-    out["dropped"] = static_cast<int64_t>(r.dropped);
-    out["failed"] = static_cast<int64_t>(r.failed);
-    out["uploads"] = static_cast<int64_t>(r.uploads);
-    out["quads"] = static_cast<int64_t>(r.quads);
-    out["columns_sampled"] = static_cast<int64_t>(r.columns_sampled);
-    out["cache_hits"] = static_cast<int64_t>(r.cache_hits);
-    out["merge_ms"] = r.merge_ms;
-    out["spacing"] = r.spacing;
-    out["outer_spacing"] = r.outer_spacing;
-    out["outer_radius"] = r.outer_radius;
-    out["straddling_tiles"] = r.straddling_tiles;
-    out["clip_radius"] = r.clip_radius;
-    out["draw_calls"] = static_cast<int64_t>(r.draw_calls);
-    out["vertices"] = static_cast<int64_t>(r.vertices);
-    out["last_build_ms"] = r.last_build_ms;
-    out["last_schedule_ms"] = r.last_schedule_ms;
-    return out;
-}
-
 inline godot::Dictionary to_dictionary(const RegionSpikeStats& r) {
     godot::Dictionary out;
     out["regions"] = static_cast<int64_t>(r.regions);
@@ -207,63 +183,6 @@ inline godot::Dictionary to_dictionary(const RegionSpikeStats& r) {
     out["hold_max_ms"] = r.hold_max_ms;
     out["mesh_ms"] = r.mesh_ms;
     out["mesh_max_ms"] = r.mesh_max_ms;
-    return out;
-}
-
-inline godot::Dictionary to_dictionary(const lod::ColumnDebug& r) {
-    godot::Dictionary out;
-    out["x"] = r.x;
-    out["z"] = r.z;
-    out["biome"] = r.biome;
-    out["column_height"] = r.column_height;
-    out["water_level"] = r.water_level;
-    out["flooded"] = r.flooded;
-    out["surface_y"] = r.surface_y;
-    out["sample_height"] = r.sample_height;
-    out["sample_water"] = r.sample_water;
-    out["sample_layer"] = r.sample_layer;
-    out["sea_level"] = r.sea_level;
-    out["effective_sea_level"] = r.effective_sea_level;
-    out["squish_enabled"] = r.squish_enabled;
-    out["squish_slice"] = r.squish_slice;
-    out["squish_span"] = r.squish_span;
-    return out;
-}
-
-inline godot::Dictionary to_dictionary(const lod::WaterHeightsDebug& r) {
-    godot::Dictionary out;
-    out["tiles_with_geometry"] = r.tiles_with_geometry;
-    out["tiles_with_water"] = r.tiles_with_water;
-    out["water_vertices"] = r.water_vertices;
-    out["terrain_vertices"] = r.terrain_vertices;
-    out["water_min_y"] = r.water_min_y;
-    out["water_max_y"] = r.water_max_y;
-    out["terrain_min_y"] = r.terrain_min_y;
-    out["terrain_max_y"] = r.terrain_max_y;
-    // A sheet at one level is one bar, and a sheet that has taken the terrain's own
-    // heights is a spread as wide as the terrain.
-    godot::Dictionary bars;
-    for (const auto& [y, count] : r.histogram) {
-        bars[y] = count;
-    }
-    out["histogram"] = bars;
-    godot::Dictionary per_level;
-    for (const auto& [level, figure] : r.levels) {
-        godot::Dictionary entry;
-        entry["water_quads"] = figure.water_quads;
-        entry["min_y"] = figure.min_y;
-        entry["max_y"] = figure.max_y;
-        per_level[level] = entry;
-    }
-    out["levels"] = per_level;
-    out["sea_level"] = r.sea_level;
-    out["effective_sea_level"] = r.effective_sea_level;
-    out["squish_enabled"] = r.squish_enabled;
-    out["underwater_layer"] = r.underwater_layer;
-    out["water_layer"] = r.water_layer;
-    out["player_y"] = r.player_y;
-    out["inner_radius_blocks"] = r.inner_radius_blocks;
-    out["outer_radius_blocks"] = r.outer_radius_blocks;
     return out;
 }
 

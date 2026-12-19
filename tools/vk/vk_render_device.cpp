@@ -13,8 +13,8 @@
 #include "tools/vk/vk_render_device.hpp"
 
 #include "tools/vk/vk_pipeline.hpp"
-// The water and far-field pipelines are only ever held by pointer here, but `sync_scene_pass`
-// calls into them, so this file needs their definitions as well as the declarations.
+// The water pipeline is only ever held by pointer here, but `sync_scene_pass`
+// calls into it, so this file needs its definition as well as the declaration.
 #include "tools/vk/vk_water.hpp"
 
 #include <cstdio>
@@ -23,38 +23,21 @@
 namespace vk1 {
 
 VulkanRenderDevice::VulkanRenderDevice(Context& context, ChunkPipeline& pipeline,
-                                       TextureArray& textures,
-                                       LodPipeline* lod_pipeline)
-    : context_(&context), pipeline_(&pipeline), textures_(&textures) {
-    set_lod_pipeline(lod_pipeline);
-}
+                                       TextureArray& textures)
+    : context_(&context), pipeline_(&pipeline), textures_(&textures) {}
 
 void VulkanRenderDevice::sync_scene_pass(VkRenderPass pass, uint64_t generation) {
-    // The three pipelines a flush can bind, in the order a frame meets them. Each keeps its own
-    // stamp and rebuilds only when the pass really moved, so this is three comparisons a frame
+    // The two pipelines a flush can bind, in the order a frame meets them. Each keeps its own
+    // stamp and rebuilds only when the pass really moved, so this is two comparisons a frame
     // in the ordinary case.
     if (pipeline_ != nullptr) pipeline_->sync_scene_pass(pass, generation);
     if (water_pipeline_ != nullptr) water_pipeline_->sync_scene_pass(pass, generation);
-    if (lod_pipeline_ != nullptr) lod_pipeline_->sync_scene_pass(pass, generation);
-}
-
-void VulkanRenderDevice::set_lod_pipeline(LodPipeline* lod_pipeline) {
-    lod_pipeline_ = lod_pipeline;
-    // The far field's material is registered ONCE, here, and its id is what the
-    // presenter hands the grid: a surface wearing it is recorded with the far field's
-    // pipeline, every other surface with the chunk one. The key is a function-local
-    // static so its address is stable for the life of the process, which is what makes
-    // a second call a lookup rather than a second registration.
-    static const int kFarFieldMaterialKey = 0;
-    lod_material_ = lod_pipeline != nullptr ? register_material(&kFarFieldMaterialKey)
-                                            : render::kInvalidMaterial;
 }
 
 void VulkanRenderDevice::set_water_pipeline(WaterPipeline* water_pipeline) {
     water_pipeline_ = water_pipeline;
-    // Its own key, a distinct function-local static, so the id cannot collide with the
-    // far field's -- the two would otherwise share one registered material and the draw
-    // could not tell them apart.
+    // Its own key, a function-local static, so the id is stable for the life of the
+    // process, which is what makes a second call a lookup rather than a second registration.
     static const int kWaterMaterialKey = 0;
     water_material_ = water_pipeline != nullptr ? register_material(&kWaterMaterialKey)
                                                 : render::kInvalidMaterial;

@@ -3,7 +3,7 @@
 // The types the core needs from the engine, written down once and without it.
 //
 // The direction of travel is godot::Vector3 -> farlands::Vec3 in `src/core`,
-// `src/mesh`, `src/lod`, `src/world` and the rest of the coupled set, so that a
+// `src/mesh`, `src/world` and the rest of the coupled set, so that a
 // piece of the engine can be built, tested and read without a Godot header. They
 // are deliberately the smallest shapes that carry the same meaning:
 //

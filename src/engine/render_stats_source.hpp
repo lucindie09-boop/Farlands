@@ -7,8 +7,8 @@
 // What the report needs from the engine is one viewport's measured timings and its
 // own monitors, and both are engine objects: a `Viewport` and a `RenderingServer`.
 // The binding implements this over them; `src/engine` sees three virtual functions and
-// two plain structs (debug/frame_capture.hpp), which is the same shape the far field's
-// presenter uses (`lod::Presenter`) for the same reason.
+// two plain structs (debug/frame_capture.hpp), which is the seam a headless
+// driver answers the same three calls through.
 
 #include "debug/frame_capture.hpp"
 

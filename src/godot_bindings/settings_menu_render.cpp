@@ -120,10 +120,6 @@ void SettingsMenu::on_lighting_slider(double value, const String& field) {
         world->set_far_lod_distance(static_cast<int32_t>(value));
     } else if (field == "far_lod_detail") {
         world->set_far_lod_detail_level(static_cast<float>(value));
-    } else if (field == "far_spacing") {
-        world->set_lod_grid_spacing(static_cast<int32_t>(value));
-    } else if (field == "far_reach") {
-        world->set_lod_grid_outer_rings(static_cast<int32_t>(value / kFarRingBlocks));
     }
     schedule_save();
 }
@@ -165,29 +161,8 @@ void SettingsMenu::reset_lighting_slider(const String& field) {
         if (world != nullptr) {
             world->set_far_lod_detail_level(static_cast<float>(default_far_lod_detail_));
         }
-    } else if (field == "far_spacing") {
-        put_slider(lit_far_spacing_, static_cast<double>(default_lod_grid_spacing_));
-        if (world != nullptr) {
-            world->set_lod_grid_spacing(default_lod_grid_spacing_);
-        }
-    } else if (field == "far_reach") {
-        put_slider(lit_far_reach_, static_cast<double>(default_lod_grid_outer_) * kFarRingBlocks);
-        if (world != nullptr) {
-            world->set_lod_grid_outer_rings(default_lod_grid_outer_);
-        }
     }
     schedule_save();
-}
-
-// A spacing only builds when it DIVIDES a 256-block tile, so the row snaps the
-// drag onto the values that work rather than displaying a number the geometry is
-// not built at. Assigning the snapped value re-enters this handler once, with a
-// value that is already snapped, so the correction settles after one pass.
-void SettingsMenu::on_far_spacing_changed(double value) {
-    const int32_t snapped = snap_lod_spacing(static_cast<int32_t>(value));
-    if (static_cast<double>(snapped) != value) {
-        put_slider(lit_far_spacing_, static_cast<double>(snapped));
-    }
 }
 
 void SettingsMenu::on_smooth_lighting_pressed() {
@@ -206,26 +181,6 @@ void SettingsMenu::reset_smooth_lighting() {
         world->set_smooth_lighting(default_smooth_lighting_);
     }
     row_value(lit_smooth_, default_smooth_lighting_ ? "On" : "Off");
-    schedule_save();
-}
-
-void SettingsMenu::on_far_mode_pressed() {
-    VoxelEngine::ChunkManager* world = world_of(chunk_manager());
-    if (world == nullptr) {
-        return;
-    }
-    const bool next = !world->get_lod_grid_enabled();
-    world->set_lod_grid_enabled(next);
-    row_value(lit_far_mode_, next ? "Seed Grid" : "Off");
-    schedule_save();
-}
-
-void SettingsMenu::reset_far_mode() {
-    VoxelEngine::ChunkManager* world = world_of(chunk_manager());
-    if (world != nullptr) {
-        world->set_lod_grid_enabled(default_lod_grid_enabled_);
-    }
-    row_value(lit_far_mode_, default_lod_grid_enabled_ ? "Seed Grid" : "Off");
     schedule_save();
 }
 
@@ -249,10 +204,6 @@ void SettingsMenu::refresh_lighting_rows() {
     put_slider(lit_lod_detail_, world->get_lod_detail_level());
     put_slider(lit_far_lod_dist_, static_cast<double>(world->get_far_lod_distance()));
     put_slider(lit_far_lod_detail_, world->get_far_lod_detail_level());
-    row_value(lit_far_mode_, world->get_lod_grid_enabled() ? "Seed Grid" : "Off");
-    put_slider(lit_far_spacing_, static_cast<double>(world->get_lod_grid_spacing()));
-    put_slider(lit_far_reach_,
-               static_cast<double>(world->get_lod_grid_outer_rings()) * kFarRingBlocks);
     sync_sky_visuals();
 }
 
@@ -364,35 +315,6 @@ Array SettingsMenu::build_lighting_sections() {
     const Callable far_lod_detail_reset =
         callable_mp(this, &SettingsMenu::reset_lighting_slider).bind(String("far_lod_detail"));
 
-    Button* far_mode_btn = make_widget_button(String(""), 180.0);
-    row_value(far_mode_btn, world != nullptr && world->get_lod_grid_enabled() ? "Seed Grid" : "Off");
-    far_mode_btn->connect("pressed", callable_mp(this, &SettingsMenu::on_far_mode_pressed));
-    const Callable far_mode_reset = callable_mp(this, &SettingsMenu::reset_far_mode);
-
-    Control* far_spacing = make_slider(
-        world != nullptr ? static_cast<double>(world->get_lod_grid_spacing()) : 32.0, 8.0, 128.0, 8.0,
-        callable_mp(this, &SettingsMenu::on_lighting_slider).bind(String("far_spacing")),
-        String(" blocks"));
-    // A spacing only builds when it divides a 256-block tile; the extra handler
-    // snaps the drag onto the values that work.
-    if (HSlider* far_spacing_track = track_of(far_spacing); far_spacing_track != nullptr) {
-        far_spacing_track->connect("value_changed",
-                                   callable_mp(this, &SettingsMenu::on_far_spacing_changed));
-    }
-    const Callable far_spacing_reset =
-        callable_mp(this, &SettingsMenu::reset_lighting_slider).bind(String("far_spacing"));
-
-    // How far the far field goes, as blocks PAST what the level ladder already
-    // reaches: the extra distance is drawn at the outermost spacing.
-    Control* far_reach = make_slider(
-        world != nullptr ? static_cast<double>(world->get_lod_grid_outer_rings()) * kFarRingBlocks
-                         : 0.0,
-        0.0, 25600.0, 256.0,
-        callable_mp(this, &SettingsMenu::on_lighting_slider).bind(String("far_reach")),
-        String(" blocks"));
-    const Callable far_reach_reset =
-        callable_mp(this, &SettingsMenu::reset_lighting_slider).bind(String("far_reach"));
-
     lit_day_ground_ = day_ground;
     lit_night_ground_ = night_ground;
     lit_ao_color_ = ao_color;
@@ -405,9 +327,6 @@ Array SettingsMenu::build_lighting_sections() {
     lit_lod_detail_ = lod_detail;
     lit_far_lod_dist_ = far_lod_dist;
     lit_far_lod_detail_ = far_lod_detail;
-    lit_far_mode_ = far_mode_btn;
-    lit_far_spacing_ = far_spacing;
-    lit_far_reach_ = far_reach;
 
     Dictionary codec;
     codec["export"] = callable_mp(this, &SettingsMenu::export_lighting_code);
@@ -432,9 +351,6 @@ Array SettingsMenu::build_lighting_sections() {
     lod_rows.push_back(light_row("LOD Detail Level", lod_detail, lod_detail_reset));
     lod_rows.push_back(light_row("Far LOD Distance", far_lod_dist, far_lod_reset));
     lod_rows.push_back(light_row("Far LOD Detail Level", far_lod_detail, far_lod_detail_reset));
-    lod_rows.push_back(light_row("Far Mode", far_mode_btn, far_mode_reset));
-    lod_rows.push_back(light_row("Far Grid Spacing", far_spacing, far_spacing_reset));
-    lod_rows.push_back(light_row("Far Reach", far_reach, far_reach_reset));
 
     Array light_section;
     light_section.push_back(String("Light"));

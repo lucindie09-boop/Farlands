@@ -14,7 +14,6 @@
 //     look_sensitivity=0.0030
 //     frustum_culling=1
 //     noisy_blocks=25
-//     far_field=0
 //
 // Rules, all of them tested:
 //   * a missing file is the defaults, with no message (a first run is not an error);
@@ -62,8 +61,6 @@ struct V1Settings {
     // The Shaders menu's Noisy Blocks grain, 0..100; 0 is the effect off, which the
     // environment derives itself.
     float noisy_blocks = 25.0f;
-    // The far field beyond the loaded world (`StreamedWorld::set_far_field`).
-    bool far_field = false;
 };
 
 // What a load found. `known` counts the lines that set a value; the messages are the
@@ -139,9 +136,6 @@ namespace detail {
     text += "noisy_blocks=";
     text += detail::format_number(static_cast<double>(settings.noisy_blocks), 0);
     text += "\n";
-    text += "far_field=";
-    text += settings.far_field ? "1" : "0";
-    text += "\n";
     return text;
 }
 
@@ -154,7 +148,7 @@ namespace detail {
     size_t line_number = 0;
     size_t start = 0;
     // A block header (`[shaders]`) opens a section this parser does not read: its lines belong to
-    // that block, so a key with no '/' under one is not an unknown row of V1's own four.
+    // that block, so a key with no '/' under one is not an unknown row of V1's own three.
     bool in_section = false;
     while (start <= text.size()) {
         const size_t end = text.find('\n', start);
@@ -196,8 +190,6 @@ namespace detail {
                             static_cast<float>(std::clamp(number, 0.0, 100.0));
                         handled = true;
                     }
-                } else if (key == "far_field") {
-                    handled = detail::parse_bool(value, out.values.far_field);
                 } else if (key.find('/') != std::string_view::npos) {
                     // A row of the game's own settings table (`section/key`), which
                     // `table_file::parse_file` reads from the same file. Not this parser's,
@@ -212,7 +204,7 @@ namespace detail {
                     ++out.known;
                 } else if (!key_is_table_row &&
                            (key == "look_sensitivity" || key == "frustum_culling" ||
-                            key == "noisy_blocks" || key == "far_field")) {
+                            key == "noisy_blocks")) {
                     // A known key with a value the parser does not accept: the default
                     // stands, and the line says why.
                     out.messages.push_back(where + ": '" + std::string(key) + "=" +

@@ -11,7 +11,6 @@
 #include "engine/item_body_solver.hpp"
 #include "engine/item_pair_solver.hpp"
 #include "engine/voxel_engine_controller.hpp"
-#include "godot_bindings/lod_grid_presenter.hpp"
 #include "pathfinding/nav_field_service.hpp"
 #include "pathfinding/path_service.hpp"
 #include "render/multimesh_instance_layout.hpp"
@@ -21,6 +20,7 @@
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
+#include <godot_cpp/classes/shader_material.hpp>
 #include <godot_cpp/classes/sub_viewport.hpp>
 #include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/classes/world3d.hpp>
@@ -87,13 +87,6 @@ void ChunkManager::_ready() {
 }
 
 void ChunkManager::_enter_tree() {
-    // The far field's presenter is an engine object, made here before any frame can switch
-    // the mode on, so the material loads once on the main thread; the controller gets an
-    // interface.
-    auto far_presenter = std::make_unique<LodGridPresenter>();
-    far_presenter->set_owner(this);
-    far_presenter->ensure_material();
-    controller->set_far_presenter(std::move(far_presenter));
     controller->set_render_stats_source(&render_stats_source);
     set_process(true);
     Ref<World3D> world = get_world_3d();
@@ -439,25 +432,6 @@ BIND_PROP(Variant::BOOL, smooth_lighting, "enabled");
     ClassDB::bind_method(D_METHOD("set_far_lod_distance", "distance"), &ChunkManager::set_far_lod_distance);
     ClassDB::bind_method(D_METHOD("get_far_lod_distance"), &ChunkManager::get_far_lod_distance);
     ADD_PROPERTY(PropertyInfo(Variant::INT, "far_lod_distance", PROPERTY_HINT_RANGE, "0,64,1"), "set_far_lod_distance", "get_far_lod_distance");
-    // The seed-grid far mode (docs/lod-modes.md). Off by default: when it is off
-    // no tile exists, so a settings reset leaves the world as it was.
-    BIND_PROP(Variant::BOOL,    lod_grid_enabled,          "enabled");
-    ClassDB::bind_method(D_METHOD("set_lod_grid_spacing", "blocks"), &ChunkManager::set_lod_grid_spacing);
-    ClassDB::bind_method(D_METHOD("get_lod_grid_spacing"), &ChunkManager::get_lod_grid_spacing);
-    ADD_PROPERTY(PropertyInfo(Variant::INT, "lod_grid_spacing", PROPERTY_HINT_RANGE, "4,256,4"), "set_lod_grid_spacing", "get_lod_grid_spacing");
-    ClassDB::bind_method(D_METHOD("set_lod_grid_rings", "rings"), &ChunkManager::set_lod_grid_rings);
-    ClassDB::bind_method(D_METHOD("get_lod_grid_rings"), &ChunkManager::get_lod_grid_rings);
-    ADD_PROPERTY(PropertyInfo(Variant::INT, "lod_grid_rings", PROPERTY_HINT_RANGE, "1,8,1"), "set_lod_grid_rings", "get_lod_grid_rings");
-    ClassDB::bind_method(D_METHOD("set_lod_grid_outer_rings", "rings"),
-                         &ChunkManager::set_lod_grid_outer_rings);
-    ClassDB::bind_method(D_METHOD("get_lod_grid_outer_rings"),
-                         &ChunkManager::get_lod_grid_outer_rings);
-    ADD_PROPERTY(PropertyInfo(Variant::INT, "lod_grid_outer_rings", PROPERTY_HINT_RANGE, "0,100,1"),
-                 "set_lod_grid_outer_rings", "get_lod_grid_outer_rings");
-    ClassDB::bind_method(D_METHOD("get_lod_grid_stats"), &ChunkManager::get_lod_grid_stats);
-    ClassDB::bind_method(D_METHOD("debug_lod_grid_column", "x", "z"),
-                         &ChunkManager::debug_lod_grid_column);
-    ClassDB::bind_method(D_METHOD("debug_lod_grid_water"), &ChunkManager::debug_lod_grid_water);
     ClassDB::bind_method(D_METHOD("set_far_lod_detail_level", "level"), &ChunkManager::set_far_lod_detail_level);
     ClassDB::bind_method(D_METHOD("get_far_lod_detail_level"), &ChunkManager::get_far_lod_detail_level);
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "far_lod_detail_level", PROPERTY_HINT_RANGE, "0.125,1.0,0.005"), "set_far_lod_detail_level", "get_far_lod_detail_level");

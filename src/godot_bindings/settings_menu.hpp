@@ -72,7 +72,6 @@ public:
     static constexpr double kPanelDimAlpha = 0.35, kPanelVignetteStart = 0.62;
     static constexpr double kPanelVignetteAlpha = 0.30, kDependentAlpha = 0.55;
     static constexpr double kTitlePulseLow = 0.35, kTitlePulseHz = 0.5;
-    static constexpr double kFarRingBlocks = 256.0;
 
     // Where the menu finds its subjects. Every page reads the world through
     // these, so a probe's fixture only has to provide the nodes it exercises.
@@ -172,7 +171,6 @@ public:
                               const godot::String& field);
     godot::Control* make_spin_outline(double value, double min_value, double max_value, double step,
                                       const godot::String& field);
-    static int32_t snap_lod_spacing(int32_t blocks);
     godot::Control* make_slider(double value, double min_value, double max_value, double step,
                                 const godot::Callable& setter, const godot::String& suffix = godot::String());
     void style_slider_thumb(godot::HSlider* slider);
@@ -396,9 +394,6 @@ private:
     double default_lod_detail_ = 0.5;
     int32_t default_far_lod_distance_ = 16;
     double default_far_lod_detail_ = 0.25;
-    bool default_lod_grid_enabled_ = false;
-    int32_t default_lod_grid_spacing_ = 32;
-    int32_t default_lod_grid_outer_ = 0;
     double default_contrast_ = 1.0;
     double default_saturation_ = 1.0;
     godot::Color default_ao_color_{0, 0, 0, 1};

@@ -190,7 +190,7 @@ the save format), so the real gaps are the places V1 re-implements or skips.
 | Death heart burst | `healthbar.cpp:186-203`: death is just health reaching 0, so the same `shatter()` throws each heart's freed red texels once -- about 340 px of red art | done, 15 December: `burst_hearts` is gone; `shatter_hearts` on the killing blow is the single burst, the freed-mask texels of every heart that emptied | closed | S |
 | Arrow-key look | the game has none; arrows only walk chat history | `vk_camera.cpp:274-293` turns the view on the arrows (a testing convenience for uncaptured runs) | not a gap | S |
 | Ambient light uniforms | `day_night_cycle.hpp:134-155` feeds Godot's `ambient_light_energy`/`ambient_light_color` | V1 has no ambient term; the sky-light rows cover the same ground in the shaders | not a gap | S |
-| LOD fog distance | `lod_grid.gdshader:242` fades on Euclidean view-space distance | `lod.frag:175` uses view-axis depth -- a deliberate V1 choice (no camera position in the stream), cosmetic at the band's corners | not a gap | S |
+| LOD fog distance | `lod_grid.gdshader:242` (deleted with the far field) fades on Euclidean view-space distance | `lod.frag:175` uses view-axis depth -- a deliberate V1 choice (no camera position in the stream), cosmetic at the band's corners | not a gap | S |
 | Mob draw path | `goblin_model_batch.cpp` draws mobs as GPU instances | `vk_mobs_draw.cpp` collects triangles on the CPU per frame | substitute | S |
 | Audio | the game defines three sounds and plays none (`sound_events.hpp:6`) | V1's miniaudio path plays place/break/step -- an extra, already listed under "What is not missing" | not a gap | S |
 | Bindable actions | 15 actions; hotbar digits are hardcoded (`settings_menu_controls.cpp:34-49`) | 23 actions including `hotbar_1`..`hotbar_9`, same `settings.cfg` `[controls]` format | not a gap | S |
@@ -236,7 +236,7 @@ both sides' own parsers of the same file.
 
 Checked and present, so a reader does not go looking: audio (the game has none; V1's miniaudio and
 three clips are its own), the cloud layer (now the game's own mesh with walls, three layers), all
-four fog modes, the far field's merged grid (`src/lod`, `--far`), buried-chunk culling, upload dedup
+four fog modes, buried-chunk culling, upload dedup
 by content hash, incremental partial remesh, the inventory and the 3x3 crafting table, mining with
 tool speed, buckets' pour and fill, mob behaviours, item merge/pickup/throw, death and respawn, the
 compass, chat with completion, the death screen, the tooltip, the search and section rail, the

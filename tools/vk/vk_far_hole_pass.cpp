@@ -32,42 +32,23 @@ constexpr double kFillMaxDropDegrees = 45.0;
 constexpr double kFillWidthMargin = 1.02;
 
 // -----------------------------------------------------------------------------
-// The fill's colour is the far tier's own, in the far tier's own space.
+// The fill's colour is a fogged horizon tone in the overlay's own space.
 //
-// `lod.frag` ends a tile with `mix(lit, aces_tonemap(FOG_COLOR), fade)` and writes that into the
-// scene pass's sRGB view, so a tile at the end of the band lands on the byte
-// `srgb_encode(aces_tonemap(FOG_COLOR))` -- a LINEAR value put through the tonemap, then encoded by
-// the view on write.
+// The fill does not go through the scene shader: it is a flat triangle in the overlay's batch,
+// and `overlay.frag` treats its input as a SCREEN colour -- it DECODES it to linear, and the
+// sRGB view then encodes it again, so the byte it was handed is the byte that lands. The colour
+// below is therefore derived the way the scene pass derives its own: a linear fog tone run
+// through the ACES curve, then encoded to the sRGB byte the overlay is handed.
 //
-// The fill does not go through that shader: it is a flat triangle in the overlay's batch, and
-// `overlay.frag` treats its input as a SCREEN colour -- it DECODES it to linear, and the sRGB view
-// then encodes it again, so the byte it was handed is the byte that lands. Handing it the frame's
-// raw fog colour therefore did two things the tiles do not do: it skipped the ACES tonemap and it
-// never encoded, which is why the band read darker and much bluer than the tiles beside it --
-// 0.70 0.80 0.95 is luma 0.79 where the tiles' own fog end is 0.88.
-//
-// So the fill now runs the far tier's two steps itself and hands the overlay the RESULT. Both
-// numbers below are `lod.frag`'s and `environment.glslinc`'s, in the order that shader applies
-// them.
-//
-// Matched exactly: the fog constant, the ACES curve and the sRGB encode, so a fragment of the fill
-// and a fragment of a fully fogged tile write the same byte.
-// Approximated: the tile's LIT RESIDUE. A tile is only fully fogged at the far plane, and the band
-// it draws stops short of that, so the tiles nearest the hole keep a little of their own albedo
-// (`1 - fade` of it) that one flat colour cannot follow -- it is whichever block is under that
-// piece of ground. `vk_lod_presenter.cpp` sets the far band's fog end to the camera's far plane
-// (`fog_end_blocks = camera_.far_plane`), so at the fill's own depth the residue is
-// `(1 - 0.9) / (1 - begin/far)` of the albedo, which for the shipped begin of 512 blocks is a
-// tenth or less -- and the hole is at the END of the band, where it is smaller still. A colour
-// that followed it would need the far grid's own outer radius and the ground's average albedo,
-// neither of which this file is given.
+// Matched exactly: the ACES curve and the sRGB encode, so the fill sits in the same tone
+// space as the fogged terrain at the frame's edge.
 // -----------------------------------------------------------------------------
 
-// `lod.frag`'s `FOG_COLOR`: the far tier's fog base, a constant in that shader rather than the
-// frame's fog, because it is the only fog range that can be right kilometres out.
-constexpr float kFarTierFog[3] = {0.70f, 0.80f, 0.95f};
+// The horizon fog tone, linear. A constant rather than the frame's fog: the band it fills is
+// beyond every distance the frame's fog was tuned for, so it reads as the far haze itself.
+constexpr float kHorizonFog[3] = {0.70f, 0.80f, 0.95f};
 
-// The ACES curve `environment.glslinc` (and `lod.frag`) tone the fog with, per channel.
+// The ACES curve `environment.glslinc` tones the fog with, per channel.
 float aces_tonemap_channel(float x) {
     const float a = 2.51f;
     const float b = 0.03f;
@@ -92,7 +73,7 @@ bool g_colour_reported = false;
 
 void far_hole_fill_colour(float out_rgb[3]) {
     for (int32_t i = 0; i < 3; ++i) {
-        out_rgb[i] = encode_srgb_channel(aces_tonemap_channel(kFarTierFog[i]));
+        out_rgb[i] = encode_srgb_channel(aces_tonemap_channel(kHorizonFog[i]));
     }
 }
 
@@ -164,18 +145,18 @@ bool add_far_hole_fill(Overlay& overlay, const Camera& camera, VkExtent2D extent
     const farlands::Vec3 bottom_left{static_cast<float>(centre_x - right_x * half_width), bottom,
                                      static_cast<float>(centre_z - right_z * half_width)};
 
-    // The far tier's fogged colour, not the frame's raw one: see the block above for the two spaces
+    // The horizon fog colour, not the frame's raw one: see the block above for the two spaces
     // this crosses. `fog_rgb` is the caller's own frame fog, kept in the signature and reported
-    // beside the result -- a run whose hour has moved the frame's fog away from the far tier's
-    // constant is a run where those two surfaces, and not just this pair of numbers, disagree.
+    // beside the result -- a run whose hour has moved the frame's fog away from the constant is
+    // a run where the fill and the terrain's own fog disagree.
     float colour[3];
     far_hole_fill_colour(colour);
     if (!g_colour_reported) {
         g_colour_reported = true;
-        std::printf("[v1] far hole colour: far tier fog %.2f %.2f %.2f -> screen %.2f %.2f %.2f "
+        std::printf("[v1] far hole colour: horizon fog %.2f %.2f %.2f -> screen %.2f %.2f %.2f "
                     "(ACES tonemap, sRGB encode); frame fog %.2f %.2f %.2f\n",
-                    static_cast<double>(kFarTierFog[0]), static_cast<double>(kFarTierFog[1]),
-                    static_cast<double>(kFarTierFog[2]), static_cast<double>(colour[0]),
+                    static_cast<double>(kHorizonFog[0]), static_cast<double>(kHorizonFog[1]),
+                    static_cast<double>(kHorizonFog[2]), static_cast<double>(colour[0]),
                     static_cast<double>(colour[1]), static_cast<double>(colour[2]),
                     static_cast<double>(fog_rgb[0]), static_cast<double>(fog_rgb[1]),
                     static_cast<double>(fog_rgb[2]));

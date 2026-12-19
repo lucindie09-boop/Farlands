@@ -35,7 +35,7 @@ namespace VoxelEngine {
 
 class GodotRenderDevice final : public render::RenderDevice, public render::RenderStats {
 public:
-    // `scenario` is the world the instances belong to (LodGrid's scenario RID).
+    // `scenario` is the world the instances belong to.
     // It is the backend's job to set it, so no call site says "set scenario".
     explicit GodotRenderDevice(godot::RID scenario = godot::RID());
     ~GodotRenderDevice() override;

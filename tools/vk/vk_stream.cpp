@@ -3,8 +3,7 @@
 //
 // The wiring below is deliberately the same list `VoxelEngineController`'s
 // constructor runs, minus everything that exists only because Godot owns the
-// scene: no material manager (V1's pipeline takes one id for both surfaces) and no
-// LOD grid (the far field is its own object, see enable_far_field). The fluid state
+// scene: no material manager (V1's pipeline takes one id for both surfaces). The fluid state
 // table is built here, as the controller builds it -- from the block table, after it
 // is read -- and the edit listeners are pointed at the updater, which is what makes
 // poured water flow instead of sitting where the bucket wrote it. The order matters
@@ -17,7 +16,7 @@
 #include "tools/vk/vk_stream_internal.hpp"
 
 #include "tools/vk/vk_blocks.hpp"
-#include "tools/vk/vk_far_hole_pass.hpp"
+
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_platform.hpp"
 #include "tools/vk/vk_stream_view.hpp"
@@ -32,11 +31,8 @@
 #include "core/thread_pool.hpp"
 #include "fluids/fluid_state_table.hpp"
 #include "lighting/light_propagator.hpp"
-#include "lod/lod_grid.hpp"
 #include "mesh/mesh_fluid.hpp"
 #include "mesh/mesh_manager.hpp"
-#include "tools/vk/vk_lod_pipeline.hpp"
-#include "tools/vk/vk_lod_presenter.hpp"
 #include "mesh/mesh_streams.hpp"
 #include "render/render_device.hpp"
 #include "world/block_editor.hpp"
@@ -90,13 +86,11 @@ StreamedWorld::~StreamedWorld() {
     }
 }
 
-bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, bool far_field,
-                          Camera& camera, const char* shader_dir, std::string& why) {
+bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance,
+                          std::string& why) {
     impl_ = std::make_unique<Impl>();
     Impl& s = *impl_;
     s.device = &device;
-    s.camera = &camera;
-    s.shader_dir = shader_dir;
 
     // The built-in table, the same fallback bootstrap the fixed-region build uses:
     // V1 has no .pck to read data/block_definitions.json from, and the world code
@@ -198,82 +192,7 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance, b
         s.updater.post_block_edit(x, y, z);
     });
 
-    // The far field, when the run asks for it. One call, so `--far` and the menu's toggle
-    // build the mode through the same body (set_far_field below).
-    if (far_field) {
-        std::string far_why;
-        if (!enable_far_field(far_why)) {
-            why = far_why;
-            return false;
-        }
-    }
-
     s.started_at = std::chrono::steady_clock::now();
-    return true;
-}
-
-bool StreamedWorld::enable_far_field(std::string& why) {
-    if (!impl_ || impl_->camera == nullptr) {
-        why = "no camera to raise the far plane from";
-        return false;
-    }
-    Impl& s = *impl_;
-    // The far field is the game's own class, not a V1 copy: the same tiles, the same
-    // merge and the same clip. What V1 supplies is the second pipeline and the presenter,
-    // which is what the seam in src/lod/lod_presenter.hpp was cut for.
-    if (!s.lod_built) {
-        if (!s.lod_pipeline.create(s.device->context(), s.device->texture_layout(),
-                                   s.shader_dir)) {
-            why = "the far field's pipeline would not build (is lod.vert.spv in the shader "
-                  "directory?)";
-            return false;
-        }
-        s.device->set_lod_pipeline(&s.lod_pipeline);
-        s.lod_presenter = std::make_unique<LodPresenter>(*s.device, *s.camera);
-        s.far_grid.set_thread_pool(&s.pool);
-        s.far_grid.set_render_device(s.device);
-        s.far_grid.set_presenter(s.lod_presenter.get());
-        // The seed the world generates from, the terrain parameters it generated with and
-        // its biomes: the far horizon and the ground under it must be the same numbers.
-        s.far_grid.set_config(s.worldgen.terrain.seed, s.updater.get_terrain_params(),
-                              s.worldgen.biomes);
-        // The spacing and the reach the menu set before the mode existed, applied now.
-        s.far_grid.set_base_spacing(s.far_spacing);
-        if (s.far_outer_rings >= 0) s.far_grid.set_outer_rings(s.far_outer_rings);
-        s.lod_built = true;
-    }
-    set_render_distance(
-        s.render_distance > 0 ? s.render_distance : s.updater.get_render_distance());
-    s.far_grid.set_enabled(true);
-    // The far-hole fill stays OPT-IN (`--far-hole`, vk_options.cpp), even though its colour now
-    // runs the far tier's own fog and tonemap: a shot of `--far` with it on still shows a pale
-    // band across the ground the tiles are drawing, so it is not yet the tiles' own colour at
-    // every distance. Turning it on here would put that band in every far-field run.
-    s.far_on = true;
-    return true;
-}
-
-bool StreamedWorld::set_far_field(bool on) {
-    if (!impl_) {
-        return false;
-    }
-    Impl& s = *impl_;
-    if (on == s.far_on) {
-        return true;
-    }
-    if (on) {
-        std::string why;
-        if (!enable_far_field(why)) {
-            std::fprintf(stderr, "[v1] settings: %s\n", why.c_str());
-            return false;
-        }
-        return true;
-    }
-    // Off keeps the pipeline, the presenter and the grid: the grid holds the presenter's
-    // address and the device holds the pipeline's, so they live as long as the run does.
-    // The presenter puts the camera's far plane back when the mode is disabled.
-    s.far_grid.set_enabled(false);
-    s.far_on = false;
     return true;
 }
 
@@ -283,23 +202,17 @@ bool StreamedWorld::set_render_distance(int32_t chunks) {
     }
     Impl& s = *impl_;
     s.render_distance = chunks;
-    // The game's own three knobs, moved together: the updater's streaming ring, the mesh
-    // manager's draw ring and, when it is on, the far field's inner edge, which is the
-    // radius the loaded world DRAWS (`world_drawn_radius_blocks`, not the streaming one).
+    // The game's own three knobs, moved together: the updater's streaming ring and the
+    // mesh manager's draw ring.
     s.updater.set_render_distance(chunks);
     s.updater.set_editor_render_distance(chunks);
     s.mesh.set_mesh_render_distance(chunks);
-    if (s.lod_built) {
-        s.far_grid.set_inner_radius_blocks(world_drawn_radius_blocks(chunks));
-    }
     return true;
 }
 
 int32_t StreamedWorld::render_distance() const {
     return impl_ ? impl_->render_distance : 0;
 }
-
-bool StreamedWorld::far_field_on() const { return impl_ != nullptr && impl_->far_on; }
 
 void StreamedWorld::tick(const Camera& camera, double delta) {
     if (!impl_) return;
@@ -308,14 +221,6 @@ void StreamedWorld::tick(const Camera& camera, double delta) {
     // The whole per-frame pipeline, in the game's own order: generation sweep,
     // completion drains (install, light, dirty), mesh queue, upload, unload.
     s.updater.update(false, s.world.get_epoch(), s.chunks_processed_total, delta);
-    if (s.far_on) {
-        // The mode's own per-frame work: schedule the tiles the reach wants, drain the
-        // builds that finished, merge the levels that changed. It runs on the pool like
-        // the world's work -- the grid was handed the same one -- and its main-thread
-        // share is the merge (see LodGrid::Stats::merge_ms_per_frame).
-        s.far_grid.set_player_position(farlands::Vec3{camera.x, camera.y, camera.z});
-        s.far_grid.update(delta);
-    }
     s.elapsed_ms = ms_between(s.started_at, std::chrono::steady_clock::now());
     if (!s.settled && s.updater.is_fill_settled()) {
         s.settled = true;
@@ -473,18 +378,6 @@ void StreamedWorld::print_summary() {
                     static_cast<unsigned long long>(fluid.ticks),
                     static_cast<unsigned long long>(fluid.cells_ticked),
                     fluid.last_tick_writes, fluid.pending, fluid.settled, fluid.frozen);
-    }
-    if (impl_->far_on) {
-        // What the horizon costs, in the mode's own units: one draw call per spacing
-        // level (four levels), not one per tile, and the merge as the frame's only
-        // main-thread share of it. `reach` is the mode's distance, not a quality knob.
-        const LodGrid::Stats far = impl_->far_grid.gather_stats();
-        std::printf("[v1] far: %d tiles, %d quads, %d draw calls, %d vertices; reach %d blocks "
-                    "at %d blocks a sample (outer %d), %d straddling the world edge "
-                    "(clipped at %d), merge %.2f ms a frame\n",
-                    far.tiles_live, far.quads, far.draw_calls, far.vertices,
-                    far.outer_radius_blocks, far.spacing_blocks, far.outer_spacing_blocks,
-                    far.straddling_tiles, far.clip_radius_blocks, far.merge_ms_per_frame);
     }
     std::fflush(stdout);
     // The whole run's numbers, fill included: the fill's own block was printed when it

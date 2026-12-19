@@ -1,8 +1,8 @@
 // The install point for the process's render device.
 //
-// This exists because the three places that would naturally own the pointer --
-// ChunkManager's header, the controller's header and LodGrid's owner -- are all
-// at the 500-line cap, and threading a parameter through them to reach the mesh
+// This exists because the places that would naturally own the pointer --
+// ChunkManager's header and the controller's header -- are at the 500-line cap,
+// and threading a parameter through them to reach the mesh
 // code is a bigger change than the wiring it unblocks. The pointer is set once,
 // by the node that owns the world, and never cleared: the device's lifetime is
 // the process's.

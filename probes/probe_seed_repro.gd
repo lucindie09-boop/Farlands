@@ -37,7 +37,7 @@ func _run() -> void:
 	print("PROBE player %s, ground at (0,0) = %d, at (64,0) = %d, at (0,64) = %d" % [
 		str(_player.global_position), _ground(0, 0), _ground(64, 0), _ground(0, 64)])
 	for key in ["sea_level", "squish_enabled", "squish_slice", "squish_span", "seed",
-			"distance", "lod_grid_enabled", "lod_grid_spacing"]:
+			"distance", "lod_distance", "far_lod_distance"]:
 		print("PROBE %s = %s" % [key, str(_cm.get(key))])
 	print("PROBE the first water block down the column at (0,0): %d, and at (5000,0): %d" % [
 		_water(0, 0), _water(5000, 0)])

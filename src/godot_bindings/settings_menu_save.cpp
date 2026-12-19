@@ -55,9 +55,6 @@ void SettingsMenu::save_settings() {
         cfg->set_value("render", "lod_detail_level", chunks->call("get_lod_detail_level"));
         cfg->set_value("render", "far_lod_distance", chunks->call("get_far_lod_distance"));
         cfg->set_value("render", "far_lod_detail_level", chunks->call("get_far_lod_detail_level"));
-        cfg->set_value("render", "lod_grid_enabled", chunks->call("get_lod_grid_enabled"));
-        cfg->set_value("render", "lod_grid_spacing", chunks->call("get_lod_grid_spacing"));
-        cfg->set_value("render", "lod_grid_outer_rings", chunks->call("get_lod_grid_outer_rings"));
         cfg->set_value("render", "fog_mode", chunks->call("get_fog_mode"));
         cfg->set_value("render", "mipmaps_enabled", chunks->call("get_mipmaps_enabled"));
         cfg->set_value("render", "mipmap_bias", chunks->call("get_mipmap_bias"));
@@ -181,17 +178,6 @@ void SettingsMenu::load_settings() {
         chunks->call("set_far_lod_detail_level",
                      cfg->get_value("render", "far_lod_detail_level",
                                     chunks->call("get_far_lod_detail_level")));
-        chunks->call("set_lod_grid_spacing",
-                     static_cast<int32_t>(cfg->get_value("render", "lod_grid_spacing",
-                                                         chunks->call("get_lod_grid_spacing"))));
-        chunks->call("set_lod_grid_outer_rings",
-                     static_cast<int32_t>(cfg->get_value("render", "lod_grid_outer_rings",
-                                                         chunks->call("get_lod_grid_outer_rings"))));
-        // Enabled last, so the mode never comes up sampling a configuration the rest
-        // of the load has not applied yet.
-        chunks->call("set_lod_grid_enabled",
-                     static_cast<bool>(cfg->get_value("render", "lod_grid_enabled",
-                                                      chunks->call("get_lod_grid_enabled"))));
         chunks->call("set_fog_mode",
                      static_cast<int32_t>(cfg->get_value("render", "fog_mode", chunks->call("get_fog_mode"))));
         chunks->call("set_mipmaps_enabled",

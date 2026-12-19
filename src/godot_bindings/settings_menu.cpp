@@ -205,9 +205,6 @@ void SettingsMenu::_ready() {
         default_lod_detail_ = static_cast<double>(chunks->call("get_lod_detail_level"));
         default_far_lod_distance_ = static_cast<int32_t>(chunks->call("get_far_lod_distance"));
         default_far_lod_detail_ = static_cast<double>(chunks->call("get_far_lod_detail_level"));
-        default_lod_grid_enabled_ = static_cast<bool>(chunks->call("get_lod_grid_enabled"));
-        default_lod_grid_spacing_ = static_cast<int32_t>(chunks->call("get_lod_grid_spacing"));
-        default_lod_grid_outer_ = static_cast<int32_t>(chunks->call("get_lod_grid_outer_rings"));
         default_contrast_ = static_cast<double>(chunks->call("get_contrast"));
         default_saturation_ = static_cast<double>(chunks->call("get_saturation"));
         default_ao_color_ = static_cast<Color>(chunks->call("get_ao_color"));

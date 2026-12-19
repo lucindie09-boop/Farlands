@@ -64,6 +64,7 @@ void VulkanRenderDevice::flush() {
     unbounded_surfaces_ = 0;
     std::memset(dist_tris_, 0, sizeof(dist_tris_));
     std::memset(occ_frame_, 0, sizeof(occ_frame_));
+    std::memset(facing_frame_, 0, sizeof(facing_frame_));
     // A surface added since the last flush has bytes on no device yet. Draining the
     // batch first is what makes `add_surface` mean the same thing it did when each one
     // submitted and waited: by the time this frame records, the data is there.
@@ -102,8 +103,13 @@ void VulkanRenderDevice::flush() {
     // `record_drawable` knows. It binds on a CHANGE rather than per surface, so a frame
     // of chunk surfaces binds once; this is the state that makes that a compare.
     bound_layout_ = VK_NULL_HANDLE;
-    indirect_count_[0] = 0;
-    indirect_count_[1] = 0;
+    // The params cursors are per frame: every surface's entry must outlive the
+    // emits that reference it, so they reset here, not in indirect_emit. The
+    // command cursors reset inside indirect_emit with the batch they close.
+    indirect_params_next_[0] = 0;
+    indirect_params_next_[1] = 0;
+    indirect_cmd_next_[0] = 0;
+    indirect_cmd_next_[1] = 0;
     // One pass over the drawables: opaque surfaces record here and the water list is
     // filled from the same visit, so an empty frame and a water-only frame both cost one
     // walk. The water pass itself still runs after every opaque surface, back to front:
@@ -330,12 +336,40 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
             // Chunk and water surfaces become one entry each in the pass's
             // indirect batch: the shader pulls the streams through the device
             // addresses in the parameter block, so nothing binds per surface.
-            if (indirect_append(cmd, water ? 1u : 0u, drawable, surface)) {
+            // The facing mask rides along for the stat and the `--face-cull`
+            // split; the append decides which runs they become.
+            const uint32_t mask = facing_mask(drawable, mesh, seam_box);
+            if (indirect_append(cmd, water ? 1u : 0u, drawable, surface, mask)) {
                 ++drawn_surfaces_;
             }
         }
     }
     return has_water_surface;
+}
+
+// The camera's relation to the drawable's box, per axis: a camera at or beyond
+// the box's max sees only the faces pointing that way, so the opposite-facing
+// buckets are back-facing for the whole box. Bits clear mean "definitely not
+// visible"; "other" is never cleared. No eye or no box fails open to all-drawn,
+// the same rule the frustum test follows.
+uint32_t VulkanRenderDevice::facing_mask(const DrawableSlot& drawable,
+                                         const MeshSlot& mesh, bool seam_box) const {
+    uint32_t mask = kFacingAllMask;
+    if (!eye_known_ || (!seam_box && !mesh.has_bounds)) {
+        return mask;
+    }
+    const render::Bounds& box = seam_box ? drawable.bounds : mesh.bounds;
+    for (uint32_t axis = 0; axis < 3; ++axis) {
+        const float center = box.center[axis] + drawable.transform[12 + axis];
+        const float extent = box.half_extents[axis];
+        if (eye_[axis] >= center + extent) {
+            mask &= ~(1u << (axis * 2u + 1u));  // -axis faces point away
+        }
+        if (eye_[axis] <= center - extent) {
+            mask &= ~(1u << (axis * 2u));  // +axis faces point away
+        }
+    }
+    return mask;
 }
 
 } // namespace vk1

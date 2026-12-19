@@ -35,6 +35,10 @@ Options parse_options(int argc, char** argv) {
             options.occlusion_probe = true;
         } else if (std::strcmp(arg, "--pull-index") == 0) {
             options.pull_index = true;
+        } else if (std::strcmp(arg, "--face-cull") == 0) {
+            options.face_cull = true;
+        } else if (std::strcmp(arg, "--no-face-cull") == 0) {
+            options.face_cull = false;
         } else if (std::strcmp(arg, "--stream") == 0) {
             options.stream = true;
         } else if (std::strcmp(arg, "--fly") == 0) {

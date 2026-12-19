@@ -1248,3 +1248,47 @@ had been the serial bottleneck and now records a frame ahead; GPU pass times
 are unchanged. Strict validation (`--stream --chunks 4 --player --mob goblin
 --fill-demo --frames 300 --validate-strict`): 0 errors. Uploads needed no
 changes: per-batch fences already cover each staging submit.
+
+### Cardinal face-group culling (runs 245-246): pays at every rd tested, kept behind `--face-cull`
+
+Bucketed each surface's triangles by dominant cardinal facing (+x/-x/+y/-y/+z/-z,
+non-cardinal or degenerate -> a seventh always-drawn bucket), applied the
+camera-vs-AABB backface test per bucket, and split the indirect submission into
+one draw per contiguous visible run sharing a params entry. Histogram and a
+stable index reorder happen once at upload (`vk_render_device_upload.cpp`),
+gated on the flag so a default run uploads byte-for-byte what it did before; the
+draw path (`vk_render_device_indirect.cpp`) emits the runs. Params entries are
+monotonic per frame (runs share one through `firstInstance`); plain-command and
+pending-indexed cursors reset per emit batch, so a full region emits mid-pass
+without touching params.
+
+The first implementation (run 245) measured a small regression at rd=48 and was
+reverted; the rewrite -- per-emit command cursors instead of one shared count,
+empty buckets skipped, `firstVertex` carrying pull-path sub-ranges -- flipped
+the sign. Culled fractions run 23-33% of drawn tris (`+y` tops dominate;
+`-y`/`-z` buckets empty out entirely when the camera faces away; cross-quads
+land in "other" at ~250 tris).
+
+Settled rd sweep, `--stream --novsync --clock 1 --window 1920x1080`, A/B in one
+binary via `--face-cull` (RTX 5060 Ti):
+
+| rd | OFF gpu / opaque | ON gpu / opaque | tris | cmds |
+|----|------------------|-----------------|------|------|
+| 32 | 0.42-0.43 / 0.25-0.26 | 0.39-0.40 / 0.23 | -23.3% | 207 -> 573 |
+| 48 | 0.52-0.54 / ~0.35 | 0.45-0.47 / ~0.30 | -30.0% | 299 -> 797 |
+| 64 | 0.66-0.68 / 0.49-0.52 | 0.56-0.59 / 0.39-0.42 | -33.4% | 438 -> 1142 |
+
+The win grows with rd: bigger merged surfaces mean more vertex savings per
+extra command, and more of the frame sits behind the camera. ~0.03-0.09 ms GPU
+(5-15% of the frame) at 1080p. Strict validation (`--stream --chunks 8 --frames
+300 --validate-strict --face-cull`): 0 errors. Screenshot A/B at rd32
+(`--shot` pair, pinned clock): 221 of 2.04M pixels differ (0.011%), one thin
+band consistent with a shoreline row between two streamed runs -- no missing
+faces. Correctness rests on `kCavesEnabled = false` (solid columns make the
+AABB test sound) and on cross-quads/diagonals landing in the always-drawn
+"other" bucket.
+
+On by default after a manual fly-through at rd48 reported no popping; the A/B
+is `--no-face-cull`. The histogram costs a per-triangle classify plus an index
+reorder per upload. The far field is unaffected either way -- its surfaces are
+non-indexed and never take the indirect path.

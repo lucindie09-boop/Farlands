@@ -52,15 +52,77 @@ void VulkanRenderDevice::sync_indirect_slabs() {
 
 bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
                                          const DrawableSlot& drawable,
-                                         const Surface& surface) {
+                                         const Surface& surface,
+                                         uint32_t facing_mask) {
     if (indirect_ == nullptr || surface.slab >= slabs_.size()
         || surface.slab >= IndirectParams::kSlabCapacity) {
         return false;
     }
-    if (indirect_count_[pass] >= IndirectParams::kCapacity) {
+    // A bucketed surface's facing_tris sums to its triangle count; all zero means
+    // it was never histogrammed (non-indexed, or no position stream) and draws
+    // whole. The estimate the stat reports is what the mask would remove whether
+    // or not `--face-cull` is on this run.
+    uint32_t bucketed_tris = 0;
+    for (uint32_t b = 0; b < kFacingBuckets; ++b) {
+        bucketed_tris += surface.facing_tris[b];
+    }
+    const bool bucketed = bucketed_tris != 0;
+    if (bucketed) {
+        uint64_t culled = 0;
+        for (uint32_t b = 0; b < kFacingBuckets; ++b) {
+            if ((facing_mask & (1u << b)) == 0) {
+                culled += surface.facing_tris[b];
+            }
+        }
+        facing_frame_[kFacingBuckets] += culled;
+    }
+    // The runs this surface becomes: with the split on, one per visible
+    // non-empty bucket; otherwise the whole index range as a single run.
+    const bool split = facing_cull_enabled_ && bucketed;
+    const uint32_t visible = split ? facing_mask : kFacingAllMask;
+    // Index-unit ranges, at most one per bucket plus the whole-surface case.
+    uint32_t run_first[kFacingBuckets];
+    uint32_t run_count[kFacingBuckets];
+    uint32_t run_total = 0;
+    if (split) {
+        uint32_t tri_cursor = 0;
+        for (uint32_t b = 0; b < kFacingBuckets; ++b) {
+            if (surface.facing_tris[b] == 0) {
+                continue;
+            }
+            if ((visible & (1u << b)) != 0) {
+                run_first[run_total] = tri_cursor * 3u;
+                run_count[run_total] = surface.facing_tris[b] * 3u;
+                ++run_total;
+            }
+            tri_cursor += surface.facing_tris[b];
+        }
+    } else {
+        run_first[0] = 0;
+        run_count[0] = surface.indexed ? surface.index_count : surface.vertex_count;
+        run_total = 1;
+    }
+    if (draw_tiny_) {
+        // The diagnostic's one-three-index draw per surface, whatever the split.
+        run_total = 1;
+        run_first[0] = 0;
+        run_count[0] = std::min<uint32_t>(3u, run_count[0]);
+    }
+    const bool hardware_indexed =
+        surface.indexed && indexed_draws_ && pass == 0 && indirect_ != nullptr;
+    // A full command region is emitted and refilled first; the params cursor is
+    // monotonic for the frame, so only the two command cursors can force it.
+    if (hardware_indexed) {
+        if (indirect_indexed_[pass].size() + run_total > IndirectParams::kCapacity) {
+            indirect_emit(cmd, pass);
+        }
+    } else if (indirect_cmd_next_[pass] + run_total > IndirectParams::kCapacity) {
         indirect_emit(cmd, pass);
     }
-    const uint32_t slot = indirect_count_[pass];
+    if (indirect_params_next_[pass] >= IndirectParams::kCapacity) {
+        return false;
+    }
+    const uint32_t slot = indirect_params_next_[pass]++;
     // The parameter block, 64 bytes, laid out exactly as the shader's
     // `struct PullDraw` in vertex_fetch.glslinc: the origin, the four streams'
     // word offsets inside the slab, and a uvec4 naming the slab, the index
@@ -85,44 +147,50 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
     // pad.x marks a hardware-indexed draw: gl_VertexIndex already IS the local
     // vertex (the index buffer did the fetch), so the shader skips its own.
     std::memset(entry + 48, 0, IndirectParams::kParamBytes - 48);
-    const bool hardware_indexed =
-        surface.indexed && indexed_draws_ && pass == 0 && indirect_ != nullptr;
     if (hardware_indexed) {
         reinterpret_cast<uint32_t*>(entry + 48)[0] = 1;
     }
-    // The draw itself: vertexCount is the INDEX count for an indexed surface
-    // (the shader reads index i to find its vertex) and the vertex count for a
-    // non-indexed one. firstVertex stays 0: the pull fetch adds nothing.
-    // firstInstance carries the parameter-block index: the shader reads
-    // gl_InstanceIndex, which survives both the batched emit and the occlusion
-    // probe's one-command-per-draw calls (DrawID would reset to zero there).
-    uint32_t count = surface.indexed ? surface.index_count : surface.vertex_count;
-    if (draw_tiny_) {
-        count = std::min<uint32_t>(3u, count);
+    // Every run shares this params entry through firstInstance; only the
+    // command's range differs. For the pull path firstVertex is in INDEX units
+    // on an indexed surface (the shader adds it to the index fetch) and vertex
+    // units on a non-indexed one; for the hardware path firstIndex is index
+    // units into the bound buffer.
+    const uint32_t index_unit =
+        surface.index_type == VK_INDEX_TYPE_UINT16 ? 2u : 4u;
+    const uint32_t base_first_index = surface.indexed
+        ? static_cast<uint32_t>(surface.index_offset / index_unit)
+        : 0u;
+    for (uint32_t r = 0; r < run_total; ++r) {
+        if (hardware_indexed) {
+            PendingIndexedDraw pending;
+            pending.slab = surface.slab;
+            pending.index_type = surface.index_type;
+            pending.first_index = base_first_index + run_first[r];
+            pending.index_count = run_count[r];
+            pending.first_instance = slot;
+            indirect_indexed_[pass].push_back(pending);
+        } else {
+            VkDrawIndirectCommand* command =
+                indirect_->commands(pass) + indirect_cmd_next_[pass]++;
+            command->vertexCount = run_count[r];
+            command->instanceCount = 1;
+            command->firstVertex = run_first[r];
+            command->firstInstance = slot;
+        }
+        drawn_vertices_ += run_count[r];
+        drawn_triangles_ += run_count[r] / 3;
+        dist_tris_[distance_bucket(drawable)] += run_count[r] / 3;
+        ++facing_frame_[kFacingBuckets + 1];
     }
-    if (hardware_indexed) {
-        // Held CPU-side until emit sorts the pass by (slab, index type): an
-        // indirect indexed call binds ONE index buffer, so the commands have to
-        // arrive grouped. firstInstance still names this params entry.
-        PendingIndexedDraw pending;
-        pending.slab = surface.slab;
-        pending.index_type = surface.index_type;
-        pending.first_index = static_cast<uint32_t>(
-            surface.index_offset / (surface.index_type == VK_INDEX_TYPE_UINT16 ? 2 : 4));
-        pending.index_count = count;
-        pending.first_instance = slot;
-        indirect_indexed_[pass].push_back(pending);
-    } else {
-        VkDrawIndirectCommand* command = indirect_->commands(pass) + slot;
-        command->vertexCount = count;
-        command->instanceCount = 1;
-        command->firstVertex = 0;
-        command->firstInstance = slot;
+    // The facing histogram attributes the drawn triangles to their buckets:
+    // visible buckets only, which is every bucket when the split is off.
+    if (bucketed) {
+        for (uint32_t b = 0; b < kFacingBuckets; ++b) {
+            if ((visible & (1u << b)) != 0) {
+                facing_frame_[b] += surface.facing_tris[b];
+            }
+        }
     }
-    ++indirect_count_[pass];
-    drawn_vertices_ += count;
-    drawn_triangles_ += count / 3;
-    dist_tris_[distance_bucket(drawable)] += count / 3;
     return true;
 }
 
@@ -146,8 +214,10 @@ uint32_t VulkanRenderDevice::distance_bucket(const DrawableSlot& drawable) const
 // The pipeline, the three descriptor sets and nothing else: there are no vertex
 // buffers to bind because the shader fetches through the parameter block.
 void VulkanRenderDevice::indirect_emit(VkCommandBuffer cmd, uint32_t pass) {
-    const uint32_t count = indirect_count_[pass];
-    indirect_count_[pass] = 0;
+    // Only the plain-command cursor counts this batch: params entries are
+    // monotonic for the frame and the indexed half has its own pending list.
+    const uint32_t count = indirect_cmd_next_[pass];
+    indirect_cmd_next_[pass] = 0;
     std::vector<PendingIndexedDraw>& pending = indirect_indexed_[pass];
     if ((count == 0 && pending.empty()) || indirect_ == nullptr
         || environment_buffer_ == nullptr || pipeline_ == nullptr

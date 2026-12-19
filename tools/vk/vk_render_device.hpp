@@ -161,10 +161,14 @@ public:
     // must have been asked for the pool too).
     void set_occlusion_probe(bool on) { occlusion_probe_ = on; }
     void set_indexed_draws(bool on) { indexed_draws_ = on; }
+    // On by default (`--no-face-cull` is the A/B): split each surface's draw
+    // into its cardinal-facing runs and skip the runs the camera makes
+    // back-facing. Off leaves every surface one draw and uploads unbucketed.
+    void set_facing_cull(bool on) { facing_cull_enabled_ = on; }
     // The last zipped frame's probe totals and this frame's distance histogram,
     // for FrameStats::add -- nullptr fields mean "not measured", not zero.
     [[nodiscard]] FrameGeometry frame_geometry() const {
-        return {dist_tris_, occ_frame_};
+        return {dist_tris_, occ_frame_, facing_frame_};
     }
 
     // Move every staged surface to the GPU: one staging buffer, one command buffer and
@@ -182,6 +186,11 @@ public:
     void wait_uploads() { reap_uploads(true); }
 
 private:
+    // Facing-bucket order for `Surface::facing_tris` and the draw split's runs:
+    // the six cardinal directions then "other" (degenerate or non-cardinal, always
+    // drawn). The upload side keeps its own copy of the count and static_asserts.
+    static constexpr uint32_t kFacingBuckets = 7;
+    static constexpr uint32_t kFacingOther = 6;
     // One surface's GPU bytes as a range in one of the device's slabs
     // (`vk_render_device_slabs.cpp`): one buffer per surface was thousands of
     // VkBuffer objects and VMA suballocations for bytes the draw path only reads at
@@ -203,6 +212,10 @@ private:
         // because a mesh's material is set per surface in the seam, and V1 records a
         // draw per surface.
         render::MaterialId material = render::kInvalidMaterial;
+        // Triangles per cardinal-facing bucket (+x,-x,+y,-y,+z,-z,other), counted at
+        // upload and reordered into so each bucket is one contiguous index range.
+        // All zero means the surface was not bucketed (non-indexed, e.g. far field).
+        uint32_t facing_tris[kFacingBuckets] = {};
     };
 
     // An indexed surface's draw, held CPU-side until `indirect_emit` sorts the
@@ -332,13 +345,20 @@ private:
     bool record_drawable(VkCommandBuffer cmd, const DrawableSlot& drawable, const MeshSlot& mesh,
                          bool water_pass);
     // The indirect half of the same file: a visible chunk-or-water surface becomes
-    // one DrawParams entry and one VkDrawIndirectCommand in its pass's region
-    // (`pass` is 0 opaque, 1 water). A full region is emitted on the spot and
-    // refilled, so no surface is ever dropped for lack of room; `indirect_emit`
-    // closes each pass with the draws still buffered. The far field never comes
-    // here: it keeps its own pipeline, push block and vertex buffers.
+    // one DrawParams entry and one command per emitted facing run in its pass's
+    // region (`pass` is 0 opaque, 1 water). A full region is emitted on the spot
+    // and refilled, so no surface is ever dropped for lack of room;
+    // `indirect_emit` closes each pass with the draws still buffered. The far
+    // field never comes here: it keeps its own pipeline, push block and vertex
+    // buffers. `facing_mask` selects which of the surface's bucketed runs are
+    // emitted; kFacingAllMask draws them all.
+    // The camera-vs-AABB backface mask for one surface: bit b set means bucket b
+    // can produce a visible triangle. `seam_box` picks the drawable's bounds over
+    // the mesh's, the same choice the frustum test makes.
+    [[nodiscard]] uint32_t facing_mask(const DrawableSlot& drawable, const MeshSlot& mesh,
+                                       bool seam_box) const;
     bool indirect_append(VkCommandBuffer cmd, uint32_t pass, const DrawableSlot& drawable,
-                         const Surface& surface);
+                         const Surface& surface, uint32_t facing_mask);
     void indirect_emit(VkCommandBuffer cmd, uint32_t pass);
     // The indexed half of `indirect_emit`: sorts the pass's pending draws by
     // (slab, index type) and issues one bind+draw per group. See the .cpp.
@@ -369,11 +389,19 @@ private:
     // The indirect draw's params+commands object (set 2 of the chunk and water
     // layouts). Null only before the scene driver installs it.
     IndirectParams* indirect_ = nullptr;
-    // Draws accumulated per pass this frame; `indirect_append` emits and zeroes a
-    // count when its region reaches IndirectParams::kCapacity. The count covers
-    // BOTH command kinds: every appended surface takes a params slot, and the
-    // plain and indexed command regions are each sized to the same capacity.
-    uint32_t indirect_count_[IndirectParams::kPassCount] = {0, 0};
+    // Draws accumulated per pass this frame. Two cursors, not one: the params
+    // cursor is monotonic for the whole frame because a surface's facing runs
+    // share its params entry through firstInstance and emit never frees params;
+    // the command cursor counts only this emit batch's plain commands and resets
+    // in `indirect_emit`, as does the pending indexed list. A region that fills
+    // mid-pass is emitted on the spot, so no surface is ever dropped for lack of
+    // room; `indirect_emit` closes each pass with what is still buffered. The far
+    // field never comes here: it keeps its own pipeline, push block and vertex
+    // buffers.
+    uint32_t indirect_params_next_[IndirectParams::kPassCount] = {0, 0};
+    uint32_t indirect_cmd_next_[IndirectParams::kPassCount] = {0, 0};
+    static constexpr uint32_t kFacingAllMask = (1u << kFacingBuckets) - 1u;
+    bool facing_cull_enabled_ = false;
     std::vector<PendingIndexedDraw> indirect_indexed_[IndirectParams::kPassCount];
     // False keeps every surface on the pull-index path (the shader fetches the
     // index itself); true routes indexed surfaces through real
@@ -476,6 +504,11 @@ private:
     // geometry sits far enough out that a coarser tier could carry it.
     static constexpr uint32_t kDistBuckets = 6;
     uint64_t dist_tris_[kDistBuckets] = {};
+    // The facing experiment's per-frame totals, handed to FrameGeometry as one
+    // array: [0..6] drawn triangles per facing bucket, [7] the triangles the
+    // camera mask would have removed (the estimate, drawn or not), [8] the
+    // indirect commands the pass actually emitted (surfaces split into runs).
+    uint64_t facing_frame_[kFacingBuckets + 2] = {};
 };
 
 } // namespace vk1

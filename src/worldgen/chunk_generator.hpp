@@ -315,12 +315,6 @@ private:
     ColumnBiome column_biome(float temperature, float humidity, float land_height,
                              const BiomeAmplification& blended) const;
 
-    // -------------------------------------------------------------------------
-    // Block selection helpers
-    // -------------------------------------------------------------------------
-    BlockID get_surface_block(BiomeType biome, int32_t y, bool has_surface_water, bool near_water) const;
-    BlockID get_subsurface_block(BiomeType biome, bool near_water) const;
-
 public:
     // -------------------------------------------------------------------------
     // Fast chunk content estimation (for surface-aware generation)
@@ -343,6 +337,14 @@ float max_water_h = -1.0f;
     // chunk_generator_inline.hpp.
     [[nodiscard]] float density_margin() const;
     BlockID get_chunk_subsurface_block(int32_t chunk_x, int32_t chunk_z) const;
+
+    // -------------------------------------------------------------------------
+    // Block selection helpers — the material rules the chunk writer applies,
+    // exposed so a far-field column sampler can name the same blocks the world
+    // would place without generating it.
+    // -------------------------------------------------------------------------
+    BlockID get_surface_block(BiomeType biome, int32_t y, bool has_surface_water, bool near_water) const;
+    BlockID get_subsurface_block(BiomeType biome, bool near_water) const;
 
     // -------------------------------------------------------------------------
     // Fast uniform-chunk fill (all air / all bedrock / all solid subsurface)

@@ -1,0 +1,232 @@
+// The far field's column-box mesher (src/lod/lod_column_field.cpp), Path B
+// stage 2. What would show up as broken terrain at distance: the skirt rule
+// (a height step must close with exactly one wall, from the higher column's
+// side, spanning the difference), the winding (a backwards quad is invisible
+// under cull_back), the water rule (a flooded column draws its sheet and no
+// ground, but its cliff sides still draw), and the failure mode (an unsampled
+// column is a hole and emits no skirt). The real-world sampler
+// (sample_far_column) is exercised through the same code path as the
+// heightfield builder's, pinned by the bench's mismatch check.
+#include "doctest.h"
+#include "lod/lod_column_field.hpp"
+
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <vector>
+
+using VoxelEngine::lod::build_column_field_mesh;
+using VoxelEngine::lod::FarColumn;
+using VoxelEngine::lod::kNoWater;
+using VoxelEngine::lod::kShadeEastWest;
+using VoxelEngine::lod::TileMesh;
+
+namespace {
+
+struct FieldSpec {
+    // height_at(x, z) in blocks; the sampler answers one column per call.
+    std::function<int32_t(int32_t, int32_t)> height;
+    std::function<float(int32_t, int32_t)> water;
+    std::function<bool(int32_t, int32_t)> valid;
+    int calls = 0;
+};
+
+VoxelEngine::lod::ColumnSampler make_sampler(FieldSpec& spec) {
+    return [&spec](int32_t x, int32_t z) {
+        ++spec.calls;
+        FarColumn c;
+        c.valid = !spec.valid || spec.valid(x, z);
+        if (!c.valid) return c;
+        c.surface_y = spec.height ? spec.height(x, z) : 64;
+        c.water_y = spec.water ? spec.water(x, z) : kNoWater;
+        c.top_block = 7;
+        c.side_block = 3;
+        return c;
+    };
+}
+
+// Counts quads by GEOMETRY, not shade: a top is flat in y, a skirt is flat in
+// the plane coordinate (x-flat is a wall facing +-x, z-flat faces +-z), and a
+// water quad carries the water flag. Shade constants could coincide with an
+// occlusion value, so they cannot classify.
+struct QuadKind {
+    int tops = 0;
+    int skirts_x = 0;
+    int skirts_z = 0;
+    int water = 0;
+};
+
+QuadKind classify(const TileMesh& mesh) {
+    QuadKind kinds;
+    for (size_t i = 0; i + 5 < mesh.vertices.size(); i += 6) {
+        const auto& v0 = mesh.vertices[i];
+        if (v0.water > 0.5f) {
+            ++kinds.water;
+            continue;
+        }
+        bool y_flat = true, x_flat = true, z_flat = true;
+        for (size_t j = 1; j < 6; ++j) {
+            const auto& w = mesh.vertices[i + j];
+            y_flat = y_flat && w.y == v0.y;
+            x_flat = x_flat && w.x == v0.x;
+            z_flat = z_flat && w.z == v0.z;
+        }
+        if (y_flat) ++kinds.tops;
+        else if (x_flat) ++kinds.skirts_x;
+        else if (z_flat) ++kinds.skirts_z;
+    }
+    return kinds;
+}
+
+} // namespace
+
+TEST_CASE("a flat field is one top quad per cell and no skirts") {
+    FieldSpec spec;
+    spec.height = [](int32_t, int32_t) { return 64; };
+    const TileMesh mesh = build_column_field_mesh(0, 0, 4, 3, 16,
+                                                  make_sampler(spec), 9);
+    CHECK(mesh.terrain_quads == 12);
+    CHECK(mesh.water_quads == 0);
+    CHECK(mesh.vertices.size() == 12 * 6);
+    const QuadKind kinds = classify(mesh);
+    CHECK(kinds.tops == 12);
+    CHECK(kinds.skirts_x == 0);
+    CHECK(kinds.skirts_z == 0);
+    CHECK(kinds.water == 0);
+    for (const auto& v : mesh.vertices) {
+        CHECK(v.y == doctest::Approx(64.0f));
+        CHECK(v.water == doctest::Approx(0.0f));
+    }
+    CHECK(mesh.min_y == doctest::Approx(64.0f));
+    CHECK(mesh.max_y == doctest::Approx(64.0f));
+    // The apron is sampled too: (4+2) x (3+2) columns.
+    CHECK(spec.calls == 6 * 5);
+}
+
+TEST_CASE("a height step closes with one skirt from the higher side") {
+    // Left half at 64, right half at 60: the shared edge at x=32 gets one wall
+    // facing +x, spanning y in [60, 64], textured by the higher column's side.
+    FieldSpec spec;
+    spec.height = [](int32_t x, int32_t) { return x < 32 ? 64 : 60; };
+    const TileMesh mesh = build_column_field_mesh(0, 0, 2, 1, 32,
+                                                  make_sampler(spec), 9);
+    const QuadKind kinds = classify(mesh);
+    CHECK(kinds.tops == 2);
+    CHECK(kinds.skirts_x == 1);
+    CHECK(kinds.skirts_z == 0);
+    // The skirt's vertices span the height difference on the shared plane.
+    bool saw_lo = false, saw_hi = false;
+    for (const auto& v : mesh.vertices) {
+        if (v.x != doctest::Approx(32.0f)) continue;
+        saw_lo = saw_lo || v.y == doctest::Approx(60.0f);
+        saw_hi = saw_hi || v.y == doctest::Approx(64.0f);
+    }
+    CHECK(saw_lo);
+    CHECK(saw_hi);
+}
+
+TEST_CASE("skirt winding matches the engine's into-solid convention") {
+    // Same step; the wall's first triangle must have its geometric normal on
+    // -x: INTO the higher column, the same way a top face's normal points down
+    // into the ground. Visibility comes from the winding order, not the
+    // normal's sign -- tops prove that.
+    FieldSpec spec;
+    spec.height = [](int32_t x, int32_t) { return x < 32 ? 64 : 60; };
+    const TileMesh mesh = build_column_field_mesh(0, 0, 2, 1, 32,
+                                                  make_sampler(spec), 9);
+    // The skirt quad is the one whose x is flat at the shared edge.
+    size_t skirt0 = mesh.vertices.size();
+    for (size_t i = 0; i + 5 < mesh.vertices.size(); i += 6) {
+        bool x_flat = true, y_flat = true;
+        for (size_t j = 1; j < 6; ++j) {
+            x_flat = x_flat && mesh.vertices[i + j].x == mesh.vertices[i].x;
+            y_flat = y_flat && mesh.vertices[i + j].y == mesh.vertices[i].y;
+        }
+        if (x_flat && !y_flat) { skirt0 = i; break; }
+    }
+    CHECK(skirt0 < mesh.vertices.size());
+    const auto& a = mesh.vertices[skirt0];
+    const auto& b = mesh.vertices[skirt0 + 1];
+    const auto& c = mesh.vertices[skirt0 + 2];
+    const float ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
+    const float vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+    const float nx = uy * vz - uz * vy;
+    const float ny = uz * vx - ux * vz;
+    const float nz = ux * vy - uy * vx;
+    CHECK(nx < 0.0f);   // -x: into the higher column, like a top's -y
+    CHECK(ny == doctest::Approx(0.0f));
+    CHECK(nz == doctest::Approx(0.0f));
+}
+
+TEST_CASE("a z-direction step emits a north-south skirt") {
+    FieldSpec spec;
+    spec.height = [](int32_t, int32_t z) { return z < 32 ? 70 : 62; };
+    const TileMesh mesh = build_column_field_mesh(0, 0, 1, 2, 32,
+                                                  make_sampler(spec), 9);
+    const QuadKind kinds = classify(mesh);
+    CHECK(kinds.tops == 2);
+    CHECK(kinds.skirts_z == 1);
+    CHECK(kinds.skirts_x == 0);
+}
+
+TEST_CASE("a flooded column draws its sheet and no ground, sides still draw") {
+    // Cell (1,0) is submerged (water 66 over surface 60) beside a dry 70
+    // cliff: the sea draws its sheet, the cliff's top draws, and the shared
+    // edge's skirt still spans the full 10-block difference.
+    FieldSpec spec;
+    spec.height = [](int32_t x, int32_t) { return x < 16 ? 70 : 60; };
+    spec.water = [](int32_t x, int32_t) {
+        return x >= 16 ? 66.0f : kNoWater;
+    };
+    const TileMesh mesh = build_column_field_mesh(0, 0, 2, 1, 16,
+                                                  make_sampler(spec), 9);
+    const QuadKind kinds = classify(mesh);
+    CHECK(kinds.water == 1);
+    CHECK(kinds.tops == 1);        // only the dry cliff top
+    CHECK(kinds.skirts_x == 1);    // the cliff face under the sea
+}
+
+TEST_CASE("an invalid column is a hole and seals no skirt") {
+    FieldSpec spec;
+    spec.height = [](int32_t, int32_t) { return 64; };
+    spec.valid = [](int32_t x, int32_t) { return x >= 32; };
+    const TileMesh mesh = build_column_field_mesh(0, 0, 4, 1, 16,
+                                                  make_sampler(spec), 9);
+    const QuadKind kinds = classify(mesh);
+    CHECK(kinds.tops == 2);        // only the two valid cells
+    CHECK(kinds.skirts_x == 0);    // no edge joins two valid columns
+    CHECK(kinds.skirts_z == 0);
+}
+
+TEST_CASE("degenerate specifications are refused") {
+    FieldSpec spec;
+    auto sampler = make_sampler(spec);
+    CHECK(build_column_field_mesh(0, 0, 0, 4, 16, sampler, 9).vertices.empty());
+    CHECK(build_column_field_mesh(0, 0, 4, 4, 0, sampler, 9).vertices.empty());
+    CHECK(build_column_field_mesh(0, 0, -1, 4, 16, sampler, 9).vertices.empty());
+}
+
+TEST_CASE("block layers come from the face-aware resolver") {
+    // top_block=7 -> +Y face 2 -> layer 72; side_block=3 -> +X face 0 -> 30.
+    FieldSpec spec;
+    spec.height = [](int32_t x, int32_t) { return x < 32 ? 64 : 60; };
+    const auto layers = [](uint16_t block, uint8_t face) -> uint8_t {
+        if (block == 7) return static_cast<uint8_t>(70 + face);
+        return static_cast<uint8_t>(30 + face);
+    };
+    const TileMesh mesh = build_column_field_mesh(
+        0, 0, 2, 1, 32, make_sampler(spec), 9,
+        VoxelEngine::lod::BlockLayerFn(layers));
+    bool saw_top = false, saw_skirt = false;
+    for (const auto& v : mesh.vertices) {
+        if (v.shade == doctest::Approx(kShadeEastWest)) {
+            saw_skirt = true;
+            CHECK(v.layer == doctest::Approx(30.0f));
+        } else {
+            saw_top = true;
+            CHECK(v.layer == doctest::Approx(72.0f));
+        }
+    }
+    CHECK(saw_top);
+    CHECK(saw_skirt);
+}

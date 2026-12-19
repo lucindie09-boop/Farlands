@@ -198,6 +198,7 @@ shared_sources = [
     "src/schematic/mc_palette_resolve.cpp",
     "src/schematic/paste_plan.cpp",
     "src/lod/lod_surface.cpp",
+    "src/lod/lod_column_field.cpp",
     # The process's own CPU share and working set, which the P page's `Proc` and `Mem` rows
     # read: the same readers the game's F3 screen uses, now in V1's link as well.
     "src/debug/system_stats_windows.cpp",

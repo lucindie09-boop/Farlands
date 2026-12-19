@@ -229,7 +229,7 @@ terrain_tool_objects = [shared_obj_by_src[n] for n in [
     "chunk_generator_lattice", "chunk_generator_sampling", "chunk_generator_cleanup",
     "biome_config", "vegetation_config",
     "vegetation_generator", "block_types", "block_types_defaults", "inventory", "item_registry",
-    "edit_map",
+    "edit_map", "minimal_json",
 ]]
 
 # Pre-compile chunk_data.cpp once for non-test standalone tools (debug, bench, greedy, memory, repro)

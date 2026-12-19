@@ -974,3 +974,41 @@ CPU frame, and under FIFO present both finish inside one display period anyway -
 overlap only matters once the GPU is the bottleneck, which is what GPU-driven culling
 on the indirect path is for. The frame-object work was reverted rather than shipped
 half-correct; the design sketched above is the checklist for when it is worth doing.
+
+## Frame cost vs. render distance (release build)
+
+The CPU-bound claim above was measured at render distance 8; these runs scale it. `--chunks N`
+on `--stream` IS the render distance (vk_scene.cpp: `stream_rd = options.columns > 0 ?
+options.columns : 32`).
+
+| # | Command | Exit | Proves |
+|---|---|---|---|
+| 229 | `--stream --frames 90 --novsync --clock 1 --window 1280x720` (rd 32) | 0 | 2.08 ms avg frame, gpu 0.30 ms avg / 0.54 worst; 61% of chunk surfaces culled |
+| 230 | `--stream --chunks 48 --frames 90 --novsync --clock 1 --window 1920x1080` | 0 | 12.44 ms avg frame while the mesh queue digests the fill, gpu 0.46 ms avg / 0.86 worst; 67% culled |
+| 231 | same, `--frames 400` | 0 | 3.77 ms avg once the fill settles, gpu 0.63 ms avg / 1.04 worst; still ~17% GPU at the heaviest scene tried |
+
+GPU time grows sub-linearly (0.19 -> 0.63 ms) because culling rejects ~2/3 of surfaces and
+only the visible ones draw; CPU time grows with the chunk count because worldgen, meshing
+and streaming are O(ring). Even a hypothetical 4x MSAA (~2.5 ms GPU) stays under the CPU
+frame at rd 48.
+
+### Where the CPU milliseconds go (run 231's `timings for the run`)
+
+Everything except the mesh queue is noise at this scale:
+
+| Section | avg ms | max ms | What it is |
+|---|---|---|---|
+| `MeshQueuePops` / `MeshQueueBuilds` | ~10.5 on pop frames | 384 | Greedy mesh rebuilds drained on the frame thread, up to 384 a frame (~0.01-0.04 ms each) |
+| `ProcessCompletedChunks` | 0.60 | 18.5 | Completed-chunk processing tail |
+| `ChunkLoadUnload` | 0.16 | 11.9 | Chunk load/unload bookkeeping |
+| `DirtyMeshQueue` + `MeshQueueChunks` | 0.07 | 15.2 | Queue bookkeeping around the pops |
+| `MeshPopLookup` | 0.002 | 4.44 | Shard-lock waits inside a rebuild (`wait_kind=keys-exclusive`/`insert` in `[slow-rebuild]` lines) |
+| everything else | < 0.05 | -- | fluid, far region, uploads, reprioritize |
+
+The frame's 3.77 ms average is bimodal: frames with no mesh work are ~1-2 ms (record +
+present + GPU wait is small), and frames draining the queue spend ~10 ms rebuilding.
+`locks: 13423 waits, 9370 us worst` and `keys-exclusive: 15023 holds, 700 ms total` say
+the rebuilds also contend with the streaming workers for the shard locks -- a single
+rebuild once waited 4.4 ms on `keys-exclusive`. The CPU lever is therefore the mesh
+queue and its lock contention, not the draw path: GPU culling or Hi-Z would not touch
+any of it.

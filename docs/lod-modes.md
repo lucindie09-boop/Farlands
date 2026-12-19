@@ -7,9 +7,9 @@ face shading, real block textures and an opaque water plane); the bevels, the
 corner blending, tree impostors, the fade band, edit awareness and the tile
 cache are **not** built, and the sections that describe them say so. Path B's
 stage 2 — the engine-free column-box mesher (`src/lod/lod_column_field.*`) —
-is written and tested but **not yet wired**: `lod_grid_build.cpp` still emits
-the single-quad-per-cell sheet, and the mesher waits for the call-site decision
-(which levels get boxes, and the flag that keeps the sheet for comparison).
+is wired behind `FARLANDS_LOD_COLUMN_FIELD=1`: every tile then meshes as a
+field of boxes instead of the single-quad sheet, off by default while the
+look is judged.
 
 The measured cost, from `tools/lod_sample_bench.cpp` on this terrain: the whole
 per-column stack — climate, the blended biome amplification and the weirdness
@@ -391,8 +391,10 @@ sheet over the whole cell and no ground, but its cliff sides still draw. The
 sampler takes an optional `BlendLattice`, so a tile pays the region build once
 and ~20 µs per column after. `tests/test_lod_column_field.cpp` pins the skirt
 rule, the winding (the engine's into-solid convention, verified against the
-top face's), the water rule and the hole rule; wiring it into
-`lod_grid_build.cpp` behind a comparison flag is the next step.
+top face's), the water rule and the hole rule. `lod_grid_build.cpp` calls it
+under `FARLANDS_LOD_COLUMN_FIELD=1`, resolving each block's face layer through
+`BlockRegistry` so tops wear the surface block's +Y and skirts the subsurface
+block's side; the sheet path is unchanged and remains the default.
 
 **The bug worth writing down: "tiles built" is not "tiles seen".** The tile
 geometry is in world coordinates, and the instance was ALSO given the tile's origin

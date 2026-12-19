@@ -11,7 +11,9 @@
 // single-point blend_amplification_at paid it per column at ~0.32 ms — ~97% of
 // the old stack. That took a column from ~0.35 ms to ~0.02 ms, which is what
 // makes the inner spacing levels affordable at all.
+#include "core/block_types.hpp"
 #include "core/chunk_coords.hpp"
+#include "lod/lod_column_field.hpp"
 #include "lod/lod_grid.hpp"
 #include "lod/lod_march.hpp"
 #include "lod/lod_surface.hpp"
@@ -21,6 +23,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <vector>
 
 namespace VoxelEngine {
@@ -77,6 +80,18 @@ lod::SurfaceSample sample_column(const ColumnContext& ctx, int32_t x, int32_t z)
         out.layer = ctx.biome_layers[biome];
     }
     return out;
+}
+
+// Path B stage 2's A/B: FARLANDS_LOD_COLUMN_FIELD=1 meshes each tile as a
+// field of boxes (flat tops plus a skirt on every height step, wearing the
+// biome's real blocks) instead of the single-quad sheet. Off by default
+// while the look is judged; read once, like the other measurement switches.
+bool column_field_enabled() {
+    static const bool on = [] {
+        const char* value = std::getenv("FARLANDS_LOD_COLUMN_FIELD");
+        return value != nullptr && value[0] == '1';
+    }();
+    return on;
 }
 
 } // namespace
@@ -181,8 +196,26 @@ void LodGrid::build_tile(const std::shared_ptr<CompletedTile>& result) {
                                  layer_or(east), layer_or(west));
         return out;
     };
-    result->mesh = lod::build_tile_mesh(origin_x, origin_z, kTileBlocks, result->spacing, sampler,
-                                        water_layer, result->neighbour_spacing, node_surface);
+    if (column_field_enabled()) {
+        // Path B: the same sampled columns, meshed as boxes. The layer
+        // resolver reads the registry's own face indices, so a skirt wears
+        // the subsurface block's side texture and a top the surface block's.
+        const int32_t cells = kTileBlocks / result->spacing;
+        lod::ColumnSampler columns = [&ctx](int32_t x, int32_t z) {
+            return lod::sample_far_column(*ctx.generator, x, z, ctx.blend);
+        };
+        lod::BlockLayerFn block_layer = [](BlockID block, uint8_t face) {
+            return static_cast<uint8_t>(BlockRegistry::get_instance()
+                                            .get_block_fast(block)
+                                            .texture_indices[face]);
+        };
+        result->mesh = lod::build_column_field_mesh(
+            origin_x, origin_z, cells, cells, result->spacing, columns,
+            water_layer, block_layer);
+    } else {
+        result->mesh = lod::build_tile_mesh(origin_x, origin_z, kTileBlocks, result->spacing, sampler,
+                                            water_layer, result->neighbour_spacing, node_surface);
+    }
     result->columns_sampled = sampled;
     result->build_ms = std::chrono::duration<double, std::milli>(
                            std::chrono::steady_clock::now() - start)

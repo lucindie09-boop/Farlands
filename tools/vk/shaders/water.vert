@@ -15,8 +15,9 @@ layout(location = 1) in vec4 in_light;
 layout(location = 2) in vec4 in_material;
 layout(location = 3) in vec2 in_uv;
 
+// Same push constant as the terrain's (see chunk.vert): the drawable's translation
+// alone, the view-projection being the environment's at set 1.
 layout(push_constant) uniform Push {
-    mat4 model_view_projection;
     vec4 chunk_origin;
 } pc;
 
@@ -35,5 +36,5 @@ void main() {
     // vertex passes 0 too. A water-only sway would open the shoreline the two meshes share.
     const vec3 world = in_position + pc.chunk_origin.xyz;
     const vec3 bent = horizon_world(bend_world(world, 0.0, env.effects.z));
-    gl_Position = pc.model_view_projection * vec4(bent - pc.chunk_origin.xyz, 1.0);
+    gl_Position = env.view_projection * vec4(bent, 1.0);
 }

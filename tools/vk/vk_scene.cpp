@@ -409,18 +409,21 @@ int run(Window* window, int argc, char** argv) {
                 continue;
             }
             device.begin_frame(frame);
-            // The environment for this frame: the held item's light claim, the glow at the
-            // body's feet, the clock's advance and the two uniform pushes (vk_scene_hand.cpp).
-            detail::update_frame_environment(env, environment, passes.clouds(), dt, camera,
-                                             body.get(), free_fly, inventory,
-                                             &passes.hud().launcher());
-            float view_projection[16];
+            // Jitter and the view-projection first: the environment upload below carries
+            // the matrix the chunk and water shaders project with. Jitter moves only the
+            // camera's jitter offsets, not the eye the environment reads.
             const float aspect = frame.extent.height > 0
                                      ? static_cast<float>(frame.extent.width) /
                                            static_cast<float>(frame.extent.height)
                                      : 1.0f;
             detail::apply_camera_jitter(camera, resources.post, static_cast<double>(now));
+            float view_projection[16];
             detail::view_projection(view_projection, camera, aspect);
+            // The environment for this frame: the held item's light claim, the glow at the
+            // body's feet, the clock's advance and the two uniform pushes (vk_scene_hand.cpp).
+            detail::update_frame_environment(env, environment, passes.clouds(), dt, camera,
+                                             body.get(), free_fly, inventory,
+                                             &passes.hud().launcher(), view_projection);
             frame_passes.cmd = frame.cmd;
             frame_passes.extent = frame.extent;
             frame_passes.view_projection = view_projection;

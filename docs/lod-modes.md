@@ -629,8 +629,10 @@ What V1 supplies is exactly what the seam asks for, and nothing else:
   where the driver's own plane is 2,000, put back when the mode goes off.
 - **An 88-byte push block** where the game has material uniforms: the model-view-projection
   at 0, then the clip centre, radius, water layer and the fog band. Vulkan guarantees only
-  128 bytes of push constant, so the far field's block is 88 and the chunk pipeline keeps
-  its 64.
+  128 bytes of push constant, so the far field's block is 88 and the chunk pipeline's is
+  16 -- the drawable's origin alone, the view-projection having moved into the frame
+  environment at set 1 (`environment.glslinc`'s `view_projection`, written once a frame by
+  `update_frame_environment`).
 
 The shader (`tools/vk/shaders/lod.frag`) is a port of `assets/shaders/lod_grid.gdshader`.
 What it keeps is what the mode is: the clip disc, the two-layer biome blend, the detail

@@ -28,6 +28,7 @@ struct FieldSpec {
     std::function<int32_t(int32_t, int32_t)> height;
     std::function<float(int32_t, int32_t)> water;
     std::function<bool(int32_t, int32_t)> valid;
+    std::function<uint16_t(int32_t, int32_t)> block;
     int calls = 0;
 };
 
@@ -39,7 +40,7 @@ VoxelEngine::lod::ColumnSampler make_sampler(FieldSpec& spec) {
         if (!c.valid) return c;
         c.surface_y = spec.height ? spec.height(x, z) : 64;
         c.water_y = spec.water ? spec.water(x, z) : kNoWater;
-        c.top_block = 7;
+        c.top_block = spec.block ? spec.block(x, z) : 7;
         c.side_block = 3;
         return c;
     };
@@ -286,6 +287,44 @@ TEST_CASE("a skirt in a dip takes the higher column's occlusion") {
         }
     }
     CHECK(skirt_quads == 1);
+}
+
+TEST_CASE("a biome boundary blends each top toward the neighbour's layer") {
+    // Flat 64 field, two cells. Only the east cell's column (x=48, z=16)
+    // wears block 8; everything else wears 7. With layers 70+face / 80+face
+    // the +Y layers are 72 and 82. The west cell's ring holds one 82, so its
+    // top blends 1/5 toward it; the east cell's whole ring is 72, so it
+    // blends 4/5 back — a lone column reads as the boundary, not the field.
+    FieldSpec spec;
+    spec.height = [](int32_t, int32_t) { return 64; };
+    spec.block = [](int32_t x, int32_t z) {
+        return (x == 48 && z == 16) ? uint16_t{8} : uint16_t{7};
+    };
+    const auto layers = [](uint16_t block, uint8_t face) -> uint8_t {
+        return static_cast<uint8_t>((block == 8 ? 80 : 70) + face);
+    };
+    const TileMesh mesh = build_column_field_mesh(
+        0, 0, 2, 1, 32, make_sampler(spec), 9,
+        VoxelEngine::lod::BlockLayerFn(layers));
+    const QuadKind kinds = classify(mesh);
+    CHECK(kinds.tops == 2);
+    // Tops are emitted before skirts; the west cell's quad comes first and
+    // spans x in [0, 32].
+    const auto& west = mesh.vertices[0];
+    CHECK(west.x == doctest::Approx(0.0f));
+    CHECK(west.layer == doctest::Approx(72.0f));
+    CHECK(west.layer2 == doctest::Approx(82.0f));
+    CHECK(west.mix == doctest::Approx(0.2f));
+    const auto& east = mesh.vertices[6];
+    CHECK(east.x == doctest::Approx(32.0f));
+    CHECK(east.layer == doctest::Approx(82.0f));
+    CHECK(east.layer2 == doctest::Approx(72.0f));
+    CHECK(east.mix == doctest::Approx(0.8f));
+    // The skirt between them stays single-layer: a wall has no biome ramp.
+    for (size_t i = 0; i + 5 < mesh.vertices.size(); i += 6) {
+        if (mesh.vertices[i].mix != doctest::Approx(0.0f)) continue;
+        CHECK(mesh.vertices[i].layer2 == doctest::Approx(mesh.vertices[i].layer));
+    }
 }
 
 TEST_CASE("block layers come from the face-aware resolver") {

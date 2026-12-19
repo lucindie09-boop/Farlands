@@ -251,6 +251,43 @@ TEST_CASE("a finer neighbour owns the boundary wall, so this edge emits none") {
     CHECK(kinds.skirts_z == 0);
 }
 
+TEST_CASE("a skirt in a dip takes the higher column's occlusion") {
+    // The step's high column (x=16, z=16, height 60) sits in a pocket: its
+    // west/north/south neighbours stand at 80 while the low east column is
+    // 50, so its concavity term saturates and the wall at x=32 shades
+    // kShadeEastWest * (1 - kAoStrength) instead of the flat axis constant.
+    FieldSpec spec;
+    spec.height = [](int32_t x, int32_t z) {
+        if (x == 48 && z == 16) return 50;
+        if (x == -16 && z == 16) return 80;
+        if (x == 16 && (z == -16 || z == 48)) return 80;
+        return 60;
+    };
+    const TileMesh mesh = build_column_field_mesh(0, 0, 2, 1, 32,
+                                                  make_sampler(spec), 9);
+    // Find the wall quad geometrically: x-flat, y-varying, on the x=32 plane.
+    // Top quads also touch x=32 along an edge, so a bare vertex.x check would
+    // catch them too.
+    int skirt_quads = 0;
+    for (size_t i = 0; i + 5 < mesh.vertices.size(); i += 6) {
+        bool x_flat = true, y_flat = true;
+        for (size_t j = 1; j < 6; ++j) {
+            x_flat = x_flat && mesh.vertices[i + j].x == mesh.vertices[i].x;
+            y_flat = y_flat && mesh.vertices[i + j].y == mesh.vertices[i].y;
+        }
+        if (!x_flat || y_flat ||
+            mesh.vertices[i].x != doctest::Approx(32.0f)) {
+            continue;
+        }
+        ++skirt_quads;
+        for (size_t j = 0; j < 6; ++j) {
+            CHECK(mesh.vertices[i + j].shade ==
+                  doctest::Approx(kShadeEastWest * 0.65f));
+        }
+    }
+    CHECK(skirt_quads == 1);
+}
+
 TEST_CASE("block layers come from the face-aware resolver") {
     // top_block=7 -> +Y face 2 -> layer 72; side_block=3 -> +X face 0 -> 30.
     FieldSpec spec;

@@ -30,6 +30,11 @@ class ChunkGenerator {
     // The lattice cache is filled from the private samplers below, which is what
     // keeps the cached chunk path bit-identical to the per-call one.
     friend class ChunkGeneratorLattice;
+    // Region-sized sibling of the chunk lattice: node means built from the
+    // private samplers so they cannot drift from the single-point path.
+    friend class BlendLattice;
+
+    struct ShapedColumn;  // defined with the public sampling API below
 
 private:
     // TEMP: set false to disable cave carving (see is_cave).
@@ -289,6 +294,10 @@ private:
     // Per-column terrain evaluation 
     // -------------------------------------------------------------------------
     ColumnSample sample_column(int32_t world_x, int32_t world_z) const;
+    // The shaped-column stack with caller-supplied blended amplification —
+    // the public overloads differ only in where `blended` comes from.
+    ShapedColumn sample_shaped_column(int32_t world_x, int32_t world_z,
+                                      const BiomeAmplification& blended) const;
     // Column evaluation with pre-supplied climate values, macro land height
     // and blended amplification knobs (all lattice-interpolated by the
     // caller, e.g. generate_chunk's chunk-cached lattices).
@@ -419,6 +428,11 @@ float max_water_h = -1.0f;
     // preamble is deliberately the same call sequence find_surface_y uses, so
     // a march over sample_shaped_density agrees with the rigorous search.
     ShapedColumn sample_shaped_column(int32_t world_x, int32_t world_z) const;
+
+    // The same entry point with blended amplification read off a BlendLattice
+    // instead of computed per call — the grid sampler's cheap variant.
+    ShapedColumn sample_shaped_column(int32_t world_x, int32_t world_z,
+                                      const BlendLattice& blend) const;
 
     // Density at a world point against a ShapedColumn: one shape-lattice eval
     // per call, no climate work — the per-sample cost of a surface march.

@@ -1161,8 +1161,8 @@ the >=1280-block third of the triangles.
 
 The distance histogram's >=1280-block third is the far LOD tier, and it turns out
 the tier's aggressiveness -- not the renderer -- sets most of the remaining
-triangle load. `user/settings.cfg` carries the game's own LOD row
-(`lod_distance 6 / detail 0.5 / far 16 / far detail 0.25`), applied AFTER
+triangle load. The saved settings row (`lod_distance 6 / detail 0.5 /
+far 16 / far detail 0.25` in `settings.cfg`), applied AFTER
 `apply_game_lod`'s defaults, so probes must edit the cfg, not the tool's
 constants (two earlier probes that only touched `vk_stream_lod.cpp` measured
 nothing). Same rd=48 1080p settled scene:

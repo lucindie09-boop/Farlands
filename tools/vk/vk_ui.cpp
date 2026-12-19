@@ -401,18 +401,23 @@ void UiRenderer::begin(VkExtent2D extent) {
 }
 
 void UiRenderer::draw(VkCommandBuffer cmd, VkDescriptorSet block_set) {
-    if (pipeline_ == VK_NULL_HANDLE || quad_count_ == 0 || mapped_ == nullptr) {
+    if (pipeline_ == VK_NULL_HANDLE || quad_count_ == 0 || context_ == nullptr) {
+        return;
+    }
+    // Inside the frame window, so `frame_slot()` names the slot this frame owns.
+    const uint32_t slot = context_->frame_slot();
+    if (mapped_[slot] == nullptr) {
         return;
     }
     const std::size_t bytes = vertices_.size() * sizeof(UiVertex);
-    std::memcpy(mapped_, vertices_.data(), bytes);
+    std::memcpy(mapped_[slot], vertices_.data(), bytes);
 
     const VkDescriptorSet sets[2] = {block_set, set_};
     const VkDeviceSize offset = 0;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 2, sets, 0,
                             nullptr);
-    vkCmdBindVertexBuffers(cmd, 0, 1, &vertex_buffer_, &offset);
+    vkCmdBindVertexBuffers(cmd, 0, 1, vertex_buffer_ + slot, &offset);
     const float screen[4] = {extent_width_, extent_height_, 0.0f, 0.0f};
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0,
                        static_cast<uint32_t>(sizeof(screen)), screen);
@@ -432,11 +437,14 @@ void UiRenderer::destroy() {
         vkDestroyPipelineLayout(device, layout_, nullptr);
         layout_ = VK_NULL_HANDLE;
     }
-    if (vertex_buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), vertex_buffer_, vertex_allocation_);
-        vertex_buffer_ = VK_NULL_HANDLE;
-        vertex_allocation_ = VK_NULL_HANDLE;
-        mapped_ = nullptr;
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        if (vertex_buffer_[slot] != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(context_->allocator(), vertex_buffer_[slot],
+                             vertex_allocation_[slot]);
+            vertex_buffer_[slot] = VK_NULL_HANDLE;
+            vertex_allocation_[slot] = VK_NULL_HANDLE;
+            mapped_[slot] = nullptr;
+        }
     }
     if (pool_ != VK_NULL_HANDLE) {
         vkDestroyDescriptorPool(device, pool_, nullptr);

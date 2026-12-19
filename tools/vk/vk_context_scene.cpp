@@ -82,24 +82,27 @@ bool Context::create_scene_resources() {
     }
 
     // The reticle's sample: the block of the frame around the centre, host-visible, because
-    // every pixel of the mark reads the pixel behind itself.
-    VkBufferCreateInfo tile{};
-    tile.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    tile.size = static_cast<VkDeviceSize>(kFrameTileSide) * kFrameTileSide * 4;
-    tile.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-    tile.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    VmaAllocationCreateInfo tile_allocation{};
-    tile_allocation.usage = VMA_MEMORY_USAGE_AUTO;
-    tile_allocation.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
-                            VMA_ALLOCATION_CREATE_MAPPED_BIT;
-    VmaAllocationInfo tile_info{};
-    if (vmaCreateBuffer(allocator_, &tile, &tile_allocation, &tile_buffer_, &tile_allocation_,
-                        &tile_info) != VK_SUCCESS) {
-        log_failure("vmaCreateBuffer (frame tile)");
-        return false;
+    // every pixel of the mark reads the pixel behind itself. One a slot: the GPU writes it
+    // during the frame and the host reads it two frames later.
+    for (uint32_t slot = 0; slot < kFrameSlots; ++slot) {
+        VkBufferCreateInfo tile{};
+        tile.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+        tile.size = static_cast<VkDeviceSize>(kFrameTileSide) * kFrameTileSide * 4;
+        tile.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        tile.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        VmaAllocationCreateInfo tile_allocation{};
+        tile_allocation.usage = VMA_MEMORY_USAGE_AUTO;
+        tile_allocation.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
+                                VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        VmaAllocationInfo tile_info{};
+        if (vmaCreateBuffer(allocator_, &tile, &tile_allocation, &tile_buffer_[slot],
+                            &tile_allocation_[slot], &tile_info) != VK_SUCCESS) {
+            log_failure("vmaCreateBuffer (frame tile)");
+            return false;
+        }
+        tile_mapped_[slot] = tile_info.pMappedData;
+        tile_written_[slot] = false;
     }
-    tile_mapped_ = tile_info.pMappedData;
-    tile_written_ = false;
 
     VkImageViewCreateInfo view{};
     view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
@@ -378,12 +381,14 @@ void Context::destroy_scene_attachments() {
         scene_msaa_depth_view_ = VK_NULL_HANDLE;
     }
     scene_depth_sampled_ = false;
-    if (tile_buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(allocator_, tile_buffer_, tile_allocation_);
-        tile_buffer_ = VK_NULL_HANDLE;
-        tile_allocation_ = VK_NULL_HANDLE;
-        tile_mapped_ = nullptr;
-        tile_written_ = false;
+    for (uint32_t slot = 0; slot < kFrameSlots; ++slot) {
+        if (tile_buffer_[slot] != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(allocator_, tile_buffer_[slot], tile_allocation_[slot]);
+            tile_buffer_[slot] = VK_NULL_HANDLE;
+            tile_allocation_[slot] = VK_NULL_HANDLE;
+            tile_mapped_[slot] = nullptr;
+            tile_written_[slot] = false;
+        }
     }
     if (scene_image_ != VK_NULL_HANDLE) {
         vmaDestroyImage(allocator_, scene_image_, scene_allocation_);
@@ -423,7 +428,9 @@ void Context::destroy_scene_resources() {
 }
 
 void Context::record_frame_tile(VkCommandBuffer cmd) {
-    if (tile_buffer_ == VK_NULL_HANDLE || cmd == VK_NULL_HANDLE || extent_.width == 0) {
+    const uint32_t slot = active_slot_;
+    if (slot >= kFrameSlots || tile_buffer_[slot] == VK_NULL_HANDLE || cmd == VK_NULL_HANDLE ||
+        extent_.width == 0) {
         return;
     }
     // The block around the screen's centre, as large as the frame allows: the reticle is drawn
@@ -457,8 +464,8 @@ void Context::record_frame_tile(VkCommandBuffer cmd) {
     region.imageOffset = {tile_origin_x_, tile_origin_y_, 0};
     region.imageExtent = {static_cast<uint32_t>(tile_width_),
                           static_cast<uint32_t>(tile_height_), 1};
-    vkCmdCopyImageToBuffer(cmd, scene_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, tile_buffer_,
-                           1, &region);
+    vkCmdCopyImageToBuffer(cmd, scene_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                           tile_buffer_[slot], 1, &region);
 
     VkImageMemoryBarrier back = to_transfer;
     back.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
@@ -468,17 +475,19 @@ void Context::record_frame_tile(VkCommandBuffer cmd) {
     vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1,
                          &back);
-    tile_written_ = true;
+    tile_written_[slot] = true;
 }
 
 bool Context::take_frame_tile(FrameTile& tile) {
-    if (tile_buffer_ == VK_NULL_HANDLE || tile_mapped_ == nullptr || !tile_written_) {
+    const uint32_t slot = active_slot_;
+    if (slot >= kFrameSlots || tile_buffer_[slot] == VK_NULL_HANDLE ||
+        tile_mapped_[slot] == nullptr || !tile_written_[slot]) {
         return false;
     }
-    // The frame's fence has signalled inside `begin_frame`, so the copy's bytes are the ones
-    // written for the previous frame.
-    vmaInvalidateAllocation(allocator_, tile_allocation_, 0, VK_WHOLE_SIZE);
-    tile.bytes = static_cast<const uint8_t*>(tile_mapped_);
+    // This slot's fence has signalled inside `begin_frame`, so the copy's bytes are the ones
+    // its last frame wrote -- two frames old, which a reticle cannot tell.
+    vmaInvalidateAllocation(allocator_, tile_allocation_[slot], 0, VK_WHOLE_SIZE);
+    tile.bytes = static_cast<const uint8_t*>(tile_mapped_[slot]);
     tile.width = tile_width_;
     tile.height = tile_height_;
     tile.origin_x = tile_origin_x_;

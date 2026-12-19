@@ -22,6 +22,7 @@
 #include "render/entity_lights.hpp"
 #include "render/fog_math.hpp"
 #include "tools/vk/vk_allocator.hpp"
+#include "tools/vk/vk_context.hpp"
 #include "world/day_night_cycle.hpp"
 #include "world/player_light.hpp"
 
@@ -219,18 +220,20 @@ private:
 
 } // namespace detail
 
-// The uniform buffer the frame values live in, and the descriptor set the pipelines
-// read them through. Created once; rewritten once a frame.
+// The uniform buffer the frame values live in, and the descriptor sets the pipelines
+// read them through: one buffer and one set per in-flight slot, so a frame records
+// against the slot `Context::begin_frame` just waited on while the other slot's
+// submission still reads its own. Rewritten once a frame.
 class EnvironmentBuffer {
 public:
     bool create(Context& context);
     void destroy();
-    // Maps the buffer and writes `frame` into it. One frame in flight, and the
-    // frame's fence has already been waited on, so nothing is reading it here.
+    // Maps this slot's buffer and writes `frame` into it. Runs inside the frame
+    // window, so `context_->frame_slot()` names the buffer nothing else is reading.
     void update(const detail::FrameEnvironment& frame);
 
     [[nodiscard]] VkDescriptorSetLayout descriptor_set_layout() const { return set_layout_; }
-    [[nodiscard]] VkDescriptorSet descriptor_set() const { return set_; }
+    [[nodiscard]] VkDescriptorSet descriptor_set(uint32_t slot) const { return set_[slot]; }
     // The values the last `update` wrote, for a pass that has to colour a surface the shaders do
     // not reach: the far-hole fill takes the frame's own fog colour from here, so the band it
     // paints is the colour a surface at that distance is already fogged to.
@@ -241,9 +244,9 @@ private:
     Context* context_ = nullptr;
     VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
-    VkDescriptorSet set_ = VK_NULL_HANDLE;
-    VkBuffer buffer_ = VK_NULL_HANDLE;
-    VmaAllocation allocation_ = VK_NULL_HANDLE;
+    VkDescriptorSet set_[Context::kFrameSlots] = {};
+    VkBuffer buffer_[Context::kFrameSlots] = {};
+    VmaAllocation allocation_[Context::kFrameSlots] = {};
 };
 
 } // namespace vk1

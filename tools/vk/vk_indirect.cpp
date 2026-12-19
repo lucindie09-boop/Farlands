@@ -33,18 +33,18 @@ VkDeviceSize IndirectParams::indexed_command_offset(uint32_t pass) const {
 }
 
 uint8_t* IndirectParams::params(uint32_t pass) const {
-    return static_cast<uint8_t*>(mapped_)
+    return static_cast<uint8_t*>(mapped_[slot()])
            + static_cast<VkDeviceSize>(pass) * kCapacity * kParamBytes;
 }
 
 VkDrawIndirectCommand* IndirectParams::commands(uint32_t pass) const {
     return reinterpret_cast<VkDrawIndirectCommand*>(
-        static_cast<uint8_t*>(mapped_) + command_offset(pass));
+        static_cast<uint8_t*>(mapped_[slot()]) + command_offset(pass));
 }
 
 VkDrawIndexedIndirectCommand* IndirectParams::indexed_commands(uint32_t pass) const {
     return reinterpret_cast<VkDrawIndexedIndirectCommand*>(
-        static_cast<uint8_t*>(mapped_) + indexed_command_offset(pass));
+        static_cast<uint8_t*>(mapped_[slot()]) + indexed_command_offset(pass));
 }
 
 bool IndirectParams::create(Context& context) {
@@ -74,14 +74,16 @@ bool IndirectParams::create(Context& context) {
         return false;
     }
 
+    // One set per (slot, pass): the pool and the allocation count both scale by
+    // the frame slots, and the flat `sets_` array is handed over whole.
     VkDescriptorPoolSize sizes[2]{};
     sizes[0].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    sizes[0].descriptorCount = kPassCount;
+    sizes[0].descriptorCount = kPassCount * Context::kFrameSlots;
     sizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    sizes[1].descriptorCount = kPassCount * kSlabCapacity;
+    sizes[1].descriptorCount = kPassCount * Context::kFrameSlots * kSlabCapacity;
     VkDescriptorPoolCreateInfo pool_info{};
     pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool_info.maxSets = kPassCount;
+    pool_info.maxSets = kPassCount * Context::kFrameSlots;
     pool_info.poolSizeCount = 2;
     pool_info.pPoolSizes = sizes;
     if (vkCreateDescriptorPool(device, &pool_info, nullptr, &pool_) != VK_SUCCESS) {
@@ -92,16 +94,22 @@ bool IndirectParams::create(Context& context) {
     VkDescriptorSetAllocateInfo allocate{};
     allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     allocate.descriptorPool = pool_;
-    allocate.descriptorSetCount = kPassCount;
+    allocate.descriptorSetCount = kPassCount * Context::kFrameSlots;
     // vkAllocateDescriptorSets takes an array of layouts; the same layout object
-    // repeated is how two sets share one shape.
-    VkDescriptorSetLayout layouts[kPassCount] = {set_layout_, set_layout_};
+    // repeated is how the sets share one shape. `sets_` is a contiguous
+    // [slot][pass] array, so its first element is the whole output array.
+    VkDescriptorSetLayout layouts[kPassCount * Context::kFrameSlots];
+    for (uint32_t i = 0; i < kPassCount * Context::kFrameSlots; ++i) {
+        layouts[i] = set_layout_;
+    }
     allocate.pSetLayouts = layouts;
-    if (vkAllocateDescriptorSets(device, &allocate, sets_) != VK_SUCCESS) {
+    if (vkAllocateDescriptorSets(device, &allocate, &sets_[0][0]) != VK_SUCCESS) {
         std::fprintf(stderr, "vulkan_v1: indirect params sets failed\n");
         return false;
     }
 
+    // One mapped buffer a slot: the frame being recorded owns `frame_slot()`'s
+    // copy while the other slot's may still be in flight on the GPU.
     const VkDeviceSize params_bytes =
         static_cast<VkDeviceSize>(kPassCount) * kCapacity * kParamBytes;
     const VkDeviceSize command_bytes = static_cast<VkDeviceSize>(kPassCount) * kCapacity
@@ -115,58 +123,88 @@ bool IndirectParams::create(Context& context) {
     VmaAllocationCreateInfo allocation_info{};
     allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
     allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
-    if (vmaCreateBuffer(context.allocator(), &buffer_info, &allocation_info, &buffer_,
-                        &allocation_, nullptr) != VK_SUCCESS) {
-        std::fprintf(stderr, "vulkan_v1: the indirect draw buffer failed\n");
-        return false;
-    }
-    if (vmaMapMemory(context.allocator(), allocation_, &mapped_) != VK_SUCCESS
-        || mapped_ == nullptr) {
-        std::fprintf(stderr, "vulkan_v1: the indirect draw buffer would not map\n");
-        return false;
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        if (vmaCreateBuffer(context.allocator(), &buffer_info, &allocation_info,
+                            &buffer_[slot], &allocation_[slot], nullptr)
+                != VK_SUCCESS) {
+            std::fprintf(stderr, "vulkan_v1: the indirect draw buffer failed\n");
+            return false;
+        }
+        if (vmaMapMemory(context.allocator(), allocation_[slot], &mapped_[slot])
+                != VK_SUCCESS
+            || mapped_[slot] == nullptr) {
+            std::fprintf(stderr, "vulkan_v1: the indirect draw buffer would not map\n");
+            return false;
+        }
     }
 
-    // One write per set, each naming its own parameter region of the same buffer.
-    VkDescriptorBufferInfo regions[kPassCount]{};
-    VkWriteDescriptorSet writes[kPassCount]{};
-    for (uint32_t pass = 0; pass < kPassCount; ++pass) {
-        regions[pass].buffer = buffer_;
-        regions[pass].offset = static_cast<VkDeviceSize>(pass) * kCapacity * kParamBytes;
-        regions[pass].range = static_cast<VkDeviceSize>(kCapacity) * kParamBytes;
-        writes[pass].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[pass].dstSet = sets_[pass];
-        writes[pass].dstBinding = 0;
-        writes[pass].descriptorCount = 1;
-        writes[pass].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        writes[pass].pBufferInfo = &regions[pass];
+    // One write per (slot, pass) set, each naming its own slot's parameter
+    // region of that slot's buffer.
+    constexpr uint32_t kSetCount = kPassCount * Context::kFrameSlots;
+    VkDescriptorBufferInfo regions[kSetCount]{};
+    VkWriteDescriptorSet writes[kSetCount]{};
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        for (uint32_t pass = 0; pass < kPassCount; ++pass) {
+            const uint32_t set = slot * kPassCount + pass;
+            regions[set].buffer = buffer_[slot];
+            regions[set].offset = static_cast<VkDeviceSize>(pass) * kCapacity * kParamBytes;
+            regions[set].range = static_cast<VkDeviceSize>(kCapacity) * kParamBytes;
+            writes[set].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[set].dstSet = sets_[slot][pass];
+            writes[set].dstBinding = 0;
+            writes[set].descriptorCount = 1;
+            writes[set].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            writes[set].pBufferInfo = &regions[set];
+        }
     }
-    vkUpdateDescriptorSets(device, kPassCount, writes, 0, nullptr);
+    vkUpdateDescriptorSets(device, kSetCount, writes, 0, nullptr);
     // Binding 1 starts empty; the device fills it with the slab list on the
     // first flush (`sync_slabs`).
     return true;
 }
 
-void IndirectParams::sync_slabs(const VkBuffer* slabs, uint32_t count, VkBuffer fallback) {
+void IndirectParams::sync_slabs(const VkBuffer* slabs, uint32_t count) {
     if (context_ == nullptr || slabs == nullptr || count > kSlabCapacity) {
+        return;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        slab_buffers_[i] = slabs[i];
+    }
+    slab_count_ = count;
+    slabs_valid_ = true;
+    // The list changed, so EVERY slot's binding 1 is stale: mark them all, then
+    // write the current slot now (this call runs inside the frame window, after
+    // that slot's fence wait). The others are rewritten lazily at bind time --
+    // their submissions may still be in flight.
+    for (uint32_t s = 0; s < Context::kFrameSlots; ++s) {
+        slab_dirty_[s] = true;
+    }
+    write_slot_slabs(slot());
+}
+
+void IndirectParams::write_slot_slabs(uint32_t slot) {
+    if (context_ == nullptr || !slabs_valid_ || !slab_dirty_[slot]
+        || buffer_[slot] == VK_NULL_HANDLE) {
         return;
     }
     const VkDevice device = context_->device();
     VkDescriptorBufferInfo infos[kSlabCapacity]{};
     for (uint32_t i = 0; i < kSlabCapacity; ++i) {
-        infos[i].buffer = i < count ? slabs[i] : fallback;
+        infos[i].buffer = i < slab_count_ ? slab_buffers_[i] : buffer_[slot];
         infos[i].offset = 0;
         infos[i].range = VK_WHOLE_SIZE;
     }
     VkWriteDescriptorSet writes[kPassCount]{};
     for (uint32_t pass = 0; pass < kPassCount; ++pass) {
         writes[pass].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[pass].dstSet = sets_[pass];
+        writes[pass].dstSet = sets_[slot][pass];
         writes[pass].dstBinding = 1;
         writes[pass].descriptorCount = kSlabCapacity;
         writes[pass].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
         writes[pass].pBufferInfo = infos;
     }
     vkUpdateDescriptorSets(device, kPassCount, writes, 0, nullptr);
+    slab_dirty_[slot] = false;
 }
 
 void IndirectParams::destroy() {
@@ -174,14 +212,16 @@ void IndirectParams::destroy() {
         return;
     }
     const VkDevice device = context_->device();
-    if (mapped_ != nullptr && allocation_ != VK_NULL_HANDLE) {
-        vmaUnmapMemory(context_->allocator(), allocation_);
-        mapped_ = nullptr;
-    }
-    if (buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
-        buffer_ = VK_NULL_HANDLE;
-        allocation_ = VK_NULL_HANDLE;
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        if (mapped_[slot] != nullptr && allocation_[slot] != VK_NULL_HANDLE) {
+            vmaUnmapMemory(context_->allocator(), allocation_[slot]);
+            mapped_[slot] = nullptr;
+        }
+        if (buffer_[slot] != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(context_->allocator(), buffer_[slot], allocation_[slot]);
+            buffer_[slot] = VK_NULL_HANDLE;
+            allocation_[slot] = VK_NULL_HANDLE;
+        }
     }
     if (pool_ != VK_NULL_HANDLE) {
         vkDestroyDescriptorPool(device, pool_, nullptr);
@@ -191,7 +231,9 @@ void IndirectParams::destroy() {
         vkDestroyDescriptorSetLayout(device, set_layout_, nullptr);
         set_layout_ = VK_NULL_HANDLE;
     }
-    sets_[0] = sets_[1] = VK_NULL_HANDLE;
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        sets_[slot][0] = sets_[slot][1] = VK_NULL_HANDLE;
+    }
     context_ = nullptr;
 }
 

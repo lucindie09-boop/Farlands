@@ -250,6 +250,10 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
         camera.third_person_view != 0) {
         return;
     }
+    // Inside the frame window: this slot's fence was waited in `begin_frame`, so its
+    // retired skins may be freed and its descriptor set repaired before anything binds.
+    const uint32_t slot = context_->frame_slot() % Context::kFrameSlots;
+    prepare_frame_slot(slot);
     const VkDevice device = context_->device();
     // The hand's hurt shake: a small dip and a tilt, taken from the window the hurt edge reads.
     const double shake = static_cast<double>(hurt_);
@@ -308,32 +312,12 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
     float projection[16];
     projection_of(projection, camera, aspect);
 
-    // The frame uniforms, written once a draw: the eased cell light and the camera
-    // basis. The fragment stage rebuilds the hand's world position from the view-space
-    // vertex with them, which is what the player glow and the entity lights measure
-    // their falloff against. `camera_basis` is the drawn basis -- lean included, the
-    // way the game's viewmodel inherits its camera's -- and `back` is the view's -Z.
-    {
-        float forward[3];
-        float right[3];
-        float up[3];
-        camera_basis(camera, forward, right, up);
-        float frame_data[16];
-        for (int channel = 0; channel < 4; ++channel) frame_data[channel] = eye_light_[channel];
-        for (int channel = 0; channel < 3; ++channel) {
-            frame_data[4 + channel] = right[channel];
-            frame_data[8 + channel] = up[channel];
-            frame_data[12 + channel] = -forward[channel];
-        }
-        frame_data[7] = frame_data[11] = frame_data[15] = 0.0f;
-        void* mapped = nullptr;
-        if (frame_buffer_ != VK_NULL_HANDLE &&
-            vmaMapMemory(context_->allocator(), frame_allocation_, &mapped) == VK_SUCCESS) {
-            std::memcpy(mapped, frame_data, sizeof(frame_data));
-            vmaUnmapMemory(context_->allocator(), frame_allocation_);
-        }
-    }
-    const VkDescriptorSet sets[2] = {set_, environment};
+    // The frame uniforms, written once a draw into this slot's own buffer: the eased
+    // cell light and the camera basis. The fragment stage rebuilds the hand's
+    // world position from the view-space vertex with them, which is what the player
+    // glow and the entity lights measure their falloff against.
+    write_frame_uniforms(slot, camera);
+    const VkDescriptorSet sets[2] = {set_[slot], environment};
 
     VkViewport viewport{};
     viewport.width = static_cast<float>(extent.width);
@@ -433,35 +417,35 @@ void Viewmodel::draw(VkCommandBuffer cmd, VkExtent2D extent, const Camera& camer
         // Upload the mesh when the drawn id changes; the sprite and the shaped boxes
         // are far too big for the cube-and-arm buffer. A failed upload draws the cube
         // below rather than nothing, and the previous id's mesh is not left behind.
-        if (mesh_held_id_ != shown || mesh_held_is_item_ != shown_is_item) {
-            mesh_draw_count_ = 0;
+        if (mesh_held_id_[slot] != shown || mesh_held_is_item_[slot] != shown_is_item) {
+            mesh_draw_count_[slot] = 0;
             const std::size_t floats = held->size();
             const VkDeviceSize bytes = static_cast<VkDeviceSize>(floats) * sizeof(float);
-            if (ensure_mesh_capacity(*context_, mesh_buffer_, mesh_allocation_,
-                                     mesh_capacity_, bytes)) {
+            if (ensure_mesh_capacity(*context_, mesh_buffer_[slot], mesh_allocation_[slot],
+                                     mesh_capacity_[slot], bytes)) {
                 void* mapped = nullptr;
-                if (vmaMapMemory(context_->allocator(), mesh_allocation_, &mapped)
+                if (vmaMapMemory(context_->allocator(), mesh_allocation_[slot], &mapped)
                     == VK_SUCCESS) {
                     std::memcpy(mapped, held->data(), static_cast<std::size_t>(bytes));
-                    vmaUnmapMemory(context_->allocator(), mesh_allocation_);
-                    mesh_held_id_ = shown;
-                    mesh_held_is_item_ = shown_is_item;
-                    mesh_draw_count_ = static_cast<int32_t>(floats / 9);
+                    vmaUnmapMemory(context_->allocator(), mesh_allocation_[slot]);
+                    mesh_held_id_[slot] = shown;
+                    mesh_held_is_item_[slot] = shown_is_item;
+                    mesh_draw_count_[slot] = static_cast<int32_t>(floats / 9);
                     static int32_t reported = 0;
                     if (reported < 8) {
                         ++reported;
                         std::printf("[v1] viewmodel: held mesh id %d (%s), %d vertices\n",
                                     shown, shown_is_item ? "item" : "block",
-                                    mesh_draw_count_);
+                                    mesh_draw_count_[slot]);
                         std::fflush(stdout);
                     }
                 }
             }
         }
-        if (mesh_draw_count_ > 0 && mesh_buffer_ != VK_NULL_HANDLE) {
+        if (mesh_draw_count_[slot] > 0 && mesh_buffer_[slot] != VK_NULL_HANDLE) {
             const VkDeviceSize zero = 0;
-            vkCmdBindVertexBuffers(cmd, 0, 1, &mesh_buffer_, &zero);
-            vkCmdDraw(cmd, mesh_draw_count_, 1, 0, 0);
+            vkCmdBindVertexBuffers(cmd, 0, 1, &mesh_buffer_[slot], &zero);
+            vkCmdDraw(cmd, mesh_draw_count_[slot], 1, 0, 0);
             return;
         }
     }

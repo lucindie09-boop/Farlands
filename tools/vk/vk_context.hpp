@@ -2,13 +2,17 @@
 #define FARLANDS_VK_CONTEXT_HPP
 
 // -----------------------------------------------------------------------------
-// V1's Vulkan plumbing: instance, surface, device, swapchain, and one frame in
+// V1's Vulkan plumbing: instance, surface, device, swapchain, and two frames in
 // flight. This is agent A's file; the rest of tools/vk calls these methods and
 // does not reach behind them.
 //
-// One frame in flight is deliberate: V1 exists to show that the core's chunk
-// data is drawable through a second renderer, not to be a frame-rate demo, and a
-// second frame buys nothing while the scene is one thread doing everything.
+// Two frames in flight: the CPU records frame N+1 while the GPU still runs N,
+// which roughly halves the wall time the frame loop spends waiting. The cost is
+// that every host-written buffer the GPU reads must exist once per slot -- a
+// slot's previous use is always two frames back, so its fence wait in
+// `begin_frame` is what makes rewriting it safe, with no update-after-bind
+// features. `frame_slot()` names the slot the frame being recorded owns;
+// everything a subsystem writes per frame is indexed by it.
 // -----------------------------------------------------------------------------
 
 #include "tools/vk/vk_allocator.hpp"
@@ -42,6 +46,10 @@ struct FrameTile {
 struct FrameTarget {
     VkCommandBuffer cmd = VK_NULL_HANDLE;
     uint32_t image_index = 0;
+    // The in-flight slot this frame records into: 0 or 1. Subsystems that keep
+    // per-frame host-written buffers index them by this (or by `frame_slot()`,
+    // which answers the same value for the frame being recorded).
+    uint32_t slot = 0;
     VkExtent2D extent{0, 0};
     // Milliseconds the previous frame took, as the timer readout. With vsync on
     // this is the display's period, not the render cost; run with --novsync to
@@ -61,12 +69,17 @@ public:
     // (vk_window.hpp): its instance extensions and its surface come from it.
     bool create(Window* window, uint32_t width, uint32_t height);
     void destroy();
-    // Waits for the frame submitted by `end_frame` (the frame fence) without idling the whole
-    // device. That is all a rebuild of the scene target, the post chain, a texture or a skin
-    // needs: the presentation engine never reads those, and the fence stays signalled until
-    // `begin_frame` resets it for the next submission. The one wait that must cover presentation
-    // itself is the swapchain rebuild (`recreate_swapchain`), which drains the present queue.
+    // Waits for BOTH slots' frame fences: what a rebuild of the scene target, the post
+    // chain, a texture or a skin needs, because either slot's submission may still be
+    // reading what is about to change. Never call it inside the frame window -- the slot
+    // being recorded has an unsignalled fence and the wait would never return.
     void wait_frame();
+
+    // The slot the frame being recorded owns. Valid from a successful `begin_frame`
+    // until `end_frame` submits; outside that window it still answers the last slot
+    // used, which is NOT safe to write per-frame resources through.
+    [[nodiscard]] uint32_t frame_slot() const { return active_slot_; }
+    static constexpr uint32_t kFrameSlots = 2;
 
     // Waits for the frame's fence, acquires the next image, resets and begins the
     // command buffer, transitions the image, binds the depth image and viewport.
@@ -127,11 +140,13 @@ public:
     void set_occlusion_probe(bool on) { occlusion_probe_ = on; }
     [[nodiscard]] bool occlusion_probe() const { return occlusion_probe_; }
     [[nodiscard]] VkQueryPool occlusion_pool() const { return occlusion_pool_; }
-    // The next free query index, or UINT32_MAX past kOcclusionSlots -- a caller
-    // past the cap draws without a query rather than not at all.
+    // The next free query index in the active slot's range, or UINT32_MAX past
+    // kOcclusionSlots -- a caller past the cap draws without a query rather than
+    // not at all. Only meaningful inside the frame window.
     [[nodiscard]] uint32_t occlusion_next_slot() {
-        return occlusion_slots_used_ < kOcclusionSlots ? occlusion_slots_used_++
-                                                     : UINT32_MAX;
+        return occlusion_slots_used_ < kOcclusionSlots
+                   ? occlusion_base_ + occlusion_slots_used_++
+                   : UINT32_MAX;
     }
     [[nodiscard]] const std::vector<uint32_t>& last_occlusion_results() const {
         return occlusion_results_;
@@ -234,7 +249,9 @@ private:
     void destroy_scene_attachments();
     bool create_frame_objects();
     bool create_query_pool();
-    void read_gpu_time();
+    // Reads back the results of the frame `slot` last recorded -- called by
+    // `begin_frame` right after that slot's fence has signalled, two frames on.
+    void read_gpu_time(uint32_t slot);
     bool ensure_capture_buffer();
     void destroy_swapchain_views();
     bool recreate_swapchain();
@@ -307,26 +324,47 @@ private:
     // The present pass's colour format, so its rebuild follows the same rule as the scene's: a
     // resize keeps it, and with it the chain's composite pipelines.
     VkFormat present_pass_color_ = VK_FORMAT_UNDEFINED;
-    // The read-back the reticle's contrast reads: a host-visible buffer holding a block of the
-    // frame, written by `record_frame_tile` and read by `take_frame_tile` a frame later.
-    VkBuffer tile_buffer_ = VK_NULL_HANDLE;
-    VmaAllocation tile_allocation_ = VK_NULL_HANDLE;
-    void* tile_mapped_ = nullptr;
-    bool tile_written_ = false;
+    // The reticle's contrast source: a block of the frame around the screen's centre, copied
+    // out of the scene image at the end of a frame and read by `take_frame_tile` two frames
+    // later -- one buffer a slot, because the copy is GPU-written and the read is host-side.
+    VkBuffer tile_buffer_[kFrameSlots] = {};
+    VmaAllocation tile_allocation_[kFrameSlots] = {};
+    void* tile_mapped_[kFrameSlots] = {};
+    // Per slot: that slot's buffer holds a completed copy once its frame has run.
+    bool tile_written_[kFrameSlots] = {};
     int32_t tile_width_ = 0;
     int32_t tile_height_ = 0;
     int32_t tile_origin_x_ = 0;
     int32_t tile_origin_y_ = 0;
 
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
-    VkCommandBuffer command_buffer_ = VK_NULL_HANDLE;
-    VkSemaphore image_available_ = VK_NULL_HANDLE;
+    // One command buffer, one acquire semaphore and one fence a slot: `begin_frame`
+    // waits the slot's fence before recording into it, which is what makes every
+    // per-frame host write to that slot's resources safe.
+    VkCommandBuffer command_buffers_[kFrameSlots] = {};
+    VkCommandBuffer command_buffer_ = VK_NULL_HANDLE;  // command_buffers_[active_slot_]
+    VkSemaphore image_available_[kFrameSlots] = {};
     // One a swapchain image, not one for the run: the present engine may still be waiting on the
     // semaphore of an image whose frame has already completed, and the frame fence proves nothing
     // about that. `render_finished_[i]` belongs to `images_[i]`; it is created and destroyed with
     // the swapchain, so a rebuild resizes it with the image list.
     std::vector<VkSemaphore> render_finished_;
-    VkFence in_flight_ = VK_NULL_HANDLE;
+    VkFence in_flight_[kFrameSlots] = {};
+    // One ordering semaphore a slot, ping-ponged between consecutive submissions:
+    // each submit waits the semaphore the PREVIOUS submit signalled and signals
+    // its own slot's. Same-queue submissions already execute in order, so this
+    // orders nothing the hardware would not -- it makes the dependency explicit
+    // so the validation layer does not flag the shared scene/post targets the
+    // two in-flight frames both write as WRITE_AFTER_WRITE hazards.
+    VkSemaphore order_available_[kFrameSlots] = {};
+    // The slot whose submit signalled `order_available_` most recently, or -1
+    // before the first frame. The next submit waits exactly that semaphore, so
+    // each one is signalled once and waited once.
+    int last_submit_slot_ = -1;
+    // `next_slot_` is the slot the next `begin_frame` records into; `active_slot_` is the one
+    // the frame being recorded owns, and `frame_slot()` answers it.
+    uint32_t next_slot_ = 0;
+    uint32_t active_slot_ = 0;
     // The image `begin_frame` acquired; `end_frame` presents exactly this one.
     uint32_t current_image_ = 0;
 
@@ -350,29 +388,34 @@ private:
     double last_frame_ms_ = 0.0;
 
     // GPU timing: one timestamp pair per render pass, plus the frame's start timestamp, all
-    // read back after the frame's fence has signalled. One frame in flight makes that a
-    // single array, not a ring.
+    // read back after the frame's fence has signalled. The pool holds a slot's worth of
+    // queries a frame slot, at `slot * kGpuQuerySlots`; `gpu_query_count_` is the live
+    // counter while a frame records, `gpu_query_count_done_[slot]` what it wrote.
     static constexpr uint32_t kGpuQuerySlots = 24;
     VkQueryPool query_pool_ = VK_NULL_HANDLE;
     double timestamp_period_ms_ = 0.0;
     double last_frame_gpu_ms_ = 0.0;
-    bool gpu_time_pending_ = false;
+    bool gpu_time_pending_[kFrameSlots] = {};
+    uint32_t gpu_query_count_done_[kFrameSlots] = {};
     // How many query slots the frame being (or last) recorded wrote, and the interval names
-    // for slots 1..count-1. `last_gpu_passes_` is the previous frame's read-back.
+    // for slots 1..count-1 -- one list a slot, because a slot's results are read two frames
+    // after its names were recorded. `last_gpu_passes_` is the previous frame's read-back.
     uint32_t gpu_query_count_ = 0;
-    std::vector<std::string> gpu_pass_names_;
+    std::vector<std::string> gpu_pass_names_[kFrameSlots];
     std::vector<GpuPassTime> last_gpu_passes_;
 
     // Occlusion probe: kCapacity * kPassCount of vk_indirect.hpp is the most draws
-    // one frame can emit, so the pool is sized for exactly that.
+    // one frame can emit, so the pool holds that a slot: `occlusion_base_` is the
+    // active slot's first query index and `occlusion_slots_used_` counts within it.
     static constexpr uint32_t kOcclusionSlots = 16384;
     bool occlusion_probe_ = false;
     VkQueryPool occlusion_pool_ = VK_NULL_HANDLE;
+    uint32_t occlusion_base_ = 0;
     uint32_t occlusion_slots_used_ = 0;
-    // The count end_frame recorded for the in-flight frame; the read-back uses it
+    // The count end_frame recorded for each slot's in-flight frame; the read-back uses it
     // because begin_frame resets the live counter before the results are read.
-    uint32_t occlusion_result_count_ = 0;
-    bool occlusion_pending_ = false;
+    uint32_t occlusion_result_count_[kFrameSlots] = {};
+    bool occlusion_pending_[kFrameSlots] = {};
     std::vector<uint32_t> occlusion_results_;
 
     VkPresentModeKHR preferred_present_mode_ = VK_PRESENT_MODE_FIFO_KHR;

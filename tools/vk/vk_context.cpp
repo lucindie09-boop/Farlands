@@ -344,49 +344,48 @@ bool Context::create_frame_objects() {
     allocation.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     allocation.commandPool = command_pool_;
     allocation.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    allocation.commandBufferCount = 1;
-    if (vkAllocateCommandBuffers(device_, &allocation, &command_buffer_) != VK_SUCCESS) {
+    allocation.commandBufferCount = kFrameSlots;
+    if (vkAllocateCommandBuffers(device_, &allocation, command_buffers_) != VK_SUCCESS) {
         log_failure("vkAllocateCommandBuffers");
         return false;
     }
 
     VkSemaphoreCreateInfo semaphore{};
     semaphore.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-    // Only the acquire semaphore lives here: one is enough because the frame fence is waited
-    // before the next acquire. The present semaphores are one a swapchain image and are made with
-    // the swapchain (`create_swapchain`), because their number follows the image count.
-    if (vkCreateSemaphore(device_, &semaphore, nullptr, &image_available_) != VK_SUCCESS) {
-        log_failure("vkCreateSemaphore");
-        return false;
+    // One acquire semaphore a slot: each is waited on by exactly the submission that
+    // acquired with it. The present semaphores are one a swapchain image and are made
+    // with the swapchain (`create_swapchain`), because their number follows the image count.
+    for (VkSemaphore& available : image_available_) {
+        if (vkCreateSemaphore(device_, &semaphore, nullptr, &available) != VK_SUCCESS) {
+            log_failure("vkCreateSemaphore");
+            return false;
+        }
+    }
+    // The ordering semaphores the submit ping-pongs between frames (vk_context.hpp).
+    for (VkSemaphore& order : order_available_) {
+        if (vkCreateSemaphore(device_, &semaphore, nullptr, &order) != VK_SUCCESS) {
+            log_failure("vkCreateSemaphore");
+            return false;
+        }
     }
 
     VkFenceCreateInfo fence{};
     fence.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    fence.flags = VK_FENCE_CREATE_SIGNALED_BIT;  // the first frame has nothing to wait for
-    if (vkCreateFence(device_, &fence, nullptr, &in_flight_) != VK_SUCCESS) {
-        log_failure("vkCreateFence");
-        return false;
+    fence.flags = VK_FENCE_CREATE_SIGNALED_BIT;  // the first frames have nothing to wait for
+    for (VkFence& in_flight : in_flight_) {
+        if (vkCreateFence(device_, &fence, nullptr, &in_flight) != VK_SUCCESS) {
+            log_failure("vkCreateFence");
+            return false;
+        }
     }
     return true;
 }
 
 void Context::wait_frame() {
-    if (device_ != VK_NULL_HANDLE && in_flight_ != VK_NULL_HANDLE) {
-        vkWaitForFences(device_, 1, &in_flight_, VK_TRUE, UINT64_MAX);
+    if (device_ != VK_NULL_HANDLE) {
+        // Both slots: a rebuild may touch what either in-flight frame still reads.
+        vkWaitForFences(device_, kFrameSlots, in_flight_, VK_TRUE, UINT64_MAX);
     }
-}
-
-void Context::record_gpu_pass(const std::string& name) {
-    if (query_pool_ == VK_NULL_HANDLE || command_buffer_ == VK_NULL_HANDLE ||
-        gpu_query_count_ >= kGpuQuerySlots) {
-        return;
-    }
-    // Bottom of pipe: the timestamp lands when the pass being closed has finished, so the
-    // gap to the next pass's timestamp is that pass's own GPU time.
-    vkCmdWriteTimestamp(command_buffer_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, query_pool_,
-                        gpu_query_count_);
-    gpu_pass_names_.push_back(name);
-    ++gpu_query_count_;
 }
 
 // One slot per render pass plus the frame's start timestamp. A device without timestamp
@@ -415,7 +414,7 @@ bool Context::create_query_pool() {
         VkQueryPoolCreateInfo occlusion{};
         occlusion.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
         occlusion.queryType = VK_QUERY_TYPE_OCCLUSION;
-        occlusion.queryCount = kOcclusionSlots;
+        occlusion.queryCount = kOcclusionSlots * kFrameSlots;
         if (vkCreateQueryPool(device_, &occlusion, nullptr, &occlusion_pool_)
             != VK_SUCCESS) {
             occlusion_pool_ = VK_NULL_HANDLE;
@@ -432,7 +431,7 @@ bool Context::create_query_pool() {
     VkQueryPoolCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
     info.queryType = VK_QUERY_TYPE_TIMESTAMP;
-    info.queryCount = kGpuQuerySlots;
+    info.queryCount = kGpuQuerySlots * kFrameSlots;
     if (vkCreateQueryPool(device_, &info, nullptr, &query_pool_) != VK_SUCCESS) {
         query_pool_ = VK_NULL_HANDLE;
         log_failure("vkCreateQueryPool");
@@ -446,8 +445,12 @@ bool Context::create_query_pool() {
 void Context::destroy() {
     if (device_ != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(device_);
-        if (in_flight_ != VK_NULL_HANDLE) vkDestroyFence(device_, in_flight_, nullptr);
-        if (image_available_ != VK_NULL_HANDLE) vkDestroySemaphore(device_, image_available_, nullptr);
+        // vkDestroy* accept VK_NULL_HANDLE, so a half-made create() needs no guards.
+        for (VkFence fence : in_flight_) vkDestroyFence(device_, fence, nullptr);
+        for (VkSemaphore semaphore : image_available_)
+            vkDestroySemaphore(device_, semaphore, nullptr);
+        for (VkSemaphore semaphore : order_available_)
+            vkDestroySemaphore(device_, semaphore, nullptr);
         if (command_pool_ != VK_NULL_HANDLE) vkDestroyCommandPool(device_, command_pool_, nullptr);
         if (query_pool_ != VK_NULL_HANDLE) vkDestroyQueryPool(device_, query_pool_, nullptr);
         if (occlusion_pool_ != VK_NULL_HANDLE) vkDestroyQueryPool(device_, occlusion_pool_, nullptr);
@@ -460,9 +463,12 @@ void Context::destroy() {
         destroy_allocator(allocator_);
         vkDestroyDevice(device_, nullptr);
     }
-    in_flight_ = VK_NULL_HANDLE;
-    image_available_ = VK_NULL_HANDLE;
+    for (VkFence& fence : in_flight_) fence = VK_NULL_HANDLE;
+    for (VkSemaphore& semaphore : image_available_) semaphore = VK_NULL_HANDLE;
+    for (VkSemaphore& semaphore : order_available_) semaphore = VK_NULL_HANDLE;
+    last_submit_slot_ = -1;
     command_pool_ = VK_NULL_HANDLE;
+    for (VkCommandBuffer& buffer : command_buffers_) buffer = VK_NULL_HANDLE;
     query_pool_ = VK_NULL_HANDLE;
     occlusion_pool_ = VK_NULL_HANDLE;
     command_buffer_ = VK_NULL_HANDLE;

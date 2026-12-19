@@ -9,6 +9,8 @@
 
 #include "tools/vk/vk_post.hpp"
 
+#include "tools/vk/vk_context.hpp"
+
 #include <algorithm>
 #include <cstdio>
 #include <string>
@@ -194,6 +196,47 @@ void PostChain::set_effect_param(const std::string& id, const std::string& key, 
 void PostChain::set_camera_jitter(float strength, float rate) {
     jitter_strength_ = std::max(0.0f, strength);
     jitter_rate_ = std::max(1.0f, rate);
+}
+
+// -----------------------------------------------------------------------------
+// The per-slot params buffers themselves. They live here rather than in
+// vk_post_setup.cpp because that file is at the line cap; a slot owns kMaxPasses
+// of them, created for every slot at `create` and rebuilt for the recording slot
+// alone on a resize (`ensure_size` in vk_post.cpp).
+// -----------------------------------------------------------------------------
+
+bool PostChain::create_slot_params(uint32_t slot) {
+    for (int32_t i = 0; i < kMaxPasses; ++i) {
+        VkBufferCreateInfo buffer{};
+        buffer.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+        buffer.size = sizeof(PostParams);
+        buffer.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+        buffer.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        VmaAllocationCreateInfo allocation{};
+        allocation.usage = VMA_MEMORY_USAGE_AUTO;
+        allocation.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT
+                         | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        VmaAllocationInfo result{};
+        if (vmaCreateBuffer(context_->allocator(), &buffer, &allocation,
+                            &params_buffer_[slot][i], &params_allocation_[slot][i],
+                            &result) != VK_SUCCESS) {
+            return false;
+        }
+        params_mapped_[slot][i] = result.pMappedData;
+    }
+    return true;
+}
+
+void PostChain::destroy_slot_params(uint32_t slot) {
+    for (int32_t i = 0; i < kMaxPasses; ++i) {
+        if (params_buffer_[slot][i] != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(context_->allocator(), params_buffer_[slot][i],
+                             params_allocation_[slot][i]);
+            params_buffer_[slot][i] = VK_NULL_HANDLE;
+            params_allocation_[slot][i] = VK_NULL_HANDLE;
+            params_mapped_[slot][i] = nullptr;
+        }
+    }
 }
 
 } // namespace detail

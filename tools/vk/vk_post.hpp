@@ -22,6 +22,7 @@
 
 #include "core/base_types.hpp"
 #include "tools/vk/vk_allocator.hpp"
+#include "tools/vk/vk_context.hpp"
 // The menu's panel blur, declared beside the chain it rebuilds: `vk_scene.cpp` calls it and
 // does not have to grow a second include line for the one call.
 #include "tools/vk/vk_panel_blur.hpp"
@@ -145,6 +146,11 @@ private:
 
     bool create_targets();
     void destroy_targets();
+    // One in-flight slot's params buffers. Every slot gets a set at `create`; on a resize
+    // only the slot being recorded is rebuilt, because the other slot's submission may
+    // still be reading its own and its sets are rewritten on its next `run` anyway.
+    bool create_slot_params(uint32_t slot);
+    void destroy_slot_params(uint32_t slot);
     bool create_pipelines(std::string& why);
     // The pipeline for one fragment shader, built on first use from `<name>.frag.spv` and
     // the full-screen vertex shader. The render pass matters: an effect writes a chain
@@ -188,14 +194,16 @@ private:
     VmaAllocation blank_allocation_ = VK_NULL_HANDLE;
     VkImageView blank_view_ = VK_NULL_HANDLE;
 
-    // One params buffer and one descriptor set per pass: a pass is recorded now and read
-    // by the GPU later, so two passes cannot share one block.
+    // One params buffer and one descriptor set per pass PER FRAME SLOT: a pass is recorded
+    // now and read by the GPU later, and with two frames in flight the other slot's
+    // submission may still be reading its copies, so every host write below is indexed by
+    // `Context::frame_slot()`. Two passes cannot share one block either way.
     static constexpr int32_t kMaxPasses = 12;
-    VkBuffer params_buffer_[kMaxPasses] = {};
-    VmaAllocation params_allocation_[kMaxPasses] = {};
-    void* params_mapped_[kMaxPasses] = {};
-    VkDescriptorSet pass_set_[kMaxPasses] = {};
-    VkDescriptorSet composite_set_ = VK_NULL_HANDLE;
+    VkBuffer params_buffer_[Context::kFrameSlots][kMaxPasses] = {};
+    VmaAllocation params_allocation_[Context::kFrameSlots][kMaxPasses] = {};
+    void* params_mapped_[Context::kFrameSlots][kMaxPasses] = {};
+    VkDescriptorSet pass_set_[Context::kFrameSlots][kMaxPasses] = {};
+    VkDescriptorSet composite_set_[Context::kFrameSlots] = {};
 
     struct Pipeline {
         std::string shader;

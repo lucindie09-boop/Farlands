@@ -18,6 +18,7 @@
 
 #include "core/base_types.hpp"
 #include "tools/vk/vk_allocator.hpp"
+#include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_scene_pass.hpp"
 #include <vulkan/vulkan.h>
 
@@ -186,15 +187,20 @@ private:
     // material's three settings. Its geometry rides a second buffer because it is drawn
     // after the marks' own runs, not between them.
     VkPipeline path_pipeline_ = VK_NULL_HANDLE;
-    VkBuffer buffer_ = VK_NULL_HANDLE;
-    VmaAllocation allocation_ = VK_NULL_HANDLE;
-    VkDeviceSize capacity_ = 0;
-    // The mark buffer stays mapped for the run: a frame writes straight into it and flushes only
-    // the range it filled, instead of mapping, flushing every byte ever staged and unmapping.
-    void* mapped_ = nullptr;
-    VkBuffer path_buffer_ = VK_NULL_HANDLE;
-    VmaAllocation path_allocation_ = VK_NULL_HANDLE;
-    VkDeviceSize path_capacity_ = 0;
+    // Both host-written buffers exist once per in-flight slot (`Context::kFrameSlots`): a
+    // frame writes into the slot `frame_slot()` names, whose previous GPU use is two frames
+    // back and already waited on by `begin_frame`. Growth in `ensure_capacity` destroys
+    // only the current slot's old buffer, which is safe for the same reason.
+    VkBuffer buffer_[Context::kFrameSlots] = {};
+    VmaAllocation allocation_[Context::kFrameSlots] = {};
+    VkDeviceSize capacity_[Context::kFrameSlots] = {};
+    // The mark buffer stays mapped for the run: a frame writes straight into it and flushes
+    // only the range it filled, instead of mapping, flushing every byte ever staged and
+    // unmapping. The path buffer is mapped per record instead (vk_overlay_path.cpp).
+    void* mapped_[Context::kFrameSlots] = {};
+    VkBuffer path_buffer_[Context::kFrameSlots] = {};
+    VmaAllocation path_allocation_[Context::kFrameSlots] = {};
+    VkDeviceSize path_capacity_[Context::kFrameSlots] = {};
 
     // The unit-cube outline, built once: xyz triplets and indices, in the vertex format
     // this pipeline reads (position only is not the format; the colour is added when the

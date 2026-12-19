@@ -256,10 +256,11 @@ bool EnvironmentBuffer::create(Context& context) {
 
     VkDescriptorPoolSize size{};
     size.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    size.descriptorCount = 1;
+    // One buffer binding per slot's set: kFrameSlots sets of one binding each.
+    size.descriptorCount = Context::kFrameSlots;
     VkDescriptorPoolCreateInfo pool_info{};
     pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool_info.maxSets = 1;
+    pool_info.maxSets = Context::kFrameSlots;
     pool_info.poolSizeCount = 1;
     pool_info.pPoolSizes = &size;
     if (vkCreateDescriptorPool(device, &pool_info, nullptr, &pool_) != VK_SUCCESS) {
@@ -267,12 +268,16 @@ bool EnvironmentBuffer::create(Context& context) {
         return false;
     }
 
+    VkDescriptorSetLayout layouts[Context::kFrameSlots];
+    for (VkDescriptorSetLayout& layout : layouts) {
+        layout = set_layout_;
+    }
     VkDescriptorSetAllocateInfo allocate{};
     allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     allocate.descriptorPool = pool_;
-    allocate.descriptorSetCount = 1;
-    allocate.pSetLayouts = &set_layout_;
-    if (vkAllocateDescriptorSets(device, &allocate, &set_) != VK_SUCCESS) {
+    allocate.descriptorSetCount = Context::kFrameSlots;
+    allocate.pSetLayouts = layouts;
+    if (vkAllocateDescriptorSets(device, &allocate, set_) != VK_SUCCESS) {
         std::fprintf(stderr, "environment: vkAllocateDescriptorSets failed\n");
         return false;
     }
@@ -285,24 +290,27 @@ bool EnvironmentBuffer::create(Context& context) {
     VmaAllocationCreateInfo allocation_info{};
     allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
     allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
-    if (vmaCreateBuffer(context.allocator(), &buffer_info, &allocation_info, &buffer_,
-                        &allocation_, nullptr) != VK_SUCCESS) {
-        std::fprintf(stderr, "environment: vmaCreateBuffer failed\n");
-        return false;
+    // One buffer a slot: the frame being recorded writes its own while the other
+    // slot's submission may still be reading its.
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        if (vmaCreateBuffer(context.allocator(), &buffer_info, &allocation_info,
+                            &buffer_[slot], &allocation_[slot], nullptr) != VK_SUCCESS) {
+            std::fprintf(stderr, "environment: vmaCreateBuffer failed\n");
+            return false;
+        }
+        VkDescriptorBufferInfo buffer_write{};
+        buffer_write.buffer = buffer_[slot];
+        buffer_write.offset = 0;
+        buffer_write.range = sizeof(detail::FrameEnvironment);
+        VkWriteDescriptorSet write{};
+        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        write.dstSet = set_[slot];
+        write.dstBinding = 0;
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        write.pBufferInfo = &buffer_write;
+        vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
     }
-
-    VkDescriptorBufferInfo buffer_write{};
-    buffer_write.buffer = buffer_;
-    buffer_write.offset = 0;
-    buffer_write.range = sizeof(detail::FrameEnvironment);
-    VkWriteDescriptorSet write{};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = set_;
-    write.dstBinding = 0;
-    write.descriptorCount = 1;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    write.pBufferInfo = &buffer_write;
-    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
     return true;
 }
 
@@ -311,15 +319,19 @@ void EnvironmentBuffer::destroy() {
         return;
     }
     const VkDevice device = context_->device();
-    if (buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
-        buffer_ = VK_NULL_HANDLE;
-        allocation_ = VK_NULL_HANDLE;
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        if (buffer_[slot] != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(context_->allocator(), buffer_[slot], allocation_[slot]);
+            buffer_[slot] = VK_NULL_HANDLE;
+            allocation_[slot] = VK_NULL_HANDLE;
+        }
     }
     if (pool_ != VK_NULL_HANDLE) {
         vkDestroyDescriptorPool(device, pool_, nullptr);
         pool_ = VK_NULL_HANDLE;
-        set_ = VK_NULL_HANDLE;
+        for (VkDescriptorSet& set : set_) {
+            set = VK_NULL_HANDLE;
+        }
     }
     if (set_layout_ != VK_NULL_HANDLE) {
         vkDestroyDescriptorSetLayout(device, set_layout_, nullptr);
@@ -332,15 +344,23 @@ void EnvironmentBuffer::update(const detail::FrameEnvironment& frame) {
     // Kept on the CPU as well as written to the buffer: a pass that has to paint the fog's own
     // colour (the far-hole fill) reads it from here.
     frame_ = frame;
-    if (context_ == nullptr || buffer_ == VK_NULL_HANDLE) {
+    // Inside the frame window `frame_slot()` names the slot whose fence
+    // `begin_frame` just waited on; outside it the answer is stale, so the write
+    // is skipped rather than landing in a buffer a submission may still read.
+    if (context_ == nullptr) {
+        return;
+    }
+    const uint32_t slot = context_->frame_slot();
+    if (slot >= Context::kFrameSlots || buffer_[slot] == VK_NULL_HANDLE) {
         return;
     }
     void* mapped = nullptr;
-    if (vmaMapMemory(context_->allocator(), allocation_, &mapped) != VK_SUCCESS || mapped == nullptr) {
+    if (vmaMapMemory(context_->allocator(), allocation_[slot], &mapped) != VK_SUCCESS ||
+        mapped == nullptr) {
         return;
     }
     std::memcpy(mapped, &frame, sizeof(frame));
-    vmaUnmapMemory(context_->allocator(), allocation_);
+    vmaUnmapMemory(context_->allocator(), allocation_[slot]);
 }
 
 } // namespace vk1

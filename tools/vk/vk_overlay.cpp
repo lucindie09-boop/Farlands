@@ -204,12 +204,14 @@ void Overlay::destroy() {
         return;
     }
     const VkDevice device = context_->device();
-    if (buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
-        buffer_ = VK_NULL_HANDLE;
-        allocation_ = VK_NULL_HANDLE;
-        capacity_ = 0;
-        mapped_ = nullptr;
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        if (buffer_[slot] != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(context_->allocator(), buffer_[slot], allocation_[slot]);
+            buffer_[slot] = VK_NULL_HANDLE;
+            allocation_[slot] = VK_NULL_HANDLE;
+            capacity_[slot] = 0;
+            mapped_[slot] = nullptr;
+        }
     }
     if (pipeline_ != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, pipeline_, nullptr);
@@ -223,11 +225,13 @@ void Overlay::destroy() {
         vkDestroyPipeline(device, path_pipeline_, nullptr);
         path_pipeline_ = VK_NULL_HANDLE;
     }
-    if (path_buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), path_buffer_, path_allocation_);
-        path_buffer_ = VK_NULL_HANDLE;
-        path_allocation_ = VK_NULL_HANDLE;
-        path_capacity_ = 0;
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        if (path_buffer_[slot] != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(context_->allocator(), path_buffer_[slot], path_allocation_[slot]);
+            path_buffer_[slot] = VK_NULL_HANDLE;
+            path_allocation_[slot] = VK_NULL_HANDLE;
+            path_capacity_[slot] = 0;
+        }
     }
     if (layout_ != VK_NULL_HANDLE) {
         vkDestroyPipelineLayout(device, layout_, nullptr);
@@ -237,14 +241,17 @@ void Overlay::destroy() {
 }
 
 bool Overlay::ensure_capacity(VkDeviceSize bytes) {
-    if (buffer_ != VK_NULL_HANDLE && capacity_ >= bytes) {
+    // The slot this frame records into: its buffer's previous GPU use is two frames back,
+    // already waited on, so growing it here cannot race a read still in flight.
+    const uint32_t slot = context_->frame_slot();
+    if (buffer_[slot] != VK_NULL_HANDLE && capacity_[slot] >= bytes) {
         return true;
     }
-    if (buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
-        buffer_ = VK_NULL_HANDLE;
-        allocation_ = VK_NULL_HANDLE;
-        mapped_ = nullptr;
+    if (buffer_[slot] != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(context_->allocator(), buffer_[slot], allocation_[slot]);
+        buffer_[slot] = VK_NULL_HANDLE;
+        allocation_[slot] = VK_NULL_HANDLE;
+        mapped_[slot] = nullptr;
     }
     // Rounded up so a reticle that moves by a pixel does not reallocate the buffer.
     const VkDeviceSize size = (bytes + 4095) & ~VkDeviceSize(4095);
@@ -262,16 +269,16 @@ bool Overlay::ensure_capacity(VkDeviceSize bytes) {
     allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
                             VMA_ALLOCATION_CREATE_MAPPED_BIT;
     VmaAllocationInfo created{};
-    if (vmaCreateBuffer(context_->allocator(), &buffer_info, &allocation_info, &buffer_,
-                        &allocation_, &created) != VK_SUCCESS) {
+    if (vmaCreateBuffer(context_->allocator(), &buffer_info, &allocation_info,
+                        &buffer_[slot], &allocation_[slot], &created) != VK_SUCCESS) {
         std::fprintf(stderr, "overlay: vmaCreateBuffer(%llu) failed\n",
                      static_cast<unsigned long long>(size));
-        buffer_ = VK_NULL_HANDLE;
-        allocation_ = VK_NULL_HANDLE;
+        buffer_[slot] = VK_NULL_HANDLE;
+        allocation_[slot] = VK_NULL_HANDLE;
         return false;
     }
-    mapped_ = created.pMappedData;
-    capacity_ = size;
+    mapped_[slot] = created.pMappedData;
+    capacity_[slot] = size;
     return true;
 }
 
@@ -286,15 +293,18 @@ void Overlay::record(VkCommandBuffer cmd, const float view_projection[16]) {
         const VkDeviceSize index_bytes =
             static_cast<VkDeviceSize>(indices_.size() * sizeof(uint32_t));
         bool uploaded = false;
+        const uint32_t slot = context_->frame_slot();
         if (ensure_capacity(vertex_bytes + index_bytes)) {
-            // One frame in flight, and `begin_frame` waited on that frame's fence: nothing is
-            // reading this buffer while it is rewritten here. It stays mapped (`ensure_capacity`),
-            // so the frame writes into the pointer and flushes just what it filled: the whole-buffer
-            // flush this used to do invalidated every byte ever staged, every frame.
-            void* mapped = mapped_;
+            // Two frames in flight, and `begin_frame` waited on both slots' fences: the slot
+            // this frame owns was last read by the GPU two frames ago, so nothing is reading
+            // its buffer while it is rewritten here. It stays mapped (`ensure_capacity`),
+            // so the frame writes into the pointer and flushes just what it filled: the
+            // whole-buffer flush this used to do invalidated every byte ever staged, every
+            // frame.
+            void* mapped = mapped_[slot];
             bool unmap = false;
             if (mapped == nullptr &&
-                vmaMapMemory(context_->allocator(), allocation_, &mapped) == VK_SUCCESS) {
+                vmaMapMemory(context_->allocator(), allocation_[slot], &mapped) == VK_SUCCESS) {
                 unmap = true;
             }
             if (mapped != nullptr) {
@@ -305,18 +315,19 @@ void Overlay::record(VkCommandBuffer cmd, const float view_projection[16]) {
                 }
                 // The allocation is host-visible but not promised coherent: a frame the GPU
                 // reads before the writes have reached memory is a frame of old triangles.
-                vmaFlushAllocation(context_->allocator(), allocation_, 0,
+                vmaFlushAllocation(context_->allocator(), allocation_[slot], 0,
                                    vertex_bytes + index_bytes);
-                if (unmap) vmaUnmapMemory(context_->allocator(), allocation_);
+                if (unmap) vmaUnmapMemory(context_->allocator(), allocation_[slot]);
                 uploaded = true;
 
                 if (pipeline_ != VK_NULL_HANDLE) {
                     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
                     const VkDeviceSize offset = 0;
-                    vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &offset);
+                    vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_[slot], &offset);
 
                     if (!indices_.empty()) {
-                        vkCmdBindIndexBuffer(cmd, buffer_, vertex_bytes, VK_INDEX_TYPE_UINT32);
+                        vkCmdBindIndexBuffer(cmd, buffer_[slot], vertex_bytes,
+                                             VK_INDEX_TYPE_UINT32);
                         vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, 64,
                                            view_projection);
                         // Three runs: the marks before the solids, the solids themselves (which

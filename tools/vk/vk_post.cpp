@@ -55,12 +55,22 @@ void PostChain::ensure_size(VkExtent2D extent) {
     if (scene.width == extent_.width && scene.height == extent_.height) {
         return;
     }
-    // `begin_frame` has already waited the previous frame's fence before recording starts, so
-    // the targets being destroyed have no submitted frame using them and no wait is needed.
+    // `begin_frame` has already waited THIS slot's fence, and the other slot's submission
+    // precedes this frame's on the same queue: the targets are shared GPU-side resources,
+    // so they are rebuilt once for both slots rather than kept per slot.
     destroy_targets();
     extent_ = scene;
     if (!create_targets() || !create_history()) {
         std::fprintf(stderr, "post: targets did not rebuild for %ux%u\n", scene.width,
+                     scene.height);
+    }
+    // Per slot: this slot's params may be rebuilt now (its fence was waited); the other
+    // slot's stay untouched -- its submission may still read them, and its sets name the
+    // new targets from its own next `run`, which rewrites every binding before it binds.
+    const uint32_t slot = context_->frame_slot();
+    destroy_slot_params(slot);
+    if (!create_slot_params(slot)) {
+        std::fprintf(stderr, "post: params buffers did not rebuild for %ux%u\n", scene.width,
                      scene.height);
     }
 }
@@ -77,13 +87,8 @@ void PostChain::destroy() {
         }
     }
     pipelines_.clear();
-    for (int32_t i = 0; i < kMaxPasses; ++i) {
-        if (params_buffer_[i] != VK_NULL_HANDLE) {
-            vmaDestroyBuffer(context_->allocator(), params_buffer_[i], params_allocation_[i]);
-            params_buffer_[i] = VK_NULL_HANDLE;
-            params_allocation_[i] = VK_NULL_HANDLE;
-            params_mapped_[i] = nullptr;
-        }
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        destroy_slot_params(slot);
     }
     if (pool_ != VK_NULL_HANDLE) vkDestroyDescriptorPool(device, pool_, nullptr);
     if (layout_ != VK_NULL_HANDLE) vkDestroyPipelineLayout(device, layout_, nullptr);
@@ -276,6 +281,9 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
         return source;
     }
     const VkDevice device = context_->device();
+    // The slot this frame records into: its params buffers and sets are its own, because
+    // the other slot's submission may still be reading its copies.
+    const uint32_t slot = context_->frame_slot();
     const float width = static_cast<float>(frame.extent.width);
     const float height = static_cast<float>(frame.extent.height);
     bool history_written = false;
@@ -317,8 +325,9 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
         set_anime_depth_params(pass.shader == "anime", frame,
                                context_->scene_depth_view() != VK_NULL_HANDLE, params,
                                anime_reported_);
-        std::memcpy(params_mapped_[i], &params, sizeof(PostParams));
-        vmaFlushAllocation(context_->allocator(), params_allocation_[i], 0, VK_WHOLE_SIZE);
+        std::memcpy(params_mapped_[slot][i], &params, sizeof(PostParams));
+        vmaFlushAllocation(context_->allocator(), params_allocation_[slot][i], 0,
+                           VK_WHOLE_SIZE);
 
         const VkImageView history = pass.history && history_read_ >= 0
                                         ? history_view_[history_read_]
@@ -335,11 +344,11 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
              has_depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
                        : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
         };
-        VkDescriptorBufferInfo buffer_info{params_buffer_[i], 0, sizeof(PostParams)};
+        VkDescriptorBufferInfo buffer_info{params_buffer_[slot][i], 0, sizeof(PostParams)};
         VkWriteDescriptorSet writes[4]{};
         for (int32_t w = 0; w < 4; ++w) {
             writes[w].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[w].dstSet = pass_set_[i];
+            writes[w].dstSet = pass_set_[slot][i];
             writes[w].dstBinding = static_cast<uint32_t>(w);
             writes[w].descriptorCount = 1;
             if (w == 1) {
@@ -364,7 +373,7 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
         vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1,
-                                &pass_set_[i], 0, nullptr);
+                                &pass_set_[slot][i], 0, nullptr);
         vkCmdDraw(cmd, 3, 1, 0, 0);
         vkCmdEndRenderPass(cmd);
         context_->record_gpu_pass(i < pass_ids_.size() ? pass_ids_[i] : pass.shader);
@@ -435,7 +444,9 @@ void PostChain::write_history(VkCommandBuffer cmd, VkImageView source) {
 
 void PostChain::composite(VkCommandBuffer cmd, VkExtent2D extent, VkImageView source) {
     VkPipeline pipeline = pipeline_for("post", context_->render_pass());
-    if (pipeline == VK_NULL_HANDLE || composite_set_ == VK_NULL_HANDLE) {
+    // The recording slot's own set and params buffer, for the same reason `run` uses them.
+    const uint32_t slot = context_->frame_slot();
+    if (pipeline == VK_NULL_HANDLE || composite_set_[slot] == VK_NULL_HANDLE) {
         return;
     }
     const VkDescriptorImageInfo image_info[3] = {
@@ -443,11 +454,11 @@ void PostChain::composite(VkCommandBuffer cmd, VkExtent2D extent, VkImageView so
         {sampler_, blank_view_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
         {sampler_, blank_view_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
     };
-    VkDescriptorBufferInfo buffer_info{params_buffer_[0], 0, sizeof(PostParams)};
+    VkDescriptorBufferInfo buffer_info{params_buffer_[slot][0], 0, sizeof(PostParams)};
     VkWriteDescriptorSet writes[4]{};
     for (int32_t w = 0; w < 4; ++w) {
         writes[w].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[w].dstSet = composite_set_;
+        writes[w].dstSet = composite_set_[slot];
         writes[w].dstBinding = static_cast<uint32_t>(w);
         writes[w].descriptorCount = 1;
         if (w == 1) {
@@ -470,7 +481,7 @@ void PostChain::composite(VkCommandBuffer cmd, VkExtent2D extent, VkImageView so
     vkCmdSetScissor(cmd, 0, 1, &scissor);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1,
-                            &composite_set_, 0, nullptr);
+                            &composite_set_[slot], 0, nullptr);
     vkCmdDraw(cmd, 3, 1, 0, 0);
 }
 

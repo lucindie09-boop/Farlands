@@ -1208,3 +1208,43 @@ The vertex-bound result implied MSAA should cost little; measured at rd=48
 The cost concentrates where fragments actually cover pixels (opaque +0.11, tail
 +0.05); vertex work is sample-independent as predicted. MSAA is a legitimate
 visual upgrade at roughly a third more GPU time, not a free one.
+
+### Two frames in flight (run 244): the settled wall frame halves
+
+`kFrameSlots = 2` in `vk_context`: per-slot command buffer, fence, acquire
+semaphore, timestamp/occlusion query ranges and tile buffer; every
+host-written GPU resource duplicated the same way (environment UBO + sets,
+post params + pass/composite sets, indirect params/commands + sets, skin
+vertex/instance buffers + sets, overlay vertex/path buffers, viewmodel
+frame/mesh buffers + sets, UI vertex buffer). Same-queue submissions are
+implicitly ordered, so only host writes needed slots -- with each slot's
+fence waited in `begin_frame`, every write to that slot's resources is safe
+two frames later; no update-after-bind features.
+
+Two validator findings shaped the design:
+
+- **Shared targets.** Both in-flight submissions write the same scene/post
+  images; sync validation flags the pair WRITE_AFTER_WRITE even though queue
+  order executes them serially. Fixed with a ping-pong ordering semaphore:
+  each submit waits the semaphore the previous submit signalled and signals
+  its own slot's. On a single queue the executions were already serial, so
+  it costs nothing and covers every shared GPU resource at once.
+- **Lazy descriptor repair.** `IndirectParams::sync_slabs` is event-driven
+  (slab serial), so the non-recording slot's binding-1 list went stale --
+  first as "never updated" errors, then, once repaired lazily at bind time,
+  as a worse bug: the *current* slot's write early-returned on a clean dirty
+  flag, so every slab change left the recording slot naming dead slab
+  buffers. Alternating frames drew chunks from stale slabs -- visible as
+  chunks popping at hundreds of Hz during streaming. Marking all slots dirty
+  before the immediate write fixed it; the other slot repairs at its next
+  `params_set`. Skin and viewmodel use the same per-slot bound-view
+  bookkeeping pattern and audited clean.
+
+Settled rd=48 1080p (`--stream --chunks 48 --frames 20000 --novsync --clock 1
+--window 1920x1080`, RTX 5060 Ti): the last full seconds ran **0.52-0.54 ms
+avg wall, gpu 0.48 ms, scene:opaque 0.33-0.34 ms** vs run 232's 1.10 ms wall /
+0.68 ms GPU and the post-indexed ~0.50 ms GPU. Wall nearly halved -- the CPU
+had been the serial bottleneck and now records a frame ahead; GPU pass times
+are unchanged. Strict validation (`--stream --chunks 4 --player --mob goblin
+--fill-demo --frames 300 --validate-strict`): 0 errors. Uploads needed no
+changes: per-batch fences already cover each staging submit.

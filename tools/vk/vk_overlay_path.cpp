@@ -13,13 +13,16 @@
 namespace vk1 {
 
 bool Overlay::ensure_path_capacity(VkDeviceSize bytes) {
-    if (path_buffer_ != VK_NULL_HANDLE && path_capacity_ >= bytes) {
+    // Same slot rule as `ensure_capacity`: only the frame's own slot's buffer is touched,
+    // and its previous GPU use is two frames back, already waited on.
+    const uint32_t slot = context_->frame_slot();
+    if (path_buffer_[slot] != VK_NULL_HANDLE && path_capacity_[slot] >= bytes) {
         return true;
     }
-    if (path_buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), path_buffer_, path_allocation_);
-        path_buffer_ = VK_NULL_HANDLE;
-        path_allocation_ = VK_NULL_HANDLE;
+    if (path_buffer_[slot] != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(context_->allocator(), path_buffer_[slot], path_allocation_[slot]);
+        path_buffer_[slot] = VK_NULL_HANDLE;
+        path_allocation_[slot] = VK_NULL_HANDLE;
     }
     const VkDeviceSize size = (bytes + 4095) & ~VkDeviceSize(4095);
     VkBufferCreateInfo buffer_info{};
@@ -30,15 +33,15 @@ bool Overlay::ensure_path_capacity(VkDeviceSize bytes) {
     VmaAllocationCreateInfo allocation_info{};
     allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
     allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
-    if (vmaCreateBuffer(context_->allocator(), &buffer_info, &allocation_info, &path_buffer_,
-                        &path_allocation_, nullptr) != VK_SUCCESS) {
+    if (vmaCreateBuffer(context_->allocator(), &buffer_info, &allocation_info,
+                        &path_buffer_[slot], &path_allocation_[slot], nullptr) != VK_SUCCESS) {
         std::fprintf(stderr, "overlay: vmaCreateBuffer(%llu) failed for the path markers\n",
                      static_cast<unsigned long long>(size));
-        path_buffer_ = VK_NULL_HANDLE;
-        path_allocation_ = VK_NULL_HANDLE;
+        path_buffer_[slot] = VK_NULL_HANDLE;
+        path_allocation_[slot] = VK_NULL_HANDLE;
         return false;
     }
-    path_capacity_ = size;
+    path_capacity_[slot] = size;
     return true;
 }
 
@@ -75,23 +78,24 @@ void Overlay::record_path_markers(VkCommandBuffer cmd, const float view_projecti
     const VkDeviceSize index_bytes =
         static_cast<VkDeviceSize>(path_indices_.size() * sizeof(uint32_t));
     bool uploaded = false;
+    const uint32_t slot = context_->frame_slot();
     if (ensure_path_capacity(vertex_bytes + index_bytes)) {
         void* mapped = nullptr;
-        if (vmaMapMemory(context_->allocator(), path_allocation_, &mapped) == VK_SUCCESS &&
+        if (vmaMapMemory(context_->allocator(), path_allocation_[slot], &mapped) == VK_SUCCESS &&
             mapped != nullptr) {
             std::memcpy(mapped, path_verts_.data(), static_cast<size_t>(vertex_bytes));
             if (index_bytes > 0) {
                 std::memcpy(static_cast<char*>(mapped) + vertex_bytes, path_indices_.data(),
                             static_cast<size_t>(index_bytes));
             }
-            vmaFlushAllocation(context_->allocator(), path_allocation_, 0, VK_WHOLE_SIZE);
-            vmaUnmapMemory(context_->allocator(), path_allocation_);
+            vmaFlushAllocation(context_->allocator(), path_allocation_[slot], 0, VK_WHOLE_SIZE);
+            vmaUnmapMemory(context_->allocator(), path_allocation_[slot]);
             uploaded = true;
 
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, path_pipeline_);
             const VkDeviceSize offset = 0;
-            vkCmdBindVertexBuffers(cmd, 0, 1, &path_buffer_, &offset);
-            vkCmdBindIndexBuffer(cmd, path_buffer_, vertex_bytes, VK_INDEX_TYPE_UINT32);
+            vkCmdBindVertexBuffers(cmd, 0, 1, &path_buffer_[slot], &offset);
+            vkCmdBindIndexBuffer(cmd, path_buffer_[slot], vertex_bytes, VK_INDEX_TYPE_UINT32);
             vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, 64,
                                view_projection);
             vkCmdDrawIndexed(cmd, static_cast<uint32_t>(path_indices_.size()), 1, 0, 0, 0);

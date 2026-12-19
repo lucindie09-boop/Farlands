@@ -334,7 +334,8 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
 
     // The batch's buffer: host visible and rewritten every frame, which is what a
     // frame's worth of quads is. `capacity_` quads is well past any screen the game
-    // draws: the inventory is 36 slots and the chat a dozen lines.
+    // draws: the inventory is 36 slots and the chat a dozen lines. One buffer a frame
+    // slot, because the GPU may still be reading the other slot's copy.
     capacity_ = kMaxQuads;
     vertices_.reserve(static_cast<std::size_t>(capacity_) * kVerticesPerQuad);
     VkBufferCreateInfo buffer_info{};
@@ -346,16 +347,19 @@ bool UiRenderer::create(Context& context, VkDescriptorSetLayout block_layout,
     buffer_allocation.usage = VMA_MEMORY_USAGE_AUTO;
     buffer_allocation.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT
                             | VMA_ALLOCATION_CREATE_MAPPED_BIT;
-    VmaAllocationInfo allocation_info{};
-    if (vmaCreateBuffer(context.allocator(), &buffer_info, &buffer_allocation, &vertex_buffer_,
-                        &vertex_allocation_, &allocation_info) != VK_SUCCESS) {
-        std::fprintf(stderr, "ui: vmaCreateBuffer (batch) failed\n");
-        return false;
-    }
-    mapped_ = allocation_info.pMappedData;
-    if (mapped_ == nullptr) {
-        std::fprintf(stderr, "ui: the batch buffer did not map\n");
-        return false;
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        VmaAllocationInfo allocation_info{};
+        if (vmaCreateBuffer(context.allocator(), &buffer_info, &buffer_allocation,
+                            &vertex_buffer_[slot], &vertex_allocation_[slot],
+                            &allocation_info) != VK_SUCCESS) {
+            std::fprintf(stderr, "ui: vmaCreateBuffer (batch) failed\n");
+            return false;
+        }
+        mapped_[slot] = allocation_info.pMappedData;
+        if (mapped_[slot] == nullptr) {
+            std::fprintf(stderr, "ui: the batch buffer did not map\n");
+            return false;
+        }
     }
 
     const VkShaderModule vert = load_shader(device, dir + "/ui.vert.spv");

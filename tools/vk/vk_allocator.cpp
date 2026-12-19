@@ -23,10 +23,10 @@ bool create_allocator(VkInstance instance, VkPhysicalDevice physical_device, VkD
     info.instance = instance;
     info.physicalDevice = physical_device;
     info.device = device;
-    // The instance asks for 1.1 (vk_context.cpp), and VMA validates this against
+    // The instance asks for 1.2 (vk_context.cpp), and VMA validates this against
     // the instance's version: claiming more than the instance asked for is an
     // error at creation, not a silent downgrade.
-    info.vulkanApiVersion = VK_API_VERSION_1_1;
+    info.vulkanApiVersion = VK_API_VERSION_1_2;
 
     if (vmaCreateAllocator(&info, &allocator) != VK_SUCCESS) {
         std::fprintf(stderr, "vulkan_v1: vmaCreateAllocator failed\n");

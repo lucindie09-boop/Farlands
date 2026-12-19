@@ -8,6 +8,7 @@
 
 #include "tools/vk/vk_break_chips.hpp"
 #include "tools/vk/vk_environment.hpp"
+#include "tools/vk/vk_indirect.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_overlay.hpp"
 #include "tools/vk/vk_player_body.hpp"
@@ -30,6 +31,9 @@ namespace detail {
 struct SceneResources {
     TextureArray textures;
     EnvironmentBuffer environment;
+    // The chunk and water draws' per-draw parameter block and indirect command
+    // regions; its set layout is set 2 of both pipelines.
+    IndirectParams indirect;
     ChunkPipeline pipeline;
     ScenePasses passes;
     Overlay overlay;

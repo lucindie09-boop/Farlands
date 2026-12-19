@@ -1,0 +1,79 @@
+// The pull vertex fetch shared by chunk.vert and water.vert.
+//
+// These surfaces draw through vkCmdDrawIndirect with NO vertex input state:
+// the CPU writes one 64-byte `PullDraw` per draw into the parameter block
+// (set 2 binding 0, vk_indirect.hpp) and the shader reads it back by DrawIndex.
+// Each entry names its slab and carries the four streams' word offsets inside
+// that slab's buffer, which hangs off binding 1 as `slabs[]` -- so the fetch
+// below is the same four streams `render::kChunkStream*` describes
+// (position float32x3, light unorm8x4, material unorm8x4, uv half2), decoded by
+// hand instead of by the vertex fetch stage.
+//
+// The layout is `detail`'s C++ struct in vk_render_device_draw.cpp
+// (`indirect_append`), 64 bytes, std430:
+//   +0   vec4 origin     xyz the drawable's world translation
+//   +16  uvec4 stream    each stream's word offset inside the slab buffer
+//   +32  uvec4 index     x = slab id, y = index range's word offset,
+//                        z = bytes per index (0 = non-indexed, 2 or 4)
+//   +48  padding
+//
+// `gl_VertexIndex` is the draw's vertex position: for an indexed surface the
+// CPU sets vertexCount = index_count, so it indexes the index array and the
+// fetched value is the local vertex; for a non-indexed one it IS the vertex.
+
+#extension GL_ARB_shader_draw_parameters : enable
+#extension GL_EXT_nonuniform_qualifier : enable
+
+// Must match IndirectParams::kSlabCapacity in vk_indirect.hpp: the descriptor
+// array has exactly this many elements and the device fills the unused tail
+// with a harmless buffer.
+const int kSlabCapacity = 128;
+
+layout(set = 2, binding = 1) readonly buffer SlabWords {
+    uint data[];
+} slabs[kSlabCapacity];
+
+struct PullDraw {
+    vec4 origin;
+    uvec4 stream;
+    uvec4 index;
+    uvec4 pad;
+};
+
+layout(set = 2, binding = 0) readonly buffer PullParams {
+    PullDraw draws[];
+};
+
+// The local vertex index of the vertex being shaded: through the index range
+// when the surface has one, direct when it does not. The slab subscript repeats
+// nonuniformEXT rather than trusting a helper's return to keep the decoration.
+uint pull_vertex_index(PullDraw d) {
+    const uint i = uint(gl_VertexIndex);
+    if (d.index.z == 0u) {
+        return i;
+    }
+    if (d.index.z == 4u) {
+        return slabs[nonuniformEXT(d.index.x)].data[d.index.y + i];
+    }
+    // uint16 indices, two to a word, little-endian: the low half first.
+    const uint word = slabs[nonuniformEXT(d.index.x)].data[d.index.y + (i >> 1u)];
+    return (word >> ((i & 1u) << 4)) & 0xFFFFu;
+}
+
+// Fetches one vertex's four streams and the draw's origin. Stream strides are
+// the chunk layout's own (12, 4, 4, 4 bytes = 3, 1, 1, 1 words), which is why
+// the word arithmetic below is literal.
+void pull_vertex(out vec3 position, out vec4 light, out vec4 material, out vec2 uv,
+                 out vec3 origin) {
+    PullDraw d = draws[gl_DrawIDARB];
+    const uint slab = nonuniformEXT(d.index.x);
+    const uint vi = pull_vertex_index(d);
+    const uint pw = d.stream.x + vi * 3u;
+    position = vec3(uintBitsToFloat(slabs[slab].data[pw]),
+                    uintBitsToFloat(slabs[slab].data[pw + 1u]),
+                    uintBitsToFloat(slabs[slab].data[pw + 2u]));
+    light = unpackUnorm4x8(slabs[slab].data[d.stream.y + vi]);
+    material = unpackUnorm4x8(slabs[slab].data[d.stream.z + vi]);
+    uv = unpackHalf2x16(slabs[slab].data[d.stream.w + vi]);
+    origin = d.origin.xyz;
+}

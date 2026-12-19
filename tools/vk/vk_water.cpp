@@ -56,62 +56,33 @@ VkShaderModule load_shader(VkDevice device, const std::string& path) {
     return module;
 }
 
-// The four streams are the engine's own, exactly as the chunk pipeline reads them; the
-// table lives in render/render_device.hpp, which is why the formats are translated the
-// same way rather than typed out again.
-VkFormat vk_format(VoxelEngine::render::AttributeFormat format) {
-    switch (format) {
-        case VoxelEngine::render::AttributeFormat::kFloat32x3:
-            return VK_FORMAT_R32G32B32_SFLOAT;
-        case VoxelEngine::render::AttributeFormat::kUnorm8x4:
-            return VK_FORMAT_R8G8B8A8_UNORM;
-        case VoxelEngine::render::AttributeFormat::kHalf2:
-            return VK_FORMAT_R16G16_SFLOAT;
-        default:
-            return VK_FORMAT_UNDEFINED;
-    }
-}
-
-uint32_t attribute_location(VoxelEngine::render::AttributeUsage usage) {
-    switch (usage) {
-        case VoxelEngine::render::AttributeUsage::kPosition:
-            return 0;
-        case VoxelEngine::render::AttributeUsage::kLight:
-            return 1;
-        case VoxelEngine::render::AttributeUsage::kMaterial:
-            return 2;
-        case VoxelEngine::render::AttributeUsage::kUv:
-            return 3;
-        default:
-            return 4;
-    }
-}
-
 } // namespace
 
 bool WaterPipeline::create(Context& context, VkDescriptorSetLayout texture_layout,
-                           VkDescriptorSetLayout environment_layout, const char* shader_dir) {
+                           VkDescriptorSetLayout environment_layout,
+                           VkDescriptorSetLayout params_layout, const char* shader_dir) {
     context_ = &context;
     texture_layout_ = texture_layout;
     environment_layout_ = environment_layout;
+    params_layout_ = params_layout;
     shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
     const VkDevice device = context.device();
 
-    // Same sets, same push constant as the chunk pipeline: a water surface is drawn with
-    // the same origin, its view-projection likewise the environment's.
-    VkPushConstantRange push{};
-    push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-    push.offset = 0;
-    push.size = 16;
-
-    const VkDescriptorSetLayout sets[2] = {texture_layout, environment_layout};
-    const uint32_t set_count = environment_layout != VK_NULL_HANDLE ? 2u : 1u;
+    // Same three sets as the chunk pipeline and, like it, no push constant: a
+    // water surface is an indirect draw whose origin rides the parameter block.
+    const VkDescriptorSetLayout sets[3] = {texture_layout, environment_layout,
+                                           params_layout};
+    uint32_t set_count = 0;
+    if (texture_layout != VK_NULL_HANDLE) {
+        set_count = environment_layout != VK_NULL_HANDLE ? 2u : 1u;
+        if (params_layout != VK_NULL_HANDLE) {
+            ++set_count;
+        }
+    }
     VkPipelineLayoutCreateInfo layout_info{};
     layout_info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     layout_info.setLayoutCount = set_count;
     layout_info.pSetLayouts = sets;
-    layout_info.pushConstantRangeCount = 1;
-    layout_info.pPushConstantRanges = &push;
     if (vkCreatePipelineLayout(device, &layout_info, nullptr, &layout_) != VK_SUCCESS) {
         std::fprintf(stderr, "water pipeline: vkCreatePipelineLayout failed\n");
         return false;
@@ -143,25 +114,6 @@ bool WaterPipeline::build_pipeline(VkRenderPass pass) {
         return false;
     }
 
-    static_assert(VoxelEngine::render::kChunkStreamCount == 4, "the water pipeline describes four streams");
-    VkVertexInputBindingDescription bindings[VoxelEngine::render::kChunkStreamCount]{};
-    VkVertexInputAttributeDescription attributes[VoxelEngine::render::kChunkStreamCount]{};
-    for (uint32_t i = 0; i < VoxelEngine::render::kChunkStreamCount; ++i) {
-        bindings[i].binding = i;
-        bindings[i].stride = VoxelEngine::render::kChunkStreamStrides[i];
-        bindings[i].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-        attributes[i].binding = i;
-        attributes[i].location = attribute_location(VoxelEngine::render::kChunkStreamUsages[i]);
-        attributes[i].format = vk_format(VoxelEngine::render::kChunkStreamFormats[i]);
-        attributes[i].offset = 0;
-        if (attributes[i].format == VK_FORMAT_UNDEFINED) {
-            std::fprintf(stderr, "water pipeline: stream %u has no Vulkan format\n", i);
-            vkDestroyShaderModule(device, vert, nullptr);
-            vkDestroyShaderModule(device, frag, nullptr);
-            return false;
-        }
-    }
-
     VkPipelineShaderStageCreateInfo stages[2]{};
     stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -172,12 +124,10 @@ bool WaterPipeline::build_pipeline(VkRenderPass pass) {
     stages[1].module = frag;
     stages[1].pName = "main";
 
+    // No vertex input: the pull shader reads the streams through the parameter
+    // block's device addresses, exactly as the chunk pipeline's does.
     VkPipelineVertexInputStateCreateInfo vertex_input{};
     vertex_input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertex_input.vertexBindingDescriptionCount = VoxelEngine::render::kChunkStreamCount;
-    vertex_input.pVertexBindingDescriptions = bindings;
-    vertex_input.vertexAttributeDescriptionCount = VoxelEngine::render::kChunkStreamCount;
-    vertex_input.pVertexAttributeDescriptions = attributes;
 
     VkPipelineInputAssemblyStateCreateInfo assembly{};
     assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;

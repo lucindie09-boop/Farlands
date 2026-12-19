@@ -1,9 +1,11 @@
 // V1's chunk pipeline. Agent C's file; see vk_pipeline.hpp for the contract.
 //
-// The vertex input state is BUILT from `render::kChunkStream*` rather than
-// written out by hand: the chunk mesher fills those four streams and the engine's
-// Godot backend reads them, so a table typed out again here is a second source of
-// truth that drifts the first time a stream changes.
+// The vertex shader pulls its own attributes: the surface's packed streams stay
+// in the slab buffers, and the per-draw parameter block (set 2, vk_indirect.hpp)
+// hands the shader their device addresses. So this pipeline declares NO vertex
+// input state and NO push constant -- the draws are `vkCmdDrawIndirect`, and
+// everything per-draw lives in the parameter block the shader indexes by
+// DrawIndex.
 
 #include "tools/vk/vk_pipeline.hpp"
 
@@ -18,41 +20,6 @@
 namespace vk1 {
 
 namespace {
-
-// The mesher writes four streams, so this translation is exactly four bindings.
-static_assert(render::kChunkStreamCount == 4, "the chunk pipeline describes four streams");
-
-// `AttributeFormat` -> `VkFormat`. The formats that are not expressible here are
-// the LOD surface's, which this pipeline is not for.
-VkFormat vk_format(render::AttributeFormat format) {
-    switch (format) {
-        case render::AttributeFormat::kFloat32x3:
-            return VK_FORMAT_R32G32B32_SFLOAT;
-        case render::AttributeFormat::kUnorm8x4:
-            return VK_FORMAT_R8G8B8A8_UNORM;
-        case render::AttributeFormat::kHalf2:
-            return VK_FORMAT_R16G16_SFLOAT;
-        default:
-            return VK_FORMAT_UNDEFINED;
-    }
-}
-
-// `AttributeUsage` -> the shader's `location`. The order is the engine's own
-// (position, light, material, uv), which is also the order the mesher writes.
-uint32_t attribute_location(render::AttributeUsage usage) {
-    switch (usage) {
-        case render::AttributeUsage::kPosition:
-            return 0;
-        case render::AttributeUsage::kLight:
-            return 1;
-        case render::AttributeUsage::kMaterial:
-            return 2;
-        case render::AttributeUsage::kUv:
-            return 3;
-        default:
-            return 4;
-    }
-}
 
 // A SPIR-V blob from disk. The parent's SConstruct writes these next to the
 // binary with the SDK's glslc, so a missing one is a build problem, not a
@@ -94,31 +61,34 @@ VkShaderModule load_shader(VkDevice device, const std::string& path) {
 } // namespace
 
 bool ChunkPipeline::create(Context& context, VkDescriptorSetLayout texture_layout,
-                           VkDescriptorSetLayout environment_layout, const char* shader_dir) {
+                           VkDescriptorSetLayout environment_layout,
+                           VkDescriptorSetLayout params_layout, const char* shader_dir) {
     context_ = &context;
     texture_layout_ = texture_layout;
     environment_layout_ = environment_layout;
+    params_layout_ = params_layout;
     // Stored, not just used: a rebuild against a new scene pass has to find the shaders again.
     shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
     const VkDevice device = context.device();
 
-    // Set 0 is the texture array the shader samples and set 1 the frame environment,
-    // which now carries the view-projection too; the push constant is the drawable's
-    // translation alone (16 bytes, vertex stage) -- the contract this file shares with
-    // the render device and the scene driver.
-    VkPushConstantRange push{};
-    push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-    push.offset = 0;
-    push.size = 16;
-
-    const VkDescriptorSetLayout sets[2] = {texture_layout, environment_layout};
-    const uint32_t set_count = environment_layout != VK_NULL_HANDLE ? 2u : 1u;
+    // Set 0 is the texture array the shader samples, set 1 the frame environment
+    // (which carries the view-projection) and set 2 the per-draw parameter block
+    // the pull vertex shader reads. There is no push constant at all: an indirect
+    // draw cannot push one, and the parameter block already carries everything
+    // the old 16-byte origin push did.
+    const VkDescriptorSetLayout sets[3] = {texture_layout, environment_layout,
+                                           params_layout};
+    uint32_t set_count = 0;
+    if (texture_layout != VK_NULL_HANDLE) {
+        set_count = environment_layout != VK_NULL_HANDLE ? 2u : 1u;
+        if (params_layout != VK_NULL_HANDLE) {
+            ++set_count;
+        }
+    }
     VkPipelineLayoutCreateInfo layout_info{};
     layout_info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layout_info.setLayoutCount = texture_layout != VK_NULL_HANDLE ? set_count : 0u;
+    layout_info.setLayoutCount = set_count;
     layout_info.pSetLayouts = sets;
-    layout_info.pushConstantRangeCount = 1;
-    layout_info.pPushConstantRanges = &push;
     if (vkCreatePipelineLayout(device, &layout_info, nullptr, &layout_) != VK_SUCCESS) {
         std::fprintf(stderr, "chunk pipeline: vkCreatePipelineLayout failed\n");
         return false;
@@ -153,24 +123,6 @@ bool ChunkPipeline::build_pipeline(VkRenderPass pass) {
         return false;
     }
 
-    VkVertexInputBindingDescription bindings[render::kChunkStreamCount]{};
-    VkVertexInputAttributeDescription attributes[render::kChunkStreamCount]{};
-    for (uint32_t i = 0; i < render::kChunkStreamCount; ++i) {
-        bindings[i].binding = i;
-        bindings[i].stride = render::kChunkStreamStrides[i];
-        bindings[i].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-        attributes[i].binding = i;
-        attributes[i].location = attribute_location(render::kChunkStreamUsages[i]);
-        attributes[i].format = vk_format(render::kChunkStreamFormats[i]);
-        attributes[i].offset = 0;
-        if (attributes[i].format == VK_FORMAT_UNDEFINED) {
-            std::fprintf(stderr, "chunk pipeline: stream %u has no Vulkan format\n", i);
-            vkDestroyShaderModule(device, vert, nullptr);
-            vkDestroyShaderModule(device, frag, nullptr);
-            return false;
-        }
-    }
-
     VkPipelineShaderStageCreateInfo stages[2]{};
     stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -181,12 +133,10 @@ bool ChunkPipeline::build_pipeline(VkRenderPass pass) {
     stages[1].module = frag;
     stages[1].pName = "main";
 
+    // No vertex input at all: the pull shader reads the surface's streams through
+    // device addresses in the parameter block, so there is no binding to describe.
     VkPipelineVertexInputStateCreateInfo vertex_input{};
     vertex_input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertex_input.vertexBindingDescriptionCount = render::kChunkStreamCount;
-    vertex_input.pVertexBindingDescriptions = bindings;
-    vertex_input.vertexAttributeDescriptionCount = render::kChunkStreamCount;
-    vertex_input.pVertexAttributeDescriptions = attributes;
 
     VkPipelineInputAssemblyStateCreateInfo assembly{};
     assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;

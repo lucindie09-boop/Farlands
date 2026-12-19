@@ -61,12 +61,14 @@ bool VulkanRenderDevice::allocate_range(VkDeviceSize size, uint32_t& slab,
     Slab fresh;
     if (!create_buffer(capacity,
                        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT
-                           | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                           | VK_BUFFER_USAGE_TRANSFER_DST_BIT
+                           | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                        false, fresh.buffer, fresh.allocation)) {
         return false;
     }
     fresh.capacity = capacity;
     slabs_.push_back(std::move(fresh));
+    ++slab_serial_;
     auto& free = slabs_.back().free;
     free.emplace(need, capacity - need);
     slab = static_cast<uint32_t>(slabs_.size() - 1);
@@ -116,6 +118,7 @@ void VulkanRenderDevice::destroy_slabs() {
         slab = Slab{};
     }
     slabs_.clear();
+    ++slab_serial_;
 }
 
 } // namespace vk1

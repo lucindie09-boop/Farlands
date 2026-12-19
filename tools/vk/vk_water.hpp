@@ -10,8 +10,9 @@
 // device therefore needs a second pipeline and a second material id: one is the mix of
 // blend state, the other is which surfaces are recorded with it.
 //
-// Everything else is the chunk pipeline's: the four vertex streams, set 0 the texture
-// array, set 1 the frame environment, and the same 80-byte push constant.
+// Everything else is the chunk pipeline's: the four vertex streams pulled the
+// same way through set 2's parameter block, set 0 the texture array and set 1
+// the frame environment, with no push constant and no vertex input state.
 // -----------------------------------------------------------------------------
 
 #include "tools/vk/vk_scene_pass.hpp"
@@ -26,7 +27,8 @@ class Context;
 class WaterPipeline {
 public:
     bool create(Context& context, VkDescriptorSetLayout texture_layout,
-                VkDescriptorSetLayout environment_layout, const char* shader_dir);
+                VkDescriptorSetLayout environment_layout,
+                VkDescriptorSetLayout params_layout, const char* shader_dir);
     void destroy();
 
     // See ChunkPipeline::sync_scene_pass: the pipeline object follows the scene pass, and
@@ -43,6 +45,7 @@ private:
     Context* context_ = nullptr;
     VkDescriptorSetLayout texture_layout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout environment_layout_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout params_layout_ = VK_NULL_HANDLE;
     std::string shader_dir_;
     detail::ScenePassStamp stamp_{};
     VkPipelineLayout layout_ = VK_NULL_HANDLE;

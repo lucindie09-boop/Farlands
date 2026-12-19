@@ -115,9 +115,10 @@ bool Context::create_instance(const char* const* required, uint32_t required_cou
         app.applicationVersion = VK_MAKE_VERSION(0, 1, 0);
         app.pEngineName = "farlands";
         app.engineVersion = VK_MAKE_VERSION(0, 1, 0);
-        // V1's tokens are unorm8 rather than packed, so 1.1 is enough and the
-        // shaders are compiled for the same target.
-        app.apiVersion = VK_API_VERSION_1_1;
+        // 1.2 rather than 1.1: the indirect draw path indexes an array of slab
+        // storage buffers by draw id, which needs the descriptor-indexing
+        // features that only exist from 1.2 on.
+        app.apiVersion = VK_API_VERSION_1_2;
 
         VkInstanceCreateInfo info{};
         info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -240,13 +241,16 @@ bool Context::pick_device() {
         std::vector<VkExtensionProperties> available(extension_count);
         vkEnumerateDeviceExtensionProperties(device, nullptr, &extension_count, available.data());
         bool has_swapchain = false;
+        // The indirect draw path indexes a fixed array of slab storage buffers
+        // by draw id, which is a 1.2 feature set; a device without it has no
+        // fallback, so it is not usable.
+        const bool has_vulkan_1_2 = properties.apiVersion >= VK_MAKE_API_VERSION(0, 0, 1, 2);
         for (const VkExtensionProperties& extension : available) {
             if (std::strcmp(extension.extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0) {
                 has_swapchain = true;
-                break;
             }
         }
-        if (!has_swapchain) {
+        if (!has_swapchain || !has_vulkan_1_2) {
             continue;
         }
 
@@ -288,9 +292,30 @@ bool Context::create_device() {
 
     const char* extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
     VkPhysicalDeviceFeatures features{};
+    // `multiDrawIndirect` lets one vkCmdDrawIndirect carry more than one command;
+    // it is a plain VkPhysicalDeviceFeatures bit. `shaderDrawParameters` -- the
+    // DrawIndex built-in the params SSBO is indexed by -- is a 1.1 feature and
+    // lives in its own struct, chained below.
+    features.multiDrawIndirect = VK_TRUE;
+    // Out-of-range descriptor-array reads return zero rather than faulting: the
+    // slab array has spare slots, and this is the cheap insurance for them.
+    features.robustBufferAccess = VK_TRUE;
+    // Dynamic indexing of a storage-buffer array is a base feature bit.
+    features.shaderStorageBufferArrayDynamicIndexing = VK_TRUE;
+    // The non-uniform half -- the shader's slab id comes out of a buffer, so it
+    // is not dynamically uniform -- is a descriptor-indexing feature.
+    VkPhysicalDeviceDescriptorIndexingFeatures descriptor_indexing{};
+    descriptor_indexing.sType =
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
+    descriptor_indexing.shaderStorageBufferArrayNonUniformIndexing = VK_TRUE;
+    VkPhysicalDeviceVulkan11Features vulkan11{};
+    vulkan11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+    vulkan11.shaderDrawParameters = VK_TRUE;
+    descriptor_indexing.pNext = &vulkan11;
 
     VkDeviceCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+    info.pNext = &descriptor_indexing;
     info.queueCreateInfoCount = static_cast<uint32_t>(queues.size());
     info.pQueueCreateInfos = queues.data();
     info.enabledExtensionCount = 1;

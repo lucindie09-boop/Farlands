@@ -64,10 +64,19 @@ int SceneResources::create(Context& context, const char* shader_dir) {
         context.destroy();
         return 3;
     }
+    if (!indirect.create(context)) {
+        std::fprintf(stderr, "vulkan_v1: could not create the indirect draw buffer\n");
+        environment.destroy();
+        textures.destroy();
+        context.destroy();
+        return 3;
+    }
     if (!pipeline.create(context, textures.descriptor_set_layout(),
-                         environment.descriptor_set_layout(), shader_dir)) {
+                         environment.descriptor_set_layout(), indirect.set_layout(),
+                         shader_dir)) {
         std::fprintf(stderr, "vulkan_v1: could not create the chunk pipeline (shaders in '%s'?)\n",
                      shader_dir);
+        indirect.destroy();
         environment.destroy();
         textures.destroy();
         context.destroy();
@@ -76,9 +85,11 @@ int SceneResources::create(Context& context, const char* shader_dir) {
 
     std::string passes_why;
     if (!passes.create(context, textures.descriptor_set_layout(),
-                       environment.descriptor_set_layout(), shader_dir, passes_why)) {
+                       environment.descriptor_set_layout(), indirect.set_layout(),
+                       shader_dir, passes_why)) {
         std::fprintf(stderr, "vulkan_v1: %s\n", passes_why.c_str());
         pipeline.destroy();
+        indirect.destroy();
         environment.destroy();
         textures.destroy();
         context.destroy();
@@ -89,6 +100,7 @@ int SceneResources::create(Context& context, const char* shader_dir) {
         std::fprintf(stderr, "vulkan_v1: could not create the overlay pipeline\n");
         passes.destroy();
         pipeline.destroy();
+        indirect.destroy();
         environment.destroy();
         textures.destroy();
         context.destroy();
@@ -99,6 +111,7 @@ int SceneResources::create(Context& context, const char* shader_dir) {
         overlay.destroy();
         passes.destroy();
         pipeline.destroy();
+        indirect.destroy();
         environment.destroy();
         textures.destroy();
         context.destroy();
@@ -111,6 +124,7 @@ int SceneResources::create(Context& context, const char* shader_dir) {
         overlay.destroy();
         passes.destroy();
         pipeline.destroy();
+        indirect.destroy();
         environment.destroy();
         textures.destroy();
         context.destroy();
@@ -124,6 +138,7 @@ int SceneResources::create(Context& context, const char* shader_dir) {
         overlay.destroy();
         passes.destroy();
         pipeline.destroy();
+        indirect.destroy();
         environment.destroy();
         textures.destroy();
         context.destroy();
@@ -136,6 +151,7 @@ int SceneResources::create(Context& context, const char* shader_dir) {
         overlay.destroy();
         passes.destroy();
         pipeline.destroy();
+        indirect.destroy();
         environment.destroy();
         textures.destroy();
         context.destroy();
@@ -153,6 +169,7 @@ void SceneResources::destroy() {
     overlay.destroy();
     environment.destroy();
     pipeline.destroy();
+    indirect.destroy();
     textures.destroy();
 }
 

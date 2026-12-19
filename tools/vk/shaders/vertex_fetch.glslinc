@@ -19,11 +19,15 @@
 //   +16  uvec4 stream    each stream's word offset inside the slab buffer
 //   +32  uvec4 index     x = slab id, y = index range's word offset,
 //                        z = bytes per index (0 = non-indexed, 2 or 4)
-//   +48  padding
+//   +48  uvec4 flags    x = 1 when the draw came through
+//                        vkCmdDrawIndexedIndirect: gl_VertexIndex is then already
+//                        the local vertex (the bound index buffer did the fetch)
+//                        and the index-range words below go unread.
 //
 // `gl_VertexIndex` is the draw's vertex position: for an indexed surface the
 // CPU sets vertexCount = index_count, so it indexes the index array and the
 // fetched value is the local vertex; for a non-indexed one it IS the vertex.
+// A hardware-indexed draw skips the fetch entirely -- same value, free.
 
 #extension GL_ARB_shader_draw_parameters : enable
 #extension GL_EXT_nonuniform_qualifier : enable
@@ -53,6 +57,9 @@ layout(set = 2, binding = 0) readonly buffer PullParams {
 // nonuniformEXT rather than trusting a helper's return to keep the decoration.
 uint pull_vertex_index(PullDraw d) {
     const uint i = uint(gl_VertexIndex);
+    if (d.pad.x != 0u) {
+        return i;  // vkCmdDrawIndexedIndirect already resolved the index
+    }
     if (d.index.z == 0u) {
         return i;
     }

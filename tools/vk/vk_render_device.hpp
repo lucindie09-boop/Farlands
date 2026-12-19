@@ -156,6 +156,7 @@ public:
     // `--occlusion`: wrap every indirect draw in an occlusion query (the context
     // must have been asked for the pool too).
     void set_occlusion_probe(bool on) { occlusion_probe_ = on; }
+    void set_indexed_draws(bool on) { indexed_draws_ = on; }
     // The last zipped frame's probe totals and this frame's distance histogram,
     // for FrameStats::add -- nullptr fields mean "not measured", not zero.
     [[nodiscard]] FrameGeometry frame_geometry() const {
@@ -198,6 +199,19 @@ private:
         // because a mesh's material is set per surface in the seam, and V1 records a
         // draw per surface.
         render::MaterialId material = render::kInvalidMaterial;
+    };
+
+    // An indexed surface's draw, held CPU-side until `indirect_emit` sorts the
+    // pass's list by (slab, index type) and writes the VkDrawIndexedIndirectCommand
+    // run: one vkCmdBindIndexBuffer + vkCmdDrawIndexedIndirect per group, because
+    // an indirect call binds exactly one index buffer. `first_instance` is the
+    // params slot, so reordering the commands never moves a surface's parameters.
+    struct PendingIndexedDraw {
+        uint32_t slab = 0;
+        VkIndexType index_type = VK_INDEX_TYPE_UINT32;
+        uint32_t first_index = 0;  // index_offset in index units
+        uint32_t index_count = 0;
+        uint32_t first_instance = 0;
     };
 
     struct MeshSlot {
@@ -322,6 +336,10 @@ private:
     bool indirect_append(VkCommandBuffer cmd, uint32_t pass, const DrawableSlot& drawable,
                          const Surface& surface);
     void indirect_emit(VkCommandBuffer cmd, uint32_t pass);
+    // The indexed half of `indirect_emit`: sorts the pass's pending draws by
+    // (slab, index type) and issues one bind+draw per group. See the .cpp.
+    void indirect_emit_indexed(VkCommandBuffer cmd, uint32_t pass,
+                               std::vector<PendingIndexedDraw>& pending);
     // Pushes the current slab buffer list into the params object's binding 1
     // when `slab_serial_` moved since the last call. Runs at the top of flush,
     // after the upload drain, so a slab created this frame is visible to draws
@@ -347,8 +365,15 @@ private:
     // layouts). Null only before the scene driver installs it.
     IndirectParams* indirect_ = nullptr;
     // Draws accumulated per pass this frame; `indirect_append` emits and zeroes a
-    // count when its region reaches IndirectParams::kCapacity.
+    // count when its region reaches IndirectParams::kCapacity. The count covers
+    // BOTH command kinds: every appended surface takes a params slot, and the
+    // plain and indexed command regions are each sized to the same capacity.
     uint32_t indirect_count_[IndirectParams::kPassCount] = {0, 0};
+    std::vector<PendingIndexedDraw> indirect_indexed_[IndirectParams::kPassCount];
+    // False keeps every surface on the pull-index path (the shader fetches the
+    // index itself); true routes indexed surfaces through real
+    // vkCmdDrawIndexedIndirect calls so the vertex cache can reuse shading.
+    bool indexed_draws_ = true;
     LodPipeline* lod_pipeline_ = nullptr;
     render::MaterialId lod_material_ = render::kInvalidMaterial;
     LodDrawParams lod_params_{};

@@ -26,6 +26,12 @@ VkDeviceSize IndirectParams::command_offset(uint32_t pass) const {
            + static_cast<VkDeviceSize>(pass) * kCapacity * kCommandBytes;
 }
 
+VkDeviceSize IndirectParams::indexed_command_offset(uint32_t pass) const {
+    return static_cast<VkDeviceSize>(kPassCount) * kCapacity
+               * (kParamBytes + kCommandBytes)
+           + static_cast<VkDeviceSize>(pass) * kCapacity * kIndexedCommandBytes;
+}
+
 uint8_t* IndirectParams::params(uint32_t pass) const {
     return static_cast<uint8_t*>(mapped_)
            + static_cast<VkDeviceSize>(pass) * kCapacity * kParamBytes;
@@ -34,6 +40,11 @@ uint8_t* IndirectParams::params(uint32_t pass) const {
 VkDrawIndirectCommand* IndirectParams::commands(uint32_t pass) const {
     return reinterpret_cast<VkDrawIndirectCommand*>(
         static_cast<uint8_t*>(mapped_) + command_offset(pass));
+}
+
+VkDrawIndexedIndirectCommand* IndirectParams::indexed_commands(uint32_t pass) const {
+    return reinterpret_cast<VkDrawIndexedIndirectCommand*>(
+        static_cast<uint8_t*>(mapped_) + indexed_command_offset(pass));
 }
 
 bool IndirectParams::create(Context& context) {
@@ -93,8 +104,8 @@ bool IndirectParams::create(Context& context) {
 
     const VkDeviceSize params_bytes =
         static_cast<VkDeviceSize>(kPassCount) * kCapacity * kParamBytes;
-    const VkDeviceSize command_bytes =
-        static_cast<VkDeviceSize>(kPassCount) * kCapacity * kCommandBytes;
+    const VkDeviceSize command_bytes = static_cast<VkDeviceSize>(kPassCount) * kCapacity
+                                       * (kCommandBytes + kIndexedCommandBytes);
     VkBufferCreateInfo buffer_info{};
     buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     buffer_info.size = align_up(params_bytes + command_bytes, 256);

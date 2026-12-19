@@ -343,9 +343,11 @@ private:
     std::vector<PendingCopy> pending_copies_;
     // A batch already submitted, its staging blocks and destination list kept
     // alive until the fence signals; the reusable slot is `upload_objects_`.
-    // A surface range whose owner was destroyed while the previous frame's command
-    // buffer could still name it. Returned to its slab in `begin_frame`, after
-    // Context::begin_frame has waited the in-flight frame's fence; freeing it at
+    // A surface range whose owner was destroyed while a submitted command buffer
+    // could still name it. One list per frame slot: a range goes to the slot that
+    // was recording when it retired, and `begin_frame` frees that slot's list once
+    // the slot's fence has signalled -- two submissions later, which is the first
+    // point every buffer that could name the range is complete. Freeing it at
     // destroy time was the validation layer's "buffer still in use by
     // VkCommandBuffer" during streaming.
     std::vector<Slab> slabs_;
@@ -354,7 +356,7 @@ private:
     // slab array is stale and rewrites it (`sync_indirect_slabs`).
     uint32_t slab_serial_ = 0;
     uint32_t indirect_slabs_synced_ = UINT32_MAX;
-    std::vector<RetiredRange> retired_ranges_;
+    std::vector<RetiredRange> retired_ranges_[Context::kFrameSlots];
     std::vector<InFlight> in_flight_;
     std::vector<UploadObjects> upload_objects_;
     uint32_t failed_uploads_ = 0;

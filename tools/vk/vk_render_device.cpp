@@ -92,9 +92,10 @@ bool VulkanRenderDevice::no_live_handles() const {
 }
 
 void VulkanRenderDevice::begin_frame(const FrameTarget& target) {
-    // Context::begin_frame has just waited the previous frame's fence, so every range
-    // retired before this point is no longer named by a submitted command buffer (and
-    // destroy_surface waited for any upload copy into it before retiring it).
+    // Context::begin_frame has just waited THIS slot's fence, which covers the frame
+    // two submissions back. release_retired_ranges frees only that slot's retired
+    // list: every submission that could name those ranges is complete, while the
+    // other slot's in-flight frame may still be reading its own.
     release_retired_ranges();
     frame_ = target;
     frame_open_ = true;

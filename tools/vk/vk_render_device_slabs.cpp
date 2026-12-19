@@ -101,16 +101,24 @@ void VulkanRenderDevice::free_range(uint32_t slab, VkDeviceSize offset, VkDevice
 }
 
 void VulkanRenderDevice::release_retired_ranges() {
-    for (const RetiredRange& retired : retired_ranges_) {
-        free_range(retired.slab, retired.offset, retired.size);
+    // Only this slot's list: it holds ranges retired while this slot's last frame
+    // was recording, and the only submissions that could name them are that frame's
+    // and earlier ones -- all complete now that the slot's fence has signalled (the
+    // queue is in order). The other slot's list waits for its own begin_frame: its
+    // last submission may still be reading those ranges.
+    std::vector<RetiredRange>& retired = retired_ranges_[context_->frame_slot()];
+    for (const RetiredRange& range : retired) {
+        free_range(range.slab, range.offset, range.size);
     }
-    retired_ranges_.clear();
+    retired.clear();
 }
 
 // Called once the device's last frame is waited: every range is dead now, and the
 // whole slabs go back to VMA.
 void VulkanRenderDevice::destroy_slabs() {
-    retired_ranges_.clear();
+    for (std::vector<RetiredRange>& retired : retired_ranges_) {
+        retired.clear();
+    }
     for (Slab& slab : slabs_) {
         if (slab.buffer != VK_NULL_HANDLE) {
             vmaDestroyBuffer(context_->allocator(), slab.buffer, slab.allocation);

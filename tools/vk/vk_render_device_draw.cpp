@@ -99,7 +99,13 @@ void VulkanRenderDevice::flush() {
             water.emplace_back(&drawable, mesh);
         }
     }
+    // GPU-time marks inside the scene pass: the drawable loop above only records
+    // far-field draws inline, so this interval is the far field (plus any upload
+    // copies `flush_uploads` recorded); the two emits are the opaque and water
+    // indirect draws. `scene:bodies` in vk_frame_passes closes the section.
+    context_->record_gpu_pass("scene:far");
     indirect_emit(cmd, 0);
+    context_->record_gpu_pass("scene:opaque");
     if (!water.empty()) {
         if (eye_known_) {
             std::stable_sort(water.begin(), water.end(),
@@ -118,6 +124,7 @@ void VulkanRenderDevice::flush() {
         }
     }
     indirect_emit(cmd, 1);
+    context_->record_gpu_pass("scene:water");
     // The draws were written through the persistent mapping while the command
     // buffer was recorded; the GPU reads them at submit, so the bytes have to
     // be visible to it once, here, after the last write of the frame.

@@ -81,7 +81,9 @@ public:
     // `begin_present_pass` and draws the composite and the HUD into the swapchain image.
     // With no effect the composite is still one textured quad: the scene image is not
     // the presentable one, and the swapchain is what `--shot` reads.
-    void end_scene_pass();
+    // `name` labels the interval since the previous mark -- the world pass passes
+    // "scene:tail" for the overlay/clouds/viewmodel stretch after its own marks.
+    void end_scene_pass(const char* name = "scene");
     void begin_present_pass(const FrameTarget& frame);
 
     // The reticle's contrast source: the block of the frame around the screen's centre, copied
@@ -119,8 +121,10 @@ public:
     [[nodiscard]] const std::vector<GpuPassTime>& last_gpu_passes() const {
         return last_gpu_passes_;
     }
-    // Records the end of one render pass at the current command stream position. Called by
-    // `end_scene_pass`, `end_frame` and the post chain; a no-op without timestamp support.
+    // Records a timestamp at the current command stream position; the name labels the
+    // interval that just ended. Called by `end_scene_pass`, `end_frame` and the post
+    // chain at pass boundaries, and inside the scene pass by `draw_world_passes` to
+    // split the world draw into its sections. A no-op without timestamp support.
     void record_gpu_pass(const std::string& name);
 
     // Whether the instance asks for the validation layer. On by default in a debug

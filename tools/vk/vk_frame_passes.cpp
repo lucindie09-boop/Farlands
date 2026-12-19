@@ -173,11 +173,14 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     // The sky first, as the background: one full-screen triangle, no depth, so the chunks
     // drawn after it are what decides every pixel they cover.
     p.sky->draw(p.cmd, *p.camera, p.extent, p.environment->descriptor_set());
+    context.record_gpu_pass("scene:sky");
     // The far-hole fill: the quad is queued into the overlay's world batch here, so it is the
     // first triangle of that batch and every mark of the frame comes after it. The batch is drawn
     // after the terrain and the far field, with depth test on and no depth write, so a block or a
     // far tile hides the quad and the marks stay on top of it; only the hole keeps the fog colour.
     draw_far_hole(p);
+    // `flush` marks its own sections (scene:far/opaque/water); the interval they
+    // leave open closes as `scene:bodies` below.
     p.device->flush();
     // The break chips are world-space marks too, but they wear the block's texture, so they
     // ride the textured pass with the bodies rather than the flat overlay (the game's own
@@ -243,6 +246,7 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
         pose_clone_draw(*p.overlay, *p.skins, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
         p.skins->draw(p.cmd, p.view_projection, scene_pass, p.environment->descriptor_set());
     }
+    context.record_gpu_pass("scene:bodies");
     // The crack's stage comes from the same `MiningState` the break advances, so the picture
     // on the block and the progress that breaks it cannot disagree. A dead body has no aim to
     // mark and no reticle to place: the death screen replaces the world's marks with its own.
@@ -350,7 +354,8 @@ void draw_full_frame(Context& context, const FramePasses& p, const FrameTarget& 
                             tile.rgba_order);
     }
     draw_world_passes(p, context, cull);
-    context.end_scene_pass();
+    // The marks, clouds and hand after `scene:bodies` close the scene pass as its tail.
+    context.end_scene_pass("scene:tail");
     context.record_frame_tile(frame.cmd);
     VkImageView source = context.scene_color_view();
     if (p.post != nullptr) {

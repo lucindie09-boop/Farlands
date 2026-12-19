@@ -1156,3 +1156,26 @@ is now ~0.34 ms of position/attribute fetch + vertex math + triangle setup over
 ~3.2M effective invocations; the attribute streams are still ~0.15 ms of that
 (probe from run 237), so packing them is the next lever, then the far-LOD tier for
 the >=1280-block third of the triangles.
+
+### Far-LOD sensitivity (runs 240-241): the biggest remaining lever is a setting
+
+The distance histogram's >=1280-block third is the far LOD tier, and it turns out
+the tier's aggressiveness -- not the renderer -- sets most of the remaining
+triangle load. `user/settings.cfg` carries the game's own LOD row
+(`lod_distance 6 / detail 0.5 / far 16 / far detail 0.25`), applied AFTER
+`apply_game_lod`'s defaults, so probes must edit the cfg, not the tool's
+constants (two earlier probes that only touched `vk_stream_lod.cpp` measured
+nothing). Same rd=48 1080p settled scene:
+
+| LOD row | tris drawn | `scene:opaque` | GPU total |
+|---|---|---|---|
+| 6 / 0.5 / 16 / 0.25 (shipped) | 1,578,808 | 0.33 ms | 0.50 ms |
+| 6 / 0.5 / 10 / 0.25 | 1,379,038 | 0.28-0.30 ms | 0.46 ms |
+| 6 / 0.5 / 10 / 0.125 | 784,222 | **0.21 ms** | **0.38 ms** |
+
+`far_lod_detail_level` is the dominant term (0.25 -> 0.125 halves far-tier
+triangles); `far_lod_distance` 16 -> 10 pulls the tier boundary in and saves
+~200k more. Halving far detail costs visible coarseness at distance -- a user
+setting, not a code change -- but it is worth ~0.12 ms of GPU and ~0.5 ms of
+settled frame, more than every renderer lever combined. Settings restored to the
+shipped row after measuring.

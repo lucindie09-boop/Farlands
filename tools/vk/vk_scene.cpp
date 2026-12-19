@@ -151,10 +151,8 @@ int run(Window* window, int argc, char** argv) {
         // wear the chunk pipeline and draw a lake as if it were stone.
         device.set_water_pipeline(&passes.water());
         device.set_indirect_params(&resources.indirect);  // set 2: params + indirect cmds
-        // Before the region is uploaded, so the frames after it are the tiny ones.
-        device.set_draw_tiny(options.draw_tiny);
-        device.set_occlusion_probe(options.occlusion_probe);
-        device.set_indexed_draws(!options.pull_index && !options.occlusion_probe);
+        // Before the region is uploaded: the measurement switches and the cull A/B.
+        detail::configure_device(device, options);
         // Before anything uploads: the run is culled or not, same binary (`--nocull` A/B).
         const bool culling = options.cull && run_launcher.settings.frustum_culling;
         if (!culling) device.set_culling_enabled(false);

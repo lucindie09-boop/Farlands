@@ -24,6 +24,7 @@
 namespace vk1 {
 
 class Context;
+class VulkanRenderDevice;
 class Window;
 
 namespace detail {
@@ -61,6 +62,11 @@ void pace_frame(double frame_start_s, int32_t fps_cap, const Window& window);
 // have to be set first. Vsync off is the game's own default, so the mailbox ask is the
 // default path; `--vsync` leaves the driver's FIFO.
 void configure_context(Context& context, const Options& options);
+
+// Before anything uploads: the run's measurement and A/B switches -- tiny draws,
+// the occlusion probe and hardware-indexed draws -- all have to be set while the
+// device still holds no surfaces.
+void configure_device(VulkanRenderDevice& device, const Options& options);
 
 // Before `Context::create`: both validation requests are instance-level choices, so they have to
 // be made before the instance exists. `--novalidation` turns the layer off; `--validate-strict`

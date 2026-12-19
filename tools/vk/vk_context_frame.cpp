@@ -151,10 +151,10 @@ bool Context::begin_frame(FrameTarget& out) {
     return true;
 }
 
-void Context::end_scene_pass() {
+void Context::end_scene_pass(const char* name) {
     if (command_buffer_ != VK_NULL_HANDLE) {
         vkCmdEndRenderPass(command_buffer_);
-        record_gpu_pass("scene");
+        record_gpu_pass(name);
     }
 }
 

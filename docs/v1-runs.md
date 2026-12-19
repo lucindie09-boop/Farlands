@@ -987,6 +987,8 @@ options.columns : 32`).
 | 230 | `--stream --chunks 48 --frames 90 --novsync --clock 1 --window 1920x1080` | 0 | 12.44 ms avg frame while the mesh queue digests the fill, gpu 0.46 ms avg / 0.86 worst; 67% culled |
 | 231 | same, `--frames 400` | 0 | 3.77 ms avg -- **mostly fill samples**, the run ended before steady state; gpu 0.63 ms avg |
 | 232 | same, `--frames 2000` | 0 | **Steady state: 912 frames at 1.10 ms avg, gpu 0.68 ms, p95 1.16 ms, 5 hitches**; fill second ran 87 frames at 11.59 ms; whole run 1.45 ms avg |
+| 233 | same, `--frames 2000`, in-pass GPU marks | 0 | Settled GPU split: `scene:opaque` 0.47 ms = 71% of the 0.66 ms frame GPU |
+| 234 | same at `--window 1280x720` | 0 | `scene:opaque` 0.41 ms at 44% of the pixels -- vertex-bound, not fill-bound |
 
 GPU time grows sub-linearly (0.19 -> 0.68 ms) because culling rejects ~2/3 of surfaces and
 only the visible ones draw. The CPU/GPU split is phase-dependent: during the fill the
@@ -1023,8 +1025,36 @@ the `[slow-queue]` lines). `locks: 13423 waits, 9370 us worst` and `keys-exclusi
 15023 holds, 700 ms total` say the rebuilds also contend with the streaming workers for
 the shard locks -- a single rebuild once waited 4.4 ms on `keys-exclusive`.
 
-Steady state is a different picture: ~1.1 ms wall of which ~0.68 ms is GPU, with only
-occasional mesh-queue spikes (p99 8.7-25 ms, the residual hitches). Two levers remain,
+Steady state is a different picture: ~0.9-1.1 ms wall of which ~0.66 ms is GPU, with only
+occasional mesh-queue spikes (p99 ~9-26 ms, the residual hitches). Two levers remain,
 for two different problems: mesh-queue rebuilds + lock contention cause the fill cost
-and the hitch tail; GPU culling/Hi-Z and frame-in-flight address the settled frame,
-where the GPU is already the majority of the ~1.1 ms.
+and the hitch tail; GPU work addresses the settled frame, where the GPU is already the
+majority of the ~1 ms.
+
+### Settled GPU cost, split by pass (in-pass timestamp marks, runs 233-234)
+
+`record_gpu_pass` now also fires inside the scene pass, so `gpu passes:` splits the world
+draw into `scene:sky` (fullscreen gradient), `scene:far` (far-field tiles + upload
+copies), `scene:opaque` / `scene:water` (the two indirect draws), `scene:bodies` (mobs,
+drops, viewmodel skins) and `scene:tail` (aim marks, clouds, hand), alongside the post
+chain and `present`.
+
+rd=48, 1920x1080, settled (run 233, `--frames 2000`): gpu 0.66 ms avg =
+
+| Pass | avg ms | share |
+|---|---|---|
+| `scene:opaque` | 0.47 | 71% |
+| `scene:tail` | 0.07 | 11% |
+| `scene:sky` | 0.05 | 8% |
+| `godrays` | 0.05 | 8% |
+| `present` | 0.03 | 5% |
+| `scene:water` | 0.01 | 2% |
+| `scene:far`, `scene:bodies` | ~0.00 | empty frustum / no mobs |
+
+Opaque is vertex-bound, not fill-bound (run 234, same scene at 1280x720 -- 44% of the
+pixels): `scene:opaque` only drops 0.47 -> 0.41 ms. With 299 indirect draws and ~1.58M
+triangles, the ~0.45 ms is ~4.7M vertex-shader invocations -- the pull model runs the
+shader once per index (no post-transform reuse) and each invocation reads four slab
+streams, so vertex fetch is the likely bottleneck inside that pass. Consequences:
+MSAA would be nearly free on this scene (fill is not the cost), and the two real GPU
+levers are fewer vertex invocations (occlusion culling, LOD) or cheaper fetches.

@@ -207,3 +207,32 @@ TEST_CASE("lod tile policy: the spacing snaps onto the values that build") {
     CHECK(lod_snap_spacing(1000) == 256);
     CHECK(lod_snap_spacing(kTileBlocks) == kTileBlocks);
 }
+
+TEST_CASE("lod tile policy: merge clusters group tiles and floor-divide negatives") {
+    // The span grows with the level: near tiles are expensive and change often,
+    // horizon tiles are one quad each and only need the draw-call count bounded.
+    CHECK(lod_cluster_span_tiles(0) == 4);
+    CHECK(lod_cluster_span_tiles(1) == 8);
+    CHECK(lod_cluster_span_tiles(2) == 16);
+    CHECK(lod_cluster_span_tiles(3) == 32);
+
+    // Tiles 0..3 share cluster 0 at level 0; 4 starts the next.
+    CHECK(lod_cluster_coord(0, 0) == 0);
+    CHECK(lod_cluster_coord(3, 0) == 0);
+    CHECK(lod_cluster_coord(4, 0) == 1);
+    // Negatives floor toward -inf, not toward zero: -1 and -4 are the same
+    // cluster, -5 the next — the same grouping the positive side gets.
+    CHECK(lod_cluster_coord(-1, 0) == -1);
+    CHECK(lod_cluster_coord(-4, 0) == -1);
+    CHECK(lod_cluster_coord(-5, 0) == -2);
+    CHECK(lod_cluster_coord(-4, 0) == lod_cluster_coord(-1, 0));
+
+    // The key packs both coordinates; different coords never collide, and the
+    // same coord pair at different levels is a different map's business — the
+    // key itself only has to be unique within one.
+    const uint64_t a = lod_cluster_key(0, 4, 8);
+    const uint64_t b = lod_cluster_key(0, 8, 4);
+    CHECK(a != b);
+    CHECK(lod_cluster_key(0, 4, 8) == a);
+    CHECK(lod_cluster_key(3, 4, 8) != a);   // level 3's span groups differently
+}

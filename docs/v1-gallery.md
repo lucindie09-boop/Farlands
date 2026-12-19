@@ -12,7 +12,7 @@ cite it, or it is a shot the tree no longer needs.
 
 | pictures on disk | cited by a row | of them claimed | no row cites them |
 |---|---|---|---|
-| 46 | 31 | 16 | 15 |
+| 47 | 31 | 16 | 16 |
 
 ## launch
 
@@ -118,6 +118,7 @@ No picture is cited by a row in this step.
 - [bars-zoom](v1-shots/bars-zoom.png)
 - [clouds](v1-shots/clouds.png)
 - [death-screen](v1-shots/death-screen.png)
+- [farbox_horizon](v1-shots/farbox_horizon.png)
 - [gui-atlas-check](v1-shots/gui-atlas-check.png)
 - [health-bars](v1-shots/health-bars.png)
 - [menu-pages](v1-shots/menu-pages.png)

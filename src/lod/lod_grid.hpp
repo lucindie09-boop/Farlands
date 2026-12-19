@@ -64,8 +64,8 @@ public:
         int32_t outer_spacing_blocks = 0;
         int32_t outer_radius_blocks = 0;
         int32_t quads = 0;
-        // What the far field costs to draw: one instance per non-empty level, not
-        // one per tile.
+        // What the far field costs to draw: one instance per non-empty merge
+        // cluster, not one per tile and not one per level.
         int32_t draw_calls = 0;
         int32_t vertices = 0;
         // Live tiles that straddle the loaded world's edge, and the radius the
@@ -181,25 +181,32 @@ private:
         double in_flight_since = 0.0;
     };
 
-    // One instance (and so one draw call) per spacing level. Draw calls are the
-    // expensive thing in Godot, not vertices, and the far field is a horizon: what
-    // matters is how many calls it costs, not which part of it is culled. Every
-    // tile shares one material and one set of uniforms, and the vertices are in
-    // world coordinates, so merging them is an append -- which is exactly what the
-    // world-coordinate convention was for.
-    struct Bucket {
-        // What the GPU holds for this level, as the seam's handles. One mesh and one
-        // instance per level: the merge is an append, and the draw call is what this
-        // mode is spending vertices to avoid (see the class comment).
+    // One mesh and one instance (and so one draw call) per merge cluster — a
+    // fixed span of tiles inside a level (lod::lod_cluster_key). The level-wide
+    // merge this replaces re-uploaded every vertex of a level whenever any of
+    // its tiles moved, which during a fill was four full re-uploads of the far
+    // field a frame; a cluster re-merges only when one of ITS tiles moves, and
+    // its own bounds finally give the device something to cull — the level's
+    // single box was the size of the horizon and never left the view.
+    struct Cluster {
+        // What the GPU holds for this cluster, as the seam's handles.
         render::MeshHandle mesh_;
         render::DrawableHandle instance_;
         bool dirty = true;
-        // Frames left before this level may be merged again (see kMergeIntervalFrames).
-        int32_t cooldown = 0;
         int32_t tiles = 0;
         int32_t quads = 0;
         int32_t vertices = 0;
-    
+        // The tile-map keys this cluster merges, kept in step with `tiles` as
+        // tiles arrive and leave: a rebuild walks these, not the whole map.
+        std::vector<uint64_t> tile_keys;
+        // The union of the merged geometry's own bounds, for the cull box.
+        float min_x = 1.0e30f;
+        float max_x = -1.0e30f;
+        float min_z = 1.0e30f;
+        float max_z = -1.0e30f;
+        float min_y = 1.0e30f;
+        float max_y = -1.0e30f;
+
         // Only reader: swapping what is stored is a change to these lines.
         [[nodiscard]] render::MeshHandle mesh() const { return mesh_; }
         void set_mesh(render::MeshHandle mesh) { mesh_ = mesh; }
@@ -207,7 +214,13 @@ private:
         // Only reader: swapping what is stored is a change to these lines.
         [[nodiscard]] render::DrawableHandle instance() const { return instance_; }
         void set_instance(render::DrawableHandle instance) { instance_ = instance; }
-};
+    };
+
+    struct Bucket {
+        // Keyed by lod::lod_cluster_key(level, tx, tz): the coordinate pair the
+        // level's cluster span produced, bit-packed.
+        std::unordered_map<uint64_t, Cluster> clusters;
+    };
 
     struct CompletedTile {
         int32_t tx = 0;
@@ -292,11 +305,11 @@ private:
     void refresh_wanted_tiles();
     void schedule_builds(double delta);
     void drain_completed(int32_t max_uploads);
-    // Merges a level's tiles into the one mesh its one instance draws. Rebuilt
-    // rather than patched when any of its tiles arrives or leaves, which is what
-    // keeps the cost in the frame it happens: a level is a horizon, and the whole
-    // merge is one pass over the tiles it owns.
-    void rebuild_bucket(int32_t level);
+    // Merges one cluster's tiles into the mesh its instance draws. Rebuilt
+    // rather than patched when any of its tiles arrives or leaves; a cluster
+    // emptied of tiles is destroyed outright, so the GPU holds only what the
+    // wanted set covers.
+    void rebuild_cluster(int32_t level, uint64_t cluster_key);
     void build_tile(const std::shared_ptr<CompletedTile>& result);
     void free_tile(Tile& tile);
     void free_all_tiles();
@@ -340,15 +353,20 @@ private:
     // worth, because the merge is charged once per level per frame whether one tile
     // arrived or two hundred, so draining more often is nearly free.
     int32_t max_uploads_per_frame = 256;
-    // How many frames a level waits between merges once it has been merged. A merge is
-    // the whole level rebuilt and re-uploaded -- every vertex of it -- and during a
-    // fill every level is dirty every frame, so the frame was
-    // paying four full re-uploads of up to 321k vertices. Measured, that is most of what
-    // a filling frame costs: the fill ran at 49 fps with the tiles arriving at 31 a
-    // frame, and both numbers are the merge rather than the mode. Three frames between
-    // merges is 20 Hz at 60 fps, which on a horizon two kilometres out is not a rate
-    // anybody can see, and it hands two frames in three back to the rest of the engine.
-    static constexpr int32_t kMergeIntervalFrames = 3;
+    // How many dirty clusters one frame may merge. During a fill every cluster
+    // is dirty, and merging them all in one frame is the same spike the
+    // level-wide merge had — just cut into more pieces. The budget spends the
+    // merge over frames instead, nearest cluster first, so the tiles that just
+    // arrived nearest the seam are the ones that appear.
+    static constexpr int32_t kMergeClustersPerFrame = 8;
+    // One dirty cluster waiting its turn in the merge pass: the level it
+    // belongs to, its key in that level's map, and its distance from the
+    // player in tile units for the nearest-first order.
+    struct DirtyCluster {
+        int32_t level = 0;
+        int32_t distance = 0;
+        uint64_t key = 0;
+    };
     // Long enough that no healthy build is re-asked for (the innermost tile is
     // tens of milliseconds even on a busy pool) and short enough that a lost task
     // is a retry rather than a hole.
@@ -382,6 +400,9 @@ private:
     // per frame was an allocation and a sort of that size every frame while the reach
     // filled.
     std::vector<std::pair<int32_t, uint64_t>> pending_scratch;
+    // The merge pass's dirty-cluster worklist, kept between frames like
+    // pending_scratch: at the setting's far end it holds one entry per cluster.
+    std::vector<DirtyCluster> dirty_scratch;
     std::array<Bucket, static_cast<size_t>(lod::kLevels)> buckets;
     std::shared_ptr<Sink> sink;
     uint64_t next_request = 1;

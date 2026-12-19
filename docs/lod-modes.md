@@ -455,17 +455,24 @@ forever. `probes/probe_lod_grid.gd` now fails if the wanted set is not fully
 accounted for, which is the assertion that would have caught it before a player
 did.
 
-## Drawing it: one call per spacing level
+## Drawing it: one call per merge cluster
 
 Draw calls, not vertices, are what a far field costs in Godot, and the first version
 spent one per tile — around 130 of them for ten thousand vertices. Every tile shares
 one material and one set of uniforms, and its vertices are already in world
-coordinates, so merging them into one mesh is an append: each spacing level now has
-one instance and one mesh, rebuilt only when one of its tiles arrives or leaves, and
-the whole mode costs **one draw call per non-empty level** (four at most) whatever
-the tile count. The world-coordinate convention that caused the double-offset bug is
-what makes the merge trivial — that is the trade it was for. The tiles keep their own
-geometry (`Tile::raw`) and the per-tile mesh is never built, so nothing is duplicated.
+coordinates, so merging them into one mesh is an append. The merge unit is a
+**cluster**: a fixed span of tiles inside a level (`lod_cluster_span_tiles` — 4
+tiles at level 0 growing to 32 at level 3, so a cluster's re-upload stays small
+where tiles are dense and the horizon's draw-call count stays bounded where they
+are not). Only a cluster whose tiles arrived or left re-merges, under a per-frame
+budget of `kMergeClustersPerFrame` nearest-first, and each cluster's own bounds —
+the union of its geometry rather than the level's whole horizon — are what the
+device culls on. The level-wide merge this replaced re-uploaded every vertex of a
+level whenever any tile moved, and its single bounds box was the size of the
+horizon, so nothing was ever culled. The world-coordinate convention that caused
+the double-offset bug is what makes the merge trivial — that is the trade it was
+for. The tiles keep their own geometry (`Tile::raw`) and the per-tile mesh is
+never built, so nothing is duplicated.
 
 Six more things came out of using it, each a seam, a patch or a cost that only shows
 in a frame:
@@ -633,13 +640,18 @@ in a frame:
   every level on every frame, so four levels were rebuilt and re-uploaded — up to 321k
   vertices each — per frame. Those frames ran at 49 fps with the tiles arriving at 31 a
   frame: the merge was most of what a filling frame cost, which is the "drops to 100 fps
-  while it loads" that prompted this. A level now waits `kMergeIntervalFrames` (3)
-  between merges, counted down every frame so a settled reach still answers a lone
-  arriving tile on the next frame rather than the fourth. 20 Hz at 60 fps is not a rate
-  anybody can see on a horizon two kilometres out, and the same reach now fills in
-  **20.5 s at 92 fps** (2,214 tiles/s, 24 tiles a frame) — 4.7x the 97.2 s the same
-  probe measured before the two changes, and its own assertions fail on that baseline.
-  What is left is the sampler and not this arithmetic: ~73,600 columns at ~4 ms each
+  while it loads" that prompted this. The first fix was a per-level cooldown
+  (`kMergeIntervalFrames`); the cluster merge replaced it with a per-frame budget of
+  dirty clusters, nearest first, which spreads the same bytes over frames AND gives
+  each cluster its own cull box — the level-wide box was the size of the horizon and
+  nothing was ever culled. The same reach now reports ~76 draw calls for the whole
+  far field (one per non-empty cluster, most of them culled before they draw) against
+  the four the level merge spent, and a filling frame's merge is a handful of small
+  cluster rebuilds instead of four whole-level re-uploads. The reach that motivated
+  the cooldown filled in **20.5 s at 92 fps** (2,214 tiles/s, 24 tiles a frame) once
+  the merge stopped re-uploading whole levels — 4.7x the 97.2 s the same probe
+  measured before either fix, and its own assertions fail on that baseline. What is
+  left is the sampler and not this arithmetic: ~73,600 columns at ~4 ms each
   across fifteen workers is ~20 s of the 20.5, and each column is walked twice by the
   two public entry points the build calls, so the next lever is one column query that
   answers both.

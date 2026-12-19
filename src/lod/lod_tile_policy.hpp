@@ -152,4 +152,43 @@ inline int32_t lod_outer_radius_blocks(int32_t inner_radius_blocks, int32_t ring
     return (tiles - 1) * kTileBlocks;
 }
 
+// Merge clusters: the unit of upload and culling inside a level. One mesh per
+// LEVEL meant every arriving tile re-uploaded the whole level — during a fill
+// that is four full re-uploads of the far field a frame — and one bounds box
+// the size of the horizon, so nothing was ever culled. A cluster is a fixed
+// span of tiles; only dirty clusters re-merge, and each one's own bounds let
+// the device cull it.
+//
+// The span grows with the level because the cost per tile falls just as fast:
+// a level-0 tile is 64 quads of geometry whose neighbours change every time the
+// player walks a tile, while a level-3 tile is one quad on the horizon. Sixteen
+// level-0 tiles per cluster keeps a single arrival's re-upload small; 1024
+// level-3 tiles keep the horizon's draw-call count bounded (~50 clusters at the
+// reach ceiling against ~700 at a fixed span).
+inline int32_t lod_cluster_span_tiles(int32_t level) {
+    switch (level) {
+        case 0: return 4;
+        case 1: return 8;
+        case 2: return 16;
+        default: return 32;
+    }
+}
+
+// Floor division, because tile indices go negative west and north of the
+// origin and a truncating `/` would put -1 and -4 in different clusters than
+// the tiles beside them.
+inline int32_t lod_cluster_coord(int32_t tile, int32_t level) {
+    const int32_t span = lod_cluster_span_tiles(level);
+    return tile >= 0 ? tile / span : -((-tile + span - 1) / span);
+}
+
+// The cluster's key inside its level's map: the two coordinates bit-packed.
+// The level is not in the key — each level has its own cluster map, and the
+// span that produced the coordinates is the level's own.
+inline uint64_t lod_cluster_key(int32_t level, int32_t tx, int32_t tz) {
+    const uint64_t cx = static_cast<uint32_t>(lod_cluster_coord(tx, level));
+    const uint64_t cz = static_cast<uint32_t>(lod_cluster_coord(tz, level));
+    return (cx << 32) | cz;
+}
+
 } // namespace VoxelEngine::lod

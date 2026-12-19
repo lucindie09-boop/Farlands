@@ -1178,7 +1178,7 @@ Every file, with what it owns: [docs/ui.md](docs/ui.md).
   - `assets/textures/Archive (Unused)/` — Archived/deprecated textures (old versions kept for reference)
 
 ### Testing
-- `tests/` — 155 `.cpp` files (1,415 test cases / 427,090 assertions, declared across 209 of them:
+- `tests/` — 155 `.cpp` files (1,416 test cases / 427,097 assertions, declared across 209 of them:
   `test_main.cpp` is the doctest entry point and `mesh_manager_stub.cpp` supplies link stubs),
   auto-discovered via `Glob("tests/*.cpp")`. A split test file keeps the original name for its
   main subject and takes `_<topic>` files beside it, with the fixtures they share in a

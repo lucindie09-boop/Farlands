@@ -122,6 +122,25 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
     auto layer_of = [&](BlockID block, uint8_t face) -> float {
         return block_layer ? static_cast<float>(block_layer(block, face)) : 0.0f;
     };
+    // One column's concavity occlusion: how far it sits below its four
+    // neighbours, the same term the tops take. An invalid neighbour counts as
+    // level, the heightfield builder's own rule; an invalid column itself
+    // occludes nothing.
+    auto ao_at = [&](int32_t a, int32_t b) -> float {
+        const FarColumn& c = column_at(a, b);
+        if (!c.valid) return 1.0f;
+        const float y = static_cast<float>(c.surface_y);
+        auto h = [&](int32_t na, int32_t nb) {
+            // A skirt's higher column can sit on the apron's outer row, where
+            // one neighbour index leaves the grid entirely — that side counts
+            // as level, the same rule an invalid column gets.
+            if (na < 0 || na >= gw || nb < 0 || nb >= gh) return y;
+            const FarColumn& n = column_at(na, nb);
+            return n.valid ? static_cast<float>(n.surface_y) : y;
+        };
+        return concavity_shade(y, h(a, b - 1), h(a, b + 1), h(a - 1, b),
+                               h(a + 1, b), spacing);
+    };
 
     float min_y = 1.0e30f;
     float max_y = -1.0e30f;
@@ -170,14 +189,8 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
             }
 
             // Occlusion from the four neighbouring columns — the apron supplies
-            // the real ones past the field edge; an invalid neighbour counts as
-            // level, the heightfield builder's own rule.
-            auto h_or = [&](int32_t na, int32_t nb) {
-                const FarColumn& n = column_at(na, nb);
-                return n.valid ? static_cast<float>(n.surface_y) : y;
-            };
-            const float ao = concavity_shade(y, h_or(a, b - 1), h_or(a, b + 1),
-                                             h_or(a - 1, b), h_or(a + 1, b), spacing);
+            // the real ones past the field edge.
+            const float ao = ao_at(a, b);
             const float p[4][3] = {
                 {x0, y, z0}, {x1, y, z0}, {x1, y, z1}, {x0, y, z1}};
             const float uv[4][2] = {
@@ -191,12 +204,18 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
     // emitted from the HIGHER column's side — its exposed face. `x_plane` picks
     // the edge's orientation; `plane` is the shared edge coordinate; `a0..a1`
     // the edge's extent along it; `faces_pos` which way the wall looks.
+    // `occlusion` multiplies the axis constant: a wall in a dip is shaded by
+    // the higher column's own concavity term, so a valley's cliffs darken the
+    // way its floor does. Boundary walls against a coarse neighbour pass 1.0 —
+    // that column's neighbours are not sampled here.
     auto emit_skirt = [&](bool x_plane, float plane, float a0, float a1,
-                          float y_lo, float y_hi, bool faces_pos, BlockID side) {
+                          float y_lo, float y_hi, bool faces_pos, BlockID side,
+                          float occlusion) {
         const uint8_t face = x_plane ? (faces_pos ? 0 : 1)
                                      : (faces_pos ? 4 : 5);
         const float layer = layer_of(side, face);
-        const float shade = x_plane ? kShadeEastWest : kShadeNorthSouth;
+        const float shade = (x_plane ? kShadeEastWest : kShadeNorthSouth) *
+                            occlusion;
         float p[4][3];
         float uv[4][2];
         // The winding rule verified in the header's comment: u along the edge
@@ -263,7 +282,7 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
     // or the heights agree.
     auto emit_boundary_skirt = [&](bool x_plane, float plane, float a0, float a1,
                                    const FarColumn& mine, const FarColumn& other,
-                                   bool low_side_mine) {
+                                   bool low_side_mine, float occlusion) {
         if (!mine.valid || !other.valid ||
             mine.surface_y == other.surface_y) {
             return;
@@ -279,7 +298,7 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
         emit_skirt(x_plane, plane, a0, a1,
                    static_cast<float>(lo.surface_y),
                    static_cast<float>(hi.surface_y), low_is_higher,
-                   hi.side_block);
+                   hi.side_block, occlusion);
     };
 
     // Vertical edges: cells (cx, cz) and (cx+1, cz) for cx in [-1, cells_x)
@@ -298,13 +317,18 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
             const float a1 = static_cast<float>(origin_z + (cz + 1) * spacing);
             if (edge >= 0 && coarse > 0 && coarse < spacing) continue;
             if (edge >= 0 && coarse > spacing && coarse % spacing == 0) {
-                const FarColumn& mine =
-                    column_at(cx == -1 ? 1 : cells_x, cz + 1);
+                const int32_t ma = cx == -1 ? 1 : cells_x;
+                const FarColumn& mine = column_at(ma, cz + 1);
                 const FarColumn& other =
                     coarse_columns[static_cast<size_t>(edge)]
                         [static_cast<size_t>(cz / (coarse / spacing))];
+                const float occ =
+                    mine.valid && other.valid &&
+                            mine.surface_y > other.surface_y
+                        ? ao_at(ma, cz + 1)
+                        : 1.0f;
                 emit_boundary_skirt(true, plane, a0, a1, mine, other,
-                                    edge == 1);
+                                    edge == 1, occ);
                 continue;
             }
             const FarColumn& c0 = column_at(cx + 1, cz + 1);
@@ -313,11 +337,13 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
             if (c0.surface_y > c1.surface_y) {
                 emit_skirt(true, plane, a0, a1,
                            static_cast<float>(c1.surface_y),
-                           static_cast<float>(c0.surface_y), true, c0.side_block);
+                           static_cast<float>(c0.surface_y), true, c0.side_block,
+                           ao_at(cx + 1, cz + 1));
             } else {
                 emit_skirt(true, plane, a0, a1,
                            static_cast<float>(c0.surface_y),
-                           static_cast<float>(c1.surface_y), false, c1.side_block);
+                           static_cast<float>(c1.surface_y), false, c1.side_block,
+                           ao_at(cx + 2, cz + 1));
             }
         }
     }
@@ -334,13 +360,18 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
             const float a1 = static_cast<float>(origin_x + (cx + 1) * spacing);
             if (edge >= 0 && coarse > 0 && coarse < spacing) continue;
             if (edge >= 0 && coarse > spacing && coarse % spacing == 0) {
-                const FarColumn& mine =
-                    column_at(cx + 1, cz == -1 ? 1 : cells_z);
+                const int32_t mb = cz == -1 ? 1 : cells_z;
+                const FarColumn& mine = column_at(cx + 1, mb);
                 const FarColumn& other =
                     coarse_columns[static_cast<size_t>(edge)]
                         [static_cast<size_t>(cx / (coarse / spacing))];
+                const float occ =
+                    mine.valid && other.valid &&
+                            mine.surface_y > other.surface_y
+                        ? ao_at(cx + 1, mb)
+                        : 1.0f;
                 emit_boundary_skirt(false, plane, a0, a1, mine, other,
-                                    edge == 3);
+                                    edge == 3, occ);
                 continue;
             }
             const FarColumn& c0 = column_at(cx + 1, cz + 1);
@@ -349,11 +380,13 @@ TileMesh build_column_field_mesh(int32_t origin_x, int32_t origin_z,
             if (c0.surface_y > c1.surface_y) {
                 emit_skirt(false, plane, a0, a1,
                            static_cast<float>(c1.surface_y),
-                           static_cast<float>(c0.surface_y), true, c0.side_block);
+                           static_cast<float>(c0.surface_y), true, c0.side_block,
+                           ao_at(cx + 1, cz + 1));
             } else {
                 emit_skirt(false, plane, a0, a1,
                            static_cast<float>(c0.surface_y),
-                           static_cast<float>(c1.surface_y), false, c1.side_block);
+                           static_cast<float>(c1.surface_y), false, c1.side_block,
+                           ao_at(cx + 1, cz + 2));
             }
         }
     }

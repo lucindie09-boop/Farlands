@@ -33,6 +33,8 @@ Options parse_options(int argc, char** argv) {
             options.draw_tiny = true;
         } else if (std::strcmp(arg, "--occlusion") == 0) {
             options.occlusion_probe = true;
+        } else if (std::strcmp(arg, "--pull-index") == 0) {
+            options.pull_index = true;
         } else if (std::strcmp(arg, "--stream") == 0) {
             options.stream = true;
         } else if (std::strcmp(arg, "--fly") == 0) {

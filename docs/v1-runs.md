@@ -1125,3 +1125,34 @@ the far-LOD tier are the two levers with the largest measured headroom (~1/3 few
 invocations each); attribute packing is worth ~0.15 ms; Hi-Z is demoted to ~0.07 ms
 and only makes sense after the cheaper levers land; MSAA and frame-in-flight stay
 behind all of them.
+
+### Hardware-indexed indirect draws (run 239): the vertex cache pays
+
+The opaque pass now issues `vkCmdDrawIndexedIndirect` instead of pull-fetching
+each index in the shader. The slab buffers already carried
+`VK_BUFFER_USAGE_INDEX_BUFFER_BIT` and each surface's index range sits inside its
+slab, so no upload path changed: `indirect_append` writes the same 64-byte params
+entry (pad.x = 1 marks the hardware-indexed draw) and holds the draw CPU-side;
+`indirect_emit` stable-sorts the pass by (slab, index type) -- reordering is safe,
+opaque is depth-tested -- writes `VkDrawIndexedIndirectCommand`s into a second
+command region, and issues one `vkCmdBindIndexBuffer` + `vkCmdDrawIndexedIndirect`
+per group. `firstInstance` still carries the params slot, so the shader's
+`gl_InstanceIndex` fetch is unchanged; `gl_VertexIndex` is now the resolved local
+vertex and the manual index read is skipped. Water stays on the pull path (its
+back-to-front order cannot survive the slab sort), as does `--pull-index`, the A/B
+flag, and `--occlusion`, which keeps the probe comparable to run 238.
+
+Same rd=48 1080p settled scene, 299 draws / 1.58M tris / 4.74M indices:
+
+| Path | `scene:opaque` | GPU total |
+|---|---|---|
+| `--pull-index` (old) | 0.48-0.49 ms | 0.65 ms |
+| indexed (default) | **0.33-0.34 ms** | **0.50 ms** |
+
+~0.15 ms off the opaque pass (~30%), matching the predicted one-third fewer vertex
+invocations -- post-transform reuse does kick in on this GPU. The settled GPU frame
+dropped from ~0.66 to ~0.50 ms. Strict validation clean. Remaining `scene:opaque`
+is now ~0.34 ms of position/attribute fetch + vertex math + triangle setup over
+~3.2M effective invocations; the attribute streams are still ~0.15 ms of that
+(probe from run 237), so packing them is the next lever, then the far-LOD tier for
+the >=1280-block third of the triangles.

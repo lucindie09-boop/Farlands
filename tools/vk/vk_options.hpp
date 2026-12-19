@@ -44,6 +44,10 @@ struct Options {
     // share of submitted geometry that produced no samples -- what a Hi-Z cull
     // would remove. A measurement flag, not a rendering change.
     bool occlusion_probe = false;
+    // `--pull-index`: keep the pull shader fetching each index itself instead of
+    // routing indexed surfaces through vkCmdDrawIndexedIndirect. The A/B for
+    // the hardware-indexed path, which lets the vertex cache reuse shading.
+    bool pull_index = false;
     // Stream through the game's ChunkWorld/WorldUpdater/MeshManager instead of
     // building the fixed region once. `columns` becomes the render distance in
     // chunks, which is the same knob the game's RD setting turns.

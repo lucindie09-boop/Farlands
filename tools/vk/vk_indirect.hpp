@@ -46,6 +46,10 @@ public:
     // `VkDrawIndirectCommand`: vertexCount, instanceCount, firstVertex,
     // firstInstance -- the pull shader turns vertexCount into index_count.
     static constexpr uint32_t kCommandBytes = 16;
+    // `VkDrawIndexedIndirectCommand`: indexCount, instanceCount, firstIndex,
+    // vertexOffset, firstInstance -- the hardware-indexed twin of the command
+    // above, used for surfaces whose slab range doubles as an index buffer.
+    static constexpr uint32_t kIndexedCommandBytes = 20;
     static constexpr uint32_t kPassCount = 2;  // opaque, water
 
     bool create(Context& context);
@@ -61,10 +65,14 @@ public:
     // Byte offset of `pass`'s command region inside `buffer_`, for
     // vkCmdDrawIndirect's `offset` argument.
     [[nodiscard]] VkDeviceSize command_offset(uint32_t pass) const;
+    // The same for the indexed-command region (VkDrawIndexedIndirectCommand),
+    // which sits after both passes' plain command regions.
+    [[nodiscard]] VkDeviceSize indexed_command_offset(uint32_t pass) const;
     // Mapped write cursors: `params(pass) + count * kParamBytes` and
     // `commands(pass) + count * kCommandBytes` is where the next draw goes.
     [[nodiscard]] uint8_t* params(uint32_t pass) const;
     [[nodiscard]] VkDrawIndirectCommand* commands(uint32_t pass) const;
+    [[nodiscard]] VkDrawIndexedIndirectCommand* indexed_commands(uint32_t pass) const;
     [[nodiscard]] VmaAllocation allocation() const { return allocation_; }
 
     // Rewrites binding 1 of both pass sets: `slabs[i]` names the i-th slab

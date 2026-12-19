@@ -90,8 +90,7 @@ int run(Window* window, int argc, char** argv) {
         set_texture_pack(options.texture_pack, options.user_dir + "/packs");
     }
     // The two biome answers: no window, no world, one generator and two prints.
-    if (options.biome_fields == 2 || !options.nearest_biome.empty())
-        return detail::run_biome_probe(options);
+    if (options.biome_fields == 2 || !options.nearest_biome.empty()) return detail::run_biome_probe(options);
     if (options.far_hole_demo) return detail::run_far_hole_demo();
     uint32_t width = 0;
     uint32_t height = 0;
@@ -155,6 +154,7 @@ int run(Window* window, int argc, char** argv) {
         // Before the region is uploaded, so the frames after it are the tiny ones.
         device.set_draw_tiny(options.draw_tiny);
         device.set_occlusion_probe(options.occlusion_probe);
+        device.set_indexed_draws(!options.pull_index && !options.occlusion_probe);
         // Before anything uploads: the run is culled or not, same binary (`--nocull` A/B).
         const bool culling = options.cull && run_launcher.settings.frustum_culling;
         if (!culling) device.set_culling_enabled(false);

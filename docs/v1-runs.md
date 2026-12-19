@@ -998,15 +998,20 @@ Everything except the mesh queue is noise at this scale:
 
 | Section | avg ms | max ms | What it is |
 |---|---|---|---|
-| `MeshQueuePops` / `MeshQueueBuilds` | ~10.5 on pop frames | 384 | Greedy mesh rebuilds drained on the frame thread, up to 384 a frame (~0.01-0.04 ms each) |
-| `ProcessCompletedChunks` | 0.60 | 18.5 | Completed-chunk processing tail |
+| `MeshQueueChunks` | 0.07 | 15.2 | `mesh_queue.process` -- the whole chunk rebuild pass; the `MeshPop*` sub-brackets below split it |
+| `MeshPopCallback` | 0.006 | 4.44 | Sum of rebuild callbacks in the pass (rebuild_chunk_mesh itself) |
+| `MeshQueueOverhead` | 0.007 | 0.39 | Queue bookkeeping around the callbacks |
+| `MeshQueueBuilds` / `MeshQueuePops` | -- | 384 | **Counts, not ms**: rebuilds processed and queue pops per frame (avg ~10.5) |
+| `ProcessCompletedMeshes` | 0.28 | 47.9 | Completed-mesh processing tail; the 48 ms max is the worst single frame |
+| `ProcessCompletedChunks` | 0.60 | 18.5 | Completed-chunk processing |
 | `ChunkLoadUnload` | 0.16 | 11.9 | Chunk load/unload bookkeeping |
-| `DirtyMeshQueue` + `MeshQueueChunks` | 0.07 | 15.2 | Queue bookkeeping around the pops |
+| `DirtyMeshQueue` / `MeshQueueFar` | 0.07 / 0.003 | 15.2 / 0.7 | Dirty-queue bookkeeping and the far-region scheduler share of the budget |
 | `MeshPopLookup` | 0.002 | 4.44 | Shard-lock waits inside a rebuild (`wait_kind=keys-exclusive`/`insert` in `[slow-rebuild]` lines) |
 | everything else | < 0.05 | -- | fluid, far region, uploads, reprioritize |
 
 The frame's 3.77 ms average is bimodal: frames with no mesh work are ~1-2 ms (record +
-present + GPU wait is small), and frames draining the queue spend ~10 ms rebuilding.
+present + GPU wait is small), and frames draining the queue spend ~10-15 ms rebuilding
+(up to 384 rebuilds in one frame, ~0.03 ms each -- the `[slow-queue]` lines).
 `locks: 13423 waits, 9370 us worst` and `keys-exclusive: 15023 holds, 700 ms total` say
 the rebuilds also contend with the streaming workers for the shard locks -- a single
 rebuild once waited 4.4 ms on `keys-exclusive`. The CPU lever is therefore the mesh

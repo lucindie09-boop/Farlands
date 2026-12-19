@@ -1179,3 +1179,15 @@ triangles); `far_lod_distance` 16 -> 10 pulls the tier boundary in and saves
 setting, not a code change -- but it is worth ~0.12 ms of GPU and ~0.5 ms of
 settled frame, more than every renderer lever combined. Settings restored to the
 shipped row after measuring.
+
+### Packed vertex streams (run 242): measured, reverted
+
+Following the attribute probe's ~0.15 ms, the four streams were interleaved into
+one six-word record per vertex at upload (position xyz + light/material/uv words,
+stride-6 fetch in the shader, `pad.y` flag, `--separate-streams` A/B). Result:
+`scene:opaque` 0.33 ms -- identical to the SoA layout. The explanation is in the
+probe itself: the attribute streams are per-vertex-index arrays, so consecutive
+vertices already read consecutive words -- perfectly coalesced before packing
+existed. What the stub actually removed was the unpack ALU and three load
+instructions per vertex, not locality, and packing keeps both. Reverted; the
+remaining attribute cost is per-invocation instruction work, not fetch layout.

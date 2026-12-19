@@ -4,6 +4,7 @@
 #include "tools/vk/vk_scene_setup.hpp"
 
 #include "tools/vk/vk_context.hpp"
+#include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_window.hpp"
 
 #include <chrono>
@@ -23,6 +24,14 @@ void configure_context(Context& context, const Options& options) {
     // loads what the first one wrote instead of compiling the same shaders again.
     context.set_pipeline_cache_path(options.user_dir + "/pipeline_cache.bin");
     context.set_occlusion_probe(options.occlusion_probe);
+}
+
+void configure_device(VulkanRenderDevice& device, const Options& options) {
+    device.set_draw_tiny(options.draw_tiny);
+    device.set_occlusion_probe(options.occlusion_probe);
+    // The probe stays on the pull-index path so its numbers remain comparable
+    // to the runs that measured the occlusion fraction.
+    device.set_indexed_draws(!options.pull_index && !options.occlusion_probe);
 }
 
 void configure_validation(Context& context, bool enabled, bool strict) {

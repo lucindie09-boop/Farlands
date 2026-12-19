@@ -392,9 +392,35 @@ void Context::record_gpu_pass(const std::string& name) {
 // One slot per render pass plus the frame's start timestamp. A device without timestamp
 // support is not an error: the driver then reports wall time only, which is still enough to
 // see whether --novsync moved anything.
+std::string Context::device_description() const {
+    if (physical_device_ == VK_NULL_HANDLE) {
+        return "no device";
+    }
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(physical_device_, &properties);
+    // driverVersion packs vendor-specific bits; print it raw alongside the name.
+    char text[256];
+    std::snprintf(text, sizeof(text), "%s (api %u.%u.%u, driver %u)", properties.deviceName,
+                  VK_API_VERSION_MAJOR(properties.apiVersion),
+                  VK_API_VERSION_MINOR(properties.apiVersion),
+                  VK_API_VERSION_PATCH(properties.apiVersion), properties.driverVersion);
+    return text;
+}
+
 bool Context::create_query_pool() {
     if (device_ == VK_NULL_HANDLE || physical_device_ == VK_NULL_HANDLE) {
         return true;
+    }
+    if (occlusion_probe_) {
+        VkQueryPoolCreateInfo occlusion{};
+        occlusion.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+        occlusion.queryType = VK_QUERY_TYPE_OCCLUSION;
+        occlusion.queryCount = kOcclusionSlots;
+        if (vkCreateQueryPool(device_, &occlusion, nullptr, &occlusion_pool_)
+            != VK_SUCCESS) {
+            occlusion_pool_ = VK_NULL_HANDLE;
+            log_failure("vkCreateQueryPool (occlusion)");
+        }
     }
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(physical_device_, &properties);
@@ -424,6 +450,7 @@ void Context::destroy() {
         if (image_available_ != VK_NULL_HANDLE) vkDestroySemaphore(device_, image_available_, nullptr);
         if (command_pool_ != VK_NULL_HANDLE) vkDestroyCommandPool(device_, command_pool_, nullptr);
         if (query_pool_ != VK_NULL_HANDLE) vkDestroyQueryPool(device_, query_pool_, nullptr);
+        if (occlusion_pool_ != VK_NULL_HANDLE) vkDestroyQueryPool(device_, occlusion_pool_, nullptr);
         destroy_swapchain_views();
         destroy_scene_resources();
         destroy_pipeline_cache();
@@ -437,6 +464,7 @@ void Context::destroy() {
     image_available_ = VK_NULL_HANDLE;
     command_pool_ = VK_NULL_HANDLE;
     query_pool_ = VK_NULL_HANDLE;
+    occlusion_pool_ = VK_NULL_HANDLE;
     command_buffer_ = VK_NULL_HANDLE;
     render_pass_ = VK_NULL_HANDLE;
     device_ = VK_NULL_HANDLE;

@@ -7,10 +7,21 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <vector>
 
 namespace vk1 {
+
+// The per-frame geometry facts a run's stats want beyond the draw counters: the
+// drawn triangles' distance histogram (six 256-block buckets, the last the tail)
+// and the occlusion probe's totals for the most recently zipped frame -- five
+// uint64s: draws, fully occluded draws, triangles, occluded triangles, samples.
+// A null pointer means the run did not measure that half.
+struct FrameGeometry {
+    const uint64_t* dist_tris = nullptr;
+    const uint64_t* occ_frame = nullptr;
+};
 
 // One render pass's measured GPU time, from two consecutive timestamps. The name is
 // "scene", "present", or a post-chain pass ("blur@2", "godrays", ...).
@@ -125,6 +136,14 @@ struct FrameStats {
     // so a run says how many frames a player would have felt as a stutter.
     uint32_t over_60hz = 0;
     uint32_t over_30hz = 0;
+    // The last frame's distance histogram and the window's occlusion totals, from
+    // `FrameGeometry`: dist_tris is per-frame like the draw counts, occ_* accumulate
+    // because the probe reports one zipped frame at a time.
+    uint64_t dist_tris[6] = {};
+    uint64_t occ_draws = 0;
+    uint64_t occ_occluded_draws = 0;
+    uint64_t occ_tris = 0;
+    uint64_t occ_occluded_tris = 0;
     // Per-pass GPU times for the run: the same fixed names in the order the frame records
     // them, each over the frames it actually ran (a chain rebuilt on a settings page adds
     // its new passes without dropping the old counters).
@@ -166,7 +185,17 @@ struct FrameStats {
 
     void add(double frame_ms, double frame_gpu_ms, uint32_t frame_draws, uint32_t frame_vertices,
              uint32_t frame_triangles, uint32_t frame_tested, uint32_t frame_culled,
-             uint32_t frame_unbounded, const std::vector<GpuPassTime>& gpu_passes) {
+             uint32_t frame_unbounded, const std::vector<GpuPassTime>& gpu_passes,
+             FrameGeometry geometry = {}) {
+        if (geometry.dist_tris != nullptr) {
+            std::memcpy(dist_tris, geometry.dist_tris, sizeof(dist_tris));
+        }
+        if (geometry.occ_frame != nullptr) {
+            occ_draws += geometry.occ_frame[0];
+            occ_occluded_draws += geometry.occ_frame[1];
+            occ_tris += geometry.occ_frame[2];
+            occ_occluded_tris += geometry.occ_frame[3];
+        }
         tested = frame_tested;
         culled = frame_culled;
         unbounded = frame_unbounded;

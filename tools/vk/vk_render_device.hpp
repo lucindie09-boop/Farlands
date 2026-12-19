@@ -129,6 +129,9 @@ public:
     // Drawn without a test because their mesh never got a box: what the ratio above
     // does not cover.
     uint32_t unbounded_surfaces() const { return unbounded_surfaces_; }
+    // The last flush's drawn triangles by eye distance, kDistBuckets of 256 blocks
+    // each: index i covers [i*256, (i+1)*256) blocks and the last bucket is the tail.
+    [[nodiscard]] const uint64_t* distance_triangles() const { return dist_tris_; }
     // Off draws everything the drawables reference, which is what makes a culled run
     // and an unculled one a pair measuring the same frame.
     void set_culling_enabled(bool on) { culling_enabled_ = on; }
@@ -150,6 +153,14 @@ public:
     // differ only in triangles, which is what separates draw-call cost from
     // geometry cost.
     void set_draw_tiny(bool tiny) { draw_tiny_ = tiny; }
+    // `--occlusion`: wrap every indirect draw in an occlusion query (the context
+    // must have been asked for the pool too).
+    void set_occlusion_probe(bool on) { occlusion_probe_ = on; }
+    // The last zipped frame's probe totals and this frame's distance histogram,
+    // for FrameStats::add -- nullptr fields mean "not measured", not zero.
+    [[nodiscard]] FrameGeometry frame_geometry() const {
+        return {dist_tris_, occ_frame_};
+    }
 
     // Move every staged surface to the GPU: one staging buffer, one command buffer and
     // one submit for the whole batch -- and no wait. The submission is reaped by a later
@@ -297,6 +308,9 @@ private:
     // The draw half (vk_render_device_draw.cpp). Non-const because it counts the
     // surfaces it recorded, which is what the driver prints. Returns whether the mesh
     // wears the water material, so `flush` collects the water pass in the same loop.
+    // The drawable's distance bucket for `dist_tris_`: 256-block steps, the last
+    // bucket everything past 1280. No eye yet means the tail.
+    [[nodiscard]] uint32_t distance_bucket(const DrawableSlot& drawable) const;
     bool record_drawable(VkCommandBuffer cmd, const DrawableSlot& drawable, const MeshSlot& mesh,
                          bool water_pass);
     // The indirect half of the same file: a visible chunk-or-water surface becomes
@@ -420,6 +434,18 @@ private:
     uint32_t drawn_vertices_ = 0;
     uint32_t drawn_triangles_ = 0;
     bool draw_tiny_ = false;
+    // Occlusion probe state: `probe_tris_` is this frame's queried draws in emit
+    // order, zipped next flush against the results the context read back;
+    // `occ_frame_` is the most recently zipped frame's totals, five uint64s in
+    // FrameGeometry's order (draws, occluded draws, tris, occluded tris, samples).
+    bool occlusion_probe_ = false;
+    std::vector<uint32_t> probe_tris_;
+    uint64_t occ_frame_[5] = {};
+    // Distance histogram of drawn triangles, six buckets of 256 blocks out to the
+    // far render distance and one tail; the LOD question is how much of the frame's
+    // geometry sits far enough out that a coarser tier could carry it.
+    static constexpr uint32_t kDistBuckets = 6;
+    uint64_t dist_tris_[kDistBuckets] = {};
 };
 
 } // namespace vk1

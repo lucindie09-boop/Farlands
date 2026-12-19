@@ -49,10 +49,17 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
                                ? 100.0 * static_cast<double>(stats.over_30hz) /
                                      static_cast<double>(stats.frames)
                                : 0.0;
-    std::printf("[v1] hitches: %u of %u frames over 16.7 ms (%.1f%%), %u over 33.3 ms (%.1f%%), "
-                "worst %.2f ms; wall p95 %.2f ms, p99 %.2f ms; gpu p95 %.2f ms, p99 %.2f ms\n",
-                stats.over_60hz, stats.frames, over_60, stats.over_30hz, over_30, stats.worst_ms,
-                stats.wall_p95(), stats.wall_p99(), stats.gpu_p95(), stats.gpu_p99());
+    // Hitches per wall second as well as per frame: at a thousand-fps settled
+    // frame "5 of 912" is one stutter every ~0.2 s, which the percentage hides.
+    const double wall_seconds = stats.wall_ms / 1000.0;
+    const double hitches_per_second =
+        wall_seconds > 0.0 ? static_cast<double>(stats.over_60hz) / wall_seconds : 0.0;
+    std::printf("[v1] hitches: %u of %u frames over 16.7 ms (%.1f%%, %.2f/s), %u over 33.3 ms "
+                "(%.1f%%), worst %.2f ms; wall p95 %.2f ms, p99 %.2f ms; gpu p95 %.2f ms, "
+                "p99 %.2f ms\n",
+                stats.over_60hz, stats.frames, over_60, hitches_per_second, stats.over_30hz,
+                over_30, stats.worst_ms, stats.wall_p95(), stats.wall_p99(), stats.gpu_p95(),
+                stats.gpu_p99());
     // Each render pass's share of the GPU frame: scene, then any post-chain pass in its order,
     // then the present pass (composite and HUD). A pass that did not run is absent rather than
     // printed as zero, and a device without timestamp queries has no line at all.
@@ -79,6 +86,36 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
     if (stats.unbounded > 0) {
         std::printf("[v1] no-bounds: %u chunk surfaces drawn without a cull test\n",
                     stats.unbounded);
+    }
+    // The drawn triangles' distance histogram: the LOD question is how much of the
+    // frame's geometry sits far enough out that a coarser tier could carry it.
+    uint64_t dist_total = 0;
+    for (uint64_t tris : stats.dist_tris) {
+        dist_total += tris;
+    }
+    if (dist_total > 0) {
+        std::printf("[v1] tris by dist:");
+        for (uint32_t i = 0; i < 6; ++i) {
+            if (i == 5) {
+                std::printf(" >=1280:%llu", static_cast<unsigned long long>(stats.dist_tris[i]));
+            } else {
+                std::printf(" %u-%u:%llu", i * 256, i * 256 + 255,
+                            static_cast<unsigned long long>(stats.dist_tris[i]));
+            }
+        }
+        std::printf("\n");
+    }
+    // `--occlusion`: draws whose every sample failed the depth test are the geometry
+    // a Hi-Z cull would remove, weighted by the triangles they carried.
+    if (stats.occ_draws > 0) {
+        const double occluded_pct = 100.0 * static_cast<double>(stats.occ_occluded_tris) /
+                                    static_cast<double>(stats.occ_tris > 0 ? stats.occ_tris : 1);
+        std::printf("[v1] occlusion: %llu of %llu draws produced no samples (%llu tris, "
+                    "%.1f%% of %llu)\n",
+                    static_cast<unsigned long long>(stats.occ_occluded_draws),
+                    static_cast<unsigned long long>(stats.occ_draws),
+                    static_cast<unsigned long long>(stats.occ_occluded_tris), occluded_pct,
+                    static_cast<unsigned long long>(stats.occ_tris));
     }
     // The seconds line stops here: the P page's block below waits 100 ms between two reads of
     // the process's CPU share, and that wait is a stutter on the frame it lands in. It is the end

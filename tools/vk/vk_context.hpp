@@ -116,6 +116,26 @@ public:
     // Timestamp queries are created when the device supports them; when they are
     // not, `FrameTarget::gpu_ms` stays zero rather than lying.
     bool has_gpu_timestamps() const { return query_pool_ != VK_NULL_HANDLE; }
+    // "name (driver version)" of the chosen device, for the run record: GPU-bound
+    // numbers do not travel between parts.
+    [[nodiscard]] std::string device_description() const;
+    // `--occlusion`: an occlusion query wraps every indirect draw, so a run can say
+    // how much of the frame's geometry produces no samples at all -- the draws a
+    // Hi-Z pyramid would cull. The pool exists only when asked for; slots are
+    // handed out inside the frame and `last_occlusion_results` is the previous
+    // frame's read-back, one uint32 of samples per queried draw, in emit order.
+    void set_occlusion_probe(bool on) { occlusion_probe_ = on; }
+    [[nodiscard]] bool occlusion_probe() const { return occlusion_probe_; }
+    [[nodiscard]] VkQueryPool occlusion_pool() const { return occlusion_pool_; }
+    // The next free query index, or UINT32_MAX past kOcclusionSlots -- a caller
+    // past the cap draws without a query rather than not at all.
+    [[nodiscard]] uint32_t occlusion_next_slot() {
+        return occlusion_slots_used_ < kOcclusionSlots ? occlusion_slots_used_++
+                                                     : UINT32_MAX;
+    }
+    [[nodiscard]] const std::vector<uint32_t>& last_occlusion_results() const {
+        return occlusion_results_;
+    }
     // The previous frame's GPU time split into its render passes, in recording order:
     // the scene pass, every post-chain pass that ran, and the present pass.
     [[nodiscard]] const std::vector<GpuPassTime>& last_gpu_passes() const {
@@ -342,6 +362,18 @@ private:
     uint32_t gpu_query_count_ = 0;
     std::vector<std::string> gpu_pass_names_;
     std::vector<GpuPassTime> last_gpu_passes_;
+
+    // Occlusion probe: kCapacity * kPassCount of vk_indirect.hpp is the most draws
+    // one frame can emit, so the pool is sized for exactly that.
+    static constexpr uint32_t kOcclusionSlots = 16384;
+    bool occlusion_probe_ = false;
+    VkQueryPool occlusion_pool_ = VK_NULL_HANDLE;
+    uint32_t occlusion_slots_used_ = 0;
+    // The count end_frame recorded for the in-flight frame; the read-back uses it
+    // because begin_frame resets the live counter before the results are read.
+    uint32_t occlusion_result_count_ = 0;
+    bool occlusion_pending_ = false;
+    std::vector<uint32_t> occlusion_results_;
 
     VkPresentModeKHR preferred_present_mode_ = VK_PRESENT_MODE_FIFO_KHR;
     VkPresentModeKHR present_mode_ = VK_PRESENT_MODE_FIFO_KHR;

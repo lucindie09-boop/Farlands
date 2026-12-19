@@ -1088,3 +1088,40 @@ separate problem with its own lever.
    frame thread attacks the fill cost and the p99 hitches, not the settled frame.
 6. **`scene:tail` at 0.07 ms.** Clouds + marks + viewmodel is 11% of GPU for overlay
    work -- worth a look only after the opaque pass.
+
+### Measurement batch (runs 235-238): what the probes answered
+
+Four cheap probes ran before committing to any of the levers above, on the same rd=48
+1080p settled scene (RTX 5060 Ti, driver 2604679168 -- now printed at startup and in
+the run tables). Two caveats found along the way: `.glslinc` includes are NOT SCons
+dependencies (`vk_shader_sources` globs only `*.vert`/`*.frag`), so shader edits need
+a forced `.spv` rebuild to take effect -- the first attribute probe read a stale
+shader; and occlusion queries index draws by `gl_InstanceIndex`, not `gl_DrawID`,
+because a per-draw `vkCmdDrawIndirect` call restarts `DrawIndex` at 0.
+
+1. **Attribute probe -- attributes are NOT free.** Stubbing light/material/uv in
+   `vertex_fetch.glslinc` (3 of the slab reads per invocation) dropped `scene:opaque`
+   from ~0.49 to ~0.34 ms settled: the attribute streams cost ~0.15 ms, about 30% of
+   the opaque pass. The remaining ~0.34 ms is position/index fetch, vertex math and
+   triangle setup across 4.7M invocations. Cheaper fetches are a real lever, but the
+   invocation count is still the bigger half.
+2. **Occlusion probe (`--occlusion`).** Per-draw occlusion queries over the visible
+   set: ~30% of draws produced zero samples and ~15.4% of drawn triangles were fully
+   occluded. That is well below the 30-50% assumed for the Hi-Z estimate, so Hi-Z's
+   realistic saving is ~0.07 ms of `scene:opaque` -- worth less than the fetch work.
+   (The probe inflates `scene:opaque` to ~0.5-1.0 ms while active; treat its numbers
+   as fractions, not timings.)
+3. **Distance histogram (`tris by dist:`).** Drawn triangles by distance from the
+   camera: ~34% are >=1280 blocks out (540k of 1.58M), and the >=1024 buckets hold
+   ~45%. The far tiers are generous -- a coarser far LOD could remove a third of the
+   triangle load without touching near geometry, which may beat both fetch and
+   occlusion work.
+4. **`--draw-tiny` A/B (re-confirmed).** Same 299 draw calls with ~3 indices each:
+   `scene:opaque` ~0.00 ms, GPU total 0.66 -> 0.16 ms. Per-draw overhead is nil;
+   100% of the opaque cost is per-vertex/per-triangle work.
+
+**Verdicts after the batch:** indexed-draw reuse (6 -> ~4 invocations per quad) and
+the far-LOD tier are the two levers with the largest measured headroom (~1/3 fewer
+invocations each); attribute packing is worth ~0.15 ms; Hi-Z is demoted to ~0.07 ms
+and only makes sense after the cheaper levers land; MSAA and frame-in-flight stay
+behind all of them.

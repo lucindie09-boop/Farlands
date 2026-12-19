@@ -1292,3 +1292,28 @@ On by default after a manual fly-through at rd48 reported no popping; the A/B
 is `--no-face-cull`. The histogram costs a per-triangle classify plus an index
 reorder per upload. The far field is unaffected either way -- its surfaces are
 non-indexed and never take the indirect path.
+
+### Region blend lattice for the far sampler (run 247): ~19x cheaper columns, far mode smoke-tested
+
+`sample_shaped_column`'s ~0.33 ms was ~97% `blend_amplification_at`, which
+evaluates each 4-block lattice node's (2R+1)^2 biome window from scratch per
+column. `BlendLattice` (`src/worldgen/blend_lattice.*`) is
+`ChunkGeneratorLattice::build_amplification`'s separable prefix-sum pass
+generalized to an arbitrary node rectangle, friended like the chunk lattice so
+node means come from the same private samplers and agree to float rounding.
+`lod_grid_build.cpp` builds one per tile over tile + occlusion ring and calls
+the new `sample_shaped_column(x, z, blend)` overload; the spacing-256 horizon
+tiles (one quad, ~16 columns) keep the exact path.
+
+`tools/lod_sample_bench 512` (seed 4242, band +/-30, 2048^2 area):
+
+| path | us/column | mismatches vs find_surface_y |
+|------|-----------|------------------------------|
+| exact stack + march step 2 | 371.5 | 0 / 512 |
+| lattice stack + march step 2 | 19.9 | 0 / 512 |
+| BlendLattice::build, 513x513 nodes | 27.0 ms total (~0.4 us/column amortised at 8-block spacing) | -- |
+
+In-game: the settings file's far-mode rows set to seed grid at spacing 32,
+`--stream --frames 2400 --novsync` -- 48,832 tiles, 67,479 quads, reach 28,160
+blocks, no errors; frame avg 3.48 ms is fill-dominated early streaming, gpu
+0.32 ms avg. Settings restored afterwards.

@@ -9,7 +9,7 @@ describe them say so.
 
 The measured cost, from `tools/lod_sample_bench.cpp` on this terrain: the whole
 per-column stack — climate, the blended biome amplification and the weirdness
-mask — is **~0.32 ms**, and ~97% of that is `blend_amplification`. It used to be
+mask — is **~0.33 ms**, and ~97% of that is `blend_amplification`. It used to be
 paid twice per column (`sample_column_debug` and `find_surface_y` each ran it)
 and again on every density query through the four-argument
 `sample_terrain_density`, which is why the density march was written, tested and
@@ -19,10 +19,22 @@ once and returns it with the column — weirdness, envelope scale and the
 column's own surface band — so `sample_shaped_density` is one shape-lattice
 eval per call and `lod::march_surface` finds the surface in ~0.02 ms at a
 2-block stride (zero mismatches against `find_surface_y` over the bench's 512
-columns). A column costs ~0.34 ms end to end, and `lod_grid_build.cpp` samples
-every tile that way. The stack itself is still the whole cost; the march and
-the spacing are noise beside it, which is why the mode's spacing doubles with
-distance and tiles are sampled on worker threads under a budget.
+columns).
+
+The stack's expensive half is now paid once per *region*, not per column.
+`blend_amplification_at` evaluates each lattice node's (2R+1)² biome window
+from scratch — the ~0.32 ms — but the chunk path already computes the same
+window means for a whole chunk in O(nodes) with separable prefix sums over a
+biome grid (`ChunkGeneratorLattice::build_amplification`). `BlendLattice`
+(`src/worldgen/blend_lattice.*`) is that pass generalized to an arbitrary node
+rectangle: `lod_grid_build.cpp` builds one per tile over the tile plus its
+occlusion ring, and `sample_shaped_column(x, z, blend)` reads the blended
+amplification off it. A column then costs **~0.02 ms** end to end (the bench:
+19.9 µs stack+march vs 371.5 µs exact, zero mismatches against the rigorous
+search), and the lattice build amortises to ~0.4 µs per column at 8-block
+spacing. The exact single-point path remains for callers without a region —
+the outermost spacing level, whose tiles are one quad and ~16 columns, keeps
+it because the lattice's region build costs more than it saves there.
 
 Farlands' current LOD answers "how do I show more world than I can generate" by
 drawing the world it has already generated, more coarsely. The request is for a
@@ -125,6 +137,18 @@ then marches `sample_shaped_density`, which is one shape-lattice evaluation per
 call with no climate work. `find_surface_y` runs the same stack through the same
 entry point, so the march and the rigorous search cannot disagree about the
 field — the bench checks them against each other every run.
+
+The blended amplification has a lattice-backed variant: `BlendLattice`
+(`src/worldgen/blend_lattice.*`) precomputes the per-node blend-window means
+over a region — the same prefix-sum pass `ChunkGeneratorLattice` runs per
+chunk — and the `sample_shaped_column(x, z, blend)` overload reads it instead
+of paying `blend_amplification_at`'s per-call windows. Node means agree with
+the single-point path to float rounding (same biome values, different summation
+order), which no integer surface height can see outside measure-zero cases —
+the bench counts the mismatches and found none. `lod_grid_build.cpp` builds
+one per tile, covering the mesh nodes plus the one-spacing occlusion ring; the
+spacing-256 horizon tiles skip it (one quad, ~16 columns — the exact path is
+cheaper there).
 
 Sampling runs off the main thread on per-worker generators, exactly as the column
 prefetch already does (`src/world/column_prefetch.hpp`): one generator per worker

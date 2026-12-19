@@ -20,6 +20,7 @@
 // Build: scons lod_sample_bench
 // Run:   bin/lod_sample_bench [columns]
 #include "lod/lod_march.hpp"
+#include "worldgen/blend_lattice.hpp"
 #include "worldgen/chunk_generator.hpp"
 
 #include <algorithm>
@@ -197,7 +198,67 @@ int main(int argc, char** argv) {
                static_cast<int32_t>(area_columns));
     }
 
-    // --- 5. what the world already spends per column ----------------------
+    // --- 5. the region blend lattice: the stack's expensive half, paid once --
+    // sample_shaped_column's ~0.33 ms is ~97% blend_amplification, which is a
+    // (2R+1)^2 biome window per lattice node. BlendLattice pays that once per
+    // region (prefix sums, like the chunk path's own lattice) and the column
+    // then costs only its climate/land-shape/weirdness reads plus the march.
+    printf("blend lattice over the sampled area:\n");
+    {
+        // Columns were drawn from [0, kAreaBlocks): the cells they fall in need
+        // nodes 0..kAreaBlocks, one past the last column.
+        const int32_t nodes = kAreaBlocks / BlendLattice::SPACING + 1;
+        BlendLattice lattice;
+        const auto t0 = std::chrono::steady_clock::now();
+        lattice.build(gen, 0, 0, nodes, nodes);
+        const double build_ms = ms_since(t0);
+        const int64_t bio_nodes =
+            static_cast<int64_t>(nodes + 2 * 16) * (nodes + 2 * 16);
+        printf("  build %9.1f ms for %d x %d nodes (%lld biome classifications, "
+               "%.1f us/node)\n",
+               build_ms, nodes, nodes, static_cast<long long>(bio_nodes),
+               build_ms * 1000.0 / (nodes * nodes));
+
+        printf("march over lattice-shaped columns (step=2, the production stride):\n");
+        double t_lattice = 0.0;
+        int64_t evaluations = 0;
+        int32_t mismatches = 0;
+        int32_t worst_delta = 0;
+        int32_t found = 0;
+        for (int32_t i = 0; i < columns; ++i) {
+            const int32_t x = positions[i].first;
+            const int32_t z = positions[i].second;
+            const auto t1 = std::chrono::steady_clock::now();
+            const ChunkGenerator::ShapedColumn sc =
+                gen.sample_shaped_column(x, z, lattice);
+            const int32_t top = static_cast<int32_t>(
+                std::ceil(sc.sample.height + sc.band_outer));
+            const int32_t bottom = static_cast<int32_t>(
+                std::floor(sc.sample.height - sc.band_outer));
+            const lod::MarchResult r = lod::march_surface(top, bottom, 2, [&](int32_t y) {
+                return gen.sample_shaped_density(x, y, z, sc) > 0.0f;
+            });
+            t_lattice += ms_since(t1);
+            evaluations += r.evaluations;
+            if (r.found) ++found;
+            const int32_t delta = r.found ? std::abs(r.y - reference[i]) : 9999;
+            if (delta != 0) ++mismatches;
+            worst_delta = std::max(worst_delta, delta);
+        }
+        const double us = t_lattice * 1000.0 / columns;
+        printf("  %9.1f us/column stack+march  %5.1f evals/column  found=%d/%d  "
+               "vs rigorous: mismatches=%d worst|d|=%d\n",
+               us, static_cast<double>(evaluations) / columns, found, columns,
+               mismatches, worst_delta);
+        const double area_columns =
+            static_cast<double>(kAreaBlocks / 8) * (kAreaBlocks / 8);
+        printf("            plus %.1f us/column of lattice build amortised over the "
+               "area at 8-block spacing\n",
+               build_ms * 1000.0 / area_columns);
+        printf("\n");
+    }
+
+    // --- 6. what the world already spends per column ----------------------
     {
         constexpr int32_t kChunksPerAxis = kAreaBlocks / CHUNK_WIDTH;
         const int32_t chunk_columns = std::max(8, columns / 4);

@@ -2,19 +2,22 @@
 // generator on a thread-pool task and handed back to the main thread to upload.
 //
 // This is the file that decides what the mode costs, so the shape of it is the
-// cost model. A column costs one sample_shaped_column — the whole
-// climate/blend/weirdness stack, ~0.32 ms measured — plus a lod::march_surface
-// over sample_shaped_density inside the column's own band_outer (~0.02 ms at a
-// 2-block stride, tools/lod_sample_bench.cpp). That is half of what the old
-// sample_column_debug + find_surface_y pair cost, because they each paid the
-// stack separately; the march went from "written, tested and unused" to the
-// path of record once sample_shaped_column gave the density query a cached
-// weirdness to work from.
+// cost model. A column costs one sample_shaped_column over a BlendLattice —
+// the whole climate/land-shape/weirdness stack minus the blend window, ~0.02 ms
+// measured — plus a lod::march_surface over sample_shaped_density inside the
+// column's own band_outer (~0.018 ms at a 2-block stride,
+// tools/lod_sample_bench.cpp). The lattice itself is the (2R+1)^2 biome window
+// per node paid ONCE per tile's column region through prefix sums, where the
+// single-point blend_amplification_at paid it per column at ~0.32 ms — ~97% of
+// the old stack. That took a column from ~0.35 ms to ~0.02 ms, which is what
+// makes the inner spacing levels affordable at all.
 #include "core/chunk_coords.hpp"
 #include "lod/lod_grid.hpp"
 #include "lod/lod_march.hpp"
 #include "lod/lod_surface.hpp"
+#include "worldgen/blend_lattice.hpp"
 #include "worldgen/chunk_generator.hpp"
+#include "worldgen/density_math.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -28,6 +31,7 @@ struct ColumnContext {
     const uint8_t* biome_layers = nullptr;
     uint8_t underwater_layer = 0;
     const ChunkGenerator* generator = nullptr;
+    const BlendLattice* blend = nullptr;
     int32_t* counter = nullptr;
 };
 
@@ -42,7 +46,8 @@ lod::SurfaceSample sample_column(const ColumnContext& ctx, int32_t x, int32_t z)
     lod::SurfaceSample out;
     if (ctx.counter) ++(*ctx.counter);
     const ChunkGenerator::ShapedColumn shaped =
-        ctx.generator->sample_shaped_column(x, z);
+        ctx.blend ? ctx.generator->sample_shaped_column(x, z, *ctx.blend)
+                  : ctx.generator->sample_shaped_column(x, z);
     const ChunkGenerator::ColumnSample& column = shaped.sample;
     const int32_t top = static_cast<int32_t>(
         std::ceil(column.height + shaped.band_outer));
@@ -101,6 +106,37 @@ void LodGrid::build_tile(const std::shared_ptr<CompletedTile>& result) {
 
     const int32_t origin_x = result->tx * kTileBlocks;
     const int32_t origin_z = result->tz * kTileBlocks;
+    const int32_t spacing = result->spacing;
+
+    // The tile's blend lattice: every column this tile can ask the sampler for
+    // — the mesh's own nodes plus the occlusion ring one spacing beyond each
+    // edge — reads its blended amplification off this instead of paying the
+    // (2R+1)^2 biome window per column. The outermost level is exempt: at
+    // spacing == kTileBlocks the tile is one quad and asks for ~16 columns,
+    // which the exact path answers for less than the lattice's region build
+    // costs.
+    BlendLattice blend;
+    const BlendLattice* blend_ptr = nullptr;
+    if (spacing < kTileBlocks) {
+        const int32_t node_min_x =
+            density_math::lattice_base(origin_x - spacing, BlendLattice::SPACING);
+        const int32_t node_max_x =
+            density_math::lattice_base(origin_x + kTileBlocks + spacing,
+                                       BlendLattice::SPACING) +
+            BlendLattice::SPACING;
+        const int32_t node_min_z =
+            density_math::lattice_base(origin_z - spacing, BlendLattice::SPACING);
+        const int32_t node_max_z =
+            density_math::lattice_base(origin_z + kTileBlocks + spacing,
+                                       BlendLattice::SPACING) +
+            BlendLattice::SPACING;
+        blend.build(generator, node_min_x, node_min_z,
+                    (node_max_x - node_min_x) / BlendLattice::SPACING + 1,
+                    (node_max_z - node_min_z) / BlendLattice::SPACING + 1);
+        blend_ptr = &blend;
+    }
+    ctx.blend = blend_ptr;
+
     // One column per world column, shared with every tile that wants it. A tile of
     // the outer level is ONE cell, so three of its four corners are repeats of a
     // neighbour's, and the occlusion ring below asks for four more nodes per node --
@@ -117,7 +153,6 @@ void LodGrid::build_tile(const std::shared_ptr<CompletedTile>& result) {
     // The far field's occlusion: how much lower this node sits than the four nodes a
     // spacing away from it, which are the neighbouring tiles' own corners. A node the
     // sampler refuses is a hole, not a wall, so it occludes nothing.
-    const int32_t spacing = result->spacing;
     // One read of the ring answers both questions the mesh asks of a node -- how
     // occluded it is and which surface it is next to -- because they are the same four
     // nodes. A node the sampler refuses is a hole, not a wall: it occludes nothing and

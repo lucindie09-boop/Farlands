@@ -4,6 +4,7 @@
 // the fast path in chunk_generator.cpp.
 
 #include "worldgen/chunk_generator.hpp"
+#include "worldgen/blend_lattice.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -113,14 +114,15 @@ ChunkGenerator::HeightRange ChunkGenerator::get_chunk_height_range(int32_t chunk
 
 // The climate/blend/weirdness stack find_surface_y runs before its scan,
 // evaluated once and handed back whole: a coarse grid sampler pays this once
-// per column and then marches sample_shaped_density inside band_outer.
-ChunkGenerator::ShapedColumn ChunkGenerator::sample_shaped_column(int32_t world_x,
-                                                                  int32_t world_z) const {
+// per column and then marches sample_shaped_density inside band_outer. The
+// two public overloads differ only in where `blended` comes from; everything
+// below is the shared body.
+ChunkGenerator::ShapedColumn ChunkGenerator::sample_shaped_column(
+        int32_t world_x, int32_t world_z, const BiomeAmplification& blended) const {
     const float x = static_cast<float>(world_x);
     const float z = static_cast<float>(world_z);
     const float t = sample_temperature(x, z);
     const float h = sample_humidity(x, z);
-    const BiomeAmplification blended = blend_amplification_at(world_x, world_z);
     const ColumnSample column = sample_column_with_climate(
         t, h, sample_land_shape(x, z, t, h), blended);
     const BiomeAmplification amp = amplification_for(column.biome, blended);
@@ -130,6 +132,16 @@ ChunkGenerator::ShapedColumn ChunkGenerator::sample_shaped_column(int32_t world_
     // find_surface_y scans — and the range a march can restrict itself to.
     return ShapedColumn{column, weirdness, amp.weirdness_size,
                         env.band_outer + DENSITY_MARGIN_SLACK};
+}
+
+ChunkGenerator::ShapedColumn ChunkGenerator::sample_shaped_column(int32_t world_x,
+                                                                  int32_t world_z) const {
+    return sample_shaped_column(world_x, world_z, blend_amplification_at(world_x, world_z));
+}
+
+ChunkGenerator::ShapedColumn ChunkGenerator::sample_shaped_column(
+        int32_t world_x, int32_t world_z, const BlendLattice& blend) const {
+    return sample_shaped_column(world_x, world_z, blend.amplification(world_x, world_z));
 }
 
 // Real topmost air-to-solid transition for a column, scanning down from above

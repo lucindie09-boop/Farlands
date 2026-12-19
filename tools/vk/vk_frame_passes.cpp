@@ -172,7 +172,8 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     p.device->set_eye_position(p.camera->x, p.camera->y, p.camera->z);
     // The sky first, as the background: one full-screen triangle, no depth, so the chunks
     // drawn after it are what decides every pixel they cover.
-    p.sky->draw(p.cmd, *p.camera, p.extent, p.environment->descriptor_set());
+    p.sky->draw(p.cmd, *p.camera, p.extent,
+                p.environment->descriptor_set(context.frame_slot()));
     context.record_gpu_pass("scene:sky");
     // The far-hole fill: the quad is queued into the overlay's world batch here, so it is the
     // first triangle of that batch and every mark of the frame comes after it. The batch is drawn
@@ -244,7 +245,8 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     dummy_draw(*p.overlay, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
     if (p.skins != nullptr) {
         pose_clone_draw(*p.overlay, *p.skins, farlands::Vec3{p.camera->x, p.camera->y, p.camera->z});
-        p.skins->draw(p.cmd, p.view_projection, scene_pass, p.environment->descriptor_set());
+        p.skins->draw(p.cmd, p.view_projection, scene_pass,
+                      p.environment->descriptor_set(context.frame_slot()));
     }
     context.record_gpu_pass("scene:bodies");
     // The crack's stage comes from the same `MiningState` the break advances, so the picture
@@ -282,7 +284,7 @@ void draw_world_passes(const FramePasses& p, Context& context, bool cull) {
     // pipeline on its first draw, so that stale handle crashed the driver on CONTINUE.
     if (p.viewmodel != nullptr && !p.hud->title_up() && p.environment != nullptr) {
         p.viewmodel->draw(p.cmd, p.extent, *p.camera, context.scene_pass(),
-                          p.environment->descriptor_set());
+                          p.environment->descriptor_set(context.frame_slot()));
     }
 }
 

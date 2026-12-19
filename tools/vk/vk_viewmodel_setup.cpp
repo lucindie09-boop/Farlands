@@ -29,164 +29,14 @@ float g_arm[64 * 9];
 // Where the arm's vertices start, in floats: after the cube.
 constexpr int32_t kArmOffsetFloats = 36 * 9;
 
-// One image, one upload, one waited-on submit: the skin atlas is built once (white at
-// create, the player's skin when the run hands it over). The shape is `vk_ui_device.cpp`'s
-// own, which is where the HUD's two images come from.
-bool upload_skin_image(Context& context, int32_t width, int32_t height, const uint8_t* pixels,
-                       VkImage& image, VmaAllocation& allocation, VkImageView& view) {
-    const VkDevice device = context.device();
-    const VkFormat format = VK_FORMAT_R8G8B8A8_SRGB;
-    const VkDeviceSize bytes =
-        static_cast<VkDeviceSize>(width) * static_cast<VkDeviceSize>(height) * 4u;
-    if (width <= 0 || height <= 0 || pixels == nullptr) {
-        return false;
-    }
+// `upload_skin_image` moved to `vk_viewmodel_pipeline.cpp` at the 500-line cap; it is
+// declared in `vk_viewmodel_internal.hpp`.
 
-    VkImageCreateInfo image_info{};
-    image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    image_info.imageType = VK_IMAGE_TYPE_2D;
-    image_info.format = format;
-    image_info.extent = {static_cast<uint32_t>(width), static_cast<uint32_t>(height), 1};
-    image_info.mipLevels = 1;
-    image_info.arrayLayers = 1;
-    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
-    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
-    image_info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    VmaAllocationCreateInfo image_allocation{};
-    image_allocation.usage = VMA_MEMORY_USAGE_AUTO;
-    if (vmaCreateImage(context.allocator(), &image_info, &image_allocation, &image, &allocation,
-                       nullptr) != VK_SUCCESS) {
-        std::fprintf(stderr, "viewmodel: vmaCreateImage failed for the skin\n");
-        return false;
-    }
-
-    VkBufferCreateInfo buffer_info{};
-    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer_info.size = bytes;
-    buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    VkBuffer staging = VK_NULL_HANDLE;
-    VmaAllocation staging_allocation = VK_NULL_HANDLE;
-    VmaAllocationCreateInfo staging_info{};
-    staging_info.usage = VMA_MEMORY_USAGE_AUTO;
-    staging_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
-    bool uploaded = false;
-    if (vmaCreateBuffer(context.allocator(), &buffer_info, &staging_info, &staging,
-                        &staging_allocation, nullptr) == VK_SUCCESS) {
-        void* mapped = nullptr;
-        if (vmaMapMemory(context.allocator(), staging_allocation, &mapped) == VK_SUCCESS) {
-            std::memcpy(mapped, pixels, static_cast<std::size_t>(bytes));
-            vmaUnmapMemory(context.allocator(), staging_allocation);
-            uploaded = true;
-        }
-    }
-    if (uploaded) {
-        uploaded = false;
-        VkCommandPoolCreateInfo pool_create{};
-        pool_create.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-        pool_create.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
-        pool_create.queueFamilyIndex = context.graphics_queue_family();
-        VkCommandPool pool = VK_NULL_HANDLE;
-        if (vkCreateCommandPool(device, &pool_create, nullptr, &pool) == VK_SUCCESS) {
-            VkCommandBufferAllocateInfo allocate{};
-            allocate.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-            allocate.commandPool = pool;
-            allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-            allocate.commandBufferCount = 1;
-            VkCommandBuffer cmd = VK_NULL_HANDLE;
-            if (vkAllocateCommandBuffers(device, &allocate, &cmd) == VK_SUCCESS) {
-                VkCommandBufferBeginInfo begin{};
-                begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-                begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-                vkBeginCommandBuffer(cmd, &begin);
-                VkImageMemoryBarrier to_transfer{};
-                to_transfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-                to_transfer.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-                to_transfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-                to_transfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                to_transfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                to_transfer.image = image;
-                to_transfer.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-                to_transfer.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-                vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                                     VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                                     &to_transfer);
-                VkBufferImageCopy region{};
-                region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-                region.imageExtent = {static_cast<uint32_t>(width),
-                                      static_cast<uint32_t>(height), 1};
-                vkCmdCopyBufferToImage(cmd, staging, image,
-                                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-                VkImageMemoryBarrier to_shader = to_transfer;
-                to_shader.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-                to_shader.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-                to_shader.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-                to_shader.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-                vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                                     VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0,
-                                     nullptr, 1, &to_shader);
-                vkEndCommandBuffer(cmd);
-                VkSubmitInfo submit{};
-                submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-                submit.commandBufferCount = 1;
-                submit.pCommandBuffers = &cmd;
-                VkFenceCreateInfo fence_info{};
-                fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-                VkFence fence = VK_NULL_HANDLE;
-                vkCreateFence(device, &fence_info, nullptr, &fence);
-                if (vkQueueSubmit(context.queue(), 1, &submit, fence) == VK_SUCCESS) {
-                    vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
-                    uploaded = true;
-                }
-                vkDestroyFence(device, fence, nullptr);
-            }
-            vkDestroyCommandPool(device, pool, nullptr);
-        }
-    }
-    vmaDestroyBuffer(context.allocator(), staging, staging_allocation);
-    if (!uploaded) {
-        std::fprintf(stderr, "viewmodel: the skin image could not be uploaded\n");
-        vmaDestroyImage(context.allocator(), image, allocation);
-        image = VK_NULL_HANDLE;
-        allocation = VK_NULL_HANDLE;
-        return false;
-    }
-
-    VkImageViewCreateInfo view_info{};
-    view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    view_info.image = image;
-    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    view_info.format = format;
-    view_info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    if (vkCreateImageView(device, &view_info, nullptr, &view) != VK_SUCCESS) {
-        std::fprintf(stderr, "viewmodel: vkCreateImageView failed for the skin\n");
-        vmaDestroyImage(context.allocator(), image, allocation);
-        image = VK_NULL_HANDLE;
-        allocation = VK_NULL_HANDLE;
-        return false;
-    }
-    return true;
-}
-
-// The set's second binding, rewritten whenever the skin image is replaced. A set whose
-// binding 1 had no image would fail validation on the first draw, so the layout's second
-// binding is pointed at the 1x1 white image at create and at the skin once a run hands one.
-void write_skin_binding(VkDevice device, VkDescriptorSet set, VkImageView view, VkSampler sampler) {
-    VkDescriptorImageInfo info{};
-    info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    info.imageView = view;
-    info.sampler = sampler;
-    VkWriteDescriptorSet write{};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = set;
-    write.dstBinding = 1;
-    write.descriptorCount = 1;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    write.pImageInfo = &info;
-    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
-}
+// The set's image bindings are NOT written here: `update` runs before `begin_frame`,
+// outside the frame window, while the other slot's submission may still be sampling
+// what a set names. `sync_block_array` and `set_skin` only move the latest values;
+// `prepare_frame_slot` (`vk_viewmodel_pipeline.cpp`) rewrites each slot's set inside
+// `draw`, where `frame_slot()` names the set this frame binds.
 
 } // namespace
 
@@ -254,7 +104,9 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
                 static_cast<std::size_t>(arm_vertex_count_) * 9 * sizeof(float));
     vmaUnmapMemory(context.allocator(), allocation_);
 
-    // The frame uniforms: the eased cell light and the camera basis, 64 bytes a frame.
+    // The frame uniforms: the eased cell light and the camera basis, 64 bytes a frame --
+    // one buffer a slot, because the slot's previous use is two frames back and its fence
+    // was waited in `begin_frame`, which is what makes rewriting it in `draw` safe.
     VkBufferCreateInfo frame_info{};
     frame_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     frame_info.size = 64;
@@ -263,10 +115,13 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
     VmaAllocationCreateInfo frame_alloc{};
     frame_alloc.usage = VMA_MEMORY_USAGE_AUTO;
     frame_alloc.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
-    if (vmaCreateBuffer(context.allocator(), &frame_info, &frame_alloc, &frame_buffer_,
-                        &frame_allocation_, nullptr) != VK_SUCCESS) {
-        std::fprintf(stderr, "viewmodel: vmaCreateBuffer failed for the frame uniforms\n");
-        return false;
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        if (vmaCreateBuffer(context.allocator(), &frame_info, &frame_alloc,
+                            &frame_buffer_[slot], &frame_allocation_[slot],
+                            nullptr) != VK_SUCCESS) {
+            std::fprintf(stderr, "viewmodel: vmaCreateBuffer failed for the frame uniforms\n");
+            return false;
+        }
     }
 
     // The skin's sampler: nearest, clamped, the same hint the textured body pass gives the
@@ -287,7 +142,8 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
     // The stand-in skin: one texel with alpha 0, so binding 1 is a valid image from the first
     // frame and a sample of it before a skin arrives is the arm's flat tone, not a colour.
     const uint8_t white[4] = {255, 255, 255, 0};
-    if (!upload_skin_image(context, 1, 1, white, skin_image_, skin_allocation_, skin_view_)) {
+    if (!viewmodel::upload_skin_image(context, 1, 1, white, skin_image_, skin_allocation_,
+                                      skin_view_)) {
         return false;
     }
 
@@ -315,14 +171,18 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
         return false;
     }
 
+    // One set a frame slot: bindings 0 and 1 are image samplers (the block array and
+    // the skin atlas), binding 2 the slot's own frame UBO. A set whose binding 1 had
+    // no image would fail validation on the first draw, so every slot's binding 1 is
+    // pointed at the 1x1 white stand-in uploaded above until a skin arrives.
     VkDescriptorPoolSize pool_sizes[2]{};
     pool_sizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    pool_sizes[0].descriptorCount = 2;
+    pool_sizes[0].descriptorCount = 2 * Context::kFrameSlots;
     pool_sizes[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    pool_sizes[1].descriptorCount = 1;
+    pool_sizes[1].descriptorCount = Context::kFrameSlots;
     VkDescriptorPoolCreateInfo pool_info{};
     pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool_info.maxSets = 1;
+    pool_info.maxSets = Context::kFrameSlots;
     pool_info.poolSizeCount = 2;
     pool_info.pPoolSizes = pool_sizes;
     if (vkCreateDescriptorPool(context.device(), &pool_info, nullptr, &pool_) != VK_SUCCESS) {
@@ -330,12 +190,16 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
         vkDestroyDescriptorSetLayout(context.device(), set_layout, nullptr);
         return false;
     }
+    VkDescriptorSetLayout slot_layouts[Context::kFrameSlots];
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        slot_layouts[slot] = set_layout;
+    }
     VkDescriptorSetAllocateInfo allocate{};
     allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     allocate.descriptorPool = pool_;
-    allocate.descriptorSetCount = 1;
-    allocate.pSetLayouts = &set_layout;
-    if (vkAllocateDescriptorSets(context.device(), &allocate, &set_) != VK_SUCCESS) {
+    allocate.descriptorSetCount = Context::kFrameSlots;
+    allocate.pSetLayouts = slot_layouts;
+    if (vkAllocateDescriptorSets(context.device(), &allocate, set_) != VK_SUCCESS) {
         std::fprintf(stderr, "viewmodel: descriptor set failed\n");
         vkDestroyDescriptorSetLayout(context.device(), set_layout, nullptr);
         return false;
@@ -348,25 +212,32 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
     skin_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     skin_info.imageView = skin_view_;
     skin_info.sampler = skin_sampler_;
-    VkDescriptorBufferInfo frame_write{};
-    frame_write.buffer = frame_buffer_;
-    frame_write.offset = 0;
-    frame_write.range = 64;
-    VkWriteDescriptorSet writes[3]{};
-    for (int32_t i = 0; i < 3; ++i) {
-        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[i].dstSet = set_;
-        writes[i].dstBinding = static_cast<uint32_t>(i);
-        writes[i].descriptorCount = 1;
-        if (i < 2) {
-            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            writes[i].pImageInfo = i == 0 ? &block_image : &skin_info;
-        } else {
-            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-            writes[i].pBufferInfo = &frame_write;
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        VkDescriptorBufferInfo frame_write{};
+        frame_write.buffer = frame_buffer_[slot];
+        frame_write.offset = 0;
+        frame_write.range = 64;
+        VkWriteDescriptorSet writes[3]{};
+        for (int32_t i = 0; i < 3; ++i) {
+            writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[i].dstSet = set_[slot];
+            writes[i].dstBinding = static_cast<uint32_t>(i);
+            writes[i].descriptorCount = 1;
+            if (i < 2) {
+                writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                writes[i].pImageInfo = i == 0 ? &block_image : &skin_info;
+            } else {
+                writes[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+                writes[i].pBufferInfo = &frame_write;
+            }
         }
+        vkUpdateDescriptorSets(context.device(), 3, writes, 0, nullptr);
+        // What this slot's set was just written with: `prepare_frame_slot` compares
+        // the latest values against these and repairs only on a difference.
+        bound_block_view_[slot] = block_view_;
+        bound_block_sampler_[slot] = block_sampler_;
+        bound_skin_view_[slot] = skin_view_;
     }
-    vkUpdateDescriptorSets(context.device(), 3, writes, 0, nullptr);
 
     VkPushConstantRange range{};
     range.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -393,24 +264,16 @@ bool Viewmodel::create(Context& context, VkDescriptorSetLayout block_layout,
 }
 
 void Viewmodel::sync_block_array() {
-    if (blocks_ == nullptr || context_ == nullptr || set_ == VK_NULL_HANDLE) return;
+    if (blocks_ == nullptr || context_ == nullptr || set_[0] == VK_NULL_HANDLE) return;
     const VkImageView view = blocks_->view();
     const VkSampler sampler = blocks_->sampler();
     if (view == block_view_ && sampler == block_sampler_) return;
+    // Only the latest values move here: `update` runs before `begin_frame`, outside
+    // the frame window, while the other slot's submission may still be sampling the
+    // old image through its own set. `prepare_frame_slot` rewrites whichever slot's
+    // set disagrees inside `draw`, before it is bound.
     block_view_ = view;
     block_sampler_ = sampler;
-    VkDescriptorImageInfo info{};
-    info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    info.imageView = block_view_;
-    info.sampler = block_sampler_;
-    VkWriteDescriptorSet write{};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = set_;
-    write.dstBinding = 0;
-    write.descriptorCount = 1;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    write.pImageInfo = &info;
-    vkUpdateDescriptorSets(context_->device(), 1, &write, 0, nullptr);
 }
 
 void Viewmodel::set_skin(const farlands::skin::Image& image) {
@@ -418,26 +281,29 @@ void Viewmodel::set_skin(const farlands::skin::Image& image) {
         skin_sampler_ == VK_NULL_HANDLE) {
         return;
     }
-    const VkDevice device = context_->device();
-    // Nothing may still be reading the old image or its descriptor when they are replaced.
+    // Nothing may still be reading the old image when it is replaced: `wait_frame`
+    // now waits BOTH slots' fences, so no submission is in flight on either.
     context_->wait_frame();
     VkImage new_image = VK_NULL_HANDLE;
     VmaAllocation new_allocation = VK_NULL_HANDLE;
     VkImageView new_view = VK_NULL_HANDLE;
-    if (!upload_skin_image(*context_, image.width, image.height, image.pixels.data(), new_image,
-                           new_allocation, new_view)) {
+    if (!viewmodel::upload_skin_image(*context_, image.width, image.height,
+                                      image.pixels.data(), new_image, new_allocation,
+                                      new_view)) {
         return;
     }
-    if (skin_view_ != VK_NULL_HANDLE) vkDestroyImageView(device, skin_view_, nullptr);
-    if (skin_image_ != VK_NULL_HANDLE) {
-        vmaDestroyImage(context_->allocator(), skin_image_, skin_allocation_);
+    if (skin_view_ != VK_NULL_HANDLE || skin_image_ != VK_NULL_HANDLE) {
+        // Retire rather than destroy: a slot's set may still name the old image and
+        // that slot's frame may still be sampling it. `prepare_frame_slot` frees it
+        // at the top of that slot's next `draw`, after `begin_frame` waited its fence.
+        RetiredSkin retired{skin_image_, skin_allocation_, skin_view_};
+        retired_skins_[context_->frame_slot() % Context::kFrameSlots].push_back(retired);
     }
     skin_image_ = new_image;
     skin_allocation_ = new_allocation;
     skin_view_ = new_view;
     skin_width_ = image.width;
     skin_height_ = image.height;
-    write_skin_binding(device, set_, skin_view_, skin_sampler_);
     skin_ready_ = true;
 }
 
@@ -459,26 +325,43 @@ void Viewmodel::destroy() {
     if (buffer_ != VK_NULL_HANDLE) {
         vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
     }
-    if (frame_buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), frame_buffer_, frame_allocation_);
-        frame_buffer_ = VK_NULL_HANDLE;
-        frame_allocation_ = VK_NULL_HANDLE;
-    }
-    if (mesh_buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), mesh_buffer_, mesh_allocation_);
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        for (const RetiredSkin& retired : retired_skins_[slot]) {
+            if (retired.view != VK_NULL_HANDLE) {
+                vkDestroyImageView(device, retired.view, nullptr);
+            }
+            if (retired.image != VK_NULL_HANDLE) {
+                vmaDestroyImage(context_->allocator(), retired.image, retired.allocation);
+            }
+        }
+        retired_skins_[slot].clear();
+        if (frame_buffer_[slot] != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(context_->allocator(), frame_buffer_[slot],
+                             frame_allocation_[slot]);
+            frame_buffer_[slot] = VK_NULL_HANDLE;
+            frame_allocation_[slot] = VK_NULL_HANDLE;
+        }
+        if (mesh_buffer_[slot] != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(context_->allocator(), mesh_buffer_[slot],
+                             mesh_allocation_[slot]);
+        }
+        mesh_buffer_[slot] = VK_NULL_HANDLE;
+        mesh_allocation_[slot] = VK_NULL_HANDLE;
+        mesh_capacity_[slot] = 0;
+        mesh_held_id_[slot] = -2;
+        mesh_held_is_item_[slot] = false;
+        mesh_draw_count_[slot] = 0;
+        set_[slot] = VK_NULL_HANDLE;
+        bound_block_view_[slot] = VK_NULL_HANDLE;
+        bound_block_sampler_[slot] = VK_NULL_HANDLE;
+        bound_skin_view_[slot] = VK_NULL_HANDLE;
     }
     pipeline_ = VK_NULL_HANDLE;
     pipeline_held_ = VK_NULL_HANDLE;
     held_pass_ = VK_NULL_HANDLE;
-    mesh_buffer_ = VK_NULL_HANDLE;
-    mesh_allocation_ = VK_NULL_HANDLE;
-    mesh_capacity_ = 0;
-    mesh_held_id_ = -2;
-    mesh_draw_count_ = 0;
     layout_ = VK_NULL_HANDLE;
     set_layout_ = VK_NULL_HANDLE;
     pool_ = VK_NULL_HANDLE;
-    set_ = VK_NULL_HANDLE;
     skin_sampler_ = VK_NULL_HANDLE;
     skin_view_ = VK_NULL_HANDLE;
     skin_image_ = VK_NULL_HANDLE;

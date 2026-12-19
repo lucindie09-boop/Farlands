@@ -67,20 +67,22 @@ void SkinPass::add_mob_instance(int32_t mesh, const float* rows, int32_t part_co
     instances_[static_cast<size_t>(mesh)].push_back(instance);
 }
 
-bool SkinPass::ensure_instance_capacity(VkDeviceSize bytes) {
+bool SkinPass::ensure_instance_capacity(uint32_t slot, VkDeviceSize bytes) {
     if (context_ == nullptr) return false;
-    if (instance_buffer_ != VK_NULL_HANDLE && instance_capacity_ >= bytes) return true;
-    if (instance_buffer_ != VK_NULL_HANDLE) {
+    if (instance_buffer_[slot] != VK_NULL_HANDLE && instance_capacity_[slot] >= bytes) {
+        return true;
+    }
+    if (instance_buffer_[slot] != VK_NULL_HANDLE) {
         // NOT freed here: the previous frame's submission may still be reading it, and freeing a
         // buffer the GPU is using is the kind of fault that only shows up on someone else's
-        // driver. It is retired instead and freed at `destroy_instanced`, which only runs when
-        // the pass is torn down. Growth is rare (the first allocation already covers a crowd of
-        // kMobInstanceSlack bodies) so the retained memory stays small.
-        retired_instances_.emplace_back(instance_buffer_, instance_allocation_);
-        instance_buffer_ = VK_NULL_HANDLE;
-        instance_allocation_ = VK_NULL_HANDLE;
-        instance_capacity_ = 0;
-        instance_mapped_ = nullptr;
+        // driver. Only this slot's old buffer is retired; it is freed at `destroy_instanced`,
+        // which only runs when the pass is torn down. Growth is rare (the first allocation
+        // already covers a crowd of kMobInstanceSlack bodies) so the retained memory stays small.
+        retired_instances_.emplace_back(instance_buffer_[slot], instance_allocation_[slot]);
+        instance_buffer_[slot] = VK_NULL_HANDLE;
+        instance_allocation_[slot] = VK_NULL_HANDLE;
+        instance_capacity_[slot] = 0;
+        instance_mapped_[slot] = nullptr;
     }
     // A crowd's minimum up front: the spawn rules top out in the low hundreds, so sizing for
     // thousands on the first call means a body appearing mid-run never reallocates at all.
@@ -100,24 +102,25 @@ bool SkinPass::ensure_instance_capacity(VkDeviceSize bytes) {
     allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
                             VMA_ALLOCATION_CREATE_MAPPED_BIT;
     VmaAllocationInfo created{};
-    if (vmaCreateBuffer(context_->allocator(), &info, &allocation_info, &instance_buffer_,
-                        &instance_allocation_, &created) != VK_SUCCESS) {
-        instance_buffer_ = VK_NULL_HANDLE;
-        instance_allocation_ = VK_NULL_HANDLE;
-        instance_capacity_ = 0;
+    if (vmaCreateBuffer(context_->allocator(), &info, &allocation_info,
+                        &instance_buffer_[slot], &instance_allocation_[slot],
+                        &created) != VK_SUCCESS) {
+        instance_buffer_[slot] = VK_NULL_HANDLE;
+        instance_allocation_[slot] = VK_NULL_HANDLE;
+        instance_capacity_[slot] = 0;
         return false;
     }
-    instance_mapped_ = created.pMappedData;
-    instance_capacity_ = size;
-    // The set names the buffer, so a reallocation has to rewrite the binding: an old handle here
-    // samples freed memory, the same trap `begin()`'s block-array rewrite exists for.
+    instance_mapped_[slot] = created.pMappedData;
+    instance_capacity_[slot] = size;
+    // The slot's set names the buffer, so a reallocation has to rewrite the binding: an old
+    // handle here samples freed memory, the same trap `begin()`'s texture rewrite exists for.
     VkDescriptorBufferInfo buffer_info{};
-    buffer_info.buffer = instance_buffer_;
+    buffer_info.buffer = instance_buffer_[slot];
     buffer_info.offset = 0;
     buffer_info.range = VK_WHOLE_SIZE;
     VkWriteDescriptorSet write{};
     write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = set_;
+    write.dstSet = set_[slot];
     write.dstBinding = 2;
     write.descriptorCount = 1;
     write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -237,14 +240,16 @@ void SkinPass::draw_instances(VkCommandBuffer cmd) {
     for (const std::vector<MobInstance>& list : instances_) total += list.size();
     if (total == 0) return;
     const VkDeviceSize bytes = static_cast<VkDeviceSize>(total * sizeof(MobInstance));
-    if (!ensure_instance_capacity(bytes)) return;
+    const uint32_t slot = context_->frame_slot();
+    if (!ensure_instance_capacity(slot, bytes)) return;
     // Written straight into the buffer that stays mapped (`ensure_instance_capacity`), and only
     // the written range is flushed: the whole-buffer flush this used to do invalidated every
     // instance ever staged, every frame.
-    void* mapped = instance_mapped_;
+    void* mapped = instance_mapped_[slot];
     bool unmap = false;
     if (mapped == nullptr) {
-        if (vmaMapMemory(context_->allocator(), instance_allocation_, &mapped) != VK_SUCCESS) {
+        if (vmaMapMemory(context_->allocator(), instance_allocation_[slot], &mapped) !=
+            VK_SUCCESS) {
             return;
         }
         unmap = true;
@@ -256,8 +261,8 @@ void SkinPass::draw_instances(VkCommandBuffer cmd) {
                     list.size() * sizeof(MobInstance));
         at += list.size();
     }
-    vmaFlushAllocation(context_->allocator(), instance_allocation_, 0, bytes);
-    if (unmap) vmaUnmapMemory(context_->allocator(), instance_allocation_);
+    vmaFlushAllocation(context_->allocator(), instance_allocation_[slot], 0, bytes);
+    if (unmap) vmaUnmapMemory(context_->allocator(), instance_allocation_[slot]);
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, instanced_pipeline_);
     uint32_t first = 0;
@@ -288,12 +293,15 @@ void SkinPass::destroy_instanced() {
     }
     mob_meshes_.clear();
     instances_.clear();
-    if (instance_buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), instance_buffer_, instance_allocation_);
-        instance_buffer_ = VK_NULL_HANDLE;
-        instance_allocation_ = VK_NULL_HANDLE;
-        instance_capacity_ = 0;
-        instance_mapped_ = nullptr;
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        if (instance_buffer_[slot] != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(context_->allocator(), instance_buffer_[slot],
+                            instance_allocation_[slot]);
+            instance_buffer_[slot] = VK_NULL_HANDLE;
+            instance_allocation_[slot] = VK_NULL_HANDLE;
+            instance_capacity_[slot] = 0;
+            instance_mapped_[slot] = nullptr;
+        }
     }
     // The buffers a grown crowd replaced: safe here because the pass is being torn down, which
     // the caller only does on shutdown or a scene-pass rebuild (both wait for the device).

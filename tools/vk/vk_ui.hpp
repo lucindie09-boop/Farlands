@@ -22,6 +22,7 @@
 // -----------------------------------------------------------------------------
 
 #include "tools/vk/vk_allocator.hpp"
+#include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_ui_font.hpp"
 #include "tools/vk/vk_ui_image.hpp"
 
@@ -243,9 +244,11 @@ private:
     VmaAllocation panel_allocation_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
-    VkBuffer vertex_buffer_ = VK_NULL_HANDLE;
-    VmaAllocation vertex_allocation_ = VK_NULL_HANDLE;
-    void* mapped_ = nullptr;
+    // One vertex buffer a frame slot: the batch is host-written every frame, and a
+    // slot's previous use is fenced two frames back (vk_context.hpp's `frame_slot`).
+    VkBuffer vertex_buffer_[Context::kFrameSlots] = {};
+    VmaAllocation vertex_allocation_[Context::kFrameSlots] = {};
+    void* mapped_[Context::kFrameSlots] = {};
     uint32_t capacity_ = 0;  // quads
     std::vector<UiVertex> vertices_;
     uint32_t quad_count_ = 0;

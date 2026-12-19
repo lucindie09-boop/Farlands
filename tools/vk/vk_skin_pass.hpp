@@ -3,8 +3,9 @@
 
 // Textured bodies: the player's boxes, the goblins' triangles and what they hold.
 //
-// One descriptor set, two pipelines over it. The streamed one takes world-space triangles in a
-// vertex buffer rebuilt every frame (the player, the chips, the held things, the drops). The
+// One descriptor set a frame slot, two pipelines over it. The streamed one takes world-space
+// triangles in a vertex buffer rebuilt every frame (the player, the chips, the held things,
+// the drops). The
 // instanced one takes a model's rest mesh uploaded once and a body's part matrices in a storage
 // buffer, so a crowd of bodies is one draw a model and a pose a body (`vk_skin_pass_instanced.cpp`).
 //
@@ -18,6 +19,7 @@
 #include "core/base_types.hpp"
 #include "core/skin_manager.hpp"
 #include "tools/vk/vk_allocator.hpp"
+#include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_mob_mesh.hpp"
 #include "tools/vk/vk_scene_pass.hpp"
 
@@ -112,11 +114,11 @@ private:
     bool build_pipeline(VkRenderPass pass);
     // The instanced pipeline and its buffer, split to `vk_skin_pass_instanced.cpp` at the line cap.
     bool build_instanced_pipeline(VkRenderPass pass);
-    bool ensure_instance_capacity(VkDeviceSize bytes);
+    bool ensure_instance_capacity(uint32_t slot, VkDeviceSize bytes);
     void draw_instances(VkCommandBuffer cmd);
     void destroy_instanced();
     bool build_skin_image();
-    bool ensure_capacity(VkDeviceSize bytes);
+    bool ensure_capacity(uint32_t slot, VkDeviceSize bytes);
     // The `item_light` word of the cell a world position is in: the mesher's own brightness
     // curve over the packed word, so a body and the ground it stands on agree at any hour.
     // One cell is remembered: a body's triangles are added cell by cell, so the lookup is
@@ -129,32 +131,48 @@ private:
     VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout env_layout_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
-    VkDescriptorSet set_ = VK_NULL_HANDLE;
+    // One descriptor set a frame slot: with two frames in flight the set a frame binds must be
+    // its own, because the other slot's frame may still be reading its own while this one is
+    // recorded. `begin()` repairs bindings 0 and 1 on the slot it runs for.
+    VkDescriptorSet set_[Context::kFrameSlots] = {};
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     // The same fragment stage over the rest-pose mesh, with the body's part matrices in the
     // storage buffer: one draw a model for a whole crowd.
     VkPipeline instanced_pipeline_ = VK_NULL_HANDLE;
     detail::ScenePassStamp stamp_{};
-    VkImageView block_view_ = VK_NULL_HANDLE;
-    VkSampler block_sampler_ = VK_NULL_HANDLE;
     const TextureArray* blocks_ = nullptr;
     VkSampler skin_sampler_ = VK_NULL_HANDLE;
     VkImage skin_image_ = VK_NULL_HANDLE;
     VmaAllocation skin_allocation_ = VK_NULL_HANDLE;
     VkImageView skin_view_ = VK_NULL_HANDLE;
-    VkBuffer buffer_ = VK_NULL_HANDLE;
-    VmaAllocation allocation_ = VK_NULL_HANDLE;
-    VkDeviceSize capacity_ = 0;
-    // The streamed buffer stays mapped for the run (`VMA_ALLOCATION_CREATE_MAPPED_BIT`): the
-    // frame writes straight into it and flushes only what it wrote, instead of mapping, flushing
-    // the whole buffer and unmapping every frame.
-    void* mapped_ = nullptr;
-    // The instanced path's own buffers: the per-frame pose stream and one static mesh a model.
-    VkBuffer instance_buffer_ = VK_NULL_HANDLE;
-    VmaAllocation instance_allocation_ = VK_NULL_HANDLE;
-    VkDeviceSize instance_capacity_ = 0;
-    void* instance_mapped_ = nullptr;
+    // A rebuilt skin array's previous image, kept per slot until that slot's next `begin()`:
+    // the fence wait there proves the frame that last bound the old view has finished, so the
+    // other slot's in-flight frame is never sampling freed memory.
+    struct RetiredSkin {
+        VkImage image;
+        VmaAllocation allocation;
+        VkImageView view;
+    };
+    std::vector<RetiredSkin> retired_skins_[Context::kFrameSlots];
+    // What each slot's set currently names for bindings 0 and 1, so `begin()` rewrites a set
+    // only when the shared textures actually changed -- and only the slot being recorded.
+    VkImageView bound_skin_view_[Context::kFrameSlots] = {};
+    VkImageView bound_block_view_[Context::kFrameSlots] = {};
+    VkSampler bound_block_sampler_[Context::kFrameSlots] = {};
+    // The streamed vertex buffer, one a frame slot: the frame writes straight into its own
+    // (`VMA_ALLOCATION_CREATE_MAPPED_BIT`) and flushes only the range it wrote, instead of
+    // mapping, flushing the whole buffer and unmapping every frame.
+    VkBuffer buffer_[Context::kFrameSlots] = {};
+    VmaAllocation allocation_[Context::kFrameSlots] = {};
+    VkDeviceSize capacity_[Context::kFrameSlots] = {};
+    void* mapped_[Context::kFrameSlots] = {};
+    // The instanced path's own buffers, one pose stream a frame slot and one static mesh a
+    // model.
+    VkBuffer instance_buffer_[Context::kFrameSlots] = {};
+    VmaAllocation instance_allocation_[Context::kFrameSlots] = {};
+    VkDeviceSize instance_capacity_[Context::kFrameSlots] = {};
+    void* instance_mapped_[Context::kFrameSlots] = {};
     // Instance buffers replaced by a growing crowd, kept until the pass is torn down: the frame
     // that still has one bound may not have finished, so they cannot be freed when they are
     // dropped (`ensure_instance_capacity`).

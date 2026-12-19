@@ -7,10 +7,11 @@
 // -----------------------------------------------------------------------------
 // V1's context, part three: one frame, recorded, submitted and presented.
 //
-// One frame in flight, so the whole of the synchronisation is: wait the fence,
-// acquire (image_available), record, submit (wait image_available, signal
-// render_finished), present (wait render_finished). Anything cleverer would be a
-// second frame's worth of state for a driver that draws a fixed neighbourhood.
+// Two frames in flight, so the synchronisation is: wait THIS slot's fence
+// (its last frame is two submissions back), acquire (this slot's
+// image_available), record, submit (wait image_available, signal
+// render_finished), present (wait render_finished). Same-queue submissions are
+// implicitly ordered, so only host-written buffers need a slot of their own.
 // -----------------------------------------------------------------------------
 
 namespace vk1 {
@@ -41,14 +42,20 @@ bool Context::begin_frame(FrameTarget& out) {
     if (swapchain_ == VK_NULL_HANDLE) {
         rebuild_wanted_ = true;
     }
-    if (vkWaitForFences(device_, 1, &in_flight_, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
+    // The slot this frame records into. Its fence covers the frame two submissions
+    // back, so waiting it is what makes every per-slot host write below safe.
+    const uint32_t slot = next_slot_;
+    if (vkWaitForFences(device_, 1, &in_flight_[slot], VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
         log_failure("vkWaitForFences");
         return false;
     }
-    // The previous frame's timestamps are only readable once its fence has
-    // signalled, which is exactly here. One frame in flight means one pending
-    // pair, so this never races with the pair the frame below is about to write.
-    read_gpu_time();
+    // That slot's last frame's timestamps are only readable once its fence has
+    // signalled, which is exactly here. Each slot has its own pending pair, so
+    // this never races with the pair the other slot's frame is writing.
+    read_gpu_time(slot);
+    // This slot is ours from here, win or lose: a failed acquire below leaves the
+    // next begin_frame on the OTHER slot, whose own fence and results are intact.
+    next_slot_ = (slot + 1) % kFrameSlots;
     // Before the acquire, never after: a signalled image_available_ that nothing
     // waits on would have to be reused, and a rebuild must not abandon one.
     if (rebuild_wanted_) {
@@ -67,8 +74,10 @@ bool Context::begin_frame(FrameTarget& out) {
     // that is not drawn. The loop polls the window's events and asks again, so a window that
     // comes back to the front acquires its next image and carries on.
     constexpr uint64_t kAcquireTimeoutNs = 250'000'000ull;
+    VkCommandBuffer slot_cmd = command_buffers_[slot];
     const VkResult acquired = vkAcquireNextImageKHR(
-        device_, swapchain_, kAcquireTimeoutNs, image_available_, VK_NULL_HANDLE, &image_index);
+        device_, swapchain_, kAcquireTimeoutNs, image_available_[slot], VK_NULL_HANDLE,
+        &image_index);
     if (acquired == VK_TIMEOUT || acquired == VK_NOT_READY) {
         static bool told = false;
         if (!told) {
@@ -91,11 +100,11 @@ bool Context::begin_frame(FrameTarget& out) {
         rebuild_wanted_ = true;  // present this one, rebuild before the next
     }
 
-    if (vkResetFences(device_, 1, &in_flight_) != VK_SUCCESS) {
+    if (vkResetFences(device_, 1, &in_flight_[slot]) != VK_SUCCESS) {
         log_failure("vkResetFences");
         return false;
     }
-    if (vkResetCommandBuffer(command_buffer_, 0) != VK_SUCCESS) {
+    if (vkResetCommandBuffer(slot_cmd, 0) != VK_SUCCESS) {
         log_failure("vkResetCommandBuffer");
         return false;
     }
@@ -103,22 +112,27 @@ bool Context::begin_frame(FrameTarget& out) {
     VkCommandBufferBeginInfo begin{};
     begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    if (vkBeginCommandBuffer(command_buffer_, &begin) != VK_SUCCESS) {
+    if (vkBeginCommandBuffer(slot_cmd, &begin) != VK_SUCCESS) {
         log_failure("vkBeginCommandBuffer");
         return false;
     }
-    // Slot 0: the moment the GPU reaches this frame. Each render pass's end writes the next
-    // slot (`record_gpu_pass`), so consecutive differences are the frame's GPU time and its
-    // per-pass split.
-    gpu_pass_names_.clear();
+    command_buffer_ = slot_cmd;
+    active_slot_ = slot;
+    // Slot's queries: this slot's range of each pool. Each render pass's end writes the
+    // next slot (`record_gpu_pass`), so consecutive differences are the frame's GPU
+    // time and its per-pass split.
+    gpu_pass_names_[slot].clear();
     gpu_query_count_ = 0;
     if (query_pool_ != VK_NULL_HANDLE) {
-        vkCmdResetQueryPool(command_buffer_, query_pool_, 0, kGpuQuerySlots);
-        vkCmdWriteTimestamp(command_buffer_, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, query_pool_, 0);
+        const uint32_t base = slot * kGpuQuerySlots;
+        vkCmdResetQueryPool(slot_cmd, query_pool_, base, kGpuQuerySlots);
+        vkCmdWriteTimestamp(slot_cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, query_pool_, base);
         gpu_query_count_ = 1;
     }
     if (occlusion_pool_ != VK_NULL_HANDLE) {
-        vkCmdResetQueryPool(command_buffer_, occlusion_pool_, 0, kOcclusionSlots);
+        const uint32_t base = slot * kOcclusionSlots;
+        vkCmdResetQueryPool(slot_cmd, occlusion_pool_, base, kOcclusionSlots);
+        occlusion_base_ = base;
         occlusion_slots_used_ = 0;
     }
 
@@ -149,6 +163,7 @@ bool Context::begin_frame(FrameTarget& out) {
 
     out.cmd = command_buffer_;
     out.image_index = current_image_;
+    out.slot = slot;
     out.extent = extent_;
     out.delta_ms = last_frame_ms_;
     out.gpu_ms = last_frame_gpu_ms_;
@@ -160,6 +175,20 @@ void Context::end_scene_pass(const char* name) {
         vkCmdEndRenderPass(command_buffer_);
         record_gpu_pass(name);
     }
+}
+
+void Context::record_gpu_pass(const std::string& name) {
+    if (query_pool_ == VK_NULL_HANDLE || command_buffer_ == VK_NULL_HANDLE ||
+        gpu_query_count_ >= kGpuQuerySlots) {
+        return;
+    }
+    // Bottom of pipe: the timestamp lands when the pass being closed has finished, so the
+    // gap to the next pass's timestamp is that pass's own GPU time. The active slot's
+    // queries live at `active_slot_ * kGpuQuerySlots` in the pool.
+    vkCmdWriteTimestamp(command_buffer_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, query_pool_,
+                        active_slot_ * kGpuQuerySlots + gpu_query_count_);
+    gpu_pass_names_[active_slot_].push_back(name);
+    ++gpu_query_count_;
 }
 
 void Context::begin_present_pass(const FrameTarget& frame) {
@@ -193,9 +222,12 @@ bool Context::end_frame() {
     }
     vkCmdEndRenderPass(command_buffer_);
     record_gpu_pass("present");
-    gpu_time_pending_ = query_pool_ != VK_NULL_HANDLE && gpu_query_count_ >= 2;
-    occlusion_pending_ = occlusion_pool_ != VK_NULL_HANDLE && occlusion_slots_used_ > 0;
-    occlusion_result_count_ = occlusion_slots_used_;
+    const uint32_t slot = active_slot_;
+    gpu_time_pending_[slot] = query_pool_ != VK_NULL_HANDLE && gpu_query_count_ >= 2;
+    gpu_query_count_done_[slot] = gpu_query_count_;
+    occlusion_pending_[slot] =
+        occlusion_pool_ != VK_NULL_HANDLE && occlusion_slots_used_ > 0;
+    occlusion_result_count_[slot] = occlusion_slots_used_;
     // `--shot` copies here, after the timestamp so the capture is not in the frame's GPU time,
     // and before present so the image is still ours: `PRESENT_SRC` back after the copy.
     bool captured = false;
@@ -245,18 +277,32 @@ bool Context::end_frame() {
         log_failure("present semaphore for the acquired image");
         return false;
     }
-    const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    submit.waitSemaphoreCount = 1;
-    submit.pWaitSemaphores = &image_available_;
-    submit.pWaitDstStageMask = &wait_stage;
+    // Up to two waits: this image's acquire semaphore, and -- once a frame has
+    // been submitted -- the ordering semaphore the previous submit signalled.
+    // The second makes the queue-order dependency on the previous frame's
+    // shared-target writes explicit (vk_context.hpp); on a single queue the
+    // executions were already serial, so it costs nothing.
+    VkSemaphore waits[2] = {image_available_[slot], VK_NULL_HANDLE};
+    VkPipelineStageFlags wait_stages[2] = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                           VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT};
+    VkSemaphore signals[2] = {present_done, order_available_[slot]};
+    uint32_t wait_count = 1;
+    if (last_submit_slot_ >= 0) {
+        waits[1] = order_available_[last_submit_slot_];
+        wait_count = 2;
+    }
+    submit.waitSemaphoreCount = wait_count;
+    submit.pWaitSemaphores = waits;
+    submit.pWaitDstStageMask = wait_stages;
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &command_buffer_;
-    submit.signalSemaphoreCount = 1;
-    submit.pSignalSemaphores = &present_done;
-    if (vkQueueSubmit(queue_, 1, &submit, in_flight_) != VK_SUCCESS) {
+    submit.signalSemaphoreCount = 2;
+    submit.pSignalSemaphores = signals;
+    if (vkQueueSubmit(queue_, 1, &submit, in_flight_[slot]) != VK_SUCCESS) {
         log_failure("vkQueueSubmit");
         return false;
     }
+    last_submit_slot_ = slot;
 
     VkPresentInfoKHR present{};
     present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
@@ -326,44 +372,48 @@ const uint8_t* Context::captured_frame(VkExtent2D& extent) {
     return static_cast<const uint8_t*>(capture_mapped_);
 }
 
-// Reads the pair written by the frame whose fence just signalled. WAIT_BIT is not
-// needed and would stall on a driver that retired the fence slightly ahead of the
-// writes; a failed read leaves the last value alone and is not fatal.
-void Context::read_gpu_time() {
-    if (query_pool_ == VK_NULL_HANDLE || !gpu_time_pending_) {
-        return;
-    }
-    const uint32_t count = gpu_query_count_;
-    uint64_t stamps[kGpuQuerySlots] = {};
-    const VkResult result = vkGetQueryPoolResults(
-        device_, query_pool_, 0, count, count * sizeof(uint64_t), stamps, sizeof(uint64_t),
-        VK_QUERY_RESULT_64_BIT);
-    if (result == VK_SUCCESS && count >= 2) {
-        if (stamps[count - 1] > stamps[0]) {
-            last_frame_gpu_ms_ =
-                static_cast<double>(stamps[count - 1] - stamps[0]) * timestamp_period_ms_;
+// Reads back the results of the frame `slot` last recorded, called by `begin_frame`
+// right after that slot's fence has signalled. WAIT_BIT is not needed and would stall
+// on a driver that retired the fence slightly ahead of the writes; a failed read
+// leaves the last value alone and is not fatal.
+void Context::read_gpu_time(uint32_t slot) {
+    if (query_pool_ != VK_NULL_HANDLE && gpu_time_pending_[slot]) {
+        const uint32_t count = gpu_query_count_done_[slot];
+        const uint32_t base = slot * kGpuQuerySlots;
+        uint64_t stamps[kGpuQuerySlots] = {};
+        const VkResult result = vkGetQueryPoolResults(
+            device_, query_pool_, base, count, count * sizeof(uint64_t), stamps,
+            sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
+        if (result == VK_SUCCESS && count >= 2) {
+            if (stamps[count - 1] > stamps[0]) {
+                last_frame_gpu_ms_ =
+                    static_cast<double>(stamps[count - 1] - stamps[0]) * timestamp_period_ms_;
+            }
+            last_gpu_passes_.clear();
+            // `gpu_pass_names_[slot][i]` is the pass between stamps i and i+1.
+            const uint32_t intervals = count - 1;
+            for (uint32_t i = 0; i < intervals; ++i) {
+                GpuPassTime pass;
+                pass.name = i < gpu_pass_names_[slot].size() ? gpu_pass_names_[slot][i]
+                                                            : std::string("pass");
+                pass.ms = stamps[i + 1] > stamps[i]
+                              ? static_cast<double>(stamps[i + 1] - stamps[i]) *
+                                    timestamp_period_ms_
+                              : 0.0;
+                last_gpu_passes_.push_back(pass);
+            }
         }
-        last_gpu_passes_.clear();
-        // `gpu_pass_names_[i]` is the pass between stamps i and i+1.
-        const uint32_t intervals = count - 1;
-        for (uint32_t i = 0; i < intervals; ++i) {
-            GpuPassTime pass;
-            pass.name = i < gpu_pass_names_.size() ? gpu_pass_names_[i] : std::string("pass");
-            pass.ms = stamps[i + 1] > stamps[i]
-                          ? static_cast<double>(stamps[i + 1] - stamps[i]) * timestamp_period_ms_
-                          : 0.0;
-            last_gpu_passes_.push_back(pass);
-        }
+        gpu_time_pending_[slot] = false;
     }
-    gpu_time_pending_ = false;
     // The occlusion pool's results for the frame whose fence just signalled: one
     // uint32 of samples per queried draw, in the order the device emitted them.
-    if (occlusion_pool_ != VK_NULL_HANDLE && occlusion_pending_) {
-        occlusion_results_.assign(occlusion_result_count_, 0);
-        vkGetQueryPoolResults(device_, occlusion_pool_, 0, occlusion_result_count_,
-                              occlusion_result_count_ * sizeof(uint32_t),
-                              occlusion_results_.data(), sizeof(uint32_t), 0);
-        occlusion_pending_ = false;
+    if (occlusion_pool_ != VK_NULL_HANDLE && occlusion_pending_[slot]) {
+        const uint32_t count = occlusion_result_count_[slot];
+        occlusion_results_.assign(count, 0);
+        vkGetQueryPoolResults(device_, occlusion_pool_, slot * kOcclusionSlots, count,
+                              count * sizeof(uint32_t), occlusion_results_.data(),
+                              sizeof(uint32_t), 0);
+        occlusion_pending_[slot] = false;
     }
 }
 

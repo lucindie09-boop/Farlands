@@ -344,15 +344,16 @@ bool PostChain::create_pipelines(std::string& why) {
         return false;
     }
 
-    // kMaxPasses sets and two more: the composite and room for a frame that swaps a set.
+    // Per in-flight slot: kMaxPasses pass sets and two more -- the composite and room for
+    // a frame that swaps a set -- so every count is multiplied by the slot count.
     VkDescriptorPoolSize sizes[2]{};
     sizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    sizes[0].descriptorCount = kMaxPasses * 3 + 6;
+    sizes[0].descriptorCount = (kMaxPasses * 3 + 6) * Context::kFrameSlots;
     sizes[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    sizes[1].descriptorCount = kMaxPasses + 2;
+    sizes[1].descriptorCount = (kMaxPasses + 2) * Context::kFrameSlots;
     VkDescriptorPoolCreateInfo pool_info{};
     pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool_info.maxSets = kMaxPasses + 2;
+    pool_info.maxSets = (kMaxPasses + 2) * Context::kFrameSlots;
     pool_info.poolSizeCount = 2;
     pool_info.pPoolSizes = sizes;
     if (vkCreateDescriptorPool(device, &pool_info, nullptr, &pool_) != VK_SUCCESS) {
@@ -360,46 +361,36 @@ bool PostChain::create_pipelines(std::string& why) {
         return false;
     }
 
-    VkDescriptorSetLayout layouts[kMaxPasses + 1]{};
-    for (int32_t i = 0; i < kMaxPasses + 1; ++i) {
+    constexpr uint32_t kPassSets = static_cast<uint32_t>(kMaxPasses) * Context::kFrameSlots;
+    VkDescriptorSetLayout layouts[kPassSets]{};
+    for (uint32_t i = 0; i < kPassSets; ++i) {
         layouts[i] = set_layout_;
     }
     VkDescriptorSetAllocateInfo allocate{};
     allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     allocate.descriptorPool = pool_;
-    allocate.descriptorSetCount = kMaxPasses;
+    allocate.descriptorSetCount = kPassSets;
     allocate.pSetLayouts = layouts;
-    if (vkAllocateDescriptorSets(device, &allocate, pass_set_) != VK_SUCCESS) {
+    // `pass_set_` is [slot][pass] and contiguous, so one call fills every slot's sets.
+    if (vkAllocateDescriptorSets(device, &allocate, pass_set_[0]) != VK_SUCCESS) {
         why = "vkAllocateDescriptorSets (post)";
         return false;
     }
     VkDescriptorSetAllocateInfo composite_allocate{};
     composite_allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     composite_allocate.descriptorPool = pool_;
-    composite_allocate.descriptorSetCount = 1;
+    composite_allocate.descriptorSetCount = Context::kFrameSlots;
     composite_allocate.pSetLayouts = layouts;
-    if (vkAllocateDescriptorSets(device, &composite_allocate, &composite_set_) != VK_SUCCESS) {
+    if (vkAllocateDescriptorSets(device, &composite_allocate, composite_set_) != VK_SUCCESS) {
         why = "vkAllocateDescriptorSets (composite)";
         return false;
     }
 
-    for (int32_t i = 0; i < kMaxPasses; ++i) {
-        VkBufferCreateInfo buffer{};
-        buffer.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-        buffer.size = sizeof(PostParams);
-        buffer.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
-        buffer.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-        VmaAllocationCreateInfo allocation{};
-        allocation.usage = VMA_MEMORY_USAGE_AUTO;
-        allocation.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT
-                         | VMA_ALLOCATION_CREATE_MAPPED_BIT;
-        VmaAllocationInfo result{};
-        if (vmaCreateBuffer(context_->allocator(), &buffer, &allocation, &params_buffer_[i],
-                            &params_allocation_[i], &result) != VK_SUCCESS) {
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        if (!create_slot_params(slot)) {
             why = "vmaCreateBuffer (post params)";
             return false;
         }
-        params_mapped_[i] = result.pMappedData;
     }
     return true;
 }

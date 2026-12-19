@@ -8,6 +8,7 @@
 //
 #include "tools/vk/vk_render_device.hpp"
 
+#include "tools/vk/vk_environment.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_water.hpp"
 
@@ -45,7 +46,7 @@ void VulkanRenderDevice::sync_indirect_slabs() {
     }
     const uint32_t count = static_cast<uint32_t>(
         std::min<size_t>(buffers.size(), IndirectParams::kSlabCapacity));
-    indirect_->sync_slabs(buffers.data(), count, indirect_->buffer());
+    indirect_->sync_slabs(buffers.data(), count);
     indirect_slabs_synced_ = slab_serial_;
 }
 
@@ -149,7 +150,7 @@ void VulkanRenderDevice::indirect_emit(VkCommandBuffer cmd, uint32_t pass) {
     indirect_count_[pass] = 0;
     std::vector<PendingIndexedDraw>& pending = indirect_indexed_[pass];
     if ((count == 0 && pending.empty()) || indirect_ == nullptr
-        || environment_ == VK_NULL_HANDLE || pipeline_ == nullptr
+        || environment_buffer_ == nullptr || pipeline_ == nullptr
         || textures_ == nullptr) {
         pending.clear();
         return;
@@ -165,7 +166,10 @@ void VulkanRenderDevice::indirect_emit(VkCommandBuffer cmd, uint32_t pass) {
     const VkPipelineLayout layout =
         water ? water_pipeline->layout() : pipeline_->layout();
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_handle);
-    VkDescriptorSet sets[3] = {textures_->descriptor_set(), environment_,
+    // Set 1 is this frame's slot: the environment keeps one buffer and set per
+    // in-flight slot, and `frame_slot()` is valid for the whole frame window.
+    VkDescriptorSet sets[3] = {textures_->descriptor_set(),
+                               environment_buffer_->descriptor_set(context_->frame_slot()),
                                indirect_->params_set(pass)};
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 3, sets, 0,
                             nullptr);

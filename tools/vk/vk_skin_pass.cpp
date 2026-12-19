@@ -32,8 +32,6 @@ bool SkinPass::create(Context& context, const TextureArray& blocks, const char* 
     context_ = &context;
     env_layout_ = env_layout;
     blocks_ = &blocks;
-    block_view_ = blocks.view();
-    block_sampler_ = blocks.sampler();
     shader_dir_ = shader_dir != nullptr ? shader_dir : "bin/vk";
     const VkDevice device = context.device();
 
@@ -72,23 +70,27 @@ bool SkinPass::create(Context& context, const TextureArray& blocks, const char* 
     }
     VkDescriptorPoolSize pool_sizes[2]{};
     pool_sizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    pool_sizes[0].descriptorCount = 2;
+    pool_sizes[0].descriptorCount = 2 * Context::kFrameSlots;
     pool_sizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    pool_sizes[1].descriptorCount = 1;
+    pool_sizes[1].descriptorCount = Context::kFrameSlots;
     VkDescriptorPoolCreateInfo pool_info{};
     pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool_info.maxSets = 1;
+    pool_info.maxSets = Context::kFrameSlots;
     pool_info.poolSizeCount = 2;
     pool_info.pPoolSizes = pool_sizes;
     if (vkCreateDescriptorPool(device, &pool_info, nullptr, &pool_) != VK_SUCCESS) {
         return false;
     }
+    VkDescriptorSetLayout skin_set_layouts[Context::kFrameSlots];
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        skin_set_layouts[slot] = set_layout_;
+    }
     VkDescriptorSetAllocateInfo allocate{};
     allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     allocate.descriptorPool = pool_;
-    allocate.descriptorSetCount = 1;
-    allocate.pSetLayouts = &set_layout_;
-    if (vkAllocateDescriptorSets(device, &allocate, &set_) != VK_SUCCESS) {
+    allocate.descriptorSetCount = Context::kFrameSlots;
+    allocate.pSetLayouts = skin_set_layouts;
+    if (vkAllocateDescriptorSets(device, &allocate, set_) != VK_SUCCESS) {
         return false;
     }
 
@@ -107,11 +109,14 @@ bool SkinPass::create(Context& context, const TextureArray& blocks, const char* 
         return false;
     }
 
-    // One empty skin layer at the start, so the array and the set exist before a body asks.
+    // One empty skin layer at the start, so the array and the sets exist before a body asks.
     if (!build_skin_image()) return false;
-    // A valid storage buffer before the instanced pipeline can name the set: one instance is
-    // enough to keep the descriptor legal until the first crowd asks for more.
-    if (!ensure_instance_capacity(sizeof(MobInstance))) return false;
+    // A valid storage buffer before the instanced pipeline can name each slot's set: one
+    // instance is enough to keep the descriptor legal until the first crowd asks for more.
+    // `create` runs outside a frame, so each slot is ensured explicitly.
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        if (!ensure_instance_capacity(slot, sizeof(MobInstance))) return false;
+    }
     if (!build_pipeline(context.scene_pass())) return false;
     return build_instanced_pipeline(context.scene_pass());
 }
@@ -120,12 +125,25 @@ void SkinPass::destroy() {
     if (context_ == nullptr) return;
     const VkDevice device = context_->device();
     destroy_instanced();
-    if (buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
-        buffer_ = VK_NULL_HANDLE;
-        allocation_ = VK_NULL_HANDLE;
-        capacity_ = 0;
-        mapped_ = nullptr;
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        if (buffer_[slot] != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(context_->allocator(), buffer_[slot], allocation_[slot]);
+            buffer_[slot] = VK_NULL_HANDLE;
+            allocation_[slot] = VK_NULL_HANDLE;
+            capacity_[slot] = 0;
+            mapped_[slot] = nullptr;
+        }
+    }
+    for (uint32_t slot = 0; slot < Context::kFrameSlots; ++slot) {
+        for (const RetiredSkin& retired : retired_skins_[slot]) {
+            if (retired.view != VK_NULL_HANDLE) {
+                vkDestroyImageView(device, retired.view, nullptr);
+            }
+            if (retired.image != VK_NULL_HANDLE) {
+                vmaDestroyImage(context_->allocator(), retired.image, retired.allocation);
+            }
+        }
+        retired_skins_[slot].clear();
     }
     if (skin_view_ != VK_NULL_HANDLE) vkDestroyImageView(device, skin_view_, nullptr);
     if (skin_image_ != VK_NULL_HANDLE) {
@@ -144,13 +162,13 @@ void SkinPass::destroy() {
 
 bool SkinPass::build_skin_image() {
     if (context_ == nullptr) return false;
-    const VkDevice device = context_->device();
+    // The old array is retired per slot, not freed: a set may still name its view in the
+    // frame that slot is recording. `begin()` frees a slot's retired entries once that
+    // slot's fence has waited, so the last frame that could sample it has finished.
     if (skin_view_ != VK_NULL_HANDLE) {
-        vkDestroyImageView(device, skin_view_, nullptr);
+        retired_skins_[context_->frame_slot()].push_back(
+            RetiredSkin{skin_image_, skin_allocation_, skin_view_});
         skin_view_ = VK_NULL_HANDLE;
-    }
-    if (skin_image_ != VK_NULL_HANDLE) {
-        vmaDestroyImage(context_->allocator(), skin_image_, skin_allocation_);
         skin_image_ = VK_NULL_HANDLE;
         skin_allocation_ = VK_NULL_HANDLE;
     }
@@ -172,24 +190,9 @@ bool SkinPass::build_skin_image() {
         std::fprintf(stderr, "skin pass: the skin array did not build\n");
         return false;
     }
-    VkDescriptorImageInfo skin_info{};
-    skin_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    skin_info.imageView = skin_view_;
-    skin_info.sampler = skin_sampler_;
-    VkDescriptorImageInfo block_info{};
-    block_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    block_info.imageView = block_view_;
-    block_info.sampler = block_sampler_;
-    VkWriteDescriptorSet writes[2]{};
-    for (int i = 0; i < 2; ++i) {
-        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[i].dstSet = set_;
-        writes[i].dstBinding = static_cast<uint32_t>(i);
-        writes[i].descriptorCount = 1;
-        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        writes[i].pImageInfo = i == 0 ? &skin_info : &block_info;
-    }
-    vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+    // No descriptor write here: `begin()` repairs bindings 0 and 1 on whichever slot is being
+    // recorded, because this can run while the other slot's frame is in flight reading its own
+    // set -- and the sets' bound-view bookkeeping lives there.
     return true;
 }
 
@@ -204,34 +207,6 @@ int32_t SkinPass::register_skin(const farlands::skin::Image& image) {
                 static_cast<int>(skins_.size()));
     std::fflush(stdout);
     return static_cast<int32_t>(skins_.size() - 1);
-}
-
-void SkinPass::begin() {
-    vertices_.clear();
-    instances_.resize(mob_meshes_.size());
-    for (std::vector<MobInstance>& list : instances_) list.clear();
-    // A `/texturepack` or compression reload replaces the array's image and sampler behind
-    // the same set layout; the descriptor still names the destroyed ones until it is
-    // rewritten, and sampling them is whatever the allocator reused the memory for --
-    // white, invisible or the old picture, per run.
-    if (blocks_ == nullptr) return;
-    const VkImageView view = blocks_->view();
-    const VkSampler sampler = blocks_->sampler();
-    if (view == block_view_ && sampler == block_sampler_) return;
-    block_view_ = view;
-    block_sampler_ = sampler;
-    VkDescriptorImageInfo info{};
-    info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    info.imageView = block_view_;
-    info.sampler = block_sampler_;
-    VkWriteDescriptorSet write{};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = set_;
-    write.dstBinding = 1;
-    write.descriptorCount = 1;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    write.pImageInfo = &info;
-    vkUpdateDescriptorSets(context_->device(), 1, &write, 0, nullptr);
 }
 
 bool SkinPass::build_pipeline(VkRenderPass pass) {
@@ -353,13 +328,13 @@ void SkinPass::sync_scene_pass(VkRenderPass pass, uint64_t generation) {
     }
 }
 
-bool SkinPass::ensure_capacity(VkDeviceSize bytes) {
-    if (buffer_ != VK_NULL_HANDLE && capacity_ >= bytes) return true;
-    if (buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(context_->allocator(), buffer_, allocation_);
-        buffer_ = VK_NULL_HANDLE;
-        allocation_ = VK_NULL_HANDLE;
-        mapped_ = nullptr;
+bool SkinPass::ensure_capacity(uint32_t slot, VkDeviceSize bytes) {
+    if (buffer_[slot] != VK_NULL_HANDLE && capacity_[slot] >= bytes) return true;
+    if (buffer_[slot] != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(context_->allocator(), buffer_[slot], allocation_[slot]);
+        buffer_[slot] = VK_NULL_HANDLE;
+        allocation_[slot] = VK_NULL_HANDLE;
+        mapped_[slot] = nullptr;
     }
     const VkDeviceSize size = (bytes + 4095) & ~VkDeviceSize(4095);
     VkBufferCreateInfo buffer_info{};
@@ -375,14 +350,14 @@ bool SkinPass::ensure_capacity(VkDeviceSize bytes) {
     allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
                             VMA_ALLOCATION_CREATE_MAPPED_BIT;
     VmaAllocationInfo created{};
-    if (vmaCreateBuffer(context_->allocator(), &buffer_info, &allocation_info, &buffer_, &allocation_,
-                        &created) != VK_SUCCESS) {
-        buffer_ = VK_NULL_HANDLE;
-        allocation_ = VK_NULL_HANDLE;
+    if (vmaCreateBuffer(context_->allocator(), &buffer_info, &allocation_info, &buffer_[slot],
+                        &allocation_[slot], &created) != VK_SUCCESS) {
+        buffer_[slot] = VK_NULL_HANDLE;
+        allocation_[slot] = VK_NULL_HANDLE;
         return false;
     }
-    mapped_ = created.pMappedData;
-    capacity_ = size;
+    mapped_[slot] = created.pMappedData;
+    capacity_[slot] = size;
     return true;
 }
 
@@ -423,30 +398,31 @@ void SkinPass::draw(VkCommandBuffer cmd, const float view_projection[16], VkRend
     vp.maxDepth = 1.0f;
     VkRect2D scissor{};
     scissor.extent = context_->extent();
+    const uint32_t slot = context_->frame_slot();
     vkCmdSetViewport(cmd, 0, 1, &vp);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
-    const VkDescriptorSet sets[2] = {set_, env_set};
+    const VkDescriptorSet sets[2] = {set_[slot], env_set};
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 2, sets, 0, nullptr);
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, 64, view_projection);
     if (!vertices_.empty()) {
         const VkDeviceSize bytes = static_cast<VkDeviceSize>(vertices_.size() * sizeof(Vertex));
-        if (ensure_capacity(bytes)) {
+        if (ensure_capacity(slot, bytes)) {
             // Written straight into the buffer that stays mapped (`ensure_capacity`), with only
             // the written range flushed: the whole-buffer flush this used to do invalidated every
             // byte the pass had ever staged, every frame.
-            void* mapped = mapped_;
+            void* mapped = mapped_[slot];
             bool unmap = false;
             if (mapped == nullptr &&
-                vmaMapMemory(context_->allocator(), allocation_, &mapped) == VK_SUCCESS) {
+                vmaMapMemory(context_->allocator(), allocation_[slot], &mapped) == VK_SUCCESS) {
                 unmap = true;
             }
             if (mapped != nullptr) {
                 std::memcpy(mapped, vertices_.data(), static_cast<size_t>(bytes));
-                vmaFlushAllocation(context_->allocator(), allocation_, 0, bytes);
-                if (unmap) vmaUnmapMemory(context_->allocator(), allocation_);
+                vmaFlushAllocation(context_->allocator(), allocation_[slot], 0, bytes);
+                if (unmap) vmaUnmapMemory(context_->allocator(), allocation_[slot]);
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
                 const VkDeviceSize offset = 0;
-                vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &offset);
+                vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_[slot], &offset);
                 vkCmdDraw(cmd, static_cast<uint32_t>(vertices_.size()), 1, 0, 0);
             }
         }

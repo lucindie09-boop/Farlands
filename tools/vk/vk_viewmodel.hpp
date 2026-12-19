@@ -22,12 +22,14 @@
 #include "core/item_pose_table.hpp"
 #include "core/skin_pixels.hpp"
 #include "tools/vk/vk_allocator.hpp"
+#include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_scene.hpp"
 
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace vk1 {
 
@@ -129,6 +131,19 @@ private:
     // The held thing's swing this frame, from the pose's own `s` and angle: a block by the
     // block's rest and peak, an item by its seat.
     void held_transform(double s, double angle);
+    // The per-slot half of `draw`, run inside the frame window before anything binds the
+    // slot's set: frees the skins `set_skin` retired for it and rewrites `set_[slot]`'s
+    // bindings 0/1 where the latest block array or skin image differs from what the set
+    // was last written with. `update` runs before `begin_frame` -- outside the window --
+    // so `sync_block_array` and `set_skin` only move the latest values and never touch a
+    // set the other slot's in-flight frame may still be reading.
+    void prepare_frame_slot(uint32_t slot);
+    // The 64 frame uniforms into `frame_buffer_[slot]`: the eased cell light and the
+    // camera basis the fragment stage turns the hand's view-space position into world
+    // space with, so the player glow and the entity lights land where they should.
+    // Written once a draw, into the slot's own buffer -- the fence `begin_frame` waited
+    // is what makes rewriting it safe.
+    void write_frame_uniforms(uint32_t slot, const Camera& camera);
     // The held item's seat: the game's ITEM table, whose Z term is what ITEM2 and ITEM3 lower
     // by 90 and 40 degrees (`viewmodel.cpp:131-152`). V1 has no extruded sprite, so the Z tilt
     // is the part of the seat it can carry -- and the part that tells the three apart.
@@ -150,30 +165,38 @@ private:
     // rebuilds it, and a pipeline built against the old one is not valid for the new one -- so
     // the hand rebuilds with it, which is what stopped the CONTINUE crash in the first place.
     VkRenderPass built_pass_ = VK_NULL_HANDLE;
-    VkDescriptorSet set_ = VK_NULL_HANDLE;
+    // One descriptor set a frame slot (`Context::kFrameSlots`): the pool and the
+    // allocation are per-slot because a set's contents are per-frame state -- the
+    // frame UBO binding names that slot's own buffer. Bindings 0 and 1 (the block
+    // array and the skin atlas) are repaired inside `draw`, where `frame_slot()`
+    // names the set this frame binds; `bound_*` is what each slot's set was last
+    // written with, so the repair fires only on a difference.
+    VkDescriptorSet set_[Context::kFrameSlots] = {};
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
     const char* shader_dir_ = nullptr;
     VkBuffer buffer_ = VK_NULL_HANDLE;
     VmaAllocation allocation_ = VK_NULL_HANDLE;
     // The frame's own uniforms, set 0 binding 2: the eased cell light and the camera
     // basis the fragment stage turns the hand's view-space position into world space
-    // with, so the player glow and the entity lights land where they should. Written
-    // once a draw.
-    VkBuffer frame_buffer_ = VK_NULL_HANDLE;
-    VmaAllocation frame_allocation_ = VK_NULL_HANDLE;
+    // with, so the player glow and the entity lights land where they should. One
+    // buffer a slot, written once a draw into the slot's own copy.
+    VkBuffer frame_buffer_[Context::kFrameSlots] = {};
+    VmaAllocation frame_allocation_[Context::kFrameSlots] = {};
     // The environment set layout the pipeline layout names at index 1. Not owned: the
     // EnvironmentBuffer's, which outlives this object.
     VkDescriptorSetLayout env_layout_ = VK_NULL_HANDLE;
     // The held mesh's own vertex buffer: the item sprite and the shaped-block geometry are
     // per-id and far larger than the cube and the arm, so they live here and are rewritten
-    // only when the drawn id changes. `mesh_capacity_` is in bytes; the buffer grows if a
-    // sprite ever needs more.
-    VkBuffer mesh_buffer_ = VK_NULL_HANDLE;
-    VmaAllocation mesh_allocation_ = VK_NULL_HANDLE;
-    VkDeviceSize mesh_capacity_ = 0;
-    int32_t mesh_held_id_ = -2;   // the id last uploaded (-2: nothing yet)
-    bool mesh_held_is_item_ = false;
-    int32_t mesh_draw_count_ = 0;  // vertices in the buffer now
+    // only when the drawn id changes. One buffer a slot -- the slot's previous use is two
+    // frames back and its fence was waited in `begin_frame`, so rewriting it in `draw` is
+    // safe. `mesh_capacity_` is in bytes; the buffer grows if a sprite ever needs more,
+    // and each slot uploads the mesh on its own first draw after the held id changes.
+    VkBuffer mesh_buffer_[Context::kFrameSlots] = {};
+    VmaAllocation mesh_allocation_[Context::kFrameSlots] = {};
+    VkDeviceSize mesh_capacity_[Context::kFrameSlots] = {};
+    int32_t mesh_held_id_[Context::kFrameSlots] = {-2, -2};  // the id last uploaded (-2: nothing yet)
+    bool mesh_held_is_item_[Context::kFrameSlots] = {false, false};
+    int32_t mesh_draw_count_[Context::kFrameSlots] = {0, 0};  // vertices in the buffer now
     // The arm's vertex count: the glb arm is 36, the cube fallback is too, but the
     // count is kept so a different mesh never draws past its own end.
     int32_t arm_vertex_count_ = 36;
@@ -263,10 +286,24 @@ private:
     VkSampler skin_sampler_ = VK_NULL_HANDLE;
     // The world's block array, kept so `update` can re-read its view and sampler: a
     // texture reload replaces the image behind the same set layout, and the descriptor's
-    // first binding would keep naming the destroyed one.
+    // first binding would keep naming the destroyed one. `block_view_`/`block_sampler_`
+    // are the LATEST values `sync_block_array` sets; `bound_*` is what each slot's set
+    // was last written with, repaired in `draw`.
     const TextureArray* blocks_ = nullptr;
     VkImageView block_view_ = VK_NULL_HANDLE;
     VkSampler block_sampler_ = VK_NULL_HANDLE;
+    VkImageView bound_block_view_[Context::kFrameSlots] = {};
+    VkSampler bound_block_sampler_[Context::kFrameSlots] = {};
+    VkImageView bound_skin_view_[Context::kFrameSlots] = {};
+    // A skin `set_skin` replaced, kept alive until the slot it was last bound for has
+    // drawn again: that slot's fence was waited in `begin_frame`, so the free at the
+    // top of `draw` cannot race a frame still sampling the image through its own set.
+    struct RetiredSkin {
+        VkImage image = VK_NULL_HANDLE;
+        VmaAllocation allocation = VK_NULL_HANDLE;
+        VkImageView view = VK_NULL_HANDLE;
+    };
+    std::vector<RetiredSkin> retired_skins_[Context::kFrameSlots];
     bool skin_ready_ = false;
     bool arm_skin_reported_ = false;
     int32_t skin_width_ = 0;

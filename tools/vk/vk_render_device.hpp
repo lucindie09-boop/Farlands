@@ -28,6 +28,7 @@ namespace vk1 {
 
 class WaterPipeline;
 class IndirectParams;
+class EnvironmentBuffer;
 
 // The engine's render seam lives in VoxelEngine::render; the alias keeps the
 // `render::` spellings in this file the same ones the engine's own code uses.
@@ -139,9 +140,12 @@ public:
     // Off is the shipped behaviour. It exists so `tools/v1_cull_sweep.py --self-test`
     // has a real fault to find, rather than trusting a zero it cannot explain.
     void set_cull_fault(bool on) { cull_fault_ = on; }
-    // The frame environment's set, which the chunk pipeline reads at set 1. Null before
-    // a caller installs one, and the bind then leaves that index alone.
-    void set_environment_set(VkDescriptorSet set) { environment_ = set; }
+    // The frame environment's buffer, whose per-slot descriptor sets (set 1) are
+    // bound beside the texture array at the slot `Context::frame_slot()` names.
+    // Null before a caller installs one, and the bind then leaves that index alone.
+    void set_environment_buffer(const EnvironmentBuffer* buffer) {
+        environment_buffer_ = buffer;
+    }
     // The indirect draw's parameter buffer and command regions (vk_indirect.hpp),
     // installed by the scene driver beside the pipelines it feeds set 2 of. Without
     // it the chunk and water surfaces have no draw path at all: there is no CPU
@@ -359,8 +363,9 @@ private:
     // Mutable: the liquid strip rewrites one layer of it a frame through
     // `TextureArray::write_layer` (`vk_liquid_frames.cpp`).
     TextureArray* textures_ = nullptr;
-    // The frame environment's descriptor set (set 1), bound beside the texture array.
-    VkDescriptorSet environment_ = VK_NULL_HANDLE;
+    // The frame environment's buffer (set 1 of the chunk and water layouts), kept as
+    // the object rather than a set so the bind can pick this frame's slot.
+    const EnvironmentBuffer* environment_buffer_ = nullptr;
     // The indirect draw's params+commands object (set 2 of the chunk and water
     // layouts). Null only before the scene driver installs it.
     IndirectParams* indirect_ = nullptr;

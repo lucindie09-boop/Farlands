@@ -172,7 +172,8 @@ int run(Window* window, int argc, char** argv) {
         detail::Environment env(static_cast<float>(stream_rd) *
                                     static_cast<float>(VoxelEngine::CHUNK_WIDTH),
                                 run_launcher.settings.noisy_blocks);
-        device.set_environment_set(environment.descriptor_set());
+        // The buffer, not a set: the device binds the set for the frame's own slot.
+        device.set_environment_buffer(&environment);
         if (options.stream) {
             streamed = std::make_unique<detail::StreamedWorld>();
             std::string why;

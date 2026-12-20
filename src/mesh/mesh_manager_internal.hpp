@@ -64,7 +64,7 @@ inline constexpr int32_t kGreedyDisableBlockRadius = 16;
 // uploads collided with the outline pass while the regions drained slower.
 inline constexpr int32_t kFarRegionUploadDivisor = 4;
 inline constexpr int32_t kFarRegionBuildDivisor = 4;
-// A merged 8x8 region surface uploads far more vertices than a chunk surface.
+// A merged region surface uploads far more vertices than a chunk surface.
 // Eight of them in one frame measured 3.34 ms (2.06 ms on the GPU), which is
 // the near-border p95's largest single phase. Stop at a wall-clock ceiling and
 // leave the rest queued: the regions drain over the next frames instead of

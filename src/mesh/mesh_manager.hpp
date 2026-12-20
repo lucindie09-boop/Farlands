@@ -3,6 +3,7 @@
 #include "core/chunk_map.hpp"
 #include "mesh/chunk_render_data.hpp"
 #include "core/frustum.hpp"
+#include "core/frustum_planes.hpp"
 #include "core/world_cull.hpp"
 #include "lighting/light_remesh_target.hpp"  // the light pass's remesh sink: keeps Godot out of src/lighting
 #include "world/chunk_scheduler.hpp"
@@ -15,6 +16,8 @@
 #include "mesh/mesh_pending_stats.hpp"
 #include "mesh/mesh_far_holes.hpp"
 #include "mesh/mesh_surface_materials.hpp"
+#include "mesh/region_cull_report.hpp"
+#include "mesh/region_upload_channel.hpp"
 #include "core/base_types.hpp"
 #include <atomic>
 #include <chrono>
@@ -210,6 +213,10 @@ public:
     [[nodiscard]] uint64_t solid_probe_misses() const { return solid_probe_misses_; }
     [[nodiscard]] uint64_t solid_probe_resident() const { return solid_probe_resident_; }
     WorldRenderStats gather_render_stats();
+    // One-shot diagnostic for the region cull question (RegionCullReport):
+    // per-tier member/vertex counts split by whether each member's own chunk
+    // box passes the frame's frustum planes.
+    [[nodiscard]] RegionCullReport measure_region_cull(const farlands::frustum::Planes& planes) const;
     // Keeps that walk out of the report's 2 s refresh: while something is asking
     // for the report, each frame walks at most kRenderStatsSweepChunks chunks with
     // the cursor-resumable map walk and publishes the finished sweep, so no single
@@ -278,7 +285,7 @@ private:
         // build, which cost ~3 ms on a crossing frame.
         std::unordered_map<uint64_t, std::shared_ptr<CachedFarChunkMesh>> far_sources;
         // Chunks that left the active mesh in the last upload. They must be
-        // shown again on the incremental pass rather than by a 64-member walk
+        // shown again on the incremental pass rather than by a full-member walk
         // inside the upload itself.
         std::vector<uint64_t> visibility_extra_keys;
         size_t visibility_extra_cursor = 0;
@@ -291,7 +298,7 @@ private:
         // complete mesh until the replacement is finished and swapped in.
         int32_t pending_uploads = 0;
         std::chrono::steady_clock::time_point last_dirty_at{};
-        int32_t region_size_xz = 4; // 4 for mid LOD, 8 for far LOD
+        int32_t region_size_xz = 4;
     
         // Only reader: swapping what is stored is a change to these lines.
         [[nodiscard]] render::MeshHandle mesh() const { return mesh_; }
@@ -302,40 +309,13 @@ private:
         void set_instance(render::DrawableHandle instance) { instance_ = instance; }
 };
 
-    // A region build waiting for its turn on the frame thread: the streams the
-    // build produced, and the two materials to put on them. It holds no GPU
-    // resource, so discarding one costs nothing -- which is what makes shutdown
-    // safe without waiting for anything (R2: the upload used to run on a worker,
-    // which the frame-thread-only device cannot serve).
-    struct CompletedRegionUpload {
-        uint64_t region_key = 0;
-        uint64_t epoch = 0;
-        uint64_t revision = 0;
-        uint64_t content_hash = 0;
-        ChunkSurfaceStreams mesh_data;
-        ChunkSurfaceStreams water_mesh_data;
-        render::MaterialId solid_material = render::kInvalidMaterial;
-        render::MaterialId water_material = render::kInvalidMaterial;
-        std::vector<uint64_t> member_chunk_keys;
-        std::vector<uint64_t> previous_members;
-    };
-
-    struct RegionUploadChannel {
-        std::mutex mutex;
-        std::queue<CompletedRegionUpload> completed;
-        // Set while the manager is tearing down: no new build may be queued, and
-        // whatever is already queued is dropped rather than uploaded into a world
-        // that is going away.
-        std::atomic<bool> stopping{false};
-    };
-
     bool queue_far_region_upload(FarRegionRenderData& region, CompletedRegionMesh& completed,
                                  uint64_t region_key, std::vector<uint64_t> previous_members,
                                  const MeshSurfaceMaterials& materials);
     // `budget_ms` is a wall-clock ceiling on this frame's part of the work, and it
     // is the same one the region *builds* are given (kFarRegionUploadBudgetMs):
     // since the upload runs on the frame thread, a count alone would let a
-    // backlog of merged 8x8 surfaces land in one frame's critical path.
+    // backlog of merged region surfaces land in one frame's critical path.
     void process_completed_region_uploads(uint64_t epoch, int32_t max_uploads, double budget_ms);
     bool pop_completed_region_upload(CompletedRegionUpload& out);
     void discard_region_upload_completions();
@@ -360,6 +340,11 @@ private:
                                          const std::shared_ptr<CachedFarChunkMesh>& cache);
     void request_far_region_visibility_refresh();
     bool should_use_far_region_for_chunk(int32_t cx, int32_t cy, int32_t cz) const;
+    // The reprioritize sweep's full-detail handoff: crossing
+    // kLod0RegionMinDistance changes whether a far region draws the chunk, so
+    // the side that loses coverage queues the work that restores it. Returns
+    // true when it queued a chunk rebuild.
+    bool queue_lod0_region_handoff(int32_t cx, int32_t cy, int32_t cz);
     bool is_chunk_within_render_distance(int32_t cx, int32_t cy, int32_t cz) const;
 
     // gather_render_stats()'s walk, split so the one-shot path and the sweep
@@ -461,7 +446,18 @@ private:
     // their vertices is the volume a coalescing window has to reduce.
     uint64_t far_region_uploads_total = 0;
     uint64_t far_region_upload_vertices_total = 0;
-    static constexpr int32_t kFarRegionSizeXZ = 8;
+    // One size for every tier: the key grid must not change with detail level
+    // or a chunk crossing lod_distance would jump regions and rebuild twice.
+    // 4x4 (128x128 blocks) keeps region AABBs small enough that frustum culling
+    // still rejects most members' verts; 8x8 measured ~12% of merged verts
+    // drawn off-frustum.
+    static constexpr int32_t kFarRegionSizeXZ = 4;
+    // Full-detail chunks at least this many chunks (Chebyshev, same metric as
+    // compute_chunk_detail_level) from the player join far regions too: past
+    // this range their detail is sub-pixel, and the region concatenates the
+    // same meshes, so only the draw count changes. Inside it chunks keep
+    // their own instances so edits and close-up views stay per-chunk.
+    static constexpr int32_t kLod0RegionMinDistance = 12;
 
     float compute_chunk_detail_level(int32_t cx, int32_t cy, int32_t cz) const;
 

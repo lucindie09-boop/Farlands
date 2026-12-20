@@ -15,14 +15,29 @@ bool MeshManager::is_chunk_within_render_distance(int32_t cx, int32_t cy, int32_
 }
 
 bool MeshManager::should_use_far_region_for_chunk(int32_t cx, int32_t cy, int32_t cz) const {
-    return compute_chunk_detail_level(cx, cy, cz) < 1.0f && is_chunk_within_render_distance(cx, cy, cz);
+    if (!is_chunk_within_render_distance(cx, cy, cz)) {
+        return false;
+    }
+    if (compute_chunk_detail_level(cx, cy, cz) < 1.0f) {
+        return true;
+    }
+    // Full-detail chunks merge into regions as well once they are far enough
+    // out that the detail is sub-pixel (see kLod0RegionMinDistance).
+    if (last_player_chunk_x == INT32_MIN) {
+        return false;
+    }
+    const int32_t dx = std::abs(cx - last_player_chunk_x);
+    const int32_t dy = std::abs(cy - last_player_chunk_y);
+    const int32_t dz = std::abs(cz - last_player_chunk_z);
+    return std::max({dx, dy, dz}) > kLod0RegionMinDistance;
 }
 
 uint64_t MeshManager::get_far_region_key(int32_t cx, int32_t cy, int32_t cz) const {
     if (!chunk_map) {
         return 0;
     }
-    // Always use 8x8 for region keys to ensure stability across LOD transitions
+    // One size for every tier (kFarRegionSizeXZ): the grid must not change with
+    // detail level or a chunk crossing lod_distance would jump regions.
     const int32_t region_size = kFarRegionSizeXZ;
     const int32_t rx = floor_div(cx, region_size);
     const int32_t rz = floor_div(cz, region_size);
@@ -242,6 +257,28 @@ void MeshManager::process_far_region_visibility(double budget_ms) {
     }
 }
 
+bool MeshManager::queue_lod0_region_handoff(int32_t cx, int32_t cy, int32_t cz) {
+    ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
+    if (!render_data) {
+        return false;
+    }
+    const bool wants_region = should_use_far_region_for_chunk(cx, cy, cz);
+    // Outbound needs one rebuild so the upload can stash the CPU streams as the
+    // region's source; inbound only drops the source -- the chunk's own GPU
+    // mesh never left, so the region rebuild alone restores the individual draw.
+    if (wants_region && !render_data->far_mesh_cache && !render_data->is_mesh_dirty) {
+        render_data->is_mesh_dirty = true;
+        render_data->mesh_version++;
+        queue_dirty_chunk(cx, cy, cz);
+        return true;
+    }
+    if (!wants_region && render_data->far_mesh_cache) {
+        render_data->far_mesh_cache.reset();
+        mark_far_region_dirty_for_chunk(cx, cy, cz, render_data->far_mesh_cache);
+    }
+    return false;
+}
+
 void MeshManager::mark_far_region_dirty_for_chunk(int32_t cx, int32_t cy, int32_t cz,
                                                   const std::shared_ptr<CachedFarChunkMesh>& cache) {
     // Debounce: record when the region became dirty and bump the revision.
@@ -282,7 +319,6 @@ void MeshManager::mark_far_region_dirty_for_chunk(int32_t cx, int32_t cy, int32_
     if ((wants_far_region && !in_active_mesh) || (in_active_mesh && !wants_far_region)) {
         region.needs_immediate_rebuild = true;
     }
-    // All far regions are now 8x8
     region.region_size_xz = kFarRegionSizeXZ;
 }
 

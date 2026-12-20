@@ -115,6 +115,10 @@ public:
     // reset, so it is called twice: once when the fill settles (the fill's own averages)
     // and once at the end of the run (that plus every measured frame).
     void print_timings(const char* label);
+    // The region-cull diagnostic: per-tier member/vertex counts split by whether
+    // each member's own chunk box passes the frame's frustum -- how much merged
+    // geometry the region AABBs draw that per-chunk culling would reject.
+    void print_region_cull(const float view_projection[16]);
     // The one line a run leaves about the fill, in the existing style.
     void print_summary();
     // The highest water surface in the loaded ring, printed so a shot can be aimed at

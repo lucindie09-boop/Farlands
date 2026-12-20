@@ -25,7 +25,7 @@ struct CachedFarChunkMesh {
     ChunkSurfaceStreams water_mesh_data;
     // The chunk upload's content hash (covers both surfaces). The far-region
     // upload combines these so a region rebuild with identical child geometry
-    // does not repeat the whole 8x8 GPU upload.
+    // does not repeat the whole region GPU upload.
     uint64_t content_hash = 0;
 };
 

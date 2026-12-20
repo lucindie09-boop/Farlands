@@ -26,6 +26,7 @@
 #include "core/block_types.hpp"
 #include "core/chunk_data.hpp"
 #include "core/chunk_map.hpp"
+#include "core/frustum_planes.hpp"
 #include "core/performance_timer.hpp"
 #include "core/platform.hpp"
 #include "core/thread_pool.hpp"
@@ -294,6 +295,30 @@ void StreamedWorld::print_timings(const char* label) {
     std::printf("[v1] far caches %s: eligible=%d cached=%d partial_missing=%d\n", label,
                 rs.eligible_far_chunks, rs.cached_far_chunks,
                 rs.regions_partial_missing_cache);
+    std::fflush(stdout);
+}
+
+void StreamedWorld::print_region_cull(const float view_projection[16]) {
+    if (!impl_) return;
+    farlands::frustum::Planes planes;
+    farlands::frustum::extract(view_projection, planes);
+    const VoxelEngine::RegionCullReport report =
+        impl_->mesh.measure_region_cull(planes);
+    static const char* kTierNames[3] = {"full", "mid", "far"};
+    for (int tier = 0; tier < 3; ++tier) {
+        const int64_t on = report.verts_on[tier];
+        const int64_t off = report.verts_off[tier];
+        const int64_t total = on + off;
+        const double off_pct = total > 0 ? 100.0 * static_cast<double>(off) / total : 0.0;
+        std::printf("[v1] region-cull %s: %d/%d members on-frustum, verts on=%lld off=%lld "
+                    "(%.1f%% off)\n",
+                    kTierNames[tier], report.members_on[tier],
+                    report.members_on[tier] + report.members_off[tier],
+                    static_cast<long long>(on), static_cast<long long>(off), off_pct);
+    }
+    std::printf("[v1] region-cull: %d active regions (%d on-frustum, %d culled), "
+                "%d member chunks in visible regions\n",
+                report.regions, report.regions_on, report.regions_off, report.members);
     std::fflush(stdout);
 }
 

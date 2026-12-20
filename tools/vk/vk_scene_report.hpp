@@ -38,7 +38,8 @@ class StreamedWorld;
 // same order -- the split moves text before it changes any.
 void print_run_tail(StreamedWorld* streamed, VoxelEngine::Inventory& inventory,
                     const Options& options, const Camera& camera, float flew_start_x,
-                    uint32_t flew_frames, uint32_t measured_frames);
+                    uint32_t flew_frames, uint32_t measured_frames,
+                    const float view_projection[16]);
 
 // The spike logger (`ui/spike_log.hpp`): `/spikes` turns it on, every frame is handed in here,
 // and a spike writes one line to `user://spikes.log` through the platform. Off by default, and

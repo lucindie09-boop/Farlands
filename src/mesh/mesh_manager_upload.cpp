@@ -197,8 +197,12 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
         }
 
         // 4.4 Instance budget cap: don't create instances for chunks beyond render distance.
-        // Horizontal-only check (no vertical render distance).
-        const bool cache_for_far_region = completed.detail_level < 1.0f;
+        // Horizontal-only check (no vertical render distance). Full-detail chunks
+        // past kLod0RegionMinDistance cache too: the region concatenates the same
+        // streams, so the merged draw is identical geometry in one call.
+        const bool cache_for_far_region =
+            completed.detail_level < 1.0f ||
+            should_use_far_region_for_chunk(completed.chunk_x, completed.chunk_y, completed.chunk_z);
         if (cache_for_far_region) {
             auto far_cache = std::make_shared<CachedFarChunkMesh>();
             // Moved, not copied: the surface above was already handed to the GPU

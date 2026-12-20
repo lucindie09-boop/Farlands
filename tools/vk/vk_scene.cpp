@@ -106,7 +106,7 @@ int run(Window* window, int argc, char** argv) {
     }
     // `--shot` needs each frame copied before present, while the swapchain image is still ours.
     context.set_frame_capture(options.shot != nullptr || options.shot_alt != nullptr ||
-                              options.shot_control != nullptr);
+                              options.shot_control != nullptr || shot_burst_enabled());
     window->set_resize_callback(on_framebuffer_resized, &context);
     // The mode actually created, not the one asked for: a surface without mailbox stays on fifo.
     std::printf("[v1] device %s; present %s, gpu timestamps %s\n",
@@ -315,6 +315,8 @@ int run(Window* window, int argc, char** argv) {
         float look_sensitivity = run_launcher.settings.look_sensitivity;
         uint32_t presented_frames = 0;
         detail::HandState hand_state;
+        // After the loop this still holds the last frame's view-projection.
+        float view_projection[16] = {};
         while (have_world && !window->should_close()) {
             const double frame_start_s = window->now();
             window->poll_events();
@@ -414,7 +416,6 @@ int run(Window* window, int argc, char** argv) {
                                            static_cast<float>(frame.extent.height)
                                      : 1.0f;
             detail::apply_camera_jitter(camera, resources.post, static_cast<double>(now));
-            float view_projection[16];
             detail::view_projection(view_projection, camera, aspect);
             // The environment for this frame: the held item's light claim, the glow at the
             // body's feet, the clock's advance and the two uniform pushes (vk_scene_hand.cpp).
@@ -438,6 +439,7 @@ int run(Window* window, int argc, char** argv) {
             }
 
             ++presented_frames;
+            shot_burst_frame(context, presented_frames);
             const int32_t drawn = static_cast<int32_t>(device.drawn_surfaces());
             detail::feed_debug(passes.hud(), camera,
                                streamed ? streamed->render_distance() * 2 + 1 : 0, drawn, stream_rd,
@@ -479,7 +481,7 @@ int run(Window* window, int argc, char** argv) {
         write_run_shots(context, frame_passes, presented_frames, options.shot, options.shot_alt,
                         options.shot_control, streamed.get(), options.clock_pinned);
         detail::print_run_tail(streamed.get(), inventory, options, camera, flight.start_x,
-                               flight.frames, total.frames);
+                               flight.frames, total.frames, view_projection);
         drops.print_summary();
         mobs.print_summary();
         // The session trace's own file, where the game's `user://nav_trace.txt` lands under

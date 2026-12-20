@@ -311,10 +311,12 @@ std::string spike_command(bool on, int32_t bodies) {
 
 void print_run_tail(StreamedWorld* streamed, VoxelEngine::Inventory& inventory,
                     const Options& options, const Camera& camera, float flew_start_x,
-                    uint32_t flew_frames, uint32_t measured_frames) {
+                    uint32_t flew_frames, uint32_t measured_frames,
+                    const float view_projection[16]) {
     if (streamed != nullptr) {
         streamed->save_state(inventory);
         streamed->print_summary();
+        streamed->print_region_cull(view_projection);
         if (options.find_water) streamed->print_water();
         if (options.block_at[0] >= 0) {
             streamed->print_block(options.block_at[0], options.block_at[1],

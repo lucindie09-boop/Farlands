@@ -138,6 +138,8 @@ void MeshManager::reprioritize(int32_t player_cx, int32_t player_cy, int32_t pla
         ChunkMap::decode_chunk_key(chunk_key, cx, cy, cz);
         float target = compute_chunk_detail_level(cx, cy, cz);
         if (target >= 1.0f) {
+            // Full-detail merge handoff across kLod0RegionMinDistance.
+            if (queue_lod0_region_handoff(cx, cy, cz)) ++queued;
             ++it;
             continue;
         }

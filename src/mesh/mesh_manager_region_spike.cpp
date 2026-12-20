@@ -126,7 +126,7 @@ void MeshManager::region_snapshot_spike(const std::vector<uint64_t>& chunk_keys,
     totals.regions.fetch_add(1, std::memory_order_relaxed);
 
     // One chunk at a time, under its OWN shard only. The hold is the copy of one
-    // chunk's palette storage; a band over the whole 8x8 region would hold every
+    // chunk's palette storage; a band over the whole region would hold every
     // shard an install needs exclusive for a 3x3x3 read, which is the question
     // this spike exists to answer. The copy is also the snapshot: the mesher
     // below reads it after the lock is released.

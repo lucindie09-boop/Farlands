@@ -77,7 +77,10 @@ public:
     // fallback and the place its material ids come from), registers V1's single
     // material, and wires the five objects together the way the engine's
     // controller does. False with a reason when the device will not take a material.
-    bool start(VulkanRenderDevice& device, int32_t render_distance, std::string& why);
+    // `region_size_xz` / `lod0_min_distance` are the far-merge tuning knobs
+    // (0 keeps each default); they must land before streaming starts.
+    bool start(VulkanRenderDevice& device, int32_t render_distance, std::string& why,
+               int32_t region_size_xz = 0, int32_t lod0_min_distance = 0);
 
     // One frame: move the world's idea of the player to the camera, then run the
     // game's own update -- generation, installs, light, mesh queue, uploads. The
@@ -107,6 +110,10 @@ public:
     // a message that disagrees with the pool it describes is worse than no message: the
     // shared code's budgets come from this number.
     [[nodiscard]] int32_t worker_count() const;
+    // The effective far-merge tuning, for the run's config line: an A/B on
+    // other hardware has to say which region size and lod0 distance it ran.
+    [[nodiscard]] int32_t far_region_size_xz() const;
+    [[nodiscard]] int32_t lod0_region_min_distance() const;
     // The F3 screen's SPECS and GENERAL rows: the world's seed and the biome under a
     // column, both the same numbers the world itself generated from.
     [[nodiscard]] int64_t world_seed() const;

@@ -109,10 +109,10 @@ bool MeshManager::far_region_visibility_may_have_flipped(
     ChunkMap::decode_chunk_key(region_key, rx, ry, rz);
     // Members share the region's cy and span its xz cell, so the whole cell is
     // the conservative box: a straddle anywhere in it forces the walk.
-    const int32_t x0 = rx * kFarRegionSizeXZ;
-    const int32_t x1 = x0 + kFarRegionSizeXZ - 1;
-    const int32_t z0 = rz * kFarRegionSizeXZ;
-    const int32_t z1 = z0 + kFarRegionSizeXZ - 1;
+    const int32_t x0 = rx * far_region_size_xz_;
+    const int32_t x1 = x0 + far_region_size_xz_ - 1;
+    const int32_t z0 = rz * far_region_size_xz_;
+    const int32_t z1 = z0 + far_region_size_xz_ - 1;
     const int32_t px[2] = {region.sync_player_x, last_player_chunk_x};
     const int32_t py[2] = {region.sync_player_y, last_player_chunk_y};
     const int32_t pz[2] = {region.sync_player_z, last_player_chunk_z};
@@ -139,7 +139,7 @@ bool MeshManager::far_region_visibility_may_have_flipped(
         // the lod0-merge handoff. Extra shells only cost walks, never wrong
         // skips, so all three are tested unconditionally.
         const int32_t shells[] = {lod_distance + 2, far_lod_distance + 2,
-                                  kLod0RegionMinDistance + 1};
+                                  lod0_region_min_distance_ + 1};
         for (const int32_t shell : shells) {
             if (cheb_min < shell && cheb_max >= shell) {
                 return true;

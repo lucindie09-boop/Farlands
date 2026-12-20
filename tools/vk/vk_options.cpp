@@ -41,6 +41,10 @@ Options parse_options(int argc, char** argv) {
             options.face_cull = false;
         } else if (std::strcmp(arg, "--stream") == 0) {
             options.stream = true;
+        } else if (std::strcmp(arg, "--region-size") == 0 && i + 1 < argc) {
+            options.region_size = std::atoi(argv[++i]);
+        } else if (std::strcmp(arg, "--lod0-distance") == 0 && i + 1 < argc) {
+            options.lod0_distance = std::atoi(argv[++i]);
         } else if (std::strcmp(arg, "--fly") == 0) {
             options.fly = true;
         } else if (std::strcmp(arg, "--fly-seconds") == 0 && i + 1 < argc) {

@@ -29,7 +29,7 @@ bool MeshManager::should_use_far_region_for_chunk(int32_t cx, int32_t cy, int32_
     const int32_t dx = std::abs(cx - last_player_chunk_x);
     const int32_t dy = std::abs(cy - last_player_chunk_y);
     const int32_t dz = std::abs(cz - last_player_chunk_z);
-    return std::max({dx, dy, dz}) > kLod0RegionMinDistance;
+    return std::max({dx, dy, dz}) > lod0_region_min_distance_;
 }
 
 uint64_t MeshManager::get_far_region_key(int32_t cx, int32_t cy, int32_t cz) const {
@@ -38,7 +38,7 @@ uint64_t MeshManager::get_far_region_key(int32_t cx, int32_t cy, int32_t cz) con
     }
     // One size for every tier (kFarRegionSizeXZ): the grid must not change with
     // detail level or a chunk crossing lod_distance would jump regions.
-    const int32_t region_size = kFarRegionSizeXZ;
+    const int32_t region_size = far_region_size_xz_;
     const int32_t rx = floor_div(cx, region_size);
     const int32_t rz = floor_div(cz, region_size);
     return chunk_map->get_chunk_key(rx, cy, rz);
@@ -189,7 +189,7 @@ void MeshManager::mark_far_region_dirty_for_chunk(int32_t cx, int32_t cy, int32_
     if ((wants_far_region && !in_active_mesh) || (in_active_mesh && !wants_far_region)) {
         region.needs_immediate_rebuild = true;
     }
-    region.region_size_xz = kFarRegionSizeXZ;
+    region.region_size_xz = far_region_size_xz_;
 }
 
 void MeshManager::process_far_region_queue(int32_t max_rebuilds, double budget_ms) {

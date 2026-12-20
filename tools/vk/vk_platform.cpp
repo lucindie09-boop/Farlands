@@ -3,6 +3,16 @@
 #include <cstdio>
 #include <utility>
 
+#if defined(_WIN32) && (defined(_M_X64) || defined(_M_IX86))
+#include <intrin.h>
+#include <string.h>
+#endif
+
+#if !defined(_WIN32)
+#include <fstream>
+#include <string>
+#endif
+
 namespace vk1::detail {
 
 namespace {
@@ -126,6 +136,44 @@ VkPlatform& install(const std::string& user_dir, const std::string& res_dir) {
                     res_dir.c_str());
     }
     return *g_installed;
+}
+
+std::string cpu_description() {
+#if defined(_WIN32) && (defined(_M_X64) || defined(_M_IX86))
+    // The CPUID brand string is the marketing name Task Manager shows, read
+    // without a registry call (which would need advapi32 in the link).
+    int regs[4]{};
+    __cpuid(regs, 0x80000000);
+    if (static_cast<unsigned>(regs[0]) < 0x80000004u) {
+        return "unknown";
+    }
+    char brand[49]{};
+    for (int leaf = 0; leaf < 3; ++leaf) {
+        __cpuid(regs, 0x80000002 + leaf);
+        std::memcpy(brand + leaf * 16, regs, 16);
+    }
+    brand[48] = '\0';
+    std::string out(brand);
+    const size_t first = out.find_first_not_of(" \t");
+    const size_t last = out.find_last_not_of(" \t");
+    return first == std::string::npos ? "unknown" : out.substr(first, last - first + 1);
+#else
+    std::ifstream cpuinfo("/proc/cpuinfo");
+    std::string line;
+    while (std::getline(cpuinfo, line)) {
+        const std::string prefix = "model name";
+        if (line.compare(0, prefix.size(), prefix) == 0) {
+            const size_t colon = line.find(':');
+            if (colon != std::string::npos) {
+                std::string name = line.substr(colon + 1);
+                const size_t first = name.find_first_not_of(" \t");
+                const size_t last = name.find_last_not_of(" \t");
+                return first == std::string::npos ? "unknown" : name.substr(first, last - first + 1);
+            }
+        }
+    }
+    return "unknown";
+#endif
 }
 
 } // namespace vk1::detail

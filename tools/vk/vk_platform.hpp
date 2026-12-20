@@ -69,6 +69,11 @@ private:
 // Returns the installed instance.
 VkPlatform& install(const std::string& user_dir, const std::string& res_dir = ".");
 
+// The CPU's marketing name, for the run header: a frame-time comparison across
+// machines is meaningless without the hardware it was taken on. "unknown" when
+// the platform will not say.
+[[nodiscard]] std::string cpu_description();
+
 } // namespace vk1::detail
 
 #endif // FARLANDS_VK_PLATFORM_HPP

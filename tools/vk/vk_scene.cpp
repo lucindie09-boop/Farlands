@@ -109,9 +109,9 @@ int run(Window* window, int argc, char** argv) {
                               options.shot_control != nullptr || shot_burst_enabled());
     window->set_resize_callback(on_framebuffer_resized, &context);
     // The mode actually created, not the one asked for: a surface without mailbox stays on fifo.
-    std::printf("[v1] device %s; present %s, gpu timestamps %s\n",
-                context.device_description().c_str(), present_mode_name(context.present_mode()),
-                context.has_gpu_timestamps() ? "on" : "off");
+    std::printf("[v1] device %s; cpu %s; present %s, gpu timestamps %s\n",
+                context.device_description().c_str(), detail::cpu_description().c_str(),
+                present_mode_name(context.present_mode()), context.has_gpu_timestamps() ? "on" : "off");
     std::fflush(stdout);
 
     detail::SceneResources resources;
@@ -177,14 +177,15 @@ int run(Window* window, int argc, char** argv) {
         if (options.stream) {
             streamed = std::make_unique<detail::StreamedWorld>();
             std::string why;
-            if (!streamed->start(device, stream_rd, why)) {
+            if (!streamed->start(device, stream_rd, why, options.region_size, options.lod0_distance)) {
                 std::fprintf(stderr, "vulkan_v1: %s\n", why.c_str());
                 have_world = false;
                 code = 5;
             } else {
                 if (!streamed->load_inventory(inventory)) detail::Hud::seed(inventory);
-                std::printf("[v1] stream: render distance %d chunks, %d worker threads\n",
-                            stream_rd, streamed->worker_count());
+                std::printf("[v1] stream: rd %d chunks, %d workers, far region %d lod0>=%d\n",
+                            stream_rd, streamed->worker_count(), streamed->far_region_size_xz(),
+                            streamed->lod0_region_min_distance());
                 std::fflush(stdout);
                 // Config and save are behind us; the loop reports the rest from the totals.
                 passes.hud().launcher().set_boot_phase(farlands::ui::BootPhase::kSave);
@@ -375,8 +376,7 @@ int run(Window* window, int argc, char** argv) {
             flight.step(camera, dt, streamed ? streamed->totals().settled : warmup_frames <= 0);
             const Window::LookDelta look_delta =
                 detail::apply_mouse_look(*window, camera, look_sensitivity);
-            hand_state.look_dx = look_delta.dx;
-            hand_state.look_dy = look_delta.dy;
+            hand_state.look_dx = look_delta.dx; hand_state.look_dy = look_delta.dy;
             // The streamed world's whole frame -- edit and goblin key, the world's tick, the
             // scripts, the drops, the mobs, the debug marks, the pond and the boot rows --
             // lives in vk_scene_hand.cpp.

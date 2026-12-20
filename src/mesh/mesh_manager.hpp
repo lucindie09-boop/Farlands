@@ -246,6 +246,19 @@ public:
     int32_t get_far_lod_distance() const { return far_lod_distance; }
     void set_far_lod_detail_level(float l) { far_lod_detail_level = l; }
     float get_far_lod_detail_level() const { return far_lod_detail_level; }
+    // The far-merge tuning the rd-96 sweep settled on, as overridable startup
+    // knobs: `region_size_xz` is the chunk span one far region concatenates,
+    // `lod0_min_distance` the Chebyshev distance past which full-detail chunks
+    // merge too. Call before streaming starts -- the region key grid is baked
+    // from the size, so a mid-run change would orphan live regions.
+    void set_far_merge_tuning(int32_t region_size_xz, int32_t lod0_min_distance) {
+        if (region_size_xz >= 1 && lod0_min_distance >= 0) {
+            far_region_size_xz_ = region_size_xz;
+            lod0_region_min_distance_ = lod0_min_distance;
+        }
+    }
+    [[nodiscard]] int32_t far_region_size_xz() const { return far_region_size_xz_; }
+    [[nodiscard]] int32_t lod0_region_min_distance() const { return lod0_region_min_distance_; }
 
 private:
     render::RenderDevice* device_ = nullptr;
@@ -431,7 +444,8 @@ private:
     // 2x2: 8x8 drew ~12% of merged verts off-frustum, 4x4 ~5%, 2x2 ~2%, and
     // unmerged (1x1) paid ~1 ms/frame in draw calls for ~0.08 ms of GPU.
     // Draw calls are cheaper than vertex shading on the measured GPU, so the
-    // smallest region that still merges wins.
+    // smallest region that still merges wins. These are the measured defaults;
+    // set_far_merge_tuning overrides them at startup for other hardware.
     static constexpr int32_t kFarRegionSizeXZ = 2;
     // Full-detail chunks at least this many chunks (Chebyshev, same metric as
     // compute_chunk_detail_level) from the player join far regions too: past
@@ -442,6 +456,8 @@ private:
     // on screen that the AABB waste beats the saved draws, higher leaves
     // draws on the table for ~2% culling gain.
     static constexpr int32_t kLod0RegionMinDistance = 8;
+    int32_t far_region_size_xz_ = kFarRegionSizeXZ;
+    int32_t lod0_region_min_distance_ = kLod0RegionMinDistance;
 
     float compute_chunk_detail_level(int32_t cx, int32_t cy, int32_t cz) const;
 

@@ -5,8 +5,11 @@ one line per run that was actually made on a machine, with the command, the comm
 and what the log said. A row in `docs/migration-checklist.md` may say `[run: ...]` only when
 its command appears here.
 
-- **Machine**: the Windows development machine, one GPU run at a time (two V1 processes at once
-  distort the frame timings they report).
+- **Machine**: the Windows development machine -- AMD Ryzen 7 5700X3D, NVIDIA
+  GeForce RTX 5060 Ti (the `[v1] device` line every run prints carries both) --
+  one GPU run at a time (two V1 processes at once distort the frame timings they
+  report). Timings are this machine's; the far-merge tuning (`--region-size`,
+  `--lod0-distance`) is the knob for checking them on other CPUs.
 - **Commit**: `e9192cf3` unless a run says otherwise.
 - **Logs**: `/tmp/<name>.log` at the time of the run; the first and last lines are copied here
   so the record survives the temporary file.

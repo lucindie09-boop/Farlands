@@ -53,6 +53,11 @@ struct Options {
     // (docs/v1-runs.md, runs 245-246). `--face-cull` still parses, as the flag's
     // old name.
     bool face_cull = true;
+    // `--region-size N` / `--lod0-distance N`: the far-merge tuning
+    // `MeshManager::set_far_merge_tuning` exposes, for A/B on other hardware --
+    // the 2x2 / 8 optimum was measured on one CPU. 0 keeps the defaults.
+    int32_t region_size = 0;
+    int32_t lod0_distance = 0;
     // Stream through the game's ChunkWorld/WorldUpdater/MeshManager instead of
     // building the fixed region once. `columns` becomes the render distance in
     // chunks, which is the same knob the game's RD setting turns.

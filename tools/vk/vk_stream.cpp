@@ -89,7 +89,7 @@ StreamedWorld::~StreamedWorld() {
 }
 
 bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance,
-                          std::string& why) {
+                          std::string& why, int32_t region_size_xz, int32_t lod0_min_distance) {
     impl_ = std::make_unique<Impl>();
     Impl& s = *impl_;
     s.device = &device;
@@ -124,6 +124,14 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance,
     s.mesh.set_performance_timer(&s.perf_timer);
     s.mesh.set_async_epoch(s.world.get_epoch_ptr());
     s.mesh.set_render_device(&device);
+    // The far-merge tuning lands before any region exists: the key grid is
+    // baked from the region size, so it cannot move mid-run.
+    if (region_size_xz > 0) {
+        s.mesh.set_far_merge_tuning(region_size_xz, s.mesh.lod0_region_min_distance());
+    }
+    if (lod0_min_distance > 0) {
+        s.mesh.set_far_merge_tuning(s.mesh.far_region_size_xz(), lod0_min_distance);
+    }
     apply_game_lod(s.mesh, s.updater, render_distance);
     // Buried-chunk culling: without this a chunk at the edge of the ring emits a
     // wall of faces into the void where the next chunk does not exist yet, which is
@@ -236,6 +244,14 @@ void StreamedWorld::tick(const Camera& camera, double delta) {
 
 int32_t StreamedWorld::worker_count() const {
     return impl_ ? static_cast<int32_t>(impl_->pool.get_worker_count()) : 0;
+}
+
+int32_t StreamedWorld::far_region_size_xz() const {
+    return impl_ ? impl_->mesh.far_region_size_xz() : 0;
+}
+
+int32_t StreamedWorld::lod0_region_min_distance() const {
+    return impl_ ? impl_->mesh.lod0_region_min_distance() : 0;
 }
 
 int64_t StreamedWorld::world_seed() const {

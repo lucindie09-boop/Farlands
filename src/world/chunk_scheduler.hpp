@@ -2,13 +2,16 @@
 #define FARLANDS_CHUNK_SCHEDULER_HPP
 #include "core/chunk_types.hpp"
 #include "core/thread_pool.hpp"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
 #include <deque>
 #include <mutex>
+#include <numeric>
 #include <queue>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace VoxelEngine {
@@ -168,38 +171,35 @@ public:
         return true;
     }
 
-    // Poll the next completed mesh. Returns false if both queues are empty.
-    bool poll_completed_mesh(CompletedMesh& out, bool& high_priority) {
-        std::lock_guard<std::mutex> lock(completed_mesh_mutex);
-        if (!completed_meshes_high_priority.empty()) {
-            out = std::move(completed_meshes_high_priority.front());
-            completed_meshes_high_priority.pop_front();
-            high_priority = true;
-            mesh_count_a.fetch_sub(1, std::memory_order_relaxed);
-            return true;
-        }
-        if (!completed_meshes.empty()) {
-            out = std::move(completed_meshes.front());
-            completed_meshes.pop_front();
-            high_priority = false;
-            mesh_count_a.fetch_sub(1, std::memory_order_relaxed);
-            return true;
-        }
-        return false;
-    }
-
-    // Poll the completed mesh nearest to the player. Scans both queues for the
-    // closest (by chunk distance) eligible completion and pops it, so a frame
-    // budget that only allows a few uploads still spends them on the most
-    // visible chunks. Entries whose epoch no longer matches are dropped while
-    // scanning (they are stale — the chunk was regenerated or the world reset).
-    bool poll_completed_mesh_nearest(int32_t pcx, int32_t pcy, int32_t pcz,
-                                     uint64_t epoch, CompletedMesh& out, bool& high_priority) {
+    // Poll up to max_count completed meshes in ONE scan of both queues,
+    // nearest-to-player first. The per-upload variant this replaces scanned
+    // both deques for every single upload, so a saturated backlog cost
+    // uploads x backlog per frame (ProcessCompletedMeshes averaged ~3 ms with
+    // 157 ms spikes during the fill). Entries whose epoch no longer matches
+    // are dropped while scanning, exactly as before; each returned pair's
+    // second element reports which queue it came from so the caller can push
+    // back whatever a frame budget cut off. With nearest=false the queues
+    // drain front-first (the pre-positioning path, where there is no player
+    // chunk to measure distance from).
+    size_t poll_completed_meshes_batch(int32_t pcx, int32_t pcy, int32_t pcz,
+                                       uint64_t epoch, size_t max_count, bool nearest,
+                                       std::vector<std::pair<CompletedMesh, bool>>& out) {
+        out.clear();
+        if (max_count == 0) return 0;
         std::lock_guard<std::mutex> lock(completed_mesh_mutex);
 
-        auto scan_and_pop = [&](std::deque<CompletedMesh>& queue, bool is_high) -> bool {
-            // Drop stale entries (wrong epoch) first so they cannot accumulate
-            // and so mesh_count_a mirrors the queue depth. Swap-pop keeps each
+        auto take = [&](std::deque<CompletedMesh>& queue, bool is_high, size_t count) {
+            if (count == 0 || queue.empty()) return;
+            if (!nearest) {
+                while (count-- > 0 && !queue.empty()) {
+                    out.emplace_back(std::move(queue.front()), is_high);
+                    queue.pop_front();
+                    mesh_count_a.fetch_sub(1, std::memory_order_relaxed);
+                }
+                return;
+            }
+            // Drop stale entries first so they cannot accumulate and so
+            // mesh_count_a mirrors the queue depth. Swap-pop keeps each
             // removal O(1) instead of shifting the rest of the deque.
             for (size_t i = 0; i < queue.size();) {
                 if (queue[i].epoch != epoch) {
@@ -210,37 +210,47 @@ public:
                 }
                 ++i;
             }
-            int64_t best_dist = INT64_MAX;
-            int best_idx = -1;
-            for (size_t i = 0; i < queue.size(); i++) {
-                const CompletedMesh& m = queue[i];
-                int64_t dx = m.chunk_x - pcx;
-                int64_t dy = m.chunk_y - pcy;
-                int64_t dz = m.chunk_z - pcz;
-                const int64_t dist = dx * dx + dy * dy + dz * dz;
-                if (dist < best_dist) {
-                    best_dist = dist;
-                    best_idx = static_cast<int>(i);
-                }
+            const size_t n = queue.size();
+            if (n == 0) return;
+            const size_t take_n = std::min(count, n);
+            // Indirect sort by distance: partial_sort leaves the `take_n`
+            // smallest at the front already ordered, nearest first.
+            std::vector<uint32_t> order(n);
+            std::iota(order.begin(), order.end(), 0u);
+            auto dist = [&](uint32_t i) {
+                const int64_t dx = static_cast<int64_t>(queue[i].chunk_x) - pcx;
+                const int64_t dy = static_cast<int64_t>(queue[i].chunk_y) - pcy;
+                const int64_t dz = static_cast<int64_t>(queue[i].chunk_z) - pcz;
+                return dx * dx + dy * dy + dz * dz;
+            };
+            std::partial_sort(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(take_n),
+                              order.end(),
+                              [&](uint32_t a, uint32_t b) { return dist(a) < dist(b); });
+            order.resize(take_n);
+
+            std::vector<char> removed(n, 0);
+            for (uint32_t i : order) removed[i] = 1;
+            for (uint32_t i : order) {
+                out.emplace_back(std::move(queue[i]), is_high);
             }
-            if (best_idx < 0) {
-                return false;
+            // Compact the survivors forward; w <= i always, and a picked
+            // slot is skipped before it can be overwritten.
+            size_t w = 0;
+            for (size_t i = 0; i < n; ++i) {
+                if (removed[i]) continue;
+                if (w != i) queue[w] = std::move(queue[i]);
+                ++w;
             }
-            out = std::move(queue[static_cast<size_t>(best_idx)]);
-            queue[static_cast<size_t>(best_idx)] = std::move(queue.back());
-            queue.pop_back();
-            high_priority = is_high;
-            mesh_count_a.fetch_sub(1, std::memory_order_relaxed);
-            return true;
+            queue.resize(w);
+            mesh_count_a.fetch_sub(static_cast<int32_t>(take_n), std::memory_order_relaxed);
         };
 
-        if (scan_and_pop(completed_meshes_high_priority, true)) {
-            return true;
-        }
-        if (scan_and_pop(completed_meshes, false)) {
-            return true;
-        }
-        return false;
+        // The high-priority queue keeps its old precedence: it drains first,
+        // and the normal queue only makes up whatever the frame budget has
+        // left -- the same order the per-upload polls produced.
+        take(completed_meshes_high_priority, true, max_count);
+        take(completed_meshes, false, max_count - out.size());
+        return out.size();
     }
 
     void push_completed_mesh(CompletedMesh&& mesh, bool high_priority) {

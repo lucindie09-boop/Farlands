@@ -61,35 +61,11 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
     render::RenderDevice* device = render_device();
     const auto start_time = std::chrono::high_resolution_clock::now();
 
-    while (uploads_this_frame < chunk_upload_budget) {
-        // Strict frame budget: stop once the allowed wall time is exceeded so a
-        // large completion backlog cannot stall the main thread.
-        const auto current_time = std::chrono::high_resolution_clock::now();
-        const double elapsed_ms = std::chrono::duration<double, std::milli>(current_time - start_time).count();
-        if (elapsed_ms >= budget_ms) break;
-
-        bool high_priority = false;
-        CompletedMesh completed;
-        bool got_completion;
-        if (last_player_chunk_x == INT32_MIN) {
-            got_completion = chunk_scheduler->poll_completed_mesh(completed, high_priority);
-        } else {
-            // Nearest-first: spend the frame's few uploads on the most visible
-            // chunks. Stale entries (wrong epoch) are dropped during the scan.
-            got_completion = chunk_scheduler->poll_completed_mesh_nearest(
-                last_player_chunk_x, last_player_chunk_y, last_player_chunk_z, epoch, completed, high_priority);
-        }
-        if (!got_completion) break;
-
-        if (completed.epoch != epoch || !completed.source_chunk) {
-            uploads_this_frame++;
-            continue;
-        }
-
+    auto process_one = [&](CompletedMesh& completed) {
         ChunkRenderData* render_data = completed.source_chunk;
         render_data->pending_mesh_uploads.fetch_sub(1, std::memory_order_relaxed);
         if (render_data->mesh_job_serial.load(std::memory_order_acquire) != completed.mesh_job_serial) {
-            continue;
+            return;
         }
 
         // Partial-remesh bookkeeping: adopt the new quad cache + light checksums,
@@ -122,7 +98,7 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
             render_data->instance_visible = false;
             note_liquid_geometry(completed.chunk_x, completed.chunk_y, completed.chunk_z, *render_data);
             uploads_this_frame++;
-            continue;
+            return;
         }
 
         // 3.1 Upload deduplication: skip GPU upload if content hash unchanged (first upload always goes through)
@@ -258,6 +234,54 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
 
         note_liquid_geometry(completed.chunk_x, completed.chunk_y, completed.chunk_z, *render_data);
         uploads_this_frame++;
+    };
+
+    // Nearest-first: spend the frame's few uploads on the most visible
+    // chunks. The scheduler's batch poll scans the backlog once per fetch
+    // instead of once per upload -- the per-upload scan was O(backlog) each
+    // and this phase averaged ~3 ms with 157 ms spikes while the fill kept
+    // the queue saturated. Entries the time budget cuts off go back on the
+    // queue; the outer loop re-fetches so completions workers push mid-frame
+    // are still picked up, and each fetch strictly shrinks what is left.
+    std::vector<std::pair<CompletedMesh, bool>> batch;
+    while (uploads_this_frame < chunk_upload_budget) {
+        // Strict frame budget: stop once the allowed wall time is exceeded so a
+        // large completion backlog cannot stall the main thread.
+        const auto current_time = std::chrono::high_resolution_clock::now();
+        const double elapsed_ms = std::chrono::duration<double, std::milli>(current_time - start_time).count();
+        if (elapsed_ms >= budget_ms) break;
+
+        batch.clear();
+        chunk_scheduler->poll_completed_meshes_batch(
+            last_player_chunk_x, last_player_chunk_y, last_player_chunk_z, epoch,
+            static_cast<size_t>(chunk_upload_budget - uploads_this_frame),
+            last_player_chunk_x != INT32_MIN, batch);
+        if (batch.empty()) break;
+
+        size_t batch_pos = 0;
+        while (batch_pos < batch.size()) {
+            const auto entry_time = std::chrono::high_resolution_clock::now();
+            const double entry_elapsed_ms =
+                std::chrono::duration<double, std::milli>(entry_time - start_time).count();
+            if (entry_elapsed_ms >= budget_ms) break;
+
+            CompletedMesh& completed = batch[batch_pos].first;
+            ++batch_pos;
+
+            if (completed.epoch != epoch || !completed.source_chunk) {
+                uploads_this_frame++;
+                continue;
+            }
+            process_one(completed);
+        }
+
+        // Whatever the frame's time budget cut off goes back on the queue.
+        // Order inside the deque does not matter -- the next fetch's
+        // nearest-first scan re-ranks everything anyway.
+        for (; batch_pos < batch.size(); ++batch_pos) {
+            chunk_scheduler->push_completed_mesh(std::move(batch[batch_pos].first),
+                                                 batch[batch_pos].second);
+        }
     }
 
     process_completed_region_meshes(epoch, region_upload_budget, kFarRegionUploadBudgetMs, materials);

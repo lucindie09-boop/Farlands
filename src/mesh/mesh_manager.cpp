@@ -58,56 +58,6 @@ void MeshManager::show_chunk_instance(ChunkRenderData* render_data, int32_t cx, 
     render_data->instance_visible = true;
 }
 
-void MeshManager::queue_dirty_chunk(int32_t cx, int32_t cy, int32_t cz) {
-    if (!chunk_map) return;
-    ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
-    if (render_data) {
-        render_data->is_mesh_dirty = true;
-        if (render_data->far_mesh_cache) {
-            mark_far_region_dirty_for_chunk(cx, cy, cz, render_data->far_mesh_cache);
-        }
-    }
-    int32_t dx = cx - last_player_chunk_x;
-    int32_t dy = cy - last_player_chunk_y;
-    int32_t dz = cz - last_player_chunk_z;
-    int32_t dist_sq = dx * dx + dy * dy + dz * dz;
-    mesh_queue.queue_dirty_chunk(chunk_map->get_chunk_key(cx, cy, cz), dist_sq, false);
-}
-
-void MeshManager::queue_dirty_chunk_fast(int32_t cx, int32_t cy, int32_t cz) {
-    if (!chunk_map) return;
-    ChunkRenderData* render_data = chunk_map->get_chunk_render_data_fast(cx, cy, cz);
-    if (render_data) {
-        render_data->is_mesh_dirty = true;
-        if (render_data->far_mesh_cache) {
-            mark_far_region_dirty_for_chunk(cx, cy, cz, render_data->far_mesh_cache);
-        }
-    }
-    int32_t dx = cx - last_player_chunk_x;
-    int32_t dy = cy - last_player_chunk_y;
-    int32_t dz = cz - last_player_chunk_z;
-    int32_t dist_sq = dx * dx + dy * dy + dz * dz;
-    mesh_queue.queue_dirty_chunk(chunk_map->get_chunk_key(cx, cy, cz), dist_sq, false);
-}
-
-void MeshManager::queue_immediate_dirty_chunk(int32_t cx, int32_t cy, int32_t cz) {
-    if (!chunk_map) return;
-    ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
-    if (render_data) {
-        render_data->is_mesh_dirty = true;
-        if (render_data->far_mesh_cache) {
-            mark_far_region_dirty_for_chunk(cx, cy, cz, render_data->far_mesh_cache);
-        }
-    }
-    uint64_t key = chunk_map->get_chunk_key(cx, cy, cz);
-    mesh_queue.queue_immediate_dirty_chunk(key, mesh_queue.is_pending(key));
-}
-
-void MeshManager::mark_chunk_urgent(int32_t cx, int32_t cy, int32_t cz) {
-    if (!chunk_map) return;
-    mesh_queue.mark_urgent(chunk_map->get_chunk_key(cx, cy, cz));
-}
-
 void MeshManager::reprioritize(int32_t player_cx, int32_t player_cy, int32_t player_cz, const Frustum* frustum) {
     last_player_chunk_x = player_cx;
     last_player_chunk_y = player_cy;
@@ -265,6 +215,7 @@ void MeshManager::process_queue(int32_t max_immediate, int32_t max_rebuilds, dou
     // rebuild's `at=` is measured from the most recent call, not the last one that did work.
     rebuild_timing::frame_begin();
     requeue_deferred_lookups();
+    drain_in_flight_waiters();
     last_rebuild_budget_ = max_rebuilds;
     if (max_rebuilds <= 0) return;
     int32_t far_region_budget = max_rebuilds / kFarRegionBuildDivisor;

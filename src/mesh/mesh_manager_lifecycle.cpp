@@ -91,6 +91,56 @@ void MeshManager::mark_all_chunks_dirty() {
 // One chunk a light pass wrote, with the one chunk-map lookup the mark needs:
 // queue_dirty_chunk() would resolve the same render data a second time, and a
 // single light result marks up to 27 chunks.
+void MeshManager::queue_dirty_chunk(int32_t cx, int32_t cy, int32_t cz) {
+    if (!chunk_map) return;
+    ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
+    if (render_data) {
+        render_data->is_mesh_dirty = true;
+        if (render_data->far_mesh_cache) {
+            mark_far_region_dirty_for_chunk(cx, cy, cz, render_data->far_mesh_cache);
+        }
+    }
+    int32_t dx = cx - last_player_chunk_x;
+    int32_t dy = cy - last_player_chunk_y;
+    int32_t dz = cz - last_player_chunk_z;
+    int32_t dist_sq = dx * dx + dy * dy + dz * dz;
+    mesh_queue.queue_dirty_chunk(chunk_map->get_chunk_key(cx, cy, cz), dist_sq, false);
+}
+
+void MeshManager::queue_dirty_chunk_fast(int32_t cx, int32_t cy, int32_t cz) {
+    if (!chunk_map) return;
+    ChunkRenderData* render_data = chunk_map->get_chunk_render_data_fast(cx, cy, cz);
+    if (render_data) {
+        render_data->is_mesh_dirty = true;
+        if (render_data->far_mesh_cache) {
+            mark_far_region_dirty_for_chunk(cx, cy, cz, render_data->far_mesh_cache);
+        }
+    }
+    int32_t dx = cx - last_player_chunk_x;
+    int32_t dy = cy - last_player_chunk_y;
+    int32_t dz = cz - last_player_chunk_z;
+    int32_t dist_sq = dx * dx + dy * dy + dz * dz;
+    mesh_queue.queue_dirty_chunk(chunk_map->get_chunk_key(cx, cy, cz), dist_sq, false);
+}
+
+void MeshManager::queue_immediate_dirty_chunk(int32_t cx, int32_t cy, int32_t cz) {
+    if (!chunk_map) return;
+    ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
+    if (render_data) {
+        render_data->is_mesh_dirty = true;
+        if (render_data->far_mesh_cache) {
+            mark_far_region_dirty_for_chunk(cx, cy, cz, render_data->far_mesh_cache);
+        }
+    }
+    uint64_t key = chunk_map->get_chunk_key(cx, cy, cz);
+    mesh_queue.queue_immediate_dirty_chunk(key, mesh_queue.is_pending(key));
+}
+
+void MeshManager::mark_chunk_urgent(int32_t cx, int32_t cy, int32_t cz) {
+    if (!chunk_map) return;
+    mesh_queue.mark_urgent(chunk_map->get_chunk_key(cx, cy, cz));
+}
+
 void MeshManager::queue_light_dirty_chunk(int32_t cx, int32_t cy, int32_t cz) {
     if (!chunk_map) return;
     ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);

@@ -148,6 +148,9 @@ public:
     // each instead of the two the per-chunk form spends.
     void mark_light_modified_chunks(int32_t center_cx, int32_t center_cy, int32_t center_cz, uint32_t mask);
     void process_queue(int32_t max_immediate, int32_t max_rebuilds, double budget_ms);
+    // Chunks parked because a build was already in flight when they popped;
+    // requeued once each when the pending count reaches zero. Main-thread only.
+    void drain_in_flight_waiters();
     // Puts last frame's lock-deferred rebuilds back on the dirty queue. Called
     // at the top of process_queue; see deferred_lookup_chunks_.
     void requeue_deferred_lookups();
@@ -393,6 +396,9 @@ private:
     std::vector<uint64_t> far_visibility_keys_;
     // Regions a publish or dirty mark named; drained before the full walk.
     std::unordered_set<uint64_t> far_visibility_hot_;
+    // Pop found pending_mesh_builds > 0: the chunk waits here, off the queues,
+    // until the build lands. See mesh_manager_rebuild.cpp's in-flight check.
+    std::unordered_set<uint64_t> in_flight_waiters_;
     size_t far_visibility_cursor_ = 0;
     bool far_visibility_pending_ = false;
     std::unordered_set<uint64_t> active_full_detail_chunks_;

@@ -1397,3 +1397,25 @@ UV and texture all match, which is exactly where quads merge anyway. A weld
 would save ~12% of vertex shader invocations (~0.1-0.2 ms GPU at best) against
 a per-build hash cost on every streamed mesh plus index-remap complexity in
 the CachedQuad partial-rebuild path. Measured, not built; probe reverted.
+
+### Remesh churn: requeue backoff (run 252)
+
+A temporary dirty-source probe (queue-insert counters split by cause, rd-64
+fly + fill, ~127.6k scheduled rebuilds) attributed the churn: ~61% other
+(first-time meshes plus misc marks -- mostly irreducible), ~29% the
+below-neighbor remesh that deletes interior top faces once the chunk above
+completes, ~8% LOD-tier crossings, ~2% light propagation. LOD hysteresis was
+ruled out -- crossings are too rare to matter. The bigger find was queue
+overhead, not rebuilds: ~203k immediate-queue requeues, one per frame per
+in-flight build, from the pop path's pending_mesh_builds check.
+
+The fix parks the chunk key in a per-manager wait set instead of re-pushing
+it every frame; a drain at the top of process_queue requeues each waiter
+once when its pending count reaches zero (decremented on both completion and
+epoch discard, so live keys always resolve; unloaded chunks drop out). The
+same fly measured ~1.2k immediate inserts total -- a ~99% cut in queue
+traffic. DirtyMeshQueue's frame cost fell ~0.42 -> ~0.30 ms average; the
+remainder is real rebuild dispatch. The probe counters were reverted with
+the measurement; the queue-entry wrappers moved to
+mesh_manager_lifecycle.cpp verbatim to keep mesh_manager.cpp under the
+500-line cap.

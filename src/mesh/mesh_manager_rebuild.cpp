@@ -197,8 +197,10 @@ void MeshManager::rebuild_rendering_server_mesh(int32_t chunk_x, int32_t chunk_y
 
     if (render_data->pending_mesh_builds.load(std::memory_order_acquire) > 0) {
         ++mesh_pop_outcomes_.in_flight;
-        { ScopedTimer requeue_timer(*perf_timer, TimerID::MeshPopRequeue);
-          queue_immediate_dirty_chunk(chunk_x, chunk_y, chunk_z); }
+        // Park the key instead of re-pushing it every frame: the drain requeues
+        // it once, when the in-flight build's pending count reaches zero. The
+        // per-frame pop->check->requeue cycle was ~200k queue ops per flight.
+        in_flight_waiters_.insert(chunk_map->get_chunk_key(chunk_x, chunk_y, chunk_z));
         return;
     }
     render_data->is_mesh_dirty = false;
@@ -459,6 +461,30 @@ void MeshManager::requeue_deferred_lookups() {
         mesh_queue.queue_dirty_chunk(key, dx * dx + dy * dy + dz * dz, false);
     }
     deferred_lookup_chunks_.clear();
+}
+
+void MeshManager::drain_in_flight_waiters() {
+    if (in_flight_waiters_.empty() || !chunk_map) {
+        return;
+    }
+    for (auto it = in_flight_waiters_.begin(); it != in_flight_waiters_.end();) {
+        int32_t cx = 0, cy = 0, cz = 0;
+        ChunkMap::decode_chunk_key(*it, cx, cy, cz);
+        ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
+        // Gone (unloaded) or still building: keep waiting.
+        // pending_mesh_builds decrements on both completion and epoch discard,
+        // so a live key always resolves; a dead one is dropped here.
+        if (render_data == nullptr) {
+            it = in_flight_waiters_.erase(it);
+            continue;
+        }
+        if (render_data->pending_mesh_builds.load(std::memory_order_acquire) > 0) {
+            ++it;
+            continue;
+        }
+        queue_immediate_dirty_chunk(cx, cy, cz);
+        it = in_flight_waiters_.erase(it);
+    }
 }
 
 } // namespace VoxelEngine

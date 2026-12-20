@@ -1419,3 +1419,21 @@ remainder is real rebuild dispatch. The probe counters were reverted with
 the measurement; the queue-entry wrappers moved to
 mesh_manager_lifecycle.cpp verbatim to keep mesh_manager.cpp under the
 500-line cap.
+
+### Below-neighbor mark gated on the +Y version (run 253)
+
+The ~29% below-neighbor share from run 252's breakdown was measured further:
+a temporary probe at the completion site compared the chunk below's recorded
++Y neighbor version against the completing chunk's live mesh_version. Only
+~14-21% of marks were stale -- the rest popped clean at the version gate, so
+~85% of the queue inserts, pops and six-neighbor version reads were churn.
+Chunk install already dirties all six neighbors (chunk_world.cpp), so the
+completion-time mark's only unique information is +Y version currency; the
+mark now fires only when the recorded version differs (or the below chunk is
+missing/never built). Same fly: queue pops down ~28% in the settled tail,
+scheduled builds down ~24% -- consistent with the mark also having pended
+chunks early, whose rebuilds then recorded still-stale neighbor versions and
+rebuilt again when those neighbors landed. Wall-time effect is inside run
+noise (DirtyMeshQueue ~0.27 ms either way; it is dominated by real build
+dispatch), but the change strictly removes work the version gate would
+discard.

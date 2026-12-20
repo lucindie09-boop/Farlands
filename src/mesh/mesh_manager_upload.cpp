@@ -229,7 +229,22 @@ void MeshManager::process_completed_meshes(uint64_t epoch, double budget_ms, int
         }
 
         if (completed.chunk_y > 0) {
-            queue_dirty_chunk(completed.chunk_x, completed.chunk_y - 1, completed.chunk_z);
+            // Re-dirty the chunk below only when this completion is new
+            // information for it: its recorded +Y neighbor version (index 3
+            // in the {x-,x+,y-,y+,z-,z+} order the pop check uses) no longer
+            // matches. ~85% of these marks used to pop clean at the version
+            // gate -- the insert and pop were pure churn. A missing below
+            // chunk or a never-built one (recorded versions all zero vs a
+            // live mesh_version >= 1) still queues, as does a below chunk
+            // with a build in flight, whose recorded snapshot predates this
+            // completion.
+            ChunkRenderData* below_rd =
+                chunk_map->get_chunk_render_data(completed.chunk_x, completed.chunk_y - 1,
+                                                 completed.chunk_z);
+            if (below_rd == nullptr ||
+                below_rd->last_built_neighbor_versions[3] != render_data->mesh_version) {
+                queue_dirty_chunk(completed.chunk_x, completed.chunk_y - 1, completed.chunk_z);
+            }
         }
 
         note_liquid_geometry(completed.chunk_x, completed.chunk_y, completed.chunk_z, *render_data);

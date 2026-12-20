@@ -15,6 +15,7 @@
 #include "render/render_device.hpp"
 #include "mesh/mesh_pending_stats.hpp"
 #include "mesh/mesh_far_holes.hpp"
+#include "mesh/mesh_far_region.hpp"
 #include "mesh/mesh_surface_materials.hpp"
 #include "mesh/region_cull_report.hpp"
 #include "mesh/region_upload_channel.hpp"
@@ -257,58 +258,6 @@ private:
         uint64_t content_hash = 0;
     };
 
-    struct FarRegionRenderData {
-        // The far region is on the seam like a chunk is: the surface is built on
-        // the frame thread now (see mesh_manager_region_upload.cpp), so the
-        // device is the only thing that creates or fills either handle.
-        render::MeshHandle mesh_;
-        render::DrawableHandle instance_;
-        // As on ChunkRenderData: how far the compensation has grown this
-        // region's cull box, so an unchanged margin costs no RenderingServer
-        // call. Negative = never touched.
-        farlands::Vec2 cull_growth{-1.0f, -1.0f};
-        bool dirty = false;
-        bool active = false;
-        // An active region with a far chunk missing from its current mesh has a
-        // visible coverage gap, and one with a full-detail chunk still in its
-        // mesh draws that chunk twice. Skip the coalescing delay for both.
-        bool needs_immediate_rebuild = false;
-        std::atomic<int> pending_builds{0};
-        uint64_t revision = 0;
-        std::vector<uint64_t> active_chunk_keys;
-        // The incremental visibility pass walks this region's members a few at a
-        // time; the full walk was measured at 4.2 ms on one crossing frame.
-        size_t member_sync_cursor = 0;
-        bool member_sync_pending = false;
-        // Every far-cached child of this region, maintained by the dirty marks
-        // themselves. The scheduler used to rescan all 64 chunk-map shards per
-        // build, which cost ~3 ms on a crossing frame.
-        std::unordered_map<uint64_t, std::shared_ptr<CachedFarChunkMesh>> far_sources;
-        // Chunks that left the active mesh in the last upload. They must be
-        // shown again on the incremental pass rather than by a full-member walk
-        // inside the upload itself.
-        std::vector<uint64_t> visibility_extra_keys;
-        size_t visibility_extra_cursor = 0;
-        // What the region's mesh RID currently holds. Reset by
-        // free_far_region_resources, so a skipped upload can never leave the
-        // region without geometry.
-        uint64_t uploaded_content_hash = 0;
-        // Uploads in flight for this region. A newer build must not clear or
-        // reuse the RID that is on screen; the region keeps drawing the last
-        // complete mesh until the replacement is finished and swapped in.
-        int32_t pending_uploads = 0;
-        std::chrono::steady_clock::time_point last_dirty_at{};
-        int32_t region_size_xz = 4;
-    
-        // Only reader: swapping what is stored is a change to these lines.
-        [[nodiscard]] render::MeshHandle mesh() const { return mesh_; }
-        void set_mesh(render::MeshHandle mesh) { mesh_ = mesh; }
-
-        // Only reader: swapping what is stored is a change to these lines.
-        [[nodiscard]] render::DrawableHandle instance() const { return instance_; }
-        void set_instance(render::DrawableHandle instance) { instance_ = instance; }
-};
-
     bool queue_far_region_upload(FarRegionRenderData& region, CompletedRegionMesh& completed,
                                  uint64_t region_key, std::vector<uint64_t> previous_members,
                                  const MeshSurfaceMaterials& materials);
@@ -339,6 +288,21 @@ private:
     void mark_far_region_dirty_for_chunk(int32_t cx, int32_t cy, int32_t cz,
                                          const std::shared_ptr<CachedFarChunkMesh>& cache);
     void request_far_region_visibility_refresh();
+    // A publish or dirty mark names its region; only a player-chunk crossing
+    // still owes the full walk, where every region's eligibility can flip.
+    void request_far_region_visibility_for(uint64_t region_key);
+    // One region's slice of the walk, resumable through the region's cursors;
+    // false means the budget ran out mid-region.
+    bool process_far_region_visibility_one(uint64_t region_key,
+                                           std::chrono::steady_clock::time_point start,
+                                           double budget_ms);
+    // Conservative test for the full walk: could any member of this region's
+    // chunk box have flipped its eligibility since the region was last synced?
+    // A straddle of any distance shell -- or any change to the inputs the
+    // region recorded -- forces the walk; anything else recomputes answers the
+    // last sync already wrote.
+    bool far_region_visibility_may_have_flipped(const FarRegionRenderData& region,
+                                                uint64_t region_key) const;
     bool should_use_far_region_for_chunk(int32_t cx, int32_t cy, int32_t cz) const;
     // The reprioritize sweep's full-detail handoff: crossing
     // kLod0RegionMinDistance changes whether a far region draws the chunk, so
@@ -411,6 +375,8 @@ private:
     float far_lod_detail_level = 0.25f;
     std::unordered_map<uint64_t, FarRegionRenderData> far_regions;
     std::vector<uint64_t> far_visibility_keys_;
+    // Regions a publish or dirty mark named; drained before the full walk.
+    std::unordered_set<uint64_t> far_visibility_hot_;
     size_t far_visibility_cursor_ = 0;
     bool far_visibility_pending_ = false;
     std::unordered_set<uint64_t> active_full_detail_chunks_;

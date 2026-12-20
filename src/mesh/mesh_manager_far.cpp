@@ -125,137 +125,6 @@ void MeshManager::ensure_far_region_instance(FarRegionRenderData& region, uint64
     region.active = true;
 }
 
-void MeshManager::sync_far_region_member(FarRegionRenderData& region, uint64_t chunk_key) {
-    if (!chunk_map) return;
-    int32_t cx, cy, cz;
-    ChunkMap::decode_chunk_key(chunk_key, cx, cy, cz);
-    ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
-    if (!render_data || !render_data->instance().is_valid()) {
-        return;
-    }
-    // What the region DRAWS decides, not what the chunk would like to be. A
-    // chunk that has just promoted to full detail is still listed in the
-    // region's active mesh until that mesh is rebuilt and uploaded; asking
-    // should_use_far_region_for_chunk (which is already false for a full-detail
-    // chunk) showed its own instance at the same time and the two water
-    // surfaces overlapped and z-fought. If the region lists the chunk, the
-    // region draws it and the chunk's own instance stays hidden; when a later
-    // region build drops the chunk, the upload reports it through
-    // visibility_extra_keys and this same function is called again with it no
-    // longer a member, so the full-detail instance appears.
-    const bool in_region_mesh =
-        region.active &&
-        std::find(region.active_chunk_keys.begin(), region.active_chunk_keys.end(), chunk_key) !=
-            region.active_chunk_keys.end();
-    const bool show_chunk = is_chunk_within_render_distance(cx, cy, cz) && !in_region_mesh;
-    if (show_chunk) {
-        show_chunk_instance(render_data, cx, cy, cz);
-    } else {
-        hide_chunk_instance(render_data);
-    }
-}
-
-void MeshManager::sync_visibility_extra_member(uint64_t chunk_key) {
-    if (!chunk_map) return;
-    int32_t cx, cy, cz;
-    ChunkMap::decode_chunk_key(chunk_key, cx, cy, cz);
-    ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
-    if (!render_data || !render_data->instance().is_valid()) return;
-    if (is_chunk_within_render_distance(cx, cy, cz)) {
-        show_chunk_instance(render_data, cx, cy, cz);
-    } else {
-        hide_chunk_instance(render_data);
-    }
-}
-
-void MeshManager::sync_far_region_members_visibility(FarRegionRenderData& region) {
-    region.member_sync_cursor = 0;
-    region.member_sync_pending = false;
-    if (!chunk_map) return;
-    for (uint64_t chunk_key : region.active_chunk_keys) {
-        sync_far_region_member(region, chunk_key);
-    }
-    region.member_sync_pending = false;
-    region.member_sync_cursor = 0;
-}
-
-void MeshManager::request_far_region_visibility_refresh() {
-    if (far_visibility_pending_) return;
-    far_visibility_keys_.clear();
-    far_visibility_keys_.reserve(far_regions.size());
-    for (const auto& entry : far_regions) {
-        far_visibility_keys_.push_back(entry.first);
-    }
-    far_visibility_cursor_ = 0;
-    far_visibility_pending_ = !far_visibility_keys_.empty();
-}
-
-void MeshManager::process_far_region_visibility(double budget_ms) {
-    if (!far_visibility_pending_ || budget_ms <= 0.0) return;
-    const auto start = std::chrono::steady_clock::now();
-    while (far_visibility_cursor_ < far_visibility_keys_.size()) {
-        const uint64_t region_key = far_visibility_keys_[far_visibility_cursor_++];
-        auto it = far_regions.find(region_key);
-        if (it != far_regions.end()) {
-            FarRegionRenderData& region = it->second;
-            bool any_visible_members = false;
-            for (uint64_t chunk_key : region.active_chunk_keys) {
-                int32_t cx, cy, cz;
-                ChunkMap::decode_chunk_key(chunk_key, cx, cy, cz);
-                if (should_use_far_region_for_chunk(cx, cy, cz)) {
-                    any_visible_members = true;
-                    break;
-                }
-            }
-            ensure_far_region_instance(region, region_key, any_visible_members);
-            if (!region.member_sync_pending) {
-                region.member_sync_cursor = 0;
-                region.member_sync_pending = true;
-            }
-            const double member_start_ms = std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - start).count();
-            while (region.member_sync_cursor < region.active_chunk_keys.size()) {
-                sync_far_region_member(region, region.active_chunk_keys[region.member_sync_cursor]);
-                ++region.member_sync_cursor;
-                const double member_ms = std::chrono::duration<double, std::milli>(
-                    std::chrono::steady_clock::now() - start).count();
-                if (member_ms - member_start_ms >= budget_ms) break;
-            }
-            if (region.member_sync_cursor >= region.active_chunk_keys.size()) {
-                region.member_sync_pending = false;
-                region.member_sync_cursor = 0;
-            } else {
-                // Same region next frame; do not advance past it.
-                --far_visibility_cursor_;
-                return;
-            }
-            const double extra_start_ms = std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - start).count();
-            while (region.visibility_extra_cursor < region.visibility_extra_keys.size()) {
-                sync_visibility_extra_member(
-                    region.visibility_extra_keys[region.visibility_extra_cursor]);
-                ++region.visibility_extra_cursor;
-                const double extra_ms = std::chrono::duration<double, std::milli>(
-                    std::chrono::steady_clock::now() - start).count();
-                if (extra_ms - extra_start_ms >= budget_ms) break;
-            }
-            if (region.visibility_extra_cursor < region.visibility_extra_keys.size()) {
-                --far_visibility_cursor_;
-                return;
-            }
-            region.visibility_extra_keys.clear();
-            region.visibility_extra_cursor = 0;
-        }
-        const double elapsed_ms = std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - start).count();
-        if (elapsed_ms >= budget_ms) break;
-    }
-    if (far_visibility_cursor_ >= far_visibility_keys_.size()) {
-        far_visibility_pending_ = false;
-        far_visibility_keys_.clear();
-        far_visibility_cursor_ = 0;
-    }
-}
 
 bool MeshManager::queue_lod0_region_handoff(int32_t cx, int32_t cy, int32_t cz) {
     ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
@@ -285,7 +154,8 @@ void MeshManager::mark_far_region_dirty_for_chunk(int32_t cx, int32_t cy, int32_
     // process_far_region_queue skips regions marked recently so a burst of
     // child-cache arrivals (initial streaming) coalesces into one rebuild
     // instead of one rebuild per child.
-    FarRegionRenderData& region = far_regions[get_far_region_key(cx, cy, cz)];
+    const uint64_t region_key = get_far_region_key(cx, cy, cz);
+    FarRegionRenderData& region = far_regions[region_key];
     const uint64_t chunk_key = chunk_map ? chunk_map->get_chunk_key(cx, cy, cz) : 0;
     // The only place that learns a far cache appeared, changed or went away.
     // The scheduler reads this map instead of rescanning all 64 chunks of the
@@ -309,9 +179,9 @@ void MeshManager::mark_far_region_dirty_for_chunk(int32_t cx, int32_t cy, int32_
     // full detail is still in the region mesh until that mesh is rebuilt, and
     // its own full-detail instance is already visible. Leaving it for the
     // debounce draws the same chunk twice for 250 ms.
-    // New regions have no entry in the in-flight visibility snapshot; asking for
-    // another pass here is what brings them into it (no-op while one is running).
-    request_far_region_visibility_refresh();
+    // A dirty mark changes this region's sources, not its members' coverage:
+    // active_chunk_keys only moves at the publish sites, which request their
+    // own per-region sync, so nothing here owes the visibility walk.
     const bool wants_far_region = should_use_far_region_for_chunk(cx, cy, cz);
     const auto& members = region.active_chunk_keys;
     const bool in_active_mesh = region.active &&

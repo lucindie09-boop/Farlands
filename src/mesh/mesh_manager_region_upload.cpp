@@ -88,7 +88,7 @@ void MeshManager::process_completed_region_uploads(uint64_t epoch, int32_t max_u
         return;
     }
     render::RenderDevice* device = render_device();
-    bool published = false;
+    std::vector<uint64_t> published_keys;
     const auto start_time = std::chrono::high_resolution_clock::now();
 
     for (int32_t processed = 0; processed < max_uploads; ++processed) {
@@ -184,11 +184,13 @@ void MeshManager::process_completed_region_uploads(uint64_t epoch, int32_t max_u
             }
             region.visibility_extra_keys.push_back(old_key);
         }
-        published = true;
+        published_keys.push_back(done.region_key);
     }
 
-    if (published) {
-        request_far_region_visibility_refresh();
+    // Each publish re-syncs only its own region's members; the full walk is for
+    // player-chunk crossings, where every region's eligibility can flip.
+    for (uint64_t key : published_keys) {
+        request_far_region_visibility_for(key);
     }
 }
 

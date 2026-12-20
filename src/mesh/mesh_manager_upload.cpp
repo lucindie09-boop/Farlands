@@ -309,7 +309,7 @@ void MeshManager::process_completed_region_meshes(uint64_t epoch, int32_t max_up
             region.active_chunk_keys.clear();
             region.visibility_extra_keys.insert(region.visibility_extra_keys.end(),
                                                previous_members.begin(), previous_members.end());
-            request_far_region_visibility_refresh();
+            request_far_region_visibility_for(completed.region_key);
             free_far_region_resources(region);
             continue;
         }
@@ -323,7 +323,7 @@ void MeshManager::process_completed_region_meshes(uint64_t epoch, int32_t max_up
             region.mesh().is_valid()) {
             region.active_chunk_keys = completed.member_chunk_keys;
             ensure_far_region_instance(region, completed.region_key, true);
-            request_far_region_visibility_refresh();
+            request_far_region_visibility_for(completed.region_key);
             continue;
         }
 

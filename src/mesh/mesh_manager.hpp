@@ -427,16 +427,21 @@ private:
     uint64_t far_region_upload_vertices_total = 0;
     // One size for every tier: the key grid must not change with detail level
     // or a chunk crossing lod_distance would jump regions and rebuild twice.
-    // 4x4 (128x128 blocks) keeps region AABBs small enough that frustum culling
-    // still rejects most members' verts; 8x8 measured ~12% of merged verts
-    // drawn off-frustum.
-    static constexpr int32_t kFarRegionSizeXZ = 4;
+    // The rd-96 fly sweep (RegionCullReport + 1s stats) put the optimum at
+    // 2x2: 8x8 drew ~12% of merged verts off-frustum, 4x4 ~5%, 2x2 ~2%, and
+    // unmerged (1x1) paid ~1 ms/frame in draw calls for ~0.08 ms of GPU.
+    // Draw calls are cheaper than vertex shading on the measured GPU, so the
+    // smallest region that still merges wins.
+    static constexpr int32_t kFarRegionSizeXZ = 2;
     // Full-detail chunks at least this many chunks (Chebyshev, same metric as
     // compute_chunk_detail_level) from the player join far regions too: past
     // this range their detail is sub-pixel, and the region concatenates the
     // same meshes, so only the draw count changes. Inside it chunks keep
-    // their own instances so edits and close-up views stay per-chunk.
-    static constexpr int32_t kLod0RegionMinDistance = 12;
+    // their own instances so edits and close-up views stay per-chunk. The
+    // same sweep peaked at 8 with 2x2 regions: lower merges chunks big enough
+    // on screen that the AABB waste beats the saved draws, higher leaves
+    // draws on the table for ~2% culling gain.
+    static constexpr int32_t kLod0RegionMinDistance = 8;
 
     float compute_chunk_detail_level(int32_t cx, int32_t cy, int32_t cz) const;
 

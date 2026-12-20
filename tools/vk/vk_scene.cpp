@@ -468,6 +468,7 @@ int run(Window* window, int argc, char** argv) {
             if (second.wall_ms >= 1000.0) {
                 print_stats("1s:", second, bounds);
                 second = FrameStats{};
+                if (streamed) streamed->print_perf_window();
             }
             if (flight.finished ||
                 (options.frames > 0 && static_cast<int32_t>(total.frames) >= options.frames)) {

@@ -27,6 +27,7 @@
 #include "world/chunk_world.hpp"
 #include "world/world_updater.hpp"
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -81,6 +82,9 @@ struct StreamedWorld::Impl {
     bool settled = false;
     // True when a save was on disk at start, so the run's line can say which world it is.
     bool had_save = false;
+    // `print_perf_window`'s last snapshot of the timer's cumulative totals, so each
+    // call reports the window's delta rather than the run's sum.
+    std::array<double, static_cast<size_t>(VoxelEngine::TimerID::Count)> perf_window_prev{};
 };
 } // namespace detail
 } // namespace vk1

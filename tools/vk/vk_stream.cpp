@@ -40,6 +40,7 @@
 #include "world/chunk_world.hpp"
 #include "world/world_updater.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -295,6 +296,50 @@ void StreamedWorld::print_timings(const char* label) {
     std::printf("[v1] far caches %s: eligible=%d cached=%d partial_missing=%d\n", label,
                 rs.eligible_far_chunks, rs.cached_far_chunks,
                 rs.regions_partial_missing_cache);
+    std::fflush(stdout);
+}
+
+void StreamedWorld::print_perf_window() {
+    if (!impl_) return;
+    constexpr size_t kTimers = static_cast<size_t>(VoxelEngine::TimerID::Count);
+    struct Row {
+        double ms;
+        const char* name;
+    };
+    std::array<Row, kTimers> rows{};
+    // MeshQueueBuilds/MeshQueuePops are counts fed through add_sample, not
+    // milliseconds: their "total" is a sum of counts, so they print as `name=N`.
+    double counter_delta[2] = {};
+    size_t count = 0;
+    for (size_t i = 0; i < kTimers; ++i) {
+        const VoxelEngine::TimerID id = static_cast<VoxelEngine::TimerID>(i);
+        const double total = impl_->perf_timer.get_total_ms(id);
+        const double delta = total - impl_->perf_window_prev[i];
+        impl_->perf_window_prev[i] = total;
+        if (id == VoxelEngine::TimerID::MeshQueueBuilds ||
+            id == VoxelEngine::TimerID::MeshQueuePops) {
+            counter_delta[id == VoxelEngine::TimerID::MeshQueueBuilds ? 0 : 1] = delta;
+            continue;
+        }
+        if (delta >= 0.05) {
+            rows[count++] = {delta, impl_->perf_timer.get_name(id)};
+        }
+    }
+    std::sort(rows.begin(), rows.begin() + static_cast<std::ptrdiff_t>(count),
+              [](const Row& a, const Row& b) { return a.ms > b.ms; });
+    std::printf("[v1] stream 1s:");
+    if (count == 0 && counter_delta[0] <= 0.0 && counter_delta[1] <= 0.0) {
+        std::printf(" idle\n");
+    } else {
+        for (size_t i = 0; i < count && i < 10; ++i) {
+            std::printf(" %s %.2fms", rows[i].name, rows[i].ms);
+        }
+        if (counter_delta[0] > 0.0 || counter_delta[1] > 0.0) {
+            std::printf(" builds=%d pops=%d", static_cast<int>(counter_delta[0]),
+                        static_cast<int>(counter_delta[1]));
+        }
+        std::printf("\n");
+    }
     std::fflush(stdout);
 }
 

@@ -115,6 +115,10 @@ public:
     // reset, so it is called twice: once when the fill settles (the fill's own averages)
     // and once at the end of the run (that plus every measured frame).
     void print_timings(const char* label);
+    // The same timer as a per-window delta: snapshots the cumulative totals and
+    // prints what each phase spent since the last call, so the 1s stats line can
+    // say where a streaming frame's CPU went without a second run.
+    void print_perf_window();
     // The region-cull diagnostic: per-tier member/vertex counts split by whether
     // each member's own chunk box passes the frame's frustum -- how much merged
     // geometry the region AABBs draw that per-chunk culling would reject.

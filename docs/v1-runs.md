@@ -1384,3 +1384,16 @@ vk_render_device_gpu.cpp, the `VK_KHR_draw_indirect_count` device
 requirement, the mega/stage/types/options wiring, and the
 vk_context_device.cpp 500-line split it forced. The one piece kept is
 `Context`'s memory-budget query, which predates the experiment.
+
+### Vertex welding probe: ~12% duplicates, not worth the pass
+
+`scene:opaque` is vertex-bound (~3 verts per tri: every face emits 4 fresh
+vertices, greedy merging minimizes quads but never shares corner verts), so a
+weld pass looked like the remaining GPU lever. A temporary byte-exact hash
+count over `MeshBuilder`'s emitted solid+water streams (rd-96 fly, ~63M verts
+across ~16k builds) converged at **87.9% unique** -- greedy merging already
+captures the sharing that exists, because vertices only dedup where light, AO,
+UV and texture all match, which is exactly where quads merge anyway. A weld
+would save ~12% of vertex shader invocations (~0.1-0.2 ms GPU at best) against
+a per-build hash cost on every streamed mesh plus index-remap complexity in
+the CachedQuad partial-rebuild path. Measured, not built; probe reverted.

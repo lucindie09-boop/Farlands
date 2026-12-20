@@ -404,10 +404,10 @@ private:
     std::vector<std::string> gpu_pass_names_[kFrameSlots];
     std::vector<GpuPassTime> last_gpu_passes_;
 
-    // Occlusion probe: kCapacity * kPassCount of vk_indirect.hpp is the most draws
-    // one frame can emit, so the pool holds that a slot: `occlusion_base_` is the
+    // Occlusion probe: kCommandCapacity * kPassCount of vk_indirect.hpp is the most
+    // draws one frame can emit, so the pool holds that a slot: `occlusion_base_` is the
     // active slot's first query index and `occlusion_slots_used_` counts within it.
-    static constexpr uint32_t kOcclusionSlots = 16384;
+    static constexpr uint32_t kOcclusionSlots = 131072;
     bool occlusion_probe_ = false;
     VkQueryPool occlusion_pool_ = VK_NULL_HANDLE;
     uint32_t occlusion_base_ = 0;

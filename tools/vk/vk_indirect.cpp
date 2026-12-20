@@ -22,19 +22,19 @@ VkDeviceSize align_up(VkDeviceSize value, VkDeviceSize alignment) {
 } // namespace
 
 VkDeviceSize IndirectParams::command_offset(uint32_t pass) const {
-    return static_cast<VkDeviceSize>(kPassCount) * kCapacity * kParamBytes
-           + static_cast<VkDeviceSize>(pass) * kCapacity * kCommandBytes;
+    return static_cast<VkDeviceSize>(kPassCount) * kParamCapacity * kParamBytes
+           + static_cast<VkDeviceSize>(pass) * kCommandCapacity * kCommandBytes;
 }
 
 VkDeviceSize IndirectParams::indexed_command_offset(uint32_t pass) const {
-    return static_cast<VkDeviceSize>(kPassCount) * kCapacity
-               * (kParamBytes + kCommandBytes)
-           + static_cast<VkDeviceSize>(pass) * kCapacity * kIndexedCommandBytes;
+    return static_cast<VkDeviceSize>(kPassCount)
+               * (kParamCapacity * kParamBytes + kCommandCapacity * kCommandBytes)
+           + static_cast<VkDeviceSize>(pass) * kIndexedCapacity * kIndexedCommandBytes;
 }
 
 uint8_t* IndirectParams::params(uint32_t pass) const {
     return static_cast<uint8_t*>(mapped_[slot()])
-           + static_cast<VkDeviceSize>(pass) * kCapacity * kParamBytes;
+           + static_cast<VkDeviceSize>(pass) * kParamCapacity * kParamBytes;
 }
 
 VkDrawIndirectCommand* IndirectParams::commands(uint32_t pass) const {
@@ -111,9 +111,10 @@ bool IndirectParams::create(Context& context) {
     // One mapped buffer a slot: the frame being recorded owns `frame_slot()`'s
     // copy while the other slot's may still be in flight on the GPU.
     const VkDeviceSize params_bytes =
-        static_cast<VkDeviceSize>(kPassCount) * kCapacity * kParamBytes;
-    const VkDeviceSize command_bytes = static_cast<VkDeviceSize>(kPassCount) * kCapacity
-                                       * (kCommandBytes + kIndexedCommandBytes);
+        static_cast<VkDeviceSize>(kPassCount) * kParamCapacity * kParamBytes;
+    const VkDeviceSize command_bytes =
+        static_cast<VkDeviceSize>(kPassCount) * kCommandCapacity * kCommandBytes
+        + static_cast<VkDeviceSize>(kPassCount) * kIndexedCapacity * kIndexedCommandBytes;
     VkBufferCreateInfo buffer_info{};
     buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     buffer_info.size = align_up(params_bytes + command_bytes, 256);
@@ -147,8 +148,9 @@ bool IndirectParams::create(Context& context) {
         for (uint32_t pass = 0; pass < kPassCount; ++pass) {
             const uint32_t set = slot * kPassCount + pass;
             regions[set].buffer = buffer_[slot];
-            regions[set].offset = static_cast<VkDeviceSize>(pass) * kCapacity * kParamBytes;
-            regions[set].range = static_cast<VkDeviceSize>(kCapacity) * kParamBytes;
+            regions[set].offset =
+                static_cast<VkDeviceSize>(pass) * kParamCapacity * kParamBytes;
+            regions[set].range = static_cast<VkDeviceSize>(kParamCapacity) * kParamBytes;
             writes[set].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             writes[set].dstSet = sets_[slot][pass];
             writes[set].dstBinding = 0;

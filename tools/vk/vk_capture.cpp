@@ -7,6 +7,7 @@
 #include "tools/vk/vk_stream.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -209,6 +210,35 @@ bool capture_last_frame(Context& context, const char* path) {
     std::printf("[v1] shot: %s %ux%u %s\n", path, extent.width, extent.height, order.name);
     std::fflush(stdout);
     return true;
+}
+
+namespace {
+// The env var, read once: nullptr when the burst is off.
+const char* shot_burst_prefix() {
+    static const char* prefix = []() -> const char* {
+        const char* p = std::getenv("FARLANDS_SHOT_BURST");
+        return (p != nullptr && *p != '\0') ? p : nullptr;
+    }();
+    return prefix;
+}
+} // namespace
+
+bool shot_burst_enabled() {
+    return shot_burst_prefix() != nullptr;
+}
+
+void shot_burst_frame(Context& context, uint32_t presented_frames) {
+    const char* prefix = shot_burst_prefix();
+    if (prefix == nullptr || presented_frames % 20u != 0u) {
+        return;
+    }
+    const uint32_t shot = presented_frames / 20u;
+    if (shot > 240u) {
+        return;
+    }
+    char path[260];
+    std::snprintf(path, sizeof path, "%s_%04u.bmp", prefix, shot);
+    capture_last_frame(context, path);
 }
 
 void write_run_shots(Context& context, const detail::FramePasses& passes,

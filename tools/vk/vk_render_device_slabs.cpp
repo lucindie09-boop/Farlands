@@ -4,7 +4,7 @@
 //
 // Streaming at render distance 32 holds thousands of surfaces alive and rebuilds
 // them continuously; the per-surface buffers were thousands of Vulkan objects for
-// bytes the draw path only ever reads at an offset. Slabs are 16 MiB each (or a
+// bytes the draw path only ever reads at an offset. Slabs are 64 MiB each (or a
 // surface's own size when larger), every range is 256-byte aligned, and each slab's
 // free map is sorted and coalesced on release so adjacent holes become one range.
 //
@@ -21,7 +21,11 @@
 namespace vk1 {
 namespace {
 
-constexpr VkDeviceSize kSlabBytes = 16u * 1024u * 1024u;
+// 64 MiB, not 16: the indirect array names at most kSlabCapacity slabs, and at
+// render distance 96 the streamed world needs ~3 GiB of vertex data -- at 16 MiB
+// that was ~190 slabs against a 128-entry shader array, silently dropping every
+// surface past the cap. Larger slabs cut the count ~4x for the same bytes.
+constexpr VkDeviceSize kSlabBytes = 64u * 1024u * 1024u;
 constexpr VkDeviceSize kRangeAlignment = 256u;
 
 VkDeviceSize align_up(VkDeviceSize value, VkDeviceSize alignment) {

@@ -35,7 +35,7 @@
 // Must match IndirectParams::kSlabCapacity in vk_indirect.hpp: the descriptor
 // array has exactly this many elements and the device fills the unused tail
 // with a harmless buffer.
-const int kSlabCapacity = 128;
+const int kSlabCapacity = 256;
 
 layout(set = 2, binding = 1) readonly buffer SlabWords {
     uint data[];

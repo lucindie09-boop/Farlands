@@ -39,6 +39,14 @@ struct FramePasses;
 // presentation engine owns a presented image until the next acquire.
 bool capture_last_frame(Context& context, const char* path);
 
+// FARLANDS_SHOT_BURST=<prefix>: a diagnostic for artifacts that only exist for a
+// few frames mid-run -- the end-of-run shot cannot see them. Every 20th presented
+// frame is written as <prefix>_NNNN.bmp, at most 240 shots.
+// shot_burst_enabled() says whether the frame loop must copy frames at all;
+// shot_burst_frame() is the per-presented-frame call that does the capturing.
+[[nodiscard]] bool shot_burst_enabled();
+void shot_burst_frame(Context& context, uint32_t presented_frames);
+
 // The run's two shots, taken after the loop has gone idle: `shot` is the last frame it
 // presented, and `shot_alt` is that same frame drawn a second time in this process with the
 // cull test removed -- the A/B a pixel diff can trust, because two runs stream two different

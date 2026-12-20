@@ -25,7 +25,7 @@ namespace vk1 {
 // 1 water. A full region is emitted and refilled first, so the only false
 // returns are a missing params object or a slab with no device address.
 // Pushes the slab buffer list into the params object's binding-1 array when the
-// slab set moved. `slabs_` is small (a handful of 16 MiB buffers), so the list
+// slab set moved. `slabs_` is small (a few dozen slab buffers), so the list
 // handed over is rebuilt only on a serial change, never per surface.
 void VulkanRenderDevice::sync_indirect_slabs() {
     if (indirect_ == nullptr || indirect_slabs_synced_ == slab_serial_) {
@@ -110,16 +110,19 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
     }
     const bool hardware_indexed =
         surface.indexed && indexed_draws_ && pass == 0 && indirect_ != nullptr;
-    // A full command region is emitted and refilled first; the params cursor is
-    // monotonic for the frame, so only the two command cursors can force it.
+    // The regions are append-only for the frame: the command bytes a recorded
+    // vkCmdDrawIndirect names are read by the GPU at execution, after the CPU
+    // has finished recording, so emit never frees them for reuse. A surface
+    // that does not fit its region's ceiling is dropped, not drawn wrong.
     if (hardware_indexed) {
-        if (indirect_indexed_[pass].size() + run_total > IndirectParams::kCapacity) {
-            indirect_emit(cmd, pass);
+        if (indirect_indexed_written_[pass] + indirect_indexed_[pass].size() + run_total
+            > IndirectParams::kIndexedCapacity) {
+            return false;
         }
-    } else if (indirect_cmd_next_[pass] + run_total > IndirectParams::kCapacity) {
-        indirect_emit(cmd, pass);
+    } else if (indirect_cmd_next_[pass] + run_total > IndirectParams::kCommandCapacity) {
+        return false;
     }
-    if (indirect_params_next_[pass] >= IndirectParams::kCapacity) {
+    if (indirect_params_next_[pass] >= IndirectParams::kParamCapacity) {
         return false;
     }
     const uint32_t slot = indirect_params_next_[pass]++;
@@ -214,10 +217,13 @@ uint32_t VulkanRenderDevice::distance_bucket(const DrawableSlot& drawable) const
 // The pipeline, the three descriptor sets and nothing else: there are no vertex
 // buffers to bind because the shader fetches through the parameter block.
 void VulkanRenderDevice::indirect_emit(VkCommandBuffer cmd, uint32_t pass) {
-    // Only the plain-command cursor counts this batch: params entries are
+    // The unemitted tail of the pass's plain commands: params entries are
     // monotonic for the frame and the indexed half has its own pending list.
-    const uint32_t count = indirect_cmd_next_[pass];
-    indirect_cmd_next_[pass] = 0;
+    // The bytes stay in the region -- a recorded vkCmdDrawIndirect reads them
+    // at execution, so the cursor only moves forward.
+    const uint32_t first = indirect_cmd_emitted_[pass];
+    const uint32_t count = indirect_cmd_next_[pass] - first;
+    indirect_cmd_emitted_[pass] = indirect_cmd_next_[pass];
     std::vector<PendingIndexedDraw>& pending = indirect_indexed_[pass];
     if ((count == 0 && pending.empty()) || indirect_ == nullptr
         || environment_buffer_ == nullptr || pipeline_ == nullptr
@@ -254,7 +260,8 @@ void VulkanRenderDevice::indirect_emit(VkCommandBuffer cmd, uint32_t pass) {
         // occlusion query. firstInstance still names the parameter entry, so the
         // per-draw calls rasterise exactly what the batched call would have.
         const VkQueryPool pool = context_->occlusion_pool();
-        const VkDeviceSize base = indirect_->command_offset(pass);
+        const VkDeviceSize base =
+            indirect_->command_offset(pass) + first * sizeof(VkDrawIndirectCommand);
         for (uint32_t i = 0; i < count; ++i) {
             const uint32_t slot = context_->occlusion_next_slot();
             const VkDeviceSize offset = base + i * sizeof(VkDrawIndirectCommand);
@@ -267,11 +274,13 @@ void VulkanRenderDevice::indirect_emit(VkCommandBuffer cmd, uint32_t pass) {
             vkCmdDrawIndirect(cmd, indirect_->buffer(), offset, 1,
                               sizeof(VkDrawIndirectCommand));
             vkCmdEndQuery(cmd, pool, slot);
-            probe_tris_.push_back(indirect_->commands(pass)[i].vertexCount / 3);
+            probe_tris_.push_back(indirect_->commands(pass)[first + i].vertexCount / 3);
         }
     } else {
-        vkCmdDrawIndirect(cmd, indirect_->buffer(), indirect_->command_offset(pass), count,
-                          sizeof(VkDrawIndirectCommand));
+        vkCmdDrawIndirect(cmd, indirect_->buffer(),
+                          indirect_->command_offset(pass)
+                              + first * sizeof(VkDrawIndirectCommand),
+                          count, sizeof(VkDrawIndirectCommand));
     }
     // The next far-field surface must see this as a change and rebind its own
     // pipeline rather than assume the draw state still matches the last record.
@@ -297,7 +306,11 @@ void VulkanRenderDevice::indirect_emit_indexed(VkCommandBuffer cmd, uint32_t pas
                          return a.slab != b.slab ? a.slab < b.slab
                                                  : a.index_type < b.index_type;
                      });
-    VkDrawIndexedIndirectCommand* commands = indirect_->indexed_commands(pass);
+    // The batch lands at the region's write cursor, which only moves forward:
+    // a recorded vkCmdDrawIndexedIndirect reads these bytes at execution.
+    const uint32_t written = indirect_indexed_written_[pass];
+    VkDrawIndexedIndirectCommand* commands =
+        indirect_->indexed_commands(pass) + written;
     for (size_t i = 0; i < pending.size(); ++i) {
         const PendingIndexedDraw& draw = pending[i];
         commands[i].indexCount = draw.index_count;
@@ -306,10 +319,12 @@ void VulkanRenderDevice::indirect_emit_indexed(VkCommandBuffer cmd, uint32_t pas
         commands[i].vertexOffset = 0;
         commands[i].firstInstance = draw.first_instance;
     }
+    indirect_indexed_written_[pass] = written + static_cast<uint32_t>(pending.size());
     const bool probe = occlusion_probe_ && context_->occlusion_pool() != VK_NULL_HANDLE;
     const VkQueryPool pool = context_->occlusion_pool();
-    const VkDeviceSize base = indirect_->indexed_command_offset(pass);
     const VkDeviceSize stride = sizeof(VkDrawIndexedIndirectCommand);
+    const VkDeviceSize base =
+        indirect_->indexed_command_offset(pass) + written * stride;
     size_t run = 0;
     while (run < pending.size()) {
         size_t end = run + 1;

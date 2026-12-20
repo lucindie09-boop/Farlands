@@ -243,8 +243,8 @@ private:
                          bool water_pass);
     // The indirect half of the same file: a visible chunk-or-water surface becomes
     // one DrawParams entry and one command per emitted facing run in its pass's
-    // region (`pass` is 0 opaque, 1 water). A full region is emitted on the spot
-    // and refilled, so no surface is ever dropped for lack of room;
+    // region (`pass` is 0 opaque, 1 water). Regions are append-only for the
+    // frame, so a surface past a region's ceiling is dropped, never drawn wrong;
     // `indirect_emit` closes each pass with the draws still buffered.
     // `facing_mask` selects which of the surface's bucketed runs are
     // emitted; kFacingAllMask draws them all.
@@ -285,15 +285,20 @@ private:
     // The indirect draw's params+commands object (set 2 of the chunk and water
     // layouts). Null only before the scene driver installs it.
     IndirectParams* indirect_ = nullptr;
-    // Draws accumulated per pass this frame. Two cursors, not one: the params
-    // cursor is monotonic for the whole frame because a surface's facing runs
-    // share its params entry through firstInstance and emit never frees params;
-    // the command cursor counts only this emit batch's plain commands and resets
-    // in `indirect_emit`, as does the pending indexed list. A region that fills
-    // mid-pass is emitted on the spot, so no surface is ever dropped for lack of
-    // room; `indirect_emit` closes each pass with what is still buffered.
+    // Draws accumulated per pass this frame. All three cursors are monotonic for
+    // the whole frame and reset in `flush`: a surface's facing runs share its
+    // params entry through firstInstance, and the command bytes a recorded
+    // vkCmdDrawIndirect names must still be there when the GPU executes it --
+    // which is after the CPU has finished recording the frame. `indirect_emit`
+    // therefore draws the not-yet-emitted tail `[emitted, next)` and never
+    // rewrites it; the pending indexed list is the same tail in CPU form,
+    // flushed to `indirect_indexed_written_`'s offset at emit. A pass that
+    // reaches its region ceiling drops the remaining surfaces rather than
+    // corrupting the ones already recorded.
     uint32_t indirect_params_next_[IndirectParams::kPassCount] = {0, 0};
     uint32_t indirect_cmd_next_[IndirectParams::kPassCount] = {0, 0};
+    uint32_t indirect_cmd_emitted_[IndirectParams::kPassCount] = {0, 0};
+    uint32_t indirect_indexed_written_[IndirectParams::kPassCount] = {0, 0};
     static constexpr uint32_t kFacingAllMask = (1u << kFacingBuckets) - 1u;
     bool facing_cull_enabled_ = false;
     std::vector<PendingIndexedDraw> indirect_indexed_[IndirectParams::kPassCount];

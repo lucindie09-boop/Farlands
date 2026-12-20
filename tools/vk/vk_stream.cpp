@@ -277,6 +277,24 @@ void StreamedWorld::print_timings(const char* label) {
     // different ones -- a fill rate asks where the generation and meshing went, a frame
     // time asks what the frame still pays.
     print_perf_timings(impl_->perf_timer, label);
+    // The region ledger beside the timer block: how many merged draws are live,
+    // how many chunk instances still draw their own mesh, and the member detail
+    // split -- the numbers that say whether the far-field merge is actually
+    // absorbing chunks or leaving them double-drawn.
+    const VoxelEngine::WorldRenderStats rs = impl_->mesh.gather_render_stats();
+    std::printf("[v1] regions %s: %d instances (%d meshes), %d member chunks "
+                "(full=%d mid=%d far=%d), %d chunk instances visible "
+                "(full=%d mid=%d far=%d), %d uploads\n",
+                label, rs.far_region_instances, rs.far_region_mesh_rids,
+                rs.active_region_member_chunks, rs.region_member_full,
+                rs.region_member_mid, rs.region_member_far,
+                rs.visible_chunk_instances_actual, rs.visible_chunk_full,
+                rs.visible_chunk_mid, rs.visible_chunk_far,
+                static_cast<int32_t>(rs.far_region_uploads));
+    std::printf("[v1] far caches %s: eligible=%d cached=%d partial_missing=%d\n", label,
+                rs.eligible_far_chunks, rs.cached_far_chunks,
+                rs.regions_partial_missing_cache);
+    std::fflush(stdout);
 }
 
 bool StreamedWorld::busy() {

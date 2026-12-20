@@ -85,13 +85,17 @@ void VulkanRenderDevice::flush() {
     // `record_drawable` knows. It binds on a CHANGE rather than per surface, so a frame
     // of chunk surfaces binds once; this is the state that makes that a compare.
     bound_layout_ = VK_NULL_HANDLE;
-    // The params cursors are per frame: every surface's entry must outlive the
-    // emits that reference it, so they reset here, not in indirect_emit. The
-    // command cursors reset inside indirect_emit with the batch they close.
+    // The cursors are per frame and append-only: params entries and command
+    // bytes must outlive the emits that reference them, so they reset here, not
+    // in indirect_emit.
     indirect_params_next_[0] = 0;
     indirect_params_next_[1] = 0;
     indirect_cmd_next_[0] = 0;
     indirect_cmd_next_[1] = 0;
+    indirect_cmd_emitted_[0] = 0;
+    indirect_cmd_emitted_[1] = 0;
+    indirect_indexed_written_[0] = 0;
+    indirect_indexed_written_[1] = 0;
     // One pass over the drawables: opaque surfaces record here and the water list is
     // filled from the same visit, so an empty frame and a water-only frame both cost one
     // walk. The water pass itself still runs after every opaque surface, back to front:

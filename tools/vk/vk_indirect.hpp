@@ -30,14 +30,22 @@ namespace vk1 {
 
 class IndirectParams {
 public:
-    // Draws between two vkCmdDrawIndirect calls. Large enough that a typical
-    // frame emits one call per pass; the device re-emits mid-pass on overflow.
-    static constexpr uint32_t kCapacity = 8192;
-    // The most slab buffers the shader's `slabs[]` array can name. Each slab is
-    // 16 MiB, so this bounds resident geometry at 2 GiB -- far past anything the
+    // Per-pass ceilings in entries, not emit-batch sizes. Params are per surface
+    // and live for the whole frame; commands and indexed commands are read by
+    // the GPU at draw execution, long after the CPU wrote them, so both cursors
+    // are append-only for the frame and a pass that exceeds a ceiling drops its
+    // remaining surfaces rather than overwriting bytes a recorded
+    // vkCmdDrawIndirect still has to read. The command regions are sized for
+    // the streaming storm (thousands of surfaces, several facing runs each),
+    // not for the converged frame.
+    static constexpr uint32_t kParamCapacity = 16384;
+    static constexpr uint32_t kCommandCapacity = 65536;
+    static constexpr uint32_t kIndexedCapacity = 65536;
+    // The most slab buffers the shader's `slabs[]` array can name. At 64 MiB a
+    // slab this bounds resident geometry at 16 GiB -- far past anything the
     // streamed worlds here build. The shader's array is declared with the same
     // number; the two must move together.
-    static constexpr uint32_t kSlabCapacity = 128;
+    static constexpr uint32_t kSlabCapacity = 256;
     // The shader's `struct PullDraw` is 64 bytes (the origin vec4, four absolute
     // stream word-offsets, a uvec4 of slab/index/size, and padding); the C++
     // side writes the same layout, so the stride is spelled once here.

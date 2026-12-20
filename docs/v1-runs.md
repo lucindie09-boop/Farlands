@@ -1341,3 +1341,43 @@ merge 48.19 ms a frame while the fill ran — the budget spreads it, and the
 cluster boxes are what `scene:far`'s 0.20 ms avg now culls against. Note the
 printed `quads` counts tops+water cells only; column-field skirts add
 vertices without incrementing it.
+
+### GPU cull experiment (runs 249-251): three architectures measured, all reverted
+
+`--gpu-cull` moved the opaque pass's frustum/facing cull and indirect emit into
+a compute shader (`vk_gpu_cull.*`, `cull.comp`) writing into the indirect
+buffer's params/command regions, drawn by `vkCmdDrawIndirectCount`. Three
+command-layout designs were built and measured on the rd-96 fly and a settled
+static run (`--stream --chunks 96 --frames 6000`):
+
+| design | hw-indexed draws | result |
+|--------|------------------|--------|
+| v1 pull-only | none -- every surface through the shader's manual index fetch | GPU ~2.0-2.3 vs CPU ~1.3; the pull vertex fetch alone costs ~+0.8 ms |
+| v2 fixed slots | `vkCmdDrawIndexedIndirect` at entry-indexed command slots, whole-surface (no facing split) | sparse slots made drawCount ~20k mostly-zero commands; whole-surface draws lost the facing split |
+| v3 dense + mega | per-frame atomic-reserved dense slots (exact `run_total`, facing split kept), counts read back two frames late; indices duplicated into per-type "mega" buffers so one `vkCmdBindIndexBuffer` covers all surfaces | settled A/B below |
+
+Settled A/B (run 251, identical scene both sides -- 2,178 surfaces, 6,011,932
+tris, static camera, rd 96):
+
+| | CPU cull | `--gpu-cull` |
+|---|---|---|
+| wall avg | ~1.85 ms | ~2.55 ms |
+| gpu avg | ~1.77 ms | ~2.50 ms |
+| `scene:opaque` | ~1.47 | ~2.04 |
+| `cull+emit` | ~0.4-0.5 | ~0.3-0.4 |
+
+During flight the gap widened (GPU climbed to ~5 ms): the mega buffer must hold
+index bytes for every table entry -- all ~26k live drawables' surfaces, visible
+or not (~500 MB at rd 96). Sized to cover them, the index-fetch span wrecked
+vertex-fetch locality (monotonic 1.4 -> 5.2 ms degradation as it filled);
+sized smaller, alloc failures pushed surfaces onto the +0.8 ms pull path. No
+mega size won, because the CPU path never pays the duplication: it binds each
+slab's own index buffer and groups draws per slab.
+
+The CPU walk the experiment tried to replace costs only ~0.5 ms AND produces
+optimal draws; every GPU variant paid more on the draw side than it saved on
+the cull side. Reverted in full: the vk_gpu_cull files, cull.comp,
+vk_render_device_gpu.cpp, the `VK_KHR_draw_indirect_count` device
+requirement, the mega/stage/types/options wiring, and the
+vk_context_device.cpp 500-line split it forced. The one piece kept is
+`Context`'s memory-budget query, which predates the experiment.

@@ -9,18 +9,12 @@
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_skin_pass_internal.hpp"  // detail::load_shader
 
-#include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <string>
 
 namespace vk1 {
 namespace detail {
 namespace {
-
-VkDeviceSize align_up(VkDeviceSize value, VkDeviceSize alignment) {
-    return (value + alignment - 1) / alignment * alignment;
-}
 
 VkShaderModule hiz_module(VkDevice device, const std::string& path) {
     VkShaderModule module = load_shader(device, path);
@@ -197,34 +191,6 @@ bool HizOcclusion::create_sets(Context& context) {
     return true;
 }
 
-void HizOcclusion::write_slot_descriptors(uint32_t slot) {
-    // Test set bindings 1 and 2: the slot buffer's draw and verdict regions.
-    // Called after every buffer (re)build; the ranges move with the capacity.
-    const SlotBuffers& buffers = slots_[slot];
-    if (buffers.buffer == VK_NULL_HANDLE || buffers.mapped == nullptr) {
-        return;
-    }
-    VkDescriptorBufferInfo draw_info{};
-    draw_info.buffer = buffers.buffer;
-    draw_info.offset = 0;
-    draw_info.range = static_cast<VkDeviceSize>(buffers.capacity) * 32u;
-    VkDescriptorBufferInfo verdict_info{};
-    verdict_info.buffer = buffers.buffer;
-    verdict_info.offset = static_cast<VkDeviceSize>(buffers.verdicts_offset);
-    verdict_info.range = static_cast<VkDeviceSize>(buffers.capacity) * 4u;
-    VkWriteDescriptorSet writes[2]{};
-    writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    writes[0].dstSet = test_sets_[slot];
-    writes[0].dstBinding = 1;
-    writes[0].descriptorCount = 1;
-    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    writes[0].pBufferInfo = &draw_info;
-    writes[1] = writes[0];
-    writes[1].dstBinding = 2;
-    writes[1].pBufferInfo = &verdict_info;
-    vkUpdateDescriptorSets(device_, 2, writes, 0, nullptr);
-}
-
 void HizOcclusion::write_pyramid_sets(VkImageView depth_view) {
     // One set per mip level, all three bindings at once: 0 samples the whole
     // chain, 1 stores THIS level (the mip loop binds level L's set for level
@@ -393,51 +359,6 @@ void HizOcclusion::destroy_pyramid() {
     pyramid_general_ = false;
 }
 
-bool HizOcclusion::rebuild_slot_buffers(Context& context, uint32_t slot,
-                                        uint32_t capacity) {
-    SlotBuffers& buffers = slots_[slot];
-    if (buffers.buffer != VK_NULL_HANDLE) {
-        vmaUnmapMemory(context.allocator(), buffers.allocation);
-        vmaDestroyBuffer(context.allocator(), buffers.buffer, buffers.allocation);
-        buffers = SlotBuffers{};
-    }
-    // Draws: two vec4 (32 B) per drawable. Verdicts: one u32 per drawable,
-    // offset-aligned for the descriptor's storage offset rules.
-    const VkDeviceSize draws_bytes = static_cast<VkDeviceSize>(capacity) * 32u;
-    const VkDeviceSize verdicts_offset = align_up(draws_bytes, 256);
-    const VkDeviceSize total = verdicts_offset + static_cast<VkDeviceSize>(capacity) * 4u;
-    VkBufferCreateInfo buffer_info{};
-    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer_info.size = total;
-    buffer_info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    VmaAllocationCreateInfo allocation_info{};
-    allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
-    allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT
-                            | VMA_ALLOCATION_CREATE_MAPPED_BIT;
-    VmaAllocationInfo info{};
-    if (vmaCreateBuffer(context.allocator(), &buffer_info, &allocation_info,
-                        &buffers.buffer, &buffers.allocation, &info) != VK_SUCCESS
-        || info.pMappedData == nullptr) {
-        std::fprintf(stderr, "hiz: the draw/verdict buffer failed\n");
-        buffers.buffer = VK_NULL_HANDLE;
-        return false;
-    }
-    buffers.mapped = info.pMappedData;
-    buffers.capacity = capacity;
-    buffers.verdicts_offset = static_cast<size_t>(verdicts_offset);
-    // Fresh verdicts read "visible": a slot the GPU has never answered for
-    // must draw, not disappear. The draw region needs no init -- the shader
-    // guards on the pushed count.
-    uint32_t* verdicts = reinterpret_cast<uint32_t*>(
-        static_cast<uint8_t*>(buffers.mapped) + buffers.verdicts_offset);
-    for (uint32_t i = 0; i < capacity; ++i) {
-        verdicts[i] = 1u;
-    }
-    write_slot_descriptors(slot);
-    return true;
-}
-
 void HizOcclusion::destroy() {
     if (device_ == VK_NULL_HANDLE) {
         return;
@@ -449,6 +370,12 @@ void HizOcclusion::destroy() {
             vmaDestroyBuffer(allocator_, buffers.buffer, buffers.allocation);
         }
         buffers = SlotBuffers{};
+        for (const RetiredBuffer& retired : retired_[slot]) {
+            if (retired.buffer != VK_NULL_HANDLE && allocator_ != VK_NULL_HANDLE) {
+                vmaDestroyBuffer(allocator_, retired.buffer, retired.allocation);
+            }
+        }
+        retired_[slot].clear();
     }
     destroy_pyramid();
     if (descriptor_pool_ != VK_NULL_HANDLE) {

@@ -325,10 +325,10 @@ void VulkanRenderDevice::record_hiz(VkCommandBuffer cmd) {
     // Same gate the draw walk used to build the list: an uncalled frame
     // (`--shot-alt`'s second pass) records nothing, and the verdicts the last
     // real frame wrote stay the ones the walk reads.
-    if (hiz_ == nullptr || !hiz_occlusion_ || !culling_enabled_) {
+    if (hiz_ == nullptr || !hiz_occlusion_ || !culling_enabled_ || !eye_known_) {
         return;
     }
-    hiz_->record(*context_, cmd, view_projection_);
+    hiz_->record(*context_, cmd, view_projection_, eye_);
 }
 
 uint32_t VulkanRenderDevice::hiz_frame_draws() const {

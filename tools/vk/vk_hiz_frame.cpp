@@ -9,11 +9,16 @@
 #include "tools/vk/vk_context.hpp"
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 namespace vk1 {
 namespace detail {
 namespace {
+
+VkDeviceSize align_up(VkDeviceSize value, VkDeviceSize alignment) {
+    return (value + alignment - 1) / alignment * alignment;
+}
 
 // Drawables that close are never occlusion-culled: the pyramid is a frame old
 // and a near box's parallax is the largest, so the exempt radius is generous --
@@ -33,6 +38,100 @@ VkMemoryBarrier shaderBarrier(VkAccessFlags src, VkAccessFlags dst) {
 void HizOcclusion::begin_frame(uint32_t slot) {
     current_slot_ = slot % kSlots;
     frame_draws_ = 0;
+    // This slot's previous submission has completed (context's begin_frame
+    // waited its fence before the flush ran), so its retired buffers and its
+    // descriptor rewrite are safe now -- a rebuild during the walk defers both
+    // here rather than touching resources a pending command buffer names.
+    for (const RetiredBuffer& retired : retired_[current_slot_]) {
+        if (retired.buffer != VK_NULL_HANDLE && allocator_ != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(allocator_, retired.buffer, retired.allocation);
+        }
+    }
+    retired_[current_slot_].clear();
+    if (descriptors_pending_[current_slot_]) {
+        write_slot_descriptors(current_slot_);
+        descriptors_pending_[current_slot_] = false;
+    }
+}
+
+void HizOcclusion::write_slot_descriptors(uint32_t slot) {
+    // Test set bindings 1 and 2: the slot buffer's draw and verdict regions.
+    // Called after every buffer (re)build; the ranges move with the capacity.
+    const SlotBuffers& buffers = slots_[slot];
+    if (buffers.buffer == VK_NULL_HANDLE || buffers.mapped == nullptr) {
+        return;
+    }
+    VkDescriptorBufferInfo draw_info{};
+    draw_info.buffer = buffers.buffer;
+    draw_info.offset = 0;
+    draw_info.range = static_cast<VkDeviceSize>(buffers.capacity) * 32u;
+    VkDescriptorBufferInfo verdict_info{};
+    verdict_info.buffer = buffers.buffer;
+    verdict_info.offset = static_cast<VkDeviceSize>(buffers.verdicts_offset);
+    verdict_info.range = static_cast<VkDeviceSize>(buffers.capacity) * 4u;
+    VkWriteDescriptorSet writes[2]{};
+    writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    writes[0].dstSet = test_sets_[slot];
+    writes[0].dstBinding = 1;
+    writes[0].descriptorCount = 1;
+    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    writes[0].pBufferInfo = &draw_info;
+    writes[1] = writes[0];
+    writes[1].dstBinding = 2;
+    writes[1].pBufferInfo = &verdict_info;
+    vkUpdateDescriptorSets(device_, 2, writes, 0, nullptr);
+}
+
+bool HizOcclusion::rebuild_slot_buffers(Context& context, uint32_t slot,
+                                        uint32_t capacity) {
+    SlotBuffers& buffers = slots_[slot];
+    if (buffers.buffer != VK_NULL_HANDLE) {
+        // Unmap now (host-side, always safe) but retire the buffer itself:
+        // the slot's last submission may still read it through the bound
+        // descriptor set. begin_frame destroys it once that fence has passed.
+        vmaUnmapMemory(context.allocator(), buffers.allocation);
+        retired_[slot].push_back({buffers.buffer, buffers.allocation});
+        buffers = SlotBuffers{};
+    }
+    // Draws: two vec4 (32 B) per drawable. Verdicts: one u32 per drawable,
+    // offset-aligned for the descriptor's storage offset rules.
+    const VkDeviceSize draws_bytes = static_cast<VkDeviceSize>(capacity) * 32u;
+    const VkDeviceSize verdicts_offset = align_up(draws_bytes, 256);
+    const VkDeviceSize total = verdicts_offset + static_cast<VkDeviceSize>(capacity) * 4u;
+    VkBufferCreateInfo buffer_info{};
+    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    buffer_info.size = total;
+    buffer_info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VmaAllocationCreateInfo allocation_info{};
+    allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
+    allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT
+                            | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+    VmaAllocationInfo info{};
+    if (vmaCreateBuffer(context.allocator(), &buffer_info, &allocation_info,
+                        &buffers.buffer, &buffers.allocation, &info) != VK_SUCCESS
+        || info.pMappedData == nullptr) {
+        std::fprintf(stderr, "hiz: the draw/verdict buffer failed\n");
+        buffers.buffer = VK_NULL_HANDLE;
+        return false;
+    }
+    buffers.mapped = info.pMappedData;
+    buffers.capacity = capacity;
+    buffers.verdicts_offset = static_cast<size_t>(verdicts_offset);
+    // Fresh verdicts read "visible": a slot the GPU has never answered for
+    // must draw, not disappear. The draw region needs no init -- the shader
+    // guards on the pushed count.
+    uint32_t* verdicts = reinterpret_cast<uint32_t*>(
+        static_cast<uint8_t*>(buffers.mapped) + buffers.verdicts_offset);
+    for (uint32_t i = 0; i < capacity; ++i) {
+        verdicts[i] = 1u;
+    }
+    // The set rewrite waits for the same safe point as the buffer destroy:
+    // record() flushes it for the slot being recorded, begin_frame for the
+    // other. Until then the set still names the retired buffer, which stays
+    // alive precisely so that binding remains valid.
+    descriptors_pending_[slot] = true;
+    return true;
 }
 
 bool HizOcclusion::ensure_capacity(Context& context, uint32_t drawables) {
@@ -94,7 +193,7 @@ bool HizOcclusion::occluded(uint32_t slot) const {
 }
 
 void HizOcclusion::record(Context& context, VkCommandBuffer cmd,
-                          const float view_projection[16]) {
+                          const float view_projection[16], const float eye[3]) {
     if (!enabled_ || !active_ || frame_draws_ == 0 || cmd == VK_NULL_HANDLE) {
         return;
     }
@@ -109,6 +208,13 @@ void HizOcclusion::record(Context& context, VkCommandBuffer cmd,
         return;  // the depth format cannot be sampled: the pass stays off
     }
     const uint32_t slot = current_slot_;
+    // A rebuild during this frame's walk deferred the set rewrite: this slot's
+    // previous submission already completed at begin_frame's fence wait, so
+    // writing now -- before the bind below -- is the last safe moment.
+    if (descriptors_pending_[slot]) {
+        write_slot_descriptors(slot);
+        descriptors_pending_[slot] = false;
+    }
     const bool msaa = context.sample_count_flag() != VK_SAMPLE_COUNT_1_BIT;
     const uint32_t samples = context.sample_count();
 
@@ -195,12 +301,17 @@ void HizOcclusion::record(Context& context, VkCommandBuffer cmd,
     struct TestPush {
         float view_projection[16];
         float params[4];
+        float eye[4];
     } push{};
     std::memcpy(push.view_projection, view_projection, sizeof(push.view_projection));
     push.params[0] = static_cast<float>(extent.width);
     push.params[1] = static_cast<float>(extent.height);
     push.params[2] = kNearExemptBlocks;
     push.params[3] = static_cast<float>(frame_draws_);
+    push.eye[0] = eye[0];
+    push.eye[1] = eye[1];
+    push.eye[2] = eye[2];
+    push.eye[3] = 0.0f;
     vkCmdPushConstants(cmd, pipeline_layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0,
                        sizeof(push), &push);
     vkCmdDispatch(cmd, (frame_draws_ + 63u) / 64u, 1u, 1u);

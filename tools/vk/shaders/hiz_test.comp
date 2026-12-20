@@ -5,16 +5,16 @@
 // "the depth pyramid proves the whole box is behind the scene".
 //
 // Conservative in both directions that matter: a box is only occluded when
-// EVERY pyramid texel covering its screen rect is nearer than the box's
-// nearest corner depth, so a wrong answer can only ever keep a draw, never
-// drop a visible one -- except through the one-frame lag and the pyramid's own
-// coarseness, which the near-field exemption and the CPU side's bookkeeping
-// absorb.
+// every pyramid texel whose centre ray actually enters the box is nearer
+// than the box's nearest corner depth, so a wrong answer can only ever keep
+// a draw, never drop a visible one -- except through the one-frame lag and
+// the pyramid's own coarseness, which the near-field exemption and the CPU
+// side's bookkeeping absorb.
 //
 // Set 1: 0 samples the pyramid, 1 is the draw list (two vec4 per draw:
 // lo = box min xyz + slot in w, hi = box max xyz), 2 the verdict array, one
-// uint per drawable slot. Push: view_projection (column-major), then
-// params = (width, height, near exempt distance, draw count).
+// uint per drawable slot. Push: view_projection (column-major), params =
+// (width, height, near exempt distance, draw count), eye = camera world pos.
 
 layout(local_size_x = 64) in;
 
@@ -34,6 +34,7 @@ layout(std430, set = 1, binding = 2) buffer HizVerdicts {
 layout(push_constant) uniform Push {
     mat4 view_projection;
     vec4 params;  // x = width, y = height, z = near exempt, w = draw count
+    vec4 eye;     // xyz camera world position
 } pc;
 
 void main() {
@@ -79,11 +80,13 @@ void main() {
             rmax = clamp(rmax, vec2(0.0), extent);
             if (rmax.x > rmin.x && rmax.y > rmin.y) {
                 // The mip whose texels cover the rect at ~8 px or finer: coarser
-                // for bigger boxes, so the texel loop stays bounded.
+                // for bigger boxes, so the texel loop stays bounded. One level
+                // finer than that floor: a coarse texel merges sky and terrain
+                // into its max, and the merge is what keeps boxes "visible".
                 const float span = max(rmax.x - rmin.x, rmax.y - rmin.y);
                 const int mips = int(floor(log2(max(extent.x, extent.y)))) + 1;
                 int mip = int(floor(log2(max(span / 8.0, 1.0))));
-                mip = clamp(mip, 0, mips - 1);
+                mip = clamp(mip - 1, 0, mips - 1);
                 const uint mw = max(1u, uint(extent.x) >> uint(mip));
                 const uint mh = max(1u, uint(extent.y) >> uint(mip));
                 const uint tx0 = min(uint(rmin.x) >> uint(mip), mw - 1u);
@@ -92,9 +95,38 @@ void main() {
                                      mw - 1u);
                 const uint ty1 = min((uint(rmax.y) + (1u << uint(mip)) - 1u) >> uint(mip),
                                      mh - 1u);
+                // The box's nearest depth bounds every covered pixel from
+                // below, so it stays the comparison even though coverage is
+                // now per-ray: a texel only counts when its centre ray actually
+                // enters the box, which drops the rect's over-coverage.
+                const mat4 inv_vp = inverse(pc.view_projection);
+                bool any_hit = false;
                 bool occluded = true;
                 for (uint ty = ty0; occluded && ty <= ty1; ++ty) {
                     for (uint tx = tx0; tx <= tx1; ++tx) {
+                        // The texel centre's world ray, unprojected through the
+                        // inverse view-projection: near and far plane points
+                        // give the direction, the eye gives the origin.
+                        const vec2 center =
+                            (vec2(float(tx), float(ty)) + 0.5) * exp2(float(mip));
+                        const vec2 ndc = center / extent * 2.0 - 1.0;
+                        const vec4 near_p = inv_vp * vec4(ndc, 0.0, 1.0);
+                        const vec4 far_p = inv_vp * vec4(ndc, 1.0, 1.0);
+                        const vec3 dir = normalize(far_p.xyz / far_p.w - near_p.xyz / near_p.w);
+                        // Slab test against the box: entry/exit distances along
+                        // the ray. A miss covers nothing; an entry behind the
+                        // eye means the box surrounds or trails the camera.
+                        const vec3 inv_dir = 1.0 / dir;
+                        const vec3 t0 = (draw.lo.xyz - pc.eye.xyz) * inv_dir;
+                        const vec3 t1 = (draw.hi.xyz - pc.eye.xyz) * inv_dir;
+                        const vec3 tmin = min(t0, t1);
+                        const vec3 tmax = max(t0, t1);
+                        const float enter = max(max(tmin.x, tmin.y), tmin.z);
+                        const float exit_ = min(min(tmax.x, tmax.y), tmax.z);
+                        if (enter >= exit_ || exit_ <= 0.0) {
+                            continue;  // the ray misses the box: not coverage
+                        }
+                        any_hit = true;
                         // Any region whose farthest surface reaches the box's
                         // near depth might show it: visible, stop early.
                         if (texelFetch(u_pyramid, ivec2(int(tx), int(ty)), mip).r >= znear) {
@@ -103,7 +135,8 @@ void main() {
                         }
                     }
                 }
-                verdict = occluded ? 0u : 1u;
+                // No covered pixel at all is not proof of occlusion: draw.
+                verdict = (occluded && any_hit) ? 0u : 1u;
             }
         }
     }

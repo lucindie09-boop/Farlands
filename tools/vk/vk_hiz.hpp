@@ -68,8 +68,10 @@ public:
     [[nodiscard]] bool occluded(uint32_t slot) const;
     // The GPU side, recorded after the scene pass closes: depth barrier,
     // pyramid build, visibility dispatches. `view_projection` is the frame's
-    // own, the same matrix the cull planes came from.
-    void record(Context& context, VkCommandBuffer cmd, const float view_projection[16]);
+    // own, the same matrix the cull planes came from; `eye` is the camera's
+    // world position, the ray origin the test's slab checks run from.
+    void record(Context& context, VkCommandBuffer cmd, const float view_projection[16],
+                const float eye[3]);
 
     // How many drawables the last record tested, for the frame summary.
     [[nodiscard]] uint32_t frame_draws() const { return frame_draws_; }
@@ -84,6 +86,15 @@ private:
         void* mapped = nullptr;
         uint32_t capacity = 0;
         size_t verdicts_offset = 0;
+    };
+    // A replaced draw/verdict buffer cannot be destroyed where it is replaced:
+    // the slot's previous submission may still be reading it through the bound
+    // descriptor set. It waits here until the slot's next begin_frame, which
+    // runs after that slot's fence has signalled -- the same guarantee
+    // Context::wait_frame documents for scene-target rebuilds.
+    struct RetiredBuffer {
+        VkBuffer buffer = VK_NULL_HANDLE;
+        VmaAllocation allocation = VK_NULL_HANDLE;
     };
 
     bool create_pipelines(Context& context, const char* shader_dir);
@@ -129,6 +140,11 @@ private:
     VkImageView written_depth_view_ = VK_NULL_HANDLE;  // last view the sets name
 
     SlotBuffers slots_[kSlots];
+    std::vector<RetiredBuffer> retired_[kSlots];
+    // The slot's test-set bindings name its CURRENT buffer; a rebuild marks
+    // this and the write happens where destruction does -- begin_frame for a
+    // slot not being recorded, record() for the one that is.
+    bool descriptors_pending_[kSlots] = {};
     uint32_t current_slot_ = 0;
     uint32_t frame_draws_ = 0;
 };

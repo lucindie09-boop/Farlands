@@ -1465,3 +1465,23 @@ chunks. Kept because it is correct, validated (`--validate-strict` clean) and
 cheap, and it should pay on GPU-bound scenes; the one-frame-stale verdicts
 have no hysteresis, so borderline boxes can pop for a frame or two -- the
 known cost of any lagged occlusion test.
+
+Tuning pass (same run shape): two conservative tightenings, both kept. The mip
+pick went one level finer (`span/8` -> `span/4`, ~4x texel fetches, quarter
+merged area per texel): ~530 culled. Then the rect coverage became per-ray:
+each covered texel's centre ray is slab-tested against the box (eye pushed
+through push constants, inverse VP unprojects near/far plane points), so only
+texels the box actually covers count -- ~590-650 culled in settled tails,
+roughly +30% over the committed version, hiz still 0.04 ms. The depth bound
+stays the box's global nearest corner (`znear`): a per-ray entry depth was
+measured and rejected -- it only added ~7% more culling while no longer being
+provably conservative at texel granularity (entry depth varies across a texel,
+so a centre ray can overestimate and wrongly cull a box visible at its edge).
+
+Strict validation then caught a third lifetime bug in the slot buffers:
+`rebuild_slot_buffers` destroyed the old SSBO and rewrote its descriptor set
+while the other frame slot's submission could still reference them. Both now
+defer to the slot's next `begin_frame` -- which runs after that slot's fence
+waits -- with `record()` flushing the pending write for the slot being
+recorded. `write_slot_descriptors`/`rebuild_slot_buffers` moved to
+vk_hiz_frame.cpp for the file cap.

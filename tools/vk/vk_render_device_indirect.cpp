@@ -200,7 +200,22 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
     bool emitted = false;
     uint32_t hiz_culled_mask = 0;
     for (uint32_t r = 0; r < run_total; ++r) {
-        if (hiz_test && hiz_->occluded(hiz_key_base + run_facing[r])) {
+        bool run_culled = false;
+        if (hiz_test) {
+            const uint32_t key = hiz_key_base + run_facing[r];
+            // Hysteresis: the first occluded verdict only starts the streak --
+            // the run draws that frame -- and the second consecutive one
+            // culls. A visible verdict resets immediately, so re-showing
+            // never waits.
+            uint8_t& streak = hiz_streak_[key];
+            if (hiz_->occluded(key)) {
+                streak = streak < 2 ? static_cast<uint8_t>(streak + 1) : streak;
+                run_culled = streak >= 2;
+            } else {
+                streak = 0;
+            }
+        }
+        if (run_culled) {
             ++hiz_culled_runs_;
             hiz_culled_mask |= 1u << run_facing[r];
             continue;

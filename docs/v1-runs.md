@@ -1516,5 +1516,15 @@ the same box test dropped entries to 9.6k and `hiz` back to 0.05 ms with
 identical culling. Verdict-key coverage was verified exact: `bucket_mask` is
 the union of non-empty `facing_tris`, so every consulted key is listed or
 `note_visible`'d the same frame, and fresh buffers init verdicts to 1.
-`--validate-strict` clean, gates green. Hysteresis (two consecutive occluded
-verdicts) is still open.
+`--validate-strict` clean, gates green.
+
+Hysteresis then landed on the consult side: a per-key streak
+(`hiz_streak_`, one byte per verdict key, grown with the drawable table)
+counts consecutive occluded verdicts -- the first only starts the streak
+and the run still draws, the second culls, and any visible verdict resets
+and re-shows the same frame. Same settled run: ~2,207 runs culled, 4.35M
+tris, `hiz` 0.02 ms -- statistically identical culling for the pop
+protection. One adjacent fix rode along: frustum-culled drawables now
+`note_visible` their keys instead of leaving stale verdicts, so a chunk
+re-entering view cannot inherit an old "occluded" and pop for the frame or
+two the pyramid needs to re-answer.

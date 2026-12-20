@@ -133,10 +133,14 @@ void VulkanRenderDevice::flush() {
         hiz_->begin_frame(context_->frame_slot());
         if (hiz_on) {
             // The buffers are keyed drawable_slot * kHizFacings + facing, so
-            // the capacity argument is keys, not drawables.
-            hiz_->ensure_capacity(*context_,
-                                  static_cast<uint32_t>(drawables_.size())
-                                      * kHizFacings);
+            // the capacity argument is keys, not drawables. The streak table
+            // shares the key space and only ever grows with it.
+            const uint32_t keys =
+                static_cast<uint32_t>(drawables_.size()) * kHizFacings;
+            hiz_->ensure_capacity(*context_, keys);
+            if (hiz_streak_.size() < keys) {
+                hiz_streak_.resize(keys, 0);
+            }
         }
     }
     // One pass over the drawables: opaque surfaces record here and the water list is
@@ -165,7 +169,10 @@ void VulkanRenderDevice::flush() {
         // The same frustum gate record_drawable applies below: a drawable whose
         // box is outside emits no runs, so its entries would spend pyramid
         // invocations on verdicts nothing ever consults -- and most of the live
-        // table is outside the frustum at any moment.
+        // table is outside the frustum at any moment. Its keys are still marked
+        // visible, though: a stale "occluded" left behind would cull the runs
+        // for the frame or two after the box re-enters view, a pop the pyramid
+        // never actually proved.
         bool hiz_frustum = true;
         {
             const bool seam_box = drawable.has_bounds;
@@ -182,7 +189,7 @@ void VulkanRenderDevice::flush() {
                 hiz_frustum = cull_fault_ ? !visible : visible;
             }
         }
-        if (hiz_on && !draw_tiny_ && hiz_frustum) {
+        if (hiz_on && !draw_tiny_) {
             const uint32_t slot =
                 static_cast<uint32_t>(&drawable - drawables_.data());
             const uint32_t key_base = slot * kHizFacings;
@@ -198,7 +205,8 @@ void VulkanRenderDevice::flush() {
                 && drawable.transform[6] == 0.0f && drawable.transform[7] == 0.0f
                 && drawable.transform[8] == 0.0f && drawable.transform[9] == 0.0f
                 && drawable.transform[11] == 0.0f;
-            if (!translation || (!mesh->has_bounds && mesh->bucket_mask == 0)) {
+            if (!hiz_frustum || !translation
+                || (!mesh->has_bounds && mesh->bucket_mask == 0)) {
                 for (uint32_t f = 0; f < kHizFacings; ++f) {
                     hiz_->note_visible(key_base + f);
                 }

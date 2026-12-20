@@ -318,6 +318,12 @@ private:
     // stride sizes the verdict region in ensure_capacity.
     static constexpr uint32_t kHizFacings = 8;
     uint32_t hiz_culled_runs_ = 0;
+    // Hysteresis: consecutive occluded verdicts seen per key, capped at 2.
+    // A run culls on the SECOND straight occluded answer and re-shows the
+    // frame a visible one lands, so a one-frame pyramid flicker cannot pop a
+    // run in or out. Sized to drawables * kHizFacings alongside
+    // ensure_capacity; entries past the live table are never consulted.
+    std::vector<uint8_t> hiz_streak_;
     // Draws accumulated per pass this frame. All three cursors are monotonic for
     // the whole frame and reset in `flush`: a surface's facing runs share its
     // params entry through firstInstance, and the command bytes a recorded

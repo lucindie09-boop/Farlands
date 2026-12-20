@@ -66,7 +66,6 @@ void Context::log_failure(const char* what) const {
     std::fprintf(stderr, "vulkan_v1: %s failed\n", what);
 }
 
-
 bool Context::create(Window* window, uint32_t width, uint32_t height) {
     uint32_t required_count = 0;
     const char* const* required = window != nullptr ? window->instance_extensions(required_count) : nullptr;
@@ -240,7 +239,7 @@ bool Context::pick_device() {
         vkEnumerateDeviceExtensionProperties(device, nullptr, &extension_count, nullptr);
         std::vector<VkExtensionProperties> available(extension_count);
         vkEnumerateDeviceExtensionProperties(device, nullptr, &extension_count, available.data());
-        bool has_swapchain = false;
+        bool has_swapchain = false, has_memory_budget = false;
         // The indirect draw path indexes a fixed array of slab storage buffers
         // by draw id, which is a 1.2 feature set; a device without it has no
         // fallback, so it is not usable.
@@ -249,6 +248,7 @@ bool Context::pick_device() {
             if (std::strcmp(extension.extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0) {
                 has_swapchain = true;
             }
+            if (std::strcmp(extension.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) == 0) has_memory_budget = true;
         }
         if (!has_swapchain || !has_vulkan_1_2) {
             continue;
@@ -265,6 +265,7 @@ bool Context::pick_device() {
             physical_device_ = device;
             graphics_family_ = graphics;
             present_family_ = present;
+            memory_budget_ = has_memory_budget;
         }
     }
     if (physical_device_ == VK_NULL_HANDLE) {
@@ -290,7 +291,7 @@ bool Context::create_device() {
         queues.push_back(queue);
     }
 
-    const char* extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    const char* extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME};
     VkPhysicalDeviceFeatures features{};
     // `multiDrawIndirect` lets one vkCmdDrawIndirect carry more than one command;
     // it is a plain VkPhysicalDeviceFeatures bit. `shaderDrawParameters` -- the
@@ -318,7 +319,7 @@ bool Context::create_device() {
     info.pNext = &descriptor_indexing;
     info.queueCreateInfoCount = static_cast<uint32_t>(queues.size());
     info.pQueueCreateInfos = queues.data();
-    info.enabledExtensionCount = 1;
+    info.enabledExtensionCount = memory_budget_ ? 2u : 1u;
     info.ppEnabledExtensionNames = extensions;
     info.pEnabledFeatures = &features;
     if (vkCreateDevice(physical_device_, &info, nullptr, &device_) != VK_SUCCESS) {

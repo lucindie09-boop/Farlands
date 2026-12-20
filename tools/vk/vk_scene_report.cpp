@@ -4,6 +4,7 @@
 #include "tools/vk/vk_scene_report.hpp"
 
 #include "tools/vk/vk_chat_world.hpp"
+#include "tools/vk/vk_context.hpp"
 
 #include "core/inventory.hpp"
 #include "core/platform.hpp"
@@ -31,13 +32,25 @@ const char* present_mode_name(VkPresentModeKHR mode) {
 }
 
 void print_stats(const char* label, const FrameStats& stats, const SceneBounds& bounds,
-                 bool with_report) {
+                 bool with_report, const Context* context) {
     std::printf("[v1] %s %u frames: %.2f ms avg, %.2f ms worst, gpu %.2f ms avg, gpu %.2f ms "
                 "worst; %d columns, %d chunks, %d surfaces, %u draw calls, %u vertices, "
                 "%u triangles\n",
                 label, stats.frames, stats.average(), stats.worst_ms, stats.gpu_average(),
                 stats.gpu_worst_ms, bounds.columns, bounds.chunks, bounds.surfaces, stats.draws,
                 stats.vertices, stats.triangles);
+    // The device's own memory picture: what this process holds on the
+    // device-local heaps against the driver's budget for them. On a small
+    // card the budget is the number a streaming run has to fit inside, and a
+    // slab that cannot allocate drops surfaces -- so the reading is printed
+    // whenever the device can answer it, every second and at the end.
+    if (context != nullptr) {
+        double vram_used_mb = -1.0;
+        double vram_budget_mb = -1.0;
+        if (context->device_memory_budget_mb(vram_used_mb, vram_budget_mb)) {
+            std::printf("[v1] vram: %.0f / %.0f MB\n", vram_used_mb, vram_budget_mb);
+        }
+    }
     // The hitch line, separate from the one above so an existing reader of the `ran`
     // line keeps parsing what it always did. Percentages as well as counts, because
     // 3 frames out of 300 and 3 out of 30,000 are different builds.

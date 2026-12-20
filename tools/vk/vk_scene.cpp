@@ -467,7 +467,7 @@ int run(Window* window, int argc, char** argv) {
                           culled, unbounded, context.last_gpu_passes(), device.frame_geometry());
             }
             if (second.wall_ms >= 1000.0) {
-                print_stats("1s:", second, bounds);
+                print_stats("1s:", second, bounds, false, &context);
                 second = FrameStats{};
                 if (streamed) streamed->print_perf_window();
             }
@@ -488,7 +488,7 @@ int run(Window* window, int argc, char** argv) {
         // The session trace's own file under the `--user` directory; a no-op without a body.
         detail::nav_trace::write_session((options.user_dir + "/nav_trace.txt").c_str());
         if (body) body->print_summary();
-        print_stats("ran", total, bounds, true);
+        print_stats("ran", total, bounds, true, &context);
         integrity_drops = device.integrity_drops();
     }
 

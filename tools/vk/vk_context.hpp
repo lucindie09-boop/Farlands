@@ -229,6 +229,12 @@ public:
     // one-shot command pool rather than borrow the frame's.
     uint32_t graphics_queue_family() const { return graphics_family_; }
     double last_frame_ms() const { return last_frame_ms_; }
+    // The device-local heaps' budget and this process's usage on them, in MiB,
+    // from VK_EXT_memory_budget (enabled at device creation when the device
+    // offers it). False when the extension is absent or reports no budget --
+    // the stats line then says nothing rather than printing a zero that reads
+    // as "plenty of room".
+    bool device_memory_budget_mb(double& used_mb, double& budget_mb) const;
 
 private:
     // A's own plumbing. The public API above is the part other files depend on.
@@ -267,6 +273,9 @@ private:
     VkQueue present_queue_ = VK_NULL_HANDLE;
     uint32_t graphics_family_ = ~0u;
     uint32_t present_family_ = ~0u;
+    // The chosen device offered VK_EXT_memory_budget, so create_device enabled
+    // it and the heap budget query answers real numbers.
+    bool memory_budget_ = false;
     VkPipelineCache pipeline_cache_ = VK_NULL_HANDLE;
     std::string pipeline_cache_path_;
 

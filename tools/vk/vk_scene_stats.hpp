@@ -28,6 +28,9 @@ struct FrameGeometry {
     // cull+emit record walk. Zero on a device that does not measure them.
     double flush_upload_ms = 0.0;
     double flush_record_ms = 0.0;
+    // The frame's dropped draws, two uint64s: surfaces skipped past the slab
+    // array, commands dropped past a region's capacity. Null = not measured.
+    const uint64_t* integrity_frame = nullptr;
 };
 
 // One render pass's measured GPU time, from two consecutive timestamps. The name is
@@ -160,6 +163,11 @@ struct FrameStats {
     // window: the upload drain and the cull+emit record walk separately.
     double flush_upload_ms = 0.0;
     double flush_record_ms = 0.0;
+    // Window totals of the integrity counters: surfaces skipped past the slab
+    // limit and commands dropped past a region's capacity. Non-zero is a bug --
+    // the run drew less than the world contains.
+    uint64_t integrity_skipped = 0;
+    uint64_t integrity_dropped = 0;
     // Per-pass GPU times for the run: the same fixed names in the order the frame records
     // them, each over the frames it actually ran (a chain rebuilt on a settings page adds
     // its new passes without dropping the old counters).
@@ -219,6 +227,10 @@ struct FrameStats {
         }
         flush_upload_ms += geometry.flush_upload_ms;
         flush_record_ms += geometry.flush_record_ms;
+        if (geometry.integrity_frame != nullptr) {
+            integrity_skipped += geometry.integrity_frame[0];
+            integrity_dropped += geometry.integrity_frame[1];
+        }
         tested = frame_tested;
         culled = frame_culled;
         unbounded = frame_unbounded;

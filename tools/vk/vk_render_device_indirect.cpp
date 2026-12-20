@@ -54,8 +54,15 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
                                          const DrawableSlot& drawable,
                                          const Surface& surface,
                                          uint32_t facing_mask) {
-    if (indirect_ == nullptr || surface.slab >= slabs_.size()
+    if (indirect_ == nullptr) {
+        return false;
+    }
+    if (surface.slab >= slabs_.size()
         || surface.slab >= IndirectParams::kSlabCapacity) {
+        // Past the slab array the surface cannot be named; skipping it is the
+        // missing-chunks failure mode, so it is counted, not silent.
+        ++integrity_frame_[0];
+        ++integrity_events_;
         return false;
     }
     // A bucketed surface's facing_tris sums to its triangle count; all zero means
@@ -117,12 +124,18 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
     if (hardware_indexed) {
         if (indirect_indexed_written_[pass] + indirect_indexed_[pass].size() + run_total
             > IndirectParams::kIndexedCapacity) {
+            integrity_frame_[1] += run_total;
+            integrity_events_ += run_total;
             return false;
         }
     } else if (indirect_cmd_next_[pass] + run_total > IndirectParams::kCommandCapacity) {
+        integrity_frame_[1] += run_total;
+        integrity_events_ += run_total;
         return false;
     }
     if (indirect_params_next_[pass] >= IndirectParams::kParamCapacity) {
+        integrity_frame_[1] += run_total;
+        integrity_events_ += run_total;
         return false;
     }
     const uint32_t slot = indirect_params_next_[pass]++;

@@ -142,6 +142,7 @@ int run(Window* window, int argc, char** argv) {
     passes.hud().launcher().set_boot_phase(farlands::ui::BootPhase::kConfig);
 
     int code = 0;
+    uint64_t integrity_drops = 0;
     {
         // The device is scoped: it holds pipelines and buffers owned by the
         // objects above it, so it has to die before them, not at the end of run().
@@ -481,20 +482,19 @@ int run(Window* window, int argc, char** argv) {
         // After the frame wait: the shot first in the log, and all three in vk_capture.cpp.
         write_run_shots(context, frame_passes, presented_frames, options.shot, options.shot_alt,
                         options.shot_control, streamed.get(), options.clock_pinned);
-        detail::print_run_tail(streamed.get(), inventory, options, camera, flight.start_x,
-                               flight.frames, total.frames, view_projection);
+        detail::print_run_tail(streamed.get(), inventory, options, camera, flight.start_x, flight.frames, total.frames, view_projection);
         drops.print_summary();
         mobs.print_summary();
-        // The session trace's own file, where the game's `user://nav_trace.txt` lands under
-        // V1's `--user` directory: a no-op on a run that never had a body.
+        // The session trace's own file under the `--user` directory; a no-op without a body.
         detail::nav_trace::write_session((options.user_dir + "/nav_trace.txt").c_str());
         if (body) body->print_summary();
         print_stats("ran", total, bounds, true);
+        integrity_drops = device.integrity_drops();
     }
 
     resources.destroy();
     context.destroy();
-    return detail::validation_exit_code(code, options.validation_strict);
+    return detail::validation_exit_code(code, options.validation_strict, integrity_drops);
 }
 
 } // namespace vk1

@@ -78,7 +78,8 @@ void configure_validation(Context& context, bool enabled, bool strict);
 // succeeded: then 7 for errors the layer printed, 8 for a layer that never loaded (a strict run
 // that checked nothing is not a pass). Read after teardown, because that is where a fence or
 // swapchain mistake usually surfaces.
-[[nodiscard]] int validation_exit_code(int code, bool strict);
+[[nodiscard]] int validation_exit_code(int code, bool strict,
+                                       uint64_t integrity_drops = 0);
 
 } // namespace detail
 } // namespace vk1

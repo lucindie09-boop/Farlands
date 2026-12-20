@@ -47,8 +47,19 @@ void configure_validation(Context& context, bool enabled, bool strict) {
     }
 }
 
-int validation_exit_code(int code, bool strict) {
+int validation_exit_code(int code, bool strict, uint64_t integrity_drops) {
     if (!strict) return code;
+    // The device's own integrity tally, independent of the validation layer: a
+    // surface skipped past the slab array or a command dropped past a region's
+    // capacity means the frame drew less than the world contains.
+    if (integrity_drops > 0) {
+        std::fprintf(stderr,
+                     "[v1] integrity: %llu draw(s) dropped (slab or command "
+                     "capacity) -- failing the run\n",
+                     static_cast<unsigned long long>(integrity_drops));
+        std::fflush(stderr);
+        return code == 0 ? 7 : code;
+    }
     if (!validation_layer_present()) {
         std::fprintf(stderr,
                      "[v1] validation: strict was asked for and the layer never loaded -- a pass "

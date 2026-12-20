@@ -156,8 +156,14 @@ public:
     // The last zipped frame's probe totals and this frame's distance histogram,
     // for FrameStats::add -- nullptr fields mean "not measured", not zero.
     [[nodiscard]] FrameGeometry frame_geometry() const {
-        return {dist_tris_, occ_frame_, facing_frame_, flush_upload_ms_, flush_record_ms_};
+        return {dist_tris_, occ_frame_, facing_frame_, flush_upload_ms_, flush_record_ms_,
+                integrity_frame_};
     }
+    // Surfaces and commands the indirect path has dropped this session: past the
+    // slab array's capacity or a command region's ceiling. Both used to fail
+    // silently -- missing chunks and stretched draws were the symptom. Strict
+    // validation fails the run on any non-zero count.
+    [[nodiscard]] uint64_t integrity_drops() const { return integrity_events_; }
 
     // Move every staged surface to the GPU: one staging buffer, one command buffer and
     // one submit for the whole batch -- and no wait. The submission is reaped by a later
@@ -394,6 +400,13 @@ private:
     // somewhere in here, so both halves are reported per frame.
     double flush_upload_ms_ = 0.0;
     double flush_record_ms_ = 0.0;
+    // This flush's dropped draws, two uint64s in FrameGeometry's order:
+    // [0] surfaces skipped because their slab is past the shader's array or the
+    // slab list, [1] commands dropped because a region's capacity ran out.
+    // `integrity_events_` counts every drop for the session so a strict run can
+    // fail on a total rather than on one frame's snapshot.
+    uint64_t integrity_frame_[2] = {};
+    uint64_t integrity_events_ = 0;
 };
 
 } // namespace vk1

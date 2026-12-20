@@ -48,6 +48,7 @@ void VulkanRenderDevice::flush() {
     std::memset(dist_tris_, 0, sizeof(dist_tris_));
     std::memset(occ_frame_, 0, sizeof(occ_frame_));
     std::memset(facing_frame_, 0, sizeof(facing_frame_));
+    std::memset(integrity_frame_, 0, sizeof(integrity_frame_));
     const auto cpu_start = std::chrono::steady_clock::now();
     const auto elapsed_ms = [&cpu_start](std::chrono::steady_clock::time_point from) {
         return std::chrono::duration<double, std::milli>(

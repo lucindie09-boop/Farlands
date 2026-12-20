@@ -95,6 +95,15 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
         std::printf("[v1] flush cpu: %.2f ms avg upload, %.2f ms avg cull+emit\n",
                     stats.flush_upload_ms / frames, stats.flush_record_ms / frames);
     }
+    // Draws the indirect path refused: surfaces past the slab array's capacity
+    // and commands past a region's ceiling. Either means the frame drew less
+    // than the world contains, so the count is printed whenever it is non-zero.
+    if (stats.integrity_skipped > 0 || stats.integrity_dropped > 0) {
+        std::printf("[v1] dropped: %llu surfaces past the slab limit, %llu commands "
+                    "past capacity\n",
+                    static_cast<unsigned long long>(stats.integrity_skipped),
+                    static_cast<unsigned long long>(stats.integrity_dropped));
+    }
     // The drawn triangles' distance histogram: the LOD question is how much of the
     // frame's geometry sits far enough out that a coarser tier could carry it.
     uint64_t dist_total = 0;

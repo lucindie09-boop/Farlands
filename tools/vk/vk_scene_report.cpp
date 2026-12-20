@@ -87,6 +87,14 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
         std::printf("[v1] no-bounds: %u chunk surfaces drawn without a cull test\n",
                     stats.unbounded);
     }
+    // The device flush's own CPU cost, split: the upload drain and the cull+emit
+    // record walk. The wall-minus-GPU gap a streaming frame shows lives in this
+    // pair, so it gets its own line like the cull counters do.
+    if (stats.frames > 0 && (stats.flush_upload_ms > 0.0 || stats.flush_record_ms > 0.0)) {
+        const double frames = static_cast<double>(stats.frames);
+        std::printf("[v1] flush cpu: %.2f ms avg upload, %.2f ms avg cull+emit\n",
+                    stats.flush_upload_ms / frames, stats.flush_record_ms / frames);
+    }
     // The drawn triangles' distance histogram: the LOD question is how much of the
     // frame's geometry sits far enough out that a coarser tier could carry it.
     uint64_t dist_total = 0;

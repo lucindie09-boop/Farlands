@@ -24,6 +24,10 @@ struct FrameGeometry {
     // The facing experiment's nine totals: drawn tris per bucket, the mask's
     // culled estimate, and the commands the split emitted. Null = not measured.
     const uint64_t* facing_frame = nullptr;
+    // `flush()`'s CPU split for the frame just recorded: the upload drain and the
+    // cull+emit record walk. Zero on a device that does not measure them.
+    double flush_upload_ms = 0.0;
+    double flush_record_ms = 0.0;
 };
 
 // One render pass's measured GPU time, from two consecutive timestamps. The name is
@@ -152,6 +156,10 @@ struct FrameStats {
     uint64_t occ_occluded_draws = 0;
     uint64_t occ_tris = 0;
     uint64_t occ_occluded_tris = 0;
+    // CPU milliseconds spent inside the device's `flush()`, accumulated over the
+    // window: the upload drain and the cull+emit record walk separately.
+    double flush_upload_ms = 0.0;
+    double flush_record_ms = 0.0;
     // Per-pass GPU times for the run: the same fixed names in the order the frame records
     // them, each over the frames it actually ran (a chain rebuilt on a settings page adds
     // its new passes without dropping the old counters).
@@ -209,6 +217,8 @@ struct FrameStats {
             facing_culled = geometry.facing_frame[7];
             facing_commands = geometry.facing_frame[8];
         }
+        flush_upload_ms += geometry.flush_upload_ms;
+        flush_record_ms += geometry.flush_record_ms;
         tested = frame_tested;
         culled = frame_culled;
         unbounded = frame_unbounded;

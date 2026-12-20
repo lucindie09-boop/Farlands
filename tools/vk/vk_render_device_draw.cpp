@@ -24,6 +24,7 @@
 #include "tools/vk/vk_water.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <utility>
@@ -47,13 +48,24 @@ void VulkanRenderDevice::flush() {
     std::memset(dist_tris_, 0, sizeof(dist_tris_));
     std::memset(occ_frame_, 0, sizeof(occ_frame_));
     std::memset(facing_frame_, 0, sizeof(facing_frame_));
+    const auto cpu_start = std::chrono::steady_clock::now();
+    const auto elapsed_ms = [&cpu_start](std::chrono::steady_clock::time_point from) {
+        return std::chrono::duration<double, std::milli>(
+                   std::chrono::steady_clock::now() - from)
+            .count();
+    };
     // A surface added since the last flush has bytes on no device yet. Draining the
     // batch first is what makes `add_surface` mean the same thing it did when each one
     // submitted and waited: by the time this frame records, the data is there.
     if (!flush_uploads()) {
+        flush_upload_ms_ = elapsed_ms(cpu_start);
+        flush_record_ms_ = 0.0;
         return;
     }
+    const auto record_start = std::chrono::steady_clock::now();
+    flush_upload_ms_ = elapsed_ms(cpu_start);
     if (!frame_open_ || frame_.cmd == VK_NULL_HANDLE) {
+        flush_record_ms_ = elapsed_ms(record_start);
         return;
     }
     // The occlusion probe's read-back is one frame late: the results the context
@@ -148,6 +160,7 @@ void VulkanRenderDevice::flush() {
         vmaFlushAllocation(context_->allocator(), indirect_->allocation(), 0,
                            VK_WHOLE_SIZE);
     }
+    flush_record_ms_ = elapsed_ms(record_start);
 }
 
 bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot& drawable,

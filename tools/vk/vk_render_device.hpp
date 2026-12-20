@@ -156,7 +156,7 @@ public:
     // The last zipped frame's probe totals and this frame's distance histogram,
     // for FrameStats::add -- nullptr fields mean "not measured", not zero.
     [[nodiscard]] FrameGeometry frame_geometry() const {
-        return {dist_tris_, occ_frame_, facing_frame_};
+        return {dist_tris_, occ_frame_, facing_frame_, flush_upload_ms_, flush_record_ms_};
     }
 
     // Move every staged surface to the GPU: one staging buffer, one command buffer and
@@ -387,6 +387,13 @@ private:
     // camera mask would have removed (the estimate, drawn or not), [8] the
     // indirect commands the pass actually emitted (surfaces split into runs).
     uint64_t facing_frame_[kFacingBuckets + 2] = {};
+    // `flush()`'s own CPU cost, split at the upload drain: `flush_upload_ms_` is
+    // `flush_uploads()` (staging copies and their submits), `flush_record_ms_` is
+    // the drawable walk -- frustum test, facing mask, indirect append -- plus the
+    // two emits and the allocation flush. The unmeasured wall-minus-GPU gap lives
+    // somewhere in here, so both halves are reported per frame.
+    double flush_upload_ms_ = 0.0;
+    double flush_record_ms_ = 0.0;
 };
 
 } // namespace vk1

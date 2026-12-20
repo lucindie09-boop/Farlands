@@ -93,6 +93,13 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
         std::printf("[v1] cull: %u of %u chunk surfaces culled (%.1f%%), %u drawn\n",
                     stats.culled, stats.tested, culled_pct, stats.draws);
     }
+    // Hi-Z occlusion's own numbers: how many drawables the pyramid tested and
+    // how many surfaces the walk skipped on its verdict -- the occluded share
+    // of the frame the "cull" line's frustum count cannot see.
+    if (stats.hiz_draws > 0) {
+        std::printf("[v1] hiz: %u drawables tested, %u surfaces occlusion-culled\n",
+                    stats.hiz_draws, stats.hiz_culled);
+    }
     // A mesh with no box is drawn unconditionally: it is never tested, so it is not in
     // the percentage above. Printed only when there are some -- the line exists to say
     // what the ratio does not cover, not to add a zero to every run.

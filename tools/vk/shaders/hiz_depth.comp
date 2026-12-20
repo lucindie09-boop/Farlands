@@ -1,0 +1,42 @@
+#version 460
+
+// Hi-Z occlusion's mip 0: the scene depth as one value per pixel.
+//
+// The pyramid's contract is "the farthest surface in this region", because the
+// test proves a box is behind everything by showing every sampled region's
+// farthest closest-surface is still nearer than the box's nearest point. At one
+// sample that value is the depth texel; multisampled, it is the farthest of the
+// pixel's samples -- a box only needs ONE sample in front of it to be visible.
+//
+// SConstruct compiles this file twice: plain for the single-sample depth view,
+// and with -D HIZ_MSAA for the sampler2DMS one. The bindings are the pyramid
+// pass's set 0: 0 samples the pyramid (unused here), 1 stores mip 0, 2 reads
+// the scene depth.
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(set = 0, binding = 1, r32f) uniform writeonly image2D u_mip0;
+#ifdef HIZ_MSAA
+layout(set = 0, binding = 2) uniform sampler2DMS u_depth;
+#else
+layout(set = 0, binding = 2) uniform sampler2D u_depth;
+#endif
+layout(push_constant) uniform Push {
+    uvec4 dims;  // x = width, y = height, z = sample count (multisampled only)
+} pc;
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    if (px.x >= int(pc.dims.x) || px.y >= int(pc.dims.y)) {
+        return;
+    }
+#ifdef HIZ_MSAA
+    float depth = 0.0;
+    for (uint s = 0; s < pc.dims.z; ++s) {
+        depth = max(depth, texelFetch(u_depth, px, int(s)).r);
+    }
+#else
+    float depth = texelFetch(u_depth, px, 0).r;
+#endif
+    imageStore(u_mip0, px, vec4(depth, 0.0, 0.0, 1.0));
+}

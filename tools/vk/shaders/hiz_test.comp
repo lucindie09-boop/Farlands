@@ -1,0 +1,111 @@
+#version 460
+
+// The visibility test: one invocation per drawable, writing one verdict byte
+// the CPU's draw walk reads a frame or two later. 1 means "draw it", 0 means
+// "the depth pyramid proves the whole box is behind the scene".
+//
+// Conservative in both directions that matter: a box is only occluded when
+// EVERY pyramid texel covering its screen rect is nearer than the box's
+// nearest corner depth, so a wrong answer can only ever keep a draw, never
+// drop a visible one -- except through the one-frame lag and the pyramid's own
+// coarseness, which the near-field exemption and the CPU side's bookkeeping
+// absorb.
+//
+// Set 1: 0 samples the pyramid, 1 is the draw list (two vec4 per draw:
+// lo = box min xyz + slot in w, hi = box max xyz), 2 the verdict array, one
+// uint per drawable slot. Push: view_projection (column-major), then
+// params = (width, height, near exempt distance, draw count).
+
+layout(local_size_x = 64) in;
+
+layout(set = 1, binding = 0) uniform sampler2D u_pyramid;
+
+struct HizDraw {
+    vec4 lo;  // xyz world-space box min, w = drawable slot
+    vec4 hi;  // xyz world-space box max
+};
+layout(std430, set = 1, binding = 1) readonly buffer HizDraws {
+    HizDraw draws[];
+} hiz_draws;
+layout(std430, set = 1, binding = 2) buffer HizVerdicts {
+    uint verdicts[];
+} hiz_verdicts;
+
+layout(push_constant) uniform Push {
+    mat4 view_projection;
+    vec4 params;  // x = width, y = height, z = near exempt, w = draw count
+} pc;
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= uint(pc.params.w)) {
+        return;
+    }
+    HizDraw draw = hiz_draws.draws[i];
+    const uint slot = uint(draw.lo.w);
+    const vec2 extent = pc.params.xy;
+
+    // The box's screen rect and nearest depth, from its eight corners. Corners
+    // behind the camera (w <= 0) contribute nothing; a box with none in front
+    // is behind the viewer entirely and draws.
+    vec2 rmin = vec2(1.0e30);
+    vec2 rmax = vec2(-1.0e30);
+    float znear = 1.0e30;
+    bool any_front = false;
+    for (int c = 0; c < 8; ++c) {
+        vec3 corner = mix(draw.lo.xyz, draw.hi.xyz,
+                          vec3(float(c & 1), float((c >> 1) & 1), float((c >> 2) & 1)));
+        vec4 clip = pc.view_projection * vec4(corner, 1.0);
+        if (clip.w <= 0.0) {
+            continue;
+        }
+        any_front = true;
+        vec3 ndc = clip.xyz / clip.w;
+        vec2 px = (ndc.xy * 0.5 + 0.5) * extent;
+        rmin = min(rmin, px);
+        rmax = max(rmax, px);
+        znear = min(znear, ndc.z);
+    }
+
+    uint verdict = 1u;
+    if (any_front) {
+        // The box centre's view depth (clip.w is the forward-axis distance for
+        // this projection): inside the exempt radius the pyramid's frame-old
+        // answer and the box's own looseness are least trustworthy, so the
+        // test only runs past it.
+        vec4 centre_clip = pc.view_projection * vec4((draw.lo.xyz + draw.hi.xyz) * 0.5, 1.0);
+        if (centre_clip.w > pc.params.z) {
+            rmin = clamp(rmin, vec2(0.0), extent);
+            rmax = clamp(rmax, vec2(0.0), extent);
+            if (rmax.x > rmin.x && rmax.y > rmin.y) {
+                // The mip whose texels cover the rect at ~8 px or finer: coarser
+                // for bigger boxes, so the texel loop stays bounded.
+                const float span = max(rmax.x - rmin.x, rmax.y - rmin.y);
+                const int mips = int(floor(log2(max(extent.x, extent.y)))) + 1;
+                int mip = int(floor(log2(max(span / 8.0, 1.0))));
+                mip = clamp(mip, 0, mips - 1);
+                const uint mw = max(1u, uint(extent.x) >> uint(mip));
+                const uint mh = max(1u, uint(extent.y) >> uint(mip));
+                const uint tx0 = min(uint(rmin.x) >> uint(mip), mw - 1u);
+                const uint ty0 = min(uint(rmin.y) >> uint(mip), mh - 1u);
+                const uint tx1 = min((uint(rmax.x) + (1u << uint(mip)) - 1u) >> uint(mip),
+                                     mw - 1u);
+                const uint ty1 = min((uint(rmax.y) + (1u << uint(mip)) - 1u) >> uint(mip),
+                                     mh - 1u);
+                bool occluded = true;
+                for (uint ty = ty0; occluded && ty <= ty1; ++ty) {
+                    for (uint tx = tx0; tx <= tx1; ++tx) {
+                        // Any region whose farthest surface reaches the box's
+                        // near depth might show it: visible, stop early.
+                        if (texelFetch(u_pyramid, ivec2(int(tx), int(ty)), mip).r >= znear) {
+                            occluded = false;
+                            break;
+                        }
+                    }
+                }
+                verdict = occluded ? 0u : 1u;
+            }
+        }
+    }
+    hiz_verdicts.verdicts[slot] = verdict;
+}

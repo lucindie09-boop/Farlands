@@ -118,6 +118,21 @@ public:
         return scene_depth_sampled_ ? scene_depth_view_ : VK_NULL_HANDLE;
     }
     [[nodiscard]] VkFormat scene_depth_format() const { return depth_format_; }
+    // Hi-Z occlusion's depth source (vk_hiz.*): the image the scene pass just
+    // wrote, viewable for sampling -- the multisampled attachment's view above
+    // one sample (its usage asks for SAMPLED when the format allows; nothing
+    // else reads it), the single-sample view below. Null when the format cannot
+    // be sampled, and the pass then stays off.
+    [[nodiscard]] VkImageView hiz_depth_view() const {
+        if (scene_samples_ == VK_SAMPLE_COUNT_1_BIT) {
+            return scene_depth_sampled_ ? scene_depth_view_ : VK_NULL_HANDLE;
+        }
+        return scene_depth_can_sample_ ? scene_msaa_depth_view_ : VK_NULL_HANDLE;
+    }
+    [[nodiscard]] VkImage hiz_depth_image() const {
+        return scene_samples_ == VK_SAMPLE_COUNT_1_BIT ? scene_depth_image_
+                                                     : scene_msaa_depth_image_;
+    }
 
     // The present mode to ASK for when the swapchain is (re)built. FIFO is the
     // default because it is the one mode every surface must support; `--novsync`
@@ -310,6 +325,11 @@ private:
     // format for the feature first, so `scene_depth_view()` answers null rather than binding an
     // image the device cannot sample.
     bool scene_depth_sampled_ = false;
+    // The same feature answer before the sample-count gate: the multisampled
+    // depth takes SAMPLED usage too, for Hi-Z's texelFetch resolve, so its
+    // view is answerable even though `scene_depth_view()` stays null above
+    // one sample.
+    bool scene_depth_can_sample_ = false;
     VkRenderPass scene_pass_ = VK_NULL_HANDLE;
     VkFramebuffer scene_framebuffer_ = VK_NULL_HANDLE;
     // The pass's generation and what the live pass was built for. A rebuild is needed only when

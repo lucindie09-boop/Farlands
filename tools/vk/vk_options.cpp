@@ -39,6 +39,8 @@ Options parse_options(int argc, char** argv) {
             options.face_cull = true;
         } else if (std::strcmp(arg, "--no-face-cull") == 0) {
             options.face_cull = false;
+        } else if (std::strcmp(arg, "--nohiz") == 0) {
+            options.hiz = false;
         } else if (std::strcmp(arg, "--stream") == 0) {
             options.stream = true;
         } else if (std::strcmp(arg, "--region-size") == 0 && i + 1 < argc) {

@@ -31,6 +31,11 @@ struct FrameGeometry {
     // The frame's dropped draws, two uint64s: surfaces skipped past the slab
     // array, commands dropped past a region's capacity. Null = not measured.
     const uint64_t* integrity_frame = nullptr;
+    // Hi-Z occlusion for the frame just recorded: drawables the visibility
+    // test covered and surfaces the walk skipped on its verdict. Zero on a
+    // run without the pass.
+    uint32_t hiz_culled = 0;
+    uint32_t hiz_draws = 0;
 };
 
 // One render pass's measured GPU time, from two consecutive timestamps. The name is
@@ -168,6 +173,10 @@ struct FrameStats {
     // the run drew less than the world contains.
     uint64_t integrity_skipped = 0;
     uint64_t integrity_dropped = 0;
+    // Hi-Z occlusion's last-frame numbers, kept like the draw counts: what the
+    // pyramid tested and what the walk skipped on its answer.
+    uint32_t hiz_culled = 0;
+    uint32_t hiz_draws = 0;
     // Per-pass GPU times for the run: the same fixed names in the order the frame records
     // them, each over the frames it actually ran (a chain rebuilt on a settings page adds
     // its new passes without dropping the old counters).
@@ -234,6 +243,8 @@ struct FrameStats {
         tested = frame_tested;
         culled = frame_culled;
         unbounded = frame_unbounded;
+        hiz_culled = geometry.hiz_culled;
+        hiz_draws = geometry.hiz_draws;
         ++frames;
         wall_ms += frame_ms;
         wall_histogram.add(frame_ms);

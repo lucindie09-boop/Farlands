@@ -53,6 +53,10 @@ struct Options {
     // (docs/v1-runs.md, runs 245-246). `--face-cull` still parses, as the flag's
     // old name.
     bool face_cull = true;
+    // `--nohiz`: the Hi-Z occlusion pass is on by default -- it tests each
+    // drawable's box against a depth pyramid built from the frame's own depth
+    // and skips the proven invisible ones (vk_hiz.hpp). The flag is the A/B.
+    bool hiz = true;
     // `--region-size N` / `--lod0-distance N`: the far-merge tuning
     // `MeshManager::set_far_merge_tuning` exposes, for A/B on other hardware --
     // the 2x2 / 8 optimum was measured on one CPU. 0 keeps the defaults.

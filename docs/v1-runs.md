@@ -1437,3 +1437,31 @@ rebuilt again when those neighbors landed. Wall-time effect is inside run
 noise (DirtyMeshQueue ~0.27 ms either way; it is dominated by real build
 dispatch), but the change strictly removes work the version gate would
 discard.
+
+### Hi-Z occlusion culling (run 254): ~11% of tris culled, GPU-neutral, kept behind `--nohiz`
+
+The 42%-of-tris occlusion probe (run ~250's occ_frame numbers) motivated a
+hierarchical-Z pass: the scene depth (D32, MSAA via a 4-sample max resolve)
+feeds an R32F max-depth mip pyramid, a compute test projects every drawable's
+world AABB and proves occlusion only when every covered pyramid texel's
+farthest surface is nearer than the box's nearest corner -- conservative in
+both directions, fail-open everywhere (no bounds, behind camera, <128 blocks,
+off-screen all draw). Verdicts land in a coherent SSBO the draw walk reads
+1-2 frames later; water is never Hi-Z culled. On by default, `--nohiz` is the
+A/B.
+
+Two bugs cost the debugging time: a bound descriptor set cannot be retargeted
+between dispatches in one command buffer, so the mip chain needed one set per
+level (the first build wrote every mip into mip 0); and the near-field
+exemption's sign was inverted, which skipped the test for every front-facing
+box. Both found by float-bits probes through the verdict buffer.
+
+Measured (rd-64 fly, settled tails): ~450 surfaces / ~0.6M tris occlusion-
+culled per frame (~11% of drawn tris) for a 0.04 ms `hiz` pass -- but gpu avg
+and scene:opaque per-tri cost are unchanged (~0.25 ns/tri either way), and
+wall is streaming-bound. The drawable-AABB granularity cannot see the
+intra-chunk occlusion the 42% probe counted; what it catches is whole hidden
+chunks. Kept because it is correct, validated (`--validate-strict` clean) and
+cheap, and it should pay on GPU-bound scenes; the one-frame-stale verdicts
+have no hysteresis, so borderline boxes can pop for a frame or two -- the
+known cost of any lagged occlusion test.

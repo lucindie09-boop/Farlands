@@ -153,7 +153,7 @@ int run(Window* window, int argc, char** argv) {
         device.set_water_pipeline(&passes.water());
         device.set_indirect_params(&resources.indirect);  // set 2: params + indirect cmds
         // Before the region is uploaded: the measurement switches and the cull A/B.
-        detail::configure_device(device, options);
+        detail::configure_device(device, options, &resources.hiz);
         // Before anything uploads: the run is culled or not, same binary (`--nocull` A/B).
         const bool culling = options.cull && run_launcher.settings.frustum_culling;
         if (!culling) device.set_culling_enabled(false);

@@ -30,6 +30,10 @@ class WaterPipeline;
 class IndirectParams;
 class EnvironmentBuffer;
 
+namespace detail {
+class HizOcclusion;
+} // namespace detail
+
 // The engine's render seam lives in VoxelEngine::render; the alias keeps the
 // `render::` spellings in this file the same ones the engine's own code uses.
 namespace render = VoxelEngine::render;
@@ -139,6 +143,16 @@ public:
     // it the chunk and water surfaces have no draw path at all: there is no CPU
     // fallback left to push an origin through.
     void set_indirect_params(IndirectParams* params) { indirect_ = params; }
+    // The Hi-Z occlusion pass (vk_hiz.hpp), installed beside the indirect
+    // params: it proves drawables invisible against the depth pyramid and the
+    // walk skips their surfaces. `--nohiz` leaves it installed but inert.
+    void set_hiz(detail::HizOcclusion* hiz) { hiz_ = hiz; }
+    void set_hiz_occlusion(bool on) { hiz_occlusion_ = on; }
+    // Recorded by the frame driver after the scene pass closes: the pyramid
+    // build and the visibility dispatches, into the same command buffer.
+    void record_hiz(VkCommandBuffer cmd);
+    [[nodiscard]] uint32_t hiz_culled_surfaces() const { return hiz_culled_surfaces_; }
+    [[nodiscard]] uint32_t hiz_frame_draws() const;
     [[nodiscard]] bool culling_enabled() const { return culling_enabled_; }
     // Record three indices per surface instead of its geometry: the same draw calls
     // with almost nothing to rasterise. A run with this on and a run with it off
@@ -157,7 +171,7 @@ public:
     // for FrameStats::add -- nullptr fields mean "not measured", not zero.
     [[nodiscard]] FrameGeometry frame_geometry() const {
         return {dist_tris_, occ_frame_, facing_frame_, flush_upload_ms_, flush_record_ms_,
-                integrity_frame_};
+                integrity_frame_, hiz_culled_surfaces_, hiz_frame_draws()};
     }
     // Surfaces and commands the indirect path has dropped this session: past the
     // slab array's capacity or a command region's ceiling. Both used to fail
@@ -291,6 +305,11 @@ private:
     // The indirect draw's params+commands object (set 2 of the chunk and water
     // layouts). Null only before the scene driver installs it.
     IndirectParams* indirect_ = nullptr;
+    // The Hi-Z occlusion pass (vk_hiz.hpp). Null before the scene driver
+    // installs it; `hiz_occlusion_` is the `--nohiz` switch.
+    detail::HizOcclusion* hiz_ = nullptr;
+    bool hiz_occlusion_ = true;
+    uint32_t hiz_culled_surfaces_ = 0;
     // Draws accumulated per pass this frame. All three cursors are monotonic for
     // the whole frame and reset in `flush`: a surface's facing runs share its
     // params entry through firstInstance, and the command bytes a recorded

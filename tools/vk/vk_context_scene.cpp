@@ -152,12 +152,13 @@ bool Context::create_scene_resources() {
     // The depth is sampled by any pass after the scene (the anime's ink is the first), so at
     // one sample it takes SAMPLED usage -- but only when the format has the feature. A device
     // that cannot sample it keeps a depth-only image, and `scene_depth_view()` answers null so
-    // the chain binds its own stand-in instead of an image the device would refuse. Above one
-    // sample there is nothing to sample anyway: Vulkan resolves colour, not depth.
+    // the chain binds its own stand-in instead. Above one sample the SAMPLED bit stays too:
+    // Hi-Z's compute resolve texelFetches it, and the usage costs the attachment nothing.
     VkFormatProperties depth_properties{};
     vkGetPhysicalDeviceFormatProperties(physical_device(), depth_format_, &depth_properties);
     const bool can_sample_depth =
         (depth_properties.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) != 0;
+    scene_depth_can_sample_ = can_sample_depth;
     scene_depth_sampled_ = can_sample_depth && samples == VK_SAMPLE_COUNT_1_BIT;
     if (samples == VK_SAMPLE_COUNT_1_BIT && !can_sample_depth) {
         std::printf("[v1] scene: depth format %d cannot be sampled, no pass can read the depth\n",
@@ -169,7 +170,7 @@ bool Context::create_scene_resources() {
     depth.format = depth_format_;
     depth.samples = samples;
     depth.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
-                  (scene_depth_sampled_ ? VK_IMAGE_USAGE_SAMPLED_BIT : 0u);
+                  (can_sample_depth ? VK_IMAGE_USAGE_SAMPLED_BIT : 0u);
     VkImage* depth_image = samples == VK_SAMPLE_COUNT_1_BIT ? &scene_depth_image_
                                                             : &scene_msaa_depth_image_;
     VmaAllocation* depth_allocation = samples == VK_SAMPLE_COUNT_1_BIT

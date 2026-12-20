@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Compile every V1 shader, or list the ones the build compiles.
 
-`scons v1` compiles `tools/vk/shaders/*.vert` and `*.frag` through glslc with
-the flags below. That only runs on a machine that can build V1 (the Vulkan SDK,
-MSVC, GLFW), so a shader typo otherwise leaves CI green and fails on the next
-local build. This runs the same glob and the same flags without a compiler, a
-window library or a GPU.
+`scons v1` compiles `tools/vk/shaders/*.vert`, `*.frag` and `*.comp` through
+glslc with the flags below. That only runs on a machine that can build V1 (the
+Vulkan SDK, MSVC, GLFW), so a shader typo otherwise leaves CI green and fails
+on the next local build. This runs the same glob and the same flags without a
+compiler, a window library or a GPU.
 
     py -3 tools/check_shaders.py             # list them; exit 0
     py -3 tools/check_shaders.py --compile   # compile each to a temp .spv; exit 1 on any error
@@ -24,9 +24,9 @@ FLAGS = ["-O", "--target-env=vulkan1.1", "-I", SHADER_DIR]
 
 
 def shaders():
-    """The files `scons v1` compiles: the same `.vert`/`.frag` glob, in name order."""
+    """The files `scons v1` compiles: the same `.vert`/`.frag`/`.comp` glob, in name order."""
     return sorted(name for name in os.listdir(SHADER_DIR)
-                  if name.endswith((".vert", ".frag")))
+                  if name.endswith((".vert", ".frag", ".comp")))
 
 
 def compile_all(compiler, names, out_dir):
@@ -51,7 +51,7 @@ def main(argv):
 
     names = shaders()
     if not names:
-        print("check_shaders: no .vert or .frag under %s" % SHADER_DIR)
+        print("check_shaders: no .vert, .frag or .comp under %s" % SHADER_DIR)
         return 1
     print("check_shaders: %d shaders under %s" % (len(names), SHADER_DIR))
     if not args.compile:
@@ -66,6 +66,18 @@ def main(argv):
         return 1
     with tempfile.TemporaryDirectory(prefix="farlands-shaders-") as out_dir:
         failed = compile_all(compiler, names, out_dir)
+        # hiz_depth.comp builds twice in scons (the -D HIZ_MSAA variant reads
+        # the multisampled depth); check that branch too.
+        msaa_source = os.path.join(SHADER_DIR, "hiz_depth.comp")
+        if os.path.exists(msaa_source):
+            done = subprocess.run(
+                [compiler] + FLAGS + ["-DHIZ_MSAA", "-o",
+                                      os.path.join(out_dir, "hiz_depth_msaa.spv"),
+                                      msaa_source],
+                capture_output=True, text=True)
+            if done.returncode != 0:
+                failed.append(("hiz_depth.comp (HIZ_MSAA)",
+                               done.stderr.strip() or done.stdout.strip()))
     if failed:
         for name, text in failed:
             print("check_shaders: %s failed:\n%s" % (name, text), file=sys.stderr)

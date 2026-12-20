@@ -1,0 +1,40 @@
+#version 460
+
+// One Hi-Z mip level: each destination texel is the maximum of the 2x2 source
+// texels beneath it, so a level-k texel holds the farthest closest-surface depth
+// over its whole 2^k-pixel block. Max, never min or mean: the occlusion test
+// asks "is EVERYTHING in this region nearer than the box", and the maximum is
+// the only reduction that can answer yes without lying.
+//
+// Set 0 binding 0 samples the pyramid (every level through one view), binding 1
+// is the storage image for THIS level -- the CPU rebinds it to a per-level view
+// before each dispatch. Push: dims = (base width, base height, level).
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D u_pyramid;
+layout(set = 0, binding = 1, r32f) uniform writeonly image2D u_mip;
+layout(push_constant) uniform Push {
+    uvec4 dims;  // x = base width, y = base height, z = level being written
+} pc;
+
+void main() {
+    const uint level = pc.dims.z;
+    const uint dst_w = max(1u, pc.dims.x >> level);
+    const uint dst_h = max(1u, pc.dims.y >> level);
+    ivec2 dst = ivec2(gl_GlobalInvocationID.xy);
+    if (dst.x >= int(dst_w) || dst.y >= int(dst_h)) {
+        return;
+    }
+    const uint src_w = max(1u, pc.dims.x >> (level - 1u));
+    const uint src_h = max(1u, pc.dims.y >> (level - 1u));
+    float farthest = 0.0;
+    for (int oy = 0; oy < 2; ++oy) {
+        for (int ox = 0; ox < 2; ++ox) {
+            ivec2 src = ivec2(min(dst.x * 2 + uint(ox), src_w - 1u),
+                              min(dst.y * 2 + uint(oy), src_h - 1u));
+            farthest = max(farthest, texelFetch(u_pyramid, src, int(level) - 1).r);
+        }
+    }
+    imageStore(u_mip, dst, vec4(farthest, 0.0, 0.0, 1.0));
+}

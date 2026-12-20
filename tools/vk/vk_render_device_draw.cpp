@@ -20,12 +20,14 @@
 
 #include "tools/vk/vk_render_device.hpp"
 
+#include "tools/vk/vk_hiz.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_water.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <utility>
 #include <vector>
@@ -45,6 +47,7 @@ void VulkanRenderDevice::flush() {
     tested_surfaces_ = 0;
     culled_surfaces_ = 0;
     unbounded_surfaces_ = 0;
+    hiz_culled_surfaces_ = 0;
     std::memset(dist_tris_, 0, sizeof(dist_tris_));
     std::memset(occ_frame_, 0, sizeof(occ_frame_));
     std::memset(facing_frame_, 0, sizeof(facing_frame_));
@@ -109,6 +112,19 @@ void VulkanRenderDevice::flush() {
     indirect_cmd_emitted_[1] = 0;
     indirect_indexed_written_[0] = 0;
     indirect_indexed_written_[1] = 0;
+    // The Hi-Z list for this frame's slot: begin_frame always runs so a frame
+    // that builds no list records no dispatches, and the capacity grow is the
+    // rare path the drawable table's high-water mark forces. The pass itself
+    // only runs when culling does -- an uncalled frame (`--shot-alt`) must
+    // draw everything the camera would have.
+    const bool hiz_on = hiz_ != nullptr && hiz_occlusion_ && culling_enabled_
+                        && cull_planes_valid_;
+    if (hiz_ != nullptr) {
+        hiz_->begin_frame(context_->frame_slot());
+        if (hiz_on) {
+            hiz_->ensure_capacity(*context_, static_cast<uint32_t>(drawables_.size()));
+        }
+    }
     // One pass over the drawables: opaque surfaces record here and the water list is
     // filled from the same visit, so an empty frame and a water-only frame both cost one
     // walk. The water pass itself still runs after every opaque surface, back to front:
@@ -123,6 +139,28 @@ void VulkanRenderDevice::flush() {
         const MeshSlot* mesh = find_mesh(drawable.mesh);
         if (mesh == nullptr || mesh->surfaces.empty()) {
             continue;
+        }
+        // The pyramid's input: this drawable's world box, the same one the
+        // frustum test below measures. A drawable with no box cannot be
+        // proven invisible, so its verdict is forced visible instead.
+        if (hiz_on) {
+            const uint32_t slot =
+                static_cast<uint32_t>(&drawable - drawables_.data());
+            if (drawable.has_bounds || mesh->has_bounds) {
+                const render::Bounds& box =
+                    drawable.has_bounds ? drawable.bounds : mesh->bounds;
+                float bmin[3];
+                float bmax[3];
+                for (int axis = 0; axis < 3; ++axis) {
+                    const float center = box.center[axis] + drawable.transform[12 + axis];
+                    const float extent = box.half_extents[axis];
+                    bmin[axis] = center - extent;
+                    bmax[axis] = center + extent;
+                }
+                hiz_->add_draw(bmin, bmax, slot);
+            } else {
+                hiz_->note_visible(slot);
+            }
         }
         if (record_drawable(cmd, drawable, *mesh, false)) {
             water.emplace_back(&drawable, mesh);
@@ -215,6 +253,14 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
 
     const VkDescriptorSet textures = textures_->descriptor_set();
 
+    const uint32_t drawable_slot =
+        static_cast<uint32_t>(&drawable - drawables_.data());
+    // The pyramid's verdict for this drawable, read on the opaque pass only:
+    // water draws after the opaque one and keeps its own depth/blend contract,
+    // so a box proven invisible still has to answer for its surface.
+    const bool hiz_cull = hiz_ != nullptr && hiz_occlusion_ && culling_enabled_
+                          && !water_pass && hiz_->occluded(drawable_slot);
+
     bool has_water_surface = false;
     for (const Surface& surface : mesh.surfaces) {
         // Two pipelines, one per surface material. The chunk block is the origin alone
@@ -230,6 +276,14 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
         // draws only the water, after it (`flush`). Tested here, before the counters, so a
         // surface is counted once in the pass that draws it.
         if (water != water_pass) {
+            continue;
+        }
+        // The occlusion verdict skips the surface's draw entirely; counted
+        // with the culls it belongs to, plus its own line in the summary.
+        if (hiz_cull) {
+            ++tested_surfaces_;
+            ++culled_surfaces_;
+            ++hiz_culled_surfaces_;
             continue;
         }
         // Counted, not culled: a mesh that never got a box shows whatever it has, so it

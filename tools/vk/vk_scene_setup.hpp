@@ -8,6 +8,7 @@
 
 #include "tools/vk/vk_break_chips.hpp"
 #include "tools/vk/vk_environment.hpp"
+#include "tools/vk/vk_hiz.hpp"
 #include "tools/vk/vk_indirect.hpp"
 #include "tools/vk/vk_options.hpp"
 #include "tools/vk/vk_overlay.hpp"
@@ -35,6 +36,10 @@ struct SceneResources {
     // The chunk and water draws' per-draw parameter block and indirect command
     // regions; its set layout is set 2 of both pipelines.
     IndirectParams indirect;
+    // The Hi-Z occlusion pass (vk_hiz.hpp): depth pyramid + visibility test,
+    // the draw walk's skip list. Optional -- a create failure leaves the run
+    // drawing everything rather than failing it.
+    HizOcclusion hiz;
     ChunkPipeline pipeline;
     ScenePasses passes;
     Overlay overlay;
@@ -64,9 +69,12 @@ void pace_frame(double frame_start_s, int32_t fps_cap, const Window& window);
 void configure_context(Context& context, const Options& options);
 
 // Before anything uploads: the run's measurement and A/B switches -- tiny draws,
-// the occlusion probe and hardware-indexed draws -- all have to be set while the
-// device still holds no surfaces.
-void configure_device(VulkanRenderDevice& device, const Options& options);
+// the occlusion probe, hardware-indexed draws and the Hi-Z pass -- all have to
+// be set while the device still holds no surfaces. `hiz` is the verdict source
+// the pass's dispatches write into (vk_hiz.hpp); it may be null when the pass
+// failed to build, which the device treats as off.
+void configure_device(VulkanRenderDevice& device, const Options& options,
+                      HizOcclusion* hiz);
 
 // Before `Context::create`: both validation requests are instance-level choices, so they have to
 // be made before the instance exists. `--novalidation` turns the layer off; `--validate-strict`

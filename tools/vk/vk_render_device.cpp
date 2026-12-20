@@ -16,6 +16,9 @@
 // The water pipeline is only ever held by pointer here, but `sync_scene_pass`
 // calls into it, so this file needs its definition as well as the declaration.
 #include "tools/vk/vk_water.hpp"
+// hiz_->record / frame_draws dereference the pointer, so the definition is
+// needed here, not just the forward declaration in the header.
+#include "tools/vk/vk_hiz.hpp"
 
 #include <cstdio>
 #include <utility>
@@ -316,6 +319,20 @@ void VulkanRenderDevice::release_surfaces(MeshSlot& slot) {
         destroy_surface(surface);
     }
     slot.surfaces.clear();
+}
+
+void VulkanRenderDevice::record_hiz(VkCommandBuffer cmd) {
+    // Same gate the draw walk used to build the list: an uncalled frame
+    // (`--shot-alt`'s second pass) records nothing, and the verdicts the last
+    // real frame wrote stay the ones the walk reads.
+    if (hiz_ == nullptr || !hiz_occlusion_ || !culling_enabled_) {
+        return;
+    }
+    hiz_->record(*context_, cmd, view_projection_);
+}
+
+uint32_t VulkanRenderDevice::hiz_frame_draws() const {
+    return hiz_ != nullptr ? hiz_->frame_draws() : 0;
 }
 
 } // namespace vk1

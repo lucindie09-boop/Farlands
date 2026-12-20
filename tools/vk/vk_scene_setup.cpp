@@ -26,13 +26,16 @@ void configure_context(Context& context, const Options& options) {
     context.set_occlusion_probe(options.occlusion_probe);
 }
 
-void configure_device(VulkanRenderDevice& device, const Options& options) {
+void configure_device(VulkanRenderDevice& device, const Options& options,
+                      HizOcclusion* hiz) {
     device.set_draw_tiny(options.draw_tiny);
     device.set_occlusion_probe(options.occlusion_probe);
     // The probe stays on the pull-index path so its numbers remain comparable
     // to the runs that measured the occlusion fraction.
     device.set_indexed_draws(!options.pull_index && !options.occlusion_probe);
     device.set_facing_cull(options.face_cull);
+    device.set_hiz_occlusion(options.hiz);
+    device.set_hiz(hiz);  // the occlusion pass's verdict source (vk_hiz.hpp)
 }
 
 void configure_validation(Context& context, bool enabled, bool strict) {
@@ -179,10 +182,18 @@ int SceneResources::create(Context& context, const char* shader_dir) {
         context.destroy();
         return 5;
     }
+    // Hi-Z occlusion is the run's one optional pass: a device that cannot
+    // give it what it needs leaves every drawable drawn rather than failing
+    // the run over a cull.
+    if (!hiz.create(context, shader_dir)) {
+        std::fprintf(stderr,
+                     "vulkan_v1: Hi-Z occlusion unavailable, drawing everything\n");
+    }
     return 0;
 }
 
 void SceneResources::destroy() {
+    hiz.destroy();
     skins.destroy();
     viewmodel.destroy();
     post.destroy();

@@ -358,6 +358,12 @@ void draw_full_frame(Context& context, const FramePasses& p, const FrameTarget& 
     draw_world_passes(p, context, cull);
     // The marks, clouds and hand after `scene:bodies` close the scene pass as its tail.
     context.end_scene_pass("scene:tail");
+    // Hi-Z occlusion: the depth is final now, so the pyramid build and the
+    // visibility test record here, outside every render pass. The verdicts it
+    // writes are the draw walk's cull input a frame or two from now.
+    if (p.device != nullptr) {
+        p.device->record_hiz(frame.cmd);
+    }
     context.record_frame_tile(frame.cmd);
     VkImageView source = context.scene_color_view();
     if (p.post != nullptr) {

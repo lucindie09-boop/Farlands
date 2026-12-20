@@ -102,6 +102,12 @@ public:
     // exclusive light pass. Shards are per COLUMN, so this is five shards and the two
     // y probes are on the centre's own shard.
     void lock_neighborhood(int32_t cx, int32_t cy, int32_t cz, ChunkRenderData* out[7]) const;
+    // Same band as lock_neighborhood, but try_lock_shared on each shard: returns
+    // false — having acquired nothing — when any shard is write-held or has a
+    // writer queued. Under SRW a blocking shared acquisition queues behind a
+    // waiting writer, which is how a ~45 us light pass turns into a multi-ms
+    // rebuild stall; a caller that can defer instead should use this.
+    bool try_lock_neighborhood(int32_t cx, int32_t cy, int32_t cz, ChunkRenderData* out[7]) const;
     ExclusiveShardLock lock_keys_exclusive(const std::vector<uint64_t>& keys) const;
     template<size_t N>
     ExclusiveShardLock lock_keys_exclusive(const uint64_t (&keys)[N]) const;

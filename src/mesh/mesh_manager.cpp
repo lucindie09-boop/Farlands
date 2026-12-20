@@ -264,6 +264,7 @@ void MeshManager::process_queue(int32_t max_immediate, int32_t max_rebuilds, dou
     // Before the early return: a pass that spends nothing still begins a frame, and every
     // rebuild's `at=` is measured from the most recent call, not the last one that did work.
     rebuild_timing::frame_begin();
+    requeue_deferred_lookups();
     last_rebuild_budget_ = max_rebuilds;
     if (max_rebuilds <= 0) return;
     int32_t far_region_budget = max_rebuilds / kFarRegionBuildDivisor;

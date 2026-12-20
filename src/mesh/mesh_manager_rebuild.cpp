@@ -381,7 +381,27 @@ void MeshManager::rebuild_chunk_mesh(int32_t chunk_x, int32_t chunk_y, int32_t c
         // centre's), taken once instead of the two acquisitions it used to take (the
         // centre, then get_neighbors' own band over the other six).
         ChunkRenderData* looked_up[7] = {};
-        chunk_map->lock_neighborhood(chunk_x, chunk_y, chunk_z, looked_up);
+        // Try first: a writer queued on any of the five shards (the light pass's
+        // ~45 us keys-exclusive hold, thousands a second while streaming) makes a
+        // blocking shared acquisition wait out the whole queue -- the 1-16 ms
+        // MeshPopLookup spikes. Deferring costs one frame; the streak cap keeps
+        // sustained saturation from starving the queue.
+        bool deferred = false;
+        if (lookup_defer_streak_ < kLookupDeferFallback) {
+            if (chunk_map->try_lock_neighborhood(chunk_x, chunk_y, chunk_z, looked_up)) {
+                lookup_defer_streak_ = 0;
+            } else {
+                ++lookup_defer_streak_;
+                deferred = true;
+            }
+        } else {
+            chunk_map->lock_neighborhood(chunk_x, chunk_y, chunk_z, looked_up);
+            lookup_defer_streak_ = 0;
+        }
+        if (deferred) {
+            deferred_lookup_chunks_.push_back(chunk_map->get_chunk_key(chunk_x, chunk_y, chunk_z));
+            return;
+        }
         chunk_render_data = looked_up[0];
         if (!chunk_render_data) {
             ++mesh_pop_outcomes_.missing;
@@ -422,6 +442,23 @@ void MeshManager::rebuild_all_meshes_with_neighbors(uint64_t epoch) {
                                           d_x_neg, d_x_pos, d_y_neg, d_y_pos, d_z_neg, d_z_pos);
         }
     }
+}
+
+void MeshManager::requeue_deferred_lookups() {
+    if (deferred_lookup_chunks_.empty()) return;
+    for (uint64_t key : deferred_lookup_chunks_) {
+        int32_t cx, cy, cz;
+        ChunkMap::decode_chunk_key(key, cx, cy, cz);
+        // Straight into the queue, not queue_dirty_chunk: the chunk is already
+        // dirty (that is why it was being rebuilt), and the wrapper's render-data
+        // lookup would spend the shared acquisition this defer just avoided,
+        // plus a far-region dirty mark for a cache that did not change.
+        const int32_t dx = cx - last_player_chunk_x;
+        const int32_t dy = cy - last_player_chunk_y;
+        const int32_t dz = cz - last_player_chunk_z;
+        mesh_queue.queue_dirty_chunk(key, dx * dx + dy * dy + dz * dz, false);
+    }
+    deferred_lookup_chunks_.clear();
 }
 
 } // namespace VoxelEngine

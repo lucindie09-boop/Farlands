@@ -199,6 +199,45 @@ inline void ChunkMap::lock_neighborhood(int32_t cx, int32_t cy, int32_t cz,
     }
 }
 
+inline bool ChunkMap::try_lock_neighborhood(int32_t cx, int32_t cy, int32_t cz,
+                                            ChunkRenderData* out[7]) const {
+    const uint64_t keys[7] = {
+        get_chunk_key(cx,     cy,     cz    ),
+        get_chunk_key(cx - 1, cy,     cz    ),
+        get_chunk_key(cx + 1, cy,     cz    ),
+        get_chunk_key(cx,     cy - 1, cz    ),
+        get_chunk_key(cx,     cy + 1, cz    ),
+        get_chunk_key(cx,     cy,     cz - 1),
+        get_chunk_key(cx,     cy,     cz + 1)
+    };
+    bool seen[kNumShards] = {};
+    for (auto k : keys) seen[key_to_shard(k)] = true;
+    ShardLock band;
+    band.locks_.reserve(kNumShards);
+    for (size_t i = 0; i < kNumShards; ++i) {
+        if (!seen[i]) continue;
+        LOCK_ORDER_REQUIRE_SHARED(i, "try_lock_neighborhood");
+        // try_lock_shared, not lock_shared_timed: a contended shard means a
+        // writer holds it or is queued, and queueing is the stall this exists
+        // to avoid. reset() releases the shards already taken, in order.
+        if (!shards_[i].mutex.try_lock_shared()) {
+            band.reset();
+            return false;
+        }
+        band.locks_.emplace_back(shards_[i].mutex, std::adopt_lock);
+        LOCK_ORDER_ACQUIRE(i);
+#ifdef DEBUG_ENABLED
+        band.shard_indices_.push_back(i);
+#endif
+    }
+    for (int i = 0; i < 7; ++i) {
+        int32_t px, py, pz;
+        decode_chunk_key(keys[i], px, py, pz);
+        out[i] = get_chunk_render_data_fast(px, py, pz);
+    }
+    return true;
+}
+
 inline ChunkMap::ShardLock ChunkMap::lock_all() const {
     ShardLock sl;
     sl.locks_.reserve(kNumShards);

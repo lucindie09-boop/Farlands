@@ -148,6 +148,9 @@ public:
     // each instead of the two the per-chunk form spends.
     void mark_light_modified_chunks(int32_t center_cx, int32_t center_cy, int32_t center_cz, uint32_t mask);
     void process_queue(int32_t max_immediate, int32_t max_rebuilds, double budget_ms);
+    // Puts last frame's lock-deferred rebuilds back on the dirty queue. Called
+    // at the top of process_queue; see deferred_lookup_chunks_.
+    void requeue_deferred_lookups();
     void notify_chunk_unloaded(int32_t cx, int32_t cy, int32_t cz, const ChunkRenderData* render_data);
     void clear();
     // Waits out region uploads that are already on the pool and frees the RIDs
@@ -397,6 +400,16 @@ private:
     // geometry for them. Main-thread only (upload path).
     int32_t liquid_geometry_repairs = 0;
     MeshPopOutcomes mesh_pop_outcomes_;
+    // Rebuilds whose neighborhood lookup deferred because a shard had a writer
+    // queued (try_lock_neighborhood). Re-queued at the next process_queue, so a
+    // deferral costs one frame of latency instead of the multi-ms SRW stall a
+    // blocking shared acquisition pays behind a light pass. Main-thread only.
+    std::vector<uint64_t> deferred_lookup_chunks_;
+    // Consecutive try-lock failures across all rebuilds; past the cap the next
+    // lookup takes the blocking path so sustained writer saturation cannot
+    // starve the queue. Any successful lookup resets it.
+    int32_t lookup_defer_streak_ = 0;
+    static constexpr int32_t kLookupDeferFallback = 64;
     // Upload bookkeeping, cumulative (upload path, main thread):
     //   uploads   — meshes handed to the RenderingServer
     //   skips     — uploads the content hash judged unchanged

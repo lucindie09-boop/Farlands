@@ -177,7 +177,8 @@ int run(Window* window, int argc, char** argv) {
         if (options.stream) {
             streamed = std::make_unique<detail::StreamedWorld>();
             std::string why;
-            if (!streamed->start(device, stream_rd, why, options.region_size, options.lod0_distance)) {
+            if (!streamed->start(device, stream_rd, why, options.region_size, options.lod0_distance,
+                                 options.far2_distance, options.far2_detail)) {
                 std::fprintf(stderr, "vulkan_v1: %s\n", why.c_str());
                 have_world = false;
                 code = 5;
@@ -197,9 +198,8 @@ int run(Window* window, int argc, char** argv) {
         if (options.stream) {
             // Above the terrain and looking down the flight line: the ring comes from the
             // terrain's own surface band, so the camera only has to be clear of the ground.
-            camera.x = 0.0f;
+            camera.x = camera.z = 0.0f;
             camera.y = 300.0f;
-            camera.z = 0.0f;
             camera.pitch = -20.0f * detail::kDegreesToRadians;
         } else {
             camera.x = bounds.centre_x;

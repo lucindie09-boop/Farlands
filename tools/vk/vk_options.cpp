@@ -17,9 +17,17 @@ Options parse_options(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const char* arg = argv[i];
         // Kept out of the else-if chain below: MSVC's nesting limit is already
-        // reached there (C1061), and this flag has no value argument anyway.
+        // reached there (C1061).
         if (std::strcmp(arg, "--merge-probe") == 0) {
             options.merge_probe = true;
+            continue;
+        }
+        if (std::strcmp(arg, "--far2-distance") == 0 && i + 1 < argc) {
+            options.far2_distance = std::atoi(argv[++i]);
+            continue;
+        }
+        if (std::strcmp(arg, "--far2-detail") == 0 && i + 1 < argc) {
+            options.far2_detail = std::strtof(argv[++i], nullptr);
             continue;
         }
         if (std::strcmp(arg, "--novsync") == 0) {

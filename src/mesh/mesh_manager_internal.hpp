@@ -7,6 +7,7 @@
 
 #include "mesh/mesh_manager.hpp"
 #include "mesh/mesh_streams.hpp"
+#include "mesh/far2_lod.hpp"
 
 #include <chrono>
 

@@ -72,6 +72,11 @@ struct StreamedWorld::Impl {
 
     VulkanRenderDevice* device = nullptr;
     int32_t render_distance = 4;
+    // The far2 tier pair last applied through apply_far2_lod / the setters:
+    // the free config in mesh/far2_lod.hpp holds no getter pair, so the world
+    // remembers what it set for the setters' early-out.
+    int32_t far2_distance = 0;
+    float far2_detail = 0.125f;
     VoxelEngine::render::MaterialId material = VoxelEngine::render::kInvalidMaterial;
 
     uint64_t chunks_processed_total = 0;

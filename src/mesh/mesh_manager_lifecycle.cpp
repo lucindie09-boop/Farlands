@@ -434,17 +434,24 @@ float MeshManager::compute_chunk_detail_level(int32_t cx, int32_t cy, int32_t cz
     int32_t dz = cz - last_player_chunk_z;
     int32_t dist = std::max({std::abs(dx), std::abs(dy), std::abs(dz)});
 
-    // Three-tier LOD, each tier using the same stride-reduction mechanism:
+    // Tiered LOD, each tier using the same stride-reduction mechanism:
     //   Tier 0 (full res): dist <= lod_distance + 1
     //   Tier 1 (mid):      lod_distance + 2 <= dist <= far_lod_distance + 1
-    //   Tier 2 (far):      dist >= far_lod_distance + 2
+    //   Tier 2 (far):      far_lod_distance + 2 <= dist <= far2_lod_distance + 1
+    //   Tier 3 (far2):     dist >= far2_lod_distance + 2, when enabled
     // Each tier keeps a +1 "skirt" ring at its render start (full res at
-    // lod_distance+1, mid detail at far_lod_distance+1) so the first reduced
-    // ring of a tier always borders a neighbor one detail step finer,
-    // preventing T-junction cracks at the transition boundary.
+    // lod_distance+1, mid detail at far_lod_distance+1, far detail at
+    // far2_lod_distance+1) so the first reduced ring of a tier always borders
+    // a neighbor one detail step finer, preventing T-junction cracks at the
+    // transition boundary. The far2 tier only exists when it is strictly
+    // beyond the far tier and strictly coarser than it.
     if (dist <= lod_distance + 1) return 1.0f;
     if (dist <= far_lod_distance + 1) return lod_detail_level;
-    return far_lod_detail_level;
+    const bool far2_enabled = far2_lod_distance > far_lod_distance &&
+                              far2_lod_detail_level > 0.0f &&
+                              far2_lod_detail_level < far_lod_detail_level;
+    if (!far2_enabled || dist <= far2_lod_distance + 1) return far_lod_detail_level;
+    return far2_lod_detail_level;
 }
 
 } // namespace VoxelEngine

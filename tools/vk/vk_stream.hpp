@@ -43,6 +43,9 @@ namespace detail {
 // mesh manager. Values and reasoning: vk_stream_lod.cpp.
 void apply_game_lod(VoxelEngine::MeshManager& mesh, VoxelEngine::WorldUpdater& updater,
                     int32_t render_distance);
+// The fourth LOD tier (mesh/far2_lod.hpp): a V1 tuning knob, not one of the
+// game's own. `distance` at or below the far tier's disables it.
+void apply_far2_lod(VoxelEngine::MeshManager& mesh, int32_t distance, float detail);
 
 // The eye's two per-frame destinations: the updater's idea of the player, and the cull
 // boxes the world's vertex shaders move out from under it (see vk_stream_cull.cpp).
@@ -79,8 +82,11 @@ public:
     // controller does. False with a reason when the device will not take a material.
     // `region_size_xz` / `lod0_min_distance` are the far-merge tuning knobs
     // (0 keeps each default); they must land before streaming starts.
+    // `far2_lod_distance` / `far2_lod_detail_level` are the fourth LOD tier's
+    // start and detail (a distance at or below the far tier's disables it).
     bool start(VulkanRenderDevice& device, int32_t render_distance, std::string& why,
-               int32_t region_size_xz = 0, int32_t lod0_min_distance = 0);
+               int32_t region_size_xz = 0, int32_t lod0_min_distance = 0,
+               int32_t far2_lod_distance = 50, float far2_lod_detail_level = 0.125f);
 
     // One frame: move the world's idea of the player to the camera, then run the
     // game's own update -- generation, installs, light, mesh queue, uploads. The
@@ -168,6 +174,8 @@ public:
     void set_lod_detail_level(float level);
     void set_far_lod_distance(int32_t chunks);
     void set_far_lod_detail_level(float level);
+    void set_far2_lod_distance(int32_t chunks);
+    void set_far2_lod_detail_level(float level);
 
 private:
     struct Impl;

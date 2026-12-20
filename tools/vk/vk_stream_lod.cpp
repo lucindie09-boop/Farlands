@@ -19,6 +19,7 @@
 
 #include "tools/vk/vk_stream_internal.hpp"
 
+#include "mesh/far2_lod.hpp"
 #include "mesh/mesh_manager.hpp"
 #include "world/world_updater.hpp"
 
@@ -46,6 +47,19 @@ void apply_game_lod(VoxelEngine::MeshManager& mesh, VoxelEngine::WorldUpdater& u
                 6, 0.5, 16, 0.25, render_distance,
                 6 >= render_distance ? " -- no chunk is far enough to be reduced" : "");
     std::fflush(stdout);
+}
+
+// The fourth tier is a V1 tuning knob, not one of the game's own: it lives in
+// mesh/far2_lod.hpp, which the mesh manager reads on every rebuild decision
+// and the updater never touches, so the value set here is the one every later
+// chunk-change keeps.
+void apply_far2_lod(VoxelEngine::MeshManager& mesh, int32_t distance, float detail) {
+    VoxelEngine::set_far2_lod(distance, detail);
+    if (distance > mesh.get_far_lod_distance()) {
+        std::printf("[v1] lod: far2 tier from %d chunks at detail %.3f\n",
+                    distance, static_cast<double>(detail));
+        std::fflush(stdout);
+    }
 }
 
 // The four LOD tiers and the smooth-lighting switch change how a chunk is MESHED, and the mesh
@@ -100,6 +114,24 @@ void StreamedWorld::set_far_lod_detail_level(float level) {
     impl_->mesh.set_far_lod_detail_level(level);
     impl_->mesh.mark_all_chunks_dirty();
     std::printf("[v1] settings: far LOD detail level %.3f\n", static_cast<double>(level));
+    std::fflush(stdout);
+}
+
+void StreamedWorld::set_far2_lod_distance(int32_t chunks) {
+    if (!impl_ || chunks < 0 || chunks == impl_->far2_distance) return;
+    impl_->far2_distance = chunks;
+    VoxelEngine::set_far2_lod(chunks, impl_->far2_detail);
+    impl_->mesh.mark_all_chunks_dirty();
+    std::printf("[v1] settings: far2 LOD distance %d chunks\n", chunks);
+    std::fflush(stdout);
+}
+
+void StreamedWorld::set_far2_lod_detail_level(float level) {
+    if (!impl_ || level == impl_->far2_detail) return;
+    impl_->far2_detail = level;
+    VoxelEngine::set_far2_lod(impl_->far2_distance, level);
+    impl_->mesh.mark_all_chunks_dirty();
+    std::printf("[v1] settings: far2 LOD detail level %.3f\n", static_cast<double>(level));
     std::fflush(stdout);
 }
 

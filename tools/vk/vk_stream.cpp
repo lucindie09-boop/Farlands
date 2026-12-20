@@ -89,7 +89,8 @@ StreamedWorld::~StreamedWorld() {
 }
 
 bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance,
-                          std::string& why, int32_t region_size_xz, int32_t lod0_min_distance) {
+                          std::string& why, int32_t region_size_xz, int32_t lod0_min_distance,
+                          int32_t far2_lod_distance, float far2_lod_detail_level) {
     impl_ = std::make_unique<Impl>();
     Impl& s = *impl_;
     s.device = &device;
@@ -133,6 +134,9 @@ bool StreamedWorld::start(VulkanRenderDevice& device, int32_t render_distance,
         s.mesh.set_far_merge_tuning(s.mesh.far_region_size_xz(), lod0_min_distance);
     }
     apply_game_lod(s.mesh, s.updater, render_distance);
+    apply_far2_lod(s.mesh, far2_lod_distance, far2_lod_detail_level);
+    s.far2_distance = far2_lod_distance;
+    s.far2_detail = far2_lod_detail_level;
     // Buried-chunk culling: without this a chunk at the edge of the ring emits a
     // wall of faces into the void where the next chunk does not exist yet, which is
     // exactly the geometry a streamed world has to not draw.
@@ -365,8 +369,8 @@ void StreamedWorld::print_region_cull(const float view_projection[16]) {
     farlands::frustum::extract(view_projection, planes);
     const VoxelEngine::RegionCullReport report =
         impl_->mesh.measure_region_cull(planes);
-    static const char* kTierNames[3] = {"full", "mid", "far"};
-    for (int tier = 0; tier < 3; ++tier) {
+    static const char* kTierNames[4] = {"full", "mid", "far", "far2"};
+    for (int tier = 0; tier < 4; ++tier) {
         const int64_t on = report.verts_on[tier];
         const int64_t off = report.verts_off[tier];
         const int64_t total = on + off;

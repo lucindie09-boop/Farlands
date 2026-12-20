@@ -46,7 +46,8 @@ RegionCullReport MeshManager::measure_region_cull(
                         static_cast<int64_t>(source->second->water_mesh_data.vertex_count());
             }
             const float target = compute_chunk_detail_level(cx, cy, cz);
-            const int tier = target >= 0.75f ? 0 : target >= 0.375f ? 1 : 2;
+            const int tier = target >= 0.75f ? 0 : target >= 0.375f ? 1 :
+                            target >= 0.1875f ? 2 : 3;
             ++report.members;
             if (on_screen) {
                 ++report.members_on[tier];

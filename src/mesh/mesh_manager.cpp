@@ -72,7 +72,7 @@ void MeshManager::reprioritize(int32_t player_cx, int32_t player_cy, int32_t pla
     // The transition shells are Chebyshev rings around the player, so the
     // scan must reach the outermost tier start vertically as well as
     // horizontally (no vertical render distance cap).
-    const int32_t vert_range = std::max(lod_distance, far_lod_distance) + 1;
+    const int32_t vert_range = std::max({lod_distance, far_lod_distance, far2_lod_distance}) + 1;
     int32_t queued = 0;
     constexpr int32_t kMaxLodRemeshPerFrame = 512;
 
@@ -149,20 +149,24 @@ void MeshManager::reprioritize(int32_t player_cx, int32_t player_cy, int32_t pla
         it = active_mid_detail_chunks_.erase(it);
     }
 
-    // Far detail → mid (or full) upgrades when the player moves closer.
-    // Without this sweep, chunks built at far detail that fall inside the
-    // mid/full range are never upgraded because the shell scans only cover
+    // Far detail → any other tier, in both directions: upgrades when the
+    // player moves closer (mid/full), and demotions into the far2 tier when
+    // it moves away. The old upgrade-only skip (`target <= far detail`)
+    // could never see a far→far2 demotion, so the comparison is against the
+    // detail the chunk was actually built at. Without this sweep, chunks
+    // built at far detail that fall inside the mid/full range -- or past the
+    // far2 start -- are never re-tiered because the shell scans only cover
     // ±1 of each transition distance.
     for (auto it = active_far_detail_chunks_.begin(); it != active_far_detail_chunks_.end() && queued < kMaxLodRemeshPerFrame;) {
         uint64_t chunk_key = *it;
         int32_t cx, cy, cz;
         ChunkMap::decode_chunk_key(chunk_key, cx, cy, cz);
-        float target = compute_chunk_detail_level(cx, cy, cz);
-        if (target <= far_lod_detail_level) {
+        ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
+        const float target = compute_chunk_detail_level(cx, cy, cz);
+        if (render_data && target == render_data->last_built_detail_level) {
             ++it;
             continue;
         }
-        ChunkRenderData* render_data = chunk_map->get_chunk_render_data(cx, cy, cz);
         if (render_data && !render_data->is_mesh_dirty) {
             render_data->is_mesh_dirty = true;
             render_data->mesh_version++;
@@ -173,14 +177,16 @@ void MeshManager::reprioritize(int32_t player_cx, int32_t player_cy, int32_t pla
         it = active_far_detail_chunks_.erase(it);
     }
 
-    // Pass B: scan the transition shells of both LOD tiers (mid and far).
+    // Pass B: scan the transition shells of every LOD tier (mid, far, far2).
     // Chunks newly inside a tier's render start are upgraded in place to the
-    // tier's detail level (full res at the lod ring, mid detail at the far ring).
+    // tier's detail level (full res at the lod ring, mid detail at the far
+    // ring, far detail at the far2 ring).
     // The active-set pass above covers every built chunk, so this shell walk only
     // has to run when that pass queued nothing; otherwise it is a second full
     // sweep of the same boundary and was measured at 1.5 ms on every crossing.
     if (queued == 0) {
-        const int32_t transition_starts[2] = {lod_distance, far_lod_distance};
+        const int32_t transition_starts[3] = {lod_distance, far_lod_distance,
+                                              far2_lod_distance > far_lod_distance ? far2_lod_distance : 0};
         for (int32_t tier_start : transition_starts) {
             if (tier_start <= 0) continue;
             const int32_t shell_min = tier_start - 1;

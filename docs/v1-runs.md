@@ -1554,3 +1554,39 @@ Three probes priced the next round of candidates (`--stream --fly
   DirtyMeshQueue ~105, ProcessCompletedChunks ~100, FarRegionVisibility ~82,
   MeshQueueFar ~65 -- worker-side, spread across threads. gpu ~1.07 ms vs
   wall ~2.3-3.4 ms confirms the moving case is CPU-bound.
+
+### Fourth LOD tier (run 257): stride-8 far field at 1080p
+
+`compute_chunk_detail_level` gained a fourth tier (`src/mesh/far2_lod.hpp`,
+process-wide config like the merge probe because `mesh_manager.hpp` sits at
+the file cap): render start `far2_lod_distance` chunks, detail
+`far2_lod_detail_level` (0.125 -> stride 8). The far sweep now rebuilds on
+`target != last_built_detail_level` instead of the upgrade-only skip, so
+far->far2 demotions and far2->anything upgrades both flow; the rebuild path
+needed no change (detail <1.0 and != mid already lands in the far set, and
+far-region caches carry per-chunk detail, so stride-8 members merge into
+regions for free). `--far2-distance N` / `--far2-detail F`; default on at
+50 chunks / 0.125 in stream mode, off in the game (default distance 0).
+
+Measured `--stream --fly --chunks 96 --frames 6000 --window 1920x1080`
+(settled 1s windows, RTX 5060 Ti):
+
+| | far2 off | far2 @50 |
+|---|---|---|
+| total tris | ~4.57-4.67M | ~4.49-4.53M (-2 to -3%) |
+| tris >=1280 blk | ~1.50M | ~1.22M (-18%) |
+| scene:opaque avg | ~0.85-0.87 | ~0.82-0.84 |
+| gpu avg | ~1.23-1.26 | ~1.21-1.22 |
+| wall avg (1s) | ~2.53-2.56 ms | ~1.98-2.29 ms |
+
+Read: the tier works -- the >=1280 band drops ~18% consistently and gpu/
+opaque improve a few percent -- but the total-tri win is only ~3% because
+(a) the boundary at 52 chunks leaves the 1280-1664 blk annulus at stride 4,
+and (b) stride 8 -> ~4x fewer samples buys far less than 4x fewer tris on
+rough terrain (~25-30% inside the far2 zone, not 4x). Wall improvement is
+within fly noise. A `--far2-distance 32` probe (boundary at 34 chunks,
+inside the densest part of the ring) cut total tris ~8.5% but wall went to
+~5 ms -- the deeper boundary churns remeshes as chunks cross it, a bad
+trade. 50 chunks is the measured sweet spot so far; the honest ceiling of
+this tier on this terrain is low-single-digit percent of the frame.
+`--validate-strict` clean, `scons gates` green.

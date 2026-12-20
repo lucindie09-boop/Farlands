@@ -66,6 +66,11 @@ struct Options {
     // the 2x2 / 8 optimum was measured on one CPU. 0 keeps the defaults.
     int32_t region_size = 0;
     int32_t lod0_distance = 0;
+    // `--far2-distance N` / `--far2-detail F`: the fourth LOD tier's start and
+    // detail level. The defaults turn it on at 50 chunks / 0.125 (stride 8);
+    // `--far2-distance 0` disables it.
+    int32_t far2_distance = 50;
+    float far2_detail = 0.125f;
     // Stream through the game's ChunkWorld/WorldUpdater/MeshManager instead of
     // building the fixed region once. `columns` becomes the render distance in
     // chunks, which is the same knob the game's RD setting turns.

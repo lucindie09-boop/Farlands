@@ -16,10 +16,10 @@ struct RegionCullReport {
     int32_t regions_on = 0;   // active regions whose own box passes the frustum
     int32_t regions_off = 0;  // culled at region level: members not drawn at all
     int32_t members = 0;      // members of frustum-visible regions only
-    int32_t members_on[3] = {0, 0, 0};   // full, mid, far
-    int32_t members_off[3] = {0, 0, 0};
-    int64_t verts_on[3] = {0, 0, 0};
-    int64_t verts_off[3] = {0, 0, 0};
+    int32_t members_on[4] = {0, 0, 0, 0};   // full, mid, far, far2
+    int32_t members_off[4] = {0, 0, 0, 0};
+    int64_t verts_on[4] = {0, 0, 0, 0};
+    int64_t verts_off[4] = {0, 0, 0, 0};
 };
 
 } // namespace VoxelEngine

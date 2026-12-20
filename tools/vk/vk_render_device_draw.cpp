@@ -47,9 +47,14 @@ void VulkanRenderDevice::flush() {
     tested_surfaces_ = 0;
     culled_surfaces_ = 0;
     unbounded_surfaces_ = 0;
-    hiz_culled_surfaces_ = 0;
+    hiz_culled_runs_ = 0;
     std::memset(dist_tris_, 0, sizeof(dist_tris_));
     std::memset(occ_frame_, 0, sizeof(occ_frame_));
+    std::memset(occ_facing_frame_, 0, sizeof(occ_facing_frame_));
+    std::memset(occ_dist_frame_, 0, sizeof(occ_dist_frame_));
+    for (auto& meta : probe_meta_plain_) {
+        meta.clear();
+    }
     std::memset(facing_frame_, 0, sizeof(facing_frame_));
     std::memset(integrity_frame_, 0, sizeof(integrity_frame_));
     const auto cpu_start = std::chrono::steady_clock::now();
@@ -73,25 +78,30 @@ void VulkanRenderDevice::flush() {
         return;
     }
     // The occlusion probe's read-back is one frame late: the results the context
-    // just pulled belong to the draws `probe_tris_` recorded last flush. Zip them
+    // just pulled belong to the draws `probe_entries_` recorded last flush. Zip them
     // into the running totals, then let this frame's emits refill the list. A
     // size mismatch means a frame boundary was missed; resync rather than pair
     // draws with the wrong results.
-    if (occlusion_probe_ && !probe_tris_.empty()) {
+    if (occlusion_probe_ && !probe_entries_.empty()) {
         const std::vector<uint32_t>& results = context_->last_occlusion_results();
-        if (results.size() == probe_tris_.size()) {
+        if (results.size() == probe_entries_.size()) {
             for (size_t i = 0; i < results.size(); ++i) {
-                const uint64_t tris = probe_tris_[i];
+                const OccProbeEntry& entry = probe_entries_[i];
+                const uint64_t tris = entry.tris;
                 ++occ_frame_[0];
                 occ_frame_[2] += tris;
                 occ_frame_[4] += results[i];
+                occ_facing_frame_[entry.facing][0] += tris;
+                occ_dist_frame_[entry.dist][0] += tris;
                 if (results[i] == 0) {
                     ++occ_frame_[1];
                     occ_frame_[3] += tris;
+                    occ_facing_frame_[entry.facing][1] += tris;
+                    occ_dist_frame_[entry.dist][1] += tris;
                 }
             }
         }
-        probe_tris_.clear();
+        probe_entries_.clear();
     }
     sync_indirect_slabs();
     const VkCommandBuffer cmd = frame_.cmd;
@@ -122,7 +132,11 @@ void VulkanRenderDevice::flush() {
     if (hiz_ != nullptr) {
         hiz_->begin_frame(context_->frame_slot());
         if (hiz_on) {
-            hiz_->ensure_capacity(*context_, static_cast<uint32_t>(drawables_.size()));
+            // The buffers are keyed drawable_slot * kHizFacings + facing, so
+            // the capacity argument is keys, not drawables.
+            hiz_->ensure_capacity(*context_,
+                                  static_cast<uint32_t>(drawables_.size())
+                                      * kHizFacings);
         }
     }
     // One pass over the drawables: opaque surfaces record here and the water list is
@@ -140,26 +154,88 @@ void VulkanRenderDevice::flush() {
         if (mesh == nullptr || mesh->surfaces.empty()) {
             continue;
         }
-        // The pyramid's input: this drawable's world box, the same one the
-        // frustum test below measures. A drawable with no box cannot be
-        // proven invisible, so its verdict is forced visible instead.
-        if (hiz_on) {
+        // The pyramid's input, per facing run rather than per drawable: each
+        // non-empty bucket's mesh-space bound becomes one draw-list entry keyed
+        // drawable_slot * kHizFacings + bucket, and the whole-mesh bound covers
+        // bucket 7 -- the slot unbucketed surfaces consult. The consult side
+        // (indirect_append) reads the same keys, so a listed entry and a
+        // consulted verdict always name the same run. Anything not listed gets
+        // a forced-visible verdict instead.
+        //
+        // The same frustum gate record_drawable applies below: a drawable whose
+        // box is outside emits no runs, so its entries would spend pyramid
+        // invocations on verdicts nothing ever consults -- and most of the live
+        // table is outside the frustum at any moment.
+        bool hiz_frustum = true;
+        {
+            const bool seam_box = drawable.has_bounds;
+            if (seam_box || mesh->has_bounds) {
+                const render::Bounds& box =
+                    seam_box ? drawable.bounds : mesh->bounds;
+                frustum::Aabb world_box{};
+                for (int axis = 0; axis < 3; ++axis) {
+                    world_box.center[axis] =
+                        box.center[axis] + drawable.transform[12 + axis];
+                    world_box.half_extents[axis] = box.half_extents[axis];
+                }
+                const bool visible = frustum::visible(cull_planes_, world_box);
+                hiz_frustum = cull_fault_ ? !visible : visible;
+            }
+        }
+        if (hiz_on && !draw_tiny_ && hiz_frustum) {
             const uint32_t slot =
                 static_cast<uint32_t>(&drawable - drawables_.data());
-            if (drawable.has_bounds || mesh->has_bounds) {
-                const render::Bounds& box =
-                    drawable.has_bounds ? drawable.bounds : mesh->bounds;
-                float bmin[3];
-                float bmax[3];
-                for (int axis = 0; axis < 3; ++axis) {
-                    const float center = box.center[axis] + drawable.transform[12 + axis];
-                    const float extent = box.half_extents[axis];
-                    bmin[axis] = center - extent;
-                    bmax[axis] = center + extent;
+            const uint32_t key_base = slot * kHizFacings;
+            // The bucket bounds are only valid under a pure translation: a
+            // rotated or scaled transform would misplace every one of them,
+            // so such a drawable is untestable rather than wrongly culled.
+            // Identity basis, zero perspective row, w = 1; translation free.
+            bool translation =
+                drawable.transform[15] == 1.0f && drawable.transform[0] == 1.0f
+                && drawable.transform[5] == 1.0f && drawable.transform[10] == 1.0f
+                && drawable.transform[1] == 0.0f && drawable.transform[2] == 0.0f
+                && drawable.transform[3] == 0.0f && drawable.transform[4] == 0.0f
+                && drawable.transform[6] == 0.0f && drawable.transform[7] == 0.0f
+                && drawable.transform[8] == 0.0f && drawable.transform[9] == 0.0f
+                && drawable.transform[11] == 0.0f;
+            if (!translation || (!mesh->has_bounds && mesh->bucket_mask == 0)) {
+                for (uint32_t f = 0; f < kHizFacings; ++f) {
+                    hiz_->note_visible(key_base + f);
                 }
-                hiz_->add_draw(bmin, bmax, slot);
             } else {
-                hiz_->note_visible(slot);
+                for (uint32_t b = 0; b < kFacingBuckets; ++b) {
+                    if ((mesh->bucket_mask & (1u << b)) == 0) {
+                        continue;
+                    }
+                    float bmin[3];
+                    float bmax[3];
+                    for (int axis = 0; axis < 3; ++axis) {
+                        bmin[axis] =
+                            mesh->bucket_bounds[b][axis] + drawable.transform[12 + axis];
+                        bmax[axis] =
+                            mesh->bucket_bounds[b][3 + axis]
+                            + drawable.transform[12 + axis];
+                    }
+                    hiz_->add_draw(bmin, bmax, key_base + b);
+                }
+                if (mesh->has_unbucketed || mesh->bucket_mask == 0) {
+                    if (drawable.has_bounds || mesh->has_bounds) {
+                        const render::Bounds& box =
+                            drawable.has_bounds ? drawable.bounds : mesh->bounds;
+                        float bmin[3];
+                        float bmax[3];
+                        for (int axis = 0; axis < 3; axis++) {
+                            const float center =
+                                box.center[axis] + drawable.transform[12 + axis];
+                            const float extent = box.half_extents[axis];
+                            bmin[axis] = center - extent;
+                            bmax[axis] = center + extent;
+                        }
+                        hiz_->add_draw(bmin, bmax, key_base + kFacingBuckets);
+                    } else {
+                        hiz_->note_visible(key_base + kFacingBuckets);
+                    }
+                }
             }
         }
         if (record_drawable(cmd, drawable, *mesh, false)) {
@@ -253,14 +329,6 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
 
     const VkDescriptorSet textures = textures_->descriptor_set();
 
-    const uint32_t drawable_slot =
-        static_cast<uint32_t>(&drawable - drawables_.data());
-    // The pyramid's verdict for this drawable, read on the opaque pass only:
-    // water draws after the opaque one and keeps its own depth/blend contract,
-    // so a box proven invisible still has to answer for its surface.
-    const bool hiz_cull = hiz_ != nullptr && hiz_occlusion_ && culling_enabled_
-                          && !water_pass && hiz_->occluded(drawable_slot);
-
     bool has_water_surface = false;
     for (const Surface& surface : mesh.surfaces) {
         // Two pipelines, one per surface material. The chunk block is the origin alone
@@ -276,14 +344,6 @@ bool VulkanRenderDevice::record_drawable(VkCommandBuffer cmd, const DrawableSlot
         // draws only the water, after it (`flush`). Tested here, before the counters, so a
         // surface is counted once in the pass that draws it.
         if (water != water_pass) {
-            continue;
-        }
-        // The occlusion verdict skips the surface's draw entirely; counted
-        // with the culls it belongs to, plus its own line in the summary.
-        if (hiz_cull) {
-            ++tested_surfaces_;
-            ++culled_surfaces_;
-            ++hiz_culled_surfaces_;
             continue;
         }
         // Counted, not culled: a mesh that never got a box shows whatever it has, so it

@@ -96,9 +96,9 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
     // Hi-Z occlusion's own numbers: how many drawables the pyramid tested and
     // how many surfaces the walk skipped on its verdict -- the occluded share
     // of the frame the "cull" line's frustum count cannot see.
-    if (stats.hiz_draws > 0) {
-        std::printf("[v1] hiz: %u drawables tested, %u surfaces occlusion-culled\n",
-                    stats.hiz_draws, stats.hiz_culled);
+    if (stats.hiz_entries > 0) {
+        std::printf("[v1] hiz: %u run entries tested, %u runs occlusion-culled\n",
+                    stats.hiz_entries, stats.hiz_culled);
     }
     // A mesh with no box is drawn unconditionally: it is never tested, so it is not in
     // the percentage above. Printed only when there are some -- the line exists to say
@@ -175,6 +175,36 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
                     static_cast<unsigned long long>(stats.occ_draws),
                     static_cast<unsigned long long>(stats.occ_occluded_tris), occluded_pct,
                     static_cast<unsigned long long>(stats.occ_tris));
+        // The breakdown the Hi-Z granularity question needs: which facing runs
+        // and which distance bands the zero-sample draws concentrate in. Each
+        // line is occluded/total tris and the share.
+        static const char* kFacingNames[8] = {"+x", "-x", "+y", "-y",
+                                              "+z", "-z", "other", "whole"};
+        std::printf("[v1] occ by facing:");
+        for (uint32_t f = 0; f < 8; ++f) {
+            const uint64_t total = stats.occ_facing[f][0];
+            if (total == 0) {
+                continue;
+            }
+            std::printf(" %s:%llu/%llu(%.0f%%)", kFacingNames[f],
+                        static_cast<unsigned long long>(stats.occ_facing[f][1]),
+                        static_cast<unsigned long long>(total),
+                        100.0 * static_cast<double>(stats.occ_facing[f][1])
+                            / static_cast<double>(total));
+        }
+        std::printf("\n[v1] occ by dist:");
+        for (uint32_t d = 0; d < 6; ++d) {
+            const uint64_t total = stats.occ_dist[d][0];
+            if (total == 0) {
+                continue;
+            }
+            std::printf(" <%u:%llu/%llu(%.0f%%)", d * 256,
+                        static_cast<unsigned long long>(stats.occ_dist[d][1]),
+                        static_cast<unsigned long long>(total),
+                        100.0 * static_cast<double>(stats.occ_dist[d][1])
+                            / static_cast<double>(total));
+        }
+        std::printf("\n");
     }
     // The seconds line stops here: the P page's block below waits 100 ms between two reads of
     // the process's CPU share, and that wait is a stutter on the frame it lands in. It is the end

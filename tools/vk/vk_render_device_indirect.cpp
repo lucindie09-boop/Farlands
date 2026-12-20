@@ -9,6 +9,7 @@
 #include "tools/vk/vk_render_device.hpp"
 
 #include "tools/vk/vk_environment.hpp"
+#include "tools/vk/vk_hiz.hpp"
 #include "tools/vk/vk_pipeline.hpp"
 #include "tools/vk/vk_water.hpp"
 
@@ -90,6 +91,7 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
     // Index-unit ranges, at most one per bucket plus the whole-surface case.
     uint32_t run_first[kFacingBuckets];
     uint32_t run_count[kFacingBuckets];
+    uint32_t run_facing[kFacingBuckets];
     uint32_t run_total = 0;
     if (split) {
         uint32_t tri_cursor = 0;
@@ -100,6 +102,7 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
             if ((visible & (1u << b)) != 0) {
                 run_first[run_total] = tri_cursor * 3u;
                 run_count[run_total] = surface.facing_tris[b] * 3u;
+                run_facing[run_total] = b;
                 ++run_total;
             }
             tri_cursor += surface.facing_tris[b];
@@ -107,6 +110,9 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
     } else {
         run_first[0] = 0;
         run_count[0] = surface.indexed ? surface.index_count : surface.vertex_count;
+        // kFacingBuckets is the probe's "unsplit" slot: no per-bucket answer
+        // exists for a surface that never got bucketed.
+        run_facing[0] = kFacingBuckets;
         run_total = 1;
     }
     if (draw_tiny_) {
@@ -115,6 +121,10 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
         run_first[0] = 0;
         run_count[0] = std::min<uint32_t>(3u, run_count[0]);
     }
+    // The probe's per-run tags, packed facing | dist << 8 -- the same value the
+    // indexed pending entry and the plain-command meta both carry. The
+    // distance band is the drawable's, shared by all its runs.
+    const uint32_t probe_dist = distance_bucket(drawable) << 8;
     const bool hardware_indexed =
         surface.indexed && indexed_draws_ && pass == 0 && indirect_ != nullptr;
     // The regions are append-only for the frame: the command bytes a recorded
@@ -176,7 +186,27 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
     const uint32_t base_first_index = surface.indexed
         ? static_cast<uint32_t>(surface.index_offset / index_unit)
         : 0u;
+    // The Hi-Z consult, per run on the opaque pass: the verdict key is the
+    // same drawable_slot * kHizFacings + facing the walk listed, so a run the
+    // pyramid proved invisible never reaches the command buffer. The gate is
+    // the walk's own -- a frame that built no list must consult nothing, or a
+    // stale verdict could cull geometry the pyramid never saw.
+    const bool hiz_test = hiz_ != nullptr && hiz_occlusion_ && culling_enabled_
+                          && cull_planes_valid_ && pass == 0u && !draw_tiny_;
+    const uint32_t hiz_key_base =
+        hiz_test ? static_cast<uint32_t>(&drawable - drawables_.data())
+                         * kHizFacings
+                 : 0u;
+    bool emitted = false;
+    uint32_t hiz_culled_mask = 0;
     for (uint32_t r = 0; r < run_total; ++r) {
+        if (hiz_test && hiz_->occluded(hiz_key_base + run_facing[r])) {
+            ++hiz_culled_runs_;
+            hiz_culled_mask |= 1u << run_facing[r];
+            continue;
+        }
+        emitted = true;
+        const uint32_t probe_meta = run_facing[r] | probe_dist;
         if (hardware_indexed) {
             PendingIndexedDraw pending;
             pending.slab = surface.slab;
@@ -184,6 +214,7 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
             pending.first_index = base_first_index + run_first[r];
             pending.index_count = run_count[r];
             pending.first_instance = slot;
+            pending.probe_meta = probe_meta;
             indirect_indexed_[pass].push_back(pending);
         } else {
             VkDrawIndirectCommand* command =
@@ -192,6 +223,7 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
             command->instanceCount = 1;
             command->firstVertex = run_first[r];
             command->firstInstance = slot;
+            probe_meta_plain_[pass].push_back(probe_meta);
         }
         drawn_vertices_ += run_count[r];
         drawn_triangles_ += run_count[r] / 3;
@@ -202,12 +234,14 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
     // visible buckets only, which is every bucket when the split is off.
     if (bucketed) {
         for (uint32_t b = 0; b < kFacingBuckets; ++b) {
-            if ((visible & (1u << b)) != 0) {
+            if ((visible & (1u << b)) != 0 && (hiz_culled_mask & (1u << b)) == 0) {
                 facing_frame_[b] += surface.facing_tris[b];
             }
         }
     }
-    return true;
+    // False when every run was occlusion-culled: the surface recorded its
+    // params entry but emitted no draw, so it is not a drawn surface.
+    return emitted;
 }
 
 uint32_t VulkanRenderDevice::distance_bucket(const DrawableSlot& drawable) const {
@@ -287,7 +321,10 @@ void VulkanRenderDevice::indirect_emit(VkCommandBuffer cmd, uint32_t pass) {
             vkCmdDrawIndirect(cmd, indirect_->buffer(), offset, 1,
                               sizeof(VkDrawIndirectCommand));
             vkCmdEndQuery(cmd, pool, slot);
-            probe_tris_.push_back(indirect_->commands(pass)[first + i].vertexCount / 3);
+            const uint32_t meta = probe_meta_plain_[pass][first + i];
+            probe_entries_.push_back(
+                {indirect_->commands(pass)[first + i].vertexCount / 3,
+                 meta & 0xFFu, meta >> 8});
         }
     } else {
         vkCmdDrawIndirect(cmd, indirect_->buffer(),
@@ -358,7 +395,9 @@ void VulkanRenderDevice::indirect_emit_indexed(VkCommandBuffer cmd, uint32_t pas
                 vkCmdBeginQuery(cmd, pool, slot, 0);
                 vkCmdDrawIndexedIndirect(cmd, indirect_->buffer(), offset, 1, stride);
                 vkCmdEndQuery(cmd, pool, slot);
-                probe_tris_.push_back(commands[i].indexCount / 3);
+                const uint32_t meta = pending[i].probe_meta;
+                probe_entries_.push_back(
+                    {commands[i].indexCount / 3, meta & 0xFFu, meta >> 8});
             }
         } else {
             vkCmdDrawIndexedIndirect(cmd, indirect_->buffer(), base + run * stride,

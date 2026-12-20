@@ -52,20 +52,22 @@ public:
 
     // Per flush, before the drawable walk: picks this frame's slot and clears
     // its draw count. The verdicts are NOT cleared -- they are the GPU's last
-    // answer, and reading them stale is the design.
+    // answer, and reading them stale is the design. Entries and verdicts are
+    // keyed by the caller's opaque run key (drawable * facings + facing), not
+    // by position in the list.
     void begin_frame(uint32_t slot);
-    // The walk's side: one entry per testable drawable (world AABB + slot), one
-    // forced-visible verdict per untestable one. `ensure_capacity` must have
-    // run for the drawable count already.
-    void add_draw(const float bmin[3], const float bmax[3], uint32_t slot);
-    void note_visible(uint32_t slot);
+    // The walk's side: one entry per testable run (world AABB + key), one
+    // forced-visible verdict per untestable key. `ensure_capacity` must have
+    // run for the key count already.
+    void add_draw(const float bmin[3], const float bmax[3], uint32_t key);
+    void note_visible(uint32_t key);
     // Grow both slots' draw/verdict buffers when the drawable table outgrows
     // them. Rare -- the table only grows -- and a hitch here beats a cull that
     // reads past the mapping.
     bool ensure_capacity(Context& context, uint32_t drawables);
     // The consult, on the hot path: one aligned u32 read off a coherent
     // mapping. Only ever called for slots the walk just listed or marked.
-    [[nodiscard]] bool occluded(uint32_t slot) const;
+    [[nodiscard]] bool occluded(uint32_t key) const;
     // The GPU side, recorded after the scene pass closes: depth barrier,
     // pyramid build, visibility dispatches. `view_projection` is the frame's
     // own, the same matrix the cull planes came from; `eye` is the camera's

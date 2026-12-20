@@ -151,8 +151,8 @@ public:
     // Recorded by the frame driver after the scene pass closes: the pyramid
     // build and the visibility dispatches, into the same command buffer.
     void record_hiz(VkCommandBuffer cmd);
-    [[nodiscard]] uint32_t hiz_culled_surfaces() const { return hiz_culled_surfaces_; }
-    [[nodiscard]] uint32_t hiz_frame_draws() const;
+    [[nodiscard]] uint32_t hiz_culled_runs() const { return hiz_culled_runs_; }
+    [[nodiscard]] uint32_t hiz_frame_entries() const;
     [[nodiscard]] bool culling_enabled() const { return culling_enabled_; }
     // Record three indices per surface instead of its geometry: the same draw calls
     // with almost nothing to rasterise. A run with this on and a run with it off
@@ -171,7 +171,8 @@ public:
     // for FrameStats::add -- nullptr fields mean "not measured", not zero.
     [[nodiscard]] FrameGeometry frame_geometry() const {
         return {dist_tris_, occ_frame_, facing_frame_, flush_upload_ms_, flush_record_ms_,
-                integrity_frame_, hiz_culled_surfaces_, hiz_frame_draws()};
+                integrity_frame_, hiz_culled_runs_, hiz_frame_entries(),
+                &occ_facing_frame_[0][0], &occ_dist_frame_[0][0]};
     }
     // Surfaces and commands the indirect path has dropped this session: past the
     // slab array's capacity or a command region's ceiling. Both used to fail
@@ -235,7 +236,10 @@ private:
     // Unmaps and destroys every staging block this device still holds (teardown only).
     void destroy_blocks();
 
-    Surface stage_surface(const render::SurfaceView& view);
+    // `bucket_bounds` receives the surface's per-facing-bucket AABBs (min xyz,
+    // max xyz per bucket, mesh space) when the facing histogram ran; untouched
+    // otherwise. add_surface unions them into the mesh's own table.
+    Surface stage_surface(const render::SurfaceView& view, float bucket_bounds[7][6]);
     void destroy_surface(Surface& surface);
     // Polls submitted batches and frees the finished ones. `all` blocks until every
     // batch has landed; the frame path never asks for that, only teardown and the one
@@ -309,7 +313,11 @@ private:
     // installs it; `hiz_occlusion_` is the `--nohiz` switch.
     detail::HizOcclusion* hiz_ = nullptr;
     bool hiz_occlusion_ = true;
-    uint32_t hiz_culled_surfaces_ = 0;
+    // Verdict keys are drawable_slot * kHizFacings + facing: seven bucket
+    // slots plus the whole-mesh one unbucketed surfaces consult. The same
+    // stride sizes the verdict region in ensure_capacity.
+    static constexpr uint32_t kHizFacings = 8;
+    uint32_t hiz_culled_runs_ = 0;
     // Draws accumulated per pass this frame. All three cursors are monotonic for
     // the whole frame and reset in `flush`: a surface's facing runs share its
     // params entry through firstInstance, and the command bytes a recorded
@@ -395,17 +403,32 @@ private:
     uint32_t drawn_vertices_ = 0;
     uint32_t drawn_triangles_ = 0;
     bool draw_tiny_ = false;
-    // Occlusion probe state: `probe_tris_` is this frame's queried draws in emit
-    // order, zipped next flush against the results the context read back;
-    // `occ_frame_` is the most recently zipped frame's totals, five uint64s in
-    // FrameGeometry's order (draws, occluded draws, tris, occluded tris, samples).
+    // Occlusion probe state: `probe_entries_` is this frame's queried draws in
+    // emit order with their facing/dist tags, zipped next flush against the
+    // results the context read back; `occ_frame_` is the most recently zipped
+    // frame's totals, five uint64s in FrameGeometry's order (draws, occluded
+    // draws, tris, occluded tris, samples). The breakdown histograms answer
+    // "which runs does a Hi-Z cull actually remove": per facing slot
+    // (0-6 buckets, 7 unsplit) and per distance band, {tris, occluded tris}.
+    struct OccProbeEntry {
+        uint32_t tris;
+        uint32_t facing;  // 0-6 bucket, kFacingBuckets = unsplit/whole
+        uint32_t dist;    // distance_bucket
+    };
     bool occlusion_probe_ = false;
-    std::vector<uint32_t> probe_tris_;
+    std::vector<OccProbeEntry> probe_entries_;
+    // Plain (non-indexed) commands carry no PendingIndexedDraw to hold the
+    // tags, so they get a parallel meta per command index, packed the same
+    // way: facing | dist << 8.
+    std::vector<uint32_t> probe_meta_plain_[IndirectParams::kPassCount];
     uint64_t occ_frame_[5] = {};
     // Distance histogram of drawn triangles, six buckets of 256 blocks out to the
     // far render distance and one tail; the LOD question is how much of the frame's
     // geometry sits far enough out that a coarser tier could carry it.
     static constexpr uint32_t kDistBuckets = 6;
+    static constexpr uint32_t kOccFacingSlots = kFacingBuckets + 1;
+    uint64_t occ_facing_frame_[kOccFacingSlots][2] = {};
+    uint64_t occ_dist_frame_[kDistBuckets][2] = {};
     uint64_t dist_tris_[kDistBuckets] = {};
     // The facing experiment's per-frame totals, handed to FrameGeometry as one
     // array: [0..6] drawn triangles per facing bucket, [7] the triangles the

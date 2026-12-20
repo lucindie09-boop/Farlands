@@ -1,8 +1,10 @@
 #version 460
 
-// The visibility test: one invocation per drawable, writing one verdict byte
-// the CPU's draw walk reads a frame or two later. 1 means "draw it", 0 means
-// "the depth pyramid proves the whole box is behind the scene".
+// The visibility test: one invocation per run entry, writing one verdict the
+// CPU's draw walk reads a frame or two later. 1 means "draw it", 0 means
+// "the depth pyramid proves the whole box is behind the scene". The verdict
+// index is the caller's opaque key (drawable * facings + facing bucket), so
+// the same key names the same run across frames.
 //
 // Conservative in both directions that matter: a box is only occluded when
 // every pyramid texel whose centre ray actually enters the box is nearer
@@ -12,8 +14,8 @@
 // side's bookkeeping absorb.
 //
 // Set 1: 0 samples the pyramid, 1 is the draw list (two vec4 per draw:
-// lo = box min xyz + slot in w, hi = box max xyz), 2 the verdict array, one
-// uint per drawable slot. Push: view_projection (column-major), params =
+// lo = box min xyz + run key in w, hi = box max xyz), 2 the verdict array,
+// one uint per key. Push: view_projection (column-major), params =
 // (width, height, near exempt distance, draw count), eye = camera world pos.
 
 layout(local_size_x = 64) in;
@@ -21,7 +23,7 @@ layout(local_size_x = 64) in;
 layout(set = 1, binding = 0) uniform sampler2D u_pyramid;
 
 struct HizDraw {
-    vec4 lo;  // xyz world-space box min, w = drawable slot
+    vec4 lo;  // xyz world-space box min, w = run key
     vec4 hi;  // xyz world-space box max
 };
 layout(std430, set = 1, binding = 1) readonly buffer HizDraws {

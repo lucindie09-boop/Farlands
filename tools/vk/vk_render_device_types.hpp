@@ -67,6 +67,10 @@ struct PendingIndexedDraw {
     uint32_t first_index = 0;  // index_offset in index units
     uint32_t index_count = 0;
     uint32_t first_instance = 0;
+    // The occlusion probe's per-draw tags, packed facing | dist << 8: which
+    // facing run this command is and the drawable's distance band. Only the
+    // probe reads it; the draw itself ignores it.
+    uint32_t probe_meta = 0;
 };
 
 struct MeshSlot {
@@ -79,6 +83,14 @@ struct MeshSlot {
     // described, and such a mesh is always drawn.
     VoxelEngine::render::Bounds bounds{};
     bool has_bounds = false;
+    // Per-facing-bucket bounds in the same mesh space, accumulated at upload
+    // from each surface's facing histogram: the Hi-Z test's per-run boxes.
+    // `bucket_mask` names the buckets any surface produced; `has_unbucketed`
+    // says a surface never got bucketed (non-indexed, or face-cull off), which
+    // is the case the whole-mesh verdict covers.
+    float bucket_bounds[kFacingBuckets][6] = {};
+    uint32_t bucket_mask = 0;
+    bool has_unbucketed = false;
 };
 
 struct DrawableSlot {

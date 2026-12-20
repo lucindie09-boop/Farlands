@@ -99,12 +99,15 @@ uint32_t facing_bucket(const float* p0, const float* p1, const float* p2) {
     return axis * 2u + plus;
 }
 
-// Counts an indexed surface's triangles into `tris` and, when `tri_bucket` is
-// given, records each triangle's bucket so the index reorder below is stable.
-// Non-indexed surfaces (the far field's triangle soup) keep zeroed buckets:
-// they never take the indirect path the split lives on.
+// Counts an indexed surface's triangles into `tris`, records each triangle's
+// bucket for the index reorder, and -- when `bounds` is given -- grows each
+// bucket's AABB over the triangle's three vertices (min xyz, max xyz). The
+// bounds are the Hi-Z per-run boxes, in the same mesh space the vertex
+// positions already are. Non-indexed surfaces (the far field's triangle soup)
+// keep zeroed buckets and bounds: they never take the indirect path the split
+// lives on.
 void facing_histogram(const render::SurfaceView& view, uint32_t* tris,
-                      std::vector<uint8_t>* tri_bucket) {
+                      std::vector<uint8_t>* tri_bucket, float bounds[7][6]) {
     if (view.index_bytes == nullptr || view.index_count == 0
         || view.index_count % 3 != 0) {
         return;
@@ -128,6 +131,12 @@ void facing_histogram(const render::SurfaceView& view, uint32_t* tris,
     if (tri_bucket != nullptr) {
         tri_bucket->resize(tri_count);
     }
+    if (bounds != nullptr) {
+        for (uint32_t b = 0; b < kFacingBucketCount; ++b) {
+            bounds[b][0] = bounds[b][1] = bounds[b][2] = 1.0e30f;
+            bounds[b][3] = bounds[b][4] = bounds[b][5] = -1.0e30f;
+        }
+    }
     const bool wide = view.index_format == render::IndexFormat::kUint32;
     for (uint32_t t = 0; t < tri_count; ++t) {
         uint32_t indices[3];
@@ -136,18 +145,30 @@ void facing_histogram(const render::SurfaceView& view, uint32_t* tris,
             indices[k] = wide ? static_cast<const uint32_t*>(view.index_bytes)[at]
                               : static_cast<const uint16_t*>(view.index_bytes)[at];
         }
-        const uint32_t bucket = facing_bucket(vertex(indices[0]), vertex(indices[1]),
-                                              vertex(indices[2]));
+        const float* p[3] = {vertex(indices[0]), vertex(indices[1]),
+                             vertex(indices[2])};
+        const uint32_t bucket = facing_bucket(p[0], p[1], p[2]);
         ++tris[bucket];
         if (tri_bucket != nullptr) {
             (*tri_bucket)[t] = static_cast<uint8_t>(bucket);
+        }
+        if (bounds != nullptr) {
+            for (uint32_t k = 0; k < 3; ++k) {
+                for (uint32_t axis = 0; axis < 3; ++axis) {
+                    bounds[bucket][axis] =
+                        std::min(bounds[bucket][axis], p[k][axis]);
+                    bounds[bucket][3 + axis] =
+                        std::max(bounds[bucket][3 + axis], p[k][axis]);
+                }
+            }
         }
     }
 }
 
 } // namespace
 
-VulkanRenderDevice::Surface VulkanRenderDevice::stage_surface(const render::SurfaceView& view) {
+VulkanRenderDevice::Surface VulkanRenderDevice::stage_surface(
+    const render::SurfaceView& view, float bucket_bounds[7][6]) {
     Surface surface;
     if (surface_layout(view) == SurfaceLayout::kNone) {
         return surface;  // no buffer, and the caller counts it as refused
@@ -186,7 +207,7 @@ VulkanRenderDevice::Surface VulkanRenderDevice::stage_surface(const render::Surf
     uint32_t facing_tris[kFacingBucketCount] = {};
     std::vector<uint8_t> tri_bucket;
     if (facing_cull_enabled_) {
-        facing_histogram(view, facing_tris, &tri_bucket);
+        facing_histogram(view, facing_tris, &tri_bucket, bucket_bounds);
     }
     const void* index_source = view.index_bytes;
     std::vector<uint8_t> reordered_indices;
@@ -280,7 +301,8 @@ uint32_t VulkanRenderDevice::add_surface(render::MeshHandle mesh,
     if (slot == nullptr) {
         return UINT32_MAX;
     }
-    Surface staged = stage_surface(surface);
+    float bucket_bounds[kFacingBucketCount][6] = {};
+    Surface staged = stage_surface(surface, bucket_bounds);
     if (staged.buffer == VK_NULL_HANDLE) {
         ++skipped_surfaces_;
         std::fprintf(stderr,
@@ -289,6 +311,29 @@ uint32_t VulkanRenderDevice::add_surface(render::MeshHandle mesh,
                      surface.stream_count);
         return UINT32_MAX;
     }
+    // The mesh's per-bucket table: union each bucket the surface produced, and
+    // remember whether any surface stayed unbucketed -- that is the case the
+    // whole-mesh Hi-Z verdict answers for.
+    bool unbucketed = true;
+    for (uint32_t b = 0; b < kFacingBucketCount; ++b) {
+        if (staged.facing_tris[b] == 0) {
+            continue;
+        }
+        unbucketed = false;
+        const bool first = (slot->bucket_mask & (1u << b)) == 0;
+        slot->bucket_mask |= 1u << b;
+        for (uint32_t axis = 0; axis < 3; ++axis) {
+            slot->bucket_bounds[b][axis] =
+                first ? bucket_bounds[b][axis]
+                      : std::min(slot->bucket_bounds[b][axis],
+                                 bucket_bounds[b][axis]);
+            slot->bucket_bounds[b][3 + axis] =
+                first ? bucket_bounds[b][3 + axis]
+                      : std::max(slot->bucket_bounds[b][3 + axis],
+                                 bucket_bounds[b][3 + axis]);
+        }
+    }
+    slot->has_unbucketed = slot->has_unbucketed || unbucketed;
     slot->surfaces.push_back(staged);
     return static_cast<uint32_t>(slot->surfaces.size() - 1);
 }

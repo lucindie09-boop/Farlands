@@ -1485,3 +1485,36 @@ defer to the slot's next `begin_frame` -- which runs after that slot's fence
 waits -- with `record()` flushing the pending write for the slot being
 recorded. `write_slot_descriptors`/`rebuild_slot_buffers` moved to
 vk_hiz_frame.cpp for the file cap.
+
+### Per-facing-run Hi-Z (run 255): captures the probe ceiling, 26.5% of tris
+
+Run 254's "intra-chunk occlusion is invisible to a drawable AABB" hypothesis
+was confirmed and then closed. The settled static A/B first (`--stream
+--chunks 96 --frames 6000`, identical scene): drawable-level Hi-Z drew 4.62M
+of 6.01M tris (23% culled) for `scene:opaque` ~1.21 vs `--nohiz` 1.46 -- the
+pipeline does pay ~0.25 ms when the camera is static; the earlier "GPU
+unchanged" was flight-phase noise.
+
+The `--occlusion` probe gained a breakdown (facing bucket | distance band,
+packed into each query's meta): settled occlusion is 26.4% of tris, almost
+entirely far-field -- <1024 blocks bands sit at 1-9%, the two farthest bands
+at 35%/46%. By facing, +x runs occlude 40%, +y 26%, +z 24%, -x 15%.
+
+Hi-Z now tests per facing run instead of per drawable: the facing histogram
+at upload already walks every triangle, so each bucket's AABB accumulates
+into `MeshSlot::bucket_bounds` for ~free, and the draw walk lists one entry
+per (drawable_slot * 8 + bucket) -- bucket 7 covers unbucketed/unsplit
+surfaces with the whole-mesh bound. `indirect_append` consults the same key
+per emitted run. Measured: 4.43M tris drawn = **26.5% culled, matching the
+probe's 26.4% run-granularity ceiling** -- the remaining 42%-vs-26% gap from
+the flight probe was intra-run occlusion no AABB granularity can see.
+
+Two costs showed up and were fixed: the test pass went 0.04 -> 0.2-0.4 ms at
+~30k entries because the walk listed every live drawable, including the ~67%
+the frustum culls before `record_drawable` ever runs -- gating the list on
+the same box test dropped entries to 9.6k and `hiz` back to 0.05 ms with
+identical culling. Verdict-key coverage was verified exact: `bucket_mask` is
+the union of non-empty `facing_tris`, so every consulted key is listed or
+`note_visible`'d the same frame, and fresh buffers init verdicts to 1.
+`--validate-strict` clean, gates green. Hysteresis (two consecutive occluded
+verdicts) is still open.

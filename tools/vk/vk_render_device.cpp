@@ -319,6 +319,11 @@ void VulkanRenderDevice::release_surfaces(MeshSlot& slot) {
         destroy_surface(surface);
     }
     slot.surfaces.clear();
+    // The per-bucket Hi-Z table is derived from the surfaces just released;
+    // the next add_surface set rebuilds it. `bounds`/`has_bounds` deliberately
+    // survive -- the seam sets the box once per mesh, not per surface.
+    slot.bucket_mask = 0;
+    slot.has_unbucketed = false;
 }
 
 void VulkanRenderDevice::record_hiz(VkCommandBuffer cmd) {
@@ -331,7 +336,7 @@ void VulkanRenderDevice::record_hiz(VkCommandBuffer cmd) {
     hiz_->record(*context_, cmd, view_projection_, eye_);
 }
 
-uint32_t VulkanRenderDevice::hiz_frame_draws() const {
+uint32_t VulkanRenderDevice::hiz_frame_entries() const {
     return hiz_ != nullptr ? hiz_->frame_draws() : 0;
 }
 

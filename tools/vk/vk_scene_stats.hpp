@@ -35,7 +35,12 @@ struct FrameGeometry {
     // test covered and surfaces the walk skipped on its verdict. Zero on a
     // run without the pass.
     uint32_t hiz_culled = 0;
-    uint32_t hiz_draws = 0;
+    uint32_t hiz_entries = 0;
+    // The occlusion probe's breakdown, flat pairs {tris, occluded tris}:
+    // `occ_facing` is 8 slots (six cardinals, other, unsplit) x 2, `occ_dist`
+    // the 6 distance bands x 2. Null = the probe is not running.
+    const uint64_t* occ_facing = nullptr;
+    const uint64_t* occ_dist = nullptr;
 };
 
 // One render pass's measured GPU time, from two consecutive timestamps. The name is
@@ -164,6 +169,11 @@ struct FrameStats {
     uint64_t occ_occluded_draws = 0;
     uint64_t occ_tris = 0;
     uint64_t occ_occluded_tris = 0;
+    // The probe's breakdown, accumulated like occ_*: per facing slot (eight:
+    // six cardinals, other, unsplit) and per distance band (six), each a
+    // {tris, occluded tris} pair.
+    uint64_t occ_facing[8][2] = {};
+    uint64_t occ_dist[6][2] = {};
     // CPU milliseconds spent inside the device's `flush()`, accumulated over the
     // window: the upload drain and the cull+emit record walk separately.
     double flush_upload_ms = 0.0;
@@ -176,7 +186,7 @@ struct FrameStats {
     // Hi-Z occlusion's last-frame numbers, kept like the draw counts: what the
     // pyramid tested and what the walk skipped on its answer.
     uint32_t hiz_culled = 0;
-    uint32_t hiz_draws = 0;
+    uint32_t hiz_entries = 0;
     // Per-pass GPU times for the run: the same fixed names in the order the frame records
     // them, each over the frames it actually ran (a chain rebuilt on a settings page adds
     // its new passes without dropping the old counters).
@@ -229,6 +239,18 @@ struct FrameStats {
             occ_tris += geometry.occ_frame[2];
             occ_occluded_tris += geometry.occ_frame[3];
         }
+        if (geometry.occ_facing != nullptr) {
+            for (uint32_t f = 0; f < 8; ++f) {
+                occ_facing[f][0] += geometry.occ_facing[f * 2];
+                occ_facing[f][1] += geometry.occ_facing[f * 2 + 1];
+            }
+        }
+        if (geometry.occ_dist != nullptr) {
+            for (uint32_t d = 0; d < 6; ++d) {
+                occ_dist[d][0] += geometry.occ_dist[d * 2];
+                occ_dist[d][1] += geometry.occ_dist[d * 2 + 1];
+            }
+        }
         if (geometry.facing_frame != nullptr) {
             std::memcpy(facing_tris, geometry.facing_frame, sizeof(facing_tris));
             facing_culled = geometry.facing_frame[7];
@@ -244,7 +266,7 @@ struct FrameStats {
         culled = frame_culled;
         unbounded = frame_unbounded;
         hiz_culled = geometry.hiz_culled;
-        hiz_draws = geometry.hiz_draws;
+        hiz_entries = geometry.hiz_entries;
         ++frames;
         wall_ms += frame_ms;
         wall_histogram.add(frame_ms);

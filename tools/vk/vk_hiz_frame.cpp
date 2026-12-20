@@ -93,7 +93,7 @@ bool HizOcclusion::rebuild_slot_buffers(Context& context, uint32_t slot,
         retired_[slot].push_back({buffers.buffer, buffers.allocation});
         buffers = SlotBuffers{};
     }
-    // Draws: two vec4 (32 B) per drawable. Verdicts: one u32 per drawable,
+    // Draws: two vec4 (32 B) per run key. Verdicts: one u32 per key,
     // offset-aligned for the descriptor's storage offset rules.
     const VkDeviceSize draws_bytes = static_cast<VkDeviceSize>(capacity) * 32u;
     const VkDeviceSize verdicts_offset = align_up(draws_bytes, 256);
@@ -151,20 +151,21 @@ bool HizOcclusion::ensure_capacity(Context& context, uint32_t drawables) {
     return true;
 }
 
-void HizOcclusion::add_draw(const float bmin[3], const float bmax[3], uint32_t slot) {
+void HizOcclusion::add_draw(const float bmin[3], const float bmax[3], uint32_t key) {
     SlotBuffers& buffers = slots_[current_slot_];
-    if (buffers.mapped == nullptr || slot >= buffers.capacity
+    if (buffers.mapped == nullptr || key >= buffers.capacity
         || frame_draws_ >= buffers.capacity) {
         return;
     }
     // Two vec4 per entry, matching HizDraw in hiz_test.comp: lo = min xyz +
-    // slot, hi = max xyz.
+    // the caller's run key, hi = max xyz. The key is opaque here -- the
+    // verdict lands at verdicts[key] and the walk reads the same index.
     float* entry = static_cast<float*>(buffers.mapped)
                    + static_cast<size_t>(frame_draws_) * 8u;
     entry[0] = bmin[0];
     entry[1] = bmin[1];
     entry[2] = bmin[2];
-    entry[3] = static_cast<float>(slot);
+    entry[3] = static_cast<float>(key);
     entry[4] = bmax[0];
     entry[5] = bmax[1];
     entry[6] = bmax[2];
@@ -172,24 +173,24 @@ void HizOcclusion::add_draw(const float bmin[3], const float bmax[3], uint32_t s
     ++frame_draws_;
 }
 
-void HizOcclusion::note_visible(uint32_t slot) {
+void HizOcclusion::note_visible(uint32_t key) {
     SlotBuffers& buffers = slots_[current_slot_];
-    if (buffers.mapped == nullptr || slot >= buffers.capacity) {
+    if (buffers.mapped == nullptr || key >= buffers.capacity) {
         return;
     }
     uint32_t* verdicts = reinterpret_cast<uint32_t*>(
         static_cast<uint8_t*>(buffers.mapped) + buffers.verdicts_offset);
-    verdicts[slot] = 1u;
+    verdicts[key] = 1u;
 }
 
-bool HizOcclusion::occluded(uint32_t slot) const {
+bool HizOcclusion::occluded(uint32_t key) const {
     const SlotBuffers& buffers = slots_[current_slot_];
-    if (buffers.mapped == nullptr || slot >= buffers.capacity) {
+    if (buffers.mapped == nullptr || key >= buffers.capacity) {
         return false;
     }
     const uint32_t* verdicts = reinterpret_cast<const uint32_t*>(
         static_cast<const uint8_t*>(buffers.mapped) + buffers.verdicts_offset);
-    return verdicts[slot] == 0u;
+    return verdicts[key] == 0u;
 }
 
 void HizOcclusion::record(Context& context, VkCommandBuffer cmd,

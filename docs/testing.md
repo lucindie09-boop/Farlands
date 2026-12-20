@@ -141,6 +141,13 @@ jobs that run on every push.
 
 ## The local timing gate
 
+- **Perf-change check**: before committing a streaming or render-distance
+  change, run `bin/vulkan_v1.exe --stream --chunks 64 --validate-strict
+  --frames 1200` (add `--fly --fly-seconds 15 --set lod_distance=24 --set
+  far_lod_distance=32` for the moving case). The integrity counters fail the
+  run on any surface skipped past the slab limit or command dropped past a
+  region's capacity -- the corruption paths that used to stay silent until
+  stretched vertices or missing chunks showed up.
 - **`scons timings`** (`tools/check_timings.py`) reruns the three measurements a
   player feels and compares them with `timings_baseline.txt`, the benchmark's own
   `metric max_value` format: the engine/title/world marks from `probe_launch`, the

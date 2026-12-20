@@ -3,6 +3,8 @@
 
 #include "tools/vk/vk_scene_setup.hpp"
 
+#include "mesh/mesh_builder.hpp"
+
 #include "tools/vk/vk_context.hpp"
 #include "tools/vk/vk_render_device.hpp"
 #include "tools/vk/vk_window.hpp"
@@ -36,6 +38,9 @@ void configure_device(VulkanRenderDevice& device, const Options& options,
     device.set_facing_cull(options.face_cull);
     device.set_hiz_occlusion(options.hiz);
     device.set_hiz(hiz);  // the occlusion pass's verdict source (vk_hiz.hpp)
+    // The mesher's merge probe is a process-wide flag the worker threads read
+    // per build; it must be set before the stream starts feeding them.
+    VoxelEngine::MeshBuilder::set_merge_probe(options.merge_probe);
 }
 
 void configure_validation(Context& context, bool enabled, bool strict) {

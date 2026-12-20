@@ -25,6 +25,15 @@ std::atomic<uint64_t> MeshBuilder::greedy_v_lod_cells_visited{0};
 std::atomic<uint64_t> MeshBuilder::greedy_v_lod_cells_skipped_air{0};
 std::atomic<uint64_t> MeshBuilder::greedy_v_lod_faces_culled{0};
 std::atomic<uint64_t> MeshBuilder::greedy_v_lod_faces_emitted{0};
+std::atomic<bool> MeshBuilder::greedy_merge_probe{false};
+
+void MeshBuilder::set_merge_probe(bool on) {
+    greedy_merge_probe.store(on, std::memory_order_relaxed);
+}
+
+bool MeshBuilder::merge_probe() {
+    return greedy_merge_probe.load(std::memory_order_relaxed);
+}
 
 
 MeshBuilder::GreedyVerticalStatsSnapshot MeshBuilder::get_greedy_vertical_stats() {

@@ -1528,3 +1528,29 @@ protection. One adjacent fix rode along: frustum-culled drawables now
 `note_visible` their keys instead of leaving stale verdicts, so a chunk
 re-entering view cannot inherit an old "occluded" and pop for the frame or
 two the pyramid needs to re-answer.
+
+### LOD / merge / CPU measurements (run 256): far-field tris, merge ceiling, cull-walk cost
+
+Three probes priced the next round of candidates (`--stream --fly
+--chunks 96 --frames 6000`, 1152x648, fov 81.7 -- px/block at distance d is
+~374/d, so a stride-s cell covers s * 374/d px):
+
+- **tris by dist**: 0-255:160k, 256-511:475k, 512-767:750k, 768-1023:910k,
+  1024-1279:830k, >=1280:1,470k of ~4.6M -- half the frame's triangles sit
+  past 1024 blocks. Tier map (Chebyshev chunks): full <=7 (224 blk), mid
+  stride-2 at 8-17 (256-544 blk), far stride-4 at >=18 (576+ blk). Far cells
+  are ~2.6 px at the tier start, ~1.5 px at 1024, ~0.5 px at the rd-96 rim --
+  already sub-pixel-ish for the outer third, so a stride-8 tier beyond
+  ~1792 blocks is the geometric-LOD candidate with real headroom.
+- **Merge ceiling (`--merge-probe`, new flag)**: the greedy merge ignoring
+  light AND AO in its run key (both horizontal and vertical paths, plus the
+  occlusion split) produced 4,554,830 tris vs 4,567,184 baseline -- **0.27%
+  fewer**. Light/AO similarity almost never blocks a merge in open terrain;
+  the weld-probe intuition was about vertex welding, not quad runs. Option
+  "lighting-independent merging" is dead for quads.
+- **CPU breakdown**: `flush cpu` cull+emit walk = ~0.85-1.05 ms of the
+  ~3.44 ms wall (~25-30%, the largest single main-thread item); upload
+  ~0.03 ms. `stream 1s` settled: ProcessCompletedMeshes ~125 ms/s,
+  DirtyMeshQueue ~105, ProcessCompletedChunks ~100, FarRegionVisibility ~82,
+  MeshQueueFar ~65 -- worker-side, spread across threads. gpu ~1.07 ms vs
+  wall ~2.3-3.4 ms confirms the moving case is CPU-bound.

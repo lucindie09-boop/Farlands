@@ -16,6 +16,12 @@ Options parse_options(int argc, char** argv) {
     Options options;
     for (int i = 1; i < argc; ++i) {
         const char* arg = argv[i];
+        // Kept out of the else-if chain below: MSVC's nesting limit is already
+        // reached there (C1061), and this flag has no value argument anyway.
+        if (std::strcmp(arg, "--merge-probe") == 0) {
+            options.merge_probe = true;
+            continue;
+        }
         if (std::strcmp(arg, "--novsync") == 0) {
             options.vsync = false;
         } else if (std::strcmp(arg, "--vsync") == 0) {

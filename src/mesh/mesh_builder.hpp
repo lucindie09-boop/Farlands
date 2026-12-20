@@ -88,6 +88,11 @@ public:
 static GreedyVerticalStatsSnapshot get_greedy_vertical_stats();
 static void reset_greedy_vertical_stats();
 
+    // `--merge-probe` measurement flag: see the private member below. Set once
+    // at startup, before worker threads spawn.
+    static void set_merge_probe(bool on);
+    static bool merge_probe();
+
     void set_greedy_enabled(bool enabled) { passive_greedy_enabled = enabled; }
     bool is_greedy_enabled() const { return passive_greedy_enabled; }
 
@@ -270,6 +275,12 @@ AmbientOcclusion ao;
     static std::atomic<uint64_t> greedy_v_lod_cells_skipped_air;
     static std::atomic<uint64_t> greedy_v_lod_faces_culled;
     static std::atomic<uint64_t> greedy_v_lod_faces_emitted;
+    // `--merge-probe` measurement flag: the greedy merge ignores light and AO
+    // in its run key, so faces merge on block+rotation alone. It produces
+    // WRONG shading (a merged run carries one light/AO answer) and exists to
+    // price what lighting-independent merging could save -- never set it for
+    // a run whose picture matters. Set once at startup, before workers spawn.
+    static std::atomic<bool> greedy_merge_probe;
 
     bool passive_greedy_enabled = false;
 bool smooth_lighting_enabled = false;

@@ -17,6 +17,10 @@ static inline bool covers_faces(const BlockType& n) noexcept {
 }
 
 static inline bool lights_similar_enough(uint16_t a, uint16_t b) {
+    // The merge probe's whole point: light stops mattering to the run key.
+    if (MeshBuilder::merge_probe()) {
+        return true;
+    }
     uint8_t dr = (unpack_r(a) > unpack_r(b)) ? (unpack_r(a) - unpack_r(b)) : (unpack_r(b) - unpack_r(a));
     uint8_t dg = (unpack_g(a) > unpack_g(b)) ? (unpack_g(a) - unpack_g(b)) : (unpack_g(b) - unpack_g(a));
     uint8_t db = (unpack_b(a) > unpack_b(b)) ? (unpack_b(a) - unpack_b(b)) : (unpack_b(b) - unpack_b(a));
@@ -43,7 +47,9 @@ void MeshBuilder::flush_horizontal_merge(const ChunkData& chunk, const ChunkNeig
 
     if (z_end - z_start > 1) {
         bool has_occlusion = (ao[0] < 1.0f || ao[1] < 1.0f || ao[2] < 1.0f || ao[3] < 1.0f);
-        if (!has_occlusion) {
+        // The probe merges through occlusion splits too: one quad per run is
+        // the ceiling it is pricing.
+        if (!has_occlusion || MeshBuilder::merge_probe()) {
             Face face;
             face.x = x;
             face.y = y;
@@ -157,8 +163,9 @@ void MeshBuilder::passive_greedy_mesh_horizontal(const ChunkData& chunk, const C
                         && rotation == current_rotation) {
                         float block_ao[4];
                         ao.compute_face(accessor, registry, x, y, z, direction, block_ao, stride_xz_, true, true);
-                        if (block_ao[0] == current_ao[0] && block_ao[1] == current_ao[1]
-                            && block_ao[2] == current_ao[2] && block_ao[3] == current_ao[3]) {
+                        if (MeshBuilder::merge_probe()
+                            || (block_ao[0] == current_ao[0] && block_ao[1] == current_ao[1]
+                                && block_ao[2] == current_ao[2] && block_ao[3] == current_ao[3])) {
                             continue;
                         }
                         flush_horizontal_merge(chunk, accessor, merge_start, z, y, x, direction,
@@ -416,8 +423,11 @@ void MeshBuilder::passive_greedy_mesh_vertical(const ChunkData& chunk, const Chu
                                     this->ao.compute_face(accessor, registry, x, dst.merge_start, z, kDirs[d], dst.current_ao, stride_xz_, true, true);
                                     dst.ao_valid = true;
                                 }
-                                if (block_ao[0] == dst.current_ao[0] && block_ao[1] == dst.current_ao[1]
-                                    && block_ao[2] == dst.current_ao[2] && block_ao[3] == dst.current_ao[3]) {
+                                if (MeshBuilder::merge_probe()
+                                    || (block_ao[0] == dst.current_ao[0]
+                                        && block_ao[1] == dst.current_ao[1]
+                                        && block_ao[2] == dst.current_ao[2]
+                                        && block_ao[3] == dst.current_ao[3])) {
                                     continue;
                                 }
                                 ++greedy_v_stats_local.reject_ao_mismatch;

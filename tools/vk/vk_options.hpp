@@ -57,6 +57,10 @@ struct Options {
     // drawable's box against a depth pyramid built from the frame's own depth
     // and skips the proven invisible ones (vk_hiz.hpp). The flag is the A/B.
     bool hiz = true;
+    // `--merge-probe`: the greedy mesher ignores light and AO in its merge
+    // key, pricing what lighting-independent merging would save. WRONG
+    // shading by design -- a measurement flag, never a look.
+    bool merge_probe = false;
     // `--region-size N` / `--lod0-distance N`: the far-merge tuning
     // `MeshManager::set_far_merge_tuning` exposes, for A/B on other hardware --
     // the 2x2 / 8 optimum was measured on one CPU. 0 keeps the defaults.

@@ -321,7 +321,14 @@ int run(Window* window, int argc, char** argv) {
         float view_projection[16] = {};
         while (have_world && !window->should_close()) {
             const double frame_start_s = window->now();
-            window->poll_events();
+            // Polling is a win32 message pump: at ~1000 fps it is ~14% of the
+            // frame for input nobody can react to faster than the display
+            // refreshes. Every fourth frame still polls at ~250 Hz, which is
+            // faster than any panel; queued characters and resizes are
+            // dispatched in the batch, not lost.
+            if ((presented_frames & 3u) == 0u) {
+                window->poll_events();
+            }
             input_script.update(window->now(), *window);
             passes.hud().input().poll(*window);
             const double now = clock.now(window->now());

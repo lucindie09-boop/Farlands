@@ -127,7 +127,13 @@ public:
         if (high_priority) {
             high_priority_queue_size_.fetch_add(1, std::memory_order_relaxed);
         }
-        q.cv.notify_one();
+        // notify_one into a worker that is not asleep is a lost syscall: the
+        // worker re-checks its queue under the mutex before it sleeps, so a
+        // skipped signal is only skipped when the worker will see the task
+        // on its own next pass. `waiting` is set under the same mutex.
+        if (q.waiting.load(std::memory_order_relaxed)) {
+            q.cv.notify_one();
+        }
     }
 
     [[nodiscard]] std::size_t get_queue_size() const {
@@ -198,6 +204,9 @@ private:
         std::queue<std::unique_ptr<Task>> normal;
         mutable std::mutex mtx;
         std::condition_variable cv;
+        // Written under mtx around cv waits; read without it in enqueue_task.
+        // A stale read only costs or saves a notify_one, never a task.
+        std::atomic<bool> waiting{false};
     };
 
     // Pops one task from a queue (high-priority first). Caller MUST hold the
@@ -256,10 +265,12 @@ private:
                 const auto poll = (total_queue_size_.load(std::memory_order_relaxed) > 0)
                                       ? kStealPollInterval
                                       : kIdlePollInterval;
+                my.waiting.store(true, std::memory_order_relaxed);
                 my.cv.wait_for(lock, poll, [this, &my] {
                     return stop_flag_.load(std::memory_order_acquire) ||
                            !my.high_pri.empty() || !my.normal.empty();
                 });
+                my.waiting.store(false, std::memory_order_relaxed);
                 if (stop_flag_.load(std::memory_order_acquire) &&
                     my.high_pri.empty() && my.normal.empty())
                     return;

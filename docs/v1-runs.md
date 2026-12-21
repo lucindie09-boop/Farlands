@@ -1633,3 +1633,35 @@ serial (`walk_threads = 1`); `--walk-threads N > 1` keeps the split for
 hardware with cores to spare. `--validate-strict` clean, `scons gates`
 green. Candidate-list item 3 closes as measured-not-worth-it *here*; the
 infrastructure is the part that might pay elsewhere.
+
+### Mesh shaders v0 (run 259): plumbing proven, vertex-duplication regression, removed
+
+`VK_EXT_mesh_shader` was attempted as the candidate list's long shot. Phase A
+(device detection + feature chain + limits + proc loading, `.mesh`/`.task`
+glslc under `--target-env=vulkan1.2`) and a correctness-first Phase C landed:
+`chunk.mesh` replicates `vertex_fetch`'s pull decode with `gl_DrawIDARB`
+indexing a per-run `MeshDraw` params entry (same 64-byte layout, `range`
+replacing `pad`), and each run becomes one
+`VkDrawMeshTasksIndirectCommandEXT` in the same 16-byte command slots -- so
+facing split, Hi-Z consult, frustum cull and distance buckets all carried
+over unchanged. Water stays on the vertex path; `--draw-tiny` and the
+occlusion probe exclude the mesh path. `--validate-strict` clean; a BMP A/B
+showed only the usual run-to-run animation noise.
+
+**Measured**: decisively slower. `--stream --fly --chunks 96 --frames 2000
+--window 1920x1080 --mesh-shaders`: 34.0 s vs ~25.4 s vertex baseline, and
+`scene:opaque` gpu 4.0-4.6 ms avg vs ~0.85 -- about 5x. With no meshlets each
+of 64 threads per workgroup fetches 3 vertices independently: ~3x the vertex
+invocations and SSBO fetches, and the post-transform vertex cache that
+amortises shared corners does not apply. The workload is CPU-bound anyway
+(wall ~4.2 ms vs gpu ~1.2 ms), so even a meshlet build restoring vertex reuse
+would at best reach parity on this machine.
+
+**Verdict**: recorded and removed -- the flag never shipped, the code is
+reverted. What was learned and is worth keeping in mind: the indirect
+command/params regions are already per-run, which is exactly the granularity
+a task shader's per-meshlet cull would want; `gl_DrawIDARB` (not
+`gl_DrawIndex`) is the mesh-stage builtin; and descriptor `stageFlags` must
+name MESH|TASK or pipeline creation fails validation. If a GPU-bound
+workload ever appears, the path is a meshlet builder at surface upload plus
+the task stage -- the draw-side plumbing designed here was the easy half.

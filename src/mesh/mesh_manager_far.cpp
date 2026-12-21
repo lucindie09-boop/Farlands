@@ -33,12 +33,14 @@ bool MeshManager::should_use_far_region_for_chunk(int32_t cx, int32_t cy, int32_
 }
 
 void MeshManager::maybe_auto_far_merge_tuning() {
-    // The compiled defaults are the rd-96 sweep's answer; where the CPU walk
-    // binds first the A/B went the other way -- 4x4 regions with the lod0
-    // merge at 12 cut ~0.2 ms of wall at rd 32-48. Pick once, on the first
-    // render-distance call, and only while no region exists to orphan and
-    // nobody passed explicit tuning.
-    constexpr int32_t kAutoMaxDistance = 48;
+    // The compiled defaults are the rd-96 sweep's answer, but no settings path
+    // reaches past 64 (the codec clamps there), and the A/B went the other way
+    // at every reachable distance -- 4x4 regions with the lod0 merge at 12 cut
+    // wall at rd 32-48 and still won at 64 once the region queue stopped
+    // scanning its whole map. Pick once, on the first render-distance call,
+    // and only while no region exists to orphan and nobody passed explicit
+    // tuning. Above 64 the rd-96 answer stands, for a clamp that lifts.
+    constexpr int32_t kAutoMaxDistance = 64;
     constexpr int32_t kAutoRegionSizeXZ = 4;
     constexpr int32_t kAutoLod0Distance = 12;
     if (far_merge_tuning_explicit_ || !far_regions.empty() || mesh_render_distance <= 0) {
@@ -185,6 +187,7 @@ void MeshManager::mark_far_region_dirty_for_chunk(int32_t cx, int32_t cy, int32_
     }
     region.last_dirty_at = std::chrono::steady_clock::now();
     region.dirty = true;
+    dirty_far_region_keys_.insert(region_key);
     ++region.revision;
 
     // A far chunk that is not in a region's current mesh has no merged draw
@@ -218,16 +221,26 @@ void MeshManager::process_far_region_queue(int32_t max_rebuilds, double budget_m
 
     const auto now = std::chrono::steady_clock::now();
     std::vector<std::pair<int32_t, uint64_t>> candidates;
-    candidates.reserve(far_regions.size());
-    for (const auto& [region_key, region] : far_regions) {
-        if (!region.dirty || region.pending_builds.load(std::memory_order_relaxed) > 0 ||
+    candidates.reserve(dirty_far_region_keys_.size());
+    for (auto it = dirty_far_region_keys_.begin(); it != dirty_far_region_keys_.end();) {
+        const uint64_t region_key = *it;
+        const auto region_it = far_regions.find(region_key);
+        // A cleared flag or a dropped region leaves the set on the next pass.
+        if (region_it == far_regions.end() || !region_it->second.dirty) {
+            it = dirty_far_region_keys_.erase(it);
+            continue;
+        }
+        const FarRegionRenderData& region = region_it->second;
+        if (region.pending_builds.load(std::memory_order_relaxed) > 0 ||
             region.pending_uploads > 0) {
+            ++it;
             continue;
         }
         // Debounce: give a burst of cache arrivals time to settle before
         // rebuilding, so streaming a region does not schedule N rebuilds.
         const double elapsed_ms = std::chrono::duration<double, std::milli>(now - region.last_dirty_at).count();
         if (elapsed_ms < kFarRegionDebounceMs && !region.needs_immediate_rebuild) {
+            ++it;
             continue;
         }
         int32_t rx, ry, rz;
@@ -239,6 +252,7 @@ void MeshManager::process_far_region_queue(int32_t max_rebuilds, double budget_m
         const int32_t dy = ry - last_player_chunk_y;
         const int32_t dz = center_z - last_player_chunk_z;
         candidates.emplace_back(dx * dx + dy * dy + dz * dz, region_key);
+        ++it;
     }
 
     std::sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {

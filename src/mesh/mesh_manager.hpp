@@ -398,6 +398,8 @@ private:
     int32_t far_lod_distance = 16;
     float far_lod_detail_level = 0.25f;
     std::unordered_map<uint64_t, FarRegionRenderData> far_regions;
+    // The dirty subset of far_regions, so the queue pass does not scan the map.
+    std::unordered_set<uint64_t> dirty_far_region_keys_;
     std::vector<uint64_t> far_visibility_keys_;
     // Regions a publish or dirty mark named; drained before the full walk.
     std::unordered_set<uint64_t> far_visibility_hot_;

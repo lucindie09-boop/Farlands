@@ -28,6 +28,7 @@ void MeshManager::clear() {
         free_far_region_resources(region);
     }
     far_regions.clear();
+    dirty_far_region_keys_.clear();
     {
         std::lock_guard<std::mutex> lock(completed_far_region_meshes_mutex);
         while (!completed_far_region_meshes.empty()) {

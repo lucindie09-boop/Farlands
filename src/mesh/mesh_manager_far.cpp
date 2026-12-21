@@ -32,6 +32,24 @@ bool MeshManager::should_use_far_region_for_chunk(int32_t cx, int32_t cy, int32_
     return std::max({dx, dy, dz}) > lod0_region_min_distance_;
 }
 
+void MeshManager::maybe_auto_far_merge_tuning() {
+    // The compiled defaults are the rd-96 sweep's answer; where the CPU walk
+    // binds first the A/B went the other way -- 4x4 regions with the lod0
+    // merge at 12 cut ~0.2 ms of wall at rd 32-48. Pick once, on the first
+    // render-distance call, and only while no region exists to orphan and
+    // nobody passed explicit tuning.
+    constexpr int32_t kAutoMaxDistance = 48;
+    constexpr int32_t kAutoRegionSizeXZ = 4;
+    constexpr int32_t kAutoLod0Distance = 12;
+    if (far_merge_tuning_explicit_ || !far_regions.empty() || mesh_render_distance <= 0) {
+        return;
+    }
+    if (mesh_render_distance <= kAutoMaxDistance) {
+        far_region_size_xz_ = kAutoRegionSizeXZ;
+        lod0_region_min_distance_ = kAutoLod0Distance;
+    }
+}
+
 uint64_t MeshManager::get_far_region_key(int32_t cx, int32_t cy, int32_t cz) const {
     if (!chunk_map) {
         return 0;

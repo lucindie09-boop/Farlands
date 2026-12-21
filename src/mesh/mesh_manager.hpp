@@ -93,7 +93,10 @@ public:
         last_player_block_z = bz;
     }
 
-    void set_mesh_render_distance(int32_t rd) { mesh_render_distance = rd; }
+    void set_mesh_render_distance(int32_t rd) {
+        mesh_render_distance = rd;
+        maybe_auto_far_merge_tuning();
+    }
 
     // The Shaders menu's two geometry effects are vertex shaders, so the engine
     // decides what to draw from boxes that describe where the world was before
@@ -258,6 +261,7 @@ public:
         if (region_size_xz >= 1 && lod0_min_distance >= 0) {
             far_region_size_xz_ = region_size_xz;
             lod0_region_min_distance_ = lod0_min_distance;
+            far_merge_tuning_explicit_ = true;
         }
     }
     [[nodiscard]] int32_t far_region_size_xz() const { return far_region_size_xz_; }
@@ -303,6 +307,7 @@ private:
     void cull_apply_drawable(render::DrawableHandle instance, farlands::Vec2& remembered,
                              const farlands::Aabb& local_aabb, const farlands::Vec3& origin);
     void refresh_world_cull_region(FarRegionRenderData& region, uint64_t region_key);
+    void maybe_auto_far_merge_tuning();
     void process_far_region_queue(int32_t max_rebuilds, double budget_ms);
     void mark_far_region_dirty_for_chunk(int32_t cx, int32_t cy, int32_t cz,
                                          const std::shared_ptr<CachedFarChunkMesh>& cache);
@@ -446,24 +451,18 @@ private:
     uint64_t far_region_upload_vertices_total = 0;
     // One size for every tier: the key grid must not change with detail level
     // or a chunk crossing lod_distance would jump regions and rebuild twice.
-    // The rd-96 fly sweep (RegionCullReport + 1s stats) put the optimum at
-    // 2x2: 8x8 drew ~12% of merged verts off-frustum, 4x4 ~5%, 2x2 ~2%, and
-    // unmerged (1x1) paid ~1 ms/frame in draw calls for ~0.08 ms of GPU.
-    // Draw calls are cheaper than vertex shading on the measured GPU, so the
-    // smallest region that still merges wins. These are the measured defaults;
-    // set_far_merge_tuning overrides them at startup for other hardware.
+    // The rd-96 fly sweep put the optimum at 2x2 (8x8 ~12% off-frustum verts,
+    // 4x4 ~5%, 2x2 ~2%); these are the measured defaults and
+    // set_far_merge_tuning overrides them at startup.
     static constexpr int32_t kFarRegionSizeXZ = 2;
-    // Full-detail chunks at least this many chunks (Chebyshev, same metric as
-    // compute_chunk_detail_level) from the player join far regions too: past
-    // this range their detail is sub-pixel, and the region concatenates the
-    // same meshes, so only the draw count changes. Inside it chunks keep
-    // their own instances so edits and close-up views stay per-chunk. The
-    // same sweep peaked at 8 with 2x2 regions: lower merges chunks big enough
-    // on screen that the AABB waste beats the saved draws, higher leaves
-    // draws on the table for ~2% culling gain.
+    // Full-detail chunks at least this Chebyshev distance from the player join
+    // far regions too: past it their detail is sub-pixel and the region
+    // concatenates the same meshes, so only the draw count changes. The same
+    // sweep peaked at 8 with 2x2 regions.
     static constexpr int32_t kLod0RegionMinDistance = 8;
     int32_t far_region_size_xz_ = kFarRegionSizeXZ;
     int32_t lod0_region_min_distance_ = kLod0RegionMinDistance;
+    bool far_merge_tuning_explicit_ = false;
 
     float compute_chunk_detail_level(int32_t cx, int32_t cy, int32_t cz) const;
 

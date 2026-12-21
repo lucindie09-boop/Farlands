@@ -30,6 +30,10 @@ Options parse_options(int argc, char** argv) {
             options.far2_detail = std::strtof(argv[++i], nullptr);
             continue;
         }
+        if (std::strcmp(arg, "--borderless") == 0) {
+            options.borderless = true;
+            continue;
+        }
         if (std::strcmp(arg, "--walk-threads") == 0 && i + 1 < argc) {
             options.walk_threads = std::atoi(argv[++i]);
         }

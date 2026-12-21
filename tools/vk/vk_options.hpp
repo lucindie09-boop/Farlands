@@ -237,6 +237,9 @@ struct Options {
     // measure at; 1894x954 is the other size the owner holds against the game's pictures.
     int32_t window_w = 1152;
     int32_t window_h = 648;
+    // `--borderless`: cover the primary display without decorations, the mode that can take
+    // an independent flip where a decorated window goes through DWM composition.
+    bool borderless = false;
     // `--resize-after N`: ask the window for 1600x900 after N presented frames, so a run can
     // take the swapchain rebuild a person takes by maximizing. The scene pass is rebuilt with
     // it, which is the state the hand's pipeline has to be built against.

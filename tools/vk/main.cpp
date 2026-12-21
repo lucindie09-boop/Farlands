@@ -320,7 +320,8 @@ int main(int argc, char** argv) {
     // was taken at: two runs at different pixel counts are not the same renderer under
     // the same load, and the comparison would credit V1 for rendering fewer pixels.
     vk1::Window window;
-    if (!window.create(options.window_w, options.window_h, "Farlands V1 -- Vulkan, no Godot")) {
+    if (!window.create(options.window_w, options.window_h,
+                       "Farlands V1 -- Vulkan, no Godot", options.borderless)) {
         return 1;
     }
 

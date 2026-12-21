@@ -46,7 +46,8 @@ public:
     // Starts the platform and creates the window. False means nothing was left
     // half-made and `destroy()` is still safe: the backend tears down what it
     // started before returning.
-    bool create(uint32_t width, uint32_t height, const char* title);
+    bool create(uint32_t width, uint32_t height, const char* title,
+                bool borderless = false);
     void destroy();
     [[nodiscard]] bool valid() const { return native_ != nullptr; }
 

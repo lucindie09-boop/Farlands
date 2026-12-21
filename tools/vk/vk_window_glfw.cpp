@@ -152,7 +152,7 @@ void forward_focus(GLFWwindow* window, int focused) {
 
 } // namespace
 
-bool Window::create(uint32_t width, uint32_t height, const char* title) {
+bool Window::create(uint32_t width, uint32_t height, const char* title, bool borderless) {
     static bool error_callback_set = false;
     if (!error_callback_set) {
         glfwSetErrorCallback(report_error);
@@ -165,13 +165,26 @@ bool Window::create(uint32_t width, uint32_t height, const char* title) {
     // GLFW_NO_API is what makes this a Vulkan window: no OpenGL context is created,
     // so the surface is the only thing linking the window to the renderer.
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-    glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+    glfwWindowHint(GLFW_RESIZABLE, borderless ? GLFW_FALSE : GLFW_TRUE);
+    if (borderless) {
+        glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
+    }
     GLFWwindow* window = glfwCreateWindow(static_cast<int>(width), static_cast<int>(height), title,
                                           nullptr, nullptr);
     if (window == nullptr) {
         std::fprintf(stderr, "vulkan_v1: glfwCreateWindow failed (no Vulkan-capable display?)\n");
         glfwTerminate();
         return false;
+    }
+    if (borderless) {
+        // Borderless fullscreen: an undecorated window parked on the primary display's
+        // origin at its video-mode size. No SetWindowMonitor -- a mode switch asks the
+        // WSI for a new surface while the swapchain is being rebuilt, and the extent
+        // comes back zero; covering the screen is what earns the independent flip.
+        GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+        const GLFWvidmode* mode = glfwGetVideoMode(monitor);
+        glfwSetWindowPos(window, 0, 0);
+        glfwSetWindowSize(window, mode->width, mode->height);
     }
     native_ = window;
     glfwSetWindowUserPointer(window, this);

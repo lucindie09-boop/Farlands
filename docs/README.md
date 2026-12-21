@@ -24,8 +24,11 @@ documents are the map; the substance of a system is here.
 | How should the main menu look, and what is the evidence for it? | [main-menu.md](main-menu.md) |
 | How should the settings screen be organised, and what is the evidence? | [settings-menu.md](settings-menu.md) |
 | Which features still have to move from the Godot game to V1, and in what order? | [migration-checklist.md](migration-checklist.md) |
-| What still differs from the Godot game, and how is it being closed? | [v1-gaps.md](v1-gaps.md) |
-| What is V1 still missing against the Godot game, feature by feature? | [v1-missing.md](v1-missing.md) |
+| What still differs from the Godot game? | [v1-open.md](v1-open.md) -- the one open-gaps list; closed items leave it |
+
+Closed reviews and the run log are history and live in [archive/](archive/):
+[v1-gaps.md](archive/v1-gaps.md), [v1-missing.md](archive/v1-missing.md) and
+[v1-runs.md](archive/v1-runs.md) (new runs still append there).
 
 ## By system
 

@@ -2,7 +2,7 @@
 
 `docs/migration-checklist.md` maps every feature to V1 and nearly every row says `done`. A `done`
 row means the game's own rule is **called**, not that the picture, the behaviour or the speed is
-the same. `docs/v1-gaps.md` collects the substitutes that were known when it was written. This page
+the same. `docs/archive/v1-gaps.md` collects the substitutes that were known when it was written. This page
 is a fresh, wider pass: six readers, one area each, comparing the Godot files against `tools/vk` on
 12 December, and keeping only what both sides of the code could show. It found three things no page
 had. A second pass on 15 December -- four readers over the rebuilt viewmodel, the chat and hotbar,
@@ -256,5 +256,5 @@ are the LOD row, whose frame and draw counts come from `docs/godot-baseline.md`'
 12 December, and the sway row, which was fixed and built on 15 December.
 
 What it cannot see: a gap where both sides have code that does the same thing differently, and a
-substitute that looks right until it is on screen. `docs/v1-gaps.md`'s evidence lists (what no run or
+substitute that looks right until it is on screen. `docs/archive/v1-gaps.md`'s evidence lists (what no run or
 picture proves, and the half-walked launch loop) still stand and are not repeated here.

@@ -20,6 +20,6 @@ is not worth a second terrain system to keep correct.
 ## Where the record lives
 
 The design, the measurements and the run log are in git history (`git log --
-docs/lod-modes.md`) and in [v1-runs.md](v1-runs.md), which keeps the per-run
+docs/lod-modes.md`) and in [v1-runs.md](archive/v1-runs.md), which keeps the per-run
 numbers as history. [engineering-record.md](engineering-record.md) notes the
 removal.

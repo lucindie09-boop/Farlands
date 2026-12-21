@@ -50,7 +50,7 @@ struct Options {
     bool pull_index = false;
     // `--no-face-cull`: the A/B for the facing split, which is on by default --
     // it measured 0.03-0.09 ms GPU across rd 32-64 for 23-33% fewer triangles
-    // (docs/v1-runs.md, runs 245-246). `--face-cull` still parses, as the flag's
+    // (docs/archive/v1-runs.md, runs 245-246). `--face-cull` still parses, as the flag's
     // old name.
     bool face_cull = true;
     // `--nohiz`/`--hiz`: the Hi-Z occlusion pass tests each drawable's box

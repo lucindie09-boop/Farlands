@@ -1304,7 +1304,13 @@ first-person viewmodel - what each one owns and the decisions behind it.
   the group, a pile on the ground draws no box at all, and the toggle hides the overlay and
   redraws it
 - **Texture pack system**: Custom texture packs with per-block texture overrides loaded from
-  `user://packs/`, converter tool in `tools/pack_converter.py`
+  `user://packs/`, converter tool in `tools/pack_converter.py`. A pack is a directory holding
+  `pack.json` (`name`, `schema`, `min_supported`/`max_supported`, `base_resolution`, optional
+  `author`) and `assets/textures/<name>.png` overrides whose names match the built-in files in
+  `assets/textures/blocks/`; a missing texture falls back to the built-in and a corrupt PNG
+  degrades to it rather than dropping the layer. Commands: `/texturepack` lists packs,
+  `/texturepack <name>` activates one (case-insensitive), `/texturepack off` returns to the
+  built-ins. `python tools/make_demo_pack.py examples/texture_pack` generates a demo pack
 - **Block outline system**: Adjustable block outline with pulse effects, thickness control
   (0.0-0.99), fill box with separate color/opacity controls. **Fully native**: the
   `BlockOutline` Node3D class (src/godot_bindings/block_outline.*) replaces block_outline.gd —

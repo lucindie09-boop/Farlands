@@ -2,6 +2,15 @@
 
 ## Building
 
+Requires Python 3 + SCons, a C++17 compiler, and the `godot-cpp` submodule
+(`git submodule update --init --recursive`). The submodule is pinned; check it with
+`git submodule status` — the commit this tree is pinned to is
+`e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77` (`godot-3.3.3-stable-1237-ge83fd09`,
+2025-09-15, synced with upstream `876b2903` / 4.5-stable). Moving it changes the generated
+bindings, so rebuild the extension afterwards. The game itself builds with
+`scons v1release` (the Vulkan client) — it needs a Vulkan SDK, `glslc` and GLFW 3.5.1,
+see the root README.
+
 ```bash
 # Standard build (debug)
 scons -j8

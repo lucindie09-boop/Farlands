@@ -41,7 +41,9 @@ single-player only, no sound yet, and one save.
   chunks around the player.
 - **Mode:** single-player, creative-leaning. You can fly and build freely, but health, fall
   damage, drowning and goblins give it a survival edge. There is no hunger or story campaign.
-- **Status:** in active development. The engine is custom C++; the game layer is Godot 4.
+- **Status:** in active development. The current build is a standalone Vulkan client
+  (`bin/vulkan_v1.exe`); the Godot 4 + C++ GDExtension original is still in the tree as the
+  reference it is ported against.
 
 ## A tour of the game
 
@@ -199,6 +201,33 @@ Farlands is a development build, not a finished game. The honest list:
   training prop.
 - **No hunger, story, quests or win condition.** The sandbox is the game.
 
+## Controls
+
+Both builds share the same bindings; Settings → Controls rebinds any of them.
+
+| Key | Action |
+|-----|--------|
+| W/A/S/D | Move |
+| Mouse | Look (click the window to capture the mouse) |
+| Space | Jump / ascend in flight |
+| Left click | Break block (collects into inventory) + punch animation; punches the dummy when it's under the crosshair |
+| Right click | Place block (consumes from the selected hotbar slot) + place animation |
+| Shift | Sprint |
+| Ctrl | Sneak / descend in flight |
+| F | Toggle fly mode |
+| F5 | Cycle camera: first person → behind → in front |
+| G | Spawn a goblin on the aimed block |
+| K | Spawn/remove the punchable training dummy |
+| 1–9 | Select hotbar slot |
+| Q | Drop one item (Ctrl+Q drops the stack) |
+| E | Toggle inventory |
+| Mouse wheel | Cycle hotbar selection (inventory closed) |
+| Esc | Release mouse / close panels / open settings |
+| T or / | Open chat (message or command) |
+| Tab, Up/Down | Autocomplete in chat |
+| F3 | Debug screen; P report page and H hitboxes while it is open |
+| F12 | Held-pose adjuster |
+
 ## For the technical friend
 
 Godot 4 handles the window, input and UI; a C++ GDExtension does the voxel work. Chunks are
@@ -218,7 +247,7 @@ Tests, benchmarks and in-game probes cover the systems; the engineering record i
 
 ## Where to go next
 
-- **Play, build or rebind controls:** [README.md](README.md).
+- **Play, build or rebind controls:** the [Controls](#controls) section above.
 - **How the engine works and why:** [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Every system and schema:** [docs/README.md](docs/README.md).
 - **Goblin details:** [docs/ui.md](docs/ui.md), [docs/pathfinding.md](docs/pathfinding.md) and

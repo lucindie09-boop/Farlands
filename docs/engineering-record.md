@@ -204,7 +204,7 @@ Full notes: [docs/shapes-notes.md](shapes-notes.md).
   boundaries, skirts, blending, merge budgets, the fade band, edit awareness, tile
   cache) kept outrunning what the picture was worth at horizon distance. The voxel
   tiers were always the default and are unaffected; the design record and run log
-  stay in git history and [v1-runs.md](v1-runs.md).
+  stay in git history and [v1-runs.md](archive/v1-runs.md).
 
 Full notes, effect by effect: [docs/rendering-notes.md](rendering-notes.md).
 

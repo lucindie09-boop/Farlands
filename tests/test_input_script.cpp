@@ -1,6 +1,6 @@
 // The scripted-input CLI syntax: `vk_input_script.hpp`'s parsers, checked with no window
 // and no GPU. The frame-loop half (injecting the held state into `Window`) is exercised by
-// the `--input` and `--pointer` runs recorded in docs/v1-runs.md.
+// the `--input` and `--pointer` runs recorded in docs/archive/v1-runs.md.
 
 #include "doctest.h"
 

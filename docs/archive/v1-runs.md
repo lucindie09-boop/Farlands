@@ -1,5 +1,8 @@
 # V1's recorded runs
 
+> Archived 21 December 2026: the run log is history, so it lives under `docs/archive/`.
+> New runs still append here, at the bottom, under the next run number.
+
 A claim that a thing works is worth what the run behind it is worth. This page is the record:
 one line per run that was actually made on a machine, with the command, the commit it ran on
 and what the log said. A row in `docs/migration-checklist.md` may say `[run: ...]` only when
@@ -21,7 +24,7 @@ The seed-grid far field (`src/lod`, the `--far` flag, `--set far_field=1`,
 `lod_grid_*` and the `lod_grid` shader) was removed after these runs; every `far`
 row below -- the `[v1] far:` lines, `--far`, `--far-hole` beside it, the
 `lod_grid_*` settings -- is the record of what the commands printed then, not a
-flag the tool still has ([lod-modes.md](lod-modes.md)).
+flag the tool still has ([lod-modes.md](../lod-modes.md)).
 
 | # | run | needs | exit | log lines |
 |---|-----|-------|------|-----------|
@@ -577,7 +580,7 @@ text; the header comment in `src/ui/v1_settings_file.hpp` says the same.
 
 ## P1: the one-frame defects
 
-Six rows of `docs/v1-gaps.md`'s P1 list, one run each. The F3 row needed no code change: `Hud`
+Six rows of `docs/archive/v1-gaps.md`'s P1 list, one run each. The F3 row needed no code change: `Hud`
 already draws the panel or the counter and never both, so the run is the proof. The rest are new
 code: the reticle samples the scene image one frame late, the paste ghost draws its plan's cells,
 both Sky-page god-ray rows drive the post chain, and the liquid layers take their preset's first
@@ -592,7 +595,7 @@ frame.
 | 132 | `bin/vulkan_v1_release.exe --stream --novsync --novalidation --pond 2 --frames 120 --user <fresh dir> --shot <png>`, then `--cam 0,-60,0,0,256 --frames 60 --user <same dir>` | 0 | `[v1] pond: 41 cells of surface water at y=250 in a 5-block square`; `[v1] liquid: layer 35 for 'water' shows its preset's first frame`, `layer 20 for 'lava'`, `[v1] liquid: 2 layer(s) from their presets`, `[v1] liquid: 'surface_water' draws layers 35 35 35 35 35 35`. The pond in the second shot has mean colour `77,96,238` -- the water preset's blue, not the shipped still. Acid keeps layer 0 because that layer is the array's shared fallback (18 unnamed faces draw it too), so it is named and skipped rather than painted |
 
 What these runs do not show: the wand's ghost. `draw_wand_ghost` now draws one box a cell through
-the same helper, but no V1 input path picks the wand up, so nothing calls it -- `docs/v1-gaps.md`
+the same helper, but no V1 input path picks the wand up, so nothing calls it -- `docs/archive/v1-gaps.md`
 keeps that in its "rules with no caller" table, and the tool is P4's work.
 
 | # | Check | Exit | Result |
@@ -630,7 +633,7 @@ given corners, which the thrown icon turns about its middle.
 
 ## P4: the rest of the behaviour
 
-Six rows from `docs/v1-gaps.md`'s P4 list, one build, one run a row: the far-hole fill, the route's
+Six rows from `docs/archive/v1-gaps.md`'s P4 list, one build, one run a row: the far-hole fill, the route's
 give-up, the loot errand, the footfall and positional audio, the debug readouts, and the navigation
 trace that was the tree's one `not started` row.
 

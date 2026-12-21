@@ -37,7 +37,7 @@ Ordered by how much of the game's look it holds. Effort is `S` under about a day
 | Third-person body | **closed 14 December**: the clips are sampled. `tools/bake_player_animations.py` bakes `Idle.anim` and `Run.anim` into `src/render/player_animations.hpp` (32 phases, six parts), and `player_anim::part_pose` returns each part's turn from the run, the idle delta and the half run; `tools/vk/vk_player_body.cpp` draws it. The boxes and pivots are the baked glb, the walk blend, strike curve and head look are the game's numbers | `player.glb` with its clips played | M |
 | Mob bodies | each triangle takes one texel of `Goblin.png` ONLY when the model has no uv or no PNG; a part with both goes to the textured pass (`tools/vk/vk_skin_pass.*`, per pixel). The `.mtl` is not read | Godot's importer applies the PNG across every face | S |
 | The hand | **closed 14 December**: the arm samples the player's skin atlas per pixel (`Viewmodel::set_skin`, binding 1 of the hand's own set, `src/ui/arm_sleeve_uv.hpp` for the sleeve islands and the game's `_flip_arm_mesh_uvs`), and a held item is an extruded sprite from the item layers (`tools/vk/vk_item_art.*`) | the arm mesh with its skin, and a flat sprite for an item | M |
-| Liquid faces | **closed 14 December**: `tools/vk/vk_liquid_frames.cpp` steps each strip on a 20 Hz clock from the upload path and writes the layer, mips and all (`docs/v1-missing.md`: run 181, `layer 35 frame 1 of 32`) | the animated strip, frame held in ticks | M |
+| Liquid faces | **closed 14 December**: `tools/vk/vk_liquid_frames.cpp` steps each strip on a 20 Hz clock from the upload path and writes the layer, mips and all (`docs/archive/v1-missing.md`: run 181, `layer 35 frame 1 of 32`) | the animated strip, frame held in ticks | M |
 | Cloud layer | **closed**: the game's own greedy mesh with a wall under every covered edge (`tools/vk/vk_clouds.cpp`, `41336 walls of 57192 quads`) | extruded four-block walls and the two upper layers | M |
 | Far field beyond the clip | **closed 14 December**: the fill runs the far tier's own ACES tonemap and sRGB encode (`tools/vk/vk_far_hole_pass.cpp`, `far_hole_fill_colour`), so a fill fragment and a fogged tile write the same byte; the residual is the tile's lit albedo near the hole. It stays opt-in behind `--far-hole` | the fill in the far field's own colour | L |
 | Anime ink | the picture's colour edges *and* the scene depth's jumps: the depth image is sampled by the chain now, so a silhouette against a flat sky inks (`tools/vk/vk_post.cpp`, `anime.frag`) | the game's own depth term, and the anime's cost on the frame report | S |
@@ -50,9 +50,9 @@ Ordered by how much of the game's look it holds. Effort is `S` under about a day
 
 The title screen's two picture defects -- the chat line across SETTINGS and QUIT, and the held
 block and arm across the right-hand cards -- are closed: `Hud::title_up()` keeps both off while
-the title is up, and `docs/v1-runs.md` has the shot (runs 126 and 127).
+the title is up, and `docs/archive/v1-runs.md` has the shot (runs 126 and 127).
 
-The rest of P1's one-frame defects are closed, each with a run in `docs/v1-runs.md` (128 to 133):
+The rest of P1's one-frame defects are closed, each with a run in `docs/archive/v1-runs.md` (128 to 133):
 the F3 panel and the FPS counter take turns at the same corner (the code already did; the run
 shows one readout), the reticle samples the frame behind it, the paste ghost draws its plan's
 cells, and both Sky-page god-ray rows drive the pass. Two notes that were here are closed and

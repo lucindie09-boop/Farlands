@@ -13,7 +13,7 @@
 // This header is the two-way translation between that text and V1's `Binding`: the Godot keycodes
 // for the keys V1 has, the button indices, the value's text and the section's place in a file that
 // holds the game's own settings beside it. A rebind is then a line the game reads and a line V1
-// reads, which is the point of the row in `docs/v1-missing.md`.
+// reads, which is the point of the row in `docs/archive/v1-missing.md`.
 //
 // Header-only and window-free like `vk_actions.hpp`: the parse, the format and the merge are
 // nothing a GPU or a file is needed for.

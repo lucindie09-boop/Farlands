@@ -98,7 +98,7 @@ Two things the title picture showed were open questions for the session, because
 judged from saved pixels only: the chat line (`v1 chat: /help lists the commands; ...`) across
 the SETTINGS and QUIT rows, and the held block and the arm over the lower half of the right-hand
 cards. Neither appears on the game's title, and both are fixed: `Hud::title_up()` keeps the log
-and the hand off while the title is up (`docs/v1-runs.md`, run 126).
+and the hand off while the title is up (`docs/archive/v1-runs.md`, run 126).
 
 ## What is left
 

@@ -2114,3 +2114,58 @@ most; rd 24 is break-even (lod_distance=16 leaves chunks at distance
 draws slightly more there, wall still par). GPU pays ~0.02-0.05 ms of
 off-frustum verts for the bigger regions; wall wins because the frame
 is CPU-bound. Gates clean, 1347 tests pass.
+
+### Dirty-region scan, godrays skip, loading-tail ceiling (run 268)
+
+Three commits after run 267, all measured on `--stream --chunks N
+--frames F` runs at the user's LOD 16/32 settings.
+
+**Far-region queue scanned its whole map every frame** (`mesh_manager_*`).
+`process_far_region_queue` iterated every entry of `far_regions` to find
+dirty candidates; at 2x2 regions and rd 64 that is tens of thousands of
+entries for a handful of dirty ones -- MeshQueueFar ran ~118 ms/s of pure
+scan, and DirtyMeshQueue ~119 ms/s total, forever (the "perpetual churn"
+was the scan, not rebuilds: surfaces and draws were already stable). A
+`dirty_far_region_keys_` set, maintained at the single dirty-mark site
+and pruned of cleared/gone entries each pass, takes MeshQueueFar to
+~0.25 ms/s and DirtyMeshQueue to ~0.87 ms/s at the same rd 64 / 2x2
+config (`bin/rd64_2x8_fix.out` vs `bin/rd64_2x8_long.out`).
+
+**Auto far-merge now covers every reachable distance** (`kAutoMaxDistance`
+48 -> 64). The rd 64 question run 267 left open is settled: both tunings
+run to full settle (`--frames 80000` / `250000`, stationary), and
+4x4/lod0>=12 still wins on wall -- ~0.69-0.86 ms vs ~1.0 ms, 998 vs 2052
+draws -- while 2x2's GPU edge (0.38 vs ~0.6 ms, fewer submitted tris from
+the more aggressive merge) does not matter on a CPU-bound frame. Every
+settings path clamps render distance to <= 64 (the V1 codec and
+`settings_menu_codec.cpp` both), so the rd-96 answer the compiled
+defaults encode is unreachable; it stays only as the >64 hedge. The
+mid-run retune concern is moot: one tuning is correct everywhere.
+
+**Godrays pass skipped when the sun is not visible** (`vk_post.cpp`).
+`sun_visibility <= 0.02` already made the shader's tap loop a no-op, but
+the full-screen pass still recorded every frame -- benchmark views
+report `visibility 0.00` with 52 taps of setup for a copy. The pass is
+now not recorded at all below the shader's own cutoff (verified: it no
+longer appears in `gpu passes`), and the tap count scales with
+visibility (`min(1, vis/0.5)`, floor 4) so a faint source marches
+coarsely. When the sun is up the pass and its quality row are unchanged.
+
+**Loading-tail clocks ship at 8 ms, not 1000** (`frame_budgets.hpp`,
+`world_updater_budgets.cpp`). The latch's loading budgets (512 rebuilds,
+512 uploads, open clocks) re-arm whenever the fill settles with mesh
+work pending -- including mid-flight quiet moments -- and an open clock
+let one frame pop ~384 rebuilds for a 32.7 ms `slow-queue` frame. A/B on
+`--fly --frames 60000` rd 32 (`bin/fly_tail_{default,8ms,newdefault}.out`):
+open clocks gave 49 frames >16.7 ms / 12 >33.3 ms / worst 51.1 ms; the
+8 ms ceiling gives 36-58 >16.7 ms (the work spreads over more frames)
+but **0-1 >33.3 ms / worst ~32 ms**. The docs' own interleaved tail-clock
+study (`docs/streaming.md`) found no tail-duration cost to the ceiling,
+and the fill itself runs on the active budgets -- only the post-fill
+drain and flight re-arms take the loading clocks. Default changed;
+`FARLANDS_LOADING_TAIL_BUDGET_MS` still overrides for A/B.
+
+Also this session: `rescheck` green again -- 68 orphaned `.import`
+sidecars (sources deleted long ago) moved to `bin/stale_imports_backup/`
+(gitignored, recoverable). Gates clean, 1347 tests / 411,523 assertions
+pass.

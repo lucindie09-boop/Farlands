@@ -187,9 +187,10 @@ struct FrameBudgets {
     // `FARLANDS_PROCESSING_BUDGET_LOADING_MS` overrides it for an A/B.
     double processing_budget_loading_ms = 6.0;
     double mesh_completion_budget_ms = 0.5;
-    // Post-load clock for the same pass: a ceiling, not a target - the tail's
-    // frames averaged 10-12 ms in the arm that shipped this.
-    double mesh_completion_budget_loading_ms = 1000.0;
+    // Post-load clock for the same pass: a ceiling, not a target. 8 ms bounds a
+    // latch frame's spend; the override in world_updater_budgets.cpp sets all
+    // three loading clocks from one value.
+    double mesh_completion_budget_loading_ms = 8.0;
     // The dirty chunk queue and the far-region scheduler share one wall-clock
     // budget. They used to get 0.75 ms each, so a crossing could spend 1.5 ms in
     // DirtyMeshQueue alone; the immediate queue is inside this budget too.
@@ -205,9 +206,10 @@ struct FrameBudgets {
     // unchanged ones fired 52 times in 24,600 pops, so the cost was not stale
     // work either; 91% of the phase was the buried test's worldgen probes, now
     // memoised.
-    // 1000 after the post-load arm: with the rebuild and upload counts raised,
-    // this clock was the stop; the tail's frames averaged 10-12 ms in the arm.
-    double mesh_queue_loading_budget_ms = 1000.0;
+    // 8 ms after the hitch-tail A/B: at 1000 a latch frame could pop hundreds
+    // of rebuilds (~50 ms worst mid-flight); the ceiling keeps the drain fast
+    // without the spike. See world_updater_budgets.cpp.
+    double mesh_queue_loading_budget_ms = 8.0;
     // The generation ring walk used to run to its full count/check budget; on
     // a crossing that was 3.15 ms in one frame. Enqueueing is main-thread work,
     // so cap it in wall time like the other phases.
@@ -237,9 +239,9 @@ struct FrameBudgets {
     // every crossing frame; a slice this size keeps the same work in the frame
     // but out of one frame's critical path.
     double far_region_visibility_budget_ms = 0.1;
-    // Post-load clock for the incremental far-region walk: with the mesh caps
-    // raised this was the next stop, so the tail gets an effectively open clock.
-    double far_region_visibility_loading_budget_ms = 1000.0;
+    // Post-load clock for the incremental far-region walk: same 8 ms ceiling as
+    // the other loading clocks (see mesh_queue_loading_budget_ms).
+    double far_region_visibility_loading_budget_ms = 8.0;
     int32_t max_mesh_completions_per_frame = 16;
     // The shipping initial-fill path holds mesh completion and upload until the
     // fill settles (the sweep list is spent and generation/completion are

@@ -11,9 +11,12 @@ namespace VoxelEngine {
 
 double apply_measurement_overrides(FrameBudgets& budgets) {
     // Measurement-only: one ceiling for the three post-load clocks. The shipping
-    // value is 1000 ms (effectively open); the tail-clock arm sets 8/12/16.
+    // value is 8 ms: the 1000 ms "effectively open" arm let a latch frame pop
+    // hundreds of rebuilds and cost 50 ms+ frames mid-flight; the tail-clock A/B
+    // (docs/streaming.md) found no tail-duration cost to the ceiling, and the
+    // vk fly A/B cut worst frames 51 -> 32 ms with zero over 33 ms.
     const double loading_tail_budget_ms =
-        latch_seconds_from_env("FARLANDS_LOADING_TAIL_BUDGET_MS", 1000.0);
+        latch_seconds_from_env("FARLANDS_LOADING_TAIL_BUDGET_MS", 8.0);
     budgets.mesh_queue_loading_budget_ms = loading_tail_budget_ms;
     budgets.mesh_completion_budget_loading_ms = loading_tail_budget_ms;
     budgets.far_region_visibility_loading_budget_ms = loading_tail_budget_ms;

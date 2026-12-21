@@ -114,6 +114,30 @@ void print_stats(const char* label, const FrameStats& stats, const SceneBounds& 
         const double frames = static_cast<double>(stats.frames);
         std::printf("[v1] flush cpu: %.2f ms avg upload, %.2f ms avg cull+emit\n",
                     stats.flush_upload_ms / frames, stats.flush_record_ms / frames);
+        if (stats.walk_ms > 0.0) {
+            std::printf("[v1]   walk %.2f ms, merge+emit+water %.2f ms\n",
+                        stats.walk_ms / frames,
+                        (stats.flush_record_ms - stats.walk_ms) / frames);
+        }
+        uint64_t prof_total = 0;
+        for (uint32_t p = 0; p < 6; ++p) {
+            prof_total += stats.walk_prof[p];
+        }
+        if (prof_total > 0) {
+            // The five named phases cover surviving drawables end to end;
+            // skipped (dead/invisible) slots cost loop overhead only and are
+            // not in the ticks.
+            static const char* kNames[6] = {"fetch+mesh", "box+frustum", "hiz",
+                                            "facing+dist", "plan-culled",
+                                            "plan-emit"};
+            std::printf("[v1]   walk phases:");
+            for (uint32_t p = 0; p < 6; ++p) {
+                std::printf(" %s %.0f%%", kNames[p],
+                            100.0 * static_cast<double>(stats.walk_prof[p]) /
+                                static_cast<double>(prof_total));
+            }
+            std::printf("\n");
+        }
     }
     // Draws the indirect path refused: surfaces past the slab array's capacity
     // and commands past a region's ceiling. Either means the frame drew less

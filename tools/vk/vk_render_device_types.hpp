@@ -94,6 +94,9 @@ struct MeshSlot {
     float bucket_bounds[kFacingBuckets][6] = {};
     uint32_t bucket_mask = 0;
     bool has_unbucketed = false;
+    // Surfaces per pass (0 opaque, 1 water), kept current at every surface
+    // mutation so the culled-drawable counter path never walks `surfaces`.
+    uint32_t pass_surfaces[2] = {};
 };
 
 struct DrawableSlot {
@@ -101,17 +104,42 @@ struct DrawableSlot {
     uint32_t generation = 1;
     bool visible = true;
     VoxelEngine::render::MeshHandle mesh{};
-    // Column-major, exactly what the vertex shader's mat4 wants.
-    float transform[16] = {1.0f, 0.0f, 0.0f, 0.0f,
-                           0.0f, 1.0f, 0.0f, 0.0f,
-                           0.0f, 0.0f, 1.0f, 0.0f,
-                           0.0f, 0.0f, 0.0f, 1.0f};
+    // The transform's translation column and whether the set matrix was a pure
+    // translation -- everything the walk, the facing mask, the distance bucket
+    // and the Hi-Z bucket bounds ever read. The full matrix was write-only:
+    // every caller sets a translation, and a rotated one only ever fed the
+    // translation check, which is now `is_translation`, computed once here.
+    float origin[3] = {0.0f, 0.0f, 0.0f};
+    bool is_translation = true;
     // The seam's per-drawable cull box: the mesh's own box grown for the world bend, in
-    // the mesh's space, which the transform above then places (the bend's own box is
+    // the mesh's space, which the origin above then places (the bend's own box is
     // local too -- `tests/test_world_bend.cpp` says so). Kept only when the seam
     // supplied one; otherwise the test uses the mesh's box, which is the same thing.
     VoxelEngine::render::Bounds bounds{};
     bool has_bounds = false;
+    // Member of the walk's compact `cull_order_` list: live, visible and bound
+    // to a valid mesh. Cleared lazily on the same transitions; the walk skips
+    // cleared entries until flush compacts the list.
+    bool hot = false;
+};
+
+// The walk's per-hot-drawable record, parallel to `cull_order_`: the world AABB
+// plus the two facts a frustum-culled drawable still needs (its opaque surface
+// count for the tested/culled counters, whether it has water surfaces for the
+// water pass's list). A culled drawable answers entirely from this 32-byte
+// record and never touches its DrawableSlot or MeshSlot; survivors resolve
+// both as before. Rebuilt wholesale when `cull_hot_dirty_` -- any mutation of
+// a bound mesh's surfaces, bounds or pass split, or of a drawable's box or
+// origin -- so during streaming it refreshes most frames and settled it never
+// does.
+struct CullHot {
+    static constexpr uint32_t kBox = 1u;    // a cull box exists (drawable's or mesh's)
+    static constexpr uint32_t kWater = 2u;  // the mesh has water-pass surfaces
+    static constexpr uint32_t kSkip = 4u;   // mesh gone or surfaceless: the walk skips it
+    float center[3] = {};
+    float half[3] = {};
+    uint32_t pass0 = 0;  // opaque surface count, for the culled counters
+    uint32_t flags = kSkip;
 };
 
 // A host-visible block of staging bytes, mapped once and written directly by
@@ -206,6 +234,8 @@ struct WalkScratch {
     uint64_t integrity_events = 0;
     uint64_t dist_tris[kDistBuckets] = {};
     uint64_t facing_frame[kFacingBuckets + 2] = {};
+    // --walk-profile's per-phase tsc ticks; zero unless the flag is on.
+    uint64_t prof[6] = {};
 };
 
 } // namespace rd_detail

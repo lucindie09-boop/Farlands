@@ -335,6 +335,12 @@ uint32_t VulkanRenderDevice::add_surface(render::MeshHandle mesh,
     }
     slot->has_unbucketed = slot->has_unbucketed || unbucketed;
     slot->surfaces.push_back(staged);
+    if (water_pipeline_ != nullptr && staged.material == water_material_) {
+        ++slot->pass_surfaces[1];
+    } else {
+        ++slot->pass_surfaces[0];
+    }
+    cull_hot_dirty_ = true;  // surface set and pass split feed the CullHot records
     return static_cast<uint32_t>(slot->surfaces.size() - 1);
 }
 

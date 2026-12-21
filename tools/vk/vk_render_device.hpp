@@ -151,11 +151,12 @@ public:
     // walk skips their surfaces. `--nohiz` leaves it installed but inert.
     void set_hiz(detail::HizOcclusion* hiz) { hiz_ = hiz; }
     void set_hiz_occlusion(bool on) { hiz_occlusion_ = on; }
-    // `--walk-threads N`: the cull walk pool's total width including the frame
-    // thread; 1 (the default) is the serial walk, N > 1 adds N - 1 workers.
-    // The parallel split measured a wash where the stream pool already owns
-    // every core; it stays for hardware with cores to spare.
+    // `--walk-threads N`: pool width incl. frame thread; 1 = serial walk. The
+    // parallel split measured a wash where the stream pool owns every core.
     void set_walk_threads(int n) { walk_threads_ = n; }
+    void set_walk_profile(bool on) { walk_profile_ = on; }  // --walk-profile
+    void refresh_hot(uint32_t index);  // cull_order_ membership at slot mutations
+    void rebuild_cull_hot();           // CullHot array from cull_order_ + slots
     // Recorded by the frame driver after the scene pass closes: the pyramid
     // build and the visibility dispatches, into the same command buffer.
     void record_hiz(VkCommandBuffer cmd);
@@ -179,7 +180,7 @@ public:
     // for FrameStats::add -- nullptr fields mean "not measured", not zero.
     [[nodiscard]] FrameGeometry frame_geometry() const {
         return {dist_tris_, occ_frame_, facing_frame_, flush_upload_ms_, flush_record_ms_,
-                integrity_frame_, hiz_culled_runs_, hiz_frame_entries(),
+                walk_run_ms_, walk_prof_, integrity_frame_, hiz_culled_runs_, hiz_frame_entries(),
                 &occ_facing_frame_[0][0], &occ_dist_frame_[0][0]};
     }
     // Surfaces and commands the indirect path has dropped this session: past the
@@ -224,6 +225,7 @@ private:
     using InFlight = rd_detail::InFlight;
     using UploadObjects = rd_detail::UploadObjects;
     using WalkScratch = rd_detail::WalkScratch;
+    using CullHot = rd_detail::CullHot;
 
     MeshSlot* find_mesh(render::MeshHandle handle);
     const MeshSlot* find_mesh(render::MeshHandle handle) const;
@@ -343,22 +345,20 @@ private:
     // stride sizes the verdict region in ensure_capacity.
     static constexpr uint32_t kHizFacings = 8;
     uint32_t hiz_culled_runs_ = 0;
-    // Hysteresis: consecutive occluded verdicts seen per key, capped at 2.
-    // A run culls on the SECOND straight occluded answer and re-shows the
-    // frame a visible one lands, so a one-frame pyramid flicker cannot pop a
-    // run in or out. Sized to drawables * kHizFacings alongside
-    // ensure_capacity; entries past the live table are never consulted.
+    // Hysteresis: consecutive occluded verdicts per key, capped at 2 -- a run
+    // culls on the SECOND straight occluded answer, a visible one resets. Sized
+    // to drawables * kHizFacings at ensure_capacity.
     std::vector<uint8_t> hiz_streak_;
+    // Forced-visible stamp: untestable drawables mark their slot (hiz_stamp_+2)
+    // instead of writing kHizFacings verdict keys per frame.
+    std::vector<uint32_t> hiz_forced_; uint32_t hiz_stamp_ = 0;
     // Draws accumulated per pass this frame. The params and command cursors are
-    // atomic because the parallel walk reserves slots from them concurrently;
-    // every reserved slot's owner writes it before the walk's join, so the
-    // emit that follows reads a fully written region. Params entries and
-    // command bytes must outlive the emits that reference them, so they reset
-    // here, not in indirect_emit. `indirect_emit` draws the not-yet-emitted
-    // tail `[emitted, next)` and never rewrites it; the pending indexed list is
-    // the same tail in CPU form, flushed to `indirect_indexed_written_`'s
-    // offset at emit. A pass that reaches its region ceiling drops the
-    // remaining surfaces rather than corrupting the ones already recorded.
+    // atomic because the parallel walk reserves slots concurrently; every
+    // reserved slot's owner writes it before the walk's join. They reset here,
+    // not in indirect_emit, which draws the `[emitted, next)` tail and never
+    // rewrites it; the pending indexed list is the same tail in CPU form,
+    // flushed at `indirect_indexed_written_`'s offset. A pass at its region
+    // ceiling drops the remaining surfaces rather than corrupting recorded ones.
     std::atomic<uint32_t> indirect_params_next_[IndirectParams::kPassCount] = {0, 0};
     std::atomic<uint32_t> indirect_cmd_next_[IndirectParams::kPassCount] = {0, 0};
     uint32_t indirect_cmd_emitted_[IndirectParams::kPassCount] = {0, 0};
@@ -482,11 +482,17 @@ private:
     // fail on a total rather than on one frame's snapshot.
     uint64_t integrity_frame_[2] = {};
     uint64_t integrity_events_ = 0;
-    // The cull walk's slice pool (vk_walk_pool.hpp), created on the first
-    // flush. Null only before then; slices and scratches live in flush's stack.
+    // The cull walk's slice pool (vk_walk_pool.hpp), made on the first flush;
+    // null only before then, slices and scratches live in flush's stack.
     std::unique_ptr<detail::CullWalkPool> walk_pool_;
-    // `--walk-threads` override; see set_walk_threads.
-    int walk_threads_ = 0;
+    // cull_order_ (refresh_hot): live+visible+mesh-bound slot indices; cleared
+    // entries are tombstones until flush compacts them (cull_tombstones_).
+    // cull_hot_ parallels it: rebuilt when cull_hot_dirty_ or its length moved.
+    std::vector<uint32_t> cull_order_; uint32_t cull_tombstones_ = 0;
+    std::vector<CullHot> cull_hot_; bool cull_hot_dirty_ = true;
+    // --walk-threads/walk_profile overrides; walk_run_ms_ is the walk's wall ms.
+    int walk_threads_ = 0; bool walk_profile_ = false;
+    double walk_run_ms_ = 0.0; uint64_t walk_prof_[6] = {};
 };
 
 } // namespace vk1

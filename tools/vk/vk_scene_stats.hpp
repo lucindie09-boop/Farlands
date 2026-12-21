@@ -28,6 +28,10 @@ struct FrameGeometry {
     // cull+emit record walk. Zero on a device that does not measure them.
     double flush_upload_ms = 0.0;
     double flush_record_ms = 0.0;
+    // The cull walk's own wall time inside flush_record_ms, and --walk-profile's
+    // per-phase tsc ticks (null when the flag is off). Percentages only.
+    double walk_ms = 0.0;
+    const uint64_t* walk_prof = nullptr;
     // The frame's dropped draws, two uint64s: surfaces skipped past the slab
     // array, commands dropped past a region's capacity. Null = not measured.
     const uint64_t* integrity_frame = nullptr;
@@ -178,6 +182,8 @@ struct FrameStats {
     // window: the upload drain and the cull+emit record walk separately.
     double flush_upload_ms = 0.0;
     double flush_record_ms = 0.0;
+    double walk_ms = 0.0;
+    uint64_t walk_prof[6] = {};
     // Window totals of the integrity counters: surfaces skipped past the slab
     // limit and commands dropped past a region's capacity. Non-zero is a bug --
     // the run drew less than the world contains.
@@ -258,6 +264,12 @@ struct FrameStats {
         }
         flush_upload_ms += geometry.flush_upload_ms;
         flush_record_ms += geometry.flush_record_ms;
+        walk_ms += geometry.walk_ms;
+        if (geometry.walk_prof != nullptr) {
+            for (uint32_t p = 0; p < 6; ++p) {
+                walk_prof[p] += geometry.walk_prof[p];
+            }
+        }
         if (geometry.integrity_frame != nullptr) {
             integrity_skipped += geometry.integrity_frame[0];
             integrity_dropped += geometry.integrity_frame[1];

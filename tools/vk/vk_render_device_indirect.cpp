@@ -74,44 +74,43 @@ bool VulkanRenderDevice::indirect_append(uint32_t pass, const DrawableSlot& draw
     // it was never histogrammed (non-indexed, or no position stream) and draws
     // whole. The estimate the stat reports is what the mask would remove whether
     // or not `--face-cull` is on this run.
-    uint32_t bucketed_tris = 0;
-    for (uint32_t b = 0; b < kFacingBuckets; ++b) {
-        bucketed_tris += surface.facing_tris[b];
-    }
-    const bool bucketed = bucketed_tris != 0;
-    if (bucketed) {
-        uint64_t culled = 0;
-        for (uint32_t b = 0; b < kFacingBuckets; ++b) {
-            if ((facing_mask & (1u << b)) == 0) {
-                culled += surface.facing_tris[b];
-            }
-        }
-        scratch.facing_frame[kFacingBuckets] += culled;
-    }
-    // The runs this surface becomes: with the split on, one per visible
-    // non-empty bucket; otherwise the whole index range as a single run.
-    const bool split = facing_cull_enabled_ && bucketed;
-    const uint32_t visible = split ? facing_mask : kFacingAllMask;
-    // Index-unit ranges, at most one per bucket plus the whole-surface case.
+    // The facing-mask estimate and the run table in one pass over the seven
+    // buckets: `bucketed` is only known once the sum lands, so the runs are
+    // built speculatively and replaced by the whole-surface run when the
+    // surface turns out unbucketed or the split is off.
     uint32_t run_first[kFacingBuckets];
     uint32_t run_count[kFacingBuckets];
     uint32_t run_facing[kFacingBuckets];
     uint32_t run_total = 0;
-    if (split) {
-        uint32_t tri_cursor = 0;
-        for (uint32_t b = 0; b < kFacingBuckets; ++b) {
-            if (surface.facing_tris[b] == 0) {
-                continue;
-            }
-            if ((visible & (1u << b)) != 0) {
+    uint32_t bucketed_tris = 0;
+    uint32_t culled_tris = 0;
+    uint32_t tri_cursor = 0;
+    for (uint32_t b = 0; b < kFacingBuckets; ++b) {
+        const uint32_t tris = surface.facing_tris[b];
+        bucketed_tris += tris;
+        if ((facing_mask & (1u << b)) == 0) {
+            culled_tris += tris;
+        }
+        if (tris != 0) {
+            if (facing_cull_enabled_ && (facing_mask & (1u << b)) != 0) {
                 run_first[run_total] = tri_cursor * 3u;
-                run_count[run_total] = surface.facing_tris[b] * 3u;
+                run_count[run_total] = tris * 3u;
                 run_facing[run_total] = b;
                 ++run_total;
             }
-            tri_cursor += surface.facing_tris[b];
+            tri_cursor += tris;
         }
-    } else {
+    }
+    const bool bucketed = bucketed_tris != 0;
+    if (bucketed) {
+        scratch.facing_frame[kFacingBuckets] += culled_tris;
+    }
+    // The runs this surface becomes: with the split on, one per visible
+    // non-empty bucket; otherwise the whole index range as a single run. The
+    // speculative table above is only valid when the split is actually on.
+    const bool split = facing_cull_enabled_ && bucketed;
+    const uint32_t visible = split ? facing_mask : kFacingAllMask;
+    if (!split) {
         run_first[0] = 0;
         run_count[0] = surface.indexed ? surface.index_count : surface.vertex_count;
         // kFacingBuckets is the probe's "unsplit" slot: no per-bucket answer
@@ -154,7 +153,7 @@ bool VulkanRenderDevice::indirect_append(uint32_t pass, const DrawableSlot& draw
     auto* stream = reinterpret_cast<uint32_t*>(entry + 16);
     auto* index = reinterpret_cast<uint32_t*>(entry + 32);
     for (int axis = 0; axis < 3; ++axis) {
-        origin[axis] = drawable.transform[12 + axis];
+        origin[axis] = drawable.origin[axis];
     }
     origin[3] = 0.0f;
     for (uint32_t i = 0; i < render::kChunkStreamCount; ++i) {
@@ -189,10 +188,16 @@ bool VulkanRenderDevice::indirect_append(uint32_t pass, const DrawableSlot& draw
     // stale verdict could cull geometry the pyramid never saw.
     const bool hiz_test = hiz_ != nullptr && hiz_occlusion_ && culling_enabled_
                           && cull_planes_valid_ && pass == 0u && !draw_tiny_;
+    const uint32_t drawable_index =
+        static_cast<uint32_t>(&drawable - drawables_.data());
     const uint32_t hiz_key_base =
-        hiz_test ? static_cast<uint32_t>(&drawable - drawables_.data())
-                         * kHizFacings
-                 : 0u;
+        hiz_test ? drawable_index * kHizFacings : 0u;
+    // A live forced-visible stamp means the walk found the drawable untestable
+    // (frustum-culled, non-translation, or unbounded): every run draws, exactly
+    // as the eight verdict writes it replaced used to say.
+    const bool forced_visible =
+        hiz_test && drawable_index < hiz_forced_.size()
+        && hiz_forced_[drawable_index] > hiz_stamp_;
     bool emitted = false;
     uint32_t hiz_culled_mask = 0;
     for (uint32_t r = 0; r < run_total; ++r) {
@@ -204,11 +209,11 @@ bool VulkanRenderDevice::indirect_append(uint32_t pass, const DrawableSlot& draw
             // culls. A visible verdict resets immediately, so re-showing
             // never waits.
             uint8_t& streak = hiz_streak_[key];
-            if (hiz_->occluded(key)) {
+            if (forced_visible || !hiz_->occluded(key)) {
+                streak = 0;
+            } else {
                 streak = streak < 2 ? static_cast<uint8_t>(streak + 1) : streak;
                 run_culled = streak >= 2;
-            } else {
-                streak = 0;
             }
         }
         if (run_culled) {
@@ -269,12 +274,20 @@ uint32_t VulkanRenderDevice::distance_bucket(const DrawableSlot& drawable) const
     if (!eye_known_) {
         return kDistBuckets - 1;
     }
-    const double dx = static_cast<double>(drawable.transform[12]) - eye_[0];
-    const double dy = static_cast<double>(drawable.transform[13]) - eye_[1];
-    const double dz = static_cast<double>(drawable.transform[14]) - eye_[2];
-    const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-    const uint32_t bucket = static_cast<uint32_t>(dist / 256.0);
-    return bucket < kDistBuckets ? bucket : kDistBuckets - 1;
+    const double dx = static_cast<double>(drawable.origin[0]) - eye_[0];
+    const double dy = static_cast<double>(drawable.origin[1]) - eye_[1];
+    const double dz = static_cast<double>(drawable.origin[2]) - eye_[2];
+    const double dist_sq = dx * dx + dy * dy + dz * dz;
+    // 256-block steps, squared edges: bucket = floor(dist / 256) capped at the
+    // last bucket -- the same answer sqrt + divide gave, without either.
+    static constexpr double kEdgeSq[kDistBuckets - 1] = {
+        256.0 * 256.0, 512.0 * 512.0, 768.0 * 768.0,
+        1024.0 * 1024.0, 1280.0 * 1280.0};
+    uint32_t bucket = 0;
+    while (bucket < kDistBuckets - 1 && dist_sq >= kEdgeSq[bucket]) {
+        ++bucket;
+    }
+    return bucket;
 }
 
 // Issues the pass's accumulated draws. Plain commands go out as one

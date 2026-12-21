@@ -67,6 +67,9 @@ struct Options {
     // saturates every core, so the walk's slices queue behind mesh work --
     // but the split is there for hardware with cores to spare.
     int walk_threads = 1;
+    // `--walk-profile`: per-phase rdtsc attribution inside the cull walk,
+    // printed as percentages beside the flush cpu line. Measurement only.
+    bool walk_profile = false;
     // `--region-size N` / `--lod0-distance N`: the far-merge tuning
     // `MeshManager::set_far_merge_tuning` exposes, for A/B on other hardware --
     // the 2x2 / 8 optimum was measured on one CPU. 0 keeps the defaults.

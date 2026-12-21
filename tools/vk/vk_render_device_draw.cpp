@@ -64,6 +64,8 @@ void VulkanRenderDevice::flush() {
     }
     std::memset(facing_frame_, 0, sizeof(facing_frame_));
     std::memset(integrity_frame_, 0, sizeof(integrity_frame_));
+    std::memset(walk_prof_, 0, sizeof(walk_prof_));
+    walk_run_ms_ = 0.0;
     const auto cpu_start = std::chrono::steady_clock::now();
     const auto elapsed_ms = [&cpu_start](std::chrono::steady_clock::time_point from) {
         return std::chrono::duration<double, std::milli>(
@@ -148,6 +150,10 @@ void VulkanRenderDevice::flush() {
             if (hiz_streak_.size() < keys) {
                 hiz_streak_.resize(keys, 0);
             }
+            if (hiz_forced_.size() < drawables_.size()) {
+                hiz_forced_.resize(drawables_.size(), 0);
+            }
+            ++hiz_stamp_;
         }
     }
     // One pass over the drawables, split into slices the pool walks
@@ -175,13 +181,45 @@ void VulkanRenderDevice::flush() {
     // a slice too fine to amortize; the count is fixed so scratches index it
     // directly.
     constexpr uint32_t kWalkSlices = 32;
-    const uint32_t drawable_count = static_cast<uint32_t>(drawables_.size());
+    // Tombstones past a quarter of the list cost more to skip than a compact
+    // pass over ~4K indices; below that the lazy clear is cheaper.
+    if (cull_tombstones_ * 4 > cull_order_.size() && !cull_order_.empty()) {
+        cull_order_.erase(
+            std::remove_if(cull_order_.begin(), cull_order_.end(),
+                           [this](uint32_t i) { return !drawables_[i].hot; }),
+            cull_order_.end());
+        cull_tombstones_ = 0;
+    }
+    // The hot records parallel cull_order_: rebuild when a mutation flagged
+    // them or the order's length moved (append or compaction) since the last
+    // build. Settled frames skip this entirely.
+    if (cull_hot_dirty_ || cull_hot_.size() != cull_order_.size()) {
+        rebuild_cull_hot();
+    }
+    const uint32_t drawable_count = static_cast<uint32_t>(cull_order_.size());
     std::vector<WalkScratch> scratches(kWalkSlices);
+    for (WalkScratch& scratch : scratches) {
+        for (auto& pending : scratch.indexed) {
+            pending.reserve(96);
+        }
+        scratch.water.reserve(16);
+    }
+    const auto walk_start = std::chrono::steady_clock::now();
     walk_pool_->run(kWalkSlices, [&](uint32_t slice) {
         const uint32_t begin = slice * drawable_count / kWalkSlices;
         const uint32_t end = (slice + 1) * drawable_count / kWalkSlices;
         walk_drawable_range(begin, end, scratches[slice], hiz_on);
     });
+    walk_run_ms_ = std::chrono::duration<double, std::milli>(
+                       std::chrono::steady_clock::now() - walk_start)
+                       .count();
+    if (walk_profile_) {
+        static uint32_t prof_frames = 0;
+        if ((++prof_frames % 120) == 0) {
+            std::fprintf(stderr, "[walkprof] drawable slots %zu\n",
+                         drawables_.size());
+        }
+    }
     for (WalkScratch& scratch : scratches) {
         merge_walk_scratch(scratch);
     }
@@ -211,9 +249,9 @@ void VulkanRenderDevice::flush() {
                              [this](const WalkScratch::WaterItem& a,
                                     const WalkScratch::WaterItem& b) {
                                  const auto distance_sq = [this](const DrawableSlot& d) {
-                                     const float dx = d.transform[12] - eye_[0];
-                                     const float dy = d.transform[13] - eye_[1];
-                                     const float dz = d.transform[14] - eye_[2];
+                                     const float dx = d.origin[0] - eye_[0];
+                                     const float dy = d.origin[1] - eye_[1];
+                                     const float dz = d.origin[2] - eye_[2];
                                      return dx * dx + dy * dy + dz * dz;
                                  };
                                  return distance_sq(*a.drawable) > distance_sq(*b.drawable);
@@ -250,7 +288,7 @@ uint32_t VulkanRenderDevice::facing_mask(const DrawableSlot& drawable,
     }
     const render::Bounds& box = seam_box ? drawable.bounds : mesh.bounds;
     for (uint32_t axis = 0; axis < 3; ++axis) {
-        const float center = box.center[axis] + drawable.transform[12 + axis];
+        const float center = box.center[axis] + drawable.origin[axis];
         const float extent = box.half_extents[axis];
         if (eye_[axis] >= center + extent) {
             mask &= ~(1u << (axis * 2u + 1u));  // -axis faces point away

@@ -135,6 +135,63 @@ render::MeshHandle VulkanRenderDevice::create_mesh() {
     return render::MeshHandle{static_cast<uint32_t>(meshes_.size()), added.generation};
 }
 
+// cull_order_ membership: a slot is walked only while it is live, visible and
+// bound to a valid mesh -- the same triple the walk's first check tested, kept
+// current here so the walk scans ~4K indices instead of ~13K slots. Clearing
+// is a tombstone (the slot.hot flag drops, the index stays until compaction).
+void VulkanRenderDevice::refresh_hot(uint32_t index) {
+    DrawableSlot& slot = drawables_[index];
+    const bool hot = slot.live && slot.visible && slot.mesh.is_valid();
+    if (hot == slot.hot) {
+        return;
+    }
+    slot.hot = hot;
+    cull_hot_dirty_ = true;  // cull_order_ changed: the parallel CullHot array must rebuild
+    if (hot) {
+        cull_order_.push_back(index);
+    } else {
+        ++cull_tombstones_;
+    }
+}
+
+// Rebuilds cull_hot_ from cull_order_ after any mutation that could change a
+// record's fields: the walk's culled fast path reads only CullHot, so a stale
+// box, pass count or water flag would cull or skip wrongly. Runs once per
+// dirty flush, not per mutation -- streaming frames pay it every frame, a
+// settled scene never does.
+void VulkanRenderDevice::rebuild_cull_hot() {
+    cull_hot_.resize(cull_order_.size());
+    for (size_t j = 0; j < cull_order_.size(); ++j) {
+        const DrawableSlot& slot = drawables_[cull_order_[j]];
+        const MeshSlot* mesh = find_mesh(slot.mesh);
+        CullHot& hot = cull_hot_[j];
+        hot.pass0 = 0;
+        hot.flags = CullHot::kSkip;
+        // Tombstoned order entries (a cleared slot.hot awaiting compaction)
+        // must not leak into the walk: an invisible drawable's stale record
+        // would still count surfaces and could push a water entry.
+        if (!slot.live || !slot.visible || !slot.mesh.is_valid()
+            || mesh == nullptr || mesh->surfaces.empty()) {
+            continue;
+        }
+        hot.flags = 0;
+        hot.pass0 = mesh->pass_surfaces[0];
+        if (mesh->pass_surfaces[1] != 0) {
+            hot.flags |= CullHot::kWater;
+        }
+        const bool seam_box = slot.has_bounds;
+        if (seam_box || mesh->has_bounds) {
+            const render::Bounds& box = seam_box ? slot.bounds : mesh->bounds;
+            for (int axis = 0; axis < 3; ++axis) {
+                hot.center[axis] = box.center[axis] + slot.origin[axis];
+                hot.half[axis] = box.half_extents[axis];
+            }
+            hot.flags |= CullHot::kBox;
+        }
+    }
+    cull_hot_dirty_ = false;
+}
+
 render::DrawableHandle VulkanRenderDevice::create_drawable() {
     for (size_t i = 0; i < drawables_.size(); ++i) {
         DrawableSlot& slot = drawables_[i];
@@ -142,6 +199,7 @@ render::DrawableHandle VulkanRenderDevice::create_drawable() {
             slot.live = true;
             slot.visible = true;
             slot.mesh = render::MeshHandle{};
+            refresh_hot(static_cast<uint32_t>(i));
             return render::DrawableHandle{static_cast<uint32_t>(i + 1), slot.generation};
         }
     }
@@ -160,6 +218,7 @@ void VulkanRenderDevice::destroy_mesh(render::MeshHandle mesh) {
     release_surfaces(*slot);
     slot->live = false;
     ++slot->generation;  // a copy of the old handle stops resolving here
+    cull_hot_dirty_ = true;
 }
 
 void VulkanRenderDevice::destroy_drawable(render::DrawableHandle drawable) {
@@ -170,6 +229,7 @@ void VulkanRenderDevice::destroy_drawable(render::DrawableHandle drawable) {
     slot->live = false;
     slot->mesh = render::MeshHandle{};
     ++slot->generation;
+    refresh_hot(static_cast<uint32_t>(drawable.index - 1));
 }
 
 render::MaterialId VulkanRenderDevice::register_material(const void* backend_material) {
@@ -196,7 +256,18 @@ void VulkanRenderDevice::set_surface_material(render::MeshHandle mesh, uint32_t 
     if (slot == nullptr || surface >= slot->surfaces.size()) {
         return;
     }
-    slot->surfaces[surface].material = material;
+    Surface& target = slot->surfaces[surface];
+    const auto pass_of = [this](const Surface& s) {
+        return water_pipeline_ != nullptr && s.material == water_material_ ? 1u : 0u;
+    };
+    const uint32_t was = pass_of(target);
+    target.material = material;
+    const uint32_t now = pass_of(target);
+    if (was != now) {
+        --slot->pass_surfaces[was];
+        ++slot->pass_surfaces[now];
+        cull_hot_dirty_ = true;  // the pass split a CullHot record caches
+    }
 }
 
 void VulkanRenderDevice::set_mesh_bounds(render::MeshHandle mesh, const render::Bounds& bounds) {
@@ -211,6 +282,7 @@ void VulkanRenderDevice::set_mesh_bounds(render::MeshHandle mesh, const render::
     }
     slot->bounds = bounds;
     slot->has_bounds = true;
+    cull_hot_dirty_ = true;
 }
 
 uint32_t VulkanRenderDevice::surface_count(render::MeshHandle mesh) const {
@@ -224,6 +296,7 @@ void VulkanRenderDevice::clear_mesh(render::MeshHandle mesh) {
         return;
     }
     release_surfaces(*slot);
+    cull_hot_dirty_ = true;
 }
 
 void VulkanRenderDevice::set_drawable_mesh(render::DrawableHandle drawable,
@@ -235,12 +308,15 @@ void VulkanRenderDevice::set_drawable_mesh(render::DrawableHandle drawable,
     // An invalid mesh is the detach form, and it is what "rebind before destroy"
     // means: the drawable stops referring to the mesh before the mesh is freed.
     slot->mesh = mesh;
+    cull_hot_dirty_ = true;  // a same-hot mesh swap still changes every cached field
+    refresh_hot(static_cast<uint32_t>(drawable.index - 1));
 }
 
 void VulkanRenderDevice::set_drawable_visible(render::DrawableHandle drawable, bool visible) {
     DrawableSlot* slot = find_drawable(drawable);
     if (slot != nullptr) {
         slot->visible = visible;
+        refresh_hot(static_cast<uint32_t>(drawable.index - 1));
     }
 }
 
@@ -257,9 +333,21 @@ void VulkanRenderDevice::set_drawable_transform(render::DrawableHandle drawable,
     if (slot == nullptr) {
         return;
     }
-    for (int i = 0; i < 16; ++i) {
-        slot->transform[i] = transform[i];
-    }
+    slot->origin[0] = transform[12];
+    slot->origin[1] = transform[13];
+    slot->origin[2] = transform[14];
+    // The Hi-Z bucket bounds are only valid under a pure translation: identity
+    // basis, zero perspective row, w = 1; translation free. Decided once here
+    // rather than per drawable per frame in the walk.
+    slot->is_translation =
+        transform[15] == 1.0f && transform[0] == 1.0f
+        && transform[5] == 1.0f && transform[10] == 1.0f
+        && transform[1] == 0.0f && transform[2] == 0.0f
+        && transform[3] == 0.0f && transform[4] == 0.0f
+        && transform[6] == 0.0f && transform[7] == 0.0f
+        && transform[8] == 0.0f && transform[9] == 0.0f
+        && transform[11] == 0.0f;
+    cull_hot_dirty_ = true;  // the hot record's world box moved with the origin
 }
 
 void VulkanRenderDevice::set_drawable_bounds(render::DrawableHandle drawable,
@@ -276,6 +364,7 @@ void VulkanRenderDevice::set_drawable_bounds(render::DrawableHandle drawable,
     }
     slot->bounds = bounds;
     slot->has_bounds = true;
+    cull_hot_dirty_ = true;
 }
 
 void VulkanRenderDevice::set_drawable_cast_shadows(render::DrawableHandle drawable, bool cast) {
@@ -319,6 +408,8 @@ void VulkanRenderDevice::release_surfaces(MeshSlot& slot) {
         destroy_surface(surface);
     }
     slot.surfaces.clear();
+    slot.pass_surfaces[0] = 0;
+    slot.pass_surfaces[1] = 0;
     // The per-bucket Hi-Z table is derived from the surfaces just released;
     // the next add_surface set rebuilds it. `bounds`/`has_bounds` deliberately
     // survive -- the seam sets the box once per mesh, not per surface.

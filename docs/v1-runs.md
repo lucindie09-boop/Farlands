@@ -1713,3 +1713,65 @@ walk them as region instances; (b) the static-camera command-list reuse
 hedge -- at ~800 fps the camera barely moves, and a padded-frustum reuse of
 last frame's emits would hide most of the 0.65 ms; (c) per-drawable cost
 itself (~190 ns of frustum/facing/distance/emit work even when culled).
+
+### Cull-walk cost attack (run 261): hot records cut cull+emit ~18%, item (a) is moot
+
+Run 260's fix order was (c) per-drawable cost first, (a) member-vs-region
+check second, (b) static-camera reuse last. This is (c), measured.
+
+**Instrumentation first.** `--walk-profile` (plumbed options -> configure ->
+`set_walk_profile`) splits flush cpu into walk vs merge+emit+water and buckets
+the walk by rdtsc: fetch+mesh, box+frustum, hiz, facing+dist, plan-culled,
+plan-emit. At chunks 48 the walk was ~0.75 ms profiled with plan-emit ~40%
+and a hidden cost the buckets never saw: 13,221 drawable slots scanned for
+~3,457 live ones.
+
+**Item (a) answered with counts.** The 3,457 tested drawables are ~2,801
+region instances plus ~650 near-field chunks; the 9,851 "far" member chunks
+live *inside* region meshes and are culled by the region-cull path, never
+walked. There are no per-member drawables to eliminate -- (a) is moot.
+
+**What shipped.**
+- `DrawableSlot` slimmed: `transform[16]` -> `origin[3]` + `is_translation`
+  (every caller sets a pure translation; the matrix was write-only).
+- `MeshSlot::pass_surfaces[2]` maintained at every surface mutation, so the
+  culled path counts without touching `surfaces`.
+- `cull_order_`: a compact index list of live+visible+mesh-bound slots with
+  lazy tombstones and flush-time compaction -- the walk scans ~3.5K indices
+  instead of 13.2K slots.
+- Hi-Z: untestable drawables take one `hiz_forced_` stamp store instead of up
+  to 8 verdict-key writes; distance buckets compare squared distances (no
+  sqrt); facing mask and distance bucket compute only for box survivors.
+- `CullHot`: a 32-byte record parallel to `cull_order_` holding the world
+  AABB, the opaque surface count and box/water/skip flags, rebuilt wholesale
+  when `cull_hot_dirty_` (any bound-mesh surface/pass/bounds mutation, any
+  drawable box/origin change, or order-length change). A frustum-culled
+  drawable now answers entirely from its record -- no slot or mesh fetch --
+  and only pays the forced stamp, the counters, and (rarely) a water-list
+  resolve.
+
+**Measured** (same recipe both sides, LOD pinned `lod_distance=24
+far_lod_distance=32`, `--stream --chunks 48 --frames 12000 --novsync --clock
+1 --window 1920x1080`; identical 2.41M tris / 931 draw calls):
+
+| build | cull+emit | settled wall | gpu |
+|---|---|---|---|
+| run-260 code | 0.56-0.59 ms | ~1.19 ms | ~1.11 |
+| this change | 0.46-0.49 ms | ~1.12 ms | ~1.05 |
+
+Cull+emit -18%, wall -6%. Phase shares after (profiled, inflated):
+fetch+mesh 4%, box+frustum 16%, hiz 32%, facing+dist 9%, plan-culled 7%,
+plan-emit 32%.
+
+**Correctness**: `--validate-strict` clean; BMP shot diff vs the pre-change
+binary is 0.15% of bytes at max delta 23 -- the same scene-noise signature as
+the vertex-path baseline, no localized corruption. `scons gates`: sizecheck,
+portability, enginefree, docscheck pass; rescheck fails on pre-existing
+`assets/textures/Archive (Unused)/*.png.import` entries pointing at files
+not in the tree -- unrelated to this change (HEAD fails identically).
+
+**What remains**: hiz verdict writes and plan-emit are ~2/3 of the walk
+(~0.3 ms combined) and are per-*visible*-drawable work -- the next levers
+are batching the Hi-Z `add_draw` reservations (one CAS per drawable instead
+of per bucket) and item (b), the static-camera command-list reuse, which is
+the only change that removes the walk entirely on settled frames.

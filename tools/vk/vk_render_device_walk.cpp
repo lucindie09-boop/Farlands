@@ -37,6 +37,27 @@
 #include <cstdio>
 #include <thread>
 
+#ifdef _WIN32
+#include <intrin.h>
+#else
+#include <time.h>
+#endif
+
+namespace {
+// The walk profiler's clock: rdtsc where it exists, CLOCK_MONOTONIC elsewhere.
+// Only ratios are reported, so the two units never mix in one run.
+inline uint64_t walk_tsc() {
+#ifdef _WIN32
+    return __rdtsc();
+#else
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<uint64_t>(ts.tv_sec) * 1000000000ull +
+           static_cast<uint64_t>(ts.tv_nsec);
+#endif
+}
+} // namespace
+
 namespace vk1 {
 namespace detail {
 
@@ -133,8 +154,67 @@ void CullWalkPool::participate(const std::function<void(uint32_t)>& fn) {
 
 void VulkanRenderDevice::walk_drawable_range(uint32_t begin, uint32_t end,
                                              WalkScratch& scratch, bool hiz_on) {
-    const uint32_t count = static_cast<uint32_t>(drawables_.size());
-    for (uint32_t i = begin; i < end && i < count; ++i) {
+    // The walk sees only cull_order_'s hot slots -- live, visible, mesh-bound --
+    // so the ~13K-slot table's invisible majority costs one index scan, not a
+    // struct fetch each. Slot indices stay stable for the Hi-Z key space.
+    const uint32_t count = static_cast<uint32_t>(cull_order_.size());
+    const bool prof = walk_profile_;
+    for (uint32_t j = begin; j < end && j < count; ++j) {
+        uint64_t pt = prof ? walk_tsc() : 0;
+        const CullHot& hot = cull_hot_[j];
+        if (hot.flags & CullHot::kSkip) {
+            continue;
+        }
+        const uint32_t i = cull_order_[j];
+        // The frustum answer comes from the 32-byte record: the world box was
+        // folded in at rebuild time, so the majority the box culls never
+        // resolve their slot or mesh at all.
+        bool box_answer = true;
+        if (hot.flags & CullHot::kBox) {
+            frustum::Aabb world_box{};
+            for (int axis = 0; axis < 3; ++axis) {
+                world_box.center[axis] = hot.center[axis];
+                world_box.half_extents[axis] = hot.half[axis];
+            }
+            const bool visible = frustum::visible(cull_planes_, world_box);
+            // `cull_fault_` is the sweep's canary (`--cull-fault`): the test
+            // answers the wrong way, so a frame drawn with it differs.
+            box_answer = cull_fault_ ? !visible : visible;
+        }
+        if (prof) {
+            const uint64_t t = walk_tsc();
+            scratch.prof[1] += t - pt;
+            pt = t;
+        }
+        // The culled fast path: outside the frustum with culling live, the
+        // drawable's whole contribution is a forced-visible Hi-Z stamp (its
+        // runs are never listed, so the stamp is what keeps a stale occluded
+        // verdict from popping it back), the pass-0 counters, and -- only when
+        // the mesh actually has water surfaces -- the water list entry, which
+        // needs the real slot and mesh. Everything else is skipped without a
+        // cache miss into the slot or mesh tables.
+        if (!box_answer && culling_enabled_ && cull_planes_valid_) {
+            if (hiz_on && !draw_tiny_ && i < hiz_forced_.size()) {
+                hiz_forced_[i] = hiz_stamp_ + 2;
+            }
+            if ((hot.flags & CullHot::kWater) == 0) {
+                scratch.tested += hot.pass0;
+                scratch.culled += hot.pass0;
+            } else {
+                const DrawableSlot& culled_drawable = drawables_[i];
+                const MeshSlot* culled_mesh = find_mesh(culled_drawable.mesh);
+                if (culled_mesh != nullptr && !culled_mesh->surfaces.empty()
+                    && plan_drawable(culled_drawable, *culled_mesh, false, 0, 0,
+                                     false, scratch)) {
+                    scratch.water.push_back(
+                        {&culled_drawable, culled_mesh, 0, 0, false});
+                }
+            }
+            if (prof) {
+                scratch.prof[4] += walk_tsc() - pt;
+            }
+            continue;
+        }
         const DrawableSlot& drawable = drawables_[i];
         if (!drawable.live || !drawable.visible || !drawable.mesh.is_valid()) {
             continue;
@@ -143,27 +223,10 @@ void VulkanRenderDevice::walk_drawable_range(uint32_t begin, uint32_t end,
         if (mesh == nullptr || mesh->surfaces.empty()) {
             continue;
         }
-        // The box the cull test measures, in world space -- computed once here
-        // for both consumers: the Hi-Z list gate below and the frustum answer
-        // plan_drawable's `box_draws` carries. The drawable's own box when the
-        // seam supplied one, else the mesh's; both are mesh-space and the
-        // transform places them. Every chunk transform is a pure translation,
-        // so the box moves without re-orienting.
-        const bool seam_box = drawable.has_bounds;
-        const bool has_box = seam_box || mesh->has_bounds;
-        bool box_answer = true;
-        if (has_box) {
-            const render::Bounds& box = seam_box ? drawable.bounds : mesh->bounds;
-            frustum::Aabb world_box{};
-            for (int axis = 0; axis < 3; ++axis) {
-                world_box.center[axis] =
-                    box.center[axis] + drawable.transform[12 + axis];
-                world_box.half_extents[axis] = box.half_extents[axis];
-            }
-            const bool visible = frustum::visible(cull_planes_, world_box);
-            // `cull_fault_` is the sweep's canary (`--cull-fault`): the test
-            // answers the wrong way, so a frame drawn with it differs.
-            box_answer = cull_fault_ ? !visible : visible;
+        if (prof) {
+            const uint64_t t = walk_tsc();
+            scratch.prof[0] += t - pt;
+            pt = t;
         }
         // The pyramid's input, per facing run rather than per drawable: each
         // non-empty bucket's mesh-space bound becomes one draw-list entry keyed
@@ -180,25 +243,20 @@ void VulkanRenderDevice::walk_drawable_range(uint32_t begin, uint32_t end,
         // frame or two after the box re-enters view, a pop the pyramid never
         // actually proved. add_draw reserves its slot atomically and
         // note_visible writes disjoint verdict keys, so both are walk-safe.
-        const bool hiz_frustum = has_box ? box_answer : true;
+        const bool hiz_frustum =
+            (hot.flags & CullHot::kBox) != 0 ? box_answer : true;
         if (hiz_on && !draw_tiny_) {
             const uint32_t key_base = i * kHizFacings;
-            // The bucket bounds are only valid under a pure translation: a
-            // rotated or scaled transform would misplace every one of them,
-            // so such a drawable is untestable rather than wrongly culled.
-            // Identity basis, zero perspective row, w = 1; translation free.
-            bool translation =
-                drawable.transform[15] == 1.0f && drawable.transform[0] == 1.0f
-                && drawable.transform[5] == 1.0f && drawable.transform[10] == 1.0f
-                && drawable.transform[1] == 0.0f && drawable.transform[2] == 0.0f
-                && drawable.transform[3] == 0.0f && drawable.transform[4] == 0.0f
-                && drawable.transform[6] == 0.0f && drawable.transform[7] == 0.0f
-                && drawable.transform[8] == 0.0f && drawable.transform[9] == 0.0f
-                && drawable.transform[11] == 0.0f;
+            // The bucket bounds are only valid under a pure translation, which
+            // set_drawable_transform already decided once into is_translation.
+            const bool translation = drawable.is_translation;
             if (!hiz_frustum || !translation
                 || (!mesh->has_bounds && mesh->bucket_mask == 0)) {
-                for (uint32_t f = 0; f < kHizFacings; ++f) {
-                    hiz_->note_visible(key_base + f);
+                // Untestable: every facing key reads visible. One stamp store
+                // replaces the eight verdict writes; the consult checks it
+                // before the verdict buffer (indirect_append).
+                if (i < hiz_forced_.size()) {
+                    hiz_forced_[i] = hiz_stamp_ + 2;
                 }
             } else {
                 for (uint32_t b = 0; b < kFacingBuckets; ++b) {
@@ -209,10 +267,10 @@ void VulkanRenderDevice::walk_drawable_range(uint32_t begin, uint32_t end,
                     float bmax[3];
                     for (int axis = 0; axis < 3; ++axis) {
                         bmin[axis] =
-                            mesh->bucket_bounds[b][axis] + drawable.transform[12 + axis];
+                            mesh->bucket_bounds[b][axis] + drawable.origin[axis];
                         bmax[axis] =
                             mesh->bucket_bounds[b][3 + axis]
-                            + drawable.transform[12 + axis];
+                            + drawable.origin[axis];
                     }
                     hiz_->add_draw(bmin, bmax, key_base + b);
                 }
@@ -224,7 +282,7 @@ void VulkanRenderDevice::walk_drawable_range(uint32_t begin, uint32_t end,
                         float bmax[3];
                         for (int axis = 0; axis < 3; axis++) {
                             const float center =
-                                box.center[axis] + drawable.transform[12 + axis];
+                                box.center[axis] + drawable.origin[axis];
                             const float extent = box.half_extents[axis];
                             bmin[axis] = center - extent;
                             bmax[axis] = center + extent;
@@ -236,19 +294,40 @@ void VulkanRenderDevice::walk_drawable_range(uint32_t begin, uint32_t end,
                 }
             }
         }
+        if (prof) {
+            const uint64_t t = walk_tsc();
+            scratch.prof[2] += t - pt;
+            pt = t;
+        }
         // Fail open: no camera installed yet means no culling, rather than six
         // planes extracted from the identity culling everything in the world.
-        const bool cullable =
-            culling_enabled_ && cull_planes_valid_ && has_box;
+        const bool seam_box = drawable.has_bounds;
+        const bool cullable = culling_enabled_ && cull_planes_valid_
+                           && (hot.flags & CullHot::kBox) != 0;
         const bool box_draws = cullable ? box_answer : true;
-        // The facing mask and distance bucket are per drawable, so they are
-        // computed once here rather than once per surface as the serial walk
-        // effectively did (the mask per surface, the bucket's sqrt per run).
-        const uint32_t mask = facing_mask(drawable, *mesh, seam_box);
-        const uint32_t dist_bucket = distance_bucket(drawable);
+        // The facing mask and distance bucket feed only the emit path, so a
+        // box-culled drawable never pays for them -- the culled counters come
+        // from the mesh's per-pass surface counts instead.
+        uint32_t mask = 0;
+        uint32_t dist_bucket = 0;
+        if (box_draws) {
+            mask = facing_mask(drawable, *mesh, seam_box);
+            dist_bucket = distance_bucket(drawable);
+        }
+        if (prof) {
+            const uint64_t t = walk_tsc();
+            scratch.prof[3] += t - pt;
+            pt = t;
+        }
+        const uint64_t plan_start = prof ? walk_tsc() : 0;
         if (plan_drawable(drawable, *mesh, false, mask, dist_bucket, box_draws,
                           scratch)) {
             scratch.water.push_back({&drawable, mesh, mask, dist_bucket, box_draws});
+        }
+        if (prof) {
+            // [4] is the culled path's counter walk, [5] the emit path's
+            // indirect_append work -- the split the optimization targets.
+            scratch.prof[box_draws ? 5 : 4] += walk_tsc() - plan_start;
         }
     }
 }
@@ -262,23 +341,12 @@ bool VulkanRenderDevice::plan_drawable(const DrawableSlot& drawable,
         culling_enabled_ && cull_planes_valid_ && (seam_box || mesh.has_bounds);
     if (cullable && !box_draws) {
         // The box is outside, so every surface this pass would test is culled.
-        // The counters still count one per surface, as they always did.
-        bool has_water_surface = false;
-        uint64_t tested_here = 0;
-        for (const Surface& surface : mesh.surfaces) {
-            const bool water = water_pipeline_ != nullptr
-                               && surface.material == water_material_;
-            if (water) {
-                has_water_surface = true;
-            }
-            if (water != water_pass) {
-                continue;
-            }
-            ++tested_here;
-        }
-        scratch.tested += tested_here;
-        scratch.culled += tested_here;
-        return has_water_surface;
+        // The counters still count one per surface, as they always did -- the
+        // mesh's per-pass counts answer without touching `surfaces` at all.
+        const uint32_t n = mesh.pass_surfaces[water_pass ? 1u : 0u];
+        scratch.tested += n;
+        scratch.culled += n;
+        return mesh.pass_surfaces[1] != 0;
     }
 
     bool has_water_surface = false;
@@ -340,6 +408,9 @@ void VulkanRenderDevice::merge_walk_scratch(WalkScratch& scratch) {
     }
     for (uint32_t b = 0; b < kFacingBuckets + 2; ++b) {
         facing_frame_[b] += scratch.facing_frame[b];
+    }
+    for (uint32_t p = 0; p < 6; ++p) {
+        walk_prof_[p] += scratch.prof[p];
     }
     // The pending indexed draws merge in slice order; the emit's stable sort
     // regroups them by (slab, index type) anyway, so only the capacity ceiling

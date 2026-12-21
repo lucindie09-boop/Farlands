@@ -66,6 +66,11 @@ struct FarRegionRenderData {
     // skips a region whose box cannot have flipped under any of them, which is
     // what keeps a crossing from re-walking every member in the world.
     bool visibility_synced = false;
+    // `active` is an input to every member's show/hide decision (in_region_mesh),
+    // so a region that flips active state owes its members a re-sync even when
+    // no eligibility shell was straddled -- the sources<2 free path is exactly
+    // that case, and skipping it leaves members hidden forever.
+    bool sync_active = false;
     int32_t sync_player_x = 0;
     int32_t sync_player_y = 0;
     int32_t sync_player_z = 0;

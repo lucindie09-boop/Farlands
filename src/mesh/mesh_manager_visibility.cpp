@@ -105,6 +105,12 @@ bool MeshManager::far_region_visibility_may_have_flipped(
         far_lod_distance != region.sync_far_lod_distance) {
         return true;
     }
+    // Region lifecycle is a sync input too: a region that was freed (or
+    // republished) since its members were last walked owes them a re-sync even
+    // when no distance shell moved -- in_region_mesh reads `active` directly.
+    if (region.sync_active != region.active) {
+        return true;
+    }
     int32_t rx, ry, rz;
     ChunkMap::decode_chunk_key(region_key, rx, ry, rz);
     // Members share the region's cy and span its xz cell, so the whole cell is
@@ -179,6 +185,7 @@ bool MeshManager::process_far_region_visibility_one(uint64_t region_key,
         // the skip test stays conservative however far the player drifted
         // while the cursors crept forward.
         region.visibility_synced = true;
+        region.sync_active = region.active;
         region.sync_player_x = last_player_chunk_x;
         region.sync_player_y = last_player_chunk_y;
         region.sync_player_z = last_player_chunk_z;

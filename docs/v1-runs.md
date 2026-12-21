@@ -1960,3 +1960,37 @@ waits, call mutex, glfw poll) + present now async + misc ~0.2. GPU
 ~0.65-0.83, no longer co-limiting. Remaining levers by size: the
 walk's Hi-Z/plan-emit tail, glfw event polling cadence, and the
 stream-worker wake traffic on the frame thread.
+
+### Hi-Z auto-gate + region-size A/B (run 266)
+
+The `40e762af` A/B isolated the post-arc regression: at rd 32 / LOD 6/16
+the old build ran wall 0.50 / gpu 0.43 / cull+emit 0.07 vs HEAD's
+~0.74 / 0.63 / 0.21 at default tuning. Two structural causes, both now
+measured and gated:
+
+**Region size is the workload, not the code.** `--region-size 4
+--lod0-distance 12` (restoring e5099687's pre-shrink footprint) cut
+region instances 1150 -> 412 at rd 32 and cull+emit 0.21 -> 0.13. The
+2/8 shrink was tuned at rd 96 where GPU vertex cost dominated; at
+rd <= 48 the frame is CPU-bound and the extra drawables are pure loss.
+
+**Hi-Z is net-negative at rd <= 48.** Same-config A/B: rd 32 wall 0.69
+with Hi-Z vs 0.57 without (gpu 0.60 vs 0.42); rd 48 wall 0.76 vs 0.70
+(gpu 0.65 vs 0.48). It culls ~800 runs/frame but the pyramid pass +
+verdict bookkeeping costs more than the overdraw it saves at these
+triangle counts. `configure_device` now auto-gates Hi-Z off when the
+render distance (`--chunks`, default 32) is <= 48; `--nohiz` still
+forces it off and rd > 48 keeps the old behaviour.
+
+**Settled results** (region 4/12, auto-gated Hi-Z off):
+
+| config | wall | gpu | cull+emit | draws | tris |
+|---|---|---|---|---|---|
+| rd 32 | 0.45-0.47 | 0.28 | 0.11 | 283 | 679K |
+| rd 48 | 0.51-0.54 | 0.33 | ~0.15 | 500 | 1.01M |
+
+rd 32 is now at parity-or-better vs `40e762af` (0.50 / 0.43 / 0.07 /
+301 / 684K) -- the residual walk delta is ~0.04 ms. Strict validation
+clean over 6000 frames. Open: whether region size should also become
+render-distance-conditional (4/12 at <=48, 2/8 above) rather than a
+flag, and re-testing Hi-Z at rd 96 to confirm the gate threshold.

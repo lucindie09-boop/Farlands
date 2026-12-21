@@ -185,6 +185,45 @@ void HizOcclusion::add_draw(const float bmin[3], const float bmax[3], uint32_t k
     entry[7] = 0.0f;
 }
 
+void HizOcclusion::add_draws(const float* bounds, const uint32_t* keys,
+                             uint32_t count) {
+    SlotBuffers& buffers = slots_[current_slot_];
+    if (buffers.mapped == nullptr || count == 0) {
+        return;
+    }
+    // One reservation for the batch: the count advances by however many entries
+    // fit, so a batch straddling the capacity fills it exactly like repeated
+    // add_draw calls would have. A failed exchange hands back the live count in
+    // `slot`, so the retry recomputes the room against it.
+    uint32_t slot = frame_draws_.load(std::memory_order_relaxed);
+    uint32_t take = 0;
+    for (;;) {
+        const uint32_t room =
+            slot < buffers.capacity ? buffers.capacity - slot : 0;
+        take = std::min(count, room);
+        if (take == 0
+            || frame_draws_.compare_exchange_weak(slot, slot + take,
+                                                  std::memory_order_relaxed)) {
+            break;
+        }
+    }
+    if (take == 0) {
+        return;
+    }
+    float* entry = static_cast<float*>(buffers.mapped)
+                   + static_cast<size_t>(slot) * 8u;
+    for (uint32_t e = 0; e < take; ++e, entry += 8) {
+        entry[0] = bounds[e * 6 + 0];
+        entry[1] = bounds[e * 6 + 1];
+        entry[2] = bounds[e * 6 + 2];
+        entry[3] = static_cast<float>(keys[e]);
+        entry[4] = bounds[e * 6 + 3];
+        entry[5] = bounds[e * 6 + 4];
+        entry[6] = bounds[e * 6 + 5];
+        entry[7] = 0.0f;
+    }
+}
+
 void HizOcclusion::note_visible(uint32_t key) {
     SlotBuffers& buffers = slots_[current_slot_];
     if (buffers.mapped == nullptr || key >= buffers.capacity) {

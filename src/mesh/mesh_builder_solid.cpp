@@ -20,9 +20,8 @@ int lod_representative_priority(VoxelEngine::BlockID block_id, const VoxelEngine
 // Per-IDs priority table (air=0, liquid=1, transparent=2, opaque=3) so the
 // LOD representative scan is a flat array load per sample instead of a
 // BlockRegistry type lookup, keeping the coarse-footprint passes cheap at
-// stride 2/4/8. Opaque (priority 3) is the maximum, so a scan that finds an
-// opaque voxel can stop immediately: later samples are at best equal and the
-// first max-priority win is deterministic.
+// stride 2/4/8. The scan keeps every max-priority candidate and the cell takes
+// their mode, so a lone odd block cannot texture a whole footprint.
 struct LodPriorityLut {
     uint8_t priority[256];
 };
@@ -84,20 +83,58 @@ void MeshBuilder::populate_solid_cache(const ChunkData& chunk, const BlockRegist
                         int32_t x_src = x - 1;
                         BlockID representative = BlockIDs::AIR;
                         int representative_priority = 0;
+                        int present = 0;
+                        // The winning priority class's candidates, for the mode
+                        // pick below: first-max-priority used to win outright,
+                        // so a single odd block in the footprint could texture
+                        // the whole cell. Candidates stay in footprint order.
+                        BlockID candidates[64];
+                        int candidate_count = 0;
                         for (int32_t dz = 0; dz < stride_xz_; ++dz) {
                             for (int32_t dx = 0; dx < stride_xz_; ++dx) {
                                 BlockID sample = chunk.get_block_unsafe(x_src + dx, y, z_src + dz);
                                 const uint8_t sp = priority_lut.priority[sample];
+                                if (sp > 0) ++present;
                                 if (sp > representative_priority) {
                                     representative = sample;
                                     representative_priority = sp;
-                                    if (representative_priority == 3) break;
+                                    candidate_count = 0;
+                                }
+                                if (sp == representative_priority && sp != 0
+                                    && candidate_count < 64) {
+                                    candidates[candidate_count++] = sample;
                                 }
                             }
-                            if (representative_priority == 3) break;
+                        }
+                        // Mode, not first: the block most of the footprint
+                        // agrees on textures the cell. O(k^2) over <=64
+                        // candidates and only when they actually differ.
+                        if (candidate_count > 1) {
+                            BlockID best = candidates[0];
+                            int best_count = 0;
+                            for (int c = 0; c < candidate_count; ++c) {
+                                int n = 0;
+                                for (int d = 0; d < candidate_count; ++d) {
+                                    n += candidates[d] == candidates[c] ? 1 : 0;
+                                }
+                                if (n > best_count) {
+                                    best_count = n;
+                                    best = candidates[c];
+                                }
+                            }
+                            representative = best;
                         }
                         // LOD meshing must be conservative: if any voxel in the coarse footprint
-                        // is present, keep the cell alive so exposed faces are not dropped.
+                        // is present, keep the cell alive so exposed faces are not dropped --
+                        // but a sparse transparent winner (one leaf or flower in the footprint)
+                        // would draw as a solid stride-sized cube of that block, which reads as
+                        // vegetation turning to blobs. Require at least half the footprint
+                        // present before a non-opaque, non-liquid representative survives; opaque
+                        // terrain keeps the any-hit rule so no surface is ever dropped.
+                        if (representative_priority == 2
+                            && present * 2 < stride_xz_ * stride_xz_) {
+                            representative = BlockIDs::AIR;
+                        }
                         solid_cache[y][z][x] = representative;
                     }
                 }

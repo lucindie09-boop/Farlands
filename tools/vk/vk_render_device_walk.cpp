@@ -259,39 +259,45 @@ void VulkanRenderDevice::walk_drawable_range(uint32_t begin, uint32_t end,
                     hiz_forced_[i] = hiz_stamp_ + 2;
                 }
             } else {
+                // One reservation for the whole drawable: bucket bounds plus
+                // the unbucketed whole-mesh entry, written as a single batch.
+                float batch_bounds[(kFacingBuckets + 1) * 6];
+                uint32_t batch_keys[kFacingBuckets + 1];
+                uint32_t batch_count = 0;
                 for (uint32_t b = 0; b < kFacingBuckets; ++b) {
                     if ((mesh->bucket_mask & (1u << b)) == 0) {
                         continue;
                     }
-                    float bmin[3];
-                    float bmax[3];
+                    float* bb = batch_bounds + batch_count * 6;
                     for (int axis = 0; axis < 3; ++axis) {
-                        bmin[axis] =
+                        bb[axis] =
                             mesh->bucket_bounds[b][axis] + drawable.origin[axis];
-                        bmax[axis] =
+                        bb[3 + axis] =
                             mesh->bucket_bounds[b][3 + axis]
                             + drawable.origin[axis];
                     }
-                    hiz_->add_draw(bmin, bmax, key_base + b);
+                    batch_keys[batch_count] = key_base + b;
+                    ++batch_count;
                 }
                 if (mesh->has_unbucketed || mesh->bucket_mask == 0) {
                     if (drawable.has_bounds || mesh->has_bounds) {
                         const render::Bounds& box =
                             drawable.has_bounds ? drawable.bounds : mesh->bounds;
-                        float bmin[3];
-                        float bmax[3];
+                        float* bb = batch_bounds + batch_count * 6;
                         for (int axis = 0; axis < 3; axis++) {
                             const float center =
                                 box.center[axis] + drawable.origin[axis];
                             const float extent = box.half_extents[axis];
-                            bmin[axis] = center - extent;
-                            bmax[axis] = center + extent;
+                            bb[axis] = center - extent;
+                            bb[3 + axis] = center + extent;
                         }
-                        hiz_->add_draw(bmin, bmax, key_base + kFacingBuckets);
+                        batch_keys[batch_count] = key_base + kFacingBuckets;
+                        ++batch_count;
                     } else {
                         hiz_->note_visible(key_base + kFacingBuckets);
                     }
                 }
+                hiz_->add_draws(batch_bounds, batch_keys, batch_count);
             }
         }
         if (prof) {

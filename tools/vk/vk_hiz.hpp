@@ -65,6 +65,12 @@ public:
     // forced-visible verdict per untestable key. `ensure_capacity` must have
     // run for the key count already. Thread-safe against other walk threads.
     void add_draw(const float bmin[3], const float bmax[3], uint32_t key);
+    // The batch form: `bounds` is 6 floats per entry (min xyz, max xyz),
+    // `keys` the matching run keys, `count` entries. One reservation covers
+    // the whole batch -- the walk pays a single compare-exchange per drawable
+    // instead of one per facing bucket. Entries past the capacity are dropped
+    // exactly as repeated add_draw calls would drop them.
+    void add_draws(const float* bounds, const uint32_t* keys, uint32_t count);
     void note_visible(uint32_t key);
     // Grow both slots' draw/verdict buffers when the drawable table outgrows
     // them. Rare -- the table only grows -- and a hitch here beats a cull that

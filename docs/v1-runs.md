@@ -1775,3 +1775,44 @@ not in the tree -- unrelated to this change (HEAD fails identically).
 are batching the Hi-Z `add_draw` reservations (one CAS per drawable instead
 of per bucket) and item (b), the static-camera command-list reuse, which is
 the only change that removes the walk entirely on settled frames.
+
+### GPU trace attempt + LOD seam investigation + Hi-Z batch (run 262)
+
+**Nsight Graphics is not installed** on this machine (only the NVIDIA App,
+FrameView SDK and PresentMon under `Program Files\NVIDIA Corporation`).
+FrameView captures frames but has no per-unit pipeline breakdown, so the
+vertex-ALU-vs-fetch question stays unanswered until Nsight is installed;
+the engine's per-pass GPU timers remain the granularity available.
+
+**LOD seam study** (`--shot` at `lod_distance=6 far=16` vs `24/32`, details
+pinned 0.5/0.25, chunks 48, 1080p, `--clock 1`): 17.4% of pixels differ,
+max delta 242, concentrated in the mid-field horizon band -- the annulus
+the closer seam reduces. Attribution, in order:
+
+- **Shading/AO/smooth-light eliminated.** Re-shot both configs with
+  `smooth_lighting=off`: the LOD-vs-LOD diff is identical (17.41% vs
+  17.43%). Per-corner light/AO sampling at stride is not the driver.
+- **Sparse vegetation -> cubes: real, fixed.** The stride-footprint scan
+  kept ANY non-air sample as the cell's representative, and at stride>1
+  every block draws as a full cube -- one leaf or flower in a 2x2 footprint
+  became a solid leaf cube. `mesh_builder_solid.cpp` now requires a
+  non-opaque, non-liquid winner to cover at least half the footprint;
+  opaque terrain keeps any-hit so no surface is ever dropped.
+- **Representative texture: first-max-priority -> mode.** A lone odd block
+  could texture a whole cell; candidates now resolve by majority. Changed
+  ~3% of pixels but did NOT shrink the diff vs the far config (mean |RGB
+  delta| 9.61 -> 9.76, noise-level): color accuracy was never the dominant
+  term.
+- **What remains is geometry itself.** Terrain quantizes to the stride
+  (intended), coverage differs cell-by-cell, and neither fix moves the
+  pixel diff -- LOD is different geometry by definition. The acceptance
+  test for "does the seam look right" is a human eyeball on
+  `bin/lod_a_fix2.bmp` vs `bin/lod_a.bmp`, not the diff count.
+
+**Hi-Z batch reservations.** `HizOcclusion::add_draws` reserves a whole
+drawable's facing-run entries with one compare-exchange instead of one per
+bucket; the walk builds the batch on stack. cull+emit 0.46-0.49 ->
+0.42-0.45 ms settled (chunks 48, same recipe family; note settings.cfg LOD
+rows moved again mid-session so tris differ run to run -- the walk metric
+is drawable-count-driven and comparable). `--validate-strict` clean, Hi-Z
+still culls (93 runs in the check run).

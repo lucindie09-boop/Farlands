@@ -40,6 +40,12 @@ Options parse_options(int argc, char** argv) {
         if (std::strcmp(arg, "--walk-profile") == 0) {
             options.walk_profile = true;
         }
+        // Standalone: the else-if chain is at the compiler's nesting limit.
+        if (std::strcmp(arg, "--hiz") == 0) {
+            options.hiz = true;
+            options.hiz_force = true;
+            continue;
+        }
         if (std::strcmp(arg, "--novsync") == 0) {
             options.vsync = false;
         } else if (std::strcmp(arg, "--vsync") == 0) {

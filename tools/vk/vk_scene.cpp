@@ -144,12 +144,10 @@ int run(Window* window, int argc, char** argv) {
     int code = 0;
     uint64_t integrity_drops = 0;
     {
-        // The device is scoped: it holds pipelines and buffers owned by the
-        // objects above it, so it has to die before them, not at the end of run().
+        // The device dies before the objects above it: it holds their pipelines and buffers.
         VulkanRenderDevice device(context, pipeline, textures);
-        // Before the streaming world builds its meshes: the updater's material source
-        // reads the water's id from the device, and a mesh built before it existed would
-        // wear the chunk pipeline and draw a lake as if it were stone.
+        // Before the streaming world builds meshes: a mesh built before the water id
+        // exists would wear the chunk pipeline and draw a lake as stone.
         device.set_water_pipeline(&passes.water());
         device.set_indirect_params(&resources.indirect);  // set 2: params + indirect cmds
         // Before the region is uploaded: the measurement switches and the cull A/B.
@@ -158,13 +156,13 @@ int run(Window* window, int argc, char** argv) {
         const bool culling = options.cull && run_launcher.settings.frustum_culling;
         if (!culling) device.set_culling_enabled(false);
         if (options.cull_fault) device.set_cull_fault(true);  // the sweep's canary
-        // Two shapes of run: a fixed neighbourhood built once, or the game's own world and
-        // mesh code keeping a ring around the camera.
+        // Two run shapes: a fixed neighbourhood built once, or the game's own world
+        // and mesh code keeping a ring around the camera.
         std::unique_ptr<detail::StreamedWorld> streamed;
         detail::SceneBounds bounds;
         bool have_world = true;
-        // Not const: the menu's render distance moves it. 32 is the game's own Render Distance
-        // default, and more than the LOD distance (6), so the ladder has room to reduce.
+        // Not const: the menu's render distance moves it; 32 is the game's default,
+        // above the LOD distance (6), so the ladder has room to reduce.
         int32_t stream_rd = options.columns > 0 ? options.columns : 32;
         // Its position is set once the world shape is known.
         detail::Camera camera;
@@ -196,8 +194,8 @@ int run(Window* window, int argc, char** argv) {
         }
 
         if (options.stream) {
-            // Above the terrain and looking down the flight line: the ring comes from the
-            // terrain's own surface band, so the camera only has to be clear of the ground.
+            // Above the terrain looking down the flight line; the camera only has to
+            // clear the surface band the ring's fog ends inside.
             camera.x = camera.z = 0.0f;
             camera.y = 300.0f;
             camera.pitch = -20.0f * detail::kDegreesToRadians;
@@ -215,16 +213,14 @@ int run(Window* window, int argc, char** argv) {
         detail::Mobs mobs;
         mobs.set_timed_spawn(options.mob_spawn);
         mobs.set_forced_offhand_roll(options.mob_roll);
-        // The game's boot warm (`boot_scene.cpp::warm_goblin`): the mob files' one-time parse --
-        // the registries and the goblin's OBJ -- is paid before the first frame rather than on
-        // the first spawn's tick, while the title is still up.
+        // The game's boot warm (`boot_scene.cpp::warm_goblin`): the mob files' one-time
+        // parse -- registries and the goblin's OBJ -- paid before the first frame.
         if (streamed) mobs.load();
         if (streamed && options.drop_block > 0) {
             drops.spawn(options.drop_block, options.drop_count,
                         farlands::Vec3{camera.x, camera.y + 1.0f, camera.z},
                         farlands::Vec3{0.0f, 0.0f, 0.0f});
-            // A second pile a hand's width away, so the merge is a pair that meets on the
-            // ground rather than two that never touch.
+            // A second pile a hand's width away: a pair that meets, not two that never touch.
             if (options.drop2_block > 0) {
                 drops.spawn(options.drop2_block, options.drop2_count,
                             farlands::Vec3{camera.x + 0.4f, camera.y + 0.9f, camera.z},
@@ -257,8 +253,8 @@ int run(Window* window, int argc, char** argv) {
         detail::install_chat(passes.hud(), {&camera, body.get(), &mobs, &free_fly,
                                              streamed ? &streamed->block_editor() : nullptr,
                                              streamed.get(), &env, &texture_reload});
-        // `--paste <file>`: planned and written once the ring has settled, so the cells it
-        // touches are resident; `--paste-undo` takes it back later in the same run.
+        // `--paste <file>`: written once the ring settles so its cells are resident;
+        // `--paste-undo` takes it back later in the same run.
         detail::PasteScript paste = detail::make_paste_script(options);
         passes.hud().set_debug_screen(options.debug_screen);
 
@@ -321,11 +317,8 @@ int run(Window* window, int argc, char** argv) {
         float view_projection[16] = {};
         while (have_world && !window->should_close()) {
             const double frame_start_s = window->now();
-            // Polling is a win32 message pump: at ~1000 fps it is ~14% of the
-            // frame for input nobody can react to faster than the display
-            // refreshes. Every fourth frame still polls at ~250 Hz, which is
-            // faster than any panel; queued characters and resizes are
-            // dispatched in the batch, not lost.
+            // The pump is ~14% of the frame at ~1000 fps; every fourth frame
+            // still polls at ~250 Hz, faster than any panel.
             if ((presented_frames & 3u) == 0u) {
                 window->poll_events();
             }

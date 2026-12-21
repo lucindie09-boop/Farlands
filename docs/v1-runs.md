@@ -1994,3 +1994,11 @@ rd 32 is now at parity-or-better vs `40e762af` (0.50 / 0.43 / 0.07 /
 clean over 6000 frames. Open: whether region size should also become
 render-distance-conditional (4/12 at <=48, 2/8 above) rather than a
 flag, and re-testing Hi-Z at rd 96 to confirm the gate threshold.
+
+**rd 48 settled A/B with `--hiz` force-on** (new flag; `--nohiz`/`--hiz`
+are now the explicit overrides of the auto-gate): Hi-Z ON wall
+0.54-0.58 / gpu 0.45 / 435 draws / 916K tris vs OFF wall 0.51-0.54 /
+gpu 0.33 / 500 draws / 1.01M tris. Hi-Z loses ~0.03 ms wall and ~0.12
+ms gpu at rd 48 -- the pyramid pass costs more GPU than the ~65 culled
+draws save, and the verdict bookkeeping adds walk time. The <= 48
+gate threshold is confirmed; the untested gap is rd 56-64.

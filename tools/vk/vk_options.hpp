@@ -56,9 +56,10 @@ struct Options {
     // `--nohiz`: the Hi-Z occlusion pass tests each drawable's box against a
     // depth pyramid built from the frame's own depth and skips the proven
     // invisible ones (vk_hiz.hpp). On by default, auto-gated off at render
-    // distances <= 48 where the pyramid costs more than it saves; the flag
-    // is the A/B and forces it off at any distance.
+    // distances <= 48 where the pyramid costs more than it saves; the flags
+    // are the A/B -- `--nohiz` forces it off, `--hiz` forces it on.
     bool hiz = true;
+    bool hiz_force = false;
     // `--merge-probe`: the greedy mesher ignores light and AO in its merge
     // key, pricing what lighting-independent merging would save. WRONG
     // shading by design -- a measurement flag, never a look.

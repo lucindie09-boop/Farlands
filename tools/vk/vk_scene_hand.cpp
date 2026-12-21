@@ -54,6 +54,29 @@ void report_event(HandState& state, VoxelEngine::PlayerEvent event) {
     std::fflush(stdout);
 }
 
+// The breath row's own evidence: the bar has a picture and the health row prints its hits,
+// but nothing ever said the air ticks moved. Transitions only -- a drain start, the empty
+// mark, the refill -- because the sim ticks breath at 20 Hz and a line a tick is a flood.
+void note_air(const PlayerBody* body) {
+    static int32_t last = -1;
+    if (body == nullptr) {
+        last = -1;
+        return;
+    }
+    const int32_t air = body->air_ticks();
+    const int32_t max = body->max_air();
+    if (air == last) return;
+    if (last == max && air < max) {
+        std::printf("[v1] air: breath starts draining, %d of %d ticks\n", air, max);
+    } else if (air == 0 && last > 0) {
+        std::printf("[v1] air: out of breath\n");
+    } else if (air == max && last >= 0 && last < max) {
+        std::printf("[v1] air: breath refilled\n");
+    }
+    last = air;
+    std::fflush(stdout);
+}
+
 // The footfall's own clock, one per process. The walk's pose phase passes a leg's plant twice a
 // cycle (`src/render/walk_swing.hpp`: one cycle is 0.4716 s at full swing), and the step sound
 // lands on those two points. `half` is which half of the cycle the pose clock was in last frame,
@@ -393,6 +416,7 @@ void streamed_world_tick(StreamedTick& t, AimResult& aim) {
     }
     // The game's own update, for this frame, at this camera position.
     t.world->tick(*t.camera, t.dt);
+    note_air(t.body);
     if (t.scripts != nullptr) step_world_scripts(*t.scripts, t.frame);
     // The drops, after the world has moved: the game's own resolver and solver, and the
     // map their eased cell light is read from.

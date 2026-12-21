@@ -2344,3 +2344,57 @@ Result, exit 0:
 
 `plan_route` stays as the synchronous fallback for the pool-less demo
 and headless paths; `nav_route_cache.cpp` stays Godot-side.
+
+### Evidence sweep: the unproven rows (run 273)
+
+The run behind closing six "unproven" rows of `docs/v1-open.md`. Small
+`[v1]` prints were added where the log had none (`[v1] air` on breath
+transitions in `vk_scene_hand.cpp`, `[v1] crowd: N bodies woke` in
+`vk_mobs_crowd.cpp`, `[v1] tooltip: "<name>"` on hover change in
+`vk_hud_overlay.cpp`, deepest-column depth in `print_water_ring`), then
+scripted probes produced the lines.
+
+- **Air bar / drowning.** `--pond 12 --chat-line "/tp 4 245 0"` put the
+  eye in the pond's 7-deep column: `air: breath starts draining` ->
+  `air: out of breath` -> ten `health: the world took 2.0 half-hearts`
+  -> `the body died at 4.00,245.00,0.00`. Earlier `/tp` attempts
+  showed the failure modes worth keeping: `/tp` onto a lake column
+  the live fluid sim had already drained (`in_water=0`, no drain), and
+  `/tp` 58 blocks up (`the world took 54.0 half-hearts` -- a fall, not
+  a drown).
+- **Two bodies pushing.** The 300-zombie dogpile printed
+  `crowd: pushed 28 of 301 apart (largest 0.040 blocks, body 156
+  against body 196)` and 22 more like it.
+- **A body waking -- and the bug it found.** First attempts parked
+  nobody: a diagnostic pass showed `busy 0, moving 200` for the whole
+  crowd. The cause was a units bug in `vk_mobs_crowd.cpp`: the sleep
+  slot's `speed` was the sim's per-tick velocity length **multiplied by
+  `mob_rig::kTickRate`**, so a standing body's ~0.078 read as ~1.56
+  against `still_speed` 0.1 -- nothing could ever park. The game
+  (`goblin_sleep.cpp`) compares the raw `get_velocity().length()`; the
+  multiply is removed. After the fix a lone zombie at 60 blocks read
+  `moving 0` and `crowd: 1 of 1 asleep`; five zombies at ~45-50 blocks
+  read `10 of 10 asleep`/`5 of 5 asleep`.
+- **The wake itself.** Parked bodies only glimpse-wake on a ~120 s
+  cadence (the policy's own throttle, same as the game's), so the
+  probe walked the player back: `/fly` + `--input "30,W,15"` toward
+  the sleepers printed `crowd: 1 bodies woke` five times as the crowd
+  crossed the park line, then `5 of 5 asleep` after the player flew on.
+- **Tooltip.** `--inventory --give iron_sword 1 --pointer 4,408,480`
+  (hotbar slot 0 at the 1152x648 panel geometry) printed
+  `tooltip: "Iron Sword"`; the shot has the drawn box.
+  An earlier hover over a stone stack printed `tooltip: "Stone"`.
+- **Goblin on screen.** `/summon goblin 6` + `--shot` produced a
+  goblin_shot BMP/PNG pair (the shot is 1152x648, not the 1280x720 the
+  window asks for).
+- **Save cross-check, other direction.** `probes/probe_save_open.gd`
+  against a dir holding V1's `chunks/world.meta`+`inventory.bin`:
+  `PROBE meta exists: true`, `load metadata: true`, `seed: 12345` --
+  the game opens V1's save metadata. Both probe runs then crashed in
+  Godot teardown (access violation at 0x120 after `quit(0)`), a
+  shutdown bug worth its own look; the printed verdicts precede it.
+- **Phase 6's Godot-side checks**: the save half is the probe above;
+  the fresh A/B baseline is run 271's timings table.
+
+`bin/run_tests.exe`: 1347 cases, 411,523 assertions, all pass;
+`scons gates` clean.

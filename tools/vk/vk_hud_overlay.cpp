@@ -90,14 +90,32 @@ std::string stat_number(float value) {
 // white, "When in main hand:" grey, and the stat line blue. Each tag colours a whole
 // line, so a TooltipLine's colour is the line's.
 std::vector<TooltipLine> Hud::tooltip_lines_of(const VoxelEngine::Inventory& inventory) const {
-    if (!open_ || pointer_.hover_slot < 0) return {};
+    // Evidence: the hover run's proof is a line naming what the box would say, once per
+    // change of hovered item rather than once a frame.
+    static std::string tip_seen;
+    const auto note = [](const std::vector<TooltipLine>& lines) {
+        const std::string head = lines.empty() ? std::string() : lines.front().text;
+        if (head == tip_seen) return;
+        tip_seen = head;
+        if (!head.empty()) {
+            std::printf("[v1] tooltip: \"%s\"\n", head.c_str());
+            std::fflush(stdout);
+        }
+    };
+    if (!open_ || pointer_.hover_slot < 0) {
+        note({});
+        return {};
+    }
     VoxelEngine::InventorySlot item;
     if (pointer_.hover_slot < kSlots) {
         item = inventory.get_hotbar_slot(pointer_.hover_slot);
     } else {
         item = inventory.get_inventory_slot(pointer_.hover_slot - kSlots);
     }
-    if (item.is_empty()) return {};
+    if (item.is_empty()) {
+        note({});
+        return {};
+    }
     const auto id = static_cast<VoxelEngine::BlockID>(item.block_id);
     const VoxelEngine::ItemRegistry& items = VoxelEngine::ItemRegistry::get_instance();
     std::string name;
@@ -119,6 +137,7 @@ std::vector<TooltipLine> Hud::tooltip_lines_of(const VoxelEngine::Inventory& inv
         lines.push_back({"When in main hand:", {170, 170, 170, 255}});
         lines.push_back({" " + stat_number(damage) + " Attack Damage", {68, 127, 255, 255}});
     }
+    note(lines);
     return lines;
 }
 

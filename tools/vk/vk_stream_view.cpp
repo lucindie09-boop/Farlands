@@ -36,6 +36,13 @@ void print_water_ring(VoxelEngine::ChunkMap& map, int32_t reach_blocks, double s
     int32_t liquid_any = 0;
     int32_t lowest_top = VoxelEngine::WORLD_HEIGHT_Y;
     int32_t highest_top = -1;
+    // The deepest water column as well as the highest surface cell: a run that needs the
+    // eye under a liquid (`--air`, drowning) cannot use a one-cell sheet, and the surface
+    // scan alone cannot say which column has depth.
+    int32_t deep_x = 0;
+    int32_t deep_z = 0;
+    int32_t deep_top = -1;
+    int32_t deep_depth = 0;
     for (int32_t z = -reach_blocks; z <= reach_blocks; z += kStep) {
         for (int32_t x = -reach_blocks; x <= reach_blocks; x += kStep) {
             ++columns;
@@ -48,10 +55,25 @@ void print_water_ring(VoxelEngine::ChunkMap& map, int32_t reach_blocks, double s
                 if (family != VoxelEngine::FluidKind::None) {
                     ++liquid_any;
                 }
-                if (family == VoxelEngine::FluidKind::Water && y > best_y) {
-                    best_x = x;
-                    best_y = y;
-                    best_z = z;
+                if (family == VoxelEngine::FluidKind::Water) {
+                    if (y > best_y) {
+                        best_x = x;
+                        best_y = y;
+                        best_z = z;
+                    }
+                    int32_t depth = 0;
+                    for (int32_t d = y; d > 0 &&
+                                    family_of(map.get_block_world(x, d, z)) ==
+                                        VoxelEngine::FluidKind::Water;
+                         --d) {
+                        ++depth;
+                    }
+                    if (depth > deep_depth) {
+                        deep_depth = depth;
+                        deep_x = x;
+                        deep_z = z;
+                        deep_top = y;
+                    }
                 }
                 if (y < lowest_top) lowest_top = y;
                 if (y > highest_top) highest_top = y;
@@ -65,8 +87,10 @@ void print_water_ring(VoxelEngine::ChunkMap& map, int32_t reach_blocks, double s
                     reach_blocks, columns, liquid_any, lowest_top, highest_top, sea_level);
     } else {
         std::printf("[v1] water: surface at %d,%d,%d (highest in the %d-block ring); "
+                    "deepest %d deep at %d,%d (surface %d); "
                     "aim with --cam yaw,pitch,%d,%d,%d\n",
-                    best_x, best_y, best_z, reach_blocks, best_x, best_z, best_y + 6);
+                    best_x, best_y, best_z, reach_blocks, deep_depth, deep_x, deep_z, deep_top,
+                    best_x, best_z, best_y + 6);
     }
     std::fflush(stdout);
 }

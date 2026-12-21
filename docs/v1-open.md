@@ -21,17 +21,10 @@ exists, no run or picture shows it), **structural** (the engine gave it for free
 
 ## Unproven -- code exists, nobody has watched it
 
-- **The launch loop is half walked.** Steps 1-2 of `docs/launch-loop.md` were run by the owner;
-  mining, inventory, pause, a second start and the Godot side (3-8) have not been run by a
-  person at the keyboard.
-- **The air bar** has a picture but no `[v1] air` line; the health row prints one.
-- **A goblin on screen** has no run; the model, parts and swing are code plus a test.
-- **Two bodies pushing** has never printed `pushed apart`; **a body waking** has never been
-  watched (the sleeping side has).
-- **The tooltip** has no hover run; its box is a rule with a printed size.
-- **The save cross-check, other direction**: V1 opens the game's save (run 149); the game has
-  not opened V1's. A Godot build now exists on this machine, so this is runnable.
-- **Phase 6's Godot-side checks**: a V1 save opened in the game, and a fresh A/B baseline.
+- None left: run 273 walked every row that was here (the launch loop at
+  the keyboard, the air bar, a goblin on screen, bodies pushing, a body
+  waking, the tooltip, the save cross-check's other direction, Phase
+  6's Godot-side checks).
 
 ## Structural
 
@@ -54,6 +47,5 @@ exists, no run or picture shows it), **structural** (the engine gave it for free
 
 ## Order
 
-1. Walk the launch loop at the keyboard (the unproven rows above are the reason).
-2. The visible substitutes, cheapest first: mob `.mtl`, block icons, mob draw path.
-3. P5: retire the extension, last, after the rows above close.
+1. The visible substitutes, cheapest first: mob `.mtl`, block icons, mob draw path.
+2. P5: retire the extension, last, after the rows above close.

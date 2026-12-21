@@ -127,7 +127,8 @@ void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& ey
     }
 
     // The game's speed is the tick velocity's full length (`get_velocity().length()`), three
-    // dimensions: a body in the air is not still, however flat its wish was.
+    // dimensions, in the sim's own per-tick units: `goblin_sleep.cpp` compares the raw length
+    // against kSleepStillSpeed with no tick-rate scaling, so neither does this.
     std::vector<float> speeds(live.size(), 0.0f);
     std::vector<bool> busy(live.size(), false);
     std::vector<bool> on_ground(live.size(), false);
@@ -138,8 +139,7 @@ void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& ey
         speeds[i] = static_cast<float>(
             std::sqrt(static_cast<double>(velocity.x) * velocity.x +
                       static_cast<double>(velocity.y) * velocity.y +
-                      static_cast<double>(velocity.z) * velocity.z) *
-            VoxelEngine::mob_rig::kTickRate);
+                      static_cast<double>(velocity.z) * velocity.z));
     }
 
     VoxelEngine::SleepKnobs knobs;
@@ -165,6 +165,7 @@ void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& ey
     }
     if (sleep_ticks > 0) {
         std::vector<VoxelEngine::SleepResult> results(live.size());
+        int32_t woke = 0;
         for (int32_t tick = 0; tick < sleep_ticks; ++tick) {
             for (size_t i = 0; i < live.size(); ++i) {
                 VoxelEngine::SleepSlot& slot = slots[i];
@@ -189,10 +190,17 @@ void Mobs::crowd_step(const VoxelEngine::ChunkMap& map, const farlands::Vec3& ey
                     body.speed = 0.0;
                 } else if (results[i].change == VoxelEngine::SleepChange::kWake) {
                     body.asleep = false;
+                    ++woke;
                 }
                 if (body.asleep) ++asleep;
             }
             asleep_now_ = asleep;
+        }
+        // The wake half of the sleep evidence: a park was watched, a wake never printed.
+        // One line per frame that woke anyone, like the push line's own once-per-frame.
+        if (woke > 0) {
+            std::printf("[v1] crowd: %d bodies woke\n", woke);
+            std::fflush(stdout);
         }
     }
 

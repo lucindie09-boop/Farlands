@@ -2002,3 +2002,15 @@ gpu 0.33 / 500 draws / 1.01M tris. Hi-Z loses ~0.03 ms wall and ~0.12
 ms gpu at rd 48 -- the pyramid pass costs more GPU than the ~65 culled
 draws save, and the verdict bookkeeping adds walk time. The <= 48
 gate threshold is confirmed; the untested gap is rd 56-64.
+
+**rd 64 + the rd-96 question answered.** `--chunks 96` boots at rd 64 --
+the settings codec clamps render distance to 2..64 and the boot settings
+override the flag, so the rd-96 fly view that motivated Hi-Z is not
+reachable on this build. rd 64 settled A/B (region 4/12), default
+camera: Hi-Z ON wall ~0.70 / gpu 0.48 / 622 draws vs OFF wall ~0.62 /
+gpu 0.40 / 820 draws. Near-horizontal `--cam 0,-10,0,0,300` (Hi-Z's best
+case): ON ~0.67 / 0.48 / 607 draws vs OFF ~0.61 / 0.39 / 817 draws. Hi-Z
+loses at every reachable distance and both views -- it culls ~200-290K
+tris but the pyramid pass + verdict bookkeeping costs more. The gate is
+now `render_distance <= 64`: off by default everywhere the game can go,
+`--hiz` opts back in.

@@ -38,11 +38,12 @@ void configure_device(VulkanRenderDevice& device, const Options& options,
     device.set_facing_cull(options.face_cull);
     device.set_hiz_occlusion(options.hiz);
     // Hi-Z's pyramid pass is a fixed GPU cost that only pays back on deep
-    // scenes: at render distances <= 48 it culls ~800 runs but costs ~0.1 ms
-    // of wall and ~0.15 ms of gpu (rd32/rd48 A/B), so it stays for the long
-    // views it was tuned for. `--nohiz`/`--hiz` force it either way.
+    // scenes: measured net-negative at every reachable render distance
+    // (rd32/48/64 settled A/B, default and near-horizontal cameras -- the
+    // settings codec clamps rd to 64), so it stays off unless `--hiz`
+    // asks for it or a future build lifts the clamp past 64.
     const int render_distance = options.columns > 0 ? options.columns : 32;
-    if (options.hiz && !options.hiz_force && render_distance <= 48) {
+    if (options.hiz && !options.hiz_force && render_distance <= 64) {
         device.set_hiz_occlusion(false);
     }
     device.set_walk_threads(options.walk_threads);

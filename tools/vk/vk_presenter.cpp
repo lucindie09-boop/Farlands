@@ -26,8 +26,13 @@ void Presenter::post(VkSwapchainKHR swapchain, VkSemaphore wait, uint32_t image_
         return;
     }
     pending_.push_back({swapchain, wait, image_index});
+    // Only signal a worker that is actually asleep: one still inside
+    // vkQueuePresentKHR picks the request up on its next loop around, and a
+    // notify into the void is the syscall this saves.
+    if (waiting_) {
+        work_cv_.notify_one();
+    }
     lock.unlock();
-    work_cv_.notify_one();
 }
 
 void Presenter::flush() {
@@ -50,7 +55,9 @@ void Presenter::run() {
         Request request;
         {
             std::unique_lock<std::mutex> lock(mutex_);
+            waiting_ = true;
             work_cv_.wait(lock, [&] { return stop_ || !pending_.empty(); });
+            waiting_ = false;
             if (stop_) {
                 return;
             }

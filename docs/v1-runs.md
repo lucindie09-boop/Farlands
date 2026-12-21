@@ -1894,3 +1894,69 @@ fragment amplification directly).
 **Revised ranking:** (1) cull+emit ~0.45 ms CPU, (2) fragment
 over shading ~4.65x on ~2M pixels, (3) present ~0.2 ms fixed,
 (4) mesh/task shaders still dead -- vertex side has no work to remove.
+
+### Presenter thread + present-mode probes (run 265)
+
+Run 264's follow-ups, all measured on the same recipe (chunks 48,
+1920x1080, novsync, ~20k frames, debug build):
+
+**Borderless is a null result.** `--borderless` (new; GLFW borderless
+window + SDL fallback) gives wall ~1.00 ms vs ~0.98-1.12 windowed --
+inside run noise -- and the present pass stays ~0.03 ms. DWM composition
+is not a measurable cost at this frame rate on this machine, so
+independent flip buys nothing here.
+
+**Presenter thread shipped.** `vkQueuePresentKHR` now runs on a worker
+(`tools/vk/vk_presenter.*`): `end_frame` posts (swapchain, semaphore,
+image) and the VkResult is polled one frame later in `begin_frame`,
+where OUT_OF_DATE/SUBOPTIMAL still set the rebuild flag before that
+frame's acquire. Every swapchain-touching call is serialized on one
+mutex: acquire, all six external `vkQueueSubmit` sites (routed through
+`Context::submit`), and the whole swapchain teardown/rebuild after
+flushing pending posts. `post` blocks past kMaxPending queued presents,
+which is the backpressure the per-slot semaphores need. Strict
+validation clean over 3000 frames. Settled wall ~0.98-1.12 ms vs
+~1.17-1.19 before -- about 0.06-0.09 ms, less than the full ~0.2 ms
+present cost because the frame is now bound closer to the GPU/fence
+side.
+
+**CPU sampling names the misc.** nsys `--sample=process-tree` (admin)
+exported to sqlite; symbols resolved offline against `vulkan_v1.pdb`
+with llvm-symbolizer (`--relative-address`, image base recovered from
+the sampled IP range). Main thread, innermost app frame, ~61k attributed
+samples: begin_frame 18.9% (mostly fence/acquire waits inside the
+frame), `_Cnd_signal` 17.3%, `_glfwPollEventsWin32` 13.7%, end_frame
+6.6%, `_Mtx_lock` 5.0%, chunk-map locking ~6.8%, malloc/free ~5%. The
+sync-primitive callers: `Presenter::post` notify ~7.8%, stream-worker
+wakes (`generate_chunk`, `process_completed_chunks`, far-region queue,
+prefetch) ~9%, `begin_frame`'s call mutex ~4.9%. The cull walk itself is
+only ~3% of samples -- flush's 0.44 ms is mostly *not* walk math at this
+attribution granularity; the walk phases measured separately still hold.
+
+**Presenter notify trimmed.** `post` now notifies only when the worker
+is actually asleep on `work_cv_` (`waiting_` flag under the same
+mutex): a worker inside `vkQueuePresentKHR` picks the request up on its
+next loop, so the per-frame syscall is skipped whenever the presenter
+keeps up.
+
+**Inter-pass gaps are noise.** GPU Trace queue ranges for two settled
+frames: 21 actions each, ~45 us total inter-action gap, one ~33 us
+bubble before the final draws (swapchain/present transition). Merging
+sky/post passes would recover <0.05 ms -- not worth it.
+
+**Flat-colour fragment probe: vis buffer fails its own bar.** Early
+`return` at the top of `chunk.frag` (texture, noise, lights, fog,
+emissive all skipped), rebuilt and re-measured, then reverted:
+scene:opaque 0.45 -> 0.29 ms, godrays 0.22 -> 0.19, total gpu
+0.83 -> ~0.65 ms. Fragment shading is ~0.16 ms -- ~19% of GPU, ~36% of
+the opaque pass. Under the agreed ~25%-of-GPU bar for a visibility
+buffer, and the wall is CPU-bound anyway (~1.0 ms vs 0.65-0.83 gpu), so
+a vis buffer is skipped. The cheaper far-fragment variant stays on the
+table: it attacks the same 0.16 ms without a new pass.
+
+**Where the frame sits now:** wall ~1.0 ms = flush cpu ~0.45 (walk
+~0.33 + merge/emit/water ~0.10) + begin/end_frame sync ~0.25 (fence
+waits, call mutex, glfw poll) + present now async + misc ~0.2. GPU
+~0.65-0.83, no longer co-limiting. Remaining levers by size: the
+walk's Hi-Z/plan-emit tail, glfw event polling cadence, and the
+stream-worker wake traffic on the frame thread.

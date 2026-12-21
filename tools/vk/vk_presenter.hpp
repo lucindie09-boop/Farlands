@@ -56,6 +56,9 @@ private:
     void run();
 
     VkQueue queue_ = VK_NULL_HANDLE;
+    // Guarded by mutex_: the worker is asleep on work_cv_. post() skips the
+    // notify when it is not, which at frame rate is most of the time.
+    bool waiting_ = false;
     std::thread thread_;
     std::mutex mutex_;
     std::condition_variable work_cv_;

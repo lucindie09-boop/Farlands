@@ -1857,3 +1857,40 @@ to win (run 259's 5x vertex-stage loss was duplication, but even a perfect
 vertex path saves <1% of GPU time). GPU-side levers left are pixel-shader
 cost (the dominant warp source) and per-draw fixed overhead, both small.
 The CPU walk remains the wall.
+
+### Overshading confirmed + present cost found (run 264)
+
+Follow-up to run 263's "no unit is the limiter" -- the front-end metrics
+tell a different story than the throughput percentages suggested.
+
+**Fragment overshading is ~4.65x.** On the settled frame: CROP input
+9.64M pixels for a 2.07M-pixel frame; pixel warps launched 300,652 x 32
+lanes = 9.6M fragment slots, matching CROP input almost exactly. Only
+325,888 threads (3.4%) had coverage; pixel-warp coherence 64% vs 94% for
+other stages. ZCULL processes 38.4M pixels (~18x screen) and rejects only
+1.6M. With ~2.4M triangles over ~2M pixels (~1.16 tri/pixel), quads are
+split across many triangles -- the classic small-triangle signature.
+"Vertex stage free" and "triangles cheap" are both true of ALU/fetch;
+the cost lands in the front end and in overshaded fragments, which is
+why tri-count LOD changes still move GPU time.
+
+**vkQueuePresentKHR costs ~0.2 ms/frame.** Nsight Systems capture
+(`bin/nsys_v1.nsys-rep`, needs admin for wddm/vulkan layer registration)
+shows the main thread spends a median 174 us / mean 205 us inside
+vkQueuePresentKHR -- ~18% of the ~1.13 ms frame, p99 645 us. Frame
+decomposes roughly: present 0.20 + submits ~0.08 + fence waits ~0.04 +
+flush cpu ~0.55 + misc ~0.25. Windowed + mailbox means every present goes
+through DWM composition; the vk tool has no fullscreen/borderless mode
+(SDL window, resizable). An independent-flip path is untested and is the
+cheapest remaining fixed-cost win.
+
+**LOD A/B, pinned** (`--set lod_distance=16/24 --set lod_far_distance=32`,
+chunks 48, 20k frames): 16/32 -> 1.96M tris, gpu 0.82, wall 0.99;
+24/32 -> 2.72M tris, gpu 0.93, wall 1.07. GPU -12%, wall -8% for -28%
+tris. Confirms triangle count is a real GPU lever via overshading, and
+supports the pixel-size LOD direction (fewer, larger far triangles cut
+fragment amplification directly).
+
+**Revised ranking:** (1) cull+emit ~0.45 ms CPU, (2) fragment
+over shading ~4.65x on ~2M pixels, (3) present ~0.2 ms fixed,
+(4) mesh/task shaders still dead -- vertex side has no work to remove.

@@ -29,6 +29,16 @@ public:
         return out;
     }
 
+    // Hands up to `max` entries to the caller; the rest stay queued for the
+    // next drain, so a burst cannot spend an unbounded frame on remeshes.
+    std::vector<ChunkPos> take(size_t max) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const size_t n = chunks_.size() < max ? chunks_.size() : max;
+        std::vector<ChunkPos> out(chunks_.begin(), chunks_.begin() + static_cast<std::ptrdiff_t>(n));
+        chunks_.erase(chunks_.begin(), chunks_.begin() + static_cast<std::ptrdiff_t>(n));
+        return out;
+    }
+
     void clear() {
         std::lock_guard<std::mutex> lock(mutex_);
         chunks_.clear();

@@ -4,6 +4,7 @@
 
 #include "mesh/mesh_manager.hpp"
 
+#include <chrono>
 #include <cstdlib>
 #include <mutex>
 #include <vector>
@@ -12,8 +13,17 @@ namespace VoxelEngine {
 
 void ChunkWorld::drain_cross_boundary_and_prune(int32_t player_cx, int32_t player_cy, int32_t player_cz, int32_t render_distance) {
     // Process cross-boundary vegetation modifications (neighbor chunks that need re-mesh).
-    // Vegetation overflow is NOT persisted - it's regenerated on each load.
-    for (const auto& pos : pending_cross_boundary_remesh.take_all()) {
+    // Vegetation overflow is NOT persisted - it's regenerated on each load. The
+    // drain is bounded: a crossing can queue hundreds of remeshes, and each one
+    // writes chunk data and dirties a mesh — unbounded, they were the multi-ms
+    // ProcessCompletedChunks tail frames. What does not fit waits a frame.
+    const auto remesh_start = std::chrono::steady_clock::now();
+    const auto batch = pending_cross_boundary_remesh.take(64);
+    size_t remesh_done = 0;
+    for (; remesh_done < batch.size(); ++remesh_done) {
+        if (std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - remesh_start).count() >= 2.0) break;
+        const auto& pos = batch[remesh_done];
         uint64_t key = chunk_map.get_chunk_key(pos.x, pos.y, pos.z);
         ChunkRenderData* rd = chunk_map.get_chunk_render_data(pos.x, pos.y, pos.z);
         if (rd && rd->data) {
@@ -23,12 +33,18 @@ void ChunkWorld::drain_cross_boundary_and_prune(int32_t player_cx, int32_t playe
             mesh_manager->queue_dirty_chunk(pos.x, pos.y, pos.z);
         }
     }
+    for (size_t i = remesh_done; i < batch.size(); ++i) {
+        pending_cross_boundary_remesh.push(batch[i]);
+    }
 
     // Prune pending_block_placements for chunks beyond render distance.
     // Cross-chunk vegetation writes to never-generated neighbor chunks
     // would otherwise accumulate forever (but they're not persisted, so
-    // this is purely a memory/queue-size concern, not disk growth).
-    if (player_cx != INT32_MIN && player_cy != INT32_MIN && player_cz != INT32_MIN) {
+    // this is purely a memory/queue-size concern, not disk growth). The sweep
+    // is O(map) under a mutex, so it runs every few drains rather than every
+    // frame — the maps only need bounding on streaming timescales.
+    if (player_cx != INT32_MIN && player_cy != INT32_MIN && player_cz != INT32_MIN &&
+        (++placement_prune_divider_ % 16) == 0) {
         const int32_t hrd_sq = (render_distance + 1) * (render_distance + 1);
         const int32_t vertical_limit = 128;
         std::lock_guard<std::mutex> lock(pending_placement_mutex);

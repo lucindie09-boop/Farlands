@@ -292,6 +292,12 @@ struct FrameBudgets {
     // so a visit is tens of nanoseconds and the scan can afford to be thorough.
     int32_t unload_checks_per_frame = 512;
     int32_t unloads_per_frame = 200;
+    // Wall-clock ceiling for the unload drain. The count above is a poor proxy:
+    // one try_unload can cost ~0.3 ms (shard locks, far-region notify, GPU slot
+    // teardown and destroy_surface's pending-copy scans), so 200 of them was a
+    // 20-60 ms frame in a fast fly (run 269's slow-world probe). <= 0 disables
+    // the clock and leaves the count as the only bound.
+    double unload_budget_ms = 4.0;
     int32_t max_generation_checks_per_frame = 100000;
     // 2 per worker is both the pressure controller's scale (30 in flight at 15
     // workers) and, with the admission cap at 180, what keeps the stream from

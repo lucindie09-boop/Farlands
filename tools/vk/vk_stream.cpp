@@ -232,9 +232,7 @@ void StreamedWorld::tick(const Camera& camera, double delta) {
     if (!impl_) return;
     Impl& s = *impl_;
     place_eye(s.updater, s.mesh, camera);
-    // The whole per-frame pipeline, in the game's own order: generation sweep,
-    // completion drains (install, light, dirty), mesh queue, upload, unload.
-    s.updater.update(false, s.world.get_epoch(), s.chunks_processed_total, delta);
+    detail::tick_world_update(s.updater, s.world, s.perf_timer, s.chunks_processed_total, delta);
     s.elapsed_ms = ms_between(s.started_at, std::chrono::steady_clock::now());
     if (!s.settled && s.updater.is_fill_settled()) {
         s.settled = true;

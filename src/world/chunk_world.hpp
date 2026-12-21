@@ -301,6 +301,10 @@ private:
 
     // Cross-boundary vegetation writes: neighbor chunks modified during generation
     CrossBoundaryRemeshQueue pending_cross_boundary_remesh;
+    // Divider for the placement-map prune in drain_cross_boundary_and_prune:
+    // the sweep is O(map) under a mutex and ran every completion drain, which
+    // showed up as multi-ms ProcessCompletedChunks frames mid-flight.
+    uint32_t placement_prune_divider_ = 0;
 
     LightProfile light_profile_;
     InstallProfile install_profile_;

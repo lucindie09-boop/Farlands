@@ -77,6 +77,7 @@ int32_t ChunkWorld::process_completed_chunks(uint64_t epoch, double budget_ms, i
             bool light_results_real = false;
             ScopedStageLap light_results_lap(install_profile_, InstallProfile::StageResults, light_results_real);
             CompletedLightPropagation completed;
+            // Bound the drain: unpolled results wait for the next frame.
             while (chunk_scheduler.poll_completed_light_propagation(completed)) {
                 if (completed.epoch != epoch) continue;
                 if (mesh_manager) {
@@ -88,6 +89,9 @@ int32_t ChunkWorld::process_completed_chunks(uint64_t epoch, double budget_ms, i
                         completed.chunk_x, completed.chunk_y, completed.chunk_z, completed.modified_mask);
                 }
                 pending_chunk_dirty_mesh.push_back({completed.chunk_x, completed.chunk_y, completed.chunk_z, completed.epoch});
+                if (std::chrono::duration<double, std::milli>(
+                        std::chrono::high_resolution_clock::now() - start_time).count()
+                    >= effective_budget_ms) break;
             }
         }
 

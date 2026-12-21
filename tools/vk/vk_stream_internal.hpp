@@ -27,9 +27,11 @@
 #include "world/chunk_world.hpp"
 #include "world/world_updater.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <memory>
 
 namespace vk1 {
@@ -91,6 +93,44 @@ struct StreamedWorld::Impl {
     // call reports the window's delta rather than the run's sum.
     std::array<double, static_cast<size_t>(VoxelEngine::TimerID::Count)> perf_window_prev{};
 };
+
+// Runs the world's per-frame update and, when the update alone is slow, names
+// the phases that spent it. `tick` stays a one-liner; the probe lives here so
+// vk_stream.cpp stays under the 500-line cap. Takes the members rather than
+// Impl: the struct is private to StreamedWorld.
+inline void tick_world_update(VoxelEngine::WorldUpdater& updater,
+                              VoxelEngine::ChunkWorld& world,
+                              VoxelEngine::PerformanceTimer& perf_timer,
+                              uint64_t& chunks_processed_total, double delta) {
+    constexpr size_t kT = static_cast<size_t>(VoxelEngine::TimerID::Count);
+    std::array<double, kT> before{};
+    for (size_t i = 0; i < kT; ++i) {
+        before[i] = perf_timer.get_total_ms(static_cast<VoxelEngine::TimerID>(i));
+    }
+    const auto t0 = std::chrono::steady_clock::now();
+    // The whole per-frame pipeline, in the game's own order: generation sweep,
+    // completion drains (install, light, dirty), mesh queue, upload, unload.
+    updater.update(false, world.get_epoch(), chunks_processed_total, delta);
+    const double update_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - t0).count();
+    if (update_ms <= 12.0) return;
+    struct Row { double ms; const char* name; };
+    std::array<Row, kT> rows{};
+    size_t n = 0;
+    for (size_t i = 0; i < kT; ++i) {
+        const VoxelEngine::TimerID id = static_cast<VoxelEngine::TimerID>(i);
+        const double d = perf_timer.get_total_ms(id) - before[i];
+        if (d >= 0.05) rows[n++] = {d, perf_timer.get_name(id)};
+    }
+    std::sort(rows.begin(), rows.begin() + static_cast<std::ptrdiff_t>(n),
+              [](const Row& a, const Row& b) { return a.ms > b.ms; });
+    std::printf("[slow-world] %.2f ms:", update_ms);
+    for (size_t i = 0; i < n && i < 8; ++i) {
+        std::printf(" %s %.2f", rows[i].name, rows[i].ms);
+    }
+    std::printf("\n");
+    std::fflush(stdout);
+}
 } // namespace detail
 } // namespace vk1
 

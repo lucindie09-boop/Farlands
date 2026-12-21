@@ -310,10 +310,11 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
         if (pass.shader == "godrays") {
             params.p[0][0] = frame.sun_uv[0];
             params.p[0][1] = frame.sun_uv[1];
-            // The result is scaled by visibility anyway, so a faint source marches coarsely:
-            // full taps only once the sun is mostly showing.
+            // Faint sources march coarsely, but only while faint: past ~0.3 the
+            // rays are clearly on screen and a changing tap count would shimmer.
             const float tap_scale =
-                std::min(1.0f, frame.sun_visibility / 0.5f);
+                frame.sun_visibility >= 0.3f ? 1.0f
+                                             : std::max(0.1f, frame.sun_visibility / 0.3f);
             params.p[0][2] = static_cast<float>(std::max(
                 4, static_cast<int>(VoxelEngine::ray_samples(height, godrays_quality_, 0) *
                                     tap_scale)));

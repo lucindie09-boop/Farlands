@@ -2169,3 +2169,63 @@ Also this session: `rescheck` green again -- 68 orphaned `.import`
 sidecars (sources deleted long ago) moved to `bin/stale_imports_backup/`
 (gitignored, recoverable). Gates clean, 1347 tests / 411,523 assertions
 pass.
+
+### Slow-frame attribution and the unload/remesh drains (run 269)
+
+The hitch tail got a per-phase probe and three bounded drains, all
+measured on `--stream --chunks 32 --fly` rd 32 at LOD 16/32.
+
+**Probe**: `tick_world_update` (vk_stream_internal.hpp, called from
+`StreamedWorld::tick`) snapshots the perf timers around
+`WorldUpdater::update` and prints `[slow-world] <ms>: <phase> <ms> ...`
+when the update alone passes 12 ms. It named the causes directly
+instead of guessing from averages.
+
+**ChunkUnload was the worst frame, not the mesh queue.** With the
+count-only drain (`unloads_per_frame` 200), a fast fly produced
+`[slow-world]` events up to 73.5 ms of which ChunkUnload alone was
+64.9 ms -- each `try_unload_chunk` takes shard locks, notifies the
+mesh manager, tears down GPU slots and runs `destroy_surface`'s
+pending-copy scans, so 200 of them is a multiple-frame burst. A new
+`unload_budget_ms` (default 4.0, `FARLANDS_UNLOAD_BUDGET_MS` override,
+0 disables) clocks the drain like the mesh budgets do: A/B on the same
+fly (`bin/fly_unload_{off,on}.out`) took slow-world events 308 -> 173
+and removed ChunkUnload from every worst frame (top was 41.5 ms
+ProcessCompletedChunks; ChunkUnload's own worst dropped to ~3.7 ms).
+
+**Two unbounded tails inside the completion drain** (`chunk_world*`).
+`drain_cross_boundary_and_prune` ran `take_all()` on the
+cross-boundary vegetation remesh queue every call -- a crossing can
+queue hundreds, each writing chunk data and dirtying a mesh -- and
+scanned both pending-placement maps every frame under a mutex. The
+remesh drain now takes at most 64 per call with a 2 ms clock and
+re-queues what it did not reach (`CrossBoundaryRemeshQueue::take`),
+and the placement prune runs every 16th drain (`placement_prune_divider_`).
+The light-propagation result drain inside `process_completed_chunks`
+is also bounded by the frame's effective budget now.
+
+**Shared drain window, file-cap split** (`world_updater*`). The
+loading clocks share one 8 ms window across the install, mesh-completion
+and dirty-queue phases; `process_mesh_budgets` returns the window's
+spend so `update` can hand `process_far_region_visibility` what is
+left. The function moved verbatim to `world_updater_budgets.cpp` (the
+cap forced the split) and the constant to `world_updater_internal.hpp`.
+
+**Godrays tap curve retuned** (`vk_post.cpp`): full taps at
+visibility >= 0.3 (was 0.5), floor scale 0.1 below that. Fewer tap-count
+transitions in the band where rays are actually visible; the pass skip
+at <= 0.02 is unchanged. Dusk/dawn shots for the eyeball check:
+`bin/dusk_y270.png`, `bin/dawn_y90.png` (yaw 270 faces the dusk sun at
+-X, yaw 90 the dawn sun at +X; `--chat-line "/time set dusk|dawn"`
+needs `MSYS_NO_PATHCONV=1` under Git Bash or `/time` becomes a path).
+
+**Where the tail stands**: 60 s fly runs went 697 -> ~126 slow-world
+events (>12 ms update) and worst frame ~73 -> ~34-37 ms. The residual
+is no longer one cause: ProcessCompletedChunks bursts (6-25 ms, the
+install/light/dirty loop plus shard-lock waits against the workers),
+ChunkLoadUnload scans (up to ~18 ms), occasional DirtyMeshQueue /
+MeshQueueOverhead / FluidSimAdvance / FarRegionVisibility spikes. Each
+is now budgeted or bounded; what remains is per-iteration cost inside
+the loops, the next place to look if the tail still feels busy.
+
+Gates clean, 1347 tests / 411,523 assertions pass.

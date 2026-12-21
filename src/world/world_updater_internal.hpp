@@ -25,4 +25,9 @@ inline double latch_seconds_from_env(const char* name, double fallback, bool all
 // hands to its own latch. Defined in world_updater_budgets.cpp.
 double apply_measurement_overrides(FrameBudgets& budgets);
 
+// One window for the loading clocks across the frame's drain phases: separate
+// 8 ms ceilings stacked into ~30 ms latch frames (run 268). Shared by
+// WorldUpdater::update and WorldUpdater::process_mesh_budgets.
+constexpr double kLoadingDrainWindowMs = 8.0;
+
 } // namespace VoxelEngine

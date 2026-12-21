@@ -1816,3 +1816,44 @@ bucket; the walk builds the batch on stack. cull+emit 0.46-0.49 ->
 rows moved again mid-session so tris differ run to run -- the walk metric
 is drawable-count-driven and comparable). `--validate-strict` clean, Hi-Z
 still culls (93 runs in the check run).
+
+### GPU Trace: no unit is the limiter (run 263)
+
+**Capture.** Nsight Graphics 2026.4.1 `GPU Trace Profiler` on
+`--stream --chunks 48 --frames 800 --novsync --clock 1 --window 1920x1080`,
+trace started after 400 presents, 5 frames / ~15.3 ms traced
+(`bin/ngfx/vulkan_v1_2026_12_21_03_03_36.ngfx-gputrace`, gitignored).
+GPU performance counters needed the NVCP "Allow access to GPU performance
+counters to all users" setting (Developer section) once.
+
+**Analysis path.** `ngfx-mcp.exe` (same install dir) is an MCP server that
+reads `.ngfx-gputrace` files: JSON-RPC `server/discover` (protocol
+2026-07-28, `_meta` carries protocolVersion/clientCapabilities), then
+`gpu_trace.open_trace` -> `get_metric_catalog` (347 metrics) ->
+`get_metric_data query=value` per metric over a frame `time_range`.
+Scripted via `tools/call` on `ngfx_mcp.call_tool`; worked first try and is
+reusable for future traces.
+
+**Result (frame 4, 1.71 ms traced window, GPU ~50-60% busy):**
+
+- 3D engine activity 14.2% of peak; SM issue stage 7.3%; SM ALU 1.1%,
+  FMA 3.2%, FMAHeavy 4.1%, XU 2.9%.
+- **Vertex stage is essentially free**: VTG warps 21.6K at 0.47%
+  occupancy, Vertex Shader Warps 0.23 avg / 0.47%; vertex/tess/geom warps
+  0.50%. VAF (vertex attribute fetch) throughput 1.16%.
+- Pixel stage dominates warp count 14:1 (300K pixel warps vs 21.6K VTG)
+  but only reaches 7.2% occupancy -- pixel register allocation averages
+  3621 regs/SM. Top stalls: long scoreboard 1.6%, wait 0.9% (memory
+  latency at low occupancy, not throughput).
+- VRAM 7.1% / 31.7 GB/s, VidL2 6.7%, L1TEX 2.4%, TSL1 texture pipes ~1.4-1.6%,
+  CROP/PROP ~6%, ZCULL 1.2%. Nothing above ~15% anywhere.
+- ~216 draw calls/frame, ~2.4M primitives in (342K/GPC).
+
+**Verdict.** No GPU unit is throughput-limited; the frame is
+latency/underfeed-bound -- consistent with wall ~1.0 ms vs gpu ~0.5-0.9 ms.
+This closes the mesh-shader question at the hardware level: vertex fetch
+and vertex ALU have ~98% headroom, so meshlets/task shaders have nothing
+to win (run 259's 5x vertex-stage loss was duplication, but even a perfect
+vertex path saves <1% of GPU time). GPU-side levers left are pixel-shader
+cost (the dominant warp source) and per-draw fixed overhead, both small.
+The CPU walk remains the wall.

@@ -71,8 +71,17 @@ void MeshManager::reprioritize(int32_t player_cx, int32_t player_cy, int32_t pla
 
     // The transition shells are Chebyshev rings around the player, so the
     // scan must reach the outermost tier start vertically as well as
-    // horizontally (no vertical render distance cap).
-    const int32_t vert_range = std::max({lod_distance, far_lod_distance, far2_lod_distance}) + 1;
+    // horizontally (no vertical render distance cap). Two bounds keep it to
+    // cells that can hold a chunk: |dy| stops at the world's column count
+    // (nothing exists above the top or below y=0), and |dx|,|dz| stop just
+    // past the render distance, where streaming has not loaded anything.
+    // Without them the far2 shell walked ~80k guaranteed-empty lookups on
+    // every crossing at render distances it can never reach.
+    const int32_t world_columns_y = WORLD_HEIGHT_Y / CHUNK_HEIGHT;
+    const int32_t vert_range = std::min(
+        std::max({lod_distance, far_lod_distance, far2_lod_distance}) + 1, world_columns_y);
+    const int32_t horizontal_range =
+        mesh_render_distance > 0 ? mesh_render_distance + 2 : -1;
     int32_t queued = 0;
     constexpr int32_t kMaxLodRemeshPerFrame = 512;
 
@@ -209,7 +218,7 @@ void MeshManager::reprioritize(int32_t player_cx, int32_t player_cy, int32_t pla
                     ++queued;
                 }
                 return true;
-            });
+            }, horizontal_range);
         }
     }
 

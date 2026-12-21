@@ -29,23 +29,17 @@ void configure_context(Context& context, const Options& options) {
 }
 
 void configure_device(VulkanRenderDevice& device, const Options& options,
-                      HizOcclusion* hiz) {
+                      HizOcclusion* hiz, bool hiz_occlusion) {
     device.set_draw_tiny(options.draw_tiny);
     device.set_occlusion_probe(options.occlusion_probe);
     // The probe stays on the pull-index path so its numbers remain comparable
     // to the runs that measured the occlusion fraction.
     device.set_indexed_draws(!options.pull_index && !options.occlusion_probe);
     device.set_facing_cull(options.face_cull);
-    device.set_hiz_occlusion(options.hiz);
-    // Hi-Z's pyramid pass is a fixed GPU cost that only pays back on deep
-    // scenes: measured net-negative at every reachable render distance
-    // (rd32/48/64 settled A/B, default and near-horizontal cameras -- the
-    // settings codec clamps rd to 64), so it stays off unless `--hiz`
-    // asks for it or a future build lifts the clamp past 64.
-    const int render_distance = options.columns > 0 ? options.columns : 32;
-    if (options.hiz && !options.hiz_force && render_distance <= 64) {
-        device.set_hiz_occlusion(false);
-    }
+    // Hi-Z is the settings file's `hiz_occlusion` row (default off -- the pyramid
+    // costs more than it saves at every reachable render distance, run 266).
+    // `--hiz`/`--nohiz` are the run's own A/B and are not written to the file.
+    device.set_hiz_occlusion(options.hiz && (hiz_occlusion || options.hiz_force));
     device.set_walk_threads(options.walk_threads);
     device.set_walk_profile(options.walk_profile);
     device.set_hiz(hiz);  // the occlusion pass's verdict source (vk_hiz.hpp)

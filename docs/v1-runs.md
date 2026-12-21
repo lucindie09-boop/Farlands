@@ -2014,3 +2014,14 @@ loses at every reachable distance and both views -- it culls ~200-290K
 tris but the pyramid pass + verdict bookkeeping costs more. The gate is
 now `render_distance <= 64`: off by default everywhere the game can go,
 `--hiz` opts back in.
+
+**Hi-Z becomes a settings row, default off.** The distance gate is
+replaced by the thing it was approximating: `hiz_occlusion` is now one of
+V1's own settings rows (`kVulkanRows`, Vulkan category, toggle, default
+off), persisted in `user://settings.cfg` beside `frustum_culling` and
+friends. `--hiz`/`--nohiz` remain the run's own A/B and are not written
+back -- the `--nocull` precedent. Startup resolves
+`options.hiz && (hiz_occlusion || hiz_force)`, so the file's row, the
+menu toggle mid-run (`set_hiz_occlusion`, effective next frame) and the
+flags all land on the same switch. `test_v1_settings_file` round-trips
+the new key; gates clean except the pre-existing rescheck failure.

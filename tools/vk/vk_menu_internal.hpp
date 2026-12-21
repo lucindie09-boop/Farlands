@@ -262,9 +262,13 @@ inline std::string number_text(const farlands::ui::Row& row, double value) {
 //   frustum_culling -> the device's own switch (the A/B pair for the draw count)
 //   noisy_blocks    -> the Shaders menu's grain, the block makers' 0..100 scale
 //   look_sensitivity -> the mouse's rate of turn (core/look.hpp, the game's own range)
+//   hiz_occlusion   -> the Hi-Z occlusion pass; off by default, it costs more than
+//                      it saves at every reachable render distance (run 266)
 inline constexpr farlands::ui::Row kVulkanRows[] = {
     {"frustum_culling", "Frustum Culling", farlands::ui::RowKind::kToggle, 0.0, 1.0, 0.0, 0, 0, 0.0,
      true},
+    {"hiz_occlusion", "Hi-Z Occlusion", farlands::ui::RowKind::kToggle, 0.0, 1.0, 0.0, 0, 0, 0.0,
+     false},
     {"noisy_blocks", "Noisy Blocks", farlands::ui::RowKind::kSlider, 0.0, 100.0, 1.0, 0, 0, 25.0},
     // The game's own range, step and default (player_controller's ADD_PROPERTY range and
     // sensitivity_). It is V1's row rather than a row in the game's table, because the game's

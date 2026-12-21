@@ -49,6 +49,7 @@ TEST_CASE("v1 settings: a save and a load round trip every field") {
     written.look_sensitivity = 0.0065f;
     written.frustum_culling = false;
     written.noisy_blocks = 12.0f;
+    written.hiz_occlusion = true;
     std::string error;
     CHECK(save_v1_settings(platform, kPath, written, &error));
     CHECK(error.empty());
@@ -60,14 +61,16 @@ TEST_CASE("v1 settings: a save and a load round trip every field") {
     CHECK(text.find("look_sensitivity=0.0065") != std::string::npos);
     CHECK(text.find("frustum_culling=0") != std::string::npos);
     CHECK(text.find("noisy_blocks=12") != std::string::npos);
+    CHECK(text.find("hiz_occlusion=1") != std::string::npos);
     CHECK(text.find("This is the game's settings.cfg") != std::string::npos);
 
     const auto loaded = load_v1_settings(platform, kPath, V1Settings{});
-    CHECK(loaded.known == 3);
+    CHECK(loaded.known == 4);
     CHECK(loaded.messages.empty());
     CHECK(loaded.values.look_sensitivity == doctest::Approx(0.0065f));
     CHECK_FALSE(loaded.values.frustum_culling);
     CHECK(loaded.values.noisy_blocks == doctest::Approx(12.0f));
+    CHECK(loaded.values.hiz_occlusion);
 }
 
 TEST_CASE("v1 settings: a kill mid-write leaves the previous file intact") {
@@ -86,9 +89,9 @@ TEST_CASE("v1 settings: a kill mid-write leaves the previous file intact") {
     const auto loaded = load_v1_settings(platform, kPath, V1Settings{});
     CHECK(loaded.values.look_sensitivity == doctest::Approx(0.002f));
     CHECK(loaded.values.noisy_blocks == doctest::Approx(55.0f));
-    // The stray temp file is not the settings file, so it changed nothing: all three
+    // The stray temp file is not the settings file, so it changed nothing: all four
     // lines of the previous file are still what loads.
-    CHECK(loaded.known == 3);
+    CHECK(loaded.known == 4);
     (void)platform.remove_file(kTemp);
 }
 
@@ -149,13 +152,15 @@ TEST_CASE("v1 settings: the formatter and the parser agree on the round trip") {
     settings.look_sensitivity = 0.0012f;
     settings.frustum_culling = true;
     settings.noisy_blocks = 100.0f;
+    settings.hiz_occlusion = true;
     const std::string text = format_v1_settings(settings);
     const auto parsed = parse_v1_settings(text, V1Settings{});
     CHECK(parsed.messages.empty());
-    CHECK(parsed.known == 3);
+    CHECK(parsed.known == 4);
     CHECK(parsed.values.look_sensitivity == doctest::Approx(0.0012f).epsilon(0.01));
     CHECK(parsed.values.frustum_culling);
     CHECK(parsed.values.noisy_blocks == doctest::Approx(100.0f));
+    CHECK(parsed.values.hiz_occlusion);
 }
 
 TEST_CASE("v1 settings: the file is the game's settings.cfg, the old name only imported") {
@@ -171,12 +176,12 @@ TEST_CASE("v1 settings: the file is the game's settings.cfg, the old name only i
 
 TEST_CASE("v1 settings: a [shaders] block is not V1's rows and is not a mistake") {
     // The file now carries the Shaders page's rows in the game's own shape. They are neither one of
-    // V1's three keys nor a malformed line, so this reader passes them by without a message -- the
+    // V1's own keys nor a malformed line, so this reader passes them by without a message -- the
     // block's own reader (`ui/shaders_page.hpp`) is the one that reads them.
     std::string text = format_v1_settings(V1Settings{});
     text += "render/distance=16\n";
     text += "[shaders]\nshader_crt_on=1\nanime_anime_flatten=0.50\n";
     const auto parsed = parse_v1_settings(text, V1Settings{});
     CHECK(parsed.messages.empty());
-    CHECK(parsed.known == 3);
+    CHECK(parsed.known == 4);
 }

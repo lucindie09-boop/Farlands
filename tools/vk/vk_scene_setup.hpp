@@ -74,7 +74,7 @@ void configure_context(Context& context, const Options& options);
 // the pass's dispatches write into (vk_hiz.hpp); it may be null when the pass
 // failed to build, which the device treats as off.
 void configure_device(VulkanRenderDevice& device, const Options& options,
-                      HizOcclusion* hiz);
+                      HizOcclusion* hiz, bool hiz_occlusion);
 
 // Before `Context::create`: both validation requests are instance-level choices, so they have to
 // be made before the instance exists. `--novalidation` turns the layer off; `--validate-strict`

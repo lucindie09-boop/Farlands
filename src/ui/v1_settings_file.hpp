@@ -14,6 +14,7 @@
 //     look_sensitivity=0.0030
 //     frustum_culling=1
 //     noisy_blocks=25
+//     hiz_occlusion=0
 //
 // Rules, all of them tested:
 //   * a missing file is the defaults, with no message (a first run is not an error);
@@ -61,6 +62,10 @@ struct V1Settings {
     // The Shaders menu's Noisy Blocks grain, 0..100; 0 is the effect off, which the
     // environment derives itself.
     float noisy_blocks = 25.0f;
+    // The Vulkan Hi-Z occlusion pass (`VulkanRenderDevice::set_hiz_occlusion`). Off by
+    // default: at every reachable render distance the pyramid costs more than the
+    // overdraw it saves; `--hiz`/`--nohiz` are the run's own A/B and are not saved.
+    bool hiz_occlusion = false;
 };
 
 // What a load found. `known` counts the lines that set a value; the messages are the
@@ -136,6 +141,9 @@ namespace detail {
     text += "noisy_blocks=";
     text += detail::format_number(static_cast<double>(settings.noisy_blocks), 0);
     text += "\n";
+    text += "hiz_occlusion=";
+    text += settings.hiz_occlusion ? "1" : "0";
+    text += "\n";
     return text;
 }
 
@@ -148,7 +156,7 @@ namespace detail {
     size_t line_number = 0;
     size_t start = 0;
     // A block header (`[shaders]`) opens a section this parser does not read: its lines belong to
-    // that block, so a key with no '/' under one is not an unknown row of V1's own three.
+    // that block, so a key with no '/' under one is not an unknown row of V1's own.
     bool in_section = false;
     while (start <= text.size()) {
         const size_t end = text.find('\n', start);
@@ -190,6 +198,8 @@ namespace detail {
                             static_cast<float>(std::clamp(number, 0.0, 100.0));
                         handled = true;
                     }
+                } else if (key == "hiz_occlusion") {
+                    handled = detail::parse_bool(value, out.values.hiz_occlusion);
                 } else if (key.find('/') != std::string_view::npos) {
                     // A row of the game's own settings table (`section/key`), which
                     // `table_file::parse_file` reads from the same file. Not this parser's,
@@ -204,7 +214,7 @@ namespace detail {
                     ++out.known;
                 } else if (!key_is_table_row &&
                            (key == "look_sensitivity" || key == "frustum_culling" ||
-                            key == "noisy_blocks")) {
+                            key == "noisy_blocks" || key == "hiz_occlusion")) {
                     // A known key with a value the parser does not accept: the default
                     // stands, and the line says why.
                     out.messages.push_back(where + ": '" + std::string(key) + "=" +

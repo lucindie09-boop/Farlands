@@ -96,6 +96,16 @@ bool apply_menu_change(const Menu::Change& change, const MenuKnobs& knobs) {
         std::fflush(stdout);
         return true;
     }
+    if (key == "hiz_occlusion") {
+        if (knobs.device == nullptr) return false;
+        // The Hi-Z pass's own switch: the pyramid and the verdict consult are both
+        // gated on it, so the row takes effect on the next frame.
+        knobs.device->set_hiz_occlusion(on);
+        record([on](farlands::ui::launcher::V1Settings& s) { s.hiz_occlusion = on; });
+        std::printf("[v1] settings: hi-z occlusion %s\n", on ? "on" : "off");
+        std::fflush(stdout);
+        return true;
+    }
     // V1's own row, not the game's page (src/ui/settings_table_controls.hpp mirrors that one
     // and has no sensitivity in it): the mouse's rate, applied to the loop's own float.
     if (key == "look_sensitivity") {

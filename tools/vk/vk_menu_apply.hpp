@@ -8,6 +8,7 @@
 // one file instead of a switch spread through the frame loop:
 //
 //   frustum_culling  -> VulkanRenderDevice::set_culling_enabled
+//   hiz_occlusion    -> VulkanRenderDevice::set_hiz_occlusion
 //   noisy_blocks     -> Environment::set_block_noise     (0 is off, the game's own rule)
 //   render_distance  -> StreamedWorld::set_render_distance and the fog's own radius
 //   look_sensitivity -> the frame loop's own float         (V1's row, not the game's)

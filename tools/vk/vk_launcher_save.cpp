@@ -37,10 +37,10 @@ bool save_settings_for_run(const farlands::ui::launcher::V1Settings& values,
     for (const farlands::ui::table_file::Entry& entry : table.entries) {
         if (entry.stored) ++rows;
     }
-    std::printf("[v1] settings: saved look %.4f, culling %d, noise %.0f, "
+    std::printf("[v1] settings: saved look %.4f, culling %d, noise %.0f, hiz %d, "
                 "%d stored rows\n",
                 static_cast<double>(values.look_sensitivity), values.frustum_culling ? 1 : 0,
-                static_cast<double>(values.noisy_blocks), rows);
+                static_cast<double>(values.noisy_blocks), values.hiz_occlusion ? 1 : 0, rows);
     std::fflush(stdout);
     return true;
 }

@@ -53,12 +53,11 @@ struct Options {
     // (docs/v1-runs.md, runs 245-246). `--face-cull` still parses, as the flag's
     // old name.
     bool face_cull = true;
-    // `--nohiz`: the Hi-Z occlusion pass tests each drawable's box against a
-    // depth pyramid built from the frame's own depth and skips the proven
-    // invisible ones (vk_hiz.hpp). On by default, auto-gated off at render
-    // distances <= 64 (the settings clamp) where the pyramid costs more
-    // than it saves; the flags are the A/B -- `--nohiz` forces it off,
-    // `--hiz` forces it on.
+    // `--nohiz`/`--hiz`: the Hi-Z occlusion pass tests each drawable's box
+    // against a depth pyramid built from the frame's own depth and skips the
+    // proven invisible ones (vk_hiz.hpp). The persisted switch is the
+    // settings file's `hiz_occlusion` row (default off); these flags are the
+    // run's own A/B and are not written back.
     bool hiz = true;
     bool hiz_force = false;
     // `--merge-probe`: the greedy mesher ignores light and AO in its merge

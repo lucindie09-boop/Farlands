@@ -20,8 +20,9 @@
 //   vk_apply_advanced.cpp   Advanced Rendering: ground lights, AO, darkness, grade, smooth
 //                           lighting and the four LOD tiers
 //
-// V1's own rows -- frustum_culling, noisy_blocks, look_sensitivity, quit and the
-// bindings -- are not the game's table and stay in vk_menu_apply.cpp.
+// V1's own rows -- frustum_culling, hiz_occlusion, noisy_blocks,
+// look_sensitivity, quit and the bindings -- are not the game's table and
+// stay in vk_menu_apply.cpp.
 // -----------------------------------------------------------------------------
 
 #include "tools/vk/vk_menu_apply.hpp"

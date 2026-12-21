@@ -37,7 +37,7 @@ VkMemoryBarrier shaderBarrier(VkAccessFlags src, VkAccessFlags dst) {
 
 void HizOcclusion::begin_frame(uint32_t slot) {
     current_slot_ = slot % kSlots;
-    frame_draws_ = 0;
+    frame_draws_.store(0, std::memory_order_relaxed);
     // This slot's previous submission has completed (context's begin_frame
     // waited its fence before the flush ran), so its retired buffers and its
     // descriptor rewrite are safe now -- a rebuild during the walk defers both
@@ -153,15 +153,28 @@ bool HizOcclusion::ensure_capacity(Context& context, uint32_t drawables) {
 
 void HizOcclusion::add_draw(const float bmin[3], const float bmax[3], uint32_t key) {
     SlotBuffers& buffers = slots_[current_slot_];
-    if (buffers.mapped == nullptr || key >= buffers.capacity
-        || frame_draws_ >= buffers.capacity) {
+    if (buffers.mapped == nullptr || key >= buffers.capacity) {
+        return;
+    }
+    // The walk runs on pool threads, so the entry index is reserved by
+    // compare-exchange: entries are order-independent (each carries its own
+    // key), and the count can never pass the capacity because the exchange
+    // only succeeds while it is under it.
+    uint32_t slot = frame_draws_.load(std::memory_order_relaxed);
+    while (slot < buffers.capacity) {
+        if (frame_draws_.compare_exchange_weak(slot, slot + 1,
+                                               std::memory_order_relaxed)) {
+            break;
+        }
+    }
+    if (slot >= buffers.capacity) {
         return;
     }
     // Two vec4 per entry, matching HizDraw in hiz_test.comp: lo = min xyz +
     // the caller's run key, hi = max xyz. The key is opaque here -- the
     // verdict lands at verdicts[key] and the walk reads the same index.
     float* entry = static_cast<float*>(buffers.mapped)
-                   + static_cast<size_t>(frame_draws_) * 8u;
+                   + static_cast<size_t>(slot) * 8u;
     entry[0] = bmin[0];
     entry[1] = bmin[1];
     entry[2] = bmin[2];
@@ -170,7 +183,6 @@ void HizOcclusion::add_draw(const float bmin[3], const float bmax[3], uint32_t k
     entry[5] = bmax[1];
     entry[6] = bmax[2];
     entry[7] = 0.0f;
-    ++frame_draws_;
 }
 
 void HizOcclusion::note_visible(uint32_t key) {
@@ -195,7 +207,10 @@ bool HizOcclusion::occluded(uint32_t key) const {
 
 void HizOcclusion::record(Context& context, VkCommandBuffer cmd,
                           const float view_projection[16], const float eye[3]) {
-    if (!enabled_ || !active_ || frame_draws_ == 0 || cmd == VK_NULL_HANDLE) {
+    // Read once: the walk's compare-exchanges are done by the time record()
+    // runs (the flush joins its slices first), so this is the final count.
+    const uint32_t frame_draws = frame_draws_.load(std::memory_order_relaxed);
+    if (!enabled_ || !active_ || frame_draws == 0 || cmd == VK_NULL_HANDLE) {
         return;
     }
     const VkExtent2D extent = context.scene_extent();
@@ -308,14 +323,14 @@ void HizOcclusion::record(Context& context, VkCommandBuffer cmd,
     push.params[0] = static_cast<float>(extent.width);
     push.params[1] = static_cast<float>(extent.height);
     push.params[2] = kNearExemptBlocks;
-    push.params[3] = static_cast<float>(frame_draws_);
+    push.params[3] = static_cast<float>(frame_draws);
     push.eye[0] = eye[0];
     push.eye[1] = eye[1];
     push.eye[2] = eye[2];
     push.eye[3] = 0.0f;
     vkCmdPushConstants(cmd, pipeline_layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0,
                        sizeof(push), &push);
-    vkCmdDispatch(cmd, (frame_draws_ + 63u) / 64u, 1u, 1u);
+    vkCmdDispatch(cmd, (frame_draws + 63u) / 64u, 1u, 1u);
     // The mark closes the interval the dispatches just filled: "hiz" in the
     // gpu-passes line is the pyramid build plus the visibility test.
     context.record_gpu_pass("hiz");

@@ -37,6 +37,7 @@ void configure_device(VulkanRenderDevice& device, const Options& options,
     device.set_indexed_draws(!options.pull_index && !options.occlusion_probe);
     device.set_facing_cull(options.face_cull);
     device.set_hiz_occlusion(options.hiz);
+    device.set_walk_threads(options.walk_threads);
     device.set_hiz(hiz);  // the occlusion pass's verdict source (vk_hiz.hpp)
     // The mesher's merge probe is a process-wide flag the worker threads read
     // per build; it must be set before the stream starts feeding them.

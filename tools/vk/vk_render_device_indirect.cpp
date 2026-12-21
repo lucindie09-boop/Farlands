@@ -22,10 +22,15 @@
 namespace vk1 {
 
 // One visible chunk-or-water surface into its pass's indirect batch. The pass
-// index is the same one `record_drawable`'s `water_pass` splits on: 0 opaque,
-// 1 water. A full region is emitted and refilled first, so the only false
-// returns are a missing params object or a slab with no device address.
-// Pushes the slab buffer list into the params object's binding-1 array when the
+// index is the same one the walk's `water_pass` splits on: 0 opaque, 1 water.
+// A full region is emitted and refilled first, so the only false returns are
+// a missing params object, a slab with no device address, or a params slot
+// past the region's ceiling. The indexed half's ceiling is enforced at the
+// merge instead: a slice cannot know the other slices' pending counts.
+// Params entries and plain commands are written straight into the mapped
+// regions at atomically reserved slots -- every reserved slot's owner writes
+// it before the walk joins, so no staging or reordering pass is needed. Pushes
+// the slab buffer list into the params object's binding-1 array when the
 // slab set moved. `slabs_` is small (a few dozen slab buffers), so the list
 // handed over is rebuilt only on a serial change, never per surface.
 void VulkanRenderDevice::sync_indirect_slabs() {
@@ -51,10 +56,9 @@ void VulkanRenderDevice::sync_indirect_slabs() {
     indirect_slabs_synced_ = slab_serial_;
 }
 
-bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
-                                         const DrawableSlot& drawable,
-                                         const Surface& surface,
-                                         uint32_t facing_mask) {
+bool VulkanRenderDevice::indirect_append(uint32_t pass, const DrawableSlot& drawable,
+                                         const Surface& surface, uint32_t facing_mask,
+                                         uint32_t dist_bucket, WalkScratch& scratch) {
     if (indirect_ == nullptr) {
         return false;
     }
@@ -62,8 +66,8 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
         || surface.slab >= IndirectParams::kSlabCapacity) {
         // Past the slab array the surface cannot be named; skipping it is the
         // missing-chunks failure mode, so it is counted, not silent.
-        ++integrity_frame_[0];
-        ++integrity_events_;
+        ++scratch.integrity_frame[0];
+        ++scratch.integrity_events;
         return false;
     }
     // A bucketed surface's facing_tris sums to its triangle count; all zero means
@@ -82,7 +86,7 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
                 culled += surface.facing_tris[b];
             }
         }
-        facing_frame_[kFacingBuckets] += culled;
+        scratch.facing_frame[kFacingBuckets] += culled;
     }
     // The runs this surface becomes: with the split on, one per visible
     // non-empty bucket; otherwise the whole index range as a single run.
@@ -124,31 +128,23 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
     // The probe's per-run tags, packed facing | dist << 8 -- the same value the
     // indexed pending entry and the plain-command meta both carry. The
     // distance band is the drawable's, shared by all its runs.
-    const uint32_t probe_dist = distance_bucket(drawable) << 8;
+    const uint32_t probe_dist = dist_bucket << 8;
     const bool hardware_indexed =
         surface.indexed && indexed_draws_ && pass == 0 && indirect_ != nullptr;
     // The regions are append-only for the frame: the command bytes a recorded
     // vkCmdDrawIndirect names are read by the GPU at execution, after the CPU
-    // has finished recording, so emit never frees them for reuse. A surface
-    // that does not fit its region's ceiling is dropped, not drawn wrong.
-    if (hardware_indexed) {
-        if (indirect_indexed_written_[pass] + indirect_indexed_[pass].size() + run_total
-            > IndirectParams::kIndexedCapacity) {
-            integrity_frame_[1] += run_total;
-            integrity_events_ += run_total;
-            return false;
-        }
-    } else if (indirect_cmd_next_[pass] + run_total > IndirectParams::kCommandCapacity) {
-        integrity_frame_[1] += run_total;
-        integrity_events_ += run_total;
+    // has finished recording, so emit never frees them for reuse. Slots are
+    // reserved atomically because the parallel walk appends concurrently; a
+    // surface that does not fit its region's ceiling is dropped, not drawn
+    // wrong. The indexed region's ceiling is checked at the merge, where the
+    // total pending count is known.
+    const uint32_t slot =
+        indirect_params_next_[pass].fetch_add(1, std::memory_order_relaxed);
+    if (slot >= IndirectParams::kParamCapacity) {
+        scratch.integrity_frame[1] += run_total;
+        scratch.integrity_events += run_total;
         return false;
     }
-    if (indirect_params_next_[pass] >= IndirectParams::kParamCapacity) {
-        integrity_frame_[1] += run_total;
-        integrity_events_ += run_total;
-        return false;
-    }
-    const uint32_t slot = indirect_params_next_[pass]++;
     // The parameter block, 64 bytes, laid out exactly as the shader's
     // `struct PullDraw` in vertex_fetch.glslinc: the origin, the four streams'
     // word offsets inside the slab, and a uvec4 naming the slab, the index
@@ -216,11 +212,10 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
             }
         }
         if (run_culled) {
-            ++hiz_culled_runs_;
+            ++scratch.hiz_culled_runs;
             hiz_culled_mask |= 1u << run_facing[r];
             continue;
         }
-        emitted = true;
         const uint32_t probe_meta = run_facing[r] | probe_dist;
         if (hardware_indexed) {
             PendingIndexedDraw pending;
@@ -230,27 +225,38 @@ bool VulkanRenderDevice::indirect_append(VkCommandBuffer cmd, uint32_t pass,
             pending.index_count = run_count[r];
             pending.first_instance = slot;
             pending.probe_meta = probe_meta;
-            indirect_indexed_[pass].push_back(pending);
+            scratch.indexed[pass].push_back(pending);
         } else {
-            VkDrawIndirectCommand* command =
-                indirect_->commands(pass) + indirect_cmd_next_[pass]++;
+            // One command slot per emitted run, reserved as it is written: a
+            // culled run above leaves no gap, and the fetch's overshoot past
+            // the region is clamped back by the merge -- every slot under the
+            // cap was written by the thread that reserved it.
+            const uint32_t ci =
+                indirect_cmd_next_[pass].fetch_add(1, std::memory_order_relaxed);
+            if (ci >= IndirectParams::kCommandCapacity) {
+                ++scratch.integrity_frame[1];
+                ++scratch.integrity_events;
+                continue;
+            }
+            VkDrawIndirectCommand* command = indirect_->commands(pass) + ci;
             command->vertexCount = run_count[r];
             command->instanceCount = 1;
             command->firstVertex = run_first[r];
             command->firstInstance = slot;
-            probe_meta_plain_[pass].push_back(probe_meta);
+            probe_meta_plain_[pass][ci] = probe_meta;
         }
-        drawn_vertices_ += run_count[r];
-        drawn_triangles_ += run_count[r] / 3;
-        dist_tris_[distance_bucket(drawable)] += run_count[r] / 3;
-        ++facing_frame_[kFacingBuckets + 1];
+        emitted = true;
+        scratch.drawn_vertices += run_count[r];
+        scratch.drawn_triangles += run_count[r] / 3;
+        scratch.dist_tris[dist_bucket] += run_count[r] / 3;
+        ++scratch.facing_frame[kFacingBuckets + 1];
     }
     // The facing histogram attributes the drawn triangles to their buckets:
     // visible buckets only, which is every bucket when the split is off.
     if (bucketed) {
         for (uint32_t b = 0; b < kFacingBuckets; ++b) {
             if ((visible & (1u << b)) != 0 && (hiz_culled_mask & (1u << b)) == 0) {
-                facing_frame_[b] += surface.facing_tris[b];
+                scratch.facing_frame[b] += surface.facing_tris[b];
             }
         }
     }
@@ -284,8 +290,9 @@ void VulkanRenderDevice::indirect_emit(VkCommandBuffer cmd, uint32_t pass) {
     // The bytes stay in the region -- a recorded vkCmdDrawIndirect reads them
     // at execution, so the cursor only moves forward.
     const uint32_t first = indirect_cmd_emitted_[pass];
-    const uint32_t count = indirect_cmd_next_[pass] - first;
-    indirect_cmd_emitted_[pass] = indirect_cmd_next_[pass];
+    const uint32_t next = indirect_cmd_next_[pass].load(std::memory_order_relaxed);
+    const uint32_t count = next - first;
+    indirect_cmd_emitted_[pass] = next;
     std::vector<PendingIndexedDraw>& pending = indirect_indexed_[pass];
     if ((count == 0 && pending.empty()) || indirect_ == nullptr
         || environment_buffer_ == nullptr || pipeline_ == nullptr

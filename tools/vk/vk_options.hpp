@@ -61,6 +61,12 @@ struct Options {
     // key, pricing what lighting-independent merging would save. WRONG
     // shading by design -- a measurement flag, never a look.
     bool merge_probe = false;
+    // `--walk-threads N`: the flush() cull walk's pool width including the
+    // frame thread. 1 (the default) is the serial walk; N > 1 adds N - 1 pool
+    // workers. Measured a wash on the dev box -- the stream pool already
+    // saturates every core, so the walk's slices queue behind mesh work --
+    // but the split is there for hardware with cores to spare.
+    int walk_threads = 1;
     // `--region-size N` / `--lod0-distance N`: the far-merge tuning
     // `MeshManager::set_far_merge_tuning` exposes, for A/B on other hardware --
     // the 2x2 / 8 optimum was measured on one CPU. 0 keeps the defaults.

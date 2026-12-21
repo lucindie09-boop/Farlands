@@ -19,9 +19,12 @@
 #include "tools/vk/vk_frustum.hpp"
 #include "tools/vk/vk_indirect.hpp"
 #include "tools/vk/vk_render_device_types.hpp"
+#include "tools/vk/vk_walk_pool.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <vector>
 
 namespace vk1 {
@@ -148,6 +151,11 @@ public:
     // walk skips their surfaces. `--nohiz` leaves it installed but inert.
     void set_hiz(detail::HizOcclusion* hiz) { hiz_ = hiz; }
     void set_hiz_occlusion(bool on) { hiz_occlusion_ = on; }
+    // `--walk-threads N`: the cull walk pool's total width including the frame
+    // thread; 1 (the default) is the serial walk, N > 1 adds N - 1 workers.
+    // The parallel split measured a wash where the stream pool already owns
+    // every core; it stays for hardware with cores to spare.
+    void set_walk_threads(int n) { walk_threads_ = n; }
     // Recorded by the frame driver after the scene pass closes: the pyramid
     // build and the visibility dispatches, into the same command buffer.
     void record_hiz(VkCommandBuffer cmd);
@@ -215,6 +223,7 @@ private:
     using PendingCopy = rd_detail::PendingCopy;
     using InFlight = rd_detail::InFlight;
     using UploadObjects = rd_detail::UploadObjects;
+    using WalkScratch = rd_detail::WalkScratch;
 
     MeshSlot* find_mesh(render::MeshHandle handle);
     const MeshSlot* find_mesh(render::MeshHandle handle) const;
@@ -258,27 +267,43 @@ private:
     uint32_t upload_queue_family() const;
 
     // The draw half (vk_render_device_draw.cpp). Non-const because it counts the
-    // surfaces it recorded, which is what the driver prints. Returns whether the mesh
-    // wears the water material, so `flush` collects the water pass in the same loop.
+    // surfaces it recorded, which is what the driver prints.
     // The drawable's distance bucket for `dist_tris_`: 256-block steps, the last
     // bucket everything past 1280. No eye yet means the tail.
     [[nodiscard]] uint32_t distance_bucket(const DrawableSlot& drawable) const;
-    bool record_drawable(VkCommandBuffer cmd, const DrawableSlot& drawable, const MeshSlot& mesh,
-                         bool water_pass);
+    // One drawable's surface loop for one pass, split out of the walk so the
+    // parallel version (vk_render_device_walk.cpp) can run it on slices. The
+    // per-drawable answers the frustum and facing tests produce -- `box_draws`,
+    // `facing_mask`, `dist_bucket` -- are computed once by the caller and passed
+    // in, and every counter lands in `scratch` for the merge. Returns whether
+    // the mesh wears the water material, so the opaque walk can collect the
+    // water pass's list in the same visit.
+    bool plan_drawable(const DrawableSlot& drawable, const MeshSlot& mesh, bool water_pass,
+                       uint32_t facing_mask, uint32_t dist_bucket, bool box_draws,
+                       WalkScratch& scratch);
+    // The parallel half of the same work: `walk_drawable_range` is one slice's
+    // share of the table (vk_render_device_walk.cpp), `merge_walk_scratch`
+    // folds a finished slice's counters and pending draws back into the
+    // device's totals in slice order.
+    void walk_drawable_range(uint32_t begin, uint32_t end, WalkScratch& scratch, bool hiz_on);
+    void merge_walk_scratch(WalkScratch& scratch);
     // The indirect half of the same file: a visible chunk-or-water surface becomes
     // one DrawParams entry and one command per emitted facing run in its pass's
     // region (`pass` is 0 opaque, 1 water). Regions are append-only for the
     // frame, so a surface past a region's ceiling is dropped, never drawn wrong;
     // `indirect_emit` closes each pass with the draws still buffered.
     // `facing_mask` selects which of the surface's bucketed runs are
-    // emitted; kFacingAllMask draws them all.
+    // emitted; kFacingAllMask draws them all. `dist_bucket` is the drawable's
+    // distance_bucket(), computed once per drawable by the walk. Everything
+    // the append decides lands in `scratch` or at atomically reserved slots in
+    // the mapped regions, so walk slices can run it concurrently.
     // The camera-vs-AABB backface mask for one surface: bit b set means bucket b
     // can produce a visible triangle. `seam_box` picks the drawable's bounds over
     // the mesh's, the same choice the frustum test makes.
     [[nodiscard]] uint32_t facing_mask(const DrawableSlot& drawable, const MeshSlot& mesh,
                                        bool seam_box) const;
-    bool indirect_append(VkCommandBuffer cmd, uint32_t pass, const DrawableSlot& drawable,
-                         const Surface& surface, uint32_t facing_mask);
+    bool indirect_append(uint32_t pass, const DrawableSlot& drawable, const Surface& surface,
+                         uint32_t facing_mask, uint32_t dist_bucket, WalkScratch& scratch);
     void indirect_emit(VkCommandBuffer cmd, uint32_t pass);
     // The indexed half of `indirect_emit`: sorts the pass's pending draws by
     // (slab, index type) and issues one bind+draw per group. See the .cpp.
@@ -324,18 +349,18 @@ private:
     // run in or out. Sized to drawables * kHizFacings alongside
     // ensure_capacity; entries past the live table are never consulted.
     std::vector<uint8_t> hiz_streak_;
-    // Draws accumulated per pass this frame. All three cursors are monotonic for
-    // the whole frame and reset in `flush`: a surface's facing runs share its
-    // params entry through firstInstance, and the command bytes a recorded
-    // vkCmdDrawIndirect names must still be there when the GPU executes it --
-    // which is after the CPU has finished recording the frame. `indirect_emit`
-    // therefore draws the not-yet-emitted tail `[emitted, next)` and never
-    // rewrites it; the pending indexed list is the same tail in CPU form,
-    // flushed to `indirect_indexed_written_`'s offset at emit. A pass that
-    // reaches its region ceiling drops the remaining surfaces rather than
-    // corrupting the ones already recorded.
-    uint32_t indirect_params_next_[IndirectParams::kPassCount] = {0, 0};
-    uint32_t indirect_cmd_next_[IndirectParams::kPassCount] = {0, 0};
+    // Draws accumulated per pass this frame. The params and command cursors are
+    // atomic because the parallel walk reserves slots from them concurrently;
+    // every reserved slot's owner writes it before the walk's join, so the
+    // emit that follows reads a fully written region. Params entries and
+    // command bytes must outlive the emits that reference them, so they reset
+    // here, not in indirect_emit. `indirect_emit` draws the not-yet-emitted
+    // tail `[emitted, next)` and never rewrites it; the pending indexed list is
+    // the same tail in CPU form, flushed to `indirect_indexed_written_`'s
+    // offset at emit. A pass that reaches its region ceiling drops the
+    // remaining surfaces rather than corrupting the ones already recorded.
+    std::atomic<uint32_t> indirect_params_next_[IndirectParams::kPassCount] = {0, 0};
+    std::atomic<uint32_t> indirect_cmd_next_[IndirectParams::kPassCount] = {0, 0};
     uint32_t indirect_cmd_emitted_[IndirectParams::kPassCount] = {0, 0};
     uint32_t indirect_indexed_written_[IndirectParams::kPassCount] = {0, 0};
     static constexpr uint32_t kFacingAllMask = (1u << kFacingBuckets) - 1u;
@@ -424,14 +449,16 @@ private:
     bool occlusion_probe_ = false;
     std::vector<OccProbeEntry> probe_entries_;
     // Plain (non-indexed) commands carry no PendingIndexedDraw to hold the
-    // tags, so they get a parallel meta per command index, packed the same
-    // way: facing | dist << 8.
+    // tags, so they get a meta per command index in the region, packed the
+    // same way: facing | dist << 8. Sized to the command region once and
+    // indexed directly -- the parallel walk's atomic cursor IS the index, so
+    // there is no push order to keep.
     std::vector<uint32_t> probe_meta_plain_[IndirectParams::kPassCount];
     uint64_t occ_frame_[5] = {};
     // Distance histogram of drawn triangles, six buckets of 256 blocks out to the
     // far render distance and one tail; the LOD question is how much of the frame's
     // geometry sits far enough out that a coarser tier could carry it.
-    static constexpr uint32_t kDistBuckets = 6;
+    static constexpr uint32_t kDistBuckets = rd_detail::kDistBuckets;
     static constexpr uint32_t kOccFacingSlots = kFacingBuckets + 1;
     uint64_t occ_facing_frame_[kOccFacingSlots][2] = {};
     uint64_t occ_dist_frame_[kDistBuckets][2] = {};
@@ -455,6 +482,11 @@ private:
     // fail on a total rather than on one frame's snapshot.
     uint64_t integrity_frame_[2] = {};
     uint64_t integrity_events_ = 0;
+    // The cull walk's slice pool (vk_walk_pool.hpp), created on the first
+    // flush. Null only before then; slices and scratches live in flush's stack.
+    std::unique_ptr<detail::CullWalkPool> walk_pool_;
+    // `--walk-threads` override; see set_walk_threads.
+    int walk_threads_ = 0;
 };
 
 } // namespace vk1

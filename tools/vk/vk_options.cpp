@@ -30,6 +30,9 @@ Options parse_options(int argc, char** argv) {
             options.far2_detail = std::strtof(argv[++i], nullptr);
             continue;
         }
+        if (std::strcmp(arg, "--walk-threads") == 0 && i + 1 < argc) {
+            options.walk_threads = std::atoi(argv[++i]);
+        }
         if (std::strcmp(arg, "--novsync") == 0) {
             options.vsync = false;
         } else if (std::strcmp(arg, "--vsync") == 0) {

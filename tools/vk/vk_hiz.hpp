@@ -20,6 +20,7 @@
 
 #include <vulkan/vulkan.h>
 
+#include <atomic>
 #include <cstdint>
 #include <vector>
 
@@ -54,11 +55,15 @@ public:
     // its draw count. The verdicts are NOT cleared -- they are the GPU's last
     // answer, and reading them stale is the design. Entries and verdicts are
     // keyed by the caller's opaque run key (drawable * facings + facing), not
-    // by position in the list.
+    // by position in the list. The walk runs on pool threads, so add_draw
+    // reserves its entry slot with a compare-exchange on the count: entries
+    // are order-independent (each carries its own key), and every reserved
+    // slot is written before the walk's join, which is also what record()
+    // reads the final count after.
     void begin_frame(uint32_t slot);
     // The walk's side: one entry per testable run (world AABB + key), one
     // forced-visible verdict per untestable key. `ensure_capacity` must have
-    // run for the key count already.
+    // run for the key count already. Thread-safe against other walk threads.
     void add_draw(const float bmin[3], const float bmax[3], uint32_t key);
     void note_visible(uint32_t key);
     // Grow both slots' draw/verdict buffers when the drawable table outgrows
@@ -76,7 +81,9 @@ public:
                 const float eye[3]);
 
     // How many drawables the last record tested, for the frame summary.
-    [[nodiscard]] uint32_t frame_draws() const { return frame_draws_; }
+    [[nodiscard]] uint32_t frame_draws() const {
+        return frame_draws_.load(std::memory_order_relaxed);
+    }
 
 private:
     static constexpr uint32_t kSlots = 2;  // Context::kFrameSlots; asserted in the .cpp
@@ -148,7 +155,11 @@ private:
     // slot not being recorded, record() for the one that is.
     bool descriptors_pending_[kSlots] = {};
     uint32_t current_slot_ = 0;
-    uint32_t frame_draws_ = 0;
+    // Atomic: the parallel walk's add_draw reserves entries with compare-
+    // exchange. Never exceeds the slot capacity -- the CAS only succeeds
+    // while the count is under it -- so record()'s dispatch count stays in
+    // bounds without a clamp.
+    std::atomic<uint32_t> frame_draws_{0};
 };
 
 } // namespace detail

@@ -1590,3 +1590,46 @@ inside the densest part of the ring) cut total tris ~8.5% but wall went to
 trade. 50 chunks is the measured sweet spot so far; the honest ceiling of
 this tier on this terrain is low-single-digit percent of the frame.
 `--validate-strict` clean, `scons gates` green.
+
+### Parallel cull walk (run 258): built, deadlock fixed, null perf result
+
+`flush()`'s drawable walk (~0.5-1.5 ms of the ~1-2 ms cull+emit, the largest
+single main-thread item from run 256's breakdown) was split into 32 index
+slices walked by a small persistent pool (`tools/vk/vk_walk_pool.hpp`,
+mutex+cv+atomics, the caller participates too). The split is safe because
+every decision is per drawable: params/command regions are append-only with
+atomic cursors whose reserved slots each owner writes before the join,
+pending-indexed draws and counters live in a per-slice `WalkScratch` merged
+serially in slice order, and the Hi-Z list entries are order-independent
+(`frame_draws_` is now a CAS cursor). The water pass stays serial -- its
+back-to-front sort is the one place order is the point. `plan_drawable`
+hoists the frustum/facing/distance work the serial walk redid per surface.
+`--walk-threads N` sets the pool width including the frame thread.
+
+**The bug that ate a day**: intermittent freezes with CPU ~0. Not
+starvation -- a lost wakeup. `done_cv_.notify_all()` (and `wake_cv_`'s)
+fired *without* holding `mutex_`, so a notify could land in the gap between
+the waiter's predicate check and its block, where no one is listening. Main
+slept on `done_cv_` forever with `idle_ == workers_ + 1` already true --
+confirmed by heartbeat instrumentation showing every worker's gen done and
+no `run()` return. Fix: notify under the mutex (and in the destructor).
+Classic condition-variable rule; worth remembering the pool shape made it
+non-obvious because the predicate was correct and the count was right.
+
+**Measured**: null on this machine. `--stream --fly --chunks 96
+--frames 2000 --window 1920x1080`, settled windows:
+
+| | serial (`--walk-threads 1`) | parallel (auto/7w, then 3) |
+|---|---|---|
+| total runtime | 25.68 s | 25.36 s (7w), 25.19 s (3w) |
+| cull+emit avg tail | ~1.1-2.0 ms | ~0.9-2.1 ms |
+| Frame avg | 4.36 ms | 4.18-4.37 ms |
+
+Static 300-frame A/B was also a wash (15.4 vs 15.5 s). The 8-core box runs
+~15 stream workers already; walk threads queue behind mesh work and the
+critical path stays ~serial. The walk is also partly bound by what does not
+split (the serial merge, the water sort, the emits). Default is therefore
+serial (`walk_threads = 1`); `--walk-threads N > 1` keeps the split for
+hardware with cores to spare. `--validate-strict` clean, `scons gates`
+green. Candidate-list item 3 closes as measured-not-worth-it *here*; the
+infrastructure is the part that might pay elsewhere.

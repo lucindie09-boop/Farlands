@@ -28,6 +28,9 @@ namespace rd_detail {
 // drawn). The upload side keeps its own copy of the count and static_asserts.
 inline constexpr uint32_t kFacingBuckets = 7;
 inline constexpr uint32_t kFacingOther = 6;
+// The drawn-triangle distance histogram's bucket count: 256-block steps with
+// the last bucket the tail past 1280. WalkScratch is sized by it.
+inline constexpr uint32_t kDistBuckets = 6;
 
 // One surface's GPU bytes as a range in one of the device's slabs
 // (`vk_render_device_slabs.cpp`): one buffer per surface was thousands of
@@ -171,6 +174,38 @@ struct UploadObjects {
     VkCommandPool pool = VK_NULL_HANDLE;
     VkCommandBuffer cmd = VK_NULL_HANDLE;
     bool in_use = false;
+};
+
+// One slice's private emit state for the parallel cull walk
+// (vk_render_device_walk.cpp): every counter the serial walk used to bump on
+// the device, plus the slice's pending indexed draws for both passes. The
+// params entries and plain commands are NOT staged -- they are written
+// straight into the mapped regions at atomically reserved slots -- so a merge
+// is counters plus the pending vectors, in slice order.
+struct WalkScratch {
+    // Indexed draws awaiting indirect_emit's (slab, index type) sort, per pass.
+    std::vector<PendingIndexedDraw> indexed[2];
+    // A water-pass drawable collected during the opaque walk, with the per-
+    // drawable values the water plan would otherwise recompute.
+    struct WaterItem {
+        const DrawableSlot* drawable = nullptr;
+        const MeshSlot* mesh = nullptr;
+        uint32_t facing_mask = 0;
+        uint32_t dist_bucket = 0;
+        bool box_draws = true;
+    };
+    std::vector<WaterItem> water;
+    uint64_t tested = 0;
+    uint64_t culled = 0;
+    uint64_t unbounded = 0;
+    uint64_t drawn_surfaces = 0;
+    uint64_t drawn_vertices = 0;
+    uint64_t drawn_triangles = 0;
+    uint64_t hiz_culled_runs = 0;
+    uint64_t integrity_frame[2] = {};
+    uint64_t integrity_events = 0;
+    uint64_t dist_tris[kDistBuckets] = {};
+    uint64_t facing_frame[kFacingBuckets + 2] = {};
 };
 
 } // namespace rd_detail

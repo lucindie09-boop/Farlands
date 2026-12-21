@@ -2257,3 +2257,49 @@ spacing. `hunt_player`'s own `sees` call was already behind its
 aggro-range check and is unchanged.
 
 Gates clean, 1347 tests / 411,523 assertions pass.
+
+### Godot vs V1 timings, same machine same settings (run 271)
+
+`py tools/check_timings.py --runs 3` for the Godot side (isolated
+APPDATA, release extension `template_release` built 2026-12-21 12:09,
+1152x648 window, rd 32 pinned) and `bin/vulkan_v1_release.exe
+--novsync --novalidation --stream --chunks 32` for V1 -- V1's window is
+its 1280x720 default, ~20% more pixels, so its frame wins are
+understated. All timings within `timings_baseline.txt`.
+
+Fill (fresh world, rd 32):
+
+| | Godot | V1 |
+|---|---|---|
+| chunks | 20,230 | 23,968 |
+| time | 1.73 s | 2.14 s |
+| throughput | 11,682 chunks/s | 11,183 chunks/s |
+
+Parity, as expected -- worldgen and meshing are the same shared core.
+The chunk totals differ because the probes count residency differently
+(Godot's `loaded=`, V1's filled ring); the rate is the comparable
+number.
+
+Flight, 640 blocks in 20 s at 32 blocks/s:
+
+| | Godot | V1 |
+|---|---|---|
+| mean frame | 1.09 ms (~909 fps) | 0.61 ms (~1,639 fps) |
+| worst frame | 17.25 ms | 22.84 ms |
+| frames >16.7 ms | 1 / 18,185 (0.01%) | 12 / 32,780 (0.04%, 0.60/s) |
+| frames >33.3 ms | 0 | 0 |
+| chunks streamed | 22,796 (~1,140/s) | ~18.4k mesh builds (~1,000/s) |
+
+Standing still, settled world:
+
+| | Godot | V1 |
+|---|---|---|
+| mean frame | ~0.81 ms (~1,230 fps) | ~0.48 ms (~2,100 fps) |
+| steady worst | 2.02 ms | ~2.6 ms per-second worst |
+
+V1's mean frame is ~1.7-1.8x faster in both probes; the gap is engine
+overhead (scene tree, rendering server) the shared world/mesh code does
+not pay. Honest caveat: V1's >16.7 ms tail during flight is busier than
+Godot's (12 vs 1 events) -- the streaming-burst tail runs 269-270 have
+been bounding -- though nothing crossed 33 ms on either side, and V1's
+worst single frame (22.84 ms) is a burst, not a freeze.

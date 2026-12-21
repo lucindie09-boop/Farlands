@@ -1665,3 +1665,51 @@ a task shader's per-meshlet cull would want; `gl_DrawIDARB` (not
 name MESH|TASK or pipeline creation fails validation. If a GPU-bound
 workload ever appears, the path is a meshlet builder at surface upload plus
 the task stage -- the draw-side plumbing designed here was the easy half.
+
+### Settled-wall regression hunt (run 260): the cost is the cull walk's drawable count
+
+Run 244 recorded 0.52-0.54 ms settled wall at rd=48 1080p; HEAD measures
+~1.1-1.2 ms on the same recipe (`--stream --chunks 48 --frames 8000 --novsync
+--clock 1 --window 1920x1080`), ~900 fps vs ~1,900. Both CPU and GPU roughly
+doubled. The hunt, in order:
+
+- **Not the triangle count.** Pinning LOD to defaults via `--set` dropped
+  tris 2.21M -> 836K and gpu 0.86 -> 0.65 ms; an extreme coarse pin
+  (`lod_distance=2 far_lod_distance=4 detail 0.25/0.125`) reached 213K tris,
+  gpu 0.51 -- and wall stayed ~1.2 ms either way.
+- **Not rasterisation.** `--draw-tiny` drops gpu to 0.17 ms while wall stays
+  ~1.0 ms: the frame is CPU-bound outside the draws.
+- **Not Hi-Z, face-cull, LOD merging, walk threads, stream workers, or build
+  type.** `--nohiz` gates all `add_draw`/`note_visible` bookkeeping and still
+  doesn't move wall; `vulkan_v1_release.exe` (/O2, rebuilt at HEAD) measures
+  the same ~1.23 ms as the debug binary; `FARLANDS_WORKER_COUNT=2` and
+  `--walk-threads 1` are both neutral.
+- **The run-244 commit itself cannot reproduce its number.** `d229cc75`
+  checked out and built today measures ~1.2 ms wall / ~1.2 ms gpu -- but
+  GPU-bound, drawing 4.05M tris (the old LOD path ignores the settings rows
+  the current binary applies). Doc-244's 0.52 ms wall was a GPU-bound frame;
+  on today's settings the same binary is GPU-bound at 1.2 ms. The CPU side
+  was never the 244 bottleneck -- it was hidden.
+
+**The scaling law.** `--chunks 16` (7,273 loaded) settles at 0.56 ms wall
+with cull+emit 0.12 ms; `--chunks 48` (48,163 loaded) at ~1.2 ms wall with
+cull+emit 0.62-0.70 ms. The `flush cpu` split puts the cost exactly: upload
+~0.01 ms, cull+emit ~0.65 ms -- over half the frame, ~190 ns per drawable,
+proportional to the drawable population (475 tested at chunks 16, 3,457 at
+chunks 48).
+
+**Why it grew.** The drawable set scales with *loaded chunks*, not render
+distance: the far-field system landed after run 244 (`88a66f66` region
+merge, `af2ebac9` far2 tier, column-field work) and creates per-chunk LOD
+instances across the whole streamed world. Run 244 predates it; its walk
+covered roughly a third of today's drawables, which is what let a ~0.5 ms
+CPU hide under a ~0.5 ms GPU.
+
+**Verdict**: real regression, CPU-side, in the cull walk -- not the machine,
+not the drivers, not the flags. The fixes in order of leverage: (a) stop
+making far member chunks individual drawables -- the region machinery
+(`region-cull`: 2,801 active regions, 3,196 member chunks) already exists to
+walk them as region instances; (b) the static-camera command-list reuse
+hedge -- at ~800 fps the camera barely moves, and a padded-frustum reuse of
+last frame's emits would hide most of the 0.65 ms; (c) per-drawable cost
+itself (~190 ns of frustum/facing/distance/emit work even when culled).

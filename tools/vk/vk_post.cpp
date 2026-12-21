@@ -291,6 +291,11 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
 
     for (size_t i = 0; i < passes_.size(); ++i) {
         const Pass& pass = passes_[i];
+        // The shader's own cutoff: below this visibility the march contributes nothing and
+        // the pass would copy its input, so it is not recorded at all.
+        if (pass.shader == "godrays" && frame.sun_visibility <= 0.02f) {
+            continue;
+        }
         VkPipeline pipeline = pipeline_for(pass.shader, target_pass_);
         if (pipeline == VK_NULL_HANDLE) {
             continue;
@@ -305,8 +310,13 @@ VkImageView PostChain::run(VkCommandBuffer cmd, const Frame& frame) {
         if (pass.shader == "godrays") {
             params.p[0][0] = frame.sun_uv[0];
             params.p[0][1] = frame.sun_uv[1];
-            params.p[0][2] =
-                static_cast<float>(VoxelEngine::ray_samples(height, godrays_quality_, 0));
+            // The result is scaled by visibility anyway, so a faint source marches coarsely:
+            // full taps only once the sun is mostly showing.
+            const float tap_scale =
+                std::min(1.0f, frame.sun_visibility / 0.5f);
+            params.p[0][2] = static_cast<float>(std::max(
+                4, static_cast<int>(VoxelEngine::ray_samples(height, godrays_quality_, 0) *
+                                    tap_scale)));
             params.p[0][3] = frame.sun_visibility;
             if (!godrays_reported_) {
                 godrays_reported_ = true;

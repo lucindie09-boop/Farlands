@@ -266,7 +266,7 @@ bool VulkanRenderDevice::flush_uploads() {
         // Submitted, and NOT waited for: the copies run before this frame's draws
         // because both are on the graphics queue and submissions execute in order. The
         // fence is the only witness that the buffers and the slot may be freed.
-        ok = vkQueueSubmit(context_->queue(), 1, &submit_info, objects.fence) == VK_SUCCESS;
+        ok = context_->submit(submit_info, objects.fence) == VK_SUCCESS;
     }
 
     if (ok) {

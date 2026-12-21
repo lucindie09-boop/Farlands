@@ -16,6 +16,7 @@
 // -----------------------------------------------------------------------------
 
 #include "tools/vk/vk_allocator.hpp"
+#include "tools/vk/vk_presenter.hpp"
 #include "tools/vk/vk_scene_stats.hpp"
 #include <vulkan/vulkan.h>
 
@@ -208,6 +209,15 @@ public:
     // `vkAllocateMemory`: see vk_allocator.hpp for why.
     VmaAllocator allocator() const { return allocator_; }
     VkQueue queue() const { return queue_; }
+    // Serializes queue calls with the present thread's vkQueuePresentKHR (and with
+    // swapchain teardown). Take it around any vkQueueSubmit on queue().
+    std::mutex& queue_call_mutex() { return presenter_.call_mutex; }
+    // vkQueueSubmit on queue() under the present-synchronization mutex -- the only
+    // way a queue call should be made now that presents run on their own thread.
+    VkResult submit(const VkSubmitInfo& info, VkFence fence) {
+        std::lock_guard<std::mutex> call(presenter_.call_mutex);
+        return vkQueueSubmit(queue_, 1, &info, fence);
+    }
     VkRenderPass render_pass() const { return render_pass_; }
     // The offscreen pass the world draws into; a pass drawn with the world (the hand) is
     // built against this one, not the present pass.
@@ -286,6 +296,9 @@ private:
     VmaAllocator allocator_ = VK_NULL_HANDLE;
     VkQueue queue_ = VK_NULL_HANDLE;
     VkQueue present_queue_ = VK_NULL_HANDLE;
+    // Presents run on the presenter's thread; `call_mutex` inside it serializes them
+    // against submits on a shared queue and against swapchain teardown.
+    Presenter presenter_;
     uint32_t graphics_family_ = ~0u;
     uint32_t present_family_ = ~0u;
     // The chosen device offered VK_EXT_memory_budget, so create_device enabled

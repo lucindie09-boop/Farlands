@@ -100,6 +100,7 @@ bool Context::create(Window* window, uint32_t width, uint32_t height) {
         // is wrong, so a CI leg has to be told not to read it as a pass.
         g_validation_unavailable.store(true, std::memory_order_relaxed);
     }
+    presenter_.start(present_queue_);  // presents run on their own thread from here
     last_frame_time_ = std::chrono::steady_clock::now();
     return true;
 }
@@ -443,58 +444,5 @@ bool Context::create_query_pool() {
     return true;
 }
 
-void Context::destroy() {
-    if (device_ != VK_NULL_HANDLE) {
-        vkDeviceWaitIdle(device_);
-        // vkDestroy* accept VK_NULL_HANDLE, so a half-made create() needs no guards.
-        for (VkFence fence : in_flight_) vkDestroyFence(device_, fence, nullptr);
-        for (VkSemaphore semaphore : image_available_)
-            vkDestroySemaphore(device_, semaphore, nullptr);
-        for (VkSemaphore semaphore : order_available_)
-            vkDestroySemaphore(device_, semaphore, nullptr);
-        if (command_pool_ != VK_NULL_HANDLE) vkDestroyCommandPool(device_, command_pool_, nullptr);
-        if (query_pool_ != VK_NULL_HANDLE) vkDestroyQueryPool(device_, query_pool_, nullptr);
-        if (occlusion_pool_ != VK_NULL_HANDLE) vkDestroyQueryPool(device_, occlusion_pool_, nullptr);
-        destroy_swapchain_views();
-        destroy_scene_resources();
-        destroy_pipeline_cache();
-        if (render_pass_ != VK_NULL_HANDLE) vkDestroyRenderPass(device_, render_pass_, nullptr);
-        // After every buffer and image taken from it, before the device it belongs
-        // to. VMA reports anything still allocated at this point.
-        destroy_allocator(allocator_);
-        vkDestroyDevice(device_, nullptr);
-    }
-    for (VkFence& fence : in_flight_) fence = VK_NULL_HANDLE;
-    for (VkSemaphore& semaphore : image_available_) semaphore = VK_NULL_HANDLE;
-    for (VkSemaphore& semaphore : order_available_) semaphore = VK_NULL_HANDLE;
-    last_submit_slot_ = -1;
-    command_pool_ = VK_NULL_HANDLE;
-    for (VkCommandBuffer& buffer : command_buffers_) buffer = VK_NULL_HANDLE;
-    query_pool_ = VK_NULL_HANDLE;
-    occlusion_pool_ = VK_NULL_HANDLE;
-    command_buffer_ = VK_NULL_HANDLE;
-    render_pass_ = VK_NULL_HANDLE;
-    device_ = VK_NULL_HANDLE;
-    physical_device_ = VK_NULL_HANDLE;
-
-    if (surface_ != VK_NULL_HANDLE && instance_ != VK_NULL_HANDLE) {
-        vkDestroySurfaceKHR(instance_, surface_, nullptr);
-    }
-    surface_ = VK_NULL_HANDLE;
-    // Not inside `#ifndef NDEBUG`: the messenger exists whenever the layer was actually loaded,
-    // which `--validate-strict` asks for even in a build that leaves the layer off by default.
-    if (debug_messenger_ != VK_NULL_HANDLE && instance_ != VK_NULL_HANDLE) {
-        auto destroy_messenger = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
-            vkGetInstanceProcAddr(instance_, "vkDestroyDebugUtilsMessengerEXT"));
-        if (destroy_messenger != nullptr) {
-            destroy_messenger(instance_, debug_messenger_, nullptr);
-        }
-    }
-    debug_messenger_ = VK_NULL_HANDLE;
-    if (instance_ != VK_NULL_HANDLE) {
-        vkDestroyInstance(instance_, nullptr);
-    }
-    instance_ = VK_NULL_HANDLE;
-}
 
 } // namespace vk1

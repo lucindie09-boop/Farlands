@@ -120,7 +120,7 @@ bool upload_skin_image(Context& context, int32_t width, int32_t height,
                 fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
                 VkFence fence = VK_NULL_HANDLE;
                 vkCreateFence(device, &fence_info, nullptr, &fence);
-                if (vkQueueSubmit(context.queue(), 1, &submit, fence) == VK_SUCCESS) {
+                if (context.submit(submit, fence) == VK_SUCCESS) {
                     vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
                     uploaded = true;
                 }

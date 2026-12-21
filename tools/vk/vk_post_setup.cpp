@@ -266,7 +266,7 @@ bool PostChain::create_history() {
         submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
         submit.commandBufferCount = 1;
         submit.pCommandBuffers = &cmd;
-        ok = vkQueueSubmit(context_->queue(), 1, &submit, fence) == VK_SUCCESS
+        ok = context_->submit(submit, fence) == VK_SUCCESS
              && vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
     }
     if (fence != VK_NULL_HANDLE) vkDestroyFence(device, fence, nullptr);

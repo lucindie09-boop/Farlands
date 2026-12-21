@@ -236,7 +236,7 @@ bool upload_array_copies(Context& context, VkImage image, uint32_t first_layer,
         fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
         VkFence fence = VK_NULL_HANDLE;
         if (vkCreateFence(device, &fence_info, nullptr, &fence) == VK_SUCCESS) {
-            ok = vkQueueSubmit(context.queue(), 1, &submit, fence) == VK_SUCCESS;
+            ok = context.submit(submit, fence) == VK_SUCCESS;
             if (ok) ok = vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
             vkDestroyFence(device, fence, nullptr);
         } else {

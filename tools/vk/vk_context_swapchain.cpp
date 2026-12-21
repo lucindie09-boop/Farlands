@@ -373,6 +373,11 @@ bool Context::recreate_swapchain() {
     // present queue covers the present request and its wait on the image's semaphore without
     // idling the graphics or upload queues, which hold nothing of the swapchain's.
     wait_frame();
+    // The presenter may still hold queued presents for the swapchain about to die: flush
+    // makes every one of them an executed call, then the call mutex keeps a new one from
+    // starting until the rebuild is done.
+    presenter_.flush();
+    std::lock_guard<std::mutex> call(presenter_.call_mutex);
     if (present_queue_ != VK_NULL_HANDLE) {
         vkQueueWaitIdle(present_queue_);
     }

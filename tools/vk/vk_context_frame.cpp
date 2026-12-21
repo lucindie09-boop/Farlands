@@ -42,6 +42,18 @@ bool Context::begin_frame(FrameTarget& out) {
     if (swapchain_ == VK_NULL_HANDLE) {
         rebuild_wanted_ = true;
     }
+    // The present the previous end_frame posted lands its result here, one frame
+    // late: OUT_OF_DATE/SUBOPTIMAL still become a rebuild before this frame's
+    // acquire, exactly as the synchronous call used to set it.
+    VkResult presented = VK_SUCCESS;
+    if (presenter_.poll_result(presented)) {
+        if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR) {
+            rebuild_wanted_ = true;
+        } else if (presented != VK_SUCCESS) {
+            log_failure("vkQueuePresentKHR");
+            return false;
+        }
+    }
     // The slot this frame records into. Its fence covers the frame two submissions
     // back, so waiting it is what makes every per-slot host write below safe.
     const uint32_t slot = next_slot_;
@@ -67,7 +79,6 @@ bool Context::begin_frame(FrameTarget& out) {
         return false;
     }
 
-    uint32_t image_index = 0;
     // The desktop compositor can keep a swapchain's images while the window is minimized or
     // fully covered by another window. An acquire that waits for one forever is a window that
     // comes back frozen, with no event looked at: the wait is bounded, and a timeout is a frame
@@ -75,9 +86,16 @@ bool Context::begin_frame(FrameTarget& out) {
     // comes back to the front acquires its next image and carries on.
     constexpr uint64_t kAcquireTimeoutNs = 250'000'000ull;
     VkCommandBuffer slot_cmd = command_buffers_[slot];
-    const VkResult acquired = vkAcquireNextImageKHR(
-        device_, swapchain_, kAcquireTimeoutNs, image_available_[slot], VK_NULL_HANDLE,
-        &image_index);
+    // The swapchain object is externally synchronized against the presenter's
+    // vkQueuePresentKHR, so the acquire takes the same call mutex.
+    VkResult acquired = VK_SUCCESS;
+    uint32_t image_index = 0;
+    {
+        std::lock_guard<std::mutex> call(presenter_.call_mutex);
+        acquired = vkAcquireNextImageKHR(
+            device_, swapchain_, kAcquireTimeoutNs, image_available_[slot], VK_NULL_HANDLE,
+            &image_index);
+    }
     if (acquired == VK_TIMEOUT || acquired == VK_NOT_READY) {
         static bool told = false;
         if (!told) {
@@ -298,26 +316,17 @@ bool Context::end_frame() {
     submit.pCommandBuffers = &command_buffer_;
     submit.signalSemaphoreCount = 2;
     submit.pSignalSemaphores = signals;
-    if (vkQueueSubmit(queue_, 1, &submit, in_flight_[slot]) != VK_SUCCESS) {
+    if (this->submit(submit, in_flight_[slot]) != VK_SUCCESS) {
         log_failure("vkQueueSubmit");
         return false;
     }
     last_submit_slot_ = slot;
 
-    VkPresentInfoKHR present{};
-    present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-    present.waitSemaphoreCount = 1;
-    present.pWaitSemaphores = &present_done;
-    present.swapchainCount = 1;
-    present.pSwapchains = &swapchain_;
-    present.pImageIndices = &current_image_;
-    const VkResult presented = vkQueuePresentKHR(present_queue_, &present);
-    if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR) {
-        rebuild_wanted_ = true;  // the next begin_frame rebuilds before it acquires
-    } else if (presented != VK_SUCCESS) {
-        log_failure("vkQueuePresentKHR");
-        return false;
-    }
+    // The present itself runs on the presenter's thread; its VkResult is picked
+    // up by the next begin_frame. `post` blocks only if the presenter falls
+    // kMaxPending requests behind, which is the backpressure the per-slot
+    // semaphores need.
+    presenter_.post(swapchain_, present_done, current_image_);
 
     capture_ready_ = captured;
     const auto now = std::chrono::steady_clock::now();
